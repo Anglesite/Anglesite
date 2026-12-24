@@ -37,7 +37,7 @@ public struct SiteEditingSurfaces: Sendable, Equatable {
     public let pagesAndLayout: Bool
     /// The editor that owns this site's content, when it isn't the app.
     public let externalContentEditor: ExternalContentEditor?
-    /// Whether Publish Site may run the built-in static deploy (build `dist/`, scan, `wrangler
+    /// Whether Publish Site may run the built-in static deploy (build `dist/`, scan, `cf
     /// deploy`). `false` on an EmDash site: it is server-rendered (decision 4), so a static build
     /// would publish a site with none of its articles over the real one. `DeployCommand` refuses a
     /// static target for it with ``staticDeployUnavailableReason``.

@@ -22,8 +22,9 @@ struct PublishHistoryRecorderTests {
             .appendingPathComponent("PublishHistoryRecorderTests-\(UUID().uuidString)", isDirectory: true)
         try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
         if let workerName {
-            try WranglerConfigFile.write(
-                "name = \"\(workerName)\"\nmain = \"dist/_worker.js\"\n\n[assets]\nname = \"ASSETS\"\n",
+            try CloudflareConfigFile.writeStaticSite(
+                .init(name: workerName, compatibilityDate: "2026-07-15", compatibilityFlags: [], entrypoint: nil,
+                      observability: .init(), cacheEnabled: nil, cronSchedules: [], bindings: .init()),
                 configDirectory: dir)
         }
         return dir
@@ -113,15 +114,15 @@ struct PublishHistoryRecorderTests {
             n < 2 ? previous : deployment(1, at: started.addingTimeInterval(5))
         }
 
-        // Without wrangler's version ID: the deployment the history already has is rejected.
+        // Without `cf`'s version ID: the deployment the history already has is rejected.
         let calls = Calls()
         #expect(await recorder(calls, deployments: reads).record(publish(dir))?.versionID == "v1")
         #expect(await calls.deploymentReads == 2)
         #expect(await PublishHistoryStore(configDirectory: dir).entries().map(\.versionID) == ["v0", "v1"])
     }
 
-    @Test("with wrangler's version ID, only a deployment serving it is this publish")
-    func matchesWranglerVersion() async throws {
+    @Test("with cf's version ID, only a deployment serving it is this publish")
+    func matchesDeployedVersion() async throws {
         let dir = try configDir()
         defer { try? FileManager.default.removeItem(at: dir) }
         let calls = Calls()
@@ -152,7 +153,7 @@ struct PublishHistoryRecorderTests {
         #expect(await stderr(logs).contains("couldn't read this publish's version from Cloudflare"))
     }
 
-    @Test("wrangler's version ID is read from its deploy output")
+    @Test("the version ID is read from its deploy output")
     func versionIDFromOutput() {
         let output = """
         Uploaded my-site (3.21 sec)
@@ -160,8 +161,8 @@ struct PublishHistoryRecorderTests {
           https://my-site.example.workers.dev
         Current Version ID: 0b5f1a7e-1234-4cde-8f00-0123456789ab
         """
-        #expect(PublishHistoryRecorder.versionID(fromWranglerOutput: output) == "0b5f1a7e-1234-4cde-8f00-0123456789ab")
-        #expect(PublishHistoryRecorder.versionID(fromWranglerOutput: "Uploaded my-site") == nil)
+        #expect(PublishHistoryRecorder.versionID(fromDeployOutput: output) == "0b5f1a7e-1234-4cde-8f00-0123456789ab")
+        #expect(PublishHistoryRecorder.versionID(fromDeployOutput: "Uploaded my-site") == nil)
     }
 
     @Test("cf's version ID is read from inside its | log gutter (#2081)")
@@ -171,7 +172,7 @@ struct PublishHistoryRecorderTests {
         |    https://my-site.example.workers.dev
         |  Current Version ID: 0b5f1a7e-1234-4cde-8f00-0123456789ab
         """
-        #expect(PublishHistoryRecorder.versionID(fromWranglerOutput: output) == "0b5f1a7e-1234-4cde-8f00-0123456789ab")
+        #expect(PublishHistoryRecorder.versionID(fromDeployOutput: output) == "0b5f1a7e-1234-4cde-8f00-0123456789ab")
     }
 
     @Test("a publish Cloudflare never shows isn't recorded")
@@ -227,13 +228,13 @@ struct PublishHistoryRecorderTests {
         #expect(await failing.record(publish(dir)) == nil)
     }
 
-    @Test("the Worker's name is wrangler.toml's top-level name, not a table's")
+    @Test("the Worker's name is the one in its config, not a binding's")
     func workerName() throws {
         let dir = try configDir()
         defer { try? FileManager.default.removeItem(at: dir) }
-        #expect(PublishHistoryRecorder.workerName(configDirectory: dir) == "my-site")
-        try WranglerConfigFile.write("main = \"x\"\n[assets]\nname = \"ASSETS\"\n", configDirectory: dir)
-        #expect(PublishHistoryRecorder.workerName(configDirectory: dir) == nil)
+        #expect(CloudflareConfigFile.workerName(configDirectory: dir) == "my-site")
+        try CloudflareConfigFile.write("      DB: bindings.d1({ name: \"db\", id: \"1\" }),\n", configDirectory: dir)
+        #expect(CloudflareConfigFile.workerName(configDirectory: dir) == nil)
     }
 
     @Test("the deploy message names the changed pages, against the last recorded manifest")
@@ -278,7 +279,7 @@ struct PublishHistoryRecorderTests {
         #expect(PublishHistoryRecorder.message(changedPages: long).utf8.count == PublishHistoryRecorder.messageByteLimit)
     }
 
-    @Test("the deploy message reaches wrangler as --tag and --message")
+    @Test("the deploy message reaches cf as --tag and --message")
     func versionMessageArguments() {
         #expect(DeployVersionMessage.arguments(from: [:]).isEmpty)
         #expect(DeployVersionMessage.arguments(from: [DeployVersionMessage.environmentKey: "Changed /"])

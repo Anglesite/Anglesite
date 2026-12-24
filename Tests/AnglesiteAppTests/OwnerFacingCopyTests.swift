@@ -63,19 +63,19 @@ struct OwnerFacingCopyTests {
         }
     }
 
-    @Test("operation summaries translate the build/wrangler shapes and pass owner-phrased reasons through")
+    @Test("operation summaries translate the build/deploy shapes and pass owner-phrased reasons through")
     func operationSummaries() {
         let build = OwnerFacingCopy.operation(reason: "npm run build failed (exit 1)", exitCode: 1)
         #expect(!Self.usesForbiddenVocabulary(build.summary))
         #expect(build.detail == "npm run build failed (exit 1)")
 
-        let wrangler = OwnerFacingCopy.operation(reason: "wrangler exited with code 1", exitCode: 1)
-        #expect(!Self.usesForbiddenVocabulary(wrangler.summary))
-        #expect(wrangler.detail == "wrangler exited with code 1")
+        let deploy = OwnerFacingCopy.operation(reason: "cf deploy exited with code 1", exitCode: 1)
+        #expect(!Self.usesForbiddenVocabulary(deploy.summary))
+        #expect(deploy.detail == "cf deploy exited with code 1")
 
         // Regression (#1963 review): a "the deploy likely succeeded" outcome must not read as a
         // rejection on the primary surface.
-        let unconfirmedReason = "wrangler exited successfully (code 0), but no deployed URL could be found in its output — the deploy likely succeeded; check the deploy log for the URL"
+        let unconfirmedReason = "cf deploy exited successfully (code 0), but no deployed URL could be found in its output — the deploy likely succeeded; check the deploy log for the URL"
         let unconfirmed = OwnerFacingCopy.operation(reason: unconfirmedReason, exitCode: 0)
         #expect(!Self.usesForbiddenVocabulary(unconfirmed.summary))
         #expect(!unconfirmed.summary.localizedCaseInsensitiveContains("didn't accept"))
@@ -128,7 +128,7 @@ struct OwnerFacingCopyTests {
 
     @Test("publish and build failures say what is safe")
     func operationSummariesSayWhatIsSafe() {
-        for reason in ["npm run build failed (exit 1)", "wrangler exited with code 1"] {
+        for reason in ["npm run build failed (exit 1)", "cf deploy exited with code 1"] {
             let summary = OwnerFacingCopy.operation(reason: reason, exitCode: 1).summary
             #expect(summary.contains("your edits are saved"), "no safe statement: \(summary)")
         }

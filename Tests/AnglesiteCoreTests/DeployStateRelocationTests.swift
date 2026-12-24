@@ -20,48 +20,10 @@ struct DeployStateRelocationTests {
     @Test("a migrated site has nothing to do")
     func migratedSiteIsANoOp() throws {
         let (source, config) = tmpDirs()
-        try write("node_modules/\nwrangler.toml\n", to: source.appendingPathComponent(".gitignore"))
         try write("SITE_NAME=Acme\nCF_PROJECT_NAME=acme\n", to: source.appendingPathComponent(".site-config"))
-        try WranglerConfigFile.write("name = \"acme\"\n", configDirectory: config)
 
         #expect(DeployStateRelocation.check(sourceDirectory: source, configDirectory: config).isEmpty)
         #expect(DeployStateRelocation.apply(sourceDirectory: source, configDirectory: config).isEmpty)
-    }
-
-    @Test("a Source/ with no .gitignore at all is not given one")
-    func noGitignoreIsLeftAlone() {
-        let (source, config) = tmpDirs()
-        let plan = DeployStateRelocation.check(sourceDirectory: source, configDirectory: config)
-        #expect(plan.isEmpty)
-        #expect(!FileManager.default.fileExists(atPath: source.appendingPathComponent(".gitignore").path))
-    }
-
-    @Test("moves Source/wrangler.toml into Config/ and reports it as a touched (removed) path")
-    func movesWranglerConfig() throws {
-        let (source, config) = tmpDirs()
-        let toml = "name = \"acme\"\n\n[[d1_databases]]\nbinding = \"AUTH_DB\"\ndatabase_id = \"d1-id\"\n"
-        try write(toml, to: source.appendingPathComponent("wrangler.toml"))
-
-        let plan = DeployStateRelocation.check(sourceDirectory: source, configDirectory: config)
-        #expect(plan.legacyWranglerConfigPresent)
-
-        let touched = DeployStateRelocation.apply(sourceDirectory: source, configDirectory: config)
-        #expect(touched == ["wrangler.toml"])
-        #expect(WranglerConfigFile.read(configDirectory: config) == toml)
-        #expect(!FileManager.default.fileExists(atPath: source.appendingPathComponent("wrangler.toml").path))
-        #expect(DeployStateRelocation.check(sourceDirectory: source, configDirectory: config).isEmpty)
-    }
-
-    @Test("when Config/ already holds a wrangler.toml, it wins and the Source/ copy is just removed")
-    func configCopyWinsOverStaleSourceCopy() throws {
-        let (source, config) = tmpDirs()
-        try WranglerConfigFile.write("name = \"acme\"\ndatabase_id = \"current\"\n", configDirectory: config)
-        try write("name = \"acme\"\ndatabase_id = \"stale-from-a-clone\"\n", to: source.appendingPathComponent("wrangler.toml"))
-
-        let touched = DeployStateRelocation.apply(sourceDirectory: source, configDirectory: config)
-        #expect(touched == ["wrangler.toml"])
-        #expect(WranglerConfigFile.read(configDirectory: config)?.contains("current") == true)
-        #expect(!FileManager.default.fileExists(atPath: source.appendingPathComponent("wrangler.toml").path))
     }
 
     @Test("moves the CF_WORKER_DEPLOYED/CF_WORKER_PROVISIONED/CF_SOURCE_BUCKET markers into SiteSettings and strips them from .site-config")
@@ -101,33 +63,5 @@ struct DeployStateRelocationTests {
         #expect(settings.workerProvisioned == true)
         #expect(settings.workerDeployed == nil)
         #expect(settings.sourceBundleBucket == nil)
-    }
-
-    @Test("adds wrangler.toml to an existing .gitignore, additively")
-    func addsGitignoreEntry() throws {
-        let (source, config) = tmpDirs()
-        try write("node_modules/\ndist/\n", to: source.appendingPathComponent(".gitignore"))
-
-        #expect(DeployStateRelocation.check(sourceDirectory: source, configDirectory: config).gitignoreEntryMissing)
-        let touched = DeployStateRelocation.apply(sourceDirectory: source, configDirectory: config)
-        #expect(touched == [".gitignore"])
-
-        let gitignore = try String(contentsOf: source.appendingPathComponent(".gitignore"), encoding: .utf8)
-        #expect(gitignore.hasPrefix("node_modules/\ndist/\n"))
-        #expect(gitignore.split(separator: "\n").contains("wrangler.toml"))
-        #expect(!DeployStateRelocation.check(sourceDirectory: source, configDirectory: config).gitignoreEntryMissing)
-    }
-
-    @Test("a full legacy site migrates all three in one pass and is a no-op afterwards")
-    func fullLegacySiteMigratesInOnePass() throws {
-        let (source, config) = tmpDirs()
-        try write("name = \"acme\"\n", to: source.appendingPathComponent("wrangler.toml"))
-        try write("CF_PROJECT_NAME=acme\nCF_WORKER_DEPLOYED=true\n", to: source.appendingPathComponent(".site-config"))
-        try write("node_modules/\n", to: source.appendingPathComponent(".gitignore"))
-
-        let touched = DeployStateRelocation.apply(sourceDirectory: source, configDirectory: config)
-        #expect(Set(touched) == ["wrangler.toml", ".site-config", ".gitignore"])
-        #expect(DeployStateRelocation.check(sourceDirectory: source, configDirectory: config).isEmpty)
-        #expect(DeployStateRelocation.apply(sourceDirectory: source, configDirectory: config).isEmpty)
     }
 }

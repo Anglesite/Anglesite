@@ -8,7 +8,7 @@ import { fileURLToPath } from "node:url";
 import { execFileSync } from "node:child_process";
 
 const TEMPLATE_ROOT = join(dirname(fileURLToPath(import.meta.url)), "..", "..");
-const EXCLUDED = /(^|\/)(node_modules|dist|\.astro|\.wrangler)(\/|$)/;
+const EXCLUDED = /(^|\/)(node_modules|dist|\.astro|\.cloudflare)(\/|$)/;
 
 function htmlLangOf(html: string): string | undefined {
   return html.match(/<html lang="([^"]*)"/)?.[1];

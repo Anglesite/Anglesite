@@ -16,7 +16,7 @@ import { execFileSync } from "node:child_process";
 // Resources/Template/ — two `..` up from src/layouts/
 const TEMPLATE_ROOT = join(dirname(fileURLToPath(import.meta.url)), "..", "..");
 
-const EXCLUDED = /(^|\/)(node_modules|dist|\.astro|\.wrangler)(\/|$)/;
+const EXCLUDED = /(^|\/)(node_modules|dist|\.astro|\.cloudflare)(\/|$)/;
 
 const VARIANT_FIXTURE_PAGE = `---
 import BaseLayout from "../layouts/BaseLayout.astro";

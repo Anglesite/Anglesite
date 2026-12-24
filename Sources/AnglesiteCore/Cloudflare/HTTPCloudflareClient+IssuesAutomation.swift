@@ -20,7 +20,7 @@ import FoundationNetworking
 /// secret can't be changed after creation (its `PUT` takes only a name), so a new secret means a
 /// new destination.
 public protocol WorkerIssuesAutomationAPI: Sendable {
-    /// The token's first visible account — the one `wrangler deploy` publishes to.
+    /// The token's first visible account — the one `cf deploy` publishes to.
     func accountID(apiToken: String) async throws -> String
     /// Creates a generic webhook destination and returns its id.
     func createNotificationWebhook(

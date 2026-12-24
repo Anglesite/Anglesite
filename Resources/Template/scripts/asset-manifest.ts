@@ -12,11 +12,10 @@
  *
  * It prints `{"version":1,"directory":…,"manifest":{"/path":{"hash","size"}}}` to stdout. With no
  * argument, the directory is the one the build pointed the deploy at: Build Output v1's
- * `workers/default/assets` for an EmDash site on adapter 15 (`build-output.ts`),
- * `dist/server/wrangler.json`'s `assets.directory` for one on adapter 14, otherwise `dist`, whose
+ * `workers/default/assets` for an EmDash site (`build-output.ts`), otherwise `dist`, whose
  * files a static site's publish uploads as they are.
  *
- * It reproduces the manifest that `cf` sends, which is the one wrangler sent. A hash is the first
+ * It reproduces the manifest that `cf` sends. A hash is the first
  * 32 hex characters of BLAKE3 over the file's base64 contents followed by its extension, through
  * the same `hash-wasm`. The files `cf` leaves out are left out here: `.assetsignore`, `_headers`,
  * `_redirects`, directories and whatever `.assetsignore` lists. `asset-manifest.test.ts` checks
@@ -25,7 +24,7 @@
  * `.assetsignore` uses gitignore patterns, matched without regard to case. Only patterns that
  * name paths outright are supported: plain names, optionally anchored with a leading `/` or
  * limited to directories with a trailing `/`. The EmDash build writes exactly that kind
- * (`wrangler.json`, `.dev.vars`). Anything else (wildcards, `!`, escapes, leading whitespace)
+ * (`.dev.vars`). Anything else (wildcards, `!`, escapes, leading whitespace)
  * exits with status 2 rather than guessing, and the app records no manifest for that publish.
  *
  * Exit status:
@@ -190,19 +189,7 @@ export async function buildAssetManifest(directory: string): Promise<AssetManife
 
 /** The assets directory the deploy uploads in `siteRoot` (see the header). */
 export function resolveAssetsDirectory(siteRoot: string): string {
-  const output = resolveBuildOutput(siteRoot);
-  if (output.layout === "build-output-v1") return output.publicDir;
-  const serverConfig = join(siteRoot, "dist/server/wrangler.json");
-  let config: { assets?: { directory?: string } } | undefined;
-  try {
-    config = JSON.parse(readFileSync(serverConfig, "utf8"));
-  } catch (error) {
-    if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error;
-  }
-  if (config === undefined) return join(siteRoot, "dist");
-  const directory = config.assets?.directory;
-  if (!directory) throw new UnsupportedAssetsError("dist/server/wrangler.json names no assets directory");
-  return resolve(siteRoot, "dist/server", directory);
+  return resolveBuildOutput(siteRoot).publicDir;
 }
 
 async function main(args: string[]): Promise<number> {

@@ -52,28 +52,12 @@ export default defineConfig({
   // Aliasing `readable-stream` to workerd's own `node:stream` sidesteps the double-definition
   // entirely (n3 only needs the ordinary Readable/Writable surface).
   //
-  // Verified test-pool-only, not a production bundling/runtime issue (2026-07-28, #1071 final
-  // review finding 5 — a prior version of this comment cited only `wrangler deploy --dry-run`,
-  // which just confirms bundling succeeds, not that the module evaluates cleanly at runtime, so
-  // this was re-checked against a real running Worker):
-  //  1. Removing this alias reproduces the crash exactly as described above when running
-  //     `npm run test:worker` — confirms the bug is real in this pool, not a stale comment.
-  //  2. `npx wrangler dev` (real workerd, the same binary/runtime a production deploy uses, not
-  //     an emulation) against a minimal wrangler.toml with `worker.ts` as `main` starts cleanly
-  //     ("Ready on http://localhost:18787") and serves requests through routes that transitively
-  //     import the same solid-pod → @dwk/rdf → n3 → readable-stream chain at module load — no
-  //     crash, no error in the logs, for either module evaluation (cold start) or a live request.
-  //  3. Root cause of the divergence: `readable-stream`'s own `package.json` has a `"browser"`
-  //     field remapping `lib/ours/index.js` → `lib/ours/browser.js` (confirmed by reading that
-  //     package.json directly). This Vitest pool's module resolution honors that `browser`
-  //     condition and loads the problematic `browser.js` variant; Wrangler's own esbuild-based
-  //     Workers bundler evidently does not (per point 2 — the exact same dependency chain loads
-  //     without incident under it). So the crash is an artifact of this test pool's resolution
-  //     conditions, not of workerd or of how a deployed Worker actually loads the module.
-  // This was checked directly rather than re-asserted from the prior comment's `--dry-run` claim,
-  // per the review finding's request for real verification. If a future dependency bump changes
-  // `readable-stream` or `n3`'s resolution behavior, re-verify with the same `wrangler dev` check
-  // before assuming this alias is still just a test-pool nicety.
+  // Only this test tool needs it. `readable-stream`'s own `package.json` has a `"browser"` field
+  // that maps `lib/ours/index.js` to the `lib/ours/browser.js` that crashes, and the test tool
+  // honors it. The Worker that a publish uploads (`cf build`, through `@cloudflare/vite-plugin`)
+  // has no copy of `readable-stream` in it at all: checked on 2026-12-24 by running that build in
+  // workerd (`vite preview` in the Worker's project), where the routes that load solid-pod answer
+  // (#1071, #2081). If `readable-stream` or `n3` changes how it resolves, check that again.
   resolve: {
     alias: {
       "readable-stream": "node:stream",
@@ -104,8 +88,8 @@ export default defineConfig({
         // so the test binding needs the object form with `useSQLite: true` — the brief's plain
         // `{ ACTOR: "ActivityPubObject" }` string shorthand defaults to the classic KV-backed
         // storage API and throws "SQL is not enabled for this Durable Object class" the moment
-        // the class is instantiated. This mirrors `new_sqlite_classes` (not `new_classes`) in the
-        // generated wrangler.toml migration (see `WorkerComposition.generateWranglerToml`, Swift).
+        // the class is instantiated. This mirrors the `storage: "sqlite"` export in the
+        // generated cloudflare.config.ts (see `CloudflareConfigScript`, Swift).
         durableObjects: { ACTOR: { className: "ActivityPubObject", useSQLite: true } },
         bindings: {
           TOKEN_SIGNING_KEY: "test-token-signing-key-with-at-least-32-bytes",

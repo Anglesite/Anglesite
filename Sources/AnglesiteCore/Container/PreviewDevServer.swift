@@ -3,7 +3,7 @@ import Foundation
 /// The preview's dev server in the guest (#2081 slice 5,
 /// `docs/specs/2026-12-16-emdash-cloudflare-config-decision.md`).
 ///
-/// On a site with `@astrojs/cloudflare` 15 and `cf`, `astro dev` runs the site's own Worker
+/// On an EmDash site, `astro dev` runs the site's own Worker
 /// (`src/worker.ts`, which also routes the social endpoints) on the Workers runtime, with the
 /// bindings in `cloudflare.config.ts`. That is what `cf dev` starts too: it runs the project's
 /// framework dev command. So the preview stages the app-owned `Config/cloudflare.config.ts` into
@@ -36,26 +36,29 @@ public enum PreviewDevServer {
     }
 
     /// Writes `$1` (base64) to `cloudflare.config.ts` in the working directory, only when `$1` is
-    /// set and the installed packages are adapter 15 and `cf`. On any other site the file would
-    /// import `cf/config`, which isn't installed. A fresh clone has no copy, because the file is
+    /// set and `cf` is installed. On a site whose packages aren't up to date yet, the file would
+    /// import `cf/config`, which isn't there. A fresh clone has no copy, because the file is
     /// never in the site's repository (D6).
     ///
     /// The text is decoded to a side file and moved into place, so a failed decode or write
     /// leaves no `cloudflare.config.ts` behind: a partial one would break `astro dev` and pass
     /// ``servesWorkerTest``.
     public static let configStagingScript =
-        "if [ -n \"$1\" ] && \(WranglerInvocation.cloudflareToolchainTest); then "
+        "if [ -n \"$1\" ] && \(cfInstalledTest); then "
         + "printf '%s' \"$1\" | base64 -d > \(partialFilename) && mv -f \(partialFilename) \(CloudflareConfigFile.filename) "
         + "|| { rm -f \(partialFilename); false; }; fi"
+
+    /// Succeeds, in the site's directory, when the site's own `cf` is installed.
+    private static let cfInstalledTest = "[ -x node_modules/.bin/cf ]"
 
     /// Where ``configStagingScript`` decodes the file before moving it into place.
     static let partialFilename = "\(CloudflareConfigFile.filename).partial"
 
     /// Exits 0, run in the guest clone, when the preview's dev server runs the site's own Worker:
-    /// `cloudflare.config.ts` was staged and the installed packages read it. The runtime then
+    /// `cloudflare.config.ts` was staged. The runtime then
     /// points the local Worker URL at the preview and starts no separate session.
     public static let servesWorkerTest =
-        "[ -f \(CloudflareConfigFile.filename) ] && \(WranglerInvocation.cloudflareToolchainTest)"
+        "[ -f \(CloudflareConfigFile.filename) ] && \(cfInstalledTest)"
 
     /// `$1` for ``launchArgv(siteDirectory:port:host:cloudflareConfig:)``: the file's text in
     /// base64, or empty for none.

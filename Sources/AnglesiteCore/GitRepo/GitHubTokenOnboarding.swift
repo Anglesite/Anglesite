@@ -5,7 +5,7 @@ import Foundation
 /// SwiftUI. Mirrors `TokenOnboarding` (Cloudflare)'s verify → persist → flash → re-check-cancel →
 /// proceed ordering, but against `GitHubTokenVerifying`/`GitHubAccount` and without a
 /// `siteDirectory` parameter — GitHub token verification is a plain `GET /user` call with no
-/// site-scoped check, unlike Cloudflare's wrangler-based verification. Kept as a separate type
+/// site-scoped check, unlike Cloudflare's verification. Kept as a separate type
 /// rather than generalizing `TokenOnboarding<Account>`, since that would mean touching
 /// `DeployModel` too — out of scope for #654.
 ///

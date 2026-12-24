@@ -235,7 +235,7 @@ public enum WorkerRouteClaims {
     /// Deterministic `[assets].run_worker_first` patterns for a set of route claims: exact
     /// claims contribute their path, prefix claims their path plus a `path/*` glob (Cloudflare's
     /// glob does not match the bare prefix path itself). Sorted and deduplicated so regenerated
-    /// Wrangler configuration diffs are stable.
+    /// configuration diffs are stable.
     public static func runWorkerFirstPatterns(_ claims: [WorkerRouteClaim]) -> [String] {
         var patterns = Set<String>()
         for claim in claims {

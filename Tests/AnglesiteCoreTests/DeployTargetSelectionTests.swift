@@ -43,7 +43,7 @@ struct DeployTargetSelectionTests {
             switch step {
             case .preflight:
                 return DeployStepResult(exitCode: 0, output: #"{"version":1,"ok":true,"failures":[],"warnings":[]}"#)
-            case .wrangler:
+            case .deploy:
                 return DeployStepResult(exitCode: 0, output: "Published x (0.1 sec)\n  https://x.workers.dev")
             default:
                 return DeployStepResult(exitCode: 0, output: "")
@@ -170,13 +170,13 @@ struct DeployTargetSelectionTests {
         guard case .succeeded = result else {
             Issue.record("expected .succeeded, got \(result)"); return
         }
-        #expect(executor.ran(.wrangler))
+        #expect(executor.ran(.deploy))
         #expect(!executor.ran(.githubPagesPublish))
     }
 
     // MARK: End-to-end through deploy()
 
-    @Test("a githubPages site publishes through the GitHub Pages target, never through wrangler")
+    @Test("a githubPages site publishes through the GitHub Pages target, never through Cloudflare")
     func githubPagesSitePublishesThroughItsTarget() async throws {
         let siteDirectory = try makeSiteDirectory()
         defer { try? FileManager.default.removeItem(at: siteDirectory) }
@@ -205,7 +205,7 @@ struct DeployTargetSelectionTests {
         }
         #expect(url == URL(string: "https://acme.github.io/acme-pages/")!)
         #expect(executor.ran(.githubPagesPublish))
-        #expect(!executor.ran(.wrangler), "a GitHub Pages site must never reach the Cloudflare publish step")
+        #expect(!executor.ran(.deploy), "a GitHub Pages site must never reach the Cloudflare publish step")
     }
 
     @Test("a site with no declaration still publishes through Cloudflare, unchanged")
@@ -226,7 +226,7 @@ struct DeployTargetSelectionTests {
         guard case .succeeded = result else {
             Issue.record("expected .succeeded, got \(result)"); return
         }
-        #expect(executor.ran(.wrangler))
+        #expect(executor.ran(.deploy))
         #expect(!executor.ran(.githubPagesPublish))
     }
 }

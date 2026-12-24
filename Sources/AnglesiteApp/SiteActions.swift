@@ -153,7 +153,7 @@ enum SiteActions {
             "node_modules/",
             "dist/",
             ".astro/",
-            ".wrangler/",
+            ".cloudflare/",
             ".env*",
         ]
         var existing = fileManager.fileExists(atPath: url.path)

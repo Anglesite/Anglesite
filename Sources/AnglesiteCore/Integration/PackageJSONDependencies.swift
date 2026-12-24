@@ -157,6 +157,27 @@ public enum PackageJSONDependencies {
         return result
     }
 
+    /// Takes each package out of `dependencies` and `devDependencies`, with its comma, and leaves
+    /// the rest of the file as it is.
+    ///
+    /// - Parameters:
+    ///   - names: The packages to take out. One that isn't there is skipped.
+    ///   - text: The raw `package.json`.
+    /// - Returns: The new text.
+    static func removing(_ names: [String], from text: String) -> String {
+        var result = text
+        for name in names {
+            let entry = "\"\(NSRegularExpression.escapedPattern(for: name))\"\\s*:\\s*\"[^\"]*\""
+            // After another entry it goes with the comma before it; as the first, with the one after.
+            guard let regex = try? NSRegularExpression(pattern: "\\s*,\\s*\(entry)|\(entry)\\s*,\\s*|\(entry)") else { continue }
+            for key in ["dependencies", "devDependencies"] {
+                guard let span = objectSpan(forKey: key, in: result) else { continue }
+                result = regex.stringByReplacingMatches(in: result, range: NSRange(span, in: result), withTemplate: "")
+            }
+        }
+        return result
+    }
+
     /// Adds each offer to the end of the root-level `overrides`, making that object at the end of
     /// the file when there is none (#2673). Unlike ``applyAdditions(_:to:)``, this has to be able
     /// to make its section: most projects that weren't scaffolded by Anglesite have no `overrides`,

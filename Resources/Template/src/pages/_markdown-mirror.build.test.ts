@@ -16,7 +16,7 @@ import { execFileSync } from "node:child_process";
 // Resources/Template/ — two `..` up from src/pages/
 const TEMPLATE_ROOT = join(dirname(fileURLToPath(import.meta.url)), "..", "..");
 
-const EXCLUDED = /(^|\/)(node_modules|dist|\.astro|\.wrangler)(\/|$)/;
+const EXCLUDED = /(^|\/)(node_modules|dist|\.astro|\.cloudflare)(\/|$)/;
 
 test("markdown-mirror routes emit .md siblings for blog and entry-collection pages", async () => {
   const fixtureDir = await mkdtemp(join(tmpdir(), "anglesite-markdown-mirror-fixture-"));

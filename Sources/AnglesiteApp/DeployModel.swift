@@ -5,7 +5,7 @@ import AnglesiteCore
 /// live log stream, the terminal `Phase`, and the two presentation flags the views consume.
 ///
 /// Subscribes to `LogCenter` for the deploy's lifetime, filtering by source so the drawer only
-/// shows wrangler / build output (not unrelated Astro or MCP traffic). Subscription is dropped
+/// shows deploy / build output (not unrelated Astro or MCP traffic). Subscription is dropped
 /// once the deploy resolves — the drawer keeps the captured `logLines` so the user can read and
 /// copy them after dismissal becomes available.
 @MainActor
@@ -166,7 +166,7 @@ final class DeployModel {
     private(set) var activityPubHandleRenameChange: (from: String, to: String)?
     /// Bound to a `.sheet` in `SiteWindow` for a `.conflict` domain-attach outcome (#1077) — the
     /// transfer domain is already attached to a *different* Worker. Dismiss-only; doesn't block
-    /// the drawer or further deploys, since wrangler already succeeded by the time this runs.
+    /// the drawer or further deploys, since the upload already succeeded by the time this runs.
     var domainConflictPresented: Bool = false
     /// Bound to a `.sheet` in `SiteWindow` for the `.domainConfigDrift` outcome (#1173) — the
     /// site's declared `anglesite.json` domain has drifted from its live Cloudflare state.
@@ -926,8 +926,7 @@ final class DeployModel {
         workersPlanQuestionError = nil
     }
 
-    /// Applies a new Worker name to `wrangler.toml`/`.site-config` via `WorkerNameRename.apply`
-    /// (repairing a missing file or name line, #2291), then retries the parked deploy — which
+    /// Applies a new Worker name to `.site-config` via `WorkerNameRename.apply` (#2291), then retries the parked deploy — which
     /// re-runs the collision check against the new name.
     ///
     /// Two callers: `runDeploy`'s `.workerNameConflict` case with `automatic: true`, which picks a
@@ -944,22 +943,9 @@ final class DeployModel {
             return
         }
         do {
-            try WorkerNameRename.apply(
-                newName: newName, siteDirectory: pending.siteDirectory, configDirectory: pending.configDirectory,
-                repairingConfig: true)
-        } catch let error as WorkerNameRename.RenameError {
-            // `repairingConfig: true` rebuilds a missing settings file or name line, so in practice
-            // only `.invalidName` reaches here; the other cases stay for exhaustiveness.
-            switch error {
-            case .invalidName:
-                workerNameConflictError = OwnerFacingCopy.failure(String(localized: "Use only lowercase letters, numbers, hyphens, and underscores."))
-            case .wranglerConfigMissing, .nameLineNotFound:
-                workerNameConflictError = OwnerFacingCopy.failure(
-                    String(localized: "Anglesite couldn't rename your site."),
-                    safe: String(localized: "Nothing was published."),
-                    next: String(localized: "Try again."),
-                    error: error)
-            }
+            try WorkerNameRename.apply(newName: newName, siteDirectory: pending.siteDirectory)
+        } catch WorkerNameRename.RenameError.invalidName {
+            workerNameConflictError = OwnerFacingCopy.failure(String(localized: "Use only lowercase letters, numbers, hyphens, and underscores."))
             showConflictSheetAfterAutomaticRenameFailed(automatic)
             return
         } catch {
@@ -1315,10 +1301,9 @@ final class DeployModel {
         // exposed `executor` — so the test-injection path (a fully pre-built `DeployCommand` with
         // a fake executor) continues to work unmodified. Shared with `socialCommand` below rather
         // than each seam building its own, separately-configured executor, so a container-backed
-        // deploy's wrangler-subcommand provisioning runs through the exact same in-guest executor
+        // deploy's provisioning runs through the exact same in-guest executor
         // the deploy steps themselves do (#1821 task 15).
         let containerExecutor: any DeployExecutor
-        let containerSecretRunner: SocialWorkerProvisionCommand.SecretRunner?
         if let cc = containerControl {
             // `.committed` (#2255): Publish builds, scans and deploys the site's committed work,
             // not outside edits that are only in the preview. One executor per attempt, so the
@@ -1330,12 +1315,8 @@ final class DeployModel {
                 logCenter: logCenter,
                 workTree: .committed
             )
-            let containerCommandRunner = ContainerCommandRunner(
-                control: cc.control, siteID: cc.siteID, configDirectory: configDirectory, logCenter: logCenter)
-            containerSecretRunner = containerCommandRunner.secretRunner
         } else {
             containerExecutor = command.executor
-            containerSecretRunner = nil
         }
 
         // Effective active worker set (#709 design §4-5, #825): the content-graph snapshot build
@@ -1471,7 +1452,6 @@ final class DeployModel {
             },
             executor: containerExecutor,
             signInSecretStore: presentation == .foreground ? keychain : keychain.withoutUserInteraction,
-            secretRunner: containerSecretRunner ?? SocialWorkerProvisionCommand.defaultSecretRunner,
             // Forwards the same seam `provision()`'s internal `DeployCommand.deploy` uses for its
             // own end-of-pipeline check (both are built from `cloudflareTarget.workerScriptNamesSource`
             // above), so `provision()`'s pre-provisioning check (#1075) agrees with `deploy`'s —
@@ -1544,7 +1524,7 @@ final class DeployModel {
             // into DeployCommand's pre-build /.well-known/ collision check.
             wellKnownDynamicClaims: WorkerRouteClaims.wellKnownClaims(effectiveRouteClaims),
             // #2095: Settings ▸ Advanced ▸ Developer Tools opt-in. Threaded on every deploy —
-            // wrangler turns Issues back off whenever the config omits the key.
+            // `cf` turns Issues back off whenever the config omits the key.
             issuesEnabled: tracksWorkerIssues,
             issuesProof: WorkerIssuesProof.valueForPublish(
                 siteID: siteID, enabled: tracksWorkerIssues && !workers.isEmpty,
@@ -1583,9 +1563,8 @@ final class DeployModel {
 
         // #1821 final review finding 1: persist the resources provisioned so far on EVERY
         // outcome, not just `.succeeded` — every `SocialWorkerProvisionCommand.Result` case
-        // carries them (see that type's own doc comment). Since the TOML-rescrape fallback that
-        // used to recover already-created resource ids from `wrangler.toml` on disk is gone,
-        // `provisionedWorkerResources` is now the ONLY source of truth for "what's already been
+        // carries them (see that type's own doc comment), and
+        // `provisionedWorkerResources` is the ONLY source of truth for "what's already been
         // created" — leaving this gated on `.succeeded` meant a failure partway through (e.g. a
         // KV create failing after D1 succeeded) lost those ids entirely, and the next attempt
         // would re-issue `d1 create`/`kv namespace create` against names that already exist on
@@ -1605,7 +1584,7 @@ final class DeployModel {
             do {
                 try await configStore.update { $0.provisionedWorkerResources = provisionResult.resources }
             } catch {
-                // Best-effort: resource ids are also recoverable from `Config/wrangler.toml`.
+                // Best-effort: the next publish finds the resources by name.
             }
         }
 
@@ -1741,7 +1720,7 @@ final class DeployModel {
                         siteBase: socialAddress,
                         secretStore: self.keychain,
                         confirmAddress: {
-                            // wrangler has just printed the other address. The domain comes from a
+                            // `cf` has just printed the other address. The domain comes from a
                             // file, and the owner may have lost it since.
                             guard socialAddress != url else { return true }
                             guard let cloudflareTarget, let token = try? await cloudflareTarget.tokenSource()

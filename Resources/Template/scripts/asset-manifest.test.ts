@@ -154,19 +154,19 @@ test("matches cf when .assetsignore names paths", async (t) => {
   const project = tempDir(t);
   const assets = join(project, "public");
   sampleAssets(assets);
-  write(assets, "wrangler.json", "{}");
+  write(assets, "secrets.json", "{}");
   write(assets, ".dev.vars", "SECRET=x");
-  write(assets, "deep/wrangler.json", "{}");
+  write(assets, "deep/secrets.json", "{}");
   write(assets, "Drafts/post.html", "draft");
   write(assets, "notes/todo.txt", "todo");
   write(assets, "keep/notes", "a file named like a directory pattern");
   write(assets, "_worker.js/index.js", "a Pages worker, ignored below");
   // What the EmDash build writes, plus the other plain forms: a name in a different case, an
   // anchored path, a directory-only pattern, a comment, a blank line and trailing spaces.
-  write(assets, ".assetsignore", "# build output\nwrangler.json\n.dev.vars\n\ndrafts\n/about/index.html  \nnotes/\n_worker.js\n");
+  write(assets, ".assetsignore", "# build output\nsecrets.json\n.dev.vars\n\ndrafts\n/about/index.html  \nnotes/\n_worker.js\n");
   const ours = await buildAssetManifest(assets);
   assert.deepEqual(ours, await cfManifest(t, assets));
-  for (const gone of ["/wrangler.json", "/deep/wrangler.json", "/.dev.vars", "/Drafts/post.html", "/about/index.html", "/notes/todo.txt", "/.assetsignore"]) {
+  for (const gone of ["/secrets.json", "/deep/secrets.json", "/.dev.vars", "/Drafts/post.html", "/about/index.html", "/notes/todo.txt", "/.assetsignore"]) {
     assert.equal(ours[gone], undefined, gone);
   }
   assert.ok(ours["/keep/notes"], "a directory-only pattern doesn't match a file");
@@ -177,14 +177,14 @@ test("matches cf on CRLF lines, trailing tabs and a real U+FFFD", async (t) => {
   const project = tempDir(t);
   const assets = join(project, "public");
   sampleAssets(assets);
-  write(assets, "wrangler.json", "{}");
+  write(assets, "secrets.json", "{}");
   write(assets, "drafts/post.html", "draft");
   write(assets, "\uFFFD.html", "a name with the replacement character");
   // As saved by an editor on Windows, with a trailing tab on one line.
-  write(assets, ".assetsignore", "wrangler.json\r\ndrafts\t\r\n\uFFFD.html\r\n");
+  write(assets, ".assetsignore", "secrets.json\r\ndrafts\t\r\n\uFFFD.html\r\n");
   const ours = await buildAssetManifest(assets);
   assert.deepEqual(ours, await cfManifest(t, assets));
-  for (const gone of ["/wrangler.json", "/drafts/post.html", "/\uFFFD.html"]) assert.equal(ours[gone], undefined, gone);
+  for (const gone of ["/secrets.json", "/drafts/post.html", "/\uFFFD.html"]) assert.equal(ours[gone], undefined, gone);
 });
 
 test("an .assetsignore that isn't UTF-8 is refused by both", async (t) => {
@@ -196,7 +196,7 @@ test("an .assetsignore that isn't UTF-8 is refused by both", async (t) => {
   assert.equal(cf.manifest, undefined, "cf stops before uploading");
   assert.match(cf.output, /must be UTF-8 encoded/);
   await assert.rejects(buildAssetManifest(assets), InvalidAssetsError);
-  write(assets, ".assetsignore", "wrangler.json\0\n");
+  write(assets, ".assetsignore", "secrets.json\0\n");
   await assert.rejects(buildAssetManifest(assets), InvalidAssetsError);
 });
 
@@ -224,10 +224,6 @@ test("exit status: 0 with a manifest, 1 only when cf will refuse, 2 otherwise", 
   assert.equal(missing.code, 2, "no assets directory isn't cf refusing anything");
   assert.match(missing.stderr, /not recorded/);
 
-  write(site, "dist/server/wrangler.json", "{ not json");
-  assert.equal((await runScript(site)).code, 2, "a malformed server config");
-
-  rmSync(join(site, "dist/server"), { recursive: true });
   write(site, "dist/.assetsignore", "*.map\n");
   assert.equal((await runScript(site)).code, 2, "a pattern it can't reproduce");
 
@@ -250,9 +246,9 @@ test("exit status: 0 with a manifest, 1 only when cf will refuse, 2 otherwise", 
 });
 
 test("plain patterns match the way gitignore does, ignoring case", () => {
-  const patterns = parseIgnorePatterns(["wrangler.json", "/top.html", "dir/", "a/b"]);
-  assert.equal(isIgnored("wrangler.json", patterns), true);
-  assert.equal(isIgnored("x/y/Wrangler.JSON", patterns), true);
+  const patterns = parseIgnorePatterns(["secrets.json", "/top.html", "dir/", "a/b"]);
+  assert.equal(isIgnored("secrets.json", patterns), true);
+  assert.equal(isIgnored("x/y/Secrets.JSON", patterns), true);
   assert.equal(isIgnored("top.html", patterns), true);
   assert.equal(isIgnored("x/top.html", patterns), false);
   assert.equal(isIgnored("dir/file", patterns), true);
@@ -268,15 +264,6 @@ test("assets cf would refuse are an error, not a manifest", async (t) => {
   await assert.rejects(buildAssetManifest(assets), InvalidAssetsError);
   write(assets, ".assetsignore", "");
   assert.ok((await buildAssetManifest(assets))["/_worker.js"], "an .assetsignore, even empty, allows it");
-});
-
-test("the assets directory follows the server build's wrangler.json when there is one", (t) => {
-  const site = tempDir(t);
-  assert.equal(resolveAssetsDirectory(site), join(site, "dist"));
-  write(site, "dist/server/wrangler.json", JSON.stringify({ assets: { directory: "../client" } }));
-  assert.equal(resolveAssetsDirectory(site), join(site, "dist/client"));
-  write(site, "dist/server/wrangler.json", JSON.stringify({ main: "entry.mjs" }));
-  assert.throws(() => resolveAssetsDirectory(site), UnsupportedAssetsError);
 });
 
 test("resolveAssetsDirectory: adapter 15's Build Output v1 deploys its default Worker's assets", (t) => {

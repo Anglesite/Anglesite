@@ -18,7 +18,7 @@ import type { McpSearchEntry } from "../lib/mcp-search-entries.ts";
 // Resources/Template/ — two `..` up from src/pages/
 const TEMPLATE_ROOT = join(dirname(fileURLToPath(import.meta.url)), "..", "..");
 
-const EXCLUDED = /(^|\/)(node_modules|dist|\.astro|\.wrangler)(\/|$)/;
+const EXCLUDED = /(^|\/)(node_modules|dist|\.astro|\.cloudflare)(\/|$)/;
 
 test("mcp-search-index.json includes the seed blog post when experimental.mcp is on", async () => {
   const fixtureDir = await mkdtemp(join(tmpdir(), "anglesite-mcp-search-index-fixture-"));

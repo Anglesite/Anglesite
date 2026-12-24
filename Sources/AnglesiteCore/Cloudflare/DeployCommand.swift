@@ -27,7 +27,7 @@ import Foundation
 ///      `DeployTarget` conformer gets a hook into this gate; `target.publish` is never called when
 ///      it blocks.
 ///   4. `target.publish(context:)` — publishes the build and performs any post-publish effects.
-///      `CloudflareDeployTarget`'s conformance runs `executor.run(step: .wrangler, …)` and parses
+///      `CloudflareDeployTarget`'s conformance runs `executor.run(step: .deploy, …)` and parses
 ///      the deployed URL out of the captured output.
 ///
 /// The executor streams each step's stdout+stderr into `LogCenter` line-by-line (under the
@@ -39,11 +39,11 @@ import Foundation
 ///     `hostDeployEnvironment()`) — safe shell/locale/proxy/Node vars only, no unrelated secrets.
 ///     This same curated environment is handed to the target via `DeployTargetContext
 ///     .baseEnvironment`; `CloudflareDeployTarget.publish` adds `CLOUDFLARE_API_TOKEN` to it only
-///     for the `.wrangler` (and `.bundleUpload`) steps it runs.
+///     for the `.deploy` (and `.bundleUpload`) steps it runs.
 ///
 /// **Cancellation**: cancelling the deploy task propagates through `executor.run` (the host
 /// executor awaits `ProcessSupervisor.waitForExitOrTerminate`, which SIGTERMs the in-flight
-/// subprocess and returns only once it has exited), so a cancelled build/wrangler is actually
+/// subprocess and returns only once it has exited), so a cancelled build/deploy is actually
 /// killed — and known to be dead by the time `.failed` comes back — rather than orphaned.
 public actor DeployCommand {
     /// Terminal outcome of one `deploy(...)` call. Every failure mode is a case, not a thrown
@@ -61,7 +61,7 @@ public actor DeployCommand {
         /// The candidate Worker name (`.site-config`'s `CF_PROJECT_NAME`) already exists on the
         /// connected Cloudflare account, and this site has never deployed before
         /// (`SiteSettings.workerDeployed` is not yet set, #1960) — refusing to silently let
-        /// `wrangler deploy` take over an unrelated (or stale) Worker. Carries the taken name for
+        /// `cf deploy` take over an unrelated (or stale) Worker. Carries the taken name for
         /// the UI's rename prompt (#740).
         case workerNameConflict(name: String)
         /// The site declares a `Source/anglesite.json` domain (#1169) whose live Cloudflare state
@@ -71,9 +71,9 @@ public actor DeployCommand {
         /// before redeploying (investigation doc §5.5 — deploy-time validation is a cheap check,
         /// not a second remediation surface).
         case domainConfigDrift(findings: [DomainConfigAudit.Finding])
-        /// `exitCode` is `nil` for pre-spawn refusals (no credential, no wrangler) and for spawn
+        /// `exitCode` is `nil` for pre-spawn refusals (no credential, no executor) and for spawn
         /// failures; otherwise it's the failing subprocess's exit code (including `0` for the
-        /// "wrangler exited cleanly but we couldn't find a URL" case).
+        /// "cf exited cleanly but we couldn't find a URL" case).
         case failed(reason: String, exitCode: Int32?)
     }
 
@@ -87,7 +87,7 @@ public actor DeployCommand {
     }
 
     /// Maps a site directory to how — or whether — a deploy-related subprocess can run there.
-    /// The host-side defaults on this type (`resolveBuildCommand`, `resolveWranglerCommand`) all
+    /// The host-side defaults on this type (`resolveBuildCommand`, `resolveDeployCommand`) all
     /// return `.unavailable` since embedded Node was retired; container runtimes inject real
     /// resolvers.
     public typealias CommandResolver = @Sendable (_ siteDirectory: URL) -> LaunchPlan
@@ -103,7 +103,7 @@ public actor DeployCommand {
 
     /// Fires once the domain-attach step resolves (#1077), for a "Transfer an existing domain"
     /// site — or immediately with `.skipped` for every other site. Only fired by
-    /// `CloudflareDeployTarget`, and only after a successful `wrangler` step; never fires on a
+    /// `CloudflareDeployTarget`, and only after a successful `.deploy` step; never fires on a
     /// failed/blocked deploy, and never fires for a target with no equivalent concept.
     public typealias DomainAttachObserver = @Sendable (CustomDomainAttachCommand.Result) -> Void
 
@@ -211,7 +211,7 @@ public actor DeployCommand {
     public func deploy(
         siteID: String,
         siteDirectory: URL,
-        /// The site's `Config/` directory — home of the generated `wrangler.toml`, the deploy
+        /// The site's `Config/` directory — home of the generated `cloudflare.config.ts`, the deploy
         /// markers (#1960), and the deployed-routes snapshot that route-coverage scanning
         /// compares against (#530).
         configDirectory: URL,
@@ -340,7 +340,7 @@ public actor DeployCommand {
         )
 
         // #2103: anything the build itself needs from the target. An EmDash site's build reads
-        // its Worker config, so its D1, R2 and KV are created and `Config/wrangler.toml` written
+        // its Worker config, so its D1, R2 and KV are created and `Config/cloudflare.config.ts` written
         // here. Nothing for a static target.
         if let failure = await target.prepare(context: context) {
             return failure
@@ -552,9 +552,9 @@ public actor DeployCommand {
         .error(reason: HostNodeRetirement.reason("pre-deploy check"))
     }
 
-    /// Default `CommandResolver`: host-side wrangler deploy was retired with embedded Node.
-    public static let resolveWranglerCommand: CommandResolver = { siteDirectory in
-        .unavailable(reason: HostNodeRetirement.reason("wrangler deploy"))
+    /// Default `CommandResolver`: host-side deploy was retired with embedded Node.
+    public static let resolveDeployCommand: CommandResolver = { siteDirectory in
+        .unavailable(reason: HostNodeRetirement.reason("deploy"))
     }
 
     /// Default `BuildCommandResolver`: host-side site build was retired with embedded Node.

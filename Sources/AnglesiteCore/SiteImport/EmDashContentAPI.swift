@@ -73,7 +73,7 @@ public enum EmDashContentAPIError: Error, Equatable {
 /// to each entry, and the media table that turns an image's `_ref` into a servable URL. It
 /// serves published content only unless the token holder asks for drafts, which this never does.
 /// A token is required: the endpoint checks `content:read` and `schema:read`, and EmDash's
-/// `wrangler`-less owner mints one in its admin under Settings ▸ API tokens.
+/// owner mints one in its admin under Settings ▸ API tokens.
 ///
 /// The token is only ever sent over `https` (plain `http` is allowed for loopback hosts, for a
 /// local EmDash dev server), never across a redirect, and the body is bounded by

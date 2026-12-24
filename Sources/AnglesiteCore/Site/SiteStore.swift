@@ -363,7 +363,7 @@ public actor SiteStore {
 
     /// Set (or clear, with a nil/blank `name`) the owner-facing display-name override for the site
     /// with `id`. For a non-clearing rename, first best-effort propagates the new name into
-    /// `Source/.site-config` and `Config/wrangler.toml` via `UntitledSitePropagation` (only takes effect
+    /// `Source/.site-config` via `UntitledSitePropagation` (only takes effect
     /// pre-publish; #1182). Then writes `Config/settings.plist`, re-resolves the in-memory +
     /// persisted name via `Site.make` (so a clear falls back to the marker name), and broadcasts
     /// the change so an open window's title and the launcher list refresh live (#266). Returns the

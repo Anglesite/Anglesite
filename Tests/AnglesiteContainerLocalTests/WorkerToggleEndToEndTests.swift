@@ -28,7 +28,7 @@ struct WorkerToggleEndToEndTests {
     ]
 
     @Test("updateActiveWorkers toggles the local Worker on and off for a running container")
-    func toggleRestartsLocalWranglerDev() async throws {
+    func toggleRestartsLocalWorkerDev() async throws {
         let siteID = "worker-toggle-e2e"
         let package = try makeThrowawayPackage()
         defer { try? FileManager.default.removeItem(at: package) }

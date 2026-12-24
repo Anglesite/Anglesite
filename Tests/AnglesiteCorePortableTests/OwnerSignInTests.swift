@@ -6,18 +6,18 @@ import Testing
 @Suite("The secrets for signing in to a site (#2707)")
 struct OwnerSignInTests {
     private typealias FakeExecutor = EmDashDeployTargetTests.FakeExecutor
-    private typealias Secrets = EmDashDeployTargetTests.Secrets
 
     private static let names = [OwnerSignIn.signingKeyName, OwnerSignIn.passwordName]
-    private static let noWorker = DeployStepResult(exitCode: 1, output: "Worker \"news\" not found.")
+    private static let noWorker = DeployStepResult(exitCode: 1, output: "[10007] This Worker does not exist on your account.")
 
     private static func holding(_ names: [String]) -> DeployStepResult {
         .init(exitCode: 0, output: "[" + names.map { #"{"name":"\#($0)","type":"secret_text"}"# }.joined(separator: ",") + "]")
     }
 
-    /// Provisions a site that has only IndieAuth on, whose Worker answers `secret list` with `listed`.
+    /// Provisions a site that has only IndieAuth on, whose Worker holds the secrets in
+    /// `listed`. A provision that worked is then published, unless `deploys` is `false`.
     private static func provision(
-        listed: DeployStepResult, store: any SecretStore, tool: SocialWorkerProvisionTarget.Tool = .wrangler
+        listed: DeployStepResult, store: any SecretStore, deploys: Bool = true
     ) async throws -> (
         failure: DeployCommand.Result?, sent: [String: String], target: SocialWorkerProvisionTarget, executor: FakeExecutor
     ) {
@@ -25,8 +25,7 @@ struct OwnerSignInTests {
         let source = directory.appendingPathComponent("Source")
         try FileManager.default.createDirectory(at: source, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: directory) }
-        let secrets = Secrets()
-        let executor = FakeExecutor(["secret list --format json": listed, "cf workers secrets list --worker news": listed])
+        let executor = FakeExecutor(["cf workers secrets list --worker news": listed])
         let target = SocialWorkerProvisionTarget(
             cloudflareTarget: CloudflareDeployTarget(tokenSource: { "tok" }), siteName: "news",
             workers: [WorkerDescriptor(
@@ -35,14 +34,15 @@ struct OwnerSignInTests {
             knownResources: .init(d1DatabaseID: "db", kvNamespaceID: "kv"),
             keyPairSource: { _ in .init(privateKeyPem: "private", publicKeyPem: "public", publishToken: "publish") },
             solidOidcSigningKeySource: { _ in "jwk" }, webdavPepperSource: { _ in "pepper" },
-            signInSecretStore: store, secretRunner: secrets.runner, accountIDSource: { _ in nil })
+            signInSecretStore: store, accountIDSource: { _ in nil })
         let failure = await target.provision(
             context: DeployTargetContext(
                 siteID: "s", siteDirectory: source, configDirectory: directory.appendingPathComponent("Config"),
                 currentRoutes: [], credential: "tok", baseEnvironment: [:], executor: executor,
                 onDomainAttach: nil, onMarkdownForAgents: nil, onProgress: nil),
-            tool: tool)
-        let sent = Dictionary(secrets.pushed.map { ($0.name, $0.value) }, uniquingKeysWith: { $1 })
+            accountID: nil)
+        let sent = await target.deploySecrets
+        if failure == nil, deploys { await target.didDeploySecrets(siteID: "s") }
         return (failure, sent, target, executor)
     }
 
@@ -56,8 +56,9 @@ struct OwnerSignInTests {
         #expect(password?.value == first.sent[OwnerSignIn.passwordName])
         #expect(password?.isPublished == true)
         #expect(Data(base64Encoded: first.sent[OwnerSignIn.signingKeyName] ?? "")?.count == 32)
-        // The Worker's name comes from the config, and the endpoints open after the secrets are there.
-        #expect(first.executor.steps.suffix(2) == ["secret list --format json", "d1 migrations apply AUTH_DB --remote"])
+        #expect(first.executor.steps.suffix(2) == [
+            "cf workers secrets list --worker news", "cf d1 migrations apply db --dir worker/migrations",
+        ])
 
         // The next publish finds them on the Worker, and leaves them.
         let second = try await Self.provision(listed: Self.holding(Self.names), store: store)
@@ -129,15 +130,13 @@ struct OwnerSignInTests {
         #expect(publish.sent.isEmpty)
     }
 
-    @Test("with cf, the password counts as published only after the deploy that carries it")
-    func cfSendsWithTheDeploy() async throws {
+    @Test("the password counts as published only after the deploy that carries it")
+    func publishedAfterTheDeploy() async throws {
         let store = InMemorySecretStore()
-        let publish = try await Self.provision(listed: Self.noWorker, store: store, tool: .cf(accountID: nil))
+        let publish = try await Self.provision(listed: Self.noWorker, store: store, deploys: false)
         #expect(publish.failure == nil)
-        #expect(publish.sent.isEmpty)
-        let carried = await publish.target.deploySecrets
-        #expect(Set(carried.keys) == Set(Self.names))
-        let password = try #require(carried[OwnerSignIn.passwordName])
+        #expect(Set(publish.sent.keys) == Set(Self.names))
+        let password = try #require(publish.sent[OwnerSignIn.passwordName])
         #expect(try OwnerSignIn.password(siteID: "s", secretStore: store) == .init(value: password, isPublished: false))
 
         await publish.target.didDeploySecrets(siteID: "s")

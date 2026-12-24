@@ -20,8 +20,8 @@
  *   server bundle was built from. The deploy gate refuses a server build without it.
  * - EmDash's sandbox runner, for marketplace plugins, when the Worker has a `LOADER` binding.
  * - Cloudflare's route-cache provider, only when the Worker config Anglesite stages beside this
- *   file turns Workers Caching on (`src/lib/worker-cache.ts`, #2116): `cloudflare.config.ts` on
- *   Cloudflare's adapter 15, `wrangler.toml` before it (#2081). EmDash then purges cached pages on
+ *   file turns Workers Caching on (`src/lib/worker-cache.ts`, #2116): `cloudflare.config.ts`
+ *   (#2081). EmDash then purges cached pages on
  *   every publish; without it nothing is cached.
  *
  * Keystatic edits git-backed content, which an EmDash site has none of, so it is left out.
@@ -38,7 +38,7 @@ import emdash from "emdash/astro";
 import { d1, r2, sandbox } from "@emdash-cms/cloudflare";
 import anglesiteBuildManifest from "./scripts/anglesite-build-manifest.ts";
 import templateConfig from "./astro.anglesite.config.ts";
-import { cloudflareConfigCacheEnabled, workerCacheEnabled } from "./src/lib/worker-cache.ts";
+import { cloudflareConfigCacheEnabled } from "./src/lib/worker-cache.ts";
 
 const anglesite: AstroUserConfig = templateConfig;
 
@@ -74,16 +74,11 @@ export const anglesiteSyndication = {
 };
 
 /**
- * Whether the Worker config Anglesite stages before the build turns Workers Caching on. On
- * Cloudflare's adapter 15 the build reads `cloudflare.config.ts`, so its flag decides; before it,
- * `wrangler.toml`'s. The app removes a `cloudflare.config.ts` from a build on adapter 14 (the
- * build's config staging, `WranglerInvocation.buildConfigStagingArgv` in the app), so a stale one
- * never decides there. With neither file (local development), caching is off.
+ * Whether the Worker config Anglesite stages before the build (`cloudflare.config.ts`) turns
+ * Workers Caching on. Without the file (local development), caching is off.
  */
 function stagedWorkerCacheEnabled(): boolean {
-  const cloudflareConfig = siteFile("cloudflare.config.ts");
-  if (cloudflareConfig !== undefined) return cloudflareConfigCacheEnabled(cloudflareConfig);
-  return workerCacheEnabled(siteFile("wrangler.toml"));
+  return cloudflareConfigCacheEnabled(siteFile("cloudflare.config.ts"));
 }
 
 /** A file at the site root as text, or `undefined` when there is none. */
@@ -198,7 +193,9 @@ const config: AstroUserConfig = {
       // one, and they stay off. Plugins in `plugins` above always run in-process, so
       // `anglesite-gate` is never sandboxed. Anglesite writes `LOADER` for a connected install
       // that already had it (#2106).
-      sandboxRunner: sandbox(),
+      // With no Worker config (local development) there is no such binding, and `sandbox()` would
+      // look for one with Wrangler, which a site doesn't have (#2081).
+      sandboxRunner: siteFile("cloudflare.config.ts") === undefined ? undefined : sandbox(),
     }),
     anglesiteBuildManifest(),
   ],

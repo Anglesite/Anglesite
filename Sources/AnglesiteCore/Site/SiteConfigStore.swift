@@ -58,7 +58,7 @@ public struct SiteSettings: Sendable, Codable, Equatable {
 
     /// Already-provisioned Cloudflare D1/KV/R2 resource ids for this site's composed Worker,
     /// durable across a worker being deactivated and later reactivated — deactivating a worker
-    /// drops its binding block from `wrangler.toml`, so this is the source of truth instead of
+    /// drops its binding block from the Worker config, so this is the source of truth instead of
     /// re-scraping the file (#709).
     public var provisionedWorkerResources: WorkerComposition.ProvisionedResources?
 
@@ -76,7 +76,7 @@ public struct SiteSettings: Sendable, Codable, Equatable {
     /// Actor IRIs authorized to moderate this site's Group actor (V-5.1b, #907; design doc §4.1
     /// D3) — ban a member or un-announce a member post, enforced Worker-side. `nil`/`[]` on every
     /// site: this field only has an effect once a provisioning/redeploy flow threads it into the
-    /// composed Worker's config (`WorkerComposition.generateWranglerToml`'s `moderators`
+    /// composed Worker's config (`WorkerComposition.compose`'s `moderators`
     /// parameter), which is inert until that wiring lands.
     public var moderators: [String]?
 
@@ -129,13 +129,13 @@ public struct SiteSettings: Sendable, Codable, Equatable {
     /// Whether this site has completed at least one successful deploy (#740; formerly
     /// `.site-config`'s `CF_WORKER_DEPLOYED`, relocated here by #1960/decision D6 — deploy history
     /// is app-owned state, not site content). `CloudflareDeployTarget.persistWorkerDeployed` sets
-    /// it after `wrangler deploy` succeeds; `checkWorkerNameConflict` skips the collision check
+    /// it after `cf deploy` succeeds; `checkWorkerNameConflict` skips the collision check
     /// once it is set, and `UntitledSitePropagation` stops propagating renames.
     public var workerDeployed: Bool?
 
     /// Whether this site's own provisioning has already confirmed its candidate Worker name as
     /// ours (#1075; formerly `CF_WORKER_PROVISIONED`). Set by `SocialWorkerProvisionTarget
-    /// .authorize` once the collision check passes and before any wrangler call that could
+    /// .authorize` once the collision check passes and before any `cf` call that could
     /// auto-vivify the Worker, so a retried attempt never misreports its own script as a foreign
     /// conflict. Same relocation rationale as ``workerDeployed``.
     public var workerProvisioned: Bool?

@@ -37,7 +37,7 @@ mkdir -p "$TARGET"
 
 # Copy the template tree, excluding scaffold infrastructure, dev-only files, the EmDash
 # overlay (emdash/, which the app applies only to an EmDash site — #2050), and
-# gitignored build and test output (dist/, .astro/, .wrangler/, reports/, coverage/ — see
+# gitignored build and test output (dist/, .astro/, .cloudflare/, reports/, coverage/ — see
 # ../.gitignore).
 # A new site must never inherit the template's stale build artifacts, and in
 # `swift test` the render-smoke suites build into and `rm -rf` Resources/Template/dist/
@@ -55,7 +55,7 @@ rsync -a \
     --exclude='node_modules/' \
     --exclude='dist/' \
     --exclude='.astro/' \
-    --exclude='.wrangler/' \
+    --exclude='.cloudflare/' \
     --exclude='reports/' \
     --exclude='coverage/' \
     --exclude='.DS_Store' \

@@ -28,7 +28,7 @@ struct StaticSiteDeployTests {
             try FileManager.default.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
         }
         try "{}".write(to: plugin, atomically: true, encoding: .utf8)
-        let key = WranglerInvocation.deploySecretsEnvironmentKey
+        let key = CloudflareInvocation.deploySecretsEnvironmentKey
         try """
             #!/bin/sh
             echo "$(basename "$PWD"): cf $*"
@@ -41,7 +41,7 @@ struct StaticSiteDeployTests {
     /// Not `Process.waitUntilExit()`, which can wait for ever on Linux.
     private static func run(_ argv: [String], in site: URL, secrets: String? = nil) async throws -> (status: Int32, output: String) {
         var environment = ["PATH": "/usr/bin:/bin", "CLOUDFLARE_API_TOKEN": "tok"]
-        environment[WranglerInvocation.deploySecretsEnvironmentKey] = secrets
+        environment[CloudflareInvocation.deploySecretsEnvironmentKey] = secrets
         let result = try await ProcessSupervisor.shared.run(
             source: "test", executable: URL(fileURLWithPath: "/usr/bin/env"), arguments: argv, environment: environment,
             currentDirectoryURL: site, logCenter: LogCenter())
@@ -50,10 +50,10 @@ struct StaticSiteDeployTests {
 
     /// Runs the two guest commands of a static site's publish in the site's own directory.
     private static func publish(_ package: AnglesitePackage, secrets: String? = nil) async throws -> (status: Int32, output: String) {
-        let staging = try #require(WranglerInvocation.staticSiteStagingArgv(configDirectory: package.configURL))
+        let staging = try #require(CloudflareInvocation.staticSiteStagingArgv(configDirectory: package.configURL))
         try #require(await run(staging, in: package.sourceURL).status == 0)
         let deploy = ContainerDeployExecutor.guestArgv(
-            for: .wrangler, siteDirectory: package.sourceURL, configDirectory: package.configURL)
+            for: .deploy, siteDirectory: package.sourceURL, configDirectory: package.configURL)
         return try await run(deploy + ["--message", "2 changes"], in: package.sourceURL, secrets: secrets)
     }
 
@@ -120,18 +120,18 @@ struct StaticSiteDeployTests {
         defer { try? FileManager.default.removeItem(at: package.url) }
         func reason() async throws -> String? {
             let result = try await Self.publish(package)
-            return WranglerInvocation.stopReason(exitCode: result.status, output: result.output)
+            return CloudflareInvocation.stopReason(exitCode: result.status, output: result.output)
         }
-        #expect(try await reason() == WranglerInvocation.cfMissingReason)
+        #expect(try await reason() == CloudflareInvocation.cfMissingReason)
         try Self.installTools(in: package.sourceURL)
         #expect(try await reason() == nil)
         let modules = package.sourceURL.appendingPathComponent("node_modules")
         try FileManager.default.removeItem(at: modules.appendingPathComponent("@cloudflare/vite-plugin"))
-        #expect(try await reason() == WranglerInvocation.cfMissingReason)
+        #expect(try await reason() == CloudflareInvocation.cfMissingReason)
         try FileManager.default.createDirectory(
             at: modules.appendingPathComponent("@astrojs/cloudflare"), withIntermediateDirectories: true)
-        #expect(try await reason() == WranglerInvocation.staticSiteAdapterReason)
-        #expect(WranglerInvocation.stopReason(exitCode: 2, output: "cf's own failure") == nil)
+        #expect(try await reason() == CloudflareInvocation.staticSiteAdapterReason)
+        #expect(CloudflareInvocation.stopReason(exitCode: 2, output: "cf's own failure") == nil)
     }
 
     @Test("a cf step runs the site's own cf, and a missing one stops the publish")
@@ -142,8 +142,8 @@ struct StaticSiteDeployTests {
             for: .cfSubcommand(args: ["d1", "create", "--name", "news $(id)"]),
             siteDirectory: package.sourceURL, configDirectory: package.configURL)
         let missing = try await Self.run(argv, in: package.sourceURL)
-        #expect(missing.status == WranglerInvocation.cfMissingExitCode)
-        #expect(missing.output.contains(WranglerInvocation.cfMissingReason))
+        #expect(missing.status == CloudflareInvocation.cfMissingExitCode)
+        #expect(missing.output.contains(CloudflareInvocation.cfMissingReason))
         try Self.installTools(in: package.sourceURL)
         #expect(try await Self.run(argv, in: package.sourceURL).output.contains("cf d1 create --name news $(id)\n"))
     }
@@ -160,15 +160,15 @@ struct StaticSiteDeployTests {
             _ = await executor.run(step: step, siteDirectory: package.sourceURL, environment: [:], source: "test")
         }
         #expect(await control.execCalls.count == 3)
-        _ = await executor.run(step: .wrangler, siteDirectory: package.sourceURL, environment: [:], source: "test")
+        _ = await executor.run(step: .deploy, siteDirectory: package.sourceURL, environment: [:], source: "test")
         #expect(await control.execCalls.dropFirst(3).first?.argv
-            == WranglerInvocation.staticSiteStagingArgv(configDirectory: package.configURL))
+            == CloudflareInvocation.staticSiteStagingArgv(configDirectory: package.configURL))
         #expect(await control.execCalls.count == 5)
 
-        CloudflareConfigFile.remove(configDirectory: package.configURL)
-        let result = await executor.run(step: .wrangler, siteDirectory: package.sourceURL, environment: [:], source: "test")
+        try FileManager.default.removeItem(at: CloudflareConfigFile.url(configDirectory: package.configURL))
+        let result = await executor.run(step: .deploy, siteDirectory: package.sourceURL, environment: [:], source: "test")
         #expect(result.exitCode == nil)
-        #expect(result.output == WranglerInvocation.staticSiteConfigMissingReason)
+        #expect(result.output == CloudflareInvocation.staticSiteConfigMissingReason)
         #expect(await control.execCalls.count == 5)
     }
 
@@ -185,7 +185,7 @@ struct StaticSiteDeployTests {
             try await history.append(
                 PublishHistoryEntry(versionID: UUID().uuidString, deploymentID: "d", publishedAt: Date(), sourceCommit: "c", origin: origin),
                 manifest: nil)
-            _ = await executor.run(step: .wrangler, siteDirectory: package.sourceURL, environment: [:], source: "test")
+            _ = await executor.run(step: .deploy, siteDirectory: package.sourceURL, environment: [:], source: "test")
             return try #require(await control.execCalls.last?.argv)
         }
         #expect(try await deployArguments(after: .edit).last == "sh")
@@ -213,8 +213,8 @@ struct StaticSiteDeployTests {
         // A Worker that isn't there yet holds no secrets: a first publish goes on.
         #expect(EmDashDeployTarget.secretNames(in: listed).failure == nil)
 
-        #expect(WranglerInvocation.cfFailureText(#"{"error":{"kind":"transport","message":"fetch failed"}}"#) == "fetch failed")
-        #expect(WranglerInvocation.cfFailureText("node: not found\n") == "node: not found\n")
+        #expect(CloudflareInvocation.cfFailureText(#"{"error":{"kind":"transport","message":"fetch failed"}}"#) == "fetch failed")
+        #expect(CloudflareInvocation.cfFailureText("node: not found\n") == "node: not found\n")
     }
 
     // MARK: Local preview
@@ -228,7 +228,7 @@ struct StaticSiteDeployTests {
         let workers = [WorkerDescriptor(
             id: "indieauth", displayName: "IndieAuth", description: "d", group: "identity",
             binding: .settingsActivated, resources: .init(needsD1: true, needsKV: true, needsR2: false))]
-        let staging = try WranglerInvocation.localWorkerStagingArgv(
+        let staging = try CloudflareInvocation.localWorkerStagingArgv(
             siteName: "news", workers: workers, siteRoot: site, directory: directory)
 
         for start in 1...2 {
@@ -238,7 +238,7 @@ struct StaticSiteDeployTests {
             if start == 1 { try FileManager.default.createDirectory(at: data, withIntermediateDirectories: true) }
             #expect(FileManager.default.fileExists(atPath: data.path))
             let result = try await Self.run(
-                WranglerInvocation.localWorkerArgv(directory: directory, port: 8787), in: package.url)
+                CloudflareInvocation.localWorkerArgv(directory: directory, port: 8787), in: package.url)
             #expect(result.status == 0)
             #expect(result.output.hasPrefix("dev: cf dev --port 8787 --strictPort --host 127.0.0.1\n"))
         }
@@ -263,16 +263,16 @@ struct StaticSiteDeployTests {
             try Self.installTools(in: package.sourceURL)
             try FileManager.default.removeItem(at: package.sourceURL.appendingPathComponent(removed))
             let result = try await Self.run(
-                WranglerInvocation.localWorkerArgv(directory: package.sourceURL.path, port: 8787), in: package.url)
-            #expect(result.status == WranglerInvocation.cfMissingExitCode, "\(removed)")
-            #expect(result.output == WranglerInvocation.localWorkerToolMissingReason + "\n", "\(removed)")
+                CloudflareInvocation.localWorkerArgv(directory: package.sourceURL.path, port: 8787), in: package.url)
+            #expect(result.status == CloudflareInvocation.cfMissingExitCode, "\(removed)")
+            #expect(result.output == CloudflareInvocation.localWorkerToolMissingReason + "\n", "\(removed)")
         }
     }
 
     @Test("a site with no feature that runs code has no Worker to preview")
     func noLocalWorker() {
-        #expect(throws: WranglerInvocation.LocalWorkerError.noWorker) {
-            try WranglerInvocation.localWorkerStagingArgv(siteName: "news", workers: [], siteRoot: "/site", directory: "/dev")
+        #expect(throws: CloudflareInvocation.LocalWorkerError.noWorker) {
+            try CloudflareInvocation.localWorkerStagingArgv(siteName: "news", workers: [], siteRoot: "/site", directory: "/dev")
         }
     }
 

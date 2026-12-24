@@ -208,7 +208,7 @@ public struct SourcePublishGate: Sendable {
                     return .error(reason: reason)
                 }
                 let check = PreDeployCheck(invoke: { _ in
-                    let result = try await WranglerInvocation.exec(
+                    let result = try await CloudflareInvocation.exec(
                         control: control, siteID: siteID,
                         argv: ["npx", "tsx", "scripts/pre-deploy-check.ts", "--json", "--source"],
                         environment: [:], workingDirectory: executor.guestDirectory,

@@ -47,8 +47,7 @@ public enum ExistingSiteMigrationCommitter {
     /// the repo still tracks — a path a failed write never produced would abort the whole batch
     /// commit in `InboxSubmissionCommitter.processGitCommitBatch`, since a failed `git add` on a
     /// missing untracked path fails the entire call; a tracked path that a migration deliberately
-    /// removed, such as `DeployStateRelocation`'s `Source/wrangler.toml` (#1960), is kept so its
-    /// removal is committed too — via `gitCommitBatch`. Records the merged paths as pending
+    /// removed is kept so its removal is committed too — via `gitCommitBatch`. Records the merged paths as pending
     /// *before* attempting the commit and clears the record only on success, so a crash between
     /// "files written" and "commit succeeded" leaves a durable retry list.
     ///

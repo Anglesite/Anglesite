@@ -71,7 +71,7 @@ struct SiteAddressTests {
         let config = try makeTempDir(prefix: "site-address-config")
         defer { try? FileManager.default.removeItem(at: config) }
         let executor = EmDashDeployTargetTests.FakeExecutor(
-            ["wrangler": .init(exitCode: 0, output: "Deployed news\n https://news.me.workers.dev")],
+            ["deploy": .init(exitCode: 0, output: "Deployed news\n https://news.me.workers.dev")],
             headers: "/*\n  X-Frame-Options: DENY\n")
         let writer = StubCloudflareWriter()
         let target = CloudflareDeployTarget(
@@ -87,16 +87,16 @@ struct SiteAddressTests {
 
         // A later publish that couldn't read its headers doesn't leave the earlier ones behind.
         let unread = EmDashDeployTargetTests.FakeExecutor(
-            ["wrangler": .init(exitCode: 0, output: "Deployed news\n https://news.me.workers.dev")])
+            ["deploy": .init(exitCode: 0, output: "Deployed news\n https://news.me.workers.dev")])
         _ = await target.publish(context: DeployTargetContext(
             siteID: "s", siteDirectory: site, configDirectory: config, currentRoutes: [], credential: "token",
             baseEnvironment: [:], executor: unread, onDomainAttach: nil, onMarkdownForAgents: nil, onProgress: nil))
         #expect(PublishedHeaders.load(from: config) == nil)
         #expect(try value("SITE_URL", site) == "https://example.com")
 
-        // wrangler finished, so the version is live, but its output has no URL.
+        // The upload finished, so the version is live, but its output has no URL.
         let noURL = EmDashDeployTargetTests.FakeExecutor(
-            ["wrangler": .init(exitCode: 0, output: "Deployed news")], headers: "/*\n  X-Frame-Options: SAMEORIGIN\n")
+            ["deploy": .init(exitCode: 0, output: "Deployed news")], headers: "/*\n  X-Frame-Options: SAMEORIGIN\n")
         guard case .failed = await target.publish(context: DeployTargetContext(
             siteID: "s", siteDirectory: site, configDirectory: config, currentRoutes: [], credential: "token",
             baseEnvironment: [:], executor: noURL, onDomainAttach: nil, onMarkdownForAgents: nil, onProgress: nil))
@@ -161,13 +161,13 @@ struct SiteAddressTests {
             keyPairSource: { _ in .init(privateKeyPem: "private", publicKeyPem: "public", publishToken: "publish") },
             solidOidcSigningKeySource: { _ in "jwk" }, webdavPepperSource: { _ in "pepper" },
             signInSecretStore: EmDashDeployTargetTests.MemorySecretStore(),
-            secretRunner: EmDashDeployTargetTests.Secrets().runner, accountIDSource: { _ in nil })
+            accountIDSource: { _ in nil })
         // Every Cloudflare call fails, so nothing is provisioned.
         let context = DeployTargetContext(
             siteID: "s", siteDirectory: site, configDirectory: site.appendingPathComponent("Config"),
             currentRoutes: [], credential: "token", baseEnvironment: [:],
             executor: EmDashDeployTargetTests.FakeExecutor([
-                "d1 create news-social": .init(exitCode: 1, output: "Authentication error"),
+                "cf d1 create --name news-social": .init(exitCode: 1, output: "Authentication error"),
             ]),
             onDomainAttach: nil, onMarkdownForAgents: nil, onProgress: nil)
 

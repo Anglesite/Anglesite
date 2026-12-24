@@ -481,7 +481,7 @@ public actor LocalContainerSiteRuntime: SiteRuntime, SiteRuntimeContainerCapabil
         var containerStarted = false
         do {
             // The app-owned Worker config (#2081 slice 5): staged into the guest clone so an
-            // adapter 15 + `cf` site's `astro dev` runs its own Worker. `nil` until the first
+            // EmDash site's `astro dev` runs its own Worker. `nil` until the first
             // publish writes it, and for every site that isn't EmDash.
             let packageURL = AnglesitePackage.packageRoot(fromSourceURL: siteDirectory)
             let previewWorkerConfig = CloudflareConfigFile.readForSiteRoot(
@@ -531,7 +531,7 @@ public actor LocalContainerSiteRuntime: SiteRuntime, SiteRuntimeContainerCapabil
             activityLease.release()
             // Local `cf dev` (#708): computed once here, not wired to a live Settings
             // toggle yet (no Workers tab exists to trigger one — #700c). A start failure here
-            // degrades to `workersDevURL: nil` rather than failing the whole runtime — wrangler-
+            // degrades to `workersDevURL: nil` rather than failing the whole runtime — cf-
             // dev is an add-on capability, unlike the MCP connection above.
             let workersDevURL = await self.startWorkersDevIfActive(
                 siteID: siteID, siteDirectory: siteDirectory, previewURL: session.previewURL)

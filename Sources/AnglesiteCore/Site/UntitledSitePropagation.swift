@@ -1,15 +1,14 @@
 import Foundation
 
-/// Best-effort propagation of a site's display-name rename into its `.site-config` and
-/// `Config/wrangler.toml`, for as long as the site hasn't touched Cloudflare yet (#1182). Distinct
+/// Best-effort propagation of a site's display-name rename into its `.site-config`, for as
+/// long as the site hasn't touched Cloudflare yet (#1182). Distinct
 /// from `WorkerNameRename`, which handles the post-deploy, collision-triggered rename flow and
 /// deliberately leaves `SITE_NAME` untouched — this is the pre-deploy counterpart that keeps
 /// `SITE_NAME` and `CF_PROJECT_NAME` in sync with the display name shown in the UI, whether the
 /// site started out as the scaffold-time "Untitled" default or was scaffolded with a real name
 /// and renamed again before its first publish.
 public enum UntitledSitePropagation {
-    /// Propagates `newDisplayName` into `SITE_NAME`/`CF_PROJECT_NAME` (and `wrangler.toml`'s
-    /// `name` line) when — and only when — the site hasn't touched Cloudflare yet (neither
+    /// Propagates `newDisplayName` into `SITE_NAME`/`CF_PROJECT_NAME` when — and only when — the site hasn't touched Cloudflare yet (neither
     /// `SiteSettings.workerDeployed` nor `.workerProvisioned` is set in `Config/settings.plist`,
     /// #1960) and `CF_PROJECT_NAME` still equals the slug derived from the *current* `SITE_NAME`
     /// — i.e. nothing has hand-customized the project name away from what the display name would
@@ -46,19 +45,12 @@ public enum UntitledSitePropagation {
         let newSlug = WorkerSiteName.derive(from: sanitizedName)
         guard WorkerComposition.isValidSiteName(newSlug) else { return false }
 
-        // .site-config first: it's what DeployCoordinator.resolveWorkerSiteName actually reads at
-        // publish time, so if the wrangler.toml write below fails, the site still deploys under
-        // the new slug rather than silently keeping the stale one.
+        // What DeployCoordinator.resolveWorkerSiteName reads at publish time.
         let updatedConfig = SiteConfigFile.upsert(
             [("SITE_NAME", sanitizedName), ("CF_PROJECT_NAME", newSlug)],
             into: config
         )
-        let changed = updatedConfig != config
+        return updatedConfig != config
             && (try? updatedConfig.write(to: configURL, atomically: true, encoding: .utf8)) != nil
-
-        guard let toml = WranglerConfigFile.read(configDirectory: configDirectory),
-              let renamed = WranglerConfigFile.rewritingName(newSlug, in: toml) else { return changed }
-        try? WranglerConfigFile.write(renamed, configDirectory: configDirectory, fileManager: fileManager)
-        return changed
     }
 }

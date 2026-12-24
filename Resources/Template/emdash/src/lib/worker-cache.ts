@@ -5,8 +5,7 @@
  * Anglesite turns the Worker's cache on only for an account on the Workers Paid plan: caching
  * bills every request, static files included, so on the Free plan it would spend the daily
  * request limit faster. Publish Site records the owner's answer in the Worker config it writes
- * (`cache: { enabled: true|false }` in `cloudflare.config.ts` for Cloudflare's adapter 15, and
- * `[cache] enabled = true|false` in `wrangler.toml` before it), and `astro.config.ts` reads it
+ * (`cache: { enabled: true|false }` in `cloudflare.config.ts`), and `astro.config.ts` reads it
  * here: with the cache on, Astro gets Cloudflare's cache provider, and EmDash purges the cached pages on
  * every publish, unpublish and edit. With it off there is no provider, so EmDash never purges a
  * cache the Worker doesn't have.
@@ -20,32 +19,7 @@
 export const ARTICLE_CACHE_MAX_AGE_SECONDS = 3600;
 
 /**
- * Whether `toml` (the Worker config, or `undefined` when there is none, as in local
- * development) turns Workers Caching on. Only `enabled = true` under a `[cache]` table counts;
- * anything else leaves it off.
- *
- * Not a TOML parser: it reads only the plain `[cache]` table `EmDashWorkerConfig` writes, so a
- * `#` always starts a comment here, even inside a quoted string.
- */
-export function workerCacheEnabled(toml: string | undefined): boolean {
-  if (!toml) return false;
-  let inCacheTable = false;
-  for (const raw of toml.split(/\r?\n/)) {
-    const line = raw.replace(/#.*$/, "").trim();
-    if (line === "") continue;
-    if (line.startsWith("[")) {
-      inCacheTable = line === "[cache]";
-      continue;
-    }
-    if (!inCacheTable) continue;
-    const enabled = /^enabled\s*=\s*(true|false)$/.exec(line);
-    if (enabled) return enabled[1] === "true";
-  }
-  return false;
-}
-
-/**
- * Whether `source` (the `cloudflare.config.ts` Anglesite stages for Cloudflare's adapter 15, or
+ * Whether `source` (the `cloudflare.config.ts` Anglesite stages for the build, or
  * `undefined` when there is none) turns Workers Caching on. Only a line that is exactly
  * `cache: { enabled: true },`, the shape `CloudflareConfigScript` writes, counts; anything else,
  * a commented-out line included, leaves it off.

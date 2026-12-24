@@ -20,7 +20,7 @@ import FoundationNetworking
 /// The live site changes; the site's files (`Source/`) don't (design doc §3, #72). Pausing
 /// background publishing around this is the caller's job (§4).
 ///
-/// Measured end to end on 2026-12-08 against a Worker deployed by the pinned wrangler with
+/// Measured end to end on 2026-12-08 against a Worker deployed by the then pinned Wrangler with
 /// `run_worker_first` routes, `nodejs_compat`, a KV binding, a plain-text variable and a secret
 /// (design doc, "Spike: going back on a configured site").
 public struct PublishGoBack: Sendable {
@@ -89,7 +89,7 @@ public struct PublishGoBack: Sendable {
     public func goBack(_ request: Request) async -> Result<PublishHistoryEntry, Failure> {
         let store = PublishHistoryStore(configDirectory: request.configDirectory)
         guard let accountID = request.accountID,
-              let scriptName = PublishHistoryRecorder.workerName(configDirectory: request.configDirectory),
+              let scriptName = CloudflareConfigFile.workerName(configDirectory: request.configDirectory),
               let manifest = await store.manifest(for: request.entry)
         else {
             await log(request, "couldn't go back: this version has no recorded file list, or the site's Cloudflare account isn't known")

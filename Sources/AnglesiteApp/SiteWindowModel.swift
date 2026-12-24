@@ -113,7 +113,7 @@ final class SiteWindowModel {
     /// Owns the security-scoped bookmark grant for this window's lifetime — see
     /// `SecurityScopedGrantController`'s own doc comment (one of #822's four extracted
     /// subsystems). Resolved from the site's persisted bookmark in `loadAndStart()` before any
-    /// subprocess spawns; the directly spawned Node/Astro/wrangler children inherit folder
+    /// subprocess spawns; the directly spawned Node/Astro children inherit folder
     /// access. Released in `close()`.
     @ObservationIgnored private let grantController = SecurityScopedGrantController()
     #endif
@@ -1565,7 +1565,7 @@ final class SiteWindowModel {
     /// from outside the window must not start in between (#2616).
     @ObservationIgnored private var isStartingPublish = false
 
-    /// Build, scan, and `wrangler deploy` — the container control is resolved by `DeployModel`
+    /// Build, scan, and `cf deploy` — the container control is resolved by `DeployModel`
     /// itself, via the provider below, at the moment the deploy actually runs (#823).
     private func startPublish() {
         guard let site, canRunDeploy else { return }
@@ -3553,7 +3553,7 @@ final class SiteWindowModel {
         if !migration.packagePaths.isEmpty { preview.isUpdatingDependencies = true }
         siteUpdateNotice = SiteOpenUpdateNotice.build(
             migration: migration,
-            runsServerCode: WranglerConfigFile.runsWorker(configDirectory: resolved.configDirectory))
+            runsServerCode: CloudflareConfigFile.runsWorker(configDirectory: resolved.configDirectory))
         siteUpdatedAt = .now
         if !migration.committed {
             // Files are correctly migrated on disk (git-recoverable either way) but the commit

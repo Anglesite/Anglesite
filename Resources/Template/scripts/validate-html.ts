@@ -2,7 +2,7 @@ import { validateDist } from "./markup-validate.ts";
 import { publicDirectoryFor } from "./build-output.ts";
 
 // With no argument, the last build's public directory (`build-output.ts`). An EmDash site's
-// package.json passes `dist/client`, which adapter 15 no longer writes; that means the same thing.
+// package.json passes `dist/client`, where its builds used to put them; that means the same thing.
 const distDir = publicDirectoryFor(process.argv[2], process.cwd());
 const problems = validateDist(distDir);
 

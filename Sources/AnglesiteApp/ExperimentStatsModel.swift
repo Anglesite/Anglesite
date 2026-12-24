@@ -405,7 +405,7 @@ final class ExperimentStatsModel: Identifiable {
                   let running = config.experiments?.active?.first else { return }
             step = .running(running)
         case .failed(let reason, let exitCode):
-            // The deploy's reason quotes the build or wrangler output: it goes under Show Details
+            // The deploy's reason quotes the build or deploy output: it goes under Show Details
             // only (#2292).
             revertToConfigureAfterFailedStart(failure: Self.startFailure(reason: reason, exitCode: exitCode))
         case .blocked:
@@ -445,7 +445,7 @@ final class ExperimentStatsModel: Identifiable {
     }
 
     /// Owner copy for a start whose publish failed (#2292): the test is back to a draft, and the
-    /// deploy's own reason (build or wrangler output) is the Show Details text.
+    /// deploy's own reason (build or deploy output) is the Show Details text.
     nonisolated static func startFailure(reason: String, exitCode: Int32?) -> OwnerFacingCopy.Failure {
         OwnerFacingCopy.Failure(
             summary: OwnerPhrasing.compose(

@@ -20,8 +20,8 @@ struct DeployCommandGateTests {
                 case .preflight:
                     steps.append("preflight")
                     return DeployStepResult(exitCode: 0, output: #"{"version":1,"ok":true,"failures":[],"warnings":[]}"#)
-                case .wrangler:
-                    steps.append("wrangler")
+                case .deploy:
+                    steps.append("deploy")
                     return DeployStepResult(exitCode: 0, output: "Published x (0.1 sec)\n  https://x.workers.dev")
                 default: steps.append("other"); return DeployStepResult(exitCode: 0, output: "")
                 }
@@ -110,7 +110,7 @@ struct DeployCommandGateTests {
         let exec = FakeExecutor()
         let result = await command(executor: exec, template: template).deploy(siteID: "s", siteDirectory: site, configDirectory: root.appendingPathComponent("Config", isDirectory: true))
         guard case .succeeded = result else { Issue.record("expected .succeeded, got \(result)"); return }
-        #expect(exec.ran("build") && exec.ran("preflight") && exec.ran("wrangler"))
+        #expect(exec.ran("build") && exec.ran("preflight") && exec.ran("deploy"))
         #expect(try await git(["log", "-1", "--format=%s"], in: site) == "seed")
     }
 
@@ -133,7 +133,7 @@ struct DeployCommandGateTests {
         #expect(failures.count == 1)
         #expect(failures.first?.category == .appOwnedScriptRestored)
         #expect(failures.first?.message == "Anglesite's safety check on this site had been changed. It has been restored.")
-        #expect(!exec.ran("build") && !exec.ran("preflight") && !exec.ran("wrangler"),
+        #expect(!exec.ran("build") && !exec.ran("preflight") && !exec.ran("deploy"),
                 "a changed gate must refuse before spending time on a build, and never run the changed scan")
         // Restored on disk…
         let content = try String(contentsOf: site.appendingPathComponent("scripts/pre-deploy-check.ts"), encoding: .utf8)
@@ -161,7 +161,7 @@ struct DeployCommandGateTests {
         let second = FakeExecutor()
         let result = await command(executor: second, template: template).deploy(siteID: "s", siteDirectory: site, configDirectory: root.appendingPathComponent("Config", isDirectory: true))
         guard case .succeeded = result else { Issue.record("expected .succeeded after restore, got \(result)"); return }
-        #expect(second.ran("wrangler"))
+        #expect(second.ran("deploy"))
     }
 
     @Test("a missing app template is logged as unverifiable and the deploy proceeds")

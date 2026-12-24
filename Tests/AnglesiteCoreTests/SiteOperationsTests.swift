@@ -172,17 +172,17 @@ struct SiteOperationsTests {
         #expect(dialog == "Anglesite couldn't build this site. Nothing was published, and your edits are saved. Open the site in Anglesite and choose Publish Site to see why.")
     }
 
-    @Test("an upload Cloudflare refused isn't reported in wrangler's words (#2616)")
+    @Test("an upload Cloudflare refused isn't reported in cf's words (#2616)")
     func deployRejectedDialog() {
-        let dialog = SiteOperations.dialog(forDeploy: .failed(reason: "wrangler exited with code 1", exitCode: 1))
+        let dialog = SiteOperations.dialog(forDeploy: .failed(reason: "cf deploy exited with code 1", exitCode: 1))
         #expect(dialog.hasPrefix("Cloudflare didn't accept this publish."))
-        #expect(!dialog.contains("wrangler"))
+        #expect(!dialog.contains("cf deploy"))
     }
 
     @Test("an upload Anglesite couldn't confirm says it may have succeeded (#2616)")
     func deployUnconfirmedDialog() {
         let dialog = SiteOperations.dialog(forDeploy: .failed(
-            reason: "wrangler exited successfully (code 0), but no deployed URL could be found in its output — the deploy likely succeeded; check the deploy log for the URL",
+            reason: "cf deploy exited successfully (code 0), but no deployed URL could be found in its output — the deploy likely succeeded; check the deploy log for the URL",
             exitCode: 0))
         #expect(dialog.contains("it may have already succeeded"))
         #expect(!dialog.contains("failed"))
@@ -234,7 +234,7 @@ struct SiteOperationsTests {
             ["kv", "namespaces", "create", "--title", "blue-bottle-cafe-social"],
             ["queues", "create", "--queue-name", "blue-bottle-cafe-webmention"],
         ])
-        #expect(await recorder.ran(.wrangler))
+        #expect(await recorder.ran(.deploy))
         #expect(resources.d1DatabaseID == "d1-id")
         #expect(resources.kvNamespaceID == "kv-id")
         #expect(resources.queueName == "blue-bottle-cafe-webmention")
@@ -263,35 +263,29 @@ struct SiteOperationsTests {
         #expect(arguments.contains(["d1", "create", "--name", "blue-bottle-cafe-social"]))
         #expect(arguments.contains(["kv", "namespaces", "create", "--title", "blue-bottle-cafe-social"]))
         #expect(arguments.contains(["d1", "migrations", "apply", "d1-id", "--dir", "worker/migrations"]))
-        let toml = try String(
-            contentsOf: package.appendingPathComponent("Config/wrangler.toml"), encoding: .utf8)
-        #expect(!toml.contains("[[r2_buckets]]"))
+        let script = try String(
+            contentsOf: package.appendingPathComponent("Config/cloudflare.config.ts"), encoding: .utf8)
+        #expect(!script.contains("bindings.r2("))
     }
 
-    @Test("provisionSocialWorker migrates a legacy Source/wrangler.toml out of the repo before provisioning (#1960)")
-    func provisionSocialWorkerMigratesLegacyWranglerConfig() async throws {
+    @Test("provisionSocialWorker moves a site's deploy markers out of the repo before provisioning (#1960)")
+    func provisionSocialWorkerMigratesDeployMarkers() async throws {
         // Regression for the review finding on #1976: `provisionSocialWorker` (the headless "turn
         // on social basics" App Intent/Shortcut) never ran `ExistingSiteMigration.runNoninteractively`
-        // before provisioning, unlike `deploy(site:)`. A pre-#1960 site touched only through this
-        // Shortcut — never opened in a window, never deployed via `deploy(site:)` — kept its stale,
-        // git-tracked `Source/wrangler.toml` indefinitely: `provision()`'s legacy-recovery fallback
-        // reads it for ids, but the regenerated config is persisted only to `Config/wrangler.toml`,
-        // leaving the `Source/` copy right where #1960 says it must not be.
+        // before provisioning, unlike `deploy(site:)`, so a site touched only through this Shortcut
+        // kept its markers in `Source/`, where nothing reads them.
         let package = try temporaryPackage()
         defer { try? FileManager.default.removeItem(at: package) }
         let site = makeSite(name: "Blue Bottle Cafe", packageURL: package)
-        let legacyURL = WranglerConfigFile.legacyURL(sourceDirectory: site.sourceDirectory)
-        try "name = \"blue-bottle-cafe-social\"\nd1_databases = []\n".write(
-            to: legacyURL, atomically: true, encoding: .utf8)
+        let siteConfig = site.sourceDirectory.appendingPathComponent(".site-config")
+        try "CF_WORKER_DEPLOYED=true\n".write(to: siteConfig, atomically: true, encoding: .utf8)
         let recorder = SocialWorkerRecorder()
         let ops = SiteOperations(factory: SocialWorkerFactory(recorder: recorder), store: throwawayStore())
 
         _ = await ops.provisionSocialWorker(site: site)
 
-        #expect(
-            !FileManager.default.fileExists(atPath: legacyURL.path),
-            "the legacy Source/wrangler.toml must be migrated away before provisioning, mirroring deploy(site:)"
-        )
+        #expect(try !String(contentsOf: siteConfig, encoding: .utf8).contains("CF_WORKER_DEPLOYED"))
+        #expect(try SiteConfigStore.read(from: site.configDirectory).workerDeployed == true)
     }
 
     @Test("social worker provisioning maps missing folder grants to failed results")
@@ -417,7 +411,7 @@ struct SiteOperationsTests {
 
     /// #1263 final review finding 1: this headless path (App Intents/Shortcuts/Siri) used to call
     /// `provision()` with no `activityPubActorType`/`moderators` at all — since `persistConfig`
-    /// regenerates `wrangler.toml` from scratch on every deploy, a community correctly deployed
+    /// regenerates `cloudflare.config.ts` from scratch on every deploy, a community correctly deployed
     /// once via the GUI then re-deployed headlessly silently reverted to a Person actor with no
     /// moderators, and `communityActorURL` was never written by this path either. Confirms both
     /// are now threaded through, mirroring `DeployModel.runDeploy`'s GUI-path wiring.
@@ -456,11 +450,11 @@ struct SiteOperationsTests {
             Issue.record("expected success, got \(result)")
             return
         }
-        let wranglerToml = try String(
-            contentsOf: site.configDirectory.appendingPathComponent("wrangler.toml"), encoding: .utf8)
-        #expect(wranglerToml.contains(#"AP_ACTOR_TYPE = "Group""#))
-        #expect(wranglerToml.contains(#"AP_MODERATORS = "https://mastodon.social/users/mod""#))
-        #expect(wranglerToml.contains(#"AP_ALSO_KNOWN_AS = "https://old.example/users/club""#))
+        let workerConfig = try String(
+            contentsOf: site.configDirectory.appendingPathComponent("cloudflare.config.ts"), encoding: .utf8)
+        #expect(workerConfig.contains(#"AP_ACTOR_TYPE: bindings.text("Group")"#))
+        #expect(workerConfig.contains(#"AP_MODERATORS: bindings.text("https://mastodon.social/users/mod")"#))
+        #expect(workerConfig.contains(#"AP_ALSO_KNOWN_AS: bindings.text("https://old.example/users/club")"#))
 
         let saved = try await configStore.load()
         #expect(saved.communityActorURL == URL(string: "https://blue-bottle-cafe.example.workers.dev/users/site"))
@@ -510,17 +504,17 @@ struct SiteOperationsTests {
             Issue.record("expected success, got \(result)")
             return
         }
-        let toml = try String(
-            contentsOf: site.configDirectory.appendingPathComponent("wrangler.toml"), encoding: .utf8)
-        #expect(toml.contains(#"AP_USERNAME = "alice""#))
-        #expect(toml.contains(#"AP_DISPLAY_NAME = "Alice's Cafe""#))
-        #expect(toml.contains(#"AP_ICON = "/images/alice.jpg""#))
-        #expect(toml.contains(#"AP_ACTOR_SLUG = "amy""#))
-        #expect(toml.contains(#"AP_SHARED_INBOX = "true""#))
-        #expect(toml.contains(#"INDIEAUTH_BEARER_TOKENS_SINCE = "2026-12-23T23:45:00Z""#))
-        #expect(toml.contains(#"SITE_URL = "https://cafe.example""#))
-        #expect(toml.contains("inbox-kv-id"))
-        #expect(toml.contains(#"INBOX_FORWARD_EMAIL = "alice@cafe.example""#))
+        let script = try String(
+            contentsOf: site.configDirectory.appendingPathComponent("cloudflare.config.ts"), encoding: .utf8)
+        #expect(script.contains(#"AP_USERNAME: bindings.text("alice")"#))
+        #expect(script.contains(#"AP_DISPLAY_NAME: bindings.text("Alice's Cafe")"#))
+        #expect(script.contains(#"AP_ICON: bindings.text("/images/alice.jpg")"#))
+        #expect(script.contains(#"AP_ACTOR_SLUG: bindings.text("amy")"#))
+        #expect(script.contains(#"AP_SHARED_INBOX: bindings.text("true")"#))
+        #expect(script.contains(#"INDIEAUTH_BEARER_TOKENS_SINCE: bindings.text("2026-12-23T23:45:00Z")"#))
+        #expect(script.contains(#"SITE_URL: bindings.text("https://cafe.example")"#))
+        #expect(script.contains("inbox-kv-id"))
+        #expect(script.contains(#"INBOX_FORWARD_EMAIL: bindings.text("alice@cafe.example")"#))
         // The baselines the next publish compares the handle and the address against.
         #expect(try await configStore.load().lastDeployedAPUsername == "alice")
         #expect(try await configStore.load().lastDeployedAPActorSlug == "amy")
@@ -789,11 +783,10 @@ struct SiteOperationsTests {
     @Test("#1821 final review finding 1: a partial provisioning failure persists resources so a retry doesn't re-create them")
     func partialProvisioningFailurePersistsResourcesForResumableRetry() async throws {
         // Root cause: `SiteSettings.provisionedWorkerResources` used to be persisted only on
-        // `.succeeded`. Since the TOML-rescrape fallback that used to recover already-created
-        // resource ids from `wrangler.toml` on disk is gone, that setting is now the ONLY source
+        // `.succeeded`. That setting is the ONLY source
         // of truth for "what's already been created" — so a KV-create failure after D1 succeeded
         // used to leave nothing persisted, and a retry would re-issue `d1 create` against a
-        // database that already exists on the account and fail forever.
+        // database that already exists on the account.
         let package = try temporaryPackage()
         defer { try? FileManager.default.removeItem(at: package) }
         let site = makeSite(name: "Blue Bottle Cafe", packageURL: package)
@@ -808,7 +801,7 @@ struct SiteOperationsTests {
             cachedWorkerCatalog: { [self.descriptor(id: "indieauth")] }
         )
 
-        // First attempt: D1 create succeeds, KV create fails (a transient wrangler error) — the
+        // First attempt: D1 create succeeds, KV create fails (a transient cf error) — the
         // exact partial-failure shape this finding is about.
         let firstResult = await ops.deploy(site: site)
         guard case .failed = firstResult else {
@@ -862,7 +855,7 @@ struct SiteOperationsTests {
 /// Fakes `SocialWorkerProvisionCommand`'s `executor:` seam directly (rather than the old
 /// `runner:`/`deployer:` closures) so the many `deploy()`/`provisionSocialWorker()` tests above
 /// that share this recorder keep observing the same `d1`/`kv` argv, now
-/// exercised through the real `DeployCommand` spine (`.build`/`.preflight`/`.wrangler` all run
+/// exercised through the real `DeployCommand` spine (`.build`/`.preflight`/`.deploy` all run
 /// for real, scripted here to succeed) instead of a canned deployer closure.
 private actor SocialWorkerRecorder: DeployExecutor {
     private var seenArguments: [[String]] = []
@@ -887,10 +880,9 @@ private actor SocialWorkerRecorder: DeployExecutor {
         switch step {
         case .build: return "build"
         case .preflight: return "preflight"
-        case .wrangler: return "wrangler"
+        case .deploy: return "deploy"
         case .bundleUpload: return "bundleUpload"
         case .githubPagesPublish: return "githubPagesPublish"
-        case .wranglerSubcommand(let args): return "wranglerSubcommand:\(args.joined(separator: " "))"
         case .cfSubcommand(let args): return "cfSubcommand:\(args.joined(separator: " "))"
         }
     }
@@ -909,12 +901,10 @@ private actor SocialWorkerRecorder: DeployExecutor {
             return DeployStepResult(exitCode: 0, output: "")
         case .preflight:
             return DeployStepResult(exitCode: 0, output: #"{"version":1,"ok":true,"failures":[],"warnings":[]}"#)
-        case .wrangler:
+        case .deploy:
             return DeployStepResult(exitCode: 0, output: "Published site (0.1 sec)\n  https://blue-bottle-cafe.example.workers.dev")
         case .bundleUpload, .githubPagesPublish:
             return DeployStepResult(exitCode: 0, output: "")
-        case .wranglerSubcommand:
-            return DeployStepResult(exitCode: 1, output: "a static site no longer uses wrangler (#2081)")
         case .cfSubcommand(let args):
             seenArguments.append(args)
             if args.first == "d1" {
@@ -954,12 +944,10 @@ private actor FlakyKVRecorder: DeployExecutor {
             return DeployStepResult(exitCode: 0, output: "")
         case .preflight:
             return DeployStepResult(exitCode: 0, output: #"{"version":1,"ok":true,"failures":[],"warnings":[]}"#)
-        case .wrangler:
+        case .deploy:
             return DeployStepResult(exitCode: 0, output: "Published site (0.1 sec)\n  https://blue-bottle-cafe.example.workers.dev")
         case .bundleUpload, .githubPagesPublish:
             return DeployStepResult(exitCode: 0, output: "")
-        case .wranglerSubcommand:
-            return DeployStepResult(exitCode: 1, output: "a static site no longer uses wrangler (#2081)")
         case .cfSubcommand(let args):
             seenArguments.append(args)
             if args.first == "d1" {
@@ -1031,10 +1019,6 @@ private struct SocialWorkerFactory: CommandFactory {
             tokenSource: { "token" },
             executor: recorder,
             signInSecretStore: InMemorySecretStore(),
-            // Only exercised when the activitypub worker is active (it's the only one that pushes
-            // a secret, `AP_PRIVATE_KEY`) — always-succeeds is fine for the indieauth/webfinger
-            // fixtures elsewhere in this file, which never call it.
-            secretRunner: { _, _, _, _, _ in .init(stdout: "Success!", stderr: "", exitCode: 0) },
             // The recorder needs an account; no test here should ask Cloudflare for one.
             accountIDSource: publishHistoryRecorder == nil
                 ? SocialWorkerProvisionCommand.defaultAccountIDSource : { _ in "account" },

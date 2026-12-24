@@ -63,7 +63,7 @@ public struct DeploySiteIntent: AppIntent {
             let question = await Self.confirmation(for: resolved, siteName: site.displayName, ops: ops)
             try await requestConfirmation(dialog: IntentDialog(stringLiteral: question))
         }
-        // Deploys (build + wrangler) routinely exceed the default budget. On Xcode 27 we run via
+        // Deploys (build + upload) routinely exceed the default budget. On Xcode 27 we run via
         // `performBackgroundTask(onCancel:)` so the system can offer Cancel and we get extended
         // execution time. On Xcode 26.3 those APIs don't exist; fall back to inline await — the
         // deploy will run but isn't cancellable from the system UI.
@@ -226,7 +226,7 @@ public struct OpenSiteIntent: OpenIntent {
 // can exceed the default intent execution budget, so a real deploy/audit/backup invoked from
 // Siri or a background Shortcut isn't killed mid-run. `CancellableIntent` lets the system
 // offer a Cancel affordance; cancellation propagates into the operation task, whose command
-// actor SIGTERMs the running build/wrangler/git so it actually stops (see DeployCommand,
+// actor SIGTERMs the running build/cf/git so it actually stops (see DeployCommand,
 // AuditCommand, BackupCommand). Both protocols are marker-only — no required methods —
 // so empty conditional conformance extensions are sufficient. Gated until #128 lands.
 #if compiler(>=6.4)

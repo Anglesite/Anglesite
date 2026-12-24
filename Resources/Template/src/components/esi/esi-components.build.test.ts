@@ -10,7 +10,7 @@ import { execFileSync } from "node:child_process";
 // Resources/Template/ — three `..` up from src/components/esi/
 const TEMPLATE_ROOT = join(dirname(fileURLToPath(import.meta.url)), "..", "..", "..");
 
-const EXCLUDED = /(^|\/)(node_modules|dist|\.astro|\.wrangler)(\/|$)/;
+const EXCLUDED = /(^|\/)(node_modules|dist|\.astro|\.cloudflare)(\/|$)/;
 
 test("EsiInclude/EsiComment/EsiRemove survive an astro build byte-for-byte", async () => {
   const fixtureDir = await mkdtemp(join(tmpdir(), "anglesite-esi-fixture-"));

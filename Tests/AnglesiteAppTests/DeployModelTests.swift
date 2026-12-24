@@ -6,10 +6,10 @@ import AnglesiteTestSupport
 
 private actor GatedDeployExecutor: DeployExecutor {
     private var buildContinuation: CheckedContinuation<Void, Never>?
-    /// Every `wrangler` subcommand the deploy ran, in order, so a test can see which target's
+    /// Every `cf` subcommand the deploy ran, in order, so a test can see which target's
     /// steps actually executed.
-    private(set) var wranglerSubcommands: [[String]] = []
-    /// Whether the upload step (`wrangler deploy`) ran — #2315's Cancel must prevent it.
+    private(set) var cfSubcommands: [[String]] = []
+    /// Whether the upload step (`cf deploy`) ran — #2315's Cancel must prevent it.
     private(set) var uploadRan = false
 
     func run(
@@ -27,7 +27,7 @@ private actor GatedDeployExecutor: DeployExecutor {
                 exitCode: 0,
                 output: #"{"version":1,"ok":true,"failures":[],"warnings":[]}"#
             )
-        case .wrangler:
+        case .deploy:
             uploadRan = true
             return DeployStepResult(
                 exitCode: 0,
@@ -37,12 +37,9 @@ private actor GatedDeployExecutor: DeployExecutor {
             return DeployStepResult(exitCode: 0, output: "")
         case .githubPagesPublish:
             return DeployStepResult(exitCode: 0, output: "")
-        case .wranglerSubcommand(let args):
-            wranglerSubcommands.append(args)
+        case .cfSubcommand(let args):
+            cfSubcommands.append(args)
             return DeployStepResult(exitCode: 0, output: "")
-        case .cfSubcommand:
-            // A site still on adapter 14 (#2081 slice 4): provisioning stays on wrangler.
-            return DeployStepResult(exitCode: WranglerInvocation.notCloudflareToolchainExitCode, output: "")
         }
     }
 
@@ -325,7 +322,6 @@ struct DeployModelTests {
         let siteDir = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
         try! FileManager.default.createDirectory(at: siteDir, withIntermediateDirectories: true)
         try! LicensingStore(sourceDirectory: siteDir).save(LicensingPolicy(licenseChosen: true))
-        // No wrangler.toml: the automatic rename must repair it rather than fall back to the sheet.
         try! "CF_PROJECT_NAME=my-site\n".write(to: siteDir.appendingPathComponent(".site-config"), atomically: true, encoding: .utf8)
 
         model.deploy(siteID: "s", siteDirectory: siteDir, configDirectory: siteDir, currentRoutes: [])
@@ -340,8 +336,6 @@ struct DeployModelTests {
         #expect(!workerNameConflictPresented)
         let renamed = model.automaticallyRenamedTo
         #expect(renamed == "my-site-3")
-        let toml = try String(contentsOf: siteDir.appendingPathComponent("wrangler.toml"), encoding: .utf8)
-        #expect(toml.contains(#"name = "my-site-3""#))
         let config = try String(contentsOf: siteDir.appendingPathComponent(".site-config"), encoding: .utf8)
         #expect(SiteConfigFile.value(forKey: "CF_PROJECT_NAME", in: config) == "my-site-3")
     }
@@ -414,7 +408,7 @@ struct DeployModelTests {
         #expect(!domainConfigDriftPresentedAfterDismiss)
     }
 
-    @Test("Renaming and retrying rewrites wrangler.toml/.site-config and re-deploys under the new name")
+    @Test("Renaming and retrying rewrites .site-config and re-deploys under the new name")
     func renameAndRetrySucceedsUnderNewName() async throws {
         let executor = GatedDeployExecutor()
         // Never reached — the conflict short-circuits before the build step — but present so a
@@ -435,7 +429,6 @@ struct DeployModelTests {
         // A license is already recorded, so these tests (unrelated to the first-publish license
         // gate, #999) aren't blocked by it before ever reaching what they're actually exercising.
         try! LicensingStore(sourceDirectory: siteDir).save(LicensingPolicy(licenseChosen: true))
-        try! #"name = "my-site""#.write(to: siteDir.appendingPathComponent("wrangler.toml"), atomically: true, encoding: .utf8)
         try! "CF_PROJECT_NAME=my-site\n".write(to: siteDir.appendingPathComponent(".site-config"), atomically: true, encoding: .utf8)
 
         model.deploy(siteID: "s", siteDirectory: siteDir, configDirectory: siteDir, currentRoutes: [])
@@ -457,8 +450,8 @@ struct DeployModelTests {
         }
         let workerNameConflictPresented = model.workerNameConflictPresented
         #expect(!workerNameConflictPresented)
-        let toml = try! String(contentsOf: siteDir.appendingPathComponent("wrangler.toml"), encoding: .utf8)
-        #expect(toml.contains(#"name = "my-site-2""#))
+        let config = try String(contentsOf: siteDir.appendingPathComponent(".site-config"), encoding: .utf8)
+        #expect(SiteConfigFile.value(forKey: "CF_PROJECT_NAME", in: config) == "my-site-2")
     }
 
     @Test("Renaming to a name that's also taken loops back to the conflict sheet under the new name")
@@ -483,7 +476,6 @@ struct DeployModelTests {
         // A license is already recorded, so these tests (unrelated to the first-publish license
         // gate, #999) aren't blocked by it before ever reaching what they're actually exercising.
         try! LicensingStore(sourceDirectory: siteDir).save(LicensingPolicy(licenseChosen: true))
-        try! #"name = "my-site""#.write(to: siteDir.appendingPathComponent("wrangler.toml"), atomically: true, encoding: .utf8)
         try! "CF_PROJECT_NAME=my-site\n".write(to: siteDir.appendingPathComponent(".site-config"), atomically: true, encoding: .utf8)
 
         model.deploy(siteID: "s", siteDirectory: siteDir, configDirectory: siteDir, currentRoutes: [])
@@ -792,7 +784,6 @@ struct DeployModelTests {
         // A license is already recorded, so these tests (unrelated to the first-publish license
         // gate, #999) aren't blocked by it before ever reaching what they're actually exercising.
         try! LicensingStore(sourceDirectory: siteDir).save(LicensingPolicy(licenseChosen: true))
-        try! #"name = "my-site""#.write(to: siteDir.appendingPathComponent("wrangler.toml"), atomically: true, encoding: .utf8)
         try! "CF_PROJECT_NAME=my-site\n".write(to: siteDir.appendingPathComponent(".site-config"), atomically: true, encoding: .utf8)
 
         model.deploy(siteID: "s", siteDirectory: siteDir, configDirectory: siteDir, currentRoutes: [])
@@ -908,7 +899,7 @@ struct DeployModelTests {
         await executor.resumeBuild()
         try await waitUntil("the provisioning-without-container deploy to finish") { !model.isRunning }
 
-        // provision() has no working runner outside a container (Task 5's ContainerCommandRunner
+        // provision() has no working runner outside a container (it
         // requires a real LocalContainerControl) — without containerControl this deploy is
         // expected to fail at the D1-provisioning step, NOT silently skip worker composition.
         guard case .failed = model.phase else {
@@ -995,7 +986,6 @@ struct DeployModelTests {
         // A license is already recorded, so these tests (unrelated to the first-publish license
         // gate, #999) aren't blocked by it before ever reaching what they're actually exercising.
         try! LicensingStore(sourceDirectory: siteDir).save(LicensingPolicy(licenseChosen: true))
-        try! #"name = "my-site""#.write(to: siteDir.appendingPathComponent("wrangler.toml"), atomically: true, encoding: .utf8)
         try! "CF_PROJECT_NAME=my-site\n".write(to: siteDir.appendingPathComponent(".site-config"), atomically: true, encoding: .utf8)
 
         let providerCalls = ProviderCallCounter()
@@ -1645,10 +1635,10 @@ struct DeployModelTests {
 
         // The resumed publish runs through the EmDash target, whose first step provisions the
         // site's database. That provisioning (and everything after it) is `EmDashDeployTarget`'s
-        // own tests' business; this gated executor doesn't script wrangler's output for it, so the
+        // own tests' business; this gated executor doesn't script cf's output for it, so the
         // publish stops there (#2237). What this test owns is that the answer resumed it.
         try await waitUntil("the resumed publish to finish after answering the Workers plan question") { !model.isRunning }
-        let ranEmDashProvisioning = await executor.wranglerSubcommands.contains(["d1", "list", "--json"])
+        let ranEmDashProvisioning = await executor.cfSubcommands.contains { $0.prefix(2) == ["d1", "list"] }
         #expect(ranEmDashProvisioning, "the resumed publish should run the EmDash target, got \(model.phase)")
     }
 

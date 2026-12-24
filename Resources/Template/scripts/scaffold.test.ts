@@ -1,7 +1,7 @@
 // Run: npx tsx --test scripts/scaffold.test.ts
 //
 // Hermetic guard for scaffold.sh's rsync exclude list: packs/, scaffold
-// infrastructure, and gitignored build output (dist/, .astro/, .wrangler/,
+// infrastructure, and gitignored build output (dist/, .astro/, .cloudflare/,
 // reports/ — #1955) must never ship inside a scaffolded site.
 import test from "node:test";
 import assert from "node:assert/strict";
@@ -26,9 +26,9 @@ test("scaffold.sh copies the site tree but excludes packs/, scaffold infrastruct
     writeFileSync(join(template, "scripts", "build-packs.sh"), "#!/usr/bin/env zsh\n");
     writeFileSync(join(template, "src", "pages", "index.astro"), "<h1>Welcome</h1>");
     writeFileSync(join(template, "packs", "demo", "src", "x.css"), ":root {}");
-    // Gitignored build output the template tree carries after a local `astro build` / wrangler
+    // Gitignored build output the template tree carries after a local `astro build` / `cf`
     // run. Nested dist/.prerender/ mirrors the exact path the #1955 CI failure tripped on.
-    for (const dir of [join("dist", ".prerender", "chunks"), ".astro", ".wrangler", "reports"]) {
+    for (const dir of [join("dist", ".prerender", "chunks"), ".astro", ".cloudflare", "reports"]) {
       mkdirSync(join(template, dir), { recursive: true });
       writeFileSync(join(template, dir, "marker.txt"), "stale");
     }
@@ -43,7 +43,7 @@ test("scaffold.sh copies the site tree but excludes packs/, scaffold infrastruct
     assert.ok(!existsSync(join(target, "scripts", "themes.json")), "themes.json excluded");
     assert.ok(!existsSync(join(target, "scripts", "check-pack.ts")), "check-pack.ts excluded");
     assert.ok(!existsSync(join(target, "scripts", "build-packs.sh")), "build-packs.sh excluded");
-    for (const dir of ["dist", ".astro", ".wrangler", "reports"]) {
+    for (const dir of ["dist", ".astro", ".cloudflare", "reports"]) {
       assert.ok(!existsSync(join(target, dir)), `gitignored build output ${dir}/ must not ship in sites`);
     }
   } finally {

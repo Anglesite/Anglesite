@@ -3,7 +3,7 @@
 // Usage: node carry-forward-attribution-overrides.mjs <overrides.json> <node_modules-root>...
 //
 // generate-npm-attributions.mjs fails on any package with neither a license file nor an
-// override keyed `name@version`. Packages like workerd, miniflare and wrangler ship no license
+// override keyed `name@version`. Packages like workerd and miniflare ship no license
 // file, so every version bump needs a new override. This script adds one only when:
 //   - an override already exists for an earlier version of the same package, and
 //   - the new version's package.json `license` field is identical to the one the npm registry

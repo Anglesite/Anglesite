@@ -2,7 +2,7 @@ import Foundation
 
 /// Runs every existing-site migration step — the packages the template moved on
 /// (``DependencySync``, #2642), app-owned script-file sync (`scripts/`, `src/lib/`),
-/// `DeployStateRelocation` (#1960: `wrangler.toml`/deploy markers from `Source/` to `Config/`),
+/// `DeployStateRelocation` (#1960: deploy markers from `Source/` to `Config/`),
 /// `EnvSchemaMigration` (#2374: the names-only list of the site's secrets),
 /// `EmDashBuildMigration` (#2081: an EmDash site's build scripts and `.gitignore` for adapter 15),
 /// `MarkdownTypographyMigration` (#2605: a Markdown site's Astro config runs the typography plugin),
@@ -107,8 +107,8 @@ public enum ExistingSiteMigration {
 
         var report = Report()
 
-        // #1960: app-owned deploy state (`wrangler.toml`, the `CF_WORKER_*`/`CF_SOURCE_BUCKET`
-        // markers) leaves `Source/` for `Config/`. Never a decision — the app knows where its own
+        // #1960: app-owned deploy state (the `CF_WORKER_*`/`CF_SOURCE_BUCKET` markers)
+        // leaves `Source/` for `Config/`. Never a decision — the app knows where its own
         // state belongs — so it runs identically here and in the windowed path.
         report.otherTouchedPaths += DeployStateRelocation.apply(sourceDirectory: sourceDirectory, configDirectory: configDirectory)
 
@@ -301,6 +301,8 @@ public enum ExistingSiteMigration {
         let template: URL
         /// Whether the site has a Worker that these packages must agree with (``StaticSiteWorker``).
         let hasStaticWorker: Bool
+        /// Whether it is an EmDash site, whose `tsconfig.json` the file sync brings.
+        let isEmDash: Bool
         /// Why the site keeps its Worker code, and the packages that go with it.
         var blocker: StaticSiteWorker.Blocker?
     }
@@ -317,7 +319,8 @@ public enum ExistingSiteMigration {
             offers: DependencySyncChecker.check(
                 sourceDirectory: sourceDirectory, configDirectory: configDirectory, templateDirectory: packageTemplate),
             template: packageTemplate,
-            hasStaticWorker: kind != .emdash && StaticSiteWorker.hasWorker(sourceDirectory: sourceDirectory))
+            hasStaticWorker: kind != .emdash && StaticSiteWorker.hasWorker(sourceDirectory: sourceDirectory),
+            isEmDash: kind == .emdash)
         // #2642: Worker code from before December 2026 doesn't build with today's packages, and
         // today's code doesn't build with the older ones. So they change together or not at all.
         if plan.hasStaticWorker,
@@ -362,6 +365,9 @@ public enum ExistingSiteMigration {
                 try StaticSiteWorker.prepare(sourceDirectory: sourceDirectory, changed: &report.otherTouchedPaths)
             }
             if plan.offers.isEmpty { return }
+            try RetiredPackages.renameInSettings(
+                plan.offers.retired, sourceDirectory: sourceDirectory,
+                ownsTypeScriptSettings: !plan.isEmDash, changed: &report.otherTouchedPaths)
             let applied = try DependencySyncApplier.apply(
                 plan.offers, sourceDirectory: sourceDirectory, configDirectory: configDirectory,
                 templateDirectory: plan.template, runningAppVersion: runningAppVersion)

@@ -61,7 +61,7 @@
 # under the 5s failure signature) now that cross-suite contention is removed.
 #
 # DeployCommandTests (self-diagnosed, PR #1975 merge-conflict resolution session, 2026-09-13):
-# `cancellationTerminatesWrangler` uses the same `waitForMarker` "subprocess started" poll shape
+# `cancellationTerminatesDeploy` uses the same `waitForMarker` "subprocess started" poll shape
 # as ProcessSupervisorShutdownTests/AuditCommandTests above — spawning a real `/bin/sh` fixture
 # and waiting (bounded, 30s `ContinuousClock` deadline) for it to echo `__STARTED__` before the
 # test cancels it and asserts the real SIGTERM took effect. Flaked under build-test's full

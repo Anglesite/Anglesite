@@ -45,7 +45,7 @@ public actor SiteScaffolder {
         case homepageNotWritten
         /// The logo wasn't installed.
         case logoNotAdded
-        /// `Config/wrangler.toml` wasn't written.
+        /// `Config/cloudflare.config.ts` wasn't written.
         case publishSettingsNotWritten
         /// `.site-config` wasn't written.
         case siteSettingsNotWritten
@@ -262,11 +262,11 @@ public actor SiteScaffolder {
 
         // Cloudflare Worker config (#701): a per-site-unique name (the same slug the wizard's
         // uniqueness check ran against) so a fresh site is deployable without hand-editing
-        // wrangler.toml, and two sites never clobber each other's Worker. `WorkerSiteName` (not
-        // the bare folder `SiteSlug`) so the name also fits wrangler's resource-name budget (#1750).
+        // a file, and two sites never clobber each other's Worker. `WorkerSiteName` (not
+        // the bare folder `SiteSlug`) so the name also fits Cloudflare's resource-name budget (#1750).
         // Written into `Config/`, not `Source/` (#1960): it's app-owned provisioning state.
         let projectSlug = WorkerSiteName.derive(from: draft.name)
-        do { try writeWranglerConfig(siteName: projectSlug, configDir: configDir) }
+        do { try writeWorkerConfig(siteName: projectSlug, configDir: configDir) }
         catch { emit(.warning(step: "writingContent", problem: .publishSettingsNotWritten, detail: "Cloudflare Worker config not written: \(humanize(error))")) }
 
         var siteConfigWritten = false
@@ -332,12 +332,13 @@ public actor SiteScaffolder {
         } catch { emit(.failed(step: "registering", problem: .couldNotAddToList, detail: humanize(error))) }
     }
 
-    /// Writes a static-only `Config/wrangler.toml` (no social features) so the site is deployable
-    /// via `wrangler deploy` with no manual setup. `SocialWorkerProvisionTarget` overwrites this
-    /// with a features-enabled config if the owner opts into social features later.
-    private func writeWranglerConfig(siteName: String, configDir: URL) throws {
-        let configuration = try WorkerComposition.generateWranglerToml(siteName: siteName, workers: [])
-        try WranglerConfigFile.write(configuration.toml, configDirectory: configDir, fileManager: fileManager)
+    /// Writes a `Config/cloudflare.config.ts` that publishes only the site's files. Every publish
+    /// writes it again, with a Worker once a feature needs one.
+    private func writeWorkerConfig(siteName: String, configDir: URL) throws {
+        let composed = try WorkerComposition.compose(siteName: siteName, workers: [])
+        if let worker = composed.staticSiteWorker {
+            try CloudflareConfigFile.writeStaticSite(worker, configDirectory: configDir)
+        }
     }
 
     /// Append owner answers without clobbering existing lines (e.g. ANGLESITE_VERSION).

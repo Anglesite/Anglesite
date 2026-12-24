@@ -249,7 +249,7 @@ public enum CompletionNoticeBuilder {
 }
 
 /// Maps deploy milestones onto Dock-tile progress (#526). The deploy pipeline has fixed
-/// milestones (build/feed generation → preflight scan → wrangler → social delivery), so the Dock
+/// milestones (build/feed generation → preflight scan → deploy → social delivery), so the Dock
 /// bar can be *determinate per phase* even though each phase's internal progress is unknown —
 /// the fraction is "how far through the pipeline", not a fabricated percentage of wall time.
 /// Unknown phases return `nil` → the Dock overlay renders indeterminate.
@@ -261,7 +261,7 @@ public enum DeployDockProgress {
     public static func fraction(forPhase phase: String) -> Double? {
         switch phase {
         // Fractions are step-start positions, weighted toward the two long steps
-        // (npm run build, wrangler deploy) so the bar doesn't sit at ~0 for most of the run.
+        // (npm run build, cf deploy) so the bar doesn't sit at ~0 for most of the run.
         case "building": return 0.10
         case "preflightScan": return 0.45
         case "deploying": return 0.55

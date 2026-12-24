@@ -3,7 +3,7 @@ import AnglesiteCore
 
 /// Owner-facing sentences for the failure kinds `OwnerPhrasing` (AnglesiteCore) classifies —
 /// the app-side half of #1963 (decision D1): the primary surface talks about what happened to
-/// the owner's *site*, and the raw git/npm/wrangler reason stays available as a technical
+/// the owner's *site*, and the raw git/npm/cf reason stays available as a technical
 /// `detail` for a "Show Details" disclosure or the Debug pane. Kept here (not in AnglesiteCore) so
 /// every sentence goes through `String(localized:)` and lands in the String Catalog.
 ///

@@ -15,7 +15,7 @@ import { execFileSync } from "node:child_process";
 // Resources/Template/ — two `..` up from src/layouts/
 const TEMPLATE_ROOT = join(dirname(fileURLToPath(import.meta.url)), "..", "..");
 
-const EXCLUDED = /(^|\/)(node_modules|dist|\.astro|\.wrangler)(\/|$)/;
+const EXCLUDED = /(^|\/)(node_modules|dist|\.astro|\.cloudflare)(\/|$)/;
 
 /** Every `src` attribute of a `type="module"` `<script>` tag in an HTML document — attribute
  * order and any extra attributes Astro adds (e.g. crossorigin) are deliberately not assumed. */

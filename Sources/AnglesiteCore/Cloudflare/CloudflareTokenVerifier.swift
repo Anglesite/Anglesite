@@ -52,13 +52,13 @@ public enum TokenVerifyError: Error, Equatable, Sendable {
 
 /// Verifies a Cloudflare API token before it's persisted, so a bad token is caught at the point of
 /// entry instead of failing later inside a deploy. The production conformer is
-/// `CloudflareAPITokenVerifier` (a native REST call — no Node/wrangler).
+/// `CloudflareAPITokenVerifier` (a native REST call — no Node).
 public protocol TokenVerifying: Sendable {
     /// Checks `token` against Cloudflare and classifies the outcome. Returns a `Result` instead of
     /// throwing so every failure arrives pre-classified as a ``TokenVerifyError`` with its
     /// user-facing copy attached. `siteDirectory` is part of the seam for historical reasons —
     /// the production conformer's verification is a pure API call and ignores it (kept so callers
-    /// and the MAS sandbox-grant path didn't have to change when the wrangler-based verifier went
+    /// and the MAS sandbox-grant path didn't have to change when the process-based verifier went
     /// away).
     func verify(token: String, siteDirectory: URL) async -> Result<CloudflareAccount, TokenVerifyError>
 }

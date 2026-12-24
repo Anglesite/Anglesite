@@ -45,7 +45,7 @@ struct MastodonMoveFailureTests {
             #expect(summary.contains("Publish Site"))
         }
         guard case .failed(let summary, let detail) = MastodonMoveFailure.outcome(
-            of: .failed(reason: "wrangler exited with code 1", exitCode: 1))
+            of: .failed(reason: "cf deploy exited with code 1", exitCode: 1))
         else {
             Issue.record("expected a failure")
             return

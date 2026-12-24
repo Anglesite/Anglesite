@@ -82,8 +82,8 @@ struct LiveRegionAnnouncerTests {
     @Test("Running → failed announces failure with the reason")
     func deployFailureAnnouncesReason() {
         #expect(LiveRegionAnnouncer.deployAnnouncement(from: .running(site: "acme"),
-                                                       to: .failed(reason: "wrangler exited 1"))
-                == "Couldn't publish. wrangler exited 1")
+                                                       to: .failed(reason: "cf exited 1"))
+                == "Couldn't publish. cf exited 1")
     }
 
     @Test("Running → canceled says the publish stopped and nothing changed (#2315)")

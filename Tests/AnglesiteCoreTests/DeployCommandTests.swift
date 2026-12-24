@@ -28,7 +28,7 @@ struct DeployCommandTests {
 
     /// A `DeployExecutor` that returns canned `DeployStepResult`s per step, records the
     /// environment it was handed per step, and counts how many times each step ran. Lets the
-    /// flow tests drive build→preflight→wrangler without a subprocess.
+    /// flow tests drive build→preflight→deploy without a subprocess.
     private final class FakeExecutor: DeployExecutor, @unchecked Sendable {
         struct Call: Sendable { let step: DeployStep; let environment: [String: String]; let source: String }
 
@@ -58,10 +58,9 @@ struct DeployCommandTests {
             switch step {
             case .build: return "build"
             case .preflight: return "preflight"
-            case .wrangler: return "wrangler"
+            case .deploy: return "deploy"
             case .bundleUpload: return "bundleUpload"
             case .githubPagesPublish: return "githubPagesPublish"
-            case .wranglerSubcommand(let args): return "wranglerSubcommand:\(args.joined(separator: " "))"
             case .cfSubcommand(let args): return "cfSubcommand:\(args.joined(separator: " "))"
             }
         }
@@ -112,8 +111,8 @@ struct DeployCommandTests {
                 == .unavailable(reason: "site build must run in the container runtime; host Node has been retired")
         )
         #expect(
-            DeployCommand.resolveWranglerCommand(tmpDir)
-                == .unavailable(reason: "wrangler deploy must run in the container runtime; host Node has been retired")
+            DeployCommand.resolveDeployCommand(tmpDir)
+                == .unavailable(reason: "deploy must run in the container runtime; host Node has been retired")
         )
         #expect(
             await DeployCommand.defaultPreflight(tmpDir)
@@ -123,12 +122,12 @@ struct DeployCommandTests {
 
     // MARK: Full flow through the fake executor
 
-    @Test("Drives build → preflight → wrangler and succeeds with the extracted URL")
+    @Test("Drives build → preflight → deploy and succeeds with the extracted URL")
     func fullFlowSucceeds() async {
         let exec = FakeExecutor()
             .set(.build, exitCode: 0, output: "building…")
             .set(.preflight, exitCode: 0, output: scanJSON(ok: true))
-            .set(.wrangler, exitCode: 0, output: "Published angle-app (1.23 sec)\n  https://angle-app.example.workers.dev")
+            .set(.deploy, exitCode: 0, output: "Published angle-app (1.23 sec)\n  https://angle-app.example.workers.dev")
         let cmd = DeployCommand(target: CloudflareDeployTarget(tokenSource: { "tok" }), executor: exec)
         let result = await cmd.deploy(siteID: "s", siteDirectory: tmpDir, configDirectory: freshConfigDirectory())
         guard case .succeeded(let url, let duration) = result else {
@@ -136,30 +135,30 @@ struct DeployCommandTests {
         }
         #expect(url == URL(string: "https://angle-app.example.workers.dev")!)
         #expect(duration >= 0)
-        #expect(exec.ran(.build) && exec.ran(.preflight) && exec.ran(.wrangler))
+        #expect(exec.ran(.build) && exec.ran(.preflight) && exec.ran(.deploy))
     }
 
-    @Test("Environment contract: build/preflight get no token, wrangler gets CLOUDFLARE_API_TOKEN")
+    @Test("Environment contract: build/preflight get no token, deploy gets CLOUDFLARE_API_TOKEN")
     func environmentContractPerStep() async {
         let exec = FakeExecutor()
             .set(.build, exitCode: 0, output: "")
             .set(.preflight, exitCode: 0, output: scanJSON(ok: true))
-            .set(.wrangler, exitCode: 0, output: "Published x (0.1 sec)\n  https://x.workers.dev")
+            .set(.deploy, exitCode: 0, output: "Published x (0.1 sec)\n  https://x.workers.dev")
         let cmd = DeployCommand(target: CloudflareDeployTarget(tokenSource: { "secret-tok" }), executor: exec)
         _ = await cmd.deploy(siteID: "s", siteDirectory: tmpDir, configDirectory: freshConfigDirectory())
         #expect(exec.environment(for: .build)?["CLOUDFLARE_API_TOKEN"] == nil)
         #expect(exec.environment(for: .preflight)?["CLOUDFLARE_API_TOKEN"] == nil)
-        #expect(exec.environment(for: .wrangler)?["CLOUDFLARE_API_TOKEN"] == "secret-tok")
+        #expect(exec.environment(for: .deploy)?["CLOUDFLARE_API_TOKEN"] == "secret-tok")
     }
 
     // MARK: #1853 CLOUDFLARE_ACCOUNT_ID
 
-    @Test("wrangler gets CLOUDFLARE_ACCOUNT_ID when accountIDSource resolves one")
-    func wranglerGetsResolvedAccountID() async {
+    @Test("deploy gets CLOUDFLARE_ACCOUNT_ID when accountIDSource resolves one")
+    func deployGetsResolvedAccountID() async {
         let exec = FakeExecutor()
             .set(.build, exitCode: 0, output: "")
             .set(.preflight, exitCode: 0, output: scanJSON(ok: true))
-            .set(.wrangler, exitCode: 0, output: "Published x (0.1 sec)\n  https://x.workers.dev")
+            .set(.deploy, exitCode: 0, output: "Published x (0.1 sec)\n  https://x.workers.dev")
         let cmd = DeployCommand(
             target: CloudflareDeployTarget(tokenSource: { "secret-tok" }, accountIDSource: { token in
                 #expect(token == "secret-tok")
@@ -168,22 +167,22 @@ struct DeployCommandTests {
             executor: exec
         )
         _ = await cmd.deploy(siteID: "s", siteDirectory: tmpDir, configDirectory: freshConfigDirectory())
-        #expect(exec.environment(for: .wrangler)?["CLOUDFLARE_ACCOUNT_ID"] == "acct-123")
+        #expect(exec.environment(for: .deploy)?["CLOUDFLARE_ACCOUNT_ID"] == "acct-123")
     }
 
     @Test("a token whose account can't be resolved still deploys, just without CLOUDFLARE_ACCOUNT_ID (fail open)")
-    func wranglerFallsBackToAutoDiscoveryWhenAccountUnresolved() async {
+    func cfFallsBackToAutoDiscoveryWhenAccountUnresolved() async {
         let exec = FakeExecutor()
             .set(.build, exitCode: 0, output: "")
             .set(.preflight, exitCode: 0, output: scanJSON(ok: true))
-            .set(.wrangler, exitCode: 0, output: "Published x (0.1 sec)\n  https://x.workers.dev")
+            .set(.deploy, exitCode: 0, output: "Published x (0.1 sec)\n  https://x.workers.dev")
         // The default `accountIDSource` (unset here) always returns nil — mirrors a token that
         // authenticates but can't list accounts (#1853's reported scenario).
         let cmd = DeployCommand(target: CloudflareDeployTarget(tokenSource: { "secret-tok" }), executor: exec)
         let result = await cmd.deploy(siteID: "s", siteDirectory: tmpDir, configDirectory: freshConfigDirectory())
-        #expect(exec.environment(for: .wrangler)?["CLOUDFLARE_ACCOUNT_ID"] == nil)
+        #expect(exec.environment(for: .deploy)?["CLOUDFLARE_ACCOUNT_ID"] == nil)
         guard case .succeeded = result else {
-            Issue.record("expected .succeeded (deploy proceeds; wrangler's own auto-discovery is unaffected by this seam), got \(result)")
+            Issue.record("expected .succeeded (deploy proceeds; cf's own auto-discovery is unaffected by this seam), got \(result)")
             return
         }
     }
@@ -258,7 +257,7 @@ struct DeployCommandTests {
         let exec = FakeExecutor()
             .set(.build, exitCode: 0, output: "")
             .set(.preflight, exitCode: 0, output: scanJSON(ok: true))
-            .set(.wrangler, exitCode: 0, output: "Published x (0.1 sec)\n  https://x.workers.dev")
+            .set(.deploy, exitCode: 0, output: "Published x (0.1 sec)\n  https://x.workers.dev")
         let cmd = DeployCommand(target: CloudflareDeployTarget(tokenSource: { "tok" }), executor: exec)
         var observedOutcome: PreDeployCheck.Outcome?
         let result = await cmd.deploy(
@@ -272,7 +271,7 @@ struct DeployCommandTests {
             Issue.record("expected .passed with warnings, got \(String(describing: observedOutcome))"); return
         }
         #expect(warnings.contains { $0.category == .wellKnownArtifact })
-        #expect(exec.ran(.build) && exec.ran(.preflight) && exec.ran(.wrangler))
+        #expect(exec.ran(.build) && exec.ran(.preflight) && exec.ran(.deploy))
     }
 
     @Test("no well-known content and no claims deploys unaffected")
@@ -282,7 +281,7 @@ struct DeployCommandTests {
         let exec = FakeExecutor()
             .set(.build, exitCode: 0, output: "")
             .set(.preflight, exitCode: 0, output: scanJSON(ok: true))
-            .set(.wrangler, exitCode: 0, output: "Published x (0.1 sec)\n  https://x.workers.dev")
+            .set(.deploy, exitCode: 0, output: "Published x (0.1 sec)\n  https://x.workers.dev")
         let cmd = DeployCommand(target: CloudflareDeployTarget(tokenSource: { "tok" }), executor: exec)
         let result = await cmd.deploy(siteID: "s", siteDirectory: siteDirectory, configDirectory: TestSiteLayout.configDirectory(for: siteDirectory))
         guard case .succeeded = result else {
@@ -337,7 +336,7 @@ struct DeployCommandTests {
             .returning(.completed(DeployStepResult(exitCode: 0, output: ""), WellKnownBuildSeamResult(
                 observedArtifacts: ["humans.txt"])))
             .set(.preflight, exitCode: 0, output: scanJSON(ok: true))
-            .set(.wrangler, exitCode: 0, output: "Published x (0.1 sec)\n  https://x.workers.dev")
+            .set(.deploy, exitCode: 0, output: "Published x (0.1 sec)\n  https://x.workers.dev")
         let claim = WorkerRouteClaims.OwnedClaim(
             owner: "webfinger",
             claim: WorkerRouteClaim(path: "/.well-known/webfinger", match: .exact, methods: ["GET"], handler: "h"))
@@ -359,7 +358,7 @@ struct DeployCommandTests {
             .returning(.unsupported)
             .set(.build, exitCode: 0, output: "")
             .set(.preflight, exitCode: 0, output: scanJSON(ok: true))
-            .set(.wrangler, exitCode: 0, output: "Published x (0.1 sec)\n  https://x.workers.dev")
+            .set(.deploy, exitCode: 0, output: "Published x (0.1 sec)\n  https://x.workers.dev")
 
         let result = await DeployCommand(target: CloudflareDeployTarget(tokenSource: { "tok" }), executor: exec)
             .deploy(siteID: "s", siteDirectory: siteDirectory, configDirectory: TestSiteLayout.configDirectory(for: siteDirectory))
@@ -422,7 +421,7 @@ struct DeployCommandTests {
         let exec = SeamExecutor()
             .returning(.completed(DeployStepResult(exitCode: 0, output: ""), WellKnownBuildSeamResult()))
             .set(.preflight, exitCode: 0, output: scanJSON(ok: true))
-            .set(.wrangler, exitCode: 0, output: "Published x (0.1 sec)\n  https://x.workers.dev")
+            .set(.deploy, exitCode: 0, output: "Published x (0.1 sec)\n  https://x.workers.dev")
 
         var observedOutcome: PreDeployCheck.Outcome?
         let result = await DeployCommand(target: CloudflareDeployTarget(tokenSource: { "tok" }), executor: exec)
@@ -490,7 +489,7 @@ struct DeployCommandTests {
             "CLOUDFLARE_API_TOKEN": "cf-secret-token",
         ])
         #expect(env["CLOUDFLARE_API_TOKEN"] == nil,
-                "CLOUDFLARE_API_TOKEN must not reach build/preflight — it's added only to the wrangler step")
+                "CLOUDFLARE_API_TOKEN must not reach build/preflight — it's added only to the deploy step")
         #expect(env["PATH"] == "/usr/bin")
     }
 
@@ -540,7 +539,7 @@ struct DeployCommandTests {
 
     // MARK: Build step
 
-    @Test("Fails when build exits non-zero, and does not run preflight or wrangler")
+    @Test("Fails when build exits non-zero, and does not run preflight or the deploy")
     func failsWhenBuildExitsNonZero() async {
         let exec = FakeExecutor().set(.build, exitCode: 2, output: "astro: type error")
         let cmd = DeployCommand(target: CloudflareDeployTarget(tokenSource: { "tok" }), executor: exec)
@@ -550,7 +549,7 @@ struct DeployCommandTests {
         }
         #expect(exit == 2)
         #expect(reason.contains("build") && reason.contains("2"))
-        #expect(!exec.ran(.preflight) && !exec.ran(.wrangler))
+        #expect(!exec.ran(.preflight) && !exec.ran(.deploy))
     }
 
     @Test("Fails with the executor's reason when build is unavailable (nil exit)")
@@ -566,12 +565,12 @@ struct DeployCommandTests {
 
     // MARK: Preflight step
 
-    @Test("Returns blocked and does not run wrangler when preflight JSON blocks")
+    @Test("Returns blocked and does not deploy when preflight JSON blocks")
     func blockedPreflightShortCircuits() async {
         let exec = FakeExecutor()
             .set(.build, exitCode: 0, output: "")
             .set(.preflight, exitCode: 0, output: scanJSON(ok: false))
-            .onRun(.wrangler, { Issue.record("wrangler must not run when preflight blocks") })
+            .onRun(.deploy, { Issue.record("the deploy must not run when preflight blocks") })
         let cmd = DeployCommand(target: CloudflareDeployTarget(tokenSource: { "tok" }), executor: exec)
         let result = await cmd.deploy(siteID: "mysite", siteDirectory: tmpDir, configDirectory: freshConfigDirectory())
         guard case .blocked(let failures, _) = result else {
@@ -580,22 +579,22 @@ struct DeployCommandTests {
         #expect(failures.count == 1)
         #expect(failures[0].category == .piiEmail)
         #expect(failures[0].file == "dist/index.html")
-        #expect(!exec.ran(.wrangler))
+        #expect(!exec.ran(.deploy))
     }
 
-    @Test("Fails when preflight output is not parseable JSON (and does not run wrangler)")
+    @Test("Fails when preflight output is not parseable JSON (and does not deploy)")
     func failsWhenPreflightErrors() async {
         let exec = FakeExecutor()
             .set(.build, exitCode: 0, output: "")
             .set(.preflight, exitCode: 1, output: "Error: tsx not installed")
-            .onRun(.wrangler, { Issue.record("wrangler must not run when preflight errored") })
+            .onRun(.deploy, { Issue.record("the deploy must not run when preflight errored") })
         let cmd = DeployCommand(target: CloudflareDeployTarget(tokenSource: { "tok" }), executor: exec)
         let result = await cmd.deploy(siteID: "mysite", siteDirectory: tmpDir, configDirectory: freshConfigDirectory())
         guard case .failed(let reason, _) = result else {
             Issue.record("expected .failed, got \(result)"); return
         }
         #expect(reason.lowercased().contains("pre-deploy scan"))
-        #expect(!exec.ran(.wrangler))
+        #expect(!exec.ran(.deploy))
     }
 
     @Test("Fires onPreflight with the resolved outcome")
@@ -603,7 +602,7 @@ struct DeployCommandTests {
         let exec = FakeExecutor()
             .set(.build, exitCode: 0, output: "")
             .set(.preflight, exitCode: 0, output: #"{"version":1,"ok":true,"failures":[],"warnings":[{"category":"missing-og-image","message":"no og image","remediation":"add one"}]}"#)
-            .set(.wrangler, exitCode: 0, output: "Published x (0.1 sec)\n  https://x.workers.dev")
+            .set(.deploy, exitCode: 0, output: "Published x (0.1 sec)\n  https://x.workers.dev")
         let observed = Mutex<PreDeployCheck.Outcome?>(nil)
         let cmd = DeployCommand(target: CloudflareDeployTarget(tokenSource: { "tok" }), executor: exec)
         _ = await cmd.deploy(siteID: "t", siteDirectory: tmpDir, configDirectory: freshConfigDirectory(), onPreflight: { observed.set($0) })
@@ -613,14 +612,14 @@ struct DeployCommandTests {
         #expect(warnings.first?.category == .missingOgImage)
     }
 
-    // MARK: Wrangler failure surfacing
+    // MARK: Deploy failure surfacing
 
-    @Test("Fails when wrangler exits non-zero")
-    func failsWhenWranglerExitsNonZero() async {
+    @Test("Fails when cf exits non-zero")
+    func failsWhenCfExitsNonZero() async {
         let exec = FakeExecutor()
             .set(.build, exitCode: 0, output: "")
             .set(.preflight, exitCode: 0, output: scanJSON(ok: true))
-            .set(.wrangler, exitCode: 10, output: "Error: authentication failed")
+            .set(.deploy, exitCode: 10, output: "Error: authentication failed")
         let cmd = DeployCommand(target: CloudflareDeployTarget(tokenSource: { "tok" }), executor: exec)
         let result = await cmd.deploy(siteID: "mysite", siteDirectory: tmpDir, configDirectory: freshConfigDirectory())
         guard case .failed(let reason, let exit) = result else {
@@ -630,12 +629,12 @@ struct DeployCommandTests {
         #expect(reason.contains("10"))
     }
 
-    @Test("Fails semantically when wrangler exits 0 but no published URL")
+    @Test("Fails semantically when cf exits 0 but no published URL")
     func failsWhenZeroExitButNoURL() async {
         let exec = FakeExecutor()
             .set(.build, exitCode: 0, output: "")
             .set(.preflight, exitCode: 0, output: scanJSON(ok: true))
-            .set(.wrangler, exitCode: 0, output: "Did some thing.\nNo anchor here.")
+            .set(.deploy, exitCode: 0, output: "Did some thing.\nNo anchor here.")
         let cmd = DeployCommand(target: CloudflareDeployTarget(tokenSource: { "tok" }), executor: exec)
         let result = await cmd.deploy(siteID: "mysite", siteDirectory: tmpDir, configDirectory: freshConfigDirectory())
         guard case .failed(let reason, let exit) = result else {
@@ -650,7 +649,7 @@ struct DeployCommandTests {
         let exec = FakeExecutor()
             .set(.build, exitCode: 0, output: "")
             .set(.preflight, exitCode: 0, output: scanJSON(ok: true))
-            .set(.wrangler, exitCode: 0, output: "See https://developers.cloudflare.com/workers for help.\nPublished angle-app (1.23 sec)\n  https://angle-app.example.workers.dev")
+            .set(.deploy, exitCode: 0, output: "See https://developers.cloudflare.com/workers for help.\nPublished angle-app (1.23 sec)\n  https://angle-app.example.workers.dev")
         let cmd = DeployCommand(target: CloudflareDeployTarget(tokenSource: { "tok" }), executor: exec)
         let result = await cmd.deploy(siteID: "mysite", siteDirectory: tmpDir, configDirectory: freshConfigDirectory())
         guard case .succeeded(let url, _) = result else {
@@ -677,7 +676,7 @@ struct DeployCommandTests {
         let exec = FakeExecutor()
             .set(.build, exitCode: 0, output: "")
             .set(.preflight, exitCode: 0, output: scanJSON(ok: true))
-            .set(.wrangler, exitCode: 0, output: "Published x (0.1 sec)\n  https://x.workers.dev")
+            .set(.deploy, exitCode: 0, output: "Published x (0.1 sec)\n  https://x.workers.dev")
         let cmd = DeployCommand(target: CloudflareDeployTarget(tokenSource: { "tok" }), executor: exec)
         let result = await cmd.deploy(siteID: "s", siteDirectory: siteDir, configDirectory: configDir)
         guard case .succeeded = result else { Issue.record("expected .succeeded, got \(result)"); return }
@@ -697,7 +696,7 @@ struct DeployCommandTests {
         let exec = FakeExecutor()
             .set(.build, exitCode: 0, output: "")
             .set(.preflight, exitCode: 0, output: scanJSON(ok: true))
-            .set(.wrangler, exitCode: 0, output: "Published x (0.1 sec)\n  https://x.workers.dev")
+            .set(.deploy, exitCode: 0, output: "Published x (0.1 sec)\n  https://x.workers.dev")
         let cmd = DeployCommand(target: CloudflareDeployTarget(tokenSource: { "tok" }), executor: exec)
         let result = await cmd.deploy(siteID: "s", siteDirectory: siteDir, configDirectory: configDir)
         guard case .succeeded = result else { Issue.record("expected .succeeded, got \(result)"); return }
@@ -750,7 +749,7 @@ struct DeployCommandTests {
         let exec = FakeExecutor()
             .set(.build, exitCode: 0, output: "")
             .set(.preflight, exitCode: 0, output: scanJSON(ok: true))
-            .set(.wrangler, exitCode: 0, output: "Published x (0.1 sec)\n  https://x.workers.dev")
+            .set(.deploy, exitCode: 0, output: "Published x (0.1 sec)\n  https://x.workers.dev")
         let cmd = DeployCommand(
             target: CloudflareDeployTarget(
                 tokenSource: { "tok" },
@@ -769,7 +768,7 @@ struct DeployCommandTests {
         let exec = FakeExecutor()
             .set(.build, exitCode: 0, output: "")
             .set(.preflight, exitCode: 0, output: scanJSON(ok: true))
-            .set(.wrangler, exitCode: 0, output: "Published x (0.1 sec)\n  https://x.workers.dev")
+            .set(.deploy, exitCode: 0, output: "Published x (0.1 sec)\n  https://x.workers.dev")
         let cmd = DeployCommand(
             target: CloudflareDeployTarget(
                 tokenSource: { "tok" },
@@ -787,7 +786,7 @@ struct DeployCommandTests {
         let exec = FakeExecutor()
             .set(.build, exitCode: 0, output: "")
             .set(.preflight, exitCode: 0, output: scanJSON(ok: true))
-            .set(.wrangler, exitCode: 0, output: "Published x (0.1 sec)\n  https://x.workers.dev")
+            .set(.deploy, exitCode: 0, output: "Published x (0.1 sec)\n  https://x.workers.dev")
         let cmd = DeployCommand(
             target: CloudflareDeployTarget(
                 tokenSource: { "tok" },
@@ -810,7 +809,7 @@ struct DeployCommandTests {
         let exec = FakeExecutor()
             .set(.build, exitCode: 0, output: "")
             .set(.preflight, exitCode: 0, output: scanJSON(ok: true))
-            .set(.wrangler, exitCode: 0, output: "Published x (0.1 sec)\n  https://x.workers.dev")
+            .set(.deploy, exitCode: 0, output: "Published x (0.1 sec)\n  https://x.workers.dev")
         let cmd = DeployCommand(
             target: CloudflareDeployTarget(
                 tokenSource: { "tok" },
@@ -855,7 +854,7 @@ struct DeployCommandTests {
         let exec = FakeExecutor()
             .set(.build, exitCode: 0, output: "")
             .set(.preflight, exitCode: 0, output: scanJSON(ok: true))
-            .set(.wrangler, exitCode: 0, output: "Published x (0.1 sec)\n  https://x.workers.dev")
+            .set(.deploy, exitCode: 0, output: "Published x (0.1 sec)\n  https://x.workers.dev")
         let cmd = DeployCommand(
             target: CloudflareDeployTarget(
                 tokenSource: { "tok" },
@@ -912,7 +911,7 @@ struct DeployCommandTests {
         let exec = FakeExecutor()
             .set(.build, exitCode: 0, output: "")
             .set(.preflight, exitCode: 0, output: scanJSON(ok: true))
-            .set(.wrangler, exitCode: 0, output: "Published x (0.1 sec)\n  https://x.workers.dev")
+            .set(.deploy, exitCode: 0, output: "Published x (0.1 sec)\n  https://x.workers.dev")
         let cmd = DeployCommand(
             target: CloudflareDeployTarget(
                 tokenSource: { "tok" },
@@ -945,7 +944,7 @@ struct DeployCommandTests {
         let exec = FakeExecutor()
             .set(.build, exitCode: 0, output: "")
             .set(.preflight, exitCode: 0, output: scanJSON(ok: true))
-            .set(.wrangler, exitCode: 0, output: "Published x (0.1 sec)\n  https://x.workers.dev")
+            .set(.deploy, exitCode: 0, output: "Published x (0.1 sec)\n  https://x.workers.dev")
         let cmd = DeployCommand(
             target: CloudflareDeployTarget(
                 tokenSource: { "tok" },
@@ -966,7 +965,7 @@ struct DeployCommandTests {
         let exec = FakeExecutor()
             .set(.build, exitCode: 0, output: "")
             .set(.preflight, exitCode: 0, output: scanJSON(ok: true))
-            .set(.wrangler, exitCode: 0, output: "Published x (0.1 sec)\n  https://x.workers.dev")
+            .set(.deploy, exitCode: 0, output: "Published x (0.1 sec)\n  https://x.workers.dev")
         let cmd = DeployCommand(
             target: CloudflareDeployTarget(
                 tokenSource: { "tok" },
@@ -978,15 +977,15 @@ struct DeployCommandTests {
         guard case .succeeded = result else { Issue.record("expected .succeeded (fail open), got \(result)"); return }
     }
 
-    @Test("Finds the URL when wrangler uses current Uploaded/Deployed wording instead of Published")
+    @Test("Finds the URL in the Uploaded/Deployed wording")
     func findsURLWithUploadedDeployedWording() async {
-        // Current wrangler (4.x) no longer prints a "Published" line — it prints separate
+        // cf does not print a "Published" line — it prints separate
         // "Uploaded"/"Deployed" status lines. The workers.dev URL itself is the version-independent
         // signal `extractDeployedURL` should key off.
         let exec = FakeExecutor()
             .set(.build, exitCode: 0, output: "")
             .set(.preflight, exitCode: 0, output: scanJSON(ok: true))
-            .set(.wrangler, exitCode: 0, output: """
+            .set(.deploy, exitCode: 0, output: """
                 Total Upload: 12.34 KiB / gzip: 5.67 KiB
                 Uploaded angle-app (1.23 sec)
                 Deployed angle-app triggers (0.45 sec)
@@ -1003,7 +1002,7 @@ struct DeployCommandTests {
 
     @Test("extractDeployedURL finds a workers.dev URL with no recognized anchor line at all")
     func extractDeployedURLFindsWorkersDevWithoutAnchor() {
-        let url = CloudflareDeployTarget.extractDeployedURL(from: "some future wrangler wording\n  https://angle-app.example.workers.dev\ndone")
+        let url = CloudflareDeployTarget.extractDeployedURL(from: "some future cf wording\n  https://angle-app.example.workers.dev\ndone")
         #expect(url?.host == "angle-app.example.workers.dev")
     }
 
@@ -1015,7 +1014,7 @@ struct DeployCommandTests {
 
     @Test("extractDeployedURL reads cf deploy's report inside its | gutter, past a bindings table that names a URL (#2081)")
     func extractDeployedURLReadsCfGutter() {
-        // `cf deploy` prints wrangler's status lines inside its log gutter. The bindings table
+        // `cf deploy` prints its status lines inside its log gutter. The bindings table
         // before them carries the site's own URL as a text binding, which must not be taken.
         let output = """
             ├  Deploy
@@ -1030,7 +1029,7 @@ struct DeployCommandTests {
         #expect(CloudflareDeployTarget.withoutLogGutter("|    https://www.example.com") == "https://www.example.com")
         #expect(CloudflareDeployTarget.withoutLogGutter("\u{2502}  Deployed x") == "Deployed x")
         #expect(CloudflareDeployTarget.withoutLogGutter("Deployed x") == "Deployed x")
-        #expect(CloudflareDeployTarget.withoutLogGutter("  Uploaded x") == "  Uploaded x", "a wrangler line reads as before")
+        #expect(CloudflareDeployTarget.withoutLogGutter("  Uploaded x") == "  Uploaded x", "other lines stay as they are")
     }
 
     @Test("extractDeployedURL prefers the anchored workers.dev URL over an incidental one mentioned earlier")
@@ -1071,7 +1070,7 @@ struct DeployCommandTests {
     /// One end-to-end test that runs the REAL `HostDeployExecutor` against `/bin/sh` fixtures so the
     /// host spawn/snapshot/parse path stays covered. Per-step resolvers are injected so no vendored
     /// Node bundle is required.
-    @Test("Host executor parity: real build + preflight + wrangler sh fixtures → succeeded")
+    @Test("Host executor parity: real build + preflight + deploy sh fixtures → succeeded")
     func hostExecutorParity() async {
         let center = LogCenter()
         let exec = HostDeployExecutor(
@@ -1084,13 +1083,13 @@ struct DeployCommandTests {
                         return .run(executable: URL(fileURLWithPath: "/bin/sh"), arguments: ["-c", "echo building; exit 0"])
                     case .preflight:
                         return .run(executable: URL(fileURLWithPath: "/bin/sh"), arguments: ["-c", #"echo '{"version":1,"ok":true,"failures":[],"warnings":[]}'; exit 0"#])
-                    case .wrangler:
+                    case .deploy:
                         return .run(executable: URL(fileURLWithPath: "/bin/sh"), arguments: ["-c", "echo 'Published angle-app (1.23 sec)'; echo '  https://angle-app.example.workers.dev'; exit 0"])
                     case .bundleUpload:
                         return .unavailable(reason: "not exercised in this test")
                     case .githubPagesPublish:
                         return .unavailable(reason: "not exercised in this test")
-                    case .wranglerSubcommand, .cfSubcommand:
+                    case .cfSubcommand:
                         return .unavailable(reason: "not exercised in this test")
                     }
                 }
@@ -1107,7 +1106,7 @@ struct DeployCommandTests {
         #expect(lines.contains { $0.source == "deploy:mysite:build" && $0.text == "building" })
     }
 
-    @Test("Host executor parity: wrangler step sees CLOUDFLARE_API_TOKEN in its environment")
+    @Test("Host executor parity: deploy step sees CLOUDFLARE_API_TOKEN in its environment")
     func hostExecutorPassesToken() async {
         let center = LogCenter()
         let exec = HostDeployExecutor(
@@ -1120,13 +1119,13 @@ struct DeployCommandTests {
                         return .run(executable: URL(fileURLWithPath: "/usr/bin/true"), arguments: [])
                     case .preflight:
                         return .run(executable: URL(fileURLWithPath: "/bin/sh"), arguments: ["-c", #"echo '{"version":1,"ok":true,"failures":[],"warnings":[]}'"#])
-                    case .wrangler:
+                    case .deploy:
                         return .run(executable: URL(fileURLWithPath: "/bin/sh"), arguments: ["-c", "echo \"TOKEN=$CLOUDFLARE_API_TOKEN\"; echo 'Published x (0.1 sec)'; echo '  https://x.workers.dev'"])
                     case .bundleUpload:
                         return .unavailable(reason: "not exercised in this test")
                     case .githubPagesPublish:
                         return .unavailable(reason: "not exercised in this test")
-                    case .wranglerSubcommand, .cfSubcommand:
+                    case .cfSubcommand:
                         return .unavailable(reason: "not exercised in this test")
                     }
                 }
@@ -1148,17 +1147,17 @@ struct DeployCommandTests {
         }) != nil
     }
 
-    /// Budget for observing the fixture's readiness marker — a "has the wrangler step started
+    /// Budget for observing the fixture's readiness marker — a "has the deploy step started
     /// yet" wait, generous because the build and preflight steps run first. The SIGTERM marker
-    /// itself is no longer polled for: see `cancellationTerminatesWrangler`.
+    /// itself is no longer polled for: see `cancellationTerminatesDeploy`.
     private static let startObservationTimeout: Duration = .seconds(30)
 
-    @Test("Cancelling the task actually SIGTERMs the in-flight wrangler subprocess")
-    func cancellationTerminatesWrangler() async {
-        // Token + build (/usr/bin/true) + preflight pass quickly, then wrangler blocks. Cancelling
-        // the deploy must kill wrangler: `.failed(terminated)` AND the process reports the SIGTERM
+    @Test("Cancelling the task actually SIGTERMs the in-flight deploy subprocess")
+    func cancellationTerminatesDeploy() async {
+        // Token + build (/usr/bin/true) + preflight pass quickly, then the deploy blocks. Cancelling
+        // the deploy must kill it: `.failed(terminated)` AND the process reports the SIGTERM
         // trap. The fixture arms the trap, then echoes __STARTED__ so we cancel exactly once
-        // wrangler is running. Cancellation resolves only after the child has really exited and
+        // the deploy is running. Cancellation resolves only after the child has really exited and
         // its output is drained (`ProcessSupervisor.waitForExitOrTerminate`, #1758), so the marker
         // is asserted from that settled state — no polling, no wall-clock budget. See
         // `SIGTERMTrapFixture` (AuditCommandTests) for why the fixture backgrounds its `sleep`.
@@ -1173,13 +1172,13 @@ struct DeployCommandTests {
                         return .run(executable: URL(fileURLWithPath: "/usr/bin/true"), arguments: [])
                     case .preflight:
                         return .run(executable: URL(fileURLWithPath: "/bin/sh"), arguments: ["-c", #"echo '{"version":1,"ok":true,"failures":[],"warnings":[]}'"#])
-                    case .wrangler:
+                    case .deploy:
                         return .run(executable: URL(fileURLWithPath: "/bin/sh"), arguments: ["-c", SIGTERMTrapFixture.script])
                     case .bundleUpload:
                         return .unavailable(reason: "not exercised in this test")
                     case .githubPagesPublish:
                         return .unavailable(reason: "not exercised in this test")
-                    case .wranglerSubcommand, .cfSubcommand:
+                    case .cfSubcommand:
                         return .unavailable(reason: "not exercised in this test")
                     }
                 }
@@ -1188,7 +1187,7 @@ struct DeployCommandTests {
         let cmd = DeployCommand(target: CloudflareDeployTarget(tokenSource: { "tok" }), executor: exec)
         let dir = URL(fileURLWithPath: NSTemporaryDirectory(), isDirectory: true)
         let task = Task { await cmd.deploy(siteID: "site", siteDirectory: dir, configDirectory: freshConfigDirectory()) }
-        #expect(await waitForMarker("__STARTED__", in: center, timeout: Self.startObservationTimeout), "wrangler never started")
+        #expect(await waitForMarker("__STARTED__", in: center, timeout: Self.startObservationTimeout), "the deploy never started")
         task.cancel()
         let result = await task.value
         guard case .failed(let reason, _) = result else {
@@ -1196,8 +1195,8 @@ struct DeployCommandTests {
         }
         #expect(reason.contains("terminated"))
         let texts = await center.snapshot().map(\.text)
-        #expect(texts.contains("__SIGTERM__"), "wrangler subprocess was not actually SIGTERM'd: \(texts)")
-        #expect(!texts.contains("__COMPLETED__"), "wrangler ran to completion despite cancellation: \(texts)")
+        #expect(texts.contains("__SIGTERM__"), "the deploy subprocess was not actually SIGTERM'd: \(texts)")
+        #expect(!texts.contains("__COMPLETED__"), "the deploy ran to completion despite cancellation: \(texts)")
     }
 
     // MARK: Route coverage (#530)
@@ -1210,7 +1209,7 @@ struct DeployCommandTests {
         let exec = FakeExecutor()
             .set(.build, exitCode: 0, output: "building…")
             .set(.preflight, exitCode: 0, output: scanJSON(ok: true))
-            .set(.wrangler, exitCode: 0, output: "Published s (1.0 sec)\n  https://s.example.workers.dev")
+            .set(.deploy, exitCode: 0, output: "Published s (1.0 sec)\n  https://s.example.workers.dev")
         let cmd = DeployCommand(target: CloudflareDeployTarget(tokenSource: { "tok" }), executor: exec)
         let outcomes = Locked<[PreDeployCheck.Outcome]>([])
         _ = await cmd.deploy(
@@ -1234,7 +1233,7 @@ struct DeployCommandTests {
         let exec = FakeExecutor()
             .set(.build, exitCode: 0, output: "building…")
             .set(.preflight, exitCode: 0, output: scanJSON(ok: true))
-            .set(.wrangler, exitCode: 0, output: "Published s (1.0 sec)\n  https://s.example.workers.dev")
+            .set(.deploy, exitCode: 0, output: "Published s (1.0 sec)\n  https://s.example.workers.dev")
         let cmd = DeployCommand(target: CloudflareDeployTarget(tokenSource: { "tok" }), executor: exec)
         let outcomes = Locked<[PreDeployCheck.Outcome]>([])
         let result = await cmd.deploy(
@@ -1270,7 +1269,7 @@ struct DeployCommandTests {
         let exec = FakeExecutor()
             .set(.build, exitCode: 0, output: "building…")
             .set(.preflight, exitCode: 0, output: scanJSON(ok: true))
-            .set(.wrangler, exitCode: 0, output: "Published s (1.0 sec)\n  https://s.example.workers.dev")
+            .set(.deploy, exitCode: 0, output: "Published s (1.0 sec)\n  https://s.example.workers.dev")
         let cmd = DeployCommand(target: CloudflareDeployTarget(tokenSource: { "tok" }), executor: exec)
         let outcomes = Locked<[PreDeployCheck.Outcome]>([])
         _ = await cmd.deploy(
@@ -1300,7 +1299,7 @@ struct DeployCommandTests {
         let exec = FakeExecutor()
             .set(.build, exitCode: 0, output: "building…")
             .set(.preflight, exitCode: 0, output: scanJSON(ok: true))
-            .set(.wrangler, exitCode: 0, output: "Published s (1.0 sec)\n  https://s.example.workers.dev")
+            .set(.deploy, exitCode: 0, output: "Published s (1.0 sec)\n  https://s.example.workers.dev")
         let cmd = DeployCommand(target: CloudflareDeployTarget(tokenSource: { "tok" }), executor: exec)
         let result = await cmd.deploy(siteID: "s", siteDirectory: siteDir, configDirectory: TestSiteLayout.configDirectory(for: siteDir))
         guard case .succeeded = result else { Issue.record("expected .succeeded, got \(result)"); return }
@@ -1318,7 +1317,7 @@ struct DeployCommandTests {
         let exec = FakeExecutor()
             .set(.build, exitCode: 0, output: "building…")
             .set(.preflight, exitCode: 0, output: scanJSON(ok: true))
-            .set(.wrangler, exitCode: 0, output: "Published s (1.0 sec)\n  https://s.example.workers.dev")
+            .set(.deploy, exitCode: 0, output: "Published s (1.0 sec)\n  https://s.example.workers.dev")
         let cmd = DeployCommand(target: CloudflareDeployTarget(tokenSource: { "tok" }), executor: exec)
         let result = await cmd.deploy(siteID: "s", siteDirectory: siteDir, configDirectory: TestSiteLayout.configDirectory(for: siteDir))
         guard case .succeeded = result else { Issue.record("expected .succeeded, got \(result)"); return }
@@ -1381,7 +1380,7 @@ struct DeployCommandTests {
         let executor = FakeExecutor()
             .set(.build, exitCode: 0, output: "")
             .set(.preflight, exitCode: 0, output: scanJSON(ok: true))
-            .set(.wrangler, exitCode: 0, output: "Deployed my-site (1.2 sec)\n https://my-site.example.workers.dev")
+            .set(.deploy, exitCode: 0, output: "Deployed my-site (1.2 sec)\n https://my-site.example.workers.dev")
             .set(.bundleUpload, exitCode: 0, output: "")
         let command = DeployCommand(target: CloudflareDeployTarget(tokenSource: { "test-token" }), executor: executor)
 
@@ -1393,7 +1392,7 @@ struct DeployCommandTests {
         #expect(executor.ran(.bundleUpload))
         #expect(
             executor.environment(for: .bundleUpload)?["CLOUDFLARE_API_TOKEN"] == "test-token",
-            "bundle-upload runs `cf r2 objects put`, which needs the same CLOUDFLARE_API_TOKEN the .wrangler step gets — not the token-stripped base environment"
+            "bundle-upload runs `cf r2 objects put`, which needs the same CLOUDFLARE_API_TOKEN the .deploy step gets — not the token-stripped base environment"
         )
 
         let settings = try await SiteConfigStore(configDirectory: configDir).load()
@@ -1412,7 +1411,7 @@ struct DeployCommandTests {
         let executor = FakeExecutor()
             .set(.build, exitCode: 0, output: "")
             .set(.preflight, exitCode: 0, output: scanJSON(ok: true))
-            .set(.wrangler, exitCode: 0, output: "Deployed my-site (1.2 sec)\n https://my-site.example.workers.dev")
+            .set(.deploy, exitCode: 0, output: "Deployed my-site (1.2 sec)\n https://my-site.example.workers.dev")
         let command = DeployCommand(target: CloudflareDeployTarget(tokenSource: { "test-token" }), executor: executor)
 
         let result = await command.deploy(siteID: "test", siteDirectory: siteDir, configDirectory: configDir)
@@ -1466,7 +1465,7 @@ struct DeployCommandTests {
     func bundleUploadArgvIsSafeAgainstShellInjectionInBucketName() throws {
         // `Config/settings.plist` is app-written but hand-editable, and its raw value flows
         // straight into `guestArgv` unvalidated — this proves a malicious/malformed bucket name
-        // can't break out of the intended tar/wrangler invocation when the produced argv is
+        // can't break out of the intended tar/cf invocation when the produced argv is
         // actually executed by `sh`, not just that the argv strings "look" quoted.
         let siteDir = tmpDir.appendingPathComponent("bundle-upload-injection-\(UUID().uuidString)", isDirectory: true)
         try FileManager.default.createDirectory(at: siteDir, withIntermediateDirectories: true)
@@ -1486,7 +1485,7 @@ struct DeployCommandTests {
 
         // Stub `tar`/`npx` on PATH so the script doesn't need a real workspace or network — the
         // point is only to observe whether the shell executes the injected `touch`, not whether
-        // the real tar/wrangler commands succeed.
+        // the real tar/cf commands succeed.
         let binDir = tmpDir.appendingPathComponent("bundle-upload-injection-bin-\(UUID().uuidString)", isDirectory: true)
         try FileManager.default.createDirectory(at: binDir, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: binDir) }
@@ -1523,7 +1522,7 @@ struct DeployCommandTests {
         let executor = FakeExecutor()
             .set(.build, exitCode: 0, output: "")
             .set(.preflight, exitCode: 0, output: scanJSON(ok: true))
-            .set(.wrangler, exitCode: 0, output: "Deployed my-site (1.2 sec)\n https://my-site.example.workers.dev")
+            .set(.deploy, exitCode: 0, output: "Deployed my-site (1.2 sec)\n https://my-site.example.workers.dev")
         let writer = FakeCloudflareWriting()
         let command = DeployCommand(
             target: CloudflareDeployTarget(
@@ -1558,7 +1557,7 @@ struct DeployCommandTests {
         let executor = FakeExecutor()
             .set(.build, exitCode: 0, output: "")
             .set(.preflight, exitCode: 0, output: scanJSON(ok: true))
-            .set(.wrangler, exitCode: 0, output: "Deployed my-site (1.2 sec)\n https://my-site.example.workers.dev")
+            .set(.deploy, exitCode: 0, output: "Deployed my-site (1.2 sec)\n https://my-site.example.workers.dev")
         let writer = FakeCloudflareWriting()
         writer.result = .success(.attached)
         let command = DeployCommand(
@@ -1603,7 +1602,7 @@ struct DeployCommandTests {
         let executor = FakeExecutor()
             .set(.build, exitCode: 0, output: "")
             .set(.preflight, exitCode: 0, output: scanJSON(ok: true))
-            .set(.wrangler, exitCode: 0, output: "Deployed my-site (1.2 sec)\n https://my-site.example.workers.dev")
+            .set(.deploy, exitCode: 0, output: "Deployed my-site (1.2 sec)\n https://my-site.example.workers.dev")
         let writer = FakeCloudflareWriting()
         writer.result = .success(.zoneNotFound)
         let command = DeployCommand(

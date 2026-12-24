@@ -78,7 +78,7 @@ public struct SiteOpenUpdateNotice: Sendable, Equatable {
     /// - Parameters:
     ///   - migration: What `ExistingSiteMigration.run` wrote. In its `dependencyOffers`, the
     ///     updates, additions and overrides landed; held-back bumps are reported as kept (#1440).
-    ///   - runsServerCode: Whether the site has server code online (`WranglerConfigFile.runsWorker`).
+    ///   - runsServerCode: Whether the site has server code online (`CloudflareConfigFile.runsWorker`).
     ///     Without it, a publish brings visitors nothing from an update of that code.
     public static func build(
         migration: ExistingSiteMigration.Report, runsServerCode: Bool = false
@@ -122,7 +122,7 @@ public struct SiteOpenUpdateNotice: Sendable, Equatable {
         }
 
         let dependenciesApplied = (dependencyOffers?.updates.count ?? 0) + (dependencyOffers?.additions.count ?? 0)
-            + (dependencyOffers?.overrides.count ?? 0)
+            + (dependencyOffers?.overrides.count ?? 0) + (dependencyOffers?.retired.count ?? 0)
         if let offers = dependencyOffers {
             // An override often comes with the package it is for; name that package once.
             let updatedNames = Set(
@@ -130,6 +130,10 @@ public struct SiteOpenUpdateNotice: Sendable, Equatable {
             ).sorted()
             if !updatedNames.isEmpty {
                 details.append("Updated the site's building blocks: " + updatedNames.joined(separator: ", ") + ".")
+            }
+            if !offers.retired.isEmpty {
+                details.append("Removed building blocks that Anglesite no longer uses: "
+                    + offers.retired.joined(separator: ", ") + ".")
             }
             for held in offers.heldUpdates {
                 details.append(DependencySyncCopy.heldCopy(for: held))

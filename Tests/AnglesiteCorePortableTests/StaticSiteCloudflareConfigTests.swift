@@ -12,18 +12,17 @@ struct StaticSiteCloudflareConfigTests {
             resources: .init(needsD1: false, needsKV: false, needsR2: false))
     }
 
-    /// The file for `configuration`, as a publish writes it into a new `Config/`. `nil` when it wrote none.
-    private static func written(_ configuration: WorkerComposition.WranglerConfiguration, over earlier: String? = nil) throws -> String? {
+    /// The file for `configuration`, as a publish writes it into a new `Config/`.
+    private static func written(_ configuration: WorkerComposition.Composition) throws -> String? {
         let config = FileManager.default.temporaryDirectory.appendingPathComponent("static-config-\(UUID().uuidString)")
         defer { try? FileManager.default.removeItem(at: config) }
-        if let earlier { try CloudflareConfigFile.write(earlier, configDirectory: config) }
         try CloudflareConfigFile.writeStaticSite(try #require(configuration.staticSiteWorker), configDirectory: config)
         return CloudflareConfigFile.read(configDirectory: config)
     }
 
     @Test("a site with only files has a name and no Worker code")
     func filesOnly() throws {
-        let file = try Self.written(WorkerComposition.generateWranglerToml(siteName: "news", workers: []))
+        let file = try Self.written(WorkerComposition.compose(siteName: "news", workers: []))
         #expect(file == """
         // Written by Anglesite for this site (#2081). App-owned: it lives in the site's Config/,
         // never in its repository, and is rewritten on every publish.
@@ -44,7 +43,7 @@ struct StaticSiteCloudflareConfigTests {
     /// site's Worker can have.
     @Test("a site with every feature has all its bindings, routes, schedules and queues")
     func everyFeature() throws {
-        let configuration = try WorkerComposition.generateWranglerToml(
+        let configuration = try WorkerComposition.compose(
             siteName: "anglesite-check",
             workers: [
                 WorkerComposition.webmentionWorkerID, WorkerComposition.indieauthWorkerID,
@@ -72,7 +71,7 @@ struct StaticSiteCloudflareConfigTests {
 
     @Test("a class that Cloudflare holds objects for stays declared, with the Worker's code, after its feature is off")
     func heldDurableObjects() throws {
-        let off = try WorkerComposition.generateWranglerToml(
+        let off = try WorkerComposition.compose(
             siteName: "news", workers: [], heldDurableObjectClasses: ["SolidPodObject", "NotTheTemplates"])
         let file = try #require(try Self.written(off))
         #expect(file.contains("""
@@ -90,24 +89,30 @@ struct StaticSiteCloudflareConfigTests {
             """))
 
         // Declared once while its feature is on.
-        let on = try WorkerComposition.generateWranglerToml(
+        let on = try WorkerComposition.compose(
             siteName: "news", workers: [Self.worker(WorkerComposition.activitypubWorkerID)],
             heldDurableObjectClasses: ["ActivityPubObject", "SolidPodObject"])
         #expect(on.bindings.durableObjectClasses == ["ActivityPubObject", "SolidPodObject"])
         #expect(on.bindings.env.map(\.name).filter { ["ACTOR", "POD"].contains($0) } == ["ACTOR"])
     }
 
-    @Test("a Worker with a D1 database or KV namespace that isn't created yet has no file, not an old one")
+    @Test("a Worker with a D1 database or KV namespace that wasn't created isn't written, and leaves no old file")
     func missingResource() throws {
-        let configuration = try WorkerComposition.generateWranglerToml(
-            siteName: "news", workers: [Self.worker(WorkerComposition.indieauthWorkerID)],
-            resources: .init(d1DatabaseID: "9e8d7c6b-aaaa-bbbb-cccc-1234567890ab"))
-        #expect(try Self.written(configuration, over: "// the last publish\n") == nil)
+        let config = FileManager.default.temporaryDirectory.appendingPathComponent("static-config-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: config) }
+        try CloudflareConfigFile.write("// an older Worker", configDirectory: config)
+        let configuration = try WorkerComposition.compose(
+            siteName: "news", workers: [Self.worker(WorkerComposition.indieauthWorkerID)])
+        let worker = try #require(configuration.staticSiteWorker)
+        #expect(throws: CloudflareConfigScript.RenderError.self) {
+            try CloudflareConfigFile.writeStaticSite(worker, configDirectory: config)
+        }
+        #expect(CloudflareConfigFile.read(configDirectory: config) == nil)
     }
 
     @Test("an EmDash composition has no static-site Worker")
     func emdash() throws {
-        let configuration = try WorkerComposition.generateWranglerToml(
+        let configuration = try WorkerComposition.compose(
             siteName: "news", workers: [Self.worker(WorkerComposition.webmentionWorkerID)], host: .emdash)
         #expect(configuration.staticSiteWorker == nil)
     }

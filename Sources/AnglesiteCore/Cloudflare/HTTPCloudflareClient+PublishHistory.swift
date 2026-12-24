@@ -50,7 +50,7 @@ extension HTTPCloudflareClient {
     /// Opens an assets upload session for `manifest` and leaves it unused, returning whether
     /// Cloudflare asked for any file. Right after a publish, Cloudflare holds every file the
     /// publish uploaded, so a session for the manifest recorded for it must ask for none; one that
-    /// does means the recorded manifest isn't what wrangler sent (design doc §1, "Drift").
+    /// does means the recorded manifest isn't what `cf` sent (design doc §1, "Drift").
     public func assetsUploadSessionNeedsFiles(
         accountID: String, scriptName: String, manifest: AssetManifest, apiToken: String
     ) async throws -> Bool {

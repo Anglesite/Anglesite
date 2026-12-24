@@ -61,11 +61,11 @@ struct OwnerPhrasingTests {
         ("npm run build failed (exit 1)", OwnerPhrasing.OperationKind.buildFailed),
         ("build failed", .buildFailed),
         ("build was terminated", .buildInterrupted),
-        ("wrangler exited with code 1", .publishRejected),
-        // Regression (#1963 review): wrangler's own exit code says the deploy went through -
+        ("cf deploy exited with code 1", .publishRejected),
+        // Regression (#1963 review): its own exit code says the deploy went through -
         // this must not be summarized as a rejection.
-        ("wrangler exited successfully (code 0), but no deployed URL could be found in its output — the deploy likely succeeded; check the deploy log for the URL", .publishUnconfirmed),
-        ("wrangler was terminated", .publishInterrupted),
+        ("cf deploy exited successfully (code 0), but no deployed URL could be found in its output — the deploy likely succeeded; check the deploy log for the URL", .publishUnconfirmed),
+        ("cf deploy was terminated", .publishInterrupted),
         ("pre-deploy scan could not run: node missing", .safetyCheckUnavailable),
         ("couldn't read Cloudflare API token: keychain locked", .cloudflareSignInUnreadable),
         ("audit canceled", .canceled),
@@ -86,7 +86,7 @@ struct OwnerPhrasingTests {
     @Test("detail doesn't duplicate an exit code the reason already spells out")
     func detailDoesNotDuplicateExitCode() {
         #expect(OwnerPhrasing.detail(reason: "npm run build failed (exit 1)", exitCode: 1) == "npm run build failed (exit 1)")
-        #expect(OwnerPhrasing.detail(reason: "wrangler exited with code 1", exitCode: 1) == "wrangler exited with code 1")
+        #expect(OwnerPhrasing.detail(reason: "cf deploy exited with code 1", exitCode: 1) == "cf deploy exited with code 1")
     }
 
     @Test("detail with an empty reason is just the exit code")

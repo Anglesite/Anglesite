@@ -11,9 +11,7 @@ private let stubKeyPairSource: SocialWorkerProvisionCommand.KeyPairSource = { _ 
 }
 private let stubSolidOidcSigningKeySource: SocialWorkerProvisionCommand.SolidOidcSigningKeySource = { _ in "" }
 private let stubWebdavPepperSource: SocialWorkerProvisionCommand.WebdavPepperSource = { _ in "" }
-private let stubSecretRunner: SocialWorkerProvisionCommand.SecretRunner = { _, _, _, _, _ in
-    .init(stdout: "", stderr: "", exitCode: 0)
-}
+
 private let stubAccountIDSource: SocialWorkerProvisionCommand.AccountIDSource = { _ in nil }
 
 @Suite("SocialWorkerProvisionTarget.authorize")
@@ -31,7 +29,6 @@ struct SocialWorkerProvisionTargetAuthorizeTests {
             cloudflareTarget: inner, siteName: "site", workers: [], knownResources: .init(),
             keyPairSource: stubKeyPairSource, solidOidcSigningKeySource: stubSolidOidcSigningKeySource,
             webdavPepperSource: stubWebdavPepperSource, signInSecretStore: InMemorySecretStore(),
-            secretRunner: stubSecretRunner,
             accountIDSource: stubAccountIDSource)
         let result = await target.authorize(siteDirectory: tmpDir, configDirectory: TestSiteLayout.configDirectory(for: tmpDir))
         guard case .blocked(.domainConfigDrift) = result else {
@@ -48,7 +45,6 @@ struct SocialWorkerProvisionTargetAuthorizeTests {
             cloudflareTarget: inner, siteName: "site", workers: [], knownResources: .init(),
             keyPairSource: stubKeyPairSource, solidOidcSigningKeySource: stubSolidOidcSigningKeySource,
             webdavPepperSource: stubWebdavPepperSource, signInSecretStore: InMemorySecretStore(),
-            secretRunner: stubSecretRunner,
             accountIDSource: stubAccountIDSource)
         let result = await target.authorize(siteDirectory: tmpDir, configDirectory: TestSiteLayout.configDirectory(for: tmpDir))
         guard case .ready = result else {
@@ -86,10 +82,9 @@ struct SocialWorkerProvisionTargetPublishTests {
             switch step {
             case .build: return "build"
             case .preflight: return "preflight"
-            case .wrangler: return "wrangler"
+            case .deploy: return "deploy"
             case .bundleUpload: return "bundleUpload"
             case .githubPagesPublish: return "githubPagesPublish"
-            case .wranglerSubcommand(let args): return "wranglerSubcommand:\(args.joined(separator: " "))"
             case .cfSubcommand(let args): return "cfSubcommand:\(args.joined(separator: " "))"
             }
         }
@@ -144,14 +139,13 @@ struct SocialWorkerProvisionTargetPublishTests {
             .set(.cfSubcommand(args: ["d1", "create", "--name", "site-social"]), exitCode: 0, output: #"{"database_id":"db-abc"}"#)
             .set(.build, exitCode: 0, output: "")
             .set(.preflight, exitCode: 0, output: scanJSON(ok: true))
-            .set(.wrangler, exitCode: 0, output: "Published site (0.1 sec)\n  https://site.workers.dev")
+            .set(.deploy, exitCode: 0, output: "Published site (0.1 sec)\n  https://site.workers.dev")
         let inner = CloudflareDeployTarget(tokenSource: { "tok" })
         let indieauth = worker(WorkerComposition.indieauthWorkerID, d1: true, kv: false, r2: false)
         let target = SocialWorkerProvisionTarget(
             cloudflareTarget: inner, siteName: "site", workers: [indieauth],
             keyPairSource: stubKeyPairSource, solidOidcSigningKeySource: stubSolidOidcSigningKeySource,
             webdavPepperSource: stubWebdavPepperSource, signInSecretStore: InMemorySecretStore(),
-            secretRunner: stubSecretRunner,
             accountIDSource: stubAccountIDSource)
         let cmd = DeployCommand(target: target, executor: executor)
         let result = await cmd.deploy(siteID: "s", siteDirectory: tmpDir, configDirectory: TestSiteLayout.configDirectory(for: tmpDir))
@@ -174,7 +168,7 @@ struct SocialWorkerProvisionTargetPublishTests {
             domainConfigDriftSource: { _, _, _ in
                 [DomainConfigAudit.Finding(category: .dns, title: "dns", detail: "drift", remediation: .informational)]
             })
-        // No steps scripted on this executor — if `publish` ever ran a wrangler subcommand before
+        // No steps scripted on this executor — if `publish` ever ran a cf subcommand before
         // the domain-drift gate, `ran(_:)` below would still (correctly) report it, since `run`
         // records every step it's actually invoked with regardless of whether it was pre-stubbed.
         let executor = FakeExecutor()
@@ -183,7 +177,6 @@ struct SocialWorkerProvisionTargetPublishTests {
             cloudflareTarget: inner, siteName: "site", workers: [indieauth],
             keyPairSource: stubKeyPairSource, solidOidcSigningKeySource: stubSolidOidcSigningKeySource,
             webdavPepperSource: stubWebdavPepperSource, signInSecretStore: InMemorySecretStore(),
-            secretRunner: stubSecretRunner,
             accountIDSource: stubAccountIDSource)
         let cmd = DeployCommand(target: target, executor: executor)
         let result = await cmd.deploy(siteID: "s", siteDirectory: tmpDir, configDirectory: TestSiteLayout.configDirectory(for: tmpDir))
@@ -211,7 +204,6 @@ struct SocialWorkerProvisionTargetPublishTests {
             cloudflareTarget: inner, siteName: "site", workers: [websub],
             keyPairSource: stubKeyPairSource, solidOidcSigningKeySource: stubSolidOidcSigningKeySource,
             webdavPepperSource: stubWebdavPepperSource, signInSecretStore: InMemorySecretStore(),
-            secretRunner: stubSecretRunner,
             accountIDSource: stubAccountIDSource)
         let cmd = DeployCommand(target: target, executor: executor)
         let result = await cmd.deploy(siteID: "s", siteDirectory: tmpDir, configDirectory: TestSiteLayout.configDirectory(for: tmpDir))
@@ -224,7 +216,7 @@ struct SocialWorkerProvisionTargetPublishTests {
         #expect(resources.kvNamespaceID == nil)
     }
 
-    @Test("indieauth worker triggers the AUTH_DB migration wrangler subcommand")
+    @Test("indieauth worker triggers the AUTH_DB migration")
     func indieauthTriggersAuthDBMigration() async throws {
         let tmpDir = try temporaryDirectory()
         let executor = FakeExecutor()
@@ -233,14 +225,13 @@ struct SocialWorkerProvisionTargetPublishTests {
             .set(.cfSubcommand(args: ["d1", "migrations", "apply", "db-abc", "--dir", "worker/migrations"]), exitCode: 0, output: "Migrations applied")
             .set(.build, exitCode: 0, output: "")
             .set(.preflight, exitCode: 0, output: scanJSON(ok: true))
-            .set(.wrangler, exitCode: 0, output: "Published site (0.1 sec)\n  https://site.workers.dev")
+            .set(.deploy, exitCode: 0, output: "Published site (0.1 sec)\n  https://site.workers.dev")
         let inner = CloudflareDeployTarget(tokenSource: { "tok" })
         let indieauth = worker(WorkerComposition.indieauthWorkerID, d1: true, kv: false, r2: false)
         let target = SocialWorkerProvisionTarget(
             cloudflareTarget: inner, siteName: "site", workers: [indieauth],
             keyPairSource: stubKeyPairSource, solidOidcSigningKeySource: stubSolidOidcSigningKeySource,
             webdavPepperSource: stubWebdavPepperSource, signInSecretStore: InMemorySecretStore(),
-            secretRunner: stubSecretRunner,
             accountIDSource: stubAccountIDSource)
         let cmd = DeployCommand(target: target, executor: executor)
         let result = await cmd.deploy(siteID: "s", siteDirectory: tmpDir, configDirectory: TestSiteLayout.configDirectory(for: tmpDir))
@@ -258,14 +249,13 @@ struct SocialWorkerProvisionTargetPublishTests {
             .set(.cfSubcommand(args: ["queues", "create", "--queue-name", "site-websub"]), exitCode: 0, output: #"{"queue_name":"site-websub"}"#)
             .set(.build, exitCode: 0, output: "")
             .set(.preflight, exitCode: 0, output: scanJSON(ok: true))
-            .set(.wrangler, exitCode: 0, output: "Published site (0.1 sec)\n  https://site.workers.dev")
+            .set(.deploy, exitCode: 0, output: "Published site (0.1 sec)\n  https://site.workers.dev")
         let inner = CloudflareDeployTarget(tokenSource: { "tok" })
         let websub = worker(WorkerComposition.websubWorkerID, d1: false, kv: false, r2: false)
         let target = SocialWorkerProvisionTarget(
-            cloudflareTarget: inner, siteName: "site", workers: [websub],
+            cloudflareTarget: inner, siteName: "site", workers: [websub], knownResources: .init(d1DatabaseID: "d1-id"),
             keyPairSource: stubKeyPairSource, solidOidcSigningKeySource: stubSolidOidcSigningKeySource,
             webdavPepperSource: stubWebdavPepperSource, signInSecretStore: InMemorySecretStore(),
-            secretRunner: stubSecretRunner,
             accountIDSource: stubAccountIDSource)
         let cmd = DeployCommand(target: target, executor: executor)
         let result = await cmd.deploy(siteID: "s", siteDirectory: tmpDir, configDirectory: TestSiteLayout.configDirectory(for: tmpDir))

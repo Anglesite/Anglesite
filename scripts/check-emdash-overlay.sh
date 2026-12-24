@@ -55,7 +55,6 @@ rsync -a \
     --exclude='/node_modules' \
     --exclude='/dist' \
     --exclude='/.astro' \
-    --exclude='/.wrangler' \
     --exclude='/.cloudflare' \
     --exclude='/.DS_Store' \
     "$OVERLAY/" "$SITE/"
@@ -69,17 +68,15 @@ printf 'PWA_THEME_COLOR=#213300\n' >> .site-config
 # Standard.site verification links, which the runtime check reads.
 printf 'ATPROTO_DID=did:plc:overlaycheck\nATPROTO_SITE_ID=11111111-2222-3333-4444-555555555555\n' >> .site-config
 # The Worker config Publish Site writes, with the site's social endpoints composed in (#2162):
-# the container stages Config/wrangler.toml and, on @astrojs/cloudflare 15, Config/cloudflare.config.ts
-# here before the build (#2081), and the adapter builds the Worker from cloudflare.config.ts.
-# EmDashSocialCompositionTests and EmDashCloudflareConfigTests check these fixtures are exactly
-# what Anglesite writes. Provisioning also turns on the pages' Webmention link.
-cp "$REPO_ROOT/Tests/AnglesiteCorePortableTests/Fixtures/EmDash/composed-wrangler.toml" wrangler.toml
+# the container stages Config/cloudflare.config.ts here before the build (#2081), and the adapter
+# builds the Worker from it. EmDashSocialCompositionTests and EmDashCloudflareConfigTests check
+# this fixture is exactly what Anglesite writes. Provisioning also turns on the pages' Webmention link.
 cp "$REPO_ROOT/Tests/AnglesiteCorePortableTests/Fixtures/EmDash/composed-cloudflare.config.ts" cloudflare.config.ts
 printf 'WEBMENTION_RECEIVE_ENABLED=true\n' >> .site-config
 npm ci --no-audit --no-fund
 npm run build:ci
 
-# @astrojs/cloudflare 15 builds Cloudflare's Build Output v1 (scripts/build-output.ts): the
+# @astrojs/cloudflare builds Cloudflare's Build Output v1 (scripts/build-output.ts): the
 # public files and the Worker are in its default Worker, and the build manifest is beside it.
 WORKER_DIR=.cloudflare/output/v1/workers/default
 PUBLIC_DIR="$WORKER_DIR/assets"
@@ -146,7 +143,7 @@ cache_provider_bundled() { grep -rqs 'astro-version:' "$SERVER_DIR"; }
 worker_cache_config() {
     printf 'import { defineConfig } from "cf/config";\n\nexport default defineConfig({\n  worker: {\n    name: "emdash-overlay-check",\n    compatibilityDate: "2026-07-15",\n    compatibilityFlags: ["nodejs_compat"],\n    entrypoint: "./src/worker.ts",\n    cache: { enabled: %s },\n  },\n});\n' "$1" > cloudflare.config.ts
 }
-rm wrangler.toml cloudflare.config.ts
+rm cloudflare.config.ts
 npm run build
 ! cache_provider_bundled || { echo "the route cache is on without a Worker config that enables it" >&2; exit 1; }
 worker_cache_config true

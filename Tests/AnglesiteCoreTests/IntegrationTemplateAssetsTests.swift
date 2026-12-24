@@ -213,10 +213,10 @@ import AnglesiteTestSupport
         // config.ts must ship to scaffolded sites — ensure it's not excluded.
         #expect(!s.contains("config.ts"), "scaffold.sh must not exclude config.ts")
         // The only excludes should be the known set.
-        // dist/, .astro/, .wrangler/ and reports/ are the template's gitignored build output (#1955);
+        // dist/, .astro/, .cloudflare/ and reports/ are the template's gitignored build output (#1955);
         // coverage/ is its gitignored vitest `--coverage` output (#2523).
         let allowedExcludes = ["scaffold.sh", "themes.ts", "themes.json", "packs/", "emdash/", "check-pack.ts", "build-packs.sh", "*.test.ts", "node_modules", ".DS_Store", "integrations",
-                               "dist/", ".astro/", ".wrangler/", "reports/", "coverage/"]
+                               "dist/", ".astro/", ".cloudflare/", "reports/", "coverage/"]
         let excludeLines = s.components(separatedBy: "\n").filter { $0.contains("--exclude=") }
         for line in excludeLines {
             #expect(allowedExcludes.contains { line.contains($0) }, "unexpected exclude in scaffold.sh: \(line)")

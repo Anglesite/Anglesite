@@ -27,7 +27,7 @@ public enum DeployCoordinator {
         /// caller decides whether/how to surface this (`DeployModel` logs it to the debug pane).
         public let removedIDs: Set<String>
         /// `effectiveActiveIDs` resolved against `catalog`, sorted by id — what
-        /// `WorkerComposition.generateWranglerToml` and `SocialWorkerProvisionCommand.provision`
+        /// `WorkerComposition.compose` and `SocialWorkerProvisionCommand.provision`
         /// need (#708).
         public let workers: [WorkerDescriptor]
         /// Active ids `workers` couldn't resolve against the catalog — the caller decides whether
@@ -214,10 +214,10 @@ public enum DeployCoordinator {
     /// spawned subprocess streams stdout+stderr into the debug pane" rule, violated by omission
     /// rather than a missing `append` call). `"worker-provision:<siteID>"` is
     /// `SocialWorkerProvisionCommand.provision`'s own `source` local — distinct from
-    /// `DeployCommand`'s `"deploy:<siteID>"` family — tagging every wrangler call it makes (D1/KV/
+    /// `DeployCommand`'s `"deploy:<siteID>"` family — tagging every `cf` call it makes (D1/KV/
     /// R2/Queue create, `d1 migrations apply`, ActivityPub secret pushes). Before this was added
-    /// here, a D1/KV/R2/Queue provisioning failure's real wrangler stderr never appeared in the
-    /// drawer even though `ContainerCommandRunner`/`defaultRunner` both already stream it into
+    /// here, a D1/KV/R2/Queue provisioning failure's real `cf` output never appeared in the
+    /// drawer even though the executor already streams it into
     /// `LogCenter` correctly — only unrelated `"deploy:<siteID>"`-tagged lines (e.g. the
     /// conformance advisory) were visible.
     public static func deployLogSources(siteID: String) -> Set<String> {
@@ -227,12 +227,12 @@ public enum DeployCoordinator {
     /// Worker-name resolution precedence (#740): prefer the site's already-established Worker name
     /// (`.site-config`'s `CF_PROJECT_NAME`, set at the first successful deploy or by a
     /// worker-name-conflict rename) over re-deriving one from the site's display name. Falling back
-    /// to re-derivation on every deploy would silently regenerate `wrangler.toml` under the
+    /// to re-derivation on every deploy would silently regenerate `cloudflare.config.ts` under the
     /// original (still-taken) name basis after a rename-and-retry, defeating the rename. Only a
     /// genuinely first-ever deploy (no candidate name recorded yet) falls through to the derived
     /// slug of `siteName ?? siteID` — via ``WorkerSiteName/derive(from:)``, the same derivation the
     /// local `cf dev` path runs the site id through (#1750), so a stock UUID never reaches
-    /// wrangler in its raw uppercase form on either path.
+    /// Cloudflare in its raw uppercase form on either path.
     public static func resolveWorkerSiteName(siteDirectory: URL, siteID: String, siteName: String?) -> String {
         let existingConfig = (try? WebsiteAnalyticsAsset.loadConfig(siteDirectory: siteDirectory)) ?? ""
         return SiteConfigFile.value(forKey: "CF_PROJECT_NAME", in: existingConfig)
@@ -251,7 +251,7 @@ public enum DeployCoordinator {
 
     /// The site's currently-declared running experiment(s) (`Source/anglesite.json`'s
     /// `experiments.active`, filtered to `status == "running"` — #1270 slice 3). Threaded into
-    /// `SocialWorkerProvisionCommand.provision`/`WorkerComposition.generateWranglerToml` so a
+    /// `SocialWorkerProvisionCommand.provision`/`WorkerComposition.compose` so a
     /// static-only site's first running experiment provisions the shared `{siteName}-social` D1
     /// database and composes a Worker for exactly its paths on the very next ordinary deploy —
     /// mirrors `resolveIsHostedCommunity`'s "read the declared config, default to the inert case
@@ -263,7 +263,7 @@ public enum DeployCoordinator {
 
     /// Whether `Source/anglesite.json` declares `experimental.mcp: true` (#1576) — a fourth,
     /// independent enabler of Worker composition alongside an active catalog worker, inbox
-    /// capture, and a running experiment (see `WorkerComposition.generateWranglerToml`'s
+    /// capture, and a running experiment (see `WorkerComposition.compose`'s
     /// `composesWorker`). Mirrors `resolveRunningExperiments`'s "read the declared config,
     /// default to the inert case on any failure" shape.
     public static func resolveMCPEnabled(sourceDirectory: URL) -> Bool {
@@ -277,7 +277,7 @@ public enum DeployCoordinator {
     /// section, deliberately distinct from `email.dmarcReportEmail` (see that field's doc
     /// comment for why reusing it would be a silent behavior change). `nil` until the owner
     /// explicitly opts in, mirroring `resolveRunningExperiments`'s "read the declared config,
-    /// default to the inert case on any failure" shape — `WorkerComposition.generateWranglerToml`
+    /// default to the inert case on any failure" shape — `WorkerComposition.compose`
     /// then omits the `[[send_email]]` binding entirely and `/inbox` capture stays KV/git-only.
     public static func resolveInboxForwardEmail(sourceDirectory: URL) -> String? {
         let domainConfig = (try? DomainConfigStore(sourceDirectory: sourceDirectory).load()) ?? DomainConfig()
@@ -313,10 +313,10 @@ public enum DeployCoordinator {
     /// The site's ActivityPub handle override (`.site-config`'s `AP_USERNAME`, #1239, design doc
     /// `2026-08-04-fediverse-handle-design.md`) — git-visible, unlike `SiteSettings.displayName`,
     /// so the owner (or a hand edit outside the app) is the source of truth. `nil` when unset;
-    /// `WorkerComposition.generateWranglerToml` then omits the `AP_USERNAME` var entirely and the
+    /// `WorkerComposition.compose` then omits the `AP_USERNAME` var entirely and the
     /// composed Worker derives the handle from the serving hostname (`worker.ts`'s concern, not
     /// this function's). Read-through, unvalidated: a syntactically invalid value is threaded
-    /// into `wrangler.toml` as-is and degrades to the hostname default at *request* time
+    /// into the Worker config as-is and degrades to the hostname default at *request* time
     /// (`worker.ts`'s `resolvePreferredUsername`) — the same defense-in-depth posture
     /// `resolveSiteURL` and every other hand-editable `.site-config` value already follows here.
     public static func resolveActivityPubUsername(siteDirectory: URL) -> String? {
@@ -332,7 +332,7 @@ public enum DeployCoordinator {
     /// `/apple-touch-icon.png` whenever the site's `public/` actually ships one. The template
     /// always does, and Settings ▸ Website Icon (`WebsiteIconInstaller`, #1525) overwrites that
     /// exact file in place, so the federated avatar tracks the owner's chosen icon with no extra
-    /// setting to discover. `nil` only when neither exists; `WorkerComposition.generateWranglerToml`
+    /// setting to discover. `nil` only when neither exists; `WorkerComposition.compose`
     /// then omits the var and every platform shows its placeholder avatar. The default requires a
     /// non-empty file, not just an existing path — a 0-byte `apple-touch-icon.png` (an interrupted
     /// icon install) would otherwise advertise an avatar every peer fetches and fails to render; a

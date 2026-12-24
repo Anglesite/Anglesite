@@ -42,7 +42,7 @@ public extension SecretStore {
 /// Well-known account keys, shared across platform stores so the Settings UI, deploy path,
 /// and onboarding all address the same slot regardless of backend.
 public enum SecretAccounts {
-    /// The Cloudflare API token used by `wrangler deploy`.
+    /// The Cloudflare API token used by `cf deploy`.
     public static let cloudflareToken = "cloudflare-api-token"
     /// The GitHub personal access token used for in-process git pushes (#653) and the GitHub
     /// REST API (#654). The app owns this credential: the old `gh auth login` flow left the

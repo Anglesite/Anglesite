@@ -6,10 +6,10 @@ import FoundationNetworking
 #endif
 
 /// Verifies a Cloudflare API token by calling the Cloudflare REST API directly — no Node, no
-/// wrangler. `GET /user/tokens/verify` confirms the token is valid and active; a best-effort
+/// a tool. `GET /user/tokens/verify` confirms the token is valid and active; a best-effort
 /// `GET /accounts` supplies the account-name nicety. The HTTP step is injected (`CloudflareTransport`) so the
 /// classification logic is unit-testable without real network — the same seam philosophy the old
-/// wrangler-based verifier used for its process step. Conforms to `TokenVerifying`.
+/// first verifier used for its process step. Conforms to `TokenVerifying`.
 public struct CloudflareAPITokenVerifier: TokenVerifying {
     private let baseURL: URL
     private let transport: CloudflareTransport

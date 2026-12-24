@@ -1,19 +1,18 @@
 import Foundation
 
-/// The generated `cf` Worker configuration, `Config/cloudflare.config.ts` (#2081, slice 3 of
-/// `docs/specs/2026-12-16-emdash-cloudflare-config-decision.md`).
+/// The generated Cloudflare Worker configuration, `Config/cloudflare.config.ts` (#1960 decision D6,
+/// #2081): what the site's last publish sent, or tried to.
 ///
-/// The same Worker as ``WranglerConfigFile``, written for `@astrojs/cloudflare` 15 and `cf`.
-/// `EmDashDeployTarget` writes both on every publish, so `Config/wrangler.toml` stays the
-/// provisioning record until a later slice moves provisioning to `cf`. Like that file it is
-/// app-owned and never part of the site's repository: `ContainerDeployExecutor` stages it into
-/// the guest before the build, and only when the site's installed packages are adapter 15 and
-/// `cf` (``WranglerInvocation/buildConfigStagingArgv(siteDirectory:configDirectory:)``), because the
-/// file imports `cf/config` and would break `astro check` on a site without that package.
+/// Every reader and writer of the file goes through here. `SiteScaffolder` writes a new site's;
+/// `SocialWorkerProvisionTarget` (a static site) and `EmDashDeployTarget` write it from nothing on
+/// every publish; `ContainerDeployExecutor` stages it into the guest, for an EmDash site into its
+/// root before the build (``CloudflareInvocation/buildConfigStagingArgv(siteDirectory:configDirectory:)``)
+/// and for a static site into ``staticSiteDirectory`` before the deploy
+/// (`CloudflareInvocation.staticSiteStagingArgv(configDirectory:)`).
 ///
-/// A static site has one too: `SocialWorkerProvisionTarget` writes it on every publish, and
-/// `ContainerDeployExecutor` stages it into ``staticSiteDirectory`` just before the deploy
-/// (`WranglerInvocation.staticSiteStagingArgv(configDirectory:)`).
+/// It carries infrastructure identifiers (D1, KV, R2 and queue names and IDs) that Anglesite creates
+/// on the owner's behalf: app-owned state, not site content, so it is never part of the `Source/`
+/// repository.
 public enum CloudflareConfigFile {
     /// `cloudflare.config.ts`.
     public static let filename = CloudflareConfigScript.filename
@@ -50,6 +49,25 @@ public enum CloudflareConfigFile {
         try script.write(to: url(configDirectory: configDirectory), atomically: true, encoding: .utf8)
     }
 
+    /// The name of the Worker that the file configures, or `nil` when there is no file.
+    static func workerName(configDirectory: URL) -> String? {
+        let prefix = "    name: \""
+        guard let line = read(configDirectory: configDirectory)?.split(whereSeparator: \.isNewline)
+            .first(where: { $0.hasPrefix(prefix) }), line.hasSuffix("\",") else { return nil }
+        let name = line.dropFirst(prefix.count).dropLast(2)
+        return name.isEmpty ? nil : String(name)
+    }
+
+    /// Whether the file turns on Workers Issues for the Worker.
+    static func issuesEnabled(configDirectory: URL) -> Bool {
+        read(configDirectory: configDirectory)?.contains("issues: { enabled: true }") == true
+    }
+
+    /// Whether the site has server code online, going by the configuration of its last publish.
+    public static func runsWorker(configDirectory: URL) -> Bool {
+        read(configDirectory: configDirectory).map { runsWorker($0) } == true
+    }
+
     /// Whether the file names the Worker's code. A static site gets a Worker only with a feature
     /// that needs one; before that, only its files are published.
     static func runsWorker(_ script: String) -> Bool {
@@ -62,23 +80,25 @@ public enum CloudflareConfigFile {
         script.contains(": exports.durableObject(")
     }
 
-    /// Writes a static site's `worker`. While provisioning still has to create one of its D1 or KV
-    /// resources there is no valid file, so an earlier one is removed: `cf` must not publish it.
+    /// Writes a static site's `worker`.
     static func writeStaticSite(_ worker: CloudflareConfigScript.Worker, configDirectory: URL) throws {
-        do {
-            let script = try CloudflareConfigScript.render(worker, header: [
+        try write(configDirectory: configDirectory) {
+            try CloudflareConfigScript.render(worker, header: [
                 "Written by Anglesite for this site (#2081). App-owned: it lives in the site's Config/,",
                 "never in its repository, and is rewritten on every publish.",
             ])
-            try write(script, configDirectory: configDirectory)
-        } catch CloudflareConfigScript.RenderError.missingResourceID {
-            remove(configDirectory: configDirectory)
         }
     }
 
-    /// Removes the file if it exists. A copy that no longer matches the Worker must not reach a
-    /// build: with none, the staging step stops an adapter 15 build with a reason instead.
-    public static func remove(configDirectory: URL, fileManager: FileManager = .default) {
-        try? fileManager.removeItem(at: url(configDirectory: configDirectory))
+    /// Writes what `render` returns. On a failure, such as a D1 binding whose database wasn't
+    /// created, the earlier file is removed: a copy that no longer matches the Worker must not reach
+    /// a build or a deploy, whose staging then stops with a reason instead.
+    static func write(configDirectory: URL, render: () throws -> String) throws {
+        do {
+            try write(render(), configDirectory: configDirectory)
+        } catch {
+            try? FileManager.default.removeItem(at: url(configDirectory: configDirectory))
+            throw error
+        }
     }
 }

@@ -102,13 +102,13 @@ public enum WorkerActivation {
 
     /// Worker ids present in `previous` but absent from `next` — used only to log what a deploy
     /// is tearing down (#709 design §7); the removal itself happens by omission from the newly
-    /// generated `wrangler.toml`, not a separate API call.
+    /// generated `cloudflare.config.ts`, not a separate API call.
     public static func removedIDs(previous: Set<String>, next: Set<String>) -> Set<String> {
         previous.subtracting(next)
     }
 
     /// The effective active worker set as full `WorkerDescriptor`s, resolved by id against
-    /// `catalog` — what `WorkerComposition.generateWranglerToml` and
+    /// `catalog` — what `WorkerComposition.compose` and
     /// `SocialWorkerProvisionCommand.provision` need now that composition is descriptor-driven
     /// (#708). An id present in `activeIDs` but absent from `catalog` (a stale id, or a catalog
     /// fetch that hasn't happened yet) is silently dropped — there is no descriptor data to
@@ -131,7 +131,7 @@ public enum WorkerActivation {
     /// review feedback). `nil` when there's nothing to warn about.
     public static func missingDescriptorWarning(unresolvedIDs: Set<String>) -> String? {
         guard !unresolvedIDs.isEmpty else { return nil }
-        return "no catalog entry for active worker(s) \(unresolvedIDs.sorted().joined(separator: ", ")) — deploying with no resource bindings or route claims for them; wrangler.toml composition will be incomplete until a catalog fetch resolves them"
+        return "no catalog entry for active worker(s) \(unresolvedIDs.sorted().joined(separator: ", ")) — deploying with no resource bindings or route claims for them; the Worker configuration will be incomplete until a catalog fetch resolves them"
     }
 
     /// Advisory-only (#359): reports which required `@dwk/*` packages for an active worker's
