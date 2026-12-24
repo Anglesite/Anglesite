@@ -112,6 +112,9 @@ public struct UbiquitousVersionStore: VersionStore {
     /// Wraps each of `NSFileVersion.unresolvedConflictVersionsOfItem(at:)`'s results in a handle
     /// whose `markResolved` flips that version's `isResolved` — the index-based `peer-<n>` id is
     /// only a stable label for logs and ref namespaces within this one enumeration.
+    ///
+    /// Each closure captures an `NSFileVersion`, which isn't `Sendable`. That is safe because
+    /// `SyncEngine` (an actor) is the only user of a handle, within the one `pull()` that asked for it.
     public func conflictVersions(of url: URL) async -> [ConflictVersionHandle] {
         guard let versions = NSFileVersion.unresolvedConflictVersionsOfItem(at: url) else { return [] }
         return versions.enumerated().map { index, version in

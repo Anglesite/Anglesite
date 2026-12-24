@@ -1450,7 +1450,8 @@ actor LiveContainers {
 /// raw text. Bytes are buffered until a `\n` is seen so a chunk that splits mid-line doesn't emit a
 /// partial line; `flush()` (called after `wait()`) emits any trailing unterminated line.
 ///
-/// `onLine` always runs outside the lock, so it may call back into the writer.
+/// `onLine` always runs outside the lock, so it may call back into the writer. The lock doesn't
+/// order those calls: lines arrive in order only while one handler does all the writes.
 final class LineStreamingWriter: Writer {
     /// What the lock guards.
     private struct Buffer {
