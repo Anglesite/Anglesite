@@ -2194,20 +2194,6 @@ async function handleMastodonApi(request: Request, env: WorkerEnv, ctx: Executio
     if (!body) return new Response("Payload Too Large", { status: 413 });
     request = new Request(request, { body });
   }
-  if (request.method === "POST" && pathname === "/oauth/token") {
-    // The other grant, `client_credentials`, gives any registered app a token with no approval, and
-    // `@dwk/mastodon-api` lets that token read all the owner's posts, contacts-only ones too. What
-    // goes on is written again from the fields that were checked, so both read the same grant.
-    const fields = await parseRequestFields(request).catch(() => null);
-    if (fields?.grant_type !== "authorization_code") {
-      const error = { error: "unsupported_grant_type", error_description: "Only authorization_code is supported" };
-      return Response.json(error, { status: 400, headers: { "access-control-allow-origin": "*" } });
-    }
-    const headers = new Headers(request.headers);
-    headers.delete("content-length");
-    headers.set("content-type", "application/x-www-form-urlencoded");
-    request = new Request(request.url, { method: "POST", headers, body: new URLSearchParams(fields) });
-  }
   const { baseUrl, actor } = config;
   const host = new URL(baseUrl).hostname;
   const signingKey = env.TOKEN_SIGNING_KEY;

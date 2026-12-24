@@ -3093,18 +3093,17 @@ test("Mastodon API: the owner can sign out every other app (#2687)", async () =>
   expect((await redeem()).status).toBe(400);
 });
 
-test("Mastodon API: an app gets no token without the owner's approval (#2687)", async () => {
-  // Such a token would read every post of the owner, contacts-only ones too.
+test("Mastodon API: an app that the owner did not approve gets a token, but reads no posts (#2687)", async () => {
+  // Some apps, the official Mastodon one too, get this token before their sign-in page opens.
   const { app } = await mastodonApprovalPage();
-  const grant = { grant_type: "client_credentials", client_id: app.client_id, client_secret: app.client_secret };
-  const json = { "content-type": "application/json" };
-  for (const refused of [
-    await mastodonForm("/oauth/token", grant),
-    await mastodonFetch("/oauth/token", { method: "POST", headers: json, body: JSON.stringify(grant) }),
-    await mastodonFetch("/oauth/token", { method: "POST", headers: json, body: "{" }),
-  ]) {
-    expect(refused.status).toBe(400);
-    expect(await refused.json()).toMatchObject({ error: "unsupported_grant_type" });
+  const issued = await mastodonForm("/oauth/token", {
+    grant_type: "client_credentials", client_id: app.client_id, client_secret: app.client_secret,
+  });
+  expect(issued.status).toBe(200);
+  const { access_token: token } = await issued.json() as { access_token: string };
+  expect((await readAs(token, "/api/v1/apps/verify_credentials")).status).toBe(200);
+  for (const path of ["/api/v1/accounts/1/statuses", "/api/v1/timelines/home", "/api/v1/notifications"]) {
+    expect((await readAs(token, path)).status, path).toBe(422);
   }
 });
 
