@@ -251,9 +251,14 @@ public final class OldPostsModel {
         guard step == .start, let store else { return }
         failure = nil
         step = .removing
+        let addressStore = addressStore
         work = Task { [weak self] in
             let failed = await Task.detached(priority: .userInitiated) { () -> (any Error)? in
-                do { try await store.remove(account) } catch { return error }
+                do {
+                    try await store.remove(account)
+                    // The owner's yes was for these posts. Posts that come back need a new one.
+                    try addressStore?.cancel(account.host)
+                } catch { return error }
                 return nil
             }.value
             guard let self, !Task.isCancelled else { return }

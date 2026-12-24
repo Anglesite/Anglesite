@@ -52,7 +52,10 @@ public struct OldAddressPublisher: Sendable {
             do {
                 address.problem = nil
                 try await publish(
-                    &address, account: account, context: context, environment: environment, workerNames: workerNames, source: source)
+                    &address, account: account, store: store, context: context, environment: environment,
+                    workerNames: workerNames, source: source)
+            } catch is Cancelled {
+                continue
             } catch is TakenBack {
                 try? store.remove(address.host)
                 await LogCenter.shared.append(
@@ -75,11 +78,13 @@ public struct OldAddressPublisher: Sendable {
 
     /// The owner took the host back in Cloudflare, for example to start the old server again.
     private struct TakenBack: Error {}
+    /// The owner took the choice back while the site was published.
+    private struct Cancelled: Error {}
     private struct Failure: Error, CustomStringConvertible { let description: String }
 
     private func publish(
-        _ address: inout OldAddress, account: OldPostsRecord?, context: DeployTargetContext, environment: [String: String],
-        workerNames: @Sendable (_ apiToken: String) async throws -> [String], source: String
+        _ address: inout OldAddress, account: OldPostsRecord?, store: OldAddressStore, context: DeployTargetContext,
+        environment: [String: String], workerNames: @Sendable (_ apiToken: String) async throws -> [String], source: String
     ) async throws {
         let config = try WebsiteAnalyticsAsset.loadConfig(siteDirectory: context.siteDirectory)
         guard let siteHost = SiteAddress.homePage(in: config).flatMap(URL.init(string:))?.host,
@@ -96,10 +101,20 @@ public struct OldAddressPublisher: Sendable {
         if address.isOnline, host.worker != address.worker { throw TakenBack() }
         let worker = try await workerName(for: address, project: project, host: host) { try await workerNames(context.credential) }
         // `cf` gives the host to this Worker whatever it shows now, so this must come first.
-        guard host.worker == nil || host.worker == worker else { throw OldAddress.Problem.usedByAnotherProject }
-        // Kept also when the rest fails: the next publish must not take its own Worker for another's.
+        // Another kind of project, Pages, has only a record that names it.
+        guard host.worker == nil || host.worker == worker, !host.records.contains(where: { $0.hasSuffix(".pages.dev") })
+        else { throw OldAddress.Problem.usedByAnotherProject }
         address.worker = worker
-        if !address.isOnline, !host.records.isEmpty {
+        if host.worker == nil {
+            address.replacedRecords = host.records
+        } else {
+            // Also after a publish that attached the host and then failed. The records are its own now.
+            address.isOnline = true
+        }
+        // Saved before the command, because it can replace the records and then fail, and the app can
+        // quit. The next publish must know its own Worker, and the owner the records.
+        guard try store.update(address) else { throw Cancelled() }
+        if host.worker == nil, !host.records.isEmpty {
             await LogCenter.shared.append(
                 source: source, stream: .stdout,
                 text: "\(address.host) shows the old posts from now on. This replaces its DNS records: \(host.records.joined(separator: ", "))")
@@ -114,10 +129,10 @@ public struct OldAddressPublisher: Sendable {
             throw Failure(description: "this publish can't run it")
         }
         guard result.exitCode == 0, let fingerprint = Self.fingerprint(in: result.output) else {
+            if !address.isOnline { address.isOnline = (try? await lookUp(address.host, context.credential).worker) == worker }
             throw Failure(description: result.exitCode.map { "exit \($0)" } ?? result.output)
         }
         address.fingerprint = fingerprint
-        if !address.isOnline { address.replacedRecords = host.records }
         address.isOnline = true
     }
 

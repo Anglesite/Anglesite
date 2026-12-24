@@ -57,9 +57,21 @@ struct OldAddressStore: Sendable {
         try file.save(load().filter { $0.host != host })
     }
 
-    /// Replaces the entry for the same host, unless the owner took it back meanwhile.
-    func update(_ address: OldAddress) throws {
-        try file.save(load().map { $0.host == address.host ? address : $0 })
+    /// Replaces the entry for the same host. One that the owner took back meanwhile stays away, unless
+    /// the host shows the posts by now: the app must not lose track of that.
+    /// - Returns: Whether the entry is there.
+    @discardableResult
+    func update(_ address: OldAddress) throws -> Bool {
+        var addresses = load()
+        if let index = addresses.firstIndex(where: { $0.host == address.host }) {
+            addresses[index] = address
+        } else if address.isOnline {
+            addresses.append(address)
+        } else {
+            return false
+        }
+        try file.save(addresses)
+        return true
     }
 }
 
@@ -146,7 +158,7 @@ struct OldAddressFiles {
         <meta charset="utf-8">
         <meta name="viewport" content="width=device-width, initial-scale=1">
         <title>Page not found</title>
-        <link rel="stylesheet" href="/style.css">
+        \(list ? "<link rel=\"stylesheet\" href=\"/style.css\">" : "<meta name=\"color-scheme\" content=\"light dark\">")
         </head>
         <body>
         <main>

@@ -29,14 +29,14 @@ private struct AddressFixture {
     /// Publishes with `host` as Cloudflare's answer.
     func publish(
         _ executor: Executor, host: OldAddressPublisher.Host = .init(hasDomain: true, worker: nil, records: []),
-        names: [String] = [], now: Date = Date()
+        names: [String] = [], now: Date = Date(), hostAfterwards: OldAddressPublisher.Host? = nil
     ) async {
         let context = DeployTargetContext(
             siteID: "s", siteDirectory: source, configDirectory: config, currentRoutes: [], credential: "token",
             baseEnvironment: [:], executor: executor, onDomainAttach: nil, onMarkdownForAgents: nil, onProgress: nil)
         await OldAddressPublisher(lookUp: { asked, token in
             #expect(asked == Self.host && token == "token")
-            return host
+            return executor.commands.isEmpty ? host : hostAfterwards ?? host
         }, now: { now }).publish(context: context, environment: ["CLOUDFLARE_API_TOKEN": "token"], workerNames: { _ in names })
     }
 
@@ -45,8 +45,10 @@ private struct AddressFixture {
         private let result: DeployStepResult
         private var _commands: [[String]] = []
         var commands: [[String]] { lock.withLock { _commands } }
+        private let during: @Sendable () -> Void
 
-        init(exitCode: Int32 = 0) {
+        init(exitCode: Int32 = 0, during: @escaping @Sendable () -> Void = {}) {
+            self.during = during
             result = .init(exitCode: exitCode, output: "cf says hello\nanglesite-old-posts:abc\n")
         }
 
@@ -56,6 +58,7 @@ private struct AddressFixture {
 
         func publishOldPosts(argv: [String], environment: [String: String], source: String) async -> DeployStepResult? {
             lock.withLock { _commands.append(argv) }
+            during()
             return result
         }
     }
@@ -114,6 +117,7 @@ struct OldAddressTests {
 
     @Test("a host that another project shows, or that isn't on Cloudflare, stays as it is", arguments: [
         (OldAddressPublisher.Host(hasDomain: true, worker: "shop", records: []), OldAddress.Problem.usedByAnotherProject),
+        (.init(hasDomain: true, worker: nil, records: ["CNAME shop.pages.dev"]), .usedByAnotherProject),
         (.init(hasDomain: false, worker: nil, records: []), .notOnCloudflare),
     ])
     func leavesOthersAlone(host: OldAddressPublisher.Host, problem: OldAddress.Problem) async throws {
@@ -147,6 +151,49 @@ struct OldAddressTests {
         await fixture.publish(AddressFixture.Executor(), names: ["amy-old-posts"])
         #expect(fixture.address?.worker == "amy-old-posts")
         #expect(fixture.address?.isOnline == true)
+    }
+
+    @Test("a publish that takes the host and then fails keeps the records from before")
+    func failsPartway() async throws {
+        let fixture = try AddressFixture()
+        defer { fixture.remove() }
+        let taken = OldAddressPublisher.Host(hasDomain: true, worker: "amy-old-posts", records: ["AAAA 100::"])
+        let config = fixture.config
+        let executor = AddressFixture.Executor(exitCode: 1) {
+            // Already saved, in case the app quits here.
+            let address = OldAddressStore(configDirectory: config).load().first
+            #expect(address?.worker == "amy-old-posts" && address?.replacedRecords == ["A 203.0.113.5"])
+        }
+        await fixture.publish(executor, host: .init(hasDomain: true, worker: nil, records: ["A 203.0.113.5"]), hostAfterwards: taken)
+        #expect(fixture.address?.isOnline == true)
+        #expect(fixture.address?.problem == .notPublished)
+
+        await fixture.publish(AddressFixture.Executor(), host: taken, names: ["amy-old-posts"])
+        #expect(fixture.address?.problem == nil)
+        #expect(fixture.address?.replacedRecords == ["A 203.0.113.5"])
+    }
+
+    @Test("a choice taken back during the publish counts until the host is taken, and never hides that it was")
+    func cancelledMeanwhile() async throws {
+        let fixture = try AddressFixture()
+        defer { fixture.remove() }
+        let store = OldAddressStore(configDirectory: fixture.config)
+        let late = AddressFixture.Executor { try? store.cancel(AddressFixture.host) }
+        await fixture.publish(late, host: .init(hasDomain: true, worker: nil, records: ["A 203.0.113.5"]))
+        #expect(fixture.address?.isOnline == true)
+        #expect(fixture.address?.replacedRecords == ["A 203.0.113.5"])
+
+        try store.remove(AddressFixture.host)
+        try store.add(AddressFixture.host)
+        let early = AddressFixture.Executor()
+        let context = DeployTargetContext(
+            siteID: "s", siteDirectory: fixture.source, configDirectory: fixture.config, currentRoutes: [], credential: "token",
+            baseEnvironment: [:], executor: early, onDomainAttach: nil, onMarkdownForAgents: nil, onProgress: nil)
+        await OldAddressPublisher(lookUp: { _, _ in
+            try store.cancel(AddressFixture.host)
+            return .init(hasDomain: true, worker: nil, records: [])
+        }).publish(context: context, environment: [:], workerNames: { _ in [] })
+        #expect(early.commands.isEmpty && fixture.address == nil)
     }
 
     @Test("a move that isn't over keeps the old server where it is")

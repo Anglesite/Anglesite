@@ -433,8 +433,12 @@ struct OldPostsModelTests {
         #expect(model.address(of: record)?.absoluteString == "https://amy.example/old-posts/social.example.com/")
 
         model.startOver()
+        model.keepOldAddresses(of: record)
+        #expect(model.oldAddressState(of: record) == .waiting)
         model.remove(record)
         await model.settled()
+        // The same posts added again need a new yes.
+        #expect(model.oldAddressState(of: record) == .off)
         #expect(model.step == .start && model.failure == nil)
         #expect(model.accounts.isEmpty)
         #expect(!FileManager.default.fileExists(atPath: fixture.source.appendingPathComponent("public/old-posts/social.example.com").path))
