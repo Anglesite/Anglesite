@@ -49,19 +49,40 @@ public struct SiteOpenUpdateNotice: Sendable, Equatable {
     public let message: String
     /// The Details disclosure's lines, in display order.
     public let details: [String]
+    /// The sentence to show in place of ``message`` while visitors still get the site's older
+    /// server code (#2642). `nil` when the update didn't change that code.
+    public let publishMessage: String?
 
     /// Memberwise, for tests and previews.
-    public init(message: String, details: [String]) {
+    public init(message: String, details: [String], publishMessage: String? = nil) {
         self.message = message
         self.details = details
+        self.publishMessage = publishMessage
+    }
+
+    /// Whether to ask the owner to publish: the site is online, and with the server code from
+    /// before this update.
+    ///
+    /// - Parameters:
+    ///   - lastPublished: When the site was last published, if that is known.
+    ///   - hasPublishedBefore: Whether it was published at all; a site published by an older app
+    ///     has no date.
+    ///   - updatedAt: When the update that this notice is about was made.
+    public func asksToPublish(lastPublished: Date?, hasPublishedBefore: Bool, updatedAt: Date) -> Bool {
+        publishMessage != nil && (lastPublished.map { $0 < updatedAt } ?? hasPublishedBefore)
     }
 
     /// Builds the notice for one site open, or `nil` when there is nothing to tell the owner
     /// (nothing written, and no dependency update applied or held back).
     ///
-    /// - Parameter migration: What `ExistingSiteMigration.run` wrote. In its `dependencyOffers`,
-    ///   the updates, additions and overrides landed; held-back bumps are reported as kept (#1440).
-    public static func build(migration: ExistingSiteMigration.Report) -> SiteOpenUpdateNotice? {
+    /// - Parameters:
+    ///   - migration: What `ExistingSiteMigration.run` wrote. In its `dependencyOffers`, the
+    ///     updates, additions and overrides landed; held-back bumps are reported as kept (#1440).
+    ///   - runsServerCode: Whether the site has server code online (`WranglerConfigFile.runsWorker`).
+    ///     Without it, a publish brings visitors nothing from an update of that code.
+    public static func build(
+        migration: ExistingSiteMigration.Report, runsServerCode: Bool = false
+    ) -> SiteOpenUpdateNotice? {
         let dependencyOffers = migration.dependencyOffers
         var details: [String] = []
 
@@ -159,6 +180,23 @@ public struct SiteOpenUpdateNotice: Sendable, Equatable {
         } else {
             message = "Anglesite couldn't update part of this site; it will try again next time."
         }
-        return SiteOpenUpdateNotice(message: message, details: details)
+        return SiteOpenUpdateNotice(
+            message: message, details: details,
+            // A publish builds only committed work (#2255), so it can't bring the rest online yet.
+            publishMessage: runsServerCode && migration.committed && changesServerCode(migration)
+                ? "Anglesite updated this site's server code. Publish the site to put it online." : nil)
+    }
+
+    /// Whether the pass changed what the site's Worker runs: its code in `worker/`, less the tests
+    /// and type declarations there, an EmDash site's own entry and middleware, or one of the
+    /// packages that it is made of. Not the pages that an EmDash site's Worker renders.
+    private static func changesServerCode(_ migration: ExistingSiteMigration.Report) -> Bool {
+        let files = migration.refreshedPaths + migration.restoredPaths + migration.removedPaths
+        return files.contains { path in
+            path == "src/worker.ts" || path == "src/middleware.ts"
+                || path.hasPrefix("worker/") && path.hasSuffix(".ts")
+                && !path.hasSuffix(".test.ts") && !path.hasSuffix(".d.ts")
+        }
+            || migration.dependencyOffers?.updates.contains { $0.name.hasPrefix("@dwk/") } == true
     }
 }

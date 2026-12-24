@@ -43,6 +43,14 @@ public enum WranglerConfigFile {
         try? String(contentsOf: url(configDirectory: configDirectory), encoding: .utf8)
     }
 
+    /// Whether the site has server code online, going by the configuration of its last publish. A
+    /// static site gets a Worker only with a feature that needs one; before that, only its files
+    /// are published.
+    public static func runsWorker(configDirectory: URL) -> Bool {
+        read(configDirectory: configDirectory)?
+            .split(whereSeparator: \.isNewline).contains { $0.hasPrefix("main = ") } == true
+    }
+
     /// Writes `toml` atomically, creating `Config/` first if a caller reaches this before the
     /// package skeleton did (an imported site, a test fixture).
     public static func write(_ toml: String, configDirectory: URL, fileManager: FileManager = .default) throws {

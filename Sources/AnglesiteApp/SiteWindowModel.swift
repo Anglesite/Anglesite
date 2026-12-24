@@ -447,6 +447,15 @@ final class SiteWindowModel {
     /// edit to `DESIGN.md` restyles the site (#2555, `designDocumentFollowed`); cleared by the
     /// banner's dismiss control. Never a sheet — the site stays fully usable while it's up.
     var siteUpdateNotice: SiteOpenUpdateNotice?
+    /// When the update that ``siteUpdateNotice`` tells about was made at site open.
+    private var siteUpdatedAt = Date.distantPast
+    /// Whether the banner asks the owner to publish, because visitors still get the server code
+    /// from before the update (#2642). Turns off by itself when the site is published.
+    var siteUpdateAsksToPublish: Bool {
+        siteUpdateNotice?.asksToPublish(
+            lastPublished: deploy.lastPublished?.date, hasPublishedBefore: deploy.hasPublishedBefore,
+            updatedAt: siteUpdatedAt) == true
+    }
     /// Non-nil ⟺ the security.txt Adopt/Preserve sheet is presented (`.sheet(item:)`), set by the
     /// detection hook in `loadAndStart()` when `SecurityTxtMigrationChecker` finds an unmarked
     /// legacy file needing a decision (#745).
@@ -3529,7 +3538,10 @@ final class SiteWindowModel {
         dependencySyncOffers = migration.dependencyOffers ?? DependencySyncOffers()
         // The packages may need a download, so the loading view says what takes the time.
         if !migration.packagePaths.isEmpty { preview.isUpdatingDependencies = true }
-        siteUpdateNotice = SiteOpenUpdateNotice.build(migration: migration)
+        siteUpdateNotice = SiteOpenUpdateNotice.build(
+            migration: migration,
+            runsServerCode: WranglerConfigFile.runsWorker(configDirectory: resolved.configDirectory))
+        siteUpdatedAt = .now
         if !migration.committed {
             // Files are correctly migrated on disk (git-recoverable either way) but the commit
             // itself failed — surfaced per the design doc's "surface partial failures"
@@ -3710,7 +3722,8 @@ final class SiteWindowModel {
         let notice = outcome.notice
         if let current = siteUpdateNotice, current != lastDesignFollowNotice {
             siteUpdateNotice = SiteOpenUpdateNotice(
-                message: current.message, details: current.details + [notice.message] + notice.details)
+                message: current.message, details: current.details + [notice.message] + notice.details,
+                publishMessage: current.publishMessage)
         } else {
             siteUpdateNotice = notice
             lastDesignFollowNotice = notice

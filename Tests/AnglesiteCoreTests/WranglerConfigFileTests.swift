@@ -29,6 +29,23 @@ struct WranglerConfigFileTests {
         #expect(WranglerConfigFile.read(configDirectory: config) == "name = \"site\"\n")
     }
 
+    @Test("runsWorker is true only for a configuration with server code (#2642)")
+    func runsWorkerFollowsTheConfiguration() throws {
+        let config = tempConfigDir()
+        defer { try? FileManager.default.removeItem(at: config.deletingLastPathComponent()) }
+        #expect(!WranglerConfigFile.runsWorker(configDirectory: config))
+        for (mcpEnabled, expected) in [(false, false), (true, true)] {
+            let toml = try WorkerComposition.generateWranglerToml(
+                siteName: "site", workers: [], mcpEnabled: mcpEnabled).toml
+            try WranglerConfigFile.write(toml, configDirectory: config)
+            #expect(WranglerConfigFile.runsWorker(configDirectory: config) == expected)
+        }
+        let emdash = try EmDashWorkerConfig.toml(workerName: "site", resources: .init(
+            d1DatabaseName: "site-db", d1DatabaseID: "db", mediaBucketName: "site-media", sessionKVNamespaceID: "kv"))
+        try WranglerConfigFile.write(emdash, configDirectory: config)
+        #expect(WranglerConfigFile.runsWorker(configDirectory: config))
+    }
+
     @Test("rewritingName replaces only the top-level name line")
     func rewritingNameReplacesOnlyNameLine() {
         let toml = "name = \"old\"\ncompatibility_date = \"2026-07-15\"\n\n[assets]\ndirectory = \"dist\"\n"
