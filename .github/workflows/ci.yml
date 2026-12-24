@@ -682,6 +682,11 @@ jobs:
       - name: Test ci-stable-source-mtimes.sh
         run: scripts/ci-stable-source-mtimes.test.sh
 
+      # Throwaway scratch and home folders only: what --clean-leftovers may delete, what it must
+      # keep, and that the check still fails on a suite left after the clean-up.
+      - name: Test check-test-userdefaults-leak.sh clean-up and check
+        run: scripts/check-test-userdefaults-leak.test.sh
+
       - name: Save SwiftPM build cache (main only)
         if: github.ref == 'refs/heads/main'
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
@@ -859,6 +864,14 @@ jobs:
     timeout-minutes: 40
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      # The self-hosted Mac is not wiped between jobs, so the suites that a crashed or cancelled
+      # test run left there fail the leak check at the end of every later job. Delete them before
+      # this job's tests start; that check still finds what this job leaves. The script's header
+      # says why this cannot touch another running job's suites.
+      - name: Delete test UserDefaults suites left by an earlier job
+        if: runner.environment == 'self-hosted'
+        run: scripts/check-test-userdefaults-leak.sh --clean-leftovers
 
       # Without this the restored `.build` cache only ever skipped the dependencies: a fresh
       # checkout stamps every source file "now", SwiftPM compares modification times, and so
@@ -1220,6 +1233,11 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
+      # See build-test's step of the same name.
+      - name: Delete test UserDefaults suites left by an earlier job
+        if: runner.environment == 'self-hosted'
+        run: scripts/check-test-userdefaults-leak.sh --clean-leftovers
+
       # See build-test's step of the same name: makes the restored `.build` cache skip unchanged
       # first-party sources, not just dependencies.
       - name: Give source files content-derived modification times
@@ -1480,6 +1498,11 @@ jobs:
     # the same deterministic coverage.
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      # See build-test's step of the same name.
+      - name: Delete test UserDefaults suites left by an earlier job
+        if: runner.environment == 'self-hosted'
+        run: scripts/check-test-userdefaults-leak.sh --clean-leftovers
 
       # See build-test's step of the same name: makes the restored `.build` cache skip unchanged
       # first-party sources, not just dependencies.
