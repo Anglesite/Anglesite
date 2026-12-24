@@ -7,10 +7,11 @@ import AnglesiteCore
 /// the audio engine when the setting is off.
 @MainActor
 protocol DialupSoundEffectPlaying {
-    /// Starts the looping handshake sound if the setting is on and it isn't already playing.
-    /// No-op when the setting is off. Idempotent while already playing.
+    /// Starts one modem call if the setting is on and no call is in progress. The call plays once
+    /// and then the modem is silent, however long the operation takes. No-op when the setting is
+    /// off. Idempotent until `stop()`, so a call that ended does not dial again.
     func play()
-    /// Stops playback. Idempotent while already stopped.
+    /// Stops playback, also in the middle of the call. Idempotent while already stopped.
     func stop()
 }
 
@@ -46,8 +47,9 @@ final class DialupSoundEffectPlayer: DialupSoundEffectPlaying {
     private func prepare() -> PreparedAudio {
         if let prepared { return prepared }
         let samples = DialupModemSoundEffect.samples()
-        // Mono, matches `DialupModemSoundEffect.sampleRate` — always valid, so the failable
-        // initializers below can't realistically return nil for these fixed, known-good inputs.
+        // Mono, at the 8 kHz of `DialupModemSoundEffect.sampleRate`; the main mixer converts it to
+        // the rate of the output device. Always valid, so the failable initializers below can't
+        // realistically return nil for these fixed, known-good inputs.
         let format = AVAudioFormat(
             standardFormatWithSampleRate: DialupModemSoundEffect.sampleRate, channels: 1)!
         let pcmBuffer = AVAudioPCMBuffer(pcmFormat: format, frameCapacity: AVAudioFrameCount(samples.count))!
@@ -80,7 +82,8 @@ final class DialupSoundEffectPlayer: DialupSoundEffectPlaying {
             isPlaying = false
             return
         }
-        prepared.playerNode.scheduleBuffer(prepared.buffer, at: nil, options: .loops)
+        // One time, not `.loops`: a real modem turns its speaker off when it connects.
+        prepared.playerNode.scheduleBuffer(prepared.buffer, at: nil, options: [])
         do {
             // macOS 27's throwing `playAudio` replaces the deprecated non-throwing `play`.
             try prepared.playerNode.playAudio()
