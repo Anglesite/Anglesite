@@ -19,7 +19,7 @@ import {
   createMicropub,
   type MicropubEnv,
 } from "@dwk/micropub";
-import { discoverCollection, generateSlug } from "./post-type-discovery.ts";
+import { postUrls } from "./post-type-discovery.ts";
 import {
   createActivityPub,
   createActivitypubMastodonApi,
@@ -1172,11 +1172,7 @@ function handleMicropub(
     // src/content/{collection}/, per MicropubContentSync) renders at the same URL this
     // response's Location header already promised — see post-type-discovery.ts and
     // docs/superpowers/specs/2026-07-24-micropub-content-sync-design.md §1.
-    generatePostUrl: (post, commands) => {
-      const slug = generateSlug(post, commands);
-      const collection = discoverCollection(post);
-      return collection ? `${baseUrl}/${collection}/${slug}` : `${baseUrl}/${slug}`;
-    },
+    generatePostUrl: postUrls(env.MICROPUB_DB, baseUrl),
   });
   const micropubEnv: MicropubEnv = {
     MEDIA: env.MEDIA,
@@ -2310,6 +2306,16 @@ function handleMicrosub(
 }
 
 /**
+ * The site and its owner's address for Microsub's background work, which has no request to read
+ * them from. `null` when `SITE_URL` isn't usable. The owner's address always ends in one slash,
+ * whether or not `SITE_URL` was typed with it (#2667).
+ */
+export function microsubSite(env: Pick<WorkerEnv, "SITE_URL">): { baseUrl: string; me: string } | null {
+  const baseUrl = siteOrigin(env);
+  return baseUrl ? { baseUrl, me: `${baseUrl}/` } : null;
+}
+
+/**
  * Cron-triggered feed poller for Microsub (V-4.3, #365): enqueues one poll job per followed
  * feed onto `MICROSUB_QUEUE`. Runs off the read path — `handleMicrosub`'s timeline action only
  * ever serves stored entries. No-ops when Microsub isn't provisioned.
@@ -2322,9 +2328,9 @@ function handleMicrosubScheduled(
   if (!env.MICROSUB_DB || !env.MICROSUB_QUEUE || !env.AUTH_DB || !env.TOKEN_SIGNING_KEY) {
     return Promise.resolve();
   }
-  const baseUrl = env.SITE_URL ?? "";
-  if (!baseUrl) return Promise.resolve();
-  const poll = createMicrosubPoller({ baseUrl, me: `${baseUrl}/` });
+  const site = microsubSite(env);
+  if (!site) return Promise.resolve();
+  const poll = createMicrosubPoller(site);
   const microsubEnv: MicrosubEnv = {
     MICROSUB_DB: env.MICROSUB_DB,
     MICROSUB_QUEUE: env.MICROSUB_QUEUE,
@@ -2344,10 +2350,11 @@ function handleMicrosubQueue(
   env: WorkerEnv,
   ctx: ExecutionContext,
 ): Promise<void> {
-  if (!env.MICROSUB_DB || !env.MICROSUB_QUEUE || !env.AUTH_DB || !env.TOKEN_SIGNING_KEY || !env.SITE_URL) {
+  const site = microsubSite(env);
+  if (!env.MICROSUB_DB || !env.MICROSUB_QUEUE || !env.AUTH_DB || !env.TOKEN_SIGNING_KEY || !site) {
     return Promise.resolve();
   }
-  const consume = createMicrosubQueueConsumer({ baseUrl: env.SITE_URL, me: `${env.SITE_URL}/` });
+  const consume = createMicrosubQueueConsumer(site);
   const microsubEnv: MicrosubEnv = {
     MICROSUB_DB: env.MICROSUB_DB,
     MICROSUB_QUEUE: env.MICROSUB_QUEUE,

@@ -7,6 +7,7 @@
  */
 
 import { createMicropubStore, type PostRecord } from "@dwk/micropub";
+import { storedAddressAtPath } from "./post-address.ts";
 import { escapeHTML, extractMf2ContentString, extractMf2Photos } from "./render-utils.ts";
 import { isAllowedReader } from "./reader-identity.ts";
 import { readReaderSessionCookie, verifyReaderSessionToken } from "./reader-session.ts";
@@ -173,20 +174,17 @@ ${items || "<li>No restricted posts yet.</li>"}
 }
 
 /**
- * The post at `pathname` on this site. A post is stored under the address it was made at, so one
- * from before the site got its own domain has another host (#2688): when no post has the exact
- * address, the newest live one with the same path is the post. All of them are this site's.
+ * The post at `pathname` on this site: the one with that exact address, in either form of the final
+ * slash, else the newest live one at that path on another of the site's addresses
+ * ({@link storedAddressAtPath}).
  */
 async function findPost(db: D1Database, origin: string, pathname: string): Promise<PostRecord | null> {
   const store = createMicropubStore({ MICROPUB_DB: db });
-  const exact = await store.getPost(`${origin}${pathname}`);
+  const bare = pathname.replace(/\/$/, "");
+  const exact = await store.getPost(`${origin}${bare}/`) ?? await store.getPost(`${origin}${bare}`);
   if (exact) return exact;
-  // The path starts at the first "/" after the eight characters of "https://".
-  const moved = await db.prepare(
-    `SELECT url FROM posts WHERE deleted = 0 AND substr(url, instr(substr(url, 9), '/') + 8) = ?
-     ORDER BY created_at DESC LIMIT 1`,
-  ).bind(pathname).first<{ url: string }>();
-  return moved ? store.getPost(moved.url) : null;
+  const elsewhere = await storedAddressAtPath(db, pathname, { liveOnly: true });
+  return elsewhere ? store.getPost(elsewhere) : null;
 }
 
 /** `record` with its address on `origin`, where readers can open it (#2688). */

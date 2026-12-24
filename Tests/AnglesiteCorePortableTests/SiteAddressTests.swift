@@ -26,6 +26,23 @@ struct SiteAddressTests {
         #expect(SiteAddress.published(in: config) == address)
     }
 
+    @Test("the home page's address always ends in a slash, as the site writes it (#2667)", arguments: [
+        ("", nil),
+        // What a new site has until its first publish.
+        ("SITE_URL=https://example.com\n", nil),
+        ("SITE_URL=not a url\n", nil),
+        ("SITE_URL=https://news.workers.dev\n", "https://news.workers.dev/"),
+        ("SITE_URL=https://news.workers.dev/\n", "https://news.workers.dev/"),
+        ("SITE_URL=HTTPS://News.Example\n", "https://news.example/"),
+        ("SITE_URL=https://www.news.example\nDOMAIN=news.example\nCF_DOMAIN_ATTACHED=news.example\n", "https://www.news.example/"),
+        ("DOMAIN=news.example\nCF_DOMAIN_ATTACHED=news.example\n", "https://news.example/"),
+        // A project site on GitHub Pages is below a folder.
+        ("SITE_URL=https://owner.github.io/news\n", "https://owner.github.io/news/"),
+    ] as [(String, String?)])
+    func homePage(config: String, address: String?) {
+        #expect(SiteAddress.homePage(in: config) == address)
+    }
+
     @Test("a publish records the domain, and keeps the old one while a new one isn't attached yet", arguments: [
         ("", "https://news.workers.dev"),
         ("SITE_URL=https://old.workers.dev\nDOMAIN=example.com\n", "https://news.workers.dev"),

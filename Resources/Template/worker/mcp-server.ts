@@ -17,7 +17,7 @@ import { createMicropubMcpTools, createMicropubStore, resolveConfig } from "@dwk
 import { base64url } from "./token-signing.ts";
 import { createMcpAuthenticator } from "./mcp-owner-auth.ts";
 import { createMicropubMediaMcpTools, createMicropubMediaStore } from "./mcp-media-tools.ts";
-import { discoverCollection, generateSlug } from "./post-type-discovery.ts";
+import { postUrls } from "./post-type-discovery.ts";
 import type { WorkerEnv } from "./worker.ts";
 import mcpConfigArtifact from "./mcp-config.json";
 import type { McpConfigArtifact } from "./mcp-config.ts";
@@ -170,13 +170,9 @@ function ownerToolDefinitions(env: WorkerEnv & { MICROPUB_DB: D1Database; MEDIA:
   const resolvedConfig = resolveConfig({
     baseUrl,
     me: `${baseUrl}/`,
-    // Mirrors `handleMicropub`'s `generatePostUrl` exactly (#912) — an MCP-published post lands
+    // The same as `handleMicropub`'s `generatePostUrl` (#912) — an MCP-published post lands
     // at the same URL shape as one published through the HTTP endpoint.
-    generatePostUrl: (post, commands) => {
-      const slug = generateSlug(post, commands);
-      const collection = discoverCollection(post);
-      return collection ? `${baseUrl}/${collection}/${slug}` : `${baseUrl}/${slug}`;
-    },
+    generatePostUrl: postUrls(env.MICROPUB_DB, baseUrl),
   });
   const store = createMicropubStore({ MICROPUB_DB: env.MICROPUB_DB });
   const mediaStore = createMicropubMediaStore({ MICROPUB_DB: env.MICROPUB_DB });

@@ -338,6 +338,9 @@ final class PlistEditorModel {
     /// The most recently loaded `SiteSettings`, the base for the Atmosphere toggle's
     /// read-modify-write saves — mirrors `workerSettings`'s role for the Workers tab.
     private var socialSettings = SiteSettings()
+    /// The site's own address, for the owner to copy into other profiles (#2667); `nil` before the
+    /// first publish. Loaded by `loadSocial()`.
+    private(set) var siteHomePage: String?
     private let siteID: String?
 
     /// "Publish posts to the Atmosphere" toggle state: an explicit choice always wins, and an
@@ -1982,6 +1985,8 @@ final class PlistEditorModel {
     /// e.g. after a publish found out that Bluesky had ended the sign-in.
     func loadSocial() async {
         bluesky.load()
+        siteHomePage = (try? WebsiteAnalyticsAsset.loadConfig(siteDirectory: sourceDirectory))
+            .flatMap(SiteAddress.homePage(in:))
         guard let configDirectory else {
             socialSettings = SiteSettings()
             return

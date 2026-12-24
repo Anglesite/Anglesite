@@ -7,6 +7,7 @@ import { beforeEach, expect, test } from "vitest";
 import {
   newPostObjectIri,
   notifyLinkedSitesOfRemoval,
+  microsubSite,
   otherAddressMainOrigin,
   retractFromFollowers,
   validateInboxFields,
@@ -1345,7 +1346,7 @@ test("micropub: a note (plain content, no name) is created under /notes/", async
   }));
   expect(response.status).toBe(201);
   const location = response.headers.get("location");
-  expect(location).toMatch(/^https:\/\/owner\.example\/notes\/[0-9a-z-]+$/);
+  expect(location).toMatch(/^https:\/\/owner\.example\/notes\/[0-9a-z-]+\/$/);
 });
 
 test("micropub: an article (name distinct from content) is created under /articles/", async () => {
@@ -3178,6 +3179,13 @@ test("microsub scheduled poller: no-ops (does not throw) when unprovisioned", as
   await expect(
     worker.scheduled!(controller, envWithoutMicrosub as WorkerEnv, createExecutionContext()),
   ).resolves.toBeUndefined();
+});
+
+test("microsub background work: SITE_URL with and without the slash gives the same `me` (#2667)", () => {
+  for (const SITE_URL of ["https://owner.example", "https://owner.example/"]) {
+    expect(microsubSite({ SITE_URL })).toEqual({ baseUrl: "https://owner.example", me: "https://owner.example/" });
+  }
+  for (const unusable of [undefined, "", "not a url"]) expect(microsubSite({ SITE_URL: unusable })).toBeNull();
 });
 
 test("microsub scheduled poller: does not throw when provisioned (no followed feeds to poll)", async () => {

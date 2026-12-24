@@ -9,7 +9,8 @@
  * default flat-URL policy rather than guessing a collection.
  */
 
-import type { Mf2Object, MicropubCommands } from "@dwk/micropub";
+import type { GeneratePostUrl, Mf2Object, MicropubCommands } from "@dwk/micropub";
+import { storedAddressAtPath } from "./post-address.ts";
 
 function hasProperty(mf2: Mf2Object, name: string): boolean {
   const values = mf2.properties[name];
@@ -86,9 +87,8 @@ function randomSlug(): string {
  * Same slug policy as `@dwk/micropub`'s own default `generatePostUrl` (`mp-slug` → a slug
  * derived from `name` → a timestamp-based slug) — reimplemented here (not imported) because
  * the package doesn't export its internal `slugify`/`randomSlug` helpers. Kept identical so a
- * post's slug doesn't change depending on whether its type was recognized (see `worker.ts`'s
- * `generatePostUrl`, which calls this once and uses the same slug for both the type-aware and
- * flat-URL fallback branches).
+ * post's slug doesn't change depending on whether its type was recognized (see {@link postUrls},
+ * which uses the same slug for both the type-aware and flat-URL fallback branches).
  *
  * `commands.slug` (the Micropub `mp-slug` command) is client-supplied and unvalidated by
  * `@dwk/micropub` — it must be run through `slugify()` just like the name-derived fallback, or a
@@ -103,4 +103,29 @@ export function generateSlug(mf2: Mf2Object, commands: MicropubCommands): string
   const fromCommand = commands.slug ? slugify(commands.slug) : "";
   const fromName = typeof name === "string" && name.trim() ? slugify(name) : "";
   return fromCommand || fromName || randomSlug();
+}
+
+/**
+ * The address policy for new Micropub posts on `baseUrl`: `/<collection>/<slug>/`, or `/<slug>/`
+ * for a type without a collection. It ends in the slash that the page is served with (#2667), so
+ * the address in `Location` and in the note that followers get doesn't go through a redirect.
+ *
+ * `@dwk/micropub` gets past an address that is taken by adding to its end, which after a slash
+ * would name a page that never exists (`/notes/hello/-x7k2`). So a taken slug changes here. Every
+ * stored post holds its slug, also a deleted one and one with an older form of the site's address
+ * ({@link storedAddressAtPath}): its page is at the same path. Only two posts made with one slug in
+ * the same instant still get the package's own suffix.
+ */
+export function postUrls(database: D1Database, baseUrl: string): GeneratePostUrl {
+  return async (post, commands) => {
+    const slug = generateSlug(post, commands);
+    const collection = discoverCollection(post);
+    const folder = collection ? `/${collection}/` : "/";
+    let free = slug;
+    for (let attempt = 0; attempt < 5; attempt++) {
+      if (await storedAddressAtPath(database, `${folder}${free}/`) === null) break;
+      free = `${slug}-${Math.floor(Math.random() * 36 ** 4).toString(36).padStart(4, "0")}`;
+    }
+    return `${baseUrl}${folder}${free}/`;
+  };
 }
