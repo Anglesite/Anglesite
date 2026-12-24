@@ -463,6 +463,8 @@ final class SiteWindowModel {
     var newPagePresented = false
     var newCollectionPresented = false
     var newPostPresented = false
+    /// What the New Collection sheet offers, read from the site when it opens (#2675).
+    private(set) var newEntryTypes: [ContentTypeDescriptor] = []
     var newComponentPresented = false
     var quickCapturePresented = false
     /// URL pre-fill for the quick-capture sheet — set by the drop/paste/menu entry points
@@ -2527,7 +2529,9 @@ final class SiteWindowModel {
         let url = source.appendingPathComponent(relPath)
         let file = FileRef(url: url, group: group, name: displayName)
         // An EmDash site's posts are edited in EmDash (#2050), so its typed form never opens here.
-        if editingSurfaces.typedContent, let descriptor = ContentTypeResolver.descriptor(forRelativePath: relPath) {
+        if editingSurfaces.typedContent, let descriptor = await Task.detached(priority: .userInitiated, operation: {
+            ContentTypeResolver.descriptor(forRelativePath: relPath, registry: .site(siteDirectory: source))
+        }).value {
             return .typed(TypedEntryEditorModel(
                 file: file, descriptor: descriptor, route: route, sourceDirectory: source,
                 configDirectory: site?.configDirectory, siteID: site?.id))
@@ -2565,12 +2569,16 @@ final class SiteWindowModel {
         } else {
             feeds = []
         }
-        let descriptor = collection.flatMap { ContentTypeRegistry.default.descriptor(forCollection: $0) }
+        let sourceDirectory = site.sourceDirectory
+        let descriptor = await Task.detached {
+            collection.flatMap { ContentTypeRegistry.site(siteDirectory: sourceDirectory).descriptor(forCollection: $0) }
+        }.value
         return CollectionInspection(
             title: node?.title ?? route, route: route, collection: collection,
             entryCount: entryCount, feeds: feeds,
             contentTypeName: descriptor?.displayName,
-            microformat: descriptor?.projections.microformat)
+            // A collection the site brought itself has no microformat that Anglesite knows of.
+            microformat: descriptor?.declaration == nil ? descriptor?.projections.microformat : nil)
     }
 
     /// Builds the Component Editor's context from current preview state. Mirrors what
@@ -3003,6 +3011,29 @@ final class SiteWindowModel {
                 relativePath: filePath, before: nil, after: createdContents(at: filePath))
         }
         return result
+    }
+
+    /// Opens the New Collection sheet with the types that this site's content config declares.
+    func presentNewCollectionEntry() async {
+        guard let sourceDirectory = site?.sourceDirectory else { return }
+        newEntryTypes = await Task.detached(priority: .userInitiated) {
+            ContentTypeRegistry.newEntryTypes(siteDirectory: sourceDirectory)
+        }.value
+        newCollectionPresented = true
+    }
+
+    /// Opens the New Post sheet or, on a site with no blog, the New Collection sheet: a post has
+    /// nowhere to go there, and the site's own collections are what the owner can add to (#2675).
+    func presentNewPost() async {
+        guard let sourceDirectory = site?.sourceDirectory else { return }
+        let hasBlog = await Task.detached(priority: .userInitiated) {
+            PostCollectionResolver.resolve(siteDirectory: sourceDirectory) != .noBlogCollection
+        }.value
+        if hasBlog {
+            newPostPresented = true
+        } else {
+            await presentNewCollectionEntry()
+        }
     }
 
     /// See `createPage`'s force-refresh note (#586) — same race, same fix.

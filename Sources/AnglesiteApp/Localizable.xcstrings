@@ -360,6 +360,9 @@
     "A mailbox service, such as iCloud+ or Fastmail, keeps this mail apart and lets you reply from your new address. Most of them cost money each month." : {
 
     },
+    "A new entry here needs %@, which Anglesite can't fill in. Duplicate an entry you have, then edit the new one." : {
+
+    },
     "A new handle can take a few minutes. Wait, then publish again." : {
 
     },
@@ -872,6 +875,9 @@
 
     },
     "Anglesite can't show or change these settings because this site's information file is damaged." : {
+
+    },
+    "Anglesite can't tell what a new entry needs here. Duplicate an entry you have, then edit the new one." : {
 
     },
     "Anglesite can't tell where this EmDash site keeps its images, so it can't connect it." : {

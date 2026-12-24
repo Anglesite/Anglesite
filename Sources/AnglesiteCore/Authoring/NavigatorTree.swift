@@ -32,11 +32,13 @@ public struct NavigatorItem: Sendable, Equatable, Identifiable {
     }
 }
 
-/// Derived preview route for a post. See the plan's documented assumption.
+/// Derived preview route for a post: under the page that serves its collection when the scan found
+/// one (`routeBase`, #2675), else `/<collection>/<slug>/`, the template's convention.
 public func postRoute(for post: SiteContentGraph.Post) -> String {
     // Percent-encode each component: a collection/slug with spaces, Unicode, or reserved chars
     // would otherwise produce an invalid URL path and 404 silently in the preview.
     let collection = post.collection.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed) ?? post.collection
     let slug = post.slug.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed) ?? post.slug
-    return "/\(collection)/\(slug)/"
+    let base = post.routeBase.map { $0.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed) ?? $0 }
+    return "\(base ?? "/\(collection)/")\(slug)/"
 }

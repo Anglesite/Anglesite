@@ -789,6 +789,34 @@ extension SiteWindowModelTests {
         return (root, packageURL, package)
     }
 
+    @Test("New Post offers the site's own collections when the site has no blog (#2675)")
+    func newPostWithoutBlogOffersCollections() async throws {
+        let (root, packageURL, package) = try makeSitePackage()
+        defer { try? FileManager.default.removeItem(at: root) }
+        let config = package.sourceURL.appendingPathComponent("src/content.config.ts")
+        try FileManager.default.createDirectory(
+            at: config.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try "export const collections = { projects: defineCollection({}) };"
+            .write(to: config, atomically: true, encoding: .utf8)
+        let model = makeModel()
+        model.site = SiteStore.Site(
+            id: "site-a", name: "Test", packageURL: packageURL,
+            isValid: true, missingSentinels: [], lastSeen: Date(), bookmarkData: nil
+        )
+
+        await model.presentNewPost()
+        #expect(model.newCollectionPresented)
+        #expect(!model.newPostPresented)
+        #expect(model.newEntryTypes.map(\.id) == ["projects"])
+
+        model.newCollectionPresented = false
+        try "export const collections = { blog: defineCollection({}), projects: defineCollection({}) };"
+            .write(to: config, atomically: true, encoding: .utf8)
+        await model.presentNewPost()
+        #expect(model.newPostPresented)
+        #expect(!model.newCollectionPresented)
+    }
+
     @Test("canOpenWebsiteSettings requires an open site")
     func canOpenWebsiteSettingsRequiresSite() {
         let model = makeModel()

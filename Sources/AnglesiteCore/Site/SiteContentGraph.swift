@@ -52,6 +52,8 @@ public actor SiteContentGraph {
     /// publish date, tags) the navigator and search filter on.
     public struct Post: Sendable, Equatable, Identifiable {
         /// `"{siteID}:post:{slug}"` — site-qualified so multiple open sites coexist in one graph.
+        /// `"{siteID}:post:{collection}/{slug}"` for an entry of a site's own collection whose slug
+        /// another entry already has (#2675).
         public let id: String
         /// The owning site's stable UUID string.
         public let siteID: String
@@ -72,6 +74,9 @@ public actor SiteContentGraph {
         /// The source file's modification date at scan time — the staleness signal indexers
         /// diff against.
         public let lastModified: Date
+        /// The address of the folder that serves the entry (`/` or `/work/`), when the site's pages
+        /// show it (#2675); `nil` for the `/<collection>/` convention. See `postRoute(for:)`.
+        public let routeBase: String?
 
         /// Memberwise creation; callers (the content scanner) compose `id` themselves.
         public init(
@@ -84,7 +89,8 @@ public actor SiteContentGraph {
             publishDate: Date?,
             tags: [String],
             filePath: String,
-            lastModified: Date
+            lastModified: Date,
+            routeBase: String? = nil
         ) {
             self.id = id
             self.siteID = siteID
@@ -96,6 +102,15 @@ public actor SiteContentGraph {
             self.tags = tags
             self.filePath = filePath
             self.lastModified = lastModified
+            self.routeBase = routeBase
+        }
+
+        /// The same entry under another id, title, or both.
+        public func with(id: String? = nil, title: String? = nil) -> Post {
+            Post(
+                id: id ?? self.id, siteID: siteID, collection: collection, slug: slug, title: title ?? self.title,
+                draft: draft, publishDate: publishDate, tags: tags, filePath: filePath,
+                lastModified: lastModified, routeBase: routeBase)
         }
     }
 

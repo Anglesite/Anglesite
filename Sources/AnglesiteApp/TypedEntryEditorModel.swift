@@ -147,7 +147,7 @@ final class TypedEntryEditorModel: InspectorEditorModel {
         if let config = try? String(contentsOf: sourceDirectory.appendingPathComponent(".site-config"), encoding: .utf8) {
             siteDefaultLangTag = SiteLanguageAsset.parseSettings(from: config).lang
         }
-        if let configDirectory,
+        if descriptor.declaration == nil, let configDirectory,
            let settings = try? await SiteConfigStore(configDirectory: configDirectory).load() {
             isCMSMode = CMSModeStatus.isProvisioned(settings: settings)
         } else {
@@ -190,7 +190,9 @@ final class TypedEntryEditorModel: InspectorEditorModel {
         // file+git — the site's canonical copy moves to the deployed CMS. `SiteConfigStore.load()`
         // (not the synchronous `.read(from:)`) is deliberate: this method runs on the main actor,
         // and `.read(from:)`'s own doc comment warns it blocks the calling thread on disk I/O.
-        if let configDirectory, let siteID,
+        // A collection the site brought itself stays in its files: its fields have no mf2
+        // properties to send, so the CMS would store an empty post (#2675).
+        if descriptor.declaration == nil, let configDirectory, let siteID,
            let settings = try? await SiteConfigStore(configDirectory: configDirectory).load(),
            CMSModeStatus.isProvisioned(settings: settings),
            let client = await makeMicropubClient(siteID, sourceDirectory) {
@@ -417,8 +419,8 @@ final class TypedEntryEditorModel: InspectorEditorModel {
     /// Known residual: a frontmatter `slug:` override changes the route Astro serves but not this
     /// id — harmless here, since the id only has to be stable and unique per file.
     private var robotsSource: RobotsConfigSource {
-        if let collection = descriptor.collection {
-            let root = sourceDirectory.appendingPathComponent("src/content/\(collection)", isDirectory: true)
+        if let collection = descriptor.collection, let directory = descriptor.entriesDirectory {
+            let root = sourceDirectory.appendingPathComponent(directory, isDirectory: true)
             return .collection(collection, id: relativePath(of: file.url.deletingPathExtension(), under: root))
         }
         return .page(file: relativePath(of: file.url, under: sourceDirectory))

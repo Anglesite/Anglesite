@@ -324,4 +324,38 @@ struct TypedEntryEditorModelCMSModeTests {
         #expect(model.saveError?.localizedCaseInsensitiveContains("sign in") == true)
         #expect(model.isDirty)
     }
+
+    @Test("an entry of a site's own collection saves to its file, also in CMS mode (#2675)")
+    func ownCollectionSavesToFile() async throws {
+        let (_, _, configDir, sourceDir, _) = try await makeFixture(activeWorkerIDs: ["micropub"])
+        defer {
+            try? FileManager.default.removeItem(at: configDir)
+            try? FileManager.default.removeItem(at: sourceDir)
+        }
+        try "export const collections = { projects: defineCollection({ schema: z.object({ title: z.string() }) }) };"
+            .write(to: sourceDir.appendingPathComponent("src/content.config.ts"), atomically: true, encoding: .utf8)
+        let entryURL = sourceDir.appendingPathComponent("src/content/projects/noodle.md")
+        try FileManager.default.createDirectory(
+            at: entryURL.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try "---\ntitle: Noodle\nhero:\n  alt: Logo\n---\nBody.\n".write(to: entryURL, atomically: true, encoding: .utf8)
+        let descriptor = try #require(ContentTypeResolver.descriptor(
+            forRelativePath: "src/content/projects/noodle.md", registry: .site(siteDirectory: sourceDir)))
+
+        let model = TypedEntryEditorModel(
+            file: FileRef(url: entryURL, group: .posts, name: "noodle.md"), descriptor: descriptor,
+            route: "/noodle/", sourceDirectory: sourceDir, configDirectory: configDir, siteID: "site-1",
+            gitCommit: { _, _, _ in "deadbeef" },
+            makeMicropubClient: { _, _ in
+                Issue.record("the CMS has no place for this entry's fields")
+                return nil
+            }
+        )
+        await model.load()
+        #expect(!model.isCMSMode)
+        model.textBinding("title").wrappedValue = "Noodle 2"
+        #expect(await model.save())
+        // The field with no control stays as it was.
+        #expect(try String(contentsOf: entryURL, encoding: .utf8)
+            == "---\ntitle: \"Noodle 2\"\nhero:\n  alt: Logo\n---\nBody.\n")
+    }
 }

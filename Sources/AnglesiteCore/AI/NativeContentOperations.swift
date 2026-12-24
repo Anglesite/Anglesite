@@ -136,14 +136,23 @@ public struct NativeContentOperations: ContentOperationsService {
                 return .failed(reason: "This site's \(name) collection uses a schema Anglesite can't read, "
                     + "so it can't tell which fields a new post there needs")
             case .noBlogCollection:
+                let names = FrontmatterSchemaReader.declaredCollectionNames(siteDirectory: root)
                 return .failed(reason: "This site's content config declares no blog collection "
-                    + "(\(PostCollectionResolver.candidates.joined(separator: ", "))) to file the post in")
+                    + "(\(PostCollectionResolver.candidates.joined(separator: ", "))) to file the post in. "
+                    + "Its collections are: \(names.joined(separator: ", "))")
             }
         } else {
             // An explicit collection is the caller's decision: shape to its schema when readable,
             // else the legacy shape — the pre-#1716 contract for the AppleScript/intent paths.
             coll = trimmedColl
             declaredFields = FrontmatterSchemaReader.read(siteDirectory: root)[coll]
+        }
+        // A collection the site brought itself has its own folder and required fields, which
+        // `createTyped` knows (#2675).
+        let registry = ContentTypeRegistry.site(siteDirectory: root)
+        if let own = registry.descriptor(forCollection: coll), own.declaration != nil {
+            return await createTyped(
+                siteID: siteID, typeID: own.id, title: cleanTitle, slug: slug, registry: registry, onProgress: onProgress)
         }
         guard coll.range(of: "^[A-Za-z0-9_-]+$", options: .regularExpression) != nil else {
             return .failed(reason: "Invalid collection name: \(coll)")
@@ -199,11 +208,12 @@ public struct NativeContentOperations: ContentOperationsService {
         title: String,
         slug: String?,
         fieldValues: [String: String] = [:],
-        registry: ContentTypeRegistry = ContentTypeRegistry(),
+        registry: ContentTypeRegistry? = nil,
         onProgress: ProgressHandler? = nil
     ) async -> ContentCreateResult {
         onProgress?(.createResolvingRuntime)
         guard let root = await siteDirectory(siteID) else { return .siteNotFound }
+        let registry = registry ?? .site(siteDirectory: root)
         guard let descriptor = registry.descriptor(id: typeID) else {
             return .failed(reason: "Unknown content type: \(typeID)")
         }
@@ -251,7 +261,20 @@ public struct NativeContentOperations: ContentOperationsService {
         let finalSlug = ContentScaffold.slugify(slugSource)
         guard !finalSlug.isEmpty else { return .failed(reason: "createTyped could not derive a slug") }
 
-        let relPath = ContentScaffold.postRelativePath(collection: collection, slug: finalSlug)
+        let relPath: String
+        if let declaration = descriptor.declaration {
+            // Never write an entry that the site's own schema refuses: it would stop the next build.
+            guard declaration.canCreateEntry, let path = declaration.newEntryPath(slug: finalSlug) else {
+                let blocking = declaration.fieldsBlockingNewEntry
+                return .failed(reason: blocking.isEmpty
+                    ? "Anglesite can't read all the fields that a new \(collection) entry needs"
+                    : "A new \(collection) entry needs \(blocking.joined(separator: ", ")), "
+                        + "which Anglesite can't fill in")
+            }
+            relPath = path
+        } else {
+            relPath = ContentScaffold.postRelativePath(collection: collection, slug: finalSlug)
+        }
         let abs = root.appendingPathComponent(relPath)
         if fileManager.fileExists(atPath: abs.path) {
             return .failed(reason: "A \(collection) entry already exists at \(relPath)", kind: .alreadyExists)
@@ -259,15 +282,17 @@ public struct NativeContentOperations: ContentOperationsService {
 
         // No `.createCallingPlugin` here: this is a native Swift write with no plugin involved.
         // `.createFinalizing` (below) covers the write + commit milestone honestly.
-        let contents = ContentScaffold.renderEntry(
-            descriptor: descriptor, title: cleanTitle.isEmpty ? nil : cleanTitle, now: createdAt,
-            fieldValues: trimmedFieldValues)
+        let contents = descriptor.declaration?.newEntryText(
+            title: cleanTitle, slug: finalSlug, now: createdAt, fieldValues: trimmedFieldValues)
+            ?? ContentScaffold.renderEntry(
+                descriptor: descriptor, title: cleanTitle.isEmpty ? nil : cleanTitle, now: createdAt,
+                fieldValues: trimmedFieldValues)
         do { try write(contents, to: abs) }
         catch { return .failed(reason: "\(error)") }
 
         onProgress?(.createFinalizing)
         _ = await gitCommit(root, relPath, "anglesite: add \(collection) \(finalSlug)")
-        return .created(filePath: relPath, identifier: finalSlug)
+        return .created(filePath: relPath, identifier: descriptor.declaration?.entryID(relPath) ?? finalSlug)
     }
 
     /// `ContentOperationsService` witness: forward to the `name:`-labeled implementation below,
@@ -369,9 +394,10 @@ public struct NativeContentOperations: ContentOperationsService {
         siteID: String,
         relativePath: String,
         collection: String,
-        registry: ContentTypeRegistry = ContentTypeRegistry()
+        registry: ContentTypeRegistry? = nil
     ) async -> ContentCreateResult {
         guard let root = await siteDirectory(siteID) else { return .siteNotFound }
+        let registry = registry ?? .site(siteDirectory: root)
         guard let descriptor = registry.descriptor(forCollection: collection) else {
             return .failed(reason: "\(collection) is not a registered content type")
         }
@@ -407,9 +433,10 @@ public struct NativeContentOperations: ContentOperationsService {
         siteID: String,
         relativePath: String,
         collection: String,
-        registry: ContentTypeRegistry = ContentTypeRegistry()
+        registry: ContentTypeRegistry? = nil
     ) async -> ContentCreateResult {
         guard let root = await siteDirectory(siteID) else { return .siteNotFound }
+        let registry = registry ?? .site(siteDirectory: root)
         guard let descriptor = registry.descriptor(forCollection: collection) else {
             return .failed(reason: "\(collection) is not a registered content type")
         }
@@ -660,15 +687,30 @@ public struct NativeContentOperations: ContentOperationsService {
         let ext = (relativePath as NSString).pathExtension
         let destExt = ext.isEmpty ? "md" : ext
 
+        // A copy of an entry in a collection the site brought itself stays beside the original, so
+        // that its relative image paths still work (#2675).
+        let declaration = ContentTypeRegistry.site(siteDirectory: root).descriptor(forCollection: collection)?.declaration
+        let own = declaration?.contains(relativePath) == true ? declaration : nil
+        func destination(_ slug: String) -> String {
+            guard own != nil else {
+                return ContentScaffold.postRelativePath(collection: collection, slug: slug, extension: destExt)
+            }
+            return ((relativePath as NSString).deletingLastPathComponent as NSString)
+                .appendingPathComponent("\(slug).\(destExt)")
+        }
+
         let baseTitle = title.trimmingCharacters(in: .whitespacesAndNewlines)
         let copyTitle = baseTitle.isEmpty ? "Copy" : "\(baseTitle) Copy"
         var attempt = 1
         var slug = ContentScaffold.slugify(copyTitle)
-        var relPath = ContentScaffold.postRelativePath(collection: collection, slug: slug, extension: destExt)
+        var relPath = destination(slug)
         while attempt < 1000, fileManager.fileExists(atPath: root.appendingPathComponent(relPath).path) {
             attempt += 1
             slug = ContentScaffold.slugify("\(copyTitle) \(attempt)")
-            relPath = ContentScaffold.postRelativePath(collection: collection, slug: slug, extension: destExt)
+            relPath = destination(slug)
+        }
+        if let own, !own.contains(relPath) {
+            return .failed(reason: "The site's \(collection) collection doesn't take a file at \(relPath)")
         }
         guard !fileManager.fileExists(atPath: root.appendingPathComponent(relPath).path) else {
             return .failed(reason: "Couldn't find an available name for the duplicate after 1000 attempts")
@@ -684,7 +726,7 @@ public struct NativeContentOperations: ContentOperationsService {
         catch { return .failed(reason: "\(error)") }
 
         _ = await gitCommit(root, relPath, "anglesite: duplicate \(collection) \(slug)")
-        return .created(filePath: relPath, identifier: slug)
+        return .created(filePath: relPath, identifier: own?.entryID(relPath) ?? slug)
     }
 
     /// Duplicate an existing `.astro` component: read its contents verbatim (no retitle —

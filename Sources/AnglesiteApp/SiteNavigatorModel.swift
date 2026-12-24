@@ -63,7 +63,9 @@ final class SiteNavigatorModel {
     /// await the graph actor, so rename/delete's `graph.page(id:)`/`graph.post(id:)` pattern
     /// doesn't work here — this cache exists so `fileURL(for:)` can answer immediately (#676).
     private var routeFileURLs: [String: URL] = [:]
-    private let contentTypeRegistry = ContentTypeRegistry()
+    /// The built-in content types and the collections the site brought itself (#2675), read again
+    /// on every `refresh()` because the owner can change the content config outside the app.
+    private var contentTypeRegistry = ContentTypeRegistry()
 
     private let graph: SiteContentGraph
     private var observeTask: Task<Void, Never>?
@@ -171,8 +173,13 @@ final class SiteNavigatorModel {
     func canDuplicate(_ id: String) -> Bool { isContentRow(id) && (typedContentEnabled || !postIDs.contains(id)) }
 
     /// Repurpose (#465, Task 16) is post-only — unlike Rename/Delete/Duplicate, which apply to
-    /// pages too — so it checks `postIDs` rather than the page-or-post `isContentRow`.
-    func canRepurpose(_ id: String) -> Bool { typedContentEnabled && postIDs.contains(id) }
+    /// pages too — so it checks `postIDs` rather than the page-or-post `isContentRow`. An entry of
+    /// a collection the site brought itself doesn't get it: recording where it was shared adds a
+    /// field that the site's own schema can refuse (#2675).
+    func canRepurpose(_ id: String) -> Bool {
+        guard typedContentEnabled, let post = postsByID[id] else { return false }
+        return contentTypeRegistry.descriptor(forCollection: post.collection)?.declaration == nil
+    }
 
     /// Publish/Unpublish (#798) apply only to registry-backed typed post-family entries that
     /// actually declare a `draft` field — `blog` posts have no `ContentTypeDescriptor` at all, and
@@ -274,10 +281,7 @@ final class SiteNavigatorModel {
             switch result {
             case .success(let outcome):
                 registerRenameUndo(outcome, relativePath: post.filePath)
-                await graph.upsertPost(SiteContentGraph.Post(
-                    id: post.id, siteID: post.siteID, collection: post.collection, slug: post.slug,
-                    title: outcome.title, draft: post.draft, publishDate: post.publishDate, tags: post.tags,
-                    filePath: post.filePath, lastModified: post.lastModified))
+                await graph.upsertPost(post.with(title: outcome.title))
             case .failure(.emptyTitle):
                 break
             case .failure(.noEditableLocation):
@@ -315,10 +319,13 @@ final class SiteNavigatorModel {
         // doesn't inherit cancellation and the probe isn't internally cancellable, so we guard the
         // write below rather than trying to interrupt it; `.userInitiated` keeps the interactive
         // sidebar population from being deprioritized behind background work.
-        let feeds = await Task.detached(priority: .userInitiated) {
-            SiteFileTree.feedCollections(siteRoot: siteRoot)
+        let sourceDirectory = self.sourceDirectory
+        let (feeds, contentTypes) = await Task.detached(priority: .userInitiated) {
+            (SiteFileTree.feedCollections(siteRoot: siteRoot),
+             sourceDirectory.map { ContentTypeRegistry.site(siteDirectory: $0) } ?? ContentTypeRegistry())
         }.value
         if Task.isCancelled { return }
+        contentTypeRegistry = contentTypes
         // Assigned together with `nodes` below so `canRepurpose`/`canPublish`/`canUnpublish` never
         // gate against a post set that's out of sync with what's actually shown in the sidebar.
         postIDs = Set(posts.map(\.id))
@@ -331,7 +338,8 @@ final class SiteNavigatorModel {
         } else {
             routeFileURLs = [:]
         }
-        let tree = buildSiteURLTree(pages: pages, posts: posts, feedCollections: feeds)
+        let tree = buildSiteURLTree(
+            pages: pages, posts: posts, feedCollections: feeds, contentTypes: contentTypes)
         nodes = tree
         nodesByID = Self.index(tree)
         routeIDs = Self.indexRoutes(nodesByID)
