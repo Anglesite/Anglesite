@@ -38,6 +38,8 @@ struct PublishGoBackTests {
         var chosenStatus = 200
         var scriptExists = true
         var buckets = "[]"
+        /// `GET …/durable_objects/namespaces`, which lists a whole account's.
+        var namespaces = "[]"
         var uploadResponse: (Int, String) = (200, #"{"success":true,"errors":[],"result":{"id":"v3"}}"#)
         var transportError: (any Error)?
 
@@ -70,6 +72,8 @@ struct PublishGoBackTests {
                     ], boundary: "cfboundary")
                     return (body, HTTPURLResponse(url: request.url!, statusCode: 200, httpVersion: nil, headerFields: [
                         "Content-Type": "multipart/form-data; boundary=cfboundary", "cf-entrypoint": "worker.js"])!)
+                case ("GET", let p) where p.hasSuffix("/workers/durable_objects/namespaces"):
+                    return reply(200, envelope(namespaces))
                 case ("POST", let p) where p.hasSuffix("/assets-upload-session"):
                     return reply(200, envelope(#"{"jwt":"completion-token","buckets":\#(buckets)}"#))
                 case ("GET", let p) where p.hasSuffix("/versions"):
@@ -185,6 +189,32 @@ struct PublishGoBackTests {
         {"annotations":{"workers/message":"Went back","workers/tag":"anglesite"},"assets":{"config":{"base_path":"/","html_handling":"drop-trailing-slash","not_found_handling":"404-page","run_worker_first":["/x/*","/mcp"]},"jwt":"jwt"},"bindings":[{"name":"ASSETS","type":"assets"},{"name":"KV","namespace_id":"kv-id","type":"kv_namespace"},{"name":"PLAIN","text":"v1","type":"plain_text"}],"compatibility_date":"2026-11-01","compatibility_flags":["nodejs_compat"],"keep_bindings":["secret_key","secret_text"],"main_module":"worker.js"}
         """#
         #expect(PublishGoBack.describe(metadata) == expected)
+    }
+
+    @Test("a site published with cf declares every Durable Object class that Cloudflare holds for it (#2081)")
+    func durableObjects() async throws {
+        let (dir, chosen) = try await site()
+        defer { try? FileManager.default.removeItem(at: dir) }
+        try CloudflareConfigFile.write(
+            "    exports: {\n      ActivityPubObject: exports.durableObject({ storage: \"sqlite\" }),\n    },\n", configDirectory: dir)
+        let fake = FakeCloudflare()
+        fake.namespaces = #"""
+        [{"id":"n1","name":"my-site_SolidPodObject","script":"my-site","class":"SolidPodObject","use_sqlite":true},
+         {"id":"n2","name":"my-site_ActivityPubObject","script":"my-site","class":"ActivityPubObject","use_sqlite":true},
+         {"id":"n3","name":"other_Counter","script":"other","class":"Counter","use_sqlite":false}]
+        """#
+        // Cloudflare may say which classes and which migration a version came with; neither is a setting to match.
+        fake.copyDetail = Self.copyDetail.replacingOccurrences(
+            of: #""script_runtime":{"#, with: #""script_runtime":{"migration_tag":"v2","exports":{"SolidPodObject":{}},"#)
+        try #require(fake.copyDetail != Self.copyDetail)
+        _ = try await goBack(fake, dir, chosen).get()
+
+        let upload = try #require(fake.request("POST", "/versions"))
+        let boundary = try #require(MultipartFormData.boundary(fromContentType: upload.value(forHTTPHeaderField: "Content-Type") ?? ""))
+        let body = try #require(upload.httpBody)
+        let parts = try #require(MultipartFormData.parse(body, boundary: boundary))
+        let live: JSONValue = .object(["type": .string("durable-object"), "storage": .string("sqlite")])
+        #expect(try json(parts[0].data)["exports"] == .object(["ActivityPubObject": live, "SolidPodObject": live]))
     }
 
     @Test("a copy matches when only secrets and where it came from differ, and not when routes are lost")

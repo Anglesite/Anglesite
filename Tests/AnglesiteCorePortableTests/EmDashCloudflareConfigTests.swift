@@ -213,7 +213,7 @@ struct EmDashCloudflareConfigTests {
         bindings.add("DB", .text("b"))
         let worker = CloudflareConfigScript.Worker(
             name: "news", compatibilityDate: "2026-07-15", compatibilityFlags: [], entrypoint: "./src/worker.ts",
-            observabilityEnabled: true, cacheEnabled: false, cronSchedules: [], bindings: bindings)
+            observability: .init(), cacheEnabled: false, cronSchedules: [], bindings: bindings)
         #expect(throws: CloudflareConfigScript.RenderError.duplicateName("DB")) {
             try CloudflareConfigScript.render(worker)
         }

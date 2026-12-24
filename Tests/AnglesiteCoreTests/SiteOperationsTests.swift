@@ -230,9 +230,9 @@ struct SiteOperationsTests {
         // The fixed V-2 starter pack's "webmention" worker also receives, so it gets a Queue.
         // Queues are free on Cloudflare, so nothing stops to ask first.
         #expect(await recorder.arguments.prefix(3) == [
-            ["d1", "create", "blue-bottle-cafe-social"],
-            ["kv", "namespace", "create", "blue-bottle-cafe-social"],
-            ["queues", "create", "blue-bottle-cafe-webmention"],
+            ["d1", "create", "--name", "blue-bottle-cafe-social"],
+            ["kv", "namespaces", "create", "--title", "blue-bottle-cafe-social"],
+            ["queues", "create", "--queue-name", "blue-bottle-cafe-webmention"],
         ])
         #expect(await recorder.ran(.wrangler))
         #expect(resources.d1DatabaseID == "d1-id")
@@ -260,9 +260,9 @@ struct SiteOperationsTests {
             return
         }
         let arguments = await recorder.arguments
-        #expect(arguments.contains(["d1", "create", "blue-bottle-cafe-social"]))
-        #expect(arguments.contains(["kv", "namespace", "create", "blue-bottle-cafe-social"]))
-        #expect(arguments.contains(["d1", "migrations", "apply", "AUTH_DB", "--remote"]))
+        #expect(arguments.contains(["d1", "create", "--name", "blue-bottle-cafe-social"]))
+        #expect(arguments.contains(["kv", "namespaces", "create", "--title", "blue-bottle-cafe-social"]))
+        #expect(arguments.contains(["d1", "migrations", "apply", "d1-id", "--dir", "worker/migrations"]))
         let toml = try String(
             contentsOf: package.appendingPathComponent("Config/wrangler.toml"), encoding: .utf8)
         #expect(!toml.contains("[[r2_buckets]]"))
@@ -547,7 +547,7 @@ struct SiteOperationsTests {
             Issue.record("expected success, got \(result)")
             return
         }
-        #expect(await recorder.arguments.contains(["queues", "create", "blue-bottle-cafe-webmention"]))
+        #expect(await recorder.arguments.contains(["queues", "create", "--queue-name", "blue-bottle-cafe-webmention"]))
     }
 
     @Test("headless deploy stops before a handle change that would disconnect followers (#2606)")
@@ -647,10 +647,10 @@ struct SiteOperationsTests {
             return
         }
         #expect(await recorder.arguments == [
-            ["d1", "create", "renamed-worker-social"],
-            ["kv", "namespace", "create", "renamed-worker-social"],
-            ["secret", "list", "--format", "json"],
-            ["d1", "migrations", "apply", "AUTH_DB", "--remote"],
+            ["d1", "create", "--name", "renamed-worker-social"],
+            ["kv", "namespaces", "create", "--title", "renamed-worker-social"],
+            ["workers", "secrets", "list", "--worker", "renamed-worker"],
+            ["d1", "migrations", "apply", "d1-id", "--dir", "worker/migrations"],
         ])
     }
 
@@ -830,9 +830,9 @@ struct SiteOperationsTests {
             Issue.record("expected the retry to succeed once KV create stops failing, got \(secondResult)")
             return
         }
-        let d1CreateCalls = await recorder.arguments.filter { $0 == ["d1", "create", "blue-bottle-cafe-social"] }
+        let d1CreateCalls = await recorder.arguments.filter { $0 == ["d1", "create", "--name", "blue-bottle-cafe-social"] }
         #expect(d1CreateCalls.count == 1, "a resumed retry must not re-issue `d1 create` for a resource already known")
-        let kvCreateCalls = await recorder.arguments.filter { $0 == ["kv", "namespace", "create", "blue-bottle-cafe-social"] }
+        let kvCreateCalls = await recorder.arguments.filter { $0 == ["kv", "namespaces", "create", "--title", "blue-bottle-cafe-social"] }
         #expect(kvCreateCalls.count == 2, "KV create is retried since it never succeeded on the first attempt")
 
         let afterSecondAttempt = try await configStore.load()
@@ -861,7 +861,7 @@ struct SiteOperationsTests {
 
 /// Fakes `SocialWorkerProvisionCommand`'s `executor:` seam directly (rather than the old
 /// `runner:`/`deployer:` closures) so the many `deploy()`/`provisionSocialWorker()` tests above
-/// that share this recorder keep observing the same `d1`/`kv` wrangler-subcommand argv, now
+/// that share this recorder keep observing the same `d1`/`kv` argv, now
 /// exercised through the real `DeployCommand` spine (`.build`/`.preflight`/`.wrangler` all run
 /// for real, scripted here to succeed) instead of a canned deployer closure.
 private actor SocialWorkerRecorder: DeployExecutor {
@@ -913,9 +913,9 @@ private actor SocialWorkerRecorder: DeployExecutor {
             return DeployStepResult(exitCode: 0, output: "Published site (0.1 sec)\n  https://blue-bottle-cafe.example.workers.dev")
         case .bundleUpload, .githubPagesPublish:
             return DeployStepResult(exitCode: 0, output: "")
-        case .cfSubcommand:
-            return DeployStepResult(exitCode: WranglerInvocation.notCloudflareToolchainExitCode, output: "")
-        case .wranglerSubcommand(let args):
+        case .wranglerSubcommand:
+            return DeployStepResult(exitCode: 1, output: "a static site no longer uses wrangler (#2081)")
+        case .cfSubcommand(let args):
             seenArguments.append(args)
             if args.first == "d1" {
                 return DeployStepResult(exitCode: 0, output: #"{"uuid":"d1-id"}"#)
@@ -926,7 +926,7 @@ private actor SocialWorkerRecorder: DeployExecutor {
             if args.first == "queues" {
                 return DeployStepResult(exitCode: 0, output: "")
             }
-            if args == ["secret", "list", "--format", "json"] {
+            if args.prefix(3) == ["workers", "secrets", "list"] {
                 // The Worker already has the secrets for signing in (#2707).
                 return DeployStepResult(
                     exitCode: 0, output: #"[{"name":"TOKEN_SIGNING_KEY"},{"name":"INDIEAUTH_OWNER_PASSWORD"}]"#)
@@ -958,9 +958,9 @@ private actor FlakyKVRecorder: DeployExecutor {
             return DeployStepResult(exitCode: 0, output: "Published site (0.1 sec)\n  https://blue-bottle-cafe.example.workers.dev")
         case .bundleUpload, .githubPagesPublish:
             return DeployStepResult(exitCode: 0, output: "")
-        case .cfSubcommand:
-            return DeployStepResult(exitCode: WranglerInvocation.notCloudflareToolchainExitCode, output: "")
-        case .wranglerSubcommand(let args):
+        case .wranglerSubcommand:
+            return DeployStepResult(exitCode: 1, output: "a static site no longer uses wrangler (#2081)")
+        case .cfSubcommand(let args):
             seenArguments.append(args)
             if args.first == "d1" {
                 if args.dropFirst().first == "create" {
@@ -976,7 +976,7 @@ private actor FlakyKVRecorder: DeployExecutor {
                 }
                 return DeployStepResult(exitCode: 0, output: #"{"id":"kv-id"}"#)
             }
-            if args == ["secret", "list", "--format", "json"] {
+            if args.prefix(3) == ["workers", "secrets", "list"] {
                 // The Worker already has the secrets for signing in (#2707).
                 return DeployStepResult(
                     exitCode: 0, output: #"[{"name":"TOKEN_SIGNING_KEY"},{"name":"INDIEAUTH_OWNER_PASSWORD"}]"#)

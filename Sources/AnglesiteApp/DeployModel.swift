@@ -1489,6 +1489,10 @@ final class DeployModel {
                 guard let cloudflareTarget else { return nil }
                 return await cloudflareTarget.accountIDSource(token)
             },
+            durableObjectClassesSource: { accountID, workerName, apiToken in
+                guard let cloudflareTarget else { return [] }
+                return try await cloudflareTarget.durableObjectClassesSource(accountID, workerName, apiToken)
+            },
             // #1821 final review finding 2: `provision()` builds its own `CloudflareDeployTarget`
             // internally and used to only receive `tokenSource`/`workerScriptNamesSource`/
             // `accountIDSource`, silently defaulting the remaining three seams to production —

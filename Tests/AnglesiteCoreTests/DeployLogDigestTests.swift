@@ -128,4 +128,29 @@ import Testing
         let terminal = DeployLogDigest.terminalError(in: raw)
         #expect(terminal == "✘ ERROR  deploy failed")
     }
+
+    // What cf 1.2.0 prints with no terminal attached (#2081).
+    @Test func terminalErrorIsTheJSONLineThatCfEndsWith() {
+        let error = #"{"error":{"kind":"api","message":"Authentication error [code: 10000]","status":401}}"#
+        let raw = """
+        ├  Static assets
+        |  Preparing an assets-only deployment from ../../dist
+        ├  Deploy
+
+        \(error)
+        """
+        #expect(DeployLogDigest.terminalError(in: DeployLogDigest.extract(from: raw)) == error)
+    }
+
+    @Test func terminalErrorIsTheBuildErrorAndNotCfsWordThatABuildFailed() {
+        let raw = """
+        ├  Build
+        |  Delegating to vite build
+          Error: Failed to resolve Worker entrypoint "../../worker/worker.ts"
+
+        {"error":{"kind":"exit","message":"Command exited with code 1","exitCode":1}}
+        """
+        #expect(DeployLogDigest.terminalError(in: raw)
+            == #"  Error: Failed to resolve Worker entrypoint "../../worker/worker.ts""#)
+    }
 }

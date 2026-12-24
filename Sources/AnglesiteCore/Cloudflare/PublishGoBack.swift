@@ -119,9 +119,17 @@ public struct PublishGoBack: Sendable {
                 return .failure(.filesNoLongerKept)
             }
 
+            // Published with `cf` and a Durable Object, so this version must declare its classes too.
+            var heldClasses: [WorkerDurableObjectClass] = []
+            if let script = CloudflareConfigFile.read(configDirectory: request.configDirectory),
+               CloudflareConfigFile.declaresDurableObjects(script) {
+                heldClasses = try await client.durableObjectClasses(
+                    accountID: accountID, scriptName: scriptName, apiToken: request.apiToken)
+            }
+
             guard let metadata = Self.uploadMetadata(
                 version: detail, entrypoint: content.entrypoint, assetsJWT: session.jwt,
-                message: Self.versionMessage(copying: chosen))
+                message: Self.versionMessage(copying: chosen), heldClasses: heldClasses)
             else {
                 await log(request, "internal error: couldn't read version \(chosen)'s settings from Cloudflare's answer")
                 return .failure(.failed)
@@ -209,8 +217,13 @@ public struct PublishGoBack: Sendable {
     /// `raw_run_worker_first`, which an upload names `run_worker_first`; sending them back as
     /// read would silently drop the routes. Anything not mapped here shows up in the
     /// read-back comparison instead of going live.
+    ///
+    /// `heldClasses` are the Durable Object classes Cloudflare holds the Worker's objects for today,
+    /// not the ones the chosen version had: a version that leaves one out is refused (#2081). An
+    /// upload with this field hasn't been measured against Cloudflare yet.
     static func uploadMetadata(
-        version: [String: JSONValue], entrypoint: String, assetsJWT: String, message: String
+        version: [String: JSONValue], entrypoint: String, assetsJWT: String, message: String,
+        heldClasses: [WorkerDurableObjectClass] = []
     ) -> JSONValue? {
         guard case .object(let resources)? = version["resources"],
               case .array(let bindings)? = resources["bindings"]
@@ -240,14 +253,21 @@ public struct PublishGoBack: Sendable {
             assets["config"] = .object(config)
         }
         metadata["assets"] = .object(assets)
+        metadata["exports"] = WorkerDurableObjectClass.uploadExports(heldClasses)
         return .object(metadata)
     }
 
     /// What must be identical between the chosen version and the new one: code (the script's
-    /// etag), runtime settings and bindings. Secrets are left out (they're today's on purpose),
-    /// as is where the version was deployed from.
+    /// etag), runtime settings and bindings. Secrets and the declared Durable Object classes are left
+    /// out (they're today's on purpose), as is where the version was deployed from.
     static func comparableResources(of version: [String: JSONValue]) -> JSONValue {
         guard case .object(var resources)? = version["resources"] else { return .null }
+        resources["exports"] = nil
+        if case .object(var runtime)? = resources["script_runtime"] {
+            runtime["exports"] = nil
+            runtime["migration_tag"] = nil
+            resources["script_runtime"] = .object(runtime)
+        }
         if case .object(var script)? = resources["script"] {
             script["last_deployed_from"] = nil
             resources["script"] = .object(script)

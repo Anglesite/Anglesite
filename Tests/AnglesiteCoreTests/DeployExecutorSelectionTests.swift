@@ -19,12 +19,16 @@ struct DeployExecutorSelectionTests {
     // A successful scan JSON so the full build→preflight→wrangler flow runs without blocking.
     private let scanOK = #"{"version":1,"ok":true,"failures":[],"warnings":[]}"#
     private let wranglerOut = "Published site (1s)\n  https://site.example.workers.dev"
-    // A fresh, isolated subdirectory per test — NOT the raw shared system temp root. These tests
-    // only care about step routing/count, but #1084's fix makes `ContainerDeployExecutor` read
-    // `siteDirectory/wrangler.toml` off disk before the `.wrangler` step; the bare temp root is
-    // shared process-wide, so a leftover `wrangler.toml` from an unrelated test (or a prior local
-    // run) would silently change these tests' exec-call counts.
+    // A fresh, isolated subdirectory per test, not the shared system temp root.
     private let tmpDir = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
+
+    init() throws {
+        // A publish to Cloudflare stops when the site's config was never written (#2081).
+        let configURL = CloudflareConfigFile.url(configDirectory: TestSiteLayout.configDirectory(for: tmpDir))
+        try FileManager.default.createDirectory(
+            at: configURL.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try "export default {};\n".write(to: configURL, atomically: true, encoding: .utf8)
+    }
 
     // MARK: - Container path
 
@@ -48,13 +52,13 @@ struct DeployExecutorSelectionTests {
             executor: executor
         )
         // The fake returns exit-0 + valid scan JSON for every step, so the full
-        // build→preflight→wrangler flow reaches all three exec() calls, and the read of the
-        // published headers after them (#2601): wrangler exited 0, so the site is live even though
-        // its output has no URL. Asserting `== 4` proves every step routes through the container;
+        // build→preflight→deploy flow reaches all three exec() calls, the copy of the site's config
+        // before the deploy (#2081), and the read of the published headers after it (#2601): the
+        // deploy exited 0, so the site is live even though its output has no URL. Asserting `== 5` proves every step routes through the container;
         // step-argv ordering is covered by `allStepsRouteViaContainer`.
         _ = await cmd.deploy(siteID: "site-1", siteDirectory: tmpDir, configDirectory: TestSiteLayout.configDirectory(for: tmpDir))
         let calls = await fake.execCalls
-        #expect(calls.count == 4, "all three deploy steps, then the headers read, must route through container control.exec()")
+        #expect(calls.count == 5, "all three deploy steps, the config copy and the headers read must route through container control.exec()")
         #expect(calls.last?.argv == ["cat", "dist/_headers"])
         #expect(calls.allSatisfy { $0.siteID == "site-1" })
     }
@@ -108,7 +112,7 @@ struct DeployExecutorSelectionTests {
         _ = await cmd.deploy(siteID: "s", siteDirectory: tmpDir, configDirectory: TestSiteLayout.configDirectory(for: tmpDir))
         let calls = await stepAware.calls
         let argvs = calls.map(\.argv)
-        try #require(argvs.count == 4)
+        try #require(argvs.count == 5)
         // The build step goes through the #744/#748 well-known claim-manifest seam, which
         // `ContainerDeployExecutor` implements — so it's a wrapper shell around `npm run build`
         // rather than the bare argv. The manifest itself is a positional parameter, never spliced
@@ -116,9 +120,10 @@ struct DeployExecutorSelectionTests {
         #expect(argvs[0].first == "sh")
         #expect(argvs[0].contains { $0.contains("npm run build") })
         #expect(argvs[1] == ["npx", "tsx", "scripts/pre-deploy-check.ts", "--json"])
-        #expect(argvs[2] == ["sh", "-c", WranglerInvocation.deployScript, "sh"])
+        #expect(argvs[2].last == Data("export default {};\n".utf8).base64EncodedString(), "the site's config goes in before the deploy")
+        #expect(argvs[3] == ["sh", "-c", WranglerInvocation.staticSiteDeployScript, "sh"])
         // After the deploy, for the domain check (#2601).
-        #expect(argvs[3] == ["cat", "dist/_headers"])
+        #expect(argvs[4] == ["cat", "dist/_headers"])
     }
 }
 

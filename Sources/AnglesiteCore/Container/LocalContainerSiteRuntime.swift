@@ -484,8 +484,8 @@ public actor LocalContainerSiteRuntime: SiteRuntime, SiteRuntimeContainerCapabil
             // adapter 15 + `cf` site's `astro dev` runs its own Worker. `nil` until the first
             // publish writes it, and for every site that isn't EmDash.
             let packageURL = AnglesitePackage.packageRoot(fromSourceURL: siteDirectory)
-            let previewWorkerConfig = CloudflareConfigFile.read(
-                configDirectory: AnglesitePackage(url: packageURL).configURL)
+            let previewWorkerConfig = CloudflareConfigFile.readForSiteRoot(
+                siteDirectory: siteDirectory, configDirectory: AnglesitePackage(url: packageURL).configURL)
             let session = try await control.start(
                 siteID: siteID, sourceRepo: siteDirectory, ref: ref,
                 previewWorkerConfig: previewWorkerConfig,

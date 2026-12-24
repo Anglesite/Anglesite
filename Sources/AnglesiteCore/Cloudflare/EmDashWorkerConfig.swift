@@ -151,10 +151,12 @@ public enum EmDashWorkerConfig {
     /// path still stages `wrangler.toml` until the template moves to v15.
     ///
     /// The social endpoints' Durable Object classes are declared in `exports` instead of
-    /// `[[migrations]]`. Both are SQLite classes already, so no data moves.
+    /// `[[migrations]]`. Both are SQLite classes already, so no data moves. With no social endpoints,
+    /// `heldDurableObjectClasses` are the classes to keep declaring, because Cloudflare still holds
+    /// the site's objects for them; `social` already has its own.
     public static func cloudflareConfig(
         workerName: String, resources: Resources, cache: Bool = false,
-        social: WorkerComposition.WranglerConfiguration? = nil
+        social: WorkerComposition.WranglerConfiguration? = nil, heldDurableObjectClasses: [String] = []
     ) throws -> String {
         guard resources.isComplete,
               let databaseName = resources.d1DatabaseName, let databaseID = resources.d1DatabaseID,
@@ -172,10 +174,12 @@ public enum EmDashWorkerConfig {
         }
         if let social {
             bindings = bindings.merged(with: social.bindings)
+        } else {
+            bindings.durableObjectClasses = WorkerComposition.durableObjectClasses.filter(heldDurableObjectClasses.contains)
         }
         let worker = CloudflareConfigScript.Worker(
             name: workerName, compatibilityDate: compatibilityDate, compatibilityFlags: ["nodejs_compat"],
-            entrypoint: main, observabilityEnabled: true, cacheEnabled: cache,
+            entrypoint: main, observability: .init(), cacheEnabled: cache,
             cronSchedules: [cron] + (social?.cronSchedules ?? []), bindings: bindings)
         return try CloudflareConfigScript.render(worker, header: [
             "Written by Anglesite for this EmDash site (#2103, #2081). App-owned: it lives in the site's",

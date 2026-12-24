@@ -36,6 +36,10 @@ public enum WorkerComposition {
         case notComposableOnEmDash(String)
     }
 
+    /// The Durable Object classes that the template's `worker/worker.ts` always exports, whether or
+    /// not a feature uses them.
+    static let durableObjectClasses = ["ActivityPubObject", "SolidPodObject"]
+
     /// Where the composed social endpoints run (#2162).
     public enum Host: Sendable, Equatable {
         /// Their own Worker, in front of the site's static assets: the file is the whole
@@ -322,22 +326,30 @@ public enum WorkerComposition {
         /// ``Host/staticAssets`` composition; for ``Host/emdash``, left for `EmDashWorkerConfig`
         /// to merge with EmDash's own.
         public let cronSchedules: [String]
-        /// The same bindings as `toml`, as data, so `EmDashWorkerConfig` can also write them as
-        /// `cloudflare.config.ts` (#2081). Required, with no default: a hand-built value with an
+        /// The same bindings as `toml`, less the static-assets one, as data, so `EmDashWorkerConfig`
+        /// can also write them as `cloudflare.config.ts` (#2081). Required, with no default: a hand-built value with an
         /// empty set would deploy without the social bindings and give no error.
         public let bindings: WorkerBindingSet
+        /// The whole Worker of a ``Host/staticAssets`` composition, for `cloudflare.config.ts`
+        /// (#2081). `nil` for ``Host/emdash``, whose Worker `EmDashWorkerConfig` writes.
+        public let staticSiteWorker: CloudflareConfigScript.Worker?
 
         public init(
             toml: String, resources: ProvisionedResources, effectiveRoutes: [String], cronSchedules: [String] = [],
-            bindings: WorkerBindingSet
+            bindings: WorkerBindingSet, staticSiteWorker: CloudflareConfigScript.Worker? = nil
         ) {
             self.toml = toml
             self.resources = resources
             self.effectiveRoutes = effectiveRoutes
             self.cronSchedules = cronSchedules
             self.bindings = bindings
+            self.staticSiteWorker = staticSiteWorker
         }
     }
+
+    /// The Workers runtime that the composed Worker is written for, in both files.
+    static let compatibilityDate = "2026-07-15"
+    static let compatibilityFlags = ["nodejs_compat"]
 
     /// Whether `value` is a well-formed Workers Issues proof: exactly 64 lowercase hex characters.
     static func isIssuesProof(_ value: String) -> Bool {
@@ -461,6 +473,8 @@ public enum WorkerComposition {
     ///     `"/workspace/site"` there to root every such field absolutely instead.
     ///   - host: Where the endpoints run (#2162). ``Host/staticAssets`` (the default) writes the
     ///     whole file; ``Host/emdash`` writes only the bindings, for `EmDashWorkerConfig` to merge.
+    ///   - heldDurableObjectClasses: The classes Cloudflare holds this Worker's objects for (#2081).
+    ///     Each stays declared, and the Worker's code with it, after its feature is turned off.
     /// - Returns: A ``WranglerConfiguration`` carrying the complete wrangler.toml string, the
     ///   resources it was composed with, and the effective `run_worker_first` route set.
     /// - Throws: ``ConfigError/invalidSiteName(_:)`` if `siteName` fails wrangler's lowercase
@@ -492,7 +506,8 @@ public enum WorkerComposition {
         issuesEnabled: Bool = false,
         issuesProof: String? = nil,
         projectRoot: String? = nil,
-        host: Host = .staticAssets
+        host: Host = .staticAssets,
+        heldDurableObjectClasses: [String] = []
     ) throws -> WranglerConfiguration {
         guard isValidSiteName(siteName) else {
             throw ConfigError.invalidSiteName(siteName)
@@ -598,15 +613,22 @@ public enum WorkerComposition {
         }
         if host == .staticAssets {
             lines.append("name = \"\(siteName)\"")
-            lines.append("compatibility_date = \"2026-07-15\"")
-            lines.append("compatibility_flags = [\"nodejs_compat\"]")
+            lines.append("compatibility_date = \"\(compatibilityDate)\"")
+            lines.append("compatibility_flags = [\(compatibilityFlags.map { "\"\($0)\"" }.joined(separator: ", "))]")
         }
 
         let hasSocialFeatures = !workers.isEmpty
         // #1270 slice 3: a running experiment is the third enabler of Worker composition,
         // alongside an active catalog worker and inbox capture — a static-only site's first
         // running experiment gets a Worker for exactly its paths and nothing else (design §3).
+        var activeClasses: Set<String> = []
+        if hasActivityPub { activeClasses.insert("ActivityPubObject") }
+        if hasSolidPod || hasWebdav { activeClasses.insert("SolidPodObject") }
+        let keptClasses = durableObjectClasses.filter {
+            heldDurableObjectClasses.contains($0) && !activeClasses.contains($0)
+        }
         let composesWorker = hasSocialFeatures || inboxCaptureEnabled || hasRunningExperiment || mcpEnabled
+            || !keptClasses.isEmpty
         if composesWorker, host == .staticAssets {
             lines.append("main = \"\(rooted("worker/worker.ts", projectRoot: projectRoot))\"")
         }
@@ -811,6 +833,8 @@ public enum WorkerComposition {
             bindingSet.add("POD", .durableObject(className: "SolidPodObject"))
             bindingSet.durableObjectClasses.append("SolidPodObject")
         }
+        // Declared with no binding, so the endpoints stay off and the owner's data stays.
+        bindingSet.durableObjectClasses += keptClasses
 
         if inboxCaptureEnabled {
             lines.append("")
@@ -962,12 +986,24 @@ public enum WorkerComposition {
         }
 
         lines.append("")
+        var staticSiteWorker: CloudflareConfigScript.Worker?
+        if host == .staticAssets {
+            // `bindings` leaves ASSETS out, because an EmDash Worker gets it from the adapter.
+            let assets = WorkerBindingSet(env: composesWorker ? [.init(name: "ASSETS", binding: .assets)] : [])
+            staticSiteWorker = CloudflareConfigScript.Worker(
+                name: siteName, compatibilityDate: compatibilityDate, compatibilityFlags: compatibilityFlags,
+                entrypoint: composesWorker ? CloudflareConfigFile.staticSiteEntrypoint : nil,
+                workerFirstRoutes: patterns.sorted(),
+                observability: composesWorker ? .init(recordsEveryRequest: true, issuesEnabled: issuesEnabled) : nil,
+                cacheEnabled: nil, cronSchedules: cronSchedules, bindings: assets.merged(with: bindingSet))
+        }
         return WranglerConfiguration(
             toml: lines.joined(separator: "\n"),
             resources: resources,
             effectiveRoutes: patterns.sorted(),
             cronSchedules: cronSchedules,
-            bindings: bindingSet)
+            bindings: bindingSet,
+            staticSiteWorker: staticSiteWorker)
     }
 
     /// One `[[d1_databases]]` block bound to the shared per-site `\(siteName)-social` database.

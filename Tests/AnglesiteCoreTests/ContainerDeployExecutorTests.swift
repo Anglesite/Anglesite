@@ -41,7 +41,7 @@ struct ContainerDeployExecutorTests {
         let executor = makeExecutor(fake: fake)
         _ = await executor.run(
             step: .wrangler,
-            siteDirectory: URL(fileURLWithPath: "/host/irrelevant"),
+            siteDirectory: Self.emdashSource,
             environment: ["CLOUDFLARE_API_TOKEN": "tok123"],
             source: "deploy:site-abc"
         )
@@ -58,7 +58,7 @@ struct ContainerDeployExecutorTests {
         let executor = makeExecutor(fake: fake)
         _ = await executor.run(
             step: .wrangler,
-            siteDirectory: URL(fileURLWithPath: "/host/irrelevant"),
+            siteDirectory: Self.emdashSource,
             environment: ["CLOUDFLARE_API_TOKEN": "tok123", DeployVersionMessage.environmentKey: "Changed /, /menu/"],
             source: "deploy:site-abc"
         )
@@ -74,7 +74,7 @@ struct ContainerDeployExecutorTests {
         let executor = makeExecutor(fake: fake)
         _ = await executor.run(
             step: .build,
-            siteDirectory: URL(fileURLWithPath: "/host/irrelevant"),
+            siteDirectory: Self.emdashSource,
             environment: [DeployVersionMessage.environmentKey: "Changed /"],
             source: "deploy:site-abc:build"
         )
@@ -92,7 +92,7 @@ struct ContainerDeployExecutorTests {
         let logCenter = LogCenter()
         let executor = makeExecutor(fake: fake, logCenter: logCenter)
         let manifest = await executor.assetManifest(
-            siteDirectory: URL(fileURLWithPath: "/host/irrelevant"), source: "deploy:site-abc")
+            siteDirectory: Self.emdashSource, source: "deploy:site-abc")
         #expect(manifest == ["/index.html": AssetManifestFile(hash: "abc", size: 12)])
         #expect(await fake.execCalls.first?.argv == ContainerDeployExecutor.assetManifestArgv)
         #expect(await logCenter.snapshot().allSatisfy { !$0.text.contains("\"manifest\"") })
@@ -109,7 +109,7 @@ struct ContainerDeployExecutorTests {
         let logCenter = LogCenter()
         let executor = makeExecutor(fake: fake, logCenter: logCenter)
         let manifest = await executor.assetManifest(
-            siteDirectory: URL(fileURLWithPath: "/host/irrelevant"), source: "deploy:site-abc")
+            siteDirectory: Self.emdashSource, source: "deploy:site-abc")
         #expect(manifest == nil)
         let log = await logCenter.snapshot().map(\.text)
         #expect(log.contains { $0.hasPrefix(ContainerDeployExecutor.noManifestPrefix) })
@@ -121,7 +121,7 @@ struct ContainerDeployExecutorTests {
         let executor = makeExecutor(fake: fake)
         _ = await executor.run(
             step: .build,
-            siteDirectory: URL(fileURLWithPath: "/host/irrelevant"),
+            siteDirectory: Self.emdashSource,
             environment: [:],
             source: "deploy:site-abc:build"
         )
@@ -136,7 +136,7 @@ struct ContainerDeployExecutorTests {
         let executor = makeExecutor(fake: fake)
         _ = await executor.run(
             step: .preflight,
-            siteDirectory: URL(fileURLWithPath: "/host/irrelevant"),
+            siteDirectory: Self.emdashSource,
             environment: [:],
             source: "deploy:site-abc:preflight"
         )
@@ -164,7 +164,7 @@ struct ContainerDeployExecutorTests {
         let executor = makeExecutor(fake: fake)
         _ = await executor.run(
             step: .wranglerSubcommand(args: ["d1", "create", "site-social"]),
-            siteDirectory: URL(fileURLWithPath: "/host/irrelevant"),
+            siteDirectory: Self.emdashSource,
             environment: [
                 "CLOUDFLARE_API_TOKEN": "supersecret",
                 "CLOUDFLARE_ACCOUNT_ID": "should-not-leak"
@@ -190,7 +190,7 @@ struct ContainerDeployExecutorTests {
 
         let result = await executor.run(
             step: .wranglerSubcommand(args: ["d1", "create", "site-social"]),
-            siteDirectory: URL(fileURLWithPath: "/host/irrelevant"),
+            siteDirectory: Self.emdashSource,
             environment: ["CLOUDFLARE_API_TOKEN": "tok"],
             source: "deploy:site-abc:wranglerSubcommand"
         )
@@ -215,7 +215,7 @@ struct ContainerDeployExecutorTests {
 
         let result = await executor.run(
             step: .wrangler,
-            siteDirectory: URL(fileURLWithPath: "/host/does-not-exist-\(UUID().uuidString)"),
+            siteDirectory: Self.emdashSource,
             environment: ["CLOUDFLARE_API_TOKEN": "tok"],
             source: "deploy:site-abc"
         )
@@ -328,7 +328,7 @@ struct ContainerDeployExecutorTests {
         let executor = makeExecutor(fake: fake)
         _ = await executor.run(
             step: .githubPagesPublish,
-            siteDirectory: URL(fileURLWithPath: "/host/irrelevant"),
+            siteDirectory: Self.emdashSource,
             environment: [
                 "GITHUB_PAGES_TOKEN": "supersecret",
                 "CLOUDFLARE_API_TOKEN": "should-not-leak",
@@ -355,7 +355,7 @@ struct ContainerDeployExecutorTests {
             logCenter: LogCenter(), workTree: .committed)
 
         for step in [DeployStep.build, .preflight, .wrangler] {
-            _ = await executor.run(step: step, siteDirectory: URL(fileURLWithPath: "/host"), environment: [:], source: "deploy")
+            _ = await executor.run(step: step, siteDirectory: Self.emdashSource, environment: [:], source: "deploy")
         }
 
         let calls = await fake.execCalls
@@ -378,7 +378,7 @@ struct ContainerDeployExecutorTests {
             control: fake, siteID: "site-abc", configDirectory: Self.noConfigDirectory,
             logCenter: LogCenter(), workTree: .committed)
 
-        let result = await executor.run(step: .wrangler, siteDirectory: URL(fileURLWithPath: "/host"), environment: [:], source: "deploy")
+        let result = await executor.run(step: .wrangler, siteDirectory: Self.emdashSource, environment: [:], source: "deploy")
         #expect(result.exitCode == nil)
         #expect(result.output.contains("fatal: no upstream"))
         // Nothing was deployed from anywhere else.
@@ -397,7 +397,7 @@ struct ContainerDeployExecutorTests {
 
     @Test("the source bundle carries the history as a git bundle, not the checkout's .git pointer")
     func bundleUploadCarriesHistory() {
-        let argv = ContainerDeployExecutorTestHook.guestArgv(for: .bundleUpload, siteDirectory: URL(fileURLWithPath: "/host"), configDirectory: Self.noConfigDirectory)
+        let argv = ContainerDeployExecutorTestHook.guestArgv(for: .bundleUpload, siteDirectory: Self.emdashSource, configDirectory: Self.noConfigDirectory)
         let script = argv.count > 2 ? argv[2] : ""
         #expect(script.contains("git bundle create /tmp/source-history/.git.bundle HEAD"))
         #expect(script.contains("--exclude=.git "))
@@ -412,7 +412,7 @@ struct ContainerDeployExecutorTests {
         let executor = makeExecutor(fake: fake)
         _ = await executor.run(
             step: .build,
-            siteDirectory: URL(fileURLWithPath: "/host/totally/different"),
+            siteDirectory: Self.emdashSource,
             environment: [:],
             source: "src"
         )
@@ -428,7 +428,7 @@ struct ContainerDeployExecutorTests {
         let executor = makeExecutor(fake: fake)
         _ = await executor.run(
             step: .wrangler,
-            siteDirectory: URL(fileURLWithPath: "/host/irrelevant"),
+            siteDirectory: Self.emdashSource,
             environment: ["CLOUDFLARE_API_TOKEN": "supersecret"],
             source: "deploy:site-abc"
         )
@@ -445,7 +445,7 @@ struct ContainerDeployExecutorTests {
         let executor = makeExecutor(fake: fake)
         _ = await executor.run(
             step: .wrangler,
-            siteDirectory: URL(fileURLWithPath: "/host/irrelevant"),
+            siteDirectory: Self.emdashSource,
             environment: [
                 "CLOUDFLARE_API_TOKEN": "tok",
                 "PATH": "/opt/homebrew/bin:/usr/bin",
@@ -472,7 +472,7 @@ struct ContainerDeployExecutorTests {
         let executor = makeExecutor(fake: fake, logCenter: logCenter)
         _ = await executor.run(
             step: .wrangler,
-            siteDirectory: URL(fileURLWithPath: "/host/irrelevant"),
+            siteDirectory: Self.emdashSource,
             environment: ["CLOUDFLARE_API_TOKEN": "mysecrettoken"],
             source: "deploy:site-abc"
         )
@@ -495,7 +495,7 @@ struct ContainerDeployExecutorTests {
         let executor = makeExecutor(fake: fake, logCenter: logCenter)
         _ = await executor.run(
             step: .build,
-            siteDirectory: URL(fileURLWithPath: "/host"),
+            siteDirectory: Self.emdashSource,
             environment: [:],
             source: "deploy:site-abc:build"
         )
@@ -519,7 +519,7 @@ struct ContainerDeployExecutorTests {
         let executor = makeExecutor(fake: fake)
         let result = await executor.run(
             step: .build,
-            siteDirectory: URL(fileURLWithPath: "/host"),
+            siteDirectory: Self.emdashSource,
             environment: [:],
             source: "src"
         )
@@ -532,7 +532,7 @@ struct ContainerDeployExecutorTests {
         let executor = makeExecutor(fake: fake)
         let result = await executor.run(
             step: .build,
-            siteDirectory: URL(fileURLWithPath: "/host"),
+            siteDirectory: Self.emdashSource,
             environment: [:],
             source: "src"
         )
@@ -552,7 +552,7 @@ struct ContainerDeployExecutorTests {
         )
         let result = await executor.run(
             step: .build,
-            siteDirectory: URL(fileURLWithPath: "/host"),
+            siteDirectory: Self.emdashSource,
             environment: [:],
             source: "src"
         )
@@ -574,7 +574,7 @@ struct ContainerDeployExecutorTests {
         let task = Task {
             await executor.run(
                 step: .wrangler,
-                siteDirectory: URL(fileURLWithPath: "/host"),
+                siteDirectory: Self.emdashSource,
                 environment: ["CLOUDFLARE_API_TOKEN": "tok"],
                 source: "deploy:s"
             )
@@ -601,7 +601,7 @@ struct ContainerDeployExecutorTests {
         )
         _ = await executor.run(
             step: .build,
-            siteDirectory: URL(fileURLWithPath: "/host"),
+            siteDirectory: Self.emdashSource,
             environment: [:],
             source: "src"
         )
@@ -620,7 +620,24 @@ struct ContainerDeployExecutorTests {
         return dir
     }
 
-    private let hostSiteDirectory = URL(fileURLWithPath: "/host/site-\(UUID().uuidString)", isDirectory: true)
+    /// The `Source/` of a site that holds `config` as its `cloudflare.config.ts`, and the
+    /// `Config/` beside it.
+    private func makeSite(kind: AnglesitePackage.SiteKind, config: String) throws -> (source: URL, config: URL) {
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent("\(UUID().uuidString).anglesite", isDirectory: true)
+        let (package, _) = try AnglesitePackage.createSkeleton(at: url, displayName: "Site", kind: kind)
+        try WranglerConfigFile.write("name = \"my-site\"\n", configDirectory: package.configURL)
+        try CloudflareConfigFile.write(config, configDirectory: package.configURL)
+        return (package.sourceURL, package.configURL)
+    }
+
+    /// An EmDash site: only its build reads the staged files, and only its scripts know wrangler.
+    /// A static site's publish is in `StaticSiteDeployTests`.
+    private static let emdashSource: URL = {
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent("\(UUID().uuidString).anglesite", isDirectory: true)
+        return try! AnglesitePackage.createSkeleton(at: url, displayName: "Site", kind: .emdash).0.sourceURL
+    }()
+
+    private var hostSiteDirectory: URL { Self.emdashSource }
 
     @Test("wrangler step stages the host's current Config/wrangler.toml into the guest before deploying")
     func wranglerStepStagesTomlBeforeDeploy() async throws {
@@ -718,13 +735,12 @@ struct ContainerDeployExecutorTests {
 
     @Test("the build's staging also carries Config/cloudflare.config.ts, base64-encoded as $1, for the guest to write only on adapter 15")
     func buildStagingCarriesCloudflareConfig() async throws {
-        let configDirectory = try makeHostConfigDirectory(wranglerToml: "name = \"my-site\"\n")
         let script = "import { defineConfig } from \"cf/config\";\nexport default defineConfig({ worker: { name: \"my-site\" } });\n"
-        try CloudflareConfigFile.write(script, configDirectory: configDirectory)
+        let site = try makeSite(kind: .emdash, config: script)
         let fake = fakePassing()
-        let executor = makeExecutor(fake: fake, configDirectory: configDirectory)
+        let executor = makeExecutor(fake: fake, configDirectory: site.config)
 
-        _ = await executor.run(step: .build, siteDirectory: hostSiteDirectory, environment: [:], source: "src")
+        _ = await executor.run(step: .build, siteDirectory: site.source, environment: [:], source: "src")
 
         let calls = await fake.execCalls
         #expect(calls.count == 2, "still one staging exec before the build")
@@ -772,21 +788,23 @@ struct ContainerDeployExecutorTests {
         #expect(result.output == reason)
     }
 
-    @Test("the deploy script publishes a Build Output v1 build with cf --prebuilt, never --force, and anything else with wrangler")
+    @Test("the deploy script publishes a Build Output v1 build with cf --prebuilt, not forced, and anything else with wrangler")
     func deployScriptPicksTheTool() {
         let script = WranglerInvocation.deployScript
         let key = WranglerInvocation.deploySecretsEnvironmentKey
         #expect(script.hasPrefix("if [ -n \"$\(key)\" ]; then set -- \"$@\" --secrets-file /dev/stdin; fi; "))
         #expect(script.contains("if [ -f .cloudflare/output/v1/config.json ]; then "))
         #expect(script.contains("| (unset \(key); exec node_modules/.bin/cf deploy --prebuilt --no-provision \"$@\" 2>&1); exit $?;"))
-        #expect(!script.contains("--force"))
+        #expect(!script.contains("--no-provision --force"))
         #expect(!script.contains("npx cf"), "never let npx fetch a cf the site didn't install")
         #expect(script.hasSuffix("| (unset \(key); exec npx wrangler deploy \"$@\")"))
     }
 
     /// Runs the `.wrangler` step's script in `siteDir` with fake `cf` and `npx` tools that print
     /// their arguments and what they read on stdin, as the guest would run it.
-    private static func runDeployScript(in siteDir: URL, secrets: String?) throws -> (status: Int32, out: String) {
+    private static func runDeployScript(
+        in siteDir: URL, secrets: String?, arguments: [String] = ["--tag", "anglesite"]
+    ) throws -> (status: Int32, out: String) {
         let bin = siteDir.appendingPathComponent("node_modules/.bin", isDirectory: true)
         try FileManager.default.createDirectory(at: bin, withIntermediateDirectories: true)
         let key = WranglerInvocation.deploySecretsEnvironmentKey
@@ -798,7 +816,7 @@ struct ContainerDeployExecutorTests {
         }
         let process = Process()
         process.executableURL = URL(fileURLWithPath: "/bin/sh")
-        process.arguments = Array(Self.deployArgv.dropFirst()) + ["--tag", "anglesite"]
+        process.arguments = Array(Self.deployArgv.dropFirst()) + arguments
         process.currentDirectoryURL = siteDir
         var environment = ["PATH": bin.path + ":/usr/bin:/bin"]
         if let secrets { environment[WranglerInvocation.deploySecretsEnvironmentKey] = secrets }
@@ -833,6 +851,20 @@ struct ContainerDeployExecutorTests {
         #expect(!none.out.contains("--secrets-file"))
     }
 
+    @Test("only cf is told to replace a live version the app made")
+    func deployScriptReplacesLiveVersion() throws {
+        let siteDir = FileManager.default.temporaryDirectory.appendingPathComponent("cf-replace-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: siteDir) }
+        let arguments = ["--message", "Changed /a b/", WranglerInvocation.replaceLiveVersionFlag]
+        #expect(try Self.runDeployScript(in: siteDir, secrets: "{}", arguments: arguments).out
+            .contains("args:wrangler deploy --message Changed /a b/ --secrets-file /dev/stdin\n"))
+        let output = siteDir.appendingPathComponent(".cloudflare/output/v1", isDirectory: true)
+        try FileManager.default.createDirectory(at: output, withIntermediateDirectories: true)
+        try "{}".write(to: output.appendingPathComponent("config.json"), atomically: true, encoding: .utf8)
+        #expect(try Self.runDeployScript(in: siteDir, secrets: nil, arguments: arguments).out
+            .contains("args:deploy --prebuilt --no-provision --message Changed /a b/ --force\n"))
+    }
+
     @Test("a wrangler deploy takes the same secrets the same way")
     func deployScriptSendsSecretsToWranglerOnStdin() throws {
         let siteDir = FileManager.default.temporaryDirectory.appendingPathComponent("wrangler-secrets-\(UUID().uuidString)")
@@ -847,7 +879,7 @@ struct ContainerDeployExecutorTests {
     func cfSubcommandArgvAndScript() throws {
         let argv = ContainerDeployExecutorTestHook.guestArgv(
             for: .cfSubcommand(args: ["d1", "list", "--name", "news-cms"]),
-            siteDirectory: URL(fileURLWithPath: "/tmp/site"), configDirectory: Self.noConfigDirectory)
+            siteDirectory: Self.emdashSource, configDirectory: Self.noConfigDirectory)
         #expect(argv == ["sh", "-c", WranglerInvocation.cfSubcommandScript, "sh", "d1", "list", "--name", "news-cms"])
         #expect(WranglerInvocation.cfSubcommandScript.contains("exec node_modules/.bin/cf \"$@\" </dev/null"))
         #expect(!WranglerInvocation.cfSubcommandScript.contains("npx"), "never let npx fetch a cf the site didn't install")
@@ -899,7 +931,7 @@ struct ContainerDeployExecutorTests {
         ]
         let deployFake = fakePassing()
         _ = await makeExecutor(fake: deployFake).run(
-            step: .wrangler, siteDirectory: URL(fileURLWithPath: "/host/irrelevant"),
+            step: .wrangler, siteDirectory: Self.emdashSource,
             environment: environment, source: "deploy:site-abc")
         let deployCalls = await deployFake.execCalls
         #expect(deployCalls[0].env[WranglerInvocation.deploySecretsEnvironmentKey] == #"{"EMDASH_ENCRYPTION_KEY":"k"}"#)
@@ -907,7 +939,7 @@ struct ContainerDeployExecutorTests {
 
         let uploadFake = fakePassing()
         _ = await makeExecutor(fake: uploadFake).run(
-            step: .bundleUpload, siteDirectory: URL(fileURLWithPath: "/host/irrelevant"),
+            step: .bundleUpload, siteDirectory: Self.emdashSource,
             environment: environment, source: "deploy:site-abc")
         let uploadCalls = await uploadFake.execCalls
         #expect(uploadCalls.allSatisfy { $0.env[WranglerInvocation.deploySecretsEnvironmentKey] == nil })
@@ -977,7 +1009,7 @@ struct ContainerDeployExecutorTests {
         let calls = await fake.execCalls
         #expect(calls.count == 1, "must not fall through to `wrangler deploy` after a failed staging")
         #expect(result.exitCode == nil)
-        #expect(result.output.contains("sync"))
+        #expect(result.output.contains("copy the site's Cloudflare settings"))
     }
 
     // MARK: - #748 capability defaults
@@ -993,7 +1025,7 @@ struct ContainerDeployExecutorTests {
     func hostExecutorSeamIsUnsupported() async {
         let executor = HostDeployExecutor()
         let outcome = await executor.runBuildWithClaimManifest(
-            siteDirectory: URL(fileURLWithPath: "/host/irrelevant"),
+            siteDirectory: Self.emdashSource,
             environment: [:],
             source: "src",
             claimManifest: WellKnownClaimManifest()
@@ -1011,7 +1043,7 @@ struct ContainerDeployExecutorTests {
             .init(id: "acme", path: "acme-challenge/", match: .prefix, owner: "cloudflare-managed-tls")
         ])
         _ = await executor.runBuildWithClaimManifest(
-            siteDirectory: URL(fileURLWithPath: "/host/irrelevant"),
+            siteDirectory: Self.emdashSource,
             environment: [:],
             source: "src",
             claimManifest: manifest
@@ -1048,7 +1080,7 @@ struct ContainerDeployExecutorTests {
         let fake = fakePassing()
         let executor = makeExecutor(fake: fake)
         _ = await executor.runBuildWithClaimManifest(
-            siteDirectory: URL(fileURLWithPath: "/host"),
+            siteDirectory: Self.emdashSource,
             environment: [:],
             source: "src",
             claimManifest: WellKnownClaimManifest()
@@ -1078,7 +1110,7 @@ struct ContainerDeployExecutorTests {
         )
         let executor = makeExecutor(fake: fake)
         let outcome = await executor.runBuildWithClaimManifest(
-            siteDirectory: URL(fileURLWithPath: "/host"),
+            siteDirectory: Self.emdashSource,
             environment: [:],
             source: "src",
             claimManifest: WellKnownClaimManifest()
@@ -1101,7 +1133,7 @@ struct ContainerDeployExecutorTests {
         )
         let executor = makeExecutor(fake: fake)
         let outcome = await executor.runBuildWithClaimManifest(
-            siteDirectory: URL(fileURLWithPath: "/host"),
+            siteDirectory: Self.emdashSource,
             environment: [:],
             source: "src",
             claimManifest: WellKnownClaimManifest()
@@ -1126,7 +1158,7 @@ struct ContainerDeployExecutorTests {
         )
         let executor = makeExecutor(fake: fake)
         let outcome = await executor.runBuildWithClaimManifest(
-            siteDirectory: URL(fileURLWithPath: "/host"),
+            siteDirectory: Self.emdashSource,
             environment: [:],
             source: "src",
             claimManifest: WellKnownClaimManifest()
@@ -1158,7 +1190,7 @@ struct ContainerDeployExecutorTests {
         )
         let executor = makeExecutor(fake: fake)
         let outcome = await executor.runBuildWithClaimManifest(
-            siteDirectory: URL(fileURLWithPath: "/host"),
+            siteDirectory: Self.emdashSource,
             environment: [:],
             source: "src",
             claimManifest: WellKnownClaimManifest()
@@ -1183,7 +1215,7 @@ struct ContainerDeployExecutorTests {
 
         let task = Task {
             await executor.runBuildWithClaimManifest(
-                siteDirectory: URL(fileURLWithPath: "/host"),
+                siteDirectory: Self.emdashSource,
                 environment: [:],
                 source: "src",
                 claimManifest: WellKnownClaimManifest()

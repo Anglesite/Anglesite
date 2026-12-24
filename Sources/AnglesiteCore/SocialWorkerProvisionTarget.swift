@@ -52,6 +52,10 @@ public actor SocialWorkerProvisionTarget: DeployTarget {
     /// plaintext keys stay off the module's public interface; `EmDashDeployTarget` reads them.
     private(set) var deploySecrets: [String: String] = [:]
 
+    /// The Durable Object classes Cloudflare holds this Worker's objects for, read when provisioning
+    /// starts: the configuration keeps declaring each one (#2081).
+    private var heldDurableObjectClasses: [String] = []
+
     /// Which tool ``provision(context:tool:)`` runs (#2081).
     public enum Tool: Sendable, Equatable {
         /// `wrangler`, as every site did before `cf`.
@@ -154,9 +158,9 @@ public actor SocialWorkerProvisionTarget: DeployTarget {
         }
     }
 
-    /// Provisions every Cloudflare resource the active workers need (D1, KV, R2, Queues,
-    /// secrets), regenerates `wrangler.toml`, then delegates to `cloudflareTarget.publish(context:)`
-    /// for the actual `wrangler deploy`. Idempotent and resumable: each resource is created only
+    /// Provisions every Cloudflare resource the active workers need (D1, KV, R2, Queues) with the
+    /// site's own `cf` (#2081), regenerates the Worker's configuration, then delegates to
+    /// `cloudflareTarget.publish(context:)` for the actual deploy, which also carries the secrets. Idempotent and resumable: each resource is created only
     /// if not already known (from `resources`, seeded by `knownResources` at `init`), and config
     /// is persisted after every successful step so a failure partway through never loses ids
     /// already created.
@@ -166,31 +170,38 @@ public actor SocialWorkerProvisionTarget: DeployTarget {
     /// the top of `SocialWorkerProvisionCommand.provision` is superseded by `authorize` above, so
     /// it isn't repeated here.
     public func publish(context: DeployTargetContext) async -> DeployCommand.Result {
-        if let failure = await provision(context: context) {
+        // A lookup that fails doesn't stop the publish: a token that reaches one account is the
+        // common case, and `cf` picks that account by itself.
+        let accountID = await cloudflareTarget.accountIDSource(context.credential)
+        if let failure = await provision(context: context, tool: .cf(accountID: accountID)) {
             // `prepare` counted on resources that may not exist now.
             try? writeEndpointFlags(siteDirectory: context.siteDirectory, afterProvisioning: false)
-            return failure
+            return accountID == nil ? EmDashDeployTarget.addingAccountHint(to: failure) : failure
         }
         // Every resource/secret/migration step is done — hand off to the inner Cloudflare
-        // target for the actual `wrangler deploy` and its post-publish effects (URL extraction,
+        // target for the actual deploy and its post-publish effects (URL extraction,
         // custom-domain attach, Markdown for Agents, `.site-config` persistence). `context` here
         // already reflects the one shared build+`PreDeployCheck` spine run this `publish` call is
         // itself part of, so this must NOT go through `DeployCommand.deploy` again — that would
         // re-run `authorize`/build/`PreDeployCheck` a second time.
-        return await cloudflareTarget.publish(context: context)
+        var context = context
+        if let secrets = EmDashDeployTarget.deploySecretsJSON(deploySecrets) {
+            context = context.adding(environment: [WranglerInvocation.deploySecretsEnvironmentKey: secrets])
+        }
+        let result = await cloudflareTarget.publish(context: context)
+        if case .succeeded = result { await didDeploySecrets(siteID: context.siteID) }
+        return result
     }
 
     /// Every provisioning step of ``publish(context:)`` short of the deploy: resources, secrets,
-    /// `wrangler.toml` and D1 migrations. `nil` once they're all done, otherwise the result that
-    /// stopped them. `EmDashDeployTarget` runs it from its `prepare`, before the build, because
-    /// an EmDash site's build copies these bindings into its server bundle (#2162).
-    public func provision(context: DeployTargetContext) async -> DeployCommand.Result? {
-        await provision(context: context, tool: .wrangler)
-    }
-
-    /// ``provision(context:)`` with `tool` (#2081): an EmDash site that publishes with `cf` creates
-    /// its social endpoints' resources with `cf` too, keeps their secrets for the deploy to send,
-    /// and applies the D1 migrations by the database's id.
+    /// the Worker's configuration and D1 migrations. `nil` once they're all done, otherwise the
+    /// result that stopped them. `EmDashDeployTarget` runs it from its `prepare`, before the build,
+    /// because an EmDash site's build copies these bindings into its server bundle (#2162).
+    ///
+    /// - Parameters:
+    ///   - context: The site, with its environment and the executor of this publish.
+    ///   - tool: `cf` keeps the secrets for the deploy to send, and applies the D1
+    ///     migrations by the database's id. `wrangler` is for an EmDash site still on adapter 14.
     public func provision(context: DeployTargetContext, tool: Tool) async -> DeployCommand.Result? {
         deploySecrets = [:]
         var environment = context.baseEnvironment
@@ -199,6 +210,10 @@ public actor SocialWorkerProvisionTarget: DeployTarget {
             environment["CLOUDFLARE_ACCOUNT_ID"] = accountID
         }
         let source = "worker-provision:\(context.siteID)"
+        if case .cf(let accountID) = tool {
+            heldDurableObjectClasses = await cloudflareTarget.heldDurableObjectClasses(
+                workerName: siteName, accountID: accountID, apiToken: context.credential, source: source)
+        }
         let hasRunningExperiment = experiments.contains(where: { $0.status == "running" })
 
         if workers.contains(where: { $0.resources.needsD1 }) || hasRunningExperiment {
@@ -573,7 +588,8 @@ public actor SocialWorkerProvisionTarget: DeployTarget {
     /// executor to copy into its checkout.
     static let liveEndpointFlags = ["WEBMENTION_RECEIVE_ENABLED", "MICROPUB_ENABLED", "WEBSUB_ENABLED"]
 
-    /// Regenerates `Config/wrangler.toml` (#1960) from `resources`/`workers`/`routeClaims`/etc.
+    /// Regenerates `Config/wrangler.toml` (#1960), and for a static site `Config/cloudflare.config.ts`
+    /// (#2081), from `resources`/`workers`/`routeClaims`/etc.
     /// and reconciles `.site-config`'s derived `*_ENABLED` flags to the current true state. Copied
     /// from `SocialWorkerProvisionCommand.persistConfig` (#1821 Task 13) — moved rather than
     /// shared because it's provisioning-specific logic and reads `resources` (this actor's own
@@ -599,13 +615,17 @@ public actor SocialWorkerProvisionTarget: DeployTarget {
                 bearerTokensSince: bearerTokensSince,
                 experiments: experiments, mcpEnabled: mcpEnabled,
                 issuesEnabled: issuesEnabled, issuesProof: issuesProof,
-                host: composeInto == nil ? .staticAssets : .emdash
+                host: composeInto == nil ? .staticAssets : .emdash,
+                heldDurableObjectClasses: heldDurableObjectClasses
             )
             try WranglerConfigFile.write(composeInto?(configuration) ?? configuration.toml, configDirectory: configDirectory)
+            if let worker = configuration.staticSiteWorker {
+                try CloudflareConfigFile.writeStaticSite(worker, configDirectory: configDirectory)
+            }
             try writeEndpointFlags(siteDirectory: siteDirectory, afterProvisioning: false)
             return nil
         } catch {
-            return .failed(reason: "couldn't write wrangler.toml: \(error)", exitCode: nil)
+            return .failed(reason: "couldn't write the Worker's configuration: \(error)", exitCode: nil)
         }
     }
 

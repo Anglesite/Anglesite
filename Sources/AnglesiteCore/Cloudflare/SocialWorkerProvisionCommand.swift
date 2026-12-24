@@ -93,6 +93,9 @@ public actor SocialWorkerProvisionCommand {
     private let secretRunner: SecretRunner
     private let workerScriptNamesSource: CloudflareDeployTarget.WorkerScriptNamesSource
     private let accountIDSource: AccountIDSource
+    /// Forwarded into the internal `CloudflareDeployTarget` (#2081). Internal, like
+    /// `publishHistoryRecorder`, so a test can check that ``LiveCommandFactory`` passes the live one.
+    nonisolated let durableObjectClassesSource: CloudflareDeployTarget.DurableObjectClassesSource
     private let customDomainAttachCommand: CustomDomainAttachCommand
     private let markdownForAgentsCommand: MarkdownForAgentsCommand
     private let domainConfigDriftSource: CloudflareDeployTarget.DomainConfigDriftSource
@@ -116,6 +119,9 @@ public actor SocialWorkerProvisionCommand {
         /// Same seam shape as `workerScriptNamesSource`; only used by the inbox-capture block
         /// (#764) to persist the owning account id.
         accountIDSource: @escaping AccountIDSource = SocialWorkerProvisionCommand.defaultAccountIDSource,
+        /// Mirrors `CloudflareDeployTarget.durableObjectClassesSource` (#2081): none unless a caller
+        /// passes one, as `DeployModel` and `LiveCommandFactory` do.
+        durableObjectClassesSource: @escaping CloudflareDeployTarget.DurableObjectClassesSource = { _, _, _ in [] },
         /// Exposed like `workerScriptNamesSource`/`accountIDSource` (#1821 final review finding 2)
         /// so a caller building a parallel `CloudflareDeployTarget` alongside a resolved one
         /// (`DeployModel.runDeploy`) forwards the exact same seam into `provision()`'s internal
@@ -146,6 +152,7 @@ public actor SocialWorkerProvisionCommand {
         self.secretRunner = secretRunner
         self.workerScriptNamesSource = workerScriptNamesSource
         self.accountIDSource = accountIDSource
+        self.durableObjectClassesSource = durableObjectClassesSource
         self.customDomainAttachCommand = customDomainAttachCommand
         self.markdownForAgentsCommand = markdownForAgentsCommand
         self.domainConfigDriftSource = domainConfigDriftSource
@@ -316,6 +323,7 @@ public actor SocialWorkerProvisionCommand {
             markdownForAgentsCommand: markdownForAgentsCommand,
             domainConfigDriftSource: domainConfigDriftSource,
             accountIDSource: { apiToken in await self.accountIDSource(apiToken) },
+            durableObjectClassesSource: durableObjectClassesSource,
             publishHistoryRecorder: publishHistoryRecorder)
 
         // #2103: an EmDash site is its EmDash Worker, provisioned and published by

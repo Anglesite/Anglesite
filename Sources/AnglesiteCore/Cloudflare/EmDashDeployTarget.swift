@@ -239,8 +239,17 @@ public actor EmDashDeployTarget: DeployTarget {
             return .failed(reason: "couldn't write the EmDash Worker's configuration: \(error)", exitCode: nil)
         }
         let workerName = siteName, provisioned = resources
+        // With social endpoints, `provisionSocial` reads these and writes the file again.
+        var heldClasses: [String] = []
+        if makeSocial == nil, tool == .cf {
+            heldClasses = await cloudflareTarget.heldDurableObjectClasses(
+                workerName: siteName, accountID: environment["CLOUDFLARE_ACCOUNT_ID"], apiToken: context.credential,
+                source: source)
+        }
+        let kept = heldClasses
         if let reason = Self.writeCloudflareConfig(configDirectory: context.configDirectory, render: {
-            try EmDashWorkerConfig.cloudflareConfig(workerName: workerName, resources: provisioned, cache: workersPaidPlan)
+            try EmDashWorkerConfig.cloudflareConfig(
+                workerName: workerName, resources: provisioned, cache: workersPaidPlan, heldDurableObjectClasses: kept)
         }) {
             await LogCenter.shared.append(source: source, stream: .stderr, text: reason)
         }
@@ -296,10 +305,7 @@ public actor EmDashDeployTarget: DeployTarget {
         socialResources = await social.resources
         let socialSecrets = await social.deploySecrets
         deploySecrets.merge(socialSecrets) { own, _ in own }
-        if case .cf = tool, accountUnresolved, case .failed(let reason, let exitCode)? = failure,
-           Self.mentionsAccount(reason) {
-            failure = .failed(reason: reason + "\n\n" + Self.accountHint, exitCode: exitCode)
-        }
+        if case .cf = tool, accountUnresolved { failure = failure.map(Self.addingAccountHint) }
         return failure
     }
 
@@ -543,6 +549,12 @@ public actor EmDashDeployTarget: DeployTarget {
     /// Added to a failed `cf` step's reason when Anglesite couldn't look up the Cloudflare account
     /// and cf's own message is about the account (PR #2522 review), so the owner knows what to do.
     static let accountHint = "Anglesite couldn't find which Cloudflare account to use. If your Cloudflare API token can reach more than one account, make a token for this site's account only, then publish again."
+
+    /// `failure` with ``accountHint`` added when its reason is about the account.
+    static func addingAccountHint(to failure: DeployCommand.Result) -> DeployCommand.Result {
+        guard case .failed(let reason, let exitCode) = failure, mentionsAccount(reason) else { return failure }
+        return .failed(reason: reason + "\n\n" + accountHint, exitCode: exitCode)
+    }
 
     /// Whether `output` talks about a Cloudflare account, the way cf does when it can't pick one.
     static func mentionsAccount(_ output: String) -> Bool {

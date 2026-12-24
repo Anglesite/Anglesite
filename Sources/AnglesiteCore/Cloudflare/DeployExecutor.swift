@@ -265,10 +265,9 @@ public struct ContainerDeployExecutor: DeployExecutor {
     /// Runs `step` in the guest at `/workspace/site`, streaming output live to `LogCenter`.
     ///
     /// `siteDirectory` is the HOST path — the guest always executes in its own boot-time clone.
-    /// The host path is consulted only where the clone can be stale or incomplete: the
-    /// `Config/wrangler.toml` staging before every wrangler call that reads configuration (#1084,
-    /// #1960), and `SiteSettings.sourceBundleBucket` for `.bundleUpload` (see the inline
-    /// rationale for both).
+    /// The host path is consulted only where the clone can be stale or incomplete: the site's
+    /// Cloudflare configuration, staged before each step that reads it (#1084, #1960), and
+    /// `SiteSettings.sourceBundleBucket` for `.bundleUpload` (see the inline rationale for both).
     public func run(
         step: DeployStep,
         siteDirectory: URL,
@@ -277,23 +276,17 @@ public struct ContainerDeployExecutor: DeployExecutor {
     ) async -> DeployStepResult {
         // `siteDirectory` is the HOST path — the guest always uses /workspace/site.
         //
-        // #1084/#1960: `/workspace/site` is a `git clone` of the site's `Source/` repo, and since
-        // #1960 that repo carries no `wrangler.toml` at all — the site's concrete config (worker
-        // bindings, `main`, resource ids) lives in the package's `Config/`, which the guest never
-        // sees. Every wrangler invocation that reads configuration therefore gets the host's
-        // current `Config/wrangler.toml` staged into the guest's working directory first:
-        // `wrangler deploy` (without it, an assets-only Worker with no `main` script would be
-        // published — every dynamic route 404s and `wrangler tail` refuses to attach), and the
-        // `.wranglerSubcommand` steps (`d1 migrations apply <BINDING>` resolves the binding from
-        // the config; `d1/kv/r2/queues create` merely warn without one), and the build (#2103: an
-        // EmDash site's Cloudflare adapter reads the Worker config at build time and copies its
-        // bindings into `dist/server/wrangler.json`; a static site's build ignores it). The
-        // preflight scan never reads it. The staged copy is gitignored in the guest
-        // (the template's `.gitignore` lists it), so it can never travel back into the repo.
+        // #1084/#1960: that is a `git clone` of the site's `Source/` repo, which has no Cloudflare
+        // configuration: the site's own (bindings, resource ids, routes) is in the package's
+        // `Config/`, which the guest never sees. So the host's current file is staged into the
+        // guest before each step that reads it (`stageCloudflareConfig`). Without it, a deploy
+        // would publish a Worker with no code, and every dynamic route would answer 404. The
+        // staged copies are gitignored in the guest (the template's `.gitignore` lists them), so
+        // they can never travel back into the repo.
         if let reason = await ensureWorkTree(source: source) {
             return DeployStepResult(exitCode: nil, output: reason)
         }
-        if Self.stepReadsWranglerConfig(step), let failure = await stageWranglerConfig(source: source, step: step) {
+        if let failure = await stageCloudflareConfig(source: source, step: step, siteDirectory: siteDirectory) {
             return failure
         }
         if case .build = step { await stageAppWrittenValues(siteDirectory: siteDirectory, source: source) }
@@ -303,7 +296,14 @@ public struct ContainerDeployExecutor: DeployExecutor {
         // finish here; a `catch` below must NOT attempt to drain again. Never log the environment
         // dict — CLOUDFLARE_API_TOKEN stays off disk and out of logs.
         var argv = Self.guestArgv(for: step, siteDirectory: siteDirectory, configDirectory: configDirectory)
-        if case .wrangler = step { argv += DeployVersionMessage.arguments(from: environment) }
+        if case .wrangler = step {
+            argv += DeployVersionMessage.arguments(from: environment)
+            // The app itself made the version that's live, through Cloudflare's API.
+            if Self.rendersOnServer(siteDirectory),
+               EarlierVersions.isGoneBack(in: await PublishHistoryStore(configDirectory: configDirectory).entries()) {
+                argv.append(WranglerInvocation.replaceLiveVersionFlag)
+            }
+        }
         let result: ContainerExecResult
         do {
             result = try await WranglerInvocation.exec(
@@ -335,9 +335,13 @@ public struct ContainerDeployExecutor: DeployExecutor {
         // subcommand can write its error to stderr with empty stdout, e.g. a name-conflict on `d1
         // create`) — every other step keeps stdout-only capture, its existing behavior.
         switch step {
-        case .wranglerSubcommand, .cfSubcommand:
-            // `cf` writes its errors to stderr too (#2081 slice 4).
+        case .wranglerSubcommand:
             return DeployStepResult(exitCode: result.exitCode, output: result.stdout.isEmpty ? result.stderr : result.stdout)
+        case .cfSubcommand:
+            // `cf` writes its errors to stderr too (#2081 slice 4).
+            let output = result.stdout.isEmpty ? result.stderr : result.stdout
+            return DeployStepResult(
+                exitCode: result.exitCode, output: result.exitCode == 0 ? output : WranglerInvocation.cfFailureText(output))
         default:
             return DeployStepResult(exitCode: result.exitCode, output: result.stdout)
         }
@@ -455,17 +459,26 @@ public struct ContainerDeployExecutor: DeployExecutor {
     /// for the same "never inside Source/" reason.
     static let wellKnownResultGuestPath = "/tmp/anglesite-wellknown-result.json"
 
-    /// Stages the host's `Config/wrangler.toml` into the guest's working directory (see
+    /// Stages the configuration that `step` reads into the guest (see
     /// ``run(step:siteDirectory:environment:source:)``), or returns the failed step result if it
-    /// couldn't. No host file (a site never scaffolded for deploy) stages nothing; wrangler reports
-    /// the missing configuration itself, exactly as before #1960.
-    private func stageWranglerConfig(source: String, step: DeployStep) async -> DeployStepResult? {
-        // The build also gets `cloudflare.config.ts` on an adapter 15 site (#2081), in the same exec.
+    /// couldn't. On a static site only the deploy itself reads one.
+    private func stageCloudflareConfig(source: String, step: DeployStep, siteDirectory: URL) async -> DeployStepResult? {
         let staging: [String]?
-        if case .build = step {
-            staging = WranglerInvocation.buildConfigStagingArgv(configDirectory: configDirectory)
-        } else {
+        switch step {
+        case .wrangler where !Self.rendersOnServer(siteDirectory):
+            staging = WranglerInvocation.staticSiteStagingArgv(configDirectory: configDirectory)
+            if staging == nil {
+                return DeployStepResult(exitCode: nil, output: WranglerInvocation.staticSiteConfigMissingReason)
+            }
+        case .build where Self.rendersOnServer(siteDirectory):
+            // Also `cloudflare.config.ts` on an adapter 15 site (#2081), in the same exec.
+            staging = WranglerInvocation.buildConfigStagingArgv(siteDirectory: siteDirectory, configDirectory: configDirectory)
+        case .wrangler, .wranglerSubcommand:
+            // No host file stages nothing; wrangler reports the missing configuration itself.
             staging = WranglerInvocation.configStagingArgv(configDirectory: configDirectory)
+        // `cf` resource commands take ids and names on the command line; none reads a config.
+        case .build, .preflight, .bundleUpload, .githubPagesPublish, .cfSubcommand:
+            staging = nil
         }
         guard let syncArgv = staging else { return nil }
         do {
@@ -491,14 +504,14 @@ public struct ContainerDeployExecutor: DeployExecutor {
             guard syncResult.exitCode == 0 else {
                 return DeployStepResult(
                     exitCode: nil,
-                    output: "couldn't sync wrangler.toml into the container (exit \(syncResult.exitCode))"
+                    output: "couldn't copy the site's Cloudflare settings into the container (exit \(syncResult.exitCode))"
                 )
             }
             return nil
         } catch is CancellationError {
             return DeployStepResult(exitCode: nil, output: "")
         } catch {
-            return DeployStepResult(exitCode: nil, output: "couldn't sync wrangler.toml into the container: \(error)")
+            return DeployStepResult(exitCode: nil, output: "couldn't copy the site's Cloudflare settings into the container: \(error)")
         }
     }
 
@@ -583,7 +596,7 @@ public struct ContainerDeployExecutor: DeployExecutor {
         if let reason = await ensureWorkTree(source: source) {
             return .completed(DeployStepResult(exitCode: nil, output: reason), WellKnownBuildSeamResult())
         }
-        if Self.stepReadsWranglerConfig(.build), let failure = await stageWranglerConfig(source: source, step: .build) {
+        if let failure = await stageCloudflareConfig(source: source, step: .build, siteDirectory: siteDirectory) {
             return .completed(failure, WellKnownBuildSeamResult())
         }
         await stageAppWrittenValues(siteDirectory: siteDirectory, source: source)
@@ -684,20 +697,6 @@ public struct ContainerDeployExecutor: DeployExecutor {
         }
     }
 
-    // MARK: wrangler.toml staging (#1084, #1960)
-
-    /// Which steps read `wrangler.toml` — the ones `WranglerInvocation.configStagingArgv(configDirectory:)`
-    /// runs ahead of: every `wrangler` call that reads configuration, and the build, whose
-    /// Cloudflare adapter reads it on an EmDash site (#2103). `.preflight`, `.bundleUpload`
-    /// (`wrangler r2 object put`) and `.githubPagesPublish` never read it.
-    static func stepReadsWranglerConfig(_ step: DeployStep) -> Bool {
-        switch step {
-        case .wrangler, .wranglerSubcommand, .build: return true
-        // `cf` resource commands take ids and names on the command line; none reads a config.
-        case .preflight, .bundleUpload, .githubPagesPublish, .cfSubcommand: return false
-        }
-    }
-
     // MARK: argv mapping
 
     static func guestArgv(for step: DeployStep, siteDirectory: URL, configDirectory: URL) -> [String] {
@@ -707,9 +706,12 @@ public struct ContainerDeployExecutor: DeployExecutor {
         case .preflight:
             return ["npx", "tsx", "scripts/pre-deploy-check.ts", "--json"]
         case .wrangler:
-            // `cf deploy --prebuilt` for a Build Output v1 build (adapter 15, #2081), else
-            // `wrangler deploy`; `"sh"` fills `$0`, so the step's arguments arrive as `"$@"`.
-            return ["sh", "-c", WranglerInvocation.deployScript, "sh"]
+            // An EmDash site deploys what its build wrote, with `cf` or, from adapter 14, with
+            // wrangler; a static site always deploys with `cf` (#2081). `"sh"` fills `$0`, so the
+            // step's arguments arrive as `"$@"`.
+            let script = rendersOnServer(siteDirectory)
+                ? WranglerInvocation.deployScript : WranglerInvocation.staticSiteDeployScript
+            return ["sh", "-c", script, "sh"]
         case .bundleUpload:
             let bucket = bundleUploadBucket(configDirectory: configDirectory) ?? ""
             // `bucket` is owner-influenceable config (`Config/settings.plist`) that must
@@ -765,8 +767,15 @@ public struct ContainerDeployExecutor: DeployExecutor {
             return WranglerInvocation.argv(subcommand: args)
         case .cfSubcommand(let args):
             // `"sh"` fills `$0`; the arguments arrive as `"$@"`, never spliced into the script.
-            return ["sh", "-c", WranglerInvocation.cfSubcommandScript, "sh"] + args
+            let script = rendersOnServer(siteDirectory)
+                ? WranglerInvocation.cfSubcommandScript : WranglerInvocation.staticSiteCfSubcommandScript
+            return ["sh", "-c", script, "sh"] + args
         }
+    }
+
+    /// Whether the site is an EmDash one, whose build writes its Worker.
+    private static func rendersOnServer(_ siteDirectory: URL) -> Bool {
+        SiteEditingSurfaces.forSourceDirectory(siteDirectory).serverRenderedDeploy
     }
 
     /// Reads `SiteSettings.sourceBundleBucket` from the HOST package's `Config/settings.plist`

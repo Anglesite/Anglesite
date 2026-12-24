@@ -96,11 +96,12 @@ public enum StaticSiteWorker {
     // MARK: Packages
 
     /// `offers` for a site that keeps its older Worker code: without the packages that the code runs
-    /// on, is checked against, or is bundled and tested with. The site still gets all the others,
-    /// which the app-owned `scripts/` and `src/lib/` need.
+    /// on, is checked against, or is tested with. The site still gets all the others, which the
+    /// app-owned `scripts/` and `src/lib/` need, and ``publishPackages``.
     static func withoutWorkerPackages(_ offers: DependencySyncOffers) -> DependencySyncOffers {
         func isWorkers(_ name: String) -> Bool {
-            name.hasPrefix("@dwk/") || name.hasPrefix("@cloudflare/") || name == "wrangler" || name == "vitest"
+            if publishPackages.contains(name) { return false }
+            return name.hasPrefix("@dwk/") || name.hasPrefix("@cloudflare/") || name == "wrangler" || name == "vitest"
         }
         return DependencySyncOffers(
             updates: offers.updates.filter { !isWorkers($0.name) },
@@ -108,14 +109,23 @@ public enum StaticSiteWorker {
             heldUpdates: offers.heldUpdates, overrides: offers.overrides)
     }
 
+    /// What every site publishes with (#2081), whatever Worker code it has: without them the
+    /// publish stops (``WranglerInvocation/cfMissingReason``).
+    static let publishPackages: Set<String> = ["cf", "@cloudflare/vite-plugin"]
+
+    /// The packages in the `types` of the template's `worker/tsconfig.json`. A site without one of
+    /// them can't build: the compiler stops at a type definition it can't find.
+    static let typePackages: Set<String> = ["@cloudflare/workers-types", "@cloudflare/vitest-plugin"]
+
     /// The packages the Worker needs that `ranges` has not, or has at an older range than the
-    /// template: its `@dwk` packages, and the types it is written against. A newer range is fine.
+    /// template: its `@dwk` packages, and the types it is written against, which its
+    /// `tsconfig.json` names. A newer range is fine.
     /// `nil` when the template's `package.json` can't be read.
     private static func outdatedPackages(_ ranges: [String: String], templateRoot: URL) -> [String]? {
         guard let text = read(packagePath, in: templateRoot),
               let template = try? PackageJSONDependencies.extract(from: text) else { return nil }
         return template.filter { name, range in
-            guard name.hasPrefix("@dwk/") || name == "@cloudflare/workers-types" else { return false }
+            guard name.hasPrefix("@dwk/") || typePackages.contains(name) else { return false }
             guard let current = ranges[name] else { return true }
             return current != range && DependencyVersionComparator.isNewer(range, than: current) != false
         }.keys.sorted()

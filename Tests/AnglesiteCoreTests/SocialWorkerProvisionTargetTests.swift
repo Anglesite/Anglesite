@@ -78,7 +78,7 @@ struct SocialWorkerProvisionTargetPublishTests {
         private let lock = NSLock()
         /// The Worker already has the secrets for signing in (#2707), so no test here sends them.
         private var byStep: [String: DeployStepResult] = [
-            "wranglerSubcommand:secret list --format json": .init(
+            "cfSubcommand:workers secrets list --worker site": .init(
                 exitCode: 0, output: #"[{"name":"TOKEN_SIGNING_KEY"},{"name":"INDIEAUTH_OWNER_PASSWORD"}]"#),
         ]
 
@@ -140,8 +140,8 @@ struct SocialWorkerProvisionTargetPublishTests {
     func publishCreatesD1ThenDeploys() async throws {
         let tmpDir = try temporaryDirectory()
         let executor = FakeExecutor()
-            .set(.wranglerSubcommand(args: ["kv", "namespace", "create", "site-social"]), exitCode: 0, output: #"{"result":{"id":"kv-id"}}"#)
-            .set(.wranglerSubcommand(args: ["d1", "create", "site-social"]), exitCode: 0, output: #"{"database_id":"db-abc"}"#)
+            .set(.cfSubcommand(args: ["kv", "namespaces", "create", "--title", "site-social"]), exitCode: 0, output: #"{"result":{"id":"kv-id"}}"#)
+            .set(.cfSubcommand(args: ["d1", "create", "--name", "site-social"]), exitCode: 0, output: #"{"database_id":"db-abc"}"#)
             .set(.build, exitCode: 0, output: "")
             .set(.preflight, exitCode: 0, output: scanJSON(ok: true))
             .set(.wrangler, exitCode: 0, output: "Published site (0.1 sec)\n  https://site.workers.dev")
@@ -159,6 +159,10 @@ struct SocialWorkerProvisionTargetPublishTests {
         #expect(url.absoluteString == "https://site.workers.dev")
         let resources = await target.resources
         #expect(resources.d1DatabaseID == "db-abc")
+        // Both configuration files hold the Worker that was published (#2081).
+        let file = try #require(CloudflareConfigFile.read(configDirectory: TestSiteLayout.configDirectory(for: tmpDir)))
+        #expect(file.contains(#"AUTH_DB: bindings.d1({ name: "site-social", id: "db-abc" }),"#))
+        #expect(file.contains(#"SOCIAL_KV: bindings.kv({ id: "kv-id" }),"#))
     }
 
     @Test("domain-config-drift blocks before any resource is created")
@@ -184,7 +188,7 @@ struct SocialWorkerProvisionTargetPublishTests {
         let cmd = DeployCommand(target: target, executor: executor)
         let result = await cmd.deploy(siteID: "s", siteDirectory: tmpDir, configDirectory: TestSiteLayout.configDirectory(for: tmpDir))
         guard case .domainConfigDrift = result else { Issue.record("expected .domainConfigDrift, got \(result)"); return }
-        #expect(!executor.ran(.wranglerSubcommand(args: ["d1", "create", "site-social"])))
+        #expect(!executor.ran(.cfSubcommand(args: ["d1", "create", "--name", "site-social"])))
     }
 
     /// The resumability property this actor exists for (per its own doc comment on `resources`
@@ -197,8 +201,8 @@ struct SocialWorkerProvisionTargetPublishTests {
     func d1IDSurvivesLaterKVFailure() async throws {
         let tmpDir = try temporaryDirectory()
         let executor = FakeExecutor()
-            .set(.wranglerSubcommand(args: ["d1", "create", "site-social"]), exitCode: 0, output: #"{"database_id":"db-abc"}"#)
-            .set(.wranglerSubcommand(args: ["kv", "namespace", "create", "site-social"]), exitCode: 1, output: "kv namespace create failed")
+            .set(.cfSubcommand(args: ["d1", "create", "--name", "site-social"]), exitCode: 0, output: #"{"database_id":"db-abc"}"#)
+            .set(.cfSubcommand(args: ["kv", "namespaces", "create", "--title", "site-social"]), exitCode: 1, output: "kv namespace create failed")
             .set(.build, exitCode: 0, output: "")
             .set(.preflight, exitCode: 0, output: scanJSON(ok: true))
         let inner = CloudflareDeployTarget(tokenSource: { "tok" })
@@ -224,9 +228,9 @@ struct SocialWorkerProvisionTargetPublishTests {
     func indieauthTriggersAuthDBMigration() async throws {
         let tmpDir = try temporaryDirectory()
         let executor = FakeExecutor()
-            .set(.wranglerSubcommand(args: ["kv", "namespace", "create", "site-social"]), exitCode: 0, output: #"{"result":{"id":"kv-id"}}"#)
-            .set(.wranglerSubcommand(args: ["d1", "create", "site-social"]), exitCode: 0, output: #"{"database_id":"db-abc"}"#)
-            .set(.wranglerSubcommand(args: ["d1", "migrations", "apply", "AUTH_DB", "--remote"]), exitCode: 0, output: "Migrations applied")
+            .set(.cfSubcommand(args: ["kv", "namespaces", "create", "--title", "site-social"]), exitCode: 0, output: #"{"result":{"id":"kv-id"}}"#)
+            .set(.cfSubcommand(args: ["d1", "create", "--name", "site-social"]), exitCode: 0, output: #"{"database_id":"db-abc"}"#)
+            .set(.cfSubcommand(args: ["d1", "migrations", "apply", "db-abc", "--dir", "worker/migrations"]), exitCode: 0, output: "Migrations applied")
             .set(.build, exitCode: 0, output: "")
             .set(.preflight, exitCode: 0, output: scanJSON(ok: true))
             .set(.wrangler, exitCode: 0, output: "Published site (0.1 sec)\n  https://site.workers.dev")
@@ -244,14 +248,14 @@ struct SocialWorkerProvisionTargetPublishTests {
             Issue.record("expected .succeeded, got \(result)")
             return
         }
-        #expect(executor.ran(.wranglerSubcommand(args: ["d1", "migrations", "apply", "AUTH_DB", "--remote"])))
+        #expect(executor.ran(.cfSubcommand(args: ["d1", "migrations", "apply", "db-abc", "--dir", "worker/migrations"])))
     }
 
     @Test("a successful websub Queue creation writes WEBSUB_ENABLED=true into .site-config")
     func websubQueueWritesEnabledFlag() async throws {
         let tmpDir = try temporaryDirectory()
         let executor = FakeExecutor()
-            .set(.wranglerSubcommand(args: ["queues", "create", "site-websub"]), exitCode: 0, output: #"{"queue_name":"site-websub"}"#)
+            .set(.cfSubcommand(args: ["queues", "create", "--queue-name", "site-websub"]), exitCode: 0, output: #"{"queue_name":"site-websub"}"#)
             .set(.build, exitCode: 0, output: "")
             .set(.preflight, exitCode: 0, output: scanJSON(ok: true))
             .set(.wrangler, exitCode: 0, output: "Published site (0.1 sec)\n  https://site.workers.dev")

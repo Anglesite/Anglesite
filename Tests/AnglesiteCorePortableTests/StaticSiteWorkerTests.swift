@@ -111,6 +111,48 @@ import AnglesiteSiteModel
         try String(contentsOf: template.appendingPathComponent(path), encoding: .utf8)
     }
 
+    /// `worker/tsconfig.json` names the packages its types come from, and the build stops when one
+    /// isn't installed (#2081).
+    @Test func theWorkerNeedsEveryPackageItsTypesComeFrom() throws {
+        // Not JSONSerialization: the file has comments.
+        let settings = try Self.current("worker/tsconfig.json")
+        let types = try #require(settings.components(separatedBy: "\"types\": [").last?.components(separatedBy: "]").first)
+        let packages = types.components(separatedBy: ",").map { entry in
+            entry.trimmingCharacters(in: CharacterSet(charactersIn: " \"\n"))
+                .split(separator: "/").prefix(2).joined(separator: "/")
+        }
+        #expect(Set(packages) == StaticSiteWorker.typePackages)
+        let template = try PackageJSONDependencies.extract(from: Self.current("package.json"))
+        #expect(StaticSiteWorker.typePackages.isSubset(of: template.keys))
+    }
+
+    /// A site from before the template's test package changed its name (#2081) has the Worker's
+    /// other packages already. It gets the new one with the Worker code. The old one stays in the
+    /// template too: package updates never remove a package, so without it no older site could
+    /// declare the template's packages again, and each would lose its lockfile.
+    @Test func aSiteWithTheOldTestPackageGetsTheNewOneAndTheTemplatesLockfile() async throws {
+        let new = "@cloudflare/vitest-plugin", old = "@cloudflare/vitest-pool-workers"
+        let package = try Self.current("package.json").replacingOccurrences(
+            of: #"\n *"\#(new)": "[^"]+","#, with: "", options: .regularExpression)
+        let before = try PackageJSONDependencies.extract(from: package)
+        try #require(before[new] == nil && before[old] != nil)
+        let site = try OlderSite([
+            "package.json": package, "package-lock.json": "{}\n", "tsconfig.json": try Self.current("tsconfig.json"),
+            "utm-codes.json": "[]\n",
+        ])
+        #expect(!StaticSiteWorker.isAppOwned(sourceDirectory: site.source, templateRoot: Self.template))
+
+        let report = await site.migrate()
+
+        #expect(report.workerBlocker == nil)
+        let ranges = try PackageJSONDependencies.extract(from: try #require(site.read("package.json")))
+        let template = try PackageJSONDependencies.extract(from: Self.current("package.json"))
+        #expect(ranges == template)
+        #expect(site.read("package-lock.json") == (try Self.current("package-lock.json")))
+        #expect(site.read("worker/tsconfig.json") == (try Self.current("worker/tsconfig.json")))
+        #expect(StaticSiteWorker.isAppOwned(sourceDirectory: site.source, templateRoot: Self.template))
+    }
+
     @Test func anOlderSiteGetsTheWorkerCodeAndAllItNeedsInOneCommit() async throws {
         let site = try OlderSite()
         // Not in the history yet: the owner saved it in another app.
@@ -191,6 +233,24 @@ import AnglesiteSiteModel
         // Said once, and the publish check leaves the site's code alone too.
         #expect(await site.migrate().workerBlocker == nil)
         #expect(await site.gate() == .intact)
+    }
+
+    /// Every site publishes with `cf` (#2081), also one that keeps its own Worker code.
+    @Test func aSiteThatKeepsItsCodeStillGetsWhatItPublishesWith() async throws {
+        let site = try OlderSite()
+        let lines = try #require(site.read("package.json"))
+            .replacingOccurrences(of: #""@dwk/indieauth": "1.0.0-beta.1""#, with: #""@dwk/indieauth": "file:../mine""#)
+            .components(separatedBy: "\n")
+        let package = lines.filter { line in
+            !StaticSiteWorker.publishPackages.contains { line.contains("\"\($0)\":") }
+        }
+        #expect(lines.count - package.count == StaticSiteWorker.publishPackages.count)
+        try PublishCheckoutTests.Fixture.write(package.joined(separator: "\n"), site.source, "package.json")
+
+        let report = await site.migrate()
+
+        #expect(report.workerBlocker == .packages(["@dwk/indieauth"]))
+        #expect(Set(report.dependencyOffers?.additions.map(\.name) ?? []) == StaticSiteWorker.publishPackages)
     }
 
     /// The commit that saves the owner's text can fail, for example while another app holds the

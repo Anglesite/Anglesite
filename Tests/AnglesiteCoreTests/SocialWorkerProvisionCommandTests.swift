@@ -29,16 +29,16 @@ struct SocialWorkerProvisionCommandTests {
     /// Mirrors `DeployCommandTests.swift`'s `FakeExecutor` (kept as this file's own copy, per
     /// Task 13's precedent in `SocialWorkerProvisionTargetTests.swift` — each test file that
     /// drives a full `DeployCommand` spine keeps a local copy rather than sharing one across
-    /// files), plus two conveniences (`wranglerSubcommandArguments`/`wranglerSubcommandCalls`)
+    /// files), plus two conveniences (`cfSubcommandArguments`/`cfSubcommandCalls`)
     /// this file's tests lean on heavily since most of them care only about the `d1`/`kv`/`r2`/
-    /// `queues`/migrations argv `SocialWorkerProvisionTarget` issues via `.wranglerSubcommand`.
+    /// `queues`/migrations argv `SocialWorkerProvisionTarget` issues via `.cfSubcommand`.
     private final class FakeExecutor: DeployExecutor, @unchecked Sendable {
         struct Call: Sendable { let step: DeployStep; let environment: [String: String]; let source: String }
 
         private let lock = NSLock()
         /// The Worker already has the secrets for signing in (#2707), so no test here sends them.
         private var byStep: [String: DeployStepResult] = [
-            "wranglerSubcommand:secret list --format json": .init(
+            "cfSubcommand:workers secrets list --worker my-site": .init(
                 exitCode: 0, output: #"[{"name":"TOKEN_SIGNING_KEY"},{"name":"INDIEAUTH_OWNER_PASSWORD"}]"#),
         ]
         private(set) var calls: [Call] = []
@@ -85,20 +85,20 @@ struct SocialWorkerProvisionCommandTests {
             return calls.first { key($0.step) == key(step) }?.environment
         }
 
-        /// Every `.wranglerSubcommand` call's argv, in call order — the direct equivalent of the
+        /// Every `.cfSubcommand` call's argv, in call order — the direct equivalent of the
         /// pre-executor `WranglerRecorder.arguments` most of this file's tests asserted against.
-        var wranglerSubcommandArguments: [[String]] {
+        var cfSubcommandArguments: [[String]] {
             calls.compactMap {
-                if case .wranglerSubcommand(let args) = $0.step { return args }
+                if case .cfSubcommand(let args) = $0.step { return args }
                 return nil
             }
         }
 
-        /// Every `.wranglerSubcommand` call, in order — used where a test needs more than just
+        /// Every `.cfSubcommand` call, in order — used where a test needs more than just
         /// the argv (e.g. the environment each call ran with).
-        var wranglerSubcommandCalls: [Call] {
+        var cfSubcommandCalls: [Call] {
             calls.filter {
-                if case .wranglerSubcommand = $0.step { return true }
+                if case .cfSubcommand = $0.step { return true }
                 return false
             }
         }
@@ -121,7 +121,7 @@ struct SocialWorkerProvisionCommandTests {
     /// A `FakeExecutor` pre-scripted with a successful `.build`/`.preflight`/`.wrangler` trio —
     /// the baseline every provisioning test needs now that `provision()` always drives a full
     /// `DeployCommand` spine (mirrors the old `deployer` closure's canned `.succeeded(...)`
-    /// return). Each test layers its own `.wranglerSubcommand` scripts on top via the returned
+    /// return). Each test layers its own `.cfSubcommand` scripts on top via the returned
     /// instance's chainable `set(_:exitCode:output:)`.
     private func successExecutor(url: String = "https://my-site.example.workers.dev") -> FakeExecutor {
         FakeExecutor()
@@ -130,22 +130,40 @@ struct SocialWorkerProvisionCommandTests {
             .set(.wrangler, exitCode: 0, output: "Published site (0.1 sec)\n  \(url)")
     }
 
-    @Test("first-ever deploy (no existing wrangler.toml/CF_PROJECT_NAME) sends a non-empty database name as the d1 create positional argument")
+    @Test("a feature that was turned off keeps its Durable Object declared, so Cloudflare accepts the publish (#2081)")
+    func keepsHeldDurableObjects() async throws {
+        let site = try temporaryDirectory()
+        let config = TestSiteLayout.configDirectory(for: site)
+        let command = SocialWorkerProvisionCommand(
+            tokenSource: { "token" }, executor: successExecutor(), signInSecretStore: InMemorySecretStore(),
+            workerScriptNamesSource: { _ in [] }, accountIDSource: { _ in "acct" },
+            durableObjectClassesSource: { account, worker, token in
+                #expect([account, worker, token] == ["acct", "my-site", "token"])
+                return [.init(name: "ActivityPubObject")]
+            })
+        let result = await command.provision(
+            siteID: "site-1", siteDirectory: site, configDirectory: config, siteName: "my-site", workers: [])
+        guard case .succeeded = result else {
+            Issue.record("expected success, got \(result)")
+            return
+        }
+        let script = try #require(CloudflareConfigFile.read(configDirectory: config))
+        #expect(CloudflareConfigFile.runsWorker(script))
+        #expect(CloudflareConfigFile.declaresDurableObjects(script))
+        #expect(!script.contains("ACTOR"))
+    }
+
+    @Test("first-ever deploy (no existing wrangler.toml/CF_PROJECT_NAME) sends a non-empty database name to d1 create")
     func firstDeployD1CreateArgumentsAreWellFormed() async throws {
         // Regression coverage for a suspected first-deploy D1-provisioning bug: a brand-new site
         // (empty `siteDirectory`, `knownResources` defaults to `.init()`) with a D1-needing
-        // worker active. The concern was that `wrangler d1 create <name> --json` might reach the
-        // real subprocess with an empty/missing name positional (reproducing wrangler's own "Not
-        // enough non-option arguments" usage synopsis) — this asserts the exact argv
-        // `SocialWorkerProvisionTarget` hands to the executor's `.wranglerSubcommand` step
-        // contains a well-formed, non-empty name in the correct position, so any future refactor
-        // that drops or empties it fails this test immediately.
+        // worker active must never create a database with an empty or missing name.
         let site = try temporaryDirectory()
         #expect(!FileManager.default.fileExists(atPath: WranglerConfigFile.url(configDirectory: TestSiteLayout.configDirectory(for: site)).path))
         let executor = successExecutor(url: "https://example.com")
-            .set(.wranglerSubcommand(args: ["kv", "namespace", "create", "my-site-social"]), exitCode: 0, output: #"{"result":{"id":"kv-id"}}"#)
-            .set(.wranglerSubcommand(args: ["d1", "create", "my-site-social"]), exitCode: 0, output: #"{"result":{"uuid":"d1-id"}}"#)
-            .set(.wranglerSubcommand(args: ["d1", "migrations", "apply", "AUTH_DB", "--remote"]), exitCode: 0, output: "Migrations applied")
+            .set(.cfSubcommand(args: ["kv", "namespaces", "create", "--title", "my-site-social"]), exitCode: 0, output: #"{"result":{"id":"kv-id"}}"#)
+            .set(.cfSubcommand(args: ["d1", "create", "--name", "my-site-social"]), exitCode: 0, output: #"{"result":{"uuid":"d1-id"}}"#)
+            .set(.cfSubcommand(args: ["d1", "migrations", "apply", "d1-id", "--dir", "worker/migrations"]), exitCode: 0, output: "Migrations applied")
         let command = SocialWorkerProvisionCommand(tokenSource: { "token" }, executor: executor, signInSecretStore: InMemorySecretStore())
         let indieauth = worker(WorkerComposition.indieauthWorkerID, d1: true, kv: false, r2: false)
 
@@ -158,12 +176,8 @@ struct SocialWorkerProvisionCommandTests {
             Issue.record("expected success, got \(result)")
             return
         }
-        let d1CreateCall = try #require(executor.wranglerSubcommandArguments.first { $0.first == "d1" && $0.dropFirst().first == "create" })
-        #expect(d1CreateCall.count == 3, "expected exactly [\"d1\", \"create\", <name>], got \(d1CreateCall)")
-        let name = d1CreateCall[2]
-        #expect(!name.isEmpty, "the database name positional must never be empty")
-        #expect(name == "my-site-social")
-        #expect(d1CreateCall == ["d1", "create", "my-site-social"])
+        let d1CreateCall = try #require(executor.cfSubcommandArguments.first { $0.first == "d1" && $0.dropFirst().first == "create" })
+        #expect(d1CreateCall == ["d1", "create", "--name", "my-site-social"])
     }
 
     @Test("a site whose wrangler.toml already has a real D1 id, but empty knownResources, reuses it instead of re-creating (#1821 PR review)")
@@ -198,14 +212,14 @@ struct SocialWorkerProvisionCommandTests {
         """
         try WranglerConfigFile.write(existingTOML, configDirectory: TestSiteLayout.configDirectory(for: site))
 
-        // No `.set(.wranglerSubcommand(args: ["d1", "create", ...]))` script at all: if `provision()`
+        // No `.set(.cfSubcommand(args: ["d1", "create", "--name", ...]))` script at all: if `provision()`
         // ever attempted that call, `FakeExecutor.run` would still return a default success (so
         // this alone can't fail the test) — the real proof is the explicit `!executor.ran(...)`
         // assertion below. The AUTH_DB migration always runs when indieauth is active regardless
         // of whether D1 was just created or already known, so it still needs scripting.
         let executor = successExecutor()
-            .set(.wranglerSubcommand(args: ["kv", "namespace", "create", "my-site-social"]), exitCode: 0, output: #"{"result":{"id":"kv-id"}}"#)
-            .set(.wranglerSubcommand(args: ["d1", "migrations", "apply", "AUTH_DB", "--remote"]), exitCode: 0, output: "Migrations applied")
+            .set(.cfSubcommand(args: ["kv", "namespaces", "create", "--title", "my-site-social"]), exitCode: 0, output: #"{"result":{"id":"kv-id"}}"#)
+            .set(.cfSubcommand(args: ["d1", "migrations", "apply", "already-provisioned-d1-id", "--dir", "worker/migrations"]), exitCode: 0, output: "Migrations applied")
         let command = SocialWorkerProvisionCommand(tokenSource: { "token" }, executor: executor, signInSecretStore: InMemorySecretStore())
         let indieauth = worker(WorkerComposition.indieauthWorkerID, d1: true, kv: false, r2: false)
 
@@ -218,7 +232,7 @@ struct SocialWorkerProvisionCommandTests {
             Issue.record("expected .succeeded, got \(result)")
             return
         }
-        #expect(!executor.ran(.wranglerSubcommand(args: ["d1", "create", "my-site-social"])),
+        #expect(!executor.ran(.cfSubcommand(args: ["d1", "create", "--name", "my-site-social"])),
                 "d1 create must not run when wrangler.toml already has a real database id")
         #expect(resources.d1DatabaseID == "already-provisioned-d1-id")
     }
@@ -256,10 +270,10 @@ struct SocialWorkerProvisionCommandTests {
     func provisionsV2Worker() async throws {
         let site = try temporaryDirectory()
         let executor = successExecutor()
-            .set(.wranglerSubcommand(args: ["d1", "create", "my-site-social"]), exitCode: 0, output: #"{"result":{"uuid":"d1-id"}}"#)
-            .set(.wranglerSubcommand(args: ["kv", "namespace", "create", "my-site-social"]), exitCode: 0, output: #"{"result":{"id":"kv-id"}}"#)
-            .set(.wranglerSubcommand(args: ["queues", "create", "my-site-webmention"]), exitCode: 0, output: #"{"result":{"queue_name":"my-site-webmention"}}"#)
-            .set(.wranglerSubcommand(args: ["d1", "migrations", "apply", "AUTH_DB", "--remote"]), exitCode: 0, output: "Migrations applied")
+            .set(.cfSubcommand(args: ["d1", "create", "--name", "my-site-social"]), exitCode: 0, output: #"{"result":{"uuid":"d1-id"}}"#)
+            .set(.cfSubcommand(args: ["kv", "namespaces", "create", "--title", "my-site-social"]), exitCode: 0, output: #"{"result":{"id":"kv-id"}}"#)
+            .set(.cfSubcommand(args: ["queues", "create", "--queue-name", "my-site-webmention"]), exitCode: 0, output: #"{"result":{"queue_name":"my-site-webmention"}}"#)
+            .set(.cfSubcommand(args: ["d1", "migrations", "apply", "d1-id", "--dir", "worker/migrations"]), exitCode: 0, output: "Migrations applied")
         let command = SocialWorkerProvisionCommand(tokenSource: { "token" }, executor: executor, signInSecretStore: InMemorySecretStore())
 
         let result = await command.provision(
@@ -275,14 +289,14 @@ struct SocialWorkerProvisionCommandTests {
         #expect(resources.kvNamespaceID == "kv-id")
         #expect(resources.r2BucketName == nil)
         #expect(resources.queueName == "my-site-webmention")
-        #expect(executor.wranglerSubcommandArguments == [
-            ["d1", "create", "my-site-social"],
-            ["kv", "namespace", "create", "my-site-social"],
-            ["queues", "create", "my-site-webmention"],
-            ["secret", "list", "--format", "json"],
-            ["d1", "migrations", "apply", "AUTH_DB", "--remote"],
+        #expect(executor.cfSubcommandArguments == [
+            ["d1", "create", "--name", "my-site-social"],
+            ["kv", "namespaces", "create", "--title", "my-site-social"],
+            ["queues", "create", "--queue-name", "my-site-webmention"],
+            ["workers", "secrets", "list", "--worker", "my-site"],
+            ["d1", "migrations", "apply", "d1-id", "--dir", "worker/migrations"],
         ])
-        #expect(executor.wranglerSubcommandCalls.allSatisfy { $0.environment["CLOUDFLARE_API_TOKEN"] == "token" })
+        #expect(executor.cfSubcommandCalls.allSatisfy { $0.environment["CLOUDFLARE_API_TOKEN"] == "token" })
         #expect(executor.ran(.wrangler))
         #expect(executor.environment(for: .wrangler)?["CLOUDFLARE_API_TOKEN"] == "token")
 
@@ -297,8 +311,8 @@ struct SocialWorkerProvisionCommandTests {
     func runningExperimentProvisionsD1() async throws {
         let site = try temporaryDirectory()
         let executor = successExecutor()
-            .set(.wranglerSubcommand(args: ["d1", "create", "my-site-social"]), exitCode: 0, output: #"{"result":{"uuid":"d1-id"}}"#)
-            .set(.wranglerSubcommand(args: ["d1", "migrations", "apply", "EXPERIMENTS_DB", "--remote"]), exitCode: 0, output: "Migrations applied")
+            .set(.cfSubcommand(args: ["d1", "create", "--name", "my-site-social"]), exitCode: 0, output: #"{"result":{"uuid":"d1-id"}}"#)
+            .set(.cfSubcommand(args: ["d1", "migrations", "apply", "d1-id", "--dir", "worker/migrations"]), exitCode: 0, output: "Migrations applied")
         let command = SocialWorkerProvisionCommand(tokenSource: { "token" }, executor: executor)
         let experiment = DomainConfig.Experiments.Experiment(
             id: "homepage-hero", name: "Homepage headline", page: "/",
@@ -316,9 +330,9 @@ struct SocialWorkerProvisionCommandTests {
             return
         }
         #expect(resources.d1DatabaseID == "d1-id")
-        #expect(executor.wranglerSubcommandArguments == [
-            ["d1", "create", "my-site-social"],
-            ["d1", "migrations", "apply", "EXPERIMENTS_DB", "--remote"],
+        #expect(executor.cfSubcommandArguments == [
+            ["d1", "create", "--name", "my-site-social"],
+            ["d1", "migrations", "apply", "d1-id", "--dir", "worker/migrations"],
         ])
         let toml = try String(contentsOf: WranglerConfigFile.url(configDirectory: TestSiteLayout.configDirectory(for: site)), encoding: .utf8)
         #expect(toml.contains("binding = \"EXPERIMENTS_DB\""))
@@ -340,14 +354,14 @@ struct SocialWorkerProvisionCommandTests {
             Issue.record("expected success, got \(result)")
             return
         }
-        #expect(executor.wranglerSubcommandArguments.isEmpty)
+        #expect(executor.cfSubcommandArguments.isEmpty)
     }
 
     @Test("mcpEnabled alone (no active workers) provisions SOCIAL_KV and composes the Worker")
     func mcpEnabledProvisionsSocialKV() async throws {
         let site = try temporaryDirectory()
         let executor = successExecutor()
-            .set(.wranglerSubcommand(args: ["kv", "namespace", "create", "my-site-social"]), exitCode: 0, output: #"{"result":{"id":"kv-id"}}"#)
+            .set(.cfSubcommand(args: ["kv", "namespaces", "create", "--title", "my-site-social"]), exitCode: 0, output: #"{"result":{"id":"kv-id"}}"#)
         let command = SocialWorkerProvisionCommand(tokenSource: { "token" }, executor: executor)
 
         let result = await command.provision(
@@ -378,7 +392,7 @@ struct SocialWorkerProvisionCommandTests {
             Issue.record("expected success, got \(result)")
             return
         }
-        #expect(executor.wranglerSubcommandArguments.isEmpty)
+        #expect(executor.cfSubcommandArguments.isEmpty)
     }
 
     @Test("threads activityPubActorType, moderators, alsoKnownAs and apProfile into the deployed wrangler.toml")
@@ -469,12 +483,12 @@ struct SocialWorkerProvisionCommandTests {
     func provisionsR2ForMicropub() async throws {
         let site = try temporaryDirectory()
         let executor = successExecutor()
-            .set(.wranglerSubcommand(args: ["d1", "create", "my-site-social"]), exitCode: 0, output: #"{"uuid":"d1-id"}"#)
-            .set(.wranglerSubcommand(args: ["kv", "namespace", "create", "my-site-social"]), exitCode: 0, output: #"{"id":"kv-id"}"#)
-            .set(.wranglerSubcommand(args: ["r2", "bucket", "create", "my-site-media"]), exitCode: 0, output: "Created bucket my-site-media")
-            .set(.wranglerSubcommand(args: ["queues", "create", "my-site-webmention"]), exitCode: 0, output: #"{"result":{"queue_name":"my-site-webmention"}}"#)
-            .set(.wranglerSubcommand(args: ["queues", "create", "my-site-websub"]), exitCode: 0, output: #"{"result":{"queue_name":"my-site-websub"}}"#)
-            .set(.wranglerSubcommand(args: ["d1", "migrations", "apply", "AUTH_DB", "--remote"]), exitCode: 0, output: "Migrations applied")
+            .set(.cfSubcommand(args: ["d1", "create", "--name", "my-site-social"]), exitCode: 0, output: #"{"uuid":"d1-id"}"#)
+            .set(.cfSubcommand(args: ["kv", "namespaces", "create", "--title", "my-site-social"]), exitCode: 0, output: #"{"id":"kv-id"}"#)
+            .set(.cfSubcommand(args: ["r2", "buckets", "create", "--name", "my-site-media"]), exitCode: 0, output: "Created bucket my-site-media")
+            .set(.cfSubcommand(args: ["queues", "create", "--queue-name", "my-site-webmention"]), exitCode: 0, output: #"{"result":{"queue_name":"my-site-webmention"}}"#)
+            .set(.cfSubcommand(args: ["queues", "create", "--queue-name", "my-site-websub"]), exitCode: 0, output: #"{"result":{"queue_name":"my-site-websub"}}"#)
+            .set(.cfSubcommand(args: ["d1", "migrations", "apply", "d1-id", "--dir", "worker/migrations"]), exitCode: 0, output: "Migrations applied")
         let command = SocialWorkerProvisionCommand(tokenSource: { "token" }, executor: executor, signInSecretStore: InMemorySecretStore())
 
         let result = await command.provision(
@@ -500,7 +514,7 @@ struct SocialWorkerProvisionCommandTests {
     func provisionsInboxCapture() async throws {
         let site = try temporaryDirectory()
         let executor = successExecutor()
-            .set(.wranglerSubcommand(args: ["kv", "namespace", "create", "my-site-inbox"]), exitCode: 0, output: #"{"result":{"id":"inbox-kv-id"}}"#)
+            .set(.cfSubcommand(args: ["kv", "namespaces", "create", "--title", "my-site-inbox"]), exitCode: 0, output: #"{"result":{"id":"inbox-kv-id"}}"#)
         let command = SocialWorkerProvisionCommand(
             tokenSource: { "token" },
             executor: executor,
@@ -518,8 +532,8 @@ struct SocialWorkerProvisionCommandTests {
         }
         #expect(resources.inboxKVNamespaceID == "inbox-kv-id")
         #expect(resources.inboxAccountID == "acct-1")
-        #expect(executor.wranglerSubcommandArguments == [
-            ["kv", "namespace", "create", "my-site-inbox"],
+        #expect(executor.cfSubcommandArguments == [
+            ["kv", "namespaces", "create", "--title", "my-site-inbox"],
         ])
 
         let toml = try String(contentsOf: WranglerConfigFile.url(configDirectory: TestSiteLayout.configDirectory(for: site)), encoding: .utf8)
@@ -531,7 +545,7 @@ struct SocialWorkerProvisionCommandTests {
     func provisionsInboxCaptureWithForwardEmail() async throws {
         let site = try temporaryDirectory()
         let executor = successExecutor()
-            .set(.wranglerSubcommand(args: ["kv", "namespace", "create", "my-site-inbox"]), exitCode: 0, output: #"{"result":{"id":"inbox-kv-id"}}"#)
+            .set(.cfSubcommand(args: ["kv", "namespaces", "create", "--title", "my-site-inbox"]), exitCode: 0, output: #"{"result":{"id":"inbox-kv-id"}}"#)
         let command = SocialWorkerProvisionCommand(
             tokenSource: { "token" },
             executor: executor,
@@ -579,8 +593,8 @@ struct SocialWorkerProvisionCommandTests {
             return
         }
         #expect(resources.inboxKVNamespaceID == nil)
-        #expect(executor.wranglerSubcommandArguments.isEmpty)
-        #expect(accountIDSourceCallCount == 1, "must not additionally resolve an account id for disabled inbox capture")
+        #expect(executor.cfSubcommandArguments.isEmpty)
+        #expect(accountIDSourceCallCount == 2, "must not additionally resolve an account id for disabled inbox capture")
     }
 
     @Test("toggling inbox capture off after provisioning drops the route/binding but keeps the namespace id")
@@ -592,9 +606,8 @@ struct SocialWorkerProvisionCommandTests {
         // actual de-provisioning path the Settings UI toggle exists to support.
         let site = try temporaryDirectory()
         let executor = successExecutor()
-        // See `inboxCaptureDisabledNeverCreatesNamespace`'s comment: `accountIDSource` is also
-        // consulted unconditionally by the deploy stage's own CLOUDFLARE_ACCOUNT_ID convenience,
-        // so this counts calls (expecting exactly one) instead of asserting zero.
+        // See `inboxCaptureDisabledNeverCreatesNamespace`'s comment: this counts calls (expecting
+        // exactly two) instead of asserting zero.
         var accountIDSourceCallCount = 0
         let command = SocialWorkerProvisionCommand(
             tokenSource: { "token" },
@@ -620,8 +633,8 @@ struct SocialWorkerProvisionCommandTests {
         // instead of creating a new, orphaned one.
         #expect(resources.inboxKVNamespaceID == "existing-ns")
         #expect(resources.inboxAccountID == "existing-acct")
-        #expect(executor.wranglerSubcommandArguments.isEmpty, "must not call wrangler kv namespace create/delete when toggling off")
-        #expect(accountIDSourceCallCount == 1, "must not additionally resolve an account id for disabled inbox capture")
+        #expect(executor.cfSubcommandArguments.isEmpty, "must not call wrangler kv namespace create/delete when toggling off")
+        #expect(accountIDSourceCallCount == 2, "must not additionally resolve an account id for disabled inbox capture")
 
         let toml = try String(contentsOf: WranglerConfigFile.url(configDirectory: TestSiteLayout.configDirectory(for: site)), encoding: .utf8)
         #expect(!toml.contains("INBOX_KV"), "the [[kv_namespaces]] binding must drop once inbox capture is off")
@@ -632,9 +645,8 @@ struct SocialWorkerProvisionCommandTests {
     func inboxCaptureReusesKnownNamespace() async throws {
         let site = try temporaryDirectory()
         let executor = successExecutor()
-        // See `inboxCaptureDisabledNeverCreatesNamespace`'s comment: `accountIDSource` is also
-        // consulted unconditionally by the deploy stage's own CLOUDFLARE_ACCOUNT_ID convenience,
-        // so this counts calls (expecting exactly one) instead of asserting zero.
+        // See `inboxCaptureDisabledNeverCreatesNamespace`'s comment: this counts calls (expecting
+        // exactly two) instead of asserting zero.
         var accountIDSourceCallCount = 0
         let command = SocialWorkerProvisionCommand(
             tokenSource: { "token" },
@@ -657,8 +669,8 @@ struct SocialWorkerProvisionCommandTests {
         }
         #expect(resources.inboxKVNamespaceID == "existing-ns")
         #expect(resources.inboxAccountID == "existing-acct")
-        #expect(executor.wranglerSubcommandArguments.isEmpty)
-        #expect(accountIDSourceCallCount == 1, "must not additionally resolve an account id when it's already known")
+        #expect(executor.cfSubcommandArguments.isEmpty)
+        #expect(accountIDSourceCallCount == 2, "must not additionally resolve an account id when it's already known")
     }
 
     @Test("a known namespace with a still-nil account id retries account resolution without re-creating the namespace")
@@ -687,14 +699,14 @@ struct SocialWorkerProvisionCommandTests {
         }
         #expect(resources.inboxKVNamespaceID == "existing-ns")
         #expect(resources.inboxAccountID == "acct-2")
-        #expect(executor.wranglerSubcommandArguments.isEmpty, "must not call wrangler kv namespace create again for a namespace that already exists")
+        #expect(executor.cfSubcommandArguments.isEmpty, "must not call wrangler kv namespace create again for a namespace that already exists")
     }
 
     @Test("a KV creation failure for inbox capture is reported without corrupting resources")
     func inboxCapturePartialFailure() async throws {
         let site = try temporaryDirectory()
         let executor = successExecutor()
-            .set(.wranglerSubcommand(args: ["kv", "namespace", "create", "my-site-inbox"]), exitCode: 1, output: "KV failed")
+            .set(.cfSubcommand(args: ["kv", "namespaces", "create", "--title", "my-site-inbox"]), exitCode: 1, output: "KV failed")
         let command = SocialWorkerProvisionCommand(
             tokenSource: { "token" },
             executor: executor,
@@ -720,10 +732,10 @@ struct SocialWorkerProvisionCommandTests {
     func provisionsMicropubWithIndieauth() async throws {
         let site = try temporaryDirectory()
         let executor = successExecutor()
-            .set(.wranglerSubcommand(args: ["kv", "namespace", "create", "my-site-social"]), exitCode: 0, output: #"{"result":{"id":"kv-id"}}"#)
-            .set(.wranglerSubcommand(args: ["d1", "create", "my-site-social"]), exitCode: 0, output: #"{"result":{"uuid":"d1-id"}}"#)
-            .set(.wranglerSubcommand(args: ["r2", "bucket", "create", "my-site-media"]), exitCode: 0, output: "Created bucket my-site-media")
-            .set(.wranglerSubcommand(args: ["d1", "migrations", "apply", "AUTH_DB", "--remote"]), exitCode: 0, output: "Migrations applied")
+            .set(.cfSubcommand(args: ["kv", "namespaces", "create", "--title", "my-site-social"]), exitCode: 0, output: #"{"result":{"id":"kv-id"}}"#)
+            .set(.cfSubcommand(args: ["d1", "create", "--name", "my-site-social"]), exitCode: 0, output: #"{"result":{"uuid":"d1-id"}}"#)
+            .set(.cfSubcommand(args: ["r2", "buckets", "create", "--name", "my-site-media"]), exitCode: 0, output: "Created bucket my-site-media")
+            .set(.cfSubcommand(args: ["d1", "migrations", "apply", "d1-id", "--dir", "worker/migrations"]), exitCode: 0, output: "Migrations applied")
         let command = SocialWorkerProvisionCommand(tokenSource: { "token" }, executor: executor, signInSecretStore: InMemorySecretStore())
         let indieauth = worker(WorkerComposition.indieauthWorkerID, d1: true, kv: false, r2: false)
         let micropub = worker(WorkerComposition.micropubWorkerID, d1: true, kv: false, r2: true)
@@ -747,23 +759,36 @@ struct SocialWorkerProvisionCommandTests {
         #expect(toml.contains("bucket_name = \"my-site-media\""))
     }
 
-    @Test("provisions ActivityPub: generates keys once, pushes secrets, writes the DO binding")
+    @Test("a site whose cf isn't installed yet fails with what the owner can do about it")
+    func missingCfSaysWhatToDo() async throws {
+        let site = try temporaryDirectory()
+        let executor = successExecutor()
+            .set(.wrangler, exitCode: WranglerInvocation.cfMissingExitCode, output: WranglerInvocation.cfMissingReason + "\n")
+        let result = await SocialWorkerProvisionCommand(tokenSource: { "token" }, executor: executor).provision(
+            siteID: "site-1", siteDirectory: site, configDirectory: TestSiteLayout.configDirectory(for: site),
+            siteName: "my-site", workers: [])
+        guard case .failed(let reason, _, _) = result else {
+            Issue.record("expected failure, got \(result)")
+            return
+        }
+        #expect(reason == WranglerInvocation.cfMissingReason)
+    }
+
+    /// The secrets that the deploy step was given to send with the new version (#2081), by name.
+    private func sentSecrets(_ executor: FakeExecutor) -> [String: String] {
+        guard let json = executor.environment(for: .wrangler)?[WranglerInvocation.deploySecretsEnvironmentKey] else { return [:] }
+        return (try? JSONDecoder().decode([String: String].self, from: Data(json.utf8))) ?? [:]
+    }
+
+    @Test("provisions ActivityPub: generates keys once, sends them with the deploy, writes the DO binding")
     func provisionsActivityPub() async throws {
         let site = try temporaryDirectory()
         let executor = successExecutor()
-        var pushedSecrets: [(name: String, value: String)] = []
-        let secretRunnerLock = NSLock()
         let command = SocialWorkerProvisionCommand(
             tokenSource: { "token" },
             executor: executor,
             keyPairSource: { _ in
                 .init(privateKeyPem: "PRIVATE-PEM", publicKeyPem: "PUBLIC-PEM", publishToken: "TOKEN-VALUE")
-            },
-            secretRunner: { _, name, value, _, _ in
-                secretRunnerLock.lock()
-                pushedSecrets.append((name, value))
-                secretRunnerLock.unlock()
-                return .init(stdout: "Success!", stderr: "", exitCode: 0)
             }
         )
         let activitypub = worker(WorkerComposition.activitypubWorkerID, d1: false, kv: false, r2: false)
@@ -774,100 +799,42 @@ struct SocialWorkerProvisionCommandTests {
             Issue.record("expected success, got \(result)")
             return
         }
-        #expect(pushedSecrets.contains { $0.name == "AP_PRIVATE_KEY" && $0.value == "PRIVATE-PEM" })
-        #expect(pushedSecrets.contains { $0.name == "AP_PUBLIC_KEY" && $0.value == "PUBLIC-PEM" })
-        #expect(pushedSecrets.contains { $0.name == "AP_PUBLISH_TOKEN" && $0.value == "TOKEN-VALUE" })
+        #expect(sentSecrets(executor) == [
+            "AP_PRIVATE_KEY": "PRIVATE-PEM", "AP_PUBLIC_KEY": "PUBLIC-PEM", "AP_PUBLISH_TOKEN": "TOKEN-VALUE",
+        ])
 
         let toml = try String(contentsOf: WranglerConfigFile.url(configDirectory: TestSiteLayout.configDirectory(for: site)), encoding: .utf8)
         #expect(toml.contains("[[durable_objects.bindings]]"))
     }
 
-    @Test("ActivityPub-only (no D1/KV/R2 worker active) has wrangler.toml on disk before the first secret push")
-    func activitypubOnlyPersistsConfigBeforeSecrets() async throws {
-        // ActivityPub's catalog resources are all needsD1/needsKV/needsR2 == false (it only needs
-        // a Durable Object, which isn't tracked by those flags), so when it's the only active
-        // worker none of the D1/KV/R2 blocks in `SocialWorkerProvisionTarget.publish` run.
-        // Regression coverage for #363: `wrangler secret put` resolves its target Worker's name
-        // from `wrangler.toml` in the working directory, so that file must already exist by the
-        // time the first secretRunner call happens — checking only the final on-disk state (as
-        // `provisionsActivityPub` above does) wouldn't catch an ordering bug, since the
-        // unconditional `persistConfig` call at the very end of `publish()` would paper over it
-        // in a passing test even with the bug present. So this secretRunner closure itself reads
-        // and asserts on `wrangler.toml` *before* returning success — that's exactly the moment a
-        // real `wrangler secret put` subprocess would need the file to already be resolvable.
-        let site = try temporaryDirectory()
-        let executor = successExecutor()
-        var secretRunnerCallCount = 0
-        var tomlContentsAtFirstSecretCall: String?
-        let command = SocialWorkerProvisionCommand(
-            tokenSource: { "token" },
-            executor: executor,
-            keyPairSource: { _ in
-                .init(privateKeyPem: "PRIVATE-PEM", publicKeyPem: "PUBLIC-PEM", publishToken: "TOKEN-VALUE")
-            },
-            secretRunner: { siteDirectory, _, _, _, _ in
-                secretRunnerCallCount += 1
-                if secretRunnerCallCount == 1 {
-                    tomlContentsAtFirstSecretCall = try? String(
-                        contentsOf: WranglerConfigFile.url(configDirectory: TestSiteLayout.configDirectory(for: siteDirectory)),
-                        encoding: .utf8
-                    )
-                }
-                return .init(stdout: "Success!", stderr: "", exitCode: 0)
-            }
-        )
-        let activitypub = worker(WorkerComposition.activitypubWorkerID, d1: false, kv: false, r2: false)
-
-        let result = await command.provision(siteID: "site-1", siteDirectory: site, configDirectory: TestSiteLayout.configDirectory(for: site), siteName: "my-site", workers: [activitypub])
-
-        guard case .succeeded = result else {
-            Issue.record("expected success, got \(result)")
-            return
-        }
-        #expect(secretRunnerCallCount == 3)
-        let toml = try #require(tomlContentsAtFirstSecretCall, "wrangler.toml must exist before the first secretRunner call")
-        #expect(toml.contains("[[durable_objects.bindings]]"))
-    }
-
-    @Test("no activitypub worker means keyPairSource and the ActivityPub secretRunner calls never run")
+    @Test("no activitypub worker means keyPairSource never runs and the deploy sends no secrets")
     func noActivitypubSkipsKeyGeneration() async throws {
         let site = try temporaryDirectory()
         let executor = successExecutor()
         var keyPairSourceCalled = false
-        var secretRunnerCalled = false
         let command = SocialWorkerProvisionCommand(
             tokenSource: { "token" },
             executor: executor,
             keyPairSource: { _ in
                 keyPairSourceCalled = true
                 return .init(privateKeyPem: "x", publicKeyPem: "y", publishToken: "z")
-            },
-            secretRunner: { _, _, _, _, _ in
-                secretRunnerCalled = true
-                return .init(stdout: "", stderr: "", exitCode: 0)
             }
         )
 
         _ = await command.provision(siteID: "site-1", siteDirectory: site, configDirectory: TestSiteLayout.configDirectory(for: site), siteName: "my-site", workers: [])
 
         #expect(!keyPairSourceCalled)
-        #expect(!secretRunnerCalled)
+        #expect(sentSecrets(executor).isEmpty)
     }
 
-    @Test("a secretRunner failure fails provisioning before deploy")
-    func secretPushFailureFailsProvisioning() async throws {
+    @Test("a key that can't be prepared fails provisioning before deploy")
+    func keyFailureFailsProvisioning() async throws {
         let site = try temporaryDirectory()
         let executor = successExecutor()
         let command = SocialWorkerProvisionCommand(
             tokenSource: { "token" },
             executor: executor,
-            keyPairSource: { _ in .init(privateKeyPem: "PRIVATE-PEM", publicKeyPem: "PUBLIC-PEM", publishToken: "TOKEN-VALUE") },
-            secretRunner: { _, name, _, _, _ in
-                if name == "AP_PUBLIC_KEY" {
-                    return .init(stdout: "", stderr: "authentication error", exitCode: 1)
-                }
-                return .init(stdout: "Success!", stderr: "", exitCode: 0)
-            }
+            keyPairSource: { _ in throw CocoaError(.fileReadNoPermission) }
         )
         let activitypub = worker(WorkerComposition.activitypubWorkerID, d1: false, kv: false, r2: false)
 
@@ -880,28 +847,21 @@ struct SocialWorkerProvisionCommandTests {
         #expect(!executor.ran(.wrangler))
     }
 
-    @Test("A retry after an earlier attempt's own secret push isn't mistaken for a foreign Worker-name conflict (#1075)")
-    func retryAfterOwnSecretPushDoesNotFalselyConflict() async throws {
+    @Test("A retry after an earlier attempt made this site's Worker isn't mistaken for a foreign Worker-name conflict (#1075)")
+    func retryAfterOwnWorkerDoesNotFalselyConflict() async throws {
         let site = try temporaryDirectory()
         // Mirrors the reported repro: `.site-config` already carries this site's own established
         // project name from an earlier (partially-failed) attempt.
         try "CF_PROJECT_NAME=my-site\n".write(to: site.appendingPathComponent(".site-config"), atomically: true, encoding: .utf8)
         let remoteNames = ToggleableWorkerNames()
-        // First attempt fails at the deploy stage for an unrelated reason, AFTER secrets have
-        // already pushed (activitypub needs no D1/KV/R2, so `.wrangler` is the very next step).
+        // The first attempt fails at the deploy for an unrelated reason, after Cloudflare has made
+        // the Worker.
         let executor = successExecutor().set(.wrangler, exitCode: 1, output: "network timeout")
         let command = SocialWorkerProvisionCommand(
             tokenSource: { "token" },
             executor: executor,
             keyPairSource: { _ in
                 .init(privateKeyPem: "PRIVATE-PEM", publicKeyPem: "PUBLIC-PEM", publishToken: "TOKEN-VALUE")
-            },
-            secretRunner: { _, _, _, _, _ in
-                // Mirrors the real `wrangler secret put` side effect described in the bug report:
-                // once our own secret push succeeds, the account reports this name as an existing
-                // Worker script from then on.
-                await remoteNames.set(["my-site"])
-                return .init(stdout: "Success!", stderr: "", exitCode: 0)
             },
             workerScriptNamesSource: { _ in await remoteNames.current }
         )
@@ -915,6 +875,7 @@ struct SocialWorkerProvisionCommandTests {
             return
         }
 
+        await remoteNames.set(["my-site"])
         executor.set(.wrangler, exitCode: 0, output: "Published site (0.1 sec)\n  https://my-site.example.workers.dev")
         let secondResult = await command.provision(
             siteID: "site-1", siteDirectory: site, configDirectory: TestSiteLayout.configDirectory(for: site), siteName: "my-site", workers: [activitypub]
@@ -929,16 +890,11 @@ struct SocialWorkerProvisionCommandTests {
     func foreignConflictCaughtBeforeAnyProvisioning() async throws {
         let site = try temporaryDirectory()
         try "CF_PROJECT_NAME=my-site\n".write(to: site.appendingPathComponent(".site-config"), atomically: true, encoding: .utf8)
-        var secretRunnerCalled = false
         let executor = successExecutor()
         let command = SocialWorkerProvisionCommand(
             tokenSource: { "token" },
             executor: executor,
             keyPairSource: { _ in .init(privateKeyPem: "x", publicKeyPem: "y", publishToken: "z") },
-            secretRunner: { _, _, _, _, _ in
-                secretRunnerCalled = true
-                return .init(stdout: "Success!", stderr: "", exitCode: 0)
-            },
             // The account already has a script under this exact name — a genuinely foreign
             // project this site's local config has no history with.
             workerScriptNamesSource: { _ in ["my-site"] }
@@ -955,7 +911,6 @@ struct SocialWorkerProvisionCommandTests {
         }
         #expect(name == "my-site")
         #expect(executor.calls.isEmpty, "must not touch build/preflight/wrangler for a name that isn't confirmed ours")
-        #expect(!secretRunnerCalled, "must not push ActivityPub secrets into a Worker name that isn't confirmed ours")
     }
 
     @Test("fails before running wrangler when no token is available")
@@ -979,7 +934,7 @@ struct SocialWorkerProvisionCommandTests {
     func reusesPersistedResources() async throws {
         let site = try temporaryDirectory()
         let executor = successExecutor()
-            .set(.wranglerSubcommand(args: ["d1", "migrations", "apply", "AUTH_DB", "--remote"]), exitCode: 0, output: "Migrations applied")
+            .set(.cfSubcommand(args: ["d1", "migrations", "apply", "d1-existing", "--dir", "worker/migrations"]), exitCode: 0, output: "Migrations applied")
         let command = SocialWorkerProvisionCommand(tokenSource: { "token" }, executor: executor, signInSecretStore: InMemorySecretStore())
 
         let result = await command.provision(
@@ -1007,9 +962,9 @@ struct SocialWorkerProvisionCommandTests {
         #expect(resources.d1DatabaseID == "d1-existing")
         #expect(resources.kvNamespaceID == "kv-existing")
         #expect(resources.r2BucketName == "my-site-media")
-        #expect(executor.wranglerSubcommandArguments == [
-            ["secret", "list", "--format", "json"],
-            ["d1", "migrations", "apply", "AUTH_DB", "--remote"],
+        #expect(executor.cfSubcommandArguments == [
+            ["workers", "secrets", "list", "--worker", "my-site"],
+            ["d1", "migrations", "apply", "d1-existing", "--dir", "worker/migrations"],
         ])
     }
 
@@ -1017,8 +972,8 @@ struct SocialWorkerProvisionCommandTests {
     func partialFailureReportsResources() async throws {
         let site = try temporaryDirectory()
         let executor = successExecutor()
-            .set(.wranglerSubcommand(args: ["d1", "create", "my-site-social"]), exitCode: 0, output: #"{"uuid":"d1-id"}"#)
-            .set(.wranglerSubcommand(args: ["kv", "namespace", "create", "my-site-social"]), exitCode: 1, output: "KV failed")
+            .set(.cfSubcommand(args: ["d1", "create", "--name", "my-site-social"]), exitCode: 0, output: #"{"uuid":"d1-id"}"#)
+            .set(.cfSubcommand(args: ["kv", "namespaces", "create", "--title", "my-site-social"]), exitCode: 1, output: "KV failed")
         let command = SocialWorkerProvisionCommand(tokenSource: { "token" }, executor: executor, signInSecretStore: InMemorySecretStore())
 
         let result = await command.provision(siteID: "site-1", siteDirectory: site, configDirectory: TestSiteLayout.configDirectory(for: site), siteName: "my-site", workers: v2Workers)
@@ -1041,10 +996,10 @@ struct SocialWorkerProvisionCommandTests {
     func deployFailureReportsResources() async throws {
         let site = try temporaryDirectory()
         let executor = FakeExecutor()
-            .set(.wranglerSubcommand(args: ["d1", "create", "my-site-social"]), exitCode: 0, output: #"{"uuid":"d1-id"}"#)
-            .set(.wranglerSubcommand(args: ["kv", "namespace", "create", "my-site-social"]), exitCode: 0, output: #"{"id":"kv-id"}"#)
-            .set(.wranglerSubcommand(args: ["queues", "create", "my-site-webmention"]), exitCode: 0, output: #"{"result":{"queue_name":"my-site-webmention"}}"#)
-            .set(.wranglerSubcommand(args: ["d1", "migrations", "apply", "AUTH_DB", "--remote"]), exitCode: 0, output: "Migrations applied")
+            .set(.cfSubcommand(args: ["d1", "create", "--name", "my-site-social"]), exitCode: 0, output: #"{"uuid":"d1-id"}"#)
+            .set(.cfSubcommand(args: ["kv", "namespaces", "create", "--title", "my-site-social"]), exitCode: 0, output: #"{"id":"kv-id"}"#)
+            .set(.cfSubcommand(args: ["queues", "create", "--queue-name", "my-site-webmention"]), exitCode: 0, output: #"{"result":{"queue_name":"my-site-webmention"}}"#)
+            .set(.cfSubcommand(args: ["d1", "migrations", "apply", "d1-id", "--dir", "worker/migrations"]), exitCode: 0, output: "Migrations applied")
             .set(.build, exitCode: 0, output: "")
             .set(.preflight, exitCode: 0, output: scanJSON(ok: true))
             .set(.wrangler, exitCode: nil, output: "pre-deploy scan could not run")
@@ -1102,10 +1057,10 @@ struct SocialWorkerProvisionCommandTests {
     func migrationFailureStopsDeploy() async throws {
         let site = try temporaryDirectory()
         let executor = successExecutor()
-            .set(.wranglerSubcommand(args: ["d1", "create", "my-site-social"]), exitCode: 0, output: #"{"uuid":"d1-id"}"#)
-            .set(.wranglerSubcommand(args: ["kv", "namespace", "create", "my-site-social"]), exitCode: 0, output: #"{"id":"kv-id"}"#)
-            .set(.wranglerSubcommand(args: ["queues", "create", "my-site-webmention"]), exitCode: 0, output: #"{"result":{"queue_name":"my-site-webmention"}}"#)
-            .set(.wranglerSubcommand(args: ["d1", "migrations", "apply", "AUTH_DB", "--remote"]), exitCode: 1, output: "Migration failed")
+            .set(.cfSubcommand(args: ["d1", "create", "--name", "my-site-social"]), exitCode: 0, output: #"{"uuid":"d1-id"}"#)
+            .set(.cfSubcommand(args: ["kv", "namespaces", "create", "--title", "my-site-social"]), exitCode: 0, output: #"{"id":"kv-id"}"#)
+            .set(.cfSubcommand(args: ["queues", "create", "--queue-name", "my-site-webmention"]), exitCode: 0, output: #"{"result":{"queue_name":"my-site-webmention"}}"#)
+            .set(.cfSubcommand(args: ["d1", "migrations", "apply", "d1-id", "--dir", "worker/migrations"]), exitCode: 1, output: "Migration failed")
         let command = SocialWorkerProvisionCommand(tokenSource: { "token" }, executor: executor, signInSecretStore: InMemorySecretStore())
 
         let result = await command.provision(
@@ -1171,7 +1126,7 @@ struct SocialWorkerProvisionCommandTests {
     func webmentionCreatesQueue() async throws {
         let site = try temporaryDirectory()
         let executor = successExecutor(url: "https://example.com")
-            .set(.wranglerSubcommand(args: ["queues", "create", "my-site-webmention"]), exitCode: 0, output: #"{"result":{"queue_name":"my-site-webmention"}}"#)
+            .set(.cfSubcommand(args: ["queues", "create", "--queue-name", "my-site-webmention"]), exitCode: 0, output: #"{"result":{"queue_name":"my-site-webmention"}}"#)
         let command = SocialWorkerProvisionCommand(tokenSource: { "tok" }, executor: executor)
         let webmention = WorkerDescriptor(
             id: "webmention", displayName: "Webmentions", description: "test", group: "social",
@@ -1186,7 +1141,7 @@ struct SocialWorkerProvisionCommandTests {
             return
         }
         #expect(resources.queueName == "my-site-webmention")
-        #expect(executor.wranglerSubcommandArguments.contains(["queues", "create", "my-site-webmention"]))
+        #expect(executor.cfSubcommandArguments.contains(["queues", "create", "--queue-name", "my-site-webmention"]))
     }
 
     @Test("an already-provisioned queue is not re-created")
@@ -1206,14 +1161,14 @@ struct SocialWorkerProvisionCommandTests {
             Issue.record("expected .succeeded, got \(result)")
             return
         }
-        #expect(!executor.wranglerSubcommandArguments.contains(where: { $0.first == "queues" }))
+        #expect(!executor.cfSubcommandArguments.contains(where: { $0.first == "queues" }))
     }
 
     @Test("webmention receive writes WEBMENTION_RECEIVE_ENABLED into .site-config")
     func webmentionWritesReceiveEnabledFlag() async throws {
         let siteDirectory = try temporaryDirectory()
         let executor = successExecutor(url: "https://example.com")
-            .set(.wranglerSubcommand(args: ["queues", "create", "my-site-webmention"]), exitCode: 0, output: #"{"result":{"queue_name":"my-site-webmention"}}"#)
+            .set(.cfSubcommand(args: ["queues", "create", "--queue-name", "my-site-webmention"]), exitCode: 0, output: #"{"result":{"queue_name":"my-site-webmention"}}"#)
         let command = SocialWorkerProvisionCommand(tokenSource: { "tok" }, executor: executor)
         let webmention = WorkerDescriptor(
             id: "webmention", displayName: "Webmentions", description: "test", group: "social",
@@ -1231,7 +1186,7 @@ struct SocialWorkerProvisionCommandTests {
     func webmentionDeactivationReconcilesFlagToFalse() async throws {
         let siteDirectory = try temporaryDirectory()
         let executor = successExecutor(url: "https://example.com")
-            .set(.wranglerSubcommand(args: ["queues", "create", "my-site-webmention"]), exitCode: 0, output: #"{"result":{"queue_name":"my-site-webmention"}}"#)
+            .set(.cfSubcommand(args: ["queues", "create", "--queue-name", "my-site-webmention"]), exitCode: 0, output: #"{"result":{"queue_name":"my-site-webmention"}}"#)
         let command = SocialWorkerProvisionCommand(tokenSource: { "tok" }, executor: executor)
         let webmention = WorkerDescriptor(
             id: "webmention", displayName: "Webmentions", description: "test", group: "social",
@@ -1256,10 +1211,10 @@ struct SocialWorkerProvisionCommandTests {
     func micropubWritesEnabledFlag() async throws {
         let siteDirectory = try temporaryDirectory()
         let executor = successExecutor(url: "https://example.com")
-            .set(.wranglerSubcommand(args: ["kv", "namespace", "create", "my-site-social"]), exitCode: 0, output: #"{"result":{"id":"kv-id"}}"#)
-            .set(.wranglerSubcommand(args: ["d1", "create", "my-site-social"]), exitCode: 0, output: #"{"result":{"uuid":"d1-id"}}"#)
-            .set(.wranglerSubcommand(args: ["r2", "bucket", "create", "my-site-media"]), exitCode: 0, output: "Created bucket my-site-media")
-            .set(.wranglerSubcommand(args: ["d1", "migrations", "apply", "AUTH_DB", "--remote"]), exitCode: 0, output: "Migrations applied")
+            .set(.cfSubcommand(args: ["kv", "namespaces", "create", "--title", "my-site-social"]), exitCode: 0, output: #"{"result":{"id":"kv-id"}}"#)
+            .set(.cfSubcommand(args: ["d1", "create", "--name", "my-site-social"]), exitCode: 0, output: #"{"result":{"uuid":"d1-id"}}"#)
+            .set(.cfSubcommand(args: ["r2", "buckets", "create", "--name", "my-site-media"]), exitCode: 0, output: "Created bucket my-site-media")
+            .set(.cfSubcommand(args: ["d1", "migrations", "apply", "d1-id", "--dir", "worker/migrations"]), exitCode: 0, output: "Migrations applied")
         let command = SocialWorkerProvisionCommand(tokenSource: { "tok" }, executor: executor, signInSecretStore: InMemorySecretStore())
         let indieauth = worker(WorkerComposition.indieauthWorkerID, d1: true, kv: false, r2: false)
         let micropub = worker(WorkerComposition.micropubWorkerID, d1: true, kv: false, r2: true)
@@ -1276,10 +1231,10 @@ struct SocialWorkerProvisionCommandTests {
     func micropubDeactivationReconcilesFlagToFalse() async throws {
         let siteDirectory = try temporaryDirectory()
         let executor = successExecutor(url: "https://example.com")
-            .set(.wranglerSubcommand(args: ["kv", "namespace", "create", "my-site-social"]), exitCode: 0, output: #"{"result":{"id":"kv-id"}}"#)
-            .set(.wranglerSubcommand(args: ["d1", "create", "my-site-social"]), exitCode: 0, output: #"{"result":{"uuid":"d1-id"}}"#)
-            .set(.wranglerSubcommand(args: ["r2", "bucket", "create", "my-site-media"]), exitCode: 0, output: "Created bucket my-site-media")
-            .set(.wranglerSubcommand(args: ["d1", "migrations", "apply", "AUTH_DB", "--remote"]), exitCode: 0, output: "Migrations applied")
+            .set(.cfSubcommand(args: ["kv", "namespaces", "create", "--title", "my-site-social"]), exitCode: 0, output: #"{"result":{"id":"kv-id"}}"#)
+            .set(.cfSubcommand(args: ["d1", "create", "--name", "my-site-social"]), exitCode: 0, output: #"{"result":{"uuid":"d1-id"}}"#)
+            .set(.cfSubcommand(args: ["r2", "buckets", "create", "--name", "my-site-media"]), exitCode: 0, output: "Created bucket my-site-media")
+            .set(.cfSubcommand(args: ["d1", "migrations", "apply", "d1-id", "--dir", "worker/migrations"]), exitCode: 0, output: "Migrations applied")
         let command = SocialWorkerProvisionCommand(tokenSource: { "tok" }, executor: executor, signInSecretStore: InMemorySecretStore())
         let indieauth = worker(WorkerComposition.indieauthWorkerID, d1: true, kv: false, r2: false)
         let micropub = worker(WorkerComposition.micropubWorkerID, d1: true, kv: false, r2: true)
@@ -1303,7 +1258,7 @@ struct SocialWorkerProvisionCommandTests {
     func websubCreatesQueue() async throws {
         let site = try temporaryDirectory()
         let executor = successExecutor(url: "https://example.com")
-            .set(.wranglerSubcommand(args: ["queues", "create", "my-site-websub"]), exitCode: 0, output: #"{"result":{"queue_name":"my-site-websub"}}"#)
+            .set(.cfSubcommand(args: ["queues", "create", "--queue-name", "my-site-websub"]), exitCode: 0, output: #"{"result":{"queue_name":"my-site-websub"}}"#)
         let command = SocialWorkerProvisionCommand(tokenSource: { "tok" }, executor: executor)
         let websub = WorkerDescriptor(
             id: "websub", displayName: "WebSub", description: "test", group: "social",
@@ -1319,8 +1274,8 @@ struct SocialWorkerProvisionCommandTests {
         }
         #expect(resources.websubQueueName == "my-site-websub")
         #expect(resources.queueName == nil, "no webmention worker, so no webmention queue")
-        #expect(executor.wranglerSubcommandArguments.contains(["queues", "create", "my-site-websub"]))
-        #expect(!executor.wranglerSubcommandArguments.contains(["queues", "create", "my-site-webmention"]))
+        #expect(executor.cfSubcommandArguments.contains(["queues", "create", "--queue-name", "my-site-websub"]))
+        #expect(!executor.cfSubcommandArguments.contains(["queues", "create", "--queue-name", "my-site-webmention"]))
     }
 
     @Test("an already-provisioned websub queue is not re-created")
@@ -1340,15 +1295,15 @@ struct SocialWorkerProvisionCommandTests {
             Issue.record("expected .succeeded, got \(result)")
             return
         }
-        #expect(!executor.wranglerSubcommandArguments.contains(where: { $0.first == "queues" }))
+        #expect(!executor.cfSubcommandArguments.contains(where: { $0.first == "queues" }))
     }
 
     @Test("webmention and websub active together create both queues under one acknowledgment")
     func webmentionAndWebsubCreateBothQueues() async throws {
         let site = try temporaryDirectory()
         let executor = successExecutor(url: "https://example.com")
-            .set(.wranglerSubcommand(args: ["queues", "create", "my-site-webmention"]), exitCode: 0, output: #"{"result":{"queue_name":"my-site-webmention"}}"#)
-            .set(.wranglerSubcommand(args: ["queues", "create", "my-site-websub"]), exitCode: 0, output: #"{"result":{"queue_name":"my-site-websub"}}"#)
+            .set(.cfSubcommand(args: ["queues", "create", "--queue-name", "my-site-webmention"]), exitCode: 0, output: #"{"result":{"queue_name":"my-site-webmention"}}"#)
+            .set(.cfSubcommand(args: ["queues", "create", "--queue-name", "my-site-websub"]), exitCode: 0, output: #"{"result":{"queue_name":"my-site-websub"}}"#)
         let command = SocialWorkerProvisionCommand(tokenSource: { "tok" }, executor: executor)
         let webmention = WorkerDescriptor(
             id: "webmention", displayName: "Webmentions", description: "test", group: "social",
@@ -1373,7 +1328,7 @@ struct SocialWorkerProvisionCommandTests {
     func websubWritesEnabledFlagAndReconciles() async throws {
         let siteDirectory = try temporaryDirectory()
         let executor = successExecutor(url: "https://example.com")
-            .set(.wranglerSubcommand(args: ["queues", "create", "my-site-websub"]), exitCode: 0, output: #"{"result":{"queue_name":"my-site-websub"}}"#)
+            .set(.cfSubcommand(args: ["queues", "create", "--queue-name", "my-site-websub"]), exitCode: 0, output: #"{"result":{"queue_name":"my-site-websub"}}"#)
         let command = SocialWorkerProvisionCommand(tokenSource: { "tok" }, executor: executor)
         let websub = WorkerDescriptor(
             id: "websub", displayName: "WebSub", description: "test", group: "social",
@@ -1398,7 +1353,7 @@ struct SocialWorkerProvisionCommandTests {
     func microsubCreatesQueue() async throws {
         let site = try temporaryDirectory()
         let executor = successExecutor(url: "https://example.com")
-            .set(.wranglerSubcommand(args: ["queues", "create", "my-site-microsub"]), exitCode: 0, output: #"{"result":{"queue_name":"my-site-microsub"}}"#)
+            .set(.cfSubcommand(args: ["queues", "create", "--queue-name", "my-site-microsub"]), exitCode: 0, output: #"{"result":{"queue_name":"my-site-microsub"}}"#)
         let command = SocialWorkerProvisionCommand(tokenSource: { "tok" }, executor: executor)
         let microsub = WorkerDescriptor(
             id: "microsub", displayName: "Microsub", description: "test", group: "publishing",
@@ -1413,7 +1368,7 @@ struct SocialWorkerProvisionCommandTests {
             return
         }
         #expect(resources.microsubQueueName == "my-site-microsub")
-        #expect(executor.wranglerSubcommandArguments.contains(["queues", "create", "my-site-microsub"]))
+        #expect(executor.cfSubcommandArguments.contains(["queues", "create", "--queue-name", "my-site-microsub"]))
     }
 
     @Test("an already-provisioned microsub queue is not re-created")
@@ -1433,19 +1388,19 @@ struct SocialWorkerProvisionCommandTests {
             Issue.record("expected .succeeded, got \(result)")
             return
         }
-        #expect(!executor.wranglerSubcommandArguments.contains(where: { $0.first == "queues" }))
+        #expect(!executor.cfSubcommandArguments.contains(where: { $0.first == "queues" }))
     }
 
     @Test("provisions solid-pod's own BLOBS bucket, distinct from micropub's MEDIA bucket")
     func provisionsSolidPodBlobsBucket() async throws {
         let site = try temporaryDirectory()
         let executor = successExecutor()
-            .set(.wranglerSubcommand(args: ["kv", "namespace", "create", "my-site-social"]), exitCode: 0, output: #"{"result":{"id":"kv-id"}}"#)
-            .set(.wranglerSubcommand(args: ["d1", "create", "my-site-social"]), exitCode: 0, output: #"{"result":{"uuid":"d1-id"}}"#)
-            .set(.wranglerSubcommand(args: ["r2", "bucket", "create", "my-site-media"]), exitCode: 0, output: "Created bucket my-site-media")
-            .set(.wranglerSubcommand(args: ["r2", "bucket", "create", "my-site-pod-blobs"]), exitCode: 0, output: "Created bucket my-site-pod-blobs")
-            .set(.wranglerSubcommand(args: ["queues", "create", "my-site-webmention"]), exitCode: 0, output: #"{"result":{"queue_name":"my-site-webmention"}}"#)
-            .set(.wranglerSubcommand(args: ["d1", "migrations", "apply", "AUTH_DB", "--remote"]), exitCode: 0, output: "Migrations applied")
+            .set(.cfSubcommand(args: ["kv", "namespaces", "create", "--title", "my-site-social"]), exitCode: 0, output: #"{"result":{"id":"kv-id"}}"#)
+            .set(.cfSubcommand(args: ["d1", "create", "--name", "my-site-social"]), exitCode: 0, output: #"{"result":{"uuid":"d1-id"}}"#)
+            .set(.cfSubcommand(args: ["r2", "buckets", "create", "--name", "my-site-media"]), exitCode: 0, output: "Created bucket my-site-media")
+            .set(.cfSubcommand(args: ["r2", "buckets", "create", "--name", "my-site-pod-blobs"]), exitCode: 0, output: "Created bucket my-site-pod-blobs")
+            .set(.cfSubcommand(args: ["queues", "create", "--queue-name", "my-site-webmention"]), exitCode: 0, output: #"{"result":{"queue_name":"my-site-webmention"}}"#)
+            .set(.cfSubcommand(args: ["d1", "migrations", "apply", "d1-id", "--dir", "worker/migrations"]), exitCode: 0, output: "Migrations applied")
         let command = SocialWorkerProvisionCommand(tokenSource: { "token" }, executor: executor, signInSecretStore: InMemorySecretStore())
         let micropubWorker = worker(WorkerComposition.micropubWorkerID, d1: true, kv: false, r2: true)
         let indieauthWorker = worker(WorkerComposition.indieauthWorkerID, d1: true, kv: false, r2: false)
@@ -1462,8 +1417,8 @@ struct SocialWorkerProvisionCommandTests {
         }
         #expect(resources.r2BucketName == "my-site-media")
         #expect(resources.podBlobsR2BucketName == "my-site-pod-blobs")
-        #expect(executor.wranglerSubcommandArguments.contains(["r2", "bucket", "create", "my-site-media"]))
-        #expect(executor.wranglerSubcommandArguments.contains(["r2", "bucket", "create", "my-site-pod-blobs"]))
+        #expect(executor.cfSubcommandArguments.contains(["r2", "buckets", "create", "--name", "my-site-media"]))
+        #expect(executor.cfSubcommandArguments.contains(["r2", "buckets", "create", "--name", "my-site-pod-blobs"]))
 
         let toml = try String(contentsOf: WranglerConfigFile.url(configDirectory: TestSiteLayout.configDirectory(for: site)), encoding: .utf8)
         #expect(toml.contains("binding = \"MEDIA\""))
@@ -1474,24 +1429,16 @@ struct SocialWorkerProvisionCommandTests {
     func pushesSolidOidcAndWebdavSecrets() async throws {
         let site = try temporaryDirectory()
         let executor = successExecutor()
-            .set(.wranglerSubcommand(args: ["kv", "namespace", "create", "my-site-social"]), exitCode: 0, output: #"{"result":{"id":"kv-id"}}"#)
-            .set(.wranglerSubcommand(args: ["d1", "create", "my-site-social"]), exitCode: 0, output: #"{"result":{"uuid":"d1-id"}}"#)
-            .set(.wranglerSubcommand(args: ["r2", "bucket", "create", "my-site-pod-blobs"]), exitCode: 0, output: "Created bucket my-site-pod-blobs")
-            .set(.wranglerSubcommand(args: ["d1", "migrations", "apply", "AUTH_DB", "--remote"]), exitCode: 0, output: "Migrations applied")
-        var pushedSecrets: [(name: String, value: String)] = []
-        let secretRunnerLock = NSLock()
+            .set(.cfSubcommand(args: ["kv", "namespaces", "create", "--title", "my-site-social"]), exitCode: 0, output: #"{"result":{"id":"kv-id"}}"#)
+            .set(.cfSubcommand(args: ["d1", "create", "--name", "my-site-social"]), exitCode: 0, output: #"{"result":{"uuid":"d1-id"}}"#)
+            .set(.cfSubcommand(args: ["r2", "buckets", "create", "--name", "my-site-pod-blobs"]), exitCode: 0, output: "Created bucket my-site-pod-blobs")
+            .set(.cfSubcommand(args: ["d1", "migrations", "apply", "d1-id", "--dir", "worker/migrations"]), exitCode: 0, output: "Migrations applied")
         let command = SocialWorkerProvisionCommand(
             tokenSource: { "token" },
             executor: executor,
             solidOidcSigningKeySource: { _ in #"{"kty":"EC","crv":"P-256","x":"X","y":"Y","d":"D"}"# },
             webdavPepperSource: { _ in "PEPPER-VALUE" },
-            signInSecretStore: InMemorySecretStore(),
-            secretRunner: { _, name, value, _, _ in
-                secretRunnerLock.lock()
-                pushedSecrets.append((name, value))
-                secretRunnerLock.unlock()
-                return .init(stdout: "Success!", stderr: "", exitCode: 0)
-            }
+            signInSecretStore: InMemorySecretStore()
         )
         let indieauthWorker = worker(WorkerComposition.indieauthWorkerID, d1: true, kv: false, r2: false)
 
@@ -1504,8 +1451,9 @@ struct SocialWorkerProvisionCommandTests {
             Issue.record("expected success, got \(result)")
             return
         }
-        #expect(pushedSecrets.contains { $0.name == "OIDC_SIGNING_KEY" && $0.value.contains("P-256") })
-        #expect(pushedSecrets.contains { $0.name == "WEBDAV_PEPPER" && $0.value == "PEPPER-VALUE" })
+        let secrets = sentSecrets(executor)
+        #expect(secrets["OIDC_SIGNING_KEY"]?.contains("P-256") == true)
+        #expect(secrets["WEBDAV_PEPPER"] == "PEPPER-VALUE")
     }
 
     @Test("no solid-oidc/webdav worker means their sources and secret pushes never run")
@@ -1541,9 +1489,8 @@ struct SocialWorkerProvisionCommandTests {
     }
 }
 
-/// A mutable account-wide Worker-script-name list, so a test can simulate `wrangler secret put`'s
-/// side effect of auto-vivifying a script under the target name partway through a `provision()`
-/// call (#1075).
+/// A mutable account-wide Worker-script-name list, so a test can have a failed attempt leave this
+/// site's own Worker behind (#1075).
 private actor ToggleableWorkerNames {
     private var names: [String] = []
     func set(_ new: [String]) { names = new }

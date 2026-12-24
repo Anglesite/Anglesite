@@ -50,7 +50,7 @@ public enum WranglerInvocation {
     /// write, then `Config/cloudflare.config.ts`, as the guest's installed packages call for:
     ///
     /// - adapter 15 and `cf` installed: the file is written to the working directory, or, when
-    ///   the host has none, the script exits with ``cloudflareConfigMissingExitCode`` and says so
+    ///   the host has none for it (`CloudflareConfigFile.readForSiteRoot(siteDirectory:configDirectory:)`), the script exits with ``cloudflareConfigMissingExitCode`` and says so
     ///   on stderr, because that build would publish a Worker with no bindings;
     /// - anything else: any copy left by an earlier build is removed, because the file imports
     ///   `cf/config` and `astro check` fails on a site without that package.
@@ -60,9 +60,9 @@ public enum WranglerInvocation {
     /// has one by the time it builds, because `EmDashDeployTarget` writes both files first. The
     /// `cloudflare.config.ts` content travels base64-encoded as the positional `$1`, never
     /// spliced into the script.
-    public static func buildConfigStagingArgv(configDirectory: URL) -> [String]? {
+    public static func buildConfigStagingArgv(siteDirectory: URL, configDirectory: URL) -> [String]? {
         guard let wrangler = configStagingArgv(configDirectory: configDirectory) else { return nil }
-        let encoded = CloudflareConfigFile.read(configDirectory: configDirectory)
+        let encoded = CloudflareConfigFile.readForSiteRoot(siteDirectory: siteDirectory, configDirectory: configDirectory)
             .map { Data($0.utf8).base64EncodedString() } ?? ""
         let file = CloudflareConfigFile.filename
         let script = """
@@ -89,6 +89,11 @@ public enum WranglerInvocation {
     /// never on a command line or in a file.
     public static let deploySecretsEnvironmentKey = "ANGLESITE_DEPLOY_SECRETS_JSON"
 
+    /// Lets `cf deploy` replace a live version that `cf` didn't make. Going back to an earlier
+    /// version (`PublishGoBack`) uploads through Cloudflare's API, and `cf` would refuse every
+    /// publish after it.
+    static let replaceLiveVersionFlag = "--force"
+
     /// The guest shell script the `.wrangler` step runs (#2081): `cf deploy --prebuilt` when the
     /// build left Build Output v1 (`@astrojs/cloudflare` 15), otherwise `wrangler deploy`, as
     /// before. The step's own arguments (`--message`) follow the script as `"$@"`; both commands
@@ -97,7 +102,8 @@ public enum WranglerInvocation {
     /// - `--no-provision`: the app provisions the Worker's resources itself and records their
     ///   ids, so `cf` must never create one it doesn't know about.
     /// - No `--force`: in a non-interactive run `cf` stops on remote changes it didn't make, and
-    ///   that stop is the owner's to look at.
+    ///   that stop is the owner's to look at. The exception is `replaceLiveVersionFlag`, which the
+    ///   step passes when the change is the app's own; wrangler has no such flag and needs none.
     /// - `2>&1`: `cf` writes its whole deploy report to stderr; the step reads stdout for the
     ///   deployed URL and version ID, as it does for wrangler. For the same reason the missing-`cf`
     ///   reason goes to stdout: the step's result carries stdout only.
@@ -115,8 +121,101 @@ public enum WranglerInvocation {
         if [ ! -x node_modules/.bin/cf ]; then echo "\(cfMissingReason)"; exit \(cfMissingExitCode); fi; \
         printf '%s' "$\(deploySecretsEnvironmentKey)" | (unset \(deploySecretsEnvironmentKey); exec node_modules/.bin/cf deploy --prebuilt --no-provision "$@" 2>&1); exit $?; \
         fi; \
+        for argument do shift; [ "$argument" = \(replaceLiveVersionFlag) ] || set -- "$@" "$argument"; done; \
         printf '%s' "$\(deploySecretsEnvironmentKey)" | (unset \(deploySecretsEnvironmentKey); exec npx wrangler deploy "$@")
         """
+
+    // MARK: Static sites (#2081)
+
+    /// What `cf` needs beside a static site's `cloudflare.config.ts` to bundle its Worker with
+    /// Vite, by file name, in ``CloudflareConfigFile/staticSiteDirectory``. `cf` picks the bundler
+    /// from this `package.json` and doesn't look for one above it. The published files are the ones
+    /// that the site's own build wrote and the pre-deploy check scanned: Vite copies its public
+    /// directory unchanged.
+    static let staticWorkerProject: KeyValuePairs = [
+        "package.json": """
+            { "private": true, "type": "module", "devDependencies": { "@cloudflare/vite-plugin": "*", "vite": "*" } }
+
+            """,
+        "vite.config.ts": """
+            import { cloudflare } from "@cloudflare/vite-plugin";
+            import { defineConfig } from "vite";
+
+            export default defineConfig({ publicDir: "../../dist", plugins: [cloudflare()] });
+
+            """,
+    ]
+
+    /// The guest command that makes a static site's ``CloudflareConfigFile/staticSiteDirectory``
+    /// from `Config/cloudflare.config.ts`, for ``staticSiteDeployScript``: the file alone for a site
+    /// that has only files, and ``staticWorkerProject`` and the site's packages with it for one with
+    /// a Worker. `nil` when the host has no file. Each file's text is base64 in a positional
+    /// parameter, never spliced into the script.
+    static func staticSiteStagingArgv(configDirectory: URL) -> [String]? {
+        guard let config = CloudflareConfigFile.read(configDirectory: configDirectory) else { return nil }
+        let directory = CloudflareConfigFile.staticSiteDirectory
+        var files = [(name: CloudflareConfigFile.filename, text: config)]
+        var script = "rm -rf \(directory) && mkdir -p \(directory) && cd \(directory)"
+        if CloudflareConfigFile.runsWorker(config) {
+            files += staticWorkerProject.map { ($0.key, $0.value) }
+            script += " && ln -s ../../node_modules node_modules"
+        }
+        for (index, file) in files.enumerated() {
+            script += " && printf '%s' \"$\(index + 1)\" | base64 -d > \(file.name)"
+        }
+        return ["sh", "-c", script, "sh"] + files.map { Data($0.text.utf8).base64EncodedString() }
+    }
+
+    /// Why a static site's publish stopped with no `Config/cloudflare.config.ts` to stage.
+    static let staticSiteConfigMissingReason =
+        "Anglesite has no Cloudflare settings for this site yet. Publish the site again; the deploy log above says why they couldn't be written."
+
+    /// The exit status of ``staticSiteDeployScript`` on a site with Astro's Cloudflare adapter.
+    static let staticSiteAdapterExitCode: Int32 = 5
+
+    /// Why ``staticSiteDeployScript`` stopped there. The adapter puts the site's pages in another
+    /// directory, with server code that Anglesite doesn't publish, so `dist/` isn't the site.
+    static let staticSiteAdapterReason =
+        "This site uses Astro's Cloudflare adapter, and Anglesite can't publish a site that does. To publish it, take @astrojs/cloudflare out of the site's Astro settings and packages."
+
+    /// The reason a publish script of this type printed before it stopped with `exitCode`, or `nil`
+    /// when the deploy tool itself failed.
+    static func stopReason(exitCode: Int32, output: String) -> String? {
+        let reason: String
+        switch exitCode {
+        case cfMissingExitCode: reason = cfMissingReason
+        case staticSiteAdapterExitCode: reason = staticSiteAdapterReason
+        default: return nil
+        }
+        return output.contains(reason) ? reason : nil
+    }
+
+    /// The guest shell script the `.wrangler` step runs on a static site (#2081), in the directory
+    /// that `staticSiteStagingArgv(configDirectory:)` made. A site with a Worker is bundled with
+    /// `cf build`, then deployed as built; a site with only files is deployed from `dist/`.
+    /// Its flags, `2>&1` and the secrets are as ``deployScript`` says, but it always replaces what is
+    /// live, with a warning in the log, as `wrangler deploy` always did on these sites. `cf build`
+    /// runs the site's own code through Vite and needs no account, so it sees neither secrets nor token.
+    static let staticSiteDeployScript = """
+        if [ -d node_modules/@astrojs/cloudflare ]; then echo "\(staticSiteAdapterReason)"; exit \(staticSiteAdapterExitCode); fi; \
+        if [ ! -x node_modules/.bin/cf ]; then echo "\(cfMissingReason)"; exit \(cfMissingExitCode); fi; \
+        cf="$PWD/node_modules/.bin/cf"; cd \(CloudflareConfigFile.staticSiteDirectory) || exit 1; \
+        if [ -f package.json ]; then \
+        if [ ! -f node_modules/@cloudflare/vite-plugin/package.json ]; then echo "\(cfMissingReason)"; exit \(cfMissingExitCode); fi; \
+        (unset \(deploySecretsEnvironmentKey) CLOUDFLARE_API_TOKEN CLOUDFLARE_ACCOUNT_ID; exec "$cf" build </dev/null 2>&1) || exit $?; \
+        set -- --prebuilt "$@"; \
+        else set -- ../../dist "$@"; fi; \
+        if [ -n "$\(deploySecretsEnvironmentKey)" ]; then set -- "$@" --secrets-file /dev/stdin; fi; \
+        printf '%s' "$\(deploySecretsEnvironmentKey)" | (unset \(deploySecretsEnvironmentKey); exec "$cf" deploy --no-provision \(replaceLiveVersionFlag) "$@" 2>&1)
+        """
+
+    /// The guest shell script a `.cfSubcommand` step runs on a static site: the site's own `cf`
+    /// with the step's arguments as `"$@"`, as in ``cfSubcommandScript``. Such a site has no other
+    /// tool, so a missing `cf` stops the publish with the reason.
+    static let staticSiteCfSubcommandScript =
+        "if [ ! -x node_modules/.bin/cf ]; then echo \"\(cfMissingReason)\"; exit \(cfMissingExitCode); fi; exec node_modules/.bin/cf \"$@\" </dev/null"
+
+    // MARK: EmDash sites
 
     /// The exit status of ``cfSubcommandScript`` when the site doesn't publish with `cf` (its
     /// installed packages aren't `@astrojs/cloudflare` 15 and `cf`), so nothing ran.
@@ -128,6 +227,27 @@ public enum WranglerInvocation {
     /// the site didn't install. Its input is empty, so `cf` never waits on a prompt.
     public static let cfSubcommandScript =
         "if \(cloudflareToolchainTest); then exec node_modules/.bin/cf \"$@\" </dev/null; fi; exit \(notCloudflareToolchainExitCode)"
+
+    /// What a failed `cf` command printed, as text to read and to show. With no terminal, `cf`
+    /// ends a failed command with one line of JSON; Cloudflare's own errors in it become
+    /// `[code] message`, as `cf` prints them in a terminal. Any other output comes back unchanged.
+    static func cfFailureText(_ output: String) -> String {
+        struct Line: Decodable {
+            struct Failure: Decodable {
+                struct APIError: Decodable { var code: Int?; var message: String? }
+                var message: String
+                var errors: [APIError]?
+            }
+            var error: Failure
+        }
+        guard let line = output.split(whereSeparator: \.isNewline).last(where: { $0.hasPrefix(#"{"error":{"#) }),
+              let failure = try? JSONDecoder().decode(Line.self, from: Data(line.utf8)).error
+        else { return output }
+        let errors = (failure.errors ?? []).compactMap { error in
+            error.message.map { message in error.code.map { "[\($0)] \(message)" } ?? message }
+        }
+        return errors.isEmpty ? failure.message : errors.joined(separator: "\n")
+    }
 
     /// Filters `environment` down to the keys `scope` allows across the host→guest boundary.
     public static func guestEnvironment(from environment: [String: String], scope: EnvScope) -> [String: String] {

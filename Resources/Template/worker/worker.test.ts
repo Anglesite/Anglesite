@@ -2122,7 +2122,7 @@ test("micropub-to-activitypub fan-out: a successful create lands a Note in the o
   // `ctx.waitUntil` — it is NOT guaranteed to have completed just because `worker.fetch` resolved.
   // Capture this call's own context and explicitly `waitOnExecutionContext` it before checking the
   // outbox; without that wait this test is flaky-by-construction (a race, not a real "already
-  // landed" guarantee), per `@cloudflare/vitest-pool-workers`' documented waitUntil-testing helper.
+  // landed" guarantee), per `@cloudflare/vitest-plugin`' documented waitUntil-testing helper.
   const ctx = createExecutionContext();
   const createResponse = await worker.fetch(new Request(url, {
     method: "POST",

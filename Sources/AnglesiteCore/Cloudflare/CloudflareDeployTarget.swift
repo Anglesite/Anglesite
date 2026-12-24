@@ -38,6 +38,12 @@ public struct CloudflareDeployTarget: DeployTarget {
     /// best-effort convenience, not a hard gate, so it doesn't need every test call site to inject
     /// a fake the way the always-consulted `tokenSource` does.
     public typealias AccountIDSource = @Sendable (_ apiToken: String) async -> String?
+    /// Reads the Durable Object classes that Cloudflare holds a Worker's objects for (#2081).
+    /// Defaults to none, like ``AccountIDSource``; live targets pass
+    /// ``defaultDurableObjectClassesSource``.
+    public typealias DurableObjectClassesSource = @Sendable (
+        _ accountID: String, _ workerName: String, _ apiToken: String
+    ) async throws -> [WorkerDurableObjectClass]
 
     /// The token seam this target was constructed with. Exposed so `DeployModel.runDeploy` can
     /// forward the exact same seam into companion commands (e.g. `SocialWorkerProvisionCommand`)
@@ -63,17 +69,20 @@ public struct CloudflareDeployTarget: DeployTarget {
     /// The account-id seam this target was constructed with — see ``AccountIDSource``'s doc for
     /// why its default is inert `nil` rather than a production closure.
     public let accountIDSource: AccountIDSource
+    /// See ``DurableObjectClassesSource``. Exposed like the other seams, for `DeployModel` to forward.
+    public let durableObjectClassesSource: DurableObjectClassesSource
     /// Records each successful publish in the site's publish history (#2213), or `nil` to record
     /// nothing. Like `accountIDSource` it defaults to inert, so a test never reaches Cloudflare
     /// through it; the production call sites (`DeployTargetSelection.target(forID:)`, and
     /// `DeployModel` forwarding it into `SocialWorkerProvisionCommand`) pass `.live`.
     public let publishHistoryRecorder: PublishHistoryRecorder?
 
-    /// All six dependencies are injectable seams, so tests can drive a full deploy — credential
+    /// All dependencies are injectable seams, so tests can drive a full deploy — credential
     /// gate, name-conflict check, domain-config-drift check, publish — with a literal token, a
     /// canned script-name list, and a scripted executor, never touching the network or spawning a
-    /// process. Five have production defaults; `accountIDSource` deliberately doesn't (see its
-    /// doc) — production callers pass `CloudflareDeployTarget.defaultAccountIDSource` explicitly.
+    /// process. `accountIDSource` and `durableObjectClassesSource` deliberately have no production
+    /// default (see their docs): production callers pass `CloudflareDeployTarget.defaultAccountIDSource`
+    /// and `CloudflareDeployTarget.defaultDurableObjectClassesSource` explicitly.
     public init(
         tokenSource: @escaping TokenSource = CloudflareDeployTarget.keychainTokenSource,
         workerScriptNamesSource: @escaping WorkerScriptNamesSource = CloudflareDeployTarget.defaultWorkerScriptNames,
@@ -81,6 +90,7 @@ public struct CloudflareDeployTarget: DeployTarget {
         markdownForAgentsCommand: MarkdownForAgentsCommand = MarkdownForAgentsCommand(),
         domainConfigDriftSource: @escaping DomainConfigDriftSource = CloudflareDeployTarget.defaultDomainConfigDriftSource,
         accountIDSource: @escaping AccountIDSource = { _ in nil },
+        durableObjectClassesSource: @escaping DurableObjectClassesSource = { _, _, _ in [] },
         publishHistoryRecorder: PublishHistoryRecorder? = nil
     ) {
         self.tokenSource = tokenSource
@@ -89,6 +99,7 @@ public struct CloudflareDeployTarget: DeployTarget {
         self.markdownForAgentsCommand = markdownForAgentsCommand
         self.domainConfigDriftSource = domainConfigDriftSource
         self.accountIDSource = accountIDSource
+        self.durableObjectClassesSource = durableObjectClassesSource
         self.publishHistoryRecorder = publishHistoryRecorder
     }
 
@@ -183,6 +194,9 @@ public struct CloudflareDeployTarget: DeployTarget {
                 return .failed(reason: "wrangler was terminated", exitCode: nil)
             }
             return .failed(reason: wranglerResult.output.isEmpty ? "wrangler was terminated" : wranglerResult.output, exitCode: nil)
+        }
+        if let reason = WranglerInvocation.stopReason(exitCode: code, output: wranglerResult.output) {
+            return .failed(reason: reason, exitCode: code)
         }
         guard code == 0 else {
             return .failed(reason: "wrangler exited with code \(code)", exitCode: code)
@@ -546,5 +560,30 @@ public struct CloudflareDeployTarget: DeployTarget {
     /// (see there for why); passed explicitly by every call site that builds a live deploy target.
     public static let defaultAccountIDSource: AccountIDSource = { apiToken in
         try? await HTTPCloudflareClient().accountID(apiToken: apiToken)
+    }
+
+    /// The classes Cloudflare holds the Worker's objects for, by name, so that a publish keeps
+    /// declaring them after their feature is turned off (#2081). A list that can't be read doesn't
+    /// stop the publish: Cloudflare refuses a version that leaves out a class it holds, and erases
+    /// nothing. The log then says why the list was missing.
+    func heldDurableObjectClasses(
+        workerName: String, accountID: String?, apiToken: String, source: String
+    ) async -> [String] {
+        guard let accountID else { return [] }
+        do {
+            return try await durableObjectClassesSource(accountID, workerName, apiToken).map(\.name)
+        } catch {
+            await LogCenter.shared.append(
+                source: source, stream: .stderr,
+                text: "Couldn't read which data Cloudflare keeps for this site's features, so a feature that was turned off may stop this publish: \(error)")
+            return []
+        }
+    }
+
+    /// Production ``DurableObjectClassesSource``, via `HTTPCloudflareClient`. Passed explicitly, like
+    /// ``defaultAccountIDSource``.
+    public static let defaultDurableObjectClassesSource: DurableObjectClassesSource = { accountID, workerName, apiToken in
+        try await HTTPCloudflareClient().durableObjectClasses(
+            accountID: accountID, scriptName: workerName, apiToken: apiToken)
     }
 }
