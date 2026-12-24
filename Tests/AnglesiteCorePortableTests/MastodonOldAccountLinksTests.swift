@@ -40,7 +40,7 @@ struct MastodonOldAccountLinksTests {
         defer { try? FileManager.default.removeItem(at: root) }
         let old = "https://social.example.com/@amy"
         for path in [
-            ".site-config", "anglesite.json", "redirects.json", "src/data/profile.json", "src/pages/index.astro",
+            "anglesite.json", "redirects.json", "src/data/profile.json", "src/pages/index.astro",
             "src/pages/about.md", "src/content/notes/hello.md", "src/pages/tags/[tag]/index.astro",
             "src/components/Footer.astro", "src/layouts/BaseLayout.astro", "public/humans.txt", "public/photo.png",
             "node_modules/x/index.js", "src/node_modules/x/index.js", "dist/index.html", "worker/worker.ts",
@@ -52,11 +52,30 @@ struct MastodonOldAccountLinksTests {
         }
         try "nothing here\n".write(
             to: root.appendingPathComponent("src/pages/contact.md"), atomically: true, encoding: .utf8)
+        let settings = root.appendingPathComponent(".site-config")
+        try "AP_ALSO_KNOWN_AS=https://social.example.com/users/amy\nSITE_DOMAIN=example.org\n".write(
+            to: settings, atomically: true, encoding: .utf8)
         #expect(links.find(in: root) == [
             .page(address: "/"), .page(address: "/about"), .page(address: "/notes/hello"), .page(address: "/tags"),
             .profile, .redirects,
             .component(name: "BaseLayout"), .component(name: "Footer"), .file(name: "humans.txt"),
         ])
+    }
+
+    @Test("finds the old account in a redirect that the app wrote, and in a setting", arguments: [
+        ("public/_redirects", "/m https://social.example.com/@amy 301\n", OldAccountLink.redirects),
+        (".site-config", "AP_ALSO_KNOWN_AS=https://social.example.com/users/amy\nFEED=https://example.com/@amy.rss\n",
+         .settings),
+    ])
+    func namedFiles(path: String, text: String, place: OldAccountLink) throws {
+        let root = FileManager.default.temporaryDirectory
+            .appendingPathComponent("old-account-links-\(UUID().uuidString)", isDirectory: true)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let file = root.appendingPathComponent(path)
+        try FileManager.default.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try text.write(to: file, atomically: true, encoding: .utf8)
+        #expect(links.find(in: root) == [place])
+        #expect(try String(contentsOf: file, encoding: .utf8) == text)
     }
 
     @Test("a site with nothing in it has no such places")

@@ -264,18 +264,22 @@ struct MastodonMoveSheetView: View {
     /// the server, and the last step can't be undone.
     private func closing(from day: Date) -> some View {
         DisclosureGroup("Close your old server") {
-            VStack(alignment: .leading, spacing: 8) {
-                Text("This is only for you if you run or rent your old server. If someone else runs it, you have nothing to stop.")
-                Text("1. Wait until \(day, format: Self.day).")
-                Text("2. Download your archive. On your old server, go to Preferences ▸ Import and export ▸ Data export. Make a backup of the server too. Your old posts are only there, and you can't get them later.")
-                Text("3. On your site, change the links to your old account.")
-                oldAccountLinks
-                Text("4. Stop the server. If you only stop it, other servers keep their copies of your old posts.")
-                Text("To ask other servers to delete those copies, first run tootctl self-destruct, or ask your host to do it. It deletes every account on your old server, and you can't undo it. Keep the server on until it is done.")
-                Text("Don't use the address of your old server for a new Fediverse server. Anglesite doesn't stop your server or cancel its plan.")
+            // The sheet itself doesn't scroll, so this list must, on a small screen.
+            ScrollView {
+                VStack(alignment: .leading, spacing: 8) {
+                    Text("This is only for you if you run or rent your old server. If someone else runs it, you have nothing to stop.")
+                    Text("1. Wait until \(day, format: Self.day).")
+                    Text("2. Download your archive. On your old server, go to Preferences ▸ Import and export ▸ Data export. Make a backup of the server too. Your old posts are only there, and you can't get them later.")
+                    Text("3. On your site, change the links to your old account.")
+                    oldAccountLinks
+                    Text("4. Stop the server. If you only stop it, other servers keep their copies of your old posts.")
+                    Text("To ask other servers to delete those copies, first run tootctl self-destruct, or ask your host to do it. It deletes every account on your old server, and you can't undo it. Keep the server on until it is done.")
+                    Text("Don't use the address of your old server for a new Fediverse server. Anglesite doesn't stop your server or cancel its plan.")
+                }
+                .font(.callout)
+                .frame(maxWidth: .infinity, alignment: .leading)
             }
-            .font(.callout)
-            .frame(maxWidth: .infinity, alignment: .leading)
+            .frame(maxHeight: 300)
             .padding(.top, 4)
         }
         .accessibilityIdentifier(AXID.mastodonMoveCloseServer)
@@ -286,16 +290,12 @@ struct MastodonMoveSheetView: View {
         Group {
             if let links = model.oldAccountLinks {
                 if links.isEmpty {
-                    Text("Anglesite found none on your pages or in your settings.")
+                    Text("Anglesite found none in your site's pages and files.")
                 } else {
                     Text("Anglesite found your old account in these places, and doesn't change them:")
-                    ScrollView {
-                        VStack(alignment: .leading, spacing: 2) {
-                            ForEach(links, id: \.self) { Text(Self.name(of: $0)).textSelection(.enabled) }
-                        }
-                        .frame(maxWidth: .infinity, alignment: .leading)
+                    VStack(alignment: .leading, spacing: 2) {
+                        ForEach(links, id: \.self) { Text(Self.name(of: $0)).textSelection(.enabled) }
                     }
-                    .frame(maxHeight: 110)
                 }
                 if model.articlesAreInEmDash {
                     Text("Anglesite can't look in your articles in EmDash. Search for your old account there.")
@@ -312,6 +312,7 @@ struct MastodonMoveSheetView: View {
         case .page(address: "/"): String(localized: "Home page")
         case .page(let address): address
         case .profile: String(localized: "Your profile")
+        case .settings: String(localized: "Website settings")
         case .redirects: String(localized: "Redirects")
         case .component(let name): String(localized: "\(name) (component)")
         case .file(let name): name

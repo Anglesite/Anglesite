@@ -6,6 +6,7 @@ public enum OldAccountLink: Sendable, Hashable, Comparable {
     case page(address: String)
     /// The owner's profile, on the site or for the Fediverse.
     case profile
+    case settings
     case redirects
     /// A component or a layout, which can be on many pages. The name has no file extension.
     case component(name: String)
@@ -25,6 +26,10 @@ struct OldAccountLinks: Sendable {
         "xml", "yaml", "yml",
     ]
     private static let skippedDirectories: Set<String> = ["node_modules", "dist", ".astro", ".git"]
+
+    private static let settingsFile = ".site-config"
+    /// The app's own redirects go here too. It has no extension, so it is searched by name.
+    private static let redirectsFile = "public/_redirects"
 
     private let pattern: NSRegularExpression?
 
@@ -59,13 +64,20 @@ struct OldAccountLinks: Sendable {
     /// The places in the site at `sourceDirectory`, each one time, pages first.
     func find(in sourceDirectory: URL) -> [OldAccountLink] {
         let root = sourceDirectory.standardizedFileURL.path
-        var files = ["anglesite.json", "redirects.json"].map(sourceDirectory.appendingPathComponent)
+        var files = [Self.settingsFile, "anglesite.json", "redirects.json", Self.redirectsFile]
+            .map(sourceDirectory.appendingPathComponent)
         for directory in ["src", "public"] {
             files += Self.files(in: sourceDirectory.appendingPathComponent(directory, isDirectory: true))
         }
         let places = files.compactMap { file -> OldAccountLink? in
-            guard let text = try? String(contentsOf: file, encoding: .utf8), isNamed(in: text) else { return nil }
-            return Self.place(ofFile: String(file.standardizedFileURL.path.dropFirst(root.count + 1)))
+            guard var text = try? String(contentsOf: file, encoding: .utf8) else { return nil }
+            let path = String(file.standardizedFileURL.path.dropFirst(root.count + 1))
+            if path == Self.settingsFile {
+                for entry in MovedFromAccounts.entries(in: text) {
+                    text = MovedFromAccounts.removing(entry, from: text)
+                }
+            }
+            return isNamed(in: text) ? Self.place(ofFile: path) : nil
         }
         return Set(places).sorted()
     }
@@ -76,7 +88,8 @@ struct OldAccountLinks: Sendable {
         let bareName = (name as NSString).deletingPathExtension
         switch path {
         case "anglesite.json", "src/data/profile.json": return .profile
-        case "redirects.json": return .redirects
+        case settingsFile: return .settings
+        case "redirects.json", redirectsFile: return .redirects
         default: break
         }
         let isPage = ["astro", "html", "md", "mdoc", "mdx"].contains((path as NSString).pathExtension.lowercased())

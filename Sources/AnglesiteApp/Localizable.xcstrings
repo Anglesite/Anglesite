@@ -1621,7 +1621,7 @@
     "Anglesite found no accounts in that file." : {
 
     },
-    "Anglesite found none on your pages or in your settings." : {
+    "Anglesite found none in your site's pages and files." : {
 
     },
     "Anglesite found your old account in these places, and doesn't change them:" : {
@@ -8666,6 +8666,9 @@
 
     },
     "Website name" : {
+
+    },
+    "Website settings" : {
 
     },
     "Weeks: %lld" : {
