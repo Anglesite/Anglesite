@@ -50,6 +50,7 @@
     "@astrojs/check": "^0.9.12",
     "@astrojs/react": "^7.1.10",
     "@cloudflare/vitest-plugin": "1.13.0",
+    "@cloudflare/vitest-pool-workers": "0.23.0",
     "@cloudflare/workers-types": "5.20261217.1",
     "@keystatic/astro": "^6.0.0",
     "@keystatic/core": "^0.6.9",
