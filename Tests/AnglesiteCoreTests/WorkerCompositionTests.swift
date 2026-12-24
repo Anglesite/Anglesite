@@ -713,6 +713,8 @@ struct WorkerCompositionTests {
             siteName: "my-site", workers: workers.map { worker($0, d1: true, kv: false, r2: false) }).toml
         #expect(toml.contains("MASTODON_API = \"true\"") == isOn)
         #expect(toml.contains("binding = \"AUTH_DB\""))
+        // The sign-in page counts attempts here, and no catalog entry asks for it.
+        #expect(toml.contains("binding = \"SOCIAL_KV\""))
         #expect(toml.contains("name = \"ACTOR\""))
     }
 

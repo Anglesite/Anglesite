@@ -219,7 +219,7 @@ public actor SocialWorkerProvisionTarget: DeployTarget {
             }
         }
 
-        if workers.contains(where: { $0.resources.needsKV }) || mcpEnabled {
+        if WorkerComposition.needsSocialKV(workers: workers, mcpEnabled: mcpEnabled) {
             if resources.kvNamespaceID == nil {
                 let name = "\(siteName)-social"
                 let result = await run(tool.createNamespace(titled: name), context: context, environment: environment, source: source)

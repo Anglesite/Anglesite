@@ -306,6 +306,8 @@ export { SolidPodObject };
 
 const RATE_LIMIT_WINDOW_SECONDS = 3600;
 const RATE_LIMIT_MAX_PER_WINDOW = 5;
+/** App registrations and token requests per address. One sign-in to a Mastodon app takes two. */
+const MASTODON_SIGN_IN_MAX_PER_WINDOW = 20;
 const MAX_SUBJECT_LENGTH = 200;
 const MAX_FROM_LENGTH = 200;
 const MAX_MESSAGE_LENGTH = 10_000;
@@ -546,7 +548,13 @@ ${hidden}
 
 async function readBoundedForm(request: Request): Promise<URLSearchParams | null> {
   if (!(request.headers.get("content-type") ?? "").includes("application/x-www-form-urlencoded")) return null;
-  if (!request.body) return new URLSearchParams();
+  const body = await readBoundedBody(request);
+  return body && new URLSearchParams(new TextDecoder().decode(body));
+}
+
+/** The whole body of `request`, or `null` if it is longer than any sign-in request is. */
+async function readBoundedBody(request: Request): Promise<Uint8Array | null> {
+  if (!request.body) return new Uint8Array();
   const reader = request.body.getReader();
   const chunks: Uint8Array[] = [];
   let size = 0;
@@ -566,25 +574,30 @@ async function readBoundedForm(request: Request): Promise<URLSearchParams | null
     body.set(chunk, offset);
     offset += chunk.byteLength;
   }
-  return new URLSearchParams(new TextDecoder().decode(body));
+  return body;
 }
 
-async function consentRateLimitKey(request: Request): Promise<string> {
+async function signInRateLimitKey(request: Request, name: string): Promise<string> {
   const ip = request.headers.get("CF-Connecting-IP") ?? "unknown";
   const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(ip));
-  return `indieauth-login:${base64url(new Uint8Array(digest)).slice(0, 32)}`;
+  return `${name}:${base64url(new Uint8Array(digest)).slice(0, 32)}`;
 }
 
-async function isConsentRateLimited(request: Request, env: WorkerEnv): Promise<boolean> {
+function isConsentRateLimited(request: Request, env: WorkerEnv): Promise<boolean> {
+  return isSignInRateLimited(request, env, "indieauth-login", RATE_LIMIT_MAX_PER_WINDOW);
+}
+
+/** Whether this address made more than `max` requests of the kind `name` in the last hour. */
+async function isSignInRateLimited(request: Request, env: WorkerEnv, name: string, max: number): Promise<boolean> {
   if (!env.SOCIAL_KV) {
     // Fail closed: an unbound KV must never silently disable the limiter.
     console.warn(JSON.stringify({ event: "indieauth.consent_rate_limit_unavailable" }));
     return true;
   }
-  const key = await consentRateLimitKey(request);
+  const key = await signInRateLimitKey(request, name);
   const raw = await env.SOCIAL_KV.get(key);
   const count = raw ? Number.parseInt(raw, 10) : 0;
-  if (count >= RATE_LIMIT_MAX_PER_WINDOW) return true;
+  if (count >= max) return true;
   await env.SOCIAL_KV.put(key, String(count + 1), { expirationTtl: RATE_LIMIT_WINDOW_SECONDS });
   return false;
 }
@@ -1929,13 +1942,54 @@ async function withPreferredUsername(
   }
   if (method === "HEAD") return response;
   const doc = (await response.json()) as Record<string, unknown>;
-  doc.preferredUsername = preferredUsername;
-  if (typeof doc.webfinger === "string") {
-    doc.webfinger = `acct:${preferredUsername}@${host}`;
-  }
+  setHandle(doc, preferredUsername, host);
   const headers = new Headers(response.headers);
   headers.delete("content-length");
   return new Response(JSON.stringify(doc), { status: response.status, headers });
+}
+
+function setHandle(actor: Record<string, unknown>, preferredUsername: string, host: string): void {
+  actor.preferredUsername = preferredUsername;
+  if (typeof actor.webfinger === "string") {
+    actor.webfinger = `acct:${preferredUsername}@${host}`;
+  }
+}
+
+type ActorNamespace = NonNullable<WorkerEnv["ACTOR"]>;
+
+/** `withHandleInProfileReports`' results. `@dwk/activitypub` limits its reports per namespace object. */
+const handleNamespaces = new WeakMap<ActorNamespace, Map<string, ActorNamespace>>();
+
+/**
+ * `actor`, with the handle in the profile that `@dwk/activitypub` stores through it (#2687). The
+ * package sends that copy to all followers when the profile changes, and it has the same wrong
+ * handle that {@link withPreferredUsername} corrects in the served document: followers would see
+ * the account as `site`.
+ */
+export function withHandleInProfileReports(
+  actor: ActorNamespace,
+  preferredUsername: string,
+  host: string,
+): ActorNamespace {
+  const handle = `${preferredUsername}@${host}`;
+  const known = handleNamespaces.get(actor) ?? new Map<string, ActorNamespace>();
+  handleNamespaces.set(actor, known);
+  const existing = known.get(handle);
+  if (existing) return existing;
+  // The package's front door calls only these two methods, and only `fetch` on the stub.
+  const wrapped = {
+    idFromName: (name: string) => actor.idFromName(name),
+    get: (id: DurableObjectId) => ({
+      async fetch(request: Request): Promise<Response> {
+        if (!new URL(request.url).pathname.endsWith("/__profile")) return actor.get(id).fetch(request);
+        const report = (await request.json()) as { document: Record<string, unknown> };
+        setHandle(report.document, preferredUsername, host);
+        return actor.get(id).fetch(new Request(request, { body: JSON.stringify(report) }));
+      },
+    }),
+  } as unknown as ActorNamespace;
+  known.set(handle, wrapped);
+  return wrapped;
 }
 
 /**
@@ -1961,7 +2015,8 @@ function handleActivityPub(
   const host = new URL(baseUrl).hostname;
   const preferredUsername = resolvePreferredUsername(env, host);
   const activitypub = createActivityPub(config);
-  return activitypub(request, env as unknown as ActivityPubEnv, ctx).then((response) =>
+  const namedEnv = { ...env, ACTOR: env.ACTOR && withHandleInProfileReports(env.ACTOR, preferredUsername, host) };
+  return activitypub(request, namedEnv as unknown as ActivityPubEnv, ctx).then((response) =>
     withPreferredUsername(request, response, actorPath(env), preferredUsername, host),
   );
 }
@@ -2067,13 +2122,20 @@ function hasMastodonApi(env: Pick<WorkerEnv, "MASTODON_API">): boolean {
   return env.MASTODON_API?.trim() === "true";
 }
 
+/** Whether an app can sign in: the owner's password, the signing key, and the store for the limit on attempts. */
+function canSignInMastodonApps<E extends WorkerEnv>(
+  env: E,
+): env is E & Required<Pick<WorkerEnv, "INDIEAUTH_OWNER_PASSWORD" | "TOKEN_SIGNING_KEY" | "SOCIAL_KV">> {
+  return Boolean(env.INDIEAUTH_OWNER_PASSWORD && env.TOKEN_SIGNING_KEY && env.SOCIAL_KV);
+}
+
 /**
  * The owner's answer on {@link mastodonConsentPage}, with the owner password that approves every
  * other sign-in to this site. It goes back to `/oauth/authorize` with a signed proof.
  */
 export async function handleMastodonConsent(request: Request, env: WorkerEnv): Promise<Response> {
   if (!hasMastodonApi(env)) return notFound();
-  if (!env.INDIEAUTH_OWNER_PASSWORD || !env.TOKEN_SIGNING_KEY || !env.SOCIAL_KV || !env.AUTH_DB) {
+  if (!canSignInMastodonApps(env) || !env.AUTH_DB) {
     return new Response("Sign-in for Mastodon apps is not configured", { status: 503 });
   }
   if (await isConsentRateLimited(request, env)) return new Response("Too Many Requests", { status: 429 });
@@ -2086,8 +2148,11 @@ export async function handleMastodonConsent(request: Request, env: WorkerEnv): P
   if (form.get("sign_out_others") === "1") {
     // The tokens have no end date and `/oauth/revoke` needs the token itself, so this is how the
     // owner stops a copied one. `@dwk/mastodon-api` has no call for it. Its table is there: it made
-    // it when the app registered.
-    await env.AUTH_DB.prepare("UPDATE mastodon_tokens SET revoked = 1 WHERE revoked = 0").run();
+    // it when the app registered. An approved app that has not yet fetched its token has a code.
+    await env.AUTH_DB.batch([
+      env.AUTH_DB.prepare("UPDATE mastodon_codes SET used = 1 WHERE used = 0"),
+      env.AUTH_DB.prepare("UPDATE mastodon_tokens SET revoked = 1 WHERE revoked = 0"),
+    ]);
   }
 
   const fields: Record<string, string> = {};
@@ -2110,11 +2175,38 @@ export async function handleMastodonConsent(request: Request, env: WorkerEnv): P
  * It answers 404 while it is off, unlike the other handlers in this file: other servers and apps
  * try `/api/v1/instance` on any address, and a 503 tells them to come back.
  */
-function handleMastodonApi(request: Request, env: WorkerEnv, ctx: ExecutionContext): Promise<Response> | Response {
+async function handleMastodonApi(request: Request, env: WorkerEnv, ctx: ExecutionContext): Promise<Response> {
   if (!hasMastodonApi(env)) return notFound();
   const config = activityPubConfig(request, env);
-  if (!config || !env.ACTOR || !env.AUTH_DB || !env.TOKEN_SIGNING_KEY || !env.INDIEAUTH_OWNER_PASSWORD) {
+  if (!config || !env.ACTOR || !env.AUTH_DB || !canSignInMastodonApps(env)) {
     return new Response("The Mastodon API is not configured", { status: 503 });
+  }
+  // Anyone can call these two, before any sign-in, and an app's registration adds a row to the
+  // site's database.
+  const { pathname } = new URL(request.url);
+  if (request.method === "POST" && (pathname === "/api/v1/apps" || pathname === "/oauth/token")) {
+    if (await isSignInRateLimited(request, env, "mastodon-sign-in", MASTODON_SIGN_IN_MAX_PER_WINDOW)) {
+      return new Response("Too Many Requests", { status: 429 });
+    }
+  }
+  if (request.body) {
+    const body = await readBoundedBody(request);
+    if (!body) return new Response("Payload Too Large", { status: 413 });
+    request = new Request(request, { body });
+  }
+  if (request.method === "POST" && pathname === "/oauth/token") {
+    // The other grant, `client_credentials`, gives any registered app a token with no approval, and
+    // `@dwk/mastodon-api` lets that token read all the owner's posts, contacts-only ones too. What
+    // goes on is written again from the fields that were checked, so both read the same grant.
+    const fields = await parseRequestFields(request).catch(() => null);
+    if (fields?.grant_type !== "authorization_code") {
+      const error = { error: "unsupported_grant_type", error_description: "Only authorization_code is supported" };
+      return Response.json(error, { status: 400, headers: { "access-control-allow-origin": "*" } });
+    }
+    const headers = new Headers(request.headers);
+    headers.delete("content-length");
+    headers.set("content-type", "application/x-www-form-urlencoded");
+    request = new Request(request.url, { method: "POST", headers, body: new URLSearchParams(fields) });
   }
   const { baseUrl, actor } = config;
   const host = new URL(baseUrl).hostname;
@@ -2719,7 +2811,7 @@ function liveAPIs(baseUrl: string, request: Request, env: WorkerEnv): LiveAPI[] 
         link("/.well-known/nodeinfo", "https://nodeinfo.diaspora.software/"),
       ],
     });
-    if (hasMastodonApi(env) && env.AUTH_DB && env.TOKEN_SIGNING_KEY && env.INDIEAUTH_OWNER_PASSWORD) {
+    if (hasMastodonApi(env) && env.AUTH_DB && canSignInMastodonApps(env)) {
       apis.push({
         name: "mastodon-api",
         displayName: "Mastodon client API",

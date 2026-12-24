@@ -138,6 +138,15 @@ public enum WorkerComposition {
         mastodonApiWorkerID: [indieauthWorkerID],
     ]
 
+    /// Whether the composed Worker needs `SOCIAL_KV`. Provisioning creates the namespace on this and
+    /// `generateWranglerToml` binds it on this, so one never happens without the other. No catalog
+    /// entry asks for a KV namespace, but two parts of the template count requests in it, and both
+    /// refuse every request without it: the MCP server (#1576), and the page where the owner
+    /// approves a sign-in with IndieAuth (#2687).
+    static func needsSocialKV(workers: [WorkerDescriptor], mcpEnabled: Bool) -> Bool {
+        mcpEnabled || workers.contains { $0.resources.needsKV || $0.id == indieauthWorkerID }
+    }
+
     /// The bespoke app-side inbox-capture route (#587) — not a `@dwk/workers` catalog worker, so
     /// its claim lives here rather than in `catalog.json`. Appended automatically when
     /// `generateWranglerToml` is called with `inboxCaptureEnabled`.
@@ -733,12 +742,7 @@ public enum WorkerComposition {
             lines.append("crons = [\(list)]")
         }
 
-        // #1576: a plain-blog site with only `experimental.mcp` on has no `needsKV`-flagged
-        // worker active, but `worker/mcp-server.ts`'s rate limiter still needs SOCIAL_KV bound —
-        // `SocialWorkerProvisionCommand.provision` already gates *creating* the namespace on
-        // `mcpEnabled` too (its own `needsKV || mcpEnabled` check), so this TOML-emission gate
-        // must match or the namespace gets created but never bound into the deployed Worker.
-        if workers.contains(where: { $0.resources.needsKV }) || mcpEnabled {
+        if needsSocialKV(workers: workers, mcpEnabled: mcpEnabled) {
             lines.append("")
             lines.append("[[kv_namespaces]]")
             lines.append("binding = \"SOCIAL_KV\"")

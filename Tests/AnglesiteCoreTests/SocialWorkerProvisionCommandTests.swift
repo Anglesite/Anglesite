@@ -139,6 +139,7 @@ struct SocialWorkerProvisionCommandTests {
         let site = try temporaryDirectory()
         #expect(!FileManager.default.fileExists(atPath: WranglerConfigFile.url(configDirectory: TestSiteLayout.configDirectory(for: site)).path))
         let executor = successExecutor(url: "https://example.com")
+            .set(.wranglerSubcommand(args: ["kv", "namespace", "create", "my-site-social"]), exitCode: 0, output: #"{"result":{"id":"kv-id"}}"#)
             .set(.wranglerSubcommand(args: ["d1", "create", "my-site-social"]), exitCode: 0, output: #"{"result":{"uuid":"d1-id"}}"#)
             .set(.wranglerSubcommand(args: ["d1", "migrations", "apply", "AUTH_DB", "--remote"]), exitCode: 0, output: "Migrations applied")
         let command = SocialWorkerProvisionCommand(tokenSource: { "token" }, executor: executor)
@@ -199,6 +200,7 @@ struct SocialWorkerProvisionCommandTests {
         // assertion below. The AUTH_DB migration always runs when indieauth is active regardless
         // of whether D1 was just created or already known, so it still needs scripting.
         let executor = successExecutor()
+            .set(.wranglerSubcommand(args: ["kv", "namespace", "create", "my-site-social"]), exitCode: 0, output: #"{"result":{"id":"kv-id"}}"#)
             .set(.wranglerSubcommand(args: ["d1", "migrations", "apply", "AUTH_DB", "--remote"]), exitCode: 0, output: "Migrations applied")
         let command = SocialWorkerProvisionCommand(tokenSource: { "token" }, executor: executor)
         let indieauth = worker(WorkerComposition.indieauthWorkerID, d1: true, kv: false, r2: false)
@@ -713,6 +715,7 @@ struct SocialWorkerProvisionCommandTests {
     func provisionsMicropubWithIndieauth() async throws {
         let site = try temporaryDirectory()
         let executor = successExecutor()
+            .set(.wranglerSubcommand(args: ["kv", "namespace", "create", "my-site-social"]), exitCode: 0, output: #"{"result":{"id":"kv-id"}}"#)
             .set(.wranglerSubcommand(args: ["d1", "create", "my-site-social"]), exitCode: 0, output: #"{"result":{"uuid":"d1-id"}}"#)
             .set(.wranglerSubcommand(args: ["r2", "bucket", "create", "my-site-media"]), exitCode: 0, output: "Created bucket my-site-media")
             .set(.wranglerSubcommand(args: ["d1", "migrations", "apply", "AUTH_DB", "--remote"]), exitCode: 0, output: "Migrations applied")
@@ -1246,6 +1249,7 @@ struct SocialWorkerProvisionCommandTests {
     func micropubWritesEnabledFlag() async throws {
         let siteDirectory = try temporaryDirectory()
         let executor = successExecutor(url: "https://example.com")
+            .set(.wranglerSubcommand(args: ["kv", "namespace", "create", "my-site-social"]), exitCode: 0, output: #"{"result":{"id":"kv-id"}}"#)
             .set(.wranglerSubcommand(args: ["d1", "create", "my-site-social"]), exitCode: 0, output: #"{"result":{"uuid":"d1-id"}}"#)
             .set(.wranglerSubcommand(args: ["r2", "bucket", "create", "my-site-media"]), exitCode: 0, output: "Created bucket my-site-media")
             .set(.wranglerSubcommand(args: ["d1", "migrations", "apply", "AUTH_DB", "--remote"]), exitCode: 0, output: "Migrations applied")
@@ -1265,6 +1269,7 @@ struct SocialWorkerProvisionCommandTests {
     func micropubDeactivationReconcilesFlagToFalse() async throws {
         let siteDirectory = try temporaryDirectory()
         let executor = successExecutor(url: "https://example.com")
+            .set(.wranglerSubcommand(args: ["kv", "namespace", "create", "my-site-social"]), exitCode: 0, output: #"{"result":{"id":"kv-id"}}"#)
             .set(.wranglerSubcommand(args: ["d1", "create", "my-site-social"]), exitCode: 0, output: #"{"result":{"uuid":"d1-id"}}"#)
             .set(.wranglerSubcommand(args: ["r2", "bucket", "create", "my-site-media"]), exitCode: 0, output: "Created bucket my-site-media")
             .set(.wranglerSubcommand(args: ["d1", "migrations", "apply", "AUTH_DB", "--remote"]), exitCode: 0, output: "Migrations applied")
@@ -1428,6 +1433,7 @@ struct SocialWorkerProvisionCommandTests {
     func provisionsSolidPodBlobsBucket() async throws {
         let site = try temporaryDirectory()
         let executor = successExecutor()
+            .set(.wranglerSubcommand(args: ["kv", "namespace", "create", "my-site-social"]), exitCode: 0, output: #"{"result":{"id":"kv-id"}}"#)
             .set(.wranglerSubcommand(args: ["d1", "create", "my-site-social"]), exitCode: 0, output: #"{"result":{"uuid":"d1-id"}}"#)
             .set(.wranglerSubcommand(args: ["r2", "bucket", "create", "my-site-media"]), exitCode: 0, output: "Created bucket my-site-media")
             .set(.wranglerSubcommand(args: ["r2", "bucket", "create", "my-site-pod-blobs"]), exitCode: 0, output: "Created bucket my-site-pod-blobs")
@@ -1461,6 +1467,7 @@ struct SocialWorkerProvisionCommandTests {
     func pushesSolidOidcAndWebdavSecrets() async throws {
         let site = try temporaryDirectory()
         let executor = successExecutor()
+            .set(.wranglerSubcommand(args: ["kv", "namespace", "create", "my-site-social"]), exitCode: 0, output: #"{"result":{"id":"kv-id"}}"#)
             .set(.wranglerSubcommand(args: ["d1", "create", "my-site-social"]), exitCode: 0, output: #"{"result":{"uuid":"d1-id"}}"#)
             .set(.wranglerSubcommand(args: ["r2", "bucket", "create", "my-site-pod-blobs"]), exitCode: 0, output: "Created bucket my-site-pod-blobs")
             .set(.wranglerSubcommand(args: ["d1", "migrations", "apply", "AUTH_DB", "--remote"]), exitCode: 0, output: "Migrations applied")
