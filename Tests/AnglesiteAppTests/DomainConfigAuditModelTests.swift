@@ -65,6 +65,12 @@ private struct StubLandingAddressProbe: LandingAddressProbing {
     func landingHost(from host: String) async -> String? { landings[host] }
 }
 
+/// "Don't know" for every DNS question, so no test asks a real resolver (#1994).
+private struct NoPublicDNS: PublicDNSLooking {
+    func addresses(of host: String) async -> [String]? { nil }
+    func nameservers(of domain: String) async -> [String]? { nil }
+}
+
 /// `.timeLimit`: see #1349 — the full `AnglesiteAppTests` target has hung indefinitely under
 /// local machine contention (many concurrent `swift test` runs oversubscribing the cooperative
 /// thread pool), with this suite one of the observed stall points. A wedged test now fails as an
@@ -513,6 +519,42 @@ struct DomainConfigAuditModelTests {
         }
         #expect(findings.map(\.title) == ["www.example.com doesn't lead to your main address"])
         #expect(plan.isEmpty)
+    }
+
+    @MainActor
+    @Test("runAudit() reports that another site answers at the domain, and doesn't check that site's page")
+    func runAuditFlagsAnotherHost() async throws {
+        let cfToken = await CloudflareAPITokenTestEnvironment.shared.claimSet()
+        defer { cfToken.release() }
+        let (site, cleanup) = try tempSite(declaring: DomainConfig(domain: .init(hostname: "example.com")))
+        defer { cleanup() }
+        try PublishedHeaders.record("/*\n  X-Frame-Options: DENY\n", in: site.configDirectory)
+        try "DOMAIN=example.com\nCF_DOMAIN_ATTACHED=example.com\nCF_PROJECT_NAME=news\n".write(
+            to: site.sourceDirectory.appendingPathComponent(".site-config"), atomically: true, encoding: .utf8)
+        let reader = StubCloudflareReader(zoneID: "z1", state: StubCloudflareReader.defaultState)
+        reader.workerNames = ["news", "shop"]
+        reader.routes = []
+        let writer = StubCloudflareWriter()
+        writer.attachedWorkers = ["example.com": "shop"]
+        let probe = StubServedHeadersProbe(headers: [:])
+        let model = DomainConfigAuditModel(
+            reader: reader, writer: writer, keychain: keychain,
+            resolutionProbe: StubDomainResolutionProbe(resultsByHost: ["example.com": .resolved]),
+            servedHeadersProbe: probe, certificateProbe: StubTLSCertificateProbe(),
+            landingProbe: StubLandingAddressProbe(landings: ["example.com": "www.example.com"]),
+            publicDNS: NoPublicDNS())
+        model.configure(site: site)
+
+        model.runAudit()
+        try await waitUntil("the audit to finish") { !model.isRunning }
+
+        guard case .results(let findings, let plan, _, _) = model.phase else {
+            Issue.record("expected .results, got \(model.phase)")
+            return
+        }
+        #expect(findings.map(\.title) == ["example.com leads to another site"])
+        #expect(plan.isEmpty)
+        #expect(probe.requestedDomains.isEmpty)
     }
 
     @MainActor

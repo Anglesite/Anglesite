@@ -45,6 +45,7 @@ final class DomainConfigAuditModel {
     private let servedHeadersProbe: any ServedHeadersProbing
     private let certificateProbe: any TLSCertificateProbing
     private let landingProbe: any LandingAddressProbing
+    private let publicDNS: any PublicDNSLooking
     private var inFlight: Task<Void, Never>?
 
     private var currentSite: CurrentSite?
@@ -56,7 +57,8 @@ final class DomainConfigAuditModel {
         resolutionProbe: any DomainResolutionProbing = SystemDomainResolutionProbe(),
         servedHeadersProbe: any ServedHeadersProbing = HTTPServedHeadersProbe(),
         certificateProbe: any TLSCertificateProbing = SystemTLSCertificateProbe(),
-        landingProbe: any LandingAddressProbing = HTTPLandingAddressProbe()
+        landingProbe: any LandingAddressProbing = HTTPLandingAddressProbe(),
+        publicDNS: any PublicDNSLooking = PublicDNSLookup()
     ) {
         self.reader = reader
         self.writer = writer
@@ -65,6 +67,7 @@ final class DomainConfigAuditModel {
         self.servedHeadersProbe = servedHeadersProbe
         self.certificateProbe = certificateProbe
         self.landingProbe = landingProbe
+        self.publicDNS = publicDNS
     }
 
     /// Threaded from `SiteWindowModel.loadAndStart`, mirroring `HardenModel.configure(site:)`.
@@ -196,18 +199,30 @@ final class DomainConfigAuditModel {
             let state = try await reader.zoneState(zoneID: zoneID, domain: domain, apiToken: token)
             let records = try await reader.listDNSRecords(zoneID: zoneID, apiToken: token)
             let www = await wwwResolution
-            async let mainAddress = MainAddressAudit.findings(
-                declared: declared, live: state, domain: domain, www: www,
-                sourceDirectory: site.sourceDirectory, landingProbe: landingProbe, certificateProbe: certificateProbe)
-            let findings = DomainConfigAudit.evaluate(
-                declared: declared, live: state, liveDNSRecords: records, domain: domain)
-                + DomainResolutionAudit.evaluate(domain: domain, apex: await apexResolution, www: www)
-                + TLSCertificateAudit.evaluate(domain: domain, result: await certificate)
-                + (await PublishedHeaders.findings(
+            let siteHost = await SiteHostAudit.findings(
+                declared: declared, domain: domain, zoneID: zoneID, records: records,
+                sourceDirectory: site.sourceDirectory, apiToken: token,
+                sources: .init(
+                    reader: reader, writer: writer, publicDNS: publicDNS,
+                    landingProbe: landingProbe, headersProbe: servedHeadersProbe))
+            var livePage: [DomainConfigAudit.Finding] = []
+            // While another host answers, its page would only add advice that doesn't help.
+            if siteHost.isEmpty {
+                async let mainAddress = MainAddressAudit.findings(
+                    declared: declared, live: state, domain: domain, www: www,
+                    sourceDirectory: site.sourceDirectory, landingProbe: landingProbe, certificateProbe: certificateProbe)
+                livePage = await PublishedHeaders.findings(
                     deployTarget: declared.deployTarget, domain: domain,
                     sourceDirectory: site.sourceDirectory, configDirectory: site.configDirectory,
-                    probe: servedHeadersProbe))
-                + (await mainAddress)
+                    probe: servedHeadersProbe)
+                livePage += await mainAddress
+            }
+            let findings = DomainConfigAudit.evaluate(
+                declared: declared, live: state, liveDNSRecords: records, domain: domain)
+                + siteHost
+                + DomainResolutionAudit.evaluate(domain: domain, apex: await apexResolution, www: www)
+                + TLSCertificateAudit.evaluate(domain: domain, result: await certificate)
+                + livePage
             let planItems = findings.compactMap { finding -> DomainConfigReconcileItem? in
                 guard case .autoApply(let item) = finding.remediation else { return nil }
                 return item
