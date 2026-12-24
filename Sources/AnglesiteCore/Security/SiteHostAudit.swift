@@ -38,9 +38,17 @@ public enum SiteHostAudit {
         }
     }
 
+    /// An address of the site at which another host answers.
+    public struct WrongHost: Sendable, Equatable {
+        /// The site's main address: the declared domain or its `www.` form.
+        public let host: String
+        /// What to tell the owner.
+        public let finding: DomainConfigAudit.Finding
+    }
+
     /// Asks where the site's main address leads and grades the answer.
     ///
-    /// Returns nothing for a site on Cloudflare whose domain isn't attached to it yet, because that
+    /// Returns `nil` also for a site on Cloudflare whose domain isn't attached to it yet, because that
     /// address can still be another website, and for a site not yet published on GitHub Pages.
     ///
     /// - Parameters:
@@ -51,12 +59,12 @@ public enum SiteHostAudit {
     ///   - sourceDirectory: The site's `Source/` directory, for its Worker's name and its address.
     ///   - apiToken: The Cloudflare token.
     ///   - sources: What to ask.
-    /// - Returns: Zero or one finding. With one, another host answers at the address, so what
-    ///   other checks read from the live page says nothing about this site.
-    public static func findings(
+    /// - Returns: `nil` unless another host answers. If one does, what other checks read from the
+    ///   live page says nothing about this site.
+    public static func wrongHost(
         declared: DomainConfig, domain: String, zoneID: String, records: [DNSRecord],
         sourceDirectory: URL, apiToken: String, sources: Sources
-    ) async -> [DomainConfigAudit.Finding] {
+    ) async -> WrongHost? {
         let config = (try? WebsiteAnalyticsAsset.loadConfig(siteDirectory: sourceDirectory)) ?? ""
         let check = Check(
             domain: domain.lowercased(), host: MainAddressAudit.mainAddress(domain: domain, config: config),
@@ -67,17 +75,17 @@ public enum SiteHostAudit {
             case .cloudflare:
                 guard SiteAddress.confirmedDomain(in: config)?.lowercased() == check.domain,
                       let worker = SiteConfigFile.value(forKey: "CF_PROJECT_NAME", in: config), !worker.isEmpty
-                else { return [] }
+                else { return nil }
                 finding = try await check.cloudflare(worker: worker)
             case .githubPages:
-                guard let owner = declared.githubPages?.owner, !owner.isEmpty else { return [] }
+                guard let owner = declared.githubPages?.owner, !owner.isEmpty else { return nil }
                 finding = try await check.gitHubPages(owner: owner)
             }
-            return [finding].compactMap(\.self)
+            return finding.map { WrongHost(host: check.host, finding: $0) }
         } catch {
             await LogCenter.shared.append(
                 source: "domain-check", stream: .stderr, text: "couldn't check where \(check.host) leads: \(error)")
-            return []
+            return nil
         }
     }
 
@@ -101,27 +109,57 @@ public enum SiteHostAudit {
             if attached == worker { return await movedNameservers(expected: HostAddress.cloudflare) }
 
             guard let routes = try await sources.reader.workerRoutes(zoneID: zoneID, apiToken: apiToken) else { return nil }
-            if routes.contains(where: { $0.script == worker && $0.matches(host: host) }) {
+            let records = hostRecords
+            // A route runs only for an address that Cloudflare answers for. With a record that is
+            // "DNS only", visitors go straight to what the record names.
+            let routesRun = attached != nil || records.contains(where: \.proxied)
+            if routesRun, routes.contains(where: { $0.script == worker && $0.matches(host: host) }) {
                 return await movedNameservers(expected: HostAddress.cloudflare)
             }
             // The token can see more than one account, and only the first is asked. An account
             // without this site's Worker knows nothing about where the Worker answers.
             guard try await sources.reader.workerScriptNames(apiToken: apiToken).contains(worker) else { return nil }
 
-            if let other = attached ?? routedWorker(in: routes) {
+            if let others = OtherWorkers(routed: routesRun ? routedWorker(in: routes) : nil, attached: attached) {
+                // A custom domain's record goes with it, but a route's stays.
+                let removeRecord = attached == nil ? removeOwnRecord : ""
                 return SiteHostAudit.finding(
                     title: "\(host) leads to another site",
-                    detail: "Your site was published at \(host), but that address is now connected to another site on your Cloudflare account (\(other)), so visitors see that one. To change it back, remove \(host) from “\(other)” in your Cloudflare dashboard, then \(connect(to: worker)).")
+                    detail: "Your site was published at \(host), but that address is now connected to another site on your Cloudflare account (\(others.first)), so visitors see that one. To change it back, remove \(host) from \(others.quoted) in your Cloudflare dashboard, then \(removeRecord)\(connect(to: worker)).")
             }
-            let records = hostRecords
             // With no record at all the address leads nowhere, which `DomainResolutionAudit` reports.
             guard !records.isEmpty, try await !leadsOn(worker: worker) else { return nil }
             let target = records.map(\.content).first { !HostAddress.isAddress($0, in: HostAddress.placeholder) }
+            if !routesRun, routedWorker(in: routes) == worker {
+                let visitors = target.map { "visitors go to \($0) and don't see" } ?? "visitors don't see"
+                return SiteHostAudit.finding(
+                    title: "\(host) isn't connected to your site",
+                    detail: "Your site was published at \(host), but the DNS record for that address is set to “DNS only”, so \(visitors) your site there. To change it back, open the DNS record for \(host) in your Cloudflare dashboard and turn on its proxy.")
+            }
+            let leads = target.map { " It leads to \($0) instead, so visitors" } ?? " Visitors"
             return SiteHostAudit.finding(
                 title: "\(host) isn't connected to your site",
-                detail: target.map {
-                    "Your site was published at \(host), but Cloudflare no longer connects that address to it. It leads to \($0) instead, so visitors don't see your site there. To change it back, remove the DNS record for \(host) in your Cloudflare dashboard, then \(connect(to: worker))."
-                } ?? "Your site was published at \(host), but Cloudflare no longer connects that address to it, so visitors don't see your site there. To change it back, open your Cloudflare dashboard and \(connect(to: worker)).")
+                detail: "Your site was published at \(host), but Cloudflare no longer connects that address to it.\(leads) don't see your site there. To change it back in your Cloudflare dashboard, \(removeOwnRecord)\(connect(to: worker)).")
+        }
+
+        /// The Workers that have the address in place of the site's. A route runs before a custom
+        /// domain, so with both the route's Worker is the one that visitors see.
+        private struct OtherWorkers {
+            let first: String
+            let quoted: String
+
+            init?(routed: String?, attached: String?) {
+                guard let first = routed ?? attached else { return nil }
+                self.first = first
+                let second = attached.flatMap { $0 == first ? nil : $0 }
+                quoted = "“\(first)”" + (second.map { " and “\($0)”" } ?? "")
+            }
+        }
+
+        /// The step before ``connect(to:)``: Cloudflare can refuse a custom domain at a name that has
+        /// a record of its own. A `*` record isn't in the way, and other addresses can need it.
+        private var removeOwnRecord: String {
+            addressRecords(of: host).isEmpty ? "" : "remove the DNS record for \(host), and "
         }
 
         private func connect(to worker: String) -> String {
@@ -156,14 +194,15 @@ public enum SiteHostAudit {
             }
             let pages = "\(owner).github.io"
             if records.contains(where: \.proxied) {
-                if let other = try await sources.writer.workerAttached(to: host, apiToken: apiToken) {
+                let routes = try await sources.reader.workerRoutes(zoneID: zoneID, apiToken: apiToken)
+                if let attached = try await sources.writer.workerAttached(to: host, apiToken: apiToken),
+                   let others = OtherWorkers(routed: routes.flatMap { routedWorker(in: $0) }, attached: attached) {
                     return SiteHostAudit.finding(
                         title: "\(host) leads to another site",
-                        detail: "Your site is published on GitHub Pages, but \(host) is connected to another site on your Cloudflare account (\(other)), so visitors see that one. To change it, remove \(host) from “\(other)” in your Cloudflare dashboard, then point \(host) to \(pages).")
+                        detail: "Your site is published on GitHub Pages, but \(host) is connected to another site on your Cloudflare account (\(others.first)), so visitors see that one. To change it, remove \(host) from \(others.quoted) in your Cloudflare dashboard, then point \(host) to \(pages).")
                 }
                 // Cloudflare answers for the record, so a Worker or a rule can decide where it leads.
-                guard let routes = try await sources.reader.workerRoutes(zoneID: zoneID, apiToken: apiToken),
-                      routedWorker(in: routes) == nil,
+                guard let routes, routedWorker(in: routes) == nil,
                       !records.contains(where: { HostAddress.isAddress($0.content, in: HostAddress.placeholder) })
                 else { return nil }
             }

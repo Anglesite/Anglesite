@@ -540,7 +540,7 @@ struct DomainConfigAuditModelTests {
         let model = DomainConfigAuditModel(
             reader: reader, writer: writer, keychain: keychain,
             resolutionProbe: StubDomainResolutionProbe(resultsByHost: ["example.com": .resolved]),
-            servedHeadersProbe: probe, certificateProbe: StubTLSCertificateProbe(),
+            servedHeadersProbe: probe, certificateProbe: StubTLSCertificateProbe(result: .problem(.nameMismatch)),
             landingProbe: StubLandingAddressProbe(landings: ["example.com": "www.example.com"]),
             publicDNS: NoPublicDNS())
         model.configure(site: site)

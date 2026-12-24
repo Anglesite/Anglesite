@@ -63,12 +63,14 @@ struct SiteHostAuditTests {
             declared.deployTarget = GitHubPagesDeployTarget.id
             declared.githubPages = .init(owner: owner, repo: "site")
         }
-        let found = await SiteHostAudit.findings(
+        let wrong = await SiteHostAudit.wrongHost(
             declared: declared, domain: Self.domain, zoneID: "z1", records: world.records,
             sourceDirectory: site, apiToken: "t",
             sources: .init(
                 reader: reader, writer: writer, publicDNS: world.dns,
                 landingProbe: world.landing, headersProbe: Headers(headers: world.headers)))
+        #expect(wrong.map { $0.finding.title.hasPrefix($0.host) } != false)
+        let found = [wrong?.finding].compactMap(\.self)
         #expect(found.allSatisfy { $0.category == .dns && $0.remediation == .informational })
         return found
     }
@@ -134,7 +136,43 @@ struct SiteHostAuditTests {
         let found = try await findings(world)
         #expect(found.map(\.title) == ["example.com isn't connected to your site"])
         #expect(found.first?.detail.contains("100::") == false)
-        #expect(found.first?.detail.contains("DNS record") == false)
+    }
+
+    @Test("routes count only at an address that Cloudflare answers for")
+    func dnsOnly() async throws {
+        var world = World()
+        world.records = [Self.record("A", Self.elsewhere, proxied: false)]
+        world.routes = [.init(pattern: "example.com/*", script: "news")]
+        var found = try await findings(world)
+        #expect(found.map(\.title) == ["example.com isn't connected to your site"])
+        #expect(found.first?.detail.contains(Self.elsewhere) == true)
+        #expect(found.first?.detail.contains("turn on its proxy") == true)
+
+        world.routes = [.init(pattern: "example.com/*", script: "shop")]
+        found = try await findings(world)
+        #expect(found.map(\.title) == ["example.com isn't connected to your site"])
+        #expect(found.first?.detail.contains(Self.elsewhere) == true)
+        #expect(found.first?.detail.contains("shop") == false)
+    }
+
+    @Test("the steps back leave nothing in the way of the site's own connection")
+    func stepsBack() async throws {
+        // A route's record stays when the route goes. A custom domain's goes with it.
+        var world = World()
+        world.routes = [.init(pattern: "example.com/*", script: "blog")]
+        world.records = [Self.record("CNAME", "old.example.net")]
+        #expect(try await findings(world).first?.detail.contains("remove the DNS record for example.com") == true)
+        // The route's Worker runs first, and both have to go.
+        world.workers = ["example.com": "shop"]
+        world.records = [Self.record("AAAA", "100::")]
+        let detail = try #require(try await findings(world).first?.detail)
+        #expect(detail.contains("(blog)") && detail.contains("from “blog” and “shop”"))
+        #expect(!detail.contains("DNS record"))
+        // A `*` record can serve other addresses too.
+        world = World()
+        world.config = Self.attached + "SITE_URL=https://www.example.com\n"
+        world.records = [Self.record("A", Self.elsewhere, name: "*.example.com")]
+        #expect(try await findings(world).first?.detail.contains("DNS record") == false)
     }
 
     @Test("an owner who made www the main address in the dashboard gets no alarm here")

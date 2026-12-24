@@ -199,15 +199,16 @@ final class DomainConfigAuditModel {
             let state = try await reader.zoneState(zoneID: zoneID, domain: domain, apiToken: token)
             let records = try await reader.listDNSRecords(zoneID: zoneID, apiToken: token)
             let www = await wwwResolution
-            let siteHost = await SiteHostAudit.findings(
+            let wrongHost = await SiteHostAudit.wrongHost(
                 declared: declared, domain: domain, zoneID: zoneID, records: records,
                 sourceDirectory: site.sourceDirectory, apiToken: token,
                 sources: .init(
                     reader: reader, writer: writer, publicDNS: publicDNS,
                     landingProbe: landingProbe, headersProbe: servedHeadersProbe))
             var livePage: [DomainConfigAudit.Finding] = []
-            // While another host answers, its page would only add advice that doesn't help.
-            if siteHost.isEmpty {
+            // While another host answers, its page and its certificate would only add advice that
+            // doesn't help.
+            if wrongHost == nil {
                 async let mainAddress = MainAddressAudit.findings(
                     declared: declared, live: state, domain: domain, www: www,
                     sourceDirectory: site.sourceDirectory, landingProbe: landingProbe, certificateProbe: certificateProbe)
@@ -217,11 +218,14 @@ final class DomainConfigAuditModel {
                     probe: servedHeadersProbe)
                 livePage += await mainAddress
             }
+            let hostFindings: [DomainConfigAudit.Finding] = wrongHost.map { [$0.finding] } ?? []
+            let certificateFindings: [DomainConfigAudit.Finding] = wrongHost?.host == domain.lowercased()
+                ? [] : TLSCertificateAudit.evaluate(domain: domain, result: await certificate)
             let findings = DomainConfigAudit.evaluate(
                 declared: declared, live: state, liveDNSRecords: records, domain: domain)
-                + siteHost
+                + hostFindings
                 + DomainResolutionAudit.evaluate(domain: domain, apex: await apexResolution, www: www)
-                + TLSCertificateAudit.evaluate(domain: domain, result: await certificate)
+                + certificateFindings
                 + livePage
             let planItems = findings.compactMap { finding -> DomainConfigReconcileItem? in
                 guard case .autoApply(let item) = finding.remediation else { return nil }
