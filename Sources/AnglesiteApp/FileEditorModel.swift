@@ -14,6 +14,12 @@ import AnglesiteCore
 @Observable
 final class FileEditorModel {
     let file: FileRef
+    /// The site's `Source/` directory, where each save is committed: a publish leaves out what isn't
+    /// (#2679). `nil` commits nothing.
+    @ObservationIgnored private let sourceDirectory: URL?
+    @ObservationIgnored private let commitEdit: SettingsCommitter.Commit?
+    /// Runs after each save is committed, for the window to bring the preview's copy up to date.
+    @ObservationIgnored private let onCommitted: (@MainActor () async -> Void)?
     var text: String = ""
     /// Command/find seam for the markdown editor surface; unused for `.text`/`.plist`/
     /// `.component` files. `lazy var` was considered (#808 review) to skip that allocation, but
@@ -63,8 +69,19 @@ final class FileEditorModel {
     /// button's `disabled(!isDirty)`) don't need a separate `loadError` guard — this absorbs it.
     var isDirty: Bool { text != savedText && loadError == nil && !isLoading }
 
-    init(file: FileRef) {
+    /// - Parameters:
+    ///   - file: The open file.
+    ///   - sourceDirectory: The site's `Source/` directory, or `nil` to commit nothing.
+    ///   - commit: Injectable for tests, as in `SettingsCommitter`.
+    ///   - onCommitted: Runs after each save is committed.
+    init(
+        file: FileRef, sourceDirectory: URL? = nil, commit: SettingsCommitter.Commit? = nil,
+        onCommitted: (@MainActor () async -> Void)? = nil
+    ) {
         self.file = file
+        self.sourceDirectory = sourceDirectory
+        self.commitEdit = commit
+        self.onCommitted = onCommitted
     }
 
     /// Reads the file off the main actor and publishes the result. Call once after construction.
@@ -106,11 +123,28 @@ final class FileEditorModel {
             fileSession = session
             saveFailure = nil
             warnIfNoModificationDate(after: "save")
+            // Not awaited: text typed while the editor waits here would be lost when it is leaving.
+            // A publish waits for the commit itself.
+            commitSavedFile()
             return true
         } catch {
             saveFailure = FileEditorFailure.save(error)
             saveFailureCount += 1
             return false
+        }
+    }
+
+    /// Commits the file as it is on disk, after a save, so that the next publish has it (#2679).
+    ///
+    /// - Returns: The work, for a caller that writes the file while the window closes.
+    @discardableResult
+    func commitSavedFile() -> Task<Void, Never> {
+        guard let sourceDirectory else { return Task {} }
+        let commit = SettingsCommitter.commitEditedFile(file.url, in: sourceDirectory, commit: commitEdit)
+        guard let onCommitted else { return commit }
+        return Task {
+            await commit.value
+            await onCommitted()
         }
     }
 
