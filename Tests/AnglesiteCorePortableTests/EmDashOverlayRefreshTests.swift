@@ -300,7 +300,7 @@ struct EmDashOverlayRefreshTests {
         #expect(AppOwnedFileDescription.summary(for: [
             "src/pages/articles/[slug].astro", "src/pages/articles/index.astro",
             "src/pages/tags/[tag]/index.astro", "src/worker.ts", "worker/worker.ts",
-        ]) == ["Article pages", "Tag pages", "2 site framework files"])
+        ]) == ["Article pages", "Server code", "Tag pages", "1 site framework file"])
     }
 
     @Test("the real template's overlay is covered: entry, syndication, routes, config and the social Worker")

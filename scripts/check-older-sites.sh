@@ -1,0 +1,71 @@
+#!/usr/bin/env bash
+#
+# Checks that a site made with an older template still builds after this app updates it (#2642).
+#
+# At each open the app replaces an existing site's scripts/, src/lib/ and worker/ and its packages
+# with the template's, but the site keeps the rest as it was made: its pages, its config files and
+# its npm scripts. This is the one check that the two still fit. It has two parts, because the
+# update is Swift and the build is Node:
+#
+#   check-older-sites.sh make <dir>    Writes the files of a new site from each commit in COMMITS to
+#                                      <dir>/<date>/files. OlderSitesUpdateTests, run with
+#                                      ANGLESITE_OLDER_SITES=<dir>, then makes a site package of
+#                                      each and opens it with the app's own code.
+#   check-older-sites.sh build <dir>   Installs, builds and bundles each updated site.
+#
+# When a template change breaks an older site, change the site at open (ExistingSiteMigration), and
+# don't remove its commit from the list: owners have such sites.
+
+set -euo pipefail
+
+# One commit for each large step in what a site's own files expect of the app's.
+COMMITS=(
+    2026-07-26:c87e110388ff39451a7c6429df999924fc9c99a3 # before utm-codes.json and the experiment and MCP files
+    2026-09-14:e69b743e4f96a8245e529c51234dfcdb63726d41 # before the EmDash overlay
+    2026-10-31:642c82de89aa2f206654d0fe6d4e08be3539ba65 # before worker/ had its own tsconfig.json
+)
+
+usage() { echo "usage: check-older-sites.sh make|build <dir>" >&2; exit 64; }
+[[ $# -eq 2 ]] || usage
+mkdir -p "$2"
+DIR=$(cd "$2" && pwd)
+cd "$(dirname "$0")/.."
+
+make_sites() {
+    local entry date commit files
+    for entry in "${COMMITS[@]}"; do
+        date=${entry%%:*} commit=${entry#*:} files="$DIR/${entry%%:*}/files"
+        # CI checks out one commit only.
+        git cat-file -e "$commit^{commit}" 2>/dev/null || git fetch -q --depth=1 origin "$commit"
+        mkdir -p "$files"
+        git archive --format=tar "$commit:Resources/Template" | tar -x -C "$files"
+        # What scaffold.sh leaves out of a new site.
+        rm -rf "$files"/{packs,emdash,integrations}
+        rm -f "$files"/scripts/{scaffold.sh,themes.ts,themes.json,check-pack.ts,build-packs.sh} "$files"/scripts/*.test.ts
+        printf 'ANGLESITE_VERSION=0.1.0\n' > "$files/.site-config"
+        echo "made $date from ${commit:0:8}"
+    done
+}
+
+build_sites() {
+    local entry site
+    for entry in "${COMMITS[@]}"; do
+        site="$DIR/${entry%%:*}/Site.anglesite/Source"
+        echo "::group::Site of ${entry%%:*}"
+        (
+            cd "$site"
+            if [[ -f package-lock.json ]]; then npm ci --no-audit --no-fund; else npm install --no-audit --no-fund; fi
+            npm run build
+            # The Worker as a publish bundles it, with every social endpoint on.
+            npx wrangler deploy --dry-run --outdir "$DIR/${entry%%:*}/bundle"
+        )
+        echo "::endgroup::"
+    done
+    echo "✓ every older site builds after its update."
+}
+
+case "$1" in
+    make) make_sites ;;
+    build) build_sites ;;
+    *) usage ;;
+esac

@@ -156,32 +156,16 @@ import AnglesiteSiteModel
         #expect(await site.migrate().dependencyOffers?.updates.map(\.name) == ["astro"])
     }
 
-    /// Nothing changed at the first open, but this app version has compared the packages.
-    @Test func aStaticSiteWithNothingToUpdateAlsoWaitsForTheNextAppVersion() async throws {
-        let site = try Fixture()
-        let package = Self.package(micropub: "1.0.0-beta.9")
-        try site.write(package, to: "package.json", in: site.source)
-        try site.write(package, to: "package.json", in: site.template)
-        #expect(await site.migrate().isEmpty)
-
-        try site.write(Self.package(micropub: "1.0.0-beta.18"), to: "package.json", in: site.template)
-        #expect(await site.migrate().dependencyOffers == nil)
-        #expect(site.read("package.json", in: site.source) == package)
-    }
-
-    /// The version number doesn't change between builds, and an EmDash site gets its Worker code
-    /// from each one. A static site keeps its old Worker code, which can't use the new packages.
-    @Test(arguments: [(AnglesitePackage.SiteKind.emdash, true), (.anglesite, false)])
-    func onlyAnEmDashSiteFollowsATemplateOfTheSameAppVersion(
-        kind: AnglesitePackage.SiteKind, updates: Bool
-    ) async throws {
+    /// The version number doesn't change between builds, but the template does.
+    @Test(arguments: [AnglesitePackage.SiteKind.emdash, .anglesite])
+    func aSiteFollowsATemplateOfTheSameAppVersion(kind: AnglesitePackage.SiteKind) async throws {
         let site = try Fixture(kind: kind, stamp: "0.1.0")
         try site.write(Self.package(micropub: "1.0.0-beta.9"), to: "package.json", in: site.source)
         for path in ["package.json", "emdash/package.json"] {
             try site.write(Self.package(micropub: "1.0.0-beta.18"), to: path, in: site.template)
         }
 
-        #expect(await site.migrate().dependencyOffers?.updates.isEmpty == (updates ? false : nil))
+        #expect(await site.migrate().dependencyOffers?.updates.count == 1)
     }
 
     /// An EmDash site whose marker can't be read would follow the wrong packages.

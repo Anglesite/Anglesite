@@ -54,7 +54,7 @@ public enum PackageTransfer {
     /// this first; the app also calls it before it asks where to save the package.
     ///
     /// A folder with no `.site-config` is a site that Anglesite didn't make. Opening it brings in
-    /// the app-owned `scripts/` and `src/lib/` files, and a file already at one of those paths
+    /// the app-owned `scripts/`, `src/lib/` and `worker/` files, and a file already at one of those paths
     /// would be "restored" to the app's copy: right for a changed copy of the app's file, but here
     /// it is the owner's own code. The publish check pins the same paths, so the two can't both
     /// stay, and the folder is refused. A folder that has a `.site-config` is taken as one of
@@ -84,8 +84,15 @@ public enum PackageTransfer {
             throw TransferError.missingAstroConfig(sourceDir, found: renamableAstroConfigNames.first(where: has))
         }
         guard !has(WebsiteAnalyticsAsset.configRelativePath), let templateDirectory else { return }
-        let comparison = AppOwnedScriptsGate.verify(
-            sourceDirectory: sourceDir, pins: AppOwnedScriptsGate.pins(templateDirectory: templateDirectory))
+        var pins = AppOwnedScriptsGate.pins(templateDirectory: templateDirectory)
+        // A Worker of the site's own at the app's path: the first open would replace it (#2642).
+        if has(StaticSiteWorker.entryPath) {
+            pins += TemplateScriptsManifest.workerFiles(templateRoot: templateDirectory).compactMap { file in
+                (try? Data(contentsOf: templateDirectory.appendingPathComponent(file.templatePath)))
+                    .map { AppOwnedScriptsGate.Pin(relativePath: file.sitePath, content: $0) }
+            }
+        }
+        let comparison = AppOwnedScriptsGate.verify(sourceDirectory: sourceDir, pins: pins)
         // A path that exists but can't be read counts too: what is there is still the owner's.
         let ownPaths = comparison.modifiedPaths + comparison.missingPaths.filter(has)
         guard ownPaths.isEmpty else {
@@ -103,17 +110,15 @@ public enum PackageTransfer {
     /// - Parameters:
     ///   - sourceDir: The folder the owner chose.
     ///   - templateDirectory: The app's template.
-    ///   - runningAppVersion: The app's version, as the site-open sync gets it.
     /// - Returns: The updates in ``DependencySyncOffers/majorUpdates``, sorted by name. Empty when
     ///   there are none, or when the folder's `package.json` can't be read.
     public static func majorUpdatesAtFirstOpen(
-        of sourceDir: URL, templateDirectory: URL, runningAppVersion: String
+        of sourceDir: URL, templateDirectory: URL
     ) -> [DependencyUpdateOffer] {
-        ExistingSiteMigration.packageUpdates(
+        ExistingSiteMigration.packagePlan(
             sourceDirectory: sourceDir,
             configDirectory: sourceDir.appendingPathComponent(".anglesite", isDirectory: true),
-            templateDirectory: templateDirectory,
-            runningAppVersion: runningAppVersion
+            templateDirectory: templateDirectory
         )?.offers.majorUpdates ?? []
     }
 

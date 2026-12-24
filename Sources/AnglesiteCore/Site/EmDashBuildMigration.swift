@@ -86,10 +86,15 @@ public enum EmDashBuildMigration {
     /// pairs change; every other byte, formatting included, stays. `nil` too when `contents`
     /// isn't a JSON object, or the edit would leave it one that doesn't read back as intended.
     public static func updatingScripts(in contents: String) -> String? {
+        updatingScripts(scriptChanges, in: contents)
+    }
+
+    /// ``updatingScripts(in:)`` for any `changes`.
+    static func updatingScripts(_ changes: [ScriptChange], in contents: String) -> String? {
         guard let scripts = scriptsObject(contents) else { return nil }
         var updated = contents
         var changed: [ScriptChange] = []
-        for change in scriptChanges where scripts[change.name] == change.old {
+        for change in changes where scripts[change.name] == change.old {
             let pattern = NSRegularExpression.escapedPattern(for: jsonQuoted(change.name))
                 + #"(\s*:\s*)"#
                 + NSRegularExpression.escapedPattern(for: jsonQuoted(change.old))
@@ -112,6 +117,11 @@ public enum EmDashBuildMigration {
     /// `contents` (a `.gitignore`) with every entry in ``ignoreEntries`` it doesn't list yet
     /// added at the end under its comment; `contents` unchanged when it lists them all.
     public static func addingIgnoreEntries(to contents: String) -> String {
+        addingIgnoreEntries(ignoreEntries, to: contents)
+    }
+
+    /// ``addingIgnoreEntries(to:)`` for any `entries`.
+    static func addingIgnoreEntries(_ entries: [IgnoreEntry], to contents: String) -> String {
         var lines = contents.isEmpty ? [] : contents.split(separator: "\n", omittingEmptySubsequences: false).map(String.init)
         if lines.last == "" { lines.removeLast() }
         let listed = Set(lines.map { line -> String in
@@ -121,7 +131,7 @@ public enum EmDashBuildMigration {
             return entry
         })
         var added = false
-        for item in ignoreEntries {
+        for item in entries {
             let bare = item.entry.hasSuffix("/") ? String(item.entry.dropLast()) : item.entry
             guard !listed.contains(bare) else { continue }
             if !lines.isEmpty { lines.append("") }
