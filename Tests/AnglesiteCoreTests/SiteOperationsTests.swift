@@ -1,5 +1,6 @@
 import Testing
 import Foundation
+import AnglesiteTestSupport
 @testable import AnglesiteCore
 
 /// `SiteOperations` core + dialog mapping. The command actors are faked through their existing
@@ -648,6 +649,7 @@ struct SiteOperationsTests {
         #expect(await recorder.arguments == [
             ["d1", "create", "renamed-worker-social"],
             ["kv", "namespace", "create", "renamed-worker-social"],
+            ["secret", "list", "--format", "json"],
             ["d1", "migrations", "apply", "AUTH_DB", "--remote"],
         ])
     }
@@ -924,6 +926,11 @@ private actor SocialWorkerRecorder: DeployExecutor {
             if args.first == "queues" {
                 return DeployStepResult(exitCode: 0, output: "")
             }
+            if args == ["secret", "list", "--format", "json"] {
+                // The Worker already has the secrets for signing in (#2707).
+                return DeployStepResult(
+                    exitCode: 0, output: #"[{"name":"TOKEN_SIGNING_KEY"},{"name":"INDIEAUTH_OWNER_PASSWORD"}]"#)
+            }
             return DeployStepResult(exitCode: 127, output: "unexpected arguments \(args)")
         }
     }
@@ -969,6 +976,11 @@ private actor FlakyKVRecorder: DeployExecutor {
                 }
                 return DeployStepResult(exitCode: 0, output: #"{"id":"kv-id"}"#)
             }
+            if args == ["secret", "list", "--format", "json"] {
+                // The Worker already has the secrets for signing in (#2707).
+                return DeployStepResult(
+                    exitCode: 0, output: #"[{"name":"TOKEN_SIGNING_KEY"},{"name":"INDIEAUTH_OWNER_PASSWORD"}]"#)
+            }
             return DeployStepResult(exitCode: 127, output: "unexpected arguments \(args)")
         }
     }
@@ -986,7 +998,7 @@ private struct FlakyKVFactory: CommandFactory {
         )
     }
     func socialWorkerProvision() -> SocialWorkerProvisionCommand {
-        SocialWorkerProvisionCommand(tokenSource: { "token" }, executor: recorder)
+        SocialWorkerProvisionCommand(tokenSource: { "token" }, executor: recorder, signInSecretStore: InMemorySecretStore())
     }
 }
 
@@ -1018,6 +1030,7 @@ private struct SocialWorkerFactory: CommandFactory {
         SocialWorkerProvisionCommand(
             tokenSource: { "token" },
             executor: recorder,
+            signInSecretStore: InMemorySecretStore(),
             // Only exercised when the activitypub worker is active (it's the only one that pushes
             // a secret, `AP_PRIVATE_KEY`) — always-succeeds is fine for the indieauth/webfinger
             // fixtures elsewhere in this file, which never call it.

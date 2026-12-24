@@ -793,6 +793,12 @@
     "Anglesite couldn't finish forwarding for %@." : {
 
     },
+    "Anglesite couldn't read your site's password." : {
+
+    },
+    "Anglesite couldn't save a new password for your site." : {
+
+    },
     "Anglesite couldn't update your SPF record, so some forwarded mail may go to spam." : {
 
     },
@@ -4278,6 +4284,9 @@
     "If your server doesn't let Anglesite sign in" : {
 
     },
+    "If your site has no password yet, your next publish makes one. If you made it on another Mac, look for it there. If you don't know it, make a new one here." : {
+
+    },
     "If your site was edited outside Anglesite, undo that change. Then click Apply This Design to try again." : {
 
     },
@@ -4483,6 +4492,9 @@
 
     },
     "It links to a page for editing the site." : {
+
+    },
+    "It replaces your site's password when you publish. Apps that are already signed in stay signed in." : {
 
     },
     "It runs no JavaScript, so visitors can read it as soon as it arrives." : {
@@ -4842,6 +4854,15 @@
     "Mailbox" : {
 
     },
+    "Make a new password?" : {
+
+    },
+    "Make New Password…" : {
+
+    },
+    "Make New Password" : {
+
+    },
     "MCP port" : {
 
     },
@@ -5158,6 +5179,9 @@
 
     },
     "No EmDash sites were found in your Cloudflare account." : {
+
+    },
+    "No password on this Mac" : {
 
     },
     "No Recent Sites" : {
@@ -5739,6 +5763,9 @@
     "Page width" : {
 
     },
+    "Password hidden" : {
+
+    },
     "PDF (print)" : {
 
     },
@@ -6134,6 +6161,9 @@
 
     },
     "Publish “%@” to GitHub" : {
+
+    },
+    "Publish your site to start using this password. After that, type it when an app asks to sign in to your site." : {
 
     },
     "Published %@" : {
@@ -6640,6 +6670,12 @@
 
     },
     "Shadows" : {
+
+    },
+    "Show" : {
+
+    },
+    "Site Owner Password" : {
 
     },
     "Small" : {
@@ -8288,6 +8324,9 @@
 
     },
     "Type the whole address of the mailbox that gets the mail, for example you@icloud.com." : {
+
+    },
+    "Type this password when an app asks to sign in to your site." : {
 
     },
     "Type your site's own address after the @, for example example.com." : {

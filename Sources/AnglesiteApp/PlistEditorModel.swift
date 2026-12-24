@@ -314,6 +314,8 @@ final class PlistEditorModel {
     /// `.site-config` — see `PostingAppAccess`. Loaded by `loadWorkers()`.
     private(set) var allowsMorePostingApps = false
     private(set) var postingAppsFailure: OwnerFacingCopy.Failure?
+    /// The Workers tab's box with the password for signing in to the site (#2707).
+    let ownerPassword: OwnerPasswordModel
 
     private let configDirectory: URL?
     private let workerCatalogProvider: @Sendable () async -> [WorkerDescriptor]
@@ -394,6 +396,7 @@ final class PlistEditorModel {
          reader: any CloudflareReading = HTTPCloudflareClient(),
          appSettings: AppSettings = .shared,
          bluesky: BlueskyAccountModel? = nil,
+         ownerPassword: OwnerPasswordModel? = nil,
          domainOperations: any DomainOperationsService = DomainOperations(),
          mtaStsHost: MTAStsPolicyHostCommand = MTAStsPolicyHostCommand(),
          repoSecurity: any RepoSecurityReading & RepoSecurityWriting = HTTPGitHubClient(),
@@ -413,6 +416,7 @@ final class PlistEditorModel {
         self.siteID = siteID
         // Resolved here for the same reason as `workerCatalogProvider` below.
         self.bluesky = bluesky ?? BlueskyAccountModel(siteID: siteID, configDirectory: configDirectory)
+        self.ownerPassword = ownerPassword ?? OwnerPasswordModel(siteID: siteID, store: keychain)
         // Resolved here rather than as a default argument: a closure creating and awaiting an
         // actor can't be a default value in this @MainActor initializer under strict concurrency.
         self.workerCatalogProvider = workerCatalogProvider ?? {
@@ -1565,6 +1569,7 @@ final class PlistEditorModel {
         movedFromFailure = nil
         allowsMorePostingApps = PostingAppAccess.bearerTokensSince(siteDirectory: sourceDirectory) != nil
         postingAppsFailure = nil
+        if ownerSignInActive { ownerPassword.load() }
         // `actorURL` is nilable here (an unresolvable/malformed site URL doesn't skip the check,
         // it just narrows it to the local outbox ledger) — see `isActivityPubHandleLocked`'s own
         // doc comment for why that matters.
@@ -2061,6 +2066,16 @@ final class PlistEditorModel {
     /// (`allowsMorePostingApps`) does something.
     var postingAppsActive: Bool {
         isWorkerOn(WorkerComposition.micropubWorkerID) || isWorkerOn(WorkerComposition.microsubWorkerID)
+    }
+
+    /// Whether the site has a sign-in for its owner, by itself or because another feature needs it,
+    /// so there is a password for it (`ownerPassword`).
+    var ownerSignInActive: Bool {
+        let rows = workerGroups.flatMap(\.rows)
+        let settings = SiteSettings(
+            activeWorkerIDs: rows.filter { $0.status == .settingsActivated(isOn: true) }.map(\.id))
+        return WorkerActivation.effectiveActiveIDs(settings: settings, catalog: rows.map(\.descriptor), graph: nil)
+            .contains(WorkerComposition.indieauthWorkerID)
     }
 
     private func isWorkerOn(_ id: String) -> Bool {

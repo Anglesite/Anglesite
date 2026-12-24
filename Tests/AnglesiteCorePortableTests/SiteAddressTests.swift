@@ -160,6 +160,7 @@ struct SiteAddressTests {
             },
             keyPairSource: { _ in .init(privateKeyPem: "private", publicKeyPem: "public", publishToken: "publish") },
             solidOidcSigningKeySource: { _ in "jwk" }, webdavPepperSource: { _ in "pepper" },
+            signInSecretStore: EmDashDeployTargetTests.MemorySecretStore(),
             secretRunner: EmDashDeployTargetTests.Secrets().runner, accountIDSource: { _ in nil })
         // Every Cloudflare call fails, so nothing is provisioned.
         let context = DeployTargetContext(

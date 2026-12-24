@@ -129,7 +129,9 @@ To use it:
    `INDIEAUTH_BEARER_TOKENS_SINCE` in `.site-config`, with the time you turned
    it on.)
 3. Sign in to your site from a Micropub client via IndieAuth to get a
-   token.
+   token. The approval page asks for the site owner password: **Site Settings
+   ▸ Workers ▸ Site Owner Password** shows it after your first publish with
+   IndieAuth.
 
 **Endpoint discovery:** Micro.blog's own docs say a self-hosted site needs
 to advertise its endpoint with `<link rel="micropub" href="https://example.com/micropub">`

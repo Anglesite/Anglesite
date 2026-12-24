@@ -89,6 +89,7 @@ public actor SocialWorkerProvisionCommand {
     private let keyPairSource: KeyPairSource
     private let solidOidcSigningKeySource: SolidOidcSigningKeySource
     private let webdavPepperSource: WebdavPepperSource
+    private let signInSecretStore: any SecretStore
     private let secretRunner: SecretRunner
     private let workerScriptNamesSource: CloudflareDeployTarget.WorkerScriptNamesSource
     private let accountIDSource: AccountIDSource
@@ -108,6 +109,8 @@ public actor SocialWorkerProvisionCommand {
         keyPairSource: @escaping KeyPairSource = SocialWorkerProvisionCommand.defaultKeyPairSource,
         solidOidcSigningKeySource: @escaping SolidOidcSigningKeySource = SocialWorkerProvisionCommand.defaultSolidOidcSigningKeySource,
         webdavPepperSource: @escaping WebdavPepperSource = SocialWorkerProvisionCommand.defaultWebdavPepperSource,
+        /// Keeps the secrets for signing in to the site (#2707, `OwnerSignIn`).
+        signInSecretStore: any SecretStore = PlatformSecretStore.make(),
         secretRunner: @escaping SecretRunner = SocialWorkerProvisionCommand.defaultSecretRunner,
         workerScriptNamesSource: @escaping CloudflareDeployTarget.WorkerScriptNamesSource = CloudflareDeployTarget.defaultWorkerScriptNames,
         /// Same seam shape as `workerScriptNamesSource`; only used by the inbox-capture block
@@ -139,6 +142,7 @@ public actor SocialWorkerProvisionCommand {
         self.keyPairSource = keyPairSource
         self.solidOidcSigningKeySource = solidOidcSigningKeySource
         self.webdavPepperSource = webdavPepperSource
+        self.signInSecretStore = signInSecretStore
         self.secretRunner = secretRunner
         self.workerScriptNamesSource = workerScriptNamesSource
         self.accountIDSource = accountIDSource
@@ -333,7 +337,7 @@ public actor SocialWorkerProvisionCommand {
             if !composable.isEmpty {
                 let keyPairSource = keyPairSource, solidOidcSigningKeySource = solidOidcSigningKeySource
                 let webdavPepperSource = webdavPepperSource, secretRunner = secretRunner
-                let accountIDSource = accountIDSource
+                let signInSecretStore = signInSecretStore, accountIDSource = accountIDSource
                 social = { (composeInto: @escaping SocialWorkerProvisionTarget.ComposeInto) -> SocialWorkerProvisionTarget in
                     SocialWorkerProvisionTarget(
                         cloudflareTarget: cloudflareTarget,
@@ -344,7 +348,8 @@ public actor SocialWorkerProvisionCommand {
                         bearerTokensSince: bearerTokensSince,
                         activityPubActorType: activityPubActorType, moderators: moderators,
                         keyPairSource: keyPairSource, solidOidcSigningKeySource: solidOidcSigningKeySource,
-                        webdavPepperSource: webdavPepperSource, secretRunner: secretRunner,
+                        webdavPepperSource: webdavPepperSource, signInSecretStore: signInSecretStore,
+                        secretRunner: secretRunner,
                         accountIDSource: accountIDSource, composeInto: composeInto)
                 }
             }
@@ -375,7 +380,8 @@ public actor SocialWorkerProvisionCommand {
             moderators: moderators, experiments: experiments, mcpEnabled: mcpEnabled,
             issuesEnabled: issuesEnabled, issuesProof: issuesProof,
             keyPairSource: keyPairSource, solidOidcSigningKeySource: solidOidcSigningKeySource,
-            webdavPepperSource: webdavPepperSource, secretRunner: secretRunner, accountIDSource: self.accountIDSource)
+            webdavPepperSource: webdavPepperSource, signInSecretStore: signInSecretStore,
+            secretRunner: secretRunner, accountIDSource: self.accountIDSource)
 
         let deployResult = await DeployCommand(target: target, executor: executor).deploy(
             siteID: siteID, siteDirectory: siteDirectory, configDirectory: configDirectory,
