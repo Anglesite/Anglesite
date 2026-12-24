@@ -92,7 +92,9 @@ V.90 are correctly absent. These parts are stand-ins, and the code marks each on
 `DialupSoundEffectPlayer` (behind a small `DialupSoundEffectPlaying` protocol
 for injection) wraps `AVAudioEngine` + `AVAudioPlayerNode`:
 
-- Builds an `AVAudioPCMBuffer` from the synthesized samples once.
+- Computes the samples one time for all players, in a detached task, so that the
+  main actor is free while a site opens. The buffer is built when they arrive.
+  A `stop()` that comes first cancels the call.
 - `play()` schedules the buffer one time, and checks
   `AppSettings.shared.playsDialupSoundEffect` first — a no-op (the audio engine
   is never touched) when the setting is off.
@@ -101,7 +103,8 @@ for injection) wraps `AVAudioEngine` + `AVAudioPlayerNode`:
   its usual setting (`ATM1`,
   [speaker on until CONNECT](https://support.usr.com/support/5670/5670-ug/technical.html)).
   A short operation ends in the middle of the call.
-- `stop()` halts the engine. No fade-out for v1 — an abrupt cutoff is
+- `stop()` halts the engine, and so does the end of the call, to release the
+  output device. No fade-out for v1 — an abrupt cutoff is
   acceptable for this effect.
 - Both methods are idempotent (calling `play()` again before `stop()`, or
   `stop()` while already stopped, is a harmless no-op). So a call that ended
@@ -158,8 +161,9 @@ Surfaced in `GeneralSettingsView` (`SettingsView.swift`) as a new "Sound"
 section:
 
 - Toggle: **"Play dial-up sound while loading"**
-- Caption: **"Plays a nostalgic dial-up modem sound while the dev server
-  starts up or a deploy is running. Purely decorative — off by default."**
+- Caption: **"Plays one nostalgic dial-up modem call while the preview starts
+  up or a publish is running, then goes quiet. Purely decorative — off by
+  default."**
 
 One toggle covers both triggers; no per-trigger settings.
 
