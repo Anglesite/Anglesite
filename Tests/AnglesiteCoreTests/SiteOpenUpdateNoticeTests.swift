@@ -13,15 +13,21 @@ import Foundation
         )
     }
 
+    private func report(_ offers: DependencySyncOffers) -> ExistingSiteMigration.Report {
+        var report = ExistingSiteMigration.Report()
+        report.dependencyOffers = offers
+        return report
+    }
+
     @Test func nothingToTellYieldsNoNotice() {
-        #expect(SiteOpenUpdateNotice.build(migration: .init(), dependencyOffers: nil) == nil)
-        #expect(SiteOpenUpdateNotice.build(migration: .init(), dependencyOffers: DependencySyncOffers()) == nil)
+        #expect(SiteOpenUpdateNotice.build(migration: .init()) == nil)
+        #expect(SiteOpenUpdateNotice.build(migration: report(DependencySyncOffers())) == nil)
     }
 
     @Test func scriptUpdatesProduceASiteFramedMessageWithNoPathsOnThePrimaryLine() {
         var report = ExistingSiteMigration.Report()
         report.refreshedPaths = ["scripts/pre-deploy-check.ts", "src/lib/rsl.ts"]
-        let notice = try! #require(SiteOpenUpdateNotice.build(migration: report, dependencyOffers: nil))
+        let notice = try! #require(SiteOpenUpdateNotice.build(migration: report))
 
         #expect(notice.message == "Anglesite updated the parts of this site it maintains.")
         for noun in ["scripts/", "src/lib", ".ts", "git", "npm", "package.json", "semver"] {
@@ -33,7 +39,7 @@ import Foundation
     @Test func aRestoredFileIsNamedAsRestoredNotMerelyUpdated() {
         var report = ExistingSiteMigration.Report()
         report.restoredPaths = ["scripts/pre-deploy-check.ts"]
-        let notice = try! #require(SiteOpenUpdateNotice.build(migration: report, dependencyOffers: nil))
+        let notice = try! #require(SiteOpenUpdateNotice.build(migration: report))
 
         #expect(notice.details.first?.hasPrefix("Restored, because this copy had been changed: Security check") == true)
     }
@@ -43,7 +49,7 @@ import Foundation
             updates: [DependencyUpdateOffer(name: "typescript", currentRange: "^5.8.0", offeredRange: "^5.9.3")],
             additions: [DependencyAdditionOffer(name: "pagefind", offeredRange: "^1.3.0", section: .devDependencies)]
         )
-        let notice = try! #require(SiteOpenUpdateNotice.build(migration: .init(), dependencyOffers: offers))
+        let notice = try! #require(SiteOpenUpdateNotice.build(migration: report(offers)))
 
         #expect(notice.message == "Anglesite updated the parts of this site it maintains. Your site will rebuild.")
         #expect(notice.details == ["Updated the site's building blocks: pagefind, typescript."])
@@ -59,7 +65,7 @@ import Foundation
                 DependencyOverrideOffer(key: "ws@8", value: .range("^8.23.1")),
                 DependencyOverrideOffer(key: "@astroanimate/core", value: .nested(["astro": .range("$astro")])),
             ])
-        let notice = try! #require(SiteOpenUpdateNotice.build(migration: .init(), dependencyOffers: offers))
+        let notice = try! #require(SiteOpenUpdateNotice.build(migration: report(offers)))
 
         #expect(notice.message == "Anglesite updated the parts of this site it maintains. Your site will rebuild.")
         #expect(notice.details == ["Updated the site's building blocks: @astroanimate/core, ws."])
@@ -67,7 +73,7 @@ import Foundation
 
     @Test func heldBackOnlyOffersProduceAKeptAsIsNoticeWithTheConsequenceUnderDetails() {
         let offers = DependencySyncOffers(heldUpdates: [heldAstro()])
-        let notice = try! #require(SiteOpenUpdateNotice.build(migration: .init(), dependencyOffers: offers))
+        let notice = try! #require(SiteOpenUpdateNotice.build(migration: report(offers)))
 
         #expect(notice.message == "Anglesite kept part of this site as it is — see Details.")
         #expect(notice.details.count == 1)
@@ -80,7 +86,7 @@ import Foundation
         report.refreshedPaths = ["scripts/csp.ts"]
         report.failedPaths = ["scripts/redirects.ts"]
         report.committed = false
-        let notice = try! #require(SiteOpenUpdateNotice.build(migration: report, dependencyOffers: nil))
+        let notice = try! #require(SiteOpenUpdateNotice.build(migration: report))
 
         #expect(notice.details.contains("1 file couldn't be updated and will be retried the next time this site opens."))
         #expect(notice.details.contains { $0.contains("couldn't be recorded in the site's history yet") })
@@ -90,7 +96,7 @@ import Foundation
         var report = ExistingSiteMigration.Report()
         report.otherTouchedPaths = [".site-config"]
         report.securityTxtPreserved = true
-        let notice = try! #require(SiteOpenUpdateNotice.build(migration: report, dependencyOffers: nil))
+        let notice = try! #require(SiteOpenUpdateNotice.build(migration: report))
 
         #expect(notice.details.contains("Your hand-written security contact file was left as yours to maintain."))
     }
@@ -102,7 +108,7 @@ import Foundation
     @Test func silentOtherTouchedPathsStillProduceADetailsLine() {
         var report = ExistingSiteMigration.Report()
         report.otherTouchedPaths = [".gitignore"]
-        let notice = try! #require(SiteOpenUpdateNotice.build(migration: report, dependencyOffers: nil))
+        let notice = try! #require(SiteOpenUpdateNotice.build(migration: report))
 
         #expect(notice.message == "Anglesite updated the parts of this site it maintains.")
         #expect(!notice.details.isEmpty)
@@ -114,8 +120,8 @@ import Foundation
     @Test func aRealFailureIsNotMaskedByACoincidentalHeldBackBump() {
         var report = ExistingSiteMigration.Report()
         report.failedPaths = ["scripts/redirects.ts"]
-        let offers = DependencySyncOffers(heldUpdates: [heldAstro()])
-        let notice = try! #require(SiteOpenUpdateNotice.build(migration: report, dependencyOffers: offers))
+        report.dependencyOffers = DependencySyncOffers(heldUpdates: [heldAstro()])
+        let notice = try! #require(SiteOpenUpdateNotice.build(migration: report))
 
         #expect(notice.message == "Anglesite couldn't update part of this site; it will try again next time.")
     }

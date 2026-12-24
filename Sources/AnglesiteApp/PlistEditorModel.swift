@@ -214,7 +214,7 @@ final class PlistEditorModel {
     /// half of #843) — the same instance `SiteWindowModel` owns and the toolbar badge reads, so
     /// a check kicked off from either place is visible in both.
     let securityReports: SecurityReportsModel
-    /// The most recent `DependencySyncChecker.check` result, threaded in from `SiteWindowModel`
+    /// The package updates applied when the site opened, threaded in from `SiteWindowModel`
     /// so a Dependabot-alert row can offer the same fix without a second `package.json` read.
     private let dependencySyncOffers: DependencySyncOffers
     /// Opens the dependency-update sheet for a single matched offer — forwards to

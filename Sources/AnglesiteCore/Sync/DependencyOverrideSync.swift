@@ -99,7 +99,7 @@ extension DependencySync {
     ///   - declaredRanges: Every package the site declares itself, with its range, as it will be
     ///     *after* the offered bumps and additions.
     ///   - foreignRequirements: Package name → the ranges that the site's own dependencies ask for,
-    ///     from ``DependencyPeerCheck/foreignRequirements(sourceDirectory:untrackedDependencyNames:trackedDependencyNames:)``.
+    ///     from ``DependencyPeerCheck/foreignRequirements(sourceDirectory:untrackedDependencyNames:trackedDependencyNames:configDirectory:)``.
     /// - Returns: The overrides to add, sorted by key.
     public static func overrideAdditions(
         site: [String: DependencyOverride],

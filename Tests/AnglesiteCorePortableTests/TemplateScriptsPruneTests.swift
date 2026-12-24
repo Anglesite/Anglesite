@@ -78,7 +78,7 @@ struct TemplateScriptsPruneTests {
         #expect(report.touchedPaths.contains("scripts/retired/old.ts"))
         #expect(TemplateScriptsBaseline.load(from: site.configURL).files["scripts/retired/old.ts"] == nil)
 
-        let notice = SiteOpenUpdateNotice.build(migration: report, dependencyOffers: nil)
+        let notice = SiteOpenUpdateNotice.build(migration: report)
         #expect(notice?.details.contains("Removed, because Anglesite no longer uses them: 1 site framework file.") == true)
 
         // Nothing left to do on the next open.
@@ -105,7 +105,7 @@ struct TemplateScriptsPruneTests {
         #expect(try String(contentsOf: site.sourceURL.appendingPathComponent("scripts/redirects.ts"), encoding: .utf8) == "// owner's\n")
         #expect(TemplateScriptsBaseline.load(from: site.configURL).files["scripts/redirects.ts"] == nil)
 
-        let notice = SiteOpenUpdateNotice.build(migration: report, dependencyOffers: nil)
+        let notice = SiteOpenUpdateNotice.build(migration: report)
         #expect(notice?.message == "Anglesite kept part of this site as it is — see Details.")
         #expect(notice?.details == ["Kept as yours, because you had changed them and Anglesite no longer uses them: Redirects."])
 

@@ -219,7 +219,7 @@ struct MarkdownTypographyMigrationTests {
         #expect(Set(report.refreshedPaths).isSuperset(of: MarkdownTypographyMigration.scriptsThePluginLoads))
         let current = try Self.currentConfig()
         #expect(Self.read("astro.config.ts", in: source) == current)
-        let notice = try #require(SiteOpenUpdateNotice.build(migration: report, dependencyOffers: nil))
+        let notice = try #require(SiteOpenUpdateNotice.build(migration: report))
         #expect(notice.details.contains("Quotes, dashes and other punctuation in your pages now follow each page's language."))
 
         // Nothing left to do on the next open.

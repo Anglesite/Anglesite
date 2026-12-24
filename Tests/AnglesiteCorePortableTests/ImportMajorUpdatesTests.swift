@@ -30,9 +30,9 @@ struct ImportMajorUpdatesTests {
         let imported = try PackageTransfer.importDirectory(
             site, toPackageAt: root.appendingPathComponent("Blog.anglesite", isDirectory: true),
             displayName: "Blog", templateDirectory: templateURL)
-        let synced = DependencySyncChecker.check(
+        let synced = ExistingSiteMigration.packageUpdates(
             sourceDirectory: imported.sourceURL, configDirectory: imported.configURL,
-            templateDirectory: templateURL, runningAppVersion: "1.0")
+            templateDirectory: templateURL, runningAppVersion: "1.0")?.offers ?? DependencySyncOffers()
         return (asked.map(\.name), synced.majorUpdates.map(\.name), synced.updates.map(\.name))
     }
 

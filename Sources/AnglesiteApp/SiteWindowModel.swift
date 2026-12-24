@@ -436,14 +436,14 @@ final class SiteWindowModel {
     /// dependency check no longer presents this sheet; it applies its offers directly and reports
     /// through ``siteUpdateNotice``.
     var dependencyUpdateModel: DependencyUpdateModel?
-    /// The most recent `DependencySyncChecker.check` result from `loadAndStart()`, kept even
+    /// The package updates that `ExistingSiteMigration.run` applied in `loadAndStart()`, kept even
     /// when empty so the Security Reports tab's Dependabot-alert rows can offer the same fix
     /// (`DependencySync.fixOffer`, #975) without a second `package.json` read. Set once per site
     /// open; not re-derived reactively.
     private(set) var dependencySyncOffers = DependencySyncOffers()
     /// Non-nil ⟺ the non-blocking "Anglesite updated the parts of this site it maintains" banner
     /// is showing (#1962). Set once per site open by `loadAndStart()` from what
-    /// `ExistingSiteMigration.run` and the dependency sync actually applied, and again when an
+    /// `ExistingSiteMigration.run` actually applied, and again when an
     /// edit to `DESIGN.md` restyles the site (#2555, `designDocumentFollowed`); cleared by the
     /// banner's dismiss control. Never a sheet — the site stays fully usable while it's up.
     var siteUpdateNotice: SiteOpenUpdateNotice?
@@ -1612,31 +1612,15 @@ final class SiteWindowModel {
         }
     }
 
-    /// Writes `offers` (bumps + additions) into the site's `package.json`. Shared by
-    /// `loadAndStart()`'s automatic offer sheet and `presentDependencyFixSheet(_:)`'s
-    /// single-offer sheet (#975), so both apply through the identical path. Uses the injected
-    /// `runningAppVersion` (not a direct `AppVersion.current()` call) so tests can supply a
-    /// non-nil version — a plain SwiftPM test host has no `CFBundleShortVersionString`.
-    ///
-    /// - Returns: `true` only when the write actually landed. Callers that report the outcome to
-    ///   the owner (`loadAndStart()`'s `siteUpdateNotice`) must gate on this rather than assume
-    ///   success — `DependencySyncApplier.apply` can throw (e.g. `package.json` unreadable at
-    ///   that moment) and this swallows the error so a boot/action never fails on a
-    ///   stale-dependency write, but the caller still needs to know nothing was written.
-    @discardableResult
-    private func applyDependencySyncOffers(_ offers: DependencySyncOffers, sourceDirectory: URL, configDirectory: URL) -> Bool {
-        guard let runningVersion = runningAppVersion() else { return false }
-        do {
-            try DependencySyncApplier.apply(
-                offers, sourceDirectory: sourceDirectory, configDirectory: configDirectory,
-                runningAppVersion: runningVersion)
-            preview.isUpdatingDependencies = true
-            return true
-        } catch {
-            // package.json rewrite failed — nothing was written, so the site keeps its
-            // unchanged files; this boot/action is not treated as a post-update one.
-            return false
-        }
+    /// Writes `offers` into the site's `package.json` for `presentDependencyFixSheet(_:)`'s
+    /// single-offer sheet (#975). `loadAndStart()`'s package updates go through
+    /// `ExistingSiteMigration.run` instead. A write that fails leaves the site as it was, and the
+    /// action isn't treated as an update.
+    private func applyDependencySyncOffers(_ offers: DependencySyncOffers, sourceDirectory: URL, configDirectory: URL) {
+        guard (try? DependencySyncApplier.apply(
+            offers, sourceDirectory: sourceDirectory, configDirectory: configDirectory,
+            runningAppVersion: runningAppVersion())) != nil else { return }
+        preview.isUpdatingDependencies = true
     }
 
     /// Presents the `security.txt` Adopt/Preserve sheet (#745) and suspends until the owner
@@ -3513,40 +3497,6 @@ final class SiteWindowModel {
             PreviewAnnotationProviderRegistry.shared.register(provider, for: resolved.id)
         }
 
-        // #1962 (owner decision D1): the app applies every update it maintains — dependency bumps
-        // and additions the bundled template offers, and the app-owned `scripts/`/`src/lib/`
-        // files — without asking, then tells the owner in consequences through a non-blocking
-        // banner (`siteUpdateNotice`). The two blocking sheets this replaced ("Dependency Updates
-        // Available", "Site Scripts Customized") asked the owner to adjudicate semver ranges and
-        // raw file paths; #1053 already says the app knows the answer for these. Held-back bumps
-        // (#1440) are still applied through the same path so the version stamp lands and the
-        // check doesn't re-run on every open; they surface as "kept as it is" under Details.
-        var appliedDependencyOffers: DependencySyncOffers?
-        if let templateURL = TemplateRuntime.bundledURL(), let runningVersion = AppVersion.current() {
-            // An EmDash site's dependencies track the template's EmDash overlay (#2050).
-            let offers = DependencySyncChecker.check(
-                sourceDirectory: resolved.sourceDirectory,
-                configDirectory: resolved.configDirectory,
-                templateDirectory: EmDashScaffold.packageTemplateDirectory(
-                    templateURL: templateURL, kind: editingSurfaces.kind),
-                runningAppVersion: runningVersion
-            )
-            dependencySyncOffers = offers
-            if !offers.isEmpty {
-                let applied = applyDependencySyncOffers(
-                    offers, sourceDirectory: resolved.sourceDirectory, configDirectory: resolved.configDirectory)
-                // #1975 review: only report the offers as applied when the write actually
-                // landed — `applyDependencySyncOffers` swallows a `package.json` write failure,
-                // and `SiteOpenUpdateNotice.build` would otherwise tell the owner an update
-                // happened when it didn't. `DependencySyncChecker` re-derives the same offers
-                // from the (unchanged) `package.json` on the next open, so leaving this `nil`
-                // here is enough for the offer to be retried honestly.
-                if applied {
-                    appliedDependencyOffers = offers
-                }
-            }
-        }
-
         // `SiteRuntimeState.ready` carries associated values (siteID/url/workersDevURL), so this
         // is a pattern match, not `== .ready` (`Sources/AnglesiteCore/Site/SiteRuntime.swift:15`).
         let wasRuntimeAlreadyReady: Bool = {
@@ -3554,6 +3504,13 @@ final class SiteWindowModel {
             return false
         }()
 
+        // #1962 (owner decision D1): the app applies every update it maintains — the packages the
+        // bundled template moved on, and the app-owned `scripts/`/`src/lib/` files — without
+        // asking, then tells the owner in consequences through a non-blocking banner
+        // (`siteUpdateNotice`). The two blocking sheets this replaced ("Dependency Updates
+        // Available", "Site Scripts Customized") asked the owner to adjudicate semver ranges and
+        // raw file paths; #1053 already says the app knows the answer for these.
+        //
         // One implementation for this windowed path and the headless App Intents path
         // (`SiteOperations.deploy` → `ExistingSiteMigration.runNoninteractively`): app-owned files
         // are created/refreshed/restored identically on both; only the one genuinely ambiguous
@@ -3563,12 +3520,16 @@ final class SiteWindowModel {
             sourceDirectory: resolved.sourceDirectory,
             configDirectory: resolved.configDirectory,
             templateDirectory: TemplateRuntime.resolve().url,
+            runningAppVersion: runningAppVersion(),
             securityTxtDecision: { [weak self] in
                 await self?.askSecurityTxtDecision() ?? .preserve
             },
             source: "site:\(resolved.id):open"
         )
-        siteUpdateNotice = SiteOpenUpdateNotice.build(migration: migration, dependencyOffers: appliedDependencyOffers)
+        dependencySyncOffers = migration.dependencyOffers ?? DependencySyncOffers()
+        // The packages may need a download, so the loading view says what takes the time.
+        if !migration.packagePaths.isEmpty { preview.isUpdatingDependencies = true }
+        siteUpdateNotice = SiteOpenUpdateNotice.build(migration: migration)
         if !migration.committed {
             // Files are correctly migrated on disk (git-recoverable either way) but the commit
             // itself failed — surfaced per the design doc's "surface partial failures"

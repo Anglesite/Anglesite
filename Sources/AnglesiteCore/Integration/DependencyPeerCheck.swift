@@ -54,7 +54,7 @@ public enum DependencyPeerCheck {
     /// - Parameters:
     ///   - updates: The bump offers `DependencySync.diff` produced.
     ///   - foreignPeerRequirements: Foreign-dependency name → its `peerDependencies` map,
-    ///     as returned by ``foreignPeerRequirements(sourceDirectory:untrackedDependencyNames:)``.
+    ///     as returned by ``foreignPeerRequirements(sourceDirectory:untrackedDependencyNames:configDirectory:)``.
     /// - Returns: The offers that passed every peer check (`allowed`) and the ones a
     ///   blocker excludes (`held`), each with its full blocker list.
     public static func partition(
@@ -108,20 +108,26 @@ public enum DependencyPeerCheck {
     ///     `node_modules/` live).
     ///   - untrackedDependencyNames: The site dependencies the template's `package.json`
     ///     doesn't declare — the only packages whose peer ranges are foreign constraints.
+    ///   - configDirectory: The site's `Config/`, whose copy of the last lockfile answers for a
+    ///     package that neither source has: see `replacedLockfileName`.
     /// - Returns: Foreign-dependency name → its non-empty `peerDependencies` map; names
     ///   with no readable peer requirements are simply absent.
     public static func foreignPeerRequirements(
         sourceDirectory: URL,
-        untrackedDependencyNames: Set<String>
+        untrackedDependencyNames: Set<String>,
+        configDirectory: URL? = nil
     ) -> [String: [String: String]] {
-        let lockEntries = lockfilePeerEntries(sourceDirectory: sourceDirectory)
+        let lockEntries = peerEntries(lockfilePackages(at: sourceDirectory.appendingPathComponent("package-lock.json")))
+        let replaced = lockEntries == nil
+            ? peerEntries(replacedLockfilePackages(sourceDirectory: sourceDirectory, configDirectory: configDirectory)) : nil
         var result: [String: [String: String]] = [:]
         for name in untrackedDependencyNames {
             let peers: [String: String]
             if let lockPeers = lockEntries?["node_modules/\(name)"] {
                 peers = lockPeers  // entry present; an empty map authoritatively means "no peers"
             } else {
-                peers = nodeModulesPeerDependencies(sourceDirectory: sourceDirectory, packageName: name) ?? [:]
+                peers = nodeModulesPeerDependencies(sourceDirectory: sourceDirectory, packageName: name)
+                    ?? replaced?["node_modules/\(name)"] ?? [:]
             }
             if !peers.isEmpty { result[name] = peers }
         }
@@ -139,13 +145,18 @@ public enum DependencyPeerCheck {
     ///   - sourceDirectory: The site's `Source/` directory.
     ///   - untrackedDependencyNames: The site dependencies the template doesn't declare.
     ///   - trackedDependencyNames: The packages the template declares.
+    ///   - configDirectory: The site's `Config/`, whose copy of the last lockfile is read when
+    ///     the site has none: see `replacedLockfileName`.
     /// - Returns: Package name → the ranges required of it; empty without a readable lockfile.
     public static func foreignRequirements(
         sourceDirectory: URL,
         untrackedDependencyNames: Set<String>,
-        trackedDependencyNames: Set<String>
+        trackedDependencyNames: Set<String>,
+        configDirectory: URL? = nil
     ) -> [String: [String]] {
-        guard let packages = lockfilePackages(sourceDirectory: sourceDirectory) else { return [:] }
+        guard let packages = lockfilePackages(at: sourceDirectory.appendingPathComponent("package-lock.json"))
+            ?? replacedLockfilePackages(sourceDirectory: sourceDirectory, configDirectory: configDirectory)
+        else { return [:] }
         var result: [String: [String]] = [:]
         var pending = untrackedDependencyNames.map { "node_modules/\($0)" }
         var visited: Set<String> = []
@@ -199,9 +210,32 @@ public enum DependencyPeerCheck {
 
     // MARK: - Peer-requirement sources
 
+    /// The copy in `Config/` of the lockfile that ``DependencySyncApplier`` last deleted. The next
+    /// one is made inside the preview's container and never comes back to the site, so without the
+    /// copy an update held back today would have nothing to hold it at the next open.
+    static let replacedLockfileName = "replaced-package-lock.json"
+
+    /// ``lockfilePackages(at:)`` for the copy in `Config/`, less the packages whose range in the
+    /// site's `package.json` changed since: the copy describes a version the site no longer has.
+    private static func replacedLockfilePackages(sourceDirectory: URL, configDirectory: URL?) -> [String: Any]? {
+        guard let configDirectory,
+              let packages = lockfilePackages(at: configDirectory.appendingPathComponent(replacedLockfileName)),
+              let root = packages[""] as? [String: Any],
+              let package = try? String(contentsOf: sourceDirectory.appendingPathComponent("package.json"), encoding: .utf8),
+              let declared = try? PackageJSONDependencies.extract(from: package)
+        else { return nil }
+        let locked = ["dependencies", "devDependencies"].reduce(into: [String: String]()) { ranges, section in
+            ranges.merge(root[section] as? [String: String] ?? [:]) { _, new in new }
+        }
+        return packages.filter { path, _ in
+            guard path.hasPrefix("node_modules/"), let range = declared[String(path.dropFirst("node_modules/".count))]
+            else { return true }
+            return locked[String(path.dropFirst("node_modules/".count))] == range
+        }
+    }
+
     /// The lockfile's `packages` object (v2/v3), or `nil` when there is no readable lockfile.
-    private static func lockfilePackages(sourceDirectory: URL) -> [String: Any]? {
-        let lockURL = sourceDirectory.appendingPathComponent("package-lock.json")
+    private static func lockfilePackages(at lockURL: URL) -> [String: Any]? {
         guard let data = try? Data(contentsOf: lockURL),
               let json = try? JSONSerialization.jsonObject(with: data),
               let root = json as? [String: Any]
@@ -209,12 +243,12 @@ public enum DependencyPeerCheck {
         return root["packages"] as? [String: Any]
     }
 
-    /// Every `packages` entry in the lockfile, keyed as written (`node_modules/<name>`),
+    /// Every entry of a lockfile's `packages`, keyed as written (`node_modules/<name>`),
     /// mapped to its `peerDependencies` (empty when the entry declares none). `nil` when
     /// there is no readable lockfile at all — distinct from "entry absent", so the caller
     /// can fall back per package.
-    private static func lockfilePeerEntries(sourceDirectory: URL) -> [String: [String: String]]? {
-        guard let packages = lockfilePackages(sourceDirectory: sourceDirectory) else { return nil }
+    private static func peerEntries(_ packages: [String: Any]?) -> [String: [String: String]]? {
+        guard let packages else { return nil }
         var entries: [String: [String: String]] = [:]
         for (key, value) in packages {
             guard let entry = value as? [String: Any] else { continue }

@@ -2,8 +2,7 @@ import Foundation
 
 /// Reads/writes `Config/dependency-baseline.json` — a flat package-name ->
 /// version-range snapshot of the template's `package.json` at the moment a site
-/// was scaffolded (or, for a legacy site, at the moment its first dependency-sync
-/// check ran). This is app-owned state, never committed to the site's git repo
+/// was scaffolded or last synced. This is app-owned state, never committed to the site's git repo
 /// (`Config/` is outside `Source/` — see the `.anglesite` package model).
 public enum DependencyBaseline {
     /// The baseline's file name inside a site's `Config/` directory — exposed so scaffolding,
@@ -14,6 +13,11 @@ public enum DependencyBaseline {
     /// package can have this name: npm allows a `/` only after an `@scope`. An app version from
     /// before #2673 looks up package names only, so it ignores these entries.
     static func key(forOverride key: String) -> String { "overrides/\(key)" }
+
+    /// The entry that records an update held back for the owner (#1440), with the range it was
+    /// held at, so that ``DependencySyncChecker`` reports it once and not at each open. No package
+    /// can have this name either.
+    static func key(forHeldUpdate name: String) -> String { "held/\(name)" }
 
     /// `packages`, plus an entry for each of `overrides`, so that one the owner removes later isn't
     /// added again.

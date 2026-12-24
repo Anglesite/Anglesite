@@ -187,9 +187,9 @@ import Foundation
         ])
         try DependencySyncApplier.apply(offers, sourceDirectory: source, configDirectory: config, runningAppVersion: "1.4.0")
         #expect(FileManager.default.fileExists(atPath: source.appendingPathComponent("package-lock.json").path))
-        // The version stamp still lands, so the sheet doesn't re-nag every open.
+        // Nor the stamp: it records which app last changed the packages, and nothing changed.
         let siteConfig = try String(contentsOf: source.appendingPathComponent(".site-config"), encoding: .utf8)
-        #expect(SiteConfigFile.value(forKey: "ANGLESITE_VERSION", in: siteConfig) == "1.4.0")
+        #expect(SiteConfigFile.value(forKey: "ANGLESITE_VERSION", in: siteConfig) == "1.2.0")
     }
 
     @Test func throwsReadFailedWhenPackageJSONIsMissing() throws {

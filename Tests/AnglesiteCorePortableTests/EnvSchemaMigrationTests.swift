@@ -65,7 +65,7 @@ struct EnvSchemaMigrationTests {
         #expect(report.otherTouchedPaths == [".gitignore", ".env.schema"])
         #expect(fixture.read(".gitignore")?.hasPrefix("wrangler.toml\n\n#") == true)
         #expect(fixture.read(".gitignore")?.hasSuffix("\n\(Self.exception)\n") == true)
-        let notice = SiteOpenUpdateNotice.build(migration: report, dependencyOffers: nil)
+        let notice = SiteOpenUpdateNotice.build(migration: report)
         #expect(notice?.details.contains { $0.contains("List of the secrets this site can use") } == true)
 
         #expect(await fixture.open().isEmpty)

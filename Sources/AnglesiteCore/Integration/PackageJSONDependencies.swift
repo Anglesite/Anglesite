@@ -56,6 +56,22 @@ public enum PackageJSONDependencies {
         }
     }
 
+    /// Everything in a `package.json` that decides what npm installs, in one comparable form. Two
+    /// files with equal values can use one lockfile, whatever else they hold and in any order.
+    ///
+    /// - Parameter text: The raw `package.json`.
+    /// - Returns: `nil` when the text has no object root.
+    static func installInputs(of text: String) -> Data? {
+        guard let object = try? rootObject(of: text) else { return nil }
+        let sections = object.filter { key, value in
+            [
+                "dependencies", "devDependencies", "optionalDependencies", "peerDependencies",
+                "peerDependenciesMeta", "bundleDependencies", "bundledDependencies", "overrides", "workspaces",
+            ].contains(key) && (value as? [String: Any])?.isEmpty != true
+        }
+        return try? JSONSerialization.data(withJSONObject: sections, options: .sortedKeys)
+    }
+
     private static func rootObject(of text: String) throws -> [String: Any] {
         guard let data = text.data(using: .utf8),
               let json = try? JSONSerialization.jsonObject(with: data),

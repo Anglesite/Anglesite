@@ -70,6 +70,13 @@ skipped rather than guessed at.
 
 ### 3.1 Fast-path gate: the site's stamped Anglesite app version
 
+> **Changed 2026-12-23 (#2642).** The checker no longer has this gate. A template also changes
+> between builds with one version number, and the site then got new app-owned code without the
+> packages that the code needs. The diff runs at each site open. The stamp records which app last
+> changed the packages. Until a static site's `worker/` is app-owned too, `ExistingSiteMigration`
+> still uses the stamp for static sites. It also commits the changed files, because a publish
+> builds only committed work.
+
 The template ships bundled 1:1 with the app — a given app version has exactly one
 possible template state. `Source/.site-config`'s `ANGLESITE_VERSION` field already
 exists for exactly this purpose, but currently (a pre-existing bug found while

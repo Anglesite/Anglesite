@@ -59,15 +59,10 @@ public struct SiteOpenUpdateNotice: Sendable, Equatable {
     /// Builds the notice for one site open, or `nil` when there is nothing to tell the owner
     /// (nothing written, and no dependency update applied or held back).
     ///
-    /// - Parameters:
-    ///   - migration: What `ExistingSiteMigration.run` wrote.
-    ///   - dependencyOffers: The `DependencySyncChecker` offers that were applied this open
-    ///     (bumps, additions and overrides land; held-back bumps are reported as kept, #1440), or `nil`
-    ///     when no check ran.
-    public static func build(
-        migration: ExistingSiteMigration.Report,
-        dependencyOffers: DependencySyncOffers?
-    ) -> SiteOpenUpdateNotice? {
+    /// - Parameter migration: What `ExistingSiteMigration.run` wrote. In its `dependencyOffers`,
+    ///   the updates, additions and overrides landed; held-back bumps are reported as kept (#1440).
+    public static func build(migration: ExistingSiteMigration.Report) -> SiteOpenUpdateNotice? {
+        let dependencyOffers = migration.dependencyOffers
         var details: [String] = []
 
         if !migration.restoredPaths.isEmpty {

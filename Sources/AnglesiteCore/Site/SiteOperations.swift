@@ -91,11 +91,10 @@ public struct SiteOperations: Sendable {
         }
         do {
             return try await SiteAccess.withScopedAccess(to: site, in: store) { url in
-                // #745: this headless path (App Intents/Shortcuts/Siri) skipped both
-                // DependencySync and TemplateScriptsSync entirely before this — a site only ever
-                // operated on via Shortcuts never got migrated. Runs ahead of the deploy build
+                // #745: this headless path (App Intents/Shortcuts/Siri) has no site open to
+                // migrate the site. Runs ahead of the deploy build
                 // through the same `ExistingSiteMigration.run` the windowed site open uses
-                // (#1962): app-owned files are created/refreshed/restored identically; only the
+                // (#1962): packages and app-owned files are updated identically; only the
                 // one owner-facing question (`security.txt`) defaults, to Preserve. Resolves the
                 // template the same way the windowed path does (`TemplateRuntime.resolve()`, so a
                 // template author's Settings override is honored on both), and never blocks the
