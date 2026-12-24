@@ -518,7 +518,8 @@ public actor SocialWorkerProvisionTarget: DeployTarget {
     /// executor to copy into its checkout.
     static let liveEndpointFlags = ["WEBMENTION_RECEIVE_ENABLED", "MICROPUB_ENABLED", "WEBSUB_ENABLED"]
 
-    /// Regenerates `Config/wrangler.toml` (#1960) from `resources`/`workers`/`routeClaims`/etc.
+    /// Regenerates `Config/wrangler.toml` (#1960), and for a static site `Config/cloudflare.config.ts`
+    /// (#2081), from `resources`/`workers`/`routeClaims`/etc.
     /// and reconciles `.site-config`'s derived `*_ENABLED` flags to the current true state. Copied
     /// from `SocialWorkerProvisionCommand.persistConfig` (#1821 Task 13) — moved rather than
     /// shared because it's provisioning-specific logic and reads `resources` (this actor's own
@@ -547,10 +548,13 @@ public actor SocialWorkerProvisionTarget: DeployTarget {
                 host: composeInto == nil ? .staticAssets : .emdash
             )
             try WranglerConfigFile.write(composeInto?(configuration) ?? configuration.toml, configDirectory: configDirectory)
+            if let worker = configuration.staticSiteWorker {
+                try CloudflareConfigFile.writeStaticSite(worker, configDirectory: configDirectory)
+            }
             try writeEndpointFlags(siteDirectory: siteDirectory, afterProvisioning: false)
             return nil
         } catch {
-            return .failed(reason: "couldn't write wrangler.toml: \(error)", exitCode: nil)
+            return .failed(reason: "couldn't write the Worker's configuration: \(error)", exitCode: nil)
         }
     }
 

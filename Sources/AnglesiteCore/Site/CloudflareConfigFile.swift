@@ -10,9 +10,21 @@ import Foundation
 /// the guest before the build, and only when the site's installed packages are adapter 15 and
 /// `cf` (``WranglerInvocation/buildConfigStagingArgv(configDirectory:)``), because the
 /// file imports `cf/config` and would break `astro check` on a site without that package.
+///
+/// A static site has one too: `SocialWorkerProvisionTarget` writes it beside `wrangler.toml` on
+/// every publish. Nothing reads that one yet; slice 3 of
+/// `docs/specs/2026-12-22-plain-site-cf-migration-decision.md` publishes with it.
 public enum CloudflareConfigFile {
     /// `cloudflare.config.ts`.
     public static let filename = CloudflareConfigScript.filename
+
+    /// The directory, in the site's own, that a static site's file is staged into. Not the site's
+    /// root: there `cf` finds Astro and runs its build, which writes no Worker. It is inside
+    /// `.cloudflare/`, which sites don't commit.
+    public static let staticSiteDirectory = ".cloudflare/worker"
+
+    /// The template's Worker, seen from ``staticSiteDirectory``.
+    static let staticSiteEntrypoint = "../../\(StaticSiteWorker.entryPath)"
 
     /// `<configDirectory>/cloudflare.config.ts`.
     public static func url(configDirectory: URL) -> URL {
@@ -28,6 +40,20 @@ public enum CloudflareConfigFile {
     public static func write(_ script: String, configDirectory: URL, fileManager: FileManager = .default) throws {
         try fileManager.createDirectory(at: configDirectory, withIntermediateDirectories: true)
         try script.write(to: url(configDirectory: configDirectory), atomically: true, encoding: .utf8)
+    }
+
+    /// Writes a static site's `worker`. While provisioning still has to create one of its D1 or KV
+    /// resources there is no valid file, so an earlier one is removed: `cf` must not publish it.
+    static func writeStaticSite(_ worker: CloudflareConfigScript.Worker, configDirectory: URL) throws {
+        do {
+            let script = try CloudflareConfigScript.render(worker, header: [
+                "Written by Anglesite for this site (#2081). App-owned: it lives in the site's Config/,",
+                "never in its repository, and is rewritten on every publish.",
+            ])
+            try write(script, configDirectory: configDirectory)
+        } catch CloudflareConfigScript.RenderError.missingResourceID {
+            remove(configDirectory: configDirectory)
+        }
     }
 
     /// Removes the file if it exists. A copy that no longer matches the Worker must not reach a

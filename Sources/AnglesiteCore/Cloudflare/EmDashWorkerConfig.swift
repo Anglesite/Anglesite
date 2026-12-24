@@ -175,7 +175,7 @@ public enum EmDashWorkerConfig {
         }
         let worker = CloudflareConfigScript.Worker(
             name: workerName, compatibilityDate: compatibilityDate, compatibilityFlags: ["nodejs_compat"],
-            entrypoint: main, observabilityEnabled: true, cacheEnabled: cache,
+            entrypoint: main, observability: .init(), cacheEnabled: cache,
             cronSchedules: [cron] + (social?.cronSchedules ?? []), bindings: bindings)
         return try CloudflareConfigScript.render(worker, header: [
             "Written by Anglesite for this EmDash site (#2103, #2081). App-owned: it lives in the site's",

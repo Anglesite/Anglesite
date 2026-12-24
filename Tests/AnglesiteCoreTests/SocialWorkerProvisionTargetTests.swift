@@ -152,6 +152,10 @@ struct SocialWorkerProvisionTargetPublishTests {
         #expect(url.absoluteString == "https://site.workers.dev")
         let resources = await target.resources
         #expect(resources.d1DatabaseID == "db-abc")
+        // Both configuration files hold the Worker that was published (#2081).
+        let file = try #require(CloudflareConfigFile.read(configDirectory: TestSiteLayout.configDirectory(for: tmpDir)))
+        #expect(file.contains(#"AUTH_DB: bindings.d1({ name: "site-social", id: "db-abc" }),"#))
+        #expect(file.contains(#"SOCIAL_KV: bindings.kv({ id: "kv-id" }),"#))
     }
 
     @Test("domain-config-drift blocks before any resource is created")
