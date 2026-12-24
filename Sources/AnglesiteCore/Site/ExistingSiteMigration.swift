@@ -291,12 +291,31 @@ public enum ExistingSiteMigration {
         // site gets new packages only with a new app version. An EmDash site's Worker code is
         // current (#2177), and without the packages it is the one that doesn't build.
         if kind != .emdash, let runningAppVersion,
-           let config = try? String(contentsOf: sourceDirectory.appendingPathComponent(".site-config"), encoding: .utf8),
-           SiteConfigFile.value(forKey: "ANGLESITE_VERSION", in: config) == runningAppVersion { return nil }
+           packageVersions(sourceDirectory: sourceDirectory, configDirectory: configDirectory).contains(runningAppVersion) {
+            return nil
+        }
         let packageTemplate = EmDashScaffold.packageTemplateDirectory(templateURL: templateDirectory, kind: kind)
         let offers = DependencySyncChecker.check(
             sourceDirectory: sourceDirectory, configDirectory: configDirectory, templateDirectory: packageTemplate)
         return offers.isEmpty ? nil : (offers, packageTemplate)
+    }
+
+    /// The app versions that made the site, last changed its packages, or last found nothing to change.
+    private static func packageVersions(sourceDirectory: URL, configDirectory: URL) -> [String] {
+        let config = try? String(contentsOf: sourceDirectory.appendingPathComponent(".site-config"), encoding: .utf8)
+        return [
+            config.flatMap { SiteConfigFile.value(forKey: "ANGLESITE_VERSION", in: $0) },
+            TemplateScriptsBaseline.load(from: configDirectory).packagesCheckedVersion,
+        ].compactMap { $0 }
+    }
+
+    /// Records ``packageVersions(sourceDirectory:configDirectory:)``'s last kind for a static site.
+    private static func recordPackageCheck(sourceDirectory: URL, configDirectory: URL, runningAppVersion: String?) {
+        guard let runningAppVersion, SiteEditingSurfaces.forSourceDirectory(sourceDirectory).kind == .anglesite else { return }
+        var baseline = TemplateScriptsBaseline.load(from: configDirectory)
+        guard baseline.packagesCheckedVersion != runningAppVersion else { return }
+        baseline.packagesCheckedVersion = runningAppVersion
+        try? baseline.save(to: configDirectory)
     }
 
     /// Brings the site's `package.json` up to the template's and records the result in `report`.
@@ -312,13 +331,20 @@ public enum ExistingSiteMigration {
     ) async {
         guard let (offers, packageTemplate) = packageUpdates(
             sourceDirectory: sourceDirectory, configDirectory: configDirectory, templateDirectory: templateDirectory,
-            runningAppVersion: runningAppVersion) else { return }
+            runningAppVersion: runningAppVersion)
+        else {
+            recordPackageCheck(
+                sourceDirectory: sourceDirectory, configDirectory: configDirectory, runningAppVersion: runningAppVersion)
+            return
+        }
         do {
             let applied = try DependencySyncApplier.apply(
                 offers, sourceDirectory: sourceDirectory, configDirectory: configDirectory,
                 templateDirectory: packageTemplate, runningAppVersion: runningAppVersion)
             report.dependencyOffers = applied.offers.isEmpty ? nil : applied.offers
             report.packagePaths = applied.changedPaths
+            recordPackageCheck(
+                sourceDirectory: sourceDirectory, configDirectory: configDirectory, runningAppVersion: runningAppVersion)
         } catch {
             report.failedPaths.append("package.json")
             await logCenter.append(

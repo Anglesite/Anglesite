@@ -10,7 +10,7 @@ import Foundation
 ///
 /// The lockfile becomes the template's own when the site now declares exactly the packages the
 /// template does: those versions were tested together, and the preview installs them from the
-/// image without a download. For any other site it is deleted, so the next preview boot's
+/// image without a download. For any other site it moves to `Config/`, so the next preview boot's
 /// `hydrate.sh` resolves the packages through its normal `npm install` path.
 public enum DependencySyncApplier {
     /// The only failures `apply` surfaces — both about the `package.json` rewrite itself. Every
@@ -44,7 +44,7 @@ public enum DependencySyncApplier {
     ///   - sourceDirectory: The site's `Source/`.
     ///   - configDirectory: The site's `Config/`.
     ///   - templateDirectory: The directory the offers came from, for its lockfile. With `nil` the
-    ///     site's lockfile is always deleted.
+    ///     site's lockfile always moves to `Config/`.
     ///   - runningAppVersion: The app's version, or `nil` when it has none (a test host): the stamp
     ///     then stays as it is.
     /// - Returns: What was really written. An offer whose place isn't in the file is not in it.
@@ -91,7 +91,9 @@ public enum DependencySyncApplier {
         var changedPaths: [String] = []
         if updatedText != originalText {
             changedPaths = ["package.json", lockfileName]
-            replaceLockfile(sourceDirectory: sourceDirectory, packageText: updatedText, templateDirectory: templateDirectory)
+            replaceLockfile(
+                sourceDirectory: sourceDirectory, configDirectory: configDirectory, packageText: updatedText,
+                templateDirectory: templateDirectory)
         }
 
         // Seed from every dependency in the freshly-written package.json when the
@@ -145,9 +147,13 @@ public enum DependencySyncApplier {
     private static let lockfileName = "package-lock.json"
 
     /// Gives the site the template's lockfile when `packageText` declares the same packages as the
-    /// template's `package.json`, and removes the site's in every other case.
-    private static func replaceLockfile(sourceDirectory: URL, packageText: String, templateDirectory: URL?) {
+    /// template's `package.json`, and moves the site's to `Config/` in every other case, where
+    /// ``DependencyPeerCheck`` still reads what the site's own packages need.
+    private static func replaceLockfile(
+        sourceDirectory: URL, configDirectory: URL, packageText: String, templateDirectory: URL?
+    ) {
         let siteLockfile = sourceDirectory.appendingPathComponent(lockfileName)
+        let copy = configDirectory.appendingPathComponent(DependencyPeerCheck.replacedLockfileName)
         if let templateDirectory,
            let templateText = try? String(
                contentsOf: templateDirectory.appendingPathComponent("package.json"), encoding: .utf8),
@@ -155,8 +161,10 @@ public enum DependencySyncApplier {
            sitePackages == PackageJSONDependencies.installInputs(of: templateText),
            let lockfile = try? Data(contentsOf: templateDirectory.appendingPathComponent(lockfileName)),
            (try? lockfile.write(to: siteLockfile, options: .atomic)) != nil {
+            try? FileManager.default.removeItem(at: copy)
             return
         }
+        if let lockfile = try? Data(contentsOf: siteLockfile) { try? lockfile.write(to: copy, options: .atomic) }
         try? FileManager.default.removeItem(at: siteLockfile)
     }
 }

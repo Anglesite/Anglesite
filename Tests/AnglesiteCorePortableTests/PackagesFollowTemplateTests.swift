@@ -105,23 +105,68 @@ import AnglesiteSiteModel
 
     /// The check now runs at each open, so a held-back update must not bring its notice each time.
     @Test func aHeldBackUpdateIsReportedOnceForEachRange() async throws {
-        let site = try Fixture()
+        let site = try Fixture(kind: .emdash)
         try site.write(
             #"{ "dependencies": { "astro": "^6.2.0", "plugin": "1.0.0" } }"#, to: "package.json", in: site.source)
         let lockfile = """
         { "packages": { "node_modules/plugin": { "peerDependencies": { "astro": "^6.3.0" } } } }
         """
         try site.write(lockfile, to: "package-lock.json", in: site.source)
-        try site.write(#"{ "dependencies": { "astro": "^7.1.3" } }"#, to: "package.json", in: site.template)
+        try site.write(#"{ "dependencies": { "astro": "^7.1.3" } }"#, to: "emdash/package.json", in: site.template)
 
         let first = await site.migrate()
         #expect(first.dependencyOffers?.heldUpdates.map(\.offer.offeredRange) == ["^7.1.3"])
         #expect(first.isEmpty)
         #expect(await site.migrate().dependencyOffers == nil)
 
-        try site.write(#"{ "dependencies": { "astro": "^7.5.1" } }"#, to: "package.json", in: site.template)
+        try site.write(#"{ "dependencies": { "astro": "^7.5.1" } }"#, to: "emdash/package.json", in: site.template)
         #expect(await site.migrate().dependencyOffers?.heldUpdates.map(\.offer.offeredRange) == ["^7.5.1"])
         #expect(site.read("package-lock.json", in: site.source) == lockfile)
+    }
+
+    /// The other update deletes the lockfile that says why the first one is held.
+    @Test func anUpdateStaysHeldAfterAnotherOneDeletesTheLockfile() async throws {
+        let site = try Fixture(kind: .emdash)
+        func package(plugin: String) -> String {
+            #"{ "dependencies": { "astro": "^6.2.0", "@dwk/micropub": "1.0.0-beta.9", "plugin": "\#(plugin)" } }"#
+        }
+        try site.write(package(plugin: "1.0.0"), to: "package.json", in: site.source)
+        try site.write("""
+            { "packages": {
+              "": { "dependencies": { "plugin": "1.0.0" } },
+              "node_modules/plugin": { "peerDependencies": { "astro": "^6.3.0" } }
+            } }
+            """, to: "package-lock.json", in: site.source)
+        try site.write(
+            #"{ "dependencies": { "astro": "^7.1.3", "@dwk/micropub": "1.0.0-beta.18" } }"#,
+            to: "emdash/package.json", in: site.template)
+
+        let first = await site.migrate()
+        #expect(first.dependencyOffers?.updates.map(\.name) == ["@dwk/micropub"])
+        #expect(first.dependencyOffers?.heldUpdates.map(\.offer.name) == ["astro"])
+        #expect(site.read("package-lock.json", in: site.source) == nil)
+
+        #expect(await site.migrate().dependencyOffers == nil)
+        #expect(site.read("package.json", in: site.source)?.contains(#""astro": "^6.2.0""#) == true)
+
+        // Another version of the package may accept the update, and the old lockfile can't tell.
+        let updated = try #require(site.read("package.json", in: site.source))
+            .replacingOccurrences(of: #""plugin": "1.0.0""#, with: #""plugin": "2.0.0""#)
+        try site.write(updated, to: "package.json", in: site.source)
+        #expect(await site.migrate().dependencyOffers?.updates.map(\.name) == ["astro"])
+    }
+
+    /// Nothing changed at the first open, but this app version has compared the packages.
+    @Test func aStaticSiteWithNothingToUpdateAlsoWaitsForTheNextAppVersion() async throws {
+        let site = try Fixture()
+        let package = Self.package(micropub: "1.0.0-beta.9")
+        try site.write(package, to: "package.json", in: site.source)
+        try site.write(package, to: "package.json", in: site.template)
+        #expect(await site.migrate().isEmpty)
+
+        try site.write(Self.package(micropub: "1.0.0-beta.18"), to: "package.json", in: site.template)
+        #expect(await site.migrate().dependencyOffers == nil)
+        #expect(site.read("package.json", in: site.source) == package)
     }
 
     /// The version number doesn't change between builds, and an EmDash site gets its Worker code

@@ -54,7 +54,8 @@ public enum DependencySyncChecker {
         var held: [DependencyHeldUpdate] = []
         if !offers.updates.isEmpty {
             let foreignPeers = DependencyPeerCheck.foreignPeerRequirements(
-                sourceDirectory: sourceDirectory, untrackedDependencyNames: untrackedNames)
+                sourceDirectory: sourceDirectory, untrackedDependencyNames: untrackedNames,
+                configDirectory: configDirectory)
             (allowed, held) = DependencyPeerCheck.partition(
                 updates: offers.updates, foreignPeerRequirements: foreignPeers)
         }
@@ -63,7 +64,7 @@ public enum DependencySyncChecker {
             updates: allowed, additions: offers.additions,
             foreignRequirements: DependencyPeerCheck.foreignRequirements(
                 sourceDirectory: sourceDirectory, untrackedDependencyNames: untrackedNames,
-                trackedDependencyNames: Set(templateDeps.keys)))
+                trackedDependencyNames: Set(templateDeps.keys), configDirectory: configDirectory))
         let unreported = held.filter {
             baseline?[DependencyBaseline.key(forHeldUpdate: $0.offer.name)] != $0.offer.offeredRange
         }

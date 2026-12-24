@@ -370,7 +370,7 @@ enum SiteActions {
     /// nothing to ask. Reads the same template and app version as the site-open sync
     /// (`SiteWindowModel`), so the alert and the update can't disagree.
     private static func confirmUpdates(toSiteIn sourceDir: URL) -> Bool {
-        guard let templateURL = TemplateRuntime.bundledURL(), let runningVersion = AppVersion.current() else { return true }
+        guard let templateURL = TemplateRuntime.resolve().url, let runningVersion = AppVersion.current() else { return true }
         let updates = PackageTransfer.majorUpdatesAtFirstOpen(
             of: sourceDir, templateDirectory: templateURL, runningAppVersion: runningVersion)
         guard let copy = ImportUpdateCopy.alert(folderName: sourceDir.lastPathComponent, updates: updates) else { return true }
