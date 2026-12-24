@@ -7,7 +7,7 @@ import Foundation
 /// that copy: a fix reached new sites only. The code can't be replaced by itself. It is written
 /// for the template's `@dwk` packages, it is type-checked by its own `worker/tsconfig.json` and not
 /// by the site's (#2259), and it imports files that the build writes first. So the Worker code and
-/// the packages change together, after the site is ready for both, or neither changes.
+/// its packages change together, after the site is ready for both, or neither changes.
 ///
 /// The files of the site give the answer, with no separate record, so the site-open sync
 /// (``TemplateScriptsManifest/appOwnedFiles(templateRoot:sourceDirectory:)``) and the publish check
@@ -17,9 +17,10 @@ public enum StaticSiteWorker {
     /// The Worker's entry. A site without this file has no Worker of Anglesite's, and gets none.
     public static let entryPath = "worker/worker.ts"
 
-    /// Why a site keeps the Worker code and packages it has.
+    /// Why a site keeps the Worker code it has, and the packages that go with it.
     public enum Blocker: Sendable, Equatable {
-        /// The site declares these packages at an older range that is its own, or removed them.
+        /// The site declares these packages at an older range that is its own or that another of its
+        /// packages needs, or removed them. Empty when the app's template can't be read.
         case packages([String])
         /// The site's `tsconfig.json` can't be changed to leave `worker/` out.
         case typeScriptSettings
@@ -63,12 +64,11 @@ public enum StaticSiteWorker {
         return writingWorkerImports(package) == nil ? .buildScript : nil
     }
 
-    /// Makes the site ready for today's Worker code, and returns the `Source/`-relative paths that
-    /// changed. Call it when ``blocker(sourceDirectory:templateRoot:applying:)`` finds nothing. The
+    /// Makes the site ready for today's Worker code, and adds each `Source/`-relative path to
+    /// `changed` as it is written, so that a failure later doesn't leave it out of the commit. Call it when ``blocker(sourceDirectory:templateRoot:applying:)`` finds nothing. The
     /// changes work with the site's older Worker code too, so it runs before the packages change.
     /// - Throws: When a file can't be written.
-    static func prepare(sourceDirectory: URL) throws -> [String] {
-        var changed: [String] = []
+    static func prepare(sourceDirectory: URL, changed: inout [String]) throws {
         func update(_ path: String, _ change: (String) -> String?) throws {
             guard let text = read(path, in: sourceDirectory), let updated = change(text), updated != text else { return }
             try updated.write(to: sourceDirectory.appendingPathComponent(path), atomically: true, encoding: .utf8)
@@ -83,7 +83,6 @@ public enum StaticSiteWorker {
             try "[]\n".write(to: campaigns, atomically: true, encoding: .utf8)
             changed.append(utmCodesPath)
         }
-        return changed
     }
 
     private static let packagePath = "package.json"
@@ -95,6 +94,19 @@ public enum StaticSiteWorker {
     }
 
     // MARK: Packages
+
+    /// `offers` for a site that keeps its older Worker code: without the packages that the code runs
+    /// on, is checked against, or is bundled and tested with. The site still gets all the others,
+    /// which the app-owned `scripts/` and `src/lib/` need.
+    static func withoutWorkerPackages(_ offers: DependencySyncOffers) -> DependencySyncOffers {
+        func isWorkers(_ name: String) -> Bool {
+            name.hasPrefix("@dwk/") || name.hasPrefix("@cloudflare/") || name == "wrangler" || name == "vitest"
+        }
+        return DependencySyncOffers(
+            updates: offers.updates.filter { !isWorkers($0.name) },
+            additions: offers.additions.filter { !isWorkers($0.name) },
+            heldUpdates: offers.heldUpdates, overrides: offers.overrides)
+    }
 
     /// The packages the Worker needs that `ranges` has not, or has at an older range than the
     /// template: its `@dwk` packages, and the types it is written against. A newer range is fine.
@@ -114,8 +126,56 @@ public enum StaticSiteWorker {
     /// The ways to write `worker/` in a tsconfig's `exclude`.
     private static let workerPatterns: Set<String> = ["worker", "./worker", "worker/", "worker/**", "worker/**/*"]
 
+    /// `settings` as plain JSON, with a space for each byte of a comment and for a comma before a
+    /// closing bracket, which TypeScript allows. An offset in it is thus the same in `settings`.
+    private static func plainJSON(_ settings: String) -> String {
+        var bytes = Array(settings.utf8)
+        var index = 0
+        var comma: Int?
+        func byte(_ offset: Int) -> UInt8? { offset < bytes.count ? bytes[offset] : nil }
+        while let current = byte(index) {
+            switch current {
+            case UInt8(ascii: "\""):
+                comma = nil
+                index += 1
+                while let character = byte(index), character != UInt8(ascii: "\"") {
+                    index += character == UInt8(ascii: "\\") ? 2 : 1
+                }
+            case UInt8(ascii: "/") where byte(index + 1) == UInt8(ascii: "/"):
+                while let character = byte(index), character != UInt8(ascii: "\n") {
+                    bytes[index] = UInt8(ascii: " ")
+                    index += 1
+                }
+                continue
+            case UInt8(ascii: "/") where byte(index + 1) == UInt8(ascii: "*"):
+                let start = index
+                index += 2
+                while index < bytes.count, !(bytes[index] == UInt8(ascii: "*") && byte(index + 1) == UInt8(ascii: "/")) {
+                    index += 1
+                }
+                index = min(index + 2, bytes.count)
+                for offset in start..<index { bytes[offset] = UInt8(ascii: " ") }
+                continue
+            case UInt8(ascii: ","):
+                comma = index
+            case UInt8(ascii: "]"), UInt8(ascii: "}"):
+                if let comma { bytes[comma] = UInt8(ascii: " ") }
+                comma = nil
+            case UInt8(ascii: " "), UInt8(ascii: "\t"), UInt8(ascii: "\n"), UInt8(ascii: "\r"):
+                break
+            default:
+                comma = nil
+            }
+            index += 1
+        }
+        return String(decoding: bytes, as: UTF8.self)
+    }
+
+    /// The `exclude` list of `settings`, `.some(nil)` when it has none, and `nil` when the file
+    /// can't be read as a tsconfig.
     private static func excluded(_ settings: String) -> [String]?? {
-        guard let object = (try? JSONSerialization.jsonObject(with: Data(settings.utf8))) as? [String: Any] else { return nil }
+        guard let object = (try? JSONSerialization.jsonObject(with: Data(plainJSON(settings).utf8))) as? [String: Any]
+        else { return nil }
         guard let value = object["exclude"] else { return .some(nil) }
         guard let patterns = value as? [String] else { return nil }
         return patterns
@@ -126,23 +186,28 @@ public enum StaticSiteWorker {
         return !workerPatterns.isDisjoint(with: patterns)
     }
 
-    /// `settings` (a `tsconfig.json`) with `worker` in its `exclude`; every other byte stays.
-    /// `nil` when it isn't plain JSON, or the edit wouldn't read back as intended.
+    /// `settings` (a `tsconfig.json`) with `worker` in its `exclude`; every other byte stays,
+    /// comments included. `nil` when the edit wouldn't read back as intended.
     static func excludingWorker(_ settings: String) -> String? {
         guard let current = excluded(settings) else { return nil }
         if excludesWorker(settings) { return settings }
-        var updated = settings
+        let plain = plainJSON(settings)
+        let position: String.Index
+        let text: String
         if let current {
-            guard let open = settings.range(of: #""exclude"\s*:\s*\["#, options: .regularExpression) else { return nil }
-            updated.insert(contentsOf: current.isEmpty ? #""worker""# : #""worker", "#, at: open.upperBound)
+            guard let open = plain.range(of: #""exclude"\s*:\s*\["#, options: .regularExpression) else { return nil }
+            position = open.upperBound
+            text = current.isEmpty ? #""worker""# : #""worker", "#
         } else {
             // A list replaces the compiler's own, which leaves out packages and build output.
-            guard let brace = settings.firstIndex(of: "{") else { return nil }
-            let isEmpty = settings[settings.index(after: brace)...].first { !$0.isWhitespace } == "}"
-            updated.insert(
-                contentsOf: "\n  \"exclude\": [\"node_modules\", \"dist\", \"worker\"]" + (isEmpty ? "\n" : ","),
-                at: settings.index(after: brace))
+            guard let brace = plain.firstIndex(of: "{") else { return nil }
+            position = plain.index(after: brace)
+            let isEmpty = plain[position...].first { !$0.isWhitespace } == "}"
+            text = "\n  \"exclude\": [\"node_modules\", \"dist\", \"worker\"]" + (isEmpty ? "\n" : ",")
         }
+        var bytes = Array(settings.utf8)
+        bytes.insert(contentsOf: text.utf8, at: plain.utf8.distance(from: plain.startIndex, to: position))
+        let updated = String(decoding: bytes, as: UTF8.self)
         guard case .some(.some(let after)) = excluded(updated), excludesWorker(updated),
               Set(after).subtracting(["worker"]) == Set(current ?? ["node_modules", "dist"]) else { return nil }
         return updated

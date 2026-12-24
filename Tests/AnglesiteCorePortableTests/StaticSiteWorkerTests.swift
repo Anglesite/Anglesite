@@ -160,30 +160,69 @@ import AnglesiteSiteModel
     @Test(arguments: [
         ("package.json", #""@dwk/indieauth": "1.0.0-beta.1""#, #""@dwk/indieauth": "file:../mine""#,
          StaticSiteWorker.Blocker.packages(["@dwk/indieauth"])),
-        ("tsconfig.json", "{\n", "{ // mine\n", .typeScriptSettings),
+        ("tsconfig.json", "{\n", "{ \"exclude\": \"packs\",\n", .typeScriptSettings),
         ("package.json", #""prebuild""#, #""before""#, .buildScript),
     ])
-    func aSiteThatIsNotReadyKeepsItsCodeAndPackages(
+    func aSiteThatIsNotReadyKeepsItsCodeAndItsPackages(
         path: String, old: String, new: String, blocker: StaticSiteWorker.Blocker
     ) async throws {
         let site = try OlderSite()
         let changed = try #require(site.read(path)).replacingOccurrences(of: old, with: new)
         #expect(changed != site.read(path))
         try PublishCheckoutTests.Fixture.write(changed, site.source, path)
-        let package = site.read("package.json")
+        // Not the Worker's, and scripts/ and src/lib/ need it.
+        let current = try PackageJSONDependencies.extract(from: Self.current("package.json"))
+        let astro = try #require(current["astro"]), older = "\"astro\": \"^7.0.0\""
+        try PublishCheckoutTests.Fixture.write(
+            try #require(site.read("package.json")).replacingOccurrences(of: "\"astro\": \"\(astro)\"", with: older),
+            site.source, "package.json")
+        let package = try #require(site.read("package.json"))
+        #expect(package.contains(older))
 
         let report = await site.migrate()
 
         #expect(report.workerBlocker == blocker)
-        #expect(report.dependencyOffers == nil)
+        #expect(report.dependencyOffers?.updates.map(\.name) == ["astro"])
         #expect(site.read("worker/worker.ts") == "// the owner's change\n")
-        #expect(site.read("package.json") == package)
+        #expect(site.read("package.json") == package.replacingOccurrences(of: older, with: "\"astro\": \"\(astro)\""))
         #expect(site.read("scripts/pre-deploy-check.ts") != nil)
         #expect(SiteOpenUpdateNotice.build(migration: report)?.details
             .contains { $0.hasPrefix("Kept this site's server code") } == true)
         // Said once, and the publish check leaves the site's code alone too.
         #expect(await site.migrate().workerBlocker == nil)
         #expect(await site.gate() == .intact)
+    }
+
+    /// The commit that saves the owner's text can fail, for example while another app holds the
+    /// repository. The text must then outlive the next open too.
+    @Test func textThatCouldNotBeSavedIsNotReplacedUntilItIs() async throws {
+        let site = try OlderSite()
+        let text = "// not in the history\n"
+        try PublishCheckoutTests.Fixture.write(text, site.source, "worker/worker.ts")
+
+        let first = await ExistingSiteMigration.runNoninteractively(
+            sourceDirectory: site.source, configDirectory: site.config, templateDirectory: Self.template,
+            source: "test", logCenter: LogCenter(), gitCommitBatch: { _, _, _ in nil })
+        #expect(first.failedPaths == ["worker/worker.ts"])
+        #expect(site.read("worker/worker.ts") == text)
+
+        let second = await site.migrate()
+        #expect(second.restoredPaths == ["worker/worker.ts"])
+        #expect(site.read("worker/worker.ts") == (try Self.current("worker/worker.ts")))
+        #expect(try site.git(["log", "--format=%H", "-S", "not in the history", "--", "worker/worker.ts"])
+            .split(separator: "\n").count == 2)
+    }
+
+    /// Another package of the site can hold an update back, and an app with no template of its own
+    /// can't compare: only the first is about the site.
+    @Test func theNoticeSaysWhyOnlyWhenItIsAboutTheSite() {
+        var report = ExistingSiteMigration.Report()
+        report.workerBlocker = .packages(["@dwk/micropub"])
+        #expect(SiteOpenUpdateNotice.build(migration: report)?.details == [
+            "Kept this site's server code as it is, because this site doesn't have the version that Anglesite needs of: @dwk/micropub.",
+        ])
+        report.workerBlocker = .packages([])
+        #expect(SiteOpenUpdateNotice.build(migration: report) == nil)
     }
 
     @Test func aSiteWithoutTheWorkerGetsNone() async throws {
@@ -204,7 +243,9 @@ import AnglesiteSiteModel
         (#"{"exclude": ["./worker"]}"#, #"{"exclude": ["./worker"]}"#),
         ("{}", "{\n  \"exclude\": [\"node_modules\", \"dist\", \"worker\"]\n}"),
         (#"{"a": 1}"#, "{\n  \"exclude\": [\"node_modules\", \"dist\", \"worker\"],\"a\": 1}"),
-        ("{ /* mine */ }", nil),
+        ("{ /* {\"exclude\": []} é */ }", "{\n  \"exclude\": [\"node_modules\", \"dist\", \"worker\"]\n /* {\"exclude\": []} é */ }"),
+        ("// \"exclude\": [\n{\"a\": \"//\", \"exclude\": [\"b\", // c\n],}", "// \"exclude\": [\n{\"a\": \"//\", \"exclude\": [\"worker\", \"b\", // c\n],}"),
+        ("{ /* never closed", nil),
         (#"{"exclude": "packs"}"#, nil),
         (#"{"nested": {"exclude": []}, "exclude": ["a"]}"#, nil),
     ])

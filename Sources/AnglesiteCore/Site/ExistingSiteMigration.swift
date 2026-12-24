@@ -49,7 +49,7 @@ public enum ExistingSiteMigration {
         /// `.site-config`. Apart from `otherTouchedPaths`, because the owner is told about them by
         /// package name.
         public var packagePaths: [String] = []
-        /// Why this pass kept the site's own Worker code and packages (#2642). `nil` when it didn't,
+        /// Why this pass kept the site's own Worker code and its packages (#2642). `nil` when it didn't,
         /// and when an earlier pass gave the same reason.
         public var workerBlocker: StaticSiteWorker.Blocker?
         /// Non-script paths this pass touched (`.site-config`, `.gitignore`, `.env.schema`,
@@ -152,6 +152,11 @@ public enum ExistingSiteMigration {
                 // Replacing it now would lose the owner's text for good.
                 if unsaved.contains(divergence.relativePath) {
                     report.failedPaths.append(divergence.relativePath)
+                    // The check recorded this text as the baseline, so the next pass would take
+                    // the file for the app's own and replace it without a word.
+                    var baseline = TemplateScriptsBaseline.load(from: configDirectory)
+                    baseline.files[divergence.relativePath] = nil
+                    try? baseline.save(to: configDirectory)
                     await logCenter.append(
                         source: source, stream: .stderr,
                         text: "Existing-site migration left \(divergence.relativePath) as it is, because its text couldn't be saved in the site's history first — it will be retried on the next open."
@@ -290,13 +295,13 @@ public enum ExistingSiteMigration {
     /// What ``run(sourceDirectory:configDirectory:templateDirectory:runningAppVersion:securityTxtDecision:source:logCenter:gitCommitBatch:)``
     /// changes in a site's packages.
     struct PackagePlan {
-        /// The updates. Empty when there are none, and when `blocker` holds them back.
+        /// The updates, less the Worker's own when there is a `blocker`.
         var offers: DependencySyncOffers
         /// The directory whose `package.json` the updates come from.
         let template: URL
         /// Whether the site has a Worker that these packages must agree with (``StaticSiteWorker``).
         let hasStaticWorker: Bool
-        /// Why the site keeps both its Worker code and its packages.
+        /// Why the site keeps its Worker code, and the packages that go with it.
         var blocker: StaticSiteWorker.Blocker?
     }
 
@@ -319,7 +324,7 @@ public enum ExistingSiteMigration {
            let blocker = StaticSiteWorker.blocker(
                sourceDirectory: sourceDirectory, templateRoot: templateDirectory, applying: plan.offers) {
             plan.blocker = blocker
-            plan.offers = DependencySyncOffers()
+            plan.offers = StaticSiteWorker.withoutWorkerPackages(plan.offers)
         }
         return plan
     }
@@ -349,13 +354,12 @@ public enum ExistingSiteMigration {
             if let keptReason {
                 await logCenter.append(
                     source: source, stream: .stdout,
-                    text: "Existing-site migration kept the site's worker/ and packages as they are: \(keptReason).")
+                    text: "Existing-site migration kept the site's worker/ and its packages as they are: \(keptReason).")
             }
         }
-        if plan.blocker != nil { return }
         do {
-            if plan.hasStaticWorker {
-                report.otherTouchedPaths += try StaticSiteWorker.prepare(sourceDirectory: sourceDirectory)
+            if plan.hasStaticWorker, plan.blocker == nil {
+                try StaticSiteWorker.prepare(sourceDirectory: sourceDirectory, changed: &report.otherTouchedPaths)
             }
             if plan.offers.isEmpty { return }
             let applied = try DependencySyncApplier.apply(

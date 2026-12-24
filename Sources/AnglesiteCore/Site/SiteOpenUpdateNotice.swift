@@ -88,13 +88,13 @@ public struct SiteOpenUpdateNotice: Sendable, Equatable {
                 : "\(count) files couldn't be updated and will be retried the next time this site opens.")
         }
 
-        if let blocker = migration.workerBlocker {
-            let kept = "Kept this site's server code and building blocks as they are, because "
-            switch blocker {
-            case .packages(let names) where names.isEmpty:
-                break  // The app's own template couldn't be read: nothing about this site.
+        // With no names, the app's own template couldn't be read: nothing about this site.
+        let workerBlocker = migration.workerBlocker == .packages([]) ? nil : migration.workerBlocker
+        if let workerBlocker {
+            let kept = "Kept this site's server code as it is, because "
+            switch workerBlocker {
             case .packages(let names):
-                details.append(kept + "this site sets its own version of: \(names.joined(separator: ", ")).")
+                details.append(kept + "this site doesn't have the version that Anglesite needs of: \(names.joined(separator: ", ")).")
             case .typeScriptSettings, .buildScript:
                 details.append(kept + "its build settings are its own.")
             }
@@ -141,7 +141,7 @@ public struct SiteOpenUpdateNotice: Sendable, Equatable {
         // when nothing was written.
         let heldOnly = !wroteSomething
             && (!(dependencyOffers?.heldUpdates.isEmpty ?? true) || !migration.releasedPaths.isEmpty
-                || migration.workerBlocker != nil)
+                || workerBlocker != nil)
         guard wroteSomething || heldOnly || !migration.failedPaths.isEmpty else { return nil }
 
         let message: String
