@@ -14,14 +14,18 @@ public final class OldPostsModel {
         /// Show what was found, before anything is added.
         case review(Summary)
         case adding
+        case removing
         /// The posts are in the site. The next publish puts them online.
         case added(OldPostsRecord)
     }
 
     /// What is in the chosen archive.
     public struct Summary: Equatable, Sendable {
-        /// `@name@host`.
-        public let handle: String
+        /// The account's name on its server, with `@` before it.
+        public let name: String
+        /// The host of its posts' addresses.
+        public let host: String
+        /// The posts that will be added.
         public let posts: Int
         /// The pictures, videos and sounds that go with the posts.
         public let media: Int
@@ -34,6 +38,9 @@ public final class OldPostsModel {
         public let privatePosts: Int
         /// Public posts that Anglesite couldn't read.
         public let unreadablePosts: Int
+        /// Public posts that the check before a publish would stop at: they have something like a
+        /// phone number, an ID number or a password in them. They are left out.
+        public let stoppedPosts: Int
     }
 
     /// What went wrong. The app words each one for the owner; `detail` is for Show Details only.
@@ -44,10 +51,11 @@ public final class OldPostsModel {
         /// The file is too large to read packed. The owner can unpack it.
         case tooLarge
         case noPublicPosts
-        /// The site has the posts of this other account of the same server.
+        /// The site has the posts of this other account (`@name`) of the same server.
         case anotherAccount(String)
         case tooManyPosts
         case notAdded(detail: String)
+        case notRemoved(detail: String)
     }
 
     public private(set) var step: Step = .start
@@ -76,12 +84,10 @@ public final class OldPostsModel {
 
     /// Attaches the model to the open site.
     ///
-    /// - Parameters:
-    ///   - sourceDirectory: The site's `Source/` directory.
-    ///   - configDirectory: The site's `Config/` directory.
-    public func configure(sourceDirectory: URL, configDirectory: URL) {
+    /// - Parameter sourceDirectory: The site's `Source/` directory.
+    public func configure(sourceDirectory: URL) {
         stop()
-        store = OldPostsStore(sourceDirectory: sourceDirectory, configDirectory: configDirectory, commit: commit)
+        store = OldPostsStore(sourceDirectory: sourceDirectory, commit: commit)
         isConfigured = true
         isPresented = false
         failure = nil
@@ -103,12 +109,14 @@ public final class OldPostsModel {
 
     /// Goes back to the first step. Posts that are in the site stay there.
     public func startOver() {
-        guard step != .adding else { return }
+        guard !isChangingSite else { return }
         stop()
         failure = nil
         step = .start
         refresh()
     }
+
+    private var isChangingSite: Bool { step == .adding || step == .removing }
 
     private func refresh() {
         guard let store else { return }
@@ -127,7 +135,7 @@ public final class OldPostsModel {
     ///   - url: The ZIP file, or the folder it unpacks to.
     ///   - release: Ends the app's access to it. It runs when the model is done with the archive.
     public func choose(_ url: URL, release: @escaping @Sendable () -> Void = {}) {
-        guard step != .adding else { return release() }
+        guard !isChangingSite else { return release() }
         stop()
         failure = nil
         step = .reading
@@ -159,7 +167,7 @@ public final class OldPostsModel {
 
     /// Adds the posts to the site.
     public func add() {
-        guard case .review(let summary) = step, let archive, let store else { return }
+        guard case .review(let summary) = step, summary.posts > 0, let archive, let store else { return }
         failure = nil
         step = .adding
         work = Task { [weak self] in
@@ -180,6 +188,23 @@ public final class OldPostsModel {
         }
     }
 
+    /// Takes the posts of `account` out of the site. The next publish takes them offline.
+    public func remove(_ account: OldPostsRecord) {
+        guard step == .start, let store else { return }
+        failure = nil
+        step = .removing
+        work = Task { [weak self] in
+            let failed = await Task.detached(priority: .userInitiated) { () -> (any Error)? in
+                do { try await store.remove(account) } catch { return error }
+                return nil
+            }.value
+            guard let self, !Task.isCancelled else { return }
+            failure = failed.map { .notRemoved(detail: "\($0)") }
+            step = .start
+            refresh()
+        }
+    }
+
     /// Waits for the running step, for tests.
     func settled() async { await work?.value }
 }
@@ -191,7 +216,7 @@ private extension OldPostsModel.Failure {
         case MastodonArchive.Failure.noPublicPosts: .noPublicPosts
         case ArchiveFiles.Failure.unreadable: .unreadable
         case ArchiveFiles.Failure.tooLarge: .tooLarge
-        case OldPostsStore.Failure.anotherAccount(let handle): .anotherAccount(handle)
+        case OldPostsStore.Failure.anotherAccount(let name): .anotherAccount(name)
         case OldPostsStore.Failure.tooManyFiles: .tooManyPosts
         default: .notAdded(detail: "\(error)")
         }
@@ -200,11 +225,13 @@ private extension OldPostsModel.Failure {
 
 private extension OldPostsModel.Summary {
     init(_ archive: MastodonArchive) {
-        let copies = OldPostsPages(archive).copies().filter { $0.to.hasPrefix("media/") }
+        let pages = OldPostsPages(archive)
+        let copies = pages.copies().filter { $0.to.hasPrefix("media/") }
         self.init(
-            handle: "@\(archive.account.username)@\(archive.account.host)", posts: archive.posts.count,
+            name: "@\(archive.account.username)", host: archive.account.host, posts: pages.posts.count,
             media: copies.count, mediaBytes: copies.reduce(0) { $0 + (archive.files.size(of: $1.from) ?? 0) },
-            missingMedia: archive.posts.reduce(0) { $0 + $1.media.count } - copies.count,
-            privatePosts: archive.privatePosts, unreadablePosts: archive.unreadablePosts)
+            missingMedia: pages.posts.reduce(0) { $0 + $1.media.count } - copies.count,
+            privatePosts: archive.privatePosts, unreadablePosts: archive.unreadablePosts,
+            stoppedPosts: archive.posts.count - pages.posts.count)
     }
 }

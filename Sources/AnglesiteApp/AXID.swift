@@ -172,6 +172,7 @@ enum AXID {
 
     static let oldPostsChoose = "oldPosts.choose"
     static let oldPostsAdd = "oldPosts.add"
+    static let oldPostsRemove = "oldPosts.remove"
 
     /// Every hand-assigned identifier, for `AXIDTests`' uniqueness/format checks (the
     /// toolbar family is generated from `SiteToolbarItemID`, and the per-worker / per-site
@@ -190,7 +191,7 @@ enum AXID {
         settingsCopySiteAddress, settingsCopyGravatarAddress,
         mastodonMoveHandle, mastodonMoveSignIn, mastodonMoveCopyProfile, mastodonMoveFollowAgain,
         mastodonMoveConfirm, mastodonMoveOpenPage, mastodonMoveCloseServer,
-        oldPostsChoose, oldPostsAdd,
+        oldPostsChoose, oldPostsAdd, oldPostsRemove,
         settingsTypographySourceCheck,
         debugSourceFilter, debugStreamFilter, debugSearchField,
         debugPauseToggle, debugAutoScrollToggle,

@@ -7,6 +7,8 @@ import AnglesiteCore
 struct OldPostsSheetView: View {
     let model: OldPostsModel
     @State private var isChoosing = false
+    /// The account that the owner is asked about before its posts go.
+    @State private var removing: OldPostsRecord?
 
     var body: some View {
         VStack(spacing: 0) {
@@ -43,6 +45,17 @@ struct OldPostsSheetView: View {
                 model.couldNotOpen(detail: OwnerPhrasing.technicalDetail(for: error))
             }
         }
+        .confirmationDialog(
+            "Remove the old posts of \(removing?.name ?? "")?", isPresented: isAskingToRemove, presenting: removing
+        ) { account in
+            Button("Remove", role: .destructive) { model.remove(account) }
+        } message: { _ in
+            Text("Their pages go offline when you publish your site. You can add them again from the archive.")
+        }
+    }
+
+    private var isAskingToRemove: Binding<Bool> {
+        Binding { removing != nil } set: { if !$0 { removing = nil } }
     }
 
     @ViewBuilder
@@ -52,6 +65,7 @@ struct OldPostsSheetView: View {
         case .reading: progress("Reading your archive…")
         case .review(let summary): review(summary)
         case .adding: progress("Adding your old posts to your site…")
+        case .removing: progress("Removing the old posts from your site…")
         case .added(let account): added(account)
         }
     }
@@ -71,9 +85,14 @@ struct OldPostsSheetView: View {
                 VStack(alignment: .leading, spacing: 6) {
                     Text("Already on your site").font(.headline)
                     ForEach(model.accounts) { account in
-                        VStack(alignment: .leading, spacing: 2) {
-                            Text("\(account.handle): ^[\(account.posts) post](inflect: true)")
-                            address(of: account)
+                        HStack(alignment: .firstTextBaseline) {
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text("\(account.name) on \(account.host): ^[\(account.posts) post](inflect: true)")
+                                address(of: account)
+                            }
+                            Spacer()
+                            Button("Remove…") { removing = account }
+                                .accessibilityIdentifier(AXID.oldPostsRemove)
                         }
                     }
                 }
@@ -83,13 +102,16 @@ struct OldPostsSheetView: View {
 
     private func review(_ summary: OldPostsModel.Summary) -> some View {
         VStack(alignment: .leading, spacing: 10) {
-            Text("Anglesite found ^[\(summary.posts) public post](inflect: true) of **\(summary.handle)**.")
+            Text("Anglesite can add ^[\(summary.posts) public post](inflect: true) of **\(summary.name)** on \(summary.host).")
             VStack(alignment: .leading, spacing: 4) {
                 if summary.media > 0 {
                     Text("^[\(summary.media) media file](inflect: true) (\(Int64(summary.mediaBytes), format: .byteCount(style: .file))) will be added too.")
                 }
                 if summary.privatePosts > 0 {
                     Text("^[\(summary.privatePosts) post](inflect: true) that not everyone could see will be left out.")
+                }
+                if summary.stoppedPosts > 0 {
+                    Text("^[\(summary.stoppedPosts) public post](inflect: true) will be left out. Something in it looks like a phone number, an ID number, or a password, and that stops you from publishing.")
                 }
                 if summary.missingMedia > 0 {
                     Text("^[\(summary.missingMedia) file](inflect: true) can't be added. It's missing from the archive, larger than 25 MB, or of a kind that browsers don't show.")
@@ -148,12 +170,13 @@ struct OldPostsSheetView: View {
                 Button("Choose Archive…") { isChoosing = true }
                     .keyboardShortcut(.defaultAction)
                     .accessibilityIdentifier(AXID.oldPostsChoose)
-            case .review:
+            case .review(let summary):
                 Button("Choose Another…") { isChoosing = true }
                 Button("Add to My Site") { model.add() }
                     .keyboardShortcut(.defaultAction)
+                    .disabled(summary.posts == 0)
                     .accessibilityIdentifier(AXID.oldPostsAdd)
-            case .reading, .adding, .added:
+            case .reading, .adding, .removing, .added:
                 EmptyView()
             }
         }
@@ -182,10 +205,10 @@ enum OldPostsFailure {
             words(
                 String(localized: "This archive has no posts that everyone could see."),
                 next: String(localized: "Anglesite adds only public posts."))
-        case .anotherAccount(let handle):
+        case .anotherAccount(let name):
             words(
-                String(localized: "Your site already has the posts of \(handle), from the same server."), safe: unchanged,
-                next: String(localized: "Anglesite can keep the posts of one account for each server."))
+                String(localized: "Your site already has the posts of \(name), from the same server."), safe: unchanged,
+                next: String(localized: "Anglesite can keep the posts of one account for each server. To keep this one, remove the other one first."))
         case .tooManyPosts:
             words(
                 String(localized: "This archive has more posts and pictures than your site can publish."), safe: unchanged,
@@ -193,6 +216,10 @@ enum OldPostsFailure {
         case .notAdded(let detail):
             words(
                 String(localized: "Anglesite couldn't add your old posts."),
+                next: String(localized: "Try again."), detail: detail)
+        case .notRemoved(let detail):
+            words(
+                String(localized: "Anglesite couldn't remove the old posts."), safe: String(localized: "They are still on your site."),
                 next: String(localized: "Try again."), detail: detail)
         }
     }

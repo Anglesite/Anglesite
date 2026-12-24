@@ -8,7 +8,6 @@ private struct ArchiveFixture {
     let directory: URL
     var root: URL { directory.appendingPathComponent("archive", isDirectory: true) }
     var source: URL { directory.appendingPathComponent("Source", isDirectory: true) }
-    var config: URL { directory.appendingPathComponent("Config", isDirectory: true) }
 
     static let everyone = "https://www.w3.org/ns/activitystreams#Public"
     static let followers = "https://social.example.com/users/amy/followers"
@@ -16,7 +15,7 @@ private struct ArchiveFixture {
     init(username: String = "amy", _ items: [[String: Any]]) throws {
         directory = FileManager.default.temporaryDirectory
             .appendingPathComponent("test-anglesite-old-posts-\(UUID().uuidString)", isDirectory: true)
-        for folder in ["archive/media_attachments/files/1/original", "Source/src/content/notes", "Config"] {
+        for folder in ["archive/media_attachments/files/1/original", "Source/src/content/notes"] {
             try FileManager.default.createDirectory(
                 at: directory.appendingPathComponent(folder), withIntermediateDirectories: true)
         }
@@ -38,7 +37,7 @@ private struct ArchiveFixture {
     func archive() throws -> MastodonArchive { try MastodonArchive(files: ArchiveFiles(at: root)) }
 
     func store(commit: @escaping OldPostsStore.Commit = { _, _, _ in "abc" }) -> OldPostsStore {
-        OldPostsStore(sourceDirectory: source, configDirectory: config, commit: commit)
+        OldPostsStore(sourceDirectory: source, commit: commit)
     }
 
     /// Everything in the site, by path.
@@ -134,7 +133,7 @@ struct OldPostsTests {
         #expect(posts.sorted() == ["102.html", "103.html"])
         #expect(store.accounts().map(\.posts) == [2])
 
-        await #expect(throws: OldPostsStore.Failure.anotherAccount("@amy@social.example.com")) {
+        await #expect(throws: OldPostsStore.Failure.anotherAccount("@amy")) {
             try await store.add(try other.archive())
         }
     }
@@ -147,7 +146,7 @@ struct OldPostsTests {
         try Data("own".utf8).write(to: first.source.appendingPathComponent("own.txt"))
         try CommittedFiles.start(in: first.source)
         try Data("not finished".utf8).write(to: first.source.appendingPathComponent("own.txt"))
-        let store = OldPostsStore(sourceDirectory: first.source, configDirectory: first.config)
+        let store = OldPostsStore(sourceDirectory: first.source)
 
         _ = try await store.add(try first.archive())
         let posts = "public/old-posts/social.example.com/posts"
@@ -159,7 +158,97 @@ struct OldPostsTests {
         #expect(try CommittedFiles.contents(of: "\(posts)/102.html", in: first.source).contains("<p>two</p>"))
         #expect(try CommittedFiles.contents(of: "own.txt", in: first.source) == "own")
         // The same archive again changes nothing, and that is no failure.
-        _ = try await store.add(try newer.archive())
+        let account = try await store.add(try newer.archive())
+
+        try await store.remove(account)
+        #expect(throws: CommittedFiles.GitFailure.self) {
+            try CommittedFiles.contents(of: "\(posts)/102.html", in: first.source)
+        }
+        #expect(try CommittedFiles.contents(of: "own.txt", in: first.source) == "own")
+        #expect(store.accounts().isEmpty)
+    }
+
+    @Test("pages that aren't in the site's history are a failure, each time")
+    func notCommitted() async throws {
+        let fixture = try ArchiveFixture([ArchiveFixture.item("101", "<p>one</p>")])
+        let edited = try ArchiveFixture([ArchiveFixture.item("101", "<p>one, edited</p>")])
+        defer { [fixture, edited].forEach { $0.remove() } }
+        try Data("own".utf8).write(to: fixture.source.appendingPathComponent("own.txt"))
+        try CommittedFiles.start(in: fixture.source)
+        let failing = fixture.store { _, _, _ in nil }
+        for _ in 1...2 {
+            await #expect(throws: OldPostsStore.Failure.notCommitted) { try await failing.add(try fixture.archive()) }
+        }
+        let account = try await OldPostsStore(sourceDirectory: fixture.source).add(try fixture.archive())
+        // The number of posts is the same.
+        for _ in 1...2 {
+            await #expect(throws: OldPostsStore.Failure.notCommitted) { try await failing.add(try edited.archive()) }
+        }
+        await #expect(throws: OldPostsStore.Failure.notCommitted) { try await failing.remove(account) }
+        #expect(failing.accounts() == [account])
+    }
+
+    @Test("files that Anglesite didn't make aren't replaced")
+    func keepsOtherFiles() async throws {
+        let fixture = try ArchiveFixture([ArchiveFixture.item("101", "<p>x</p>")])
+        defer { fixture.remove() }
+        let folder = fixture.source.appendingPathComponent("public/old-posts/social.example.com")
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        try Data("own".utf8).write(to: folder.appendingPathComponent("index.html"))
+        await #expect(throws: OldPostsStore.Failure.folderInUse("public/old-posts/social.example.com")) {
+            try await fixture.store().add(try fixture.archive())
+        }
+        #expect(try String(contentsOf: folder.appendingPathComponent("index.html"), encoding: .utf8) == "own")
+    }
+
+    @Test("a post that would stop every publish is left out, and an email address becomes a link")
+    func passesTheCheck() throws {
+        let picture: [String: Any] = [
+            "type": "Document", "mediaType": "image/jpeg", "name": "Card: jo@example.com",
+            "url": "/media_attachments/files/1/original/cat.jpg",
+        ]
+        let fixture = try ArchiveFixture([
+            ArchiveFixture.item("101", "<p>call 2125551234</p>"),
+            ArchiveFixture.item("102", "<p><a href=\"https://x.example/p/2125551234\">x</a></p>"),
+            ArchiveFixture.item("103", "<p><a href=\"https://x.example/jo@example.com\">x</a></p>"),
+            ArchiveFixture.item("104", "<p>at 1700000000, on 2023-03-04, by @jo@example.com</p>", ["summary": "mail jo@example.com"]),
+            ArchiveFixture.item("105", "<p>x</p>", [
+                "attachment": [picture], "inReplyTo": "https://social.example.com/users/amy/statuses/101",
+            ]),
+        ])
+        defer { fixture.remove() }
+        let pages = OldPostsPages(try fixture.archive())
+        #expect(pages.posts.map(\.id) == ["105", "104"])
+        let texts = pages.texts()
+        #expect(texts.values.allSatisfy { !OldPostCheck.stopsPublish($0) })
+        let fourth = try #require(texts["posts/104.html"]), fifth = try #require(texts["posts/105.html"])
+        #expect(fourth.contains(#">mail <a href="mailto:jo@example.com">jo@example.com</a></summary>"#))
+        #expect(fifth.contains(#"alt="Card: (email address)" loading"#))
+        #expect(fifth.contains(#"<p class="caption">Card: <a href="mailto:jo@example.com">jo@example.com</a></p>"#))
+        // The post before it has no page here.
+        #expect(fifth.contains(#"href="https://social.example.com/users/amy/statuses/101">a post on social.example.com</a>"#))
+    }
+
+    @Test("finds what the check before a publish finds", arguments: [
+        ("212-555-1234", true), ("tel:1125551234", true), ("1125551234", false), ("212555123456", false),
+        ("電話2125551234", true), ("é212.555.1234é", true), ("123-45-6789", true), ("AKIAABCDEFGHIJKLMNOP", true),
+        ("jo@example.com", true), ("@jo@example.com", false), ("a@b@example.com", true), ("jo@example", false),
+        (#"<a href="mailto:jo@example.com">jo@example.com</a>"#, false), (#"<a href="mailto:jo@example.com">bo@example.com</a>"#, true),
+        ("https://x.example/keystatic/", true), ("a keystatic site", false),
+    ])
+    func check(html: String, stops: Bool) {
+        #expect(OldPostCheck.stopsPublish(html) == stops)
+    }
+
+    @Test("uses the same patterns as the check before a publish")
+    func samePatterns() throws {
+        let gate = try String(
+            contentsOf: URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
+                .appendingPathComponent("Resources/Template/scripts/gate-checks.ts"), encoding: .utf8)
+        for (source, ignoresCase) in OldPostCheck.gatePatterns {
+            // `g` changes nothing here: it finds more than the first match.
+            #expect(["/\(source)/\(ignoresCase ? "i" : "")", "/\(source)/g\(ignoresCase ? "i" : "")"].contains { gate.contains($0) }, "\(source)")
+        }
     }
 
     @Test("a post's page has its text, date, pictures, thread and poll")
@@ -256,6 +345,12 @@ struct OldPostsTests {
         _ = try await fixture.store().add(try fixture.archive())
         let links = OldAccountLinks(handle: "@amy@social.example.com", actor: "https://social.example.com/users/amy")
         #expect(links.find(in: fixture.source).isEmpty)
+
+        // The owner's own page about it does, whatever its folder is called.
+        let own = fixture.source.appendingPathComponent("src/pages/old-posts")
+        try FileManager.default.createDirectory(at: own, withIntermediateDirectories: true)
+        try Data("<a href=\"https://social.example.com/@amy\">me</a>".utf8).write(to: own.appendingPathComponent("index.astro"))
+        #expect(links.find(in: fixture.source).count == 1)
     }
 }
 
@@ -314,16 +409,18 @@ struct OldPostsModelTests {
                 ["type": "Document", "mediaType": "image/jpeg", "url": "/media_attachments/files/2/gone.jpg"],
             ]]),
             ArchiveFixture.item("102", "<p>y</p>", to: [], cc: []),
+            ArchiveFixture.item("103", "<p>call 212-555-1234</p>"),
         ])
         defer { fixture.remove() }
         try Data("SITE_URL=https://amy.example\n".utf8).write(to: fixture.source.appendingPathComponent(".site-config"))
         let model = OldPostsModel { _, _, _ in "abc" }
-        model.configure(sourceDirectory: fixture.source, configDirectory: fixture.config)
+        model.configure(sourceDirectory: fixture.source)
         model.open()
         model.choose(fixture.root)
         await model.settled()
         let summary = OldPostsModel.Summary(
-            handle: "@amy@social.example.com", posts: 1, media: 1, mediaBytes: 7, missingMedia: 1, privatePosts: 1, unreadablePosts: 0)
+            name: "@amy", host: "social.example.com", posts: 1, media: 1, mediaBytes: 7, missingMedia: 1, privatePosts: 1,
+            unreadablePosts: 0, stoppedPosts: 1)
         #expect(model.step == .review(summary))
         #expect(!FileManager.default.fileExists(atPath: fixture.source.appendingPathComponent("public").path))
 
@@ -333,13 +430,20 @@ struct OldPostsModelTests {
         #expect(model.step == .added(record))
         #expect(model.accounts == [record])
         #expect(model.address(of: record)?.absoluteString == "https://amy.example/old-posts/social.example.com/")
+
+        model.startOver()
+        model.remove(record)
+        await model.settled()
+        #expect(model.step == .start && model.failure == nil)
+        #expect(model.accounts.isEmpty)
+        #expect(!FileManager.default.fileExists(atPath: fixture.source.appendingPathComponent("public/old-posts/social.example.com").path))
     }
 
     @Test func saysWhatIsWrong() async throws {
         let fixture = try ArchiveFixture([ArchiveFixture.item("101", "<p>x</p>", to: [], cc: [])])
         defer { fixture.remove() }
         let model = OldPostsModel { _, _, _ in nil }
-        model.configure(sourceDirectory: fixture.source, configDirectory: fixture.config)
+        model.configure(sourceDirectory: fixture.source)
         model.choose(fixture.root)
         await model.settled()
         #expect(model.failure == .noPublicPosts)

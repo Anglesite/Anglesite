@@ -111,6 +111,16 @@
     "%@ name" : {
 
     },
+    "%@ on %@: ^[%lld post](inflect: true)" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "%1$@ on %2$@: ^[%3$lld post](inflect: true)"
+          }
+        }
+      }
+    },
     "%@ tool" : {
 
     },
@@ -239,16 +249,6 @@
           "stringUnit" : {
             "state" : "new",
             "value" : "%1$@: %2$lld"
-          }
-        }
-      }
-    },
-    "%@: ^[%lld post](inflect: true)" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "new",
-            "value" : "%1$@: ^[%2$lld post](inflect: true)"
           }
         }
       }
@@ -904,10 +904,20 @@
     "Anglesite applied only part of the theme, then stopped." : {
 
     },
+    "Anglesite can add ^[%lld public post](inflect: true) of **%@** on %@." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Anglesite can add ^[%1$lld public post](inflect: true) of **%2$@** on %3$@."
+          }
+        }
+      }
+    },
     "Anglesite can check new comments on this Mac before they appear on your site and hold anything that looks like spam for you to review. The screening model stays on your Mac and never sends your comments anywhere. Progress shows in Settings › General, where you can also download or remove it later." : {
 
     },
-    "Anglesite can keep the posts of one account for each server." : {
+    "Anglesite can keep the posts of one account for each server. To keep this one, remove the other one first." : {
 
     },
     "Anglesite can't add a redirect for this address." : {
@@ -1450,6 +1460,9 @@
     "Anglesite couldn't remove the moderator." : {
 
     },
+    "Anglesite couldn't remove the old posts." : {
+
+    },
     "Anglesite couldn't remove the reported content." : {
 
     },
@@ -1701,16 +1714,6 @@
     },
     "Anglesite doesn't add these profiles to your home page, because its layout is your own. For each one, add a link with rel=\"me\" there." : {
 
-    },
-    "Anglesite found ^[%lld public post](inflect: true) of **%@**." : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "new",
-            "value" : "Anglesite found ^[%1$lld public post](inflect: true) of **%2$@**."
-          }
-        }
-      }
     },
     "Anglesite found no accounts in that file." : {
 
@@ -6564,6 +6567,9 @@
     "Remove" : {
 
     },
+    "Remove…" : {
+
+    },
     "Remove %@" : {
 
     },
@@ -6601,6 +6607,9 @@
 
     },
     "Remove the Cloudflare sign-in or saved token in Settings ▸ Advanced ▸ Credentials, then search again." : {
+
+    },
+    "Remove the old posts of %@?" : {
 
     },
     "Remove the reported content?" : {
@@ -8096,6 +8105,9 @@
     "The worker catalog couldn't be loaded. Check your network connection and reopen this tab." : {
 
     },
+    "Their pages go offline when you publish your site. You can add them again from the archive." : {
+
+    },
     "Theme applied." : {
 
     },
@@ -8124,6 +8136,9 @@
 
     },
     "They are still banned." : {
+
+    },
+    "They are still on your site." : {
 
     },
     "Thinking…" : {
@@ -9552,6 +9567,9 @@
 
     },
     "^[%lld post](inflect: true) that not everyone could see will be left out." : {
+
+    },
+    "^[%lld public post](inflect: true) will be left out. Something in it looks like a phone number, an ID number, or a password, and that stops you from publishing." : {
 
     },
     "^[Follow %lld account](inflect: true) again after the move" : {

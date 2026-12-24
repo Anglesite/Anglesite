@@ -21,16 +21,29 @@ struct OldPostsPages {
         let to: String
     }
 
+    /// The posts that get a page, newest first. The others would stop every publish of the site: see
+    /// ``OldPostCheck``.
+    private(set) var posts: [MastodonArchive.Post]
     private let archive: MastodonArchive
-    private let ids: Set<String>
+    private let name: String
     private let picture: Copy?
+    private var ids: Set<String>
 
     init(_ archive: MastodonArchive) {
         self.archive = archive
-        ids = Set(archive.posts.map(\.id))
+        name = OldPostCheck.stopsPublish(archive.account.displayName) ? archive.account.username : archive.account.displayName
         picture = archive.account.picture.flatMap { path in
             Self.fileExtension(of: path, kind: .image).map { Copy(from: path, to: "avatar.\($0)") }
         }
+        posts = archive.posts
+        ids = Set(posts.map(\.id))
+        // A post that answers one without a page gets another link, so it is checked again.
+        var kept: [MastodonArchive.Post]
+        repeat {
+            kept = posts
+            posts = kept.filter { !OldPostCheck.stopsPublish(entry($0, root: "./")) }
+            ids = Set(posts.map(\.id))
+        } while posts.count < kept.count
     }
 
     // MARK: Files
@@ -38,19 +51,19 @@ struct OldPostsPages {
     /// The text files, by their path in the folder.
     func texts() -> [String: String] {
         var files = ["style.css": Self.style]
-        let pages = stride(from: 0, to: archive.posts.count, by: Self.postsOnPage).map {
-            archive.posts[$0 ..< min($0 + Self.postsOnPage, archive.posts.count)]
+        let pages = stride(from: 0, to: posts.count, by: Self.postsOnPage).map {
+            posts[$0 ..< min($0 + Self.postsOnPage, posts.count)]
         }
         for (index, posts) in pages.enumerated() {
             files[index == 0 ? "index.html" : "page/\(index + 1).html"] = list(posts, page: index + 1, of: pages.count)
         }
-        for post in archive.posts { files["posts/\(post.id).html"] = page(post) }
+        for post in posts { files["posts/\(post.id).html"] = page(post) }
         return files
     }
 
     /// The files to copy from the archive.
     func copies() -> [Copy] {
-        archive.posts.flatMap { post in post.media.indices.compactMap { copy(of: post, at: $0) } } + [picture].compactMap { $0 }
+        posts.flatMap { post in post.media.indices.compactMap { copy(of: post, at: $0) } } + [picture].compactMap { $0 }
     }
 
     private func copy(of post: MastodonArchive.Post, at index: Int) -> Copy? {
@@ -76,7 +89,8 @@ struct OldPostsPages {
 
     /// To the site that these pages are in.
     private static let home = #"<a href="/">Home</a>"#
-    private var handle: String { "@\(archive.account.username)@\(archive.account.host)" }
+    /// Not `@name@host`: a server's handles can end with another host than its pages.
+    private var account: String { "@\(archive.account.username) on \(archive.account.host)" }
 
     private func list(_ posts: ArraySlice<MastodonArchive.Post>, page: Int, of pages: Int) -> String {
         let root = page == 1 ? "./" : "../"
@@ -84,14 +98,14 @@ struct OldPostsPages {
         if page > 1 { links.append(#"<a rel="prev" href="\#(page == 2 ? root : "\(page - 1)")">Newer posts</a>"#) }
         if page < pages { links.append(#"<a rel="next" href="\#(page == 1 ? "page/2" : "\(page + 1)")">Older posts</a>"#) }
         links.append(Self.home)
-        let first = archive.posts.last.map { Self.day($0.published) } ?? "", last = archive.posts.first.map { Self.day($0.published) } ?? ""
+        let first = self.posts.last.map { Self.day($0.published) } ?? "", last = self.posts.first.map { Self.day($0.published) } ?? ""
         return document(
-            title: page == 1 ? "Old posts of \(handle)" : "Old posts of \(handle), page \(page)", root: root,
+            title: page == 1 ? "Old posts of \(account)" : "Old posts of \(account), page \(page)", root: root,
             body: """
                 <main class="h-feed">
                 <header>
-                \(avatar(root: root))<h1 class="p-name">Old posts of \(Self.escape(archive.account.displayName))</h1>
-                <p>Posted as \(Self.escape(handle)) from \(first) to \(last).</p>
+                \(avatar(root: root))<h1 class="p-name">Old posts of \(Self.escape(name))</h1>
+                <p>Posted as \(Self.escape(account)) from \(first) to \(last).</p>
                 </header>
                 \(posts.map { entry($0, root: root) }.joined(separator: "\n"))
                 <nav aria-label="Pages">\(links.joined(separator: " "))</nav>
@@ -101,10 +115,10 @@ struct OldPostsPages {
 
     private func page(_ post: MastodonArchive.Post) -> String {
         document(
-            title: "\(archive.account.displayName), \(Self.day(post.published))", root: "../",
+            title: "\(name), \(Self.day(post.published))", root: "../",
             body: """
                 <main>
-                <h1>Old post of \(Self.escape(archive.account.displayName))</h1>
+                <h1>Old post of \(Self.escape(name))</h1>
                 \(entry(post, root: "../"))
                 <nav aria-label="Pages"><a href="../">All old posts</a> \(Self.home)</nav>
                 </main>
@@ -147,7 +161,7 @@ struct OldPostsPages {
         let content = (text.isEmpty ? [] : ["<div class=\"e-content\"\(language)>\(text)</div>"]) + poll(post)
         let media = post.media.indices.map { figure(post, at: $0, root: root) }
         if let warning = post.warning {
-            parts.append("<details>\n<summary class=\"p-summary\"\(language)>\(Self.escape(warning))</summary>\n\((content + media).joined(separator: "\n"))\n</details>")
+            parts.append("<details>\n<summary class=\"p-summary\"\(language)>\(OldPostHTML.linkingEmail(warning))</summary>\n\((content + media).joined(separator: "\n"))\n</details>")
         } else if post.isSensitive, !media.isEmpty {
             parts += content + ["<details>\n<summary>Sensitive content</summary>\n\(media.joined(separator: "\n"))\n</details>"]
         } else {
@@ -157,7 +171,7 @@ struct OldPostsPages {
         if let updated = post.updated, updated > post.published {
             dates += " (edited <time class=\"dt-updated\" datetime=\"\(ISO8601Timestamp.string(from: updated))\">\(Self.day(updated))</time>)"
         }
-        parts.append("<footer>\(dates) by <a class=\"p-author h-card\" href=\"\(root)\">\(Self.escape(archive.account.displayName))</a></footer>")
+        parts.append("<footer>\(dates) by <a class=\"p-author h-card\" href=\"\(root)\">\(Self.escape(name))</a></footer>")
         return "<article class=\"h-entry\">\n\(parts.joined(separator: "\n"))\n</article>"
     }
 
@@ -186,12 +200,17 @@ struct OldPostsPages {
         if let width = media.width, let height = media.height, width > 0, height > 0 {
             size = " width=\"\(width)\" height=\"\(height)\""
         }
+        // An attribute can't hold a link, so an email address in the description goes below the file.
+        let linked = OldPostHTML.linkingEmail(description)
+        let hasEmail = linked != Self.escape(description)
+        let attribute = Self.escape(hasEmail ? OldPostHTML.withoutEmail(description) : description)
+        let caption = hasEmail ? "\n<p class=\"caption\">\(linked)</p>" : ""
         switch media.kind {
         case .image:
-            return "<img class=\"u-photo\" src=\"\(source)\" alt=\"\(Self.escape(description))\"\(size) loading=\"lazy\">"
+            return "<img class=\"u-photo\" src=\"\(source)\" alt=\"\(attribute)\"\(size) loading=\"lazy\">\(caption)"
         case .video, .audio:
-            let label = description.isEmpty ? "" : " aria-label=\"\(Self.escape(description))\""
-            return "<\(media.kind) class=\"u-\(media.kind)\" src=\"\(source)\" controls preload=\"metadata\"\(label)\(media.kind == .video ? size : "")></\(media.kind)>"
+            let label = attribute.isEmpty ? "" : " aria-label=\"\(attribute)\""
+            return "<\(media.kind) class=\"u-\(media.kind)\" src=\"\(source)\" controls preload=\"metadata\"\(label)\(media.kind == .video ? size : "")></\(media.kind)>\(caption)"
         }
     }
 
@@ -227,7 +246,7 @@ struct OldPostsPages {
         article img, article video { display: block; height: auto; margin: 0.75rem 0; max-width: 100%; }
         article audio { display: block; margin: 0.75rem 0; width: 100%; }
         summary { cursor: pointer; }
-        footer, .reply, .missing { font-size: 0.9375rem; }
+        footer, .reply, .missing, .caption { font-size: 0.9375rem; }
         nav { border-top: 1px solid GrayText; display: flex; gap: 1.5rem; padding-top: 1rem; }
 
         """

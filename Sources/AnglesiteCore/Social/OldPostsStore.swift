@@ -1,6 +1,9 @@
 import Foundation
 
-/// One old account whose posts are on the site (#2693): an entry of `Config/old-posts.json`.
+/// One old account whose posts are on the site (#2693): `account.json` in the folder of its pages.
+///
+/// It is with the pages, not in `Config/`, because a site that was cloned or imported again has no
+/// `Config/`, and the posts are still someone's.
 public struct OldPostsRecord: Codable, Sendable, Equatable, Identifiable {
     /// The account's name on its server, without `@`.
     public let username: String
@@ -11,22 +14,27 @@ public struct OldPostsRecord: Codable, Sendable, Equatable, Identifiable {
 
     /// The host. The site keeps one account for each server.
     public var id: String { host }
-    /// `@name@host`.
-    public var handle: String { "@\(username)@\(host)" }
+    /// `@name`.
+    public var name: String { "@\(username)" }
     /// Where the posts are, from the site's own address: no `/` first, one at the end.
     public var path: String { "\(OldPostsStore.directory)/\(host)/" }
 }
 
-/// Puts the pages for old posts in the site, and remembers which accounts have them (#2693).
+/// Puts the pages for old posts in the site, and takes them out again (#2693).
 struct OldPostsStore: Sendable {
     /// The folder in `Source/public/`. Each old server gets one of its own in it.
     static let directory = "old-posts"
+    private static let recordName = "account.json"
 
     enum Failure: Error, Equatable {
         /// The site has the posts of someone else on the same server, and their pages would go.
         case anotherAccount(String)
+        /// The folder for the pages has files that Anglesite didn't make.
+        case folderInUse(String)
         /// More files than Cloudflare publishes for one site on its free plan.
         case tooManyFiles
+        /// The check before a publish would stop at this page, and it isn't the page of one post.
+        case stopsPublish(String)
         case notCommitted
     }
 
@@ -37,44 +45,57 @@ struct OldPostsStore: Sendable {
     static let maximumFiles = 19_000
 
     let sourceDirectory: URL
-    let configDirectory: URL
     var commit: Commit = NativeContentOperations.processGitCommitPaths
 
-    private var records: CodableFileStore<[OldPostsRecord]> {
-        .json(fileURL: configDirectory.appendingPathComponent("old-posts.json"))
-    }
-
-    /// The accounts whose pages are still in the site.
+    /// The accounts whose pages are in the site.
     func accounts() -> [OldPostsRecord] {
-        ((try? records.load()) ?? []).filter { FileManager.default.fileExists(atPath: folder(of: $0.host).path) }
+        let hosts = (try? FileManager.default.contentsOfDirectory(
+            atPath: sourceDirectory.appendingPathComponent("public/\(Self.directory)").path)) ?? []
+        return hosts.sorted().compactMap(account(on:))
     }
 
+    private func account(on host: String) -> OldPostsRecord? {
+        guard let data = try? Data(contentsOf: folder(of: host).appendingPathComponent(Self.recordName)),
+              let record = try? JSONDecoder().decode(OldPostsRecord.self, from: data), record.host == host
+        else { return nil }
+        return record
+    }
+
+    private func path(of host: String) -> String { "public/\(Self.directory)/\(host)" }
     private func folder(of host: String) -> URL {
-        sourceDirectory.appendingPathComponent("public/\(Self.directory)/\(host)", isDirectory: true)
+        sourceDirectory.appendingPathComponent(path(of: host), isDirectory: true)
     }
 
     /// Makes the pages for `archive` and adds them to the site's history. The posts of the same
     /// account from an earlier archive are replaced.
     /// - Throws: ``Failure``, or a file error. The site is then as it was, or has the pages but not
-    ///   yet in its history.
+    ///   yet in its history. Adding them again finishes that.
     func add(_ archive: MastodonArchive) async throws -> OldPostsRecord {
         let account = archive.account
-        let earlier = accounts()
-        if let other = earlier.first(where: { $0.host == account.host && $0.username != account.username }) {
-            throw Failure.anotherAccount(other.handle)
-        }
-        let pages = OldPostsPages(archive)
-        let texts = pages.texts(), copies = pages.copies()
-        guard texts.count + copies.count <= Self.maximumFiles else { throw Failure.tooManyFiles }
-
         let target = folder(of: account.host)
         let files = FileManager.default
+        let isThere = files.fileExists(atPath: target.path)
+        if let other = self.account(on: account.host) {
+            guard other.username == account.username else { throw Failure.anotherAccount(other.name) }
+        } else if isThere, try !files.contentsOfDirectory(atPath: target.path).isEmpty {
+            throw Failure.folderInUse(path(of: account.host))
+        }
+        let pages = OldPostsPages(archive)
+        let record = OldPostsRecord(username: account.username, host: account.host, posts: pages.posts.count)
+        var texts = pages.texts()
+        let encoder = JSONEncoder()
+        // The same archive makes the same file.
+        encoder.outputFormatting = .sortedKeys
+        texts[Self.recordName] = String(decoding: try encoder.encode(record), as: UTF8.self)
+        let copies = pages.copies()
+        guard texts.count + copies.count <= Self.maximumFiles else { throw Failure.tooManyFiles }
+        if let stopped = texts.first(where: { OldPostCheck.stopsPublish($0.value) }) { throw Failure.stopsPublish(stopped.key) }
+
         try files.createDirectory(at: target.deletingLastPathComponent(), withIntermediateDirectories: true)
         // Made somewhere else first, so that a full disk leaves no half of an archive in the site.
-        let scratch = try files.url(
-            for: .itemReplacementDirectory, in: .userDomainMask, appropriateFor: target.deletingLastPathComponent(), create: true)
+        let scratch = try scratchDirectory()
         defer { try? files.removeItem(at: scratch) }
-        let made = scratch.appendingPathComponent(account.host, isDirectory: true)
+        let made = scratch.appendingPathComponent("new", isDirectory: true)
         for folder in ["page", "posts", "media"] {
             try files.createDirectory(at: made.appendingPathComponent(folder), withIntermediateDirectories: true)
         }
@@ -85,18 +106,53 @@ struct OldPostsStore: Sendable {
             guard let data = try archive.files.contents(of: copy.from) else { throw ArchiveFiles.Failure.unreadable }
             try data.write(to: made.appendingPathComponent(copy.to))
         }
-        if files.fileExists(atPath: target.path) { try files.removeItem(at: target) }
-        try files.moveItem(at: made, to: target)
-
-        let record = OldPostsRecord(username: account.username, host: account.host, posts: archive.posts.count)
-        try records.save(earlier.filter { $0.host != record.host } + [record])
-        // A folder: Git takes what is new in it, what changed, and what is gone.
-        let path = "public/\(Self.directory)/\(account.host)"
-        let message = "anglesite: keep the old posts of \(record.handle)"
-        // An archive with the same posts makes the same files, and there is nothing to commit.
-        guard await commit(sourceDirectory, [path], message) != nil || earlier.contains(record) else {
-            throw Failure.notCommitted
+        let earlier = scratch.appendingPathComponent("earlier", isDirectory: true)
+        if isThere { try files.moveItem(at: target, to: earlier) }
+        do {
+            try files.moveItem(at: made, to: target)
+        } catch {
+            if isThere { try files.moveItem(at: earlier, to: target) }
+            throw error
         }
+        try await save(account.host, message: "anglesite: keep the old posts of \(record.name) on \(record.host)")
         return record
+    }
+
+    /// Takes the pages of `account` out of the site. The site's history still has them.
+    /// - Throws: ``Failure/notCommitted``, or a file error.
+    func remove(_ account: OldPostsRecord) async throws {
+        let target = folder(of: account.host)
+        let files = FileManager.default
+        let scratch = try scratchDirectory()
+        defer { try? files.removeItem(at: scratch) }
+        let earlier = scratch.appendingPathComponent("earlier", isDirectory: true)
+        try files.moveItem(at: target, to: earlier)
+        do {
+            // Empty, so that Git finds the folder and sees that its files are gone.
+            try files.createDirectory(at: target, withIntermediateDirectories: false)
+            try await save(account.host, message: "anglesite: remove the old posts of \(account.name) on \(account.host)")
+        } catch {
+            try? files.removeItem(at: target)
+            try files.moveItem(at: earlier, to: target)
+            throw error
+        }
+        try? files.removeItem(at: target)
+    }
+
+    /// A new folder on the site's disk, so that a move from it or to it is one step.
+    private func scratchDirectory() throws -> URL {
+        try FileManager.default.url(
+            for: .itemReplacementDirectory, in: .userDomainMask,
+            appropriateFor: sourceDirectory.appendingPathComponent("public", isDirectory: true), create: true)
+    }
+
+    /// Commits the folder for `host`: what is new in it, what changed, and what is gone.
+    private func save(_ host: String, message: String) async throws {
+        let path = path(of: host)
+        if await commit(sourceDirectory, [path], message) != nil { return }
+        // No commit is right when the history has these files already, as for the same archive again.
+        guard let uncommitted = await ExistingSiteMigrationCommitter.uncommittedPaths(sourceDirectory),
+              !uncommitted.contains(where: { $0.hasPrefix(path + "/") || ($0.hasSuffix("/") && "\(path)/".hasPrefix($0)) })
+        else { throw Failure.notCommitted }
     }
 }

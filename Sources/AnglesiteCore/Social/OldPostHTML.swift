@@ -74,14 +74,24 @@ enum OldPostHTML {
     /// page for one that leaked, and a link for one that is there on purpose. An address with an `@`
     /// before it is a Fediverse handle.
     static func linkingEmail(_ text: String) -> String {
-        var html = ""
+        replacingEmail(in: text, text: escape) { "<a href=\"mailto:\($0)\">\($0)</a>" }
+    }
+
+    /// `text` without its email addresses, for a place that can't have a link.
+    static func withoutEmail(_ text: String) -> String {
+        replacingEmail(in: text, text: { $0 }) { _ in "(email address)" }
+    }
+
+    private static func replacingEmail(
+        in text: String, text other: (String) -> String, address replacement: (String) -> String
+    ) -> String {
+        var result = ""
         var rest = text[...]
         while let match = rest.firstMatch(of: #/(?<before>^|[^A-Za-z0-9._%+@-])(?<address>[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,})/#) {
-            let address = String(match.address)
-            html += escape(String(rest[..<match.address.startIndex])) + "<a href=\"mailto:\(address)\">\(address)</a>"
+            result += other(String(rest[..<match.address.startIndex])) + replacement(String(match.address))
             rest = rest[match.range.upperBound...]
         }
-        return html + escape(String(rest))
+        return result + other(String(rest))
     }
 
     /// Writes elements so that each one is closed, and is where HTML allows it.
