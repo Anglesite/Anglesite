@@ -2131,7 +2131,7 @@ private actor ScriptedContainerControl: LocalContainerControl {
             try Task.checkCancellation()
             return answer("")
         }
-        if argv.contains(WranglerInvocation.deployScript) {
+        if argv.contains(where: { $0.contains("deploy --no-provision") }) {
             uploads += 1
             return answer("Published test (0.1 sec)\n  https://test.example.workers.dev")
         }
