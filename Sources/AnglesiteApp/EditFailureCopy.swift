@@ -67,6 +67,12 @@ enum EditFailureCopy {
             summary = OwnerPhrasing.compose(
                 happened: String(localized: "Anglesite can't move this part into its own component because it uses values from the rest of the component."),
                 safe: unchanged)
+        case .nestsItself:
+            // The same insert fails every time in this place, so the next step names another one.
+            summary = OwnerPhrasing.compose(
+                happened: String(localized: "Anglesite didn't add this here, because it already uses this component, and a component can't contain itself."),
+                safe: unchanged,
+                next: String(localized: "Add it to a different component or page."))
         case .invalidValue:
             summary = OwnerPhrasing.compose(
                 happened: String(localized: "Anglesite couldn't use that value."),

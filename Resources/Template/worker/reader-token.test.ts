@@ -7,7 +7,8 @@ import { READER_SESSION_COOKIE, createReaderSessionToken, createPkcePair } from 
 import { createReaderConsent, verifyReaderBearer, verifyReaderConsent } from "./reader-token.ts";
 import worker, { type WorkerEnv } from "./worker.ts";
 
-const testEnv = env as unknown as WorkerEnv;
+// Without SITE_URL, because the two sites below share this Worker and each must keep its own address.
+const testEnv = { ...env, SITE_URL: undefined } as unknown as WorkerEnv;
 const FRIEND = "https://friend.example";
 const CLIENT_ID = "https://me.example/indieauth/app";
 const REDIRECT_URI = "https://me.example/indieauth/app-callback";

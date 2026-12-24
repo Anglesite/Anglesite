@@ -94,7 +94,7 @@ struct MastodonRefollowTests {
         alreadyAsked: Set<String> = [], sleep: @escaping @Sendable (Duration) async throws -> Void = { _ in }
     ) -> MastodonRefollow {
         MastodonRefollow(
-            siteURL: URL(string: "https://site.example")!, publishToken: MastodonMoveWorld.publishToken,
+            siteActor: URL(string: MastodonMoveWorld.siteActor)!, publishToken: MastodonMoveWorld.publishToken,
             ownActors: [MastodonMoveWorld.oldActor, MastodonMoveWorld.siteActor], alreadyAsked: alreadyAsked,
             oldServer: MastodonAccountClient(
                 server: URL(string: "https://mastodon.example")!, transport: world.transport),

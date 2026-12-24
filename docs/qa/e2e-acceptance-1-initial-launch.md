@@ -35,8 +35,8 @@ Expected:
 
 - Exactly one window opens: **"Sites"** (the launcher). No site window, no debug window.
 - Header: bold **"Sites"** title plus a borderless reload button (help text "Reload site list").
-- Empty state: `tray` symbol, headline **"No Anglesite sites found"**, body copy directing to **Add Site → Create new site…** / **Add Site → Import existing site…**.
-- Footer: an **"Add Site"** menu with exactly two items: **"Create new site…"** and **"Import existing site…"**.
+- Empty state: `tray` symbol, headline **"No Anglesite sites found"**, body copy directing to **Add Site → Create New Site…** / **Add Site → Import Existing Site…** / **Add Site → Open Site…**.
+- Footer: an **"Add Site"** menu with exactly three items: **"Create New Site…"**, **"Import Existing Site…"** and **"Open Site…"**.
 - No auto-open of any site (fresh install has no `lastOpenedSiteID`).
 
 Fail if a site window opens, the launcher shows a stale list, or the window appears blank for more than a moment (the "deciding" state must resolve).

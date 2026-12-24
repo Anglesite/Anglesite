@@ -137,6 +137,7 @@ final class WYSIWYGInspectorModel {
             return false
         }
         fileChoiceProblems[descriptor.name] = nil
+        await controller.commitMedia([path])
         return true
     }
 
@@ -191,6 +192,9 @@ final class WYSIWYGInspectorModel {
         } catch {
             log("writing the license-embedded copy of \(fileURL.lastPathComponent) back failed: \(error)")
             return
+        }
+        if case .string(let src)? = node?.props["src"] {
+            Task { [controller] in await controller.commitMedia([src]) }
         }
         refreshLicenseSection()
     }

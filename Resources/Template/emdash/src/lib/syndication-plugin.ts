@@ -80,7 +80,7 @@ async function syndicateEntry(record: PublishedRecord, ctx: HookContext): Promis
   if (!origin || !article) return;
   const outcome = await syndicateRecorded(
     ctx.kv, federatedKey(record.id), article.published,
-    () => newPostObjectIri(origin),
+    () => newPostObjectIri(origin, workerEnv()),
     (federation) => syndicatePublishedPost(article, workerEnv(), executionContext, { origin, federation }),
     { warn: (message) => ctx.log.warn(message) },
   );

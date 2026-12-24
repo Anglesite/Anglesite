@@ -91,18 +91,36 @@ export function locateMatch(
 // export ever serialized raw properties).
 const RESTRICTED_VISIBILITY_PATTERN = /"?visibility"?\s*:\s*(\[\s*)?"?contacts"?/i;
 
+/** The contact details in the site's own profile, which the owner put there for everyone to see
+ * (#2676). `emails` are lower case; `phones` are the last ten digits of each number. */
+export interface PublishedContacts {
+  emails: ReadonlySet<string>;
+  phones: ReadonlySet<string>;
+}
+
+const NOTHING_PUBLISHED: PublishedContacts = { emails: new Set(), phones: new Set() };
+
+/** Where a check's match is in the content. */
+interface Match {
+  index: number;
+  length: number;
+}
+
 const EMAIL_LOCAL_CHAR = /[a-zA-Z0-9._%+-]/;
 const EMAIL_DOMAIN_AT = /[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}/y;
 
 /**
- * Whether `content` contains a match for `/[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}/`,
- * decided in linear time. The regex itself is quadratic on a long run of address characters with
- * no valid address in it (a pasted base64 blob, a long slug): every start position rescans the run
- * looking for an `@`. A match exists exactly when some `@` has at least one local-part character
+ * The first email address in `content`: a match for
+ * `/[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}/`, found in linear time. The regex itself is
+ * quadratic on a long run of address characters with no valid address in it (a pasted base64 blob,
+ * a long slug): every start position rescans the run looking for an `@`. A match exists exactly when some `@` has at least one local-part character
  * right before it and the domain part matching right after it, so this checks each `@` once.
  * Domain runs end at the next `@`, so the per-`@` checks never overlap.
+ *
+ * Two kinds of match are passed over (#2676): a fediverse handle, `@user@host`, which has the shape
+ * of an address after its first `@`, and an address in the site's profile.
  */
-function findEmail(content: string): { index: number; length: number } | null {
+function findEmail(content: string, published: PublishedContacts): Match | null {
   for (let at = content.indexOf("@"); at !== -1; at = content.indexOf("@", at + 1)) {
     if (at === 0 || !EMAIL_LOCAL_CHAR.test(content[at - 1])) continue;
     EMAIL_DOMAIN_AT.lastIndex = at + 1;
@@ -111,23 +129,69 @@ function findEmail(content: string): { index: number; length: number } | null {
       // character), so the walks never overlap and the whole scan stays linear.
       let start = at - 1;
       while (start > 0 && EMAIL_LOCAL_CHAR.test(content[start - 1])) start -= 1;
-      return { index: start, length: EMAIL_DOMAIN_AT.lastIndex - start };
+      if (startsHandle(content, start - 1)) continue;
+      const end = EMAIL_DOMAIN_AT.lastIndex;
+      if (published.emails.size > 0 && published.emails.has(content.slice(start, end).toLowerCase())) continue;
+      return { index: start, length: end - start };
     }
   }
   return null;
 }
 
+/** Whether the character at `index` is the first `@` of a fediverse handle: an `@` that no address
+ * character comes before, so the second address in `a@b@example.com` still counts as one. */
+function startsHandle(content: string, index: number): boolean {
+  return content[index] === "@" && (index === 0 || !EMAIL_LOCAL_CHAR.test(content[index - 1]));
+}
+
+/**
+ * Whether a found email or phone number has the same masked excerpt as one the scan passed over
+ * because the owner published it. The app finds the value on the page by its excerpt
+ * (`reveal-finding.ts`), so it would mark or link the published one instead (#2681 review).
+ */
+function sharesPublishedMask(name: string, value: string, published: PublishedContacts): boolean {
+  if (name === "email") {
+    const mask = maskExcerpt(value.toLowerCase());
+    return [...published.emails].some((other) => maskExcerpt(other) === mask);
+  }
+  // `maskDigits` keeps the last two digits. The separators can differ between two copies of the
+  // published number, so they don't tell the numbers apart.
+  return name === "phone" && [...published.phones].some((other) => other.slice(-2) === value.slice(-2));
+}
+
+/** The excerpt for such a value: an email's first two characters, or a phone number with every
+ * digit masked. `maskExcerpt` and `maskDigits` never make these shapes for an email or a phone
+ * number, so the page finds no exact match and marks nothing. */
+function maskAmbiguous(name: string): (value: string) => string {
+  return (value) => (name === "email" ? `${value.slice(0, 2)}…` : value.replace(/\d/g, "•"));
+}
+
 /** The first match of a non-global `pattern`, as an index and length. */
-function findPattern(pattern: RegExp): (content: string) => { index: number; length: number } | null {
+function findPattern(pattern: RegExp): (content: string) => Match | null {
   return (content) => {
     const m = pattern.exec(content);
     return m ? { index: m.index, length: m[0].length } : null;
   };
 }
 
-const PII_PATTERNS: Array<{ name: string; find: (content: string) => { index: number; length: number } | null }> = [
+/**
+ * A phone number, with or without separators. Ten bare digits that start with 1 are left out
+ * (#2676): that is every Unix time from 2001 to 2033, and no North American area code starts with
+ * 1. With separators or in a `tel:` link, such a number still counts.
+ */
+const PHONE = /\b(?!(?<!tel:)1\d{9}\b)\d{3}[-.]?\d{3}[-.]?\d{4}\b/gi;
+
+/** The first phone number in `content` that isn't the one in the site's profile. */
+function findPhone(content: string, published: PublishedContacts): Match | null {
+  for (const m of content.matchAll(PHONE)) {
+    if (!published.phones.has(m[0].replace(/\D/g, ""))) return { index: m.index, length: m[0].length };
+  }
+  return null;
+}
+
+const PII_PATTERNS: Array<{ name: string; find: (content: string, published: PublishedContacts) => Match | null }> = [
   { name: "email", find: findEmail },
-  { name: "phone", find: findPattern(/\b\d{3}[-.]?\d{3}[-.]?\d{4}\b/) },
+  { name: "phone", find: findPhone },
   { name: "SSN", find: findPattern(/\b\d{3}-\d{2}-\d{4}\b/) },
 ];
 
@@ -287,14 +351,6 @@ export function checkBlockedRoutes(content: string, file: string): Issue[] {
   return issues;
 }
 
-/**
- * Scan built content for likely PII (email, phone, SSN). An email that appears only as a
- * `mailto:` link target is published intent — e.g. a contact-form fallback the site owner
- * deliberately configured — not accidental exposure, so it's stripped before the email check.
- * Files under a `VENDORED_EMAIL_EXEMPT` directory skip the email check entirely, for the same
- * reason at directory scale. Phone/SSN patterns are unaffected by either. One issue per pattern
- * per file, matching the prior inline scan's behavior.
- */
 /** `<a … href="mailto:ADDRESS[?…]" …>TEXT</a>` where TEXT is plain text (no markup). Group 2 is
  *  the address, group 3 the text, which `checkPII` trims before it compares them. Every part is
  *  bounded by a delimiter it can't contain, so there is no backtracking between adjacent parts:
@@ -308,12 +364,41 @@ function isBuiltPage(file: string): boolean {
   return normalized.startsWith("dist/") && normalized.toLowerCase().endsWith(".html");
 }
 
-export function checkPII(content: string, file: string): Issue[] {
+/** A `<meta>` tag whose attributes hold no `<` or `>`. Stopping at `<` keeps the scan linear. */
+const META_TAG = /<meta\s[^<>]*>/gi;
+const FEDIVERSE_CREATOR_NAME = /\sname\s*=\s*["']?fediverse:creator(?=["'\s/>])/i;
+/** The tag's `content` when it is one address-shaped value and nothing else. Group 3 is the value. */
+const FEDIVERSE_CREATOR_VALUE =
+  /(\scontent\s*=\s*(["']?))([a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,})(?=\2(?:[\s/>]|$))/i;
+
+/**
+ * Blanks the handle in `<meta name="fediverse:creator">`, which Mastodon reads to credit a shared
+ * link's author. Mastodon accepts it without its first `@`, where only the tag tells it from an
+ * email address (#2676). Any other text in the tag is left for the scan.
+ */
+function blankFediverseCreator(content: string): string {
+  return content.replace(META_TAG, (tag) =>
+    FEDIVERSE_CREATOR_NAME.test(tag)
+      ? tag.replace(FEDIVERSE_CREATOR_VALUE, (_match, before: string, _quote: string, handle: string) => before + " ".repeat(handle.length))
+      : tag,
+  );
+}
+
+/**
+ * Scan content for likely PII (email, phone, SSN). One issue per pattern per file.
+ *
+ * What the owner published on purpose is not accidental exposure, so these pass: a `mailto:`
+ * link's target (e.g. a contact-form fallback the owner deliberately configured), and the email
+ * and phone number in `published`, from the site's own profile (#2676). A fediverse handle isn't
+ * an email at all. Files under a `VENDORED_EMAIL_EXEMPT` directory skip the email check entirely,
+ * at directory scale. The SSN pattern is unaffected by any of these.
+ */
+export function checkPII(content: string, file: string, published: PublishedContacts = NOTHING_PUBLISHED): Issue[] {
   const issues: Issue[] = [];
   // Blanked to spaces, not removed, so match positions in it are positions in `content`.
   // A link whose visible text is its own address (`<a href="mailto:X">X</a>`, what the
   // `mailto-link` repair makes) is blanked whole: showing the address there is the same intent.
-  const withoutMailtoLinks = content
+  const emailText = blankFediverseCreator(content)
     .replace(MAILTO_SELF_LINK, (link, _quote: string, target: string, text: string) =>
       target.toLowerCase() === text.trim().toLowerCase() ? " ".repeat(link.length) : link,
     )
@@ -322,18 +407,21 @@ export function checkPII(content: string, file: string): Issue[] {
   const emailExempt = VENDORED_EMAIL_EXEMPT.some((dir) => dir.test(normalized));
   for (const { name, find } of PII_PATTERNS) {
     if (name === "email" && emailExempt) continue;
-    const haystack = name === "email" ? withoutMailtoLinks : content;
-    const match = find(haystack);
+    const haystack = name === "email" ? emailText : content;
+    const match = find(haystack, published);
     if (match) {
+      const value = content.slice(match.index, match.index + match.length);
+      const ambiguous = sharesPublishedMask(name, value, published);
+      const mask = ambiguous ? maskAmbiguous(name) : name === "email" ? maskExcerpt : maskDigits;
       issues.push({
         severity: "error",
         category: `pii-${name.toLowerCase()}`,
         message: `Possible ${name} found`,
         file,
-        location: locateMatch(content, match.index, match.length, name === "email" ? maskExcerpt : maskDigits),
+        location: locateMatch(content, match.index, match.length, mask),
         // Only an email on a built page can become a link; a phone number or SSN has no safe
-        // automatic repair.
-        ...(name === "email" && isBuiltPage(file) ? { fix: "mailto-link" as const } : {}),
+        // automatic repair, and an ambiguous email could be mistaken for the published one.
+        ...(name === "email" && !ambiguous && isBuiltPage(file) ? { fix: "mailto-link" as const } : {}),
       });
     }
   }

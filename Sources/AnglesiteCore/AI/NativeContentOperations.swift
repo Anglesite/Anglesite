@@ -794,12 +794,16 @@ public struct NativeContentOperations: ContentOperationsService {
     ///    still-enforced deploy-time gate — see CLAUDE.md's "app cannot bypass plugin security
     ///    hooks").
     @Sendable public static func processGitCommit(_ projectRoot: URL, _ relPath: String, _ message: String) async -> String? {
-        SwiftGit2Bootstrap.ensureInitialized
-        guard case .success(let repo) = Repository.at(projectRoot) else { return nil }
-        guard case .success = repo.add(path: relPath) else { return nil }
-        let signature = await GitIdentity.signature(for: repo)
-        guard case .success(let commit) = repo.commit(message: message, signature: signature) else { return nil }
-        return commit.oid.description
+        await SiteHistoryQueue.run(in: projectRoot) { () -> String? in
+            SwiftGit2Bootstrap.ensureInitialized
+            guard case .success(let repo) = Repository.at(projectRoot) else { return nil }
+            // Resolved before anything is staged, so nothing else runs between staging and committing.
+            let signature = await GitIdentity.signature(for: repo)
+            // `add(path:)` takes a pattern: escaped, `[slug].astro` matches only itself (#2679).
+            guard case .success = repo.add(path: EditImportPlan.literalPathspec(relPath)) else { return nil }
+            guard case .success(let commit) = repo.commit(message: message, signature: signature) else { return nil }
+            return commit.oid.description
+        }
     }
 
     /// `processGitCommit` for a set of paths that belong in **one** commit — e.g. a link post's
@@ -811,25 +815,34 @@ public struct NativeContentOperations: ContentOperationsService {
     /// unstage (`remove(path:)` deletes from disk too), so bailing out mid-loop would leave an
     /// earlier path staged with no commit to consume it — which would break `processGitCommit`'s
     /// "nothing else staged in between" assumption for whichever commit runs next. Every path is
-    /// therefore checked to exist up front, turning the realistic failure (a path that isn't on
-    /// disk) into a clean no-op before anything is staged. An `add` that fails for some *other*
+    /// therefore checked up front, turning the realistic failure (a path that is neither on disk
+    /// nor in the last commit) into a clean no-op before anything is staged. A path that is only in
+    /// the last commit is committed as removed (#2679). An `add` that fails for some *other*
     /// reason after that check can still leave a partial stage; that window is narrow enough to
     /// accept rather than grow the fork's API for.
     @Sendable public static func processGitCommitPaths(
         _ projectRoot: URL, _ relPaths: [String], _ message: String
     ) async -> String? {
-        SwiftGit2Bootstrap.ensureInitialized
         guard !relPaths.isEmpty else { return nil }
-        guard relPaths.allSatisfy({
-            FileManager.default.fileExists(atPath: projectRoot.appendingPathComponent($0).path)
-        }) else { return nil }
-        guard case .success(let repo) = Repository.at(projectRoot) else { return nil }
-        for relPath in relPaths {
-            guard case .success = repo.add(path: relPath) else { return nil }
+        return await SiteHistoryQueue.run(in: projectRoot) { () -> String? in
+            SwiftGit2Bootstrap.ensureInitialized
+            guard case .success(let repo) = Repository.at(projectRoot) else { return nil }
+            let removed = Set(relPaths.filter {
+                !FileManager.default.fileExists(atPath: projectRoot.appendingPathComponent($0).path)
+            })
+            guard removed.allSatisfy({ repo.headHasEntry(atPath: $0) }) else { return nil }
+            // Resolved before anything is staged, so nothing else runs between staging and committing.
+            let signature = await GitIdentity.signature(for: repo)
+            for relPath in relPaths {
+                // `add(path:)` takes a pattern, so an Astro route like `[slug].astro` is escaped to
+                // match only itself; `remove(path:)` takes the path as it is.
+                let staged = removed.contains(relPath)
+                    ? repo.remove(path: relPath) : repo.add(path: EditImportPlan.literalPathspec(relPath))
+                guard case .success = staged else { return nil }
+            }
+            guard case .success(let commit) = repo.commit(message: message, signature: signature) else { return nil }
+            return commit.oid.description
         }
-        let signature = await GitIdentity.signature(for: repo)
-        guard case .success(let commit) = repo.commit(message: message, signature: signature) else { return nil }
-        return commit.oid.description
     }
 
     /// Default `GitHasCommit`: walks history from HEAD looking for an exact message match.
@@ -851,30 +864,35 @@ public struct NativeContentOperations: ContentOperationsService {
     /// the Node sidecar's `commitFile`. Off-Darwin there's no App Sandbox to route around, so
     /// plain subprocess git remains correct here rather than a gap to fill.
     @Sendable public static func processGitCommit(_ projectRoot: URL, _ relPath: String, _ message: String) async -> String? {
-        let git = URL(fileURLWithPath: "/usr/bin/git")
-        guard await runGit(["rev-parse", "--git-dir"], git: git, currentDirectoryURL: projectRoot) != nil,
-              await runGit(["add", "--", relPath], git: git, currentDirectoryURL: projectRoot) != nil,
-              await runGit(["commit", "-m", message, "--", relPath], git: git, currentDirectoryURL: projectRoot) != nil,
-              let head = await runGit(["rev-parse", "HEAD"], git: git, currentDirectoryURL: projectRoot)
-        else { return nil }
-        return head.stdout.trimmingCharacters(in: .whitespacesAndNewlines)
+        await SiteHistoryQueue.run(in: projectRoot) { () -> String? in
+            let git = URL(fileURLWithPath: "/usr/bin/git")
+            guard await runGit(["rev-parse", "--git-dir"], git: git, currentDirectoryURL: projectRoot) != nil,
+                  await runGit(["add", "--", relPath], git: git, currentDirectoryURL: projectRoot) != nil,
+                  await runGit(["commit", "-m", message, "--", relPath], git: git, currentDirectoryURL: projectRoot) != nil,
+                  let head = await runGit(["rev-parse", "HEAD"], git: git, currentDirectoryURL: projectRoot)
+            else { return nil }
+            return head.stdout.trimmingCharacters(in: .whitespacesAndNewlines)
+        }
     }
 
     /// `processGitCommit` for a set of paths that belong in **one** commit — e.g. a link post's
     /// entry plus the card image it references (#1451), which must never land in separate commits
     /// (a clone would see an entry pointing at an image that isn't there yet). Same best-effort
-    /// contract as `processGitCommit`: nil on any failure.
+    /// contract as `processGitCommit`: nil on any failure. A path that is only in the last commit
+    /// is committed as removed (#2679).
     @Sendable public static func processGitCommitPaths(
         _ projectRoot: URL, _ relPaths: [String], _ message: String
     ) async -> String? {
         guard !relPaths.isEmpty else { return nil }
-        let git = URL(fileURLWithPath: "/usr/bin/git")
-        guard await runGit(["rev-parse", "--git-dir"], git: git, currentDirectoryURL: projectRoot) != nil,
-              await runGit(["add", "--"] + relPaths, git: git, currentDirectoryURL: projectRoot) != nil,
-              await runGit(["commit", "-m", message, "--"] + relPaths, git: git, currentDirectoryURL: projectRoot) != nil,
-              let head = await runGit(["rev-parse", "HEAD"], git: git, currentDirectoryURL: projectRoot)
-        else { return nil }
-        return head.stdout.trimmingCharacters(in: .whitespacesAndNewlines)
+        return await SiteHistoryQueue.run(in: projectRoot) { () -> String? in
+            let git = URL(fileURLWithPath: "/usr/bin/git")
+            guard await runGit(["rev-parse", "--git-dir"], git: git, currentDirectoryURL: projectRoot) != nil,
+                  await runGit(["add", "--"] + relPaths, git: git, currentDirectoryURL: projectRoot) != nil,
+                  await runGit(["commit", "-m", message, "--"] + relPaths, git: git, currentDirectoryURL: projectRoot) != nil,
+                  let head = await runGit(["rev-parse", "HEAD"], git: git, currentDirectoryURL: projectRoot)
+            else { return nil }
+            return head.stdout.trimmingCharacters(in: .whitespacesAndNewlines)
+        }
     }
 
     /// Default `GitHasCommit` off-Darwin: `git log --grep` narrows to candidates, then each is
@@ -903,6 +921,11 @@ public struct NativeContentOperations: ContentOperationsService {
     /// `headHasEntry(atPath:)`, `remove(path:)`, `restorePathFromHEAD(_:)` — landed on
     /// `anglesite/SwiftGit2` specifically for this conversion.
     @Sendable public static func processGitDelete(_ projectRoot: URL, _ relPath: String, _ message: String) async -> String? {
+        await SiteHistoryQueue.run(in: projectRoot) { await deleteInTurn(projectRoot, relPath, message) }
+    }
+
+    /// ``processGitDelete(_:_:_:)``, once no other operation is staging or committing in this site.
+    private static func deleteInTurn(_ projectRoot: URL, _ relPath: String, _ message: String) async -> String? {
         SwiftGit2Bootstrap.ensureInitialized
         guard case .success(let repo) = Repository.at(projectRoot) else { return nil }
         // Require a HEAD copy before touching anything: if the commit below fails after the
@@ -911,6 +934,8 @@ public struct NativeContentOperations: ContentOperationsService {
         // ending up gone from both the index and the working tree with no way back — refusing up
         // front is a clean, side-effect-free failure instead.
         guard repo.headHasEntry(atPath: relPath) else { return nil }
+        // Resolved before anything is staged, so nothing else runs between staging and committing.
+        let signature = await GitIdentity.signature(for: repo)
         guard case .success = repo.remove(path: relPath) else { return nil }
 
         // remove(path:)'s working-tree unlink is best-effort (it swallows the error via `try?`,
@@ -924,7 +949,8 @@ public struct NativeContentOperations: ContentOperationsService {
             // `add(path:)` (a read + index update) restores the index without writing to the
             // working tree. `restorePathFromHEAD`'s force-checkout would try to overwrite that
             // same unwritable file and fail for the identical reason the unlink did.
-            if case .failure = repo.add(path: relPath) {
+            // Both take a pattern, so the path is escaped (see `processGitCommit`).
+            if case .failure = repo.add(path: EditImportPlan.literalPathspec(relPath)) {
                 await LogCenter.shared.append(
                     source: "dead-assets:delete", stream: .stderr,
                     text: "processGitDelete: remove(path:) reported success for \(relPath) but the file is still on disk (working-tree unlink likely failed) AND rollback (add(path:)) also failed — the git index may be desynced from the working tree. Manual recovery may be needed in \(projectRoot.path).")
@@ -932,7 +958,6 @@ public struct NativeContentOperations: ContentOperationsService {
             return nil
         }
 
-        let signature = await GitIdentity.signature(for: repo)
         guard case .success(let commit) = repo.commit(message: message, signature: signature) else {
             // remove(path:) already removed the file from the index and working tree before the
             // commit failed — restore both from HEAD so a failed delete never leaves the file gone
@@ -946,7 +971,7 @@ public struct NativeContentOperations: ContentOperationsService {
             // precondition above already rules out the most common cause (no HEAD copy). Logged
             // rather than silently swallowed so it's at least diagnosable if it ever fires for
             // real.
-            if case .failure = repo.restorePathFromHEAD(relPath) {
+            if case .failure = repo.restorePathFromHEAD(EditImportPlan.literalPathspec(relPath)) {
                 await LogCenter.shared.append(
                     source: "dead-assets:delete", stream: .stderr,
                     text: "processGitDelete: commit failed for \(relPath) AND rollback (restorePathFromHEAD) also failed — the file may be missing from disk with no commit recording its removal. Manual recovery may be needed in \(projectRoot.path).")
@@ -963,6 +988,11 @@ public struct NativeContentOperations: ContentOperationsService {
     /// trash/archive path. Off-Darwin there's no App Sandbox to route around, so plain subprocess
     /// git remains correct here rather than a gap to fill.
     @Sendable public static func processGitDelete(_ projectRoot: URL, _ relPath: String, _ message: String) async -> String? {
+        await SiteHistoryQueue.run(in: projectRoot) { await deleteInTurn(projectRoot, relPath, message) }
+    }
+
+    /// ``processGitDelete(_:_:_:)``, once no other operation is staging or committing in this site.
+    private static func deleteInTurn(_ projectRoot: URL, _ relPath: String, _ message: String) async -> String? {
         let git = URL(fileURLWithPath: "/usr/bin/git")
         func run(_ args: [String]) async -> ProcessSupervisor.RunResult? {
             await runGit(args, git: git, currentDirectoryURL: projectRoot)

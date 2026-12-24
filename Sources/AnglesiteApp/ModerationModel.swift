@@ -110,7 +110,7 @@ final class ModerationModel {
         configDirectory = site.configDirectory
         if let siteURLString = DeployCoordinator.resolveSiteURL(siteDirectory: site.sourceDirectory),
            let siteURL = URL(string: siteURLString) {
-            ownActorURL = ActivityPubActor.actorURL(siteURL: siteURL)
+            ownActorURL = ActivityPubActor.actorURL(siteURL: siteURL, siteDirectory: site.sourceDirectory)
         }
         await refreshCanReviewComments()
         await reload()

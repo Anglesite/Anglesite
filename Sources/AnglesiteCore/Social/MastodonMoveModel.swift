@@ -354,7 +354,8 @@ public final class MastodonMoveModel {
         guard MovedFromAccounts.canList(oldActor), let server = MastodonAccountClient.server(ofActor: oldActor),
               let (name, host) = CommunityActorResolver.parseHandle(handle)
         else { throw CommunityActorResolverError.invalidHandle }
-        let siteActor = ActivityPubActor.actorURL(siteURL: siteURL).absoluteString
+        let siteActor = ActivityPubActor.actorURL(
+            siteURL: siteURL, siteDirectory: site.sourceDirectory).absoluteString
         let ownActors = ownActors(oldActor: oldActor, siteActor: siteActor, site: site)
         func follows(_ accounts: [(acct: String, actor: String?)]) -> [MastodonFollow] {
             MastodonMoveRecord.follows(from: accounts, server: host, ownActors: ownActors, siteHost: siteURL.host)
@@ -537,7 +538,8 @@ public final class MastodonMoveModel {
         guard let site, let siteURL, let siteHandle, let record, let client = oldServer(record)
         else { return nil }
         return MastodonMoveChecker(
-            siteHandle: siteHandle, siteActor: ActivityPubActor.actorURL(siteURL: siteURL),
+            siteHandle: siteHandle,
+            siteActor: ActivityPubActor.actorURL(siteURL: siteURL, siteDirectory: site.sourceDirectory),
             oldActor: record.oldActor, username: record.username, publishToken: publishToken(site),
             client: client, transport: environment.actorTransport)
     }
@@ -553,8 +555,9 @@ public final class MastodonMoveModel {
     }
 
     private func followerCount() async -> Int? {
-        guard let siteURL else { return nil }
-        return try? await ActivityPubFollowersClient(siteURL: siteURL, transport: environment.actorTransport)
+        guard let site, let siteURL else { return nil }
+        let siteActor = ActivityPubActor.actorURL(siteURL: siteURL, siteDirectory: site.sourceDirectory)
+        return try? await ActivityPubFollowersClient(actorURL: siteActor, transport: environment.actorTransport)
             .collection().totalItems
     }
 
@@ -689,11 +692,10 @@ public final class MastodonMoveModel {
             return
         }
         let communities = CommunitiesLedger.load(from: site.configDirectory)?.communities ?? []
+        let siteActor = ActivityPubActor.actorURL(siteURL: siteURL, siteDirectory: site.sourceDirectory)
         let refollow = MastodonRefollow(
-            siteURL: siteURL, publishToken: token,
-            ownActors: ownActors(
-                oldActor: record.oldActor, siteActor: ActivityPubActor.actorURL(siteURL: siteURL).absoluteString,
-                site: site),
+            siteActor: siteActor, publishToken: token,
+            ownActors: ownActors(oldActor: record.oldActor, siteActor: siteActor.absoluteString, site: site),
             alreadyAsked: Set(communities.map(\.actorID.absoluteString)),
             oldServer: client, transport: environment.actorTransport,
             sleep: environment.sleep, now: environment.now)

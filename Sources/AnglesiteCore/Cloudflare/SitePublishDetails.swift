@@ -11,6 +11,9 @@ import Foundation
 public struct SitePublishDetails: Sendable, Equatable {
     /// See ``DeployCoordinator/resolveSiteURL(siteDirectory:)``.
     public let siteURL: String?
+    /// The site's https address on its own domain when this publish started, `nil` while it has
+    /// only its workers.dev address. See ``socialAddress(deployedAt:)``.
+    public let ownDomainURL: URL?
     /// `SiteSettings.displayName`, the name on the site's Fediverse profile.
     public let displayName: String?
     /// The owner's own handle, `nil` when they never set one. See
@@ -22,6 +25,13 @@ public struct SitePublishDetails: Sendable, Equatable {
     public let alsoKnownAs: [String]
     /// The bio, banner and links of the Fediverse profile. See ``FediverseProfile``.
     public let apProfile: String?
+    /// The last part of the address of an actor that is older than the site's Anglesite Worker, as
+    /// written. See ``ActivityPubActor/configuredSlug(siteDirectory:)``.
+    public let apActorSlug: String?
+    /// See ``ActivityPubActor/keepsSharedInbox(siteDirectory:)``.
+    public let apSharedInbox: Bool
+    /// See ``PostingAppAccess/bearerTokensSince(siteDirectory:)``.
+    public let bearerTokensSince: String?
     /// `SiteSettings.inboxCaptureEnabled`.
     public let inboxCaptureEnabled: Bool
     /// See ``DeployCoordinator/resolveInboxForwardEmail(sourceDirectory:)``.
@@ -39,17 +49,38 @@ public struct SitePublishDetails: Sendable, Equatable {
     /// the caller has already loaded.
     public init(settings: SiteSettings, siteDirectory: URL) {
         siteURL = DeployCoordinator.resolveSiteURL(siteDirectory: siteDirectory)
+        let config = (try? WebsiteAnalyticsAsset.loadConfig(siteDirectory: siteDirectory)) ?? ""
+        ownDomainURL = SiteAddress.onOwnDomain(in: config).flatMap(URL.init(string:))
+            .flatMap { $0.scheme?.lowercased() == "https" ? $0 : nil }
         displayName = settings.displayName
         apUsername = DeployCoordinator.resolveActivityPubUsername(siteDirectory: siteDirectory)
         apIcon = DeployCoordinator.resolveActivityPubIcon(siteDirectory: siteDirectory)
         alsoKnownAs = MovedFromAccounts.load(siteDirectory: siteDirectory)
         apProfile = FediverseProfile.variable(siteDirectory: siteDirectory)
+        apActorSlug = ActivityPubActor.configuredSlug(siteDirectory: siteDirectory)
+        apSharedInbox = ActivityPubActor.keepsSharedInbox(siteDirectory: siteDirectory)
+        bearerTokensSince = PostingAppAccess.bearerTokensSince(siteDirectory: siteDirectory)
         inboxCaptureEnabled = settings.inboxCaptureEnabled ?? false
         inboxForwardEmail = DeployCoordinator.resolveInboxForwardEmail(sourceDirectory: siteDirectory)
         isHostedCommunity = DeployCoordinator.resolveIsHostedCommunity(siteDirectory: siteDirectory)
         moderators = isHostedCommunity ? settings.moderators : nil
         experiments = DeployCoordinator.resolveRunningExperiments(sourceDirectory: siteDirectory)
         mcpEnabled = DeployCoordinator.resolveMCPEnabled(sourceDirectory: siteDirectory)
+    }
+
+    /// The address for what this publish sends about the site's posts: webmentions, syndicated
+    /// posts and the Fediverse outbox (#2680).
+    ///
+    /// It is the site's own domain, not `deployedURL`: the app attaches a domain through
+    /// Cloudflare's API, so wrangler always prints the workers.dev address. A domain that this same
+    /// publish attached is used from the next one. The pages just published still name the old
+    /// address, and the new one can lack its certificate for some minutes, in which a site that
+    /// gets a webmention can't check it.
+    ///
+    /// - Parameter deployedURL: The address that the upload printed.
+    /// - Returns: The address on the site's own domain, else `deployedURL`.
+    public func socialAddress(deployedAt deployedURL: URL) -> URL {
+        ownDomainURL ?? deployedURL
     }
 }
 
@@ -90,6 +121,9 @@ extension SocialWorkerProvisionCommand {
             apIcon: details.apIcon,
             alsoKnownAs: details.alsoKnownAs,
             apProfile: details.apProfile,
+            apActorSlug: details.apActorSlug,
+            apSharedInbox: details.apSharedInbox,
+            bearerTokensSince: details.bearerTokensSince,
             wellKnownDynamicClaims: wellKnownDynamicClaims,
             inboxCaptureEnabled: details.inboxCaptureEnabled,
             inboxForwardEmail: details.inboxForwardEmail,

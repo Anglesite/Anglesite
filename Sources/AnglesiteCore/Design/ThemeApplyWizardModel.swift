@@ -475,7 +475,7 @@ public final class ThemeApplyWizardModel: Identifiable {
                     audienceAndIntentNotes: []
                 )
             )
-            applyResult = DesignApplyService.apply(input, to: package)
+            await finish(DesignApplyService.apply(input, to: package))
         case .freedesignmd:
             guard let slug = selectedFreedesignmdSlug else {
                 applyResult = .failure(.writeFailed(message: "No design system selected to apply.", partiallyWritten: []))
@@ -522,7 +522,7 @@ public final class ThemeApplyWizardModel: Identifiable {
                     audienceAndIntentNotes: []
                 )
             )
-            applyResult = DesignApplyService.apply(input, to: package)
+            await finish(DesignApplyService.apply(input, to: package))
         case .designFile:
             guard let designFile, !designFile.mapping.isEmpty else {
                 applyResult = .failure(.writeFailed(message: "No design file selected to apply.", partiallyWritten: []))
@@ -542,9 +542,16 @@ public final class ThemeApplyWizardModel: Identifiable {
                 designContextMarkdown: designFile.isSiteFile
                     ? nil : DesignDocumentSync.updatingExistingTokens(designFile.markdown, to: cssVars)
             )
-            applyResult = DesignApplyService.apply(input, to: package)
+            await finish(DesignApplyService.apply(input, to: package))
         case nil:
             applyResult = .failure(.writeFailed(message: "No design source selected to apply.", partiallyWritten: []))
         }
+    }
+
+    /// Commits what the apply wrote, because a publish leaves out what isn't committed (#2679),
+    /// then lands the outcome.
+    private func finish(_ result: Result<AppliedDesign, DesignApplyError>) async {
+        await SettingsCommitter.commitDesign(result, in: package.sourceURL).value
+        applyResult = result
     }
 }

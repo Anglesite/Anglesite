@@ -1405,6 +1405,23 @@ final class DeployModel {
             WorkerComposition.withCatalogClaims(routeClaims, workers: workers),
             workers: workers, enabled: tracksWorkerIssues)
 
+        let hasActivityPub = workers.contains(where: { $0.id == WorkerComposition.activitypubWorkerID })
+        // A changed actor address loses every follower (#2684), so there is nothing to confirm: the
+        // publish stops, like the routeClaims-invalid early return above.
+        if hasActivityPub, let reason = await DeployCoordinator.activityPubActorAddressProblem(
+            settings: settings, siteDirectory: siteDirectory
+        ) {
+            await logCenter.append(source: "deploy:\(siteID)", stream: .stderr, text: reason)
+            subscription.cancel()
+            _ = await logTask.value
+            currentMilestone = nil
+            currentMilestonePhase = nil
+            workerNameConflictPresented = false
+            activityPubHandleRenameConfirmationPresented = false
+            transition(siteID: siteID, to: .failed(reason: reason, exitCode: nil))
+            return .failed(reason: reason, exitCode: nil)
+        }
+
         // ActivityPub handle-rename confirmation (#1239, design doc §"Owner-chosen username"):
         // once an actor has federated, a resolved-handle change from the last-deployed baseline
         // is asked about — phrased in consequences to the owner's followers — rather than
@@ -1415,7 +1432,6 @@ final class DeployModel {
         // views (`DeployDrawerView` et al.) match `Phase` exhaustively and a new case would need
         // updating all of them — this flow's shape (park + a park-and-retry sheet) doesn't need
         // one to work correctly.
-        let hasActivityPub = workers.contains(where: { $0.id == WorkerComposition.activitypubWorkerID })
         if hasActivityPub, let change = await DeployCoordinator.unconfirmedActivityPubHandleRename(
             settings: settings, siteDirectory: siteDirectory, configDirectory: configDirectory
         ) {
@@ -1505,6 +1521,7 @@ final class DeployModel {
         // below to advance the `lastDeployedAPUsername` baseline, distinct from
         // `details.apUsername` (the raw `.site-config` override, `nil` unless the owner set one).
         let resolvedApUsername = DeployCoordinator.resolveEffectiveActivityPubUsername(siteDirectory: siteDirectory)
+        let resolvedApActorSlug = ActivityPubActor.slug(siteDirectory: siteDirectory)
         // Before the build, so a first publish already carries the Standard.site verification
         // links. The records themselves are written after the deploy (`publishStandardSite`).
         await standardSitePublishCommand.prepareIdentity(
@@ -1615,8 +1632,9 @@ final class DeployModel {
                     serverRenderedDeploy: SiteEditingSurfaces.forSourceDirectory(siteDirectory).serverRenderedDeploy),
                 resources: resources,
                 apUsername: activitypubProvisioned ? resolvedApUsername : nil,
+                apActorSlug: activitypubProvisioned ? resolvedApActorSlug : nil,
                 communityActorURL: (details.isHostedCommunity && activitypubProvisioned)
-                    ? ActivityPubActor.actorURL(siteURL: communityActorSiteURL) : nil
+                    ? ActivityPubActor.actorURL(siteURL: communityActorSiteURL, siteDirectory: siteDirectory) : nil
             )
             websubProvisioned = workers.contains(where: { $0.id == WorkerComposition.websubWorkerID })
                 && resources.websubQueueName != nil
@@ -1660,6 +1678,11 @@ final class DeployModel {
         }
         switch result {
         case .succeeded(let url, let duration):
+            // What goes out about the site's posts names its own domain, not the workers.dev
+            // address that the upload printed (#2680).
+            let socialAddress = details.socialAddress(deployedAt: url)
+            let otherAddresses = [url] + [DeployCoordinator.resolveSiteURL(siteDirectory: siteDirectory)]
+                .compactMap { $0.flatMap(URL.init(string:)) }
             // Astro's build above regenerates RSS/Atom/JSON feeds. Social delivery is ordered
             // after the deployed canonical pages exist, and completion is notified only after
             // both best-effort passes finish. The ordering itself is
@@ -1670,7 +1693,8 @@ final class DeployModel {
                 sendWebmentions: { [weak self] in
                     guard let self else { return }
                     await self.webmentionCommand.send(
-                        siteID: siteID, siteDirectory: siteDirectory, configDirectory: configDirectory, siteBase: url
+                        siteID: siteID, siteDirectory: siteDirectory, configDirectory: configDirectory,
+                        siteBase: socialAddress, otherAddresses: otherAddresses
                     )
                 },
                 publishStandardSite: { [weak self] in
@@ -1688,7 +1712,8 @@ final class DeployModel {
                 syndicate: { [weak self] in
                     guard let self else { return }
                     await self.posseCommand.syndicate(
-                        siteID: siteID, siteDirectory: siteDirectory, configDirectory: configDirectory, siteBase: url
+                        siteID: siteID, siteDirectory: siteDirectory, configDirectory: configDirectory,
+                        siteBase: socialAddress, keyBase: url
                     )
                 },
                 notifySubscribers: { [weak self] in
@@ -1708,8 +1733,18 @@ final class DeployModel {
                         siteID: siteID,
                         siteDirectory: siteDirectory,
                         configDirectory: configDirectory,
-                        siteBase: url,
-                        secretStore: self.keychain
+                        siteBase: socialAddress,
+                        secretStore: self.keychain,
+                        confirmAddress: {
+                            // wrangler has just printed the other address. The domain comes from a
+                            // file, and the owner may have lost it since.
+                            guard socialAddress != url else { return true }
+                            guard let cloudflareTarget, let token = try? await cloudflareTarget.tokenSource()
+                            else { return false }
+                            return await cloudflareTarget.customDomainAttachCommand.leadsToSite(
+                                socialAddress, siteDirectory: siteDirectory, apiToken: token,
+                                source: "activitypub-backfill:\(siteID)")
+                        }
                     )
                 },
                 pushContactsAllowlist: { [weak self] in

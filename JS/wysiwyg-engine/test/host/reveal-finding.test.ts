@@ -58,6 +58,24 @@ describe("revealFinding", () => {
     expect(revealFinding("ssn", "•••-••-••89")).toEqual({ found: true, exact: true, blockId: null });
   });
 
+  it("passes over a fediverse handle and a Unix time, as the safety check does (#2676)", () => {
+    // Each has the same mask as the value the scan reported, and comes first on the page.
+    document.body.innerHTML = `
+      <p data-anglesite-block-id="b1">@jo@social.com wrote this at 1715712567</p>
+      <p data-anglesite-block-id="b2">jo@example.com or 5551234567</p>`;
+    expect(revealFinding("email", "jo…om")).toEqual({ found: true, exact: true, blockId: "b2" });
+    expect(revealFinding("phone", "••••••••67")).toEqual({ found: true, exact: true, blockId: "b2" });
+  });
+
+  it("marks nothing for the excerpt of a value that masks like the published one (#2681 review)", () => {
+    document.body.innerHTML = `
+      <p data-anglesite-block-id="b1">me@example.com</p>
+      <p data-anglesite-block-id="b2">me@gmail.com</p>`;
+    expect(revealFinding("email", "me…")).toEqual({ found: true, exact: false, blockId: null });
+    document.body.innerHTML = `<p>408-555-1234</p><p>415-555-9934</p>`;
+    expect(revealFinding("phone", "•••-•••-••••")).toEqual({ found: true, exact: false, blockId: null });
+  });
+
   it("ignores script and style text", () => {
     document.body.innerHTML = `<script>var e = "jo@example.com";</script><style>/* jo@example.com */</style>`;
     expect(revealFinding("email", "jo…om")).toEqual({ found: false, exact: false, blockId: null });

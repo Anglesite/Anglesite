@@ -338,6 +338,9 @@ public final class DesignSettingsModel: Identifiable {
             if let updated = DesignSizeRules.appending(to: css) {
                 try updated.write(to: cssURL, atomically: true, encoding: .utf8)
                 css = updated
+                SettingsCommitter.commitDesign(
+                    .success(AppliedDesign(updatedVars: [:], writtenFiles: [DesignApplyService.globalCSSRelativePath])),
+                    in: package.sourceURL)
             }
             offersSizes = Self.readsSizeTokens(css)
             heldBackSizeTokens = Self.heldBackSizeTokens(in: css)
@@ -507,6 +510,8 @@ public final class DesignSettingsModel: Identifiable {
                 }
             }
             saveResult = .success(applied)
+            // A publish leaves out what isn't committed (#2679).
+            SettingsCommitter.commitDesign(.success(applied), in: package.sourceURL)
         } catch {
             saveResult = .failure(.writeFailed(
                 message: (error as NSError).localizedDescription, partiallyWritten: applied.writtenFiles))

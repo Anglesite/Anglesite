@@ -50,7 +50,7 @@ import { rslActive, rslFileUrl } from "../src/lib/rsl.ts";
 import { GOAL_BEACON_SCRIPT_PATH } from "./experiments-paths.ts";
 import { REQUIRED_GATE_MODULES, sha256 } from "./anglesite-build-manifest.ts";
 import { BUILD_MANIFEST_PATHS, resolveBuildOutput, type BuildOutput } from "./build-output.ts";
-import type { Issue } from "./gate-checks";
+import type { Issue, PublishedContacts } from "./gate-checks";
 import { checkTypographySource } from "./typography-source-gate.ts";
 import {
   checkSecrets,
@@ -100,6 +100,8 @@ const SOURCE_MODE = process.argv.includes("--source");
 const DIST_DIR = join(process.cwd(), "dist");
 const CONFIG_FILE = join(process.cwd(), ".site-config");
 const ANGLESITE_CONFIG_FILE = join(process.cwd(), "anglesite.json");
+/** The site's identity, which `Hcard.astro` shows in the footer (`src/lib/profile.ts`). */
+const PROFILE_PATH = "src/data/profile.json";
 const SOURCE_CONTENT_DIR = join(process.cwd(), "src", "content");
 
 async function* walk(dir: string): AsyncGenerator<string> {
@@ -1220,11 +1222,38 @@ const VENDORED_PII_CATEGORIES = new Set(["pii-email", "pii-phone"]);
  * `checkPII` for one public file, with the vendored relaxation applied: a chunk the build manifest
  * lists as wholly dependency code (EmDash's admin UI) skips the email and phone patterns, which
  * match its placeholder addresses and minified numeric constants. Its SSN check, and every other
- * check, still run.
+ * check, still run. `published` is what `profileContacts` read from the site's profile.
  */
-export function checkPublicPII(content: string, rel: string, vendored: boolean): Issue[] {
-  const issues = checkPII(content, rel);
-  return vendored ? issues.filter((i) => !VENDORED_PII_CATEGORIES.has(i.category)) : issues;
+export function checkPublicPII(content: string, rel: string, vendored: boolean, published?: PublishedContacts): Issue[] {
+  const issues = checkPII(content, rel, published);
+  if (vendored) return issues.filter((i) => !VENDORED_PII_CATEGORIES.has(i.category));
+  return issues.map((i) => (PUBLIC_CONTACT_REMEDIATIONS[i.category] ? { ...i, remediation: PUBLIC_CONTACT_REMEDIATIONS[i.category] } : i));
+}
+
+/** How the owner says an address or a number is meant to be public. */
+const PUBLIC_CONTACT_REMEDIATIONS: Record<string, string | undefined> = {
+  "pii-email": `If you want everyone to see this address, set it as "email" in ${PROFILE_PATH}.`,
+  "pii-phone": `If you want everyone to see this number, set it as "telephone" in ${PROFILE_PATH}.`,
+};
+
+/**
+ * The email and phone number in the site's profile (`src/data/profile.json`). The owner put them
+ * there to be public: `Hcard.astro` shows them on every page. So the PII check accepts those two
+ * wherever they appear, such as a feed's `<author><email>` (#2676). A phone number is compared by
+ * its last ten digits, without an extension, so its separators and country code don't matter. A
+ * file that is missing or doesn't parse publishes nothing.
+ */
+export function profileContacts(profileRaw: string | null): PublishedContacts {
+  let profile: { email?: unknown; telephone?: unknown } | null = null;
+  try {
+    profile = profileRaw === null ? null : JSON.parse(profileRaw);
+  } catch {
+    // Not JSON: nothing is published.
+  }
+  const email = typeof profile?.email === "string" ? profile.email.trim().toLowerCase() : "";
+  const telephone = ["string", "number"].includes(typeof profile?.telephone) ? String(profile?.telephone) : "";
+  const digits = telephone.replace(/(?:x|ext|#).*$/i, "").replace(/\D/g, "");
+  return { emails: new Set(email === "" ? [] : [email]), phones: new Set(digits.length < 10 ? [] : [digits.slice(-10)]) };
 }
 
 /**
@@ -1483,6 +1512,7 @@ async function scan(): Promise<Issue[]> {
   let controlHtmlContent: string | null = null;
   let variantHtmlContent: string | null = null;
 
+  const published = profileContacts(await readOrNull(join(process.cwd(), PROFILE_PATH)));
   const relPaths: string[] = [];
 
   for await (const file of walk(publicDir)) {
@@ -1491,7 +1521,7 @@ async function scan(): Promise<Issue[]> {
     const rel = publicRel(file);
     relPaths.push(rel);
 
-    issues.push(...checkPublicPII(content, rel, vendored.has(rel.replace(/\\/g, "/"))));
+    issues.push(...checkPublicPII(content, rel, vendored.has(rel.replace(/\\/g, "/")), published));
     issues.push(...checkNoRestrictedContentInDist(rel, content));
 
     const isHtmlOrCss = /\.(html?|css)$/i.test(file);

@@ -672,6 +672,39 @@ struct WorkerCompositionTests {
         #expect(!toml.contains("AP_USERNAME"))
     }
 
+    @Test("an older actor's address and shared inbox reach the Worker, and are omitted otherwise (#2684)")
+    func keptActorEmitsVars() throws {
+        let activitypub = worker(WorkerComposition.activitypubWorkerID, d1: false, kv: false, r2: false)
+        let kept = try WorkerComposition.generateWranglerToml(
+            siteName: "my-site", workers: [activitypub], apActorSlug: "dwk", apSharedInbox: true).toml
+        #expect(kept.contains("AP_ACTOR_SLUG = \"dwk\""))
+        #expect(kept.contains("AP_SHARED_INBOX = \"true\""))
+
+        let webmention = worker(WorkerComposition.webmentionWorkerID, d1: false, kv: false, r2: false)
+        for toml in [
+            try WorkerComposition.generateWranglerToml(siteName: "my-site", workers: [activitypub]).toml,
+            try WorkerComposition.generateWranglerToml(
+                siteName: "my-site", workers: [webmention], apActorSlug: "dwk", apSharedInbox: true).toml,
+        ] {
+            #expect(!toml.contains("AP_ACTOR_SLUG"))
+            #expect(!toml.contains("AP_SHARED_INBOX"))
+        }
+    }
+
+    @Test("the setting for apps without DPoP reaches the Worker only with Micropub or Microsub (#2686)", arguments: [
+        (WorkerComposition.micropubWorkerID, true, true),
+        (WorkerComposition.microsubWorkerID, true, true),
+        (WorkerComposition.micropubWorkerID, false, false),
+        (WorkerComposition.webmentionWorkerID, true, false),
+    ])
+    func bearerTokensVar(workerID: String, allowed: Bool, emitted: Bool) throws {
+        let toml = try WorkerComposition.generateWranglerToml(
+            siteName: "my-site", workers: [worker(workerID, d1: false, kv: false, r2: false)],
+            bearerTokensSince: allowed ? "2026-12-23T23:45:00Z" : nil).toml
+        #expect(toml.contains("INDIEAUTH_BEARER_TOKENS_SINCE = \"2026-12-23T23:45:00Z\"") == emitted)
+        #expect(toml.contains("INDIEAUTH_BEARER_TOKENS_SINCE") == emitted)
+    }
+
     // AP_ICON (#1771): the actor's avatar, threaded the same way as AP_USERNAME.
 
     @Test("activitypub with a known icon emits an AP_ICON var")

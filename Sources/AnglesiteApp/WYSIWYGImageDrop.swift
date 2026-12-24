@@ -98,6 +98,7 @@ func insertDroppedImage(
     ) {
     case .applied(let model):
         canvas.dismissDropFailure()
+        await canvas.commitMedia([assetPath])
         return WYSIWYGDroppedImage(blockId: newId, assetPath: assetPath, model: model)
     case .rejected(let reason, let message, _):
         await logCenter.append(

@@ -631,6 +631,9 @@
     "Add donations to ${site}" : {
 
     },
+    "Add it to a different component or page." : {
+
+    },
     "Add link post for ${url} to ${site}" : {
 
     },
@@ -739,6 +742,9 @@
     "Allow" : {
 
     },
+    "Allow apps with a less secure sign-in" : {
+
+    },
     "Allowed MX hosts" : {
 
     },
@@ -838,6 +844,9 @@
     "Anglesite can't find %@ in your Cloudflare account." : {
 
     },
+    "Anglesite can't import “%@” yet, because some of its files have the same names as files that Anglesite uses." : {
+
+    },
     "Anglesite can't keep this site's add-ons up to date automatically." : {
 
     },
@@ -845,6 +854,9 @@
 
     },
     "Anglesite can't open “%@” because some of its files are missing. Nothing was deleted. Restore the missing files from a backup, or remove the site from Anglesite with its row menu." : {
+
+    },
+    "Anglesite can't open “%@” yet, because its settings file needs a different name." : {
 
     },
     "Anglesite can't place effects on this page." : {
@@ -1399,6 +1411,9 @@
     "Anglesite couldn't save the redirect." : {
 
     },
+    "Anglesite couldn't save the setting for posting apps." : {
+
+    },
     "Anglesite couldn't save the theme." : {
 
     },
@@ -1579,6 +1594,9 @@
     "Anglesite created the repository on GitHub, but couldn't send your site to it." : {
 
     },
+    "Anglesite didn't add this here, because it already uses this component, and a component can't contain itself." : {
+
+    },
     "Anglesite didn't change your mail security settings. The policy only works after these records are published." : {
 
     },
@@ -1646,6 +1664,9 @@
 
     },
     "Anglesite will remove the Cloudflare sign-in saved on this Mac. Publishing still works while CLOUDFLARE_API_TOKEN is set in the environment Anglesite was opened from." : {
+
+    },
+    "Anglesite Will Update “%@”" : {
 
     },
     "Anglesite's safety check couldn't run, so nothing was published." : {
@@ -2503,9 +2524,6 @@
     "Choose an Anglesite site package." : {
 
     },
-    "Choose an existing Anglesite site folder to import." : {
-
-    },
     "Choose an image file to replace this image" : {
       "comment" : "Block editor notice: the file dropped on an image is not an image."
     },
@@ -2522,6 +2540,12 @@
 
     },
     "Choose the image again, or pick a different file." : {
+
+    },
+    "Choose the main folder of the site to import." : {
+
+    },
+    "Choose the main folder of the site." : {
 
     },
     "Choose the original site instead." : {
@@ -3270,7 +3294,7 @@
     "Create a website" : {
 
     },
-    "Create one with **Add Site → Create new site…**, or use **Add Site → Import existing site…** to add an existing `.anglesite` package." : {
+    "Create one with **Add Site → Create New Site…**. If you already have one, use **Add Site → Import Existing Site…** for a folder, or **Add Site → Open Site…** for an `.anglesite` package." : {
 
     },
     "Create the Variant Page" : {
@@ -4954,6 +4978,9 @@
     "Move To…" : {
 
     },
+    "Most IndieWeb apps, such as Quill, need this. Each one keeps its access for 30 days, and anyone who copies that access can use it too. To stop all of these apps, turn this off. If you turn it on again, each app must sign in again. Publish your site to apply a change." : {
+
+    },
     "Move" : {
 
     },
@@ -5864,6 +5891,9 @@
 
     },
     "Post" : {
+
+    },
+    "Posting Apps" : {
 
     },
     "Posts" : {
@@ -6960,6 +6990,12 @@
     "Show Details names the campaign. Fix it, then save again." : {
 
     },
+    "Show Details names the file. Rename it, then import the folder again." : {
+
+    },
+    "Show Details names the files. Rename them, then import the folder again." : {
+
+    },
     "Show Details names the redirect. Fix it, then save again." : {
 
     },
@@ -7516,6 +7552,9 @@
 
     },
     "This site isn't connected to an online backup yet. Set one up in the Website menu." : {
+
+    },
+    "This site's building blocks are older than Anglesite supports. If you continue, Anglesite updates its copy of the site to the current version that it supports. Some pages may need changes after that. The folder you chose stays as it is." : {
 
     },
     "TLS report mailbox" : {
@@ -9369,6 +9408,9 @@
           }
         }
       }
+    },
+    "“%@” doesn't hold a site that Anglesite can open." : {
+
     },
     "“%@” is a different site." : {
 

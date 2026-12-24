@@ -71,6 +71,17 @@ extension SourceRestore {
     public static func restore(
         siteDirectory: URL, toCommit commit: String, message: String, savingMessage: String
     ) async -> Result<String?, Failure> {
+        await SiteHistoryQueue.run(in: siteDirectory) {
+            await restoreInTurn(
+                siteDirectory: siteDirectory, toCommit: commit, message: message, savingMessage: savingMessage)
+        }
+    }
+
+    /// ``restore(siteDirectory:toCommit:message:savingMessage:)``, once no other operation is staging
+    /// or committing in this site.
+    private static func restoreInTurn(
+        siteDirectory: URL, toCommit commit: String, message: String, savingMessage: String
+    ) async -> Result<String?, Failure> {
         SwiftGit2Bootstrap.ensureInitialized
         func fail(_ what: String, _ error: NSError? = nil) -> Result<String?, Failure> {
             .failure(.failed(what + (error.map { ": \($0.localizedDescription)" } ?? "")))

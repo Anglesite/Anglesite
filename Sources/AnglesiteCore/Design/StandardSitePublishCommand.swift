@@ -389,10 +389,9 @@ public actor StandardSitePublishCommand {
 
     /// Resolves the strong reference to link `entry`'s document to the Bluesky post it was
     /// cross-posted as (v1.1, #1234), or `nil` when there is none yet. Independent of
-    /// `POSSESyndicationCommand`/`BlueskyPOSSEClient` by design: both this pass and POSSE derive
-    /// the same deterministic Bluesky rkey from the same site + ledgered URL inputs (see
-    /// ``POSSEStableKey``), and both authenticate the same Bluesky account, so the post's at-URI
-    /// is computable without any coordination — only its `cid` needs a lookup. Because
+    /// `POSSESyndicationCommand`/`BlueskyPOSSEClient` by design: the ledgered `bsky.app` URL ends
+    /// with the post's rkey, and both authenticate the same Bluesky account, so the post's at-URI
+    /// is known without any coordination — only its `cid` needs a lookup. Because
     /// `publishStandardSite` runs *before* `syndicate` in `runPostDeploySequencing`, the earliest
     /// a document can carry its `bskyPostRef` is the deploy *after* the one that first
     /// cross-posted it — this reads whatever `POSSESyndicationLog` a prior deploy already wrote.
@@ -403,10 +402,10 @@ public actor StandardSitePublishCommand {
         bluesky: POSSECredentials.Bluesky,
         session: AtprotoPutRecordClient.Session
     ) async -> AtprotoPutRecordClient.StrongRef? {
-        // The key was made from the address the post was sent with, so it comes from the ledger and
-        // not from the site's address today (#2602).
+        // From the post's own URL, not made again here: the key's inputs include an address that can
+        // differ from the site's today (#2602, #2680).
         guard let posted = posseLedger?.entry(path: entry.path, platform: "bluesky") else { return nil }
-        let rkey = "anglesite-\(POSSEStableKey.make("\(siteID)\n\(posted.canonicalURL.absoluteString)\nbluesky"))"
+        let rkey = posted.syndicationURL.lastPathComponent
         // Best-effort: a lookup failure (network hiccup, the post since deleted) just means no
         // linkage this pass, not a publish failure — the next pass tries again.
         guard let ref = try? await AtprotoPutRecordClient.getRecord(

@@ -1,5 +1,6 @@
 import {
   createIndieAuth,
+  createIndieAuthStore,
   type AuthorizationRequest,
   type IndieAuthEnv,
 } from "@dwk/indieauth";
@@ -22,6 +23,8 @@ import { discoverCollection, generateSlug } from "./post-type-discovery.ts";
 import {
   createActivityPub,
   ActivityPubObject,
+  resolveConfig,
+  verifyInboxSignature,
   type ActivityPubConfig,
   type ActivityPubEnv,
 } from "@dwk/activitypub";
@@ -153,6 +156,12 @@ export interface WorkerEnv extends IndieAuthEnv {
   WEBMENTION_INBOX?: D1Database;
   SITE_URL?: string;
   /**
+   * Lets in apps that can't make a DPoP proof, from this time on (`2026-12-23T23:45:00Z`, #2686) —
+   * see `bearerTokensSince`. The owner's own setting, from `.site-config` through
+   * `WorkerComposition.generateWranglerToml`.
+   */
+  INDIEAUTH_BEARER_TOKENS_SINCE?: string;
+  /**
    * Domain proof for Anglesite's Workers Issues relay (#2095 slice 5): a one-way hash the relay
    * fetches from `/.well-known/anglesite-issues-proof` to confirm this site's owner registered
    * it. Set only while the owner has error reports turned on; the route 404s otherwise.
@@ -187,7 +196,10 @@ export interface WorkerEnv extends IndieAuthEnv {
    * the Swift side (`WorkerComposition.generateWranglerToml`) rather than corrupting the join.
    * `AP_USERNAME` overrides the WebFinger-visible handle (#1239, design doc
    * `2026-08-04-fediverse-handle-design.md`) — see `resolvePreferredUsername` below; it never
-   * changes the actor **IRI**, which stays `ACTIVITYPUB_USERNAME` (`/users/site`) permanently.
+   * changes the actor **IRI**, which is `/users/site`, or `/users/<AP_ACTOR_SLUG>` for a site that
+   * came with an actor at that address (#2684) — see `resolveActorSlug` below. `AP_SHARED_INBOX`
+   * set to `"true"` also serves that site's old shared inbox at `/inbox` (`isSharedInboxDelivery`),
+   * and `AP_INTEGRITY_KEY` is its optional second key (`resolveIntegrityKey`).
    * `AP_ICON` is the actor's avatar (#1771) — an absolute `http(s)` URL or a root-relative path
    * resolved against the serving origin at request time (`resolveApIcon` below), surfaced as
    * the actor document's `icon`; the app defaults it to the site's `apple-touch-icon.png`.
@@ -202,6 +214,9 @@ export interface WorkerEnv extends IndieAuthEnv {
   AP_PRIVATE_KEY?: string;
   AP_PUBLIC_KEY?: string;
   AP_PUBLISH_TOKEN?: string;
+  AP_INTEGRITY_KEY?: string;
+  AP_ACTOR_SLUG?: string;
+  AP_SHARED_INBOX?: string;
   AP_DISPLAY_NAME?: string;
   AP_ACTOR_TYPE?: string;
   AP_MODERATORS?: string;
@@ -481,7 +496,7 @@ async function secretsMatch(provided: string, expected: string, comparisonSecret
   return crypto.subtle.verify("HMAC", key, expectedMAC, encoder.encode(provided));
 }
 
-function consentPage(request: AuthorizationRequest): Response {
+function consentPage(request: AuthorizationRequest, keepsAccess: boolean): Response {
   const hidden = [
     ["client_id", request.clientId],
     ["redirect_uri", request.redirectUri],
@@ -500,7 +515,7 @@ function consentPage(request: AuthorizationRequest): Response {
 <h1>Approve sign-in</h1>
 <p><strong>${escapeHTML(request.clientId)}</strong> wants to sign in as this site.</p>
 <p>Requested access: ${scopes}</p>
-<form method="post" action="/indieauth/consent">
+${keepsAccess && request.scopes.length > 0 ? "<p>The app can keep this access for 30 days.</p>\n" : ""}<form method="post" action="/indieauth/consent">
 ${hidden}
 <label>Site owner password <input name="password" type="password" required autocomplete="current-password" maxlength="512"></label>
 <button type="submit">Approve</button>
@@ -902,11 +917,71 @@ function handleSolidPodGcScheduled(
  */
 const INDIEAUTH_SCOPES_SUPPORTED = ["create", "update", "delete", "media", "follow", "channels", "read"] as const;
 
+/**
+ * How long a Bearer token works. Apps such as Quill never ask for a new one, so a short life would
+ * sign the owner out again and again.
+ */
+const BEARER_TOKEN_LIFETIME_SECONDS = 30 * 24 * 60 * 60;
+
+/**
+ * When the owner let in apps that can't make a DPoP proof (#2686), in Unix seconds, or `undefined`
+ * while they are kept out. Such an app gets a plain Bearer token, which works for whoever holds it,
+ * for Micropub and Microsub only: `/mcp` and everything else still need a bound token. With the
+ * setting off again, Micropub and Microsub refuse the Bearer tokens that are already out.
+ */
+function bearerTokensSince(env: Pick<WorkerEnv, "INDIEAUTH_BEARER_TOKENS_SINCE">): number | undefined {
+  const value = env.INDIEAUTH_BEARER_TOKENS_SINCE?.trim() ?? "";
+  if (!/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z$/.test(value)) return undefined;
+  const since = Date.parse(value) / 1000;
+  // Also false for a date that doesn't exist (`NaN`).
+  return since <= Date.now() / 1000 ? since : undefined;
+}
+
+function acceptsBearerTokens(env: Pick<WorkerEnv, "INDIEAUTH_BEARER_TOKENS_SINCE">): boolean {
+  return bearerTokensSince(env) !== undefined;
+}
+
+/** The `bearerTokensSince` whose earlier tokens this isolate has already revoked, per database. */
+const bearerTokensEnded = new WeakMap<D1Database, number>();
+
+/**
+ * Revokes the Bearer tokens from before the owner last turned the setting on (#2686). Without this,
+ * a copied token would work again as soon as the owner, who turned the setting off to stop it,
+ * turned it back on. `/micropub` and `/microsub` wait for it before they read a token, and a failure
+ * rejects the request instead of letting an old token through.
+ *
+ * `@dwk/indieauth` has no call for this, so it relies on that package's `access_tokens` table, in
+ * which an unbound token has an empty `jkt`. The "turned off and on again" test in worker.test.ts
+ * fails if a new version changes that.
+ */
+async function endEarlierBearerTokens(env: WorkerEnv): Promise<void> {
+  const since = bearerTokensSince(env);
+  if (since === undefined) return;
+  const db = env.AUTH_DB;
+  if (bearerTokensEnded.get(db) === since) return;
+  // Creates the table on a site where no app has signed in yet.
+  await createIndieAuthStore(env).init();
+  await db
+    .prepare("UPDATE access_tokens SET revoked = 1 WHERE jkt = '' AND revoked = 0 AND issued_at < ?")
+    .bind(since)
+    .run();
+  bearerTokensEnded.set(db, since);
+}
+
 function indieAuthHandler(request: Request, env: WorkerEnv) {
   const baseUrl = new URL(request.url).origin;
+  const bearerTokens = acceptsBearerTokens(env);
   return createIndieAuth({
     baseUrl,
     scopesSupported: INDIEAUTH_SCOPES_SUPPORTED,
+    // The library ties a Bearer token's life to that of every token. An app that sends a proof
+    // keeps the short life it always had.
+    ...(bearerTokens && !request.headers.has("DPoP")
+      ? {
+          accessTokenLifetimeSeconds: BEARER_TOKEN_LIFETIME_SECONDS,
+          bearerTokens: { scopes: INDIEAUTH_SCOPES_SUPPORTED },
+        }
+      : {}),
     resourceIndicatorPolicy(resource) {
       try {
         return new URL(resource).origin === baseUrl;
@@ -923,7 +998,7 @@ function indieAuthHandler(request: Request, env: WorkerEnv) {
           profile: { url: `${baseUrl}/` },
         };
       }
-      return consentPage(authorization);
+      return consentPage(authorization, bearerTokens);
     },
   });
 }
@@ -939,16 +1014,20 @@ function indieAuthHandler(request: Request, env: WorkerEnv) {
  * required, not optional, on `WorkerEnv`), so — like that document — this one is unconditional and
  * needs no binding checks.
  */
-function handleOAuthProtectedResourceMetadata(request: Request): Response {
+function handleOAuthProtectedResourceMetadata(request: Request, env: WorkerEnv): Response {
   const baseUrl = new URL(request.url).origin;
   const metadata = {
     resource: baseUrl,
     authorization_servers: [baseUrl],
     scopes_supported: INDIEAUTH_SCOPES_SUPPORTED,
-    // `@dwk/indieauth` always issues DPoP-bound tokens (`token_type: "DPoP"`, never plain
-    // Bearer — see its metadata.ts), so bearer_methods_supported is omitted and these two fields
-    // mirror the algorithm list the authorization-server metadata document advertises.
-    dpop_bound_access_tokens_required: true,
+    // `@dwk/indieauth` issues DPoP-bound tokens (`token_type: "DPoP"`), and plain Bearer ones only
+    // when the owner lets them in (#2686). The algorithms mirror the list that the
+    // authorization-server metadata document advertises. `/mcp`'s challenge names this document
+    // too, and `/mcp` always needs a bound token: an MCP client that can't make one is refused there
+    // even with this setting on.
+    ...(acceptsBearerTokens(env)
+      ? { bearer_methods_supported: ["header"] }
+      : { dpop_bound_access_tokens_required: true }),
     dpop_signing_alg_values_supported: ["ES256", "ES384", "RS256", "PS256"],
   };
   return new Response(JSON.stringify(metadata), {
@@ -963,20 +1042,22 @@ function handleOAuthProtectedResourceMetadata(request: Request): Response {
  * request, without already knowing the URL. `@dwk/micropub`/`@dwk/microsub`'s own 401s don't
  * name it (micropub sets a `DPoP algs="…"` challenge without it; microsub sets no header), so
  * `handleMicropub`/`handleMicrosub` wrap their responses through this instead of patching the
- * upstream library. Scheme is `DPoP`, not `Bearer` — matching
- * `handleOAuthProtectedResourceMetadata`'s `dpop_bound_access_tokens_required`, since
- * `@dwk/indieauth` never issues plain Bearer tokens. A non-401 response, or one whose challenge
- * already names `resource_metadata`, passes through unchanged.
+ * upstream library. The scheme is `DPoP`, and also `Bearer` when the owner lets in Bearer tokens
+ * (#2686), matching `handleOAuthProtectedResourceMetadata`. A non-401 response, or one whose
+ * challenge already names `resource_metadata`, passes through unchanged.
  */
-function withResourceMetadataChallenge(response: Response, baseUrl: string): Response {
+function withResourceMetadataChallenge(response: Response, baseUrl: string, env: WorkerEnv): Response {
   if (response.status !== 401) return response;
   const resourceMetadata = `resource_metadata="${baseUrl}/.well-known/oauth-protected-resource"`;
   const existing = response.headers.get("www-authenticate");
   if (existing?.includes("resource_metadata=")) return response;
   const headers = new Headers(response.headers);
   // `@dwk/micropub` 1.0.0-beta.9 sets its own challenge (`DPoP algs="…", error="…"`), so add
-  // the parameter to that challenge instead of replacing it.
-  headers.set("www-authenticate", existing ? `${existing}, ${resourceMetadata}` : `DPoP ${resourceMetadata}`);
+  // the parameter to that challenge instead of replacing it. With Bearer tokens on, the challenge
+  // can end in a bare `Bearer`, whose first parameter takes a space and no comma.
+  const added = existing && `${existing}${/(?:^|\s)Bearer$/.test(existing) ? "" : ","} ${resourceMetadata}`;
+  const schemes = acceptsBearerTokens(env) ? ["DPoP", "Bearer"] : ["DPoP"];
+  headers.set("www-authenticate", added || schemes.map((scheme) => `${scheme} ${resourceMetadata}`).join(", "));
   return new Response(response.body, { status: response.status, statusText: response.statusText, headers });
 }
 
@@ -1065,6 +1146,7 @@ function handleMicropub(
   const micropub = createMicropub({
     baseUrl,
     me: `${baseUrl}/`,
+    acceptBearerTokens: acceptsBearerTokens(env),
     // #912: assign a type-aware URL at create time so a synced git file (written under
     // src/content/{collection}/, per MicropubContentSync) renders at the same URL this
     // response's Location header already promised — see post-type-discovery.ts and
@@ -1139,14 +1221,14 @@ function handleMicropub(
       return empty;
     }
   })();
-  return micropub(request, micropubEnv, ctx).then(async (response) => {
+  return endEarlierBearerTokens(env).then(() => micropub(request, micropubEnv, ctx)).then(async (response) => {
     if (request.method === "POST" && response.status === 201) {
       const { content, photos, visibility, btoTargets } = await contentPromise;
       ctx.waitUntil(
         fanOutMicropubCreateToActivityPub(content, photos, visibility, btoTargets, baseUrl, response, env, ctx),
       );
     }
-    return withResourceMetadataChallenge(response, baseUrl);
+    return withResourceMetadataChallenge(response, baseUrl, env);
   });
 }
 
@@ -1234,7 +1316,7 @@ async function fanOutMicropubCreateToActivityPub(
   const location = micropubResponse.headers.get("location");
   if (!location) return;
 
-  const actorIRI = `${baseUrl}/users/${ACTIVITYPUB_USERNAME}`;
+  const actorIRI = `${baseUrl}${actorPath(env)}`;
   const note = {
     "@context": "https://www.w3.org/ns/activitystreams",
     type: "Note",
@@ -1311,8 +1393,8 @@ export type Federation = { kind: "create"; objectId: string } | { kind: "update"
  * A new IRI for a post's object, in the actor's outbox like the ones the outbox makes itself
  * (`<outbox>/<uuid>/object`), so the outbox serves it, its `Update`s and its `Tombstone`.
  */
-export function newPostObjectIri(origin: string): string {
-  return `${origin}/users/${ACTIVITYPUB_USERNAME}/outbox/${crypto.randomUUID()}/object`;
+export function newPostObjectIri(origin: string, env: Pick<WorkerEnv, "AP_ACTOR_SLUG">): string {
+  return `${origin}${actorPath(env)}/outbox/${crypto.randomUUID()}/object`;
 }
 
 /** What `syndicatePublishedPost` did, step by step, for the caller's log. */
@@ -1377,7 +1459,7 @@ export async function retractFromFollowers(
   origin: string,
 ): Promise<"retracted" | "unavailable" | "failed"> {
   if (!env.AP_PUBLISH_TOKEN || !env.ACTOR) return "unavailable";
-  const actorIRI = `${origin}/users/${ACTIVITYPUB_USERNAME}`;
+  const actorIRI = `${origin}${actorPath(env)}`;
   try {
     const response = await postToOutbox(actorIRI, env, ctx, {
       "@context": "https://www.w3.org/ns/activitystreams",
@@ -1460,7 +1542,7 @@ async function publishToFollowers(
   federation: NonNullable<Federation>,
 ): Promise<Pick<SyndicationOutcome, "activityPub">> {
   if (!env.AP_PUBLISH_TOKEN || !env.ACTOR) return { activityPub: "unavailable" };
-  const actorIRI = `${origin}/users/${ACTIVITYPUB_USERNAME}`;
+  const actorIRI = `${origin}${actorPath(env)}`;
   const mediaType = post.image ? imageMediaTypeForUrl(post.image.url) : undefined;
   const object = {
     "@context": "https://www.w3.org/ns/activitystreams",
@@ -1546,19 +1628,20 @@ async function notifyFeedSubscribers(env: WorkerEnv): Promise<SyndicationOutcome
 }
 
 /**
- * The actor **IRI** (`/users/site`) for this app's single-actor-per-site model (V-4.1, #363).
+ * The last part of the actor **IRI** (`/users/site`) for this app's single-actor-per-site model
+ * (V-4.1, #363), unless the site came with an actor of its own ({@link resolveActorSlug}).
  * Fixed forever, independent of the WebFinger-visible handle (#1239, design doc
  * `2026-08-04-fediverse-handle-design.md` §"Actor IRI stays /users/site — permanently"):
  * follows, signatures, and caches bind to the IRI, so it must never change even as the owner
  * renames their handle. `@dwk/activitypub` ties one `actor.username` to *both* the IRI and the
  * displayed `preferredUsername` (`resolveConfig`/`deriveIris`), so `activityPubConfig` below
- * always passes this fixed constant and `resolvePreferredUsername`'s (possibly different) value
+ * always passes this fixed value and `resolvePreferredUsername`'s (possibly different) value
  * is patched onto the served actor document and WebFinger map separately, rather than handed to
  * the package at all. WebFinger (`.well-known/webfinger`, so `@<handle>@domain` search resolves)
  * is composed by `handleWebFinger` below (V-4.4, #366); Mastodon can still follow this actor by
  * pasting its URL directly into search even where WebFinger isn't active.
  */
-const ACTIVITYPUB_USERNAME = "site";
+const DEFAULT_ACTOR_SLUG = "site";
 
 /**
  * RFC 7565 `acct:` userpart ∩ Mastodon remote-username grammar (#1239, design doc §"Owner-chosen
@@ -1570,6 +1653,47 @@ const AP_USERNAME_PATTERN = /^[a-z0-9_](?:[a-z0-9_.-]*[a-z0-9_])?$/i;
 /** Whether `value` is a syntactically valid WebFinger local-part per {@link AP_USERNAME_PATTERN}. */
 export function isValidApUsername(value: string): boolean {
   return AP_USERNAME_PATTERN.test(value);
+}
+
+/**
+ * The last part of the actor's address: `env.AP_ACTOR_SLUG` for a site that already had an actor
+ * when it came to Anglesite (#2684), else {@link DEFAULT_ACTOR_SLUG}. Other servers save the
+ * address, and `@dwk/activitypub` keeps the followers in a Durable Object named after it, so a
+ * wrong address is a new account with no followers. An unusable value is therefore `null`, and
+ * {@link activityPubConfig} then serves no actor (`503`, which peers retry) instead of falling
+ * back to the default. Never lowercased: a path is case-sensitive.
+ */
+export function resolveActorSlug(env: Pick<WorkerEnv, "AP_ACTOR_SLUG">): string | null {
+  const slug = env.AP_ACTOR_SLUG?.trim();
+  if (!slug) return DEFAULT_ACTOR_SLUG;
+  return isValidApUsername(slug) ? slug : null;
+}
+
+/**
+ * The path of the actor's address. With an unusable slug nothing is served or sent from it, since
+ * every caller goes through {@link activityPubConfig}.
+ */
+function actorPath(env: Pick<WorkerEnv, "AP_ACTOR_SLUG">): string {
+  return `/users/${resolveActorSlug(env) ?? DEFAULT_ACTOR_SLUG}`;
+}
+
+/**
+ * The optional Ed25519 key from `env.AP_INTEGRITY_KEY` (#2684), a private JWK as JSON, for proofs
+ * on what the actor sends (FEP-8b32). Anglesite doesn't make one; a site that came with one keeps
+ * it. Followers don't depend on it, and `@dwk/activitypub` throws on a bad key, which would take
+ * the whole actor down, so an unusable value only means no proofs.
+ */
+export function resolveIntegrityKey(env: Pick<WorkerEnv, "AP_INTEGRITY_KEY">): JsonWebKey | undefined {
+  if (!env.AP_INTEGRITY_KEY) return undefined;
+  try {
+    const key = JSON.parse(env.AP_INTEGRITY_KEY) as JsonWebKey | null;
+    const isKeyPart = (value: unknown) => typeof value === "string" && /^[A-Za-z0-9_-]{43}$/.test(value);
+    if (key?.kty === "OKP" && key.crv === "Ed25519" && isKeyPart(key.x) && isKeyPart(key.d)) return key;
+  } catch {
+    // Not JSON: the same as any other unusable key.
+  }
+  console.error("activitypub: AP_INTEGRITY_KEY is not an Ed25519 private JWK, so posts carry no proof");
+  return undefined;
 }
 
 /**
@@ -1586,7 +1710,7 @@ export function defaultApUsername(host: string): string {
  * time — because `.site-config` is hand-editable, a stray edit must degrade to the default handle
  * rather than produce a malformed `acct:` resource or actor document (design doc §"Validation") —
  * falling back to {@link defaultApUsername} when unset, blank, or invalid. Never affects the actor
- * IRI; see {@link ACTIVITYPUB_USERNAME}.
+ * IRI; see {@link DEFAULT_ACTOR_SLUG}.
  *
  * Lowercased before returning: the grammar is explicitly case-insensitive (design doc
  * §"Validation"), but the WebFinger resource map below is a plain object keyed by the exact
@@ -1707,13 +1831,14 @@ function bioHtml(bio: string): string {
  * banner (#2671) are testable without standing up a real Durable Object.
  */
 export function activityPubConfig(request: Request, env: WorkerEnv): ActivityPubConfig | null {
-  if (!env.ACTOR || !env.AP_PRIVATE_KEY || !env.AP_PUBLIC_KEY) return null;
+  const slug = resolveActorSlug(env);
+  if (!env.ACTOR || !env.AP_PRIVATE_KEY || !env.AP_PUBLIC_KEY || !slug) return null;
   const baseUrl = new URL(request.url).origin;
   const isGroup = env.AP_ACTOR_TYPE === "Group";
-  return {
+  const config: ActivityPubConfig = {
     baseUrl,
     actor: {
-      username: ACTIVITYPUB_USERNAME,
+      username: slug,
       name: env.AP_DISPLAY_NAME ?? new URL(baseUrl).hostname,
       summary: `Posts from ${new URL(baseUrl).hostname}`,
       type: isGroup ? "Group" : undefined,
@@ -1731,21 +1856,50 @@ export function activityPubConfig(request: Request, env: WorkerEnv): ActivityPub
     publicKeyPem: env.AP_PUBLIC_KEY,
     privateKeyPem: env.AP_PRIVATE_KEY,
     publishToken: env.AP_PUBLISH_TOKEN,
+    integrityKey: resolveIntegrityKey(env),
     // The package's shared-inbox route (POST /inbox at the origin root) collides with this
     // app's existing inbox-capture feature (#587, a public "visitor sends a message" form —
     // an unrelated concept already serving that exact path). Disabling it means inbound
     // federated deliveries go to the actor-specific /users/site/inbox instead, which is
     // equally valid ActivityPub — just without an optional batching optimization for
-    // high-volume peers, irrelevant for a single-actor personal site.
-    sharedInbox: false,
+    // high-volume peers, irrelevant for a single-actor personal site. Only a site whose actor
+    // already named a shared inbox keeps it (#2684): peers that follow it still send there, and
+    // `isSharedInboxDelivery` tells the two kinds of request apart.
+    sharedInbox: hasSharedInbox(env),
   };
+  const signedUrl = originalUrls.get(request);
+  if (!signedUrl) return config;
+  return {
+    ...config,
+    // An RFC 9421 signature covers the whole address that the other server sent the delivery to.
+    verifyInboxSignature: (inbox) => {
+      const { keyResolver, clockSkewSeconds, now } = resolveConfig(config);
+      return verifyInboxSignature({ ...inbox, url: signedUrl }, keyResolver, { clockSkewSeconds, now });
+    },
+  };
+}
+
+/** Whether this site keeps the shared inbox at `/inbox` that its actor had (#2684). */
+function hasSharedInbox(env: Pick<WorkerEnv, "AP_SHARED_INBOX">): boolean {
+  return env.AP_SHARED_INBOX?.trim() === "true";
+}
+
+/**
+ * Whether a `POST /inbox` is another server's delivery and not a visitor's message (#2684). The
+ * ActivityPub media types settle it: the visitor form sends none of them, and ActivityPub requires
+ * one of them on a delivery.
+ */
+export function isSharedInboxDelivery(request: Request, env: Pick<WorkerEnv, "AP_SHARED_INBOX">): boolean {
+  if (!hasSharedInbox(env)) return false;
+  const mediaType = (request.headers.get("content-type") ?? "").split(";")[0].trim().toLowerCase();
+  return mediaType === "application/activity+json" || mediaType === "application/ld+json";
 }
 
 /**
  * Rewrites the served actor document's `preferredUsername` (and FEP-2c59 `webfinger` back-link)
- * from `ACTIVITYPUB_USERNAME` to the resolved, possibly-overridden handle (#1239). Necessary
+ * from the actor's slug to the resolved, possibly-overridden handle (#1239). Necessary
  * because `@dwk/activitypub` derives both the actor IRI and these two fields from one
- * `actor.username` (see {@link ACTIVITYPUB_USERNAME}'s doc comment) — this package has no seam to
+ * `actor.username` (see {@link DEFAULT_ACTOR_SLUG}'s doc comment) — this package has no seam to
  * decouple them, so the one JSON field pair is patched on the response rather than the package's
  * routing forked. A no-op for every other route (inbox, outbox, collections, NodeInfo, …), for a
  * non-`GET`/`HEAD` request, and for a non-2xx response.
@@ -1798,10 +1952,9 @@ function handleActivityPub(
   const baseUrl = new URL(request.url).origin;
   const host = new URL(baseUrl).hostname;
   const preferredUsername = resolvePreferredUsername(env, host);
-  const actorPath = `/users/${ACTIVITYPUB_USERNAME}`;
   const activitypub = createActivityPub(config);
   return activitypub(request, env as unknown as ActivityPubEnv, ctx).then((response) =>
-    withPreferredUsername(request, response, actorPath, preferredUsername, host),
+    withPreferredUsername(request, response, actorPath(env), preferredUsername, host),
   );
 }
 
@@ -1815,7 +1968,7 @@ function handleActivityPub(
  * endpoint.
  *
  * Serves the canonical `acct:<preferredUsername>@<host>` plus aliases (#1239, design doc
- * §"Migration for already-federated sites"): the legacy fixed `acct:site@<host>` handle (so an
+ * §"Migration for already-federated sites"): `acct:<slug>@<host>`, `acct:site@<host>` by default (so an
  * already-federated actor's old handle keeps resolving after this site adopts the new default)
  * and, when an override is active, the hostname-derived default (so a stale reference to the
  * pre-override handle also resolves). Each alias's JRD `subject` is the canonical handle, not the
@@ -1833,7 +1986,7 @@ function handleWebFinger(
   const baseUrl = new URL(request.url).origin;
   const host = new URL(baseUrl).hostname;
   const preferredUsername = resolvePreferredUsername(env, host);
-  const actorHref = `${baseUrl}/users/${ACTIVITYPUB_USERNAME}`;
+  const actorHref = `${baseUrl}${actorPath(env)}`;
   const canonicalAcct = `acct:${preferredUsername}@${host}`;
   const selfLink = {
     rel: "self",
@@ -1844,7 +1997,8 @@ function handleWebFinger(
     [canonicalAcct]: { links: [selfLink] },
   };
   const aliasLocals = new Set<string>();
-  if (ACTIVITYPUB_USERNAME !== preferredUsername) aliasLocals.add(ACTIVITYPUB_USERNAME);
+  const slug = config.actor.username;
+  if (slug !== preferredUsername) aliasLocals.add(slug);
   const hostDefault = defaultApUsername(host);
   if (hostDefault !== preferredUsername) aliasLocals.add(hostDefault);
   for (const local of aliasLocals) {
@@ -1877,14 +2031,16 @@ function handleMicrosub(
     return Promise.resolve(new Response("Microsub is not configured", { status: 503 }));
   }
   const baseUrl = new URL(request.url).origin;
-  const microsub = createMicrosub({ baseUrl, me: `${baseUrl}/` });
+  const microsub = createMicrosub({ baseUrl, me: `${baseUrl}/`, acceptBearerTokens: acceptsBearerTokens(env) });
   const microsubEnv: MicrosubEnv = {
     MICROSUB_DB: env.MICROSUB_DB,
     MICROSUB_QUEUE: env.MICROSUB_QUEUE,
     AUTH_DB: env.AUTH_DB,
     TOKEN_SIGNING_KEY: env.TOKEN_SIGNING_KEY,
   };
-  return microsub(request, microsubEnv, ctx).then((response) => withResourceMetadataChallenge(response, baseUrl));
+  return endEarlierBearerTokens(env)
+    .then(() => microsub(request, microsubEnv, ctx))
+    .then((response) => withResourceMetadataChallenge(response, baseUrl, env));
 }
 
 /**
@@ -1965,13 +2121,81 @@ function websubConfig(origin: string): WebSubConfig {
  * then silently never fan out to. Failing the hub route closed here keeps both sides of the same
  * feature agreeing on what "provisioned" means.
  */
-function siteOrigin(env: WorkerEnv): string | null {
+function siteOrigin(env: Pick<WorkerEnv, "SITE_URL">): string | null {
   if (!env.SITE_URL) return null;
   try {
     return new URL(env.SITE_URL).origin;
   } catch {
     return null;
   }
+}
+
+/** The address each request had before {@link atMainAddress} moved it, for its signature. */
+const originalUrls = new WeakMap<Request, string>();
+
+/** A host only a local preview answers on: an IP address, a name without a dot, or a local name. */
+function isLocalHost(hostname: string): boolean {
+  return !hostname.includes(".") || /^[\d.]+$/.test(hostname) || /\.(localhost|local)$/.test(hostname);
+}
+
+/**
+ * The Solid pod, its WebDAV mount and its sign-in. The pod's files are stored under the address
+ * they were saved at, so {@link atMainAddress} would hide those of a site that later got a domain.
+ */
+const POD_PATHS = /^\/(?:pod|dav|dav-credentials|oidc)(?:\/|$)|^\/\.well-known\/openid-configuration$/;
+
+/**
+ * The site's main origin, when `request` came in on another address that this Worker also answers
+ * on, such as `www.` or `workers.dev` (#2688). `null` when the request needs no change.
+ *
+ * A `workers.dev` main address is a temporary one. Until the first publish after a site gets its own
+ * domain, `SITE_URL` still has it, and people who find the site on its domain must not be sent back.
+ */
+export function otherAddressMainOrigin(request: Request, env: Pick<WorkerEnv, "SITE_URL">): string | null {
+  const origin = siteOrigin(env);
+  const url = new URL(request.url);
+  if (!origin || url.origin === origin || isLocalHost(url.hostname) || POD_PATHS.test(url.pathname)) return null;
+  const main = new URL(origin).hostname;
+  return main.endsWith(".workers.dev") || isLocalHost(main) ? null : origin;
+}
+
+/** Whether a browser asks for a page to show, and not a script or another server for data. */
+function isPageRequest(request: Request): boolean {
+  if (request.method !== "GET" && request.method !== "HEAD") return false;
+  const accept = request.headers.get("accept") ?? "";
+  // Mastodon names HTML as its last choice when it asks for an actor or a post.
+  return accept.includes("text/html") && !/application\/(?:activity|ld)\+json/.test(accept);
+}
+
+/**
+ * `request` as if it had been sent to `origin`, the site's main address, so that every handler
+ * names one actor, one sign-in server and one set of posts, whichever address was used (#2688).
+ *
+ * `Origin` and `Referer` move too when they name the address the request came in on: a form on the
+ * site's own page stays a same-site request. `Host` stays, and {@link originalUrls} keeps the
+ * address, because another server's signature covers them. A WebFinger lookup for
+ * `@name@www.example.com` finds the same account.
+ */
+function atMainAddress(request: Request, origin: string): Request {
+  const from = new URL(request.url);
+  const to = new URL(`${origin}${from.pathname}${from.search}`);
+  if (to.pathname === "/.well-known/webfinger") {
+    const resource = to.searchParams.get("resource");
+    const at = resource?.lastIndexOf("@") ?? -1;
+    if (resource && /^acct:/i.test(resource) && at > 0 && resource.slice(at + 1).toLowerCase() === from.host) {
+      to.searchParams.set("resource", `${resource.slice(0, at)}@${to.host}`);
+    }
+  }
+  const moved = new Request(to.href, request);
+  originalUrls.set(moved, request.url);
+  for (const name of ["origin", "referer"]) {
+    const value = request.headers.get(name);
+    if (value && URL.canParse(value) && new URL(value).origin === from.origin) {
+      const { pathname, search } = new URL(value);
+      moved.headers.set(name, name === "origin" ? origin : `${origin}${pathname}${search}`);
+    }
+  }
+  return moved;
 }
 
 /**
@@ -2302,7 +2526,7 @@ function liveAPIs(baseUrl: string, request: Request, env: WorkerEnv): LiveAPI[] 
       description: `Lets people on Mastodon and other fediverse services follow ${host}.`,
       representativeQueries: [`follow ${host} from Mastodon`, `find the fediverse account of ${host}`],
       links: [
-        link(`/users/${ACTIVITYPUB_USERNAME}`, "https://www.w3.org/TR/activitypub/"),
+        link(actorPath(env), "https://www.w3.org/TR/activitypub/"),
         link("/.well-known/webfinger", "https://www.rfc-editor.org/rfc/rfc7033"),
         link("/.well-known/nodeinfo", "https://nodeinfo.diaspora.software/"),
       ],
@@ -2376,7 +2600,7 @@ export const ROUTES: readonly WorkerRoute[] = [
     path: "/.well-known/oauth-protected-resource",
     match: "exact",
     methods: ["GET", "HEAD"],
-    handler: (request) => handleOAuthProtectedResourceMetadata(request),
+    handler: (request, env) => handleOAuthProtectedResourceMetadata(request, env),
   },
   {
     // RFC 9727 API Catalog (#1659) — see handleApiCatalog.
@@ -2486,7 +2710,8 @@ export const ROUTES: readonly WorkerRoute[] = [
     path: "/inbox",
     match: "exact",
     methods: ["POST"],
-    handler: (request, env) => handleInbox(request, env),
+    handler: (request, env, ctx) =>
+      isSharedInboxDelivery(request, env) ? handleActivityPub(request, env, ctx) : handleInbox(request, env),
   },
   {
     // Inbound Webmention receiver (V-3.1, #359): POST source+target, validate, enqueue, 202.
@@ -2663,8 +2888,8 @@ function isWellKnownNamespace(pathname: string): boolean {
 const RUNNING_EXPERIMENT = (experimentsArtifact as ExperimentsArtifact).experiment;
 
 export default {
-  async fetch(request: Request, env: WorkerEnv, ctx: ExecutionContext): Promise<Response> {
-    const url = new URL(request.url);
+  async fetch(incoming: Request, env: WorkerEnv, ctx: ExecutionContext): Promise<Response> {
+    const url = new URL(incoming.url);
     const pathname = url.pathname;
 
     // Malformed percent-encoding can't name any claimed route or asset; answer plainly instead
@@ -2678,6 +2903,19 @@ export default {
     if (decoded === null) {
       return notFound();
     }
+
+    // One site, one identity (#2688): a request on another of the site's addresses is answered as
+    // the main one. A page goes there instead, so sign-in cookies and forms stay on one address.
+    // The redirect is temporary, because the main address can change. Pages that are static files
+    // don't get here: they are served first, and their canonical link names the main address.
+    const mainOrigin = otherAddressMainOrigin(incoming, env);
+    if (mainOrigin && isPageRequest(incoming)) {
+      return new Response(null, {
+        status: 307,
+        headers: { location: `${mainOrigin}${pathname}${url.search}`, "cache-control": "no-store" },
+      });
+    }
+    const request = mainOrigin ? atMainAddress(incoming, mainOrigin) : incoming;
 
     // Experiment assignment + serving (#1270 slice 1): a request on the running experiment's own
     // page is fully owned by this branch — it never reaches ROUTES or asset-first serving.

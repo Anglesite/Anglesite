@@ -154,13 +154,30 @@ final class WYSIWYGCanvasController {
 
     // MARK: - Media files (#2366)
 
-    /// The open site's `Source/` directory, for ``reconcileMedia()``. Set by `PreviewModel`;
-    /// `nil` (no site, or a test that doesn't need it) makes reconciling a no-op.
+    /// The open site's `Source/` directory, for ``reconcileMedia()`` and ``commitMedia(_:)``. Set by
+    /// `PreviewModel`; `nil` (no site, or a test that doesn't need it) makes both a no-op.
     @ObservationIgnored var mediaSiteDirectory: URL?
 
     /// Site paths this canvas's **Choose…** and drops added, and sound or video files a
     /// **Choose…** replaced — the only files ``reconcileMedia()`` will ever move.
     @ObservationIgnored private(set) var trackedMediaPaths: Set<String> = []
+
+    /// Injectable so tests observe the commits ``commitMedia(_:)`` makes; `nil` commits to the
+    /// site's repository.
+    @ObservationIgnored var mediaCommit: SettingsCommitter.Commit?
+
+    /// Commits pictures, sound and video files that were added to `public/`, changed or taken out
+    /// of it, named by the site path a block's `src` holds. A publish leaves out what isn't
+    /// committed, so the page would point to a file that isn't on the live site (#2679).
+    ///
+    /// Call it after the page edit has applied: that edit is committed by then, so the two don't
+    /// use the repository at once.
+    func commitMedia(_ paths: [String]) async {
+        guard let siteDirectory = mediaSiteDirectory else { return }
+        let files = paths.compactMap { WYSIWYGAssetLocator.sourceRelativePath(src: $0, siteDirectory: siteDirectory) }
+        await SettingsCommitter.commitChanged(
+            files, in: siteDirectory, message: "anglesite: update media files", commit: mediaCommit).value
+    }
 
     func trackMedia(_ paths: [String]) {
         trackedMediaPaths.formUnion(paths)
@@ -179,9 +196,10 @@ final class WYSIWYGCanvasController {
             }
         }
         let inUse = live
-        await Task.detached(priority: .utility) {
+        let changes = await Task.detached(priority: .utility) {
             WYSIWYGMediaHolding.reconcile(paths: paths, siteDirectory: siteDirectory, alsoReferenced: inUse)
         }.value
+        await commitMedia(changes.map(\.path))
     }
 
     /// Fires after every **newly submitted** op, with its inverse — deliberately *not* after an

@@ -4,7 +4,7 @@ import FoundationNetworking
 #endif
 
 /// Actor orchestrator for one site's webmention-send pass, run after a successful deploy.
-/// Builds the site's `SocialPublishPlan` (siteBase = the just-deployed URL), diffs it against the
+/// Builds the site's `SocialPublishPlan` (siteBase = the site's own address), diffs it against the
 /// site's `WebmentionSentLog`, sends each pending pair, persists successes, and streams
 /// progress/results into `LogCenter` under source `"webmention:<siteID>"`. Best-effort — never
 /// throws; failures are logged, not surfaced as a thrown error, since this runs detached from the
@@ -38,24 +38,38 @@ public actor WebmentionSendCommand {
     /// Serializes per `siteID`: chains behind any still-running `send()` for the same site before
     /// starting its own read-diff-send-persist pass, so `Config/webmention-sent.json` never has
     /// two overlapping readers/writers for the same site. Different sites run fully in parallel.
-    public func send(siteID: String, siteDirectory: URL, configDirectory: URL, siteBase: URL) async {
+    ///
+    /// - Parameters:
+    ///   - siteID: The site, for the log and for the serialization.
+    ///   - siteDirectory: The site's `Source/`.
+    ///   - configDirectory: The site's `Config/`, which holds the sent log.
+    ///   - siteBase: The site's address, which each webmention's source is on.
+    ///   - otherAddresses: The site's other addresses. See
+    ///     ``SocialPublishPlan/build(projectRoot:siteBase:otherAddresses:referenceDate:)``.
+    public func send(
+        siteID: String, siteDirectory: URL, configDirectory: URL, siteBase: URL, otherAddresses: [URL] = []
+    ) async {
         let previous = inFlight[siteID]
         let task = Task<Void, Never> { [weak self] in
             _ = await previous?.value
             await self?.performSend(
-                siteID: siteID, siteDirectory: siteDirectory, configDirectory: configDirectory, siteBase: siteBase
+                siteID: siteID, siteDirectory: siteDirectory, configDirectory: configDirectory,
+                siteBase: siteBase, otherAddresses: otherAddresses
             )
         }
         inFlight[siteID] = task
         await task.value
     }
 
-    private func performSend(siteID: String, siteDirectory: URL, configDirectory: URL, siteBase: URL) async {
+    private func performSend(
+        siteID: String, siteDirectory: URL, configDirectory: URL, siteBase: URL, otherAddresses: [URL]
+    ) async {
         let logSource = "webmention:\(siteID)"
 
         let plan: SocialPublishPlan.Plan
         do {
-            plan = try SocialPublishPlan.build(projectRoot: siteDirectory, siteBase: siteBase)
+            plan = try SocialPublishPlan.build(
+                projectRoot: siteDirectory, siteBase: siteBase, otherAddresses: otherAddresses)
         } catch {
             await logCenter.append(
                 source: logSource, stream: .stderr,

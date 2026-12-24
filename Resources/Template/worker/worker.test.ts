@@ -1,11 +1,13 @@
 import { env } from "cloudflare:workers";
 import { createExecutionContext, waitOnExecutionContext } from "cloudflare:test";
 import { createIndieAuthStore, type AuthorizationRequest } from "@dwk/indieauth";
+import { signRequest, signRequestRfc9421 } from "@dwk/activitypub";
 import { generateSigningJwk, type SolidOidcAuthorizationRequest } from "@dwk/solid-oidc";
 import { beforeEach, expect, test } from "vitest";
 import {
   newPostObjectIri,
   notifyLinkedSitesOfRemoval,
+  otherAddressMainOrigin,
   retractFromFollowers,
   validateInboxFields,
   isRateLimited,
@@ -23,6 +25,7 @@ import {
   handleWebdavCredentials,
   activityPubConfig,
   resolveFanOutAddressing,
+  resolveIntegrityKey,
   syndicatePublishedPost,
   webmentionTargets,
   type InboxKV,
@@ -37,7 +40,9 @@ import { normalizeReaderIdentity } from "./reader-identity.ts";
 import { createHandleMcp, isMcpRateLimited, isMcpToolCallRequest, mcpRateLimitKey } from "./mcp-server.ts";
 import type { McpConfigArtifact } from "./mcp-config.ts";
 
-const testEnv = env as unknown as WorkerEnv;
+// The requests below go to owner.example, so it is the main address. The pool's own SITE_URL
+// (vitest.config.ts) is another host, so its queue consumer never fetches the pages they name.
+const testEnv = { ...env, SITE_URL: "https://owner.example" } as unknown as WorkerEnv;
 
 beforeEach(async () => {
   await createIndieAuthStore(testEnv).init();
@@ -387,18 +392,11 @@ async function dpopProof(
 let mintAccessTokenIPCounter = 150;
 
 /**
- * Runs the full PKCE + owner-consent + token-exchange flow (mirroring the inline steps in
- * "IndieAuth owner consent completes PKCE sign-in and issues a DPoP token" above) and returns
- * the issued access token plus the key pair its DPoP binding was minted with — callers that need
- * to make an authorized resource request (Task 9's Micropub tests) must reuse this same key pair
- * to prove possession, not generate a fresh one.
+ * An app's sign-in up to the owner's approval: the code it receives, and the form that trades it for
+ * a token at `/token`.
  */
-async function mintAccessToken(scope: string): Promise<{ token: string; keyPair: CryptoKeyPair }> {
-  const keyPair = await crypto.subtle.generateKey(
-    { name: "ECDSA", namedCurve: "P-256" },
-    true,
-    ["sign", "verify"],
-  ) as CryptoKeyPair;
+async function approvedTokenRequest(scope: string, appEnv: WorkerEnv = testEnv): Promise<{ page: string; form: URLSearchParams }> {
+  const send = (request: Request) => worker.fetch(request, appEnv, createExecutionContext());
   const verifier = `anglesite-mint-verifier-${crypto.randomUUID()}-with-more-than-forty-three-characters`;
   const challenge = await pkceChallenge(verifier);
   const authorize = new URL("https://owner.example/authorize");
@@ -412,11 +410,11 @@ async function mintAccessToken(scope: string): Promise<{ token: string; keyPair:
     scope,
   }).toString();
 
-  await fetchWorker(new Request(authorize));
+  const page = await (await send(new Request(authorize))).text();
 
   const consentForm = new URLSearchParams(authorize.search);
   consentForm.set("password", "correct horse battery staple");
-  const consent = await fetchWorker(new Request("https://owner.example/indieauth/consent", {
+  const consent = await send(new Request("https://owner.example/indieauth/consent", {
     method: "POST",
     headers: {
       "content-type": "application/x-www-form-urlencoded",
@@ -425,9 +423,34 @@ async function mintAccessToken(scope: string): Promise<{ token: string; keyPair:
     body: consentForm,
   }));
   const approvedURL = new URL(consent.headers.get("location")!);
-  const approval = await fetchWorker(new Request(approvedURL));
+  const approval = await send(new Request(approvedURL));
   const clientCallback = new URL(approval.headers.get("location")!);
-  const code = clientCallback.searchParams.get("code")!;
+  return {
+    page,
+    form: new URLSearchParams({
+      grant_type: "authorization_code",
+      code: clientCallback.searchParams.get("code")!,
+      client_id: "https://client.example/app",
+      redirect_uri: "https://client.example/callback",
+      code_verifier: verifier,
+    }),
+  };
+}
+
+/**
+ * Runs the full PKCE + owner-consent + token-exchange flow (mirroring the inline steps in
+ * "IndieAuth owner consent completes PKCE sign-in and issues a DPoP token" above) and returns
+ * the issued access token plus the key pair its DPoP binding was minted with — callers that need
+ * to make an authorized resource request (Task 9's Micropub tests) must reuse this same key pair
+ * to prove possession, not generate a fresh one.
+ */
+async function mintAccessToken(scope: string): Promise<{ token: string; keyPair: CryptoKeyPair }> {
+  const keyPair = await crypto.subtle.generateKey(
+    { name: "ECDSA", namedCurve: "P-256" },
+    true,
+    ["sign", "verify"],
+  ) as CryptoKeyPair;
+  const { form } = await approvedTokenRequest(scope);
 
   const tokenURL = "https://owner.example/token";
   const tokenResponse = await fetchWorker(new Request(tokenURL, {
@@ -436,13 +459,7 @@ async function mintAccessToken(scope: string): Promise<{ token: string; keyPair:
       "content-type": "application/x-www-form-urlencoded",
       DPoP: await dpopProof(tokenURL, "POST", keyPair),
     },
-    body: new URLSearchParams({
-      grant_type: "authorization_code",
-      code,
-      client_id: "https://client.example/app",
-      redirect_uri: "https://client.example/callback",
-      code_verifier: verifier,
-    }),
+    body: form,
   }));
   const body = await tokenResponse.json() as { access_token: string };
   return { token: body.access_token, keyPair };
@@ -696,7 +713,7 @@ interface AICatalog {
 }
 
 // `testEnv`'s SITE_URL.
-const canonicalOrigin = "https://test.example";
+const canonicalOrigin = "https://owner.example";
 const aiCatalogRequest = (method = "GET", origin = canonicalOrigin) =>
   new Request(`${origin}/.well-known/ai-catalog.json`, { method });
 
@@ -706,13 +723,13 @@ test("the AI catalog has one searchable entry for each live API (#1661)", async 
   expect(response.headers.get("content-type")).toBe("application/ai-catalog+json");
   const catalog = (await response.json()) as AICatalog;
   expect(catalog.specVersion).toBe("1.0");
-  expect(catalog.host).toStrictEqual({ displayName: "test.example" });
+  expect(catalog.host).toStrictEqual({ displayName: "owner.example" });
   expect(catalog.entries.map((entry) => entry.identifier)).toStrictEqual([
-    "urn:air:test.example:indieauth",
-    "urn:air:test.example:webmention",
-    "urn:air:test.example:micropub",
-    "urn:air:test.example:websub",
-    "urn:air:test.example:activitypub",
+    "urn:air:owner.example:indieauth",
+    "urn:air:owner.example:webmention",
+    "urn:air:owner.example:micropub",
+    "urn:air:owner.example:websub",
+    "urn:air:owner.example:activitypub",
   ]);
   for (const entry of catalog.entries) {
     expect(entry.type).toBe("application/linkset+json");
@@ -727,7 +744,7 @@ test("the AI catalog has one searchable entry for each live API (#1661)", async 
 
 test("the AI catalog is the same document on every host the Worker answers on", async () => {
   const canonical = await (await fetchWorker(aiCatalogRequest())).text();
-  for (const origin of ["https://my-site.workers.dev", "https://mta-sts.test.example"]) {
+  for (const origin of ["https://my-site.workers.dev", "https://mta-sts.owner.example"]) {
     expect(await (await fetchWorker(aiCatalogRequest("GET", origin))).text()).toBe(canonical);
   }
 });
@@ -1414,12 +1431,11 @@ test("micropub: an unrecognized type (h-card) falls back to the flat URL scheme"
 // WEBSUB_DB/WEBSUB_QUEUE/SITE_URL bound (see vitest.config.ts), so they exercise the same
 // synchronous validate-then-enqueue path production serves. Intent verification, fan-out, and
 // HMAC delivery signing are the library's own concern (covered by its suite + websub.rocks),
-// not re-tested here. SITE_URL (https://test.example) is the canonical topic origin — requests
-// arrive on a different origin below precisely to pin down that topics are keyed on SITE_URL,
-// not on whatever host the request happened to hit.
+// not re-tested here. SITE_URL (https://owner.example) is the canonical topic origin, not whatever
+// host the request happened to hit.
 
-function websubForm(fields: Record<string, string>): Request {
-  return new Request("https://owner.example/websub", {
+function websubForm(fields: Record<string, string>, origin = "https://owner.example"): Request {
+  return new Request(`${origin}/websub`, {
     method: "POST",
     headers: { "content-type": "application/x-www-form-urlencoded" },
     body: new URLSearchParams(fields).toString(),
@@ -1431,7 +1447,7 @@ test("websub hub: a subscribe for a canonical feed topic is accepted (202)", asy
     websubForm({
       "hub.mode": "subscribe",
       "hub.callback": "https://subscriber.example/callback",
-      "hub.topic": "https://test.example/rss.xml",
+      "hub.topic": "https://owner.example/rss.xml",
     }),
   );
   expect(response.status).toBe(202);
@@ -1443,7 +1459,7 @@ test("websub hub: every root feed is a subscribable topic", async () => {
       websubForm({
         "hub.mode": "subscribe",
         "hub.callback": "https://subscriber.example/callback",
-        "hub.topic": `https://test.example${path}`,
+        "hub.topic": `https://owner.example${path}`,
       }),
     );
     expect(response.status).toBe(202);
@@ -1455,28 +1471,28 @@ test("websub hub: a subscribe for a non-feed topic is rejected (400)", async () 
     websubForm({
       "hub.mode": "subscribe",
       "hub.callback": "https://subscriber.example/callback",
-      "hub.topic": "https://test.example/blog/hello/",
+      "hub.topic": "https://owner.example/blog/hello/",
     }),
   );
   expect(response.status).toBe(400);
 });
 
 test("websub hub: topics are keyed on SITE_URL, not the request origin", async () => {
-  // The request arrives on owner.example, but the canonical origin is SITE_URL
-  // (test.example) — a feed path on the request origin is not a topic this hub serves.
-  const response = await fetchWorker(
-    websubForm({
-      "hub.mode": "subscribe",
-      "hub.callback": "https://subscriber.example/callback",
-      "hub.topic": "https://owner.example/rss.xml",
-    }),
+  // The request arrives on www.owner.example, but the canonical origin is SITE_URL
+  // (owner.example) — a feed path on the request origin is not a topic this hub serves.
+  const subscribe = (topic: string) => fetchWorker(
+    websubForm(
+      { "hub.mode": "subscribe", "hub.callback": "https://subscriber.example/callback", "hub.topic": topic },
+      "https://www.owner.example",
+    ),
   );
-  expect(response.status).toBe(400);
+  expect((await subscribe("https://www.owner.example/rss.xml")).status).toBe(400);
+  expect((await subscribe("https://owner.example/rss.xml")).status).toBe(202);
 });
 
 test("websub hub: a publish ping for a canonical feed topic is accepted (202)", async () => {
   const response = await fetchWorker(
-    websubForm({ "hub.mode": "publish", "hub.url": "https://test.example/atom.xml" }),
+    websubForm({ "hub.mode": "publish", "hub.url": "https://owner.example/atom.xml" }),
   );
   expect(response.status).toBe(202);
 });
@@ -1500,7 +1516,7 @@ test("websub hub: 503 when the hub isn't provisioned (no queue/store binding)", 
     websubForm({
       "hub.mode": "subscribe",
       "hub.callback": "https://subscriber.example/callback",
-      "hub.topic": "https://test.example/rss.xml",
+      "hub.topic": "https://owner.example/rss.xml",
     }),
     envWithoutHub as WorkerEnv,
     createExecutionContext(),
@@ -1713,7 +1729,11 @@ test("activitypub: actor document serves the AP_PROFILE bio, banner and links (#
 // actor IRI (`/users/site`) never changes regardless of the resolved handle.
 
 test("handle: preferredUsername defaults to the hostname with a leading www. stripped", async () => {
-  const response = await fetchWorker(new Request("https://www.owner.example/users/site"));
+  const response = await worker.fetch(
+    new Request("https://www.owner.example/users/site"),
+    { ...testEnv, SITE_URL: "https://www.owner.example" },
+    createExecutionContext(),
+  );
   const body = await response.json() as { preferredUsername: string };
   expect(body.preferredUsername).toBe("owner.example");
 });
@@ -1799,6 +1819,272 @@ test("activitypub: /inbox still serves inbox-capture, not the ActivityPub shared
     body: "subject=Hi&from=a%40example.com&message=hello",
   }));
   expect(response.status).toBe(202);
+});
+
+// --- An actor that is older than the site's Anglesite Worker (#2684) ------------------------
+// Other servers save the actor's address, and the followers are stored in a Durable Object named
+// after it. So a site that comes with one keeps it, with the shared inbox that its peers know.
+
+const keptActorEnv = {
+  ...testEnv,
+  AP_ACTOR_SLUG: "Alice.B",
+  AP_USERNAME: "alice",
+  AP_SHARED_INBOX: "true",
+} as WorkerEnv;
+const keptActor = "https://owner.example/users/Alice.B";
+
+function fetchKept(path: string, init?: RequestInit): Promise<Response> {
+  return worker.fetch(new Request(`https://owner.example${path}`, init), keptActorEnv, createExecutionContext());
+}
+
+test("kept actor: AP_ACTOR_SLUG is the actor's address, as written, and nothing answers at the default one (#2684)", async () => {
+  const response = await fetchKept("/users/Alice.B");
+  expect(response.status).toBe(200);
+  expect(await response.json()).toMatchObject({
+    id: keptActor,
+    inbox: `${keptActor}/inbox`,
+    followers: `${keptActor}/followers`,
+    preferredUsername: "alice",
+    publicKey: { id: `${keptActor}#main-key`, owner: keptActor },
+    endpoints: { sharedInbox: "https://owner.example/inbox" },
+  });
+  expect((await fetchKept("/users/site")).status).toBe(404);
+
+  const jrd = await (await fetchKept("/.well-known/webfinger?resource=acct:alice@owner.example")).json() as {
+    links: Array<{ rel: string; href?: string }>;
+  };
+  expect(jrd.links.find((link) => link.rel === "self")?.href).toBe(keptActor);
+
+  const catalog = await (await fetchKept("/.well-known/api-catalog")).json() as { linkset: { anchor: string }[] };
+  expect(catalog.linkset.map((entry) => entry.anchor)).toContain(keptActor);
+});
+
+test("kept actor: posts go out from its address (#2684)", async () => {
+  const objectId = newPostObjectIri("https://owner.example", keptActorEnv);
+  expect(objectId.startsWith(`${keptActor}/outbox/`)).toBe(true);
+  const ctx = createExecutionContext();
+  const outcome = await syndicatePublishedPost(
+    { ...emdashArticle, name: "From the kept actor" }, keptActorEnv, ctx,
+    { origin: "https://owner.example", federation: { kind: "create", objectId } },
+  );
+  await waitOnExecutionContext(ctx);
+  expect(outcome.activityPub).toBe("published");
+  const page = await (await fetchKept("/users/Alice.B/outbox?page=1")).json() as {
+    orderedItems?: Array<{ actor?: string; object?: { id?: string; attributedTo?: string } }>;
+  };
+  expect(page.orderedItems?.find((item) => item.object?.id === objectId)).toMatchObject({
+    actor: keptActor,
+    object: { attributedTo: keptActor },
+  });
+});
+
+test("kept actor: /inbox takes both deliveries and visitors' messages (#2684)", async () => {
+  // Unsigned, so the actor refuses it. A visitor's message never needs a signature.
+  for (const type of ["application/activity+json", 'application/ld+json; profile="https://www.w3.org/ns/activitystreams"']) {
+    const delivery = await fetchKept("/inbox", {
+      method: "POST",
+      headers: { "content-type": type },
+      body: JSON.stringify({ type: "Like", actor: "https://peer.example/users/bo", object: keptActor }),
+    });
+    expect(delivery.status).toBe(401);
+  }
+  const message = await fetchKept("/inbox", {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ subject: "Hi", from: "a@example.com", message: "hello" }),
+  });
+  expect(message.status).toBe(202);
+});
+
+test("kept actor: a site without AP_SHARED_INBOX names no shared inbox and serves none (#2684)", async () => {
+  const document = await (await fetchWorker(new Request("https://owner.example/users/site"))).json();
+  expect(document).not.toHaveProperty("endpoints");
+  const delivery = await fetchWorker(new Request("https://owner.example/inbox", {
+    method: "POST",
+    headers: { "content-type": "application/activity+json" },
+    body: "{}",
+  }));
+  expect(delivery.status).toBe(400);
+});
+
+test("kept actor: an unusable AP_ACTOR_SLUG serves no actor, never the default one (#2684)", async () => {
+  const badEnv = { ...testEnv, AP_ACTOR_SLUG: "alice/../site" } as WorkerEnv;
+  for (const path of ["/users/site", "/.well-known/webfinger?resource=acct:site@owner.example"]) {
+    const response = await worker.fetch(new Request(`https://owner.example${path}`), badEnv, createExecutionContext());
+    expect(response.status).toBe(503);
+  }
+});
+
+test("kept actor: AP_INTEGRITY_KEY is published on the actor, and a bad one is left out (#2684)", async () => {
+  // The Ed25519 test key of RFC 8037, appendix A.
+  const key = {
+    kty: "OKP", crv: "Ed25519",
+    d: "nWGxne_9WmC6hEr0kuwsxERJxWl7MmkZcDusAxyuf2A",
+    x: "11qYAYKxCrfVS_7TyWQHOg7hcvPapiMlrwIaaPcHURo",
+  };
+  const fetchWithKey = (value: string) => worker.fetch(
+    new Request("https://owner.example/users/site"),
+    { ...testEnv, AP_INTEGRITY_KEY: value } as WorkerEnv,
+    createExecutionContext(),
+  );
+  const withKey = await fetchWithKey(JSON.stringify(key));
+  expect(withKey.status).toBe(200);
+  const body = await withKey.text();
+  expect(body).toContain("https://owner.example/users/site#ed25519-key");
+  expect(body).not.toContain(key.d);
+
+  const { d: _private, ...publicHalf } = key;
+  for (const bad of ["not json", "null", JSON.stringify(publicHalf), JSON.stringify({ ...key, crv: "X25519" })]) {
+    expect(resolveIntegrityKey({ AP_INTEGRITY_KEY: bad })).toBeUndefined();
+    const response = await fetchWithKey(bad);
+    expect(response.status).toBe(200);
+    expect(await response.text()).not.toContain("#ed25519-key");
+  }
+});
+
+// --- One identity on every address (#2688) ---------------------------------------------------
+// The same Worker also answers on `www.` and on its workers.dev address. Whichever one a request
+// uses, the site has one actor and one sign-in server: the ones at SITE_URL.
+
+const otherOrigins = ["https://www.owner.example", "https://my-site.me.workers.dev", "http://owner.example"];
+
+test("one identity: every address serves the main address's actor, WebFinger and sign-in server (#2688)", async () => {
+  for (const origin of otherOrigins) {
+    const actor = await (await fetchWorker(new Request(`${origin}/users/site`, {
+      headers: { accept: 'application/activity+json, application/ld+json; profile="https://www.w3.org/ns/activitystreams", text/html;q=0.1' },
+    }))).json();
+    expect(actor, origin).toMatchObject({
+      id: "https://owner.example/users/site",
+      inbox: "https://owner.example/users/site/inbox",
+      preferredUsername: "owner.example",
+    });
+
+    const host = new URL(origin).host;
+    const jrd = await (await fetchWorker(
+      new Request(`${origin}/.well-known/webfinger?resource=${encodeURIComponent(`acct:site@${host}`)}`),
+    )).json() as { subject: string; links: Array<{ rel: string; href?: string }> };
+    expect(jrd.subject, origin).toBe("acct:owner.example@owner.example");
+    expect(jrd.links.find((link) => link.rel === "self")?.href).toBe("https://owner.example/users/site");
+
+    const metadata = await (await fetchWorker(new Request(`${origin}/.well-known/oauth-authorization-server`))).json();
+    expect(metadata, origin).toMatchObject({
+      issuer: "https://owner.example",
+      token_endpoint: "https://owner.example/token",
+    });
+  }
+});
+
+test("one identity: a post sent to another address lands in the one outbox (#2688)", async () => {
+  const content = `Posted at workers.dev ${crypto.randomUUID()}`;
+  const response = await fetchWorker(new Request("https://my-site.me.workers.dev/users/site/outbox?skipDelivery=1", {
+    method: "POST",
+    headers: { "content-type": "application/activity+json", authorization: `Bearer ${testEnv.AP_PUBLISH_TOKEN}` },
+    body: JSON.stringify({
+      "@context": "https://www.w3.org/ns/activitystreams",
+      type: "Note",
+      content,
+      to: ["https://www.w3.org/ns/activitystreams#Public"],
+    }),
+  }));
+  expect(response.ok).toBe(true);
+  const page = await (await fetchWorker(new Request("https://owner.example/users/site/outbox?page=1"))).json() as {
+    orderedItems?: Array<{ actor?: string; object?: { content?: string } }>;
+  };
+  expect(page.orderedItems?.find((item) => item.object?.content === content)?.actor)
+    .toBe("https://owner.example/users/site");
+});
+
+test("one identity: a signed delivery to another address is accepted, in both signature formats (#2688)", async () => {
+  const peer = "https://peer.example/users/bo";
+  const originalFetch = globalThis.fetch;
+  globalThis.fetch = (async () => Response.json({
+    id: peer,
+    type: "Person",
+    inbox: `${peer}/inbox`,
+    publicKey: { id: `${peer}#main-key`, owner: peer, publicKeyPem: testEnv.AP_PUBLIC_KEY },
+  }, { headers: { "content-type": "application/activity+json" } })) as typeof fetch;
+  try {
+    const sharedInboxEnv = { ...testEnv, AP_SHARED_INBOX: "true" } as WorkerEnv;
+    for (const origin of ["https://owner.example", ...otherOrigins]) {
+      for (const sign of [signRequest, signRequestRfc9421]) {
+        for (const path of ["/users/site/inbox", "/inbox"]) {
+          const body = new TextEncoder().encode(JSON.stringify({
+            "@context": "https://www.w3.org/ns/activitystreams",
+            id: `https://peer.example/likes/${crypto.randomUUID()}`,
+            type: "Like",
+            actor: peer,
+            object: "https://owner.example/users/site",
+          }));
+          const signed = await sign(`${origin}${path}`, body, {
+            keyId: `${peer}#main-key`,
+            privateKeyPem: testEnv.AP_PRIVATE_KEY!,
+          });
+          const deliver = (sent: Uint8Array) => worker.fetch(
+            new Request(`${origin}${path}`, { method: "POST", headers: signed.headers, body: sent }),
+            sharedInboxEnv,
+            createExecutionContext(),
+          );
+          expect((await deliver(body)).status, `${sign.name} ${origin}${path}`).toBe(202);
+          const changed = new TextEncoder().encode(new TextDecoder().decode(body).replace("Like", "Follow"));
+          expect((await deliver(changed)).status, `changed: ${sign.name} ${origin}${path}`).toBe(401);
+        }
+      }
+    }
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
+
+test("one identity: a page goes to the main address, by a redirect that no browser keeps (#2688)", async () => {
+  const page = { headers: { accept: "text/html,application/xhtml+xml;q=0.9,*/*;q=0.8" } };
+  for (const origin of otherOrigins) {
+    for (const path of ["/authorize?client_id=https%3A%2F%2Fclient.example%2F", "/contacts/signin", "/notes/private"]) {
+      const response = await fetchWorker(new Request(`${origin}${path}`, page));
+      expect(response.status, `${origin}${path}`).toBe(307);
+      expect(response.headers.get("location")).toBe(`https://owner.example${path}`);
+      expect(response.headers.get("cache-control")).toBe("no-store");
+    }
+  }
+  expect((await fetchWorker(new Request("https://owner.example/contacts/signin", page))).status).toBe(200);
+});
+
+test("one identity: a message form on another address still works, and returns to the site's page (#2688)", async () => {
+  const response = await fetchWorker(new Request("https://www.owner.example/inbox", {
+    method: "POST",
+    headers: {
+      "content-type": "application/x-www-form-urlencoded",
+      "Sec-Fetch-Mode": "navigate",
+      Referer: "https://www.owner.example/contact/?ref=home",
+      "CF-Connecting-IP": "203.0.113.88",
+    },
+    body: new URLSearchParams({ subject: "Hi", from: "a@example.com", message: "hello" }).toString(),
+  }));
+  expect(response.status).toBe(303);
+  expect(response.headers.get("location")).toBe("https://owner.example/contact/?ref=home#contact-sent");
+});
+
+test("one identity: the address stays as asked in a preview, for the pod, and before the site has its own domain (#2688)", () => {
+  const main = (url: string, SITE_URL: string | undefined = "https://owner.example") =>
+    otherAddressMainOrigin(new Request(url), { SITE_URL });
+  expect(main("https://www.owner.example/authorize")).toBe("https://owner.example");
+  expect(main("https://owner.example/authorize")).toBeNull();
+
+  for (const preview of ["http://localhost:8787", "http://127.0.0.1:8787", "http://[::1]:8787", "http://192.168.64.5:8787", "http://mac.local:8787"]) {
+    expect(main(`${preview}/authorize`), preview).toBeNull();
+  }
+
+  // Files are stored under the address they were saved at, and their sign-in belongs to it.
+  for (const path of ["/pod/notes.ttl", "/dav/", "/dav-credentials", "/oidc/token", "/.well-known/openid-configuration"]) {
+    expect(main(`https://my-site.me.workers.dev${path}`), path).toBeNull();
+  }
+  expect(main("https://my-site.me.workers.dev/podcast")).toBe("https://owner.example");
+
+  // Until the first publish after the domain is attached, SITE_URL is still the workers.dev address.
+  expect(main("https://owner.example/users/site", "https://my-site.me.workers.dev")).toBeNull();
+  for (const unusable of ["", "not a url", "http://localhost:4321"]) {
+    expect(main("https://owner.example/users/site", unusable), unusable).toBeNull();
+  }
+  expect(otherAddressMainOrigin(new Request("https://owner.example/users/site"), {})).toBeNull();
 });
 
 test("micropub-to-activitypub fan-out: a successful create lands a Note in the outbox", async () => {
@@ -2483,6 +2769,157 @@ test("microsub: an unknown channel is rejected (404)", async () => {
   expect(response.status).toBe(404);
 });
 
+// --- Apps without DPoP (#2686) --------------------------------------------------------------
+
+const bearerEnv = { ...testEnv, INDIEAUTH_BEARER_TOKENS_SINCE: "2026-01-01T00:00:00Z" } as WorkerEnv;
+const tokenHeaders = { "content-type": "application/x-www-form-urlencoded" };
+
+/** Trades an approved sign-in for a token without a DPoP proof, as Quill does. */
+async function tokenWithoutProof(scope: string, appEnv: WorkerEnv): Promise<Response> {
+  const { form } = await approvedTokenRequest(scope, appEnv);
+  return worker.fetch(
+    new Request("https://owner.example/token", { method: "POST", headers: tokenHeaders, body: form }),
+    appEnv,
+    createExecutionContext(),
+  );
+}
+
+function postNote(token: string, appEnv: WorkerEnv, scheme = "Bearer"): Promise<Response> {
+  return worker.fetch(new Request("https://owner.example/micropub", {
+    method: "POST",
+    headers: { ...tokenHeaders, authorization: `${scheme} ${token}` },
+    body: new URLSearchParams({ h: "entry", content: `From an app without DPoP ${crypto.randomUUID()}` }),
+  }), appEnv, createExecutionContext());
+}
+
+test("apps without DPoP: refused unless the owner lets them in (#2686)", async () => {
+  // The last two are a date that doesn't exist and a time that is still to come.
+  for (const setting of [undefined, "", "true", "2026-01-01", "2026-13-01T00:00:00Z", "2999-01-01T00:00:00Z"]) {
+    const response = await tokenWithoutProof("create", { ...testEnv, INDIEAUTH_BEARER_TOKENS_SINCE: setting } as WorkerEnv);
+    expect(response.status, String(setting)).toBe(400);
+    expect(await response.json()).toMatchObject({ error: "invalid_dpop_proof" });
+  }
+});
+
+test("apps without DPoP: with the setting on, one can post and read for 30 days (#2686)", async () => {
+  const response = await tokenWithoutProof("create read", bearerEnv);
+  expect(response.status).toBe(200);
+  const issued = await response.json() as { access_token: string };
+  expect(issued).toMatchObject({
+    token_type: "Bearer", scope: "create read", me: "https://owner.example/", expires_in: 2_592_000,
+  });
+
+  const posted = await postNote(issued.access_token, bearerEnv);
+  expect(posted.status).toBe(201);
+  expect(posted.headers.get("location")).toMatch(/^https:\/\/owner\.example\//);
+  const channels = await worker.fetch(
+    new Request("https://owner.example/microsub?action=channels", {
+      headers: { authorization: `Bearer ${issued.access_token}` },
+    }),
+    bearerEnv,
+    createExecutionContext(),
+  );
+  expect(channels.status).toBe(200);
+});
+
+test("apps without DPoP: the token opens only Micropub and Microsub, and only while the setting is on (#2686)", async () => {
+  const { access_token: token } = await (await tokenWithoutProof("create read", bearerEnv)).json() as { access_token: string };
+
+  // The owner turned the setting off again: the tokens that are out stop too.
+  expect((await postNote(token, testEnv)).status).toBe(401);
+  // Under the name of the bound scheme, it is refused.
+  expect((await postNote(token, bearerEnv, "DPoP")).status).toBe(401);
+
+  const mcp = await createHandleMcp({ enabled: true, feedPaths: [] })(new Request("https://owner.example/mcp", {
+    method: "POST",
+    headers: {
+      "content-type": "application/json",
+      accept: "application/json, text/event-stream",
+      authorization: `Bearer ${token}`,
+      "CF-Connecting-IP": "203.0.113.86",
+    },
+    body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "tools/list" }),
+  }), bearerEnv, createExecutionContext());
+  expect(mcp.status).toBe(401);
+
+  const revoked = await worker.fetch(
+    new Request("https://owner.example/revocation", {
+      method: "POST", headers: tokenHeaders, body: new URLSearchParams({ token }),
+    }),
+    bearerEnv,
+    createExecutionContext(),
+  );
+  expect(revoked.status).toBe(200);
+  expect((await postNote(token, bearerEnv)).status).toBe(401);
+});
+
+test("apps without DPoP: turned off and on again, the setting doesn't bring old tokens back (#2686)", async () => {
+  const { access_token: old } = await (await tokenWithoutProof("create", bearerEnv)).json() as { access_token: string };
+  const bound = await mintAccessToken("read");
+  expect((await postNote(old, bearerEnv)).status).toBe(201);
+  // Both were issued a minute ago, and the owner turns the setting on again now.
+  await testEnv.AUTH_DB.prepare("UPDATE access_tokens SET issued_at = issued_at - 60").run();
+  const now = new Date(Math.floor(Date.now() / 1000) * 1000).toISOString().replace(".000Z", "Z");
+  const onAgain = { ...testEnv, INDIEAUTH_BEARER_TOKENS_SINCE: now } as WorkerEnv;
+
+  expect((await postNote(old, testEnv)).status).toBe(401);
+  expect((await postNote(old, onAgain)).status).toBe(401);
+  // Its record is revoked, so the first setting can't bring it back either.
+  expect((await postNote(old, bearerEnv)).status).toBe(401);
+
+  const { access_token: fresh } = await (await tokenWithoutProof("create", onAgain)).json() as { access_token: string };
+  expect((await postNote(fresh, onAgain)).status).toBe(201);
+  const url = "https://owner.example/microsub?action=channels";
+  const channels = await worker.fetch(new Request(url, {
+    headers: {
+      authorization: `DPoP ${bound.token}`,
+      DPoP: await dpopProof(url, "GET", bound.keyPair, bound.token),
+    },
+  }), onAgain, createExecutionContext());
+  expect(channels.status).toBe(200);
+});
+
+test("apps without DPoP: an app that sends a proof still gets a bound token for an hour (#2686)", async () => {
+  const keyPair = await crypto.subtle.generateKey(
+    { name: "ECDSA", namedCurve: "P-256" }, true, ["sign", "verify"],
+  ) as CryptoKeyPair;
+  const tokenURL = "https://owner.example/token";
+  const redeem = async (proof: string) => worker.fetch(new Request(tokenURL, {
+    method: "POST",
+    headers: { ...tokenHeaders, DPoP: proof },
+    body: (await approvedTokenRequest("create", bearerEnv)).form,
+  }), bearerEnv, createExecutionContext());
+
+  const issued = await (await redeem(await dpopProof(tokenURL, "POST", keyPair))).json() as { access_token: string };
+  expect(issued).toMatchObject({ token_type: "DPoP", expires_in: 3_600 });
+  expect((await postNote(issued.access_token, bearerEnv)).status).toBe(401);
+  // A bad proof is an error, never a reason for a weaker token.
+  const bad = await redeem("not a proof");
+  expect(bad.status).toBe(400);
+  expect(await bad.json()).toMatchObject({ error: "invalid_dpop_proof" });
+});
+
+test("apps without DPoP: the approval page, the metadata and the challenges say so (#2686)", async () => {
+  const keeps = "The app can keep this access for 30 days.";
+  expect((await approvedTokenRequest("create", bearerEnv)).page).toContain(keeps);
+  expect((await approvedTokenRequest("create")).page).not.toContain(keeps);
+
+  const get = (path: string) => worker.fetch(
+    new Request(`https://owner.example${path}`), bearerEnv, createExecutionContext());
+  const metadata = await (await get("/.well-known/oauth-protected-resource")).json();
+  expect(metadata).toMatchObject({ bearer_methods_supported: ["header"] });
+  expect(metadata).not.toHaveProperty("dpop_bound_access_tokens_required");
+
+  const resource = 'resource_metadata="https://owner.example/.well-known/oauth-protected-resource"';
+  for (const path of ["/micropub?q=config", "/microsub?action=channels"]) {
+    const response = await get(path);
+    expect(response.status, path).toBe(401);
+    const challenge = response.headers.get("www-authenticate") ?? "";
+    expect(challenge.startsWith("DPoP "), path).toBe(true);
+    expect(challenge.endsWith(`Bearer ${resource}`), `${path}: ${challenge}`).toBe(true);
+  }
+});
+
 test("microsub: 503 when MICROSUB_DB isn't bound", async () => {
   const { MICROSUB_DB: _unusedDB, ...envWithoutDB } = testEnv;
   const response = await worker.fetch(
@@ -3016,6 +3453,40 @@ test("gated permalink fallback: unrelated 404s are untouched, plausible post URL
   }
 });
 
+test("read gate: a post from before the site got its domain is at the same path on the domain (#2688)", async () => {
+  const store = createMicropubStore({ MICROPUB_DB: testEnv.MICROPUB_DB! });
+  const insert = (url: string, name: string, now: number) => store.insertPost({
+    url, type: "h-entry", properties: { name: [name], visibility: ["contacts"] }, now,
+  });
+  await insert("https://my-site.me.workers.dev/notes/moved-post", "Made on workers.dev", 2_000);
+  await insert("https://my-site.me.workers.dev/notes/reused-path", "The older one", 2_000);
+  await insert("https://owner.example/notes/reused-path", "The newer one", 3_000);
+  await testEnv.SOCIAL_KV!.put("contacts:allowlist", JSON.stringify(["alice.example"]));
+  const headers = { Cookie: await sessionCookieFor("https://alice.example/") };
+  const read = (path: string, init: RequestInit = { headers }) => worker.fetch(
+    new Request(`https://owner.example${path}`, init),
+    { ...testEnv, ASSETS: assetsAlways404() },
+    createExecutionContext(),
+  );
+
+  const moved = await read("/notes/moved-post");
+  expect(moved.status).toBe(200);
+  const page = await moved.text();
+  expect(page).toContain("Made on workers.dev");
+  expect(page).toContain('class="u-url" href="https://owner.example/notes/moved-post"');
+  expect(await (await read("/notes/reused-path")).text()).toContain("The newer one");
+  expect((await read("/notes/moved")).status).toBe(404);
+  expect((await read("/notes/moved-post", {})).status).toBe(403);
+
+  const feed = await (await read("/contacts/feed")).text();
+  expect(feed).toContain('href="https://owner.example/notes/moved-post"');
+  expect(feed).not.toContain("workers.dev/notes");
+
+  // A deleted post stays deleted, also when an older one has its path.
+  await store.setDeleted("https://owner.example/notes/reused-path", true, 4_000);
+  expect((await read("/notes/reused-path")).status).toBe(404);
+});
+
 // --- MCP server endpoint (#1576) ----------------------------------------------------------
 
 test("handleMcp: 404 when experimental.mcp is disabled", async () => {
@@ -3448,7 +3919,7 @@ const emdashArticle: PublishedPost = {
 
 test("syndication: a published article reaches followers through the outbox, and the hub is told", async () => {
   const ctx = createExecutionContext();
-  const outcome = await syndicatePublishedPost(emdashArticle, testEnv, ctx, { origin: "https://owner.example", federation: { kind: "create", objectId: newPostObjectIri("https://owner.example") } });
+  const outcome = await syndicatePublishedPost(emdashArticle, testEnv, ctx, { origin: "https://owner.example", federation: { kind: "create", objectId: newPostObjectIri("https://owner.example", testEnv) } });
   await waitOnExecutionContext(ctx);
   expect(outcome).toMatchObject({ activityPub: "published", webmentions: { targets: 0, delivered: 0 }, websub: "notified" });
 
@@ -3466,7 +3937,7 @@ test("syndication: an article already federated isn't posted again; a site witho
   expect(skipped.activityPub).toBe("skipped");
 
   const { AP_PUBLISH_TOKEN: _token, ...withoutActivityPub } = testEnv;
-  const unavailable = await syndicatePublishedPost(emdashArticle, withoutActivityPub as WorkerEnv, createExecutionContext(), { origin: "https://owner.example", federation: { kind: "create", objectId: newPostObjectIri("https://owner.example") } });
+  const unavailable = await syndicatePublishedPost(emdashArticle, withoutActivityPub as WorkerEnv, createExecutionContext(), { origin: "https://owner.example", federation: { kind: "create", objectId: newPostObjectIri("https://owner.example", testEnv) } });
   expect(unavailable.activityPub).toBe("unavailable");
   const { WEBSUB_QUEUE: _queue, ...withoutWebSub } = testEnv;
   expect((await syndicatePublishedPost(emdashArticle, withoutWebSub as WorkerEnv, createExecutionContext(), { origin: "https://owner.example", federation: null })).websub).toBe("unavailable");
@@ -3533,7 +4004,7 @@ test("syndication: a removed post's linked sites are re-sent its Webmentions fro
 
 test("syndication: an edit reaches followers as an Update of the same object, and an unpublish as a Delete (#2174)", async () => {
   const post = { ...emdashArticle, name: "Council vote, draft", url: "https://owner.example/articles/council-vote-2174/" };
-  const objectId = newPostObjectIri("https://owner.example");
+  const objectId = newPostObjectIri("https://owner.example", testEnv);
   expect(objectId).toMatch(/^https:\/\/owner\.example\/users\/site\/outbox\/[0-9a-f-]{36}\/object$/);
   const created = await syndicatePublishedPost(post, testEnv, createExecutionContext(), { origin: "https://owner.example", federation: { kind: "create", objectId } });
   expect(created.activityPub).toBe("published");
@@ -3565,7 +4036,7 @@ test("syndication: an edit reaches followers as an Update of the same object, an
 });
 
 test("syndication: an Update always says when, so servers refresh the post (#2174)", async () => {
-  const objectId = newPostObjectIri("https://owner.example");
+  const objectId = newPostObjectIri("https://owner.example", testEnv);
   await syndicatePublishedPost(emdashArticle, testEnv, createExecutionContext(), { origin: "https://owner.example", federation: { kind: "create", objectId } });
   const before = Date.now();
   await syndicatePublishedPost({ ...emdashArticle, name: "Retitled" }, testEnv, createExecutionContext(), { origin: "https://owner.example", federation: { kind: "update", objectId } });

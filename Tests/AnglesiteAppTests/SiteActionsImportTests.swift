@@ -73,6 +73,31 @@ struct SiteActionsImportTests {
         #expect(registeredPackage?.url == dest)
     }
 
+    @Test("an imported Astro site with no .site-config opens, and its first commit has the new file (#2674)")
+    func importedAstroSiteIsValid() async throws {
+        let root = try tempDir()
+        defer { try? FileManager.default.removeItem(at: root) }
+        let source = root.appendingPathComponent("example.com", isDirectory: true)
+        try FileManager.default.createDirectory(at: source, withIntermediateDirectories: true)
+        try "export default {};\n".write(
+            to: source.appendingPathComponent("astro.config.ts"), atomically: true, encoding: .utf8)
+        let store = SiteStore(persistenceURL: root.appendingPathComponent("recents.json"))
+
+        let site = try await SiteActions.importDirectory(
+            source,
+            toPackageAt: root.appendingPathComponent("Imported.anglesite", isDirectory: true),
+            displayName: "example.com",
+            bootstrapGit: { sourceDirectory in
+                #expect(FileManager.default.fileExists(
+                    atPath: sourceDirectory.appendingPathComponent(".site-config").path))
+            },
+            register: { try await store.record($0) }
+        )
+
+        #expect(site.isValid)
+        #expect(site.missingSentinels.isEmpty)
+    }
+
     @Test("import seeds gitignore before git bootstrap stages the copied Source")
     func importSeedsGitignoreBeforeBootstrap() async throws {
         let root = try tempDir()

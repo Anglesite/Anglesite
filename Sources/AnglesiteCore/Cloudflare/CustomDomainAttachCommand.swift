@@ -86,6 +86,40 @@ public actor CustomDomainAttachCommand {
         }
     }
 
+    /// Whether `address` still leads to this site's Worker, asked of Cloudflare now (#2680).
+    ///
+    /// `CF_DOMAIN_ATTACHED` says only that it once did, and nothing clears it. So a secret of the
+    /// site must not go to an address from `.site-config` without this check: a domain that lapsed
+    /// or moved can belong to someone else.
+    ///
+    /// - Parameters:
+    ///   - address: The site's address on its own domain. For a `www.` host, the attachment of the
+    ///     domain without it counts too, because the same active zone holds both.
+    ///   - siteDirectory: The site's `Source/`, whose `.site-config` names the Worker.
+    ///   - apiToken: The Cloudflare token.
+    ///   - source: Tags the log line for a failed check.
+    /// - Returns: `false` also when Cloudflare couldn't be asked.
+    public func leadsToSite(
+        _ address: URL, siteDirectory: URL, apiToken: String, source: String = "custom-domain-attach"
+    ) async -> Bool {
+        let config = (try? WebsiteAnalyticsAsset.loadConfig(siteDirectory: siteDirectory)) ?? ""
+        guard let host = address.host?.lowercased(),
+              let workerScriptName = SiteConfigFile.value(forKey: "CF_PROJECT_NAME", in: config),
+              !workerScriptName.isEmpty
+        else { return false }
+        let hosts = host.hasPrefix("www.") ? [host, String(host.dropFirst(4))] : [host]
+        do {
+            for host in hosts where try await client.workerAttached(to: host, apiToken: apiToken) == workerScriptName {
+                return true
+            }
+        } catch {
+            await LogCenter.shared.append(
+                source: source, stream: .stderr,
+                text: "couldn't check whether \(host) still leads to this site: \(error)")
+        }
+        return false
+    }
+
     private func persistAttached(hostname: String, siteDirectory: URL) {
         let configURL = siteDirectory.appendingPathComponent(WebsiteAnalyticsAsset.configRelativePath)
         let config = (try? String(contentsOf: configURL, encoding: .utf8)) ?? ""
