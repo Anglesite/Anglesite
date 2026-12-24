@@ -8,11 +8,6 @@ import Foundation
 struct PreviewDevServerTests {
     private static let config = "import { defineConfig } from \"cf/config\";\nexport default defineConfig({ name: \"it's-a-site\" });\n"
 
-    /// Whether `node` is on PATH; the toolchain test reads the adapter version with it.
-    private static let hasNode: Bool = {
-        (try? run(["sh", "-c", "command -v node"], in: FileManager.default.temporaryDirectory))?.exitCode == 0
-    }()
-
     private static func write(_ text: String, _ root: URL, _ path: String) throws {
         let url = root.appendingPathComponent(path)
         try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
@@ -36,12 +31,16 @@ struct PreviewDevServerTests {
                                    stderr: String(decoding: stderr, as: UTF8.self))
     }
 
-    /// A clone with `cf` installed when `cf` is true, and `@astrojs/cloudflare` at `adapter`.
-    private static func clone(adapter: String, cf: Bool) throws -> URL {
+    /// A clone with `cf` installed when `cf` is true.
+    private static func clone(cf: Bool) throws -> URL {
         let dir = FileManager.default.temporaryDirectory.appendingPathComponent("preview-dev-\(UUID().uuidString)")
         try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
-        try write("{\"version\":\"\(adapter)\"}", dir, "node_modules/@astrojs/cloudflare/package.json")
-        if cf { try write("{\"version\":\"1.1.0\"}", dir, "node_modules/cf/package.json") }
+        if cf {
+            try write("#!/bin/sh\n", dir, "node_modules/.bin/cf")
+            try FileManager.default.setAttributes(
+                [.posixPermissions: 0o755],
+                ofItemAtPath: dir.appendingPathComponent("node_modules/.bin/cf").path)
+        }
         return dir
     }
 
@@ -72,10 +71,9 @@ struct PreviewDevServerTests {
         #expect(argv.last == "")
     }
 
-    @Test("adapter 15 with cf: the file is written byte for byte, and the preview serves the Worker",
-          .enabled(if: PreviewDevServerTests.hasNode))
+    @Test("cf installed: the file is written byte for byte, and the preview serves the Worker")
     func stagesOnCfSite() throws {
-        let dir = try Self.clone(adapter: "15.0.2", cf: true)
+        let dir = try Self.clone(cf: true)
         defer { try? FileManager.default.removeItem(at: dir) }
 
         #expect(try Self.stage(Self.config, in: dir).exitCode == 0)
@@ -97,9 +95,9 @@ struct PreviewDevServerTests {
     }()
 
     @Test("an argument that doesn't decode fails and leaves no file behind",
-          .enabled(if: PreviewDevServerTests.hasNode && PreviewDevServerTests.isLinux))
+          .enabled(if: PreviewDevServerTests.isLinux))
     func failedDecodeLeavesNoFile() throws {
-        let dir = try Self.clone(adapter: "15.0.2", cf: true)
+        let dir = try Self.clone(cf: true)
         defer { try? FileManager.default.removeItem(at: dir) }
         // Valid base64 cut off in the middle of a group: the decoder writes part of it, then fails.
         let cut = String(PreviewDevServer.configArgument(Self.config).dropLast(3))
@@ -112,20 +110,9 @@ struct PreviewDevServerTests {
         #expect(try Self.run(["sh", "-c", PreviewDevServer.servesWorkerTest], in: dir).exitCode != 0)
     }
 
-    @Test("adapter 14: nothing is written, and the separate session stays", .enabled(if: PreviewDevServerTests.hasNode))
-    func skipsOnOlderAdapter() throws {
-        let dir = try Self.clone(adapter: "14.3.1", cf: true)
-        defer { try? FileManager.default.removeItem(at: dir) }
-
-        #expect(try Self.stage(Self.config, in: dir).exitCode == 0)
-
-        #expect(!FileManager.default.fileExists(atPath: dir.appendingPathComponent(CloudflareConfigFile.filename).path))
-        #expect(try Self.run(["sh", "-c", PreviewDevServer.servesWorkerTest], in: dir).exitCode != 0)
-    }
-
-    @Test("no cf installed: nothing is written", .enabled(if: PreviewDevServerTests.hasNode))
+    @Test("no cf installed: nothing is written")
     func skipsWithoutCf() throws {
-        let dir = try Self.clone(adapter: "15.0.2", cf: false)
+        let dir = try Self.clone(cf: false)
         defer { try? FileManager.default.removeItem(at: dir) }
 
         #expect(try Self.stage(Self.config, in: dir).exitCode == 0)
@@ -133,9 +120,9 @@ struct PreviewDevServerTests {
         #expect(!FileManager.default.fileExists(atPath: dir.appendingPathComponent(CloudflareConfigFile.filename).path))
     }
 
-    @Test("an empty argument writes nothing, and the preview doesn't serve the Worker", .enabled(if: PreviewDevServerTests.hasNode))
+    @Test("an empty argument writes nothing, and the preview doesn't serve the Worker")
     func skipsWithoutConfig() throws {
-        let dir = try Self.clone(adapter: "15.0.2", cf: true)
+        let dir = try Self.clone(cf: true)
         defer { try? FileManager.default.removeItem(at: dir) }
 
         #expect(try Self.stage(nil, in: dir).exitCode == 0)
