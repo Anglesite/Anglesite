@@ -4,7 +4,7 @@ import Foundation
 /// publishes through ``DeployCommand`` so build and pre-deploy security checks stay in path.
 ///
 /// This is the app-side integration seam for `@dwk/workers`: it creates the backing Cloudflare
-/// resources with wrangler, writes a concrete `wrangler.toml`, then asks the existing deploy
+/// resources with `cf`, writes a concrete `cloudflare.config.ts`, then asks the existing deploy
 /// pipeline to build, scan, and deploy the composed Worker.
 /// The Worker source itself stays in the template's `worker/worker.ts`; when the upstream
 /// `@dwk/*` packages are stable, that file is the only protocol-specific piece that needs to
@@ -12,7 +12,7 @@ import Foundation
 public actor SocialWorkerProvisionCommand {
     /// Outcome of one `provision()` run. Every case carries the `resources` provisioned so far
     /// because provisioning is incremental and resumable: a failure partway through must not lose
-    /// the D1/KV/R2/Queue ids already created, or a retry would re-create them against wrangler.
+    /// the D1/KV/R2/Queue ids already created, or a retry would re-create them.
     public enum Result: Sendable, Equatable {
         /// Provisioning and the downstream deploy both completed; `url` is the live Worker URL.
         case succeeded(url: URL, resources: WorkerComposition.ProvisionedResources, duration: TimeInterval)
@@ -28,7 +28,7 @@ public actor SocialWorkerProvisionCommand {
         /// (`SiteSettings.workerDeployed`/`.workerProvisioned` in `Config/settings.plist`, #1960) — mirrors
         /// `DeployCommand.Result.workerNameConflict` rather than collapsing it, so callers can
         /// drive the same rename-and-retry UX (#740). Checked at the very start of `provision()`,
-        /// before any wrangler call runs against the name, so a genuine collision is caught before
+        /// before any `cf` call runs against the name, so a genuine collision is caught before
         /// this site's own D1/KV/R2/secret provisioning could touch a foreign project (#1075).
         case workerNameConflict(name: String, resources: WorkerComposition.ProvisionedResources)
         /// Mirrors `DeployCommand.Result.domainConfigDrift` (#1173) — the downstream deploy's
@@ -38,7 +38,7 @@ public actor SocialWorkerProvisionCommand {
         /// drift here typically has no resources yet; `resources` still rides along, same as
         /// `.blocked`, for the case where a prior partial attempt already created some.
         case domainConfigDrift(findings: [DomainConfigAudit.Finding], resources: WorkerComposition.ProvisionedResources)
-        /// A wrangler call, secret push, or the downstream deploy failed. `exitCode` is `nil` when
+        /// A `cf` call, or the downstream deploy failed. `exitCode` is `nil` when
         /// the process couldn't run at all (as opposed to running and exiting non-zero).
         case failed(reason: String, exitCode: Int32?, resources: WorkerComposition.ProvisionedResources)
     }
@@ -54,18 +54,6 @@ public actor SocialWorkerProvisionCommand {
     /// from `CloudflareDeployTarget` (like `TokenSource` above) rather than a second, independent
     /// definition of the same shape.
     public typealias AccountIDSource = CloudflareDeployTarget.AccountIDSource
-    /// Pushes one Cloudflare Worker secret whose value can't travel as a plain CLI argument
-    /// (`wrangler secret put <NAME>` reads its value from stdin). Its production conformer
-    /// (`ContainerCommandRunner.secretRunner`) runs a small in-guest shell script that reads
-    /// `value` from an environment variable rather than stdin — the container-exec seam
-    /// (`LocalContainerControl.exec`) is one-shot with no stdin plumbing.
-    public typealias SecretRunner = @Sendable (
-        _ siteDirectory: URL,
-        _ name: String,
-        _ value: String,
-        _ environment: [String: String],
-        _ source: String
-    ) async throws -> ProcessSupervisor.RunResult
     /// Produces (generating and persisting on first call, per site) the ActivityPub actor's
     /// signing keypair and publish token. Defaults to the real Keychain via
     /// `ActivityPubKeyProvisioning`; tests inject a fake to avoid touching the real login
@@ -90,7 +78,6 @@ public actor SocialWorkerProvisionCommand {
     private let solidOidcSigningKeySource: SolidOidcSigningKeySource
     private let webdavPepperSource: WebdavPepperSource
     private let signInSecretStore: any SecretStore
-    private let secretRunner: SecretRunner
     private let workerScriptNamesSource: CloudflareDeployTarget.WorkerScriptNamesSource
     private let accountIDSource: AccountIDSource
     /// Forwarded into the internal `CloudflareDeployTarget` (#2081). Internal, like
@@ -114,7 +101,6 @@ public actor SocialWorkerProvisionCommand {
         webdavPepperSource: @escaping WebdavPepperSource = SocialWorkerProvisionCommand.defaultWebdavPepperSource,
         /// Keeps the secrets for signing in to the site (#2707, `OwnerSignIn`).
         signInSecretStore: any SecretStore = PlatformSecretStore.make(),
-        secretRunner: @escaping SecretRunner = SocialWorkerProvisionCommand.defaultSecretRunner,
         workerScriptNamesSource: @escaping CloudflareDeployTarget.WorkerScriptNamesSource = CloudflareDeployTarget.defaultWorkerScriptNames,
         /// Same seam shape as `workerScriptNamesSource`; only used by the inbox-capture block
         /// (#764) to persist the owning account id.
@@ -149,7 +135,6 @@ public actor SocialWorkerProvisionCommand {
         self.solidOidcSigningKeySource = solidOidcSigningKeySource
         self.webdavPepperSource = webdavPepperSource
         self.signInSecretStore = signInSecretStore
-        self.secretRunner = secretRunner
         self.workerScriptNamesSource = workerScriptNamesSource
         self.accountIDSource = accountIDSource
         self.durableObjectClassesSource = durableObjectClassesSource
@@ -161,7 +146,7 @@ public actor SocialWorkerProvisionCommand {
     }
 
     /// Provisions every Cloudflare resource the active workers need (D1, KV, R2, Queues,
-    /// secrets), regenerates `wrangler.toml`, then hands off to `DeployCommand` (via
+    /// secrets), writes `cloudflare.config.ts`, then hands off to `DeployCommand` (via
     /// `SocialWorkerProvisionTarget`) to build, scan, and publish. Idempotent and resumable: each
     /// resource is created only if not already known (from `knownResources`), and config is
     /// persisted after every successful step so a failure partway through never loses ids already
@@ -169,19 +154,19 @@ public actor SocialWorkerProvisionCommand {
     public func provision(
         siteID: String,
         siteDirectory: URL,
-        /// The site's `Config/` directory — where `wrangler.toml` and the deploy markers live
+        /// The site's `Config/` directory — where `cloudflare.config.ts` and the deploy markers live
         /// (#1960) — forwarded to `DeployCommand.deploy`, which also uses it for route-coverage
         /// scanning and the deployed-routes snapshot write (#530).
         configDirectory: URL,
         siteName: String,
         workers: [WorkerDescriptor],
         /// Effective active dynamic-route claims (#746), pre-validated via
-        /// `WorkerRouteClaims.activeClaims`. Written into `wrangler.toml` as selective
+        /// `WorkerRouteClaims.activeClaims`. Written into `cloudflare.config.ts` as selective
         /// `[assets].run_worker_first` patterns; empty = no worker-first routes.
         routeClaims: [WorkerRouteClaim] = [],
         /// Resources already known from `SiteSettings.provisionedWorkerResources` (#709) — the
         /// sole source of truth for already-provisioned resource ids. Durable across a worker
-        /// being deactivated (which drops its binding block from the generated `wrangler.toml`)
+        /// being deactivated (which drops its binding block from the generated `cloudflare.config.ts`)
         /// and later reactivated. The default (`.init()`, all-nil) means no resources are known
         /// yet, so every one needed by the active workers is (re-)created.
         knownResources: WorkerComposition.ProvisionedResources = .init(),
@@ -191,84 +176,84 @@ public actor SocialWorkerProvisionCommand {
         /// degrades gracefully (worker.ts no-ops the queue consumer without it).
         siteURL: String? = nil,
         /// The site's display name (`SiteSettings.displayName`), threaded into the ActivityPub
-        /// actor's `AP_DISPLAY_NAME` var via `WorkerComposition.generateWranglerToml`. `nil` when
+        /// actor's `AP_DISPLAY_NAME` var via `WorkerComposition.compose`. `nil` when
         /// unknown — the composed Worker's actor document then falls back to a fixed generic
         /// name (`worker.ts`'s concern, not this function's).
         displayName: String? = nil,
         /// The site's ActivityPub handle override (`.site-config`'s `AP_USERNAME`, #1239 —
         /// `DeployCoordinator.resolveActivityPubUsername`), threaded into `AP_USERNAME` via
-        /// `WorkerComposition.generateWranglerToml`. `nil` when unset — the composed Worker's
+        /// `WorkerComposition.compose`. `nil` when unset — the composed Worker's
         /// `preferredUsername` then falls back to deriving one from the serving hostname
         /// (`worker.ts`'s concern, not this function's).
         apUsername: String? = nil,
         /// The site's ActivityPub avatar (`DeployCoordinator.resolveActivityPubIcon`, #1771 —
         /// `.site-config`'s `AP_ICON` override or the site's `apple-touch-icon.png`), threaded
-        /// into `AP_ICON` via `WorkerComposition.generateWranglerToml`. `nil` when the site has
+        /// into `AP_ICON` via `WorkerComposition.compose`. `nil` when the site has
         /// no image — the composed Worker's actor document then carries no `icon` (`worker.ts`'s
         /// concern, not this function's).
         apIcon: String? = nil,
         /// Actor IRIs of the owner's old Fediverse accounts (``MovedFromAccounts``, #2568),
-        /// threaded into `AP_ALSO_KNOWN_AS` via `WorkerComposition.generateWranglerToml`.
+        /// threaded into `AP_ALSO_KNOWN_AS` via `WorkerComposition.compose`.
         alsoKnownAs: [String] = [],
         /// The bio, banner and links of the Fediverse profile (``FediverseProfile``, #2671),
-        /// threaded into `AP_PROFILE` via `WorkerComposition.generateWranglerToml`.
+        /// threaded into `AP_PROFILE` via `WorkerComposition.compose`.
         apProfile: String? = nil,
         /// The last part of an older actor's address and whether it keeps its shared inbox
         /// (``ActivityPubActor``, #2684), threaded into `AP_ACTOR_SLUG` and `AP_SHARED_INBOX` via
-        /// `WorkerComposition.generateWranglerToml`.
+        /// `WorkerComposition.compose`.
         apActorSlug: String? = nil,
         apSharedInbox: Bool = false,
         /// Since when apps that can't make a DPoP-bound token may sign in (``PostingAppAccess``,
         /// #2686), threaded into `INDIEAUTH_BEARER_TOKENS_SINCE` via
-        /// `WorkerComposition.generateWranglerToml`.
+        /// `WorkerComposition.compose`.
         bearerTokensSince: String? = nil,
         /// Effective active dynamic `/.well-known/` route claims (#746), with owner attribution —
         /// forwarded verbatim to `DeployCommand.deploy`'s pre-build #744 collision check, the same
         /// way `DeployModel.runDeploy` threads `WorkerRouteClaims.wellKnownClaims(routeClaims)`
         /// for the GUI path (#934). Distinct from `routeClaims` above (`[WorkerRouteClaim]`, used
-        /// only to compose `wrangler.toml`) because the collision check needs the `OwnedClaim`
+        /// only to compose `cloudflare.config.ts`) because the collision check needs the `OwnedClaim`
         /// wrapper's owner attribution.
         wellKnownDynamicClaims: [WorkerRouteClaims.OwnedClaim] = [],
         /// Whether inbox capture's `/inbox` route should be provisioned this run
         /// (`SiteSettings.inboxCaptureEnabled`, #764). `false` (the default) matches every
         /// existing caller's behavior unchanged — the KV namespace is created (or, if
-        /// `knownResources`/a prior `wrangler.toml` already has one, reused) only when `true`.
+        /// `knownResources`/a prior `cloudflare.config.ts` already has one, reused) only when `true`.
         inboxCaptureEnabled: Bool = false,
         /// The owner's email address (`DeployCoordinator.resolveInboxForwardEmail`, #1570) that
         /// `/inbox` submissions additionally forward to, alongside the existing KV→git capture.
-        /// Forwarded verbatim to `WorkerComposition.generateWranglerToml`, which already ignores
+        /// Forwarded verbatim to `WorkerComposition.compose`, which already ignores
         /// it unless `inboxCaptureEnabled` is `true` and omits the `[[send_email]]` binding for
         /// an implausible value. `nil` (the default) matches every existing caller unchanged.
         inboxForwardEmail: String? = nil,
         /// This site's ActivityPub actor type (V-5.1b, #907; `SiteSettings`'s sibling concept
         /// to `communityActorURL`) — `"Group"` for a hosted community, `nil` for an ordinary
-        /// Person actor. Forwarded verbatim to `WorkerComposition.generateWranglerToml`, which
+        /// Person actor. Forwarded verbatim to `WorkerComposition.compose`, which
         /// already only emits a var when this is exactly `"Group"`.
         activityPubActorType: String? = nil,
         /// Actor IRIs authorized to moderate this site's Group actor (`SiteSettings.moderators`).
-        /// Ignored for a Person actor, same as `WorkerComposition.generateWranglerToml`'s own
+        /// Ignored for a Person actor, same as `WorkerComposition.compose`'s own
         /// `moderators` parameter.
         moderators: [String]? = nil,
         /// The site's currently-declared experiments (`DomainConfig.Experiments.active`, #1270
-        /// slice 3) — forwarded to `WorkerComposition.generateWranglerToml` unchanged. Only
+        /// slice 3) — forwarded to `WorkerComposition.compose` unchanged. Only
         /// entries with `status == "running"` do anything: they extend the D1-provisioning gate
         /// below (so a static-only site's first running experiment still gets the shared
         /// `"\(siteName)-social"` database) and get their `EXPERIMENTS_DB` migration applied
-        /// after `wrangler.toml` carries a concrete database id, mirroring the IndieAuth
+        /// after `cloudflare.config.ts` carries a concrete database id, mirroring the IndieAuth
         /// `AUTH_DB` migration below.
         experiments: [DomainConfig.Experiments.Experiment] = [],
         /// Whether this site's `experimental.mcp` flag is on (#1576, `DeployCoordinator.resolveMCPEnabled`).
-        /// Forwarded to `WorkerComposition.generateWranglerToml` unchanged, and — separately —
+        /// Forwarded to `WorkerComposition.compose` unchanged, and — separately —
         /// extends the `SOCIAL_KV` provisioning gate below: a plain-blog site with no
         /// `needsKV`-flagged worker active still needs `SOCIAL_KV` when MCP is on, since
         /// `worker/mcp-server.ts`'s rate limiter binds to it.
         mcpEnabled: Bool = false,
         /// Whether the composed Worker opts into Cloudflare Workers Issues (#2095,
-        /// `AppSettings.tracksWorkerIssues`). Forwarded to `WorkerComposition.generateWranglerToml`
+        /// `AppSettings.tracksWorkerIssues`). Forwarded to `WorkerComposition.compose`
         /// unchanged; provisions nothing of its own.
         issuesEnabled: Bool = false,
         /// The Workers Issues relay domain proof (#2095 slice 5, `WorkerIssuesProof.valueForPublish`),
-        /// forwarded to `WorkerComposition.generateWranglerToml` unchanged.
+        /// forwarded to `WorkerComposition.compose` unchanged.
         issuesProof: String? = nil,
         /// The site's currently published route set, forwarded verbatim to `DeployCommand.deploy`.
         currentRoutes: [String] = [],
@@ -286,21 +271,9 @@ public actor SocialWorkerProvisionCommand {
         /// Forwarded verbatim to `DeployCommand.deploy`, for the site's publish history (#2213).
         publishOrigin: PublishHistoryEntry.Origin = .manual
     ) async -> Result {
-        // #1821 PR review: `knownResources` (from `SiteSettings.provisionedWorkerResources`) is
-        // the primary source of truth, but it's only backfilled by a *successful* `provision()`
-        // call — a site whose Worker resources were created before that persistence existed (or
-        // whose settings were reset independently of its `wrangler.toml`) would otherwise look
-        // unprovisioned here and re-issue `wrangler d1/kv/r2/queues create` against names that
-        // already exist on the account, which Cloudflare rejects. Falling back to a best-effort
-        // scrape of the site's own `wrangler.toml` — the same file `persistConfig` writes the
-        // real ids into — is strictly safer than trusting the caller-supplied value alone.
-        //
-        // #2103: an EmDash site publishes as its EmDash Worker instead, whose `Config/wrangler.toml`
-        // is EmDash's, so there is nothing of the social composition's to scrape from it.
+        // #2103: an EmDash site publishes as its EmDash Worker instead.
         let publishesEmDash = SiteEditingSurfaces.forSourceDirectory(siteDirectory).serverRenderedDeploy
-        let resources = knownResources == .init() && !publishesEmDash
-            ? Self.readPersistedResources(configDirectory: configDirectory, sourceDirectory: siteDirectory)
-            : knownResources
+        let resources = knownResources
 
         let token: String?
         do {
@@ -344,7 +317,7 @@ public actor SocialWorkerProvisionCommand {
             var social: EmDashDeployTarget.SocialProvisioner?
             if !composable.isEmpty {
                 let keyPairSource = keyPairSource, solidOidcSigningKeySource = solidOidcSigningKeySource
-                let webdavPepperSource = webdavPepperSource, secretRunner = secretRunner
+                let webdavPepperSource = webdavPepperSource
                 let signInSecretStore = signInSecretStore, accountIDSource = accountIDSource
                 social = { (composeInto: @escaping SocialWorkerProvisionTarget.ComposeInto) -> SocialWorkerProvisionTarget in
                     SocialWorkerProvisionTarget(
@@ -357,13 +330,12 @@ public actor SocialWorkerProvisionCommand {
                         activityPubActorType: activityPubActorType, moderators: moderators,
                         keyPairSource: keyPairSource, solidOidcSigningKeySource: solidOidcSigningKeySource,
                         webdavPepperSource: webdavPepperSource, signInSecretStore: signInSecretStore,
-                        secretRunner: secretRunner,
                         accountIDSource: accountIDSource, composeInto: composeInto)
                 }
             }
             let target = EmDashDeployTarget(
                 cloudflareTarget: cloudflareTarget, siteName: siteName,
-                encryptionKeySource: emdashEncryptionKeySource, secretRunner: secretRunner, social: social)
+                encryptionKeySource: emdashEncryptionKeySource, social: social)
             let deployResult = await DeployCommand(target: target, executor: executor).deploy(
                 siteID: siteID, siteDirectory: siteDirectory, configDirectory: configDirectory,
                 currentRoutes: currentRoutes,
@@ -389,7 +361,7 @@ public actor SocialWorkerProvisionCommand {
             issuesEnabled: issuesEnabled, issuesProof: issuesProof,
             keyPairSource: keyPairSource, solidOidcSigningKeySource: solidOidcSigningKeySource,
             webdavPepperSource: webdavPepperSource, signInSecretStore: signInSecretStore,
-            secretRunner: secretRunner, accountIDSource: self.accountIDSource)
+            accountIDSource: self.accountIDSource)
 
         let deployResult = await DeployCommand(target: target, executor: executor).deploy(
             siteID: siteID, siteDirectory: siteDirectory, configDirectory: configDirectory,
@@ -415,88 +387,6 @@ public actor SocialWorkerProvisionCommand {
             return .domainConfigDrift(findings: findings, resources: finalResources)
         case .failed(let reason, let exitCode):
             return .failed(reason: reason, exitCode: exitCode, resources: finalResources)
-        }
-    }
-
-    /// Best-effort recovery of already-provisioned resource ids from the site's own
-    /// `Config/wrangler.toml` (#1960) — the fallback `provision()` uses when `knownResources`
-    /// (normally seeded from `SiteSettings.provisionedWorkerResources`) is empty, so a site whose
-    /// resources were created before that persisted field existed (or whose settings were reset
-    /// independently of its `wrangler.toml`) doesn't get silently treated as unprovisioned and
-    /// re-create Cloudflare resources that already exist. A site that predates the relocation and
-    /// somehow reached a deploy before `DeployStateRelocation` moved its file is read from the
-    /// legacy `Source/wrangler.toml` as a last resort. `.init()` (all-nil) when there's no file to
-    /// read, which `provision()` then treats exactly like a genuinely fresh site.
-    static func readPersistedResources(configDirectory: URL, sourceDirectory: URL) -> WorkerComposition.ProvisionedResources {
-        guard let toml = WranglerConfigFile.read(configDirectory: configDirectory)
-                ?? (try? String(contentsOf: WranglerConfigFile.legacyURL(sourceDirectory: sourceDirectory), encoding: .utf8))
-        else {
-            return .init()
-        }
-        // Three features each own a queue; the generated names are deterministic
-        // (`<site>-webmention` / `<site>-websub` / `<site>-microsub`), so classify every
-        // `queue = "…"` value by its suffix rather than taking the first match (which would
-        // mis-assign whichever block happened to be emitted first). All matches are positive
-        // (rather than "webmention = doesn't end in -websub") so a future queue-backed feature
-        // can't get silently misclassified as another's queue just because it doesn't end in
-        // that other feature's suffix.
-        let queueNames = extractAllTomlStrings(named: "queue", from: toml)
-        // Same reasoning applies to R2 bucket names: Micropub's `MEDIA` bucket
-        // (`<site>-media`) and solid-pod/webdav's `BLOBS` bucket (`<site>-pod-blobs`) can both
-        // be present as separate `[[r2_buckets]]` blocks, so classify every `bucket_name = "…"`
-        // value by its suffix rather than taking the first match — otherwise a redeploy with
-        // both buckets provisioned would read back only one, and the other would look
-        // unprovisioned and get re-created against wrangler on every deploy.
-        let bucketNames = extractAllTomlStrings(named: "bucket_name", from: toml)
-        return .init(
-            d1DatabaseID: extractTomlString(named: "database_id", from: toml),
-            // KV namespace ids are opaque Cloudflare-assigned strings, not deterministic names
-            // like the queue/bucket names above — they can't be classified by suffix. Instead,
-            // `wrangler.toml` can carry up to two `[[kv_namespaces]]` blocks (SOCIAL_KV and
-            // INBOX_KV), each with its own `binding = "…"` line immediately followed by its own
-            // `id = "…"` line (see `WorkerComposition.generateWranglerToml`'s `[[kv_namespaces]]`
-            // emission), so `extractKVNamespaceID` scopes the match to the binding line that
-            // precedes it. A flat first-`id`-match scrape would misattribute INBOX_KV's id to
-            // this field whenever SOCIAL_KV wasn't also present.
-            kvNamespaceID: extractKVNamespaceID(binding: "SOCIAL_KV", from: toml),
-            r2BucketName: bucketNames.first(where: { $0.hasSuffix("-media") }),
-            queueName: queueNames.first(where: { $0.hasSuffix("-webmention") }),
-            websubQueueName: queueNames.first(where: { $0.hasSuffix("-websub") }),
-            microsubQueueName: queueNames.first(where: { $0.hasSuffix("-microsub") }),
-            podBlobsR2BucketName: bucketNames.first(where: { $0.hasSuffix("-pod-blobs") }),
-            inboxKVNamespaceID: extractKVNamespaceID(binding: "INBOX_KV", from: toml)
-        )
-    }
-
-    private static func extractTomlString(named key: String, from toml: String) -> String? {
-        extractAllTomlStrings(named: key, from: toml).first
-    }
-
-    /// Finds a `[[kv_namespaces]]` block by its `binding = "<name>"` line and returns the
-    /// `id = "…"` value immediately following it in that same block. `generateWranglerToml`
-    /// always emits `binding` immediately followed by `id` within a `[[kv_namespaces]]` block, so
-    /// matching that adjacency is enough to scope the match to the right block without a full
-    /// TOML parser.
-    private static func extractKVNamespaceID(binding: String, from toml: String) -> String? {
-        let escaped = NSRegularExpression.escapedPattern(for: binding)
-        let pattern = ##"(?m)^\s*binding\s*=\s*"@@BINDING@@"\s*\n\s*id\s*=\s*"([^"]+)""##
-            .replacingOccurrences(of: "@@BINDING@@", with: escaped)
-        guard let regex = try? NSRegularExpression(pattern: pattern),
-              let match = regex.firstMatch(in: toml, range: NSRange(toml.startIndex..., in: toml)),
-              match.numberOfRanges > 1,
-              let range = Range(match.range(at: 1), in: toml)
-        else { return nil }
-        return String(toml[range])
-    }
-
-    private static func extractAllTomlStrings(named key: String, from toml: String) -> [String] {
-        let escaped = NSRegularExpression.escapedPattern(for: key)
-        let pattern = #"(?m)^\s*#(KEY)\s*=\s*"([^"]+)""#.replacingOccurrences(of: "#(KEY)", with: escaped)
-        guard let regex = try? NSRegularExpression(pattern: pattern) else { return [] }
-        return regex.matches(in: toml, range: NSRange(toml.startIndex..., in: toml)).compactMap { match in
-            guard match.numberOfRanges > 1, let range = Range(match.range(at: 1), in: toml) else { return nil }
-            let value = String(toml[range])
-            return value.isEmpty ? nil : value
         }
     }
 
@@ -537,15 +427,6 @@ public actor SocialWorkerProvisionCommand {
             }
         }
         return nil
-    }
-
-    /// Same host-Node retirement stance as `HostDeployExecutor`'s production default, for the
-    /// secret-push seam: fails with a logged explanation instead of spawning; production injects
-    /// `ContainerCommandRunner.secretRunner`.
-    public static let defaultSecretRunner: SecretRunner = { siteDirectory, name, value, environment, source in
-        let reason = HostNodeRetirement.reason("social worker secret provisioning")
-        await LogCenter.shared.append(source: source, stream: .stderr, text: reason)
-        return ProcessSupervisor.RunResult(stdout: reason, stderr: "", exitCode: 127)
     }
 
     /// Production ``KeyPairSource``: the real per-site ActivityPub secrets, generated once and

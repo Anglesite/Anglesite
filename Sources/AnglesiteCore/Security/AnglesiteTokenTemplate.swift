@@ -26,7 +26,7 @@ public enum AnglesiteTokenTemplate {
     /// reads its state.
     public static let permissionGroups: [(key: String, type: String)] = [
         // Deploy (the original "Edit Cloudflare Workers" set), plus Account Settings: Read
-        // (#1853) — `wrangler deploy` (and this app's own account-id lookups, e.g.
+        // (#1853) — `cf deploy` (and this app's own account-id lookups, e.g.
         // `HTTPCloudflareClient.accountID`) call `GET /accounts` to resolve which account to
         // publish under, and that call 401s without this permission even though the rest of the
         // token authenticates fine. Cloudflare's own built-in "Edit Cloudflare Workers" template

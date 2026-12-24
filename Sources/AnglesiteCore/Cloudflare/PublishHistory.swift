@@ -54,7 +54,7 @@ public struct PublishHistoryEntry: Codable, Sendable, Equatable {
 }
 
 /// One static file in an asset manifest: the hash and size Cloudflare keys it by. The shape
-/// `scripts/asset-manifest.ts` prints and wrangler uploads.
+/// `scripts/asset-manifest.ts` prints and `cf` uploads.
 public struct AssetManifestFile: Codable, Sendable, Hashable {
     public var hash: String
     public var size: Int

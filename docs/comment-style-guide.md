@@ -25,28 +25,28 @@ documented files predate this rule and won't be mass-edited to add them. If you'
 of those files for an unrelated reason, bringing its doc comments up to this standard is welcome
 opportunistic cleanup, not required.
 
-Example (`Sources/AnglesiteCore/Cloudflare/WorkerComposition.swift:109-142`):
+Example (`Sources/AnglesiteCore/Cloudflare/WorkerComposition.swift`, shortened):
 
 ```swift
-/// Generates a wrangler.toml for a site with the given workers enabled.
+/// Composes the Worker for a site with the given workers enabled.
 ///
 /// - Parameters:
 ///   - siteName: The Worker name (used as the Cloudflare Workers project name). Must satisfy
-///     wrangler's `name` rule, `^[a-z0-9_][a-z0-9_-]*$` — derive it with
+///     Cloudflare's rule, `^[a-z0-9_][a-z0-9_-]*$` — derive it with
 ///     ``WorkerSiteName/derive(from:)`` rather than passing a display name or site UUID.
 ///   - workers: The effective active `@dwk/workers` catalog descriptors. Empty = static-only
 ///     deploy.
 ///   - routeClaims: The effective active dynamic-route claims (#746), already validated by
-///     `WorkerRouteClaims.activeClaims`. Emitted as selective `[assets].run_worker_first`
+///     `WorkerRouteClaims.activeClaims`. Emitted as selective `runWorkerFirst`
 ///     patterns so *only* claimed routes bypass asset-first serving — a static asset can no
 ///     longer shadow an active dynamic route, while every unclaimed path keeps Cloudflare's
 ///     asset-first fallback. Omitted entirely when there are no active dynamic routes.
-/// - Returns: A complete wrangler.toml string.
-/// - Throws: ``ConfigError/invalidSiteName(_:)`` if `siteName` fails wrangler's lowercase
-///   `name` rule, ``ConfigError/invalidR2BucketName(_:)`` if an emitted `bucket_name` fails
-///   wrangler's bucket rule, or ``ConfigError/invalidRouteClaim(path:reason:)`` for a claim
+/// - Returns: A ``Composition`` carrying the Worker and the resources it was composed with.
+/// - Throws: ``ConfigError/invalidSiteName(_:)`` if `siteName` fails Cloudflare's lowercase
+///   rule, ``ConfigError/invalidR2BucketName(_:)`` if a bucket's name fails
+///   Cloudflare's rule, or ``ConfigError/invalidRouteClaim(path:reason:)`` for a claim
 ///   that never passed `WorkerRouteClaims` validation.
-public static func generateWranglerToml(...) -> String
+public static func compose(...) throws -> Composition
 ```
 
 Skip the tags when a function has zero or one self-explanatory parameter, no meaningful return

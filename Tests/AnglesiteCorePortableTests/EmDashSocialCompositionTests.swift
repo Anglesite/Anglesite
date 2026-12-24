@@ -8,7 +8,6 @@ import Testing
 @Suite("EmDash social composition (#2162)")
 struct EmDashSocialCompositionTests {
     private typealias FakeExecutor = EmDashDeployTargetTests.FakeExecutor
-    private typealias Secrets = EmDashDeployTargetTests.Secrets
 
     private static func worker(_ id: String, needsD1: Bool = true, needsKV: Bool = true) -> WorkerDescriptor {
         WorkerDescriptor(
@@ -23,14 +22,16 @@ struct EmDashSocialCompositionTests {
 
     /// A fresh account, as in `EmDashDeployTargetTests`, plus the social endpoints' resources.
     private static let created: [String: DeployStepResult] = [
-        "d1 list --json": .init(exitCode: 0, output: "[]"),
-        "d1 create news-cms": .init(exitCode: 0, output: #"{"uuid":"0f2c1d3e-aaaa-bbbb-cccc-1234567890ab"}"#),
-        "r2 bucket info news-cms-media --json": .init(exitCode: 1, output: "The specified bucket does not exist."),
-        "kv namespace list": .init(exitCode: 0, output: "[]"),
-        "kv namespace create news-cms-session": .init(exitCode: 0, output: #"{ binding = "news-cms-session", id = "5a5b5c5d5e5f" }"#),
-        "secret list --format json": .init(exitCode: 1, output: "Worker \"news\" not found."),
-        "d1 create news-social": .init(exitCode: 0, output: #"{"uuid":"9e8d7c6b-aaaa-bbbb-cccc-1234567890ab"}"#),
-        "kv namespace create news-social": .init(exitCode: 0, output: #"{ binding = "news-social", id = "6a6b6c6d6e6f" }"#),
+        "cf d1 list --name news-cms": .init(exitCode: 0, output: "[]"),
+        "cf d1 create --name news-cms": .init(exitCode: 0, output: #"{"uuid":"0f2c1d3e-aaaa-bbbb-cccc-1234567890ab","name":"news-cms"}"#),
+        "cf r2 buckets get news-cms-media": .init(exitCode: 1, output: "[10006] The specified bucket does not exist."),
+        "cf kv namespaces list --per-page 100 --page 1": .init(exitCode: 0, output: "[]"),
+        "cf kv namespaces create --title news-cms-session": .init(exitCode: 0, output: #"{"id":"5a5b5c5d5e5f","title":"news-cms-session"}"#),
+        "cf workers secrets list --worker news": .init(
+            exitCode: 1, output: "[10007] This Worker does not exist on your account.\n404 Not Found"),
+        "cf d1 create --name news-social": .init(exitCode: 0, output: #"{"uuid":"9e8d7c6b-aaaa-bbbb-cccc-1234567890ab","name":"news-social"}"#),
+        "cf kv namespaces create --title news-social": .init(exitCode: 0, output: #"{"id":"6a6b6c6d6e6f","title":"news-social"}"#),
+        "deploy": .init(exitCode: 1, output: ""),
     ]
 
     private static func tempDir() throws -> URL {
@@ -54,12 +55,14 @@ struct EmDashSocialCompositionTests {
         return store
     }
 
-    private static func target(_ secrets: Secrets, workers: [WorkerDescriptor]) throws -> EmDashDeployTarget {
-        let signIn = try signInStore()
-        let cloudflareTarget = CloudflareDeployTarget(tokenSource: { "tok" })
+    private static func target(
+        workers: [WorkerDescriptor], accountID: String? = "acct-1",
+        signIn: EmDashDeployTargetTests.MemorySecretStore = .init()
+    ) -> EmDashDeployTarget {
+        let cloudflareTarget = CloudflareDeployTarget(tokenSource: { "tok" }, accountIDSource: { _ in accountID })
         return EmDashDeployTarget(
             cloudflareTarget: cloudflareTarget, siteName: "news",
-            encryptionKeySource: { _ in "emdash_enc_v1_key" }, secretRunner: secrets.runner,
+            encryptionKeySource: { _ in "emdash_enc_v1_key" },
             social: { composeInto in
                 SocialWorkerProvisionTarget(
                     cloudflareTarget: cloudflareTarget, siteName: "news", workers: workers,
@@ -67,7 +70,7 @@ struct EmDashSocialCompositionTests {
                     keyPairSource: { _ in .init(privateKeyPem: "private", publicKeyPem: "public", publishToken: "publish") },
                     solidOidcSigningKeySource: { _ in "jwk" }, webdavPepperSource: { _ in "pepper" },
                     signInSecretStore: signIn,
-                    secretRunner: secrets.runner, accountIDSource: { _ in nil }, composeInto: composeInto)
+                    accountIDSource: { _ in nil }, composeInto: composeInto)
             })
     }
 
@@ -76,35 +79,18 @@ struct EmDashSocialCompositionTests {
         let dir = try Self.tempDir()
         defer { try? FileManager.default.removeItem(at: dir) }
         let executor = FakeExecutor(Self.created)
-        let secrets = Secrets()
         let context = Self.context(dir, executor: executor)
-        let target = try Self.target(secrets, workers: [Self.webmention, Self.indieauth, Self.activitypub])
+        let target = Self.target(
+            workers: [Self.webmention, Self.indieauth, Self.activitypub], signIn: try Self.signInStore())
 
         #expect(await target.prepare(context: context) == nil)
+        // EmDash's resources first, then the social endpoints'.
+        #expect(executor.steps.first == "cf d1 list --name news-cms")
 
-        // EmDash's resources first, then the social endpoints'; the migration names the config
-        // just written rather than a previous build's.
-        #expect(executor.steps.prefix(6) == ["cf --version", "d1 list --json", "d1 create news-cms", "r2 bucket info news-cms-media --json", "r2 bucket create news-cms-media", "kv namespace list"])
-        #expect(executor.steps.contains("queues create news-webmention"))
-        #expect(executor.steps.last == "d1 migrations apply AUTH_DB --remote --config wrangler.toml")
-        #expect(secrets.pushed.map(\.name) == ["EMDASH_ENCRYPTION_KEY", "AP_PRIVATE_KEY", "AP_PUBLIC_KEY", "AP_PUBLISH_TOKEN",
-                                               "TOKEN_SIGNING_KEY", "INDIEAUTH_OWNER_PASSWORD"])
-
-        let toml = try #require(WranglerConfigFile.read(configDirectory: context.configDirectory))
-        #expect(toml.contains(#"main = "./src/worker.ts""#))
-        #expect(!toml.contains("[assets]"))
-        #expect(toml.components(separatedBy: "binding = \"DB\"").count == 2, "only EmDash's database is bound as DB")
-        #expect(toml.components(separatedBy: "\nname = \"news\"\n").count == 2, "one Worker name")
-        for binding in ["AUTH_DB", "WEBMENTION_INBOX", "WEBMENTION_QUEUE", "SOCIAL_KV"] {
-            #expect(toml.contains("binding = \"\(binding)\""))
-        }
-        #expect(toml.contains(#"class_name = "ActivityPubObject""#))
-        #expect(toml.contains(#"database_id = "9e8d7c6b-aaaa-bbbb-cccc-1234567890ab""#))
-        #expect(toml.contains(#"SITE_URL = "https://news.example""#))
-        #expect(toml.contains(#"crons = ["* * * * *"]"#))
-
-        // The same Worker, social bindings included, for `cf` and adapter 15 (#2081).
         let script = try #require(CloudflareConfigFile.read(configDirectory: context.configDirectory))
+        #expect(script.contains(#"entrypoint: "./src/worker.ts""#))
+        #expect(script.components(separatedBy: " DB: bindings.d1(").count == 2, "only EmDash's database is bound as DB")
+        #expect(script.contains(#"triggers.scheduled({ schedule: "* * * * *" })"#))
         #expect(script.contains(#"DB: bindings.d1({ name: "news-cms""#))
         for binding in ["AUTH_DB", "WEBMENTION_INBOX", "WEBMENTION_QUEUE", "SOCIAL_KV", "ACTOR"] {
             #expect(script.contains("\(binding): bindings."))
@@ -120,55 +106,18 @@ struct EmDashSocialCompositionTests {
         #expect(siteConfig.contains("WEBMENTION_RECEIVE_ENABLED=true"))
     }
 
-    /// A fresh account for a site that publishes with `cf` (#2081): EmDash's resources, then the
-    /// social endpoints'.
-    private static let createdWithCf: [String: DeployStepResult] = [
-        "cf --version": .init(exitCode: 0, output: "1.1.0"),
-        "cf d1 list --name news-cms": .init(exitCode: 0, output: "[]"),
-        "cf d1 create --name news-cms": .init(exitCode: 0, output: #"{"uuid":"0f2c1d3e-aaaa-bbbb-cccc-1234567890ab","name":"news-cms"}"#),
-        "cf r2 buckets get news-cms-media": .init(exitCode: 1, output: "[10006] The specified bucket does not exist."),
-        "cf kv namespaces list --per-page 100 --page 1": .init(exitCode: 0, output: "[]"),
-        "cf kv namespaces create --title news-cms-session": .init(exitCode: 0, output: #"{"id":"5a5b5c5d5e5f","title":"news-cms-session"}"#),
-        "cf workers secrets list --worker news": .init(
-            exitCode: 1, output: "[10007] This Worker does not exist on your account.\n404 Not Found"),
-        "cf d1 create --name news-social": .init(exitCode: 0, output: #"{"uuid":"9e8d7c6b-aaaa-bbbb-cccc-1234567890ab","name":"news-social"}"#),
-        "cf kv namespaces create --title news-social": .init(exitCode: 0, output: #"{"id":"6a6b6c6d6e6f","title":"news-social"}"#),
-        "wrangler": .init(exitCode: 1, output: ""),
-    ]
-
-    private static func cfTarget(
-        _ secrets: Secrets, workers: [WorkerDescriptor], accountID: String? = "acct-1",
-        signIn: EmDashDeployTargetTests.MemorySecretStore = .init()
-    ) -> EmDashDeployTarget {
-        let cloudflareTarget = CloudflareDeployTarget(tokenSource: { "tok" }, accountIDSource: { _ in accountID })
-        return EmDashDeployTarget(
-            cloudflareTarget: cloudflareTarget, siteName: "news",
-            encryptionKeySource: { _ in "emdash_enc_v1_key" }, secretRunner: secrets.runner,
-            social: { composeInto in
-                SocialWorkerProvisionTarget(
-                    cloudflareTarget: cloudflareTarget, siteName: "news", workers: workers,
-                    siteURL: "https://news.example", displayName: "News",
-                    keyPairSource: { _ in .init(privateKeyPem: "private", publicKeyPem: "public", publishToken: "publish") },
-                    solidOidcSigningKeySource: { _ in "jwk" }, webdavPepperSource: { _ in "pepper" },
-                    signInSecretStore: signIn,
-                    secretRunner: secrets.runner, accountIDSource: { _ in nil }, composeInto: composeInto)
-            })
-    }
-
-    @Test("a cf site's social endpoints are created with cf, in the same account, and their secrets go with the deploy")
-    func provisionsSocialWithCf() async throws {
+    @Test("the social endpoints are created in the same account, and their secrets go with the deploy")
+    func provisionsSocial() async throws {
         let dir = try Self.tempDir()
         defer { try? FileManager.default.removeItem(at: dir) }
-        let executor = FakeExecutor(Self.createdWithCf)
-        let secrets = Secrets()
+        let executor = FakeExecutor(Self.created)
         let context = Self.context(dir, executor: executor)
         let signIn = try Self.signInStore()
         let password = try OwnerSignIn.makeNewPassword(siteID: "news", secretStore: signIn)
-        let target = Self.cfTarget(
-            secrets, workers: [Self.webmention, Self.indieauth, Self.activitypub], signIn: signIn)
+        let target = Self.target(
+            workers: [Self.webmention, Self.indieauth, Self.activitypub], signIn: signIn)
 
         #expect(await target.prepare(context: context) == nil)
-        #expect(!executor.steps.contains { !$0.hasPrefix("cf ") }, "no wrangler call on a cf site")
         let socialSteps = [
             "cf d1 create --name news-social",
             "cf kv namespaces create --title news-social",
@@ -181,8 +130,7 @@ struct EmDashSocialCompositionTests {
             #expect(executor.environments[step]?["CLOUDFLARE_ACCOUNT_ID"] == "acct-1", "\(step)")
             #expect(executor.environments[step]?["CLOUDFLARE_API_TOKEN"] == "tok", "\(step)")
         }
-        // Nothing is pushed before the build, and no secret is on a command line.
-        #expect(secrets.pushed.isEmpty)
+        // No secret is on a command line.
         #expect(!executor.steps.contains { $0.contains("private") || $0.contains("publish") || $0.contains("signing") || $0.contains(password.value) })
 
         let script = try #require(CloudflareConfigFile.read(configDirectory: context.configDirectory))
@@ -193,7 +141,7 @@ struct EmDashSocialCompositionTests {
             queueName: "news-webmention"))
 
         _ = await target.publish(context: context)
-        let json = try #require(executor.environments["wrangler"]?[WranglerInvocation.deploySecretsEnvironmentKey])
+        let json = try #require(executor.environments["deploy"]?[CloudflareInvocation.deploySecretsEnvironmentKey])
         let sent = try JSONSerialization.jsonObject(with: Data(json.utf8)) as? [String: String]
         #expect(sent == [
             "EMDASH_ENCRYPTION_KEY": "emdash_enc_v1_key",
@@ -204,7 +152,7 @@ struct EmDashSocialCompositionTests {
         // That deploy failed, so the owner's new password isn't on the site before one succeeds (#2707).
         #expect(try OwnerSignIn.password(siteID: "news", secretStore: signIn) == password)
         let deployed = FakeExecutor([
-            "wrangler": .init(exitCode: 0, output: "Published news (0.1 sec)\n  https://news.example.workers.dev"),
+            "deploy": .init(exitCode: 0, output: "Published news (0.1 sec)\n  https://news.example.workers.dev"),
         ])
         guard case .succeeded = await target.publish(context: Self.context(dir, executor: deployed)) else {
             Issue.record("expected the deploy to succeed")
@@ -214,15 +162,35 @@ struct EmDashSocialCompositionTests {
             == .init(value: password.value, isPublished: true))
     }
 
-    @Test("a cf site's social endpoint that cf can't create for want of an account gets the same hint as EmDash's own")
-    func socialAccountHintWithCf() async throws {
+    @Test("resources that a stopped publish made, but whose ids weren't saved, are used again")
+    func adoptsExisting() async throws {
         let dir = try Self.tempDir()
         defer { try? FileManager.default.removeItem(at: dir) }
-        var outputs = Self.createdWithCf
+        let exists = DeployStepResult(exitCode: 1, output: "[7502] it already exists")
+        let executor = FakeExecutor(Self.created.merging([
+            "cf d1 create --name news-social": exists,
+            "cf d1 list --name news-social": .init(exitCode: 0, output: #"[{"uuid":"db-existing","name":"news-social"}]"#),
+            "cf kv namespaces create --title news-social": exists,
+            "cf kv namespaces list --per-page 100 --page 1": .init(
+                exitCode: 0, output: #"[{"id":"kv-other","title":"blog"},{"id":"kv-existing","title":"news-social"}]"#),
+            "cf queues create --queue-name news-webmention": exists,
+            "cf queues list --name news-webmention": .init(exitCode: 0, output: #"[{"queue_id":"q1","queue_name":"news-webmention"}]"#),
+        ]) { $1 })
+        let target = Self.target(workers: [Self.webmention])
+        #expect(await target.prepare(context: Self.context(dir, executor: executor)) == nil)
+        #expect(await target.socialResources == .init(
+            d1DatabaseID: "db-existing", kvNamespaceID: "kv-existing", queueName: "news-webmention"))
+    }
+
+    @Test("a social endpoint that cf can't create for want of an account gets the same hint as EmDash's own")
+    func socialAccountHint() async throws {
+        let dir = try Self.tempDir()
+        defer { try? FileManager.default.removeItem(at: dir) }
+        var outputs = Self.created
         outputs["cf d1 create --name news-social"] = .init(
             exitCode: 1, output: "More than one account available, but no account ID was given.")
         let executor = FakeExecutor(outputs)
-        let target = Self.cfTarget(Secrets(), workers: [Self.webmention], accountID: nil)
+        let target = Self.target(workers: [Self.webmention], accountID: nil)
 
         let result = await target.prepare(context: Self.context(dir, executor: executor))
         guard case .failed(let reason, _)? = result else {
@@ -244,7 +212,7 @@ struct EmDashSocialCompositionTests {
         // As `SocialWorkerProvisionCommand` builds it when no worker can be composed.
         let target = EmDashDeployTarget(
             cloudflareTarget: CloudflareDeployTarget(tokenSource: { "tok" }), siteName: "news",
-            encryptionKeySource: { _ in "emdash_enc_v1_key" }, secretRunner: Secrets().runner)
+            encryptionKeySource: { _ in "emdash_enc_v1_key" })
 
         #expect(await target.prepare(context: context) == nil)
         #expect(try String(contentsOf: config, encoding: .utf8) == "SITE_NAME=News\nWEBSUB_ENABLED=false\nMICROPUB_ENABLED=false\n")
@@ -254,13 +222,19 @@ struct EmDashSocialCompositionTests {
     func mergesCrons() throws {
         let resources = EmDashWorkerConfig.Resources(
             d1DatabaseName: "news-cms", d1DatabaseID: "db", mediaBucketName: "news-cms-media", sessionKVNamespaceID: "kv")
-        let social = try WorkerComposition.generateWranglerToml(
+        let social = try WorkerComposition.compose(
             siteName: "news", workers: [Self.worker(WorkerComposition.microsubWorkerID), Self.indieauth], host: .emdash)
         #expect(social.cronSchedules == ["0 * * * *"])
-        #expect(!social.toml.contains("[triggers]"))
-        let toml = try EmDashWorkerConfig.toml(workerName: "news", resources: resources, social: social)
-        #expect(toml.contains(#"crons = ["* * * * *", "0 * * * *"]"#))
-        #expect(toml.components(separatedBy: "[triggers]").count == 2)
+        let worker = WorkerComposition.ProvisionedResources(d1DatabaseID: "db2", kvNamespaceID: "kv2")
+        let provisioned = try WorkerComposition.compose(
+            siteName: "news", workers: [Self.worker(WorkerComposition.microsubWorkerID), Self.indieauth],
+            resources: worker, host: .emdash)
+        let script = try EmDashWorkerConfig.cloudflareConfig(workerName: "news", resources: resources, social: provisioned)
+        #expect(script.contains("""
+            triggers: [
+              triggers.scheduled({ schedule: "* * * * *" }),
+              triggers.scheduled({ schedule: "0 * * * *" }),
+        """))
     }
 
     @Test("a queue-backed endpoint gets its Queue with no question about a paid plan, as on any site")
@@ -268,9 +242,9 @@ struct EmDashSocialCompositionTests {
         let dir = try Self.tempDir()
         defer { try? FileManager.default.removeItem(at: dir) }
         let executor = FakeExecutor(Self.created)
-        let target = try Self.target(Secrets(), workers: [Self.webmention])
+        let target = Self.target(workers: [Self.webmention])
         #expect(await target.prepare(context: Self.context(dir, executor: executor)) == nil)
-        #expect(executor.steps.contains { $0.hasPrefix("queues create") })
+        #expect(executor.steps.contains { $0.hasPrefix("cf queues create") })
     }
 
     @Test("the deployed-set record omits Micropub on an EmDash site only (#2165)")
@@ -298,10 +272,10 @@ struct EmDashSocialCompositionTests {
 
         // The backstop: EmDash's own bindings can never be shadowed.
         #expect(throws: WorkerComposition.ConfigError.self) {
-            try WorkerComposition.generateWranglerToml(siteName: "news", workers: [Self.micropub], host: .emdash)
+            try WorkerComposition.compose(siteName: "news", workers: [Self.micropub], host: .emdash)
         }
         #expect(throws: WorkerComposition.ConfigError.self) {
-            try WorkerComposition.generateWranglerToml(siteName: "news", workers: [Self.webmention], mcpEnabled: true, host: .emdash)
+            try WorkerComposition.compose(siteName: "news", workers: [Self.webmention], mcpEnabled: true, host: .emdash)
         }
     }
 
@@ -334,27 +308,8 @@ struct EmDashSocialCompositionTests {
         let every = [WorkerComposition.microsubWorkerID, WorkerComposition.solidPodWorkerID, WorkerComposition.webdavWorkerID,
                      WorkerComposition.webmentionWorkerID, WorkerComposition.websubWorkerID, WorkerComposition.indieauthWorkerID,
                      WorkerComposition.activitypubWorkerID, WorkerComposition.solidOidcWorkerID].map { Self.worker($0) }
-        let social = try WorkerComposition.generateWranglerToml(siteName: "news", workers: every, host: .emdash)
+        let social = try WorkerComposition.compose(siteName: "news", workers: every, host: .emdash)
         #expect(!social.cronSchedules.isEmpty)
         #expect(!social.cronSchedules.contains(EmDashWorkerConfig.cron))
-    }
-
-    /// The config `scripts/check-emdash-overlay.sh` builds and boots an EmDash site with, so the
-    /// check exercises exactly what `EmDashWorkerConfig` writes. Local ids stand in for Cloudflare's.
-    @Test("the overlay check's Worker config is the one Anglesite writes")
-    func overlayCheckFixture() throws {
-        let resources = EmDashWorkerConfig.Resources(
-            d1DatabaseName: "anglesite-check-cms", d1DatabaseID: "00000000-0000-4000-8000-000000002162",
-            mediaBucketName: "anglesite-check-cms-media", sessionKVNamespaceID: "00000000000000000000000000002162")
-        let social = try WorkerComposition.generateWranglerToml(
-            siteName: "anglesite-check", workers: [Self.webmention, Self.indieauth, Self.activitypub],
-            resources: .init(
-                d1DatabaseID: "00000000-0000-4000-8000-000000002163", kvNamespaceID: "00000000000000000000000000002163",
-                queueName: "anglesite-check-webmention"),
-            siteURL: "https://example.com", displayName: "Anglesite Check", host: .emdash)
-        let toml = try EmDashWorkerConfig.toml(workerName: "anglesite-check", resources: resources, social: social)
-        let fixture = try #require(Bundle.module.url(
-            forResource: "composed-wrangler", withExtension: "toml", subdirectory: "Fixtures/EmDash"))
-        #expect(toml == (try String(contentsOf: fixture, encoding: .utf8)))
     }
 }

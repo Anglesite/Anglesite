@@ -186,7 +186,7 @@ public struct SiteOperations: Sendable {
         let workerSiteName = SiteConfigFile.value(forKey: "CF_PROJECT_NAME", in: existingConfig)
             ?? WorkerSiteName.derive(from: site.name)
 
-        // #2606: `persistConfig` writes `wrangler.toml` from scratch on every publish, so a setting
+        // #2606: `persistConfig` writes `cloudflare.config.ts` from scratch on every publish, so a setting
         // this path doesn't pass is removed from the live site. Read as one value, which
         // `DeployModel.runDeploy` builds too, so the two paths can't drift.
         let details = SitePublishDetails(settings: settings, siteDirectory: siteDirectory)
@@ -235,9 +235,8 @@ public struct SiteOperations: Sendable {
 
         // #1821 final review finding 1: persist the resources provisioned so far on EVERY outcome,
         // not just `.succeeded` — every `SocialWorkerProvisionCommand.Result` case carries them
-        // (see that type's own doc comment), and since the TOML-rescrape fallback that used to
-        // recover already-created resource ids from `wrangler.toml` on disk is gone,
-        // `provisionedWorkerResources` is now the ONLY source of truth for "what's already been
+        // (see that type's own doc comment), and
+        // `provisionedWorkerResources` is the ONLY source of truth for "what's already been
         // created". Leaving this gated on `.succeeded` meant a failure partway through (e.g. a KV
         // create failing after D1 succeeded) lost the D1 id entirely, and the next attempt would
         // re-issue `d1 create` against a name that already exists on the account. The
@@ -349,11 +348,7 @@ public struct SiteOperations: Sendable {
             return try await socialWorkerAccess(site, store) { url in
                 // #745/#1960: mirrors `deploy(site:)` above -- this headless path (the "turn on
                 // social basics" App Intent/Shortcut) is the other caller that can reach a site
-                // no window has ever opened. Without this, a pre-#1960 site provisioned only
-                // through this Shortcut keeps a stale, git-tracked `Source/wrangler.toml`
-                // indefinitely: `provision()`'s default `knownResources: .init()` falls back to
-                // reading it for legacy resource ids, but the regenerated config is then
-                // persisted only to `Config/wrangler.toml`, leaving the `Source/` copy in place.
+                // no window has ever opened, so its deploy markers can still be in `Source/`.
                 // Runs ahead of provisioning with every decision defaulted to Preserve; never
                 // blocks provisioning itself.
                 await ExistingSiteMigration.runNoninteractively(

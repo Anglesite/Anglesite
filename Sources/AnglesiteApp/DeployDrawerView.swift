@@ -15,7 +15,7 @@ import AnglesiteCore
 /// detail lives behind Show Details") rather than always on screen.
 ///
 /// The `.blocked` and `.workerNameConflict` phases are each rendered by their own modal sheet, not
-/// here — by the time this drawer is on screen, the deploy has either reached wrangler or failed in
+/// here — by the time this drawer is on screen, the deploy has either reached Cloudflare or failed in
 /// a way the user might want to read about.
 struct DeployDrawerView: View {
     @Bindable var model: DeployModel

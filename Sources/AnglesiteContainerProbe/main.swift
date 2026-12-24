@@ -28,7 +28,7 @@ private struct PauseResumeProbeTimeout: Error {}
 //   workers-dev — mirrors ContainerizationControlTests.startsWorkersDevForActiveWorker: boot a
 //           container, start local `cf dev` for one active (fixture) worker, poll its URL
 //           for a live HTTP response. The #708 local-runtime feature's own decision gate.
-//   worker-toggle — mirrors WorkerToggleEndToEndTests.toggleRestartsLocalWranglerDev: boots a
+//   worker-toggle — mirrors WorkerToggleEndToEndTests.toggleRestartsLocalWorkerDev: boots a
 //           LocalContainerSiteRuntime with an empty active-worker set, calls
 //           updateActiveWorkers to toggle a settings-activated worker on (asserting the state
 //           re-settles to .ready with a reachable workersDevURL), then toggles it back off
@@ -431,7 +431,7 @@ struct AnglesiteContainerProbe {
 
     // MARK: - worker-toggle
 
-    /// Mirrors `WorkerToggleEndToEndTests.toggleRestartsLocalWranglerDev`: boots a
+    /// Mirrors `WorkerToggleEndToEndTests.toggleRestartsLocalWorkerDev`: boots a
     /// `LocalContainerSiteRuntime` (not the bare `ContainerizationControl` the other subcommands
     /// exercise) with an empty active-worker set, calls `updateActiveWorkers` to toggle a
     /// settings-activated fixture worker on, polls the returned `workersDevURL` for a live HTTP

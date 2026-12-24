@@ -49,7 +49,11 @@ public enum DependencySyncChecker {
         // tracked by the template) may pin a peer range a template bump would violate —
         // e.g. an imported site's own @astrojs/cloudflare requiring the astro major the
         // template just moved past. Such a bump is held for the owner, not auto-offered.
-        let untrackedNames = Set(siteDeps.keys).subtracting(templateDeps.keys)
+        // A package of the app's own that goes away holds nothing back (#2081).
+        let retired = RetiredPackages.toRemove(
+            packageText: sitePackageText, site: siteDeps, baseline: baseline, template: templateDeps,
+            additions: offers.additions, sourceDirectory: sourceDirectory)
+        let untrackedNames = Set(siteDeps.keys).subtracting(templateDeps.keys).subtracting(retired)
         var allowed: [DependencyUpdateOffer] = []
         var held: [DependencyHeldUpdate] = []
         if !offers.updates.isEmpty {
@@ -69,7 +73,8 @@ public enum DependencySyncChecker {
             baseline?[DependencyBaseline.key(forHeldUpdate: $0.offer.name)] != $0.offer.offeredRange
         }
         return DependencySyncOffers(
-            updates: allowed, additions: offers.additions, heldUpdates: unreported, overrides: overrides)
+            updates: allowed, additions: offers.additions, heldUpdates: unreported, overrides: overrides,
+            retired: retired)
     }
 
     /// The template's `overrides` to add beside the offered packages (#2673), checked against the

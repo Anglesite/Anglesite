@@ -2,7 +2,7 @@ import Foundation
 
 /// Attaches a "Transfer an existing domain" site's configured domain as a Workers Custom Domain
 /// once its zone is live on the connected Cloudflare account (#1077). Runs from `DeployCommand`
-/// right after a successful `wrangler deploy` — best-effort, never turns a successful deploy into
+/// right after a successful `cf deploy` — best-effort, never turns a successful deploy into
 /// a failed one.
 public actor CustomDomainAttachCommand {
     /// Outcome of one post-deploy attach attempt. Every case is deliberately non-fatal — the

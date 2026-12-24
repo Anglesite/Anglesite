@@ -1187,6 +1187,10 @@ test("scanSourceTree flags dotenv files and secrets in content, and skips depend
     await writeFile(join(root, "config", ".env.local"), "SECRET=1\n");
     await writeFile(join(root, "node_modules", "dep", "index.js"), FAKE_AWS_KEY);
     await writeFile(join(root, "dist", "index.html"), FAKE_AWS_KEY);
+    for (const dir of [".wrangler", ".cloudflare"]) {
+      await mkdir(join(root, dir, "state"), { recursive: true });
+      await writeFile(join(root, dir, "state", "worker.js"), FAKE_AWS_KEY);
+    }
     await writeFile(join(root, "scripts", "fixture.test.ts"), FAKE_AWS_KEY);
     await writeFile(join(root, "vitest.config.ts"), "-----BEGIN PRIVATE KEY-----");
     await writeFile(join(root, "vitest.astro.config.ts"), "-----BEGIN PRIVATE KEY-----");
@@ -1302,14 +1306,12 @@ const SCRIPT = fileURLToPath(new URL("./pre-deploy-check.ts", import.meta.url));
 // The temp site has no node_modules of its own, so run the template's tsx by path.
 const TSX = fileURLToPath(new URL("../node_modules/.bin/tsx", import.meta.url));
 
-/** Adapter 14's paths, moved to Build Output v1's when `layout` is adapter 15's (`build-output.ts`). */
-function laidOut(path: string, layout: "adapter-dist" | "build-output-v1"): string {
-  if (layout === "adapter-dist") return path;
+/** Where Build Output v1 keeps a file, from its short name here (`build-output.ts`). */
+function laidOut(path: string): string {
   const v1 = ".cloudflare/output/v1/workers/default";
   return path
-    .replace(/^dist\/server\//, `${v1}/bundle/`)
-    .replace(/^dist\/client\//, `${v1}/assets/`)
-    .replace(/^dist\/anglesite-build\.json$/, ".cloudflare/anglesite-build.json");
+    .replace(/^server\//, `${v1}/bundle/`)
+    .replace(/^public\//, `${v1}/assets/`);
 }
 
 /** Runs the real script against a server-rendered build laid out in a temp site. */
@@ -1318,47 +1320,35 @@ async function runOnServerBuild(opts: {
   registerGate: boolean;
   tamper?: boolean;
   noEntry?: boolean;
-  layout?: "adapter-dist" | "build-output-v1";
-  /** The other adapter's output, left on disk beside this build's. */
-  staleOther?: boolean;
   /** No public files at all. */
   noPublic?: boolean;
   /** What the site's `.env.schema` holds, if it has one. */
   envSchema?: string;
 }) {
-  const layout = opts.layout ?? "adapter-dist";
   const site = await mkdtemp(join(tmpdir(), "pdc-ssr-"));
   try {
     const files: Record<string, string> = {
-      "dist/server/chunks/worker.mjs": "export default {};",
-      "dist/client/_headers": "/*\n  Content-Security-Policy: default-src 'self'\n",
-      "dist/client/robots.txt": "User-agent: *\n",
-      "dist/client/index.html": "<!doctype html><html><body><p>Hello</p></body></html>",
-      "dist/client/_astro/admin.js": 'placeholder:"you@company.com",n=4155550123',
+      "server/chunks/worker.mjs": "export default {};",
+      "public/_headers": "/*\n  Content-Security-Policy: default-src 'self'\n",
+      "public/robots.txt": "User-agent: *\n",
+      "public/index.html": "<!doctype html><html><body><p>Hello</p></body></html>",
+      "public/_astro/admin.js": 'placeholder:"you@company.com",n=4155550123',
     };
     for (const path of REQUIRED_GATE_MODULES) files[path] = `source of ${path}`;
     if (opts.envSchema !== undefined) files[".env.schema"] = opts.envSchema;
-    if (!opts.noEntry) files["dist/server/entry.mjs"] = "export default {};";
-    files["dist/anglesite-build.json"] = JSON.stringify({
+    if (!opts.noEntry) files["server/entry.mjs"] = "export default {};";
+    files[".cloudflare/anglesite-build.json"] = JSON.stringify({
       version: 1, gateModules: GATE_HASHES, gateRegistered: opts.registerGate, vendoredClientChunks: opts.vendored,
     });
-    if (layout === "build-output-v1") {
-      files[".cloudflare/output/v1/config.json"] = JSON.stringify({ producer: { name: "@cloudflare/vite-plugin" } });
-      files[".cloudflare/output/v1/workers/default/worker.config.json"] = JSON.stringify({
-        name: "site", manifest: { type: "partial", mainModule: "entry.mjs", modules: {} },
-      });
-    }
-    if (opts.noPublic) for (const path of Object.keys(files)) if (path.startsWith("dist/client/")) delete files[path];
-    // The installed adapter decides the layout (`build-output.ts`).
-    files["node_modules/@astrojs/cloudflare/package.json"] = JSON.stringify({
-      version: layout === "build-output-v1" ? "15.0.0" : "14.4.11",
+    files[".cloudflare/output/v1/config.json"] = JSON.stringify({ producer: { name: "@cloudflare/vite-plugin" } });
+    files[".cloudflare/output/v1/workers/default/worker.config.json"] = JSON.stringify({
+      name: "site", manifest: { type: "partial", mainModule: "entry.mjs", modules: {} },
     });
-    if (opts.staleOther) {
-      const other = layout === "build-output-v1" ? "adapter-dist" : "build-output-v1";
-      files[`stale:${laidOut("dist/server/entry.mjs", other)}`] = "export default {};";
-    }
+    if (opts.noPublic) for (const path of Object.keys(files)) if (path.startsWith("public/")) delete files[path];
+    // The installed adapter decides the layout (`build-output.ts`).
+    files["node_modules/@astrojs/cloudflare/package.json"] = JSON.stringify({ version: "15.0.0" });
     for (const [key, content] of Object.entries(files)) {
-      const target = key.startsWith("stale:") ? join(site, key.slice("stale:".length)) : join(site, laidOut(key, layout));
+      const target = join(site, laidOut(key));
       await mkdir(join(target, ".."), { recursive: true });
       await writeFile(target, content);
     }
@@ -1372,7 +1362,7 @@ async function runOnServerBuild(opts: {
   }
 }
 
-test("server-rendered build: public files are read from dist/client and reported as dist/ paths", async () => {
+test("server-rendered build: public files are read from Build Output v1 and reported as dist/ paths", async () => {
   const report = await runOnServerBuild({ vendored: ["_astro/admin.js"], registerGate: true });
   assert.deepEqual(report.failures, []);
   assert.equal(report.ok, true);
@@ -1396,7 +1386,7 @@ test("server-rendered build: a public chunk not listed as vendored still gets th
 
 test("server-rendered build: an unregistered or changed gate refuses the deploy", async () => {
   const unregistered = await runOnServerBuild({ vendored: ["_astro/admin.js"], registerGate: false });
-  assert.deepEqual(unregistered.failures.map((f) => f.category), ["publish-gate-missing"]);
+  assert.deepEqual(unregistered.failures.map((f) => [f.category, f.file]), [["publish-gate-missing", ".cloudflare/anglesite-build.json"]]);
   const tampered = await runOnServerBuild({ vendored: ["_astro/admin.js"], registerGate: true, tamper: true });
   assert.deepEqual(tampered.failures.map((f) => f.category), ["publish-gate-mismatch"]);
 });
@@ -1485,40 +1475,15 @@ test("server-rendered build: a missing Worker entry fails instead of falling bac
   assert.deepEqual(report.failures.map((f) => f.category).sort(), ["publish-gate-missing", "server-build-incomplete"]);
 });
 
-
-test("adapter 15 build: public files are read from Build Output v1's assets and reported as dist/ paths", async () => {
-  const clean = await runOnServerBuild({ vendored: ["_astro/admin.js"], registerGate: true, layout: "build-output-v1" });
-  assert.deepEqual(clean.failures, []);
-  const unvendored = await runOnServerBuild({ vendored: [], registerGate: true, layout: "build-output-v1" });
-  assert.deepEqual(unvendored.failures.map((f) => [f.category, f.file]).sort(), [
-    ["pii-email", "dist/_astro/admin.js"],
-    ["pii-phone", "dist/_astro/admin.js"],
-  ]);
-});
-
-test("adapter 15 build: the gate checks read .cloudflare/anglesite-build.json", async () => {
-  const unregistered = await runOnServerBuild({ vendored: ["_astro/admin.js"], registerGate: false, layout: "build-output-v1" });
-  assert.deepEqual(unregistered.failures.map((f) => [f.category, f.file]), [["publish-gate-missing", ".cloudflare/anglesite-build.json"]]);
-  const tampered = await runOnServerBuild({ vendored: ["_astro/admin.js"], registerGate: true, tamper: true, layout: "build-output-v1" });
-  assert.deepEqual(tampered.failures.map((f) => f.category), ["publish-gate-mismatch"]);
-});
-
-test("adapter 15 build: a missing Worker entry fails instead of falling back to static checks", async () => {
-  const report = await runOnServerBuild({ vendored: ["_astro/admin.js"], registerGate: true, noEntry: true, layout: "build-output-v1" });
+test("server-rendered build: a missing Worker entry is named in the report", async () => {
+  const report = await runOnServerBuild({ vendored: ["_astro/admin.js"], registerGate: true, noEntry: true });
   assert.deepEqual(report.failures.map((f) => [f.category, f.file]), [
     ["server-build-incomplete", ".cloudflare/output/v1/workers/default/bundle/entry.mjs"],
   ]);
 });
 
-test("a build with both adapters' output on disk fails closed", async () => {
-  const moved = await runOnServerBuild({ vendored: ["_astro/admin.js"], registerGate: true, layout: "build-output-v1", staleOther: true });
-  assert.deepEqual(moved.failures.map((f) => [f.category, f.file]), [["server-build-incomplete", "dist/"]]);
-  const back = await runOnServerBuild({ vendored: ["_astro/admin.js"], registerGate: true, staleOther: true });
-  assert.deepEqual(back.failures.map((f) => [f.category, f.file]), [["server-build-incomplete", ".cloudflare/output/"]]);
-});
-
 test("adapter 15 build: missing public files are reported, not a crash", async () => {
-  const report = await runOnServerBuild({ vendored: [], registerGate: true, noPublic: true, layout: "build-output-v1" });
+  const report = await runOnServerBuild({ vendored: [], registerGate: true, noPublic: true });
   assert.deepEqual(report.failures.map((f) => [f.category, f.file]), [
     ["server-build-incomplete", ".cloudflare/output/v1/workers/default/assets"],
   ]);

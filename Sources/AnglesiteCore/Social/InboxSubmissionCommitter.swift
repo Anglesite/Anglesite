@@ -136,8 +136,8 @@ public enum InboxSubmissionCommitter {
             let signature = await GitIdentity.signature(for: repo)
             for relPath in relPaths {
                 // `add(path:)` is `git_index_add_all`, which leaves a deleted file's index entry in
-                // place — a path that's gone from the working tree (e.g. `DeployStateRelocation`
-                // moving `Source/wrangler.toml` out of the repo, #1960) is staged as a removal
+                // place — a path that's gone from the working tree (a migration
+                // removed it) is staged as a removal
                 // instead, the way `git add <deleted-path>` records it.
                 if FileManager.default.fileExists(atPath: projectRoot.appendingPathComponent(relPath).path) {
                     guard case .success = repo.add(path: relPath) else { return nil }

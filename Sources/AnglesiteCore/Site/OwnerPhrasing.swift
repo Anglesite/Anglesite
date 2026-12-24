@@ -2,7 +2,7 @@ import Foundation
 
 /// Classifies the raw, tool-phrased failure reasons the site operations produce (`SyncEngine`,
 /// `BackupCommand`, `DeployCommand`, `AuditCommand`) into owner-facing kinds, so the primary
-/// surface can say what happened to the owner's *site* instead of quoting git, npm, or wrangler
+/// surface can say what happened to the owner's *site* instead of quoting git, npm, or cf
 /// (#1963, decision D1 in `docs/specs/2026-09-08-product-direction-review-decisions.md`).
 ///
 /// The raw reason is never thrown away: ``detail(reason:exitCode:)`` folds it (plus the exit
@@ -122,9 +122,9 @@ public enum OwnerPhrasing {
         case buildFailed
         /// The build was killed before it finished.
         case buildInterrupted
-        /// Cloudflare didn't accept the publish (`wrangler` non-zero).
+        /// Cloudflare didn't accept the publish (`cf deploy` non-zero).
         case publishRejected
-        /// `wrangler` exited successfully, but Anglesite couldn't find the deployed URL in its
+        /// `cf deploy` exited successfully, but Anglesite couldn't find the deployed URL in its
         /// output to confirm it — the publish likely went through anyway.
         case publishUnconfirmed
         /// The publish was killed before it finished.
@@ -145,12 +145,12 @@ public enum OwnerPhrasing {
         if r.contains("canceled") || r.contains("cancelled") { return .canceled }
         if r.contains("cloudflare api token") { return .cloudflareSignInUnreadable }
         if r.contains("pre-deploy scan") || r.contains("pre-deploy check") { return .safetyCheckUnavailable }
-        if r.contains("wrangler") {
+        if r.contains("cf deploy") {
             if r.contains("terminated") { return .publishInterrupted }
-            // "wrangler exited successfully (code 0), but no deployed URL could be found in its
+            // "cf deploy exited successfully (code 0), but no deployed URL could be found in its
             // output — the deploy likely succeeded; check the deploy log for the URL"
             // (CloudflareDeployTarget.swift) is a `.failed` outcome, but it isn't a rejection —
-            // wrangler's own exit code says the publish went through. Classifying it as
+            // its own exit code says the publish went through. Classifying it as
             // `.publishRejected` told owners "Cloudflare didn't accept this publish" when the
             // opposite was true (#1963 review).
             if r.contains("likely succeeded") { return .publishUnconfirmed }
@@ -170,7 +170,7 @@ public enum OwnerPhrasing {
         let trimmed = reason.trimmingCharacters(in: .whitespacesAndNewlines)
         guard let exitCode else { return trimmed }
         // Command-produced reasons often already carry the code ("npm run build failed (exit 1)",
-        // "wrangler exited with code 1") — appending it again produced "(exit N) (exit N)" once.
+        // "cf deploy exited with code 1") — appending it again produced "(exit N) (exit N)" once.
         if trimmed.contains("exit \(exitCode)") || trimmed.contains("code \(exitCode)") { return trimmed }
         return trimmed.isEmpty ? "exit code \(exitCode)" : "\(trimmed) (exit code \(exitCode))"
     }

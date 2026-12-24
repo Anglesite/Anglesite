@@ -131,6 +131,7 @@ struct SiteActionsImportTests {
                 #expect(gitignore.contains("dist/"))
                 #expect(gitignore.contains(".astro/"))
                 #expect(gitignore.contains(".wrangler/"))
+                #expect(gitignore.contains(".cloudflare/"))
                 #expect(gitignore.contains(".env*"))
             },
             register: { package in

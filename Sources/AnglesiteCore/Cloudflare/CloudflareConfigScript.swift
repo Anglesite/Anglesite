@@ -1,7 +1,7 @@
 import Foundation
 
 /// The bindings, queue consumers and Durable Object classes a composed Worker needs, kept as data
-/// so they can be written as `cloudflare.config.ts` as well as `wrangler.toml` (#2081,
+/// written as `cloudflare.config.ts` (#2081,
 /// `docs/specs/2026-12-16-emdash-cloudflare-config-decision.md`).
 public struct WorkerBindingSet: Sendable, Equatable {
     /// One entry of the Worker's `env`.

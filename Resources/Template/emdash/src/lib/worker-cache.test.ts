@@ -4,43 +4,9 @@ import {
   ARTICLE_CACHE_MAX_AGE_SECONDS,
   articleCacheOptions,
   cloudflareConfigCacheEnabled,
-  workerCacheEnabled,
 } from "./worker-cache.ts";
 
-// The shape `EmDashWorkerConfig.toml(workerName:resources:cache:)` writes.
-const config = (enabled: string) => `name = "news"
-main = "./src/worker.ts"
-
-[observability]
-enabled = true
-
-[cache]
-enabled = ${enabled}
-
-[triggers]
-crons = ["* * * * *"]
-`;
-
-test("the cache is on only when the Worker config's [cache] table says so", () => {
-  assert.equal(workerCacheEnabled(config("true")), true);
-  assert.equal(workerCacheEnabled(config("false")), false);
-});
-
-test("no Worker config, or one without a [cache] table, leaves the cache off", () => {
-  assert.equal(workerCacheEnabled(undefined), false);
-  assert.equal(workerCacheEnabled(""), false);
-  // `[observability] enabled = true` is not the cache.
-  assert.equal(workerCacheEnabled('name = "news"\n\n[observability]\nenabled = true\n'), false);
-});
-
-test("a comment or an unexpected value doesn't turn the cache on", () => {
-  assert.equal(workerCacheEnabled("[cache]\n# enabled = true\n"), false);
-  assert.equal(workerCacheEnabled('[cache]\nenabled = "true"\n'), false);
-  assert.equal(workerCacheEnabled("[cache]\nenabled = true # on\n"), true);
-  assert.equal(workerCacheEnabled("[cache.exports]\nenabled = true\n"), false);
-});
-
-// The shape `CloudflareConfigScript` writes for Cloudflare's adapter 15 (#2081).
+// The shape `CloudflareConfigScript` writes (#2081).
 const cloudflareConfig = (enabled: string) => `import { bindings, defineConfig, triggers } from "cf/config";
 
 export default defineConfig({
@@ -56,7 +22,7 @@ export default defineConfig({
 });
 `;
 
-test("on adapter 15 the cache is on only when cloudflare.config.ts says so", () => {
+test("the cache is on only when cloudflare.config.ts says so", () => {
   assert.equal(cloudflareConfigCacheEnabled(cloudflareConfig("true")), true);
   assert.equal(cloudflareConfigCacheEnabled(cloudflareConfig("false")), false);
   assert.equal(cloudflareConfigCacheEnabled(undefined), false);

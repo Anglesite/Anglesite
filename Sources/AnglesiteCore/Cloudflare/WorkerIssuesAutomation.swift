@@ -110,7 +110,7 @@ public enum WorkerIssuesAutomationProvisioner {
     ///     the site had before this publish. When they did and the secret didn't change, nothing
     ///     is made, so the Worker doesn't get two automations.
     ///   - siteID: the site's UUID, which names its relay secret in `secrets`.
-    ///   - workerName: the Worker's script name (`Config/wrangler.toml`'s `name`).
+    ///   - workerName: the Worker's script name (`Config/cloudflare.config.ts`'s `name`).
     ///   - secrets: where the relay secret is read; pass a store that never prompts for background
     ///     publishes.
     ///   - dependencies: the Cloudflare token and API.
@@ -135,7 +135,7 @@ public enum WorkerIssuesAutomationProvisioner {
                 return Result(outcome: .ownerManaged, automation: nil)
             }
             guard let workerName, !workerName.isEmpty else {
-                return Result(outcome: .notReady("Config/wrangler.toml names no Worker"), automation: existing)
+                return Result(outcome: .notReady("Config/cloudflare.config.ts names no Worker"), automation: existing)
             }
             let secret: String?
             do {

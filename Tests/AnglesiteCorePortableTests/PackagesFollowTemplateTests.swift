@@ -206,4 +206,122 @@ import AnglesiteSiteModel
         #expect(site.read("package.json", in: site.source) == current)
         #expect(site.read("package-lock.json", in: site.source) == site.read("package-lock.json", in: packages))
     }
+
+    // MARK: Packages that the app no longer uses (#2081)
+
+    private static let oldTestSettings = """
+        import { cloudflareTest } from "@cloudflare/vitest-pool-workers";
+        import { defineConfig } from "vitest/config";
+
+        """
+
+    private static func olderPackage(scripts: String = "", wrangler: String = "4.153.0") -> String {
+        """
+        {
+          "scripts": {\(scripts)},
+          "dependencies": { "astro": "7.0.0" },
+          "devDependencies": {
+            "@cloudflare/vitest-pool-workers": "0.23.0",
+            "typescript": "5.0.0",
+            "wrangler": "\(wrangler)"
+          }
+        }
+        """
+    }
+
+    private static let currentPackage = """
+        {
+          "dependencies": { "astro": "7.0.0" },
+          "devDependencies": {
+            "@cloudflare/vitest-plugin": "1.13.0",
+            "cf": "1.2.0",
+            "typescript": "5.0.0"
+          }
+        }
+        """
+
+    private func olderSite(_ package: String, testSettings: String = oldTestSettings) throws -> Fixture {
+        let site = try Fixture()
+        try site.write(package, to: "package.json", in: site.source)
+        try site.write(testSettings, to: "vitest.config.ts", in: site.source)
+        try site.write(
+            #"{ "compilerOptions": { "types": ["@cloudflare/vitest-pool-workers/types", "node"] } }"#,
+            to: "tsconfig.json", in: site.source)
+        try DependencyBaseline.save(
+            ["astro": "7.0.0", "@cloudflare/vitest-pool-workers": "0.23.0", "typescript": "5.0.0", "wrangler": "4.153.0"],
+            to: site.config)
+        try site.write(Self.currentPackage, to: "package.json", in: site.template)
+        try site.write("the template's", to: "package-lock.json", in: site.template)
+        return site
+    }
+
+    @Test func thePackagesThatAnglesiteDroppedLeaveTheSite() async throws {
+        let site = try olderSite(Self.olderPackage())
+
+        let report = await site.migrate()
+
+        #expect(report.dependencyOffers?.retired == ["@cloudflare/vitest-pool-workers", "wrangler"])
+        let package = try #require(site.read("package.json", in: site.source))
+        #expect(try PackageJSONDependencies.extract(from: package)
+            == PackageJSONDependencies.extract(from: Self.currentPackage))
+        // The site has the template's packages, so it gets the lockfile they were tested with.
+        #expect(site.read("package-lock.json", in: site.source) == "the template's")
+        // Its own settings name the new test tool, or the build can't find the type definitions.
+        #expect(site.read("vitest.config.ts", in: site.source)
+            == Self.oldTestSettings.replacingOccurrences(of: "vitest-pool-workers", with: "vitest-plugin"))
+        #expect(site.read("tsconfig.json", in: site.source)?.contains(#"["@cloudflare/vitest-plugin/types", "node"]"#) == true)
+        #expect(report.otherTouchedPaths.contains("vitest.config.ts"))
+        #expect(DependencyBaseline.load(from: site.config)?.keys.contains("wrangler") == false)
+        #expect(SiteOpenUpdateNotice.build(migration: report)?.details.contains {
+            $0.hasPrefix("Removed building blocks") && $0.contains("wrangler")
+        } == true)
+        #expect(await site.migrate().dependencyOffers == nil, "once is enough")
+    }
+
+    @Test func aPackageThatTheOwnerUsesStays() async throws {
+        // A script of theirs, a range of theirs, and test settings that the replacement can't run.
+        let deploys = try olderSite(Self.olderPackage(scripts: #" "ship": "wrangler deploy" "#))
+        #expect(await deploys.migrate().dependencyOffers?.retired == ["@cloudflare/vitest-pool-workers"])
+        let ranged = try olderSite(Self.olderPackage(wrangler: "^4.0.0"))
+        #expect(await ranged.migrate().dependencyOffers?.retired == ["@cloudflare/vitest-pool-workers"])
+        // A version that no template had, also when the baseline has it: an imported project's own.
+        let imported = try olderSite(Self.olderPackage(wrangler: "4.100.0"))
+        try DependencyBaseline.save(["wrangler": "4.100.0", "@cloudflare/vitest-pool-workers": "0.23.0"], to: imported.config)
+        #expect(await imported.migrate().dependencyOffers?.retired == ["@cloudflare/vitest-pool-workers"])
+        let settings = #"import { defineWorkersConfig } from "@cloudflare/vitest-pool-workers/config";"#
+        let tests = try olderSite(Self.olderPackage(), testSettings: settings)
+        #expect(await tests.migrate().dependencyOffers?.retired == ["wrangler"])
+        #expect(tests.read("vitest.config.ts", in: tests.source) == settings)
+        #expect(tests.read("tsconfig.json", in: tests.source)?.contains("vitest-pool-workers") == true)
+        for name in ["vitest.config.mts", "vite.config.ts", "vitest.workspace.js"] {
+            let elsewhere = try olderSite(Self.olderPackage())
+            try FileManager.default.removeItem(at: elsewhere.source.appendingPathComponent("vitest.config.ts"))
+            try elsewhere.write(settings, to: name, in: elsewhere.source)
+            #expect(await elsewhere.migrate().dependencyOffers?.retired == ["wrangler"], "\(name)")
+        }
+        // With no `devDependencies`, the replacements have no place to go, so the old ones stay in use.
+        let flat = try olderSite(#"""
+            { "dependencies": { "astro": "7.0.0", "@cloudflare/vitest-pool-workers": "0.23.0", "wrangler": "4.153.0" } }
+            """#)
+        _ = await flat.migrate()
+        #expect(flat.read("package.json", in: flat.source)?.contains("wrangler") == true)
+        #expect(flat.read("vitest.config.ts", in: flat.source) == Self.oldTestSettings)
+        let configured = try olderSite(Self.olderPackage())
+        try configured.write("{}", to: "wrangler.jsonc", in: configured.source)
+        #expect(await configured.migrate().dependencyOffers?.retired == ["@cloudflare/vitest-pool-workers"])
+    }
+
+    @Test(arguments: [
+        (#"{ "devDependencies": { "wrangler": "4.0.0" } }"#, #"{ "devDependencies": {  } }"#),
+        (#"{ "devDependencies": { "wrangler": "4.0.0", "zod": "4.0.0" } }"#, #"{ "devDependencies": { "zod": "4.0.0" } }"#),
+        (#"{ "devDependencies": { "a": "1.0.0", "wrangler": "4.0.0", "zod": "4.0.0" } }"#,
+         #"{ "devDependencies": { "a": "1.0.0", "zod": "4.0.0" } }"#),
+        (#"{ "dependencies": { "a": "1.0.0", "wrangler": "4.0.0" }, "wrangler": "x" }"#,
+         #"{ "dependencies": { "a": "1.0.0" }, "wrangler": "x" }"#),
+        (#"{ "devDependencies": { "wrangler-extra": "4.0.0" } }"#, #"{ "devDependencies": { "wrangler-extra": "4.0.0" } }"#),
+    ])
+    func removingAPackageKeepsTheRestOfTheFile(before: String, after: String) throws {
+        #expect(PackageJSONDependencies.removing(["wrangler"], from: before) == after)
+        #expect(throws: Never.self) { try PackageJSONDependencies.extract(from: after) }
+    }
 }

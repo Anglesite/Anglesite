@@ -20,8 +20,8 @@ struct EmDashCloudflareConfigTests {
 
     private static func social(
         resources: WorkerComposition.ProvisionedResources? = nil
-    ) throws -> WorkerComposition.WranglerConfiguration {
-        try WorkerComposition.generateWranglerToml(
+    ) throws -> WorkerComposition.Composition {
+        try WorkerComposition.compose(
             siteName: "news",
             workers: [
                 worker(WorkerComposition.webmentionWorkerID),
@@ -81,7 +81,7 @@ struct EmDashCloudflareConfigTests {
         }
     }
 
-    @Test("a resource name that isn't a plain identifier is refused, as for wrangler.toml")
+    @Test("a resource name that isn't a plain identifier is refused")
     func invalidValue() {
         var resources = Self.resources
         resources.mediaBucketName = #"x" }), EVIL: bindings.text("y"#
@@ -134,53 +134,14 @@ struct EmDashCloudflareConfigTests {
         }
     }
 
-    @Test("every binding in the composed wrangler.toml is also in the binding set")
-    func bindingSetMatchesToml() throws {
-        let configuration = try WorkerComposition.generateWranglerToml(
-            siteName: "news",
-            workers: [
-                Self.worker(WorkerComposition.webmentionWorkerID),
-                Self.worker(WorkerComposition.indieauthWorkerID),
-                Self.worker(WorkerComposition.micropubWorkerID),
-                Self.worker(WorkerComposition.websubWorkerID),
-                Self.worker(WorkerComposition.microsubWorkerID),
-                Self.worker(WorkerComposition.activitypubWorkerID, needsD1: false, needsKV: false),
-                Self.worker(WorkerComposition.solidPodWorkerID, needsD1: false, needsKV: false),
-            ],
-            resources: Self.socialResources, inboxCaptureEnabled: true, inboxKVNamespaceID: "7a7b7c",
-            inboxForwardEmail: "owner@news.example", siteURL: "https://news.example", displayName: "News",
-            apUsername: "news")
-        let names = Set(configuration.bindings.env.map(\.name))
-        var tomlNames: Set<String> = []
-        var inVars = false
-        for raw in configuration.toml.split(separator: "\n", omittingEmptySubsequences: false) {
-            let line = raw.trimmingCharacters(in: .whitespaces)
-            if line.hasPrefix("[") { inVars = line == "[vars]" }
-            if inVars, let key = line.split(separator: " ").first, line.contains(" = ") {
-                tomlNames.insert(String(key))
-            }
-            for prefix in [#"binding = ""#, #"name = ""#] where line.hasPrefix(prefix) {
-                tomlNames.insert(String(line.dropFirst(prefix.count).dropLast()))
-            }
-        }
-        // The Worker's own `name` and the static-assets binding are not `env` bindings: the
-        // Cloudflare adapter adds ASSETS itself.
-        tomlNames.remove("news")
-        tomlNames.remove("ASSETS")
-        #expect(tomlNames == names)
-        #expect(configuration.bindings.durableObjectClasses == ["ActivityPubObject", "SolidPodObject"])
-        #expect(configuration.bindings.d1MigrationsDirectories == ["AUTH_DB": "worker/migrations"])
-    }
-
-    /// The same Worker as `Fixtures/EmDash/composed-wrangler.toml`, which
-    /// `scripts/check-emdash-overlay.sh` builds with, written as `cloudflare.config.ts`, which
-    /// `@astrojs/cloudflare` 15 builds the overlay check's Worker from.
+    /// `scripts/check-emdash-overlay.sh` builds and boots an EmDash site with this file, so the check
+    /// exercises exactly what `EmDashWorkerConfig` writes. Local IDs stand in for Cloudflare's.
     @Test("the overlay check's cloudflare.config.ts is the one Anglesite writes")
     func overlayCheckFixture() throws {
         let resources = EmDashWorkerConfig.Resources(
             d1DatabaseName: "anglesite-check-cms", d1DatabaseID: "00000000-0000-4000-8000-000000002162",
             mediaBucketName: "anglesite-check-cms-media", sessionKVNamespaceID: "00000000000000000000000000002162")
-        let social = try WorkerComposition.generateWranglerToml(
+        let social = try WorkerComposition.compose(
             siteName: "anglesite-check",
             workers: [
                 Self.worker(WorkerComposition.webmentionWorkerID),

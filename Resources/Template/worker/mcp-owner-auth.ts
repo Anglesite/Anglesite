@@ -48,7 +48,7 @@ export async function introspectMcpToken(
  * proof accepted for one must never satisfy the other. The `CREATE TABLE IF NOT EXISTS` runs
  * before every insert — a cheap no-op once the migration has applied in production, and what
  * makes the table exist at all under the Miniflare test pool, which never runs
- * `worker/migrations/*.sql` (only `wrangler d1 migrations apply` does, in
+ * `worker/migrations/*.sql` (only `cf d1 migrations apply` does, in
  * `SocialWorkerProvisionCommand`) — `AUTH_DB`'s own schema in tests is likewise created
  * programmatically, via `createIndieAuthStore(...).init()` in `worker.test.ts`'s `beforeEach`.
  */

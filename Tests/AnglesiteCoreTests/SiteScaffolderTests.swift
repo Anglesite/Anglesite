@@ -120,20 +120,19 @@ struct SiteScaffolderTests {
         #expect(css.contains("--color-primary: #1e3a5f;"))
     }
 
-    @Test("the happy path writes a deployable wrangler config into Config/, never into Source/ (#1960)")
-    func happyPathWritesADeployableWranglerConfig() async throws {
+    @Test("the happy path writes a deployable Worker config into Config/, never into Source/ (#1960)")
+    func happyPathWritesADeployableWorkerConfig() async throws {
         let root = tmpDir()
         let scaffolder = makeScaffolder(root: root)
         for await _ in scaffolder.scaffold(makeDraft()) {}
 
         let pkgURL = root.appendingPathComponent("acme-co.anglesite")
-        #expect(!FileManager.default.fileExists(atPath: pkgURL.appendingPathComponent("Source/wrangler.toml").path))
-        let toml = try String(contentsOf: pkgURL.appendingPathComponent("Config/wrangler.toml"), encoding: .utf8)
-        #expect(toml.contains(#"name = "acme-co""#))
-        #expect(toml.contains(#"directory = "dist""#))
+        #expect(!FileManager.default.fileExists(atPath: pkgURL.appendingPathComponent("Source/cloudflare.config.ts").path))
+        let script = try String(contentsOf: pkgURL.appendingPathComponent("Config/cloudflare.config.ts"), encoding: .utf8)
+        #expect(script.contains(#"    name: "acme-co","#))
         // Static-only: no social-feature bindings and no Worker entrypoint.
-        #expect(!toml.contains("main ="))
-        #expect(!toml.contains("d1_databases"))
+        #expect(!script.contains("entrypoint:"))
+        #expect(!script.contains("bindings.d1("))
     }
 
     /// Two sites with different names must never share a Worker name (#701 case 11):

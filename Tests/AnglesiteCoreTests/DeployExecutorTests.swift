@@ -77,10 +77,10 @@ struct DeployExecutorTests {
         #expect(result.output.contains("node not bundled"))
     }
 
-    // MARK: - wrangler step
+    // MARK: - deploy step
 
-    @Test("HostDeployExecutor wrangler: stdout captured for URL parsing")
-    func wranglerStepStdoutCaptured() async {
+    @Test("HostDeployExecutor deploy: stdout captured for URL parsing")
+    func deployStepStdoutCaptured() async {
         let (executor, _, _) = makeExecutor(resolveCommand: { _ in
             self.shPlan(
                 """
@@ -91,10 +91,10 @@ struct DeployExecutorTests {
             )
         })
         let result = await executor.run(
-            step: .wrangler,
+            step: .deploy,
             siteDirectory: tmpDir,
             environment: ProcessInfo.processInfo.environment,
-            source: "test:wrangler"
+            source: "test:deploy"
         )
         #expect(result.exitCode == 0)
         #expect(result.output.contains("Published"))
@@ -124,7 +124,7 @@ struct DeployExecutorTests {
 
         #expect(HostDeployExecutor.defaultResolver(.build)(dir) == .unavailable(reason: "site build must run in the container runtime; host Node has been retired"))
         #expect(HostDeployExecutor.defaultResolver(.preflight)(dir) == .unavailable(reason: "pre-deploy check must run in the container runtime; host Node has been retired"))
-        #expect(HostDeployExecutor.defaultResolver(.wrangler)(dir) == .unavailable(reason: "wrangler deploy must run in the container runtime; host Node has been retired"))
+        #expect(HostDeployExecutor.defaultResolver(.deploy)(dir) == .unavailable(reason: "deploy must run in the container runtime; host Node has been retired"))
         #expect(HostDeployExecutor.defaultResolver(.githubPagesPublish)(dir) == .unavailable(reason: "GitHub Pages publish must run in the container runtime; host Node has been retired"))
 
         let executor = HostDeployExecutor(supervisor: ProcessSupervisor(), logCenter: LogCenter())

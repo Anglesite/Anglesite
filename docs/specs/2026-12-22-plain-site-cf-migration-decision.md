@@ -27,8 +27,7 @@ migration path needed."
    site, and does not fall back to Wrangler. "What happens to sites that exist" gives the effect.
 5. **The work starts after the open deploy PRs** (#2632, #2646, #2649) are on `main`.
 
-This record changes no code. Until the slices below are on `main`, plain sites use `wrangler.toml` and
-Wrangler.
+The five slices below did this in December 2026.
 
 ### What happens to sites that exist
 
@@ -38,7 +37,12 @@ Wrangler.
 - A site with no `cf` package cannot publish. Dependency sync (#1108) adds the package when the site
   opens. If it is still missing, the publish stops with the message that EmDash sites have now.
 - A site so old that only its `wrangler.toml` holds the resource IDs loses them. The app then tries to
-  make resources that exist, and the publish fails on the name.
+  make the resources, which fails on the name, and looks for the ones with that name in the account.
+  It uses these.
+- When a site opens, the app takes `wrangler` and `@cloudflare/vitest-pool-workers` out of its
+  `package.json` (`RetiredPackages`), and the site gets the template's lockfile again. A package stays
+  when the owner changed its version, or when a script, a Wrangler config file or test settings of the
+  owner's use it.
 - A site with a Durable Object (ActivityPub, Solid pod, WebDAV) changes from `[[migrations]]` to
   `exports` at its first publish with `cf`. The change
   [moves no data](https://developers.cloudflare.com/durable-objects/reference/durable-objects-migrations/#migrate-from-the-legacy-migrations-flow),

@@ -28,7 +28,7 @@ import { execFileSync } from "node:child_process";
 // Resources/Template/ — two `..` up from src/lib/
 const TEMPLATE_ROOT = join(dirname(fileURLToPath(import.meta.url)), "..", "..");
 
-const EXCLUDED = /(^|\/)(node_modules|dist|\.astro|\.wrangler)(\/|$)/;
+const EXCLUDED = /(^|\/)(node_modules|dist|\.astro|\.cloudflare)(\/|$)/;
 
 const LICENSING_FIXTURE = {
   default: { url: "https://creativecommons.org/licenses/by-nc/4.0/", name: "CC BY-NC 4.0" },

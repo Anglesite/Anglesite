@@ -30,7 +30,7 @@ import Testing
         #expect(digest == String(long.suffix(DeployLogDigest.maxCharacters)))
     }
 
-    @Test func keepsWranglerURLAndVersionLines() {
+    @Test func keepsURLAndVersionLines() {
         let raw = """
         > astro build
         > https://my-worker.username.workers.dev
@@ -46,9 +46,9 @@ import Testing
     }
 
     // Regression coverage for #1855: the on-device summary latched onto Astro's informational
-    // content-glob warnings instead of the terminal wrangler error that actually failed the
+    // content-glob warnings instead of the terminal deploy error that actually failed the
     // deploy. `terminalError` must isolate the real failure and ignore the warning noise above it.
-    @Test func terminalErrorIgnoresEarlierWarningsAndFindsWranglerFailure() {
+    @Test func terminalErrorIgnoresEarlierWarningsAndFindsDeployFailure() {
         let raw = """
         [WARN] [glob-loader] The base directory "src/content/members/" does not exist.
         [WARN] [glob-loader] The base directory "src/content/blogroll/" does not exist.

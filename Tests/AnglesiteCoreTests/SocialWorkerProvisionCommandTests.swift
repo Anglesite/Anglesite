@@ -61,10 +61,9 @@ struct SocialWorkerProvisionCommandTests {
             switch step {
             case .build: return "build"
             case .preflight: return "preflight"
-            case .wrangler: return "wrangler"
+            case .deploy: return "deploy"
             case .bundleUpload: return "bundleUpload"
             case .githubPagesPublish: return "githubPagesPublish"
-            case .wranglerSubcommand(let args): return "wranglerSubcommand:\(args.joined(separator: " "))"
             case .cfSubcommand(let args): return "cfSubcommand:\(args.joined(separator: " "))"
             }
         }
@@ -86,7 +85,7 @@ struct SocialWorkerProvisionCommandTests {
         }
 
         /// Every `.cfSubcommand` call's argv, in call order — the direct equivalent of the
-        /// pre-executor `WranglerRecorder.arguments` most of this file's tests asserted against.
+        /// argument lists most of this file's tests asserted against.
         var cfSubcommandArguments: [[String]] {
             calls.compactMap {
                 if case .cfSubcommand(let args) = $0.step { return args }
@@ -118,7 +117,7 @@ struct SocialWorkerProvisionCommandTests {
            : #"{"version":1,"ok":false,"failures":[{"category":"pii-email","message":"email","file":"dist/index.html","remediation":"wrap it"}],"warnings":[]}"#
     }
 
-    /// A `FakeExecutor` pre-scripted with a successful `.build`/`.preflight`/`.wrangler` trio —
+    /// A `FakeExecutor` pre-scripted with a successful `.build`/`.preflight`/`.deploy` trio —
     /// the baseline every provisioning test needs now that `provision()` always drives a full
     /// `DeployCommand` spine (mirrors the old `deployer` closure's canned `.succeeded(...)`
     /// return). Each test layers its own `.cfSubcommand` scripts on top via the returned
@@ -127,7 +126,7 @@ struct SocialWorkerProvisionCommandTests {
         FakeExecutor()
             .set(.build, exitCode: 0, output: "")
             .set(.preflight, exitCode: 0, output: scanJSON(ok: true))
-            .set(.wrangler, exitCode: 0, output: "Published site (0.1 sec)\n  \(url)")
+            .set(.deploy, exitCode: 0, output: "Published site (0.1 sec)\n  \(url)")
     }
 
     @Test("a feature that was turned off keeps its Durable Object declared, so Cloudflare accepts the publish (#2081)")
@@ -153,13 +152,12 @@ struct SocialWorkerProvisionCommandTests {
         #expect(!script.contains("ACTOR"))
     }
 
-    @Test("first-ever deploy (no existing wrangler.toml/CF_PROJECT_NAME) sends a non-empty database name to d1 create")
+    @Test("first-ever deploy (no Worker config or CF_PROJECT_NAME) sends a non-empty database name to d1 create")
     func firstDeployD1CreateArgumentsAreWellFormed() async throws {
         // Regression coverage for a suspected first-deploy D1-provisioning bug: a brand-new site
         // (empty `siteDirectory`, `knownResources` defaults to `.init()`) with a D1-needing
         // worker active must never create a database with an empty or missing name.
         let site = try temporaryDirectory()
-        #expect(!FileManager.default.fileExists(atPath: WranglerConfigFile.url(configDirectory: TestSiteLayout.configDirectory(for: site)).path))
         let executor = successExecutor(url: "https://example.com")
             .set(.cfSubcommand(args: ["kv", "namespaces", "create", "--title", "my-site-social"]), exitCode: 0, output: #"{"result":{"id":"kv-id"}}"#)
             .set(.cfSubcommand(args: ["d1", "create", "--name", "my-site-social"]), exitCode: 0, output: #"{"result":{"uuid":"d1-id"}}"#)
@@ -180,93 +178,7 @@ struct SocialWorkerProvisionCommandTests {
         #expect(d1CreateCall == ["d1", "create", "--name", "my-site-social"])
     }
 
-    @Test("a site whose wrangler.toml already has a real D1 id, but empty knownResources, reuses it instead of re-creating (#1821 PR review)")
-    func recoversResourcesFromExistingWranglerTomlWhenKnownResourcesIsEmpty() async throws {
-        // Simulates a site whose Worker resources were provisioned before `knownResources` was
-        // ever backfilled from `SiteSettings.provisionedWorkerResources` (or whose settings were
-        // reset independently of its `wrangler.toml`) — `knownResources` is `.init()` (the
-        // default a caller passes when it genuinely has nothing persisted), but the site's own
-        // `wrangler.toml` already has a real, live database id. `provision()` must recover that
-        // id from disk rather than treating the site as unprovisioned and re-issuing `d1 create`
-        // against a name that already exists on the Cloudflare account.
-        let site = try temporaryDirectory()
-        let existingTOML = """
-        name = "my-site"
-        compatibility_date = "2026-07-15"
-        compatibility_flags = ["nodejs_compat"]
-        main = "worker/worker.ts"
-
-        [assets]
-        directory = "dist"
-        binding = "ASSETS"
-
-        [[d1_databases]]
-        binding = "AUTH_DB"
-        database_name = "my-site-social"
-        migrations_dir = "worker/migrations"
-        database_id = "already-provisioned-d1-id"
-
-        [observability]
-        enabled = true
-        head_sampling_rate = 1
-        """
-        try WranglerConfigFile.write(existingTOML, configDirectory: TestSiteLayout.configDirectory(for: site))
-
-        // No `.set(.cfSubcommand(args: ["d1", "create", "--name", ...]))` script at all: if `provision()`
-        // ever attempted that call, `FakeExecutor.run` would still return a default success (so
-        // this alone can't fail the test) — the real proof is the explicit `!executor.ran(...)`
-        // assertion below. The AUTH_DB migration always runs when indieauth is active regardless
-        // of whether D1 was just created or already known, so it still needs scripting.
-        let executor = successExecutor()
-            .set(.cfSubcommand(args: ["kv", "namespaces", "create", "--title", "my-site-social"]), exitCode: 0, output: #"{"result":{"id":"kv-id"}}"#)
-            .set(.cfSubcommand(args: ["d1", "migrations", "apply", "already-provisioned-d1-id", "--dir", "worker/migrations"]), exitCode: 0, output: "Migrations applied")
-        let command = SocialWorkerProvisionCommand(tokenSource: { "token" }, executor: executor, signInSecretStore: InMemorySecretStore())
-        let indieauth = worker(WorkerComposition.indieauthWorkerID, d1: true, kv: false, r2: false)
-
-        let result = await command.provision(
-            siteID: "site-1", siteDirectory: site, configDirectory: TestSiteLayout.configDirectory(for: site), siteName: "my-site",
-            workers: [indieauth], knownResources: .init()
-        )
-
-        guard case .succeeded(_, let resources, _) = result else {
-            Issue.record("expected .succeeded, got \(result)")
-            return
-        }
-        #expect(!executor.ran(.cfSubcommand(args: ["d1", "create", "--name", "my-site-social"])),
-                "d1 create must not run when wrangler.toml already has a real database id")
-        #expect(resources.d1DatabaseID == "already-provisioned-d1-id")
-    }
-
-    @Test("readPersistedResources falls back to the pre-#1960 Source/wrangler.toml when Config/ has none")
-    func recoversResourcesFromLegacySourceWranglerToml() throws {
-        // A site that somehow reaches provisioning before `DeployStateRelocation` moved its file
-        // (both migration entry points run it on open, so this is belt-and-braces) must still be
-        // recognised as provisioned rather than re-creating its D1 database.
-        let site = try temporaryDirectory()
-        let configDirectory = TestSiteLayout.configDirectory(for: site)
-        try """
-        name = "my-site"
-
-        [[d1_databases]]
-        binding = "AUTH_DB"
-        database_name = "my-site-social"
-        database_id = "legacy-d1-id"
-        """.write(to: site.appendingPathComponent("wrangler.toml"), atomically: true, encoding: .utf8)
-
-        let recovered = SocialWorkerProvisionCommand.readPersistedResources(
-            configDirectory: configDirectory, sourceDirectory: site)
-        #expect(recovered.d1DatabaseID == "legacy-d1-id")
-
-        // Once Config/ has a copy it wins outright — the legacy file is never consulted again.
-        try WranglerConfigFile.write(
-            "name = \"my-site\"\n\n[[d1_databases]]\nbinding = \"AUTH_DB\"\ndatabase_id = \"config-d1-id\"\n",
-            configDirectory: configDirectory)
-        let preferred = SocialWorkerProvisionCommand.readPersistedResources(
-            configDirectory: configDirectory, sourceDirectory: site)
-        #expect(preferred.d1DatabaseID == "config-d1-id")
-    }
-
-    @Test("provisions V-2 D1 and KV, writes Config/wrangler.toml, then deploys through DeployCommand seam")
+    @Test("provisions V-2 D1 and KV, writes Config/cloudflare.config.ts, then deploys through DeployCommand seam")
     func provisionsV2Worker() async throws {
         let site = try temporaryDirectory()
         let executor = successExecutor()
@@ -297,14 +209,14 @@ struct SocialWorkerProvisionCommandTests {
             ["d1", "migrations", "apply", "d1-id", "--dir", "worker/migrations"],
         ])
         #expect(executor.cfSubcommandCalls.allSatisfy { $0.environment["CLOUDFLARE_API_TOKEN"] == "token" })
-        #expect(executor.ran(.wrangler))
-        #expect(executor.environment(for: .wrangler)?["CLOUDFLARE_API_TOKEN"] == "token")
+        #expect(executor.ran(.deploy))
+        #expect(executor.environment(for: .deploy)?["CLOUDFLARE_API_TOKEN"] == "token")
 
-        let toml = try String(contentsOf: WranglerConfigFile.url(configDirectory: TestSiteLayout.configDirectory(for: site)), encoding: .utf8)
-        #expect(toml.contains("main = \"worker/worker.ts\""))
-        #expect(toml.contains("database_id = \"d1-id\""))
-        #expect(toml.contains("id = \"kv-id\""))
-        #expect(!toml.contains("[[r2_buckets]]"))
+        let script = try String(contentsOf: CloudflareConfigFile.url(configDirectory: TestSiteLayout.configDirectory(for: site)), encoding: .utf8)
+        #expect(script.contains("entrypoint: \"../../worker/worker.ts\""))
+        #expect(script.contains("id: \"d1-id\""))
+        #expect(script.contains("bindings.kv({ id: \"kv-id\" })"))
+        #expect(!script.contains("bindings.r2("))
     }
 
     @Test("a running experiment on a static-only site (no active workers) provisions D1 and applies its migration")
@@ -334,10 +246,10 @@ struct SocialWorkerProvisionCommandTests {
             ["d1", "create", "--name", "my-site-social"],
             ["d1", "migrations", "apply", "d1-id", "--dir", "worker/migrations"],
         ])
-        let toml = try String(contentsOf: WranglerConfigFile.url(configDirectory: TestSiteLayout.configDirectory(for: site)), encoding: .utf8)
-        #expect(toml.contains("binding = \"EXPERIMENTS_DB\""))
-        #expect(toml.contains("database_id = \"d1-id\""))
-        #expect(toml.contains(#"run_worker_first = ["/", "/contact/thanks/"]"#))
+        let script = try String(contentsOf: CloudflareConfigFile.url(configDirectory: TestSiteLayout.configDirectory(for: site)), encoding: .utf8)
+        #expect(script.contains("EXPERIMENTS_DB: bindings.d1("))
+        #expect(script.contains("id: \"d1-id\""))
+        #expect(script.contains(#"runWorkerFirst: ["/", "/contact/thanks/"]"#))
     }
 
     @Test("no running experiment never invokes the EXPERIMENTS_DB migration")
@@ -374,10 +286,10 @@ struct SocialWorkerProvisionCommandTests {
             return
         }
         #expect(resources.kvNamespaceID == "kv-id")
-        let toml = try String(contentsOf: WranglerConfigFile.url(configDirectory: TestSiteLayout.configDirectory(for: site)), encoding: .utf8)
-        #expect(toml.contains("main = \"worker/worker.ts\""))
-        #expect(toml.contains("binding = \"SOCIAL_KV\""))
-        #expect(toml.contains("run_worker_first = [\"/mcp\"]"))
+        let script = try String(contentsOf: CloudflareConfigFile.url(configDirectory: TestSiteLayout.configDirectory(for: site)), encoding: .utf8)
+        #expect(script.contains("entrypoint: \"../../worker/worker.ts\""))
+        #expect(script.contains("SOCIAL_KV: bindings.kv("))
+        #expect(script.contains("runWorkerFirst: [\"/mcp\"]"))
     }
 
     @Test("mcpEnabled false with no workers provisions nothing")
@@ -395,7 +307,7 @@ struct SocialWorkerProvisionCommandTests {
         #expect(executor.cfSubcommandArguments.isEmpty)
     }
 
-    @Test("threads activityPubActorType, moderators, alsoKnownAs and apProfile into the deployed wrangler.toml")
+    @Test("threads activityPubActorType, moderators, alsoKnownAs and apProfile into the deployed Worker")
     func provisionsGroupActorWithModerators() async throws {
         let site = try temporaryDirectory()
         let executor = successExecutor()
@@ -404,8 +316,7 @@ struct SocialWorkerProvisionCommandTests {
             executor: executor,
             keyPairSource: { _ in
                 .init(privateKeyPem: "PRIVATE-PEM", publicKeyPem: "PUBLIC-PEM", publishToken: "TOKEN-VALUE")
-            },
-            secretRunner: { _, _, _, _, _ in .init(stdout: "Success!", stderr: "", exitCode: 0) }
+            }
         )
         // AP_ACTOR_TYPE/AP_MODERATORS are gated on `hasActivityPub`
         // (`WorkerComposition.swift`'s `workers.contains(where: { $0.id == activitypubWorkerID })`),
@@ -422,11 +333,11 @@ struct SocialWorkerProvisionCommandTests {
             Issue.record("expected success, got \(result)")
             return
         }
-        let toml = try String(contentsOf: WranglerConfigFile.url(configDirectory: TestSiteLayout.configDirectory(for: site)), encoding: .utf8)
-        #expect(toml.contains("AP_ACTOR_TYPE = \"Group\""))
-        #expect(toml.contains("AP_MODERATORS = \"https://mod.example/actor\""))
-        #expect(toml.contains("AP_ALSO_KNOWN_AS = \"https://mastodon.social/users/alice\""))
-        #expect(toml.contains(##"AP_PROFILE = "{\"summary\":\"Hi\"}""##))
+        let script = try String(contentsOf: CloudflareConfigFile.url(configDirectory: TestSiteLayout.configDirectory(for: site)), encoding: .utf8)
+        #expect(script.contains("AP_ACTOR_TYPE: bindings.text(\"Group\")"))
+        #expect(script.contains("AP_MODERATORS: bindings.text(\"https://mod.example/actor\")"))
+        #expect(script.contains("AP_ALSO_KNOWN_AS: bindings.text(\"https://mastodon.social/users/alice\")"))
+        #expect(script.contains(##"AP_PROFILE: bindings.text("{\"summary\":\"Hi\"}")"##))
     }
 
     @Test("omitting activityPubActorType leaves an ordinary Person actor, unaffected")
@@ -441,9 +352,9 @@ struct SocialWorkerProvisionCommandTests {
             Issue.record("expected success, got \(result)")
             return
         }
-        let toml = try String(contentsOf: WranglerConfigFile.url(configDirectory: TestSiteLayout.configDirectory(for: site)), encoding: .utf8)
-        #expect(!toml.contains("AP_ACTOR_TYPE"))
-        #expect(!toml.contains("AP_MODERATORS"))
+        let script = try String(contentsOf: CloudflareConfigFile.url(configDirectory: TestSiteLayout.configDirectory(for: site)), encoding: .utf8)
+        #expect(!script.contains("AP_ACTOR_TYPE"))
+        #expect(!script.contains("AP_MODERATORS"))
     }
 
     @Test("a forwarded wellKnownDynamicClaim reaches the deploy spine's collision check (#934)")
@@ -505,12 +416,12 @@ struct SocialWorkerProvisionCommandTests {
         }
         #expect(resources.r2BucketName == "my-site-media")
 
-        let toml = try String(contentsOf: WranglerConfigFile.url(configDirectory: TestSiteLayout.configDirectory(for: site)), encoding: .utf8)
-        #expect(toml.contains("[[r2_buckets]]"))
-        #expect(toml.contains("bucket_name = \"my-site-media\""))
+        let script = try String(contentsOf: CloudflareConfigFile.url(configDirectory: TestSiteLayout.configDirectory(for: site)), encoding: .utf8)
+        #expect(script.contains("bindings.r2("))
+        #expect(script.contains("bindings.r2({ name: \"my-site-media\" })"))
     }
 
-    @Test("inboxCaptureEnabled creates the INBOX_KV namespace, resolves the account id, and writes both into wrangler.toml")
+    @Test("inboxCaptureEnabled creates the INBOX_KV namespace, resolves the account id, and writes the namespace into the config")
     func provisionsInboxCapture() async throws {
         let site = try temporaryDirectory()
         let executor = successExecutor()
@@ -536,12 +447,12 @@ struct SocialWorkerProvisionCommandTests {
             ["kv", "namespaces", "create", "--title", "my-site-inbox"],
         ])
 
-        let toml = try String(contentsOf: WranglerConfigFile.url(configDirectory: TestSiteLayout.configDirectory(for: site)), encoding: .utf8)
-        #expect(toml.contains("main = \"worker/worker.ts\""))
-        #expect(toml.contains("id = \"inbox-kv-id\""))
+        let script = try String(contentsOf: CloudflareConfigFile.url(configDirectory: TestSiteLayout.configDirectory(for: site)), encoding: .utf8)
+        #expect(script.contains("entrypoint: \"../../worker/worker.ts\""))
+        #expect(script.contains("bindings.kv({ id: \"inbox-kv-id\" })"))
     }
 
-    @Test("inboxCaptureEnabled + inboxForwardEmail writes a send_email binding into wrangler.toml")
+    @Test("inboxCaptureEnabled + inboxForwardEmail writes a sendEmail binding into the config")
     func provisionsInboxCaptureWithForwardEmail() async throws {
         let site = try temporaryDirectory()
         let executor = successExecutor()
@@ -561,13 +472,13 @@ struct SocialWorkerProvisionCommandTests {
             Issue.record("expected success, got \(result)")
             return
         }
-        let toml = try String(contentsOf: WranglerConfigFile.url(configDirectory: TestSiteLayout.configDirectory(for: site)), encoding: .utf8)
-        #expect(toml.contains("[[send_email]]"))
-        #expect(toml.contains("destination_address = \"owner@example.com\""))
-        #expect(toml.contains("INBOX_FORWARD_EMAIL = \"owner@example.com\""))
+        let script = try String(contentsOf: CloudflareConfigFile.url(configDirectory: TestSiteLayout.configDirectory(for: site)), encoding: .utf8)
+        #expect(script.contains("bindings.sendEmail("))
+        #expect(script.contains("destinationAddress: \"owner@example.com\""))
+        #expect(script.contains("INBOX_FORWARD_EMAIL: bindings.text(\"owner@example.com\")"))
     }
 
-    @Test("inboxCaptureEnabled false never invokes wrangler kv namespace create")
+    @Test("inboxCaptureEnabled false never creates a namespace")
     func inboxCaptureDisabledNeverCreatesNamespace() async throws {
         let site = try temporaryDirectory()
         let executor = successExecutor()
@@ -629,16 +540,16 @@ struct SocialWorkerProvisionCommandTests {
             return
         }
         // The KV namespace and its staged submissions are never deleted by toggling off — only
-        // the wrangler.toml route/binding drops. The next re-enable reuses this same namespace
+        // the route and binding drop. The next re-enable reuses this same namespace
         // instead of creating a new, orphaned one.
         #expect(resources.inboxKVNamespaceID == "existing-ns")
         #expect(resources.inboxAccountID == "existing-acct")
-        #expect(executor.cfSubcommandArguments.isEmpty, "must not call wrangler kv namespace create/delete when toggling off")
+        #expect(executor.cfSubcommandArguments.isEmpty, "must not create or delete a namespace when toggling off")
         #expect(accountIDSourceCallCount == 2, "must not additionally resolve an account id for disabled inbox capture")
 
-        let toml = try String(contentsOf: WranglerConfigFile.url(configDirectory: TestSiteLayout.configDirectory(for: site)), encoding: .utf8)
-        #expect(!toml.contains("INBOX_KV"), "the [[kv_namespaces]] binding must drop once inbox capture is off")
-        #expect(!toml.contains("/inbox"), "the /inbox route claim must drop once inbox capture is off")
+        let script = try String(contentsOf: CloudflareConfigFile.url(configDirectory: TestSiteLayout.configDirectory(for: site)), encoding: .utf8)
+        #expect(!script.contains("INBOX_KV"), "the KV binding must drop once inbox capture is off")
+        #expect(!script.contains("/inbox"), "the /inbox route claim must drop once inbox capture is off")
     }
 
     @Test("a namespace id already known from settings is reused, not recreated")
@@ -699,7 +610,7 @@ struct SocialWorkerProvisionCommandTests {
         }
         #expect(resources.inboxKVNamespaceID == "existing-ns")
         #expect(resources.inboxAccountID == "acct-2")
-        #expect(executor.cfSubcommandArguments.isEmpty, "must not call wrangler kv namespace create again for a namespace that already exists")
+        #expect(executor.cfSubcommandArguments.isEmpty, "must not create a namespace that already exists")
     }
 
     @Test("a KV creation failure for inbox capture is reported without corrupting resources")
@@ -725,7 +636,7 @@ struct SocialWorkerProvisionCommandTests {
         #expect(reason == "KV failed")
         #expect(exitCode == 1)
         #expect(resources.inboxKVNamespaceID == nil)
-        #expect(!executor.ran(.wrangler))
+        #expect(!executor.ran(.deploy))
     }
 
     @Test("provisions Micropub (real catalog id, requires indieauth) end-to-end")
@@ -752,18 +663,18 @@ struct SocialWorkerProvisionCommandTests {
         #expect(resources.d1DatabaseID == "d1-id")
         #expect(resources.r2BucketName == "my-site-media")
 
-        let toml = try String(contentsOf: WranglerConfigFile.url(configDirectory: TestSiteLayout.configDirectory(for: site)), encoding: .utf8)
-        #expect(toml.contains("binding = \"MICROPUB_DB\""))
-        #expect(toml.contains("binding = \"AUTH_DB\""))
-        #expect(toml.contains("[[r2_buckets]]"))
-        #expect(toml.contains("bucket_name = \"my-site-media\""))
+        let script = try String(contentsOf: CloudflareConfigFile.url(configDirectory: TestSiteLayout.configDirectory(for: site)), encoding: .utf8)
+        #expect(script.contains("MICROPUB_DB: bindings.d1("))
+        #expect(script.contains("AUTH_DB: bindings.d1("))
+        #expect(script.contains("bindings.r2("))
+        #expect(script.contains("bindings.r2({ name: \"my-site-media\" })"))
     }
 
     @Test("a site whose cf isn't installed yet fails with what the owner can do about it")
     func missingCfSaysWhatToDo() async throws {
         let site = try temporaryDirectory()
         let executor = successExecutor()
-            .set(.wrangler, exitCode: WranglerInvocation.cfMissingExitCode, output: WranglerInvocation.cfMissingReason + "\n")
+            .set(.deploy, exitCode: CloudflareInvocation.cfMissingExitCode, output: CloudflareInvocation.cfMissingReason + "\n")
         let result = await SocialWorkerProvisionCommand(tokenSource: { "token" }, executor: executor).provision(
             siteID: "site-1", siteDirectory: site, configDirectory: TestSiteLayout.configDirectory(for: site),
             siteName: "my-site", workers: [])
@@ -771,12 +682,12 @@ struct SocialWorkerProvisionCommandTests {
             Issue.record("expected failure, got \(result)")
             return
         }
-        #expect(reason == WranglerInvocation.cfMissingReason)
+        #expect(reason == CloudflareInvocation.cfMissingReason)
     }
 
     /// The secrets that the deploy step was given to send with the new version (#2081), by name.
     private func sentSecrets(_ executor: FakeExecutor) -> [String: String] {
-        guard let json = executor.environment(for: .wrangler)?[WranglerInvocation.deploySecretsEnvironmentKey] else { return [:] }
+        guard let json = executor.environment(for: .deploy)?[CloudflareInvocation.deploySecretsEnvironmentKey] else { return [:] }
         return (try? JSONDecoder().decode([String: String].self, from: Data(json.utf8))) ?? [:]
     }
 
@@ -803,8 +714,8 @@ struct SocialWorkerProvisionCommandTests {
             "AP_PRIVATE_KEY": "PRIVATE-PEM", "AP_PUBLIC_KEY": "PUBLIC-PEM", "AP_PUBLISH_TOKEN": "TOKEN-VALUE",
         ])
 
-        let toml = try String(contentsOf: WranglerConfigFile.url(configDirectory: TestSiteLayout.configDirectory(for: site)), encoding: .utf8)
-        #expect(toml.contains("[[durable_objects.bindings]]"))
+        let script = try String(contentsOf: CloudflareConfigFile.url(configDirectory: TestSiteLayout.configDirectory(for: site)), encoding: .utf8)
+        #expect(script.contains("bindings.durableObject("))
     }
 
     @Test("no activitypub worker means keyPairSource never runs and the deploy sends no secrets")
@@ -844,7 +755,7 @@ struct SocialWorkerProvisionCommandTests {
             Issue.record("expected failure, got \(result)")
             return
         }
-        #expect(!executor.ran(.wrangler))
+        #expect(!executor.ran(.deploy))
     }
 
     @Test("A retry after an earlier attempt made this site's Worker isn't mistaken for a foreign Worker-name conflict (#1075)")
@@ -856,7 +767,7 @@ struct SocialWorkerProvisionCommandTests {
         let remoteNames = ToggleableWorkerNames()
         // The first attempt fails at the deploy for an unrelated reason, after Cloudflare has made
         // the Worker.
-        let executor = successExecutor().set(.wrangler, exitCode: 1, output: "network timeout")
+        let executor = successExecutor().set(.deploy, exitCode: 1, output: "network timeout")
         let command = SocialWorkerProvisionCommand(
             tokenSource: { "token" },
             executor: executor,
@@ -876,7 +787,7 @@ struct SocialWorkerProvisionCommandTests {
         }
 
         await remoteNames.set(["my-site"])
-        executor.set(.wrangler, exitCode: 0, output: "Published site (0.1 sec)\n  https://my-site.example.workers.dev")
+        executor.set(.deploy, exitCode: 0, output: "Published site (0.1 sec)\n  https://my-site.example.workers.dev")
         let secondResult = await command.provision(
             siteID: "site-1", siteDirectory: site, configDirectory: TestSiteLayout.configDirectory(for: site), siteName: "my-site", workers: [activitypub]
         )
@@ -886,7 +797,7 @@ struct SocialWorkerProvisionCommandTests {
         }
     }
 
-    @Test("A genuinely foreign name collision is caught before any wrangler call touches it (#1075)")
+    @Test("A genuinely foreign name collision is caught before any cf call touches it (#1075)")
     func foreignConflictCaughtBeforeAnyProvisioning() async throws {
         let site = try temporaryDirectory()
         try "CF_PROJECT_NAME=my-site\n".write(to: site.appendingPathComponent(".site-config"), atomically: true, encoding: .utf8)
@@ -910,10 +821,10 @@ struct SocialWorkerProvisionCommandTests {
             return
         }
         #expect(name == "my-site")
-        #expect(executor.calls.isEmpty, "must not touch build/preflight/wrangler for a name that isn't confirmed ours")
+        #expect(executor.calls.isEmpty, "must not touch build/preflight/deploy for a name that isn't confirmed ours")
     }
 
-    @Test("fails before running wrangler when no token is available")
+    @Test("fails before running cf when no token is available")
     func missingToken() async throws {
         let site = try temporaryDirectory()
         let executor = FakeExecutor()
@@ -968,7 +879,7 @@ struct SocialWorkerProvisionCommandTests {
         ])
     }
 
-    @Test("persists partial D1 resources and reports them when KV creation fails")
+    @Test("reports the D1 resources it made when KV creation fails")
     func partialFailureReportsResources() async throws {
         let site = try temporaryDirectory()
         let executor = successExecutor()
@@ -986,10 +897,7 @@ struct SocialWorkerProvisionCommandTests {
         #expect(exitCode == 1)
         #expect(resources.d1DatabaseID == "d1-id")
         #expect(resources.kvNamespaceID == nil)
-        #expect(!executor.ran(.wrangler))
-
-        let toml = try String(contentsOf: WranglerConfigFile.url(configDirectory: TestSiteLayout.configDirectory(for: site)), encoding: .utf8)
-        #expect(toml.contains("database_id = \"d1-id\""))
+        #expect(!executor.ran(.deploy))
     }
 
     @Test("keeps provisioned resources when DeployCommand fails after config is written")
@@ -1002,7 +910,7 @@ struct SocialWorkerProvisionCommandTests {
             .set(.cfSubcommand(args: ["d1", "migrations", "apply", "d1-id", "--dir", "worker/migrations"]), exitCode: 0, output: "Migrations applied")
             .set(.build, exitCode: 0, output: "")
             .set(.preflight, exitCode: 0, output: scanJSON(ok: true))
-            .set(.wrangler, exitCode: nil, output: "pre-deploy scan could not run")
+            .set(.deploy, exitCode: nil, output: "pre-deploy scan could not run")
         let command = SocialWorkerProvisionCommand(tokenSource: { "token" }, executor: executor, signInSecretStore: InMemorySecretStore())
 
         let result = await command.provision(
@@ -1017,9 +925,9 @@ struct SocialWorkerProvisionCommandTests {
         #expect(resources.d1DatabaseID == "d1-id")
         #expect(resources.kvNamespaceID == "kv-id")
 
-        let toml = try String(contentsOf: WranglerConfigFile.url(configDirectory: TestSiteLayout.configDirectory(for: site)), encoding: .utf8)
-        #expect(toml.contains("database_id = \"d1-id\""))
-        #expect(toml.contains("id = \"kv-id\""))
+        let script = try String(contentsOf: CloudflareConfigFile.url(configDirectory: TestSiteLayout.configDirectory(for: site)), encoding: .utf8)
+        #expect(script.contains("id: \"d1-id\""))
+        #expect(script.contains("bindings.kv({ id: \"kv-id\" })"))
     }
 
     @Test("a worker-name conflict from authorize is propagated, not collapsed to failed")
@@ -1050,7 +958,7 @@ struct SocialWorkerProvisionCommandTests {
         }
         #expect(name == "taken-name")
         #expect(resources == .init())
-        #expect(executor.calls.isEmpty, "must not touch build/preflight/wrangler once authorize() finds a conflict")
+        #expect(executor.calls.isEmpty, "must not touch build/preflight/deploy once authorize() finds a conflict")
     }
 
     @Test("stops before deploy when the IndieAuth schema migration fails")
@@ -1075,10 +983,10 @@ struct SocialWorkerProvisionCommandTests {
         #expect(exitCode == 1)
         #expect(resources.d1DatabaseID == "d1-id")
         #expect(resources.kvNamespaceID == "kv-id")
-        #expect(!executor.ran(.wrangler))
+        #expect(!executor.ran(.deploy))
     }
 
-    @Test("extracts resource ids from common wrangler JSON shapes")
+    @Test("extracts resource ids from common cf JSON shapes")
     func resourceIDExtraction() {
         #expect(SocialWorkerProvisionCommand.extractResourceID(from: #"{"result":{"uuid":"d1-id"}}"#) == "d1-id")
         #expect(SocialWorkerProvisionCommand.extractResourceID(from: #"{"id":"kv-id"}"#) == "kv-id")
@@ -1134,7 +1042,7 @@ struct SocialWorkerProvisionCommandTests {
 
         let result = await command.provision(
             siteID: "site-1", siteDirectory: site, configDirectory: TestSiteLayout.configDirectory(for: site), siteName: "my-site",
-            workers: [webmention])
+            workers: [webmention], knownResources: .init(d1DatabaseID: "d1-id"))
 
         guard case .succeeded(_, let resources, _) = result else {
             Issue.record("expected .succeeded, got \(result)")
@@ -1155,7 +1063,7 @@ struct SocialWorkerProvisionCommandTests {
 
         let result = await command.provision(
             siteID: "site-1", siteDirectory: site, configDirectory: TestSiteLayout.configDirectory(for: site), siteName: "my-site",
-            workers: [webmention], knownResources: .init(queueName: "my-site-webmention"))
+            workers: [webmention], knownResources: .init(d1DatabaseID: "d1-id", queueName: "my-site-webmention"))
 
         guard case .succeeded = result else {
             Issue.record("expected .succeeded, got \(result)")
@@ -1266,7 +1174,7 @@ struct SocialWorkerProvisionCommandTests {
 
         let result = await command.provision(
             siteID: "site-1", siteDirectory: site, configDirectory: TestSiteLayout.configDirectory(for: site), siteName: "my-site",
-            workers: [websub])
+            workers: [websub], knownResources: .init(d1DatabaseID: "d1-id"))
 
         guard case .succeeded(_, let resources, _) = result else {
             Issue.record("expected .succeeded, got \(result)")
@@ -1289,7 +1197,7 @@ struct SocialWorkerProvisionCommandTests {
 
         let result = await command.provision(
             siteID: "site-1", siteDirectory: site, configDirectory: TestSiteLayout.configDirectory(for: site), siteName: "my-site",
-            workers: [websub], knownResources: .init(websubQueueName: "my-site-websub"))
+            workers: [websub], knownResources: .init(d1DatabaseID: "d1-id", websubQueueName: "my-site-websub"))
 
         guard case .succeeded = result else {
             Issue.record("expected .succeeded, got \(result)")
@@ -1314,7 +1222,7 @@ struct SocialWorkerProvisionCommandTests {
 
         let result = await command.provision(
             siteID: "site-1", siteDirectory: site, configDirectory: TestSiteLayout.configDirectory(for: site), siteName: "my-site",
-            workers: [webmention, websub])
+            workers: [webmention, websub], knownResources: .init(d1DatabaseID: "d1-id"))
 
         guard case .succeeded(_, let resources, _) = result else {
             Issue.record("expected .succeeded, got \(result)")
@@ -1361,7 +1269,7 @@ struct SocialWorkerProvisionCommandTests {
 
         let result = await command.provision(
             siteID: "site-1", siteDirectory: site, configDirectory: TestSiteLayout.configDirectory(for: site), siteName: "my-site",
-            workers: [microsub])
+            workers: [microsub], knownResources: .init(d1DatabaseID: "d1-id"))
 
         guard case .succeeded(_, let resources, _) = result else {
             Issue.record("expected .succeeded, got \(result)")
@@ -1382,7 +1290,7 @@ struct SocialWorkerProvisionCommandTests {
 
         let result = await command.provision(
             siteID: "site-1", siteDirectory: site, configDirectory: TestSiteLayout.configDirectory(for: site), siteName: "my-site",
-            workers: [microsub], knownResources: .init(microsubQueueName: "my-site-microsub"))
+            workers: [microsub], knownResources: .init(d1DatabaseID: "d1-id", microsubQueueName: "my-site-microsub"))
 
         guard case .succeeded = result else {
             Issue.record("expected .succeeded, got \(result)")
@@ -1420,9 +1328,9 @@ struct SocialWorkerProvisionCommandTests {
         #expect(executor.cfSubcommandArguments.contains(["r2", "buckets", "create", "--name", "my-site-media"]))
         #expect(executor.cfSubcommandArguments.contains(["r2", "buckets", "create", "--name", "my-site-pod-blobs"]))
 
-        let toml = try String(contentsOf: WranglerConfigFile.url(configDirectory: TestSiteLayout.configDirectory(for: site)), encoding: .utf8)
-        #expect(toml.contains("binding = \"MEDIA\""))
-        #expect(toml.contains("binding = \"BLOBS\""))
+        let script = try String(contentsOf: CloudflareConfigFile.url(configDirectory: TestSiteLayout.configDirectory(for: site)), encoding: .utf8)
+        #expect(script.contains("MEDIA: bindings.r2({ name: \"my-site-media\" })"))
+        #expect(script.contains("BLOBS: bindings.r2({ name: \"my-site-pod-blobs\" })"))
     }
 
     @Test("solid-oidc and webdav push their secrets via the injected key/pepper sources")

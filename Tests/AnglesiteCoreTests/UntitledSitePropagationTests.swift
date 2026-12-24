@@ -9,18 +9,15 @@ final class UntitledSitePropagationTests {
         for dir in createdDirs { try? FileManager.default.removeItem(at: dir) }
     }
 
-    /// A bare `Source/` directory; its `Config/` sibling (#1960) holds `wrangler.toml` and the
-    /// deploy markers (`settings`).
+    /// A bare `Source/` directory; its `Config/` sibling (#1960) holds the deploy
+    /// markers (`settings`).
     private func makeSiteDirectory(
-        siteConfig: String, wranglerToml: String? = #"name = "untitled""#, settings: SiteSettings? = nil
+        siteConfig: String, settings: SiteSettings? = nil
     ) -> URL {
         let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
         let dir = root.appendingPathComponent("Source", isDirectory: true)
         try! FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
         try! siteConfig.write(to: dir.appendingPathComponent(".site-config"), atomically: true, encoding: .utf8)
-        if let wranglerToml {
-            try! WranglerConfigFile.write(wranglerToml, configDirectory: configDirectory(for: dir))
-        }
         if let settings {
             try! SiteConfigStore.write(settings, to: configDirectory(for: dir))
         }
@@ -36,7 +33,7 @@ final class UntitledSitePropagationTests {
         UntitledSitePropagation.propagateIfUntitled(newDisplayName: name, siteDirectory: dir, configDirectory: configDirectory(for: dir))
     }
 
-    @Test("Propagates SITE_NAME, CF_PROJECT_NAME, and wrangler.toml name for a virgin untitled site")
+    @Test("Propagates SITE_NAME and CF_PROJECT_NAME for a virgin untitled site")
     func propagatesForVirginUntitledSite() throws {
         let dir = makeSiteDirectory(siteConfig: "SITE_NAME=Untitled\nCF_PROJECT_NAME=untitled\nTAGLINE=hi\n")
 
@@ -46,10 +43,6 @@ final class UntitledSitePropagationTests {
         #expect(SiteConfigFile.value(forKey: "SITE_NAME", in: config) == "Acme Bakery")
         #expect(SiteConfigFile.value(forKey: "CF_PROJECT_NAME", in: config) == "acme-bakery")
         #expect(SiteConfigFile.value(forKey: "TAGLINE", in: config) == "hi", "unrelated keys must survive")
-        let toml = try #require(WranglerConfigFile.read(configDirectory: configDirectory(for: dir)))
-        #expect(toml.contains(#"name = "acme-bakery""#))
-        #expect(!FileManager.default.fileExists(atPath: dir.appendingPathComponent("wrangler.toml").path),
-                "propagation must never create wrangler.toml inside Source/")
     }
 
     @Test("Propagates for a virgin site still carrying the chooser's numbered 'Untitled N' default")
@@ -118,17 +111,6 @@ final class UntitledSitePropagationTests {
 
         // Must not throw or crash.
         propagate("Acme Bakery", in: dir)
-    }
-
-    @Test("Still updates .site-config when wrangler.toml is missing")
-    func updatesSiteConfigWhenWranglerMissing() throws {
-        let dir = makeSiteDirectory(siteConfig: "SITE_NAME=Untitled\nCF_PROJECT_NAME=untitled\n", wranglerToml: nil)
-
-        propagate("Acme Bakery", in: dir)
-
-        let config = try String(contentsOf: dir.appendingPathComponent(".site-config"), encoding: .utf8)
-        #expect(SiteConfigFile.value(forKey: "SITE_NAME", in: config) == "Acme Bakery")
-        #expect(SiteConfigFile.value(forKey: "CF_PROJECT_NAME", in: config) == "acme-bakery")
     }
 
     @Test("Sanitizes an embedded newline in the new display name to its first line, without injecting extra .site-config keys")

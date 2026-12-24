@@ -783,7 +783,7 @@ struct LocalContainerSiteRuntimeTests {
         let rt = LocalContainerSiteRuntime(
             ref: "HEAD", control: control, mcpClient: MCPClient(supervisor: .shared),
             connect: { _, _ in }, workerCatalog: Self.indieAuthCatalog, statusCenter: statusCenter)
-        // First the guest's packages don't read the staged config, so a wrangler-dev session runs.
+        // First the guest's packages don't read the staged config, so a separate session runs.
         await rt.start(siteID: "s1", siteDirectory: AnglesitePackage(url: package).sourceURL)
         let onState = try #require(await control.lastWorkersDevOnState)
 
@@ -870,7 +870,7 @@ struct LocalContainerSiteRuntimeTests {
     @Test("workers-dev start failure publishes .failed (#699)")
     func workersDevFailurePublishesFailed() async throws {
         let control = FakeLocalContainerControl(startResult: .success(Self.ok))
-        await control.setStartWorkersDevResult(.failure(.bootFailed("no wrangler in image")))
+        await control.setStartWorkersDevResult(.failure(.bootFailed("no cf in the site")))
         let statusCenter = WorkersDevStatusCenter()
         let package = try temporaryPackage()
         let configStore = SiteConfigStore(configDirectory: AnglesitePackage(url: package).configURL)
@@ -889,7 +889,7 @@ struct LocalContainerSiteRuntimeTests {
             Issue.record("expected .failed, got \(String(describing: sessions.first?.status))")
             return
         }
-        #expect(reason.contains("no wrangler in image"))
+        #expect(reason.contains("no cf in the site"))
     }
 
     @Test("supervisor transitions via onState re-publish, and .stopped removes the row (#699)")
@@ -1017,7 +1017,7 @@ struct FakeLocalContainerControlExecTests {
 
         _ = try await fake.exec(
             siteID: "site-abc",
-            argv: ["wrangler", "deploy"],
+            argv: ["cf", "deploy"],
             environment: ["NODE_ENV": "production"],
             workingDirectory: "/workspace/Source",
             onOutput: { _, _ in })
@@ -1025,7 +1025,7 @@ struct FakeLocalContainerControlExecTests {
         let calls = await fake.execCalls
         #expect(calls.count == 1)
         #expect(calls[0].siteID == "site-abc")
-        #expect(calls[0].argv == ["wrangler", "deploy"])
+        #expect(calls[0].argv == ["cf", "deploy"])
         #expect(calls[0].env == ["NODE_ENV": "production"])
         #expect(calls[0].cwd == "/workspace/Source")
     }

@@ -8,7 +8,7 @@ struct DeployCommandProgressTests {
     @Test("a blocked deploy still emits building then preflight milestones")
     func milestonesUpToBlock() async {
         let recorder = ProgressRecorder()
-        // Build succeeds (exit 0); preflight JSON blocks so we stop early without reaching wrangler.
+        // Build succeeds (exit 0); preflight JSON blocks so we stop early without reaching the deploy.
         let exec = BlockingPreflightExecutor()
         let cmd = DeployCommand(target: CloudflareDeployTarget(tokenSource: { "token" }), executor: exec)
         _ = await cmd.deploy(siteID: "s", siteDirectory: URL(fileURLWithPath: NSTemporaryDirectory()),
@@ -20,7 +20,7 @@ struct DeployCommandProgressTests {
     }
 }
 
-/// Fake executor: build passes, preflight emits a `ok:false` blocking report, wrangler never runs.
+/// Fake executor: build passes, preflight emits a `ok:false` blocking report, the deploy never runs.
 private struct BlockingPreflightExecutor: DeployExecutor {
     func run(step: DeployStep, siteDirectory: URL, environment: [String: String], source: String) async -> DeployStepResult {
         switch step {
@@ -28,16 +28,14 @@ private struct BlockingPreflightExecutor: DeployExecutor {
             return DeployStepResult(exitCode: 0, output: "")
         case .preflight:
             return DeployStepResult(exitCode: 0, output: #"{"version":1,"ok":false,"failures":[],"warnings":[]}"#)
-        case .wrangler:
+        case .deploy:
             return DeployStepResult(exitCode: 0, output: "")
         case .bundleUpload:
             return DeployStepResult(exitCode: 0, output: "")
         case .githubPagesPublish:
             return DeployStepResult(exitCode: 0, output: "")
-        case .wranglerSubcommand:
-            return DeployStepResult(exitCode: 0, output: "")
         case .cfSubcommand:
-            return DeployStepResult(exitCode: WranglerInvocation.notCloudflareToolchainExitCode, output: "")
+            return DeployStepResult(exitCode: 0, output: "")
         }
     }
 }

@@ -9,7 +9,7 @@ import Testing
 /// spike (account-identifying fields replaced).
 @Suite("PublishGoBack (#2213)")
 struct PublishGoBackTests {
-    /// `GET …/versions/{v1}` from the spike: a wrangler deploy with `run_worker_first` routes,
+    /// `GET …/versions/{v1}` from the spike: a Wrangler deploy with `run_worker_first` routes,
     /// `nodejs_compat`, a KV binding and a plain-text variable.
     static let chosenDetail = #"""
     {"id":"v1","number":2,"metadata":{"created_on":"2026-12-08T04:53:58.016511Z","source":"wrangler","author_id":"author","author_email":"","has_preview":true},"annotations":{"workers/message":"spike v1","workers/triggered_by":"version_upload"},"resources":{"script":{"etag":"530527f9ca8a0d6f604d1384445cda4592b5c3edd160954ec68d2f5d618accf0","handlers":["fetch"],"last_deployed_from":"wrangler"},"script_runtime":{"assets":{"html_handling":"drop-trailing-slash","not_found_handling":"404-page","static_routing":{"user_worker":["/x/*","/mcp"]},"serve_directly":true,"raw_run_worker_first":["/x/*","/mcp"],"base_path":"/"},"compatibility_date":"2026-11-01","compatibility_flags":["nodejs_compat"],"usage_model":"standard"},"bindings":[{"name":"ASSETS","type":"assets"},{"name":"KV","namespace_id":"kv-id","type":"kv_namespace"},{"name":"PLAIN","text":"v1","type":"plain_text"}]}}
@@ -96,7 +96,7 @@ struct PublishGoBackTests {
         let dir = FileManager.default.temporaryDirectory
             .appendingPathComponent("PublishGoBackTests-\(UUID().uuidString)", isDirectory: true)
         try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
-        try WranglerConfigFile.write("name = \"my-site\"\nmain = \"worker.js\"\n", configDirectory: dir)
+        try CloudflareConfigFile.write("    name: \"my-site\",\n", configDirectory: dir)
         let store = PublishHistoryStore(configDirectory: dir)
         let chosen = try await store.append(
             PublishHistoryEntry(versionID: "v1", deploymentID: "d1", publishedAt: Date(timeIntervalSince1970: 1_800_000_000),
@@ -112,7 +112,7 @@ struct PublishGoBackTests {
     private func goBack(_ fake: FakeCloudflare, _ dir: URL, _ entry: PublishHistoryEntry, logs: LogCenter = LogCenter(),
                         accountID: String? = "acct") async -> Result<PublishHistoryEntry, PublishGoBack.Failure> {
         await PublishGoBack(client: HTTPCloudflareClient(transport: fake.transport), logCenter: logs).goBack(.init(
-            configDirectory: dir, accountID: accountID, apiToken: "token", entry: entry,
+            configDirectory: dir, siteDirectory: dir, accountID: accountID, apiToken: "token", entry: entry,
             message: "Went back to the version from December 1", logSource: "goback:test"))
     }
 
@@ -191,12 +191,25 @@ struct PublishGoBackTests {
         #expect(PublishGoBack.describe(metadata) == expected)
     }
 
+    @Test("a site that an Anglesite with Wrangler published last goes back too: its settings name the Worker (#2081)")
+    func publishedBeforeCf() async throws {
+        let (dir, chosen) = try await site()
+        defer { try? FileManager.default.removeItem(at: dir) }
+        try FileManager.default.removeItem(at: CloudflareConfigFile.url(configDirectory: dir))
+        let fake = FakeCloudflare()
+        #expect(await goBack(fake, dir, chosen) == .failure(.notRestorable))
+        try "SITE_NAME=My Site\nCF_PROJECT_NAME=my-site\n".write(
+            to: dir.appendingPathComponent(".site-config"), atomically: true, encoding: .utf8)
+        _ = try await goBack(fake, dir, chosen).get()
+        #expect(fake.request("POST", "/deployments")?.url?.path.contains("/scripts/my-site/") == true)
+    }
+
     @Test("a site published with cf declares every Durable Object class that Cloudflare holds for it (#2081)")
     func durableObjects() async throws {
         let (dir, chosen) = try await site()
         defer { try? FileManager.default.removeItem(at: dir) }
         try CloudflareConfigFile.write(
-            "    exports: {\n      ActivityPubObject: exports.durableObject({ storage: \"sqlite\" }),\n    },\n", configDirectory: dir)
+            "    name: \"my-site\",\n    exports: {\n      ActivityPubObject: exports.durableObject({ storage: \"sqlite\" }),\n    },\n", configDirectory: dir)
         let fake = FakeCloudflare()
         fake.namespaces = #"""
         [{"id":"n1","name":"my-site_SolidPodObject","script":"my-site","class":"SolidPodObject","use_sqlite":true},

@@ -40,7 +40,7 @@ public enum MovedFromAccounts {
         guard let url = URL(string: actor), url.scheme?.lowercased() == "https", url.host?.isEmpty == false
         else { return false }
         return !actor.contains(",") && !actor.contains(where: \.isWhitespace)
-            && WorkerComposition.isSafeTomlStringValue(actor)
+            && WorkerComposition.isSafeVarValue(actor)
     }
 
     /// `contents` with `actor` added to the end of the list; unchanged when it is already there or

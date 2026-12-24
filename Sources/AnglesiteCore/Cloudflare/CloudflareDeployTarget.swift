@@ -1,8 +1,8 @@
 import Foundation
 
-/// The Cloudflare `wrangler deploy` conformer of `DeployTarget` (#1015 slice 1) — every piece of
+/// The Cloudflare `cf deploy` conformer of `DeployTarget` (#1015 slice 1) — every piece of
 /// `DeployCommand` that used to be Cloudflare-specific now lives here: credential resolution, the
-/// worker-name-conflict and domain-config-drift pre-checks, the wrangler upload itself, and every
+/// worker-name-conflict and domain-config-drift pre-checks, the upload itself, and every
 /// post-publish effect (custom-domain attach, Markdown for Agents, `.site-config` persistence, the
 /// R2 source-bundle upload). `DeployCommand` calls `authorize(siteDirectory:configDirectory:)` before the shared
 /// build/`PreDeployCheck` spine runs, then `publish(context:)` only after that spine has passed.
@@ -30,7 +30,7 @@ public struct CloudflareDeployTarget: DeployTarget {
     /// but lacks the "Account Settings: Read" permission `GET /accounts` needs, #1853). Defaults
     /// to always returning `nil` — safe for every test that doesn't care about this seam, since a
     /// `nil` account id just means `publish(context:)` skips the `CLOUDFLARE_ACCOUNT_ID`
-    /// convenience below and `wrangler` falls back to its own auto-discovery exactly as before
+    /// convenience below and `cf` falls back to its own auto-discovery exactly as before
     /// this seam existed. Production wiring is `CloudflareDeployTarget.defaultAccountIDSource`
     /// (`HTTPCloudflareClient`), passed explicitly by the two call sites that construct a live
     /// deploy target (`DeployTargetSelection.fromSiteConfig`,
@@ -135,9 +135,9 @@ public struct CloudflareDeployTarget: DeployTarget {
         return .ready(credential: token)
     }
 
-    /// Runs `wrangler deploy` and every post-publish effect: URL extraction, custom-domain
+    /// Runs `cf deploy` and every post-publish effect: URL extraction, custom-domain
     /// attach, Markdown for Agents, `.site-config` persistence, and the optional R2 source-bundle
-    /// upload — matches `DeployCommand.deploy`'s original wrangler-step-and-after sequence exactly.
+    /// upload — matches `DeployCommand.deploy`'s original upload-and-after sequence exactly.
     public func publish(context: DeployTargetContext) async -> DeployCommand.Result {
         await publish(context: context, serverRendered: false)
     }
@@ -146,20 +146,20 @@ public struct CloudflareDeployTarget: DeployTarget {
     /// site's pages render on request (`EmDashDeployTarget`), which changes how the publish is
     /// summarized in Cloudflare's version list (#2484).
     func publish(context: DeployTargetContext, serverRendered: Bool) async -> DeployCommand.Result {
-        var wranglerEnvironment = context.baseEnvironment
-        wranglerEnvironment["CLOUDFLARE_API_TOKEN"] = context.credential
-        // #1853: resolve the account ourselves and hand it to wrangler explicitly, rather than
-        // relying entirely on wrangler's own `GET /accounts` auto-discovery inside the guest — a
+        var deployEnvironment = context.baseEnvironment
+        deployEnvironment["CLOUDFLARE_API_TOKEN"] = context.credential
+        // #1853: resolve the account ourselves and hand it to `cf` explicitly, rather than
+        // relying entirely on its own `GET /accounts` auto-discovery inside the guest — a
         // token scoped only to Workers Scripts/Routes/Tail authenticates fine but can't enumerate
         // accounts, so auto-discovery dies with a cryptic "Failed to automatically retrieve
         // account IDs" error at the very last step, after the build and pre-deploy scan already
         // ran. `accountIDSource` fails open (`nil`) on any resolution error — same posture as
         // `checkWorkerNameConflict`/`checkDomainConfigDrift` above: a token that genuinely can't
-        // resolve an account is no worse off than before this fix, since wrangler still gets its
+        // resolve an account is no worse off than before this fix, since `cf` still gets its
         // own shot at auto-discovery.
         let accountID = await accountIDSource(context.credential)
         if let accountID {
-            wranglerEnvironment["CLOUDFLARE_ACCOUNT_ID"] = accountID
+            deployEnvironment["CLOUDFLARE_ACCOUNT_ID"] = accountID
         }
 
         // #2213: the files this publish uploads, recorded so the version can be gone back to,
@@ -170,42 +170,42 @@ public struct CloudflareDeployTarget: DeployTarget {
                 siteDirectory: context.siteDirectory, source: "deploy:\(context.siteID)")
             if let message = await PublishHistoryRecorder.message(
                 for: assetManifest, configDirectory: context.configDirectory, serverRendered: serverRendered) {
-                wranglerEnvironment[DeployVersionMessage.environmentKey] = message
+                deployEnvironment[DeployVersionMessage.environmentKey] = message
             }
         }
 
         let started = Date()
         context.onProgress?(.deployDeploying)
-        let wranglerResult = await context.executor.run(
-            step: .wrangler,
+        let deployResult = await context.executor.run(
+            step: .deploy,
             siteDirectory: context.siteDirectory,
-            environment: wranglerEnvironment,
+            environment: deployEnvironment,
             source: "deploy:\(context.siteID)"
         )
         let duration = Date().timeIntervalSince(started)
 
         if !Task.isCancelled { context.onProgress?(.deployFinalizing) }
 
-        guard let code = wranglerResult.exitCode else {
+        guard let code = deployResult.exitCode else {
             // nil exit code → unavailable resolver, spawn failure, or termination (e.g. cancellation).
             // The cancellation path must say "terminated" (the cancellation test asserts on it);
             // for the unavailable/spawn-failure cases the executor surfaces the reason in `output`.
             if Task.isCancelled {
-                return .failed(reason: "wrangler was terminated", exitCode: nil)
+                return .failed(reason: "cf deploy was terminated", exitCode: nil)
             }
-            return .failed(reason: wranglerResult.output.isEmpty ? "wrangler was terminated" : wranglerResult.output, exitCode: nil)
+            return .failed(reason: deployResult.output.isEmpty ? "cf deploy was terminated" : deployResult.output, exitCode: nil)
         }
-        if let reason = WranglerInvocation.stopReason(exitCode: code, output: wranglerResult.output) {
+        if let reason = CloudflareInvocation.stopReason(exitCode: code, output: deployResult.output) {
             return .failed(reason: reason, exitCode: code)
         }
         guard code == 0 else {
-            return .failed(reason: "wrangler exited with code \(code)", exitCode: code)
+            return .failed(reason: "cf deploy exited with code \(code)", exitCode: code)
         }
         // The new version is live from here on, also when its URL can't be read below.
         if !serverRendered { await Self.recordPublishedHeaders(context: context) }
-        guard let url = Self.extractDeployedURL(from: wranglerResult.output) else {
+        guard let url = Self.extractDeployedURL(from: deployResult.output) else {
             return .failed(
-                reason: "wrangler exited successfully (code 0), but no deployed URL could be found in its output — the deploy likely succeeded; check the deploy log for the URL",
+                reason: "cf deploy exited successfully (code 0), but no deployed URL could be found in its output — the deploy likely succeeded; check the deploy log for the URL",
                 exitCode: 0
             )
         }
@@ -230,7 +230,7 @@ public struct CloudflareDeployTarget: DeployTarget {
         await Self.persistWorkerDeployed(configDirectory: configDirectory)
         await Self.uploadSourceBundleIfConfigured(
             siteDirectory: context.siteDirectory, configDirectory: configDirectory,
-            environment: wranglerEnvironment, executor: context.executor, siteID: context.siteID
+            environment: deployEnvironment, executor: context.executor, siteID: context.siteID
         )
         // Inline rather than detached: the next publish's message reads this history, so it must
         // be written first. The owner already sees "Finishing up…" (`.deployFinalizing`), and the
@@ -239,7 +239,7 @@ public struct CloudflareDeployTarget: DeployTarget {
             await publishHistoryRecorder.record(.init(
                 configDirectory: configDirectory, accountID: accountID, apiToken: context.credential,
                 manifest: assetManifest, sourceCommit: await context.executor.publishedCommit(),
-                versionID: PublishHistoryRecorder.versionID(fromWranglerOutput: wranglerResult.output),
+                versionID: PublishHistoryRecorder.versionID(fromDeployOutput: deployResult.output),
                 origin: context.publishOrigin, startedAt: started, logSource: "deploy:\(context.siteID)"))
         }
         return .succeeded(url: url, duration: duration)
@@ -247,12 +247,9 @@ public struct CloudflareDeployTarget: DeployTarget {
 
     // MARK: URL extraction
 
-    /// Extracts the deployed URL from wrangler's captured stdout. Wrangler's exact wording has
-    /// already drifted across major versions (older wrangler printed a `Published <name> (1.23
-    /// sec)` status line; current wrangler instead prints separate `Uploaded <name> (…)` /
-    /// `Deployed <name> triggers (…)` lines), and `wrangler deploy` (unlike `wrangler pages
-    /// deploy`) has no `--json` output mode to depend on instead, so multiple status-line prefixes
-    /// are recognized as the anchor:
+    /// Extracts the deployed URL from `cf deploy`'s captured output. The tool has no output format
+    /// made for this, and its wording has changed across versions, so multiple status-line prefixes
+    /// (`Uploaded <name> (…)`, `Deployed <name> triggers (…)`) are recognized as the anchor:
     ///
     /// 1. Anchor on a recognized start-of-line status prefix (`Published`/`Deployed`/`Uploaded`)
     ///    and search only the anchor line and lines after it — never anything before it — for a
@@ -261,12 +258,12 @@ public struct CloudflareDeployTarget: DeployTarget {
     ///    Scoping to at/after the anchor (rather than the whole output) matters because this
     ///    result gets persisted as the site's live URL: an incidental workers.dev mention earlier
     ///    in the log (e.g. a subdomain-already-exists notice) must not outrank the real result.
-    /// 2. If no anchor line is recognized at all (a future wrangler layout this doesn't know
+    /// 2. If no anchor line is recognized at all (a future `cf` layout this doesn't know
     ///    about), fall back to a whole-output scan for a `*.workers.dev` URL — still a
     ///    distinctive, version-independent signature of a genuine deploy result, just without
     ///    anchor confirmation.
     ///
-    /// `cf deploy` (#2081) prints the same status lines inside its log gutter (`|  Deployed …`),
+    /// `cf deploy` (#2081) prints its status lines inside its log gutter (`|  Deployed …`),
     /// so a line's leading gutter is set aside (``withoutLogGutter(_:)``) before the prefix check.
     public static func extractDeployedURL(from output: String) -> URL? {
         let anchors = ["Published", "Deployed", "Uploaded"]
@@ -282,8 +279,8 @@ public struct CloudflareDeployTarget: DeployTarget {
     }
 
     /// `line` without the log gutter `cf` draws down the left of its output: a `|` or `│` rule in
-    /// the first column and the spaces after it. Any other line, a wrangler line included, comes
-    /// back unchanged, so wrangler's output reads exactly as it did before.
+    /// the first column and the spaces after it. Any other line comes
+    /// back unchanged.
     public static func withoutLogGutter(_ line: Substring) -> Substring {
         guard let first = line.first, first == "|" || first == "\u{2502}" else { return line }
         return line.dropFirst().drop(while: { $0 == " " || $0 == "\t" })
@@ -389,13 +386,11 @@ public struct CloudflareDeployTarget: DeployTarget {
     /// — a second, earlier-firing signal `checkWorkerNameConflict` treats the same as
     /// `workerDeployed` (#1075). `workerDeployed` alone only covers a *fully
     /// succeeded* deploy, but `SocialWorkerProvisionCommand.provision()` can already have pushed
-    /// live Cloudflare state under this candidate name (`wrangler secret put` for ActivityPub, run
-    /// before the final `wrangler deploy`, auto-vivifies an empty Worker script under the target
-    /// name as a side effect) in an attempt that then failed for an unrelated reason before
+    /// live Cloudflare state under this candidate name in an attempt that then failed for an unrelated reason before
     /// `persistWorkerDeployed` ever ran. Without this second signal, a retry of that same site
-    /// would see its own auto-vivified script on the account and misreport it as a foreign
+    /// would see its own script on the account and misreport it as a foreign
     /// conflict. Called once, immediately after a fresh `checkWorkerNameConflict` pass at the very
-    /// start of provisioning — before any wrangler call that could touch the name — so a *genuine*
+    /// start of provisioning — before any `cf` call that could touch the name — so a *genuine*
     /// foreign collision is still caught before this site's own provisioning ever runs. Written
     /// unconditionally like `persistWorkerDeployed`; best-effort, matching `persistSiteURL`.
     static func persistWorkerProvisioned(configDirectory: URL) async {
@@ -512,7 +507,7 @@ public struct CloudflareDeployTarget: DeployTarget {
 
     /// Reads `CLOUDFLARE_API_TOKEN` from the process environment. Useful in development (the env
     /// var dominates the Keychain entry when both are set, so a shell with `CLOUDFLARE_API_TOKEN`
-    /// exported behaves the way a wrangler user expects).
+    /// exported behaves the way a command-line user expects).
     public static let envTokenSource: TokenSource = {
         ProcessInfo.processInfo.environment["CLOUDFLARE_API_TOKEN"]
     }

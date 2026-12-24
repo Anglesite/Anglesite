@@ -1771,7 +1771,7 @@ final class PlistEditorModel {
     }
 
     /// Turning on does an instant local write plus a Cloudflare token-capability pre-check — no
-    /// `wrangler` call happens here. Actual `INBOX_KV` namespace creation is deferred to the next
+    /// `cf` call happens here. Actual `INBOX_KV` namespace creation is deferred to the next
     /// deploy (`SocialWorkerProvisionCommand`'s new inbox block, #764) so this mirrors
     /// `setWorkerActive`'s "toggle now, provision later" contract exactly. Turning off never
     /// touches `provisionedWorkerResources` — the namespace and any staged submissions survive.

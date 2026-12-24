@@ -34,7 +34,7 @@ rsync -a \
     --exclude='node_modules/' \
     --exclude='.astro/' \
     --exclude='dist/' \
-    --exclude='.wrangler/' \
+    --exclude='.cloudflare/' \
     "$TEMPLATE_SRC/" "$FIXTURE_DIR/"
 
 # scaffold.sh normally stamps this at site-creation time; Import Site requires it
@@ -216,7 +216,7 @@ cat <<EOF
        not show any host Node preview fallback.
     3. Deploy button → build/preflight/deploy must run against the granted
        package's Source/ using the active container runtime where applicable,
-       then the pre-deploy scan runs. A real 'wrangler deploy' needs a Cloudflare
+       then the pre-deploy scan runs. A real 'cf deploy' needs a Cloudflare
        token; if no token is configured, capture the prompt/error instead of
        treating it as a sandbox failure.
     4. Open the example photo page, then drag an image from Finder. Existing

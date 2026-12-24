@@ -151,11 +151,6 @@ struct FediverseProfileTests {
         #expect(FediverseProfile.variable(for: .init(bio: String(repeating: "é", count: 5_000))) == nil)
     }
 
-    @Test("TOML can hold the variable")
-    func tomlString() {
-        #expect(WorkerComposition.tomlBasicString(#"{"summary":"a \"b\"\nc"}"#) == #""{\"summary\":\"a \\\"b\\\"\\nc\"}""#)
-    }
-
     @Test("anglesite.json keeps the section, and a broken section doesn't lose the rest of the file")
     func domainConfigRoundTrip() throws {
         let config = try JSONDecoder().decode(DomainConfig.self, from: Data(

@@ -20,7 +20,7 @@ public enum DeployTargetAuthorization: Sendable {
 public struct DeployTargetContext: Sendable {
     public let siteID: String
     public let siteDirectory: URL
-    /// The site's `Config/` directory — where the generated `wrangler.toml`, the deploy markers
+    /// The site's `Config/` directory — where the generated `cloudflare.config.ts`, the deploy markers
     /// (`SiteSettings.workerDeployed`/`.workerProvisioned`/`.sourceBundleBucket`) and the
     /// deployed-routes snapshot live (#1960, #530). Always supplied: app-owned deploy state has
     /// no other home.
@@ -37,7 +37,7 @@ public struct DeployTargetContext: Sendable {
     /// visible at the target's own call site, not just asserted by the caller.
     public let baseEnvironment: [String: String]
     /// The same `DeployExecutor` `DeployCommand` used for the build/preflight steps — the target
-    /// uses it to run its own steps (e.g. `CloudflareDeployTarget` runs `.wrangler` and
+    /// uses it to run its own steps (e.g. `CloudflareDeployTarget` runs `.deploy` and
     /// `.bundleUpload` through it).
     public let executor: any DeployExecutor
     /// Forwarded verbatim from `DeployCommand.deploy`'s `onDomainAttach` parameter. Only
@@ -129,7 +129,7 @@ public protocol DeployTarget: Sendable {
     var rendersOnServer: Bool { get }
 
     /// Pre-build step with the deploy's executor: whatever must exist before the build runs.
-    /// `EmDashDeployTarget` provisions its Worker's D1, R2 and KV and writes `Config/wrangler.toml`
+    /// `EmDashDeployTarget` provisions its Worker's D1, R2 and KV and writes `Config/cloudflare.config.ts`
     /// here, because the Cloudflare adapter reads that config at build time. Called after
     /// `authorize` and the well-known scan, before the build; a non-`nil` result ends the deploy
     /// with it. Defaults to doing nothing.

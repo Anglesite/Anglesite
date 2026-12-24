@@ -3,7 +3,7 @@ import SwiftUI
 /// Sheet shown when a "Transfer an existing domain" site's configured host is already attached
 /// as a Workers Custom Domain to a *different* Worker script (#1077) — informs, doesn't
 /// remediate in-app (resolving a cross-Worker domain conflict needs the Cloudflare dashboard).
-/// Doesn't block the deploy drawer: wrangler already succeeded on its workers.dev address by the
+/// Doesn't block the deploy drawer: the publish already succeeded on its workers.dev address by the
 /// time this check runs.
 struct DomainConflictSheetView: View {
     let hostname: String

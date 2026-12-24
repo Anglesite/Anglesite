@@ -52,6 +52,8 @@ public struct DependencySyncOffers: Sendable, Equatable {
     /// The template's `overrides` the site is missing. The template's packages may not install
     /// without them (#2673).
     public let overrides: [DependencyOverrideOffer]
+    /// Packages that the app itself put in the site and no longer uses, to take out (#2081).
+    public let retired: [String]
 
     /// Memberwise initializer — offer sets are normally produced by
     /// ``DependencySyncChecker/check(sourceDirectory:configDirectory:templateDirectory:)``;
@@ -62,16 +64,19 @@ public struct DependencySyncOffers: Sendable, Equatable {
     ///   - additions: New packages the template has that the site doesn't.
     ///   - heldUpdates: Bumps withheld by ``DependencyPeerCheck`` (#1440).
     ///   - overrides: The template's `overrides` the site is missing (#2673).
+    ///   - retired: Packages of the app's own that it no longer uses (#2081).
     public init(
         updates: [DependencyUpdateOffer] = [],
         additions: [DependencyAdditionOffer] = [],
         heldUpdates: [DependencyHeldUpdate] = [],
-        overrides: [DependencyOverrideOffer] = []
+        overrides: [DependencyOverrideOffer] = [],
+        retired: [String] = []
     ) {
         self.updates = updates
         self.additions = additions
         self.heldUpdates = heldUpdates
         self.overrides = overrides
+        self.retired = retired
     }
 
     /// The `updates` that leave the release line the site declares: a new major version, or a new
@@ -92,6 +97,7 @@ public struct DependencySyncOffers: Sendable, Equatable {
     /// bump isn't being applied.
     public var isEmpty: Bool {
         updates.isEmpty && additions.isEmpty && heldUpdates.isEmpty && overrides.isEmpty
+            && retired.isEmpty
     }
 }
 
@@ -101,7 +107,7 @@ public struct DependencySyncOffers: Sendable, Equatable {
 /// template, and offers to add a package the template has that the site is
 /// missing (unless the baseline shows the site is known to have had — and so
 /// deliberately removed — that package before). Never offers to remove a
-/// package the template no longer has.
+/// package the template no longer has: ``DependencySyncChecker`` does that, for the app's own only.
 public enum DependencySync {
     /// Computes the offers: for every package present in both `site` and `template` where the
     /// template's range is strictly newer (per `DependencyVersionComparator`), offer the bump —

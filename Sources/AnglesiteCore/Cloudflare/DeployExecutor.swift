@@ -8,10 +8,10 @@ public enum DeployStep: Sendable {
     case build
     /// `npx tsx scripts/pre-deploy-check.ts --json` — the bundled plugin's security scan.
     case preflight
-    /// `wrangler deploy` — publishes the built site to Cloudflare Workers. A build that left
-    /// Build Output v1 (an EmDash site on `@astrojs/cloudflare` 15, #2081) is published with
-    /// `cf deploy --prebuilt` instead; the guest picks, from the build on disk.
-    case wrangler
+    /// Publishes the built site to Cloudflare Workers with the site's own `cf`: an EmDash site as
+    /// its build left it (``CloudflareInvocation/deployScript``), a static site as `dist/` with
+    /// Anglesite's Worker (`CloudflareInvocation.staticSiteDeployScript`).
+    case deploy
     /// Tars `Source/` and uploads it to the site's configured R2 bucket via `cf r2 objects
     /// put` — the code side of a future Worker-triggered bake (#799, spec §C.4). Only reached
     /// when `SiteSettings.sourceBundleBucket` is set (#1960); `CloudflareDeployTarget` skips this
@@ -20,20 +20,11 @@ public enum DeployStep: Sendable {
     /// Force-pushes the built `dist/` to the site's dedicated GitHub Pages repo (#1015 slice 2a),
     /// declared in `Source/anglesite.json`'s `githubPages` section. Only meaningful for
     /// `ContainerDeployExecutor` — `dist/` lives in the guest's filesystem, never synced to the
-    /// host, so this step (like `.wrangler`) must run in-guest. Not yet reached by any
+    /// host, so this step (like `.deploy`) must run in-guest. Not yet reached by any
     /// `DeployTarget` — the conformer that calls it is a later slice.
     case githubPagesPublish
-    /// An arbitrary `wrangler <args>` subcommand outside the fixed pipeline — `d1 create`,
-    /// `kv namespace create`, `queues create`, `d1 migrations apply`, etc. Used by
-    /// `SocialWorkerProvisionTarget`'s resource-creation sequence (#1821) so those calls run
-    /// through the same executor abstraction as `.wrangler`/`.bundleUpload`, instead of a
-    /// separately-injected `CommandRunner` seam.
-    case wranglerSubcommand(args: [String])
-    /// A `cf <args>` subcommand (#2081 slice 4): `EmDashDeployTarget` creates and looks up its
-    /// Worker's resources with the site's own `cf` when the site publishes with it. The guest runs
-    /// it only when the site's installed packages are `@astrojs/cloudflare` 15 or later and `cf`;
-    /// otherwise the step exits with ``WranglerInvocation/notCloudflareToolchainExitCode`` and
-    /// runs nothing, which is how the target tells a site still on wrangler apart.
+    /// A `cf <args>` subcommand outside the fixed pipeline (#1821, #2081): the deploy targets create
+    /// and look up a Worker's resources with the site's own `cf` (`CloudflareResourceSteps.swift`).
     case cfSubcommand(args: [String])
 }
 
@@ -100,7 +91,7 @@ public protocol DeployExecutor: Sendable {
         claimManifest: WellKnownClaimManifest
     ) async -> WellKnownBuildSeamOutcome
 
-    /// The static-asset manifest the next `.wrangler` step will upload, from the template's
+    /// The static-asset manifest the next `.deploy` step will upload, from the template's
     /// `scripts/asset-manifest.ts` run on the built site (#2213). `nil` when it couldn't be
     /// recorded; the publish goes ahead either way, with no manifest in its history entry.
     /// Defaults to `nil`.
@@ -142,8 +133,8 @@ public extension DeployExecutor {
     func publishedCommit() async -> String? { nil }
 }
 
-/// The deploy summary `wrangler deploy` attaches to the version it makes (`--message`), passed to
-/// the `.wrangler` step in its environment under ``DeployVersionMessage/environmentKey`` (#2213).
+/// The deploy summary `cf deploy` attaches to the version it makes (`--message`), passed to
+/// the `.deploy` step in its environment under ``DeployVersionMessage/environmentKey`` (#2213).
 /// The environment is the channel per-publish values already take into that step (the token and
 /// account id), and it keeps the step's shape unchanged. `ContainerDeployExecutor` turns it into
 /// `--tag anglesite --message <text>`; it never reaches the guest's environment.
@@ -152,7 +143,7 @@ public enum DeployVersionMessage {
     /// Marks the versions the app made, in Cloudflare's own version list.
     public static let tag = "anglesite"
 
-    /// The arguments `wrangler deploy` gets for `environment`: none when it carries no message.
+    /// The arguments `cf deploy` gets for `environment`: none when it carries no message.
     public static func arguments(from environment: [String: String]) -> [String] {
         guard let message = environment[environmentKey], !message.isEmpty else { return [] }
         return ["--tag", tag, "--message", message]
@@ -200,7 +191,7 @@ public struct ContainerDeployExecutor: DeployExecutor {
 
     /// Creates an executor that runs steps in `siteID`'s container through `control`.
     /// `configDirectory` is the site package's `Config/` — the host home of the generated
-    /// `wrangler.toml` this executor stages into the guest before every wrangler call that reads
+    /// `cloudflare.config.ts` this executor stages into the guest before each step that reads
     /// it, and of `SiteSettings.sourceBundleBucket` (#1960). `logCenter` is injectable for tests;
     /// production uses the shared instance.
     public init(
@@ -225,7 +216,7 @@ public struct ContainerDeployExecutor: DeployExecutor {
         let control = control, siteID = siteID, logCenter = logCenter, path = checkoutPath
         let outcome = await checkoutPin.commit {
             do {
-                let result = try await WranglerInvocation.exec(
+                let result = try await CloudflareInvocation.exec(
                     control: control, siteID: siteID, argv: PublishCheckout.prepareArgv(path: path),
                     environment: [:], workingDirectory: PublishCheckout.workingCopy,
                     logCenter: logCenter, source: source)
@@ -251,7 +242,7 @@ public struct ContainerDeployExecutor: DeployExecutor {
     func releaseWorkTree(source: String) async {
         guard workTree == .committed else { return }
         do {
-            _ = try await WranglerInvocation.exec(
+            _ = try await CloudflareInvocation.exec(
                 control: control, siteID: siteID, argv: PublishCheckout.releaseArgv(path: checkoutPath),
                 environment: [:], workingDirectory: PublishCheckout.workingCopy,
                 logCenter: logCenter, source: source)
@@ -291,22 +282,22 @@ public struct ContainerDeployExecutor: DeployExecutor {
         }
         if case .build = step { await stageAppWrittenValues(siteDirectory: siteDirectory, source: source) }
         // Stream guest output to LogCenter LIVE (matching the host path) and drain fully on every
-        // exit path (success or thrown error) — `WranglerInvocation.exec` (#1821) owns that
+        // exit path (success or thrown error) — `CloudflareInvocation.exec` (#1821) owns that
         // AsyncStream/detached-task mechanics now, so there's no local `continuation`/`drain` to
         // finish here; a `catch` below must NOT attempt to drain again. Never log the environment
         // dict — CLOUDFLARE_API_TOKEN stays off disk and out of logs.
         var argv = Self.guestArgv(for: step, siteDirectory: siteDirectory, configDirectory: configDirectory)
-        if case .wrangler = step {
+        if case .deploy = step {
             argv += DeployVersionMessage.arguments(from: environment)
             // The app itself made the version that's live, through Cloudflare's API.
             if Self.rendersOnServer(siteDirectory),
                EarlierVersions.isGoneBack(in: await PublishHistoryStore(configDirectory: configDirectory).entries()) {
-                argv.append(WranglerInvocation.replaceLiveVersionFlag)
+                argv.append(CloudflareInvocation.replaceLiveVersionFlag)
             }
         }
         let result: ContainerExecResult
         do {
-            result = try await WranglerInvocation.exec(
+            result = try await CloudflareInvocation.exec(
                 control: control, siteID: siteID, argv: argv,
                 environment: Self.guestEnvironment(from: environment, step: step),
                 workingDirectory: guestDirectory,
@@ -330,18 +321,13 @@ public struct ContainerDeployExecutor: DeployExecutor {
         } catch let error {
             return DeployStepResult(exitCode: nil, output: "couldn't exec in the container: \(error)")
         }
-        // `.wranglerSubcommand` needs the same stdout-or-stderr fallback
-        // `SocialWorkerProvisionCommand.runWrangler` relied on before this refactor (a failed wrangler
-        // subcommand can write its error to stderr with empty stdout, e.g. a name-conflict on `d1
-        // create`) — every other step keeps stdout-only capture, its existing behavior.
+        // A failed `cf` subcommand can write its error to stderr with empty stdout, e.g. a name
+        // conflict on `d1 create`; every other step keeps stdout-only capture.
         switch step {
-        case .wranglerSubcommand:
-            return DeployStepResult(exitCode: result.exitCode, output: result.stdout.isEmpty ? result.stderr : result.stdout)
         case .cfSubcommand:
-            // `cf` writes its errors to stderr too (#2081 slice 4).
             let output = result.stdout.isEmpty ? result.stderr : result.stdout
             return DeployStepResult(
-                exitCode: result.exitCode, output: result.exitCode == 0 ? output : WranglerInvocation.cfFailureText(output))
+                exitCode: result.exitCode, output: result.exitCode == 0 ? output : CloudflareInvocation.cfFailureText(output))
         default:
             return DeployStepResult(exitCode: result.exitCode, output: result.stdout)
         }
@@ -465,30 +451,27 @@ public struct ContainerDeployExecutor: DeployExecutor {
     private func stageCloudflareConfig(source: String, step: DeployStep, siteDirectory: URL) async -> DeployStepResult? {
         let staging: [String]?
         switch step {
-        case .wrangler where !Self.rendersOnServer(siteDirectory):
-            staging = WranglerInvocation.staticSiteStagingArgv(configDirectory: configDirectory)
+        case .deploy where !Self.rendersOnServer(siteDirectory):
+            staging = CloudflareInvocation.staticSiteStagingArgv(configDirectory: configDirectory)
             if staging == nil {
-                return DeployStepResult(exitCode: nil, output: WranglerInvocation.staticSiteConfigMissingReason)
+                return DeployStepResult(exitCode: nil, output: CloudflareInvocation.staticSiteConfigMissingReason)
             }
-        case .build where Self.rendersOnServer(siteDirectory):
-            // Also `cloudflare.config.ts` on an adapter 15 site (#2081), in the same exec.
-            staging = WranglerInvocation.buildConfigStagingArgv(siteDirectory: siteDirectory, configDirectory: configDirectory)
-        case .wrangler, .wranglerSubcommand:
-            // No host file stages nothing; wrangler reports the missing configuration itself.
-            staging = WranglerInvocation.configStagingArgv(configDirectory: configDirectory)
-        // `cf` resource commands take ids and names on the command line; none reads a config.
-        case .build, .preflight, .bundleUpload, .githubPagesPublish, .cfSubcommand:
+        case .build:
+            // An EmDash site's build writes its Worker from this file; a static site's reads none.
+            staging = CloudflareInvocation.buildConfigStagingArgv(siteDirectory: siteDirectory, configDirectory: configDirectory)
+        // An EmDash site deploys what its build wrote. `cf` resource commands take ids and names on
+        // the command line; none reads a config.
+        case .deploy, .preflight, .bundleUpload, .githubPagesPublish, .cfSubcommand:
             staging = nil
         }
         guard let syncArgv = staging else { return nil }
         do {
-            // Routed through `WranglerInvocation.exec` (not a raw `control.exec` with a no-op
+            // Routed through `CloudflareInvocation.exec` (not a raw `control.exec` with a no-op
             // `onOutput`) so a staging failure's actual stderr -- a guest disk-full or permission
-            // error, say -- reaches `logCenter` the same way every other wrangler call site's
-            // output does, rather than only the generic exit-code message below being visible
-            // (logs are sacred). Mirrors the same fix already applied to `ContainerCommandRunner`'s
-            // staging exec.
-            let syncResult = try await WranglerInvocation.exec(
+            // error, say -- reaches `logCenter` the same way every other call's output
+            // does, rather than only the generic exit-code message below being visible (logs are
+            // sacred).
+            let syncResult = try await CloudflareInvocation.exec(
                 control: control,
                 siteID: siteID,
                 argv: syncArgv,
@@ -497,7 +480,7 @@ public struct ContainerDeployExecutor: DeployExecutor {
                 logCenter: logCenter,
                 source: source
             )
-            if syncResult.exitCode == WranglerInvocation.cloudflareConfigMissingExitCode, case .build = step {
+            if syncResult.exitCode == CloudflareInvocation.cloudflareConfigMissingExitCode, case .build = step {
                 return DeployStepResult(
                     exitCode: nil, output: syncResult.stderr.trimmingCharacters(in: .whitespacesAndNewlines))
             }
@@ -529,7 +512,7 @@ public struct ContainerDeployExecutor: DeployExecutor {
               let argv = Self.appWrittenValuesStagingArgv(siteDirectory: siteDirectory) else { return }
         let failure = "couldn't bring the site's address and publishing settings into this build"
         do {
-            let result = try await WranglerInvocation.exec(
+            let result = try await CloudflareInvocation.exec(
                 control: control, siteID: siteID, argv: argv, environment: [:],
                 workingDirectory: guestDirectory, logCenter: logCenter, source: source)
             guard result.exitCode != 0 else { return }
@@ -601,12 +584,12 @@ public struct ContainerDeployExecutor: DeployExecutor {
         }
         await stageAppWrittenValues(siteDirectory: siteDirectory, source: source)
 
-        // `WranglerInvocation.exec` (#1821) owns the stream-to-LogCenter/drain mechanics now — it
+        // `CloudflareInvocation.exec` (#1821) owns the stream-to-LogCenter/drain mechanics now — it
         // drains fully on both the success and throw paths, so there's no local
         // `continuation`/`drain` to finish here.
         let result: ContainerExecResult
         do {
-            result = try await WranglerInvocation.exec(
+            result = try await CloudflareInvocation.exec(
                 control: control, siteID: siteID, argv: argv,
                 environment: Self.guestEnvironment(from: environment, step: .build),
                 workingDirectory: guestDirectory,
@@ -661,37 +644,26 @@ public struct ContainerDeployExecutor: DeployExecutor {
 
     /// `DeployCommand` hands every step the full HOST (macOS) environment; almost none of it is valid
     /// in the Linux guest. We must NOT forward it wholesale: the host `PATH` (`/opt/homebrew/bin:…`)
-    /// would shadow the guest's Linux PATH and break `node`/`npm`/`wrangler` resolution, and
+    /// would shadow the guest's Linux PATH and break `node`/`npm` resolution, and
     /// `HOME`/`TMPDIR`/`XPC_*`/`__CF*` are host-only noise. The guest provides its own PATH/HOME; the
     /// only host-originated values the deploy ever needs across the boundary are per-step secrets —
-    /// the Cloudflare token for `.wrangler`/`.bundleUpload`/`.wranglerSubcommand` (all three invoke
-    /// `wrangler`), plus the account id `CloudflareDeployTarget.publish` resolves for `.wrangler`/
-    /// `.bundleUpload` so `wrangler` doesn't have to auto-discover it itself (#1853) — and the
-    /// GitHub Pages token for `.githubPagesPublish`. Scoped per step, not merely per key: a secret
-    /// for one deploy target must never reach a step that has no business seeing it, e.g. a GitHub
-    /// Pages push must never see `CLOUDFLARE_API_TOKEN` even when both happen to be present in the
-    /// caller-supplied environment dict. The three wrangler-invoking steps delegate to
-    /// `WranglerInvocation.guestEnvironment(from:scope:)` — the single source of truth for which
-    /// Cloudflare keys a wrangler call may see in-guest (#1821 final review) — rather than
-    /// re-declaring the same sets here, so a future change to `WranglerInvocation.EnvScope` reaches
-    /// every wrangler call site instead of silently missing this one.
+    /// the Cloudflare token and the account id that `CloudflareDeployTarget.publish` resolves for the
+    /// steps that run `cf`, so it never has to pick an account itself (#1853), and the GitHub Pages
+    /// token for `.githubPagesPublish`. Scoped per step, not merely per key: a secret for one deploy
+    /// target must never reach a step that has no business seeing it, e.g. a GitHub Pages push must
+    /// never see `CLOUDFLARE_API_TOKEN` even when both happen to be present in the caller-supplied
+    /// environment dict.
     private static func guestEnvironment(from hostEnvironment: [String: String], step: DeployStep) -> [String: String] {
         switch step {
         case .build, .preflight:
             return [:]
-        case .wrangler:
+        case .deploy:
             // Plus the secrets the target sends with this version (#2081 slice 4), which the
-            // deploy script hands to `cf`/`wrangler` on stdin as `--secrets-file`.
-            return WranglerInvocation.guestEnvironment(from: hostEnvironment, scope: .tokenAndAccount)
-                .merging(hostEnvironment.filter { $0.key == WranglerInvocation.deploySecretsEnvironmentKey }) { $1 }
-        case .bundleUpload:
-            return WranglerInvocation.guestEnvironment(from: hostEnvironment, scope: .tokenAndAccount)
-        case .wranglerSubcommand:
-            return WranglerInvocation.guestEnvironment(from: hostEnvironment, scope: .tokenOnly)
-        case .cfSubcommand:
-            // `cf` stops in a non-interactive run when the token reaches more than one account
-            // and none is named, so it gets the account the target resolved.
-            return WranglerInvocation.guestEnvironment(from: hostEnvironment, scope: .tokenAndAccount)
+            // deploy script hands to `cf` on stdin as `--secrets-file`.
+            return CloudflareInvocation.guestEnvironment(from: hostEnvironment)
+                .merging(hostEnvironment.filter { $0.key == CloudflareInvocation.deploySecretsEnvironmentKey }) { $1 }
+        case .bundleUpload, .cfSubcommand:
+            return CloudflareInvocation.guestEnvironment(from: hostEnvironment)
         case .githubPagesPublish:
             return hostEnvironment.filter { $0.key == "GITHUB_PAGES_TOKEN" }
         }
@@ -705,12 +677,11 @@ public struct ContainerDeployExecutor: DeployExecutor {
             return ["npm", "run", "build"]
         case .preflight:
             return ["npx", "tsx", "scripts/pre-deploy-check.ts", "--json"]
-        case .wrangler:
-            // An EmDash site deploys what its build wrote, with `cf` or, from adapter 14, with
-            // wrangler; a static site always deploys with `cf` (#2081). `"sh"` fills `$0`, so the
-            // step's arguments arrive as `"$@"`.
+        case .deploy:
+            // An EmDash site deploys what its build wrote; a static site, `dist/` and Anglesite's
+            // Worker (#2081). `"sh"` fills `$0`, so the step's arguments arrive as `"$@"`.
             let script = rendersOnServer(siteDirectory)
-                ? WranglerInvocation.deployScript : WranglerInvocation.staticSiteDeployScript
+                ? CloudflareInvocation.deployScript : CloudflareInvocation.staticSiteDeployScript
             return ["sh", "-c", script, "sh"]
         case .bundleUpload:
             let bucket = bundleUploadBucket(configDirectory: configDirectory) ?? ""
@@ -763,13 +734,9 @@ public struct ContainerDeployExecutor: DeployExecutor {
                 "git push -q --force \"https://x-access-token:$GITHUB_PAGES_TOKEN@github.com/$1/$2.git\" HEAD:main",
                 "sh", owner, repo
             ]
-        case .wranglerSubcommand(let args):
-            return WranglerInvocation.argv(subcommand: args)
         case .cfSubcommand(let args):
             // `"sh"` fills `$0`; the arguments arrive as `"$@"`, never spliced into the script.
-            let script = rendersOnServer(siteDirectory)
-                ? WranglerInvocation.cfSubcommandScript : WranglerInvocation.staticSiteCfSubcommandScript
-            return ["sh", "-c", script, "sh"] + args
+            return ["sh", "-c", CloudflareInvocation.cfSubcommandScript, "sh"] + args
         }
     }
 
@@ -928,16 +895,14 @@ public struct HostDeployExecutor: DeployExecutor {
             return DeployCommand.resolveBuildCommand
         case .preflight:
             return preflightResolver
-        case .wrangler:
-            return DeployCommand.resolveWranglerCommand
+        case .deploy:
+            return DeployCommand.resolveDeployCommand
         case .bundleUpload:
             return { _ in .unavailable(reason: HostNodeRetirement.reason("source bundle upload")) }
         case .githubPagesPublish:
             return { _ in .unavailable(reason: HostNodeRetirement.reason("GitHub Pages publish")) }
-        case .wranglerSubcommand:
-            return { _ in .unavailable(reason: HostNodeRetirement.reason("social worker provisioning")) }
         case .cfSubcommand:
-            return { _ in .unavailable(reason: HostNodeRetirement.reason("EmDash provisioning")) }
+            return { _ in .unavailable(reason: HostNodeRetirement.reason("Cloudflare provisioning")) }
         }
     }
 

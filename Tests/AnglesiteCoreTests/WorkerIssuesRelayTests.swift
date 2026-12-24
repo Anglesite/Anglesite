@@ -94,13 +94,6 @@ import AnglesiteTestSupport
 
     // MARK: Reconciler
 
-    @Test("wrangler.toml opts in only with an [observability.issues] table")
-    func issuesEnabledDetection() {
-        #expect(WorkerIssuesReconciler.issuesEnabled(inWranglerToml: "[observability]\nenabled = true\n\n[observability.issues]\nenabled = true\n"))
-        #expect(!WorkerIssuesReconciler.issuesEnabled(inWranglerToml: "[observability]\nenabled = true\n"))
-        #expect(!WorkerIssuesReconciler.issuesEnabled(inWranglerToml: nil))
-    }
-
     @Test("first registration stores the new secret and asks for the automation step")
     func firstRegistration() async throws {
         let recorder = Recorder()

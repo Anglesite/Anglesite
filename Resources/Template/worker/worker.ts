@@ -107,10 +107,10 @@ import { EmailMessage } from "cloudflare:email";
  * app to pull and commit into the site's git working copy the next time it opens
  * (Sources/AnglesiteCore/InboxSubmissionSync.swift).
  *
- * Static assets are served by the [assets] binding in wrangler.toml; this Worker handles the
+ * Static assets are served by the assets that cloudflare.config.ts sets; this Worker handles the
  * social + inbox endpoint paths, a running A/B experiment's routes, and (#1576) the read-only
- * MCP server. When none of those are enabled, this file is not referenced (wrangler.toml has no
- * `main` entry and deploys static-only).
+ * MCP server. When none of those are enabled, this file is not referenced (the config has no
+ * `entrypoint` and deploys static-only).
  *
  * Routing (#746): `ROUTES` below is a declarative table mirroring the generic HTTP route claims
  * the app's Worker catalog declares for the active workers; Anglesite generates matching
@@ -138,7 +138,7 @@ export interface WorkerEnv extends IndieAuthEnv {
    * structured record. Both optional: a site whose owner hasn't run email setup
    * (`EmailSetupPlanner`/`EmailSetupExecutor`) has neither bound, and `handleInbox` degrades to
    * KV-only capture rather than throwing. `SEND_EMAIL`'s `destination_address` (see
-   * `WorkerComposition.generateWranglerToml`, Swift) restricts the binding to `INBOX_FORWARD_EMAIL`
+   * `WorkerComposition.compose`, Swift) restricts the binding to `INBOX_FORWARD_EMAIL`
    * specifically — the Worker can't be made to send anywhere else even if this env were
    * otherwise compromised.
    */
@@ -151,7 +151,7 @@ export interface WorkerEnv extends IndieAuthEnv {
    * degrade gracefully (503 / ack-without-work) rather than throwing. Provisioning wires them —
    * a Cloudflare Queue for async verification, a D1 database for the verified-mention inbox, and
    * the site's canonical origin (the `queue` consumer has no request to derive it from).
-   * See `WorkerComposition.generateWranglerToml` (Swift) for the binding generation. `SITE_URL` is
+   * See `WorkerComposition.compose` (Swift) for the binding generation. `SITE_URL` is
    * set for every site with a social feature, once the site has an address.
    */
   WEBMENTION_QUEUE?: Queue<WebmentionJob>;
@@ -160,7 +160,7 @@ export interface WorkerEnv extends IndieAuthEnv {
   /**
    * Lets in apps that can't make a DPoP proof, from this time on (`2026-12-23T23:45:00Z`, #2686) —
    * see `bearerTokensSince`. The owner's own setting, from `.site-config` through
-   * `WorkerComposition.generateWranglerToml`.
+   * `WorkerComposition.compose`.
    */
   INDIEAUTH_BEARER_TOKENS_SINCE?: string;
   /**
@@ -176,7 +176,7 @@ export interface WorkerEnv extends IndieAuthEnv {
    * catalog entry `requires: ["indieauth"]` (resolved by `WorkerActivation`) guarantees both are
    * provisioned together, so this handler still explicitly checks all four before dispatching,
    * matching `handleWebmentionReceive`'s defense-in-depth pattern rather than trusting reachability
-   * alone. See `WorkerComposition.generateWranglerToml` (Swift) for the binding generation.
+   * alone. See `WorkerComposition.compose` (Swift) for the binding generation.
    */
   MICROPUB_DB?: D1Database;
   MEDIA?: R2Bucket;
@@ -184,7 +184,7 @@ export interface WorkerEnv extends IndieAuthEnv {
    * ActivityPub actor bindings (V-4.1, #363). All optional: a site that hasn't provisioned
    * ActivityPub has none of them bound, and every actor route degrades to 503 rather than
    * letting @dwk/activitypub throw its own loud startup error. `ACTOR` is the per-actor Durable
-   * Object namespace the package ships (`ActivityPubObject`, re-exported below so wrangler can
+   * Object namespace the package ships (`ActivityPubObject`, re-exported below so Cloudflare can
    * bind it). `AP_PRIVATE_KEY`/`AP_PUBLIC_KEY` are the actor's signing keypair (PKCS#8/SPKI PEM,
    * app-generated — see `ActivityPubKeyProvisioning.swift`). `AP_PUBLISH_TOKEN` gates the
    * owner-only publish endpoint the Micropub fan-out below calls internally.
@@ -193,9 +193,9 @@ export interface WorkerEnv extends IndieAuthEnv {
    * (V-5.1b, #907): `"Group"` hosts a community (member posts wrapped in `Announce` and fanned
    * out, moderation activities honored from `AP_MODERATORS`); anything else — including unset —
    * is an ordinary `Person`. `AP_MODERATORS` is a comma-joined list of moderator actor IRIs
-   * (`SiteSettings.moderators`), ignored for a `Person` actor; comma-joined because Wrangler vars
+   * (`SiteSettings.moderators`), ignored for a `Person` actor; comma-joined because a Worker's vars
    * have no native list type — a moderator IRI containing a literal comma is excluded entirely on
-   * the Swift side (`WorkerComposition.generateWranglerToml`) rather than corrupting the join.
+   * the Swift side (`WorkerComposition.compose`) rather than corrupting the join.
    * `AP_USERNAME` overrides the WebFinger-visible handle (#1239, design doc
    * `2026-08-04-fediverse-handle-design.md`) — see `resolvePreferredUsername` below; it never
    * changes the actor **IRI**, which is `/users/site`, or `/users/<AP_ACTOR_SLUG>` for a site that
@@ -210,7 +210,7 @@ export interface WorkerEnv extends IndieAuthEnv {
    * see `resolveAlsoKnownAs` below. Unset means the actor document has no `alsoKnownAs`.
    * `AP_PROFILE` is the bio, banner and links (#2671), as one JSON object — see `resolveApProfile`
    * below. Unset means the one-line bio and no banner or links.
-   * See `WorkerComposition.generateWranglerToml` (Swift) for the binding generation.
+   * See `WorkerComposition.compose` (Swift) for the binding generation.
    */
   ACTOR?: DurableObjectNamespace<ActivityPubObject>;
   AP_PRIVATE_KEY?: string;
@@ -238,16 +238,16 @@ export interface WorkerEnv extends IndieAuthEnv {
    * to 503 rather than letting `@dwk/solid-oidc` throw its own loud startup error. A JSON-
    * serialized private EC P-256 JWK (RFC 7518 §6.2.2) — see
    * `SolidOidcKeyProvisioning.signingKeyJWK` (Swift) for generation, and
-   * `WorkerComposition.generateWranglerToml` for the binding.
+   * `WorkerComposition.compose` for the binding.
    */
   OIDC_SIGNING_KEY?: string;
   /**
    * Solid Pod bindings (V-storage). All optional: a site that hasn't provisioned solid-pod has
    * none of them bound, and every `/pod`/`/dav`/`/dav-credentials` route degrades to 503 rather
    * than letting `@dwk/solid-pod` throw its own loud startup error. `POD` is the per-pod Durable
-   * Object namespace the package ships (`SolidPodObject`, re-exported below so wrangler can bind
+   * Object namespace the package ships (`SolidPodObject`, re-exported below so Cloudflare can bind
    * it); `BLOBS` is its R2 bucket for oversized/binary bodies. See
-   * `WorkerComposition.generateWranglerToml` (Swift) for the binding generation.
+   * `WorkerComposition.compose` (Swift) for the binding generation.
    */
   POD?: DurableObjectNamespace<SolidPodObject>;
   BLOBS?: R2Bucket;
@@ -260,7 +260,7 @@ export interface WorkerEnv extends IndieAuthEnv {
    * D1 database tracking orphaned R2 blob keys for solid-pod's out-of-band garbage-collection
    * cron (`@dwk/solid-pod`'s `SolidPodGcEnv.GC_DB`). That package's own `createSolidPodGc`
    * handler declares this binding *required*, not optional, and throws the moment it runs
-   * without it — but `WorkerComposition.generateWranglerToml` (Swift) does not currently
+   * without it — but `WorkerComposition.compose` (Swift) does not currently
    * provision a GC_DB binding for solid-pod (only `POD`/`BLOBS`/`WEBDAV_PEPPER` are wired today).
    * Kept optional here so `handleSolidPodGcScheduled` below can guard on its absence and no-op
    * on every five-minute GC cron tick until that provisioning gap is closed, instead of throwing
@@ -288,7 +288,7 @@ export interface WorkerEnv extends IndieAuthEnv {
    * (resolved by `WorkerActivation`) guarantees both are provisioned together, so this handler
    * still explicitly checks all four before dispatching, matching `handleMicropub`'s
    * defense-in-depth pattern rather than trusting reachability alone. See
-   * `WorkerComposition.generateWranglerToml` (Swift) for the binding generation.
+   * `WorkerComposition.compose` (Swift) for the binding generation.
    */
   MICROSUB_DB?: D1Database;
   MICROSUB_QUEUE?: Queue<MicrosubJob>;

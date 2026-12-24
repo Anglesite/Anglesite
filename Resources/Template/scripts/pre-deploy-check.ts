@@ -30,9 +30,9 @@
  * opt-in plain-punctuation advisory (`typography-source`) is the exception and stays a warning
  * (`STRICT_EXEMPT_CATEGORIES`).
  *
- * A server-rendered (EmDash) build puts its public files in `dist/client/` and its Worker in
- * `dist/server/` (#2055 slice 2, the deploy layer of the re-scoped gate), or on adapter 15 in
- * Build Output v1 under `.cloudflare/output/v1/` (`build-output.ts`). The public files get
+ * A server-rendered (EmDash) build puts its public files and its Worker in Cloudflare's Build
+ * Output v1 under `.cloudflare/output/v1/` (`build-output.ts`; #2055 slice 2, the deploy layer of
+ * the re-scoped gate). The public files get
  * every check above, reported under the same `dist/…` paths a static site uses, since that is
  * where they are served from. The server bundle gets the secrets check, and must contain the
  * site's pinned publish gate (`checkServerBuild`). See `anglesite-build-manifest.ts`.
@@ -49,7 +49,7 @@ import { ANGLESITE_CONFIG_RECOGNIZED_VERSIONS } from "./anglesite-config";
 import { rslActive, rslFileUrl } from "../src/lib/rsl.ts";
 import { GOAL_BEACON_SCRIPT_PATH } from "./experiments-paths.ts";
 import { REQUIRED_GATE_MODULES, sha256 } from "./anglesite-build-manifest.ts";
-import { BUILD_MANIFEST_PATHS, resolveBuildOutput, type BuildOutput } from "./build-output.ts";
+import { BUILD_MANIFEST_PATH, resolveBuildOutput, type BuildOutput } from "./build-output.ts";
 import type { Issue, PublishedContacts } from "./gate-checks";
 import { checkTypographySource } from "./typography-source-gate.ts";
 import {
@@ -163,7 +163,8 @@ export function checkEnvSchema(content: string): Issue[] {
 }
 
 /** Directories the `--source` sweep never descends into: build output and dependency/tool caches
- * (`dist/` is covered by the deploy scan; the rest never ships in a push), and `.git` itself. */
+ * (`dist/` is covered by the deploy scan; the rest never ships in a push), and `.git` itself.
+ * `.wrangler/` is an imported project's, or left from before the site used `cf`. */
 export const SOURCE_SCAN_SKIP_DIRS = new Set(["node_modules", "dist", ".git", ".astro", ".wrangler", ".cloudflare", ".cache"]);
 
 /** Text files the `--source` sweep reads for secrets. Anything else (images, fonts, archives) is
@@ -1271,7 +1272,7 @@ export function profileContacts(profileRaw: string | null): PublishedContacts {
 export function checkServerBuild(
   manifestRaw: string | null,
   currentHashes: Record<string, string | null>,
-  file: string = BUILD_MANIFEST_PATHS["adapter-dist"],
+  file: string = BUILD_MANIFEST_PATH,
 ): Issue[] {
   const issues: Issue[] = [];
   let manifest: { version?: unknown; gateModules?: unknown; gateRegistered?: unknown } | null = null;
@@ -1404,25 +1405,14 @@ async function scan(): Promise<Issue[]> {
     if ((e as NodeJS.ErrnoException).code !== "ENOENT") throw e;
   }
 
-  // Server-rendered: the static checks read the public files in dist/client/ (adapter 14) or
-  // Build Output v1's assets/ (adapter 15), and report them under the dist/… paths they're served
+  // Server-rendered: the static checks read the public files in Build Output v1's assets/, and
+  // report them under the dist/… paths they're served
   // at, so every check below applies unchanged. `resolveBuildOutput` takes the layout from the
   // installed adapter, or else from any file only a server build writes, so a renamed or missing
   // Worker entry can't drop the build back to static mode (and past the publish-gate checks); it
   // is a failure of its own.
   const output = resolveBuildOutput(process.cwd());
   const serverRendered = output.layout !== "static";
-  if (output.staleLayout !== null) {
-    // Both adapters' output on disk: the deploy could upload the tree this scan didn't read.
-    const other = output.staleLayout === "adapter-dist" ? "dist/" : ".cloudflare/output/";
-    issues.push({
-      severity: "error",
-      category: "server-build-incomplete",
-      message: `The build has the other Cloudflare adapter's output in ${other} as well, so the deploy might not upload what was scanned.`,
-      file: other,
-      remediation: "Rebuild the site; the build removes the other adapter's output.",
-    });
-  }
   if (!serverRendered) {
     try {
       await stat(DIST_DIR);

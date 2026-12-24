@@ -39,7 +39,7 @@ public struct ContainerizationControl: LocalContainerControl {
     // Guest-side ports the dev server + MCP sidecar listen on (also the vsock ports the bridge maps to).
     private static let previewPort = UInt32(DevServer.defaultPort)
     private static let mcpPort: UInt32 = 4399
-    /// Wrangler's conventional local-dev port, kept for `cf dev`.
+    /// The port of the local Worker preview (`cf dev`).
     private static let workersPort: UInt32 = 8787
 
     /// Guest mountpoint for the read-only virtio-fs share of the host `Source/` repo (see `start()` step 3).
@@ -151,7 +151,7 @@ public struct ContainerizationControl: LocalContainerControl {
         do {
             // Hydrate deps from the image's baked toolchain (zero-install hardlink when the site's
             // lockfile matches the template; offline-first npm ci otherwise), then start astro.
-            // On a site with Cloudflare's adapter 15 and `cf`, `Config/cloudflare.config.ts` is
+            // On an EmDash site, `Config/cloudflare.config.ts` is
             // staged after the install, so `astro dev` runs the site's own Worker (#2081 slice 5).
             try await runDetached(container, id: "astro", label: "astro", onOutput: onOutput,
                 PreviewDevServer.launchArgv(
@@ -326,7 +326,7 @@ public struct ContainerizationControl: LocalContainerControl {
         // renames (restarts reuse the same local data) and unique per site.
         let directory = "/tmp/anglesite-workers-dev/\(siteID)"
         try await runToCompletion(container, id: "workers-dev-config", onOutput: onOutput,
-            WranglerInvocation.localWorkerStagingArgv(
+            CloudflareInvocation.localWorkerStagingArgv(
                 siteName: WorkerSiteName.derive(from: siteID), workers: workers,
                 siteRoot: "/workspace/site", directory: directory))
 
@@ -348,7 +348,7 @@ public struct ContainerizationControl: LocalContainerControl {
         let supervisor = GuestProcessSupervisor(
             launcher: launcher,
             id: "workers-dev",
-            argv: WranglerInvocation.localWorkerArgv(directory: directory, port: Self.workersPort),
+            argv: CloudflareInvocation.localWorkerArgv(directory: directory, port: Self.workersPort),
             restartPolicy: .onCrash(maxAttempts: 3, baseBackoff: 0.5),
             onOutput: onOutput)
         try await supervisor.start()
@@ -858,7 +858,7 @@ public struct ContainerizationControl: LocalContainerControl {
 
     /// Run `argv` inside the named container as a one-shot guest exec, forwarding `environment`
     /// and `workingDirectory`, streaming each stdout AND stderr line to `onOutput` as it arrives
-    /// (many tools, incl. `wrangler`, write progress to stderr), capturing the full stdout + stderr,
+    /// (many tools, incl. `cf`, write progress to stderr), capturing the full stdout + stderr,
     /// and returning the real guest exit code (it does NOT throw on a non-zero exit — the caller maps
     /// the code). Honors task cancellation: a cancelled deploy SIGTERMs the guest process, mirroring
     /// the host path. Mirrors `runToCompletion`'s lifecycle (`exec` -> `start` -> `wait` -> `delete`)
@@ -870,7 +870,7 @@ public struct ContainerizationControl: LocalContainerControl {
     /// `K=V` pair and each argv element is passed literally to the guest agent (no `sh -lc`, no
     /// `env` binary). NOTE: `LinuxContainer.exec` builds a FRESH config, so the image-baked env is
     /// NOT inherited — only the default `PATH` (which covers `/usr/local/bin` for `node:22`, so
-    /// `node`/`npm`/`npx`/`wrangler` resolve) plus the caller's `environment` are set. Anything the
+    /// `node`/`npm`/`npx` resolve) plus the caller's `environment` are set. Anything the
     /// deploy toolchain needs beyond PATH must be passed in `environment`.
     public func exec(
         siteID: String,
@@ -888,11 +888,11 @@ public struct ContainerizationControl: LocalContainerControl {
         // on cancellation). No `withoutActuallyEscaping` — that wrapper would be UNSOUND here.
         //
         // Two line-splitters, one per stream, each tagging its lines with the stream it owns so the
-        // caller can label wrangler's stderr progress correctly (and parse stdout for the URL).
+        // caller can label `cf`'s stderr progress correctly (and parse stdout for the URL).
         let stdoutSink = LineStreamingWriter(stream: .stdout, onLine: onOutput)
         let stderrSink = LineStreamingWriter(stream: .stderr, onLine: onOutput)
 
-        // Unique exec id per call so build/preflight/wrangler don't collide on the same vended
+        // Unique exec id per call so build/preflight/deploy don't collide on the same vended
         // process name. The label maps each step's argv to a distinct, readable suffix; a short
         // uniquifier guarantees distinctness even if two calls share a label (e.g. two `npx` steps).
         let label = Self.execLabel(for: argv)
@@ -910,7 +910,7 @@ public struct ContainerizationControl: LocalContainerControl {
         try await proc.start()
         // Honor task cancellation for parity with the host deploy path (which SIGTERMs a
         // cancelled deploy): if the deploy task is cancelled mid-`wait()`, signal the guest
-        // process so a hung/long `npm install` / `wrangler deploy` can actually be aborted.
+        // process so a hung/long `npm install` / `cf deploy` can actually be aborted.
         let status = try await withTaskCancellationHandler {
             try await proc.wait()
         } onCancel: {
@@ -1003,13 +1003,12 @@ public struct ContainerizationControl: LocalContainerControl {
     }
 
     /// Maps a step's argv to a short, distinct, readable exec-id label. `npm run build` → `build`,
-    /// `npx tsx …pre-deploy-check…` → `preflight`, `npx wrangler deploy` → `wrangler`; anything else
-    /// falls back to argv[0]. Both `npx` steps would otherwise collapse to the same prefix.
+    /// `npx tsx …pre-deploy-check…` → `preflight`; anything else
+    /// falls back to argv[0].
     private static func execLabel(for argv: [String]) -> String {
         switch argv.first {
         case "npm": return "build"
         case "npx":
-            if argv.contains("wrangler") { return "wrangler" }
             if argv.contains(where: { $0.contains("pre-deploy-check") }) { return "preflight" }
             return "npx"
         default: return argv.first ?? "cmd"

@@ -16,9 +16,9 @@ import AnglesiteTestSupport
 @Suite("DeployExecutor selection (Task 5)")
 struct DeployExecutorSelectionTests {
 
-    // A successful scan JSON so the full build→preflight→wrangler flow runs without blocking.
+    // A successful scan JSON so the full build→preflight→deploy flow runs without blocking.
     private let scanOK = #"{"version":1,"ok":true,"failures":[],"warnings":[]}"#
-    private let wranglerOut = "Published site (1s)\n  https://site.example.workers.dev"
+    private let deployOut = "Published site (1s)\n  https://site.example.workers.dev"
     // A fresh, isolated subdirectory per test, not the shared system temp root.
     private let tmpDir = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
 
@@ -121,7 +121,7 @@ struct DeployExecutorSelectionTests {
         #expect(argvs[0].contains { $0.contains("npm run build") })
         #expect(argvs[1] == ["npx", "tsx", "scripts/pre-deploy-check.ts", "--json"])
         #expect(argvs[2].last == Data("export default {};\n".utf8).base64EncodedString(), "the site's config goes in before the deploy")
-        #expect(argvs[3] == ["sh", "-c", WranglerInvocation.staticSiteDeployScript, "sh"])
+        #expect(argvs[3] == ["sh", "-c", CloudflareInvocation.staticSiteDeployScript, "sh"])
         // After the deploy, for the domain check (#2601).
         #expect(argvs[4] == ["cat", "dist/_headers"])
     }
@@ -303,14 +303,14 @@ struct LocalContainerSiteRuntimeControlExposureTests {
 // MARK: - StepAwareFakeContainerControl
 
 /// A `LocalContainerControl` whose `exec` returns the appropriate payload for each step
-/// in sequence (build → preflight → wrangler), so the full three-step flow completes
+/// in sequence (build → preflight → deploy), so the full three-step flow completes
 /// without the wrong step output short-circuiting the run.
 private actor StepAwareFakeContainerControl: LocalContainerControl {
     private(set) var calls: [(siteID: String, argv: [String])] = []
     private var callCount = 0
 
     private let scanOK = #"{"version":1,"ok":true,"failures":[],"warnings":[]}"#
-    private let wranglerOut = "Published site (1s)\n  https://site.example.workers.dev"
+    private let deployOut = "Published site (1s)\n  https://site.example.workers.dev"
 
     func start(
         siteID: String, sourceRepo: URL, ref: String,
@@ -333,11 +333,11 @@ private actor StepAwareFakeContainerControl: LocalContainerControl {
         callCount += 1
         // Step 0 = build (exit 0, empty stdout)
         // Step 1 = preflight (exit 0, scan JSON)
-        // Step 2 = wrangler (exit 0, URL output)
+        // Step 2 = deploy (exit 0, URL output)
         switch n {
         case 0: return ContainerExecResult(exitCode: 0, stdout: "", stderr: "")
         case 1: return ContainerExecResult(exitCode: 0, stdout: scanOK, stderr: "")
-        default: return ContainerExecResult(exitCode: 0, stdout: wranglerOut, stderr: "")
+        default: return ContainerExecResult(exitCode: 0, stdout: deployOut, stderr: "")
         }
     }
 

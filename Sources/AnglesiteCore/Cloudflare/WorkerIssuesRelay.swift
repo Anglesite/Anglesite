@@ -154,13 +154,6 @@ public enum WorkerIssuesReconciler {
         case failed(WorkerIssuesRelayClient.Failure)
     }
 
-    /// Whether the site Worker's generated config (`Config/wrangler.toml`) opts into Workers
-    /// Issues — the ground truth of what the last publish deployed, rather than a re-derivation of
-    /// `WorkerComposition`'s "does this site compose a Worker at all" rule.
-    public static func issuesEnabled(inWranglerToml toml: String?) -> Bool {
-        toml?.split(separator: "\n").contains { $0.trimmingCharacters(in: .whitespaces) == "[observability.issues]" } ?? false
-    }
-
     /// Pauses between domain-proof attempts. A test seam, so tests needn't wait.
     public typealias Sleep = @Sendable (Duration) async -> Void
 
@@ -234,7 +227,7 @@ public enum WorkerIssuesReconciler {
 
     /// The post-publish entry point both deploy paths call (`DeployModel.runDeploy`,
     /// `SiteOperations.deployWithWorkerComposition`): reads what the publish actually deployed from
-    /// `Config/wrangler.toml`, reconciles, records the result in `Config/settings.plist`, and writes
+    /// `Config/cloudflare.config.ts`, reconciles, records the result in `Config/settings.plist`, and writes
     /// one line to the Debug pane. Secrets never reach the log.
     @discardableResult
     public static func reconcileAfterPublish(
@@ -254,7 +247,7 @@ public enum WorkerIssuesReconciler {
         let existing = previous?.cloudflareAutomation ?? previousSettings?.workerIssuesCloudflareCleanup?.stale
         let outcome = await reconcile(
             siteID: siteID,
-            issuesEnabled: issuesEnabled(inWranglerToml: WranglerConfigFile.read(configDirectory: configDirectory)),
+            issuesEnabled: CloudflareConfigFile.issuesEnabled(configDirectory: configDirectory),
             siteURL: siteURL, secrets: secrets, client: client)
         let automationResult: WorkerIssuesAutomationProvisioner.Result?
         if let automation {
@@ -263,7 +256,7 @@ public enum WorkerIssuesReconciler {
                 existing: existing,
                 ownerConfirmed: previous?.automationConfirmed ?? false,
                 siteID: siteID,
-                workerName: PublishHistoryRecorder.workerName(configDirectory: configDirectory),
+                workerName: CloudflareConfigFile.workerName(configDirectory: configDirectory),
                 secrets: secrets,
                 dependencies: automation)
         } else {

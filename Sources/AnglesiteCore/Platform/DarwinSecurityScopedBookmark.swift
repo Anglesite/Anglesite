@@ -6,7 +6,7 @@ import Foundation
 
 /// MAS-only at runtime: the sandboxed app persists one bookmark per site (on
 /// `SiteStore.Site.bookmarkData`), resolves it at window-open time, and holds the grant via
-/// `startAccessing` for the window's lifetime so the directly-spawned Node/Astro/wrangler
+/// `startAccessing` for the window's lifetime so the directly-spawned Node/Astro
 /// children inherit folder access. Nothing crosses a process boundary — the app is the sole
 /// grant holder (see docs/specs/2026-05-27-sandboxed-app-store-plan.md, "ARCHITECTURE PIVOT").
 public struct DarwinSecurityScopedBookmark: SecurityScopedBookmarking {

@@ -263,7 +263,7 @@ for smoke runs (#1766, #1767):
   `Workers/anglesite-oauth-callback`, deployed (2026-09-02, #1767) from the Cloudflare
   account that owns the `dwk.io` zone. If the host stops resolving or the AASA at
   `/.well-known/apple-app-site-association` doesn't list both app IDs, re-run
-  `wrangler deploy` there while signed in to that account.
+  `npm run deploy` there while signed in to that account (`npx cf auth login`).
 
 ## Xcode MCP (optional, richer control)
 

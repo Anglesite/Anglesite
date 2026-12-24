@@ -474,7 +474,7 @@ async function fetchWorker(request: Request): Promise<Response> {
 }
 
 // --- Generic route dispatch (#746) ---------------------------------------------------------
-// These run through worker.fetch inside the workerd pool, i.e. the same runtime `wrangler dev`
+// These run through worker.fetch inside the workerd pool, i.e. the same runtime `cf dev`
 // uses, so the dispatch behavior they pin down is what local preview and production serve.
 
 test("routing: undeclared method gets 405 with an Allow header naming the declared methods", async () => {

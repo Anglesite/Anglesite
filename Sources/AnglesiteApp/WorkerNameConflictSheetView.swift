@@ -5,7 +5,7 @@ import AnglesiteCore
 /// picks a free `<name>-N` for the owner and publishes again without asking (#2291). This sheet
 /// appears only when that can't finish: writing the new name failed, or
 /// `DeployModel.maxAutomaticRenames` names in a row were already taken. It still refuses to let
-/// `wrangler deploy` take over the existing Worker. The copy talks about the site's name and
+/// `cf deploy` take over the existing Worker. The copy talks about the site's name and
 /// address, never "Worker". Prefilled with a `<name>-2` suggestion, then retries the deploy.
 struct WorkerNameConflictSheetView: View {
     let model: DeployModel

@@ -5,7 +5,7 @@
  * list. Gitignored, derived, never hand-edited — regenerated at `prebuild` (and before
  * `npm run test:worker`, via the `pretest:worker` script) the same way `scripts/edge-artifacts.ts`
  * regenerates `public/.well-known/*`. `worker/worker.ts` statically imports the written file, so
- * it must exist before that file is bundled by Astro/Wrangler/Vitest — every entry point above
+ * it must exist before that file is bundled by Astro, `cf` or Vitest — every entry point above
  * runs this first for exactly that reason.
  */
 import { mkdirSync, writeFileSync } from "node:fs";

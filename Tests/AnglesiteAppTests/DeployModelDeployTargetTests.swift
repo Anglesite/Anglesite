@@ -20,7 +20,7 @@ private final class RecordingDeployExecutor: DeployExecutor, @unchecked Sendable
         switch step {
         case .preflight:
             return DeployStepResult(exitCode: 0, output: #"{"version":1,"ok":true,"failures":[],"warnings":[]}"#)
-        case .wrangler:
+        case .deploy:
             return DeployStepResult(exitCode: 0, output: "Published s (0.1 sec)\n  https://s.workers.dev")
         default:
             return DeployStepResult(exitCode: 0, output: "")
@@ -78,7 +78,7 @@ struct DeployModelDeployTargetTests {
             Issue.record("expected a reported .failed phase, got \(model.phase)"); return
         }
         #expect(reason.contains("CLOUDFLARE_API_TOKEN"))
-        #expect(!executor.ran(.wrangler), "a GitHub Pages site must never reach the Cloudflare publish step")
+        #expect(!executor.ran(.deploy), "a GitHub Pages site must never reach the Cloudflare publish step")
     }
 
     @Test("a site with no declaration still deploys through Cloudflare, unchanged")
@@ -98,7 +98,7 @@ struct DeployModelDeployTargetTests {
         model.deploy(siteID: "s", siteDirectory: directory, configDirectory: directory, currentRoutes: [])
         try await waitUntil("the deploy to finish") { !model.isRunning }
 
-        #expect(executor.ran(.wrangler))
+        #expect(executor.ran(.deploy))
         #expect(!executor.ran(.githubPagesPublish))
     }
 
@@ -138,7 +138,7 @@ struct DeployModelDeployTargetTests {
         try await waitUntil("the deploy to finish") { !model.isRunning }
 
         #expect(resolutions.value == 1, "the attempt re-read the declaration \(resolutions.value) times")
-        #expect(executor.ran(.wrangler), "the attempt must publish through the target it started with")
+        #expect(executor.ran(.deploy), "the attempt must publish through the target it started with")
         #expect(!executor.ran(.githubPagesPublish))
     }
 }

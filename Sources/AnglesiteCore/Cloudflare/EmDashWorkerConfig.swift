@@ -3,10 +3,9 @@ import Foundation
 /// The Worker configuration of a provisioned EmDash site (#2103, decision 7 in
 /// `docs/specs/2026-09-28-external-cms-content-source-decision.md`).
 ///
-/// Written to the package's `Config/wrangler.toml`, never to `Source/`. The container stages it
-/// into the site's working directory before the build, because the Cloudflare adapter reads it
-/// at build time: it copies the bindings into `dist/server/wrangler.json` and points
-/// `.wrangler/deploy/config.json` at that file, which `wrangler deploy` then follows. The
+/// Written to the package's `Config/cloudflare.config.ts`, never to `Source/`. The container stages
+/// it into the site's working directory before the build, because the Cloudflare adapter reads it
+/// at build time and writes the bindings into its Build Output v1, which `cf` then deploys. The
 /// binding names are the ones the overlay's `astro.config.ts` gives EmDash (`EMDASH_BINDINGS`)
 /// plus the adapter's session store.
 public enum EmDashWorkerConfig {
@@ -82,81 +81,25 @@ public enum EmDashWorkerConfig {
         }
     }
 
-    /// The `wrangler.toml` for the Worker `workerName` bound to `resources`. Every value is
-    /// checked to be a plain identifier before it's written, so nothing a resource id or name
-    /// carries can change the file's structure.
+    /// `cloudflare.config.ts` for the Worker `workerName` bound to `resources`, which
+    /// `@astrojs/cloudflare` 15 and `cf` read (#2081,
+    /// `docs/specs/2026-12-16-emdash-cloudflare-config-decision.md`). Every value is checked to be a
+    /// plain identifier before it's written.
     ///
     /// `cache` turns on Workers Caching (#2116), for an account on the Workers Paid plan. It's
-    /// always written, `true` or `false`, because the overlay's `astro.config.ts` reads this
-    /// table to decide whether to give Astro its Cloudflare cache provider: with the provider,
+    /// always written, `true` or `false`, because the overlay's `astro.config.ts` reads it to
+    /// decide whether to give Astro its Cloudflare cache provider: with the provider,
     /// EmDash purges the cache on every publish, which needs a Worker that has one.
     ///
     /// `social` is the site's social endpoints (Webmention, IndieAuth, ActivityPub…), composed
-    /// for this Worker (#2162): `WorkerComposition.generateWranglerToml(host: .emdash)`. Its
-    /// bindings are appended and its crons join EmDash's; the overlay's `src/worker.ts` sends the
-    /// social routes, queues and crons to the social handler.
-    public static func toml(
-        workerName: String, resources: Resources, cache: Bool = false,
-        social: WorkerComposition.WranglerConfiguration? = nil
-    ) throws -> String {
-        guard resources.isComplete,
-              let databaseName = resources.d1DatabaseName, let databaseID = resources.d1DatabaseID,
-              let bucket = resources.mediaBucketName, let session = resources.sessionKVNamespaceID
-        else { throw ConfigError.incomplete }
-        for value in [workerName, databaseName, databaseID, bucket, session] where !isPlainIdentifier(value) {
-            throw ConfigError.invalidValue(value)
-        }
-        let crons = ([cron] + (social?.cronSchedules ?? [])).map { "\"\($0)\"" }.joined(separator: ", ")
-        return """
-        # Written by Anglesite for this EmDash site (#2103). App-owned: it lives in the site's Config/,
-        # never in its repository, and is rewritten on every publish.
-        name = "\(workerName)"
-        main = "\(main)"
-        compatibility_date = "\(compatibilityDate)"
-        compatibility_flags = ["nodejs_compat"]
-
-        [observability]
-        enabled = true
-
-        [cache]
-        enabled = \(cache)
-
-        [triggers]
-        crons = [\(crons)]
-
-        [[d1_databases]]
-        binding = "\(databaseBinding)"
-        database_name = "\(databaseName)"
-        database_id = "\(databaseID)"
-
-        [[r2_buckets]]
-        binding = "\(mediaBinding)"
-        bucket_name = "\(bucket)"
-
-        [[kv_namespaces]]
-        binding = "\(sessionBinding)"
-        id = "\(session)"
-
-        """ + (resources.workerLoader == true ? """
-
-        [[worker_loaders]]
-        binding = "\(workerLoaderBinding)"
-
-        """ : "") + (social.map { "\n# The site's social endpoints (#2162).\n" + $0.toml } ?? "")
-    }
-
-    /// The same Worker as ``toml(workerName:resources:cache:social:)``, written as
-    /// `cloudflare.config.ts` for `@astrojs/cloudflare` 15 and `cf` (#2081,
-    /// `docs/specs/2026-12-16-emdash-cloudflare-config-decision.md`). Not read yet: the deploy
-    /// path still stages `wrangler.toml` until the template moves to v15.
-    ///
-    /// The social endpoints' Durable Object classes are declared in `exports` instead of
-    /// `[[migrations]]`. Both are SQLite classes already, so no data moves. With no social endpoints,
+    /// for this Worker (#2162): `WorkerComposition.compose(host: .emdash)`. Its
+    /// bindings are added and its crons join EmDash's; the overlay's `src/worker.ts` sends the
+    /// social routes, queues and crons to the social handler. Without it,
     /// `heldDurableObjectClasses` are the classes to keep declaring, because Cloudflare still holds
     /// the site's objects for them; `social` already has its own.
     public static func cloudflareConfig(
         workerName: String, resources: Resources, cache: Bool = false,
-        social: WorkerComposition.WranglerConfiguration? = nil, heldDurableObjectClasses: [String] = []
+        social: WorkerComposition.Composition? = nil, heldDurableObjectClasses: [String] = []
     ) throws -> String {
         guard resources.isComplete,
               let databaseName = resources.d1DatabaseName, let databaseID = resources.d1DatabaseID,

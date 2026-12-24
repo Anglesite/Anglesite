@@ -164,30 +164,32 @@ struct EmDashConnectionTests {
 
         // The publish then creates only the session store the install lacked, and keeps the key.
         let executor = EmDashDeployTargetTests.FakeExecutor([
-            "kv namespace list": .init(exitCode: 0, output: "[]"),
-            "kv namespace create news_room-cms-session": .init(exitCode: 0, output: #"{"id":"kv-new"}"#),
-            "secret list --format json": .init(exitCode: 0, output: #"[{"name":"EMDASH_ENCRYPTION_KEY"}]"#),
+            "cf kv namespaces list --per-page 100 --page 1": .init(exitCode: 0, output: "[]"),
+            "cf kv namespaces create --title news_room-cms-session": .init(exitCode: 0, output: #"{"id":"kv-new"}"#),
+            "cf workers secrets list --worker news_room": .init(exitCode: 0, output: #"[{"name":"EMDASH_ENCRYPTION_KEY"}]"#),
         ])
         let target = EmDashDeployTarget(
             cloudflareTarget: CloudflareDeployTarget(tokenSource: { "tok" }), siteName: "news_room",
             encryptionKeySource: { _ in
                 Issue.record("a connected install keeps its own key")
                 return "k"
-            },
-            secretRunner: { _, _, _, _, _ in .init(stdout: "", stderr: "", exitCode: 0) })
+            })
         let context = DeployTargetContext(
             siteID: "news", siteDirectory: source, configDirectory: config, currentRoutes: [], credential: "tok",
             baseEnvironment: [:], executor: executor, onDomainAttach: nil, onMarkdownForAgents: nil, onProgress: nil)
         #expect(await target.prepare(context: context) == nil)
-        #expect(executor.steps == ["cf --version", "kv namespace list", "kv namespace create news_room-cms-session", "secret list --format json"])
+        #expect(executor.steps == [
+            "cf kv namespaces list --per-page 100 --page 1", "cf kv namespaces create --title news_room-cms-session",
+            "cf workers secrets list --worker news_room",
+        ])
 
-        let toml = try #require(WranglerConfigFile.read(configDirectory: config))
-        #expect(toml.contains(#"name = "news_room""#))
-        #expect(toml.contains(#"database_id = "db-news""#))
-        #expect(toml.contains(#"bucket_name = "news-media""#))
-        #expect(toml.contains(#"id = "kv-new""#))
-        #expect(toml.contains("[[worker_loaders]]\nbinding = \"LOADER\""))
-        #expect(toml.contains("[cache]\nenabled = true"))
+        let script = try #require(CloudflareConfigFile.read(configDirectory: config))
+        #expect(script.contains(#"name: "news_room""#))
+        #expect(script.contains(#"id: "db-news""#))
+        #expect(script.contains(#"MEDIA: bindings.r2({ name: "news-media" })"#))
+        #expect(script.contains(#"SESSION: bindings.kv({ id: "kv-new" })"#))
+        #expect(script.contains("LOADER: bindings.workerLoader()"))
+        #expect(script.contains("cache: { enabled: true }"))
     }
 
     @Test("a token that can list Workers but not read D1 is told apart from a refused token")
@@ -259,8 +261,8 @@ struct EmDashConnectionTests {
 
     @Test("a provisioned site's Worker config has no Worker Loader")
     func noLoaderByDefault() throws {
-        let toml = try EmDashWorkerConfig.toml(workerName: "news", resources: .init(
+        let script = try EmDashWorkerConfig.cloudflareConfig(workerName: "news", resources: .init(
             d1DatabaseName: "news-cms", d1DatabaseID: "db1", mediaBucketName: "news-cms-media", sessionKVNamespaceID: "kv1"))
-        #expect(!toml.contains("worker_loaders"))
+        #expect(!script.contains("workerLoader"))
     }
 }

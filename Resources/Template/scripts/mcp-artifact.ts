@@ -5,7 +5,7 @@
  * hand-edited — regenerated at `prebuild` (and before `npm run test:worker`, via the
  * `pretest:worker` script) the same way `scripts/experiments-artifact.ts` regenerates
  * `worker/experiments.json`. `worker/mcp-server.ts` statically imports the written file, so it
- * must exist before that file is bundled by Astro/Wrangler/Vitest.
+ * must exist before that file is bundled by Astro, `cf` or Vitest.
  */
 import { mkdirSync, writeFileSync } from "node:fs";
 import { resolve } from "node:path";

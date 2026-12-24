@@ -273,7 +273,7 @@ struct DeployCoordinatorTests {
 
     // MARK: - deployLogSources
 
-    @Test("deployLogSources includes worker-provision:<siteID> so SocialWorkerProvisionCommand's wrangler output reaches the drawer")
+    @Test("deployLogSources includes worker-provision:<siteID> so SocialWorkerProvisionCommand's cf output reaches the drawer")
     func deployLogSourcesIncludesWorkerProvision() {
         let sources = DeployCoordinator.deployLogSources(siteID: "site-1")
 

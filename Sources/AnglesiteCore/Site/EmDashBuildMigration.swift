@@ -14,8 +14,7 @@ import Foundation
 ///   files are, which works on adapter 14 as well. A script the owner changed is left as theirs.
 /// - **Its `.gitignore` doesn't list `.cloudflare/` or `cloudflare.config.ts`.** The first holds
 ///   the build and the local Worker state, the second the Worker config the app stages beside
-///   the build (app-owned, kept in `Config/`, D6). Both are added, additively, like
-///   `WranglerConfigFile.addingGitignoreEntry(to:)`.
+///   the build (app-owned, kept in `Config/`, D6). Both are added; no other line changes.
 ///
 /// Only for a site that deploys as a server-rendered EmDash Worker; the caller decides that, and
 /// whether ``scriptsTheNewBuildRuns`` are in place yet (they arrive through the template sync).
@@ -169,7 +168,7 @@ public enum EmDashBuildMigration {
 
     /// The `scripts` object of `contents`, string values only; `nil` when `contents` isn't a JSON
     /// object. A package without scripts reads as empty.
-    private static func scriptsObject(_ contents: String) -> [String: String]? {
+    static func scriptsObject(_ contents: String) -> [String: String]? {
         guard let object = (try? JSONSerialization.jsonObject(with: Data(contents.utf8))) as? [String: Any] else {
             return nil
         }

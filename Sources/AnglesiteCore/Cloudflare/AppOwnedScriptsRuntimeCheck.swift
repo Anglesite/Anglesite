@@ -53,7 +53,7 @@ extension ContainerDeployExecutor: AppOwnedScriptsRuntimeVerifying {
         if let reason = await ensureWorkTree(source: source) { return .failed(reason: reason) }
         let result: ContainerExecResult
         do {
-            result = try await WranglerInvocation.exec(
+            result = try await CloudflareInvocation.exec(
                 control: control, siteID: siteID,
                 argv: Self.appOwnedScriptsDigestArgv(relativePaths: relativePaths),
                 environment: [:], workingDirectory: guestDirectory, logCenter: logCenter, source: source)
@@ -86,7 +86,7 @@ extension ContainerDeployExecutor: AppOwnedScriptsRuntimeVerifying {
         // copy can be behind it.
         if workTree == .preview {
             do {
-                _ = try await WranglerInvocation.exec(
+                _ = try await CloudflareInvocation.exec(
                     control: control, siteID: siteID,
                     argv: Self.appOwnedScriptsSyncArgv,
                     environment: [:], workingDirectory: guestDirectory, logCenter: logCenter, source: source)
@@ -98,7 +98,7 @@ extension ContainerDeployExecutor: AppOwnedScriptsRuntimeVerifying {
         var restored: [String] = []
         for pin in pins {
             do {
-                let result = try await WranglerInvocation.exec(
+                let result = try await CloudflareInvocation.exec(
                     control: control, siteID: siteID,
                     argv: Self.appOwnedScriptsRestoreArgv(pin: pin),
                     environment: [:], workingDirectory: guestDirectory, logCenter: logCenter, source: source)

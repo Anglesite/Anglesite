@@ -153,7 +153,9 @@ enum SiteActions {
             "node_modules/",
             "dist/",
             ".astro/",
+            // An imported project can have either: the local data of its own Workers.
             ".wrangler/",
+            ".cloudflare/",
             ".env*",
         ]
         var existing = fileManager.fileExists(atPath: url.path)

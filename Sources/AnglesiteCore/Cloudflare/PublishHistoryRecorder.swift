@@ -3,8 +3,8 @@ import Foundation
 /// Records each successful Cloudflare publish in the site's publish history (#2213, slice 1 of
 /// `docs/specs/2026-12-01-going-back-to-an-earlier-published-version.md`).
 ///
-/// `CloudflareDeployTarget.publish` uses it on both sides of `wrangler deploy`:
-/// 1. ``message(for:configDirectory:serverRendered:)`` before: the summary `wrangler deploy
+/// `CloudflareDeployTarget.publish` uses it on both sides of `cf deploy`:
+/// 1. ``message(for:configDirectory:serverRendered:)`` before: the summary `cf deploy
 ///    --message` attaches to the new version, from how the about-to-be-uploaded asset manifest
 ///    differs from the last recorded one ("Changed /, /menu/").
 /// 2. ``record(_:)`` after: reads back the version and deployment Cloudflare made, checks the
@@ -33,11 +33,11 @@ public struct PublishHistoryRecorder: Sendable {
         /// The manifest uploaded, as `scripts/asset-manifest.ts` recorded it, or `nil`.
         public var manifest: AssetManifest?
         public var sourceCommit: String?
-        /// The version `wrangler deploy` reported making (``versionID(fromWranglerOutput:)``).
+        /// The version `cf deploy` reported making (``versionID(fromDeployOutput:)``).
         /// When known, only a deployment serving it counts as this publish's.
         public var versionID: String?
         public var origin: PublishHistoryEntry.Origin
-        /// When `wrangler deploy` started: a deployment older than this is a stale read.
+        /// When `cf deploy` started: a deployment older than this is a stale read.
         public var startedAt: Date
         /// The `LogCenter` source the publish logs under.
         public var logSource: String
@@ -99,7 +99,7 @@ public struct PublishHistoryRecorder: Sendable {
 
     // MARK: Before the deploy
 
-    /// The plain-text summary for `wrangler deploy --message`, or `nil` when there's nothing to say
+    /// The plain-text summary for `cf deploy --message`, or `nil` when there's nothing to say
     /// (no manifest to compare). Pages are named by route; the owner-facing names come with the
     /// Earlier Versions window (slice 3). A `serverRendered` (EmDash) site's pages aren't in the
     /// manifest, so its summary names none and doesn't depend on the manifest (#2484).
@@ -137,8 +137,8 @@ public struct PublishHistoryRecorder: Sendable {
             await log(publish, "couldn't record this publish in the site's history: the Cloudflare account isn't known")
             return nil
         }
-        guard let scriptName = Self.workerName(configDirectory: publish.configDirectory) else {
-            await log(publish, "couldn't record this publish in the site's history: Config/wrangler.toml names no Worker")
+        guard let scriptName = CloudflareConfigFile.workerName(configDirectory: publish.configDirectory) else {
+            await log(publish, "couldn't record this publish in the site's history: Config/cloudflare.config.ts names no Worker")
             return nil
         }
 
@@ -172,8 +172,8 @@ public struct PublishHistoryRecorder: Sendable {
         if let recorded = manifest {
             do {
                 if try await sessionNeedsFiles(accountID, scriptName, recorded, publish.apiToken) {
-                    // Cloudflare holds every file wrangler just uploaded, so asking for one means
-                    // the recorded manifest isn't what wrangler sent.
+                    // Cloudflare holds every file `cf` just uploaded, so asking for one means
+                    // the recorded manifest isn't what `cf` sent.
                     await log(publish, "internal error: manifest drift. The recorded file list for this publish doesn't match what was uploaded, so this version can't be gone back to.")
                     manifest = nil
                 }
@@ -195,7 +195,7 @@ public struct PublishHistoryRecorder: Sendable {
     }
 
     /// Whether `deployment` is the one this publish made, rather than a stale read still showing
-    /// the one before it. With wrangler's version ID that's exact. Without it, the deployment must
+    /// the one before it. With `cf`'s version ID that's exact. Without it, the deployment must
     /// be one the history hasn't recorded, created no earlier than a minute before the deploy
     /// started (Cloudflare's clock and this Mac's can differ a little).
     static func isThisPublish(
@@ -206,27 +206,15 @@ public struct PublishHistoryRecorder: Sendable {
             && deployment.createdOn >= publish.startedAt.addingTimeInterval(-60)
     }
 
-    /// The version ID `wrangler deploy` or `cf deploy` prints (`Current Version ID: …`; `cf`'s
+    /// The version ID `cf deploy` prints (`Current Version ID: …`; 
     /// inside its `|` log gutter, #2081), or `nil`.
-    public static func versionID(fromWranglerOutput output: String) -> String? {
+    public static func versionID(fromDeployOutput output: String) -> String? {
         let prefix = "Current Version ID:"
         for line in output.split(separator: "\n") {
             let trimmed = CloudflareDeployTarget.withoutLogGutter(line).trimmingCharacters(in: .whitespaces)
             guard trimmed.hasPrefix(prefix) else { continue }
             let id = trimmed.dropFirst(prefix.count).trimmingCharacters(in: .whitespaces)
             return id.isEmpty ? nil : id
-        }
-        return nil
-    }
-
-    /// The Worker's name: `Config/wrangler.toml`'s top-level `name`.
-    static func workerName(configDirectory: URL) -> String? {
-        guard let toml = WranglerConfigFile.read(configDirectory: configDirectory) else { return nil }
-        for line in toml.split(separator: "\n", omittingEmptySubsequences: false) {
-            if line.hasPrefix("[") { break }
-            guard line.hasPrefix("name = \""), line.hasSuffix("\"") else { continue }
-            let name = line.dropFirst("name = \"".count).dropLast()
-            return name.isEmpty ? nil : String(name)
         }
         return nil
     }

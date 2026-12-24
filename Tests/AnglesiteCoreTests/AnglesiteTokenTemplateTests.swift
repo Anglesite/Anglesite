@@ -21,7 +21,7 @@ struct AnglesiteTokenTemplateTests {
         }
     }
 
-    /// #1853: `GET /accounts` (what `wrangler deploy` and this app's own account-id lookups both
+    /// #1853: `GET /accounts` (what `cf deploy` and this app's own account-id lookups both
     /// need to resolve which Cloudflare account to publish under) requires this permission — a
     /// token scoped only to the deploy set above authenticates but can't enumerate accounts.
     @Test("the template includes Account Settings: Read so a token can resolve its account")

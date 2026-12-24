@@ -17,8 +17,7 @@ struct EnvSchemaMigrationTests {
         var template: URL { root.appendingPathComponent("Template", isDirectory: true) }
         var source: URL { site.sourceURL }
 
-        /// The default lists `wrangler.toml`, so `DeployStateRelocation` has nothing to add.
-        init(gitignore: String? = "wrangler.toml\n") throws {
+        init(gitignore: String? = "dist/\n") throws {
             root = FileManager.default.temporaryDirectory.appendingPathComponent("env-schema-\(UUID().uuidString)")
             try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
             (site, _) = try AnglesitePackage.createSkeleton(
@@ -63,7 +62,7 @@ struct EnvSchemaMigrationTests {
         let report = await fixture.open()
         #expect(fixture.read(".env.schema") == Self.schema)
         #expect(report.otherTouchedPaths == [".gitignore", ".env.schema"])
-        #expect(fixture.read(".gitignore")?.hasPrefix("wrangler.toml\n\n#") == true)
+        #expect(fixture.read(".gitignore")?.hasPrefix("dist/\n\n#") == true)
         #expect(fixture.read(".gitignore")?.hasSuffix("\n\(Self.exception)\n") == true)
         let notice = SiteOpenUpdateNotice.build(migration: report)
         #expect(notice?.details.contains { $0.contains("List of the secrets this site can use") } == true)
@@ -100,7 +99,7 @@ struct EnvSchemaMigrationTests {
         try fixture.write(own, to: ".env.schema", in: fixture.source)
         #expect(await fixture.open().otherTouchedPaths.isEmpty)
         #expect(fixture.read(".env.schema") == own)
-        #expect(fixture.read(".gitignore") == "wrangler.toml\n")
+        #expect(fixture.read(".gitignore") == "dist/\n")
 
         // Changed after the app wrote it, then the template moves on.
         try FileManager.default.removeItem(at: fixture.source.appendingPathComponent(".env.schema"))
@@ -125,13 +124,13 @@ struct EnvSchemaMigrationTests {
         try fixture.write("API_KEY=abc\n", to: ".env.schema", in: fixture.template)
         #expect(fixture.apply().isEmpty)
         #expect(fixture.read(".env.schema") == nil)
-        #expect(fixture.read(".gitignore") == "wrangler.toml\n")
+        #expect(fixture.read(".gitignore") == "dist/\n")
     }
 
     @Test("a site that ignores the schema by name keeps doing so; one with no .gitignore isn't given one")
     func gitignoreChoices() async throws {
         for rule in [".env.schema", "/.env.schema", "**/.env.schema"] {
-            let ignoring = try Fixture(gitignore: "wrangler.toml\n\(rule)\n")
+            let ignoring = try Fixture(gitignore: "dist/\n\(rule)\n")
             defer { ignoring.remove() }
             #expect(await ignoring.open().otherTouchedPaths.isEmpty, "\(rule)")
             #expect(ignoring.read(".env.schema") == nil, "\(rule)")
@@ -157,7 +156,7 @@ struct EnvSchemaMigrationTests {
         #expect(fixture.read(".env.schema") == Self.schema)
         #expect(fixture.read(".gitignore") == ignored)
 
-        try fixture.write("wrangler.toml\n.env*\n", to: ".gitignore", in: fixture.source)
+        try fixture.write("dist/\n.env*\n", to: ".gitignore", in: fixture.source)
         #expect(fixture.apply() == [".gitignore", ".env.schema"])
         #expect(fixture.read(".env.schema") == newer)
     }
@@ -197,7 +196,7 @@ struct EnvSchemaMigrationTests {
         "with a rule that hides every .env file, the file still lands in the site's commit",
         .enabled(if: FileManager.default.isExecutableFile(atPath: "/usr/bin/git")))
     func committedPastIgnoreRule() async throws {
-        let fixture = try Fixture(gitignore: "wrangler.toml\n.env*\n")
+        let fixture = try Fixture(gitignore: "dist/\n.env*\n")
         defer { fixture.remove() }
         @discardableResult
         func git(_ arguments: String...) throws -> String {

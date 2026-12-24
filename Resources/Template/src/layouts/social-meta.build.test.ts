@@ -15,7 +15,7 @@ import { execFileSync } from "node:child_process";
 // Resources/Template/ — two `..` up from src/layouts/
 const TEMPLATE_ROOT = join(dirname(fileURLToPath(import.meta.url)), "..", "..");
 
-const EXCLUDED = /(^|\/)(node_modules|dist|\.astro|\.wrangler)(\/|$)/;
+const EXCLUDED = /(^|\/)(node_modules|dist|\.astro|\.cloudflare)(\/|$)/;
 
 /** The `content` of the first `<meta>` whose `property` or `name` is `key`, or `undefined` when
  * the page has no such tag. Attribute order is deliberately not assumed. */

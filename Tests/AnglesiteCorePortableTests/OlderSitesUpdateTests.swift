@@ -49,28 +49,14 @@ import AnglesiteSiteModel
             #expect(try PublishCheckoutTests.Fixture.git(["status", "--porcelain"], in: source).isEmpty, "\(name)")
             let updated = try PackageJSONDependencies.extract(
                 from: String(contentsOf: source.appendingPathComponent("package.json"), encoding: .utf8))
-            #expect(updated == templatePackages.merging(packages) { new, _ in new }, "\(name)")
+            // The template's packages and no others: Wrangler and the test tool that needs it go away.
+            #expect(updated == templatePackages, "\(name)")
+            #expect(FileManager.default.contentsEqual(
+                atPath: source.appendingPathComponent("package-lock.json").path,
+                andPath: template.appendingPathComponent("package-lock.json").path), "\(name)")
             #expect(await AppOwnedScriptsGate.enforce(
                 sourceDirectory: source, configDirectory: package.configURL, templateDirectory: template,
                 source: "test", logCenter: LogCenter()) == .intact, "\(name)")
-
-            // The Worker config that a publish puts beside the build.
-            let workers = [
-                WorkerComposition.indieauthWorkerID, WorkerComposition.webmentionWorkerID,
-                WorkerComposition.micropubWorkerID, WorkerComposition.activitypubWorkerID,
-                WorkerComposition.websubWorkerID, WorkerComposition.microsubWorkerID,
-            ].map {
-                WorkerDescriptor(
-                    id: $0, displayName: $0, description: $0, group: "social", binding: .settingsActivated,
-                    resources: .init(needsD1: true, needsKV: true, needsR2: false))
-            }
-            var resources = WorkerComposition.ProvisionedResources()
-            resources.d1DatabaseID = "0f2c1d3e-aaaa-bbbb-cccc-1234567890ab"
-            resources.kvNamespaceID = "5a5b5c5d5e5f5a5b5c5d5e5f5a5b5c5d"
-            let config = try WorkerComposition.generateWranglerToml(
-                siteName: "older-site", workers: workers, resources: resources, siteURL: "https://example.com",
-                mcpEnabled: true)
-            try config.toml.write(to: source.appendingPathComponent("wrangler.toml"), atomically: true, encoding: .utf8)
         }
     }
 }

@@ -221,7 +221,7 @@ struct CompletionNoticeTests {
 /// the Dock bar is determinate per-phase; unknown phases fall back to indeterminate.
 struct DeployDockProgressTests {
 
-    /// The deploy milestones in emission order (build/feed generation → preflight scan → wrangler
+    /// The deploy milestones in emission order (build/feed generation → preflight scan → deploy
     /// → finalize → webmentions → POSSE). NOTE: that order lives across `DeployCommand` and
     /// `DeployModel`'s post-deploy pipeline and is not statically derivable here. If it is ever
     /// reordered, update this list (and `DeployDockProgress`'s table), or the Dock bar moves back.

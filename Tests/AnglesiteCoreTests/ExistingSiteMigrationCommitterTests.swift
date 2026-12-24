@@ -50,21 +50,21 @@ import Foundation
     }
 
     @Test func aTrackedPathRemovedFromDiskIsKeptSoItsDeletionIsCommitted() async throws {
-        // #1960: `DeployStateRelocation` deletes `Source/wrangler.toml`; the removal must reach
+        // A migration can delete a tracked file; the removal must reach
         // the commit, so a path that's gone from disk but still tracked stays in the batch.
         let (source, config) = tmpDirs()
         try "content".write(to: source.appendingPathComponent("real.txt"), atomically: true, encoding: .utf8)
 
         var committedPaths: [String] = []
         let result = await ExistingSiteMigrationCommitter.commit(
-            touchedPaths: ["real.txt", "wrangler.toml", "never-tracked.txt"],
+            touchedPaths: ["real.txt", "retired.ts", "never-tracked.txt"],
             sourceDirectory: source, configDirectory: config, message: "test",
             gitCommitBatch: { _, paths, _ in committedPaths = paths; return "deadbeef" },
-            isTracked: { _, path in path == "wrangler.toml" }
+            isTracked: { _, path in path == "retired.ts" }
         )
 
         #expect(result == true)
-        #expect(committedPaths == ["real.txt", "wrangler.toml"])
+        #expect(committedPaths == ["real.txt", "retired.ts"])
     }
 
     @Test func pathsThatDoNotExistOnDiskAreExcludedFromTheCommit() async throws {

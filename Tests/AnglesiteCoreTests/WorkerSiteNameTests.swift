@@ -3,31 +3,31 @@ import Foundation
 @testable import AnglesiteCore
 
 /// `WorkerSiteName` is the one derivation both the deploy path
-/// (`DeployCoordinator.resolveWorkerSiteName`) and the local wrangler-dev path
+/// (`DeployCoordinator.resolveWorkerSiteName`) and the local preview path
 /// (`ContainerizationControl.startWorkersDev`) run a site's identity through before it becomes a
-/// wrangler `name` (#1750). The rules asserted here mirror wrangler's own config validator —
+/// Worker `name` (#1750). The rules asserted here mirror Cloudflare's rules —
 /// `name` must be lowercase alphanumerics/underscores/dashes; an R2 `bucket_name` must be
 /// lowercase alphanumerics/hyphens, 3–63 characters, starting and ending alphanumeric — so a
-/// regression here is caught by `swift test` rather than by a crash-looping `wrangler dev`.
+/// regression here is caught by `swift test` rather than by a crash-looping local preview.
 @Suite("WorkerSiteName")
 struct WorkerSiteNameTests {
     private let uuidSiteID = "F0EF6A17-9948-4157-98CE-A6D8234BA0AF"
 
-    /// Every resource-name suffix `WorkerComposition.generateWranglerToml` appends to the site
+    /// Every resource-name suffix `WorkerComposition.compose` appends to the site
     /// name. Kept in the test (not read from production) so a new suffix that outgrows the
-    /// length budget fails loudly here instead of only under wrangler.
+    /// length budget fails loudly here instead of only at Cloudflare.
     private let resourceSuffixes = ["-social", "-media", "-pod-blobs", "-webmention", "-websub", "-microsub"]
 
     // MARK: - derive
 
-    @Test("a stock uppercase UUID site id derives to its lowercased form, which wrangler accepts")
+    @Test("a stock uppercase UUID site id derives to its lowercased form, which Cloudflare accepts")
     func uuidDerivesToLowercase() {
         let name = WorkerSiteName.derive(from: uuidSiteID)
         #expect(name == "f0ef6a17-9948-4157-98ce-a6d8234ba0af")
         #expect(WorkerSiteName.isValidWorkerName(name))
     }
 
-    @Test("every R2 bucket name derived from a UUID site id satisfies wrangler's bucket rule")
+    @Test("every R2 bucket name derived from a UUID site id satisfies Cloudflare's bucket rule")
     func uuidDerivedBucketNamesAreValid() {
         let name = WorkerSiteName.derive(from: uuidSiteID)
         for suffix in resourceSuffixes {
@@ -78,7 +78,7 @@ struct WorkerSiteNameTests {
         }
     }
 
-    @Test("truncation never leaves a trailing hyphen, which wrangler's bucket rule rejects")
+    @Test("truncation never leaves a trailing hyphen, which Cloudflare's bucket rule rejects")
     func truncationTrimsTrailingHyphen() {
         // A hyphen lands exactly at the cut point.
         let raw = String(repeating: "a", count: WorkerSiteName.maxLength - 1) + "-bcdefgh"
@@ -88,7 +88,7 @@ struct WorkerSiteNameTests {
         #expect(WorkerSiteName.isValidR2BucketName(name + "-media"))
     }
 
-    // MARK: - isValidWorkerName (wrangler's `name` rule)
+    // MARK: - isValidWorkerName (Cloudflare's rule for a Worker's name)
 
     @Test("worker-name rule accepts lowercase alphanumerics, underscores, and dashes")
     func workerNameAccepts() {
@@ -99,7 +99,7 @@ struct WorkerSiteNameTests {
         #expect(WorkerSiteName.isValidWorkerName("f0ef6a17-9948-4157-98ce-a6d8234ba0af"))
     }
 
-    @Test("worker-name rule rejects what wrangler rejects: uppercase, leading dash, empty, other chars")
+    @Test("worker-name rule rejects what Cloudflare rejects: uppercase, leading dash, empty, other chars")
     func workerNameRejects() {
         #expect(!WorkerSiteName.isValidWorkerName("F0EF6A17-9948-4157-98CE-A6D8234BA0AF"))
         #expect(!WorkerSiteName.isValidWorkerName("MySite"))
@@ -110,7 +110,7 @@ struct WorkerSiteNameTests {
         #expect(!WorkerSiteName.isValidWorkerName("my\"site\ninjected"))
     }
 
-    // MARK: - isValidR2BucketName (wrangler's `bucket_name` rule)
+    // MARK: - isValidR2BucketName (Cloudflare's rule for a bucket's name)
 
     @Test("bucket rule accepts 3–63 lowercase alphanumerics/hyphens bounded by alphanumerics")
     func bucketNameAccepts() {
@@ -120,7 +120,7 @@ struct WorkerSiteNameTests {
         #expect(WorkerSiteName.isValidR2BucketName(String(repeating: "a", count: 63)))
     }
 
-    @Test("bucket rule rejects what wrangler rejects: too short/long, edge hyphens, uppercase, underscore")
+    @Test("bucket rule rejects what Cloudflare rejects: too short/long, edge hyphens, uppercase, underscore")
     func bucketNameRejects() {
         #expect(!WorkerSiteName.isValidR2BucketName("ab"))
         #expect(!WorkerSiteName.isValidR2BucketName(String(repeating: "a", count: 64)))

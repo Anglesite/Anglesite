@@ -127,13 +127,11 @@ import AnglesiteSiteModel
     }
 
     /// A site from before the template's test package changed its name (#2081) has the Worker's
-    /// other packages already. It gets the new one with the Worker code. The old one stays in the
-    /// template too: package updates never remove a package, so without it no older site could
-    /// declare the template's packages again, and each would lose its lockfile.
+    /// other packages already. It gets the new one with the Worker code, and the old one goes.
     @Test func aSiteWithTheOldTestPackageGetsTheNewOneAndTheTemplatesLockfile() async throws {
         let new = "@cloudflare/vitest-plugin", old = "@cloudflare/vitest-pool-workers"
         let package = try Self.current("package.json").replacingOccurrences(
-            of: #"\n *"\#(new)": "[^"]+","#, with: "", options: .regularExpression)
+            of: #""\#(new)": "[^"]+","#, with: "\"\(old)\": \"0.23.0\",", options: .regularExpression)
         let before = try PackageJSONDependencies.extract(from: package)
         try #require(before[new] == nil && before[old] != nil)
         let site = try OlderSite([
