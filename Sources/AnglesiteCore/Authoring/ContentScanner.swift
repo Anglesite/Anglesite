@@ -128,15 +128,7 @@ public enum ContentScanner {
                     fileSlug: basenameWithoutExtension(abs)))
             }
         }
-        // An id has only the slug in it, so an entry that shares one with an entry above would
-        // replace it. The site's own collections come last and add their name then.
-        var ids = Set(out.map(\.id))
-        for post in own {
-            let isTaken = ids.contains(post.id)
-            let post = isTaken ? post.with(id: "\(siteID):post:\(post.collection)/\(post.slug)") : post
-            if ids.insert(post.id).inserted { out.append(post) }
-        }
-        return out
+        return out + own
     }
 
     /// The entries of the collections the site brought itself (#2675), from the folders its content
@@ -147,22 +139,28 @@ public enum ContentScanner {
         guard !collections.isEmpty else { return [] }
         let routes = entryRoutes(projectRoot, collections: collections.map(\.name))
         var seen: Set<String> = []
+        var ids: Set<String> = []
         var out: [SiteContentGraph.Post] = []
         for collection in collections {
             guard let directory = collection.directory else { continue }
             for abs in walk(projectRoot.appendingPathComponent(directory), skippingBuildFolders: true) {
                 let relPosix = relativePosix(abs, from: projectRoot)
                 guard collection.contains(relPosix), seen.insert(relPosix).inserted else { continue }
-                out.append(entry(
+                let post = entry(
                     abs, filePath: relPosix, siteID: siteID, collection: collection.name,
-                    fileSlug: collection.entryID(relPosix), routeBase: routes[collection.name]))
+                    fileSlug: collection.entryID(relPosix), declaration: collection,
+                    routeBase: routes[collection.name])
+                // Two files can have the same `slug`; the owner sees both.
+                let isNew = ids.insert(post.id).inserted
+                out.append(isNew ? post : post.with(id: "\(siteID):post:\(collection.identifier(slug: relPosix))"))
             }
         }
         return out
     }
 
     private static func entry(
-        _ abs: URL, filePath: String, siteID: String, collection: String, fileSlug: String, routeBase: String? = nil
+        _ abs: URL, filePath: String, siteID: String, collection: String, fileSlug: String,
+        declaration: DeclaredCollection? = nil, routeBase: String? = nil
     ) -> SiteContentGraph.Post {
         let fm = readFrontmatter(abs)
         let slug = stringField(fm, "slug") ?? fileSlug
@@ -173,7 +171,7 @@ public enum ContentScanner {
         let tags: [String]
         if case let .array(t)? = fm["tags"] { tags = t } else { tags = [] }
         return SiteContentGraph.Post(
-            id: "\(siteID):post:\(slug)",
+            id: "\(siteID):post:\(declaration?.identifier(slug: slug) ?? slug)",
             siteID: siteID,
             collection: collection,
             slug: slug,
@@ -185,7 +183,8 @@ public enum ContentScanner {
             tags: tags,
             filePath: filePath,
             lastModified: mtime(abs),
-            routeBase: routeBase
+            routeBase: routeBase,
+            hasKnownAddress: declaration?.files.hasCustomIDs != true
         )
     }
 
@@ -202,6 +201,8 @@ public enum ContentScanner {
         var routes: [String: Set<String>] = [:]
         for page in walk(projectRoot.appendingPathComponent("src/pages")) where fileExtension(page) == ".astro" {
             var folders = relativePosix(page, from: projectRoot).split(separator: "/").dropFirst(2)
+            // `work/[slug]/index.astro` is the same page as `work/[slug].astro`.
+            if folders.count > 1, folders.last == "index.astro" { folders.removeLast() }
             guard folders.popLast()?.contains("[") == true, !folders.contains(where: { $0.contains("[") }),
                   let source = try? String(contentsOf: page, encoding: .utf8),
                   // A tag page or a paged list also loads the collection, but renders no entry.

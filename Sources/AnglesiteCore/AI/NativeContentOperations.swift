@@ -264,12 +264,19 @@ public struct NativeContentOperations: ContentOperationsService {
         let relPath: String
         if let declaration = descriptor.declaration {
             // Never write an entry that the site's own schema refuses: it would stop the next build.
-            guard declaration.canCreateEntry, let path = declaration.newEntryPath(slug: finalSlug) else {
+            guard let path = declaration.newEntryPath(slug: finalSlug) else {
+                return .failed(reason: "The site's \(collection) collection doesn't take a file named \(finalSlug)")
+            }
+            guard declaration.canCreateEntry else {
                 let blocking = declaration.fieldsBlockingNewEntry
                 return .failed(reason: blocking.isEmpty
                     ? "Anglesite can't read all the fields that a new \(collection) entry needs"
                     : "A new \(collection) entry needs \(blocking.joined(separator: ", ")), "
                         + "which Anglesite can't fill in")
+            }
+            if let problem = declaration.lengthProblem(
+                title: cleanTitle, slug: finalSlug, fieldValues: trimmedFieldValues) {
+                return .failed(reason: problem)
             }
             relPath = path
         } else {
@@ -292,7 +299,9 @@ public struct NativeContentOperations: ContentOperationsService {
 
         onProgress?(.createFinalizing)
         _ = await gitCommit(root, relPath, "anglesite: add \(collection) \(finalSlug)")
-        return .created(filePath: relPath, identifier: descriptor.declaration?.entryID(relPath) ?? finalSlug)
+        return .created(
+            filePath: relPath,
+            identifier: descriptor.declaration?.identifier(path: relPath, contents: contents) ?? finalSlug)
     }
 
     /// `ContentOperationsService` witness: forward to the `name:`-labeled implementation below,
@@ -401,20 +410,24 @@ public struct NativeContentOperations: ContentOperationsService {
         guard let descriptor = registry.descriptor(forCollection: collection) else {
             return .failed(reason: "\(collection) is not a registered content type")
         }
-        guard descriptor.fields.contains(where: { $0.name == "draft" }) else {
+        guard Self.supportsDraft(descriptor) else {
             return .failed(reason: "\(collection) entries don't support draft/publish")
         }
         let abs = root.appendingPathComponent(relativePath)
         guard let raw = try? String(contentsOf: abs, encoding: .utf8) else {
             return .failed(reason: "Couldn't read \(relativePath)")
         }
-        let slug = abs.deletingPathExtension().lastPathComponent
+        let slug = Self.slug(of: relativePath, in: descriptor)
         let message = "anglesite: publish \(descriptor.id) \(slug)"
 
         var values = TypedContentEditor.read(raw, descriptor: descriptor)
         values["draft"] = .flag(false)
         let publishedBefore = await gitHasCommit(root, message)
-        if !publishedBefore {
+        // A site's own schema can have a `publishDate` that is text, which a date would break.
+        let hasPublishDate = descriptor.fields.contains {
+            $0.name == "publishDate" && ($0.kind == .date || $0.kind == .datetime)
+        }
+        if !publishedBefore, hasPublishDate {
             values["publishDate"] = .date(now())
         }
         let newContents = TypedContentEditor.write(values, into: raw, descriptor: descriptor)
@@ -424,7 +437,9 @@ public struct NativeContentOperations: ContentOperationsService {
         guard await gitCommit(root, relativePath, message) != nil else {
             return .failed(reason: "Published \(relativePath), but couldn't save it to your site's history. Try again in a moment.", kind: .savedButNotCommitted)
         }
-        return .created(filePath: relativePath, identifier: slug)
+        return .created(
+            filePath: relativePath,
+            identifier: descriptor.declaration?.identifier(path: relativePath, contents: newContents) ?? slug)
     }
 
     /// "Unpublish": the inverse of `publish` — flip `draft: true`, leave `publishDate` untouched
@@ -440,7 +455,7 @@ public struct NativeContentOperations: ContentOperationsService {
         guard let descriptor = registry.descriptor(forCollection: collection) else {
             return .failed(reason: "\(collection) is not a registered content type")
         }
-        guard descriptor.fields.contains(where: { $0.name == "draft" }) else {
+        guard Self.supportsDraft(descriptor) else {
             return .failed(reason: "\(collection) entries don't support draft/publish")
         }
         let abs = root.appendingPathComponent(relativePath)
@@ -453,11 +468,25 @@ public struct NativeContentOperations: ContentOperationsService {
         do { try write(newContents, to: abs) }
         catch { return .failed(reason: "\(error)") }
 
-        let slug = abs.deletingPathExtension().lastPathComponent
+        let slug = Self.slug(of: relativePath, in: descriptor)
         guard await gitCommit(root, relativePath, "anglesite: unpublish \(descriptor.id) \(slug)") != nil else {
             return .failed(reason: "Unpublished \(relativePath), but couldn't save it to your site's history. Try again in a moment.", kind: .savedButNotCommitted)
         }
-        return .created(filePath: relativePath, identifier: slug)
+        return .created(
+            filePath: relativePath,
+            identifier: descriptor.declaration?.identifier(path: relativePath, contents: newContents) ?? slug)
+    }
+
+    /// Whether `descriptor`'s entries have a `draft` switch.
+    private static func supportsDraft(_ descriptor: ContentTypeDescriptor) -> Bool {
+        descriptor.fields.contains { $0.name == "draft" && ($0.kind == .bool || $0.kind == .optionalBool) }
+    }
+
+    /// The entry's name in a publish commit, which also tells whether it was published before. In a
+    /// collection the site brought itself, every file can be called `index.md`, so the folder counts.
+    private static func slug(of relativePath: String, in descriptor: ContentTypeDescriptor) -> String {
+        descriptor.declaration?.entryID(relativePath)
+            ?? ((relativePath as NSString).lastPathComponent as NSString).deletingPathExtension
     }
 
     /// Duplicate an existing page: read its contents, retitle to `"<title> Copy"` (bumping to
@@ -691,12 +720,20 @@ public struct NativeContentOperations: ContentOperationsService {
         // that its relative image paths still work (#2675).
         let declaration = ContentTypeRegistry.site(siteDirectory: root).descriptor(forCollection: collection)?.declaration
         let own = declaration?.contains(relativePath) == true ? declaration : nil
+        // One with a folder of its own (`one/index.md`) gets a folder beside that one.
+        let hasOwnFolder = own?.hasOwnFolder(relativePath) == true
+        let folder = (relativePath as NSString).deletingLastPathComponent
         func destination(_ slug: String) -> String {
             guard own != nil else {
                 return ContentScaffold.postRelativePath(collection: collection, slug: slug, extension: destExt)
             }
-            return ((relativePath as NSString).deletingLastPathComponent as NSString)
-                .appendingPathComponent("\(slug).\(destExt)")
+            return hasOwnFolder
+                ? "\((folder as NSString).deletingLastPathComponent)/\(slug)/index.\(destExt)"
+                : "\(folder)/\(slug).\(destExt)"
+        }
+        func isTaken(_ relPath: String) -> Bool {
+            let path = hasOwnFolder ? (relPath as NSString).deletingLastPathComponent : relPath
+            return fileManager.fileExists(atPath: root.appendingPathComponent(path).path)
         }
 
         let baseTitle = title.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -704,7 +741,7 @@ public struct NativeContentOperations: ContentOperationsService {
         var attempt = 1
         var slug = ContentScaffold.slugify(copyTitle)
         var relPath = destination(slug)
-        while attempt < 1000, fileManager.fileExists(atPath: root.appendingPathComponent(relPath).path) {
+        while attempt < 1000, isTaken(relPath) {
             attempt += 1
             slug = ContentScaffold.slugify("\(copyTitle) \(attempt)")
             relPath = destination(slug)
@@ -712,21 +749,61 @@ public struct NativeContentOperations: ContentOperationsService {
         if let own, !own.contains(relPath) {
             return .failed(reason: "The site's \(collection) collection doesn't take a file at \(relPath)")
         }
-        guard !fileManager.fileExists(atPath: root.appendingPathComponent(relPath).path) else {
+        guard !isTaken(relPath) else {
             return .failed(reason: "Couldn't find an available name for the duplicate after 1000 attempts")
         }
 
-        let rewritten: String
-        switch PageTitleEditor.rewrite(contents: contents, fileExtension: ext, newTitle: copyTitle) {
-        case .success(let s): rewritten = s
-        case .failure: rewritten = contents
+        // In a collection the site brought itself, the original's title stays when the schema has no
+        // room for " Copy", and a file without one doesn't get one that the schema may not know.
+        let canRetitle = own.map { own in
+            let hasTitle = FrontmatterDocument.parse(contents).keys.contains(where: ContentTypeDescriptor.titleLikeFieldNames.contains)
+            return hasTitle && copyTitle.utf16.count <= own.maxTitleLength ?? .max
+        } ?? true
+        var rewritten = contents
+        if canRetitle, case .success(let retitled) = PageTitleEditor.rewrite(contents: contents, fileExtension: ext, newTitle: copyTitle) {
+            rewritten = retitled
+        }
+        if own != nil {
+            // A `slug` in the file is the entry's id, which the copy can't share.
+            var document = FrontmatterDocument.parse(rewritten)
+            if case .string(let original)? = document.value(for: "slug"), !original.isEmpty {
+                document.set(.string(slug), for: "slug")
+                rewritten = document.serialized()
+            }
         }
 
-        do { try write(rewritten, to: root.appendingPathComponent(relPath)) }
-        catch { return .failed(reason: "\(error)") }
+        do {
+            if let own, hasOwnFolder {
+                // The original's images and other files, but not the entries in folders below it.
+                let files = try filesBeside(relativePath, root: root)
+                let entryFolders = files.filter { own.contains("\(folder)/\($0)") }
+                    .map { ($0 as NSString).deletingLastPathComponent }.filter { !$0.isEmpty }
+                for file in files where !own.contains("\(folder)/\(file)")
+                    && !entryFolders.contains(where: { file.hasPrefix($0 + "/") }) {
+                    let copy = "\((relPath as NSString).deletingLastPathComponent)/\(file)"
+                    let copyURL = root.appendingPathComponent(copy)
+                    try fileManager.createDirectory(at: copyURL.deletingLastPathComponent(), withIntermediateDirectories: true)
+                    try fileManager.copyItem(at: root.appendingPathComponent("\(folder)/\(file)"), to: copyURL)
+                    _ = await gitCommit(root, copy, "anglesite: add \(collection) \(slug) \(file)")
+                }
+            }
+            try write(rewritten, to: root.appendingPathComponent(relPath))
+        } catch { return .failed(reason: "\(error)") }
 
         _ = await gitCommit(root, relPath, "anglesite: duplicate \(collection) \(slug)")
-        return .created(filePath: relPath, identifier: own?.entryID(relPath) ?? slug)
+        return .created(filePath: relPath, identifier: own?.identifier(path: relPath, contents: rewritten) ?? slug)
+    }
+
+    /// The files in the folder of the one at `relativePath`, and in folders below it, relative to
+    /// that folder. Leaves out hidden files.
+    private func filesBeside(_ relativePath: String, root: URL) throws -> [String] {
+        let folder = root.appendingPathComponent((relativePath as NSString).deletingLastPathComponent)
+        return try fileManager.subpathsOfDirectory(atPath: folder.path).sorted().filter { path in
+            var isDirectory: ObjCBool = false
+            return !path.split(separator: "/").contains { $0.hasPrefix(".") }
+                && fileManager.fileExists(atPath: folder.appendingPathComponent(path).path, isDirectory: &isDirectory)
+                && !isDirectory.boolValue
+        }
     }
 
     /// Duplicate an existing `.astro` component: read its contents verbatim (no retitle —

@@ -51,7 +51,7 @@ public enum PageTitleEditor {
     /// quoting delegate to `Frontmatter`'s helpers; only the line-level splice — which preserves
     /// the file's existing formatting — lives here.
     private static func rewriteMarkdown(_ contents: String, title: String) -> String {
-        let yaml = "title: \(Frontmatter.doubleQuoted(title))"
+        func yaml(_ key: String) -> String { "\(key): \(Frontmatter.doubleQuoted(title))" }
 
         // Work in LF internally so the line logic is newline-agnostic, then restore CRLF on output
         // if the source used it. (A trailing `\r` left on each split line would make `lines[0]`
@@ -65,15 +65,22 @@ public enum PageTitleEditor {
         var lines = normalized.components(separatedBy: "\n")
         // No leading fence, or an unterminated (malformed) one — prepend a fresh block.
         guard let close = Frontmatter.closingFenceIndex(of: lines) else {
-            return finish("---\n\(yaml)\n---\n\n\(normalized)")
+            return finish("---\n\(yaml("title"))\n---\n\n\(normalized)")
         }
 
-        // Look for an existing top-level `title:` between the fences, using the canonical key
-        // reader so the editor only rewrites a line `Frontmatter.parse` reads as the title.
-        if let titleIdx = (1..<close).first(where: { Frontmatter.splitKeyValue(lines[$0])?.key == "title" }) {
-            lines[titleIdx] = yaml
+        // Look for the top-level key that `ContentScanner` shows as the title: `title:`, else a
+        // person's or a recipe's `name:`. The canonical key reader makes sure that the editor only
+        // rewrites a line `Frontmatter.parse` reads too.
+        let keyLines = (1..<close).compactMap { index in Frontmatter.splitKeyValue(lines[index]).map { (index, $0.key) } }
+        let found = ["title", "name", "itemReviewed"].lazy
+            .compactMap { key in keyLines.first { $0.1 == key } }.first
+        if let (titleIdx, key) = found {
+            // A title over several lines goes with all of them.
+            let raw = Frontmatter.splitKeyValue(lines[titleIdx])?.value ?? ""
+            let rest = Frontmatter.continuation(of: raw, in: lines[(titleIdx + 1)..<close])
+            lines.replaceSubrange(titleIdx...(titleIdx + rest.count), with: [yaml(key)])
         } else {
-            lines.insert(yaml, at: 1)
+            lines.insert(yaml("title"), at: 1)
         }
         return finish(lines.joined(separator: "\n"))
     }

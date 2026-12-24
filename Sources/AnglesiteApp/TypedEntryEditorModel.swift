@@ -93,6 +93,12 @@ final class TypedEntryEditorModel: InspectorEditorModel {
     /// ``showsControl(for:)``). Read once in `load()`, off the main actor; empty until then, and
     /// for a page singleton (no collection) or a schema `FrontmatterSchemaReader` can't read.
     private(set) var declaredOptionalFlagFields: Set<String> = []
+    /// The fields the form shows as locked, because the file has more for them than a control can
+    /// show and saving would drop the rest (#2675). See `TypedContentEditor.lockedFields`.
+    private(set) var lockedFields: Set<String> = []
+    /// `false` when the site works out this entry's address in code. `route` is then the page that
+    /// lists it, so nothing is saved for that address and the form has no search settings.
+    let hasKnownAddress: Bool
     var conflictDiskContents: String? {
         get { fileSession.conflictDiskContents }
         set { fileSession.conflictDiskContents = newValue }
@@ -109,6 +115,7 @@ final class TypedEntryEditorModel: InspectorEditorModel {
          sourceDirectory: URL,
          configDirectory: URL? = nil,
          siteID: String? = nil,
+         hasKnownAddress: Bool = true,
          gitCommit: @escaping NativeContentOperations.GitCommit = NativeContentOperations.processGitCommit,
          makeMicropubClient: @escaping MicropubClientFactory = TypedEntryEditorModel.defaultMicropubClientFactory()) {
         self.file = file
@@ -117,6 +124,7 @@ final class TypedEntryEditorModel: InspectorEditorModel {
         self.sourceDirectory = sourceDirectory
         self.configDirectory = configDirectory
         self.siteID = siteID
+        self.hasKnownAddress = hasKnownAddress
         self.gitCommit = gitCommit
         self.makeMicropubClient = makeMicropubClient
     }
@@ -303,6 +311,7 @@ final class TypedEntryEditorModel: InspectorEditorModel {
     /// pass, #800 review fix round 1): `saveViaFile`'s entry-file commit must land *before* the
     /// robots-config commit, an ordering this method can't own without collapsing that sequence.
     private func applyRobotsConfig() throws -> Bool {
+        guard hasKnownAddress else { return false }
         let robotsChanged = try RobotsConfigFile.apply(
             source: robotsSource, noindex: noindexEnabled, disallowCrawl: disallowCrawlEnabled,
             path: route, under: sourceDirectory
@@ -432,6 +441,7 @@ final class TypedEntryEditorModel: InspectorEditorModel {
         let read = TypedContentEditor.read(text, descriptor: descriptor)
         values = read
         savedValues = read
+        lockedFields = TypedContentEditor.lockedFields(in: text, descriptor: descriptor)
         numberDrafts.removeAll()
     }
 

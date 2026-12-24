@@ -642,7 +642,7 @@ struct SiteNavigatorModelPublishGatingTests {
         while model.nodes.isEmpty { await Task.yield() }
 
         #expect(model.nodes.map(\.title) == ["Projects"])
-        let id = "site-1:post:noodle"
+        let id = "site-1:post:projects/noodle"
         #expect(model.target(for: id) == .route("/projects/noodle/"))
         #expect(model.canRename(id) && model.canDuplicate(id) && model.canDelete(id))
         #expect(model.canPublish(id))

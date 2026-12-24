@@ -332,12 +332,12 @@ struct TypedEntryEditorModelCMSModeTests {
             try? FileManager.default.removeItem(at: configDir)
             try? FileManager.default.removeItem(at: sourceDir)
         }
-        try "export const collections = { projects: defineCollection({ schema: z.object({ title: z.string() }) }) };"
+        try "export const collections = { projects: defineCollection({ schema: z.object({ title: z.string(), tags: z.array(z.string()) }) }) };"
             .write(to: sourceDir.appendingPathComponent("src/content.config.ts"), atomically: true, encoding: .utf8)
         let entryURL = sourceDir.appendingPathComponent("src/content/projects/noodle.md")
         try FileManager.default.createDirectory(
             at: entryURL.deletingLastPathComponent(), withIntermediateDirectories: true)
-        try "---\ntitle: Noodle\nhero:\n  alt: Logo\n---\nBody.\n".write(to: entryURL, atomically: true, encoding: .utf8)
+        try "---\ntitle: Noodle\ntags:\n  - a\n  # why\n  - b\nhero:\n  alt: Logo\n---\nBody.\n".write(to: entryURL, atomically: true, encoding: .utf8)
         let descriptor = try #require(ContentTypeResolver.descriptor(
             forRelativePath: "src/content/projects/noodle.md", registry: .site(siteDirectory: sourceDir)))
 
@@ -354,8 +354,9 @@ struct TypedEntryEditorModelCMSModeTests {
         #expect(!model.isCMSMode)
         model.textBinding("title").wrappedValue = "Noodle 2"
         #expect(await model.save())
-        // The field with no control stays as it was.
+        // The field with no control and the one the form can't show in full stay as they were.
+        #expect(model.lockedFields == ["tags"])
         #expect(try String(contentsOf: entryURL, encoding: .utf8)
-            == "---\ntitle: \"Noodle 2\"\nhero:\n  alt: Logo\n---\nBody.\n")
+            == "---\ntitle: \"Noodle 2\"\ntags:\n  - a\n  # why\n  - b\nhero:\n  alt: Logo\n---\nBody.\n")
     }
 }

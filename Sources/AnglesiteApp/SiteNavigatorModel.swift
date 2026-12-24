@@ -342,7 +342,8 @@ final class SiteNavigatorModel {
             pages: pages, posts: posts, feedCollections: feeds, contentTypes: contentTypes)
         nodes = tree
         nodesByID = Self.index(tree)
-        routeIDs = Self.indexRoutes(nodesByID)
+        // An entry whose address isn't known only has the page that lists it, which has its own row.
+        routeIDs = Self.indexRoutes(nodesByID.filter { postsByID[$0.key]?.hasKnownAddress != false })
     }
 
     private static func index(_ nodes: [URLTreeNode]) -> [String: URLTreeNode] {

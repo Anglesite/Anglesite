@@ -60,6 +60,16 @@ enum InspectorContext: Identifiable {
         case .generic(let m): m.route
         }
     }
+
+    /// `false` for an entry whose address the site works out in code (#2675): `route` is then the
+    /// page that lists it.
+    var hasKnownAddress: Bool {
+        switch self {
+        case .typed(let m): m.hasKnownAddress
+        case .page(let m): m.hasKnownAddress
+        case .generic: true
+        }
+    }
 }
 
 /// The unified inspector's current subject (#714 slice 3): the page selected in the navigator,

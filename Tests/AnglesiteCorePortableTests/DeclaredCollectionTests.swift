@@ -109,6 +109,21 @@ struct DeclaredCollectionTests {
         #expect(result.collections[1].schema == .none)
     }
 
+    @Test("a spread of an object in the config brings in its collections")
+    func spreadExportIsFollowed() throws {
+        let config = """
+        const blog = defineCollection({ schema: z.object({ title: z.string() }) });
+        const core = { blog, work: defineCollection({}) };
+        export const collections = { ...core, work: defineCollection({ loader: glob({ pattern: '*.md', base: 'work' }) }) };
+        """
+        let result = parse(config)
+        #expect(result.isComplete)
+        #expect(result.collections.map(\.name) == ["blog", "work"])
+        #expect(result.collections.last?.directory == "work")
+        let root = try writeSiteTree(prefix: "declared-collections", ["src/content.config.ts": config])
+        #expect(PostCollectionResolver.resolve(siteDirectory: root) == .collection(name: "blog", declaredFields: ["title"]))
+    }
+
     @Test("a spread in the export means the list can miss a collection")
     func spreadExportIsIncomplete() {
         let result = parse("export const collections = { ...shared, work: defineCollection({}) };")
@@ -177,6 +192,7 @@ struct DeclaredCollectionTests {
         ("glob({ pattern: 'work/**/[^_]*.{md,mdx}', base: 'src/content' })", "src/content/work", ["a.mdx", "x/b.md"], ["_draft.md", "a.mdoc"]),
         ("glob({ pattern: ['*.md', '!skip.md'], base: `./work` })", "work", ["a.md"], ["skip.md", "x/a.md"]),
         ("glob({ pattern: 'docs/*/index.md' })", "docs", ["one/index.md"], ["index.md"]),
+        ("glob({ pattern: ['work/*.md', '!work/_*.md', '!drafts/**'], base: 'src/content' })", "src/content/work", ["a.md"], ["_a.md", "x/a.md"]),
         ("myLoader({ url })", "src/content/work", ["a.md", "a.mdoc"], ["a.json"]),
     ])
     func loaderFolder(loader: String, directory: String, entries: [String], others: [String]) throws {
@@ -186,7 +202,9 @@ struct DeclaredCollectionTests {
         #expect(work.directory == directory)
         for entry in entries { #expect(work.contains("\(directory)/\(entry)"), "\(entry)") }
         for other in others { #expect(!work.contains("\(directory)/\(other)"), "\(other)") }
+        #expect(work.newEntryPath(slug: "new") != nil)
         #expect(!work.contains("elsewhere/a.md"))
+        #expect(work.files.hasCustomIDs == loader.hasPrefix("myLoader"))
     }
 
     @Test("a collection whose entries aren't files in the site isn't shown", arguments: [
@@ -207,7 +225,7 @@ struct DeclaredCollectionTests {
         let posts = ContentScanner.scan(projectRoot: try projectsSite(), siteID: siteID).posts
         #expect(posts.map(\.title) == ["Anglesite", "Noodle"])
         #expect(posts.allSatisfy { $0.collection == "projects" })
-        #expect(posts.map(\.id) == ["site-1:post:anglesite", "site-1:post:noodle"])
+        #expect(posts.map(\.id) == ["site-1:post:projects/anglesite", "site-1:post:projects/noodle"])
         #expect(posts.map(postRoute(for:)) == ["/anglesite/", "/noodle/"])
         #expect(posts[0].publishDate == ISO8601Timestamp.date(from: "2026-05-11T00:00:00.000Z"))
 
@@ -253,7 +271,7 @@ struct DeclaredCollectionTests {
         ])
         let posts = ContentScanner.scan(projectRoot: root, siteID: siteID).posts
         #expect(Set(posts.map(\.id)) == [
-            "site-1:post:hello", "site-1:post:work/hello", "site-1:post:first-job", "site-1:post:second",
+            "site-1:post:hello", "site-1:post:work/hello", "site-1:post:work/first-job", "site-1:post:work/second",
         ])
         #expect(posts.first { $0.id == "site-1:post:hello" }?.collection == "notes")
     }
@@ -339,7 +357,7 @@ struct DeclaredCollectionTests {
         let root = try projectsSite()
         let result = await operations(root).createTyped(
             siteID: siteID, typeID: "projects", title: "My \"new\" thing", slug: nil)
-        #expect(result == .created(filePath: "src/content/projects/my-new-thing.md", identifier: "my-new-thing"))
+        #expect(result == .created(filePath: "src/content/projects/my-new-thing.md", identifier: "projects/my-new-thing"))
         #expect(try text("src/content/projects/my-new-thing.md", in: root) == """
         ---
         title: "My \\"new\\" thing"
@@ -356,7 +374,7 @@ struct DeclaredCollectionTests {
     func createPostNamesCollection() async throws {
         let root = try projectsSite()
         let result = await operations(root).createPost(siteID: siteID, title: "Named", collection: "projects", slug: nil)
-        #expect(result == .created(filePath: "src/content/projects/named.md", identifier: "named"))
+        #expect(result == .created(filePath: "src/content/projects/named.md", identifier: "projects/named"))
         #expect(try text("src/content/projects/named.md", in: root).contains("schema: {}"))
 
         guard case .failed(let reason, _) = await operations(root).createPost(
@@ -393,12 +411,12 @@ struct DeclaredCollectionTests {
         ])
         #expect(ContentScanner.scan(projectRoot: root, siteID: siteID).posts.map(\.filePath) == ["content/blog/one.mdx"])
         let result = await operations(root).createPost(siteID: siteID, title: "Two", collection: nil, slug: nil)
-        #expect(result == .created(filePath: "content/blog/two.mdx", identifier: "two"))
+        #expect(result == .created(filePath: "content/blog/two.mdx", identifier: "blog/two"))
         #expect(try text("content/blog/two.mdx", in: root).contains("draft: true"))
 
         let published = await operations(root).publish(
             siteID: siteID, relativePath: "content/blog/two.mdx", collection: "blog")
-        #expect(published == .created(filePath: "content/blog/two.mdx", identifier: "two"))
+        #expect(published == .created(filePath: "content/blog/two.mdx", identifier: "blog/two"))
         #expect(try text("content/blog/two.mdx", in: root).contains("draft: false"))
     }
 
@@ -407,6 +425,202 @@ struct DeclaredCollectionTests {
         let root = try projectsSite(["src/content/projects/2026/deep.md": "---\ntitle: Deep\ndate: 2026-01-01\nschema: {}\n---\n"])
         let result = await operations(root).duplicatePost(
             siteID: siteID, relativePath: "src/content/projects/2026/deep.md", collection: "projects", title: "Deep")
-        #expect(result == .created(filePath: "src/content/projects/2026/deep-copy.md", identifier: "2026/deep-copy"))
+        #expect(result == .created(filePath: "src/content/projects/2026/deep-copy.md", identifier: "projects/2026/deep-copy"))
+    }
+
+    @Test("a copy of an entry with a folder of its own gets a folder too, with its images")
+    func duplicatesFolder() async throws {
+        let root = try docsSite()
+        let new = await operations(root).createTyped(siteID: siteID, typeID: "docs", title: "Two", slug: nil)
+        #expect(new == .created(filePath: "docs/two/index.md", identifier: "docs/two"))
+
+        let copy = await operations(root).duplicatePost(
+            siteID: siteID, relativePath: "docs/one/index.md", collection: "docs", title: "One")
+        #expect(copy == .created(filePath: "docs/one-copy/index.md", identifier: "docs/one-copy"))
+        #expect(try text("docs/one-copy/index.md", in: root).contains("title: \"One Copy\""))
+        #expect(try text("docs/one-copy/img/a.png", in: root) == "PNG")
+        #expect(try text("docs/one/img/a.png", in: root) == "PNG")
+
+        let again = await operations(root).duplicatePost(
+            siteID: siteID, relativePath: "docs/one/index.md", collection: "docs", title: "One")
+        #expect(again == .created(filePath: "docs/one-copy-2/index.md", identifier: "docs/one-copy-2"))
+    }
+
+    private func docsSite() throws -> URL {
+        try writeSiteTree(prefix: "declared-collections", [
+            "src/content.config.ts": """
+            export const collections = { docs: defineCollection({
+              loader: glob({ pattern: '*/index.md', base: 'docs' }),
+              schema: z.object({ title: z.string(), draft: z.boolean().optional(), publishDate: z.string().optional() }),
+            }) };
+            """,
+            "docs/one/index.md": "---\ntitle: One\ndraft: true\n---\n![](./img/a.png)\n",
+            "docs/one/img/a.png": "PNG",
+        ])
+    }
+
+    @Test("Publish writes no date in a text field, and tells folder entries apart")
+    func publishesFolderEntry() async throws {
+        let root = try docsSite()
+        let messages = CommitMessages()
+        let operations = NativeContentOperations(
+            siteDirectory: { _ in root },
+            gitCommit: { _, _, message in await messages.add(message); return "abc" },
+            gitHasCommit: { _, _ in false })
+        let result = await operations.publish(siteID: siteID, relativePath: "docs/one/index.md", collection: "docs")
+        #expect(result == .created(filePath: "docs/one/index.md", identifier: "docs/one"))
+        #expect(try text("docs/one/index.md", in: root) == "---\ntitle: One\ndraft: false\n---\n![](./img/a.png)\n")
+        #expect(await messages.all == ["anglesite: publish docs one"])
+    }
+
+    private actor CommitMessages {
+        private(set) var all: [String] = []
+        func add(_ message: String) { all.append(message) }
+    }
+
+    @Test("a copy never has the id of an entry in another collection")
+    func duplicateIDIsItsOwn() async throws {
+        let root = try projectsSite([
+            "src/content/notes/noodle-copy.md": "---\ntitle: Note\n---\n",
+            "src/content/projects/slugged.md": "---\ntitle: Slugged\nslug: here\n---\n",
+        ])
+        for (path, title) in [("noodle", "Noodle"), ("slugged", "Slugged")] {
+            guard case .created(let filePath, let identifier) = await operations(root).duplicatePost(
+                siteID: siteID, relativePath: "src/content/projects/\(path).md", collection: "projects", title: title)
+            else { Issue.record("expected a copy of \(path)"); return }
+            let posts = ContentScanner.scan(projectRoot: root, siteID: siteID).posts
+            #expect(posts.filter { $0.id == "site-1:post:\(identifier)" }.map(\.filePath) == [filePath])
+            #expect(Set(posts.map(\.id)).count == posts.count)
+        }
+    }
+
+    // MARK: What a new entry's text can be
+
+    @Test("the title goes in one field, and not when the schema has no room for it")
+    func titleField() async throws {
+        let root = try writeSiteTree(prefix: "declared-collections", [
+            "src/content.config.ts": """
+            export const collections = { work: defineCollection({ schema: z.object({
+              name: z.string().optional(), title: z.string().min(2).max(12, "Too long"), slug: z.string(), year: z.number().max(3000),
+            }) }) };
+            """,
+        ])
+        func create(_ title: String) async -> ContentCreateResult {
+            await operations(root).createTyped(siteID: siteID, typeID: "work", title: title, slug: nil)
+        }
+        #expect(await create("Website") == .created(filePath: "src/content/work/website.md", identifier: "work/website"))
+        #expect(try text("src/content/work/website.md", in: root)
+            == "---\ntitle: \"Website\"\nslug: \"website\"\nyear: 0\n---\n\nWrite here.\n")
+        for title in ["New website long", "N"] {
+            guard case .failed(let reason, _) = await create(title) else { Issue.record("expected a refusal"); return }
+            #expect(reason.contains("title"))
+        }
+
+        // "Website Copy" just fits; "Website 12 Copy" doesn't, so the copy keeps the title.
+        _ = await create("Website 12")
+        guard case .created(let copy, _) = await operations(root).duplicatePost(
+            siteID: siteID, relativePath: "src/content/work/website-12.md", collection: "work", title: "Website 12")
+        else { Issue.record("expected a copy"); return }
+        #expect(try text(copy, in: root).contains("title: \"Website 12\"\nslug: \"website-12-copy\""))
+    }
+
+    @Test("a rule on the title or a URL that isn't read blocks New", arguments: [
+        "title: z.string().regex(/^A/)", "title: z.string().max(LIMIT)", "title: z.string(), link: z.string().startsWith('https://x.com').url()",
+        "title: z.string(), client: z.string().min(1)", "title: z.string(), when: z.date().min(START)",
+    ])
+    func unreadRules(fields: String) throws {
+        let work = try #require(parse("""
+        export const collections = { work: defineCollection({ schema: z.object({ \(fields) }) }) };
+        """).collections.first)
+        #expect(work.fieldsBlockingNewEntry.count == 1)
+    }
+
+    // MARK: Addresses
+
+    @Test("an id is relative to the loader's base, and a page can be a folder's index")
+    func idIsRelativeToBase() throws {
+        let config = "export const collections = { projects: defineCollection({ loader: glob({ pattern: 'work/*.md', base: './src/content' }) }) };"
+        let entry = "---\ntitle: Noodle\n---\n"
+        let atRoot = try writeSiteTree(prefix: "declared-collections", [
+            "src/content.config.ts": config, "src/content/work/noodle.md": entry, "src/pages/[...slug].astro": Self.entryPage,
+        ])
+        #expect(ContentScanner.scan(projectRoot: atRoot, siteID: siteID).posts.map(postRoute(for:)) == ["/work/noodle/"])
+
+        let inFolder = try projectsSite(["src/pages/work/[slug]/index.astro": Self.entryPage])
+        #expect(ContentScanner.scan(projectRoot: inFolder, siteID: siteID).posts.map(postRoute(for:))
+            == ["/work/anglesite/", "/work/noodle/"])
+    }
+
+    @Test("an address that the site works out in code is unknown, not guessed", arguments: [
+        "generateId: ({ entry }) => entry.replace(/^\\d+-/, '')", "generateId({ entry }) { return entry.slice(3); }", "generateId",
+    ])
+    func customIDs(option: String) throws {
+        let root = try projectsSite([
+            "src/content.config.ts": """
+            export const collections = { projects: defineCollection({ loader: glob({ pattern: '*.md', base: 'src/content/projects', \(option) }) }) };
+            """,
+        ])
+        let posts = ContentScanner.scan(projectRoot: root, siteID: siteID).posts
+        #expect(posts.map(\.title) == ["Anglesite", "Noodle"])
+        #expect(posts.compactMap(postAddress(for:)).isEmpty)
+        // Selecting one shows the page that lists them.
+        #expect(posts.map(postRoute(for:)) == ["/", "/"])
+    }
+
+    @Test("ids follow github-slugger", arguments: [
+        ("हिन्दी", "हिन्दी"), ("cafe\u{301}", "cafe\u{301}"), ("a½²b", "ab"), ("Hello, World_1.2 – x", "hello-world_12--x"),
+    ])
+    func slugs(name: String, id: String) throws {
+        let work = try #require(parse("export const collections = { work: defineCollection({}) };").collections.first)
+        #expect(Array(work.entryID("src/content/work/\(name).md").unicodeScalars) == Array(id.unicodeScalars))
+    }
+
+    // MARK: Values over several lines
+
+    @Test("editing a value over several lines replaces those lines and no others", arguments: [
+        (">-\n  one\n  two\n\n  three", "one two\nthree"), ("|\n  one\n    two", "one\n  two\n"),
+        ("one\n  two # 2 of 2", nil), ("\"one\n  two\"", "one two"), ("\n  one\n  two", "one two"),
+        (">+2\n  one", nil), ("\n  nested: map", nil), ("one # a comment", "one # a comment"),
+    ] as [(String, String?)])
+    func multilineText(yaml: String, shown: String?) throws {
+        let work = try #require(ContentTypeRegistry.site(siteDirectory: try projectsSite()).descriptor(id: "projects"))
+        let before = "---\ntitle: A\n# note\ndescription: \(yaml)\n\n# next\ntags: [a]\n---\nBody\n"
+        var values = TypedContentEditor.read(before, descriptor: work)
+        #expect(TypedContentEditor.write(values, into: before, descriptor: work) == before)
+        #expect(TypedContentEditor.lockedFields(in: before, descriptor: work) == (shown == nil ? ["description"] : []))
+        if let shown { #expect(values["description"] == .text(shown)) }
+        values["description"] = .text("new")
+        #expect(TypedContentEditor.write(values, into: before, descriptor: work)
+            == "---\ntitle: A\n# note\ndescription: \"new\"\n\n# next\ntags: [a]\n---\nBody\n")
+    }
+
+    @Test("a list over several lines is read whole, or locked", arguments: [
+        ("[\n  \"a\",\n  b,\n]", ["a", "b"]), ("[a,\n  b]", ["a", "b"]), ("\n  - a\n  - b", ["a", "b"]), ("\n- a\n- b", ["a", "b"]),
+        ("\n  - a\n  # why\n  - b", nil), ("\n  - a\n  - >-\n    b", nil), ("[a, # why\n  b]", nil), ("solo", nil),
+    ] as [(String, [String]?)])
+    func multilineList(yaml: String, items: [String]?) throws {
+        let work = try #require(ContentTypeRegistry.site(siteDirectory: try projectsSite()).descriptor(id: "projects"))
+        let before = "---\ntags: \(yaml)\ntitle: A\n---\nBody\n"
+        var values = TypedContentEditor.read(before, descriptor: work)
+        #expect(TypedContentEditor.lockedFields(in: before, descriptor: work) == (items == nil ? ["tags"] : []))
+        if let items { #expect(values["tags"] == .list(items)) }
+        values["title"] = .text("B")
+        #expect(TypedContentEditor.write(values, into: before, descriptor: work)
+            == before.replacingOccurrences(of: "title: A", with: "title: \"B\""))
+        values["tags"] = .list(["c"])
+        #expect(TypedContentEditor.write(values, into: before, descriptor: work)
+            == "---\ntags:\n  - \"c\"\ntitle: \"B\"\n---\nBody\n")
+    }
+
+    @Test("a title over several lines shows, and Rename replaces all of it")
+    func multilineTitle() throws {
+        let source = "---\ntitle: >-\n  A long\n  title\ndate: 2026-01-01\n---\nBody\n"
+        #expect(Frontmatter.parse(source)["title"] == .string("A long title"))
+        #expect(Frontmatter.parse(source)["date"] == .string("2026-01-01"))
+        #expect(PageTitleEditor.rewrite(contents: source, fileExtension: "md", newTitle: "Short")
+            == .success("---\ntitle: \"Short\"\ndate: 2026-01-01\n---\nBody\n"))
+        // An entry that has a name for its title keeps it in that field.
+        #expect(PageTitleEditor.rewrite(contents: "---\nname: A\n---\n", fileExtension: "md", newTitle: "B")
+            == .success("---\nname: \"B\"\n---\n"))
     }
 }

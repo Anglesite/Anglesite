@@ -52,8 +52,8 @@ public actor SiteContentGraph {
     /// publish date, tags) the navigator and search filter on.
     public struct Post: Sendable, Equatable, Identifiable {
         /// `"{siteID}:post:{slug}"` — site-qualified so multiple open sites coexist in one graph.
-        /// `"{siteID}:post:{collection}/{slug}"` for an entry of a site's own collection whose slug
-        /// another entry already has (#2675).
+        /// `"{siteID}:post:{collection}/{slug}"` for an entry of a site's own collection (#2675), whose
+        /// slug an entry of another collection can also have.
         public let id: String
         /// The owning site's stable UUID string.
         public let siteID: String
@@ -77,6 +77,9 @@ public actor SiteContentGraph {
         /// The address of the folder that serves the entry (`/` or `/work/`), when the site's pages
         /// show it (#2675); `nil` for the `/<collection>/` convention. See `postRoute(for:)`.
         public let routeBase: String?
+        /// `false` when the site works out its entries' addresses in code (`generateId`), so the
+        /// slug here isn't what the address ends in. See `postAddress(for:)`.
+        public let hasKnownAddress: Bool
 
         /// Memberwise creation; callers (the content scanner) compose `id` themselves.
         public init(
@@ -90,7 +93,8 @@ public actor SiteContentGraph {
             tags: [String],
             filePath: String,
             lastModified: Date,
-            routeBase: String? = nil
+            routeBase: String? = nil,
+            hasKnownAddress: Bool = true
         ) {
             self.id = id
             self.siteID = siteID
@@ -103,6 +107,7 @@ public actor SiteContentGraph {
             self.filePath = filePath
             self.lastModified = lastModified
             self.routeBase = routeBase
+            self.hasKnownAddress = hasKnownAddress
         }
 
         /// The same entry under another id, title, or both.
@@ -110,7 +115,7 @@ public actor SiteContentGraph {
             Post(
                 id: id ?? self.id, siteID: siteID, collection: collection, slug: slug, title: title ?? self.title,
                 draft: draft, publishDate: publishDate, tags: tags, filePath: filePath,
-                lastModified: lastModified, routeBase: routeBase)
+                lastModified: lastModified, routeBase: routeBase, hasKnownAddress: hasKnownAddress)
         }
     }
 

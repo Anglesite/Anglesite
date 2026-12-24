@@ -213,8 +213,8 @@ public struct ContentTypeDescriptor: Sendable, Equatable, Identifiable {
         return nil
     }
 
-    /// Field names treated as a type's human-facing title, in no particular order. A descriptor
-    /// declares at most one of these; `ContentScaffold` fills whichever it declares from the
+    /// Field names treated as a type's human-facing title, in no particular order. A built-in
+    /// descriptor declares at most one of these; `ContentScaffold` fills whichever it declares from the
     /// caller-supplied title (#386).
     static let titleLikeFieldNames: Set<String> = ["title", "name", "itemReviewed"]
 
@@ -222,7 +222,8 @@ public struct ContentTypeDescriptor: Sendable, Equatable, Identifiable {
     /// `like` have none — they are identified by their target URL, not by a name — so the create
     /// UI hides the Title row for them and derives a slug from that URL instead (#916).
     public var titleField: ContentTypeField? {
-        fields.first { Self.titleLikeFieldNames.contains($0.name) }
+        // A site's own schema can have both a `title` and a `name`, which is then something else.
+        fields.first { $0.name == "title" } ?? fields.first { Self.titleLikeFieldNames.contains($0.name) }
     }
 
     /// Whether this type's title field, if it has one, is required by the schema. `bookmark`'s

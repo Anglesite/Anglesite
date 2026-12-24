@@ -17,18 +17,31 @@ public struct DeclaredCollection: Sendable, Equatable {
         var isRequired: Bool
         /// The YAML a new entry can start with, or `nil` when no value is known to be valid.
         var starter: String?
+        /// The length a text can have, counted as JavaScript does.
+        var minLength = 0
+        var maxLength = Int.max
+        /// Whether the schema has a rule for the value that isn't read, so that a value the owner
+        /// types could be refused.
+        var hasOtherRules = false
+
+        /// Whether the value is a text that `min` and `max` give a length for.
+        var isText: Bool { kind == .string || kind == .url }
 
         func optional() -> Field {
             var field = self
             field.isRequired = false
             return field
         }
+    }
 
-        /// Whether a new entry can have a valid value: the owner enters a URL, a date is the day
-        /// the entry is made, and the rest needs a starter.
-        var canStart: Bool {
-            !isRequired || starter != nil || kind == .url || kind == .datetime
-        }
+    /// The files a loader reads entries from.
+    struct EntryFiles: Sendable, Equatable {
+        /// `nil` when an entry is not a file of its own.
+        let folder: ContentGlob.Folder?
+        /// The loader's file patterns, relative to the folder's `base`. None means every entry file.
+        var patterns: [String] = []
+        /// Whether the site works out the entries' ids itself (`generateId`).
+        var hasCustomIDs = false
     }
 
     /// What is known about the collection's fields.
@@ -45,9 +58,8 @@ public struct DeclaredCollection: Sendable, Equatable {
     public let name: String
     /// The folder the entries are in, relative to the site's `Source/`, or `nil` when an entry is
     /// not a file of its own.
-    public let directory: String?
-    /// The loader's file patterns, relative to `directory`. None means every entry file.
-    let patterns: [String]
+    public var directory: String? { files.folder?.directory }
+    let files: EntryFiles
     let schema: Schema
 
     /// Whether the site brought this collection itself. A name Anglesite knows, in the folder it
@@ -68,7 +80,33 @@ public struct DeclaredCollection: Sendable, Equatable {
     /// entry. A field name, or an empty list when it can.
     public var fieldsBlockingNewEntry: [String] {
         guard case .fields(let fields, _) = schema else { return [] }
-        return fields.filter { !$0.canStart }.map(\.name)
+        return fields.filter { !canStart($0) }.map(\.name)
+    }
+
+    /// Whether a new entry can have a valid value for `field`: the owner types the title and a URL,
+    /// a date is the day the entry is made, and the rest needs a starter.
+    private func canStart(_ field: Field) -> Bool {
+        guard field.isRequired else { return true }
+        if field.starter == "\"\"" ? field.minLength == 0 : field.starter != nil { return true }
+        let isFilledIn = field.name == titleFieldName || field.name == "slug" || field.kind == .url || field.kind == .datetime
+        return isFilledIn && !field.hasOtherRules && (field.isText || field.kind == .datetime)
+    }
+
+    /// The field that a new entry's title goes in. A schema can have both a `title` and a `name`:
+    /// the name is then something else, like a client's.
+    private var titleFieldName: String? {
+        guard case .fields(let fields, _) = schema else { return nil }
+        let candidates = fields.filter {
+            ContentTypeDescriptor.titleLikeFieldNames.contains($0.name) && $0.kind == .string
+        }
+        return (candidates.first { $0.name == "title" } ?? candidates.first)?.name
+    }
+
+    /// The most characters the title can have, or `nil` when the schema has no limit.
+    public var maxTitleLength: Int? {
+        guard case .fields(let fields, _) = schema, let title = fields.first(where: { $0.name == titleFieldName }),
+              title.maxLength < Int.max else { return nil }
+        return title.maxLength
     }
 
     /// Whether Anglesite can make an entry that the site's build accepts.
@@ -83,35 +121,61 @@ public struct DeclaredCollection: Sendable, Equatable {
 
     /// Whether the file at `path` (relative to `Source/`) is an entry of this collection.
     func contains(_ path: String) -> Bool {
-        guard let relative = pathInDirectory(path) else { return false }
-        return ContentScanner.isEntryFile(relative) && ContentGlob.matches(relative, patterns: patterns)
+        guard let relative = pathInBase(path) else { return false }
+        return ContentScanner.isEntryFile(relative) && ContentGlob.matches(relative, patterns: files.patterns)
     }
 
     /// The id Astro gives the entry at `path`, which its pages use as the address: the path in the
-    /// collection's folder without the extension, each part in lowercase with hyphens, and without
-    /// a last `index`.
+    /// loader's `base` without the extension, each part in lowercase with hyphens, and without a
+    /// last `index`. A site with its own `generateId` gives another one, which isn't known here.
     func entryID(_ path: String) -> String {
-        let relative = pathInDirectory(path) ?? path
+        let relative = pathInBase(path) ?? path
         let parts = (relative as NSString).deletingPathExtension.split(separator: "/").map { part in
-            String(String.UnicodeScalarView(part.lowercased().unicodeScalars.compactMap { scalar in
-                if scalar == " " { return "-" }
-                let isKept = scalar == "-" || scalar == "_" || scalar.properties.isAlphabetic
-                    || scalar.properties.numericType != nil
-                return isKept ? scalar : nil
-            }))
+            String(String.UnicodeScalarView(part.lowercased().unicodeScalars.compactMap(Self.slugScalar)))
         }
         return (parts.count > 1 && parts.last == "index" ? parts.dropLast() : parts[...]).joined(separator: "/")
     }
 
-    /// Where a new entry goes, or `nil` when the collection's patterns take no file there.
-    func newEntryPath(slug: String) -> String? {
-        guard let directory else { return nil }
-        return ["md", "mdx", "mdoc", "markdown"].map { "\(directory)/\(slug).\($0)" }.first(where: contains)
+    /// What identifies an entry of this collection in the app (`SiteContentGraph.Post.id`). The
+    /// slug alone isn't enough: an entry of another collection can have the same one.
+    func identifier(slug: String) -> String { "\(name)/\(slug)" }
+
+    /// The same for the file at `path`, whose frontmatter can give the slug.
+    func identifier(path: String, contents: String) -> String {
+        if case .string(let slug)? = Frontmatter.parse(contents)["slug"], !slug.isEmpty { return identifier(slug: slug) }
+        return identifier(slug: entryID(path))
     }
 
-    private func pathInDirectory(_ path: String) -> String? {
-        guard let directory, path.hasPrefix(directory + "/") else { return nil }
-        return String(path.dropFirst(directory.count + 1))
+    /// The `github-slugger` package's rule, which Astro uses.
+    private static func slugScalar(_ scalar: Unicode.Scalar) -> Unicode.Scalar? {
+        if scalar == " " { return "-" }
+        if scalar == "-" || scalar.properties.isAlphabetic { return scalar }
+        switch scalar.properties.generalCategory {
+        case .nonspacingMark, .spacingMark, .enclosingMark, .decimalNumber, .connectorPunctuation: return scalar
+        default: return nil
+        }
+    }
+
+    /// Where a new entry goes, or `nil` when the collection's patterns take no file there. A
+    /// collection can want a folder for each entry (`*/index.md`).
+    func newEntryPath(slug: String) -> String? {
+        guard let directory else { return nil }
+        let extensions = ["md", "mdx", "mdoc", "markdown"]
+        return (extensions.map { "\(slug).\($0)" } + extensions.map { "\(slug)/index.\($0)" })
+            .map { "\(directory)/\($0)" }.first(where: contains)
+    }
+
+    /// Whether the entry at `path` has a folder of its own (`one/index.md`), which can also hold
+    /// its images.
+    func hasOwnFolder(_ path: String) -> Bool {
+        let file = path as NSString
+        return (file.lastPathComponent as NSString).deletingPathExtension == "index"
+            && file.deletingLastPathComponent != directory
+    }
+
+    private func pathInBase(_ path: String) -> String? {
+        guard let folder = files.folder, path.hasPrefix(folder.directory + "/") else { return nil }
+        return folder.base.isEmpty ? path : String(path.dropFirst(folder.base.count + 1))
     }
 
     /// `caseStudies` and `case-studies` as `Case studies`.
@@ -155,32 +219,54 @@ public struct DeclaredCollection: Sendable, Equatable {
     ///   - now: When the entry is made, for required dates.
     ///   - fieldValues: The values the owner entered, by field name (required URLs).
     func newEntryText(title: String, slug: String, now: Date, fieldValues: [String: String]) -> String {
-        let formatter = ISO8601DateFormatter()
-        formatter.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
         func quoted(_ text: String) -> String { "\"\(ContentScaffold.escapeYAML(text))\"" }
 
         var lines: [String] = []
         if case .fields(let fields, _) = schema {
             for field in fields {
-                let isTitle = ContentTypeDescriptor.titleLikeFieldNames.contains(field.name) && field.kind == .string
                 if field.name == "draft", field.kind == .bool || field.kind == .optionalBool {
                     lines.append("draft: true")
-                } else if isTitle, field.isRequired || !title.isEmpty {
-                    lines.append("\(field.name): \(quoted(title))")
-                } else if let value = fieldValues[field.name], !value.isEmpty {
-                    lines.append("\(field.name): \(quoted(value))")
+                } else if let text = givenText(for: field, title: title, slug: slug, fieldValues: fieldValues) {
+                    lines.append("\(field.name): \(quoted(text))")
+                } else if field.isRequired, field.kind == .datetime, !field.hasOtherRules {
+                    let formatter = ISO8601DateFormatter()
+                    formatter.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
+                    lines.append("\(field.name): \(formatter.string(from: now))")
                 } else if field.isRequired {
-                    switch field.kind {
-                    case .datetime: lines.append("\(field.name): \(formatter.string(from: now))")
-                    case .string where field.name == "slug": lines.append("slug: \(quoted(slug))")
-                    default: lines.append("\(field.name): \(field.starter ?? quoted(""))")
-                    }
+                    lines.append("\(field.name): \(field.starter ?? quoted(""))")
                 }
             }
         } else {
             lines.append("title: \(quoted(title))")
         }
         return "---\n" + lines.map { $0 + "\n" }.joined() + "---\n\nWrite here.\n"
+    }
+
+    /// Why the schema would refuse the text the owner typed for a new entry, or `nil` when it
+    /// wouldn't.
+    func lengthProblem(title: String, slug: String, fieldValues: [String: String]) -> String? {
+        guard case .fields(let fields, _) = schema else { return nil }
+        for field in fields {
+            guard let text = givenText(for: field, title: title, slug: slug, fieldValues: fieldValues) else { continue }
+            if text.utf16.count > field.maxLength {
+                return "The \(field.name) of a new \(name) entry can have at most \(field.maxLength) characters"
+            }
+            if text.utf16.count < field.minLength {
+                return "The \(field.name) of a new \(name) entry needs at least \(field.minLength) characters"
+            }
+        }
+        return nil
+    }
+
+    /// The text that comes from the owner for `field` in a new entry: the title, the file name, or
+    /// a value typed for the field itself.
+    private func givenText(
+        for field: Field, title: String, slug: String, fieldValues: [String: String]
+    ) -> String? {
+        guard field.isText, !field.hasOtherRules else { return nil }
+        if field.name == titleFieldName { return field.isRequired || !title.isEmpty ? title : nil }
+        if let value = fieldValues[field.name], !value.isEmpty { return value }
+        return field.name == "slug" && field.isRequired ? slug : nil
     }
 }
 

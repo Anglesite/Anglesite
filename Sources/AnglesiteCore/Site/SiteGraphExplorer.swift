@@ -238,7 +238,7 @@ public enum SiteGraphExplorer {
                 title: post.title,
                 detail: "\(post.collection)/\(post.slug)",
                 filePath: post.filePath,
-                route: postRoute(for: post)
+                route: postAddress(for: post)
             ))
             edgesByID[edge.id] = edge
         }
