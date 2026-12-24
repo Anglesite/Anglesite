@@ -49,11 +49,27 @@ public struct SiteOpenUpdateNotice: Sendable, Equatable {
     public let message: String
     /// The Details disclosure's lines, in display order.
     public let details: [String]
+    /// The sentence to show in place of ``message`` while visitors still get the site's older
+    /// server code (#2642). `nil` when the update didn't change that code.
+    public let publishMessage: String?
 
     /// Memberwise, for tests and previews.
-    public init(message: String, details: [String]) {
+    public init(message: String, details: [String], publishMessage: String? = nil) {
         self.message = message
         self.details = details
+        self.publishMessage = publishMessage
+    }
+
+    /// Whether to ask the owner to publish: the site is online, and with the server code from
+    /// before this update.
+    ///
+    /// - Parameters:
+    ///   - lastPublished: When the site was last published, if that is known.
+    ///   - hasPublishedBefore: Whether it was published at all; a site published by an older app
+    ///     has no date.
+    ///   - updatedAt: When the update that this notice is about was made.
+    public func asksToPublish(lastPublished: Date?, hasPublishedBefore: Bool, updatedAt: Date) -> Bool {
+        publishMessage != nil && (lastPublished.map { $0 < updatedAt } ?? hasPublishedBefore)
     }
 
     /// Builds the notice for one site open, or `nil` when there is nothing to tell the owner
@@ -159,6 +175,17 @@ public struct SiteOpenUpdateNotice: Sendable, Equatable {
         } else {
             message = "Anglesite couldn't update part of this site; it will try again next time."
         }
-        return SiteOpenUpdateNotice(message: message, details: details)
+        return SiteOpenUpdateNotice(
+            message: message, details: details,
+            publishMessage: changesServerCode(migration)
+                ? "Anglesite updated this site's server code. Publish the site to put it online." : nil)
+    }
+
+    /// Whether the pass changed what the site's Worker runs: its own code, less the tests beside
+    /// it, or one of the packages that it is made of.
+    private static func changesServerCode(_ migration: ExistingSiteMigration.Report) -> Bool {
+        let files = migration.refreshedPaths + migration.restoredPaths + migration.removedPaths
+        return files.contains { $0.hasPrefix("worker/") && !$0.hasSuffix(".test.ts") }
+            || migration.dependencyOffers?.updates.contains { $0.name.hasPrefix("@dwk/") } == true
     }
 }

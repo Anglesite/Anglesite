@@ -1103,8 +1103,14 @@ struct SiteWindow: View {
                     // file/package detail behind a Details popover. Replaces the two blocking
                     // sheets that used to ask the owner to adjudicate these.
                     if let notice = model.siteUpdateNotice {
-                        SiteUpdateNoticeBannerView(notice: notice, onDismiss: { model.dismissSiteUpdateNotice() })
-                            .transition(reduceMotion ? .opacity : .move(edge: .top).combined(with: .opacity))
+                        SiteUpdateNoticeBannerView(
+                            notice: notice,
+                            asksToPublish: model.siteUpdateAsksToPublish,
+                            canPublish: model.canRunDeploy,
+                            onPublish: { model.deploySite() },
+                            onDismiss: { model.dismissSiteUpdateNotice() }
+                        )
+                        .transition(reduceMotion ? .opacity : .move(edge: .top).combined(with: .opacity))
                     }
                     // EmDash sites (#2097): pages the render backstop is holding back from readers.
                     if model.showsWithheldPagesNotice {

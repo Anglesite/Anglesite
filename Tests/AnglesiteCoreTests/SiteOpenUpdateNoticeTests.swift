@@ -24,6 +24,34 @@ import Foundation
         #expect(SiteOpenUpdateNotice.build(migration: report(DependencySyncOffers())) == nil)
     }
 
+    /// #2642: visitors get new server code only when the site is published.
+    @Test func aServerCodeUpdateAsksForAPublishUntilThereIsOne() throws {
+        var worker = ExistingSiteMigration.Report()
+        worker.refreshedPaths = ["worker/worker.ts"]
+        let packages = report(DependencySyncOffers(updates: [
+            DependencyUpdateOffer(name: "@dwk/micropub", currentRange: "1.0.0-beta.9", offeredRange: "1.0.0-beta.18"),
+        ]))
+        let updatedAt = Date(timeIntervalSince1970: 1_000)
+        for report in [worker, packages] {
+            let notice = try #require(SiteOpenUpdateNotice.build(migration: report))
+            #expect(notice.publishMessage
+                == "Anglesite updated this site's server code. Publish the site to put it online.")
+            #expect(notice.asksToPublish(lastPublished: updatedAt - 1, hasPublishedBefore: true, updatedAt: updatedAt))
+            // Published by an app that kept no date.
+            #expect(notice.asksToPublish(lastPublished: nil, hasPublishedBefore: true, updatedAt: updatedAt))
+            #expect(!notice.asksToPublish(lastPublished: updatedAt + 1, hasPublishedBefore: true, updatedAt: updatedAt))
+            #expect(!notice.asksToPublish(lastPublished: nil, hasPublishedBefore: false, updatedAt: updatedAt))
+        }
+
+        var other = ExistingSiteMigration.Report()
+        other.refreshedPaths = ["scripts/pre-deploy-check.ts", "worker/worker.test.ts"]
+        other.dependencyOffers = DependencySyncOffers(updates: [
+            DependencyUpdateOffer(name: "astro", currentRange: "^6.2.0", offeredRange: "^7.1.3"),
+        ])
+        let notice = try #require(SiteOpenUpdateNotice.build(migration: other))
+        #expect(!notice.asksToPublish(lastPublished: nil, hasPublishedBefore: true, updatedAt: updatedAt))
+    }
+
     @Test func scriptUpdatesProduceASiteFramedMessageWithNoPathsOnThePrimaryLine() {
         var report = ExistingSiteMigration.Report()
         report.refreshedPaths = ["scripts/pre-deploy-check.ts", "src/lib/rsl.ts"]

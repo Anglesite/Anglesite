@@ -5,8 +5,12 @@ import AnglesiteCore
 /// (#1962) — docked above the content like `SyncConflictBannerView` (#881), never a sheet, so
 /// the site stays fully usable while it's up. The primary line is phrased about the site; the
 /// technical detail (which files, which packages) sits behind a Details popover for the curious.
+/// When the update reaches visitors only with a publish, the banner says so and offers it (#2642).
 struct SiteUpdateNoticeBannerView: View {
     let notice: SiteOpenUpdateNotice
+    let asksToPublish: Bool
+    let canPublish: Bool
+    let onPublish: () -> Void
     let onDismiss: () -> Void
 
     @State private var detailsPresented = false
@@ -16,7 +20,7 @@ struct SiteUpdateNoticeBannerView: View {
             Image(systemName: "arrow.triangle.2.circlepath")
                 .foregroundStyle(.tint)
                 .accessibilityHidden(true)
-            Text(verbatim: notice.message)
+            Text(verbatim: asksToPublish ? notice.publishMessage ?? notice.message : notice.message)
                 .font(.callout)
             Spacer(minLength: 12)
             if !notice.details.isEmpty {
@@ -33,6 +37,12 @@ struct SiteUpdateNoticeBannerView: View {
                         .padding(16)
                         .frame(width: 380, alignment: .leading)
                     }
+            }
+            if asksToPublish {
+                Button("Publish Site") { onPublish() }
+                    .controlSize(.small)
+                    .disabled(!canPublish)
+                    .accessibilityIdentifier(AXID.siteUpdateNoticePublish)
             }
             Button {
                 onDismiss()

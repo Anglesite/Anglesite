@@ -39,6 +39,8 @@ enum AXID {
     /// above the site content — automation reads its label to confirm the site-open migration
     /// reported (rather than blocked on a sheet).
     static let siteUpdateNoticeBanner = "siteUpdateNotice.banner"
+    /// The banner's Publish Site button, for an update that visitors get only then (#2642).
+    static let siteUpdateNoticePublish = "siteUpdateNotice.publish"
 
     /// The EmDash-site banner saying pages are being held back from readers (#2097).
     static let withheldPagesBanner = "withheldPages.banner"
@@ -163,7 +165,7 @@ enum AXID {
         navigatorList, navigatorRenameField,
         launcherList,
         sheetHeader,
-        siteUpdateNoticeBanner,
+        siteUpdateNoticeBanner, siteUpdateNoticePublish,
         withheldPagesBanner,
         mainPaneTakeoverHeader, mainPaneTakeoverDone,
         settingsTabs, settingsWorkersLogs, settingsWorkersAnalytics,
