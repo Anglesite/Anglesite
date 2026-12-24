@@ -112,7 +112,7 @@ struct PublishGoBackTests {
     private func goBack(_ fake: FakeCloudflare, _ dir: URL, _ entry: PublishHistoryEntry, logs: LogCenter = LogCenter(),
                         accountID: String? = "acct") async -> Result<PublishHistoryEntry, PublishGoBack.Failure> {
         await PublishGoBack(client: HTTPCloudflareClient(transport: fake.transport), logCenter: logs).goBack(.init(
-            configDirectory: dir, accountID: accountID, apiToken: "token", entry: entry,
+            configDirectory: dir, siteDirectory: dir, accountID: accountID, apiToken: "token", entry: entry,
             message: "Went back to the version from December 1", logSource: "goback:test"))
     }
 
@@ -189,6 +189,19 @@ struct PublishGoBackTests {
         {"annotations":{"workers/message":"Went back","workers/tag":"anglesite"},"assets":{"config":{"base_path":"/","html_handling":"drop-trailing-slash","not_found_handling":"404-page","run_worker_first":["/x/*","/mcp"]},"jwt":"jwt"},"bindings":[{"name":"ASSETS","type":"assets"},{"name":"KV","namespace_id":"kv-id","type":"kv_namespace"},{"name":"PLAIN","text":"v1","type":"plain_text"}],"compatibility_date":"2026-11-01","compatibility_flags":["nodejs_compat"],"keep_bindings":["secret_key","secret_text"],"main_module":"worker.js"}
         """#
         #expect(PublishGoBack.describe(metadata) == expected)
+    }
+
+    @Test("a site that an Anglesite with Wrangler published last goes back too: its settings name the Worker (#2081)")
+    func publishedBeforeCf() async throws {
+        let (dir, chosen) = try await site()
+        defer { try? FileManager.default.removeItem(at: dir) }
+        try FileManager.default.removeItem(at: CloudflareConfigFile.url(configDirectory: dir))
+        let fake = FakeCloudflare()
+        #expect(await goBack(fake, dir, chosen) == .failure(.notRestorable))
+        try "SITE_NAME=My Site\nCF_PROJECT_NAME=my-site\n".write(
+            to: dir.appendingPathComponent(".site-config"), atomically: true, encoding: .utf8)
+        _ = try await goBack(fake, dir, chosen).get()
+        #expect(fake.request("POST", "/deployments")?.url?.path.contains("/scripts/my-site/") == true)
     }
 
     @Test("a site published with cf declares every Durable Object class that Cloudflare holds for it (#2081)")

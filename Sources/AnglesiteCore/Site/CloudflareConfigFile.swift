@@ -49,6 +49,18 @@ public enum CloudflareConfigFile {
         try script.write(to: url(configDirectory: configDirectory), atomically: true, encoding: .utf8)
     }
 
+    /// The name of the site's Worker: the one that the file configures or, for a site that no
+    /// publish wrote a file for yet, because an Anglesite that used Wrangler published it last, the
+    /// one in the `.site-config` that the publish read.
+    static func workerName(configDirectory: URL, siteDirectory: URL) -> String? {
+        if let name = workerName(configDirectory: configDirectory) { return name }
+        let config = try? String(contentsOf: siteDirectory.appendingPathComponent(".site-config"), encoding: .utf8)
+        guard read(configDirectory: configDirectory) == nil, let config,
+              let name = SiteConfigFile.value(forKey: "CF_PROJECT_NAME", in: config), !name.isEmpty
+        else { return nil }
+        return name
+    }
+
     /// The name of the Worker that the file configures, or `nil` when there is no file.
     static func workerName(configDirectory: URL) -> String? {
         let prefix = "    name: \""
@@ -63,9 +75,15 @@ public enum CloudflareConfigFile {
         read(configDirectory: configDirectory)?.contains("issues: { enabled: true }") == true
     }
 
-    /// Whether the site has server code online, going by the configuration of its last publish.
-    public static func runsWorker(configDirectory: URL) -> Bool {
-        read(configDirectory: configDirectory).map { runsWorker($0) } == true
+    /// Whether the site has server code online, going by the configuration of its last publish. If
+    /// that was with an Anglesite that used Wrangler, there is no file, so the site's settings say it:
+    /// the features it published, and what Cloudflare made for them.
+    public static func runsWorker(configDirectory: URL) async -> Bool {
+        if let script = read(configDirectory: configDirectory) { return runsWorker(script) }
+        guard let settings = try? await SiteConfigStore(configDirectory: configDirectory).load() else { return false }
+        return settings.lastDeployedWorkerIDs?.isEmpty == false
+            || (settings.provisionedWorkerResources ?? .init()) != .init()
+            || settings.emdashResources?.isComplete == true
     }
 
     /// Whether the file names the Worker's code. A static site gets a Worker only with a feature

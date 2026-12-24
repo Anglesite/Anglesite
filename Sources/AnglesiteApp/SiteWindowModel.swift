@@ -3553,7 +3553,7 @@ final class SiteWindowModel {
         if !migration.packagePaths.isEmpty { preview.isUpdatingDependencies = true }
         siteUpdateNotice = SiteOpenUpdateNotice.build(
             migration: migration,
-            runsServerCode: CloudflareConfigFile.runsWorker(configDirectory: resolved.configDirectory))
+            runsServerCode: await CloudflareConfigFile.runsWorker(configDirectory: resolved.configDirectory))
         siteUpdatedAt = .now
         if !migration.committed {
             // Files are correctly migrated on disk (git-recoverable either way) but the commit

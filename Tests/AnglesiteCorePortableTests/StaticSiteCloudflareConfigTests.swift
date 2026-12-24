@@ -110,6 +110,24 @@ struct StaticSiteCloudflareConfigTests {
         #expect(CloudflareConfigFile.read(configDirectory: config) == nil)
     }
 
+    @Test("a site that an Anglesite with Wrangler published last has server code by its settings, until a publish writes the file")
+    func runsWorkerBeforeCf() async throws {
+        func runs(_ settings: SiteSettings?, file: String? = nil) async throws -> Bool {
+            let config = FileManager.default.temporaryDirectory.appendingPathComponent("runs-worker-\(UUID().uuidString)")
+            defer { try? FileManager.default.removeItem(at: config) }
+            try FileManager.default.createDirectory(at: config, withIntermediateDirectories: true)
+            if let settings { try await SiteConfigStore(configDirectory: config).save(settings) }
+            if let file { try CloudflareConfigFile.write(file, configDirectory: config) }
+            return await CloudflareConfigFile.runsWorker(configDirectory: config)
+        }
+        #expect(try await !runs(nil))
+        #expect(try await !runs(SiteSettings(lastDeployedWorkerIDs: [], provisionedWorkerResources: .init())))
+        let webmention = SiteSettings(lastDeployedWorkerIDs: ["webmention"])
+        #expect(try await runs(webmention))
+        #expect(try await runs(SiteSettings(provisionedWorkerResources: .init(d1DatabaseID: "d1"))))
+        #expect(try await !runs(webmention, file: "    name: \"news\",\n"), "the file is newer than the settings")
+    }
+
     @Test("an EmDash composition has no static-site Worker")
     func emdash() throws {
         let configuration = try WorkerComposition.compose(

@@ -130,7 +130,7 @@ struct EmDashDeployTargetTests {
         #expect(script.contains(#"SESSION: bindings.kv({ id: "5a5b5c5d5e5f" })"#))
         // Not asked about the Workers plan (a background publish): the Worker doesn't cache.
         #expect(script.contains("cache: { enabled: false }"))
-        #expect(CloudflareConfigFile.runsWorker(configDirectory: context.configDirectory))
+        #expect(await CloudflareConfigFile.runsWorker(configDirectory: context.configDirectory))
         #expect(CloudflareConfigFile.workerName(configDirectory: context.configDirectory) == "news")
     }
 

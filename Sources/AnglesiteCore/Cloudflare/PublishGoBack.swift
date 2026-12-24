@@ -49,6 +49,8 @@ public struct PublishGoBack: Sendable {
     /// One go-back.
     public struct Request: Sendable {
         public var configDirectory: URL
+        /// The site's `Source/`.
+        public var siteDirectory: URL
         public var accountID: String?
         public var apiToken: String
         /// The history entry to go back to.
@@ -59,10 +61,11 @@ public struct PublishGoBack: Sendable {
         public var logSource: String
 
         public init(
-            configDirectory: URL, accountID: String?, apiToken: String, entry: PublishHistoryEntry,
+            configDirectory: URL, siteDirectory: URL, accountID: String?, apiToken: String, entry: PublishHistoryEntry,
             message: String, logSource: String
         ) {
             self.configDirectory = configDirectory
+            self.siteDirectory = siteDirectory
             self.accountID = accountID
             self.apiToken = apiToken
             self.entry = entry
@@ -89,7 +92,8 @@ public struct PublishGoBack: Sendable {
     public func goBack(_ request: Request) async -> Result<PublishHistoryEntry, Failure> {
         let store = PublishHistoryStore(configDirectory: request.configDirectory)
         guard let accountID = request.accountID,
-              let scriptName = CloudflareConfigFile.workerName(configDirectory: request.configDirectory),
+              let scriptName = CloudflareConfigFile.workerName(
+                  configDirectory: request.configDirectory, siteDirectory: request.siteDirectory),
               let manifest = await store.manifest(for: request.entry)
         else {
             await log(request, "couldn't go back: this version has no recorded file list, or the site's Cloudflare account isn't known")

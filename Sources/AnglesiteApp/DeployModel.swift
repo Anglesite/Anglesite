@@ -705,8 +705,8 @@ final class DeployModel {
         guard let token else { return .failure(.signInNeeded) }
         let accountID = await target.accountIDSource(token)
         return await PublishGoBack(logCenter: logCenter).goBack(.init(
-            configDirectory: configDirectory, accountID: accountID, apiToken: token, entry: entry,
-            message: message, logSource: source))
+            configDirectory: configDirectory, siteDirectory: siteDirectory, accountID: accountID, apiToken: token,
+            entry: entry, message: message, logSource: source))
     }
 
     /// The drawer's Cancel (#2315). Takes effect only while the site is being built or checked:

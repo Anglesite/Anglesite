@@ -14,10 +14,21 @@ enum RetiredPackages {
     /// Each retired package, with the one that does its work now.
     static let replacements = [wrangler: "cf", testTool: "@cloudflare/vitest-plugin"]
 
+    /// The versions that a template had of each. Every one was a single version, not a range, and it
+    /// tells the app's own package from one that an imported project declares: the baseline doesn't,
+    /// because the first update of an imported site records the packages of the project too.
+    private static let templateVersions: [String: Set<String>] = [
+        wrangler: [
+            "4.112.0", "4.113.0", "4.114.0", "4.120.0", "4.127.1", "4.131.0", "4.136.3", "4.147.0", "4.152.0",
+            "4.153.0", "4.169.0", "4.171.0", "4.173.1", "4.176.0",
+        ],
+        testTool: ["0.18.5", "0.18.8", "0.20.3", "0.22.0", "0.23.0"],
+    ]
+
     private static let testSettingsPath = "vitest.config.ts"
     private static let typeScriptSettingsPath = "tsconfig.json"
 
-    /// The packages to take out of the site, sorted. One stays when the owner changed its range,
+    /// The packages to take out of the site, sorted. One stays when its version isn't one of a template's,
     /// when something of the owner's still uses it, or when its replacement isn't there yet.
     ///
     /// - Parameters:
@@ -36,7 +47,7 @@ enum RetiredPackages {
         sourceDirectory: URL
     ) -> [String] {
         replacements.compactMap { name, replacement in
-            guard let range = site[name], template[name] == nil,
+            guard let range = site[name], template[name] == nil, templateVersions[name]?.contains(range) == true,
                   baseline == nil || baseline?[name] == range,
                   site[replacement] != nil || additions.contains(where: { $0.name == replacement }),
                   !isUsed(name, packageText: packageText, sourceDirectory: sourceDirectory)
@@ -57,6 +68,12 @@ enum RetiredPackages {
         }
         // Every template so far used one import of it, which the replacement has too. Its older
         // `/config` entry has no replacement.
+        // No template had it in another settings file.
+        let files = (try? FileManager.default.contentsOfDirectory(atPath: sourceDirectory.path)) ?? []
+        if files.contains(where: {
+            $0 != testSettingsPath && ($0.hasPrefix("vitest.") || $0.hasPrefix("vite."))
+                && read($0, in: sourceDirectory)?.contains(name) == true
+        }) { return true }
         guard let settings = read(testSettingsPath, in: sourceDirectory) else { return false }
         let uses = settings.components(separatedBy: name).count - 1
         return uses != settings.components(separatedBy: "{ cloudflareTest } from \"\(name)\"").count - 1

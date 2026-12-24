@@ -284,11 +284,21 @@ import AnglesiteSiteModel
         #expect(await deploys.migrate().dependencyOffers?.retired == ["@cloudflare/vitest-pool-workers"])
         let ranged = try olderSite(Self.olderPackage(wrangler: "^4.0.0"))
         #expect(await ranged.migrate().dependencyOffers?.retired == ["@cloudflare/vitest-pool-workers"])
+        // A version that no template had, also when the baseline has it: an imported project's own.
+        let imported = try olderSite(Self.olderPackage(wrangler: "4.100.0"))
+        try DependencyBaseline.save(["wrangler": "4.100.0", "@cloudflare/vitest-pool-workers": "0.23.0"], to: imported.config)
+        #expect(await imported.migrate().dependencyOffers?.retired == ["@cloudflare/vitest-pool-workers"])
         let settings = #"import { defineWorkersConfig } from "@cloudflare/vitest-pool-workers/config";"#
         let tests = try olderSite(Self.olderPackage(), testSettings: settings)
         #expect(await tests.migrate().dependencyOffers?.retired == ["wrangler"])
         #expect(tests.read("vitest.config.ts", in: tests.source) == settings)
         #expect(tests.read("tsconfig.json", in: tests.source)?.contains("vitest-pool-workers") == true)
+        for name in ["vitest.config.mts", "vite.config.ts", "vitest.workspace.js"] {
+            let elsewhere = try olderSite(Self.olderPackage())
+            try FileManager.default.removeItem(at: elsewhere.source.appendingPathComponent("vitest.config.ts"))
+            try elsewhere.write(settings, to: name, in: elsewhere.source)
+            #expect(await elsewhere.migrate().dependencyOffers?.retired == ["wrangler"], "\(name)")
+        }
         let configured = try olderSite(Self.olderPackage())
         try configured.write("{}", to: "wrangler.jsonc", in: configured.source)
         #expect(await configured.migrate().dependencyOffers?.retired == ["@cloudflare/vitest-pool-workers"])

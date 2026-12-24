@@ -1187,6 +1187,10 @@ test("scanSourceTree flags dotenv files and secrets in content, and skips depend
     await writeFile(join(root, "config", ".env.local"), "SECRET=1\n");
     await writeFile(join(root, "node_modules", "dep", "index.js"), FAKE_AWS_KEY);
     await writeFile(join(root, "dist", "index.html"), FAKE_AWS_KEY);
+    for (const dir of [".wrangler", ".cloudflare"]) {
+      await mkdir(join(root, dir, "state"), { recursive: true });
+      await writeFile(join(root, dir, "state", "worker.js"), FAKE_AWS_KEY);
+    }
     await writeFile(join(root, "scripts", "fixture.test.ts"), FAKE_AWS_KEY);
     await writeFile(join(root, "vitest.config.ts"), "-----BEGIN PRIVATE KEY-----");
     await writeFile(join(root, "vitest.astro.config.ts"), "-----BEGIN PRIVATE KEY-----");
