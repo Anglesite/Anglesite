@@ -1470,6 +1470,7 @@ final class DeployModel {
                 return try await cloudflareTarget.tokenSource()
             },
             executor: containerExecutor,
+            signInSecretStore: presentation == .foreground ? keychain : keychain.withoutUserInteraction,
             secretRunner: containerSecretRunner ?? SocialWorkerProvisionCommand.defaultSecretRunner,
             // Forwards the same seam `provision()`'s internal `DeployCommand.deploy` uses for its
             // own end-of-pipeline check (both are built from `cloudflareTarget.workerScriptNamesSource`

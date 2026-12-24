@@ -139,6 +139,22 @@ public enum SecretAccounts {
         "emdash:\(siteID):encryption-key"
     }
 
+    /// The key that signs the tokens of the apps that sign in to the site (`TOKEN_SIGNING_KEY`,
+    /// #2707). See `OwnerSignIn`, which makes and sends it.
+    static func tokenSigningKey(siteID: String) -> String {
+        "indieauth:\(siteID):token-signing-key"
+    }
+
+    /// The password that approves those apps (`INDIEAUTH_OWNER_PASSWORD`, #2707), as the site has it.
+    static func ownerPassword(siteID: String) -> String {
+        "indieauth:\(siteID):owner-password"
+    }
+
+    /// A password that no publish has sent to the site yet.
+    static func newOwnerPassword(siteID: String) -> String {
+        "indieauth:\(siteID):new-owner-password"
+    }
+
     /// The site's own IndieAuth-issued DPoP-bound access token (V-4.3, #365) — what
     /// `MicrosubClient` presents to the site's deployed `/microsub` endpoint. Deliberately
     /// separate from `cloudflareToken`: this credential is minted by the site itself during
