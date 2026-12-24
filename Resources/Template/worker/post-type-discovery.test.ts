@@ -169,10 +169,20 @@ describe("postUrls (#2667)", () => {
     expect(await url(note, commands({ slug: "taken" }))).toMatch(/^https:\/\/urls\.example\/notes\/taken-[0-9a-z]{4}\/$/);
   });
 
-  test("a post stored without the slash holds its slug, deleted or not", async () => {
-    await save("https://urls.example/notes/older");
-    expect(await url(note, commands({ slug: "older" }))).toMatch(/\/notes\/older-[0-9a-z]{4}\/$/);
-    await store.setDeleted("https://urls.example/notes/older", true, 2_000);
-    expect(await url(note, commands({ slug: "older" }))).toMatch(/\/notes\/older-[0-9a-z]{4}\/$/);
+  test("a post holds its slug, deleted or not, without the slash and from the site's earlier address", async () => {
+    for (const [slug, address] of [
+      ["older", "https://urls.example/notes/older"],
+      ["moved", "https://urls.workers.dev/notes/moved"],
+      ["moved-with", "https://urls.workers.dev/notes/moved-with/"],
+    ]) {
+      const changed = new RegExp(`^https://urls\\.example/notes/${slug}-[0-9a-z]{4}/$`);
+      await save(address);
+      expect(await url(note, commands({ slug }))).toMatch(changed);
+      await store.setDeleted(address, true, 2_000);
+      expect(await url(note, commands({ slug }))).toMatch(changed);
+    }
+    // The same slug in another collection is another page.
+    expect(await url(mf2("h-entry", { "like-of": ["https://example.com"] }), commands({ slug: "older" })))
+      .toBe("https://urls.example/likes/older/");
   });
 });

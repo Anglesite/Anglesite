@@ -9,7 +9,8 @@
  * default flat-URL policy rather than guessing a collection.
  */
 
-import { createMicropubStore, type GeneratePostUrl, type Mf2Object, type MicropubCommands } from "@dwk/micropub";
+import type { GeneratePostUrl, Mf2Object, MicropubCommands } from "@dwk/micropub";
+import { storedAddressAtPath } from "./post-address.ts";
 
 function hasProperty(mf2: Mf2Object, name: string): boolean {
   const values = mf2.properties[name];
@@ -110,23 +111,21 @@ export function generateSlug(mf2: Mf2Object, commands: MicropubCommands): string
  * the address in `Location` and in the note that followers get doesn't go through a redirect.
  *
  * `@dwk/micropub` gets past an address that is taken by adding to its end, which after a slash
- * would name a page that never exists (`/notes/hello/-x7k2`). So a taken slug changes here. A post
- * from before #2667 keeps its stored address, which has no slash but is the same page, so that form
- * counts as taken too. Only two posts made with one slug in the same instant still get the
- * package's own suffix.
+ * would name a page that never exists (`/notes/hello/-x7k2`). So a taken slug changes here. Every
+ * stored post holds its slug, also a deleted one and one with an older form of the site's address
+ * ({@link storedAddressAtPath}): its page is at the same path. Only two posts made with one slug in
+ * the same instant still get the package's own suffix.
  */
 export function postUrls(database: D1Database, baseUrl: string): GeneratePostUrl {
-  const store = createMicropubStore({ MICROPUB_DB: database });
   return async (post, commands) => {
     const slug = generateSlug(post, commands);
     const collection = discoverCollection(post);
-    const folder = collection ? `${baseUrl}/${collection}/` : `${baseUrl}/`;
+    const folder = collection ? `/${collection}/` : "/";
     let free = slug;
     for (let attempt = 0; attempt < 5; attempt++) {
-      const posts = await Promise.all([store.getPost(`${folder}${free}/`), store.getPost(`${folder}${free}`)]);
-      if (posts.every((taken) => taken === null)) break;
+      if (await storedAddressAtPath(database, `${folder}${free}/`) === null) break;
       free = `${slug}-${Math.floor(Math.random() * 36 ** 4).toString(36).padStart(4, "0")}`;
     }
-    return `${folder}${free}/`;
+    return `${baseUrl}${folder}${free}/`;
   };
 }
