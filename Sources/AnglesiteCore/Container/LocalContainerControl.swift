@@ -9,7 +9,7 @@ public struct LocalContainerSession: Sendable, Equatable {
     /// ``MCPClient/connect(httpEndpoint:bearerToken:urlSession:readyTimeout:clientName:clientVersion:)``
     /// targets.
     public let mcpURL: URL
-    /// The local `wrangler dev --local` endpoint, populated only when `startWorkersDev` has been
+    /// The local `cf dev` endpoint, populated only when `startWorkersDev` has been
     /// called for this session (#708) — not part of the initial `start()` payload, since the
     /// workers-dev process is started conditionally, after boot, not during it.
     public let workersDevURL: URL?
@@ -227,13 +227,13 @@ public protocol LocalContainerControl: Sendable {
         onOutput: @escaping @Sendable (String, LogCenter.Stream) -> Void
     ) async throws -> InteractiveExecHandle
 
-    /// Starts a local `wrangler dev --local` (Miniflare-backed, no real Cloudflare account calls)
+    /// Starts a local `cf dev` (local data, no real Cloudflare account calls)
     /// guest process for the given site's currently-active workers, as a fourth guest process
     /// sibling to astro/mcp/bridges — called only after `start()` has already succeeded, and only
     /// when `workers` is non-empty (#708 design §7 "started on demand, not unconditionally").
-    /// Crash-restart-capable (via `GuestProcessSupervisor`) — a wrangler-dev crash after this
+    /// Crash-restart-capable (via `GuestProcessSupervisor`) — a `cf dev` crash after this
     /// returns does not throw back to any caller; it's handled internally.
-    /// - Returns: The host-proxied URL wrangler-dev is reachable at.
+    /// - Returns: The host-proxied URL `cf dev` is reachable at.
     func startWorkersDev(
         siteID: String,
         workers: [WorkerDescriptor],

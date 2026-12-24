@@ -127,7 +127,7 @@ struct DebugPaneView: View {
     /// Production-behavior controls, distinct from the log-filtering toolbar above. ESI's
     /// Live/Unprocessed toggle is the first control here (see
     /// docs/superpowers/specs/2026-07-13-esi-astro-component-design.md §4a); the Local Workers
-    /// rows surface each open site's wrangler-dev session (#699,
+    /// rows surface each open site's `cf dev` session (#699,
     /// docs/superpowers/specs/2026-07-30-server-debug-panel-design.md §5).
     private var serverSection: some View {
         VStack(alignment: .leading, spacing: 8) {

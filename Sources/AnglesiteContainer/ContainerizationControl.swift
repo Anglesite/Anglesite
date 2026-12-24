@@ -38,7 +38,7 @@ public struct ContainerizationControl: LocalContainerControl {
     // Guest-side ports the dev server + MCP sidecar listen on (also the vsock ports the bridge maps to).
     private static let previewPort = UInt32(DevServer.defaultPort)
     private static let mcpPort: UInt32 = 4399
-    /// Wrangler's own conventional local-dev port.
+    /// Wrangler's conventional local-dev port, kept for `cf dev`.
     private static let workersPort: UInt32 = 8787
 
     /// Guest mountpoint for the read-only virtio-fs share of the host `Source/` repo (see `start()` step 3).
@@ -296,8 +296,8 @@ public struct ContainerizationControl: LocalContainerControl {
     ///   - siteID: The site whose container hosts the session — must already have a live
     ///     container from `start(siteID:sourceRepo:ref:onOutput:)`, else this throws.
     ///   - workers: The effective active `@dwk/workers` catalog descriptors composed into the
-    ///     ephemeral guest-side wrangler.toml.
-    ///   - onOutput: Receives every wrangler-dev/bridge output line (logs are sacred).
+    ///     ephemeral guest-side `cloudflare.config.ts`.
+    ///   - onOutput: Receives every `cf dev`/bridge output line (logs are sacred).
     ///   - onState: Receives supervisor lifecycle transitions (#699); see
     ///     `LocalContainerControl`'s 4-parameter requirement.
     public func startWorkersDev(
@@ -316,37 +316,20 @@ public struct ContainerizationControl: LocalContainerControl {
         // this PR builds that capability even though `start()` is its only caller today).
         await live.teardownWorkersDev(siteID: siteID)
 
-        // Ephemeral local config: lives outside /workspace/site entirely, so a transient
-        // local-dev session can never be confused with the site's real `Config/wrangler.toml`
-        // (#708 design §4; app-owned, never in the repo since #1960). No real resource ids — Miniflare creates local-persisted D1/KV/R2
-        // stores automatically for declared bindings in --local mode.
+        // Outside /workspace/site, so a local session changes no file of the site (#708 design §4),
+        // and no real resource IDs: `cf dev` keeps the declared D1/KV/R2 stores in this directory.
         //
         // The Worker name goes through the same derivation the deploy path uses (#1750): a stock
-        // site UUID is uppercase hex, which wrangler rejects for `name` ("alphanumeric and
-        // lowercase with dashes only") and for every R2 `bucket_name` derived from it — passing
-        // it raw crash-looped every session straight to the Debug Pane's Failed state. Derived
-        // from `siteID` rather than the display name so it's stable across renames (restarts
-        // reuse the same Miniflare state) and unique per site (a lowercased UUID still is).
-        let workerName = WorkerSiteName.derive(from: siteID)
-        // #1774: this config is composed for the ephemeral local-dev location below
-        // (/tmp/anglesite-workers-dev/<siteID>), which is deliberately outside /workspace/site —
-        // so its relative path fields (main, [assets].directory, migrations_dir) can never
-        // resolve against wrangler's own rule of "relative to the config file's directory".
-        // `projectRoot` roots them at the real site checkout instead.
-        let configuration = try WorkerComposition.generateWranglerToml(
-            siteName: workerName, workers: workers, projectRoot: "/workspace/site")
-        let configDir = "/tmp/anglesite-workers-dev/\(siteID)"
-        let configPath = "\(configDir)/wrangler.toml"
-        // wrangler refuses to start unless `[assets].directory` exists on disk, even though local
-        // dev never actually serves through it — the live preview goes straight to Astro's own
-        // dev server (astro-dev's :4321, wired up separately), not through this Worker's ASSETS
-        // binding. `astro build` (which populates the real `dist/`) only ever runs at deploy
-        // time, so an empty placeholder is exactly what a dev session needs here.
-        try await runToCompletion(container, id: "workers-dev-mkdir", onOutput: onOutput,
-            ["mkdir", "-p", configDir, "/workspace/site/dist"])
-        try await writeGuestFile(container, path: configPath, contents: configuration.toml, onOutput: onOutput)
+        // site UUID is uppercase hex, which Cloudflare rejects for the name and for every R2 bucket
+        // named after it. Derived from `siteID` rather than the display name so it's stable across
+        // renames (restarts reuse the same local data) and unique per site.
+        let directory = "/tmp/anglesite-workers-dev/\(siteID)"
+        try await runToCompletion(container, id: "workers-dev-config", onOutput: onOutput,
+            WranglerInvocation.localWorkerStagingArgv(
+                siteName: WorkerSiteName.derive(from: siteID), workers: workers,
+                siteRoot: "/workspace/site", directory: directory))
 
-        // `wrangler dev` is launched directly below, never through the template's `npm run
+        // `cf dev` is launched directly below, never through the template's `npm run
         // build` (which chains `prebuild` via npm's lifecycle convention) — so the two gitignored
         // JSON files `worker/worker.ts`/`worker/mcp-server.ts` statically import,
         // `experiments.json` and `mcp-config.json`, are never generated for this path, and the
@@ -364,8 +347,7 @@ public struct ContainerizationControl: LocalContainerControl {
         let supervisor = GuestProcessSupervisor(
             launcher: launcher,
             id: "workers-dev",
-            argv: ["sh", "-lc",
-                "cd /workspace/site && npx wrangler dev --local --config \(configPath) --port \(Self.workersPort)"],
+            argv: WranglerInvocation.localWorkerArgv(directory: directory, port: Self.workersPort),
             restartPolicy: .onCrash(maxAttempts: 3, baseBackoff: 0.5),
             onOutput: onOutput)
         try await supervisor.start()
@@ -391,7 +373,7 @@ public struct ContainerizationControl: LocalContainerControl {
         }
 
         // Vsock<->TCP bridge for the workers-dev port, matching the bridge-preview/bridge-mcp
-        // pattern above: wrangler-dev only ever binds a plain TCP socket, and
+        // pattern above: `cf dev` only ever binds a plain TCP socket, and
         // container.dialVsock(port:) dials an AF_VSOCK listener — without this bridge the proxy
         // below has nothing to connect to at the vsock layer, and every dial fails.
         //
@@ -647,7 +629,7 @@ public struct ContainerizationControl: LocalContainerControl {
 
             // Since containerization 0.48 (#922) the VM is sized by `VMResources`, independent of
             // the container's cgroup limits below; the default (4 vCPUs / 1 GiB) is smaller than the
-            // 2 GiB the dev server + a local wrangler worker need and OOM-kills astro. Size the VM to
+            // 2 GiB the dev server + a local Worker need and OOM-kills astro. Size the VM to
             // the cgroup limit plus guest headroom, matching what 0.35 did implicitly.
             let vmResources = VMResources(
                 cpus: 2,
@@ -1196,20 +1178,6 @@ public struct ContainerizationControl: LocalContainerControl {
         guard status.exitCode == 0 else {
             throw LocalContainerError.cloneFailed("`\(argv.joined(separator: " "))` exited \(status.exitCode)")
         }
-    }
-
-    /// Writes `contents` to `path` inside the guest via a one-shot `sh -c "echo <b64> | base64 -d
-    /// > path"`, base64-encoding the text first (avoiding any shell-quoting/escaping surface for
-    /// `contents`, which is a generated wrangler.toml — untrusted only in the sense that it embeds
-    /// a site name, already validated by `WorkerComposition.isValidSiteName`).
-    private func writeGuestFile(
-        _ container: LinuxContainer, path: String, contents: String,
-        onOutput: @escaping @Sendable (String, LogCenter.Stream) -> Void
-    ) async throws {
-        let encoded = Data(contents.utf8).base64EncodedString()
-        try await runToCompletion(container, id: "write-\(path.replacingOccurrences(of: "/", with: "-"))",
-            onOutput: onOutput,
-            ["sh", "-c", "echo \(encoded) | base64 -d > \(path)"])
     }
 
     /// Start a guest process detached (no `wait`), e.g. a long-running dev server. Its stdout/stderr

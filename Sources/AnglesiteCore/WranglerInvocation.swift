@@ -132,19 +132,23 @@ public enum WranglerInvocation {
     /// from this `package.json` and doesn't look for one above it. The published files are the ones
     /// that the site's own build wrote and the pre-deploy check scanned: Vite copies its public
     /// directory unchanged.
-    static let staticWorkerProject: KeyValuePairs = [
-        "package.json": """
-            { "private": true, "type": "module", "devDependencies": { "@cloudflare/vite-plugin": "*", "vite": "*" } }
+    ///
+    /// - Parameter siteRoot: The site's directory, as seen from the one the files are staged into.
+    static func staticWorkerProject(siteRoot: String) -> KeyValuePairs<String, String> {
+        [
+            "package.json": """
+                { "private": true, "type": "module", "devDependencies": { "@cloudflare/vite-plugin": "*", "vite": "*" } }
 
-            """,
-        "vite.config.ts": """
-            import { cloudflare } from "@cloudflare/vite-plugin";
-            import { defineConfig } from "vite";
+                """,
+            "vite.config.ts": """
+                import { cloudflare } from "@cloudflare/vite-plugin";
+                import { defineConfig } from "vite";
 
-            export default defineConfig({ publicDir: "../../dist", plugins: [cloudflare()] });
+                export default defineConfig({ publicDir: "\(siteRoot)/dist", plugins: [cloudflare()] });
 
-            """,
-    ]
+                """,
+        ]
+    }
 
     /// The guest command that makes a static site's ``CloudflareConfigFile/staticSiteDirectory``
     /// from `Config/cloudflare.config.ts`, for ``staticSiteDeployScript``: the file alone for a site
@@ -154,11 +158,19 @@ public enum WranglerInvocation {
     static func staticSiteStagingArgv(configDirectory: URL) -> [String]? {
         guard let config = CloudflareConfigFile.read(configDirectory: configDirectory) else { return nil }
         let directory = CloudflareConfigFile.staticSiteDirectory
+        return stagingArgv(
+            config, after: "rm -rf \(directory) && mkdir -p \(directory) && cd \(directory)",
+            workerSiteRoot: CloudflareConfigFile.runsWorker(config) ? "../.." : nil)
+    }
+
+    /// Writes `config`, and ``staticWorkerProject(siteRoot:)`` and the site's packages for a site
+    /// with a Worker, into the directory that `prepare` makes and enters.
+    private static func stagingArgv(_ config: String, after prepare: String, workerSiteRoot: String?) -> [String] {
         var files = [(name: CloudflareConfigFile.filename, text: config)]
-        var script = "rm -rf \(directory) && mkdir -p \(directory) && cd \(directory)"
-        if CloudflareConfigFile.runsWorker(config) {
-            files += staticWorkerProject.map { ($0.key, $0.value) }
-            script += " && ln -s ../../node_modules node_modules"
+        var script = prepare
+        if let workerSiteRoot {
+            files += staticWorkerProject(siteRoot: workerSiteRoot).map { ($0.key, $0.value) }
+            script += " && ln -sfn \(workerSiteRoot)/node_modules node_modules"
         }
         for (index, file) in files.enumerated() {
             script += " && printf '%s' \"$\(index + 1)\" | base64 -d > \(file.name)"
@@ -214,6 +226,51 @@ public enum WranglerInvocation {
     /// tool, so a missing `cf` stops the publish with the reason.
     static let staticSiteCfSubcommandScript =
         "if [ ! -x node_modules/.bin/cf ]; then echo \"\(cfMissingReason)\"; exit \(cfMissingExitCode); fi; exec node_modules/.bin/cf \"$@\" </dev/null"
+
+    // MARK: Local preview of a static site's Worker (#2081)
+
+    /// The Worker that the local preview of a static site runs: the one a publish sends, with the
+    /// site's active `workers` and nothing of its Cloudflare account. The preview keeps its data in
+    /// files of its own, so its D1 and KV IDs only have to be the same from one start to the next.
+    static func localWorkerConfig(siteName: String, workers: [WorkerDescriptor], siteRoot: String) throws -> String {
+        let composed = try WorkerComposition.generateWranglerToml(
+            siteName: siteName, workers: workers, resources: .init(d1DatabaseID: "local", kvNamespaceID: "local"))
+        guard var worker = composed.staticSiteWorker, worker.entrypoint != nil else {
+            throw LocalWorkerError.noWorker
+        }
+        worker.entrypoint = "\(siteRoot)/\(StaticSiteWorker.entryPath)"
+        return try CloudflareConfigScript.render(worker)
+    }
+
+    public enum LocalWorkerError: Error, Equatable, CustomStringConvertible {
+        /// None of the active features has code to run.
+        case noWorker
+
+        public var description: String { "the site has no Worker to preview" }
+    }
+
+    /// The guest command that makes `directory` for ``localWorkerArgv(directory:port:)``. It is
+    /// outside `siteRoot`, so a preview changes no file of the site, and it is kept between starts,
+    /// because `cf` keeps the preview's data in it.
+    public static func localWorkerStagingArgv(
+        siteName: String, workers: [WorkerDescriptor], siteRoot: String, directory: String
+    ) throws -> [String] {
+        stagingArgv(
+            try localWorkerConfig(siteName: siteName, workers: workers, siteRoot: siteRoot),
+            after: "mkdir -p \(directory) && cd \(directory)", workerSiteRoot: siteRoot)
+    }
+
+    /// The guest command that runs the Worker at `port`, until it is stopped. `exec`, so that a stop
+    /// reaches `cf`, which stops the processes it started. `cf dev` hands its arguments to Vite:
+    /// `--strictPort` because the app forwards this port and no other, and `--host` because Vite's
+    /// own `localhost` can be IPv6 only.
+    public static func localWorkerArgv(directory: String, port: UInt32) -> [String] {
+        ["sh", "-lc", """
+            cd \(directory) || exit 1; \
+            if [ ! -x node_modules/.bin/cf ]; then echo "\(cfMissingReason)"; exit \(cfMissingExitCode); fi; \
+            exec node_modules/.bin/cf dev --port \(port) --strictPort --host 127.0.0.1 </dev/null
+            """]
+    }
 
     // MARK: EmDash sites
 

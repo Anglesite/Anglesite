@@ -5,7 +5,7 @@ import Foundation
 /// separate from `WorkersDevStatus` below because the supervisor doesn't know the proxied URL;
 /// `LocalContainerSiteRuntime` composes the two.
 public enum WorkersDevProcessState: Sendable, Equatable {
-    /// The wrangler-dev process is up.
+    /// The `cf dev` process is up.
     case running
     /// The supervisor is relaunching after a crash; `attempt` counts restarts for backoff/UI.
     case restarting(attempt: Int)
@@ -15,7 +15,7 @@ public enum WorkersDevProcessState: Sendable, Equatable {
     case failed(reason: String)
 }
 
-/// One site's local wrangler-dev session status as shown in the Debug Pane (#699).
+/// One site's local `cf dev` session status as shown in the Debug Pane (#699).
 public enum WorkersDevStatus: Sendable, Equatable {
     /// The session is being brought up — shown before the supervisor reports anything.
     case starting
@@ -29,7 +29,7 @@ public enum WorkersDevStatus: Sendable, Equatable {
     case failed(reason: String)
 }
 
-/// One Debug Pane row: a site's wrangler-dev session and its current status.
+/// One Debug Pane row: a site's `cf dev` session and its current status.
 public struct WorkersDevSession: Sendable, Equatable, Identifiable {
     /// `Identifiable` conformance — a site has at most one dev session, so `siteID` is the row
     /// identity.
@@ -49,7 +49,7 @@ public struct WorkersDevSession: Sendable, Equatable, Identifiable {
     }
 }
 
-/// Central fan-out for local wrangler-dev session status, mirroring `LogCenter`'s shape: per-site
+/// Central fan-out for local `cf dev` session status, mirroring `LogCenter`'s shape: per-site
 /// runtimes publish, the (app-global) Debug Pane subscribes. Latest state per site; a removed
 /// site's row disappears. Subscribers receive the full ordered snapshot on every change — the
 /// population is "open site windows with active workers" (single digits), so full snapshots keep

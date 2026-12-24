@@ -231,7 +231,7 @@ public enum DeployCoordinator {
     /// original (still-taken) name basis after a rename-and-retry, defeating the rename. Only a
     /// genuinely first-ever deploy (no candidate name recorded yet) falls through to the derived
     /// slug of `siteName ?? siteID` — via ``WorkerSiteName/derive(from:)``, the same derivation the
-    /// local wrangler-dev path runs the site id through (#1750), so a stock UUID never reaches
+    /// local `cf dev` path runs the site id through (#1750), so a stock UUID never reaches
     /// wrangler in its raw uppercase form on either path.
     public static func resolveWorkerSiteName(siteDirectory: URL, siteID: String, siteName: String?) -> String {
         let existingConfig = (try? WebsiteAnalyticsAsset.loadConfig(siteDirectory: siteDirectory)) ?? ""

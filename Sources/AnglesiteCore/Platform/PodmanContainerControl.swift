@@ -423,7 +423,7 @@ public struct PodmanContainerControl: LocalContainerControl {
         }
     }
 
-    /// Local wrangler-dev (#708) is designed and implemented against `ContainerizationControl`'s
+    /// Local `cf dev` (#708) is designed and implemented against `ContainerizationControl`'s
     /// vsock-bridged guest only — the cross-platform Linux port (#571) hasn't reached this guest
     /// process yet. Throwing a clear, dedicated error here (rather than silently no-op'ing or
     /// pretending success) keeps `LocalContainerSiteRuntime.startWorkersDevIfActive` honest: it
@@ -439,7 +439,7 @@ public struct PodmanContainerControl: LocalContainerControl {
     }
 
     /// No-op: `startWorkersDev` always throws on this runtime (see above), so there is never a
-    /// wrangler-dev process to stop — staying a silent no-op keeps callers' unconditional
+    /// `cf dev` process to stop — staying a silent no-op keeps callers' unconditional
     /// teardown paths working unchanged.
     public func stopWorkersDev(siteID: String) async throws {}
 

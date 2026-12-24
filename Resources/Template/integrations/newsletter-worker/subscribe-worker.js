@@ -3,9 +3,9 @@
  *
  * Proxies email subscribe form submissions to the newsletter API so the API key
  * is never exposed client-side. Deployed separately from the site itself — see
- * ../../../docs/newsletter-setup.md (staged to docs/newsletter-setup.md).
+ * ../docs/newsletter-setup.md.
  *
- * Secrets (set via `wrangler secret put`):
+ * Secrets (`cf deploy --secrets-file`):
  *   NEWSLETTER_API_KEY     — Buttondown, Mailchimp, beehiiv, or Kit API key
  *   NEWSLETTER_PLATFORM    — "buttondown", "mailchimp", "beehiiv", or "kit"
  *   MAILCHIMP_LIST_ID      — Mailchimp audience/list ID (Mailchimp only)

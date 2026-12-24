@@ -1393,7 +1393,7 @@ struct DeployCommandTests {
         #expect(executor.ran(.bundleUpload))
         #expect(
             executor.environment(for: .bundleUpload)?["CLOUDFLARE_API_TOKEN"] == "test-token",
-            "bundle-upload runs `wrangler r2 object put --remote`, which needs the same CLOUDFLARE_API_TOKEN the .wrangler step gets — not the token-stripped base environment"
+            "bundle-upload runs `cf r2 objects put`, which needs the same CLOUDFLARE_API_TOKEN the .wrangler step gets — not the token-stripped base environment"
         )
 
         let settings = try await SiteConfigStore(configDirectory: configDir).load()
@@ -1439,7 +1439,7 @@ struct DeployCommandTests {
         return dir
     }
 
-    @Test("ContainerDeployExecutor maps .bundleUpload to a tar+wrangler-r2-put argv naming the configured bucket")
+    @Test("ContainerDeployExecutor maps .bundleUpload to a tar+cf-r2-put argv naming the configured bucket")
     func bundleUploadArgvNamesConfiguredBucket() throws {
         let siteDir = tmpDir.appendingPathComponent("bundle-upload-argv-\(UUID().uuidString)", isDirectory: true)
         try FileManager.default.createDirectory(at: siteDir, withIntermediateDirectories: true)
@@ -1454,7 +1454,7 @@ struct DeployCommandTests {
         // interpolated into the script text — that's what makes it injection-safe (see the
         // adjoining injection test).
         #expect(argv.contains("my-site-source"))
-        #expect(argv.contains { $0.contains("wrangler") })
+        #expect(argv.contains { $0.contains("cf r2 objects put") })
     }
 
     @Test(

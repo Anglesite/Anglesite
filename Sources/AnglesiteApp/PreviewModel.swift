@@ -666,7 +666,7 @@ final class PreviewModel {
         return nil
     }
 
-    /// The local `wrangler dev --local` endpoint, if the session is `.ready` and the site has an
+    /// The local `cf dev` endpoint, if the session is `.ready` and the site has an
     /// active worker (#708). `nil` for a static-only site — no debug-panel consumer exists yet
     /// (no Workers tab, #700c), so this is currently unread outside tests, but the accessor
     /// mirrors `readyURL`'s exact pattern so a future consumer needs no runtime changes.
@@ -935,7 +935,7 @@ final class PreviewModel {
         }
     }
 
-    /// Forwards a Workers-tab toggle (#710) to the running runtime so a live local wrangler-dev
+    /// Forwards a Workers-tab toggle (#710) to the running runtime so a live local `cf dev`
     /// session restarts with the new active set. No-op for non-container runtimes — the local
     /// workers dev server is a local-container-only capability (#708).
     func activeWorkersChanged(_ settings: SiteSettings) async {

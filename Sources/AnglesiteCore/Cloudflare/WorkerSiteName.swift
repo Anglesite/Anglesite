@@ -3,13 +3,13 @@ import Foundation
 /// The one place a site's identity (display name, `.site-config` fallback, or a stock UUID site
 /// id) is turned into a Worker name that wrangler will actually accept — shared by the deploy
 /// path (`DeployCoordinator.resolveWorkerSiteName`, `SiteOperations`, `SiteScaffolder`) and the
-/// local wrangler-dev path (`ContainerizationControl.startWorkersDev`) so the two can't drift
+/// local `cf dev` path (`ContainerizationControl.startWorkersDev`) so the two can't drift
 /// again (#1750).
 ///
 /// Before this existed, the local-dev path passed the raw site UUID straight into
 /// `WorkerComposition.generateWranglerToml`. That satisfied the generator's own `[A-Za-z0-9_-]+`
 /// check but not wrangler's: `name` must be *lowercase*, and every R2 `bucket_name` derived from
-/// it (`<name>-media`, `<name>-pod-blobs`) must be lowercase too — so `wrangler dev` refused the
+/// it (`<name>-media`, `<name>-pod-blobs`) must be lowercase too — so `cf dev` refused the
 /// config on every attempt and the Debug Pane row crash-looped to **Failed** on every
 /// UUID-identified site (i.e. every site). The deploy path never hit it only because it happened
 /// to go through `SiteSlug.derive` first.
@@ -32,7 +32,7 @@ public enum WorkerSiteName {
     /// Runs `raw` through `SiteSlug.derive` (lowercase ASCII alphanumerics and single hyphens,
     /// diacritics folded, `untitled-site` when nothing survives) and then caps the result at
     /// ``maxLength`` without leaving a trailing hyphen. The output is deterministic for a given
-    /// input — a site id always maps to the same name, so a restarted local wrangler-dev session
+    /// input — a site id always maps to the same name, so a restarted local `cf dev` session
     /// re-opens the same Miniflare-persisted state — and a lowercased UUID keeps the per-site
     /// uniqueness the raw UUID had.
     ///
