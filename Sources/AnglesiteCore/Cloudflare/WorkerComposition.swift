@@ -384,6 +384,9 @@ public enum WorkerComposition {
     ///     `AP_ACTOR_SLUG`. `nil` omits the var, and the actor is at `/users/site`.
     ///   - apSharedInbox: Whether that actor keeps its shared inbox at `/inbox` (#2684), emitted as
     ///     `AP_SHARED_INBOX`. The catalog's `activitypub` entry already claims the path.
+    ///   - bearerTokensSince: Since when apps that can't make a DPoP-bound token may use Micropub and
+    ///     Microsub (#2686, ``PostingAppAccess``), emitted as `INDIEAUTH_BEARER_TOKENS_SINCE`.
+    ///     Ignored when neither is active. `nil` omits the var, and every token is bound.
     ///   - experiments: The site's declared experiments (`DomainConfig.Experiments.active`,
     ///     #1270 slice 3) — only entries with `status == "running"` contribute anything. A
     ///     running experiment is Worker composition's third enabler (alongside
@@ -450,6 +453,7 @@ public enum WorkerComposition {
         apProfile: String? = nil,
         apActorSlug: String? = nil,
         apSharedInbox: Bool = false,
+        bearerTokensSince: String? = nil,
         experiments: [DomainConfig.Experiments.Experiment] = [],
         mcpEnabled: Bool = false,
         issuesEnabled: Bool = false,
@@ -855,6 +859,11 @@ public enum WorkerComposition {
         if hasActivityPub, apSharedInbox {
             varsLines.append("AP_SHARED_INBOX = \"true\"")
             bindingSet.add("AP_SHARED_INBOX", .text("true"))
+        }
+        // INDIEAUTH_BEARER_TOKENS_SINCE (#2686): the owner lets in apps that can't make a bound token.
+        if hasMicropub || hasMicrosub, let bearerTokensSince, isSafeTomlStringValue(bearerTokensSince) {
+            varsLines.append("\(PostingAppAccess.configKey) = \"\(bearerTokensSince)\"")
+            bindingSet.add(PostingAppAccess.configKey, .text(bearerTokensSince))
         }
         // Group actor config (V-5.1b, #907, design doc §4.1 D3): only "Group" ever emits a var —
         // an ordinary Person actor (the overwhelming common case) leaves both vars out entirely,

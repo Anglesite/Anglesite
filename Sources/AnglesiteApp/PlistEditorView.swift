@@ -1314,6 +1314,9 @@ struct PlistEditorView: View {
                 activityPubHandleSection
                 movedFromSection
             }
+            if model.postingAppsActive {
+                postingAppsSection
+            }
             SettingsBox(title: "Inbox Capture") {
                 inboxCaptureSection
             }
@@ -1440,6 +1443,27 @@ struct PlistEditorView: View {
                 Text(onMoveFromMastodon == nil
                     ? "Moving from Mastodon? Add your old account here, then publish your site. After that, start the move in your old account's settings. Your followers move to your site. Your old posts stay where they are."
                     : "The assistant does the move with you. To do it by hand, add your old account here, then publish your site. After that, start the move in your old account's settings. Your old posts stay where they are.")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+        }
+    }
+
+    /// The setting for posting apps without a bound sign-in (#2686).
+    private var postingAppsSection: some View {
+        SettingsBox(title: "Posting Apps") {
+            VStack(alignment: .leading, spacing: 8) {
+                Toggle("Allow apps with a less secure sign-in", isOn: Binding(
+                    get: { model.allowsMorePostingApps },
+                    set: { model.setAllowsMorePostingApps($0) }))
+                    .accessibilityIdentifier(AXID.settingsPostingApps)
+                if let failure = model.postingAppsFailure {
+                    StatusLabel(failure.summary, tone: .danger)
+                        .font(.caption)
+                    if let detail = failure.detail { FailureDetailsView(detail: detail) }
+                }
+                Text("Most IndieWeb apps, such as Quill, need this. Each one keeps its access for 30 days, and anyone who copies that access can use it too. To stop all of these apps, turn this off. If you turn it on again, each app must sign in again. Publish your site to apply a change.")
                     .font(.caption)
                     .foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)

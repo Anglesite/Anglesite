@@ -475,13 +475,21 @@ struct SiteOperationsTests {
         let configStore = SiteConfigStore(configDirectory: site.configDirectory)
         try await configStore.save(SiteSettings(
             displayName: "Alice's Cafe",
-            activeWorkerIDs: ["activitypub", "webmention"],
+            activeWorkerIDs: ["activitypub", "webmention", "micropub"],
             provisionedWorkerResources: .init(
-                d1DatabaseID: "d1-id", kvNamespaceID: "kv-id", queueName: "cafe-webmention",
+                d1DatabaseID: "d1-id", kvNamespaceID: "kv-id", r2BucketName: "cafe-media", queueName: "cafe-webmention",
                 inboxKVNamespaceID: "inbox-kv-id", inboxAccountID: "account-id"),
             inboxCaptureEnabled: true
         ))
-        try "SITE_URL=https://cafe.example\nAP_USERNAME=alice\nAP_ICON=/images/alice.jpg\nAP_ACTOR_SLUG=amy\nAP_SHARED_INBOX=true\n".write(
+        try """
+        SITE_URL=https://cafe.example
+        AP_USERNAME=alice
+        AP_ICON=/images/alice.jpg
+        AP_ACTOR_SLUG=amy
+        AP_SHARED_INBOX=true
+        INDIEAUTH_BEARER_TOKENS_SINCE=2026-12-23T23:45:00Z
+
+        """.write(
             to: site.sourceDirectory.appendingPathComponent(WebsiteAnalyticsAsset.configRelativePath),
             atomically: true, encoding: .utf8)
         try DomainConfigStore(sourceDirectory: site.sourceDirectory).save(
@@ -490,7 +498,9 @@ struct SiteOperationsTests {
             factory: SocialWorkerFactory(recorder: SocialWorkerRecorder()),
             store: throwawayStore(),
             socialWorkerAccess: { site, store, body in try await SiteAccess.withScopedAccess(to: site, in: store, body) },
-            cachedWorkerCatalog: { [self.descriptor(id: "activitypub"), self.descriptor(id: "webmention")] }
+            cachedWorkerCatalog: {
+                ["activitypub", "webmention", "micropub"].map { self.descriptor(id: $0) }
+            }
         )
 
         let result = await ops.deploy(site: site)
@@ -506,6 +516,7 @@ struct SiteOperationsTests {
         #expect(toml.contains(#"AP_ICON = "/images/alice.jpg""#))
         #expect(toml.contains(#"AP_ACTOR_SLUG = "amy""#))
         #expect(toml.contains(#"AP_SHARED_INBOX = "true""#))
+        #expect(toml.contains(#"INDIEAUTH_BEARER_TOKENS_SINCE = "2026-12-23T23:45:00Z""#))
         #expect(toml.contains(#"SITE_URL = "https://cafe.example""#))
         #expect(toml.contains("inbox-kv-id"))
         #expect(toml.contains(#"INBOX_FORWARD_EMAIL = "alice@cafe.example""#))

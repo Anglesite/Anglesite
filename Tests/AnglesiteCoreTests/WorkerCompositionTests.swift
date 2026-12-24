@@ -691,6 +691,20 @@ struct WorkerCompositionTests {
         }
     }
 
+    @Test("the setting for apps without DPoP reaches the Worker only with Micropub or Microsub (#2686)", arguments: [
+        (WorkerComposition.micropubWorkerID, true, true),
+        (WorkerComposition.microsubWorkerID, true, true),
+        (WorkerComposition.micropubWorkerID, false, false),
+        (WorkerComposition.webmentionWorkerID, true, false),
+    ])
+    func bearerTokensVar(workerID: String, allowed: Bool, emitted: Bool) throws {
+        let toml = try WorkerComposition.generateWranglerToml(
+            siteName: "my-site", workers: [worker(workerID, d1: false, kv: false, r2: false)],
+            bearerTokensSince: allowed ? "2026-12-23T23:45:00Z" : nil).toml
+        #expect(toml.contains("INDIEAUTH_BEARER_TOKENS_SINCE = \"2026-12-23T23:45:00Z\"") == emitted)
+        #expect(toml.contains("INDIEAUTH_BEARER_TOKENS_SINCE") == emitted)
+    }
+
     // AP_ICON (#1771): the actor's avatar, threaded the same way as AP_USERNAME.
 
     @Test("activitypub with a known icon emits an AP_ICON var")

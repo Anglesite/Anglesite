@@ -207,6 +207,10 @@ public actor SocialWorkerProvisionCommand {
         /// `WorkerComposition.generateWranglerToml`.
         apActorSlug: String? = nil,
         apSharedInbox: Bool = false,
+        /// Since when apps that can't make a DPoP-bound token may sign in (``PostingAppAccess``,
+        /// #2686), threaded into `INDIEAUTH_BEARER_TOKENS_SINCE` via
+        /// `WorkerComposition.generateWranglerToml`.
+        bearerTokensSince: String? = nil,
         /// Effective active dynamic `/.well-known/` route claims (#746), with owner attribution —
         /// forwarded verbatim to `DeployCommand.deploy`'s pre-build #744 collision check, the same
         /// way `DeployModel.runDeploy` threads `WorkerRouteClaims.wellKnownClaims(routeClaims)`
@@ -337,6 +341,7 @@ public actor SocialWorkerProvisionCommand {
                         siteURL: siteURL, displayName: displayName, apUsername: apUsername, apIcon: apIcon,
                         alsoKnownAs: alsoKnownAs, apProfile: apProfile,
                         apActorSlug: apActorSlug, apSharedInbox: apSharedInbox,
+                        bearerTokensSince: bearerTokensSince,
                         activityPubActorType: activityPubActorType, moderators: moderators,
                         keyPairSource: keyPairSource, solidOidcSigningKeySource: solidOidcSigningKeySource,
                         webdavPepperSource: webdavPepperSource, secretRunner: secretRunner,
@@ -364,7 +369,8 @@ public actor SocialWorkerProvisionCommand {
             siteName: siteName, workers: workers, routeClaims: routeClaims, knownResources: resources,
             siteURL: siteURL, displayName: displayName, apUsername: apUsername, apIcon: apIcon,
             alsoKnownAs: alsoKnownAs, apProfile: apProfile,
-            apActorSlug: apActorSlug, apSharedInbox: apSharedInbox, inboxCaptureEnabled: inboxCaptureEnabled,
+            apActorSlug: apActorSlug, apSharedInbox: apSharedInbox, bearerTokensSince: bearerTokensSince,
+            inboxCaptureEnabled: inboxCaptureEnabled,
             inboxForwardEmail: inboxForwardEmail, activityPubActorType: activityPubActorType,
             moderators: moderators, experiments: experiments, mcpEnabled: mcpEnabled,
             issuesEnabled: issuesEnabled, issuesProof: issuesProof,

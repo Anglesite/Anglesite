@@ -742,6 +742,9 @@
     "Allow" : {
 
     },
+    "Allow apps with a less secure sign-in" : {
+
+    },
     "Allowed MX hosts" : {
 
     },
@@ -1406,6 +1409,9 @@
 
     },
     "Anglesite couldn't save the redirect." : {
+
+    },
+    "Anglesite couldn't save the setting for posting apps." : {
 
     },
     "Anglesite couldn't save the theme." : {
@@ -4972,6 +4978,9 @@
     "Move To…" : {
 
     },
+    "Most IndieWeb apps, such as Quill, need this. Each one keeps its access for 30 days, and anyone who copies that access can use it too. To stop all of these apps, turn this off. If you turn it on again, each app must sign in again. Publish your site to apply a change." : {
+
+    },
     "Move" : {
 
     },
@@ -5882,6 +5891,9 @@
 
     },
     "Post" : {
+
+    },
+    "Posting Apps" : {
 
     },
     "Posts" : {
