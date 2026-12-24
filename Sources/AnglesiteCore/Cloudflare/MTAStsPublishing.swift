@@ -179,7 +179,7 @@ public struct MTAStsPolicyHostCommand: Sendable {
     /// signature that only nearly matches would be silently ignored); swift-corelibs-foundation
     /// gets the completion-handler form it calls. `servesPolicy` also checks the final URL, so a
     /// redirect still fails even if this delegate were bypassed.
-    private final class RefuseRedirects: NSObject, URLSessionTaskDelegate, @unchecked Sendable {
+    private final class RefuseRedirects: NSObject, URLSessionTaskDelegate {
         #if canImport(FoundationNetworking)
         func urlSession(
             _ session: URLSession, task: URLSessionTask, willPerformHTTPRedirection response: HTTPURLResponse,

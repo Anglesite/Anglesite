@@ -1,4 +1,5 @@
 import Foundation
+import Synchronization
 #if canImport(Darwin)
 import Clibgit2
 import SwiftGit2
@@ -424,31 +425,36 @@ private func listCredentials(
 
 /// The first value offered wins; it resumes the continuation exactly once, whether it arrives
 /// before or after ``wait(_:)``. Backs ``EnvFileHistory/withDeadline(_:fallback:_:)``.
-final class FirstValue<T: Sendable>: @unchecked Sendable {
-    private let lock = NSLock()
-    private var continuation: CheckedContinuation<T, Never>?
-    private var value: T?
-    private var done = false
+final class FirstValue<T: Sendable>: Sendable {
+    /// What the lock guards.
+    private struct Slot {
+        var continuation: CheckedContinuation<T, Never>?
+        var value: T?
+        var done = false
+    }
+
+    private let slot = Mutex(Slot())
 
     func wait(_ continuation: CheckedContinuation<T, Never>) {
-        lock.lock()
-        if let value, !done {
-            done = true
-            lock.unlock()
-            continuation.resume(returning: value)
-            return
+        let early: T? = slot.withLock { slot in
+            if let value = slot.value, !slot.done {
+                slot.done = true
+                return value
+            }
+            slot.continuation = continuation
+            return nil
         }
-        self.continuation = continuation
-        lock.unlock()
+        if let early { continuation.resume(returning: early) }
     }
 
     func offer(_ offered: T) {
-        lock.lock()
-        guard !done, value == nil else { lock.unlock(); return }
-        guard let continuation else { value = offered; lock.unlock(); return }
-        done = true
-        self.continuation = nil
-        lock.unlock()
-        continuation.resume(returning: offered)
+        let waiting: CheckedContinuation<T, Never>? = slot.withLock { slot in
+            guard !slot.done, slot.value == nil else { return nil }
+            guard let continuation = slot.continuation else { slot.value = offered; return nil }
+            slot.done = true
+            slot.continuation = nil
+            return continuation
+        }
+        waiting?.resume(returning: offered)
     }
 }

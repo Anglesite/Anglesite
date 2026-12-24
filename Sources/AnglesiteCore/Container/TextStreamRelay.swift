@@ -1,4 +1,5 @@
 import Foundation
+import Synchronization
 
 /// Relays one one-shot generation's text chunks to a consumer `AsyncThrowingStream<String, Error>`,
 /// so ``FoundationModelAssistant``'s `generate`/`textStream` path can stop *delivering* when the
@@ -10,9 +11,8 @@ import Foundation
 /// ending with an error (`fail`). Terminal transitions are once-only and thread-safe — the draining
 /// task and the consumer's `onTermination` race to end the same stream. Ungated, so it unit-tests on
 /// any toolchain (incl. CI without the model).
-final class TextStreamRelay: @unchecked Sendable {
-    private let lock = NSLock()
-    private var finished = false
+final class TextStreamRelay: Sendable {
+    private let finished = Mutex(false)
     private let continuation: AsyncThrowingStream<String, Error>.Continuation
 
     init(_ continuation: AsyncThrowingStream<String, Error>.Continuation) {
@@ -23,9 +23,7 @@ final class TextStreamRelay: @unchecked Sendable {
     /// or detached). A no-op after the stream ends — so chunks from the still-draining model stream
     /// after a detach are silently dropped.
     func deliver(_ text: String) {
-        lock.lock()
-        let done = finished
-        lock.unlock()
+        let done = finished.withLock { $0 }
         // Releasing the lock before `yield` is safe: if `end(throwing:)` races in on another thread
         // between the unlock and this line, a stale `yield` after `continuation.finish()` is
         // documented as a no-op. The lock only guards `finished`'s memory visibility.
@@ -47,13 +45,10 @@ final class TextStreamRelay: @unchecked Sendable {
     /// Once-only terminal transition: the draining task (`complete`/`fail`) and the consumer's
     /// `onTermination` (`detach`) race to end the same stream; the first wins, the rest are no-ops.
     private func end(throwing error: Error?) {
-        lock.lock()
-        if finished {
-            lock.unlock()
-            return
+        let isFirst = finished.withLock { finished in
+            defer { finished = true }
+            return !finished
         }
-        finished = true
-        lock.unlock()
-        continuation.finish(throwing: error)
+        if isFirst { continuation.finish(throwing: error) }
     }
 }

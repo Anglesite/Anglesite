@@ -6,9 +6,11 @@ import Foundation
 import CoreServices
 
 /// Production `SiteFileWatching` backed by the CoreServices FSEvents API. Coalescing latency
-/// (0.3s) doubles as the debounce, so no separate timer is needed. State (`stream`, `onBatch`)
-/// is guarded by `lock` because the FSEvents callback fires on `queue` while `start`/`stop` are
-/// called from the owning actor.
+/// (0.3s) doubles as the debounce, so no separate timer is needed.
+///
+/// `@unchecked Sendable`: bridges a C API whose stream is a raw pointer. State (`stream`,
+/// `onBatch`) is guarded by `lock` because the FSEvents callback fires on `queue` while
+/// `start`/`stop` are called from the owning actor.
 public final class FSEventsFileWatcher: SiteFileWatching, @unchecked Sendable {
     private let queue = DispatchQueue(label: "io.dwk.anglesite.fswatcher")
     private let lock = NSLock()

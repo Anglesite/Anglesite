@@ -20,12 +20,7 @@ public enum VersionMaterialization: Sendable, Equatable {
 /// `contentURL` the same way it reads the current artifact's own URL — passed straight to
 /// `SyncArtifact.fetch(into:namespace:from:)` — and calls `markResolved()` once the history it
 /// carries has been folded into a fully-converged merge (§3 step 4).
-///
-/// `@unchecked Sendable`: `NSFileVersion` itself isn't concurrency-checked by Foundation, but
-/// `SyncEngine` (an actor) is the only thing that ever touches a handle, and only within the
-/// single `pull()` call that requested it — the same single-threaded discipline this module
-/// already leans on for libgit2.
-public final class ConflictVersionHandle: @unchecked Sendable, Equatable {
+public final class ConflictVersionHandle: Sendable, Equatable {
     /// Identity for logging and for naming the synthetic `refs/remotes/peer-<id>` namespace this
     /// version is fetched into — not used to re-locate the underlying `NSFileVersion` (the
     /// wrapped `markResolved` closure already pins that).

@@ -1,4 +1,5 @@
 import Foundation
+import Synchronization
 
 /// A process-wide "one instance per key" cache: the first caller for a key constructs the value,
 /// every later (or concurrent) caller for that key gets that same instance back.
@@ -17,9 +18,8 @@ import Foundation
 /// two store paths). The lock is held while `make` runs, which is what guarantees the factory runs
 /// at most once per key even under concurrent callers — keep factories cheap and non-reentrant.
 /// A `make` that throws caches nothing, so the next call for that key retries.
-public final class SharedInstanceCache<Value: Sendable>: @unchecked Sendable {
-    private let lock = NSLock()
-    private var instances: [String: Value] = [:]
+public final class SharedInstanceCache<Value: Sendable>: Sendable {
+    private let instances = Mutex<[String: Value]>([:])
 
     /// Creates an empty cache. Consumers typically hold it as a `static let` — the "one
     /// instance per key" guarantee is only as wide as the scope everyone shares the cache in,
@@ -28,19 +28,19 @@ public final class SharedInstanceCache<Value: Sendable>: @unchecked Sendable {
 
     /// Returns the cached instance for `key`, constructing and caching it via `make` if absent.
     ///
-    /// `make` runs synchronously while `lock` is held — if a caller's `make` does blocking I/O
+    /// `make` runs synchronously while the lock is held — if a caller's `make` does blocking I/O
     /// (the `ImageStore(path:)` constructor above does) from an `async` context, that briefly ties
     /// up a cooperative-pool thread. Acceptable here: `make` runs at most once per key, and the
     /// expected key population is one or two store paths. Reconsider this locking strategy if this
     /// cache ever backs a hot path or a `make` that isn't cheap and one-shot.
     public func instance(forKey key: String, make: () throws -> Value) rethrows -> Value {
-        lock.lock()
-        defer { lock.unlock() }
-        if let existing = instances[key] {
-            return existing
+        try instances.withLock { instances in
+            if let existing = instances[key] {
+                return existing
+            }
+            let made = try make()
+            instances[key] = made
+            return made
         }
-        let made = try make()
-        instances[key] = made
-        return made
     }
 }

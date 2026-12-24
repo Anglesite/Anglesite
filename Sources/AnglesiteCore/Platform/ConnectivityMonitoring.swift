@@ -27,7 +27,7 @@ public enum PlatformConnectivityMonitor {
 
 /// Platforms without Network.framework still get deterministic foreground publishing. Their
 /// native connectivity monitor is supplied by the cross-platform port rather than guessed here.
-public final class AssumedOnlineConnectivityMonitor: ConnectivityMonitoring, @unchecked Sendable {
+public final class AssumedOnlineConnectivityMonitor: ConnectivityMonitoring {
     /// Creates the assume-online fallback. Stateless.
     public init() {}
     /// Reports online once, synchronously, and never fires again — the publish queue then
@@ -43,6 +43,9 @@ import Network
 /// Production `ConnectivityMonitoring` backed by Network.framework's `NWPathMonitor`. "Online"
 /// means the current path's status is `.satisfied` — interface-level reachability, not proof a
 /// particular deploy endpoint will answer; the publish queue still handles request failures.
+///
+/// `@unchecked Sendable`: bridges a callback API. `lock` guards `running`, the only property that
+/// changes; the path monitor and the queue it reports on are fixed for the object's lifetime.
 public final class NWConnectivityMonitor: ConnectivityMonitoring, @unchecked Sendable {
     private let monitor = NWPathMonitor()
     private let queue = DispatchQueue(label: "io.dwk.anglesite.connectivity")

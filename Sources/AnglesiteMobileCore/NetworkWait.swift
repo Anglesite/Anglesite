@@ -1,5 +1,6 @@
 import Foundation
 import Network
+import Synchronization
 
 /// The one thing ``NetworkWait`` needs from a path monitor: a callback when the network is
 /// satisfied, and a way to stop watching. `NWPathMonitor` conforms below; tests substitute a
@@ -55,33 +56,30 @@ public enum NetworkWait {
 /// Resumes a `Void` continuation exactly once, from whichever of the path-satisfied callback or
 /// the cancellation handler fires first — both race on background queues, and a double resume
 /// is a crash while a dropped one is a leak.
-final class ContinuationGate: @unchecked Sendable {
-    private let lock = NSLock()
-    private var continuation: CheckedContinuation<Void, Never>?
-    /// Set when `resume()` ran before `arm(_:)` — cancellation can fire before the
-    /// continuation exists; arming after that resumes immediately.
-    private var resumedEarly = false
+final class ContinuationGate: Sendable {
+    /// What the lock guards.
+    private struct Slot {
+        var continuation: CheckedContinuation<Void, Never>?
+        /// Set when `resume()` ran before `arm(_:)` — cancellation can fire before the
+        /// continuation exists; arming after that resumes immediately.
+        var resumedEarly = false
+    }
+
+    private let slot = Mutex(Slot())
 
     func arm(_ continuation: CheckedContinuation<Void, Never>) {
-        lock.lock()
-        if resumedEarly {
-            lock.unlock()
-            continuation.resume()
-            return
+        let resumesNow = slot.withLock { slot in
+            if !slot.resumedEarly { slot.continuation = continuation }
+            return slot.resumedEarly
         }
-        self.continuation = continuation
-        lock.unlock()
+        if resumesNow { continuation.resume() }
     }
 
     func resume() {
-        lock.lock()
-        guard let continuation else {
-            resumedEarly = true
-            lock.unlock()
-            return
+        let waiting = slot.withLock { slot in
+            if slot.continuation == nil { slot.resumedEarly = true }
+            return slot.continuation.take()
         }
-        self.continuation = nil
-        lock.unlock()
-        continuation.resume()
+        waiting?.resume()
     }
 }

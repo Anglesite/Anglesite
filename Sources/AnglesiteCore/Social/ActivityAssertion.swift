@@ -1,4 +1,5 @@
 import Foundation
+import Synchronization
 
 /// Thin wrapper around `ProcessInfo`'s activity-assertion API (macOS-only) so long-running,
 /// user-initiated work — first-boot container provisioning in particular — isn't silently
@@ -14,24 +15,21 @@ public enum ActivityAssertion {
     /// Holds one assertion. `onRelease` (not a raw `ProcessInfo` token) is what's stored, so tests
     /// can construct a `Lease` directly around a counting closure without ever touching the real
     /// Darwin activity API — faking a bogus token into `endActivity` would be unsafe.
-    public final class Lease: @unchecked Sendable {
-        private let lock = NSLock()
-        private var onRelease: (@Sendable () -> Void)?
+    public final class Lease: Sendable {
+        /// `nil` once released.
+        private let onRelease: Mutex<(@Sendable () -> Void)?>
 
         /// `onRelease` runs exactly once — on the first ``release()`` call, or in `deinit` if
         /// the caller drops the lease without releasing. Public so tests can construct a lease
         /// around a counting closure (see the type doc for why the raw `ProcessInfo` token is
         /// never what's stored).
         public init(onRelease: @escaping @Sendable () -> Void) {
-            self.onRelease = onRelease
+            self.onRelease = Mutex(onRelease)
         }
 
         /// Ends this assertion once. Repeated calls are harmless.
         public func release() {
-            lock.lock()
-            let action = onRelease
-            onRelease = nil
-            lock.unlock()
+            let action = onRelease.withLock { $0.take() }
             action?()
         }
 

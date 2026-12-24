@@ -1,4 +1,5 @@
 import Foundation
+import Synchronization
 #if canImport(ServiceManagement)
 import ServiceManagement
 #endif
@@ -70,30 +71,36 @@ public struct SMAppServiceLoginItem: LoginItemRegistering {
 #endif
 
 /// Test double: in-memory status, no system calls.
-public final class FakeLoginItemRegistering: LoginItemRegistering, @unchecked Sendable {
-    private let lock = NSLock()
-    private var _status: LoginItemStatus
-    public private(set) var registerCallCount = 0
-    public private(set) var unregisterCallCount = 0
+public final class FakeLoginItemRegistering: LoginItemRegistering {
+    /// What the lock guards.
+    private struct Record {
+        var status: LoginItemStatus
+        var registerCallCount = 0
+        var unregisterCallCount = 0
+    }
+
+    private let record: Mutex<Record>
+
+    public var registerCallCount: Int { record.withLock { $0.registerCallCount } }
+    public var unregisterCallCount: Int { record.withLock { $0.unregisterCallCount } }
 
     public init(initialStatus: LoginItemStatus = .notRegistered) {
-        self._status = initialStatus
+        self.record = Mutex(Record(status: initialStatus))
     }
 
-    public func status() -> LoginItemStatus {
-        lock.lock(); defer { lock.unlock() }
-        return _status
-    }
+    public func status() -> LoginItemStatus { record.withLock { $0.status } }
 
     public func performRegistration() throws {
-        lock.lock(); defer { lock.unlock() }
-        registerCallCount += 1
-        _status = .enabled
+        record.withLock { record in
+            record.registerCallCount += 1
+            record.status = .enabled
+        }
     }
 
     public func unregister() throws {
-        lock.lock(); defer { lock.unlock() }
-        unregisterCallCount += 1
-        _status = .notRegistered
+        record.withLock { record in
+            record.unregisterCallCount += 1
+            record.status = .notRegistered
+        }
     }
 }

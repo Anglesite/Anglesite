@@ -153,6 +153,10 @@ public actor VsockTCPProxy {
 /// close their own fds on dealloc, so this type `dup()`s each fd up front and hands the *duplicate*
 /// to `DispatchIO`. That way there is no shared fd and no double-close: the FileHandles free their
 /// originals whenever they dealloc, and the channels free the dups on teardown.
+///
+/// `@unchecked Sendable`: bridges a callback API. `start(onClose:)` writes `tcpIO`, `guestIO` and
+/// `onClose` once, before either read is scheduled; from then on only `closeLocked()` touches them,
+/// with `lock` held.
 final class ProxyConnection: @unchecked Sendable {
     private let tcpFD: Int32
     private let guestFD: Int32
