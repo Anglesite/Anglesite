@@ -54,7 +54,7 @@ public struct DependencySyncOffers: Sendable, Equatable {
     public let overrides: [DependencyOverrideOffer]
 
     /// Memberwise initializer — offer sets are normally produced by
-    /// ``DependencySyncChecker/check(sourceDirectory:configDirectory:templateDirectory:runningAppVersion:)``;
+    /// ``DependencySyncChecker/check(sourceDirectory:configDirectory:templateDirectory:)``;
     /// this exists so tests (and previews) can construct them directly.
     ///
     /// - Parameters:

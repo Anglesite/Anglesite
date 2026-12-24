@@ -42,21 +42,19 @@ import Foundation
     { "dependencies": { "astro": "^6.4.8" } }
     """
 
-    @Test func fastPathSkipsEverythingWhenStampedVersionMatchesRunningVersion() throws {
+    /// #2642: the version number stays the same between builds, and the template's packages don't.
+    @Test func aCurrentVersionStampDoesNotHideAnOlderPackage() throws {
         let (source, config) = try makeSite(
-            siteConfig: "ANGLESITE_VERSION=1.4.0\n",
-            packageJSON: Self.stalePackageJSON,  // deliberately stale, to prove the fast path never looks
-            baseline: nil
-        )
+            siteConfig: "ANGLESITE_VERSION=1.4.0\n", packageJSON: Self.stalePackageJSON,
+            baseline: ["astro": "^5.0.0"])
         let template = try makeTemplate(packageJSON: Self.currentTemplatePackageJSON)
         let offers = DependencySyncChecker.check(
-            sourceDirectory: source, configDirectory: config, templateDirectory: template,
-            runningAppVersion: "1.4.0"
+            sourceDirectory: source, configDirectory: config, templateDirectory: template
         )
-        #expect(offers.isEmpty)
+        #expect(offers.updates.map(\.offeredRange) == ["^6.4.8"])
     }
 
-    @Test func fallsThroughToTheRealDiffWhenStampedVersionDiffers() throws {
+    @Test func offersANewerRangeForAnUntouchedPackage() throws {
         let (source, config) = try makeSite(
             siteConfig: "ANGLESITE_VERSION=1.2.0\n",
             packageJSON: Self.stalePackageJSON,
@@ -64,18 +62,16 @@ import Foundation
         )
         let template = try makeTemplate(packageJSON: Self.currentTemplatePackageJSON)
         let offers = DependencySyncChecker.check(
-            sourceDirectory: source, configDirectory: config, templateDirectory: template,
-            runningAppVersion: "1.4.0"
+            sourceDirectory: source, configDirectory: config, templateDirectory: template
         )
         #expect(offers.updates == [DependencyUpdateOffer(name: "astro", currentRange: "^5.0.0", offeredRange: "^6.4.8")])
     }
 
-    @Test func fallsThroughWhenThereIsNoSiteConfigAtAll() throws {
+    @Test func worksWithNoSiteConfigAtAll() throws {
         let (source, config) = try makeSite(siteConfig: nil, packageJSON: Self.stalePackageJSON, baseline: nil)
         let template = try makeTemplate(packageJSON: Self.currentTemplatePackageJSON)
         let offers = DependencySyncChecker.check(
-            sourceDirectory: source, configDirectory: config, templateDirectory: template,
-            runningAppVersion: "1.4.0"
+            sourceDirectory: source, configDirectory: config, templateDirectory: template
         )
         #expect(offers.updates == [DependencyUpdateOffer(name: "astro", currentRange: "^5.0.0", offeredRange: "^6.4.8")])
     }
@@ -88,8 +84,7 @@ import Foundation
         try FileManager.default.createDirectory(at: config, withIntermediateDirectories: true)
         let template = try makeTemplate(packageJSON: Self.currentTemplatePackageJSON)
         let offers = DependencySyncChecker.check(
-            sourceDirectory: source, configDirectory: config, templateDirectory: template,
-            runningAppVersion: "1.4.0"
+            sourceDirectory: source, configDirectory: config, templateDirectory: template
         )
         #expect(offers.isEmpty)
     }
@@ -106,8 +101,7 @@ import Foundation
         { "dependencies": { "astro": "^6.4.8" }, "devDependencies": { "html-validate": "^11.6.0" } }
         """)
         let offers = DependencySyncChecker.check(
-            sourceDirectory: source, configDirectory: config, templateDirectory: template,
-            runningAppVersion: "1.4.0"
+            sourceDirectory: source, configDirectory: config, templateDirectory: template
         )
         #expect(offers.additions == [DependencyAdditionOffer(name: "html-validate", offeredRange: "^11.6.0", section: .devDependencies)])
     }
@@ -142,8 +136,7 @@ import Foundation
         { "dependencies": { "astro": "^7.1.3" } }
         """)
         let offers = DependencySyncChecker.check(
-            sourceDirectory: source, configDirectory: config, templateDirectory: template,
-            runningAppVersion: "1.4.0"
+            sourceDirectory: source, configDirectory: config, templateDirectory: template
         )
         #expect(offers.updates.isEmpty)
         #expect(offers.heldUpdates == [
@@ -178,8 +171,7 @@ import Foundation
         { "dependencies": { "astro": "^6.4.8" } }
         """)
         let offers = DependencySyncChecker.check(
-            sourceDirectory: source, configDirectory: config, templateDirectory: template,
-            runningAppVersion: "1.4.0"
+            sourceDirectory: source, configDirectory: config, templateDirectory: template
         )
         #expect(offers.updates == [DependencyUpdateOffer(name: "astro", currentRange: "^6.2.0", offeredRange: "^6.4.8")])
         #expect(offers.heldUpdates.isEmpty)
@@ -210,8 +202,7 @@ import Foundation
         { "dependencies": { "astro": "^7.1.3", "astro-seo-schema": "^6.0.0" } }
         """)
         let offers = DependencySyncChecker.check(
-            sourceDirectory: source, configDirectory: config, templateDirectory: template,
-            runningAppVersion: "1.4.0"
+            sourceDirectory: source, configDirectory: config, templateDirectory: template
         )
         #expect(offers.updates.count == 2)
         #expect(offers.heldUpdates.isEmpty)
@@ -236,7 +227,7 @@ import Foundation
         }
         """)
         let offers = DependencySyncChecker.check(
-            sourceDirectory: source, configDirectory: config, templateDirectory: template, runningAppVersion: "1.4.0")
+            sourceDirectory: source, configDirectory: config, templateDirectory: template)
         #expect(offers.overrides == [
             DependencyOverrideOffer(key: "@astroanimate/core", value: .nested(["astro": .range("$astro")]))
         ])
@@ -265,7 +256,7 @@ import Foundation
         }
         """)
         let offers = DependencySyncChecker.check(
-            sourceDirectory: source, configDirectory: config, templateDirectory: template, runningAppVersion: "1.4.0")
+            sourceDirectory: source, configDirectory: config, templateDirectory: template)
         #expect(offers.updates.isEmpty && offers.additions.isEmpty)
         #expect(offers.overrides.map(\.key) == ["@astroanimate/core"])
         #expect(!offers.isEmpty)
@@ -278,7 +269,7 @@ import Foundation
             to: source.appendingPathComponent("package-lock.json"))
         return DependencySyncChecker.check(
             sourceDirectory: source, configDirectory: config,
-            templateDirectory: try makeTemplate(packageJSON: template), runningAppVersion: "1.4.0"
+            templateDirectory: try makeTemplate(packageJSON: template)
         ).overrides.map(\.key)
     }
 

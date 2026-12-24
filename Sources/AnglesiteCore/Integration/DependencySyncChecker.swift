@@ -1,29 +1,31 @@
 import Foundation
 
-/// Top-level entry point for the dependency-sync feature: the fast-path gate
-/// (spec §3.1) plus the full 3-way diff, wired together. Never throws — any
+/// Top-level entry point for the dependency-sync feature: the full 3-way diff over the files of
+/// one site. Never throws — any
 /// unreadable/malformed input degrades to "nothing to offer" (spec §7), since
 /// this is a diagnostic convenience feature that must never block a site opening.
 public enum DependencySyncChecker {
     /// Runs the whole check for one site, returning the offers to surface (empty = nothing to
-    /// show). The fast path: when `.site-config`'s `ANGLESITE_VERSION` stamp already matches
-    /// `runningAppVersion`, this app version has previously scaffolded or synced the site, so
-    /// the package.json reads and 3-way diff are skipped entirely (spec §3.1) — the stamp is
-    /// what keeps this cheap enough to run on every site open. Any unreadable or malformed
-    /// input degrades to `[]` per the type contract.
+    /// show). Any unreadable or malformed input degrades to `[]` per the type contract.
+    ///
+    /// The files themselves decide, at each open (#2642). The check used to stop when the site's
+    /// `ANGLESITE_VERSION` stamp matched the app's version, on the idea that one app version has
+    /// one template (spec §3.1). The template also changes between builds with one version
+    /// number: a site then got the template's new code at each open, and never the packages that
+    /// the code needs. The check reads three small files, so it needs no shortcut.
+    ///
+    /// - Parameters:
+    ///   - sourceDirectory: The site's `Source/`.
+    ///   - configDirectory: The site's `Config/`, which holds its ``DependencyBaseline``.
+    ///   - templateDirectory: The directory whose `package.json` the site follows
+    ///     (``EmDashScaffold/packageTemplateDirectory(templateURL:kind:)``).
+    /// - Returns: The offers. An update that is held back is in them only until
+    ///   ``DependencySyncApplier`` has recorded it once at that range.
     public static func check(
         sourceDirectory: URL,
         configDirectory: URL,
-        templateDirectory: URL,
-        runningAppVersion: String
+        templateDirectory: URL
     ) -> DependencySyncOffers {
-        let siteConfigURL = sourceDirectory.appendingPathComponent(".site-config")
-        if let siteConfigContents = try? String(contentsOf: siteConfigURL, encoding: .utf8),
-           let stampedVersion = SiteConfigFile.value(forKey: "ANGLESITE_VERSION", in: siteConfigContents),
-           stampedVersion == runningAppVersion {
-            return DependencySyncOffers()
-        }
-
         guard let sitePackageText = try? String(
                 contentsOf: sourceDirectory.appendingPathComponent("package.json"), encoding: .utf8),
               let siteDeps = try? PackageJSONDependencies.extract(from: sitePackageText),
@@ -62,8 +64,11 @@ public enum DependencySyncChecker {
             foreignRequirements: DependencyPeerCheck.foreignRequirements(
                 sourceDirectory: sourceDirectory, untrackedDependencyNames: untrackedNames,
                 trackedDependencyNames: Set(templateDeps.keys)))
+        let unreported = held.filter {
+            baseline?[DependencyBaseline.key(forHeldUpdate: $0.offer.name)] != $0.offer.offeredRange
+        }
         return DependencySyncOffers(
-            updates: allowed, additions: offers.additions, heldUpdates: held, overrides: overrides)
+            updates: allowed, additions: offers.additions, heldUpdates: unreported, overrides: overrides)
     }
 
     /// The template's `overrides` to add beside the offered packages (#2673), checked against the

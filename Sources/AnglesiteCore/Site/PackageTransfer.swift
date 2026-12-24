@@ -109,12 +109,12 @@ public enum PackageTransfer {
     public static func majorUpdatesAtFirstOpen(
         of sourceDir: URL, templateDirectory: URL, runningAppVersion: String
     ) -> [DependencyUpdateOffer] {
-        DependencySyncChecker.check(
+        ExistingSiteMigration.packageUpdates(
             sourceDirectory: sourceDir,
             configDirectory: sourceDir.appendingPathComponent(".anglesite", isDirectory: true),
             templateDirectory: templateDirectory,
             runningAppVersion: runningAppVersion
-        ).majorUpdates
+        )?.offers.majorUpdates ?? []
     }
 
     /// Copy `sourceDir`'s tree into a new package's `Source/`, preserving an existing `.git`,

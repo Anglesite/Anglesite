@@ -2,13 +2,16 @@ import Foundation
 
 /// Applies an accepted dependency-sync decision (spec §6, #1108): rewrites
 /// `package.json`'s version ranges and inserts any accepted new-dependency
-/// entries and the `overrides` they need (#2673), deletes the now-stale `package-lock.json` (so the next preview
-/// boot's existing `hydrate.sh` regenerates one via its normal `npm install`
-/// path — no new container-exec machinery), refreshes the baseline for
-/// updates, additions and overrides, and bumps the `ANGLESITE_VERSION` stamp. The
-/// lockfile delete, baseline save, and version bump are best-effort (`try?`)
-/// once the package.json rewrite itself has succeeded — none of them are
+/// entries and the `overrides` they need (#2673), replaces the now-stale `package-lock.json`,
+/// refreshes the baseline for updates, additions, overrides and held-back updates, and bumps the
+/// `ANGLESITE_VERSION` stamp. The lockfile change, baseline save, and version bump are best-effort
+/// (`try?`) once the package.json rewrite itself has succeeded — none of them are
 /// things the user's file-open flow should hard-fail on.
+///
+/// The lockfile becomes the template's own when the site now declares exactly the packages the
+/// template does: those versions were tested together, and the preview installs them from the
+/// image without a download. For any other site it is deleted, so the next preview boot's
+/// `hydrate.sh` resolves the packages through its normal `npm install` path.
 public enum DependencySyncApplier {
     /// The only failures `apply` surfaces — both about the `package.json` rewrite itself. Every
     /// later step (lockfile delete, baseline save, version stamp) is deliberately best-effort
@@ -21,19 +24,40 @@ public enum DependencySyncApplier {
         case writeFailed
     }
 
+    /// What one ``apply(_:sourceDirectory:configDirectory:templateDirectory:runningAppVersion:)``
+    /// did to the site.
+    public struct Applied: Sendable, Equatable {
+        /// The offers that are in `package.json` now, and the held-back updates it recorded.
+        public let offers: DependencySyncOffers
+        /// The `Source/`-relative paths that changed, for the caller to commit. A publish builds
+        /// only committed work (#2255), so without a commit it keeps the old packages.
+        public let changedPaths: [String]
+    }
+
     /// Applies accepted `offers` to the site: rewrites `Source/package.json`'s version ranges,
-    /// then best-effort deletes the stale lockfile, folds the offered ranges into the
+    /// then best-effort replaces the stale lockfile, folds the offered ranges into the
     /// ``DependencyBaseline``, and stamps `.site-config`'s `ANGLESITE_VERSION` with
-    /// `runningAppVersion` so ``DependencySyncChecker``'s fast-path gate skips this site until
-    /// the app itself updates again.
+    /// `runningAppVersion`, as a record of which app last changed the packages.
+    ///
+    /// - Parameters:
+    ///   - offers: What ``DependencySyncChecker`` found, or one offer of it.
+    ///   - sourceDirectory: The site's `Source/`.
+    ///   - configDirectory: The site's `Config/`.
+    ///   - templateDirectory: The directory the offers came from, for its lockfile. With `nil` the
+    ///     site's lockfile is always deleted.
+    ///   - runningAppVersion: The app's version, or `nil` when it has none (a test host): the stamp
+    ///     then stays as it is.
+    /// - Returns: What was really written. An offer whose place isn't in the file is not in it.
     /// - Throws: `ApplyError` only when `package.json` can't be read or written — the one step
     ///   whose failure would leave the offer silently unapplied.
+    @discardableResult
     public static func apply(
         _ offers: DependencySyncOffers,
         sourceDirectory: URL,
         configDirectory: URL,
-        runningAppVersion: String
-    ) throws {
+        templateDirectory: URL? = nil,
+        runningAppVersion: String?
+    ) throws -> Applied {
         let packageJSONURL = sourceDirectory.appendingPathComponent("package.json")
         guard let originalText = try? String(contentsOf: packageJSONURL, encoding: .utf8) else {
             throw ApplyError.readFailed
@@ -64,8 +88,10 @@ public enum DependencySyncApplier {
         // a decision that lands nothing — e.g. every bump was held back by a foreign peer
         // range, or a stale offer's target isn't in the file — must not force the next boot
         // through a from-scratch resolve for an unchanged dependency set.
+        var changedPaths: [String] = []
         if updatedText != originalText {
-            try? FileManager.default.removeItem(at: sourceDirectory.appendingPathComponent("package-lock.json"))
+            changedPaths = ["package.json", lockfileName]
+            replaceLockfile(sourceDirectory: sourceDirectory, packageText: updatedText, templateDirectory: templateDirectory)
         }
 
         // Seed from every dependency in the freshly-written package.json when the
@@ -87,21 +113,50 @@ public enum DependencySyncApplier {
         // no-opped would make `DependencySync.diff`'s gates think it already
         // landed and withhold it forever, with no way for the user to ever see or
         // recover it.
-        for offer in offers.updates where landed[offer.name] == offer.offeredRange {
-            newBaseline[offer.name] = offer.offeredRange
-        }
-        for offer in offers.additions where landed[offer.name] == offer.offeredRange {
-            newBaseline[offer.name] = offer.offeredRange
-        }
+        let landedUpdates = offers.updates.filter { landed[$0.name] == $0.offeredRange }
+        let landedAdditions = offers.additions.filter { landed[$0.name] == $0.offeredRange }
+        for offer in landedUpdates { newBaseline[offer.name] = offer.offeredRange }
+        for offer in landedAdditions { newBaseline[offer.name] = offer.offeredRange }
         // Every override in the file, not only the ones just added: the baseline answers "did this
         // site ever have it", so that an override the owner removes isn't added again.
         let landedOverrides = (try? PackageJSONDependencies.extractOverrides(from: updatedText)) ?? [:]
         newBaseline = DependencyBaseline.recording(landedOverrides, in: newBaseline)
+        for held in offers.heldUpdates {
+            newBaseline[DependencyBaseline.key(forHeldUpdate: held.offer.name)] = held.offer.offeredRange
+        }
         try? DependencyBaseline.save(newBaseline, to: configDirectory)
 
-        let siteConfigURL = sourceDirectory.appendingPathComponent(".site-config")
-        let existingConfig = (try? String(contentsOf: siteConfigURL, encoding: .utf8)) ?? ""
-        let updatedConfig = SiteConfigFile.upsert([("ANGLESITE_VERSION", runningAppVersion)], into: existingConfig)
-        try? updatedConfig.write(to: siteConfigURL, atomically: true, encoding: .utf8)
+        if let runningAppVersion, updatedText != originalText {
+            let siteConfigURL = sourceDirectory.appendingPathComponent(".site-config")
+            let existingConfig = (try? String(contentsOf: siteConfigURL, encoding: .utf8)) ?? ""
+            let updatedConfig = SiteConfigFile.upsert([("ANGLESITE_VERSION", runningAppVersion)], into: existingConfig)
+            if updatedConfig != existingConfig,
+               (try? updatedConfig.write(to: siteConfigURL, atomically: true, encoding: .utf8)) != nil {
+                changedPaths.append(".site-config")
+            }
+        }
+        return Applied(
+            offers: DependencySyncOffers(
+                updates: landedUpdates, additions: landedAdditions, heldUpdates: offers.heldUpdates,
+                overrides: offers.overrides.filter { landedOverrides[$0.key] == $0.value }),
+            changedPaths: changedPaths)
+    }
+
+    private static let lockfileName = "package-lock.json"
+
+    /// Gives the site the template's lockfile when `packageText` declares the same packages as the
+    /// template's `package.json`, and removes the site's in every other case.
+    private static func replaceLockfile(sourceDirectory: URL, packageText: String, templateDirectory: URL?) {
+        let siteLockfile = sourceDirectory.appendingPathComponent(lockfileName)
+        if let templateDirectory,
+           let templateText = try? String(
+               contentsOf: templateDirectory.appendingPathComponent("package.json"), encoding: .utf8),
+           let sitePackages = PackageJSONDependencies.installInputs(of: packageText),
+           sitePackages == PackageJSONDependencies.installInputs(of: templateText),
+           let lockfile = try? Data(contentsOf: templateDirectory.appendingPathComponent(lockfileName)),
+           (try? lockfile.write(to: siteLockfile, options: .atomic)) != nil {
+            return
+        }
+        try? FileManager.default.removeItem(at: siteLockfile)
     }
 }

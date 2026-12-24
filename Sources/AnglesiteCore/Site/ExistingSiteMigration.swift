@@ -1,6 +1,7 @@
 import Foundation
 
-/// Runs every existing-site migration step — app-owned script-file sync (`scripts/`, `src/lib/`),
+/// Runs every existing-site migration step — the packages the template moved on
+/// (``DependencySync``, #2642), app-owned script-file sync (`scripts/`, `src/lib/`),
 /// `DeployStateRelocation` (#1960: `wrangler.toml`/deploy markers from `Source/` to `Config/`),
 /// `EnvSchemaMigration` (#2374: the names-only list of the site's secrets),
 /// `EmDashBuildMigration` (#2081: an EmDash site's build scripts and `.gitignore` for adapter 15),
@@ -41,6 +42,13 @@ public enum ExistingSiteMigration {
         /// Files a later template dropped whose site copy had been changed: left in place as the
         /// owner's, and no longer kept by the app (#2179). Nothing was written for them.
         public var releasedPaths: [String] = []
+        /// The package updates, additions and overrides now in the site's `package.json`, and the
+        /// updates held back this time (#1440). `nil` when there were none.
+        public var dependencyOffers: DependencySyncOffers?
+        /// The paths the package update changed: `package.json`, `package-lock.json` and
+        /// `.site-config`. Apart from `otherTouchedPaths`, because the owner is told about them by
+        /// package name.
+        public var packagePaths: [String] = []
         /// Non-script paths this pass touched (`.site-config`, `.gitignore`, `.env.schema`,
         /// `public/.well-known/security.txt`).
         public var otherTouchedPaths: [String] = []
@@ -59,20 +67,24 @@ public enum ExistingSiteMigration {
         public init() {}
 
         /// Every path written this pass — what the committer staged.
-        public var touchedPaths: [String] { refreshedPaths + restoredPaths + removedPaths + otherTouchedPaths }
+        public var touchedPaths: [String] {
+            packagePaths + refreshedPaths + restoredPaths + removedPaths + otherTouchedPaths
+        }
         /// `true` when nothing at all was written.
         public var isEmpty: Bool { touchedPaths.isEmpty }
     }
 
     /// Runs the migration. `templateDirectory` is `nil` when the app's template can't be resolved
-    /// (matches the existing `TemplateRuntime` guards); script-file migration, and the
+    /// (matches the existing `TemplateRuntime` guards); package and script-file migration, and the
     /// `.env.schema` and an EmDash site's npm script change that depend on it, are skipped in that
     /// case, but `security.txt`/`.gitignore` migration still runs since it needs no template.
+    /// `runningAppVersion` is what a package update stamps into `.site-config`.
     /// `securityTxtDecision` is only invoked for `SecurityTxtMigrationPlan.needsDecision`.
     public static func run(
         sourceDirectory: URL,
         configDirectory: URL,
         templateDirectory: URL?,
+        runningAppVersion: String? = AppVersion.current(),
         securityTxtDecision: @Sendable () async -> SecurityTxtMigrationApplier.Decision,
         source: String,
         logCenter: LogCenter = .shared,
@@ -98,6 +110,13 @@ public enum ExistingSiteMigration {
         report.otherTouchedPaths += DeployStateRelocation.apply(sourceDirectory: sourceDirectory, configDirectory: configDirectory)
 
         if let templateDirectory {
+            // #2642: first, and into the same commit as the files below, because those files
+            // import the packages. A publish builds only committed work (#2255).
+            await updatePackages(
+                in: &report, sourceDirectory: sourceDirectory, configDirectory: configDirectory,
+                templateDirectory: templateDirectory, runningAppVersion: runningAppVersion,
+                source: source, logCenter: logCenter)
+
             let plan = TemplateScriptsSyncChecker.check(
                 sourceDirectory: sourceDirectory, configDirectory: configDirectory, templateDirectory: templateDirectory
             )
@@ -254,7 +273,61 @@ public enum ExistingSiteMigration {
         return report
     }
 
-    /// ``run(sourceDirectory:configDirectory:templateDirectory:securityTxtDecision:source:logCenter:gitCommitBatch:)``
+    /// The package updates that ``run(sourceDirectory:configDirectory:templateDirectory:runningAppVersion:securityTxtDecision:source:logCenter:gitCommitBatch:)``
+    /// makes on a site, and the directory they come from. An import asks about them first
+    /// (``PackageTransfer/majorUpdatesAtFirstOpen(of:templateDirectory:runningAppVersion:)``), so
+    /// both must get them here. `nil` when there are none.
+    static func packageUpdates(
+        sourceDirectory: URL,
+        configDirectory: URL,
+        templateDirectory: URL,
+        runningAppVersion: String?
+    ) -> (offers: DependencySyncOffers, template: URL)? {
+        // A site whose kind can't be read may be an EmDash one, which follows other packages.
+        let kind = SiteEditingSurfaces.forSourceDirectory(sourceDirectory).kind
+        if case .unrecognized = kind { return nil }
+        // A static site keeps the Worker code it was made with, and code from before December 2026
+        // doesn't build with today's packages. So until that code is updated too (#2642), such a
+        // site gets new packages only with a new app version. An EmDash site's Worker code is
+        // current (#2177), and without the packages it is the one that doesn't build.
+        if kind != .emdash, let runningAppVersion,
+           let config = try? String(contentsOf: sourceDirectory.appendingPathComponent(".site-config"), encoding: .utf8),
+           SiteConfigFile.value(forKey: "ANGLESITE_VERSION", in: config) == runningAppVersion { return nil }
+        let packageTemplate = EmDashScaffold.packageTemplateDirectory(templateURL: templateDirectory, kind: kind)
+        let offers = DependencySyncChecker.check(
+            sourceDirectory: sourceDirectory, configDirectory: configDirectory, templateDirectory: packageTemplate)
+        return offers.isEmpty ? nil : (offers, packageTemplate)
+    }
+
+    /// Brings the site's `package.json` up to the template's and records the result in `report`.
+    /// A file that can't be written stays as it was; the next pass finds the same updates.
+    private static func updatePackages(
+        in report: inout Report,
+        sourceDirectory: URL,
+        configDirectory: URL,
+        templateDirectory: URL,
+        runningAppVersion: String?,
+        source: String,
+        logCenter: LogCenter
+    ) async {
+        guard let (offers, packageTemplate) = packageUpdates(
+            sourceDirectory: sourceDirectory, configDirectory: configDirectory, templateDirectory: templateDirectory,
+            runningAppVersion: runningAppVersion) else { return }
+        do {
+            let applied = try DependencySyncApplier.apply(
+                offers, sourceDirectory: sourceDirectory, configDirectory: configDirectory,
+                templateDirectory: packageTemplate, runningAppVersion: runningAppVersion)
+            report.dependencyOffers = applied.offers.isEmpty ? nil : applied.offers
+            report.packagePaths = applied.changedPaths
+        } catch {
+            report.failedPaths.append("package.json")
+            await logCenter.append(
+                source: source, stream: .stderr,
+                text: "Existing-site migration couldn't update the site's packages (\(error)) — it will be retried on the next open.")
+        }
+    }
+
+    /// ``run(sourceDirectory:configDirectory:templateDirectory:runningAppVersion:securityTxtDecision:source:logCenter:gitCommitBatch:)``
     /// for a caller with no UI to ask through — `SiteOperations`'s headless App Intents/Shortcuts/
     /// Siri path (design doc "Noninteractive flows"). App-owned files are applied exactly as in the
     /// windowed path; only the one owner-facing question (`security.txt`) defaults, to Preserve.
