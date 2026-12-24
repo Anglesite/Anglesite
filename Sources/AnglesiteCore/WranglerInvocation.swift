@@ -133,6 +133,9 @@ public enum WranglerInvocation {
     /// that the site's own build wrote and the pre-deploy check scanned: Vite copies its public
     /// directory unchanged.
     ///
+    /// `cacheDir`, because `node_modules` is a link to the site's: in the default one, `cf dev`
+    /// deletes the bundled dependencies that the site's running `astro dev` serves.
+    ///
     /// - Parameter siteRoot: The site's directory, as seen from the one the files are staged into.
     static func staticWorkerProject(siteRoot: String) -> KeyValuePairs<String, String> {
         [
@@ -144,7 +147,7 @@ public enum WranglerInvocation {
                 import { cloudflare } from "@cloudflare/vite-plugin";
                 import { defineConfig } from "vite";
 
-                export default defineConfig({ publicDir: "\(siteRoot)/dist", plugins: [cloudflare()] });
+                export default defineConfig({ cacheDir: ".vite", publicDir: "\(siteRoot)/dist", plugins: [cloudflare()] });
 
                 """,
         ]
@@ -242,6 +245,10 @@ public enum WranglerInvocation {
         return try CloudflareConfigScript.render(worker)
     }
 
+    /// Why ``localWorkerArgv(directory:port:)`` stopped when the site's packages aren't all there.
+    static let localWorkerToolMissingReason =
+        "This site's social features run locally with Cloudflare's cf tool, and that tool isn't fully installed in the site's preview yet. Anglesite installs the site's packages when the preview starts, so restarting the preview should fix this."
+
     public enum LocalWorkerError: Error, Equatable, CustomStringConvertible {
         /// None of the active features has code to run.
         case noWorker
@@ -267,7 +274,8 @@ public enum WranglerInvocation {
     public static func localWorkerArgv(directory: String, port: UInt32) -> [String] {
         ["sh", "-lc", """
             cd \(directory) || exit 1; \
-            if [ ! -x node_modules/.bin/cf ]; then echo "\(cfMissingReason)"; exit \(cfMissingExitCode); fi; \
+            if [ ! -x node_modules/.bin/cf ] || [ ! -f node_modules/@cloudflare/vite-plugin/package.json ]; then \
+            echo "\(localWorkerToolMissingReason)"; exit \(cfMissingExitCode); fi; \
             exec node_modules/.bin/cf dev --port \(port) --strictPort --host 127.0.0.1 </dev/null
             """]
     }
