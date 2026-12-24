@@ -177,7 +177,13 @@ See [#644](https://github.com/Anglesite/Anglesite/issues/644) /
   files in the repo share that name.
 - **Fails at "Check no test UserDefaults suites leaked":** a test used a
   hand-rolled `UserDefaults(suiteName:)` instead of
-  `AnglesiteTestSupport`'s `TemporaryUserDefaults` and left a plist behind.
+  `AnglesiteTestSupport`'s `TemporaryUserDefaults` and left a plist behind,
+  or a test process of this job crashed before its clean-up. Suites that an
+  earlier job left in the scratch folder on the self-hosted Mac are not the
+  cause: the step "Delete test UserDefaults suites left by an earlier job"
+  deletes them before the tests, so nobody has to do it by hand. It does not
+  touch `~/Library/Preferences`; a `test-anglesite-*.plist` there stays until
+  someone deletes it in the runner's account.
   See `CONTRIBUTING.md` ▸ Testing and
   [#1727](https://github.com/Anglesite/Anglesite/issues/1727).
 - **Fails at "Test" with suites named in the timing-sensitive filter still
@@ -723,8 +729,10 @@ covers the whole Mac and the nightly, so builds and the other steps overlap
 but build-test's test runs do not (the ThreadSanitizer suites, a small
 filtered set, are not locked). It is not wiped between jobs:
 `actions/checkout` cleans the workspace, but anything a job leaves elsewhere
-in the account's home (a leaked test `UserDefaults` suite, say) is still
-there for the next one. The account has no `sudo`, which is why the "Select
+in the account's home is still there for the next one. For the test
+`UserDefaults` suites that a crashed or cancelled run leaves, each job that
+checks for leaks first runs `scripts/check-test-userdefaults-leak.sh
+--clean-leftovers`. The account has no `sudo`, which is why the "Select
 latest available Xcode" steps use the Xcode the machine already has
 selected. Its tests share the machine-wide `scripts/swift-test.sh` lock with
 anyone else testing on that Mac.

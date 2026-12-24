@@ -14,6 +14,23 @@
 # suite regressed to a plain `UserDefaults(suiteName:)` name, which cfprefsd never reclaims).
 # On a Mac that still carries the pre-#1727 backlog, clear it once first:
 #   rm ~/Library/Preferences/test-anglesite-*.plist
+#
+# Usage:
+#   scripts/check-test-userdefaults-leak.sh                    # check, after the tests
+#   scripts/check-test-userdefaults-leak.sh --clean-leftovers  # CI only, before the tests
+#
+# --clean-leftovers deletes the suites that an earlier job left in the scratch directory. A
+# crashed or cancelled test process never reaches cleanup(), and the self-hosted Mac is not
+# wiped between jobs, so without this one crash fails the check above in every later job. It
+# deletes only entries directly in that directory whose name starts with `test-anglesite-`, and
+# prints each one with its contents first. It keeps (and fails on) an entry that holds a file
+# the helper did not write. It never touches ~/Library/Preferences: that folder belongs to the
+# whole account, and a plist there is a test bug to fix.
+#
+# It cannot delete the live suites of another job: a runner takes one job at a time, and no two
+# runners share a scratch directory. scripts/setup-selfhosted-mac-runner.sh gives each runner
+# its own; only a first runner installed before that uses the account's temporary directory. A
+# developer's Mac has no such rule, so the option refuses to run outside GitHub Actions.
 set -u
 
 prefix="test-anglesite-"
@@ -25,7 +42,42 @@ tmpdir="${ANGLESITE_TEST_SCRATCH_DIR:-}"
 [ -n "$tmpdir" ] || tmpdir="${TMPDIR:-/tmp}"
 status=0
 
-scratch=$(find "$tmpdir" -maxdepth 1 -name "${prefix}*" 2>/dev/null | sort)
+case "${1:-}" in
+  '') ;;
+  --clean-leftovers)
+    if [ "${GITHUB_ACTIONS:-}" != true ]; then
+      echo "--clean-leftovers is for CI only: here it could delete the suites of a test run in progress" >&2
+      exit 64
+    fi
+    found=0
+    # -mindepth 1: never the scratch directory itself. A symbolic link is unlinked, not followed.
+    while IFS= read -r entry; do
+      [ -n "$entry" ] || continue
+      found=$((found + 1))
+      echo "Left by an earlier job: $entry"
+      find "$entry" -mindepth 1 | sed 's/^/  holds /'
+      if [ -n "$(find "$entry" -mindepth 1 ! -name "${prefix}*")" ]; then
+        echo "::error title=Unexpected file in a leftover test suite::Not deleted: $entry holds a file that the tests did not write"
+        status=1
+      elif rm -rf "$entry"; then
+        echo "  deleted"
+      else
+        echo "::error title=Cannot delete a leftover test suite::$entry"
+        status=1
+      fi
+    done <<EOF
+$(find "$tmpdir" -mindepth 1 -maxdepth 1 -name "${prefix}*" 2>/dev/null | sort)
+EOF
+    [ "$found" -gt 0 ] || echo "OK: no earlier job left ${prefix}* suites in $tmpdir"
+    exit "$status"
+    ;;
+  *)
+    echo "usage: $0 [--clean-leftovers]" >&2
+    exit 64
+    ;;
+esac
+
+scratch=$(find "$tmpdir" -mindepth 1 -maxdepth 1 -name "${prefix}*" 2>/dev/null | sort)
 if [ -n "$scratch" ]; then
   echo "::error title=Leaked test UserDefaults scratch suites::$(printf '%s\n' "$scratch" | wc -l | tr -d ' ') left in $tmpdir"
   printf '%s\n' "$scratch"
