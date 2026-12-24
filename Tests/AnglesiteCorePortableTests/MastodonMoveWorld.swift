@@ -22,6 +22,10 @@ final class MastodonMoveWorld: @unchecked Sendable {
             [("bo@social.example", "https://social.example/users/bo"), ("cy", "https://mastodon.example/users/cy")],
             [("di@other.example", "https://other.example/u/di")],
         ]
+        /// Accounts that `amy` follows and that moved: the old actor, and the new `acct` and actor.
+        var moves: [String: (acct: String, actor: String)] = [:]
+        /// The accounts that list their old address, as they must. Without this, a move isn't proven.
+        var listsOldAddress = true
         var signedInAs = "amy"
         var allowsApps = true
         var allowsLookup = true
@@ -110,6 +114,12 @@ final class MastodonMoveWorld: @unchecked Sendable {
             else { return notFound }
             return ok(["links": [["rel": "self", "type": "application/activity+json", "href": actor]]])
         }
+        if let move = state.moves[url.absoluteString] {
+            return ok(["id": url.absoluteString, "movedTo": move.actor])
+        }
+        if let move = state.moves.first(where: { $0.value.actor == url.absoluteString }) {
+            return ok(["id": url.absoluteString, "alsoKnownAs": state.listsOldAddress ? [move.key] : []])
+        }
         return url.host == "site.example"
             ? siteAnswer(request, url, state, ok: { ok($0) }, notFound: notFound)
             : oldServerAnswer(request, url, query, state, ok: ok, notFound: notFound)
@@ -182,7 +192,11 @@ final class MastodonMoveWorld: @unchecked Sendable {
             guard isSignedIn else { return (401, Data("{}".utf8), [:]) }
             let page = Int(query["max_id"] ?? "0") ?? 0
             let accounts = state.following[page].enumerated().map { index, entry in
-                ["id": "\(page)-\(index)", "username": "x", "acct": entry.acct, "uri": entry.actor]
+                var account: [String: Any] = [
+                    "id": "\(page)-\(index)", "username": "x", "acct": entry.acct, "uri": entry.actor,
+                ]
+                account["moved"] = state.moves[entry.actor].map { ["acct": $0.acct, "uri": $0.actor] }
+                return account
             }
             guard page + 1 < state.following.count else { return ok(accounts, [:]) }
             let next = state.foreignNextPage

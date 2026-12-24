@@ -24,6 +24,37 @@ struct MastodonMoveRecordTests {
         #expect(follows.allSatisfy { $0.state == .waiting && $0.sentAt == nil })
     }
 
+    @Test("a recorded list with an account that moved gives its new address, one time (#2694)")
+    func followsTakeNewAddress() throws {
+        let following = try JSONDecoder().decode([MastodonAccount].self, from: Data(#"""
+            [{"id":"7","username":"bo","acct":"bo@old.example","uri":"https://old.example/users/bo",
+              "url":"https://old.example/@bo",
+              "moved":{"id":"8","username":"bo","acct":"bo@new.example","uri":"https://new.example/users/bo",
+                       "url":"https://new.example/@bo"}},
+             {"id":"9","username":"cy","acct":"cy","uri":"https://mastodon.example/users/cy","moved":null},
+             {"id":"8","username":"bo","acct":"bo@new.example","uri":"https://new.example/users/bo"},
+             {"id":"10","username":"di","acct":"di@old.example","uri":"https://old.example/users/di",
+              "moved":{"id":"11","username":"di","acct":"di"}},
+             {"id":"12","username":"amy","acct":"amy@old.example","uri":"https://old.example/users/amy",
+              "moved":{"id":"13","username":"site","acct":"site@site.example","uri":"https://site.example/users/site"}}]
+            """#.utf8))
+        let follows = MastodonMoveRecord.follows(
+            from: following.map(\.followTarget), server: "mastodon.example",
+            ownActors: ["https://site.example/users/site"], siteHost: "site.example")
+        // A server older than Mastodon 4.2 gives no address, so the handle is looked up later.
+        #expect(follows.map(\.handle) == ["bo@new.example", "cy@mastodon.example", "di@mastodon.example"])
+        #expect(follows.map(\.actor) == ["https://new.example/users/bo", "https://mastodon.example/users/cy", nil])
+    }
+
+    @Test("two handles with the same address are one account (#2694)")
+    func followsLeaveOutSameAddress() {
+        let bo = "https://social.example/users/bo"
+        let follows = MastodonMoveRecord.follows(
+            from: [("bo@social.example", bo), ("bo@example.com", bo)],
+            server: "mastodon.example", ownActors: [], siteHost: nil)
+        #expect(follows.map(\.handle) == ["bo@social.example"])
+    }
+
     @Test("reads the handles from Mastodon's exported file, and none from some other file")
     func followsFile() {
         let file = """

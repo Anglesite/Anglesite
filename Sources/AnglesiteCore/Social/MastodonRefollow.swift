@@ -58,12 +58,17 @@ struct MastodonRefollow: Sendable {
 
         let membership = CommunityMembershipClient(
             ownActorURL: siteActor, publishToken: publishToken, transport: transport)
-        for index in follows.indices where isDue(follows[index]) {
+        for handle in follows.filter(isDue).map(\.handle) {
+            guard let index = follows.firstIndex(where: { $0.handle == handle }) else { continue }
             try Task.checkCancellation()
             let target: URL
             switch await lookUp(follows[index]) {
             case .found(let actor):
-                target = actor
+                // The old server's list already has the new address of an account that moved. A file
+                // doesn't, and an account that hasn't accepted in a day may have moved since.
+                let mayHaveMoved = follows[index].actor == nil || follows[index].state == .sent
+                target = mayHaveMoved ? await newAddress(of: actor) ?? actor : actor
+                try Task.checkCancellation()
             case .notFound:
                 follows[index].state = .notFound
                 try await save(follows)
@@ -73,6 +78,12 @@ struct MastodonRefollow: Sendable {
                 let failed = (follows[index].failedLookups ?? 0) + 1
                 follows[index].failedLookups = failed
                 if failed >= Self.maximumLookups { follows[index].state = .notFound }
+                try await save(follows)
+                continue
+            }
+            // The owner followed the old and the new address. One follow is enough.
+            guard !follows.contains(where: { $0.handle != handle && $0.actor == target.absoluteString }) else {
+                follows.remove(at: index)
                 try await save(follows)
                 continue
             }
@@ -148,6 +159,22 @@ struct MastodonRefollow: Sendable {
             isDefinite = isDefinite && Self.isDefinite(error)
         }
         return isDefinite ? .notFound : .noAnswer
+    }
+
+    /// The new address of an account that moved, or `nil` when it didn't, or when that isn't certain.
+    ///
+    /// Anyone can write another person's address in `movedTo`. So the new account must list the old
+    /// one, which is the check that Mastodon makes too. A server can refuse to show an account to a
+    /// request that isn't signed. The follow then goes to the old address, and the site's Worker,
+    /// which signs its requests, looks for the new one.
+    private func newAddress(of actor: URL) async -> URL? {
+        guard let old = try? await FediverseActorDocument.fetch(actor, transport: transport),
+              let id = old.id, URL(string: id) == actor,
+              let movedTo = old.movedTo, case .found(let target) = Self.usable(movedTo),
+              let new = try? await FediverseActorDocument.fetch(target, transport: transport),
+              new.id == movedTo, new.alsoKnownAs.contains(id)
+        else { return nil }
+        return target
     }
 
     private static func usable(_ actor: String) -> Lookup {

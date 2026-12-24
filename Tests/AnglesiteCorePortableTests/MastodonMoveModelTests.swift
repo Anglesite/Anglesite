@@ -393,6 +393,19 @@ final class MastodonMoveModelTests {
         #expect(FileManager.default.fileExists(atPath: recordFile.path))
     }
 
+    @Test("an account that moved is followed at its new address, and counted one time (#2694)")
+    func followsMovedAccount() async {
+        let (old, new) = ("https://social.example/users/bo", "https://new.example/users/bo")
+        world.state.following[1].append(("bo@new.example", new))
+        world.state.moves = [old: ("bo@new.example", new)]
+        let model = await connected()
+        #expect(model.record?.follows.count == 3)
+        world.state.movedTo = MastodonMoveWorld.siteActor
+        model.confirm()
+        await model.settled()
+        #expect(world.follows == [new, "https://mastodon.example/users/cy", "https://other.example/u/di"])
+    }
+
     @Test("follows that stopped go on from the same place when the owner asks")
     func followAgainNow() async {
         world.state.followStatus = ["https://mastodon.example/users/cy": 429]

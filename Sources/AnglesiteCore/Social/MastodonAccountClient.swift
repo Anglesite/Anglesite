@@ -37,6 +37,12 @@ struct MastodonAccount: Decodable, Sendable, Equatable {
     let source: Source?
     let moved: MoveTarget?
 
+    /// Where to follow this account now: its new address if it moved. Mastodon refuses a follow of
+    /// the old one (#2694).
+    var followTarget: (acct: String, actor: String?) {
+        moved.map { ($0.acct, $0.uri) } ?? (acct, uri)
+    }
+
     enum CodingKeys: String, CodingKey {
         case id, username, acct, uri, url, source, moved
         case avatarStatic = "avatar_static"
