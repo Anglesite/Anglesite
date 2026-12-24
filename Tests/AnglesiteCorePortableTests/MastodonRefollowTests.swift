@@ -324,4 +324,40 @@ struct MastodonRefollowTests {
         #expect(world.follows == [Self.bo])
         #expect(await saved.follows.map(\.state) == [.accepted])
     }
+
+    @Test("a server that is gone: the old server's record gives the new address", arguments: [true, false])
+    func followsMovedAccountOfDeadServer(recordsHaveActors: Bool) async throws {
+        world.state.records = ["bo@social.example": Self.bo]
+        world.state.recordsHaveActors = recordsHaveActors
+        world.state.moves = [Self.bo: ("bo@new.example", Self.newBo)]
+        world.state.webfinger = ["acct:bo@new.example": Self.newBo]
+        world.state.unreadable = [Self.bo]
+        let saved = Saved([MastodonFollow(handle: "bo@social.example", actor: nil)])
+        try await refollow().run(saved.follows) { await saved.save($0) }
+        #expect(world.follows == [Self.newBo])
+    }
+
+    @Test("a server that answers only signed requests: the Worker's follow of the new address counts")
+    func countsWorkersFollowOfUnreadableAccount() async throws {
+        world.state.records = ["bo@social.example": Self.bo]
+        world.state.unreadable = [Self.bo]
+        let saved = Saved([MastodonFollow(handle: "bo@social.example", actor: Self.bo)])
+        try await refollow().run(saved.follows) { await saved.save($0) }
+        world.state.moves = [Self.bo: ("bo@new.example", Self.newBo)]
+        world.state.siteFollowing = [Self.newBo]
+        clock.advance(by: MastodonRefollow.patience)
+        try await refollow().run(saved.follows) { await saved.save($0) }
+        #expect(world.follows == [Self.bo])
+        #expect(await saved.follows.map(\.state) == [.accepted])
+    }
+
+    @Test("an account that can't be read, and that didn't move, keeps its address")
+    func keepsUnreadableAddress() async throws {
+        world.state.webfinger = ["acct:bo@social.example": Self.bo]
+        world.state.records = ["bo@social.example": Self.bo]
+        world.state.unreadable = [Self.bo]
+        let saved = Saved([MastodonFollow(handle: "bo@social.example", actor: nil)])
+        try await refollow().run(saved.follows) { await saved.save($0) }
+        #expect(world.follows == [Self.bo])
+    }
 }

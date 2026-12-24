@@ -26,6 +26,12 @@ final class MastodonMoveWorld: @unchecked Sendable {
         var moves: [String: (acct: String, actor: String)] = [:]
         /// The accounts that list their old address, as they must. Without this, a move isn't proven.
         var listsOldAddress = true
+        /// Actors that nobody can read without a signed request, or whose server is gone.
+        var unreadable: Set<String> = []
+        /// The old server's records of other accounts: the handle, and the actor. `moves` applies.
+        var records: [String: String] = [:]
+        /// Whether the old server is from before Mastodon 4.2, which gives no actor addresses.
+        var recordsHaveActors = true
         var signedInAs = "amy"
         var allowsApps = true
         var allowsLookup = true
@@ -114,6 +120,7 @@ final class MastodonMoveWorld: @unchecked Sendable {
             else { return notFound }
             return ok(["links": [["rel": "self", "type": "application/activity+json", "href": actor]]])
         }
+        if state.unreadable.contains(url.absoluteString) { return (401, Data("{}".utf8), [:]) }
         if let move = state.moves[url.absoluteString] {
             return ok(["id": url.absoluteString, "movedTo": move.actor])
         }
@@ -204,6 +211,16 @@ final class MastodonMoveWorld: @unchecked Sendable {
             return ok(accounts, ["Link": "<\(next)>; rel=\"next\", <https://mastodon.example/x>; rel=\"prev\""])
         case "/api/v1/accounts/lookup":
             guard state.allowsLookup else { return (401, Data("{}".utf8), [:]) }
+            if let acct = query["acct"], let actor = state.records[acct] {
+                var record: [String: Any] = ["id": "2", "username": "x", "acct": acct]
+                var target: [String: Any]? = state.moves[actor].map { ["acct": $0.acct] }
+                if state.recordsHaveActors {
+                    record["uri"] = actor
+                    target?["uri"] = state.moves[actor]?.actor
+                }
+                record["moved"] = target
+                return ok(record, [:])
+            }
             guard query["acct"] == "amy" else { return notFound }
             var account: [String: Any] = ["id": "1", "username": "amy", "acct": "amy", "uri": oldActor]
             account["moved"] = moved
