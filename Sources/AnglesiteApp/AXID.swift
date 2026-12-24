@@ -72,6 +72,8 @@ enum AXID {
     static let settingsMovedFromAdd = "settings.workers.movedFrom.add"
     /// The button there that opens the Move from Mastodon assistant (#2671).
     static let settingsMoveFromMastodon = "settings.workers.movedFrom.assistant"
+    /// The switch there that lets in posting apps without a bound sign-in (#2686).
+    static let settingsPostingApps = "settings.workers.postingApps"
     /// A Workers-tab row's activation switch, keyed by the catalog's worker id
     /// (`WorkerDescriptor.id`, e.g. `solid-pod`) — stable and non-localized, unlike the
     /// catalog-supplied display name that is the switch's only label.
@@ -170,7 +172,7 @@ enum AXID {
         mainPaneTakeoverHeader, mainPaneTakeoverDone,
         settingsTabs, settingsWorkersLogs, settingsWorkersAnalytics,
         settingsWorkersIssues, settingsWorkersIssuesSetup, settingsTypographyToggle,
-        settingsMovedFromField, settingsMovedFromAdd, settingsMoveFromMastodon,
+        settingsMovedFromField, settingsMovedFromAdd, settingsMoveFromMastodon, settingsPostingApps,
         mastodonMoveHandle, mastodonMoveSignIn, mastodonMoveCopyProfile, mastodonMoveFollowAgain,
         mastodonMoveConfirm, mastodonMoveOpenPage,
         settingsTypographySourceCheck,

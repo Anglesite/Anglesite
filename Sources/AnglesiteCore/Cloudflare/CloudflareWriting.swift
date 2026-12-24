@@ -38,6 +38,10 @@ public protocol CloudflareWriting: Sendable {
     func attachWorkersCustomDomain(
         hostname: String, workerScriptName: String, apiToken: String
     ) async throws -> CustomDomainAttachResult
+    /// The Worker script that `hostname` is attached to now, or `nil` when it is attached to none or
+    /// no active zone on the account holds it. Changes nothing. The default answer is `nil`, so a
+    /// client that can't look never vouches for a domain.
+    func workerAttached(to hostname: String, apiToken: String) async throws -> String?
     /// Toggles Markdown for Agents (`content_converter`) for the zone owning `hostname` — the
     /// edge feature that serves an HTML→Markdown-converted response to requests carrying
     /// `Accept: text/markdown` (#1247). Resolves the zone from `hostname` itself, mirroring
@@ -47,6 +51,11 @@ public protocol CloudflareWriting: Sendable {
     /// skip, not an error.
     @discardableResult
     func setMarkdownForAgents(hostname: String, enabled: Bool, apiToken: String) async throws -> Bool
+}
+
+extension CloudflareWriting {
+    /// Vouches for no domain. See the requirement.
+    public func workerAttached(to hostname: String, apiToken: String) async throws -> String? { nil }
 }
 
 /// Payload for creating a DNS record via the Cloudflare API.

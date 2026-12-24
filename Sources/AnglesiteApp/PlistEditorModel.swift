@@ -310,6 +310,11 @@ final class PlistEditorModel {
     var movedFromErrorDetail: String? { movedFromFailure?.detail }
     private let accountResolverTransport: CommunityActorResolver.Transport
 
+    /// Whether posting apps that can't bind their sign-in to one device are let in (#2686), from
+    /// `.site-config` — see `PostingAppAccess`. Loaded by `loadWorkers()`.
+    private(set) var allowsMorePostingApps = false
+    private(set) var postingAppsFailure: OwnerFacingCopy.Failure?
+
     private let configDirectory: URL?
     private let workerCatalogProvider: @Sendable () async -> [WorkerDescriptor]
     private let graphSnapshotProvider: @MainActor () -> SiteGraphExplorerSnapshot?
@@ -1558,6 +1563,8 @@ final class PlistEditorModel {
         activityPubUsernameError = nil
         movedFromAccounts = MovedFromAccounts.load(siteDirectory: sourceDirectory)
         movedFromFailure = nil
+        allowsMorePostingApps = PostingAppAccess.bearerTokensSince(siteDirectory: sourceDirectory) != nil
+        postingAppsFailure = nil
         // `actorURL` is nilable here (an unresolvable/malformed site URL doesn't skip the check,
         // it just narrows it to the local outbox ledger) — see `isActivityPubHandleLocked`'s own
         // doc comment for why that matters.
@@ -1648,6 +1655,28 @@ final class PlistEditorModel {
                 next: String(localized: "Try again."),
                 error: error)
             return false
+        }
+    }
+
+    /// Lets in, or keeps out, posting apps that can't bind their sign-in to one device (#2686). It
+    /// takes effect at the next publish. An unreadable `.site-config` fails here rather than being
+    /// replaced by one that holds only this line.
+    func setAllowsMorePostingApps(_ isAllowed: Bool) {
+        do {
+            let existing = try WebsiteAnalyticsAsset.loadConfig(siteDirectory: sourceDirectory)
+            let updated = PostingAppAccess.setting(isAllowed, in: existing)
+            if updated != existing {
+                try updated.write(
+                    to: sourceDirectory.appendingPathComponent(".site-config"), atomically: true, encoding: .utf8)
+            }
+            allowsMorePostingApps = isAllowed
+            postingAppsFailure = nil
+        } catch {
+            postingAppsFailure = OwnerFacingCopy.failure(
+                String(localized: "Anglesite couldn't save the setting for posting apps."),
+                safe: String(localized: "Your published site is unchanged."),
+                next: String(localized: "Try again."),
+                error: error)
         }
     }
 
@@ -2025,12 +2054,19 @@ final class PlistEditorModel {
     /// lives with the activation flow, not a buried always-visible setting the owner must
     /// discover before it means anything.
     var activityPubActive: Bool {
+        isWorkerOn(WorkerComposition.activitypubWorkerID)
+    }
+
+    /// Whether apps can sign in to post to the site or to read with it, so the setting for them
+    /// (`allowsMorePostingApps`) does something.
+    var postingAppsActive: Bool {
+        isWorkerOn(WorkerComposition.micropubWorkerID) || isWorkerOn(WorkerComposition.microsubWorkerID)
+    }
+
+    private func isWorkerOn(_ id: String) -> Bool {
         workerGroups
             .flatMap(\.rows)
-            .contains { row in
-                row.id == WorkerComposition.activitypubWorkerID
-                    && row.status == .settingsActivated(isOn: true)
-            }
+            .contains { $0.id == id && $0.status == .settingsActivated(isOn: true) }
     }
 
     /// The deployed worker script is named after the site slug — the same derivation the deploy

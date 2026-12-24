@@ -690,12 +690,20 @@ One Apple-silicon Mac, registered to this repository with the label
   self-hosted nightly failing (Xcode 27 + container suites)".
 - **Any of `ci.yml`'s four macOS jobs that the `SELFHOSTED_MAC_JOBS`
   repository variable names**, for pushes to `main` and for pull requests
-  from branches in this repository. `gh variable set SELFHOSTED_MAC_JOBS --body "ios-build"` moves
+  from branches in this repository, Dependabot's included. `gh variable set SELFHOSTED_MAC_JOBS --body "ios-build"` moves
   one job; the value is a comma-separated list of job ids (`build-test`,
-  `concurrency-tsan`, `xcode27-compile`, `ios-build`). Fork PRs, Dependabot PRs
-  and manual runs always use hosted runners. `main` moved here because GitHub
-  gives up on a hosted Mac job after 15 minutes in the queue, which left
-  `main` red with nothing wrong in the code.
+  `concurrency-tsan`, `xcode27-compile`, `ios-build`). Fork PRs and manual
+  runs always use hosted runners. `main` moved here because
+  GitHub gives up on a hosted Mac job after 15 minutes in the queue, which left
+  `main` red with nothing wrong in the code. Dependabot PRs moved for the same
+  reason (owner decision, 2026-12-23).
+
+  When `dependabot-attributions.yml` pushes new manifests to a Dependabot
+  branch, the new commit gets two CI runs. The one it starts itself is a manual
+  run, so it stays on hosted runners. The other is a `pull_request` run that
+  waits until someone approves it. Approve that run to use the Mac when GitHub
+  has none free. The approval is not a security gate: Dependabot's own first run
+  of the PR needs none, so the packages already run on the Mac then.
 
 **If macOS jobs sit "Queued" with no runner picking them up,** the Mac is
 off, asleep or the runner is stopped, and the variable still points jobs at
@@ -732,7 +740,14 @@ also persistent, and its own files belong to that account: a malicious job
 could alter the runner and so affect later jobs, including the nightly,
 whose token can write issues (and nothing else). Moving to a fresh VM per
 job would close that; until then, treat push access to this repository as
-access to that account. Do not put
+access to that account. Dependabot PRs add to this risk: their package code
+runs there before anyone has reviewed it. `build-test` installs the npm
+packages with `--ignore-scripts`, so no install script runs, but the tests that
+build the template still run the packages. The option does nothing for a Swift
+package bump: its manifest is evaluated, and its code is compiled and run in the
+test jobs there. To send Dependabot PRs back to hosted runners, add
+`&& github.event.pull_request.user.login != 'dependabot[bot]'` to the four
+`runs-on` conditions again. Do not put
 secrets in that account, and do not relax the fork-approval setting while
 the runner is registered.
 
@@ -791,7 +806,7 @@ out to different directories, and a cached `.pcm` file embeds that path, so a
 cache saved by one would break the other. The restore and save steps of
 `build-test`, `xcode27-compile` and `concurrency-tsan` therefore run only on
 hosted runners. While `SELFHOSTED_MAC_JOBS` sends `main` to the Mac, pushes do
-not refresh the macOS caches, so a hosted run (a fork PR, a Dependabot PR or
+not refresh the macOS caches, so a hosted run (a fork PR or
 a manual run) can start cold and take longer. To warm all three, run the
 workflow by hand on `main` (Actions ▸ CI ▸ Run workflow): manual runs are
 hosted, so that run saves them. The Linux cache is not affected.

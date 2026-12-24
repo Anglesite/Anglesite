@@ -114,6 +114,55 @@ struct SettingsCommitterTests {
         #expect(try Repo.git(["show", "HEAD:\(path)"], in: repo.host) == "two")
     }
 
+    @Test("a file saved in the code editor is published alone, and one outside the site is left alone (#2679)")
+    func editedFile() async throws {
+        let repo = try repo()
+        let path = "src/pages/[slug].astro"
+        try Repo.write("<h1>New</h1>\n", repo.host, path)
+        try Repo.write("half-written\n", repo.host, "src/pages/other.astro")
+
+        await SettingsCommitter.commitEditedFile(repo.host.appendingPathComponent(path), in: repo.host).value
+
+        _ = try repo.prepare()
+        #expect(repo.text(repo.publish, path) == "<h1>New</h1>\n")
+        #expect(repo.text(repo.publish, "src/pages/other.astro") == nil)
+
+        // A folder whose name only starts like the site's isn't inside it.
+        let recorder = Recorder()
+        for outside in [repo.host.path + "-copy/index.astro", repo.host.path, "/tmp/index.astro"] {
+            await SettingsCommitter.commitEditedFile(URL(fileURLWithPath: outside), in: repo.host) { _, paths, message in
+                await recorder.record(paths, message)
+                return "abc"
+            }.value
+        }
+        #expect(await recorder.requests.isEmpty)
+    }
+
+    @Test("a commit in progress keeps the app from being ended, and quitting waits for it (#2679)")
+    func commitOutlivesTheSave() async {
+        let controller = SuddenTerminationController(disable: {}, enable: {})
+        let site = URL(fileURLWithPath: "/tmp/site-\(UUID().uuidString)")
+        let (gate, opener) = AsyncStream<Void>.makeStream()
+        let work = SettingsCommitter.commitEditedFile(
+            site.appendingPathComponent("index.astro"), in: site, suddenTermination: controller
+        ) { _, _, _ in
+            for await _ in gate {}
+            return "abc"
+        }
+        #expect(controller.activeLeaseCount == 1, "taken before the save returns")
+        let quit = Task {
+            await SettingsCommitter.allSettled()
+            return controller.activeLeaseCount
+        }
+        for _ in 0..<50 { await Task.yield() }
+        #expect(controller.activeLeaseCount == 1)
+
+        opener.finish()
+        await work.value
+        #expect(controller.activeLeaseCount == 0)
+        #expect(await quit.value == 0)
+    }
+
     @Test("a picture added to the site is published, and one taken out again isn't (#2679)")
     func mediaFiles() async throws {
         let repo = try repo()
