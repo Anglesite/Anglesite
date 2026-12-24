@@ -41,14 +41,6 @@ Everything but the sheet is in AnglesiteCore, and its tests run on Linux with re
 - **An answer that never came counts as sent,** and so does an error on the server. A clear refusal
   by the site puts the account back in the list. A refusal of one account skips it, so that it can't
   block the ones after it.
-- **The old server gets an end date** ([#2696](https://github.com/Anglesite/Anglesite/issues/2696)).
-  It is the start of the first day that is 75 hours or more after the move. That is the longest that
-  Mastodon can take for its [16 more tries of a delivery](https://github.com/mastodon/mastodon/blob/main/app/workers/activitypub/delivery_worker.rb).
-  The date shows only when the second round of follows is complete, because that round can ask the old
-  server for an account. The app counts from when it saw the move, which can only be later.
-- **The app closes nothing.** It can't see who runs the old server, and the end of a server can't be
-  undone. It lists the places that name the old account and changes none, because a post about the move
-  can be right as it is. The Moved From list isn't in that list: it must keep the old account.
 - **The follows are unlisted.** Each one is addressed with `bto`, which keeps it out of the public
   outbox. Mastodon shows the outbox's total as the number of posts, so 500 follows would show as 500
   posts.
@@ -58,6 +50,14 @@ Everything but the sheet is in AnglesiteCore, and its tests run on Linux with re
 - **The profile goes to the Worker as one JSON variable,** `AP_PROFILE`. A bio has line breaks and
   quotes that each config format escapes in its own way. The Worker drops each part it can't use,
   because `@dwk/activitypub` refuses to serve the whole actor for one bad link.
+- **The old server gets an end date** ([#2696](https://github.com/Anglesite/Anglesite/issues/2696)).
+  It is the start of the first day that is 75 hours or more after the move. That is the longest that
+  Mastodon can take for its [16 more tries of a delivery](https://github.com/mastodon/mastodon/blob/main/app/workers/activitypub/delivery_worker.rb).
+  The date shows only when the second round of follows is complete, because that round can ask the old
+  server for an account. The app counts from when it saw the move, which can only be later.
+- **The app closes nothing.** It can't see who runs the old server, and the end of a server can't be
+  undone. It lists the places that name the old account and changes none, because a post about the move
+  can be right as it is. The Moved From list isn't in that list: it must keep the old account.
 
 ## Limits
 
