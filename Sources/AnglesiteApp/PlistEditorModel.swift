@@ -1569,7 +1569,7 @@ final class PlistEditorModel {
         movedFromFailure = nil
         allowsMorePostingApps = PostingAppAccess.bearerTokensSince(siteDirectory: sourceDirectory) != nil
         postingAppsFailure = nil
-        if ownerSignInActive { ownerPassword.load() }
+        refreshOwnerPassword()
         // `actorURL` is nilable here (an unresolvable/malformed site URL doesn't skip the check,
         // it just narrows it to the local outbox ledger) — see `isActivityPubHandleLocked`'s own
         // doc comment for why that matters.
@@ -1756,6 +1756,7 @@ final class PlistEditorModel {
                 workerGroups[groupIndex].rows[rowIndex].status = .settingsActivated(isOn: isOn)
             }
         }
+        refreshOwnerPassword()
         await onActiveWorkersChanged(settings)
     }
 
@@ -2076,6 +2077,11 @@ final class PlistEditorModel {
             activeWorkerIDs: rows.filter { $0.status == .settingsActivated(isOn: true) }.map(\.id))
         return WorkerActivation.effectiveActiveIDs(settings: settings, catalog: rows.map(\.descriptor), graph: nil)
             .contains(WorkerComposition.indieauthWorkerID)
+    }
+
+    /// Reads the site's password again, if the Workers tab shows its box.
+    func refreshOwnerPassword() {
+        if ownerSignInActive { ownerPassword.load() }
     }
 
     private func isWorkerOn(_ id: String) -> Bool {

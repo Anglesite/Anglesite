@@ -533,8 +533,8 @@ public actor SocialWorkerProvisionTarget: DeployTarget {
         if let failure { return failure }
         let secrets: [(name: String, value: String)]
         do {
-            secrets = try OwnerSignIn.secretsToSend(
-                siteID: context.siteID, workerHas: names, secretStore: signInSecretStore)
+            secrets = try await OwnerSignIn.secretsToSend(
+                siteID: context.siteID, workerHas: names, secretStore: signInSecretStore, source: source)
         } catch {
             return .failed(reason: "couldn't prepare the secrets for signing in to the site: \(error)", exitCode: nil)
         }
@@ -543,20 +543,28 @@ public actor SocialWorkerProvisionTarget: DeployTarget {
                 name, value, tool: tool, context: context, environment: environment, source: source) {
                 return failure
             }
-            if name == OwnerSignIn.passwordName, tool == .wrangler { recordPassword(value, siteID: context.siteID) }
+            if name == OwnerSignIn.passwordName, tool == .wrangler {
+                await recordPassword(value, siteID: context.siteID)
+            }
         }
         return nil
     }
 
     /// Records that the secrets in ``deploySecrets`` reached the Worker, after the deploy that
     /// carried them.
-    func didDeploySecrets(siteID: String) {
-        if let password = deploySecrets[OwnerSignIn.passwordName] { recordPassword(password, siteID: siteID) }
+    func didDeploySecrets(siteID: String) async {
+        if let password = deploySecrets[OwnerSignIn.passwordName] { await recordPassword(password, siteID: siteID) }
     }
 
     /// A failure here isn't worth stopping for: the next publish sends the same password again.
-    private func recordPassword(_ password: String, siteID: String) {
-        try? OwnerSignIn.didSend(password: password, siteID: siteID, secretStore: signInSecretStore)
+    private func recordPassword(_ password: String, siteID: String) async {
+        do {
+            try OwnerSignIn.didSend(password: password, siteID: siteID, secretStore: signInSecretStore)
+        } catch {
+            await LogCenter.shared.append(
+                source: "worker-provision:\(siteID)", stream: .stderr,
+                text: "the site has its owner password, but this Mac couldn't record that: \(error)")
+        }
     }
 
     // MARK: - Config persistence

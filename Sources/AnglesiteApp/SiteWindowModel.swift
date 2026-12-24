@@ -745,7 +745,14 @@ final class SiteWindowModel {
                 // exactly the one that should unlock Website ▸ Moderation… live.
                 Task { [weak self] in await self?.refreshIsHostedCommunity() }
             }
-            if case .running = phase { deploySound.play() } else { deploySound.stop() }
+            if case .running = phase {
+                deploySound.play()
+            } else {
+                deploySound.stop()
+                // The publish may have made the site's password, or sent a new one, even if it
+                // failed later (#2707).
+                if case .plist(let settings)? = self?.activeEditor { settings.refreshOwnerPassword() }
+            }
             // #2315: Stop Publishing also stops the background queue, so the stopped changes
             // don't go online a few seconds later anyway. Only an owner-started publish can end
             // as `.canceled`.

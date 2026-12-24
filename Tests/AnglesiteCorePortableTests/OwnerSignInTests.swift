@@ -120,6 +120,10 @@ struct OwnerSignInTests {
             func delete(account: String) throws { throw Refused() }
         }
         #expect(try await Self.provision(listed: Self.holding(Self.names), store: Locked()).failure == nil)
+        // The site keeps its password, and the log says why a new one didn't go.
+        #expect(await LogCenter.shared.snapshot().contains {
+            $0.source == "worker-provision:s" && $0.text.contains("site owner password") && $0.text.contains("Refused")
+        })
         let publish = try await Self.provision(listed: Self.noWorker, store: Locked())
         #expect(publish.failure != nil)
         #expect(publish.sent.isEmpty)

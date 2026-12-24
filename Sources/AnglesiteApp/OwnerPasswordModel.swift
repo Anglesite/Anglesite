@@ -9,6 +9,8 @@ final class OwnerPasswordModel {
     /// `nil` when this Mac has none. The site can still have one.
     private(set) var password: OwnerSignIn.Password?
     private(set) var failure: OwnerFacingCopy.Failure?
+    /// The password couldn't be read, so `password` being `nil` doesn't mean that there is none.
+    private(set) var couldNotRead = false
 
     @ObservationIgnored private let siteID: String?
     @ObservationIgnored private let store: any SecretStore
@@ -18,14 +20,17 @@ final class OwnerPasswordModel {
         self.store = store
     }
 
-    /// Reads the password. Called each time the Workers tab opens, because a publish can make one.
+    /// Reads the password. Called when the box can appear, and after each publish, because a publish
+    /// can make one or send a new one.
     func load() {
         guard let siteID else { return }
         do {
             password = try OwnerSignIn.password(siteID: siteID, secretStore: store)
             failure = nil
+            couldNotRead = false
         } catch {
             password = nil
+            couldNotRead = true
             failure = OwnerFacingCopy.failure(
                 String(localized: "Anglesite couldn't read your site's password."),
                 safe: String(localized: "Your published site is unchanged."),
@@ -40,6 +45,7 @@ final class OwnerPasswordModel {
         do {
             password = try OwnerSignIn.makeNewPassword(siteID: siteID, secretStore: store)
             failure = nil
+            couldNotRead = false
         } catch {
             failure = OwnerFacingCopy.failure(
                 String(localized: "Anglesite couldn't save a new password for your site."),

@@ -12,45 +12,52 @@ struct OwnerPasswordBox: View {
     var body: some View {
         SettingsBox(title: "Site Owner Password") {
             VStack(alignment: .leading, spacing: 8) {
-                HStack(spacing: 8) {
-                    if let password = model.password {
-                        if isShown {
-                            Text(verbatim: password.value)
-                                .font(.body.monospaced())
-                                .textSelection(.enabled)
+                // After a failed read, the password may well be there, so the box doesn't offer a new one.
+                if !model.couldNotRead {
+                    HStack(spacing: 8) {
+                        if let password = model.password {
+                            if isShown {
+                                Text(verbatim: password.value)
+                                    .font(.body.monospaced())
+                                    .textSelection(.enabled)
+                            } else {
+                                Text(verbatim: "••••••••••••")
+                                    .accessibilityLabel("Password hidden")
+                            }
+                            Button(isShown ? "Hide" : "Show") { isShown.toggle() }
+                            Button("Copy") { copy(password.value) }
+                                .accessibilityIdentifier(AXID.settingsOwnerPasswordCopy)
                         } else {
-                            Text(verbatim: "••••••••••••")
-                                .accessibilityLabel("Password hidden")
+                            Text("No password on this Mac")
+                                .foregroundStyle(.secondary)
                         }
-                        Button(isShown ? "Hide" : "Show") { isShown.toggle() }
-                        Button("Copy") { copy(password.value) }
-                            .accessibilityIdentifier(AXID.settingsOwnerPasswordCopy)
-                    } else {
-                        Text("No password on this Mac")
-                            .foregroundStyle(.secondary)
+                        Spacer()
+                        Button("Make New Password…") { isConfirmingNew = true }
+                            .accessibilityIdentifier(AXID.settingsOwnerPasswordNew)
                     }
-                    Spacer()
-                    Button("Make New Password…") { isConfirmingNew = true }
-                        .accessibilityIdentifier(AXID.settingsOwnerPasswordNew)
                 }
                 if let failure = model.failure {
                     StatusLabel(failure.summary, tone: .danger)
                         .font(.caption)
                     if let detail = failure.detail { FailureDetailsView(detail: detail) }
                 }
-                Group {
-                    switch model.password?.isPublished {
-                    case true?:
-                        Text("Type this password when an app asks to sign in to your site.")
-                    case false?:
-                        Text("Publish your site to start using this password. After that, type it when an app asks to sign in to your site.")
-                    case nil:
-                        Text("If your site has no password yet, your next publish makes one. If you made it on another Mac, look for it there. If you don't know it, make a new one here.")
+                if model.couldNotRead {
+                    Button("Try Again") { model.load() }
+                } else {
+                    Group {
+                        switch model.password?.isPublished {
+                        case true?:
+                            Text("Type this password when an app asks to sign in to your site.")
+                        case false?:
+                            Text("Publish your site to start using this password. After that, type it when an app asks to sign in to your site.")
+                        case nil:
+                            Text("If your site has no password yet, your next publish makes one. If you made it on another Mac, look for it there. If you don't know it, make a new one here.")
+                        }
                     }
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
                 }
-                .font(.caption)
-                .foregroundStyle(.secondary)
-                .fixedSize(horizontal: false, vertical: true)
             }
         }
         .confirmationDialog("Make a new password?", isPresented: $isConfirmingNew) {

@@ -42,10 +42,11 @@ public enum OwnerSignIn {
     }
 
     /// What a publish must send to a Worker that holds the secrets called `names`: each of the two
-    /// that it doesn't have, and a password that the owner made since the last publish.
+    /// that it doesn't have, and a password that the owner made since the last publish. `source` is
+    /// where the publish writes its log lines.
     static func secretsToSend(
-        siteID: String, workerHas names: Set<String>, secretStore: any SecretStore
-    ) throws -> [(name: String, value: String)] {
+        siteID: String, workerHas names: Set<String>, secretStore: any SecretStore, source: String
+    ) async throws -> [(name: String, value: String)] {
         var secrets: [(name: String, value: String)] = []
         if !names.contains(signingKeyName) {
             secrets.append((signingKeyName, try signingKey(siteID: siteID, secretStore: secretStore)))
@@ -53,8 +54,14 @@ public enum OwnerSignIn {
         if names.contains(passwordName) {
             // Sign-in works without this Mac's store, so one that can't be read now (a background
             // publish that may not ask for the keychain) must not stop the publish.
-            if let known = try? password(siteID: siteID, secretStore: secretStore), !known.isPublished {
-                secrets.append((passwordName, known.value))
+            do {
+                if let known = try password(siteID: siteID, secretStore: secretStore), !known.isPublished {
+                    secrets.append((passwordName, known.value))
+                }
+            } catch {
+                await LogCenter.shared.append(
+                    source: source, stream: .stderr,
+                    text: "couldn't check for a new site owner password, so the site keeps the one it has: \(error)")
             }
         } else {
             let known = try password(siteID: siteID, secretStore: secretStore)
