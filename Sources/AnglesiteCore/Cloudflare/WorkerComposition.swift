@@ -36,6 +36,10 @@ public enum WorkerComposition {
         case notComposableOnEmDash(String)
     }
 
+    /// The Durable Object classes that the template's `worker/worker.ts` always exports, whether or
+    /// not a feature uses them.
+    static let durableObjectClasses = ["ActivityPubObject", "SolidPodObject"]
+
     /// Where the composed social endpoints run (#2162).
     public enum Host: Sendable, Equatable {
         /// Their own Worker, in front of the site's static assets: the file is the whole
@@ -469,6 +473,8 @@ public enum WorkerComposition {
     ///     `"/workspace/site"` there to root every such field absolutely instead.
     ///   - host: Where the endpoints run (#2162). ``Host/staticAssets`` (the default) writes the
     ///     whole file; ``Host/emdash`` writes only the bindings, for `EmDashWorkerConfig` to merge.
+    ///   - heldDurableObjectClasses: The classes Cloudflare holds this Worker's objects for (#2081).
+    ///     Each stays declared, and the Worker's code with it, after its feature is turned off.
     /// - Returns: A ``WranglerConfiguration`` carrying the complete wrangler.toml string, the
     ///   resources it was composed with, and the effective `run_worker_first` route set.
     /// - Throws: ``ConfigError/invalidSiteName(_:)`` if `siteName` fails wrangler's lowercase
@@ -500,7 +506,8 @@ public enum WorkerComposition {
         issuesEnabled: Bool = false,
         issuesProof: String? = nil,
         projectRoot: String? = nil,
-        host: Host = .staticAssets
+        host: Host = .staticAssets,
+        heldDurableObjectClasses: [String] = []
     ) throws -> WranglerConfiguration {
         guard isValidSiteName(siteName) else {
             throw ConfigError.invalidSiteName(siteName)
@@ -614,7 +621,14 @@ public enum WorkerComposition {
         // #1270 slice 3: a running experiment is the third enabler of Worker composition,
         // alongside an active catalog worker and inbox capture — a static-only site's first
         // running experiment gets a Worker for exactly its paths and nothing else (design §3).
+        var activeClasses: Set<String> = []
+        if hasActivityPub { activeClasses.insert("ActivityPubObject") }
+        if hasSolidPod || hasWebdav { activeClasses.insert("SolidPodObject") }
+        let keptClasses = durableObjectClasses.filter {
+            heldDurableObjectClasses.contains($0) && !activeClasses.contains($0)
+        }
         let composesWorker = hasSocialFeatures || inboxCaptureEnabled || hasRunningExperiment || mcpEnabled
+            || !keptClasses.isEmpty
         if composesWorker, host == .staticAssets {
             lines.append("main = \"\(rooted("worker/worker.ts", projectRoot: projectRoot))\"")
         }
@@ -819,6 +833,8 @@ public enum WorkerComposition {
             bindingSet.add("POD", .durableObject(className: "SolidPodObject"))
             bindingSet.durableObjectClasses.append("SolidPodObject")
         }
+        // Declared with no binding, so the endpoints stay off and the owner's data stays.
+        bindingSet.durableObjectClasses += keptClasses
 
         if inboxCaptureEnabled {
             lines.append("")

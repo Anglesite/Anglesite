@@ -52,6 +52,10 @@ public actor SocialWorkerProvisionTarget: DeployTarget {
     /// plaintext keys stay off the module's public interface; `EmDashDeployTarget` reads them.
     private(set) var deploySecrets: [String: String] = [:]
 
+    /// The Durable Object classes Cloudflare holds this Worker's objects for, read when provisioning
+    /// starts: the configuration keeps declaring each one (#2081).
+    private var heldDurableObjectClasses: [String] = []
+
     /// Which tool ``provision(context:tool:)`` runs (#2081).
     public enum Tool: Sendable, Equatable {
         /// `wrangler`, as every site did before `cf`.
@@ -206,6 +210,10 @@ public actor SocialWorkerProvisionTarget: DeployTarget {
             environment["CLOUDFLARE_ACCOUNT_ID"] = accountID
         }
         let source = "worker-provision:\(context.siteID)"
+        if case .cf(let accountID) = tool {
+            heldDurableObjectClasses = await cloudflareTarget.heldDurableObjectClasses(
+                workerName: siteName, accountID: accountID, apiToken: context.credential, source: source)
+        }
         let hasRunningExperiment = experiments.contains(where: { $0.status == "running" })
 
         if workers.contains(where: { $0.resources.needsD1 }) || hasRunningExperiment {
@@ -607,7 +615,8 @@ public actor SocialWorkerProvisionTarget: DeployTarget {
                 bearerTokensSince: bearerTokensSince,
                 experiments: experiments, mcpEnabled: mcpEnabled,
                 issuesEnabled: issuesEnabled, issuesProof: issuesProof,
-                host: composeInto == nil ? .staticAssets : .emdash
+                host: composeInto == nil ? .staticAssets : .emdash,
+                heldDurableObjectClasses: heldDurableObjectClasses
             )
             try WranglerConfigFile.write(composeInto?(configuration) ?? configuration.toml, configDirectory: configDirectory)
             if let worker = configuration.staticSiteWorker {

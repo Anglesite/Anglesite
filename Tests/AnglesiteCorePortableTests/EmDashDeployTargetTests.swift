@@ -280,6 +280,30 @@ struct EmDashDeployTargetTests {
         #expect(secrets.pushed.isEmpty)
     }
 
+    @Test("a cf site keeps declaring the Durable Objects Cloudflare holds, also when that list can't be read the next time (#2081)")
+    func keepsHeldDurableObjects() async throws {
+        struct Offline: Error {}
+        func script(_ source: @escaping CloudflareDeployTarget.DurableObjectClassesSource) async throws -> String? {
+            let dir = try Self.tempDir()
+            defer { try? FileManager.default.removeItem(at: dir) }
+            let context = Self.context(dir, executor: FakeExecutor(Self.createdWithCf))
+            let target = EmDashDeployTarget(
+                cloudflareTarget: CloudflareDeployTarget(
+                    tokenSource: { "tok" }, accountIDSource: { _ in "acct-1" }, durableObjectClassesSource: source),
+                siteName: "news", encryptionKeySource: { _ in "emdash_enc_v1_key" }, secretRunner: Secrets().runner)
+            #expect(await target.prepare(context: context) == nil)
+            return CloudflareConfigFile.read(configDirectory: context.configDirectory)
+        }
+        let kept = try #require(try await script { account, worker, token in
+            #expect([account, worker, token] == ["acct-1", "news", "tok"])
+            return [.init(name: "ActivityPubObject")]
+        })
+        #expect(kept.contains(#"ActivityPubObject: exports.durableObject({ storage: "sqlite" }),"#))
+        #expect(!kept.contains("ACTOR"))
+        let none = try #require(try await script { _, _, _ in throw Offline() })
+        #expect(!none.contains("exports"))
+    }
+
     @Test("a cf site's encryption key goes with the deploy, on stdin, never on a command line")
     func sendsKeyWithDeploy() async throws {
         let dir = try Self.tempDir()

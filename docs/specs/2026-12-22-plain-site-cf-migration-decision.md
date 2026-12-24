@@ -45,6 +45,15 @@ Wrangler.
   but a rollback cannot cross a lifecycle change made with `exports`. Cloudflare does not say if the
   first switch counts as one. So "go back to an earlier version" can be refused for a version from
   before the switch.
+- With `exports`, Cloudflare
+  [refuses](https://developers.cloudflare.com/durable-objects/reference/durable-objects-migrations/#error-reference)
+  a version that leaves out a class it holds objects for. So a publish asks Cloudflare for the
+  Worker's classes, and it keeps each one in `exports` after the owner turns its feature off. "Go back"
+  sends the same classes with the version it makes. No publish deletes a class, because that erases
+  the owner's data.
+- "Go back" makes its version through Cloudflare's API, and `cf deploy` stops when something other than
+  `cf` changed the Worker last. A plain site's publish passes `--force`, so it replaces the live version
+  and writes a warning to the log, as Wrangler did. An EmDash site's publish passes it only after "go back".
 
 ## Facts
 

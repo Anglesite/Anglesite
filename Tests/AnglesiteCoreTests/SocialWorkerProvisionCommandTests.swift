@@ -130,6 +130,29 @@ struct SocialWorkerProvisionCommandTests {
             .set(.wrangler, exitCode: 0, output: "Published site (0.1 sec)\n  \(url)")
     }
 
+    @Test("a feature that was turned off keeps its Durable Object declared, so Cloudflare accepts the publish (#2081)")
+    func keepsHeldDurableObjects() async throws {
+        let site = try temporaryDirectory()
+        let config = TestSiteLayout.configDirectory(for: site)
+        let command = SocialWorkerProvisionCommand(
+            tokenSource: { "token" }, executor: successExecutor(), signInSecretStore: InMemorySecretStore(),
+            workerScriptNamesSource: { _ in [] }, accountIDSource: { _ in "acct" },
+            durableObjectClassesSource: { account, worker, token in
+                #expect([account, worker, token] == ["acct", "my-site", "token"])
+                return [.init(name: "ActivityPubObject")]
+            })
+        let result = await command.provision(
+            siteID: "site-1", siteDirectory: site, configDirectory: config, siteName: "my-site", workers: [])
+        guard case .succeeded = result else {
+            Issue.record("expected success, got \(result)")
+            return
+        }
+        let script = try #require(CloudflareConfigFile.read(configDirectory: config))
+        #expect(CloudflareConfigFile.runsWorker(script))
+        #expect(CloudflareConfigFile.declaresDurableObjects(script))
+        #expect(!script.contains("ACTOR"))
+    }
+
     @Test("first-ever deploy (no existing wrangler.toml/CF_PROJECT_NAME) sends a non-empty database name to d1 create")
     func firstDeployD1CreateArgumentsAreWellFormed() async throws {
         // Regression coverage for a suspected first-deploy D1-provisioning bug: a brand-new site

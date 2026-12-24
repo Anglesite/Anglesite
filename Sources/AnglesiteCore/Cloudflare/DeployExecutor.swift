@@ -296,7 +296,14 @@ public struct ContainerDeployExecutor: DeployExecutor {
         // finish here; a `catch` below must NOT attempt to drain again. Never log the environment
         // dict — CLOUDFLARE_API_TOKEN stays off disk and out of logs.
         var argv = Self.guestArgv(for: step, siteDirectory: siteDirectory, configDirectory: configDirectory)
-        if case .wrangler = step { argv += DeployVersionMessage.arguments(from: environment) }
+        if case .wrangler = step {
+            argv += DeployVersionMessage.arguments(from: environment)
+            // The app itself made the version that's live, through Cloudflare's API.
+            if Self.rendersOnServer(siteDirectory),
+               EarlierVersions.isGoneBack(in: await PublishHistoryStore(configDirectory: configDirectory).entries()) {
+                argv.append(WranglerInvocation.replaceLiveVersionFlag)
+            }
+        }
         let result: ContainerExecResult
         do {
             result = try await WranglerInvocation.exec(

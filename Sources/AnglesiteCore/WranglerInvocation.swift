@@ -89,6 +89,11 @@ public enum WranglerInvocation {
     /// never on a command line or in a file.
     public static let deploySecretsEnvironmentKey = "ANGLESITE_DEPLOY_SECRETS_JSON"
 
+    /// Lets `cf deploy` replace a live version that `cf` didn't make. Going back to an earlier
+    /// version (`PublishGoBack`) uploads through Cloudflare's API, and `cf` would refuse every
+    /// publish after it.
+    static let replaceLiveVersionFlag = "--force"
+
     /// The guest shell script the `.wrangler` step runs (#2081): `cf deploy --prebuilt` when the
     /// build left Build Output v1 (`@astrojs/cloudflare` 15), otherwise `wrangler deploy`, as
     /// before. The step's own arguments (`--message`) follow the script as `"$@"`; both commands
@@ -97,7 +102,8 @@ public enum WranglerInvocation {
     /// - `--no-provision`: the app provisions the Worker's resources itself and records their
     ///   ids, so `cf` must never create one it doesn't know about.
     /// - No `--force`: in a non-interactive run `cf` stops on remote changes it didn't make, and
-    ///   that stop is the owner's to look at.
+    ///   that stop is the owner's to look at. The exception is `replaceLiveVersionFlag`, which the
+    ///   step passes when the change is the app's own; wrangler has no such flag and needs none.
     /// - `2>&1`: `cf` writes its whole deploy report to stderr; the step reads stdout for the
     ///   deployed URL and version ID, as it does for wrangler. For the same reason the missing-`cf`
     ///   reason goes to stdout: the step's result carries stdout only.
@@ -115,6 +121,7 @@ public enum WranglerInvocation {
         if [ ! -x node_modules/.bin/cf ]; then echo "\(cfMissingReason)"; exit \(cfMissingExitCode); fi; \
         printf '%s' "$\(deploySecretsEnvironmentKey)" | (unset \(deploySecretsEnvironmentKey); exec node_modules/.bin/cf deploy --prebuilt --no-provision "$@" 2>&1); exit $?; \
         fi; \
+        for argument do shift; [ "$argument" = \(replaceLiveVersionFlag) ] || set -- "$@" "$argument"; done; \
         printf '%s' "$\(deploySecretsEnvironmentKey)" | (unset \(deploySecretsEnvironmentKey); exec npx wrangler deploy "$@")
         """
 
@@ -186,8 +193,9 @@ public enum WranglerInvocation {
     /// The guest shell script the `.wrangler` step runs on a static site (#2081), in the directory
     /// that `staticSiteStagingArgv(configDirectory:)` made. A site with a Worker is bundled with
     /// `cf build`, then deployed as built; a site with only files is deployed from `dist/`.
-    /// Its flags, `2>&1` and the secrets are as ``deployScript`` says. `cf build` runs the
-    /// site's own code through Vite and needs no account, so it sees neither secrets nor token.
+    /// Its flags, `2>&1` and the secrets are as ``deployScript`` says, but it always replaces what is
+    /// live, with a warning in the log, as `wrangler deploy` always did on these sites. `cf build`
+    /// runs the site's own code through Vite and needs no account, so it sees neither secrets nor token.
     static let staticSiteDeployScript = """
         if [ -d node_modules/@astrojs/cloudflare ]; then echo "\(staticSiteAdapterReason)"; exit \(staticSiteAdapterExitCode); fi; \
         if [ ! -x node_modules/.bin/cf ]; then echo "\(cfMissingReason)"; exit \(cfMissingExitCode); fi; \
@@ -198,7 +206,7 @@ public enum WranglerInvocation {
         set -- --prebuilt "$@"; \
         else set -- ../../dist "$@"; fi; \
         if [ -n "$\(deploySecretsEnvironmentKey)" ]; then set -- "$@" --secrets-file /dev/stdin; fi; \
-        printf '%s' "$\(deploySecretsEnvironmentKey)" | (unset \(deploySecretsEnvironmentKey); exec "$cf" deploy --no-provision "$@" 2>&1)
+        printf '%s' "$\(deploySecretsEnvironmentKey)" | (unset \(deploySecretsEnvironmentKey); exec "$cf" deploy --no-provision \(replaceLiveVersionFlag) "$@" 2>&1)
         """
 
     /// The guest shell script a `.cfSubcommand` step runs on a static site: the site's own `cf`

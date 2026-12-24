@@ -239,8 +239,17 @@ public actor EmDashDeployTarget: DeployTarget {
             return .failed(reason: "couldn't write the EmDash Worker's configuration: \(error)", exitCode: nil)
         }
         let workerName = siteName, provisioned = resources
+        // With social endpoints, `provisionSocial` reads these and writes the file again.
+        var heldClasses: [String] = []
+        if makeSocial == nil, tool == .cf {
+            heldClasses = await cloudflareTarget.heldDurableObjectClasses(
+                workerName: siteName, accountID: environment["CLOUDFLARE_ACCOUNT_ID"], apiToken: context.credential,
+                source: source)
+        }
+        let kept = heldClasses
         if let reason = Self.writeCloudflareConfig(configDirectory: context.configDirectory, render: {
-            try EmDashWorkerConfig.cloudflareConfig(workerName: workerName, resources: provisioned, cache: workersPaidPlan)
+            try EmDashWorkerConfig.cloudflareConfig(
+                workerName: workerName, resources: provisioned, cache: workersPaidPlan, heldDurableObjectClasses: kept)
         }) {
             await LogCenter.shared.append(source: source, stream: .stderr, text: reason)
         }

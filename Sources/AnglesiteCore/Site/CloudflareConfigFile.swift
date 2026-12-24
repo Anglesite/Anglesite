@@ -56,6 +56,12 @@ public enum CloudflareConfigFile {
         script.split(whereSeparator: \.isNewline).contains { $0.hasPrefix("    entrypoint: ") }
     }
 
+    /// Whether the file declares a Durable Object class, so that Cloudflare expects the same of every
+    /// later version of the Worker.
+    static func declaresDurableObjects(_ script: String) -> Bool {
+        script.contains(": exports.durableObject(")
+    }
+
     /// Writes a static site's `worker`. While provisioning still has to create one of its D1 or KV
     /// resources there is no valid file, so an earlier one is removed: `cf` must not publish it.
     static func writeStaticSite(_ worker: CloudflareConfigScript.Worker, configDirectory: URL) throws {

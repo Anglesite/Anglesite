@@ -29,6 +29,8 @@ public struct LiveCommandFactory: CommandFactory {
     /// publish history, as Publish Site does. Without that, a site its owner went back on would
     /// still count as showing the earlier version after a publish replaced it (#2604).
     public func socialWorkerProvision() -> SocialWorkerProvisionCommand {
-        SocialWorkerProvisionCommand(publishHistoryRecorder: .live)
+        SocialWorkerProvisionCommand(
+            durableObjectClassesSource: CloudflareDeployTarget.defaultDurableObjectClassesSource,
+            publishHistoryRecorder: .live)
     }
 }

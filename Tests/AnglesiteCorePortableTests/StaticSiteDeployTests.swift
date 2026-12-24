@@ -11,11 +11,11 @@ struct StaticSiteDeployTests {
     private static let withWorker =
         "export default defineConfig({\n  worker: {\n    name: \"news\",\n    entrypoint: \"../../worker/worker.ts\",\n  },\n});\n"
 
-    /// A static site's package with `config` in its `Config/`.
-    private static func makeSite(config: String?) throws -> AnglesitePackage {
+    /// A site's package with `config` in its `Config/`.
+    private static func makeSite(config: String?, kind: AnglesitePackage.SiteKind = .anglesite) throws -> AnglesitePackage {
         let url = FileManager.default.temporaryDirectory
             .appendingPathComponent("static-deploy-\(UUID().uuidString).anglesite", isDirectory: true)
-        let (package, _) = try AnglesitePackage.createSkeleton(at: url, displayName: "News", kind: .anglesite)
+        let (package, _) = try AnglesitePackage.createSkeleton(at: url, displayName: "News", kind: kind)
         if let config { try CloudflareConfigFile.write(config, configDirectory: package.configURL) }
         return package
     }
@@ -74,7 +74,7 @@ struct StaticSiteDeployTests {
         #expect(result.output == """
             worker: cf build
             secrets:none token:none stdin:
-            worker: cf deploy --no-provision --prebuilt --message 2 changes --secrets-file /dev/stdin
+            worker: cf deploy --no-provision --force --prebuilt --message 2 changes --secrets-file /dev/stdin
             secrets:none token:tok stdin:{"K":"k$y'1"}
 
             """)
@@ -98,7 +98,7 @@ struct StaticSiteDeployTests {
         let result = try await Self.publish(package)
 
         #expect(result.output == """
-            worker: cf deploy --no-provision ../../dist --message 2 changes
+            worker: cf deploy --no-provision --force ../../dist --message 2 changes
             secrets:none token:tok stdin:
 
             """)
@@ -170,6 +170,27 @@ struct StaticSiteDeployTests {
         #expect(result.exitCode == nil)
         #expect(result.output == WranglerInvocation.staticSiteConfigMissingReason)
         #expect(await control.execCalls.count == 5)
+    }
+
+    @Test("an EmDash publish tells cf to replace the live version only after going back to an earlier one")
+    func replacesGoneBackVersion() async throws {
+        let package = try Self.makeSite(config: "// the Worker\n", kind: .emdash)
+        defer { try? FileManager.default.removeItem(at: package.url) }
+        let control = FakeLocalContainerControl(
+            startResult: .failure(.virtualizationUnavailable), execResult: .init(exitCode: 0, stdout: "", stderr: ""))
+        let executor = ContainerDeployExecutor(
+            control: control, siteID: "news", configDirectory: package.configURL, logCenter: LogCenter())
+        let history = PublishHistoryStore(configDirectory: package.configURL)
+        func deployArguments(after origin: PublishHistoryEntry.Origin) async throws -> [String] {
+            try await history.append(
+                PublishHistoryEntry(versionID: UUID().uuidString, deploymentID: "d", publishedAt: Date(), sourceCommit: "c", origin: origin),
+                manifest: nil)
+            _ = await executor.run(step: .wrangler, siteDirectory: package.sourceURL, environment: [:], source: "test")
+            return try #require(await control.execCalls.last?.argv)
+        }
+        #expect(try await deployArguments(after: .edit).last == "sh")
+        #expect(try await deployArguments(after: .wentBack).last == "--force")
+        #expect(try await deployArguments(after: .edit).last == "sh")
     }
 
     /// As `cf` 1.2.0 answers with no terminal when Cloudflare has no Worker of that name.

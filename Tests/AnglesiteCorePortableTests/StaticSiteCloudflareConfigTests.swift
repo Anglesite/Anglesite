@@ -70,6 +70,33 @@ struct StaticSiteCloudflareConfigTests {
         #expect(configuration.staticSiteWorker?.workerFirstRoutes == configuration.effectiveRoutes)
     }
 
+    @Test("a class that Cloudflare holds objects for stays declared, with the Worker's code, after its feature is off")
+    func heldDurableObjects() throws {
+        let off = try WorkerComposition.generateWranglerToml(
+            siteName: "news", workers: [], heldDurableObjectClasses: ["SolidPodObject", "NotTheTemplates"])
+        let file = try #require(try Self.written(off))
+        #expect(file.contains("""
+                entrypoint: "../../worker/worker.ts",
+            """))
+        #expect(file.contains("""
+                env: {
+                  ASSETS: bindings.assets(),
+                },
+            """))
+        #expect(file.contains("""
+                exports: {
+                  SolidPodObject: exports.durableObject({ storage: "sqlite" }),
+                },
+            """))
+
+        // Declared once while its feature is on.
+        let on = try WorkerComposition.generateWranglerToml(
+            siteName: "news", workers: [Self.worker(WorkerComposition.activitypubWorkerID)],
+            heldDurableObjectClasses: ["ActivityPubObject", "SolidPodObject"])
+        #expect(on.bindings.durableObjectClasses == ["ActivityPubObject", "SolidPodObject"])
+        #expect(on.bindings.env.map(\.name).filter { ["ACTOR", "POD"].contains($0) } == ["ACTOR"])
+    }
+
     @Test("a Worker with a D1 database or KV namespace that isn't created yet has no file, not an old one")
     func missingResource() throws {
         let configuration = try WorkerComposition.generateWranglerToml(

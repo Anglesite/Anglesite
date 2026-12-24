@@ -788,21 +788,23 @@ struct ContainerDeployExecutorTests {
         #expect(result.output == reason)
     }
 
-    @Test("the deploy script publishes a Build Output v1 build with cf --prebuilt, never --force, and anything else with wrangler")
+    @Test("the deploy script publishes a Build Output v1 build with cf --prebuilt, not forced, and anything else with wrangler")
     func deployScriptPicksTheTool() {
         let script = WranglerInvocation.deployScript
         let key = WranglerInvocation.deploySecretsEnvironmentKey
         #expect(script.hasPrefix("if [ -n \"$\(key)\" ]; then set -- \"$@\" --secrets-file /dev/stdin; fi; "))
         #expect(script.contains("if [ -f .cloudflare/output/v1/config.json ]; then "))
         #expect(script.contains("| (unset \(key); exec node_modules/.bin/cf deploy --prebuilt --no-provision \"$@\" 2>&1); exit $?;"))
-        #expect(!script.contains("--force"))
+        #expect(!script.contains("--no-provision --force"))
         #expect(!script.contains("npx cf"), "never let npx fetch a cf the site didn't install")
         #expect(script.hasSuffix("| (unset \(key); exec npx wrangler deploy \"$@\")"))
     }
 
     /// Runs the `.wrangler` step's script in `siteDir` with fake `cf` and `npx` tools that print
     /// their arguments and what they read on stdin, as the guest would run it.
-    private static func runDeployScript(in siteDir: URL, secrets: String?) throws -> (status: Int32, out: String) {
+    private static func runDeployScript(
+        in siteDir: URL, secrets: String?, arguments: [String] = ["--tag", "anglesite"]
+    ) throws -> (status: Int32, out: String) {
         let bin = siteDir.appendingPathComponent("node_modules/.bin", isDirectory: true)
         try FileManager.default.createDirectory(at: bin, withIntermediateDirectories: true)
         let key = WranglerInvocation.deploySecretsEnvironmentKey
@@ -814,7 +816,7 @@ struct ContainerDeployExecutorTests {
         }
         let process = Process()
         process.executableURL = URL(fileURLWithPath: "/bin/sh")
-        process.arguments = Array(Self.deployArgv.dropFirst()) + ["--tag", "anglesite"]
+        process.arguments = Array(Self.deployArgv.dropFirst()) + arguments
         process.currentDirectoryURL = siteDir
         var environment = ["PATH": bin.path + ":/usr/bin:/bin"]
         if let secrets { environment[WranglerInvocation.deploySecretsEnvironmentKey] = secrets }
@@ -847,6 +849,20 @@ struct ContainerDeployExecutorTests {
         let none = try Self.runDeployScript(in: siteDir, secrets: nil)
         #expect(none.out.contains("args:deploy --prebuilt --no-provision --tag anglesite\n"))
         #expect(!none.out.contains("--secrets-file"))
+    }
+
+    @Test("only cf is told to replace a live version the app made")
+    func deployScriptReplacesLiveVersion() throws {
+        let siteDir = FileManager.default.temporaryDirectory.appendingPathComponent("cf-replace-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: siteDir) }
+        let arguments = ["--message", "Changed /a b/", WranglerInvocation.replaceLiveVersionFlag]
+        #expect(try Self.runDeployScript(in: siteDir, secrets: "{}", arguments: arguments).out
+            .contains("args:wrangler deploy --message Changed /a b/ --secrets-file /dev/stdin\n"))
+        let output = siteDir.appendingPathComponent(".cloudflare/output/v1", isDirectory: true)
+        try FileManager.default.createDirectory(at: output, withIntermediateDirectories: true)
+        try "{}".write(to: output.appendingPathComponent("config.json"), atomically: true, encoding: .utf8)
+        #expect(try Self.runDeployScript(in: siteDir, secrets: nil, arguments: arguments).out
+            .contains("args:deploy --prebuilt --no-provision --message Changed /a b/ --force\n"))
     }
 
     @Test("a wrangler deploy takes the same secrets the same way")
