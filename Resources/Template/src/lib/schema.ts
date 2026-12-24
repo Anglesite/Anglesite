@@ -27,7 +27,7 @@ import type {
   Role,
   Occupation,
 } from "schema-dts";
-import type { EntryCollection } from "./collections.ts";
+import type { EntryCollectionName } from "./collections.ts";
 
 /** Page-level context the projection needs that isn't in the entry's frontmatter. */
 export interface SchemaContext {
@@ -156,7 +156,7 @@ function keywordsOf(tags: string[] | undefined): string | undefined {
 
 /** Map an h-entry collection's frontmatter to its schema.org type, or `null` when none applies. */
 function hentrySchema(
-  collection: EntryCollection,
+  collection: EntryCollectionName,
   d: HentryData,
   ctx: SchemaContext,
 ): WithContext<Thing> | null {
@@ -277,7 +277,7 @@ function reviewSchema(d: ReviewData, ctx: SchemaContext): WithContext<Review> {
  * meaningful schema.org projection (e.g. likes), so the layout can skip emitting a script.
  */
 export function entrySchema(
-  collection: EntryCollection,
+  collection: EntryCollectionName,
   data: HentryData & EventData & ReviewData,
   ctx: SchemaContext,
 ): WithContext<Thing> | null {

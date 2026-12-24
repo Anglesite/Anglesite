@@ -52,6 +52,20 @@ struct ImportOwnFilesTests {
         }
     }
 
+    @Test("a site with a Worker of its own at the app's path is refused, and one with other Worker files is not (#2642)")
+    func ownWorkerIsRefused() async throws {
+        let own = ["worker/worker.ts": "// owner's\n", "worker/other.ts": "// owner's\n"]
+        try await Self.withFolders(site: own) { site, template, _ in
+            try Self.write(["worker/worker.ts": "// app's\n", "worker/mcp-server.ts": "// app's\n"], in: template)
+            #expect(throws: PackageTransfer.TransferError.ownFilesAtAppPaths(site, paths: ["worker/worker.ts"])) {
+                try PackageTransfer.checkImportable(site, templateDirectory: template)
+            }
+            try FileManager.default.moveItem(
+                at: site.appendingPathComponent("worker/worker.ts"), to: site.appendingPathComponent("worker/mcp-server.ts"))
+            #expect(throws: Never.self) { try PackageTransfer.checkImportable(site, templateDirectory: template) }
+        }
+    }
+
     @Test("a site whose own code is at other paths imports, and its first open leaves that code as it was")
     func otherOwnFilesSurviveTheFirstOpen() async throws {
         let own = ["src/lib/my-tags.ts": "// owner's\n", "scripts/build.mjs": "// owner's\n", "src/lib/tags.ts": "// app's\n"]

@@ -38,9 +38,9 @@ public struct TemplateScriptsBaseline: Codable, Equatable, Sendable {
     /// checker backfills it on first encounter.
     public var files: [String: Entry]
 
-    /// The app version that last compared a static site's packages with the template's, whatever it
-    /// found (#2642). Not the site's `ANGLESITE_VERSION`, which says that they changed.
-    var packagesCheckedVersion: String?
+    /// Why the site last kept its own Worker code (``StaticSiteWorker/Blocker``), in a form to
+    /// compare, so that the owner is told once and not at each open (#2642).
+    var keptWorkerReason: String?
 
     /// Creates a baseline; the empty default is the never-recorded state ``load(from:)`` also
     /// falls back to.

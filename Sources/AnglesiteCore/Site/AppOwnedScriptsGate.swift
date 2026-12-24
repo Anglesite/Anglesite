@@ -254,6 +254,14 @@ public enum AppOwnedScriptsGate {
         var unrestorable: [String] = []
         var committed = true
         if !host.isIntact {
+            // The gate restores a file even when this fails: a changed safety check never stays.
+            let unsaved = await ExistingSiteMigrationCommitter.saveOwnText(
+                of: host.modifiedPaths, sourceDirectory: sourceDirectory, gitCommitBatch: gitCommitBatch)
+            if !unsaved.isEmpty {
+                await logCenter.append(
+                    source: source, stream: .stderr,
+                    text: "couldn't save the changed text of \(unsaved.joined(separator: ", ")) in the site's history before restoring it")
+            }
             var baseline = configDirectory.map { TemplateScriptsBaseline.load(from: $0) }
             for relativePath in host.mismatchedPaths {
                 guard let pin = pins.first(where: { $0.relativePath == relativePath }) else { continue }
@@ -360,7 +368,12 @@ public enum AppOwnedScriptsGate {
         guard case .blocked(let restored, let unrestorable, let committed) = outcome else { return nil }
         let message: String
         let remediation: String
-        if unrestorable.isEmpty {
+        if unrestorable.isEmpty, !restored.isEmpty, restored.allSatisfy({ $0.hasPrefix("worker/") }) {
+            // #2642: only the site's Worker code, which the scan doesn't use.
+            message = "This site's server code had been changed. Anglesite keeps it up to date, so it has put its own copy back."
+                + (committed ? "" : " The change couldn't be recorded in the site's history yet.")
+            remediation = "Publish again to continue."
+        } else if unrestorable.isEmpty {
             message = committed
                 ? "Anglesite's safety check on this site had been changed. It has been restored."
                 : "Anglesite's safety check on this site had been changed. It has been restored, though the change couldn't be recorded in the site's history yet."

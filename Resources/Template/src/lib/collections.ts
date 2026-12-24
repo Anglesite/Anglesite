@@ -3,18 +3,32 @@
  * layouts can't drift from each other (or from content.config.ts).
  */
 
-/** The eleven h-entry collections that share Hentry.astro. */
-export const HENTRY_COLLECTIONS = [
+import type { CollectionKey } from "astro:content";
+
+/**
+ * `Name`, less what this site's own `content.config.ts` doesn't declare. This file is kept current
+ * in every site and the config is not, so a site from before a post type was added has the name
+ * here and no such collection. Reading that collection gives no entries, but its name is a type
+ * error in the site's pages, which stops the site's build (#2642).
+ */
+type InSite<Name extends string> = Extract<Name, CollectionKey>;
+
+const hentryNames = [
   "notes", "articles", "photos", "albums",
   "bookmarks", "replies", "likes", "rsvps", "checkins", "reposts", "announcements",
 ] as const;
-export type HentryCollection = (typeof HENTRY_COLLECTIONS)[number];
+const entryNames = [...hentryNames, "events", "reviews"] as const;
+
+/** The eleven h-entry collections that share Hentry.astro. */
+export type HentryCollection = InSite<(typeof hentryNames)[number]>;
+export const HENTRY_COLLECTIONS = hentryNames as readonly string[] as readonly HentryCollection[];
 
 /** Every routed collection: h-entry plus the vocabularies with their own layout. */
-export const ENTRY_COLLECTIONS = [
-  ...HENTRY_COLLECTIONS, "events", "reviews",
-] as const;
-export type EntryCollection = (typeof ENTRY_COLLECTIONS)[number];
+export type EntryCollection = InSite<(typeof entryNames)[number]>;
+export const ENTRY_COLLECTIONS = entryNames as readonly string[] as readonly EntryCollection[];
+/** Every name in {@link ENTRY_COLLECTIONS}, also one that this site doesn't declare: for the
+ * app-owned tables that have a row for each. */
+export type EntryCollectionName = (typeof entryNames)[number];
 
 /**
  * The collections whose schema declares a `tags` field (see `content.config.ts` /

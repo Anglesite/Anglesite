@@ -19,8 +19,8 @@ public enum AppOwnedFileDescription {
         case "src/pages/articles/[slug].astro", "src/pages/articles/index.astro": return "Article pages"
         case "src/pages/tags/index.astro", "src/pages/tags/[tag]/index.astro": return "Tag pages"
         case "src/lib/syndication-plugin.ts": return "Sharing new articles with followers"
-        case "astro.config.ts": return "Site build settings"
-        default: return nil
+        case "astro.config.ts", "tsconfig.json": return "Site build settings"
+        default: return relativePath.hasPrefix("worker/") ? "Server code" : nil
         }
     }
 
@@ -88,6 +88,18 @@ public struct SiteOpenUpdateNotice: Sendable, Equatable {
                 : "\(count) files couldn't be updated and will be retried the next time this site opens.")
         }
 
+        // With no names, the app's own template couldn't be read: nothing about this site.
+        let workerBlocker = migration.workerBlocker == .packages([]) ? nil : migration.workerBlocker
+        if let workerBlocker {
+            let kept = "Kept this site's server code as it is, because "
+            switch workerBlocker {
+            case .packages(let names):
+                details.append(kept + "this site doesn't have the version that Anglesite needs of: \(names.joined(separator: ", ")).")
+            case .typeScriptSettings, .buildScript:
+                details.append(kept + "its build settings are its own.")
+            }
+        }
+
         let dependenciesApplied = (dependencyOffers?.updates.count ?? 0) + (dependencyOffers?.additions.count ?? 0)
             + (dependencyOffers?.overrides.count ?? 0)
         if let offers = dependencyOffers {
@@ -128,7 +140,8 @@ public struct SiteOpenUpdateNotice: Sendable, Equatable {
         // A released file (#2179) is kept as it is, like a held-back bump: worth a notice even
         // when nothing was written.
         let heldOnly = !wroteSomething
-            && (!(dependencyOffers?.heldUpdates.isEmpty ?? true) || !migration.releasedPaths.isEmpty)
+            && (!(dependencyOffers?.heldUpdates.isEmpty ?? true) || !migration.releasedPaths.isEmpty
+                || workerBlocker != nil)
         guard wroteSomething || heldOnly || !migration.failedPaths.isEmpty else { return nil }
 
         let message: String

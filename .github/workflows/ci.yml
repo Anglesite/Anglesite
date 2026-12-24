@@ -578,6 +578,26 @@ jobs:
           retention-days: 14
           if-no-files-found: error
 
+      # #2642: sites made with three older templates, opened here with the app's own update code.
+      # The older-sites job below installs and builds them, because this image has no Node. A tar
+      # file keeps the hidden files, which upload-artifact leaves out. After the coverage steps,
+      # because every `swift test --enable-code-coverage` deletes the data of the one before.
+      - name: Update sites made with older templates
+        run: |
+          set -o pipefail
+          git config --global --add safe.directory "$GITHUB_WORKSPACE"
+          scripts/check-older-sites.sh make "$RUNNER_TEMP/older-sites"
+          ANGLESITE_OLDER_SITES="$RUNNER_TEMP/older-sites" swift test -c debug --enable-code-coverage --filter OlderSitesUpdateTests
+          tar -czf "$RUNNER_TEMP/older-sites.tar.gz" -C "$RUNNER_TEMP" older-sites
+
+      - name: Upload the updated older sites
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: older-sites
+          path: ${{ runner.temp }}/older-sites.tar.gz
+          retention-days: 3
+          if-no-files-found: error
+
       # Fixture lcov only, no toolchain: the per-target grouping and totals of the coverage
       # summary above.
       - name: Test swift-coverage-report.sh summary
@@ -666,6 +686,31 @@ jobs:
         with:
           path: .build
           key: ${{ steps.cache.outputs.cache-primary-key }}
+
+  older-sites:
+    name: Sites made with older templates (build after the app's update)
+    # An app update replaces an existing site's scripts/, src/lib/, worker/ and packages, and
+    # leaves its pages and config files as they were made (#2642). linux-build-test ran that
+    # update on three such sites; here each one must still install, build and bundle its Worker.
+    # The same groups start both jobs, since this one can only run after that one.
+    needs: [changes, linux-build-test]
+    if: needs.changes.outputs.swift == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: scripts/node-version.txt
+          package-manager-cache: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: older-sites
+          path: ${{ runner.temp }}
+      - name: Build the updated sites
+        run: |
+          tar -xzf "$RUNNER_TEMP/older-sites.tar.gz" -C "$RUNNER_TEMP"
+          scripts/check-older-sites.sh build "$RUNNER_TEMP/older-sites"
 
   linux-flatpak-build:
     name: Linux (Flatpak manifest + AnglesiteLinux)
@@ -1642,6 +1687,7 @@ jobs:
       - docs-index
       - workers-tests
       - linux-build-test
+      - older-sites
       - linux-flatpak-build
       - build-test
       - xcode27-compile

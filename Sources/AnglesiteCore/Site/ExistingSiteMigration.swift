@@ -49,6 +49,9 @@ public enum ExistingSiteMigration {
         /// `.site-config`. Apart from `otherTouchedPaths`, because the owner is told about them by
         /// package name.
         public var packagePaths: [String] = []
+        /// Why this pass kept the site's own Worker code and its packages (#2642). `nil` when it didn't,
+        /// and when an earlier pass gave the same reason.
+        public var workerBlocker: StaticSiteWorker.Blocker?
         /// Non-script paths this pass touched (`.site-config`, `.gitignore`, `.env.schema`,
         /// `public/.well-known/security.txt`).
         public var otherTouchedPaths: [String] = []
@@ -110,8 +113,8 @@ public enum ExistingSiteMigration {
         report.otherTouchedPaths += DeployStateRelocation.apply(sourceDirectory: sourceDirectory, configDirectory: configDirectory)
 
         if let templateDirectory {
-            // #2642: first, and into the same commit as the files below, because those files
-            // import the packages. A publish builds only committed work (#2255).
+            // #2642: first, because the sync below brings the Worker code only to a site that has
+            // its packages, and into the same commit. A publish builds only committed work (#2255).
             await updatePackages(
                 in: &report, sourceDirectory: sourceDirectory, configDirectory: configDirectory,
                 templateDirectory: templateDirectory, runningAppVersion: runningAppVersion,
@@ -143,7 +146,23 @@ public enum ExistingSiteMigration {
             // kept: the pre-#1962 "keep my version" path is gone (D1/D5), and leaving a changed
             // copy of e.g. the pre-deploy gate in place is exactly what #1958's deploy-time
             // verification exists to refuse.
+            let unsaved = await ExistingSiteMigrationCommitter.saveOwnText(
+                of: plan.divergences.map(\.relativePath), sourceDirectory: sourceDirectory, gitCommitBatch: gitCommitBatch)
             for divergence in plan.divergences {
+                // Replacing it now would lose the owner's text for good.
+                if unsaved.contains(divergence.relativePath) {
+                    report.failedPaths.append(divergence.relativePath)
+                    // The check recorded this text as the baseline, so the next pass would take
+                    // the file for the app's own and replace it without a word.
+                    var baseline = TemplateScriptsBaseline.load(from: configDirectory)
+                    baseline.files[divergence.relativePath] = nil
+                    try? baseline.save(to: configDirectory)
+                    await logCenter.append(
+                        source: source, stream: .stderr,
+                        text: "Existing-site migration left \(divergence.relativePath) as it is, because its text couldn't be saved in the site's history first — it will be retried on the next open."
+                    )
+                    continue
+                }
                 do {
                     try TemplateScriptsSyncApplier.restore(
                         divergence, sourceDirectory: sourceDirectory, configDirectory: configDirectory,
@@ -273,53 +292,47 @@ public enum ExistingSiteMigration {
         return report
     }
 
-    /// The package updates that ``run(sourceDirectory:configDirectory:templateDirectory:runningAppVersion:securityTxtDecision:source:logCenter:gitCommitBatch:)``
-    /// makes on a site, and the directory they come from. An import asks about them first
-    /// (``PackageTransfer/majorUpdatesAtFirstOpen(of:templateDirectory:runningAppVersion:)``), so
-    /// both must get them here. `nil` when there are none.
-    static func packageUpdates(
-        sourceDirectory: URL,
-        configDirectory: URL,
-        templateDirectory: URL,
-        runningAppVersion: String?
-    ) -> (offers: DependencySyncOffers, template: URL)? {
+    /// What ``run(sourceDirectory:configDirectory:templateDirectory:runningAppVersion:securityTxtDecision:source:logCenter:gitCommitBatch:)``
+    /// changes in a site's packages.
+    struct PackagePlan {
+        /// The updates, less the Worker's own when there is a `blocker`.
+        var offers: DependencySyncOffers
+        /// The directory whose `package.json` the updates come from.
+        let template: URL
+        /// Whether the site has a Worker that these packages must agree with (``StaticSiteWorker``).
+        let hasStaticWorker: Bool
+        /// Why the site keeps its Worker code, and the packages that go with it.
+        var blocker: StaticSiteWorker.Blocker?
+    }
+
+    /// The ``PackagePlan`` for a site. An import asks about the same updates first
+    /// (``PackageTransfer/majorUpdatesAtFirstOpen(of:templateDirectory:)``), so both must get
+    /// them here. `nil` for a site of a kind this app doesn't know.
+    static func packagePlan(sourceDirectory: URL, configDirectory: URL, templateDirectory: URL) -> PackagePlan? {
         // A site whose kind can't be read may be an EmDash one, which follows other packages.
         let kind = SiteEditingSurfaces.forSourceDirectory(sourceDirectory).kind
         if case .unrecognized = kind { return nil }
-        // A static site keeps the Worker code it was made with, and code from before December 2026
-        // doesn't build with today's packages. So until that code is updated too (#2642), such a
-        // site gets new packages only with a new app version. An EmDash site's Worker code is
-        // current (#2177), and without the packages it is the one that doesn't build.
-        if kind != .emdash, let runningAppVersion,
-           packageVersions(sourceDirectory: sourceDirectory, configDirectory: configDirectory).contains(runningAppVersion) {
-            return nil
-        }
         let packageTemplate = EmDashScaffold.packageTemplateDirectory(templateURL: templateDirectory, kind: kind)
-        let offers = DependencySyncChecker.check(
-            sourceDirectory: sourceDirectory, configDirectory: configDirectory, templateDirectory: packageTemplate)
-        return offers.isEmpty ? nil : (offers, packageTemplate)
-    }
-
-    /// The app versions that made the site, last changed its packages, or last found nothing to change.
-    private static func packageVersions(sourceDirectory: URL, configDirectory: URL) -> [String] {
-        let config = try? String(contentsOf: sourceDirectory.appendingPathComponent(".site-config"), encoding: .utf8)
-        return [
-            config.flatMap { SiteConfigFile.value(forKey: "ANGLESITE_VERSION", in: $0) },
-            TemplateScriptsBaseline.load(from: configDirectory).packagesCheckedVersion,
-        ].compactMap { $0 }
-    }
-
-    /// Records ``packageVersions(sourceDirectory:configDirectory:)``'s last kind for a static site.
-    private static func recordPackageCheck(sourceDirectory: URL, configDirectory: URL, runningAppVersion: String?) {
-        guard let runningAppVersion, SiteEditingSurfaces.forSourceDirectory(sourceDirectory).kind == .anglesite else { return }
-        var baseline = TemplateScriptsBaseline.load(from: configDirectory)
-        guard baseline.packagesCheckedVersion != runningAppVersion else { return }
-        baseline.packagesCheckedVersion = runningAppVersion
-        try? baseline.save(to: configDirectory)
+        var plan = PackagePlan(
+            offers: DependencySyncChecker.check(
+                sourceDirectory: sourceDirectory, configDirectory: configDirectory, templateDirectory: packageTemplate),
+            template: packageTemplate,
+            hasStaticWorker: kind != .emdash && StaticSiteWorker.hasWorker(sourceDirectory: sourceDirectory))
+        // #2642: Worker code from before December 2026 doesn't build with today's packages, and
+        // today's code doesn't build with the older ones. So they change together or not at all.
+        if plan.hasStaticWorker,
+           let blocker = StaticSiteWorker.blocker(
+               sourceDirectory: sourceDirectory, templateRoot: templateDirectory, applying: plan.offers) {
+            plan.blocker = blocker
+            plan.offers = StaticSiteWorker.withoutWorkerPackages(plan.offers)
+        }
+        return plan
     }
 
     /// Brings the site's `package.json` up to the template's and records the result in `report`.
-    /// A file that can't be written stays as it was; the next pass finds the same updates.
+    /// A static site with a Worker is also made ready for the template's Worker code, which the
+    /// file sync that follows then brings. A file that can't be written stays as it was; the next
+    /// pass finds the same updates.
     private static func updatePackages(
         in report: inout Report,
         sourceDirectory: URL,
@@ -329,22 +342,31 @@ public enum ExistingSiteMigration {
         source: String,
         logCenter: LogCenter
     ) async {
-        guard let (offers, packageTemplate) = packageUpdates(
-            sourceDirectory: sourceDirectory, configDirectory: configDirectory, templateDirectory: templateDirectory,
-            runningAppVersion: runningAppVersion)
-        else {
-            recordPackageCheck(
-                sourceDirectory: sourceDirectory, configDirectory: configDirectory, runningAppVersion: runningAppVersion)
-            return
+        guard let plan = packagePlan(
+            sourceDirectory: sourceDirectory, configDirectory: configDirectory, templateDirectory: templateDirectory)
+        else { return }
+        var baseline = TemplateScriptsBaseline.load(from: configDirectory)
+        let keptReason = plan.blocker.map { "\($0)" }
+        if baseline.keptWorkerReason != keptReason {
+            report.workerBlocker = plan.blocker
+            baseline.keptWorkerReason = keptReason
+            try? baseline.save(to: configDirectory)
+            if let keptReason {
+                await logCenter.append(
+                    source: source, stream: .stdout,
+                    text: "Existing-site migration kept the site's worker/ and its packages as they are: \(keptReason).")
+            }
         }
         do {
+            if plan.hasStaticWorker, plan.blocker == nil {
+                try StaticSiteWorker.prepare(sourceDirectory: sourceDirectory, changed: &report.otherTouchedPaths)
+            }
+            if plan.offers.isEmpty { return }
             let applied = try DependencySyncApplier.apply(
-                offers, sourceDirectory: sourceDirectory, configDirectory: configDirectory,
-                templateDirectory: packageTemplate, runningAppVersion: runningAppVersion)
+                plan.offers, sourceDirectory: sourceDirectory, configDirectory: configDirectory,
+                templateDirectory: plan.template, runningAppVersion: runningAppVersion)
             report.dependencyOffers = applied.offers.isEmpty ? nil : applied.offers
             report.packagePaths = applied.changedPaths
-            recordPackageCheck(
-                sourceDirectory: sourceDirectory, configDirectory: configDirectory, runningAppVersion: runningAppVersion)
         } catch {
             report.failedPaths.append("package.json")
             await logCenter.append(

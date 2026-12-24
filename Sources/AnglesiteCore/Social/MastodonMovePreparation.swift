@@ -94,13 +94,7 @@ struct MastodonMovePreparation: Sendable {
     }
 
     /// Reads ``Uncommitted`` from the site's repository.
-    static let uncommittedPaths: Uncommitted = { projectRoot in
-        guard let result = try? await BackupCommand.defaultRunner(projectRoot, ["status", "--porcelain"]),
-              result.exitCode == 0
-        else { return nil }
-        // Two letters and a space, then the path.
-        return result.stdout.split(separator: "\n").map { String($0.dropFirst(3)) }
-    }
+    static let uncommittedPaths: Uncommitted = ExistingSiteMigrationCommitter.uncommittedPaths
 
     /// Switches on the Fediverse and the lookup that finds the site's handle. Returns whether
     /// anything changed.

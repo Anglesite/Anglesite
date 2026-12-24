@@ -367,12 +367,11 @@ enum SiteActions {
 
     /// Asks the owner whether to go on when the first open would move the site in `sourceDir` to a
     /// new major version of something it uses (#2690). `true` when they continue, or when there is
-    /// nothing to ask. Reads the same template and app version as the site-open sync
+    /// nothing to ask. Reads the same template as the site-open sync
     /// (`SiteWindowModel`), so the alert and the update can't disagree.
     private static func confirmUpdates(toSiteIn sourceDir: URL) -> Bool {
-        guard let templateURL = TemplateRuntime.resolve().url, let runningVersion = AppVersion.current() else { return true }
-        let updates = PackageTransfer.majorUpdatesAtFirstOpen(
-            of: sourceDir, templateDirectory: templateURL, runningAppVersion: runningVersion)
+        guard let templateURL = TemplateRuntime.resolve().url else { return true }
+        let updates = PackageTransfer.majorUpdatesAtFirstOpen(of: sourceDir, templateDirectory: templateURL)
         guard let copy = ImportUpdateCopy.alert(folderName: sourceDir.lastPathComponent, updates: updates) else { return true }
         while true {
             let alert = NSAlert()

@@ -207,8 +207,9 @@ public enum TemplateScriptsSyncChecker {
     static func templateRoots(forSitePath sitePath: String, emdash: Bool) -> [String] {
         if sitePath.hasPrefix(scriptsRoot + "/") { return [scriptsRoot] }
         if sitePath.hasPrefix(libRoot + "/") { return emdash ? [libRoot, overlaySourceRoot] : [libRoot] }
-        guard emdash else { return [] }
+        // On a static site whose Worker code the app doesn't keep now, this root wasn't read.
         if sitePath.hasPrefix(workerRoot + "/") { return [workerRoot] }
+        guard emdash else { return [] }
         // The overlay's routes, entry and root files: vouched for by its `src/` having been read.
         if sitePath.hasPrefix("src/") || TemplateScriptsManifest.overlayRootFileNames.contains(sitePath) {
             return [overlaySourceRoot]

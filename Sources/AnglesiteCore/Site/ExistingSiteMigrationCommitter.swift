@@ -11,6 +11,37 @@ import Foundation
 /// `Source/` repo already has unrelated changes staged through an external tool (VS Code, a bare
 /// `git add`) at the moment a site opens, those would be swept into this migration commit too.
 public enum ExistingSiteMigrationCommitter {
+    /// The message of the commit that ``saveOwnText(of:sourceDirectory:gitCommitBatch:)`` makes.
+    static let ownTextMessage = "chore: keep the site's own version of files that Anglesite replaces"
+
+    /// Commits what `paths` hold now, where the site's history doesn't have it yet, so that the
+    /// owner can get it back after the app puts its own copy there (#2642). Returns the paths that
+    /// couldn't be committed. A site with no readable history has nothing to commit to, and none
+    /// are returned for it.
+    static func saveOwnText(
+        of paths: [String], sourceDirectory: URL,
+        gitCommitBatch: @Sendable (URL, [String], String) async -> String?
+    ) async -> [String] {
+        guard !paths.isEmpty, let uncommitted = await uncommittedPaths(sourceDirectory) else { return [] }
+        let unsaved = paths.filter { path in
+            uncommitted.contains { $0 == path || ($0.hasSuffix("/") && path.hasPrefix($0)) }
+                && FileManager.default.fileExists(atPath: sourceDirectory.appendingPathComponent(path).path)
+        }
+        guard !unsaved.isEmpty else { return [] }
+        return await gitCommitBatch(sourceDirectory, unsaved, ownTextMessage) == nil ? unsaved : []
+    }
+
+    /// The paths that `git status` lists for the site: changed, or not in its history. A folder
+    /// that is new as a whole can be one path, with `/` at its end. `nil` when there is no
+    /// repository, or it can't be read.
+    @Sendable static func uncommittedPaths(_ projectRoot: URL) async -> [String]? {
+        guard let result = try? await BackupCommand.defaultRunner(projectRoot, ["status", "--porcelain"]),
+              result.exitCode == 0
+        else { return nil }
+        // Two letters and a space, then the path.
+        return result.stdout.split(separator: "\n").map { String($0.dropFirst(3)) }
+    }
+
     /// Commits `touchedPaths` **plus** whatever `Config/existing-site-migration-pending-commit.json`
     /// already lists, deduplicated and filtered to paths that actually exist on disk **or** that
     /// the repo still tracks — a path a failed write never produced would abort the whole batch

@@ -6,7 +6,7 @@
  * as plain `SearchableEntry` objects.
  */
 
-import { ENTRY_COLLECTIONS, type EntryCollection } from "./collections.ts";
+import { ENTRY_COLLECTIONS, type EntryCollectionName } from "./collections.ts";
 
 /**
  * Every collection the `search_posts` index covers. `ENTRY_COLLECTIONS` by construction excludes
@@ -17,7 +17,7 @@ import { ENTRY_COLLECTIONS, type EntryCollection } from "./collections.ts";
  * rather than re-deriving the list, so the two can't drift.
  */
 export const SEARCH_INDEX_COLLECTIONS: readonly SearchIndexCollection[] = [...ENTRY_COLLECTIONS, "blog"];
-export type SearchIndexCollection = EntryCollection | "blog";
+export type SearchIndexCollection = EntryCollectionName | "blog";
 
 export interface McpSearchEntry {
   title: string;

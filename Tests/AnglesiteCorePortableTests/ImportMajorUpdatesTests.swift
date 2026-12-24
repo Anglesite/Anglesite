@@ -26,13 +26,13 @@ struct ImportMajorUpdatesTests {
             try Data(content.utf8).write(to: url)
         }
         let asked = PackageTransfer.majorUpdatesAtFirstOpen(
-            of: site, templateDirectory: templateURL, runningAppVersion: "1.0")
+            of: site, templateDirectory: templateURL)
         let imported = try PackageTransfer.importDirectory(
             site, toPackageAt: root.appendingPathComponent("Blog.anglesite", isDirectory: true),
             displayName: "Blog", templateDirectory: templateURL)
-        let synced = ExistingSiteMigration.packageUpdates(
+        let synced = ExistingSiteMigration.packagePlan(
             sourceDirectory: imported.sourceURL, configDirectory: imported.configURL,
-            templateDirectory: templateURL, runningAppVersion: "1.0")?.offers ?? DependencySyncOffers()
+            templateDirectory: templateURL)?.offers ?? DependencySyncOffers()
         return (asked.map(\.name), synced.majorUpdates.map(\.name), synced.updates.map(\.name))
     }
 
