@@ -2,6 +2,7 @@
 // remote-only, #71); the whole host-spawn backend compiles out there.
 #if !os(iOS)
 import Foundation
+import Synchronization
 #if canImport(Darwin)
 import Darwin
 #elseif canImport(Glibc)
@@ -255,33 +256,30 @@ public actor InProcessBackend: SupervisorBackend {
     /// One-shot async bridge for `Process.terminationHandler`: register before `run()`, then
     /// `value()` returns the exit status (whether termination landed before or after the await)
     /// without blocking a thread.
-    private final class ExitLatch: @unchecked Sendable {
-        private let lock = NSLock()
-        private var status: Int32?
-        private var continuation: CheckedContinuation<Int32, Never>?
+    private final class ExitLatch: Sendable {
+        /// What the lock guards.
+        private struct Slot {
+            var status: Int32?
+            var continuation: CheckedContinuation<Int32, Never>?
+        }
+
+        private let slot = Mutex(Slot())
 
         func resume(with status: Int32) {
-            lock.lock()
-            if let continuation {
-                self.continuation = nil
-                lock.unlock()
-                continuation.resume(returning: status)
-            } else {
-                self.status = status
-                lock.unlock()
+            let waiting = slot.withLock { slot in
+                if slot.continuation == nil { slot.status = status }
+                return slot.continuation.take()
             }
+            waiting?.resume(returning: status)
         }
 
         func value() async -> Int32 {
             await withCheckedContinuation { cont in
-                lock.lock()
-                if let status {
-                    lock.unlock()
-                    cont.resume(returning: status)
-                } else {
-                    continuation = cont
-                    lock.unlock()
+                let exited: Int32? = slot.withLock { slot in
+                    if slot.status == nil { slot.continuation = cont }
+                    return slot.status
                 }
+                if let exited { cont.resume(returning: exited) }
             }
         }
     }
@@ -726,30 +724,31 @@ public actor InProcessBackend: SupervisorBackend {
     }
 
     /// Accumulates bytes across reads and emits complete lines (split on `\n`).
-    private final class LineBuffer: @unchecked Sendable {
-        private var pending = Data()
-        private let lock = NSLock()
+    private final class LineBuffer: Sendable {
+        private let pending = Mutex(Data())
 
         /// Append `data`; return any newly complete lines.
         func append(_ data: Data) -> [String] {
-            lock.lock(); defer { lock.unlock() }
-            pending.append(data)
-            var lines: [String] = []
-            while let nl = pending.firstIndex(of: 0x0A) {
-                let lineData = pending[..<nl]
-                pending.removeSubrange(...nl)
-                lines.append(String(data: Data(lineData), encoding: .utf8) ?? "")
+            pending.withLock { pending in
+                pending.append(data)
+                var lines: [String] = []
+                while let nl = pending.firstIndex(of: 0x0A) {
+                    let lineData = pending[..<nl]
+                    pending.removeSubrange(...nl)
+                    lines.append(String(data: Data(lineData), encoding: .utf8) ?? "")
+                }
+                return lines
             }
-            return lines
         }
 
         /// Take whatever's left (no trailing newline) and clear.
         func flush() -> String? {
-            lock.lock(); defer { lock.unlock() }
-            guard !pending.isEmpty else { return nil }
-            let s = String(data: pending, encoding: .utf8)
-            pending.removeAll(keepingCapacity: false)
-            return s
+            pending.withLock { pending in
+                guard !pending.isEmpty else { return nil }
+                let s = String(data: pending, encoding: .utf8)
+                pending.removeAll(keepingCapacity: false)
+                return s
+            }
         }
     }
 }

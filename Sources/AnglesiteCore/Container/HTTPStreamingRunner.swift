@@ -6,18 +6,23 @@
 #if !canImport(Darwin)
 import Foundation
 import FoundationNetworking
+import Synchronization
 
 /// Runs one request and exposes its response body as a stream of `Data` chunks, delivered as
 /// the delegate receives them (not buffered until the connection closes). One instance per
 /// request — not reused.
-final class HTTPStreamingRunner: NSObject, URLSessionDataDelegate, @unchecked Sendable {
-    private let lock = NSLock()
-    private var responseContinuation: CheckedContinuation<URLResponse, Error>?
+final class HTTPStreamingRunner: NSObject, URLSessionDataDelegate {
+    /// What the lock guards.
+    private struct Connection {
+        var responseContinuation: CheckedContinuation<URLResponse, Error>?
+        /// Retained so `cancel()` can tear the connection down; `nil` before `start` is called and
+        /// after `cancel()` has run once (cancellation is one-shot).
+        var session: URLSession?
+    }
+
+    private let connection = Mutex(Connection())
     private let bodyContinuation: AsyncThrowingStream<Data, Error>.Continuation
     let bodyStream: AsyncThrowingStream<Data, Error>
-    /// Retained so `cancel()` can tear the connection down; `nil` before `start` is called and
-    /// after `cancel()` has run once (cancellation is one-shot).
-    private var session: URLSession?
 
     override init() {
         (bodyStream, bodyContinuation) = AsyncThrowingStream<Data, Error>.makeStream()
@@ -29,13 +34,9 @@ final class HTTPStreamingRunner: NSObject, URLSessionDataDelegate, @unchecked Se
     /// e.g. test `URLProtocol` stubs registered on it still apply.
     func start(_ request: URLRequest, configuration: URLSessionConfiguration) async throws -> URLResponse {
         try await withCheckedThrowingContinuation { continuation in
-            lock.lock()
-            responseContinuation = continuation
-            lock.unlock()
+            connection.withLock { $0.responseContinuation = continuation }
             let session = URLSession(configuration: configuration, delegate: self, delegateQueue: nil)
-            lock.lock()
-            self.session = session
-            lock.unlock()
+            connection.withLock { $0.session = session }
             session.dataTask(with: request).resume()
         }
     }
@@ -49,10 +50,7 @@ final class HTTPStreamingRunner: NSObject, URLSessionDataDelegate, @unchecked Se
     /// cancellation error, so `bodyContinuation.finish()` here is a belt-and-suspenders call —
     /// finishing an already-finished `AsyncThrowingStream.Continuation` is a documented no-op.
     func cancel() {
-        lock.lock()
-        let session = self.session
-        self.session = nil
-        lock.unlock()
+        let session = connection.withLock { $0.session.take() }
         session?.invalidateAndCancel()
         bodyContinuation.finish()
     }
@@ -92,10 +90,7 @@ final class HTTPStreamingRunner: NSObject, URLSessionDataDelegate, @unchecked Se
         didReceive response: URLResponse,
         completionHandler: @escaping (URLSession.ResponseDisposition) -> Void
     ) {
-        lock.lock()
-        let continuation = responseContinuation
-        responseContinuation = nil
-        lock.unlock()
+        let continuation = connection.withLock { $0.responseContinuation.take() }
         continuation?.resume(returning: response)
         completionHandler(.allow)
     }
@@ -105,10 +100,7 @@ final class HTTPStreamingRunner: NSObject, URLSessionDataDelegate, @unchecked Se
     }
 
     func urlSession(_ session: URLSession, task: URLSessionTask, didCompleteWithError error: Error?) {
-        lock.lock()
-        let continuation = responseContinuation
-        responseContinuation = nil
-        lock.unlock()
+        let continuation = connection.withLock { $0.responseContinuation.take() }
         if let error {
             continuation?.resume(throwing: error)
             bodyContinuation.finish(throwing: error)

@@ -42,6 +42,9 @@ public struct StartupProfile: Sendable, Equatable, Codable {
 /// Persists the most recent *successful* `StartupProfile` per site in `UserDefaults`, so the next
 /// startup can pace its progress bar against how long the last one actually took. Reads fall back
 /// to `StartupProfile.default` whenever nothing plausible is stored.
+///
+/// `@unchecked Sendable`: `UserDefaults` is documented as thread-safe, but isn't marked `Sendable`
+/// because a subclass might not be ([Swift Forums](https://forums.swift.org/t/why-isnt-userdefaults-sendable/88531)).
 public final class StartupTimingStore: @unchecked Sendable {
     /// Shared instance bound to `UserDefaults.standard`. Tests construct their own with a scratch suite.
     public static let shared = StartupTimingStore(defaults: .standard)

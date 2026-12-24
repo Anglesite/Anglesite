@@ -16,13 +16,6 @@ public protocol IntegrationOperationsService: Sendable {
     func apply(_ plan: OperationPlan, siteID: String) async -> IntegrationScaffolder.SetupStep
 }
 
-// FileManager is documented thread-safe for the shared `.default` singleton; wrap it in
-// @unchecked Sendable so it can be stored in a Sendable struct and passed across isolation
-// boundaries without suppressing the warning at every call-site.
-private struct SendableFileManager: @unchecked Sendable {
-    let value: FileManager
-}
-
 /// The production ``IntegrationOperationsService``: resolves the site's `Source/` directory and
 /// the template root through injected closures, folds plan-time external checks (greenHostCheck)
 /// into the answers before planning, and delegates the actual writes to ``IntegrationScaffolder``.
@@ -30,7 +23,7 @@ public struct IntegrationOperations: IntegrationOperationsService {
     private let sourceDirectory: @Sendable (String) async -> URL?
     private let templateDirectory: @Sendable () -> URL?
     private let scaffolder: IntegrationScaffolder
-    private let fm: SendableFileManager
+    private let fileManager: FileManager
     private let greenHostChecker: any GreenHostChecking
     private let inboxAccess: @Sendable () async -> InboxCaptureAccess
     private let commit: SettingsCommitter.Commit?
@@ -50,16 +43,14 @@ public struct IntegrationOperations: IntegrationOperationsService {
                 commit: SettingsCommitter.Commit? = nil) {
         self.sourceDirectory = sourceDirectory
         self.templateDirectory = templateDirectory
-        self.fm = SendableFileManager(value: fileManager)
+        self.fileManager = fileManager
         self.greenHostChecker = greenHostChecker
         // #1990: no function defaults on async closure parameters.
         self.inboxAccess = inboxAccess ?? {
             await InboxCaptureAccess.check(token: try? await CloudflareAPICredentials.resolve())
         }
         self.commit = commit
-        // Wrap in SendableFileManager to cross the actor-init isolation boundary cleanly.
-        let sfm = SendableFileManager(value: fileManager)
-        self.scaffolder = IntegrationScaffolder(fileManager: sfm.value)
+        self.scaffolder = IntegrationScaffolder(fileManager: fileManager)
     }
 
     /// Forwards to ``IntegrationCatalog/all`` — the catalog is static data, so there is no
@@ -96,7 +87,7 @@ public struct IntegrationOperations: IntegrationOperationsService {
 
         let result = IntegrationPlanner.plan(descriptor: IntegrationCatalog.descriptor(for: integrationID),
                                              answers: resolvedAnswers, sourceDirectory: source, templateDirectory: template,
-                                             fileManager: fm.value)
+                                             fileManager: fileManager)
         if case .success(let plan) = result, plan.steps.contains(.enableInboxCapture) {
             return await checkingInboxAccess(plan)
         }

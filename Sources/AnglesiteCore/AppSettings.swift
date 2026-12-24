@@ -5,6 +5,10 @@ import Foundation
 /// Defined here in AnglesiteCore so non-UI code (e.g. `TemplateRuntime`) can read settings without
 /// pulling in SwiftUI. The Settings UI in AnglesiteApp uses SwiftUI's `@AppStorage` against the
 /// same keys, so changes are reactive without `AppSettings` needing to be `@Observable`.
+///
+/// `@unchecked Sendable`: `UserDefaults` is documented as thread-safe, but isn't marked `Sendable`
+/// because a subclass might not be ([Swift Forums](https://forums.swift.org/t/why-isnt-userdefaults-sendable/88531)). The
+/// one mutable property, the cached iCloud container, has its own lock.
 public final class AppSettings: @unchecked Sendable {
     /// Shared instance bound to `UserDefaults.standard`. App code should use this; tests should
     /// construct their own instance with a scratch `UserDefaults` suite.

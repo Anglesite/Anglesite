@@ -1,4 +1,5 @@
 import Foundation
+import Synchronization
 
 /// Watches a boot's guest output for an npm dependency-resolution failure (#1440 part 1).
 ///
@@ -10,12 +11,15 @@ import Foundation
 /// output stays in the debug log per "logs are sacred").
 ///
 /// Thread-safe (`ingest` is called from the container's `@Sendable` output callback while
-/// `diagnosis` is read from the runtime actor); `@unchecked` because the lock, not the
-/// compiler, guards the mutable state.
-public final class DependencyInstallFailureScanner: @unchecked Sendable {
-    private let lock = NSLock()
-    private var sawResolutionFailure = false
-    private var conflict: (peerName: String, dependentName: String)?
+/// `diagnosis` is read from the runtime actor).
+public final class DependencyInstallFailureScanner: Sendable {
+    /// What the lock guards.
+    private struct Evidence {
+        var sawResolutionFailure = false
+        var conflict: (peerName: String, dependentName: String)?
+    }
+
+    private let evidence = Mutex(Evidence())
 
     /// Matches npm's ERESOLVE detail line, e.g.
     /// `npm error peer astro@"^6.3.0" from @astrojs/cloudflare@13.5.0` — capturing the
@@ -39,21 +43,20 @@ public final class DependencyInstallFailureScanner: @unchecked Sendable {
             parsedConflict = (String(line[peerRange]), String(line[dependentRange]))
         }
         guard isFailureMarker || parsedConflict != nil else { return }
-        lock.lock()
-        defer { lock.unlock() }
-        if isFailureMarker { sawResolutionFailure = true }
-        if conflict == nil, let (peer, dependent) = parsedConflict {
-            conflict = (peerName: peer, dependentName: dependent)
+        evidence.withLock { [parsedConflict] evidence in
+            if isFailureMarker { evidence.sawResolutionFailure = true }
+            if evidence.conflict == nil, let (peer, dependent) = parsedConflict {
+                evidence.conflict = (peerName: peer, dependentName: dependent)
+            }
         }
     }
 
     /// An owner-phrased explanation of the install failure, or `nil` when no
     /// resolution-failure evidence has been seen.
     public var diagnosis: String? {
-        lock.lock()
-        defer { lock.unlock() }
-        guard sawResolutionFailure else { return nil }
-        if let conflict {
+        let evidence = evidence.withLock { $0 }
+        guard evidence.sawResolutionFailure else { return nil }
+        if let conflict = evidence.conflict {
             return "\(PreviewFailureText.dependencyConflict): \(conflict.dependentName) needs a "
                 + "different version of \(conflict.peerName) than the site now has, so the site's "
                 + "packages couldn't be installed and the preview can't start. The full details "

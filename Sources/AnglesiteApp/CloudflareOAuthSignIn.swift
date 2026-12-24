@@ -35,13 +35,23 @@ extension CloudflareOAuthSignIn {
     /// holder → session), and clearing the holder from inside that handler is what breaks the
     /// cycle once the session has reported back. A per-call object rather than actor-isolated
     /// static state because the completion handler runs nonisolated.
+    ///
+    /// `@unchecked Sendable`: neither object is `Sendable`. `lock` guards the references, because
+    /// the completion handler can release them while the main actor cancels the session.
     private final class LiveSession: @unchecked Sendable {
-        var session: ASWebAuthenticationSession?
-        var context: CloudflareOAuthPresentationContext?
+        private let lock = NSLock()
+        private var held: (session: ASWebAuthenticationSession, context: CloudflareOAuthPresentationContext)?
 
+        var session: ASWebAuthenticationSession? { lock.withLock { held?.session } }
+
+        func hold(_ session: ASWebAuthenticationSession, context: CloudflareOAuthPresentationContext) {
+            lock.withLock { held = (session, context) }
+        }
+
+        /// Hands both references out of the lock before they are dropped: the session cancels itself
+        /// as it goes away, which can call back into this object.
         func release() {
-            session = nil
-            context = nil
+            _ = lock.withLock { held.take() }
         }
     }
 
@@ -107,8 +117,7 @@ extension CloudflareOAuthSignIn {
                         callbackURL: callbackURL, error: error, sinceStart: clock.now - startedAt))
                 }
                 session.presentationContextProvider = contextProvider
-                live.session = session
-                live.context = contextProvider
+                live.hold(session, context: contextProvider)
                 gate.setCancelHandler {
                     // `cancel()` dismisses the sheet if one is up and, for a session that never
                     // presented (#1951), is the only way to let go of it. Back on main because the

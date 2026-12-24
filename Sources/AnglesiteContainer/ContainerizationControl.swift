@@ -1,4 +1,5 @@
 import Foundation
+import Synchronization
 import AnglesiteCore
 import Containerization
 import ContainerizationOCI
@@ -936,10 +937,8 @@ public struct ContainerizationControl: LocalContainerControl {
     }
 
     /// A `ReaderStream` fed by explicit `write(_:)` calls rather than a fixed source — the bridge
-    /// between `InteractiveExecHandle.write(_:)` and the guest process's stdin. `@unchecked Sendable`
-    /// because `AsyncStream.Continuation` is already safe to call concurrently; there is no other
-    /// mutable state here.
-    private final class PipeReaderStream: ReaderStream, @unchecked Sendable {
+    /// between `InteractiveExecHandle.write(_:)` and the guest process's stdin.
+    private final class PipeReaderStream: ReaderStream {
         private let backing: AsyncStream<Data>
         private let continuation: AsyncStream<Data>.Continuation
 
@@ -1419,40 +1418,52 @@ actor LiveContainers {
 /// raw text. Bytes are buffered until a `\n` is seen so a chunk that splits mid-line doesn't emit a
 /// partial line; `flush()` (called after `wait()`) emits any trailing unterminated line.
 ///
-/// Single-handler invocation (one `FileHandle` readability handler) means no concurrent access, so
-/// `@unchecked Sendable` is safe here exactly as for the upstream test `BufferWriter`.
-final class LineStreamingWriter: @unchecked Sendable, Writer {
+/// `onLine` always runs outside the lock, so it may call back into the writer. The lock doesn't
+/// order those calls: lines arrive in order only while one handler does all the writes.
+final class LineStreamingWriter: Writer {
+    /// What the lock guards.
+    private struct Buffer {
+        var pending = Data()   // bytes after the last emitted newline
+        var full = Data()      // entire raw stream, for `text`
+    }
+
     private let stream: LogCenter.Stream
     private let onLine: @Sendable (String, LogCenter.Stream) -> Void
-    private var pending = Data()   // bytes after the last emitted newline
-    private var full = Data()      // entire raw stream, for `text`
+    private let buffer = Mutex(Buffer())
 
     init(stream: LogCenter.Stream, onLine: @escaping @Sendable (String, LogCenter.Stream) -> Void) {
         self.stream = stream
         self.onLine = onLine
     }
 
-    var text: String { String(decoding: full, as: UTF8.self) }
+    var text: String { String(decoding: buffer.withLock { $0.full }, as: UTF8.self) }
 
     func write(_ data: Data) throws {
         guard !data.isEmpty else { return }
-        full.append(data)
-        pending.append(data)
-        let newline = UInt8(ascii: "\n")
-        while let idx = pending.firstIndex(of: newline) {
-            let lineData = pending[pending.startIndex..<idx]
-            onLine(String(decoding: lineData, as: UTF8.self), stream)
-            pending = Data(pending[pending.index(after: idx)...])
+        let lines = buffer.withLock { buffer in
+            buffer.full.append(data)
+            buffer.pending.append(data)
+            var lines: [String] = []
+            while let idx = buffer.pending.firstIndex(of: UInt8(ascii: "\n")) {
+                let lineData = buffer.pending[buffer.pending.startIndex..<idx]
+                lines.append(String(decoding: lineData, as: UTF8.self))
+                buffer.pending = Data(buffer.pending[buffer.pending.index(after: idx)...])
+            }
+            return lines
         }
+        for line in lines { onLine(line, stream) }
     }
 
     func close() throws {}
 
     /// Emit any buffered bytes that were never newline-terminated as a final line.
     func flush() {
-        guard !pending.isEmpty else { return }
-        onLine(String(decoding: pending, as: UTF8.self), stream)
-        pending.removeAll()
+        let trailing: String? = buffer.withLock { buffer in
+            guard !buffer.pending.isEmpty else { return nil }
+            defer { buffer.pending.removeAll() }
+            return String(decoding: buffer.pending, as: UTF8.self)
+        }
+        if let trailing { onLine(trailing, stream) }
     }
 }
 
@@ -1460,9 +1471,8 @@ final class LineStreamingWriter: @unchecked Sendable, Writer {
 /// `onDialError` wiring in `start()`): the first few occurrences always log, then only every 100th,
 /// each with a running count — enough to see a storm is happening and how big, without it evicting
 /// unrelated one-time boot lines (astro/mcp/bridge startup) out of the bounded ring buffer.
-final class EventRateLimiter: @unchecked Sendable {
-    private let lock = NSLock()
-    private var counts: [String: Int] = [:]
+final class EventRateLimiter: Sendable {
+    private let counts = Mutex<[String: Int]>([:])
 
     /// Rate-limits by a key derived from `message` — everything before the first `": "` — rather
     /// than the full string. Callers interpolate variable detail after a colon (an error's
@@ -1478,10 +1488,10 @@ final class EventRateLimiter: @unchecked Sendable {
             key = message
         }
 
-        lock.lock()
-        let count = (counts[key] ?? 0) + 1
-        counts[key] = count
-        lock.unlock()
+        let count = counts.withLock { counts in
+            counts[key, default: 0] += 1
+            return counts[key, default: 0]
+        }
 
         guard count <= 5 || count % 100 == 0 else { return }
         onOutput("\(message) (occurrence #\(count))", .stderr)

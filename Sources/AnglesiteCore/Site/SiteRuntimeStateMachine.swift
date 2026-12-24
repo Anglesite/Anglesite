@@ -1,4 +1,5 @@
 import Foundation
+import Synchronization
 
 /// Shared observer / state-transition / generation-guard plumbing for `SiteRuntime` conformers.
 ///
@@ -31,36 +32,37 @@ import Foundation
 /// `isCurrent(_:)` or `settle(gen:to:)`, whether it has since been superseded. A superseded caller
 /// must tear down whatever *it* created, because the superseding call's own teardown ran before this
 /// attempt's bookkeeping (e.g. `activeSiteID`) existed for it to find.
-public final class SiteRuntimeStateMachine: @unchecked Sendable {
-    private let lock = NSLock()
-    private var current: SiteRuntimeState = .idle
-    private var observers: [UUID: AsyncStream<SiteRuntimeState>.Continuation] = [:]
-    private var generation = 0
+public final class SiteRuntimeStateMachine: Sendable {
+    /// What the lock guards.
+    private struct Machine {
+        var current: SiteRuntimeState = .idle
+        var observers: [UUID: AsyncStream<SiteRuntimeState>.Continuation] = [:]
+        var generation = 0
+
+        mutating func apply(_ state: SiteRuntimeState) {
+            guard state != current else { return }
+            current = state
+            for continuation in observers.values { continuation.yield(state) }
+        }
+    }
+
+    private let machine = Mutex(Machine())
 
     /// Starts at `.idle`, generation 0 — each owning runtime creates exactly one at init.
     public init() {}
 
     /// The current lifecycle state.
-    public var state: SiteRuntimeState {
-        lock.lock(); defer { lock.unlock() }
-        return current
-    }
+    public var state: SiteRuntimeState { machine.withLock { $0.current } }
 
     /// The current generation, without bumping it — for callers (e.g.
     /// `LocalContainerSiteRuntime.persistEdit`) that need to snapshot "which attempt is this" up
     /// front and later confirm, via `isCurrent(_:)`, that nothing superseded it in between.
-    public var currentGeneration: Int {
-        lock.lock(); defer { lock.unlock() }
-        return generation
-    }
+    public var currentGeneration: Int { machine.withLock { $0.generation } }
 
     /// The number of currently-registered observers. Test-only diagnostic (no production caller
     /// needs this), used to verify that a cancelled/finished consumer's observer is actually
     /// unregistered rather than leaking.
-    public var observerCount: Int {
-        lock.lock(); defer { lock.unlock() }
-        return observers.count
-    }
+    public var observerCount: Int { machine.withLock { $0.observers.count } }
 
     /// Registers a new observer, replaying the current state immediately (every conformer's prior
     /// behavior). The returned stream removes its observer automatically when its consumer stops
@@ -68,10 +70,10 @@ public final class SiteRuntimeStateMachine: @unchecked Sendable {
     public func observe() -> AsyncStream<SiteRuntimeState> {
         let (stream, continuation) = AsyncStream<SiteRuntimeState>.makeStream(bufferingPolicy: .unbounded)
         let id = UUID()
-        lock.lock()
-        observers[id] = continuation
-        let snapshot = current
-        lock.unlock()
+        let snapshot = machine.withLock { machine in
+            machine.observers[id] = continuation
+            return machine.current
+        }
         continuation.onTermination = { [weak self] _ in self?.removeObserver(id) }
         continuation.yield(snapshot)
         return stream
@@ -80,9 +82,10 @@ public final class SiteRuntimeStateMachine: @unchecked Sendable {
     /// Bumps and returns the new generation — the caller's ticket for `isCurrent`/`settle`.
     @discardableResult
     public func beginAttempt() -> Int {
-        lock.lock(); defer { lock.unlock() }
-        generation += 1
-        return generation
+        machine.withLock { machine in
+            machine.generation += 1
+            return machine.generation
+        }
     }
 
     /// `beginAttempt()` plus the `.starting(siteID:)` transition. `setState` dedups against the
@@ -93,48 +96,39 @@ public final class SiteRuntimeStateMachine: @unchecked Sendable {
     /// `.failed`, and `.idle` already differ from the new `.starting` value and don't need it.
     @discardableResult
     public func beginStarting(siteID: String) -> Int {
-        lock.lock(); defer { lock.unlock() }
-        generation += 1
-        if case .starting(let existingSiteID) = current, existingSiteID == siteID {
-            applyLocked(.idle)
+        machine.withLock { machine in
+            machine.generation += 1
+            if case .starting(let existingSiteID) = machine.current, existingSiteID == siteID {
+                machine.apply(.idle)
+            }
+            machine.apply(.starting(siteID: siteID))
+            return machine.generation
         }
-        applyLocked(.starting(siteID: siteID))
-        return generation
     }
 
     /// Whether `gen` is still the current attempt — i.e. no later `start()`/`stop()` has bumped the
     /// generation since. Callers check this after every suspension point to detect supersession.
     public func isCurrent(_ gen: Int) -> Bool {
-        lock.lock(); defer { lock.unlock() }
-        return gen == generation
+        machine.withLock { $0.generation == gen }
     }
 
     /// Applies `state` only if `gen` is still current; a superseded caller's result is dropped
     /// instead of clobbering whatever the superseding call already settled to.
     public func settle(gen: Int, to state: SiteRuntimeState) {
-        lock.lock(); defer { lock.unlock() }
-        guard gen == generation else { return }
-        applyLocked(state)
+        machine.withLock { machine in
+            guard gen == machine.generation else { return }
+            machine.apply(state)
+        }
     }
 
     /// Unconditional state transition (still dedup'd against `current`), for conformers whose
     /// `start()`/`stop()` never race (e.g. `UnavailableSiteRuntime`, which settles synchronously)
     /// and so need no generation guard.
     public func setState(_ state: SiteRuntimeState) {
-        lock.lock(); defer { lock.unlock() }
-        applyLocked(state)
-    }
-
-    // MARK: - Internals (caller must hold `lock`)
-
-    private func applyLocked(_ state: SiteRuntimeState) {
-        guard state != current else { return }
-        current = state
-        for continuation in observers.values { continuation.yield(state) }
+        machine.withLock { $0.apply(state) }
     }
 
     private func removeObserver(_ id: UUID) {
-        lock.lock(); defer { lock.unlock() }
-        observers[id] = nil
+        machine.withLock { $0.observers[id] = nil }
     }
 }

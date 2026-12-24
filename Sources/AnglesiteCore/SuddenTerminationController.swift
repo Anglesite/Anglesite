@@ -1,4 +1,5 @@
 import Foundation
+import Synchronization
 #if canImport(os)
 import os
 #endif
@@ -6,7 +7,7 @@ import os
 /// Process-wide reference counting for work that must finish before macOS may suddenly terminate
 /// Anglesite. Callers retain the returned lease for exactly as long as their critical state exists;
 /// releasing (or deinitializing) the last lease re-enables sudden termination.
-public final class SuddenTerminationController: @unchecked Sendable {
+public final class SuddenTerminationController: Sendable {
     /// The process-wide instance backed by the real `ProcessInfo` sudden-termination counter.
     /// Use this in app code — a second instance would keep its own lease count and could
     /// re-enable sudden termination while another instance still holds leases.
@@ -21,21 +22,18 @@ public final class SuddenTerminationController: @unchecked Sendable {
     /// One held reference to "don't suddenly terminate yet." Releasing is idempotent and also
     /// happens automatically on `deinit`, so a lease dropped on an error path (or captured by a
     /// cancelled task) can never permanently pin sudden termination off.
-    public final class Lease: @unchecked Sendable {
-        private let lock = NSLock()
-        private var controller: SuddenTerminationController?
+    public final class Lease: Sendable {
+        /// `nil` once released.
+        private let controller: Mutex<SuddenTerminationController?>
 
         fileprivate init(controller: SuddenTerminationController) {
-            self.controller = controller
+            self.controller = Mutex(controller)
         }
 
         /// Releases this lease once. Repeated calls are harmless.
         public func release() {
-            lock.lock()
-            let controller = self.controller
-            self.controller = nil
-            lock.unlock()
-            controller?.releaseLease()
+            let held = controller.withLock { $0.take() }
+            held?.releaseLease()
         }
 
         deinit {
@@ -43,10 +41,9 @@ public final class SuddenTerminationController: @unchecked Sendable {
         }
     }
 
-    private let lock = NSLock()
     private let disable: @Sendable () -> Void
     private let enable: @Sendable () -> Void
-    private var leaseCount = 0
+    private let leaseCount = Mutex(0)
 
     /// Creates a controller wired to the real `ProcessInfo` disable/enable calls (no-ops off
     /// macOS). Prefer ``shared`` in app code — see its note on why a second instance is unsafe.
@@ -70,38 +67,38 @@ public final class SuddenTerminationController: @unchecked Sendable {
     /// The number of currently outstanding leases — exposed for tests asserting the balancing
     /// invariant; sudden termination is disabled exactly while this is non-zero.
     public var activeLeaseCount: Int {
-        lock.withLock { leaseCount }
+        leaseCount.withLock { $0 }
     }
 
     /// Takes out a lease, disabling sudden termination if this is the first outstanding one.
     /// Hold the returned ``Lease`` for exactly as long as the critical state exists — its
     /// `release()` (or `deinit`) balances this call.
     public func acquire() -> Lease {
-        lock.lock()
-        if leaseCount == 0 {
-            disable()
+        leaseCount.withLock { count in
+            if count == 0 {
+                disable()
+            }
+            count += 1
         }
-        leaseCount += 1
-        lock.unlock()
         return Lease(controller: self)
     }
 
     private func releaseLease() {
-        lock.lock()
-        guard leaseCount > 0 else {
-            lock.unlock()
+        let wasBalanced = leaseCount.withLock { count in
+            guard count > 0 else { return false }
+            count -= 1
+            if count == 0 {
+                enable()
+            }
+            return true
+        }
+        guard wasBalanced else {
 #if canImport(os)
             Self.logger.fault("Ignoring an unbalanced sudden-termination lease release")
 #endif
             assertionFailure("Sudden-termination lease count became unbalanced")
             return
         }
-        leaseCount -= 1
-        let shouldEnable = leaseCount == 0
-        if shouldEnable {
-            enable()
-        }
-        lock.unlock()
     }
 
     private static func disableProcessSuddenTermination() {

@@ -19,11 +19,12 @@ import Glibc
 /// `UserDropped` / `RootChanged` handling. Events are coalesced over the same 0.3s window
 /// FSEvents uses, via a debounce timer on `queue`.
 ///
-/// Threading: `fd`, `readSource`, `onBatch`, and `watchedDirectories` are guarded by `lock`
-/// because they're written both from the calling thread (`start`/`stop`) and from `queue` (a
-/// newly-created subdirectory arms its own watch from inside the event handler). The debounce
-/// state (`pendingPaths`, `pendingRescan`, `flushTimer`) is confined to `queue` — it's only ever
-/// touched by the read source's event handler and its own timer, both scheduled on `queue`.
+/// `@unchecked Sendable`: bridges a C API with two kinds of confinement. `fd`, `readSource`,
+/// `onBatch`, and `watchedDirectories` are guarded by `lock` because they're written both from the
+/// calling thread (`start`/`stop`) and from `queue` (a newly-created subdirectory arms its own
+/// watch from inside the event handler). The debounce state (`pendingPaths`, `pendingRescan`,
+/// `flushTimer`) is confined to `queue` — it's only ever touched by the read source's event handler
+/// and its own timer, both scheduled on `queue`.
 public final class InotifyFileWatcher: SiteFileWatching, @unchecked Sendable {
     private let queue = DispatchQueue(label: "io.dwk.anglesite.inotifywatcher")
     private let lock = NSLock()

@@ -51,7 +51,7 @@ enum ATProtoOAuthTransport {
 
     /// Hands every 3xx response itself to the caller. The two signatures are per platform, for the
     /// reason given on `MTAStsPolicyHostCommand.RefuseRedirects`.
-    private final class RefuseRedirects: NSObject, URLSessionTaskDelegate, @unchecked Sendable {
+    private final class RefuseRedirects: NSObject, URLSessionTaskDelegate {
         #if canImport(FoundationNetworking)
         func urlSession(
             _ session: URLSession, task: URLSessionTask, willPerformHTTPRedirection response: HTTPURLResponse,

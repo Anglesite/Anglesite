@@ -6,8 +6,8 @@ import Foundation
 /// `NWBonjourLANHostDiscovery` can find it. The listener never accepts real connections — it
 /// exists only to carry the Bonjour record. The real preview/MCP ports (already bound by the
 /// astro-dev/mcp-sidecar child processes `AnglesiteLANHost` launches) live in the TXT record
-/// instead of the listener's own port.
-public final class LANHostAdvertiser: @unchecked Sendable {
+/// instead of the listener's own port. Not `Sendable`: the one task that starts it also stops it.
+public final class LANHostAdvertiser {
     public static let serviceType = "_anglesite-lan._tcp"
 
     private var listener: NWListener?

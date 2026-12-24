@@ -4,7 +4,7 @@ import Foundation
 /// `recents.json` pattern but stays synchronous (a plain class, not an actor): callers include
 /// `AssistantBackendResolver`, which runs from a non-async closure (`SiteAssistantSessionFactory`'s
 /// `AssistantBuilder`), and the store is tiny and touched rarely (Settings edits only).
-public final class ACPAgentStore: @unchecked Sendable {
+public final class ACPAgentStore: Sendable {
     private let store: CodableFileStore<[ACPAgentConnection]>
 
     /// - Parameters:

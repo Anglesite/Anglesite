@@ -351,7 +351,7 @@ struct MastodonAccountClient: Sendable {
     /// Hands a redirect back as the answer. Following one could send the sign-in to another server
     /// before ``send(_:)`` sees where it landed. The two forms are the ones that each platform's
     /// Foundation calls, as in ``MTAStsPublishing``.
-    private final class RefuseRedirects: NSObject, URLSessionTaskDelegate, @unchecked Sendable {
+    private final class RefuseRedirects: NSObject, URLSessionTaskDelegate {
         #if canImport(FoundationNetworking)
         func urlSession(
             _ session: URLSession, task: URLSessionTask, willPerformHTTPRedirection response: HTTPURLResponse,

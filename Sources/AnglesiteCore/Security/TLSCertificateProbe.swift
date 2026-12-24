@@ -1,4 +1,5 @@
 import Foundation
+import Synchronization
 #if canImport(Security)
 import Security
 #endif
@@ -115,11 +116,10 @@ public struct SystemTLSCertificateProbe: TLSCertificateProbing {
     }
 
     /// Records what the server's certificate proved, then cancels the request.
-    private final class ServerTrustObserver: NSObject, URLSessionDelegate, @unchecked Sendable {
-        private let lock = NSLock()
-        private var stored: TLSCertificateResult?
+    private final class ServerTrustObserver: NSObject, URLSessionDelegate {
+        private let stored = Mutex<TLSCertificateResult?>(nil)
 
-        var result: TLSCertificateResult? { lock.withLock { stored } }
+        var result: TLSCertificateResult? { stored.withLock { $0 } }
 
         func urlSession(
             _ session: URLSession, didReceive challenge: URLAuthenticationChallenge
@@ -128,7 +128,7 @@ public struct SystemTLSCertificateProbe: TLSCertificateProbing {
                   let trust = challenge.protectionSpace.serverTrust
             else { return (.performDefaultHandling, nil) }
             let result = SystemTLSCertificateProbe.result(for: trust)
-            lock.withLock { stored = result }
+            stored.withLock { $0 = result }
             return (.cancelAuthenticationChallenge, nil)
         }
     }

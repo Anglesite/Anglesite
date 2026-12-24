@@ -33,7 +33,7 @@ private struct URLSessionClient: EmDashHTTPClient {
 /// Declines every HTTP redirect, so a 3xx comes back as the task's response instead of being
 /// followed with the Authorization header still attached. Session-level (not per-task) because
 /// `URLSession.data(for:delegate:)` isn't available on every Foundation this module builds on.
-private final class RedirectRefusingDelegate: NSObject, URLSessionTaskDelegate, @unchecked Sendable {
+private final class RedirectRefusingDelegate: NSObject, URLSessionTaskDelegate {
     func urlSession(_ session: URLSession, task: URLSessionTask, willPerformHTTPRedirection response: HTTPURLResponse,
                     newRequest request: URLRequest, completionHandler: @escaping (URLRequest?) -> Void) {
         completionHandler(nil)

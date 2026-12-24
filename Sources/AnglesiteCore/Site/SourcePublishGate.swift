@@ -1,4 +1,5 @@
 import Foundation
+import Synchronization
 
 /// The gate in front of every push of `Source/` off-device that isn't a deploy — "Publish to
 /// GitHub" (`RepoBootstrap.publish`) and every subsequent backup push (`BackupCommand`) — per
@@ -230,7 +231,7 @@ public struct SourcePublishGate: Sendable {
 /// window closes; a site with nothing registered has no runtime to scan in, and the gate
 /// refuses the push with an actionable message rather than skipping (#1959). Mirrors
 /// `PreviewAnnotationProviderRegistry`'s shape.
-public final class SourcePublishGateRegistry: @unchecked Sendable {
+public final class SourcePublishGateRegistry: Sendable {
     /// Resolves a site's runtime at check time — `nil` while its container is still booting.
     public typealias Provider = @Sendable () async -> SourcePublishGate.Runtime?
 
@@ -247,9 +248,13 @@ public final class SourcePublishGateRegistry: @unchecked Sendable {
     /// The process-wide registry every live gate consults.
     public static let shared = SourcePublishGateRegistry()
 
-    private let lock = NSLock()
-    private var providers: [String: (generation: Generation, provider: Provider)] = [:]
-    private var nextGenerationValue: UInt64 = 0
+    /// What the lock guards.
+    private struct Table {
+        var providers: [String: (generation: Generation, provider: Provider)] = [:]
+        var nextGenerationValue: UInt64 = 0
+    }
+
+    private let table = Mutex(Table())
 
     /// Creates an empty registry — tests use their own instance; production uses ``shared``.
     public init() {}
@@ -259,28 +264,29 @@ public final class SourcePublishGateRegistry: @unchecked Sendable {
     /// `unregister(siteID:generation:)`.
     @discardableResult
     public func register(_ provider: @escaping Provider, for siteID: String) -> Generation {
-        lock.lock(); defer { lock.unlock() }
-        nextGenerationValue += 1
-        let generation = Generation(value: nextGenerationValue)
-        providers[siteID] = (generation, provider)
-        return generation
+        table.withLock { table in
+            table.nextGenerationValue += 1
+            let generation = Generation(value: table.nextGenerationValue)
+            table.providers[siteID] = (generation, provider)
+            return generation
+        }
     }
 
     /// Removes `siteID`'s provider — but only when it is still the one `generation` names; a
     /// later registration for the same site id (the site reopened before this fired) is left
     /// alone. A later gate check for a site with nothing registered refuses the push.
     public func unregister(siteID: String, generation: Generation) {
-        lock.lock(); defer { lock.unlock() }
-        if providers[siteID]?.generation == generation {
-            providers[siteID] = nil
+        table.withLock { table in
+            if table.providers[siteID]?.generation == generation {
+                table.providers[siteID] = nil
+            }
         }
     }
 
     /// `siteID`'s runtime right now, or `nil` when none is registered or its provider has no
     /// runtime yet.
     public func runtime(for siteID: String) async -> SourcePublishGate.Runtime? {
-        let provider: Provider?
-        lock.lock(); provider = providers[siteID]?.provider; lock.unlock()
+        let provider = table.withLock { $0.providers[siteID]?.provider }
         guard let provider else { return nil }
         return await provider()
     }
