@@ -74,6 +74,8 @@ struct OldPostsPages {
 
     // MARK: Pages
 
+    /// To the site that these pages are in.
+    private static let home = #"<a href="/">Home</a>"#
     private var handle: String { "@\(archive.account.username)@\(archive.account.host)" }
 
     private func list(_ posts: ArraySlice<MastodonArchive.Post>, page: Int, of pages: Int) -> String {
@@ -81,6 +83,7 @@ struct OldPostsPages {
         var links: [String] = []
         if page > 1 { links.append(#"<a rel="prev" href="\#(page == 2 ? root : "\(page - 1)")">Newer posts</a>"#) }
         if page < pages { links.append(#"<a rel="next" href="\#(page == 1 ? "page/2" : "\(page + 1)")">Older posts</a>"#) }
+        links.append(Self.home)
         let first = archive.posts.last.map { Self.day($0.published) } ?? "", last = archive.posts.first.map { Self.day($0.published) } ?? ""
         return document(
             title: page == 1 ? "Old posts of \(handle)" : "Old posts of \(handle), page \(page)", root: root,
@@ -91,7 +94,8 @@ struct OldPostsPages {
                 <p>Posted as \(Self.escape(handle)) from \(first) to \(last).</p>
                 </header>
                 \(posts.map { entry($0, root: root) }.joined(separator: "\n"))
-                \(links.isEmpty ? "" : "<nav aria-label=\"Pages\">\(links.joined(separator: " "))</nav>\n")</main>
+                <nav aria-label="Pages">\(links.joined(separator: " "))</nav>
+                </main>
                 """)
     }
 
@@ -102,7 +106,7 @@ struct OldPostsPages {
                 <main>
                 <h1>Old post of \(Self.escape(archive.account.displayName))</h1>
                 \(entry(post, root: "../"))
-                <nav aria-label="Pages"><a href="../">All old posts</a></nav>
+                <nav aria-label="Pages"><a href="../">All old posts</a> \(Self.home)</nav>
                 </main>
                 """)
     }
