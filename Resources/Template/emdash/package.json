@@ -58,8 +58,8 @@
   },
   "devDependencies": {
     "@astrojs/check": "^0.9.12",
-    "@cloudflare/vite-plugin": "2.2.0",
-    "@cloudflare/vitest-plugin": "1.13.0",
+    "@cloudflare/vite-plugin": "2.2.2",
+    "@cloudflare/vitest-plugin": "1.13.2",
     "@cloudflare/workers-types": "5.20261217.1",
     "@keystatic/astro": "^6.0.0",
     "@keystatic/core": "^0.6.9",
@@ -67,14 +67,14 @@
     "cf": "1.2.0",
     "happy-dom": "21.0.4",
     "hash-wasm": "4.13.0",
-    "html-validate": "^11.29.0",
-    "impeccable": "4.13.16",
+    "html-validate": "^11.30.0",
+    "impeccable": "4.13.20",
     "microformats-parser": "^2.0.4",
     "pagefind": "^1.6.0",
     "schema-dts": "^1.1.5",
     "tsx": "^4.23.16",
     "typescript": "^5.9.3",
-    "vitest": "4.1.12"
+    "vitest": "5.1.2"
   },
   "overrides": {
     "@astroanimate/core": {
