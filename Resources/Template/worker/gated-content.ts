@@ -176,16 +176,20 @@ ${items || "<li>No restricted posts yet.</li>"}
  * The post at `pathname` on this site. A post is stored under the address it was made at, so one
  * from before the site got its own domain has another host (#2688): when no post has the exact
  * address, the newest live one with the same path is the post. All of them are this site's.
+ *
+ * The final slash doesn't count (#2667): posts are stored with it, and those from before then
+ * without it.
  */
 async function findPost(db: D1Database, origin: string, pathname: string): Promise<PostRecord | null> {
   const store = createMicropubStore({ MICROPUB_DB: db });
-  const exact = await store.getPost(`${origin}${pathname}`);
+  const otherForm = pathname.endsWith("/") ? pathname.slice(0, -1) : `${pathname}/`;
+  const exact = await store.getPost(`${origin}${pathname}`) ?? await store.getPost(`${origin}${otherForm}`);
   if (exact) return exact;
   // The path starts at the first "/" after the eight characters of "https://".
   const moved = await db.prepare(
-    `SELECT url FROM posts WHERE deleted = 0 AND substr(url, instr(substr(url, 9), '/') + 8) = ?
+    `SELECT url FROM posts WHERE deleted = 0 AND substr(url, instr(substr(url, 9), '/') + 8) IN (?, ?)
      ORDER BY created_at DESC LIMIT 1`,
-  ).bind(pathname).first<{ url: string }>();
+  ).bind(pathname, otherForm).first<{ url: string }>();
   return moved ? store.getPost(moved.url) : null;
 }
 

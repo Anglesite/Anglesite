@@ -121,6 +121,9 @@ test("BaseLayout emits Open Graph and Twitter Card tags", async (t) => {
     await writeFile(join(fixtureDir, "public/images/small.gif"), gif(800, 600));
     await writeFile(join(fixtureDir, "public/images/shop.gif"), gif(1600, 900));
     await writeFile(join(fixtureDir, ".site-config"), "SITE_NAME=Fixture Bakery\nLANG=en-US\n", "utf8");
+    // Typed without the final slash (#2667).
+    const profile = { name: "Fixture Bakery", url: "https://bakery.example" };
+    await writeFile(join(fixtureDir, "src/data/profile.json"), JSON.stringify(profile), "utf8");
 
     execFileSync("npm", ["install", "--no-audit", "--no-fund", "--prefer-offline"], {
       cwd: fixtureDir,
@@ -182,6 +185,13 @@ test("BaseLayout emits Open Graph and Twitter Card tags", async (t) => {
       assert.equal(meta(article, "article:modified_time"), "2026-06-08T00:00:00.000Z");
       const neverUpdated = await page(fixtureDir, "blog/welcome-to-your-blog");
       assert.equal(meta(neverUpdated, "article:modified_time"), undefined);
+    });
+
+    await t.test("the footer links the owner's address as the Fediverse profile has it (#2667)", async () => {
+      // `url` on the actor is the site's origin and "/" (worker.test.ts), and peers compare as text.
+      const links = [...(await page(fixtureDir, "")).matchAll(/<a\b[^>]*\brel="me"[^>]*>/g)].map(([tag]) => tag);
+      assert.equal(links.length, 1);
+      assert.match(links[0], /\bhref="https:\/\/bakery\.example\/"/);
     });
 
     await t.test("og:site_name is SITE_NAME when set", async () => {

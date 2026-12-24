@@ -1,6 +1,8 @@
 // Resources/Template/worker/post-type-discovery.test.ts
+import { env } from "cloudflare:workers";
+import { createMicropubStore } from "@dwk/micropub";
 import { describe, expect, test } from "vitest";
-import { discoverCollection, generateSlug } from "./post-type-discovery.ts";
+import { discoverCollection, generateSlug, postUrls } from "./post-type-discovery.ts";
 import type { Mf2Object, MicropubCommands } from "@dwk/micropub";
 
 function mf2(type: string, properties: Record<string, unknown[]> = {}): Mf2Object {
@@ -147,5 +149,30 @@ describe("generateSlug", () => {
   test("an mp-slug that sluggifies to empty with no name falls through to a random slug", () => {
     const slug = generateSlug(mf2("h-entry", { content: ["hi"] }), commands({ slug: "///" }));
     expect(slug).toMatch(/^[0-9a-z]+-[0-9a-z]{4}$/);
+  });
+});
+
+describe("postUrls (#2667)", () => {
+  const database = (env as unknown as { MICROPUB_DB: D1Database }).MICROPUB_DB;
+  const store = createMicropubStore({ MICROPUB_DB: database });
+  const url = postUrls(database, "https://urls.example");
+  const note = mf2("h-entry", { content: ["hi"] });
+  const save = (address: string) => store.insertPost({ url: address, type: "h-entry", properties: {}, now: 1_000 });
+
+  test("a new post's address is the one its page is served at", async () => {
+    expect(await url(note, commands({ slug: "first" }))).toBe("https://urls.example/notes/first/");
+    expect(await url(mf2("h-card", { name: ["Jane"] }), commands())).toBe("https://urls.example/jane/");
+  });
+
+  test("a taken slug changes before the final slash", async () => {
+    await save("https://urls.example/notes/taken/");
+    expect(await url(note, commands({ slug: "taken" }))).toMatch(/^https:\/\/urls\.example\/notes\/taken-[0-9a-z]{4}\/$/);
+  });
+
+  test("a post stored without the slash holds its slug, deleted or not", async () => {
+    await save("https://urls.example/notes/older");
+    expect(await url(note, commands({ slug: "older" }))).toMatch(/\/notes\/older-[0-9a-z]{4}\/$/);
+    await store.setDeleted("https://urls.example/notes/older", true, 2_000);
+    expect(await url(note, commands({ slug: "older" }))).toMatch(/\/notes\/older-[0-9a-z]{4}\/$/);
   });
 });

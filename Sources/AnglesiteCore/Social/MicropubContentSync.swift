@@ -28,9 +28,9 @@ public enum MicropubContentSync {
         public let updatedAt: Int
     }
 
-    /// Parses `{baseUrl}/{collection}/{slug}` — the shape `post-type-discovery.ts`'s
-    /// `generatePostUrl` assigns at create time for a recognized mf2 type — into its collection
-    /// and slug. Returns `nil` for any other shape: the flat `{baseUrl}/{slug}` fallback URL a
+    /// Parses `{baseUrl}/{collection}/{slug}/` — the shape `post-type-discovery.ts`'s
+    /// `postUrls` assigns at create time for a recognized mf2 type — into its collection
+    /// and slug. A post from before #2667 has no final slash. Returns `nil` for any other shape: the flat `{baseUrl}/{slug}` fallback URL a
     /// post gets when its mf2 type wasn't recognized at create time, or a malformed URL. This
     /// bridge only ever reads the collection out of the URL — it never re-derives it from mf2
     /// properties, so classification happens exactly once (Worker-side, at create time).

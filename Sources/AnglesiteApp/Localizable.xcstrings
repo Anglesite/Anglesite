@@ -6124,6 +6124,9 @@
     "Publish your site from this Mac, then try again." : {
 
     },
+    "Publish your site to get its address." : {
+
+    },
     "Publish your site, then come back here." : {
 
     },
@@ -8308,6 +8311,9 @@
     "Use a model from another company, one you run yourself, or an agent." : {
 
     },
+    "Use exactly this address, with the slash at the end, when you add your site to a profile on another service. Some services compare it letter by letter to check that the site is yours." : {
+
+    },
     "Use GitHub Instead…" : {
 
     },
@@ -9129,6 +9135,9 @@
 
     },
     "Your site would lose the protection that stops other sites' code from running on your pages." : {
+
+    },
+    "Your Site's Address" : {
 
     },
     "Your site's existing search (Pagefind) keeps working for free either way — AI Search's conversational answers are an opt-in upgrade above it, not a replacement." : {

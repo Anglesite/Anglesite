@@ -1179,6 +1179,7 @@ struct PlistEditorView: View {
                     .font(.caption)
                 }
             }
+            SiteAddressBox(address: model.siteHomePage)
         }
         .task { await model.loadSocial() }
     }

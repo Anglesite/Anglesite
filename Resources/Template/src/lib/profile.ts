@@ -1,3 +1,5 @@
+import { profileAddress } from "./profile-address.ts";
+
 /**
  * Site representative profile (`src/data/profile.json`), shared by the h-card footer (Hcard.astro)
  * and the schema.org projection (schema.ts, V-1.8). The glob returns `{}` when the file is absent,
@@ -14,7 +16,8 @@ export interface SiteProfile {
 }
 
 export function siteProfile(): SiteProfile {
-  return (Object.values(mods)[0]?.default ?? {}) as SiteProfile;
+  const profile = (Object.values(mods)[0]?.default ?? {}) as SiteProfile;
+  return typeof profile.url === "string" ? { ...profile, url: profileAddress(profile.url) } : profile;
 }
 
 /** Whether `src/data/profile.json` exists at all — distinct from `siteProfile()`, which

@@ -40,6 +40,25 @@ public enum SiteAddress {
         return "https://\(domain)"
     }
 
+    /// The address of the published site's home page, letter by letter as the site itself writes it:
+    /// with the final slash and in lower case (#2667). It is the address to give to other services,
+    /// because some compare it as text. `nil` before the first publish.
+    public static func homePage(in config: String) -> String? {
+        guard let published = published(in: config), published != scaffoldPlaceholder,
+              var parts = URLComponents(string: published),
+              let scheme = parts.scheme?.lowercased(), scheme == "https" || scheme == "http",
+              let host = parts.host?.lowercased(), !host.isEmpty else { return nil }
+        parts.scheme = scheme
+        parts.host = host
+        parts.query = nil
+        parts.fragment = nil
+        if !parts.path.hasSuffix("/") { parts.path += "/" }
+        return parts.string
+    }
+
+    /// The `SITE_URL` that a new site has until its first publish.
+    private static let scaffoldPlaceholder = "https://example.com"
+
     /// The address on the site's own domain, or `nil` while the site has only its workers.dev
     /// address: ``published(in:)`` once the domain is confirmed, and the old domain's address while
     /// the owner changes to another one.

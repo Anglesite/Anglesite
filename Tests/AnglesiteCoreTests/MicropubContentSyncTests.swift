@@ -9,9 +9,12 @@ struct MicropubContentSyncTests {
 
     @Test("collectionAndSlug parses a two-segment collection URL")
     func collectionAndSlugParsesTwoSegments() {
-        let result = MicropubContentSync.collectionAndSlug(from: "https://me.example/notes/hello-abc123")
-        #expect(result?.collection == "notes")
-        #expect(result?.slug == "hello-abc123")
+        // Posts from before #2667 have no final slash.
+        for url in ["https://me.example/notes/hello-abc123/", "https://me.example/notes/hello-abc123"] {
+            let result = MicropubContentSync.collectionAndSlug(from: url)
+            #expect(result?.collection == "notes")
+            #expect(result?.slug == "hello-abc123")
+        }
     }
 
     @Test("collectionAndSlug returns nil for the flat one-segment fallback URL")

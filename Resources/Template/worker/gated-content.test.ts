@@ -266,6 +266,24 @@ describe("handleGatedFallback", () => {
     expect(response?.status).toBe(200);
     expect(await response!.text()).toContain('<h1 class="p-name">Restricted</h1>');
   });
+
+  it("finds a post with or without the final slash, whichever form it is stored in (#2667)", async () => {
+    const store = createMicropubStore({ MICROPUB_DB: testEnv.MICROPUB_DB! });
+    const cookie = await sessionCookieFor("https://alice.example/");
+    // The last one is from before the site got its own domain.
+    for (const [index, url] of [
+      "https://site.example/notes/stored-with/",
+      "https://site.example/notes/stored-without",
+      "https://site.workers.dev/notes/stored-elsewhere",
+    ].entries()) {
+      await store.insertPost({ url, type: "h-entry", properties: { visibility: ["contacts"] }, now: index });
+      const path = new URL(url).pathname.replace(/\/$/, "");
+      for (const asked of [path, `${path}/`]) {
+        const request = new Request(`https://site.example${asked}`, { headers: { Cookie: cookie } });
+        expect((await handleGatedFallback(request, testEnv, asked))?.status, asked).toBe(200);
+      }
+    }
+  });
 });
 
 describe("handlePrivateFeed", () => {
