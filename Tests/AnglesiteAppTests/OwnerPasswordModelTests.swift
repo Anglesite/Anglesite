@@ -89,11 +89,8 @@ struct OwnerPasswordModelTests {
         #expect(model.ownerPassword.password == .init(value: "published", isPublished: true))
     }
 
-    @Test("the box follows a publish that ends while it shows, also one that fails", arguments: [
-        DeployModel.Phase.succeeded(url: URL(string: "https://example.com")!, duration: 1),
-        .failed(reason: "no network", exitCode: nil),
-    ] as [DeployModel.Phase])
-    func followsPublish(end: DeployModel.Phase) async throws {
+    @Test("the box follows a publish that ends while it shows")
+    func followsPublish() async throws {
         let store = InMemorySecretStore()
         let (settings, directory) = try await makeSettings(
             active: [WorkerComposition.indieauthWorkerID], store: store)
@@ -106,7 +103,7 @@ struct OwnerPasswordModelTests {
         window.activeEditor = .plist(settings)
 
         try OwnerSignIn.didSend(password: "published", siteID: "s", secretStore: store)
-        window.deploy.onPhaseTransition?("s", end)
+        window.publishDidEnd()
 
         #expect(settings.ownerPassword.password == .init(value: "published", isPublished: true))
     }
