@@ -359,11 +359,11 @@ struct ArchiveFilesTests {
     /// Made with Python's `zipfile`: `a.txt` is stored, `folder/b.txt` is deflated.
     private static let zip = Data(base64Encoded: "UEsDBBQAAAAAAAAAIVYL+UNWBgAAAAYAAAAFAAAAYS50eHRzdG9yZWRQSwMEFAAAAAgAAAAhVosVvbsgAAAAoA8AAAwAAABmb2xkZXIvYi50eHTtxaENAEAIBLBZSY5XL9k/jIFpTdPv13Ri27Zt27bPXlBLAQIUAxQAAAAAAAAAIVYL+UNWBgAAAAYAAAAFAAAAAAAAAAAAAACAAQAAAABhLnR4dFBLAQIUAxQAAAAIAAAAIVaLFb27IAAAAKAPAAAMAAAAAAAAAAAAAACAASkAAABmb2xkZXIvYi50eHRQSwUGAAAAAAIAAgBtAAAAcwAAAAAA")!
 
-    private func withFile<T>(_ data: Data, _ body: (URL) throws -> T) throws -> T {
+    private func withFile(_ data: Data, _ body: (URL) throws -> Void) throws {
         let url = FileManager.default.temporaryDirectory.appendingPathComponent("test-anglesite-\(UUID().uuidString).zip")
         try data.write(to: url)
         defer { try? FileManager.default.removeItem(at: url) }
-        return try body(url)
+        try body(url)
     }
 
     @Test func readsStoredFiles() throws {
@@ -378,7 +378,8 @@ struct ArchiveFilesTests {
     #if canImport(Compression)
     @Test func readsDeflatedFiles() throws {
         try withFile(Self.zip) { url in
-            #expect(try ArchiveFiles(at: url).contents(of: "folder/b.txt") == Data(String(repeating: "deflated", count: 500).utf8))
+            let contents = try ArchiveFiles(at: url).contents(of: "folder/b.txt")
+            #expect(contents == Data(String(repeating: "deflated", count: 500).utf8))
         }
     }
     #endif
