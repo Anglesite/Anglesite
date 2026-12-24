@@ -12,7 +12,7 @@ public enum DeployStep: Sendable {
     /// Build Output v1 (an EmDash site on `@astrojs/cloudflare` 15, #2081) is published with
     /// `cf deploy --prebuilt` instead; the guest picks, from the build on disk.
     case wrangler
-    /// Tars `Source/` and uploads it to the site's configured R2 bucket via `wrangler r2 object
+    /// Tars `Source/` and uploads it to the site's configured R2 bucket via `cf r2 objects
     /// put` — the code side of a future Worker-triggered bake (#799, spec §C.4). Only reached
     /// when `SiteSettings.sourceBundleBucket` is set (#1960); `CloudflareDeployTarget` skips this
     /// step entirely otherwise (today, for every site — no provisioning flow writes it yet).
@@ -733,8 +733,8 @@ public struct ContainerDeployExecutor: DeployExecutor {
                 "&& git bundle create /tmp/source-history/.git.bundle HEAD " +
                 "&& tar czf /tmp/source-bundle.tar.gz --exclude=.git --exclude=dist --exclude=node_modules -C . . " +
                 "-C /tmp/source-history .git.bundle " +
-                "&& npx wrangler r2 object put \"$1/source/$(basename \"$1\").tar.gz\" " +
-                "--file=/tmp/source-bundle.tar.gz --remote",
+                "&& node_modules/.bin/cf r2 objects put \"source/$1.tar.gz\" --bucket-name \"$1\" " +
+                "--file /tmp/source-bundle.tar.gz </dev/null",
                 "sh", bucket
             ]
         case .githubPagesPublish:

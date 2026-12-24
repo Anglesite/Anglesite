@@ -216,4 +216,79 @@ struct StaticSiteDeployTests {
         #expect(WranglerInvocation.cfFailureText(#"{"error":{"kind":"transport","message":"fetch failed"}}"#) == "fetch failed")
         #expect(WranglerInvocation.cfFailureText("node: not found\n") == "node: not found\n")
     }
+
+    // MARK: Local preview
+
+    @Test("the local preview runs the site's Worker with local data, in a directory outside the site that is kept")
+    func localPreview() async throws {
+        let package = try Self.makeSite(config: nil)
+        defer { try? FileManager.default.removeItem(at: package.url) }
+        try Self.installTools(in: package.sourceURL)
+        let site = package.sourceURL.path, directory = package.url.appendingPathComponent("dev").path
+        let workers = [WorkerDescriptor(
+            id: "indieauth", displayName: "IndieAuth", description: "d", group: "identity",
+            binding: .settingsActivated, resources: .init(needsD1: true, needsKV: true, needsR2: false))]
+        let staging = try WranglerInvocation.localWorkerStagingArgv(
+            siteName: "news", workers: workers, siteRoot: site, directory: directory)
+
+        for start in 1...2 {
+            try #require(await Self.run(staging, in: package.url).status == 0)
+            // What `cf` keeps between starts.
+            let data = URL(fileURLWithPath: directory).appendingPathComponent(".cloudflare/state")
+            if start == 1 { try FileManager.default.createDirectory(at: data, withIntermediateDirectories: true) }
+            #expect(FileManager.default.fileExists(atPath: data.path))
+            let result = try await Self.run(
+                WranglerInvocation.localWorkerArgv(directory: directory, port: 8787), in: package.url)
+            #expect(result.status == 0)
+            #expect(result.output.hasPrefix("dev: cf dev --port 8787 --strictPort --host 127.0.0.1\n"))
+        }
+
+        let config = try String(contentsOfFile: "\(directory)/cloudflare.config.ts", encoding: .utf8)
+        #expect(config.contains("entrypoint: \"\(site)/worker/worker.ts\""))
+        #expect(config.contains("AUTH_DB: bindings.d1({ name: \"news-social\", id: \"local\" })"))
+        #expect(config.contains("SOCIAL_KV: bindings.kv({ id: \"local\" })"))
+        let vite = try String(contentsOfFile: "\(directory)/vite.config.ts", encoding: .utf8)
+        #expect(vite.contains("publicDir: \"\(site)/dist\""))
+        // Not the default in `node_modules`, which is the site's own and in use by `astro dev`.
+        #expect(vite.contains("cacheDir: \".vite\""))
+        #expect(try FileManager.default.contentsOfDirectory(atPath: site).contains(".cloudflare") == false)
+    }
+
+    @Test("the local preview says what to do when cf or its Vite plugin isn't installed yet")
+    func localPreviewWithoutCf() async throws {
+        let package = try Self.makeSite(config: nil)
+        defer { try? FileManager.default.removeItem(at: package.url) }
+
+        for removed in ["node_modules/@cloudflare/vite-plugin", "node_modules/.bin/cf"] {
+            try Self.installTools(in: package.sourceURL)
+            try FileManager.default.removeItem(at: package.sourceURL.appendingPathComponent(removed))
+            let result = try await Self.run(
+                WranglerInvocation.localWorkerArgv(directory: package.sourceURL.path, port: 8787), in: package.url)
+            #expect(result.status == WranglerInvocation.cfMissingExitCode, "\(removed)")
+            #expect(result.output == WranglerInvocation.localWorkerToolMissingReason + "\n", "\(removed)")
+        }
+    }
+
+    @Test("a site with no feature that runs code has no Worker to preview")
+    func noLocalWorker() {
+        #expect(throws: WranglerInvocation.LocalWorkerError.noWorker) {
+            try WranglerInvocation.localWorkerStagingArgv(siteName: "news", workers: [], siteRoot: "/site", directory: "/dev")
+        }
+    }
+
+    // MARK: Source upload
+
+    @Test("the source upload names the bucket and the key as arguments, never as script text")
+    func sourceUpload() async throws {
+        let package = try Self.makeSite(config: nil)
+        defer { try? FileManager.default.removeItem(at: package.url) }
+        try await SiteConfigStore(configDirectory: package.configURL).update { $0.sourceBundleBucket = "news-src" }
+
+        let argv = ContainerDeployExecutor.guestArgv(
+            for: .bundleUpload, siteDirectory: package.sourceURL, configDirectory: package.configURL)
+
+        #expect(argv.suffix(2) == ["sh", "news-src"])
+        #expect(argv[2].hasSuffix(
+            "&& node_modules/.bin/cf r2 objects put \"source/$1.tar.gz\" --bucket-name \"$1\" --file /tmp/source-bundle.tar.gz </dev/null"))
+    }
 }

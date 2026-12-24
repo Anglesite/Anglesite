@@ -1710,7 +1710,7 @@ final class PlistEditorModel {
     /// Persists a settings-activated worker toggle immediately (design doc §8): read-modify-write
     /// of `Config/settings.plist` so concurrently written fields (e.g. a deploy updating
     /// `lastDeployedWorkerIDs`) aren't clobbered, then notifies the runtime so a live local
-    /// wrangler-dev session restarts with the new active set (§7).
+    /// `cf dev` session restarts with the new active set (§7).
     ///
     /// Also write-throughs the new `activeWorkerIDs` into `Source/anglesite.json`'s `workers.active`
     /// declaration (#1172, `DeployCoordinator.syncWorkerActivationToAnglesiteJSON`) — best-effort,

@@ -78,8 +78,8 @@ private struct LinuxProcessHandle: GuestProcessHandle {
 /// Supervises one long-lived guest process with crash-restart, mirroring
 /// `InProcessBackend.superviseLoop`'s host-process restart-policy shape but driving a guest
 /// process via `GuestProcessLauncher` instead of a host `Process`. Generic — not specific to
-/// wrangler-dev — so a future PR could retrofit `astro`/`mcp` onto the same mechanism without a
-/// redesign, though only wrangler-dev uses it today; `astro`/`mcp` stay on the existing
+/// `cf dev` — so a future PR could retrofit `astro`/`mcp` onto the same mechanism without a
+/// redesign, though only `cf dev` uses it today; `astro`/`mcp` stay on the existing
 /// fire-and-forget `runDetached` path (#708 design decision — out of scope to touch them here).
 actor GuestProcessSupervisor {
     enum State: Sendable, Equatable {

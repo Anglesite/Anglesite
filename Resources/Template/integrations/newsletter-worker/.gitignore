@@ -1,0 +1,7 @@
+# This Worker's config is the owner's. The site's own .gitignore leaves out a file of this name.
+!cloudflare.config.ts
+# What `npm install` and `cf` make here.
+node_modules/
+.cloudflare/
+# The API key, only for the publish (docs/newsletter-setup.md).
+secrets.env

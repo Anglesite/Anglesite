@@ -8,7 +8,7 @@ public enum SiteRuntimeState: Sendable, Equatable {
     /// observers can drop transitions belonging to a superseded site.
     case starting(siteID: String)
     /// `workersDevURL` is the local Worker endpoint, present only when the site's effective
-    /// active-worker set was non-empty at start time (#708): the `wrangler dev --local` session,
+    /// active-worker set was non-empty at start time (#708): the `cf dev` session,
     /// or `url` itself when the preview runs the site's own Worker (#2081) — `nil` for a static-only
     /// site, and always `nil` for `RemoteSandboxSiteRuntime`/`UnavailableSiteRuntime` (a
     /// local-container-only capability for v1). Defaulted so every existing `.ready(siteID:url:)`
@@ -94,7 +94,7 @@ public protocol SiteRuntimeContainerCapability: AnyObject, Sendable {
     /// its own. See `LocalContainerSiteRuntime.syncFromHost()`.
     func syncFromHost() async throws
     /// Recomputes the effective active-worker set from `settings` and restarts (or stops) the
-    /// local wrangler-dev session to match — the Workers tab (#710) calls this on toggle. See
+    /// local `cf dev` session to match — the Workers tab (#710) calls this on toggle. See
     /// `LocalContainerSiteRuntime.updateActiveWorkers`.
     func updateActiveWorkers(_ settings: SiteSettings) async
 }

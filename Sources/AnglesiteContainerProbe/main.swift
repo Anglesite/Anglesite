@@ -26,7 +26,7 @@ private struct PauseResumeProbeTimeout: Error {}
 //   boot  — mirrors ContainerizationControlTests.bootsAndServes: full start() against a
 //           throwaway Astro repo, polling the preview URL for a live HTTP response. Task 5's gate.
 //   workers-dev — mirrors ContainerizationControlTests.startsWorkersDevForActiveWorker: boot a
-//           container, start local wrangler-dev for one active (fixture) worker, poll its URL
+//           container, start local `cf dev` for one active (fixture) worker, poll its URL
 //           for a live HTTP response. The #708 local-runtime feature's own decision gate.
 //   worker-toggle — mirrors WorkerToggleEndToEndTests.toggleRestartsLocalWranglerDev: boots a
 //           LocalContainerSiteRuntime with an empty active-worker set, calls
@@ -383,7 +383,7 @@ struct AnglesiteContainerProbe {
     // MARK: - workers-dev
 
     /// Mirrors `ContainerizationControlTests.startsWorkersDevForActiveWorker`: boot a container,
-    /// start local wrangler-dev for one active (fixture) worker, poll its URL for a live HTTP
+    /// start local `cf dev` for one active (fixture) worker, poll its URL for a live HTTP
     /// response. The #708 local-runtime feature's own decision gate.
     private static func runWorkersDev() async -> Int32 {
         let siteID = "workers-dev-probe"
@@ -500,7 +500,7 @@ struct AnglesiteContainerProbe {
             await runtime.stop()
             return 1
         }
-        print("WORKER-TOGGLE: toggle-on restarted a reachable local wrangler-dev OK")
+        print("WORKER-TOGGLE: toggle-on restarted a reachable local cf dev OK")
 
         let deactivated = SiteSettings()
         do {
@@ -521,7 +521,7 @@ struct AnglesiteContainerProbe {
             await runtime.stop()
             return 1
         }
-        print("WORKER-TOGGLE: toggle-off stopped local wrangler-dev OK")
+        print("WORKER-TOGGLE: toggle-off stopped local cf dev OK")
 
         print("GATE: PASS")
         await runtime.stop()
