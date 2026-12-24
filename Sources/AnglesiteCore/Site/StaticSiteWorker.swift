@@ -108,14 +108,19 @@ public enum StaticSiteWorker {
             heldUpdates: offers.heldUpdates, overrides: offers.overrides)
     }
 
+    /// The packages in the `types` of the template's `worker/tsconfig.json`. A site without one of
+    /// them can't build: the compiler stops at a type definition it can't find.
+    static let typePackages: Set<String> = ["@cloudflare/workers-types", "@cloudflare/vitest-plugin"]
+
     /// The packages the Worker needs that `ranges` has not, or has at an older range than the
-    /// template: its `@dwk` packages, and the types it is written against. A newer range is fine.
+    /// template: its `@dwk` packages, and the types it is written against, which its
+    /// `tsconfig.json` names. A newer range is fine.
     /// `nil` when the template's `package.json` can't be read.
     private static func outdatedPackages(_ ranges: [String: String], templateRoot: URL) -> [String]? {
         guard let text = read(packagePath, in: templateRoot),
               let template = try? PackageJSONDependencies.extract(from: text) else { return nil }
         return template.filter { name, range in
-            guard name.hasPrefix("@dwk/") || name == "@cloudflare/workers-types" else { return false }
+            guard name.hasPrefix("@dwk/") || typePackages.contains(name) else { return false }
             guard let current = ranges[name] else { return true }
             return current != range && DependencyVersionComparator.isNewer(range, than: current) != false
         }.keys.sorted()

@@ -340,7 +340,7 @@ jobs:
       # node:test suite (scripts/ plus src/); `test:scripts` stays in package.json as the fast
       # scripts-only subset for local iteration, but running it here too would be redundant.
       - run: npm test
-      # The worker suite runs on workerd (@cloudflare/vitest-pool-workers), where v8 coverage
+      # The worker suite runs on workerd (@cloudflare/vitest-plugin), where v8 coverage
       # does not work, so it uses istanbul (#2523). The provider is installed here only, with
       # --no-save, because the template's package.json ships into every new site: it must not
       # gain a dev dependency just for this repo's CI. The version tracks the installed vitest.

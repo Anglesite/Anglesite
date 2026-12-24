@@ -111,6 +111,44 @@ import AnglesiteSiteModel
         try String(contentsOf: template.appendingPathComponent(path), encoding: .utf8)
     }
 
+    /// `worker/tsconfig.json` names the packages its types come from, and the build stops when one
+    /// isn't installed (#2081).
+    @Test func theWorkerNeedsEveryPackageItsTypesComeFrom() throws {
+        // Not JSONSerialization: the file has comments.
+        let settings = try Self.current("worker/tsconfig.json")
+        let types = try #require(settings.components(separatedBy: "\"types\": [").last?.components(separatedBy: "]").first)
+        let packages = types.components(separatedBy: ",").map { entry in
+            entry.trimmingCharacters(in: CharacterSet(charactersIn: " \"\n"))
+                .split(separator: "/").prefix(2).joined(separator: "/")
+        }
+        #expect(Set(packages) == StaticSiteWorker.typePackages)
+        let template = try PackageJSONDependencies.extract(from: Self.current("package.json"))
+        #expect(StaticSiteWorker.typePackages.isSubset(of: template.keys))
+    }
+
+    /// A site from before the template's test package changed its name (#2081) has the Worker's
+    /// other packages already. It gets the new one first, and keeps the old one, which its own
+    /// `vitest.config.ts` and `tsconfig.json` can name.
+    @Test func aSiteWithTheOldTestPackageGetsTheNewOneWithTheWorkerCode() async throws {
+        let new = "@cloudflare/vitest-plugin", old = "@cloudflare/vitest-pool-workers"
+        let package = try Self.current("package.json").replacingOccurrences(
+            of: #""\#(new)": "[^"]+""#, with: #""\#(old)": "0.23.0""#, options: .regularExpression)
+        let site = try OlderSite([
+            "package.json": package, "tsconfig.json": try Self.current("tsconfig.json"), "utm-codes.json": "[]\n",
+        ])
+        #expect(!StaticSiteWorker.isAppOwned(sourceDirectory: site.source, templateRoot: Self.template))
+
+        let report = await site.migrate()
+
+        #expect(report.workerBlocker == nil)
+        let ranges = try PackageJSONDependencies.extract(from: try #require(site.read("package.json")))
+        let template = try PackageJSONDependencies.extract(from: Self.current("package.json"))
+        #expect(ranges[new] == template[new])
+        #expect(ranges[old] == "0.23.0")
+        #expect(site.read("worker/tsconfig.json") == (try Self.current("worker/tsconfig.json")))
+        #expect(StaticSiteWorker.isAppOwned(sourceDirectory: site.source, templateRoot: Self.template))
+    }
+
     @Test func anOlderSiteGetsTheWorkerCodeAndAllItNeedsInOneCommit() async throws {
         let site = try OlderSite()
         // Not in the history yet: the owner saved it in another app.
