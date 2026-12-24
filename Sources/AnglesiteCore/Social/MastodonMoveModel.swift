@@ -64,6 +64,14 @@ public final class MastodonMoveModel {
         }
     }
 
+    /// How long the move needs the old account and its server.
+    public enum OldServer: Equatable, Sendable {
+        /// The site hasn't asked every account yet, so there is no date.
+        case needed
+        case neededUntil(Date)
+        case notNeeded(since: Date)
+    }
+
     /// The open site.
     public struct Site: Sendable, Equatable {
         public let id: String
@@ -119,6 +127,7 @@ public final class MastodonMoveModel {
         var uncommitted: MastodonMovePreparation.Uncommitted = MastodonMovePreparation.uncommittedPaths
         var sleep: @Sendable (Duration) async throws -> Void = { try await Task.sleep(for: $0) }
         var now: @Sendable () -> Date = { Date() }
+        var calendar: Calendar = .autoupdatingCurrent
     }
 
     /// The scheme that ``Actions/signIn`` waits for.
@@ -134,6 +143,10 @@ public final class MastodonMoveModel {
     nonisolated static let quickLooks = 60
     /// Between two rounds of the follow list. Each round is one or two requests when nothing is due.
     nonisolated static let followPause: Duration = .seconds(10 * 60)
+    /// How long the old server can go on telling the followers' servers about the move. Mastodon
+    /// tries 16 more times, and waits at most 1.5 × n⁴ + 15 seconds, and some for chance, before
+    /// each one: 75 hours together. Each server that hears of the move then reads the old account.
+    nonisolated static let deliveryTime: TimeInterval = 75 * 60 * 60
 
     public private(set) var step: Step = .start
     public private(set) var failure: Failure?
@@ -149,6 +162,11 @@ public final class MastodonMoveModel {
     /// The old server doesn't show the move to an app that isn't signed in, so the owner has to say
     /// that the account has moved.
     public private(set) var needsWordOfMove = false
+    /// The places in the site that still name the old account. `nil` until the move is finished and
+    /// the app has looked.
+    public private(set) var oldAccountLinks: [OldAccountLink]?
+    /// Whether the site's articles are in EmDash, where the app can't look for such places.
+    public private(set) var articlesAreInEmDash = false
     /// Whether the assistant is attached to an open site.
     public private(set) var isConfigured = false
     /// Bound to the sheet.
@@ -189,11 +207,13 @@ public final class MastodonMoveModel {
         needsWordOfMove = false
         failure = nil
         followersArrived = nil
+        oldAccountLinks = nil
         isPresented = false
         oldHandle = ""
         resolveAddress()
         record = try? MastodonMoveRecord.store(in: site.configDirectory).load()
         signOutFailed = record?.signOutFailed == true
+        addMissingMoveDate()
         resume()
     }
 
@@ -207,8 +227,13 @@ public final class MastodonMoveModel {
     public func open() {
         resolveAddress()
         if step == .start { failure = siteFailure }
-        // Some accept days later. Nothing is due any more, so this only reads.
-        if step == .finished, record?.followsAgain == true { run { await $0.followOnce() } }
+        if step == .finished {
+            run {
+                await $0.findOldAccountLinks()
+                // Some accept days later. Nothing is due any more, so this only reads.
+                if $0.record?.followsAgain == true { await $0.followOnce() }
+            }
+        }
         isPresented = true
     }
 
@@ -229,6 +254,7 @@ public final class MastodonMoveModel {
         record = nil
         failure = nil
         followersArrived = nil
+        oldAccountLinks = nil
         needsWordOfMove = false
         step = .start
     }
@@ -637,6 +663,7 @@ public final class MastodonMoveModel {
     private func beginFollowing(with record: MastodonMoveRecord) async {
         var record = record
         record.stage = .following
+        if record.movedAt == nil { record.movedAt = environment.now() }
         guard await save(record) else { return }
         failure = nil
         step = .following
@@ -679,6 +706,7 @@ public final class MastodonMoveModel {
                 after.stage = .finished
                 if await save(after) {
                     step = .finished
+                    await findOldAccountLinks()
                     return
                 }
             }
@@ -718,6 +746,43 @@ public final class MastodonMoveModel {
     private func countArrivals() async {
         guard let before = record?.followersBefore, let now = await followerCount(), !Task.isCancelled else { return }
         followersArrived = max(0, now - before)
+    }
+
+    // MARK: - 6. The old server
+
+    /// How long the owner must keep the old account and its server. The date is the start of the
+    /// first day on which nothing needs them.
+    ///
+    /// It waits for the second round of follows, because that can ask the old server for an account
+    /// that can't be found.
+    public var oldServer: OldServer {
+        guard step == .finished, let movedAt = record?.movedAt else { return .needed }
+        let calendar = environment.calendar
+        let end = movedAt.addingTimeInterval(Self.deliveryTime)
+        guard let day = calendar.date(byAdding: .day, value: 1, to: calendar.startOfDay(for: end)) else {
+            return .needed
+        }
+        return environment.now() < day ? .neededUntil(day) : .notNeeded(since: day)
+    }
+
+    /// Gives a move from before #2696 a date. The first follow went out just after the app saw the
+    /// move. With no follow to go by, now is late but safe.
+    private func addMissingMoveDate() {
+        guard let site, var record, record.movedAt == nil else { return }
+        guard record.stage == .following || record.stage == .finished else { return }
+        record.movedAt = record.follows.compactMap(\.sentAt).min() ?? environment.now()
+        guard (try? MastodonMoveRecord.store(in: site.configDirectory).save(record)) != nil else { return }
+        self.record = record
+    }
+
+    private func findOldAccountLinks() async {
+        guard let site, let record else { return }
+        let declared = try? DomainConfigStore(sourceDirectory: site.sourceDirectory).load().deployTarget
+        let search = OldAccountLinks(handle: record.oldHandle, actor: record.oldActor)
+        let found = await Task.detached { search.find(in: site.sourceDirectory) }.value
+        guard !Task.isCancelled else { return }
+        articlesAreInEmDash = declared == EmDashDeployTarget.id
+        oldAccountLinks = found
     }
 
     // MARK: - The record

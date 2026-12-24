@@ -32,6 +32,12 @@ final class MastodonMoveModelTests {
         func add(_ paths: [String]) { lock.withLock { recorded.append(paths) } }
     }
 
+    private static let calendar: Calendar = {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = TimeZone(identifier: "UTC") ?? .gmt
+        return calendar
+    }()
+
     private let world = MastodonMoveWorld()
     private let clock = MastodonMoveClock()
     private let around = Around()
@@ -72,6 +78,7 @@ final class MastodonMoveModelTests {
         environment.uncommitted = { [commits] _ in commits.uncommitted }
         environment.sleep = { if $0 >= MastodonMoveModel.watchPause { throw CancellationError() } }
         environment.now = { [clock] in clock.now }
+        environment.calendar = Self.calendar
         let model = MastodonMoveModel(secretStore: secrets, environment: environment)
         model.configure(site: site, actions: .init(
             signIn: { [around] page in
@@ -436,6 +443,98 @@ final class MastodonMoveModelTests {
         #expect(later.step == .finished)
         // Refused, sent, and sent one more time after a day.
         #expect(world.follows == Array(repeating: "https://mastodon.example/users/cy", count: 3))
+    }
+
+    // MARK: - The old server (#2696)
+
+    @Test("the old server gets an end date only when the second round of follows is complete")
+    func oldServerDate() async throws {
+        let model = await connected()
+        world.state.movedTo = MastodonMoveWorld.siteActor
+        model.confirm()
+        await model.settled()
+        #expect(model.step == .following)
+        #expect(model.oldServer == .needed)
+        #expect(model.oldAccountLinks == nil)
+        let movedAt = clock.now
+
+        clock.advance(by: MastodonRefollow.patience)
+        let later = openSite()
+        await later.settled()
+        #expect(later.step == .finished)
+        // Long enough for the last delivery, and then the start of the next day.
+        let end = movedAt.addingTimeInterval(MastodonMoveModel.deliveryTime)
+        guard case .neededUntil(let day) = later.oldServer else {
+            Issue.record("unexpected: \(later.oldServer)")
+            return
+        }
+        #expect(day > end && day <= end.addingTimeInterval(24 * 60 * 60))
+        #expect(Self.calendar.startOfDay(for: day) == day)
+
+        clock.advance(by: day.timeIntervalSince(clock.now))
+        #expect(later.oldServer == .notNeeded(since: day))
+
+        #expect(try MastodonMoveRecord.store(in: site.configDirectory).load()?.movedAt == movedAt)
+    }
+
+    @Test("the time for deliveries covers every one of Mastodon's tries")
+    func deliveryTime() {
+        // `delivery_worker.rb`: up to 1.5 × n⁴ + 15 seconds. Sidekiq adds up to 10 × (n + 1).
+        var longest: TimeInterval = 0
+        for count in 0..<16 {
+            let power = Double(count * count * count * count)
+            longest += 1.5 * power + 15 + Double(10 * (count + 1))
+        }
+        #expect(MastodonMoveModel.deliveryTime >= longest)
+    }
+
+    @Test("a move from before there was a date gets one from its first follow")
+    func addsMissingDate() async throws {
+        let store = MastodonMoveRecord.store(in: site.configDirectory)
+        let sentAt = clock.now
+        var record = MastodonMoveRecord(
+            stage: .finished, oldHandle: "@amy@mastodon.example", oldActor: MastodonMoveWorld.oldActor, username: "amy",
+            follows: [
+                MastodonFollow(handle: "bo@social.example", actor: nil, state: .sentAgain, sentAt: sentAt + 9),
+                MastodonFollow(handle: "di@other.example", actor: nil, state: .accepted, sentAt: sentAt),
+            ])
+        try store.save(record)
+        clock.advance(by: 90 * 24 * 60 * 60)
+        guard case .notNeeded = openSite().oldServer else {
+            Issue.record("the date must come from the follow")
+            return
+        }
+        #expect(try store.load()?.movedAt == sentAt)
+
+        record.follows = []
+        try store.save(record)
+        guard case .neededUntil = openSite().oldServer else {
+            Issue.record("with no follow to go by, the wait starts now")
+            return
+        }
+    }
+
+    @Test("a finished move lists the places that still name the old account, and changes none")
+    func listsOldAccountLinks() async throws {
+        let model = await connected()
+        world.state.movedTo = MastodonMoveWorld.siteActor
+        model.followsAgain = false
+        let about = site.sourceDirectory.appendingPathComponent("src/pages/about.md")
+        try FileManager.default.createDirectory(
+            at: about.deletingLastPathComponent(), withIntermediateDirectories: true)
+        let text = "Follow me at https://mastodon.example/@amy.\n"
+        try text.write(to: about, atomically: true, encoding: .utf8)
+        model.confirm()
+        await model.settled()
+        #expect(model.step == .finished)
+        #expect(model.oldAccountLinks == [.page(address: "/about")])
+        #expect(!model.articlesAreInEmDash)
+        #expect(try String(contentsOf: about, encoding: .utf8) == text)
+
+        try "Moved.\n".write(to: about, atomically: true, encoding: .utf8)
+        model.open()
+        await model.settled()
+        #expect(model.oldAccountLinks == [])
     }
 
     @Test("an account that has moved can't sign in, so the owner is sent to the exported file")
