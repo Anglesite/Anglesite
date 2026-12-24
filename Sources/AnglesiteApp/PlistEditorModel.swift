@@ -2000,7 +2000,8 @@ final class PlistEditorModel {
     /// assistant can have changed them. After `loadSocial()`, which reads the site's address.
     func loadProfileLinks() async {
         let links = ProfileLinkCheck.links(sourceDirectory: sourceDirectory)
-        profileLinksLayout = ProfileLinksLayoutMigration.layout(sourceDirectory: sourceDirectory)
+        profileLinksLayout = ProfileLinksLayoutMigration.layout(
+            sourceDirectory: sourceDirectory, configDirectory: configDirectory)
         profileLinks = ProfileLinkCheck.rows(links: links, homePage: siteHomePage, answer: nil)
         guard let address = ProfileLinkCheck.addressToAsk(links: links, homePage: siteHomePage) else { return }
         let answer = await redirectProbe.redirect(from: address)

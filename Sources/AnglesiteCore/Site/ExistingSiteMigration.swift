@@ -257,7 +257,8 @@ public enum ExistingSiteMigration {
 
         // #2695: after the template sync above, which brings the scripts that the new line loads.
         do {
-            if try ProfileLinksLayoutMigration.apply(sourceDirectory: sourceDirectory, templateDirectory: templateDirectory) {
+            if try ProfileLinksLayoutMigration.apply(
+                sourceDirectory: sourceDirectory, configDirectory: configDirectory, templateDirectory: templateDirectory) {
                 report.otherTouchedPaths.append(ProfileLinksLayoutMigration.layoutPath)
                 report.profileLinksAdded = true
             }

@@ -106,6 +106,13 @@ struct ProfileLinksLayoutMigrationTests {
         return layout
     }
 
+    /// `layout` with `line` at the end of the head, where the IndieWeb integration puts its lines.
+    private static func adding(_ line: String, to layout: String) -> String {
+        let anchor = "<!-- anglesite:head-end -->"
+        #expect(layout.contains(anchor))
+        return layout.replacingOccurrences(of: anchor, with: line + "\n" + anchor)
+    }
+
     /// A site, less what the sync brings, and a template with only what this step reads.
     private static func site(layout: String, config: String, scripts: Bool = true) throws -> (source: URL, template: URL) {
         var files = [layoutPath: layout, "anglesite.json": config, ".site-config": "SECURITY_TXT_MODE=disabled\n"]
@@ -129,12 +136,47 @@ struct ProfileLinksLayoutMigrationTests {
     @Test("a layout that has its own rel=me link, or another shape, stays as it is")
     func ownersOwnLayout() throws {
         let older = try Self.older(try Self.read(Self.layoutPath))
-        let ownLink = older.replacingOccurrences(
-            of: "    <slot name=\"head\" />", with: "    <link rel=\"me\" href=\"https://github.com/someone\" />\n    <slot name=\"head\" />")
-        for contents in [ownLink, older.replacingOccurrences(of: "<slot name=\"head\" />", with: ""), "<html></html>"] {
+        let ownLinks = ["rel=\"me\"", "rel='me'", "rel=\"me noopener\"", "rel=\"noopener me\"", "REL=\"Me\"", "rel={\"me\"}"]
+            .map { Self.adding("    <a \($0) href=\"https://github.com/someone\">GitHub</a>", to: older) }
+        for contents in ownLinks + [older.replacingOccurrences(of: "<slot name=\"head\" />", with: ""), "<html></html>"] {
             #expect(ProfileLinksLayoutMigration.layout(of: contents) == .ownersOwn)
             #expect(ProfileLinksLayoutMigration.updating(contents) == nil)
         }
+    }
+
+    @Test("the IndieWeb integration's own lines, and other rel values, don't make a layout the owner's")
+    func integrationLines() throws {
+        let current = try Self.read(Self.layoutPath)
+        let older = try Self.older(current)
+        let snippets = IntegrationCatalog.descriptor(for: .indieweb).operations.compactMap { operation -> String? in
+            guard case .injectAtAnchor(_, _, let snippet, _, _) = operation else { return nil }
+            return snippet.raw
+        }
+        #expect(snippets.contains { $0.contains("rel=\"me\"") })
+        for line in snippets + ["    <link rel=\"metadata\" href=\"/m\" />", "    <a rel=\"noopener\" title=\"me\" href=\"/\">me</a>"] {
+            let contents = Self.adding(line, to: older)
+            #expect(ProfileLinksLayoutMigration.layout(of: contents) == .older, "\(line)")
+            #expect(ProfileLinksLayoutMigration.updating(contents) == Self.adding(line, to: current), "\(line)")
+        }
+    }
+
+    @Test("the line doesn't come back after the owner takes it out", arguments: [true, false])
+    func removalLasts(addedByThisStep: Bool) throws {
+        let current = try Self.read(Self.layoutPath)
+        let older = try Self.older(current)
+        let (source, template) = try Self.site(layout: addedByThisStep ? older : current, config: Self.withLinks)
+        let config = try writeSiteTree(prefix: "profile-links-config", [:])
+        defer { for url in [source, template, config] { try? FileManager.default.removeItem(at: url) } }
+
+        #expect(try ProfileLinksLayoutMigration.apply(
+            sourceDirectory: source, configDirectory: config, templateDirectory: template) == addedByThisStep)
+        #expect(ProfileLinksLayoutMigration.layout(sourceDirectory: source, configDirectory: config) == .linksProfiles)
+
+        try older.write(to: source.appendingPathComponent(Self.layoutPath), atomically: true, encoding: .utf8)
+        #expect(ProfileLinksLayoutMigration.layout(sourceDirectory: source, configDirectory: config) == .ownersOwn)
+        #expect(try ProfileLinksLayoutMigration.apply(
+            sourceDirectory: source, configDirectory: config, templateDirectory: template) == false)
+        #expect(try Self.read(Self.layoutPath, in: source) == older)
     }
 
     @Test("only a site with profile links and the template's scripts is changed", arguments: [
@@ -144,12 +186,20 @@ struct ProfileLinksLayoutMigrationTests {
         let current = try Self.read(Self.layoutPath)
         let older = try Self.older(current)
         let (source, template) = try Self.site(layout: older, config: config, scripts: scripts)
-        defer { for url in [source, template] { try? FileManager.default.removeItem(at: url) } }
+        let state = try writeSiteTree(prefix: "profile-links-config", [:])
+        defer { for url in [source, template, state] { try? FileManager.default.removeItem(at: url) } }
+        func apply(_ template: URL?) throws -> Bool {
+            try ProfileLinksLayoutMigration.apply(
+                sourceDirectory: source, configDirectory: state, templateDirectory: template)
+        }
 
-        #expect(try ProfileLinksLayoutMigration.apply(sourceDirectory: source, templateDirectory: nil) == false)
-        #expect(try ProfileLinksLayoutMigration.apply(sourceDirectory: source, templateDirectory: template) == changes)
+        #expect(try apply(nil) == false)
+        #expect(try apply(template) == changes)
         #expect(try Self.read(Self.layoutPath, in: source) == (changes ? current : older))
-        #expect(try ProfileLinksLayoutMigration.apply(sourceDirectory: source, templateDirectory: template) == false)
+        #expect(try apply(template) == false)
+        // A site that couldn't take the line yet still gets it later.
+        #expect(ProfileLinksLayoutMigration.layout(sourceDirectory: source, configDirectory: state)
+            == (changes ? .linksProfiles : .older))
     }
 
     @Test("opening the site brings the scripts and then the layout, and the notice says so")

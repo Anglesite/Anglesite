@@ -42,6 +42,10 @@ public struct TemplateScriptsBaseline: Codable, Equatable, Sendable {
     /// compare, so that the owner is told once and not at each open (#2642).
     var keptWorkerReason: String?
 
+    /// Whether the site's layout has had the template's line that links to the owner's profiles
+    /// (``ProfileLinksLayoutMigration``), so that an owner who takes it out doesn't get it back.
+    var hadProfileLinksLine: Bool?
+
     /// Creates a baseline; the empty default is the never-recorded state ``load(from:)`` also
     /// falls back to.
     public init(files: [String: Entry] = [:]) {
