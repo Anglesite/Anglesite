@@ -96,17 +96,22 @@ public enum StaticSiteWorker {
     // MARK: Packages
 
     /// `offers` for a site that keeps its older Worker code: without the packages that the code runs
-    /// on, is checked against, or is bundled and tested with. The site still gets all the others,
-    /// which the app-owned `scripts/` and `src/lib/` need.
+    /// on, is checked against, or is tested with. The site still gets all the others, which the
+    /// app-owned `scripts/` and `src/lib/` need, and ``publishPackages``.
     static func withoutWorkerPackages(_ offers: DependencySyncOffers) -> DependencySyncOffers {
         func isWorkers(_ name: String) -> Bool {
-            name.hasPrefix("@dwk/") || name.hasPrefix("@cloudflare/") || name == "wrangler" || name == "vitest"
+            if publishPackages.contains(name) { return false }
+            return name.hasPrefix("@dwk/") || name.hasPrefix("@cloudflare/") || name == "wrangler" || name == "vitest"
         }
         return DependencySyncOffers(
             updates: offers.updates.filter { !isWorkers($0.name) },
             additions: offers.additions.filter { !isWorkers($0.name) },
             heldUpdates: offers.heldUpdates, overrides: offers.overrides)
     }
+
+    /// What every site publishes with (#2081), whatever Worker code it has: without them the
+    /// publish stops (``WranglerInvocation/cfMissingReason``).
+    static let publishPackages: Set<String> = ["cf", "@cloudflare/vite-plugin"]
 
     /// The packages in the `types` of the template's `worker/tsconfig.json`. A site without one of
     /// them can't build: the compiler stops at a type definition it can't find.

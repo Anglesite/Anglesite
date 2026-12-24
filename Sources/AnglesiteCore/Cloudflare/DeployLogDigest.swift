@@ -21,12 +21,12 @@ public enum DeployLogDigest {
     }
 
     /// Conservative: only drops lines that are unambiguously build/bundler progress, so a
-    /// wrangler error line (which never matches these) always survives.
+    /// `cf` error line (which never matches these) always survives.
     private static func isBuildNoise(_ line: String) -> Bool {
         let trimmed = line.trimmingCharacters(in: .whitespaces)
         if trimmed.contains("npm run build") { return true }
         // npm script echo, e.g. "> astro build" — requires a letter (not digit) right after "> "
-        // *and* no "://" anywhere in the line, so wrangler/JSON lines like "> https://…",
+        // *and* no "://" anywhere in the line, so deploy output and JSON lines like "> https://…",
         // "> 1.2.3 deployed", or "> {" all survive (the first two would otherwise still match
         // `\w`, which includes digits, since "h" and "1" are both word characters).
         if trimmed.range(of: #"^> [A-Za-z]"#, options: .regularExpression) != nil,
@@ -40,7 +40,7 @@ public enum DeployLogDigest {
     }
 
     /// Locates the failing command's terminal error — the last contiguous run of lines that
-    /// look like a real error (a wrangler "✘ ERROR", an uppercase "ERROR" token, npm's
+    /// look like a real error (a "✘ ERROR", `cf`'s `{"error":{…}}`, an uppercase "ERROR" token, npm's
     /// "npm ERR!"/"npm error" prefixes, or "Error:"), plus any indented detail lines immediately
     /// following it. The backward walk handles tools like npm that emit several consecutive
     /// error-prefixed lines rather than one line with indented continuations. Earlier, unrelated
@@ -69,12 +69,15 @@ public enum DeployLogDigest {
     }
 
     /// Matches lines that report an actual failure rather than routine progress or warning
-    /// output. Deliberately narrow: an uppercase "ERROR" token, wrangler's "✘" marker, npm's
+    /// output. Deliberately narrow: an uppercase "ERROR" token, a "✘" marker, `cf`'s JSON error line, npm's
     /// "npm ERR!" prefix (npm <9) or "npm error" prefix (npm 9+, which dropped the banner
     /// styling), or a leading "Error:" — never a lowercase "error" appearing inside an unrelated
     /// sentence, which is how informational warnings mention the word.
     private static func isErrorLine(_ line: String) -> Bool {
         if line.contains("✘") { return true }
+        // How `cf` ends a failed run when no terminal is attached: one line of JSON. Its "exit" kind
+        // only says that the build it ran failed, which the lines before it explain.
+        if line.hasPrefix(#"{"error":{"#) { return !line.hasPrefix(#"{"error":{"kind":"exit""#) }
         if line.contains("npm ERR!") { return true }
         if line.range(of: #"^\s*npm error\b"#, options: .regularExpression) != nil { return true }
         if line.range(of: #"\bERROR\b"#, options: .regularExpression) != nil { return true }

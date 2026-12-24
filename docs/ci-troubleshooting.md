@@ -626,6 +626,14 @@ or a root config file. Make that change at site open (`ExistingSiteMigration`,
 or `StaticSiteWorker` for what the Worker code needs). To reproduce it, run
 `make`, the test with `ANGLESITE_OLDER_SITES` set to the folder, and `build`.
 
+The `template` job and `older-sites` also run `scripts/check-static-worker.sh`
+on the built site. It puts the config that the app writes for a static site
+(`Tests/AnglesiteCorePortableTests/Fixtures/StaticSite/`) into the site, as a
+publish does, bundles the Worker with `cf` and compares the files that `cf`
+would upload with `dist/`. It uploads nothing. A red there means that a publish
+would fail or send other files than the pre-deploy check scanned: look at the
+template's `cf` and `@cloudflare/vite-plugin` versions first.
+
 `linux-build-test` (portable SwiftPM targets, `swift:6.3.3-noble`
 container) is the Linux counterpart to `build-test`, but only compiles and
 tests the subset of targets that are Darwin-independent so far

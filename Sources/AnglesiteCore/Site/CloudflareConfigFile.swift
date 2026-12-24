@@ -11,9 +11,9 @@ import Foundation
 /// `cf` (``WranglerInvocation/buildConfigStagingArgv(siteDirectory:configDirectory:)``), because the
 /// file imports `cf/config` and would break `astro check` on a site without that package.
 ///
-/// A static site has one too: `SocialWorkerProvisionTarget` writes it beside `wrangler.toml` on
-/// every publish. Nothing reads that one yet; slice 3 of
-/// `docs/specs/2026-12-22-plain-site-cf-migration-decision.md` publishes with it.
+/// A static site has one too: `SocialWorkerProvisionTarget` writes it on every publish, and
+/// `ContainerDeployExecutor` stages it into ``staticSiteDirectory`` just before the deploy
+/// (`WranglerInvocation.staticSiteStagingArgv(configDirectory:)`).
 public enum CloudflareConfigFile {
     /// `cloudflare.config.ts`.
     public static let filename = CloudflareConfigScript.filename
@@ -48,6 +48,12 @@ public enum CloudflareConfigFile {
     public static func write(_ script: String, configDirectory: URL, fileManager: FileManager = .default) throws {
         try fileManager.createDirectory(at: configDirectory, withIntermediateDirectories: true)
         try script.write(to: url(configDirectory: configDirectory), atomically: true, encoding: .utf8)
+    }
+
+    /// Whether the file names the Worker's code. A static site gets a Worker only with a feature
+    /// that needs one; before that, only its files are published.
+    static func runsWorker(_ script: String) -> Bool {
+        script.split(whereSeparator: \.isNewline).contains { $0.hasPrefix("    entrypoint: ") }
     }
 
     /// Writes a static site's `worker`. While provisioning still has to create one of its D1 or KV

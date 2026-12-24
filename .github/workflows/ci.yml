@@ -182,7 +182,7 @@ jobs:
           matches 'JS/anglesite-gate/**' 'Resources/Template/scripts/gate-checks.ts' 'Resources/Template/scripts/emdash-gate/**' 'scripts/node-version.txt' '.github/actions/npm-ci/**' '.github/workflows/ci.yml' && emdashGate=true
           # Resources/Template/** covers the EmDash overlay's own package.json/package-lock.json
           # (Resources/Template/emdash/), the input to the emdash-site attributions manifest.
-          matches 'Resources/Template/**' 'scripts/node-version.txt' '.github/actions/npm-ci/**' '.github/actions/js-coverage/**' 'scripts/js-coverage-report.sh' 'scripts/check-emdash-overlay.sh' 'scripts/check-emdash-gate-runtime.mjs' 'scripts/generate-npm-attributions.mjs' 'scripts/carry-forward-attribution-overrides.mjs' 'scripts/carry-forward-attribution-overrides.test.mjs' 'scripts/carry-forward-swift-attribution-overrides.py' 'scripts/test-carry-forward-swift-attribution-overrides.py' 'scripts/check-upstream-versions.py' 'scripts/test-check-upstream-versions.py' 'scripts/attributions-overrides.json' '.github/workflows/ci.yml' && template=true
+          matches 'Resources/Template/**' 'scripts/node-version.txt' '.github/actions/npm-ci/**' '.github/actions/js-coverage/**' 'scripts/js-coverage-report.sh' 'scripts/check-emdash-overlay.sh' 'scripts/check-static-worker.sh' 'Tests/AnglesiteCorePortableTests/Fixtures/StaticSite/**' 'scripts/check-emdash-gate-runtime.mjs' 'scripts/generate-npm-attributions.mjs' 'scripts/carry-forward-attribution-overrides.mjs' 'scripts/carry-forward-attribution-overrides.test.mjs' 'scripts/carry-forward-swift-attribution-overrides.py' 'scripts/test-carry-forward-swift-attribution-overrides.py' 'scripts/check-upstream-versions.py' 'scripts/test-check-upstream-versions.py' 'scripts/attributions-overrides.json' '.github/workflows/ci.yml' && template=true
           matches 'Resources/Anglesite.help/**' 'scripts/check-help-links.sh' '.github/workflows/ci.yml' && helpBook=true
           matches 'Workers/**' 'scripts/node-version.txt' '.github/actions/npm-ci/**' '.github/actions/js-coverage/**' 'scripts/js-coverage-report.sh' '.github/workflows/ci.yml' && workers=true
           matches 'docs/specs/**' 'docs/superpowers/**' 'scripts/generate-docs-index.py' 'scripts/test-generate-docs-index.py' '.github/workflows/ci.yml' && docsIndex=true
@@ -355,6 +355,8 @@ jobs:
           title: JS coverage (template worker, workerd)
           artifact-name: js-coverage-template-worker
       - run: npm run build
+      - name: Bundle the template's Worker as a publish does
+        run: ../../scripts/check-static-worker.sh .
       # Port-contract lint + per-pack chassis builds (#1179). Both are fast no-ops
       # until packs/ gains entries; once ports land, a pack that violates the
       # contract or breaks astro build fails this lane.

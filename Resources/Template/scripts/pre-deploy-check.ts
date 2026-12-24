@@ -164,7 +164,7 @@ export function checkEnvSchema(content: string): Issue[] {
 
 /** Directories the `--source` sweep never descends into: build output and dependency/tool caches
  * (`dist/` is covered by the deploy scan; the rest never ships in a push), and `.git` itself. */
-export const SOURCE_SCAN_SKIP_DIRS = new Set(["node_modules", "dist", ".git", ".astro", ".wrangler", ".cache"]);
+export const SOURCE_SCAN_SKIP_DIRS = new Set(["node_modules", "dist", ".git", ".astro", ".wrangler", ".cloudflare", ".cache"]);
 
 /** Text files the `--source` sweep reads for secrets. Anything else (images, fonts, archives) is
  * skipped by extension rather than sniffed. */

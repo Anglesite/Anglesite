@@ -31,20 +31,23 @@ function write(root: string, path: string, contents: string | Buffer): void {
 }
 
 /**
- * Runs the template's pinned wrangler (`deploy`, assets only) against a fake Cloudflare API and
- * returns the manifest it sends when it opens its assets upload session (`undefined` if it never
- * gets that far), with its output. The fake refuses that session, so wrangler stops there and
- * uploads nothing.
+ * Runs the template's pinned `cf`, as the app publishes a site that has only files, against a
+ * fake Cloudflare API and returns the manifest it sends when it opens its assets upload session
+ * (`undefined` if it never gets that far), with its output. The fake refuses that session, so `cf`
+ * stops there and uploads nothing.
  */
-async function runWrangler(
+async function runCf(
   t: test.TestContext,
   assetsDirectory: string,
 ): Promise<{ manifest: AssetManifest | undefined; output: string; requests: string[] }> {
   const project = tempDir(t);
   writeFileSync(
-    join(project, "wrangler.json"),
-    JSON.stringify({ name: "fixture", compatibility_date: "2026-11-01", assets: { directory: assetsDirectory } }),
+    join(project, "cloudflare.config.ts"),
+    `import { defineConfig } from "cf/config";
+export default defineConfig({ worker: { name: "fixture", compatibilityDate: "2026-11-01" } });
+`,
   );
+  symlinkSync(join(templateRoot, "node_modules"), join(project, "node_modules"));
   const ok = (result: unknown) => JSON.stringify({ success: true, errors: [], messages: [], result });
   const failure = (code: number, message: string) => JSON.stringify({ success: false, errors: [{ code, message }], messages: [], result: null });
   let manifest: AssetManifest | undefined;
@@ -79,7 +82,7 @@ async function runWrangler(
   const result = await new Promise<{ code: number | null; output: string }>((done) => {
     execFile(
       process.execPath,
-      [join(templateRoot, "node_modules/wrangler/bin/wrangler.js"), "deploy"],
+      [join(templateRoot, "node_modules/.bin/cf"), "deploy", "--no-provision", assetsDirectory],
       {
         cwd: project,
         timeout: 120_000,
@@ -90,7 +93,6 @@ async function runWrangler(
           CLOUDFLARE_API_BASE_URL: `http://127.0.0.1:${port}/client/v4`,
           CLOUDFLARE_API_TOKEN: "fixture-token",
           CLOUDFLARE_ACCOUNT_ID: "fixture-account",
-          WRANGLER_SEND_METRICS: "false",
           CI: "true",
         },
       },
@@ -100,10 +102,10 @@ async function runWrangler(
   return { manifest, output: `exit ${result.code}\n${result.output}`, requests };
 }
 
-/** The manifest wrangler sends; fails the test if it never sends one. */
-async function wranglerManifest(t: test.TestContext, assetsDirectory: string): Promise<AssetManifest> {
-  const { manifest, output, requests } = await runWrangler(t, assetsDirectory);
-  assert.ok(manifest, `wrangler never opened an assets upload session.\nRequests: ${requests.join(", ")}\n${output}`);
+/** The manifest `cf` sends; fails the test if it never sends one. */
+async function cfManifest(t: test.TestContext, assetsDirectory: string): Promise<AssetManifest> {
+  const { manifest, output, requests } = await runCf(t, assetsDirectory);
+  assert.ok(manifest, `cf never opened an assets upload session.\nRequests: ${requests.join(", ")}\n${output}`);
   return manifest;
 }
 
@@ -119,7 +121,7 @@ async function runScript(cwd: string, args: string[] = []): Promise<{ code: numb
   });
 }
 
-/** A `dist/` with the cases the manifest has to agree with wrangler on. */
+/** A `dist/` with the cases the manifest has to agree with `cf` on. */
 function sampleAssets(root: string): void {
   write(root, "index.html", "<!doctype html><title>Home</title>\n");
   write(root, "about/index.html", "<!doctype html><title>About</title>\n");
@@ -138,17 +140,17 @@ function sampleAssets(root: string): void {
   symlinkSync(join(root, "about"), join(root, "linked-dir"));
 }
 
-test("matches the manifest the pinned wrangler sends", async (t) => {
+test("matches the manifest the pinned cf sends", async (t) => {
   const project = tempDir(t);
   sampleAssets(join(project, "public"));
   const ours = await buildAssetManifest(join(project, "public"));
-  assert.deepEqual(ours, await wranglerManifest(t, join(project, "public")));
+  assert.deepEqual(ours, await cfManifest(t, join(project, "public")));
   assert.ok(ours["/linked.html"], "a link to a file is uploaded as the file");
   assert.equal(ours["/_headers"], undefined);
   assert.ok(ours["/nested/_headers"]);
 });
 
-test("matches wrangler when .assetsignore names paths", async (t) => {
+test("matches cf when .assetsignore names paths", async (t) => {
   const project = tempDir(t);
   const assets = join(project, "public");
   sampleAssets(assets);
@@ -163,7 +165,7 @@ test("matches wrangler when .assetsignore names paths", async (t) => {
   // anchored path, a directory-only pattern, a comment, a blank line and trailing spaces.
   write(assets, ".assetsignore", "# build output\nwrangler.json\n.dev.vars\n\ndrafts\n/about/index.html  \nnotes/\n_worker.js\n");
   const ours = await buildAssetManifest(assets);
-  assert.deepEqual(ours, await wranglerManifest(t, assets));
+  assert.deepEqual(ours, await cfManifest(t, assets));
   for (const gone of ["/wrangler.json", "/deep/wrangler.json", "/.dev.vars", "/Drafts/post.html", "/about/index.html", "/notes/todo.txt", "/.assetsignore"]) {
     assert.equal(ours[gone], undefined, gone);
   }
@@ -171,7 +173,7 @@ test("matches wrangler when .assetsignore names paths", async (t) => {
   assert.ok(ours["/index.html"]);
 });
 
-test("matches wrangler on CRLF lines, trailing tabs and a real U+FFFD", async (t) => {
+test("matches cf on CRLF lines, trailing tabs and a real U+FFFD", async (t) => {
   const project = tempDir(t);
   const assets = join(project, "public");
   sampleAssets(assets);
@@ -181,7 +183,7 @@ test("matches wrangler on CRLF lines, trailing tabs and a real U+FFFD", async (t
   // As saved by an editor on Windows, with a trailing tab on one line.
   write(assets, ".assetsignore", "wrangler.json\r\ndrafts\t\r\n\uFFFD.html\r\n");
   const ours = await buildAssetManifest(assets);
-  assert.deepEqual(ours, await wranglerManifest(t, assets));
+  assert.deepEqual(ours, await cfManifest(t, assets));
   for (const gone of ["/wrangler.json", "/drafts/post.html", "/\uFFFD.html"]) assert.equal(ours[gone], undefined, gone);
 });
 
@@ -190,9 +192,9 @@ test("an .assetsignore that isn't UTF-8 is refused by both", async (t) => {
   const assets = join(project, "public");
   sampleAssets(assets);
   write(assets, ".assetsignore", Buffer.from([0x77, 0xff, 0x0a]));
-  const wrangler = await runWrangler(t, assets);
-  assert.equal(wrangler.manifest, undefined, "wrangler stops before uploading");
-  assert.match(wrangler.output, /must be UTF-8 encoded/);
+  const cf = await runCf(t, assets);
+  assert.equal(cf.manifest, undefined, "cf stops before uploading");
+  assert.match(cf.output, /must be UTF-8 encoded/);
   await assert.rejects(buildAssetManifest(assets), InvalidAssetsError);
   write(assets, ".assetsignore", "wrangler.json\0\n");
   await assert.rejects(buildAssetManifest(assets), InvalidAssetsError);
@@ -205,7 +207,7 @@ test("patterns it can't reproduce are refused, not guessed", () => {
   assert.throws(() => parseIgnorePatterns(["a/../b"]), UnsupportedAssetsError);
 });
 
-test("exit status: 0 with a manifest, 1 only when wrangler will refuse, 2 otherwise", async (t) => {
+test("exit status: 0 with a manifest, 1 only when cf will refuse, 2 otherwise", async (t) => {
   const site = tempDir(t);
   write(site, "dist/index.html", "<p>Home</p>");
   const ok = await runScript(site);
@@ -216,10 +218,10 @@ test("exit status: 0 with a manifest, 1 only when wrangler will refuse, 2 otherw
   write(site, "dist/_worker.js", "export default {}");
   const refused = await runScript(site);
   assert.equal(refused.code, 1, refused.stderr);
-  assert.match(refused.stderr, /wrangler will refuse/);
+  assert.match(refused.stderr, /Cloudflare will refuse/);
 
   const missing = await runScript(site, ["no-such-dir"]);
-  assert.equal(missing.code, 2, "no assets directory isn't wrangler refusing anything");
+  assert.equal(missing.code, 2, "no assets directory isn't cf refusing anything");
   assert.match(missing.stderr, /not recorded/);
 
   write(site, "dist/server/wrangler.json", "{ not json");
@@ -260,7 +262,7 @@ test("plain patterns match the way gitignore does, ignoring case", () => {
   assert.equal(isIgnored("x/a/b", patterns), false);
 });
 
-test("assets wrangler would refuse are an error, not a manifest", async (t) => {
+test("assets cf would refuse are an error, not a manifest", async (t) => {
   const assets = tempDir(t);
   write(assets, "_worker.js", "export default {}");
   await assert.rejects(buildAssetManifest(assets), InvalidAssetsError);

@@ -184,6 +184,9 @@ public struct CloudflareDeployTarget: DeployTarget {
             }
             return .failed(reason: wranglerResult.output.isEmpty ? "wrangler was terminated" : wranglerResult.output, exitCode: nil)
         }
+        if let reason = WranglerInvocation.stopReason(exitCode: code, output: wranglerResult.output) {
+            return .failed(reason: reason, exitCode: code)
+        }
         guard code == 0 else {
             return .failed(reason: "wrangler exited with code \(code)", exitCode: code)
         }

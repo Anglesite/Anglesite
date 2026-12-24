@@ -235,6 +235,24 @@ import AnglesiteSiteModel
         #expect(await site.gate() == .intact)
     }
 
+    /// Every site publishes with `cf` (#2081), also one that keeps its own Worker code.
+    @Test func aSiteThatKeepsItsCodeStillGetsWhatItPublishesWith() async throws {
+        let site = try OlderSite()
+        let lines = try #require(site.read("package.json"))
+            .replacingOccurrences(of: #""@dwk/indieauth": "1.0.0-beta.1""#, with: #""@dwk/indieauth": "file:../mine""#)
+            .components(separatedBy: "\n")
+        let package = lines.filter { line in
+            !StaticSiteWorker.publishPackages.contains { line.contains("\"\($0)\":") }
+        }
+        #expect(lines.count - package.count == StaticSiteWorker.publishPackages.count)
+        try PublishCheckoutTests.Fixture.write(package.joined(separator: "\n"), site.source, "package.json")
+
+        let report = await site.migrate()
+
+        #expect(report.workerBlocker == .packages(["@dwk/indieauth"]))
+        #expect(Set(report.dependencyOffers?.additions.map(\.name) ?? []) == StaticSiteWorker.publishPackages)
+    }
+
     /// The commit that saves the owner's text can fail, for example while another app holds the
     /// repository. The text must then outlive the next open too.
     @Test func textThatCouldNotBeSavedIsNotReplacedUntilItIs() async throws {

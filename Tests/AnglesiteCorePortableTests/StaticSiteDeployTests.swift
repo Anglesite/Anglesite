@@ -1,0 +1,198 @@
+// Portable target: the scripts are the guest's own, and they run here with a stand-in `cf`.
+import Foundation
+import Testing
+import AnglesiteSiteModel
+import AnglesiteTestSupport
+@testable import AnglesiteCore
+
+@Suite("Static site publish with cf (#2081)")
+struct StaticSiteDeployTests {
+    private static let filesOnly = "export default defineConfig({\n  worker: {\n    name: \"news\",\n  },\n});\n"
+    private static let withWorker =
+        "export default defineConfig({\n  worker: {\n    name: \"news\",\n    entrypoint: \"../../worker/worker.ts\",\n  },\n});\n"
+
+    /// A static site's package with `config` in its `Config/`.
+    private static func makeSite(config: String?) throws -> AnglesitePackage {
+        let url = FileManager.default.temporaryDirectory
+            .appendingPathComponent("static-deploy-\(UUID().uuidString).anglesite", isDirectory: true)
+        let (package, _) = try AnglesitePackage.createSkeleton(at: url, displayName: "News", kind: .anglesite)
+        if let config { try CloudflareConfigFile.write(config, configDirectory: package.configURL) }
+        return package
+    }
+
+    /// Installs a `cf` that says where it runs, with what, and what it can see.
+    private static func installTools(in site: URL, buildStatus: Int = 0) throws {
+        let bin = site.appendingPathComponent("node_modules/.bin/cf")
+        let plugin = site.appendingPathComponent("node_modules/@cloudflare/vite-plugin/package.json")
+        for file in [bin, plugin] {
+            try FileManager.default.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
+        }
+        try "{}".write(to: plugin, atomically: true, encoding: .utf8)
+        let key = WranglerInvocation.deploySecretsEnvironmentKey
+        try """
+            #!/bin/sh
+            echo "$(basename "$PWD"): cf $*"
+            echo "secrets:${\(key)-none} token:${CLOUDFLARE_API_TOKEN-none} stdin:$(cat)"
+            if [ "$1" = build ]; then exit \(buildStatus); fi
+            """.write(to: bin, atomically: true, encoding: .utf8)
+        try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: bin.path)
+    }
+
+    /// Not `Process.waitUntilExit()`, which can wait for ever on Linux.
+    private static func run(_ argv: [String], in site: URL, secrets: String? = nil) async throws -> (status: Int32, output: String) {
+        var environment = ["PATH": "/usr/bin:/bin", "CLOUDFLARE_API_TOKEN": "tok"]
+        environment[WranglerInvocation.deploySecretsEnvironmentKey] = secrets
+        let result = try await ProcessSupervisor.shared.run(
+            source: "test", executable: URL(fileURLWithPath: "/usr/bin/env"), arguments: argv, environment: environment,
+            currentDirectoryURL: site, logCenter: LogCenter())
+        return (result.exitCode, result.stdout)
+    }
+
+    /// Runs the two guest commands of a static site's publish in the site's own directory.
+    private static func publish(_ package: AnglesitePackage, secrets: String? = nil) async throws -> (status: Int32, output: String) {
+        let staging = try #require(WranglerInvocation.staticSiteStagingArgv(configDirectory: package.configURL))
+        try #require(await run(staging, in: package.sourceURL).status == 0)
+        let deploy = ContainerDeployExecutor.guestArgv(
+            for: .wrangler, siteDirectory: package.sourceURL, configDirectory: package.configURL)
+        return try await run(deploy + ["--message", "2 changes"], in: package.sourceURL, secrets: secrets)
+    }
+
+    private static func fixture(_ name: String) throws -> String {
+        let url = try #require(Bundle.module.url(forResource: name, withExtension: nil, subdirectory: "Fixtures/StaticSite"))
+        return try String(contentsOf: url, encoding: .utf8)
+    }
+
+    @Test("a site with a Worker is bundled first, without the token or the secrets, then deployed as built")
+    func workerSite() async throws {
+        let package = try Self.makeSite(config: Self.withWorker)
+        defer { try? FileManager.default.removeItem(at: package.url) }
+        try Self.installTools(in: package.sourceURL)
+
+        let result = try await Self.publish(package, secrets: #"{"K":"k$y'1"}"#)
+
+        #expect(result.status == 0)
+        #expect(result.output == """
+            worker: cf build
+            secrets:none token:none stdin:
+            worker: cf deploy --no-provision --prebuilt --message 2 changes --secrets-file /dev/stdin
+            secrets:none token:tok stdin:{"K":"k$y'1"}
+
+            """)
+        // `Fixtures/StaticSite/` is the project that `check-static-worker.sh` builds with the real `cf`.
+        let project = package.sourceURL.appendingPathComponent(CloudflareConfigFile.staticSiteDirectory)
+        for name in ["package.json", "vite.config.ts"] {
+            #expect(try String(contentsOf: project.appendingPathComponent(name), encoding: .utf8) == Self.fixture(name))
+        }
+        #expect(try String(contentsOf: project.appendingPathComponent("cloudflare.config.ts"), encoding: .utf8) == Self.withWorker)
+        #expect(FileManager.default.fileExists(atPath: project.appendingPathComponent("node_modules/.bin/cf").path))
+    }
+
+    @Test("a site with only files is deployed from dist, with nothing to bundle, also after it had a Worker")
+    func filesOnlySite() async throws {
+        let package = try Self.makeSite(config: Self.withWorker)
+        defer { try? FileManager.default.removeItem(at: package.url) }
+        try Self.installTools(in: package.sourceURL)
+        _ = try await Self.publish(package)
+        try CloudflareConfigFile.write(Self.filesOnly, configDirectory: package.configURL)
+
+        let result = try await Self.publish(package)
+
+        #expect(result.output == """
+            worker: cf deploy --no-provision ../../dist --message 2 changes
+            secrets:none token:tok stdin:
+
+            """)
+    }
+
+    @Test("a Worker that doesn't build is never deployed")
+    func failedBundle() async throws {
+        let package = try Self.makeSite(config: Self.withWorker)
+        defer { try? FileManager.default.removeItem(at: package.url) }
+        try Self.installTools(in: package.sourceURL, buildStatus: 7)
+        let result = try await Self.publish(package)
+        #expect(result.status == 7)
+        #expect(!result.output.contains("cf deploy"))
+    }
+
+    @Test("a site without cf's packages, or with Astro's Cloudflare adapter, stops with a reason that the owner sees")
+    func stops() async throws {
+        let package = try Self.makeSite(config: Self.withWorker)
+        defer { try? FileManager.default.removeItem(at: package.url) }
+        func reason() async throws -> String? {
+            let result = try await Self.publish(package)
+            return WranglerInvocation.stopReason(exitCode: result.status, output: result.output)
+        }
+        #expect(try await reason() == WranglerInvocation.cfMissingReason)
+        try Self.installTools(in: package.sourceURL)
+        #expect(try await reason() == nil)
+        let modules = package.sourceURL.appendingPathComponent("node_modules")
+        try FileManager.default.removeItem(at: modules.appendingPathComponent("@cloudflare/vite-plugin"))
+        #expect(try await reason() == WranglerInvocation.cfMissingReason)
+        try FileManager.default.createDirectory(
+            at: modules.appendingPathComponent("@astrojs/cloudflare"), withIntermediateDirectories: true)
+        #expect(try await reason() == WranglerInvocation.staticSiteAdapterReason)
+        #expect(WranglerInvocation.stopReason(exitCode: 2, output: "cf's own failure") == nil)
+    }
+
+    @Test("a cf step runs the site's own cf, and a missing one stops the publish")
+    func cfStep() async throws {
+        let package = try Self.makeSite(config: nil)
+        defer { try? FileManager.default.removeItem(at: package.url) }
+        let argv = ContainerDeployExecutor.guestArgv(
+            for: .cfSubcommand(args: ["d1", "create", "--name", "news $(id)"]),
+            siteDirectory: package.sourceURL, configDirectory: package.configURL)
+        let missing = try await Self.run(argv, in: package.sourceURL)
+        #expect(missing.status == WranglerInvocation.cfMissingExitCode)
+        #expect(missing.output.contains(WranglerInvocation.cfMissingReason))
+        try Self.installTools(in: package.sourceURL)
+        #expect(try await Self.run(argv, in: package.sourceURL).output.contains("cf d1 create --name news $(id)\n"))
+    }
+
+    @Test("only the deploy stages the site's Cloudflare settings, and stops when there are none")
+    func staging() async throws {
+        let package = try Self.makeSite(config: Self.filesOnly)
+        defer { try? FileManager.default.removeItem(at: package.url) }
+        let control = FakeLocalContainerControl(
+            startResult: .failure(.virtualizationUnavailable), execResult: .init(exitCode: 0, stdout: "", stderr: ""))
+        let executor = ContainerDeployExecutor(
+            control: control, siteID: "news", configDirectory: package.configURL, logCenter: LogCenter())
+        for step in [DeployStep.build, .preflight, .cfSubcommand(args: ["d1", "list"])] {
+            _ = await executor.run(step: step, siteDirectory: package.sourceURL, environment: [:], source: "test")
+        }
+        #expect(await control.execCalls.count == 3)
+        _ = await executor.run(step: .wrangler, siteDirectory: package.sourceURL, environment: [:], source: "test")
+        #expect(await control.execCalls.dropFirst(3).first?.argv
+            == WranglerInvocation.staticSiteStagingArgv(configDirectory: package.configURL))
+        #expect(await control.execCalls.count == 5)
+
+        CloudflareConfigFile.remove(configDirectory: package.configURL)
+        let result = await executor.run(step: .wrangler, siteDirectory: package.sourceURL, environment: [:], source: "test")
+        #expect(result.exitCode == nil)
+        #expect(result.output == WranglerInvocation.staticSiteConfigMissingReason)
+        #expect(await control.execCalls.count == 5)
+    }
+
+    /// As `cf` 1.2.0 answers with no terminal when Cloudflare has no Worker of that name.
+    private static let workerNotFound =
+        #"{"error":{"kind":"api","message":"This Worker does not exist on your account.","status":404,"errors":[{"code":10007,"message":"This Worker does not exist on your account."}],"messages":[]}}"#
+
+    @Test("a failed cf step answers with cf's message and Cloudflare's error code, not a line of JSON")
+    func cfFailure() async throws {
+        let package = try Self.makeSite(config: nil)
+        defer { try? FileManager.default.removeItem(at: package.url) }
+        let executor = ContainerDeployExecutor(
+            control: FakeLocalContainerControl(
+                startResult: .failure(.virtualizationUnavailable),
+                execResult: .init(exitCode: 1, stdout: "", stderr: "\n\(Self.workerNotFound)\n")),
+            siteID: "news", configDirectory: package.configURL, logCenter: LogCenter())
+        let listed = await executor.run(
+            step: .cfSubcommand(args: ["workers", "secrets", "list", "--worker", "news"]),
+            siteDirectory: package.sourceURL, environment: [:], source: "test")
+        #expect(listed == .init(exitCode: 1, output: "[10007] This Worker does not exist on your account."))
+        // A Worker that isn't there yet holds no secrets: a first publish goes on.
+        #expect(EmDashDeployTarget.secretNames(in: listed).failure == nil)
+
+        #expect(WranglerInvocation.cfFailureText(#"{"error":{"kind":"transport","message":"fetch failed"}}"#) == "fetch failed")
+        #expect(WranglerInvocation.cfFailureText("node: not found\n") == "node: not found\n")
+    }
+}
