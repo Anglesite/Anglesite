@@ -21,4 +21,17 @@ public enum WYSIWYGAssetLocator {
         guard candidate.path.hasPrefix(publicPathWithSlash) else { return nil }
         return candidate
     }
+
+    /// `src` → the same file's path relative to `siteDirectory` (`/images/a.png` →
+    /// `public/images/a.png`), for committing it, or `nil` where ``resolve(src:siteDirectory:)`` is.
+    ///
+    /// - Parameters:
+    ///   - src: The block's `src`.
+    ///   - siteDirectory: The site's `Source/` directory.
+    /// - Returns: The relative path. Doesn't check that the file exists.
+    public static func sourceRelativePath(src: String, siteDirectory: URL) -> String? {
+        guard let file = resolve(src: src, siteDirectory: siteDirectory) else { return nil }
+        let root = siteDirectory.standardizedFileURL.path
+        return String(file.path.dropFirst(root.count)).trimmingCharacters(in: CharacterSet(charactersIn: "/"))
+    }
 }

@@ -409,7 +409,7 @@ struct SitesLauncherView: View {
                 .font(.largeTitle).foregroundStyle(.tertiary)
             Text("No Anglesite sites found")
                 .font(.headline)
-            Text("Create one with **Add Site → Create new site…**, or use **Add Site → Import existing site…** to add an existing `.anglesite` package.")
+            Text("Create one with **Add Site → Create New Site…**. If you already have one, use **Add Site → Import Existing Site…** for a folder, or **Add Site → Open Site…** for an `.anglesite` package.")
                 .font(.callout).foregroundStyle(.secondary)
                 .multilineTextAlignment(.center)
                 .frame(maxWidth: 360)
@@ -438,7 +438,8 @@ struct SitesLauncherView: View {
             Spacer()
             Menu {
                 Button("Create New Site…") { Task { await presentNewSite() } }
-                Button("Import Existing Site…") { openFolder() }
+                Button("Import Existing Site…") { addSite(from: SiteActions.importPackage) }
+                Button("Open Site…") { addSite(from: SiteActions.pickAndRegisterSite) }
             } label: {
                 Label("Add Site", systemImage: "plus")
             }
@@ -568,15 +569,17 @@ struct SitesLauncherView: View {
         }
     }
 
-    private func openFolder() {
+    /// Runs one of the File menu's own flows for a site the owner already has — File ▸ Import
+    /// Site… or File ▸ Open Site… — then opens the result. `action` returns `nil` on a cancel.
+    private func addSite(from action: @escaping @MainActor () async throws -> SiteStore.Site?) {
         Task {
             do {
-                guard let site = try await SiteActions.pickAndRegisterSite() else { return }
+                guard let site = try await action() else { return }
                 await refreshSites()
                 open(site: site)
             } catch {
-                // `pickAndRegisterSite` throws `SiteActions.ImportError`, which carries its own
-                // owner copy — the same copy File ▸ Open Site… shows (#2292, #2399 review).
+                // Both flows throw `SiteActions.ImportError`, which carries its own owner copy —
+                // the same copy the File menu shows (#2292, #2399 review).
                 loadError = (error as? any OwnerPresentableError)?.failure ?? OwnerFacingCopy.failure(
                     String(localized: "Anglesite couldn't open that site."),
                     next: String(localized: "Try again."),

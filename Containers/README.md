@@ -7,7 +7,7 @@ with Apple's `container` CLI, exports the result as an OCI layout into
 `Resources/container-image/`, and the `AnglesiteContainer` Swift target bundles
 that inert Linux root filesystem as app data.
 
-Building the app needs no Docker: the Apple `container` CLI (≥ 1.1) is the image
+Building the app needs no Docker: the Apple `container` CLI (≥ 1.7.1) is the image
 builder, and at runtime Anglesite boots the vendored OCI image with Apple's
 Containerization framework via `ContainerizationControl`. Docker remains only in
 the separate Cloudflare/remote pipeline (`scripts/build-container-image.sh`).

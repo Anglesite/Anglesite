@@ -22,7 +22,7 @@ struct MastodonRefollow: Sendable {
     /// found. Without an end, one dead server would hold the move open for ever.
     static let maximumLookups = 20
 
-    let siteURL: URL
+    let siteActor: URL
     let publishToken: String
     /// The site's actor and the owner's old accounts, none of which the site should follow.
     let ownActors: Set<String>
@@ -44,7 +44,7 @@ struct MastodonRefollow: Sendable {
         // a follow as sent before finding out.
         let accepted: Set<String>
         do {
-            accepted = try await ActivityPubFollowersClient.following(siteURL: siteURL, transport: transport)
+            accepted = try await ActivityPubFollowersClient.following(actorURL: siteActor, transport: transport)
                 .allMembers()
         } catch {
             try Task.checkCancellation()
@@ -57,7 +57,7 @@ struct MastodonRefollow: Sendable {
         try await save(follows)
 
         let membership = CommunityMembershipClient(
-            ownActorURL: ActivityPubActor.actorURL(siteURL: siteURL), publishToken: publishToken, transport: transport)
+            ownActorURL: siteActor, publishToken: publishToken, transport: transport)
         for index in follows.indices where isDue(follows[index]) {
             try Task.checkCancellation()
             let target: URL

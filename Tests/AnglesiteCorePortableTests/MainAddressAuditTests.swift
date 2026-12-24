@@ -30,6 +30,17 @@ struct MainAddressAuditTests {
         #expect(found.allSatisfy { $0.remediation == .informational })
     }
 
+    @Test("the finding says that signing in can fail when the two addresses lead to each other (#2688)", arguments: [
+        ("example.com", "www.example.com", nil, true),
+        ("www.example.com", nil, "example.com", true),
+        ("example.com", "parked.example.net", nil, false),
+    ] as [(String, String?, String?, Bool)])
+    func signInLoop(main: String, landing: String?, wwwLanding: String?, loops: Bool) {
+        let found = MainAddressAudit.evaluate(
+            domain: "example.com", main: main, landing: landing, wwwLanding: wwwLanding)
+        #expect(found.map { $0.detail.contains("signing in with your site's address can fail") } == [loops])
+    }
+
     @Test("a site whose links use www has that as its main address", arguments: [
         ("www.example.com", "www.example.com", nil),
         // Neither redirects: the bare domain should, and not the other way round.

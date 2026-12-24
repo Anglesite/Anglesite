@@ -12,6 +12,13 @@ struct WYSIWYGAssetLocatorTests {
         #expect(resolved == siteDirectory.appendingPathComponent("public/images/wysiwyg-abc123.png").standardizedFileURL)
     }
 
+    @Test("the path to commit is relative to the site, and nil for anything not in public/ (#2679)")
+    func sourceRelativePath() {
+        #expect(WYSIWYGAssetLocator.sourceRelativePath(src: "/images/a.png", siteDirectory: siteDirectory) == "public/images/a.png")
+        #expect(WYSIWYGAssetLocator.sourceRelativePath(src: "https://example.com/a.png", siteDirectory: siteDirectory) == nil)
+        #expect(WYSIWYGAssetLocator.sourceRelativePath(src: "/../../etc/passwd", siteDirectory: siteDirectory) == nil)
+    }
+
     @Test("an absolute URL resolves to nil")
     func absoluteURLResolvesToNil() {
         #expect(WYSIWYGAssetLocator.resolve(src: "https://example.com/photo.jpg", siteDirectory: siteDirectory) == nil)

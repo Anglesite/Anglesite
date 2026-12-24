@@ -192,6 +192,11 @@ public struct SiteOperations: Sendable {
         // `DeployModel.runDeploy` builds too, so the two paths can't drift.
         let details = SitePublishDetails(settings: settings, siteDirectory: siteDirectory)
         let activitypubProvisioned = workers.contains(where: { $0.id == WorkerComposition.activitypubWorkerID })
+        if activitypubProvisioned, let problem = await DeployCoordinator.activityPubActorAddressProblem(
+            settings: settings, siteDirectory: siteDirectory
+        ) {
+            return .failed(reason: problem, exitCode: nil)
+        }
         // The app asks before it publishes a handle change that would disconnect followers (#1239).
         // This path has no one to ask, so it stops instead.
         if activitypubProvisioned, let change = await DeployCoordinator.unconfirmedActivityPubHandleRename(
@@ -202,6 +207,7 @@ public struct SiteOperations: Sendable {
                 exitCode: nil)
         }
         let publishedHandle = DeployCoordinator.resolveEffectiveActivityPubUsername(siteDirectory: siteDirectory)
+        let publishedActorSlug = ActivityPubActor.slug(siteDirectory: siteDirectory)
 
         onProgress?(.deployBuilding)
         onProgress?(.deployDeploying)
@@ -249,6 +255,9 @@ public struct SiteOperations: Sendable {
                     if activitypubProvisioned, let publishedHandle {
                         updated.lastDeployedAPUsername = publishedHandle
                     }
+                    if activitypubProvisioned {
+                        updated.lastDeployedAPActorSlug = publishedActorSlug
+                    }
                     if details.isHostedCommunity && activitypubProvisioned {
                         // Same derivation `DeployModel.runDeploy` and `ModerationModel.ownActorURL` use —
                         // prefer the confirmed site URL (which may already carry a custom domain) over the
@@ -256,7 +265,8 @@ public struct SiteOperations: Sendable {
                         // any URL has ever been recorded.
                         let communityActorSiteURL =
                             DeployCoordinator.resolveSiteURL(siteDirectory: siteDirectory).flatMap { URL(string: $0) } ?? deployedURL
-                        updated.communityActorURL = ActivityPubActor.actorURL(siteURL: communityActorSiteURL)
+                        updated.communityActorURL = ActivityPubActor.actorURL(
+                            siteURL: communityActorSiteURL, siteDirectory: siteDirectory)
                     }
                 }
             }

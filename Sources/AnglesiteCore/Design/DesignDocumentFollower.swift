@@ -389,11 +389,16 @@ public actor DesignDocumentFollowSession {
 
     private func runPending() async {
         guard let outcome = followNow() else { return }
+        // Only the files this wrote: the edit to DESIGN.md itself stays its author's to commit.
+        // A publish leaves out what isn't committed (#2679).
+        if let result = outcome.result {
+            await SettingsCommitter.commitDesign(result, in: sourceDirectory).value
+        }
         await onFollow(outcome)
     }
 
     /// Reads `DESIGN.md` and `global.css` now and applies what changed since the file last gave a
-    /// valid value for it.
+    /// valid value for it. Commits nothing; ``handle(_:)`` does that.
     ///
     /// Does nothing — and returns `nil` — when the file is unchanged or gone, when the site has
     /// no `global.css` (not a template site), when the edit changes no value, or when the same

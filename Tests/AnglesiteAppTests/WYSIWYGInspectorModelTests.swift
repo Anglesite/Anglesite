@@ -130,9 +130,12 @@ struct WYSIWYGInspectorModelTests {
     }
 
     @Test("setEmbeddedLicense rewrites the file and licenseSectionState reflects the change")
-    func setEmbeddedLicenseRewritesFile() throws {
+    func setEmbeddedLicenseRewritesFile() async throws {
         let siteDirectory = try Self.makeSiteDirectory()
         let (controller, blockId) = Self.makeController(componentName: "img", props: ["src": .string("/images/test.png")])
+        let spy = CommitSpy()
+        controller.mediaSiteDirectory = siteDirectory
+        controller.mediaCommit = spy.commit
         let model = WYSIWYGInspectorModel(controller: controller, blockId: blockId, sourceDirectory: siteDirectory, routePath: "/")
         let license = LicenseRef(url: "https://creativecommons.org/licenses/by/4.0/", name: "CC BY 4.0")
 
@@ -146,6 +149,8 @@ struct WYSIWYGInspectorModelTests {
         // A license rewrite only touches the file's own metadata — the block's `src` prop, and
         // therefore what the page renders, must be untouched (resolved default 4).
         #expect(controller.model.blocks[blockId]?.props["src"] == .string("/images/test.png"))
+        // The changed file is in the next publish (#2679).
+        try await waitUntil("the picture is committed") { await spy.commits == [["public/images/test.png"]] }
     }
 
     @Test("licenseSectionState is nil when the route's collection suppresses file embedding")

@@ -1410,10 +1410,14 @@ final class SiteWindowModel {
         #if ANGLESITE_MAS
         let closingScopedURL = grantController.release()
         #endif
+        let closingSource = site?.sourceDirectory
         Task { @MainActor in
             await editorSaveTask?.value
             _ = await inspectorSaveTask?.value
             _ = await websiteInspectorSaveTask?.value
+            // A save made just before closing may still be on its way into the site's history, which
+            // needs the access released below. Its commit keeps the app alive itself.
+            if let closingSource { await SettingsCommitter.settled(in: closingSource) }
             #if ANGLESITE_MAS
             closingScopedURL?.stopAccessingSecurityScopedResource()
             #endif
@@ -1971,6 +1975,7 @@ final class SiteWindowModel {
             return Task.detached(priority: .userInitiated) {
                 do {
                     _ = try FileDocumentIO.save(contents, to: url)
+                    await model.commitSavedFile().value
                 } catch {
                     // No owner surface is left at teardown, so the Debug pane is the only record
                     // that these edits were not written (#2292 review: logs are sacred).
@@ -2368,7 +2373,11 @@ final class SiteWindowModel {
                 // `EditorKind` itself and renders `ComponentEditorView` (backed by the same
                 // `FileEditorModel` for its Source-mode escape hatch) when a `componentContext` is
                 // wired in at the call site — see `SiteWindow.mainPaneContent`.
-                activeEditor = .text(FileEditorModel(file: file))
+                // Like an inspector's save, a commit here leaves the preview's copy behind the site's
+                // history, and its next edit to this file would be refused (#1851).
+                activeEditor = .text(FileEditorModel(
+                    file: file, sourceDirectory: site?.sourceDirectory,
+                    onCommitted: { [preview] in await preview.syncContentFromHost() }))
             case .plist:
                 // The data-providing closures capture the per-window child models directly (they
                 // outlive any editor and are never replaced) rather than `self` — no ownership
@@ -3205,6 +3214,9 @@ final class SiteWindowModel {
         contentActionKind = .undo
         guard let site else { return .failed }
         let url = site.sourceDirectory.appendingPathComponent(mutation.relativePath)
+        // The change being undone may still be on its way into the site's history (#2679), and the
+        // undo is committed on top of it.
+        await SettingsCommitter.settled(in: site.sourceDirectory)
 
         guard let contents = mutation.before else {
             closeSurfaces(for: url, relativePath: mutation.relativePath)

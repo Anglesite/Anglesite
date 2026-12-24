@@ -10,7 +10,7 @@ import FoundationNetworking
 struct ActivityPubFollowersClientTests {
     private static func client(_ fake: FakeTransport) throws -> ActivityPubFollowersClient {
         ActivityPubFollowersClient(
-            siteURL: try #require(URL(string: "https://example.com")), transport: fake.transport)
+            actorURL: try #require(URL(string: "https://example.com/users/site")), transport: fake.transport)
     }
 
     @Test("decodes an OrderedCollection head with a first page link")

@@ -17,7 +17,10 @@ import AnglesiteCore
         func contents() throws -> String { try String(contentsOf: fileURL, encoding: .utf8) }
     }
 
-    private static func makeFixture(recordUndo: @escaping (ContentUndoCoordinator.Mutation) -> Void = { _ in }) throws -> Fixture {
+    private static func makeFixture(
+        commit: SettingsCommitter.Commit? = nil,
+        recordUndo: @escaping (ContentUndoCoordinator.Mutation) -> Void = { _ in }
+    ) throws -> Fixture {
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         let pages = directory.appendingPathComponent("src/pages")
         try FileManager.default.createDirectory(at: pages, withIntermediateDirectories: true)
@@ -29,7 +32,7 @@ import AnglesiteCore
         let model = CopyEditReportModel(
             siteID: "s", sourceDirectory: directory,
             conventionsStore: ProjectConventionsStore(configDirectory: directory.appendingPathComponent("Config")),
-            auditor: nil, registerUndo: recordUndo)
+            auditor: nil, registerUndo: recordUndo, commitPage: commit)
         return Fixture(directory: directory, model: model, finding: finding)
     }
 
@@ -47,6 +50,23 @@ import AnglesiteCore
         #expect(records.first?.before == Self.page)
         #expect(records.first?.after == (try fixture.contents()))
         #expect(!fixture.model.isPending(fixture.finding))
+    }
+
+    @Test("accepting commits the page, so the next publish has it; Dismiss commits nothing (#2679)")
+    func acceptCommits() async throws {
+        let spy = CommitSpy()
+        let fixture = try Self.makeFixture(commit: spy.commit)
+        defer { try? FileManager.default.removeItem(at: fixture.directory) }
+        fixture.model.apply(fixture.finding)
+        await SettingsCommitter.settled(in: fixture.directory)
+        #expect(await spy.commits == [["src/pages/index.astro"]])
+
+        let other = try Self.makeFixture(commit: spy.commit)
+        defer { try? FileManager.default.removeItem(at: other.directory) }
+        other.model.dismiss(other.finding)
+        other.model.apply(other.finding)
+        await SettingsCommitter.settled(in: other.directory)
+        #expect(await spy.commits.count == 1)
     }
 
     @Test("accepting the owner's edit writes the edited text")

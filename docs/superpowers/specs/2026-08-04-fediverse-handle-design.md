@@ -79,6 +79,18 @@ hostname as `preferredUsername` when no override is set. A site previewing on
 belonging to the origin (well-known design §"Origins and aliases"); the handle becomes
 permanent only at first federation on the production domain (below).
 
+*Amended 2026-12-23 (#2688): the origin is the site's main address, `SITE_URL`, and not the address of
+the request.* One Worker can also answer on `www.` and `workers.dev`, and each of those had an actor
+and an IndieAuth server of its own. The Worker now answers a request on any of them as the main address,
+and sends a page there with a temporary redirect. `acct:<name>@www.example.com` finds the same actor.
+Three kinds of request keep the address they came in on:
+
+- a request in a local preview;
+- every request while `SITE_URL` is a `workers.dev` address. A site has that until the first publish
+  after its own domain is attached, so the domain must not lead back to it;
+- a request to the Solid pod, its WebDAV mount or its sign-in, because the pod's files are stored under
+  the address they were saved at.
+
 ### Owner-chosen username, mutable only before first federation
 
 The owner may replace the username half (keeping the domain half fixed — it *is* the
@@ -144,6 +156,24 @@ route claims (`/users/` prefix), and the owner-publish endpoint are all untouche
 Mastodon's reverse-discovery check then works as: fetch actor at `/users/site` → read
 `preferredUsername: "example.com"` → WebFinger `acct:example.com@example.com` → subject
 matches, `rel=self` points back at `/users/site`. Displayed handle: `@example.com@example.com`.
+
+*Amended 2026-12-23 (#2684): the rule is that an actor's IRI never changes, so a site that already
+had an actor when it came to Anglesite keeps that actor's IRI.* Such a site names it in
+`.site-config`:
+
+- `AP_ACTOR_SLUG` is the last part of the address (`/users/<slug>`). It is used as written, because
+  a path is case-sensitive. The default stays `site`.
+- `AP_SHARED_INBOX=true` keeps the shared inbox at `/inbox`, which servers that know the actor still
+  use. The Worker gives a request with an ActivityPub content type to the actor, and all others to
+  the visitor form.
+- The optional `AP_INTEGRITY_KEY` secret keeps the actor's second key, for
+  [FEP-8b32](https://codeberg.org/fediverse/fep/src/branch/main/fep/8b32/fep-8b32.md) proofs.
+
+There is no control for these in the app, because a change loses every follower and nothing can
+confirm that away. The app records the address at each publish. It stops a publish that would change
+it, unless the live site says that the actor has no followers. In that case, the site's posts go in
+the new actor's outbox also. An unusable slug also stops the
+publish, and the Worker then serves no actor instead of one at the default address.
 
 ### Migration for already-federated sites
 

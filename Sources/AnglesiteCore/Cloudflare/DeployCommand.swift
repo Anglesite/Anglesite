@@ -244,6 +244,9 @@ public actor DeployCommand {
             return .failed(reason: reason, exitCode: nil)
         }
 
+        // The build is of committed work, so a change saved a moment ago has to be in it (#2679).
+        await SettingsCommitter.settled(in: siteDirectory)
+
         // #1958 (owner decision D5): before anything else — before credentials, before a build,
         // before the scan — verify the app-owned script set (the pre-deploy gate and the modules
         // it imports) against the app's own copy, in the host repo and in whatever copy the

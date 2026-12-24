@@ -87,6 +87,24 @@ private final class FakeDomainAttachWriter: CloudflareWriting, @unchecked Sendab
     func setMarkdownForAgents(hostname: String, enabled: Bool, apiToken: String) async throws -> Bool { true }
 }
 
+/// Answers as a Mastodon server and as a page that accepts webmentions, and keeps what it was sent.
+private actor SentRequests {
+    /// The body of each POST, with its percent-encoding removed.
+    private(set) var postBodies: [String] = []
+
+    func respond(_ request: URLRequest) throws -> (Data, HTTPURLResponse) {
+        let url = try #require(request.url)
+        if request.httpMethod == "POST" {
+            let body = String(decoding: request.httpBody ?? Data(), as: UTF8.self)
+            postBodies.append(body.removingPercentEncoding ?? body)
+        }
+        let response = try #require(HTTPURLResponse(url: url, statusCode: 200, httpVersion: nil, headerFields: [
+            "Link": "<\(url.appendingPathComponent("webmention").absoluteString)>; rel=\"webmention\"",
+        ]))
+        return (Data(#"{"url":"https://mastodon.example/@owner/1"}"#.utf8), response)
+    }
+}
+
 private struct StubTokenVerifying: TokenVerifying {
     let result: Result<CloudflareAccount, TokenVerifyError>
     func verify(token: String, siteDirectory: URL) async -> Result<CloudflareAccount, TokenVerifyError> {
@@ -563,6 +581,49 @@ struct DeployModelTests {
         let domainAttachStatus = model.domainAttachStatus
         #expect(domainAttachStatus == .confirmed(hostname: "example.com"))
         #expect(writer.attachCallCount == 0)
+    }
+
+    @Test("Webmentions and syndicated posts name the site's own domain, not the address that the upload printed (#2680)")
+    func socialPassesUseTheCustomDomain() async throws {
+        let executor = GatedDeployExecutor()
+        let writer = FakeDomainAttachWriter(outcome: .attached)
+        let command = DeployCommand(
+            target: CloudflareDeployTarget(
+                tokenSource: { "test-token" },
+                customDomainAttachCommand: CustomDomainAttachCommand(client: writer),
+                markdownForAgentsCommand: MarkdownForAgentsCommand(client: writer)
+            ),
+            executor: executor
+        )
+        let sent = SentRequests()
+        let mastodonServer = try #require(URL(string: "https://mastodon.example"))
+        let model = DeployModel(
+            command: command,
+            webmentionCommand: WebmentionSendCommand(transport: { try await sent.respond($0) }, logCenter: LogCenter()),
+            posseCommand: POSSESyndicationCommand(
+                credentials: { _, _ in
+                    POSSECredentials(mastodon: .init(baseURL: mastodonServer, accessToken: "token"), bluesky: nil)
+                },
+                transport: { try await sent.respond($0) }, logCenter: LogCenter()),
+            logCenter: LogCenter(), tokenAvailabilityOverride: { true })
+        let siteDir = try writeSiteTree(prefix: "deploy-social-address", [
+            ".site-config": "CF_PROJECT_NAME=my-site\nSITE_URL=https://test.example.workers.dev\n"
+                + "DOMAIN_CHOICE=transfer\nDOMAIN=example.com\nCF_DOMAIN_ATTACHED=example.com\n",
+            "src/content/blog/hello.md": "---\ntitle: Hello\ndescription: A post.\npubDate: 2026-01-01\nposse: mastodon\n---\n"
+                + "See https://friend.example/page and https://test.example.workers.dev/about/\n",
+        ])
+        defer { try? FileManager.default.removeItem(at: siteDir) }
+        // The first-publish license gate (#999) isn't what this test is about.
+        try LicensingStore(sourceDirectory: siteDir).save(LicensingPolicy(licenseChosen: true))
+
+        model.deploy(siteID: "s", siteDirectory: siteDir, configDirectory: siteDir, currentRoutes: [])
+        try await executor.waitUntilBuildIsParked()
+        await executor.resumeBuild()
+        try await waitUntil("the deploy to finish") { !model.isRunning }
+
+        let bodies = await sent.postBodies
+        #expect(bodies.count == 2)
+        #expect(bodies.allSatisfy { $0.contains("https://example.com/blog/hello/") && !$0.contains("workers.dev") })
     }
 
     @Test("A not-connected domain attach leaves the workers.dev URL in place")

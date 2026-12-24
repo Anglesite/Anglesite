@@ -6,7 +6,7 @@
 # and boots it with Apple's Containerization framework — builder and runtime share the same
 # OCI implementation. Docker is not used anywhere on this path.
 #
-# Produces a gitignored, bundled app resource. Requires the Apple `container` CLI (≥ 1.1,
+# Produces a gitignored, bundled app resource. Requires the Apple `container` CLI (≥ 1.7.1,
 # https://github.com/apple/container) on an Apple-Silicon Mac.
 set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
@@ -15,6 +15,16 @@ source "$ROOT/scripts/lib/stage-dev-image-context.sh"
 source "$ROOT/scripts/lib/mcp-protocol-version.sh"
 # Fail fast, before staging work: no point copying the sidecar/template if the CLI is missing.
 ensure_container_cli
+# CLI 1.1.0 (builder shim 0.12.0) could send an empty build context from a checkout, so every COPY
+# of a staged file failed with "not found" (#2444). 1.7.1 is the oldest version verified to build
+# from the checkout; versions in between are untested.
+MIN_CONTAINER_CLI="1.7.1"
+CLI_VERSION="$(container --version | sed -nE 's/.*version ([0-9]+\.[0-9]+\.[0-9]+).*/\1/p' || true)" # || true: report a failing CLI below
+if ! _version_ge "$CLI_VERSION" "$MIN_CONTAINER_CLI"; then
+    echo "ERROR: 'container' CLI is ${CLI_VERSION:-an unknown version}, but this script needs >= $MIN_CONTAINER_CLI." >&2
+    echo "       Update it from https://github.com/apple/container/releases and re-run." >&2
+    exit 1
+fi
 CTX="$ROOT/Containers/anglesite-dev"
 OUT="$ROOT/Resources/container-image"
 
@@ -23,18 +33,6 @@ stage_dev_image_context "$CTX"
 # Captured now, before stage_dev_image_context's EXIT trap removes the staged sidecar copy — used
 # below to stamp vendor-manifest.json once the image itself is built.
 SIDECAR_VERSION="$(grep -m1 '"version"' "$CTX/mcp-sidecar/package.json" | sed -E 's/.*"version"[[:space:]]*:[[:space:]]*"([^"]+)".*/\1/')"
-
-# Build from a copy of the context under /tmp, not from the checkout. Observed with container CLI
-# 1.1.0 (builder shim 0.12.0) and a checkout at ~/Developer/github.com/Anglesite/anglesite: the
-# build log showed "transferring context: 2B" and every COPY of a staged file failed with "not
-# found", also after a builder restart; a copy of the same staged context in /tmp got its COPY
-# steps through. The cause is not confirmed. The chmod makes the copy readable by every user
-# (mktemp -d creates it 0700), in case the builder cannot read files with restrictive modes.
-BUILD_CTX="$(mktemp -d /tmp/anglesite-dev-context.XXXXXX)"
-# Keep stage_dev_image_context's cleanup of the staged files, and add the removal of the copy.
-trap "$STAGE_DEV_IMAGE_CLEANUP; rm -rf '$BUILD_CTX'" EXIT
-cp -R "$CTX/." "$BUILD_CTX/"
-chmod -R a+rX "$BUILD_CTX"
 
 echo "Building anglesite-dev:latest (linux/arm64)…"
 
@@ -47,7 +45,7 @@ mkdir -p "$OUT"
 # Build into the CLI's local image store, then export with `container image save`, which emits
 # a spec-compliant OCI image layout (index.json + oci-layout + blobs/sha256/) as a tar archive.
 # Two steps instead of `container build --output type=oci,dest=…` because that flag is broken in
-# container CLI 1.1.0 (the build completes, then the CLI errors "image.tar doesn't exist" —
+# container CLI 1.1.0 and still in 1.7.1 (the build completes, then the CLI errors "image.tar doesn't exist" —
 # the tarball never lands at dest; reproduced with a trivial FROM-alpine build). Side benefit:
 # the store keeps anglesite-dev:latest between runs, so rebuilds are incremental — the same role
 # the old docker-container buildx builder's cache played.
@@ -64,7 +62,7 @@ container build \
     --os linux --arch arm64 \
     --build-arg "BASE_IMAGE=$ARM64_BASE" \
     --tag anglesite-dev:latest \
-    "$BUILD_CTX"
+    "$CTX"
 container image save --platform linux/arm64 --output "$ARCHIVE" anglesite-dev:latest
 
 tar -xf "$ARCHIVE" -C "$OUT"

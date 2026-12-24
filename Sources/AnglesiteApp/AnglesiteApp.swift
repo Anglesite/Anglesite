@@ -126,6 +126,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
         Task {
+            // A change saved just before quitting has to be in the site's history, or the next publish
+            // leaves it out (#2679).
+            await SettingsCommitter.allSettled()
             await ProcessSupervisor.shared.shutdownAll()
             await PausedContainerRegistry.shared.teardownAll()
             await MainActor.run { NSApp.reply(toApplicationShouldTerminate: true) }

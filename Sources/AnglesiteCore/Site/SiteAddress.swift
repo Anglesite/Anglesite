@@ -40,6 +40,24 @@ public enum SiteAddress {
         return "https://\(domain)"
     }
 
+    /// The address on the site's own domain, or `nil` while the site has only its workers.dev
+    /// address: ``published(in:)`` once the domain is confirmed, and the old domain's address while
+    /// the owner changes to another one.
+    static func onOwnDomain(in config: String) -> String? {
+        confirmedDomain(in: config) == nil ? addressDuringDomainChange(in: config) : published(in: config)
+    }
+
+    /// The path of a page's URL: the part that stays the same when the site's address changes. The
+    /// logs of what a site already sent compare pages by it (#2680).
+    static func pagePath(_ page: URL) -> String {
+        URLComponents(url: page, resolvingAgainstBaseURL: true)?.percentEncodedPath ?? page.path
+    }
+
+    /// The same page on the site's address `base`.
+    static func page(_ page: URL, on base: URL) -> URL {
+        URL(string: pagePath(page), relativeTo: base)?.absoluteURL ?? page
+    }
+
     /// Whether `address` is on `domain` or its `www.` host.
     private static func isAddress(_ address: String, on domain: String) -> Bool {
         let domain = domain.lowercased()

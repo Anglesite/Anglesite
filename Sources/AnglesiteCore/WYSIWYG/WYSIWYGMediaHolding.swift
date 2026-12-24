@@ -20,6 +20,11 @@ public enum WYSIWYGMediaHolding {
         case heldBack(path: String)
         /// A page uses it again: moved back from holding into `public/`.
         case restored(path: String)
+
+        /// The site path that moved.
+        public var path: String {
+            switch self { case .heldBack(let path), .restored(let path): path }
+        }
     }
 
     /// Text files under `Source/src/` that can name a public file: pages, layouts, components,
