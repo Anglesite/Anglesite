@@ -28,8 +28,9 @@ enum RetiredPackages {
     private static let testSettingsPath = "vitest.config.ts"
     private static let typeScriptSettingsPath = "tsconfig.json"
 
-    /// The packages to take out of the site, sorted. One stays when its version isn't one of a template's,
-    /// when something of the owner's still uses it, or when its replacement isn't there yet.
+    /// The packages to take out of the site, sorted. One stays when its version isn't one of a
+    /// template's, when something of the owner's still uses it, or when its replacement won't be in
+    /// `package.json`: an addition isn't, when the file has no section for it.
     ///
     /// - Parameters:
     ///   - packageText: The site's raw `package.json`.
@@ -46,10 +47,12 @@ enum RetiredPackages {
         additions: [DependencyAdditionOffer],
         sourceDirectory: URL
     ) -> [String] {
-        replacements.compactMap { name, replacement in
+        let updated = try? PackageJSONDependencies.extract(
+            from: PackageJSONDependencies.applyAdditions(additions, to: packageText))
+        return replacements.compactMap { name, replacement in
             guard let range = site[name], template[name] == nil, templateVersions[name]?.contains(range) == true,
                   baseline == nil || baseline?[name] == range,
-                  site[replacement] != nil || additions.contains(where: { $0.name == replacement }),
+                  updated?[replacement] != nil,
                   !isUsed(name, packageText: packageText, sourceDirectory: sourceDirectory)
             else { return nil }
             return name
@@ -66,14 +69,14 @@ enum RetiredPackages {
                     FileManager.default.fileExists(atPath: sourceDirectory.appendingPathComponent($0).path)
                 }
         }
-        // Every template so far used one import of it, which the replacement has too. Its older
-        // `/config` entry has no replacement.
         // No template had it in another settings file.
         let files = (try? FileManager.default.contentsOfDirectory(atPath: sourceDirectory.path)) ?? []
         if files.contains(where: {
             $0 != testSettingsPath && ($0.hasPrefix("vitest.") || $0.hasPrefix("vite."))
                 && read($0, in: sourceDirectory)?.contains(name) == true
         }) { return true }
+        // Every template so far used one import of it, which the replacement has too. Its older
+        // `/config` entry has no replacement.
         guard let settings = read(testSettingsPath, in: sourceDirectory) else { return false }
         let uses = settings.components(separatedBy: name).count - 1
         return uses != settings.components(separatedBy: "{ cloudflareTest } from \"\(name)\"").count - 1

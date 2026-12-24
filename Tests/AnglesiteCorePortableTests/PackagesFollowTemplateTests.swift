@@ -299,6 +299,13 @@ import AnglesiteSiteModel
             try elsewhere.write(settings, to: name, in: elsewhere.source)
             #expect(await elsewhere.migrate().dependencyOffers?.retired == ["wrangler"], "\(name)")
         }
+        // With no `devDependencies`, the replacements have no place to go, so the old ones stay in use.
+        let flat = try olderSite(#"""
+            { "dependencies": { "astro": "7.0.0", "@cloudflare/vitest-pool-workers": "0.23.0", "wrangler": "4.153.0" } }
+            """#)
+        _ = await flat.migrate()
+        #expect(flat.read("package.json", in: flat.source)?.contains("wrangler") == true)
+        #expect(flat.read("vitest.config.ts", in: flat.source) == Self.oldTestSettings)
         let configured = try olderSite(Self.olderPackage())
         try configured.write("{}", to: "wrangler.jsonc", in: configured.source)
         #expect(await configured.migrate().dependencyOffers?.retired == ["@cloudflare/vitest-pool-workers"])
