@@ -23,23 +23,32 @@ export const PRIVATE_FEEDS_PATH = "/microsub/private-feeds";
 
 /**
  * `url` is the address that asks for the sign-in, and the only one its token is sent to.
- * `followed_url` is the address in the follow list that led there: the same one, unless the feed
- * redirects. `refused_at` is set while the site asks for a sign-in. With a token, that means that
- * the token stopped working.
+ * `refused_at` is set while the site asks for a sign-in. With a token, that means that the token
+ * stopped working.
+ *
+ * `private_feed_routes` holds the addresses in the follow list that led to `url`. There can be more
+ * than one, because `http://`, `www.` and the bare domain often redirect to the same feed.
  */
-const SCHEMA = `CREATE TABLE IF NOT EXISTS private_feeds (
-  url TEXT PRIMARY KEY,
-  followed_url TEXT NOT NULL,
-  token TEXT,
-  refused_at INTEGER
-)`;
+const SCHEMA = [
+  `CREATE TABLE IF NOT EXISTS private_feeds (
+     url TEXT PRIMARY KEY,
+     token TEXT,
+     refused_at INTEGER
+   )`,
+  `CREATE TABLE IF NOT EXISTS private_feed_routes (
+     url TEXT NOT NULL,
+     followed_url TEXT NOT NULL,
+     PRIMARY KEY (url, followed_url)
+   )`,
+];
 
 interface PrivateFeedRow {
   readonly url: string;
-  readonly followed_url: string;
   /** Encrypted: see `sealToken`. */
   readonly token: string | null;
   readonly refused_at: number | null;
+  /** Every address that leads to `url`, itself included. */
+  readonly routes: ReadonlySet<string>;
 }
 
 const TOKEN_PURPOSE = "private-feed-token";
@@ -89,14 +98,31 @@ async function openToken(row: PrivateFeedRow, env: PrivateFeedsEnv): Promise<str
   }
 }
 
-/** Every stored row. The table is made by the first write, so without one there are none. */
+/** Every stored row. The tables are made by the first write, so without them there are none. */
 async function readRows(db: D1Database): Promise<PrivateFeedRow[]> {
   try {
-    return (await db.prepare("SELECT url, followed_url, token, refused_at FROM private_feeds").all<PrivateFeedRow>()).results;
+    const { results } = await db
+      .prepare(
+        `SELECT url, token, refused_at,
+           (SELECT json_group_array(followed_url) FROM private_feed_routes r WHERE r.url = f.url) AS routes
+         FROM private_feeds f`,
+      )
+      .all<Omit<PrivateFeedRow, "routes"> & { routes: string }>();
+    return results.map((row) => ({ ...row, routes: new Set([row.url, ...(JSON.parse(row.routes) as string[])]) }));
   } catch (error) {
     if (String(error).includes("no such table")) return [];
     throw error;
   }
+}
+
+function createTables(db: D1Database): Promise<unknown> {
+  return db.batch(SCHEMA.map((ddl) => db.prepare(ddl)));
+}
+
+function deleteRows(db: D1Database, urls: readonly string[]): D1PreparedStatement[] {
+  return urls.flatMap((url) =>
+    ["private_feeds", "private_feed_routes"].map((table) => db.prepare(`DELETE FROM ${table} WHERE url = ?`).bind(url)),
+  );
 }
 
 /**
@@ -150,25 +176,27 @@ export function createPrivateFeedFetch(env: PrivateFeedsEnv): FetchLike {
     // Each write names the token that this request used, so it can't undo a sign-in that finished
     // in the meantime.
     const used = row?.token ?? null;
-    if (asksForSignIn(response)) {
-      if (row === undefined || row.refused_at === null) {
-        await db.prepare(SCHEMA).run();
-        await db
-          .prepare(
-            `INSERT INTO private_feeds (url, followed_url, refused_at) VALUES (?1, ?2, ?3)
-             ON CONFLICT (url) DO UPDATE SET refused_at = ?3 WHERE token IS ?4`,
-          )
-          .bind(url, followedUrl, nowSeconds(), used)
-          .run();
-      }
-    } else if ((response.ok || response.status === 304) && row !== undefined && row.refused_at !== null) {
+    const refused = asksForSignIn(response);
+    if (refused && (row === undefined || row.refused_at === null)) {
+      await createTables(db);
       await db
         .prepare(
-          used === null
-            ? "DELETE FROM private_feeds WHERE url = ?1 AND token IS ?2"
-            : "UPDATE private_feeds SET refused_at = NULL WHERE url = ?1 AND token IS ?2",
+          `INSERT INTO private_feeds (url, refused_at) VALUES (?1, ?2)
+           ON CONFLICT (url) DO UPDATE SET refused_at = ?2 WHERE token IS ?3`,
         )
-        .bind(url, used)
+        .bind(url, nowSeconds(), used)
+        .run();
+    } else if ((response.ok || response.status === 304) && !refused && row !== undefined && row.refused_at !== null) {
+      if (used === null) {
+        await db.prepare("DELETE FROM private_feeds WHERE url = ? AND token IS NULL").bind(url).run();
+      } else {
+        await db.prepare("UPDATE private_feeds SET refused_at = NULL WHERE url = ? AND token = ?").bind(url, used).run();
+      }
+    }
+    if ((refused || row !== undefined) && followedUrl !== url && !row?.routes.has(followedUrl)) {
+      await db
+        .prepare("INSERT OR IGNORE INTO private_feed_routes (url, followed_url) VALUES (?, ?)")
+        .bind(url, followedUrl)
         .run();
     }
     return response;
@@ -185,16 +213,19 @@ async function followedFeeds(env: PrivateFeedsEnv): Promise<Map<string, string[]
   return feeds;
 }
 
-/** Forget the tokens of feeds that the owner no longer follows. Runs with the hourly poll. */
+/** The follow list's spellings of every followed address that leads to `routes`. */
+function followedAddresses(routes: Iterable<string>, followed: ReadonlyMap<string, string[]>): string[] {
+  return [...routes].flatMap((route) => followed.get(route) ?? []);
+}
+
+/** Forget the tokens of feeds that the owner no longer follows under any address. Runs with the hourly poll. */
 export async function forgetUnfollowedFeeds(env: PrivateFeedsEnv): Promise<void> {
   const rows = await readRows(env.MICROSUB_DB);
   if (rows.length === 0) return;
   const followed = await followedFeeds(env);
-  const unfollowed = rows.filter((row) => !followed.has(row.followed_url));
+  const unfollowed = rows.filter((row) => followedAddresses(row.routes, followed).length === 0);
   if (unfollowed.length === 0) return;
-  await env.MICROSUB_DB.batch(
-    unfollowed.map((row) => env.MICROSUB_DB.prepare("DELETE FROM private_feeds WHERE url = ?").bind(row.url)),
-  );
+  await env.MICROSUB_DB.batch(deleteRows(env.MICROSUB_DB, unfollowed.map((row) => row.url)));
 }
 
 function json(body: unknown, status = 200): Response {
@@ -206,8 +237,8 @@ function json(body: unknown, status = 200): Response {
 
 /**
  * `GET /microsub/private-feeds` lists the followed feeds that ask for a sign-in: `sign-in-needed`
- * for the first one, `sign-in-ended` when the token there was no longer works. `followed` holds the
- * follow list's spellings of the feed, which are what an unfollow has to name. No token is ever
+ * for the first one, `sign-in-ended` when the token there was no longer works. `followed` holds every
+ * address in the follow list that leads to the feed, which is what an unfollow has to name. No token is ever
  * sent back.
  *
  * `POST` takes `{ url, token }`, stores the token and polls the feed at once through `poll`, so
@@ -236,12 +267,12 @@ export async function handlePrivateFeeds(
     const followed = refused.length > 0 ? await followedFeeds(env) : new Map<string, string[]>();
     return json({
       feeds: refused
-        .filter((row) => followed.has(row.followed_url))
         .map((row) => ({
           url: row.url,
           state: row.token === null ? "sign-in-needed" : "sign-in-ended",
-          followed: followed.get(row.followed_url),
-        })),
+          followed: followedAddresses(row.routes, followed),
+        }))
+        .filter((feed) => feed.followed.length > 0),
     });
   }
 
@@ -258,17 +289,17 @@ export async function handlePrivateFeeds(
   }
 
   const db = env.MICROSUB_DB;
-  const followedUrl = (await readRows(db)).find((row) => row.url === url)?.followed_url ?? url;
-  const addresses = (await followedFeeds(env)).get(followedUrl);
-  if (addresses === undefined) return invalid("this site doesn't follow that feed");
+  const routes = (await readRows(db)).find((row) => row.url === url)?.routes ?? [url];
+  const addresses = followedAddresses(routes, await followedFeeds(env));
+  if (addresses.length === 0) return invalid("this site doesn't follow that feed");
 
-  await db.prepare(SCHEMA).run();
+  await createTables(db);
   await db
     .prepare(
-      `INSERT INTO private_feeds (url, followed_url, token) VALUES (?1, ?2, ?3)
-       ON CONFLICT (url) DO UPDATE SET token = ?3, refused_at = NULL`,
+      `INSERT INTO private_feeds (url, token) VALUES (?1, ?2)
+       ON CONFLICT (url) DO UPDATE SET token = ?2, refused_at = NULL`,
     )
-    .bind(url, followedUrl, await sealToken(feedToken, url, env))
+    .bind(url, await sealToken(feedToken, url, env))
     .run();
   const store = createMicrosubStore(env);
   for (const address of addresses) {

@@ -102,7 +102,7 @@ followed feeds that ask for a sign-in, and `POST` stores a token.
 | The Keychain copy is deleted when the Worker has the token | One copy to lose. If the Worker can't be reached, the copy stays, and another try needs no browser |
 | A feed asks for a sign-in when it refuses with a `Bearer` challenge or an `indieauth-metadata` link, or when it succeeds with that challenge. A plain 403 doesn't count | The same signs that the app follows. Sites also send a plain 403 to block bots |
 | A refused token is kept and the feed is shown as ended. The next success clears that | A friend who removes a contact by mistake and adds them again needs nothing from them |
-| The hourly poll deletes the tokens of feeds that are no longer followed | Unfollowing also happens in other Microsub apps |
+| The hourly poll deletes the tokens of feeds that are no longer followed under any address | Unfollowing also happens in other Microsub apps. One feed can be followed as `http://`, `www.` and the bare domain, so the Worker keeps every followed address that led to it |
 | A new token clears the feed's `ETag` | A feed can show public posts to everyone. "Not modified" for that answer would hide the private ones |
 
 In the Reader, each such feed has a notice above the timeline with **Sign In…** and **Unfollow**. The

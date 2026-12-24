@@ -20,10 +20,14 @@ const db = feedsEnv.MICROSUB_DB;
 const friendEnv = { ...env, SITE_URL: FRIEND } as unknown as WorkerEnv;
 const now = Math.floor(Date.now() / 1000);
 
-interface Row { url: string; followed_url: string; token: string | null; refused_at: number | null }
+interface Row { url: string; token: string | null; refused_at: number | null }
 
 async function rows(): Promise<Row[]> {
   return (await db.prepare("SELECT * FROM private_feeds ORDER BY url").all<Row>()).results;
+}
+
+async function dropTables(): Promise<void> {
+  await db.batch(["private_feeds", "private_feed_routes"].map((table) => db.prepare(`DROP TABLE IF EXISTS ${table}`)));
 }
 
 function setContacts(...contacts: string[]): Promise<void> {
@@ -124,7 +128,7 @@ beforeEach(async () => {
   const store = createMicrosubStore(feedsEnv);
   await store.init();
   await db.batch(["microsub_follows", "microsub_items", "microsub_feeds"].map((table) => db.prepare(`DELETE FROM ${table}`)));
-  await db.exec("DROP TABLE IF EXISTS private_feeds");
+  await dropTables();
   await setContacts("me.example");
   sent = [];
   answer = (request) => worker.fetch(request, friendEnv, createExecutionContext());
@@ -233,6 +237,54 @@ describe("the reader's fetch", () => {
     ]);
   });
 
+  describe("with a feed that is followed under two addresses", () => {
+    const PLAIN = "http://friend.example/contacts/feed";
+    const redirecting = (request: Request) => request.url === PLAIN
+      ? new Response(null, { status: 301, headers: { location: FEED } })
+      : request.headers.has("authorization") ? feed() : refusal();
+    const unfollow = (channel: string, url: string) => createMicrosubStore(feedsEnv).removeFollow(channel, url);
+
+    it("still offers and takes a sign-in after the owner unfollows one and follows the other", async () => {
+      const channel = await follow(PLAIN);
+      answer = redirecting;
+      await poll(PLAIN);
+      await unfollow(channel, PLAIN);
+      await follow(FEED, "Again");
+      const call = await owner();
+      expect(await (await call(ENDPOINT)).json()).toEqual({ feeds: [{ url: FEED, state: "sign-in-needed", followed: [FEED] }] });
+      expect(await (await call(ENDPOINT, { url: FEED, token: "secret-token" })).json()).toEqual({ state: "signed-in" });
+    });
+
+    it.each([[PLAIN, FEED], [FEED, PLAIN]])("keeps the token when only %s is unfollowed", async (dropped, kept) => {
+      const channel = await follow(dropped);
+      await follow(kept, "Kept");
+      answer = redirecting;
+      await poll(PLAIN, FEED);
+      const call = await owner();
+      const { feeds } = (await (await call(ENDPOINT)).json()) as { feeds: { followed: string[] }[] };
+      // Unfollow in the Reader names both, or the notice would come back.
+      expect(feeds.map(({ followed }) => followed.sort())).toEqual([[PLAIN, FEED].sort()]);
+      await call(ENDPOINT, { url: FEED, token: "secret-token" });
+
+      await unfollow(channel, dropped);
+      await hourlyPoll();
+      sent = [];
+      expect(await poll(kept)).toEqual({ acked: 1, retried: 0 });
+      expect(sent.at(-1)).toMatchObject({ url: FEED, authorization: "Bearer secret-token" });
+    });
+
+    it("learns of the second address after the sign-in too", async () => {
+      const channel = await follow(FEED);
+      answer = redirecting;
+      await (await owner())(ENDPOINT, { url: FEED, token: "secret-token" });
+      await follow(PLAIN, "Later");
+      await poll(PLAIN);
+      await unfollow(channel, FEED);
+      await hourlyPoll();
+      expect(await rows()).toMatchObject([{ url: FEED, token: expect.any(String) }]);
+    });
+  });
+
   it("asks for a sign-in only when the site says how", async () => {
     const asks: [string, Response, boolean][] = [
       ["a Bearer challenge", refusal(401), true],
@@ -246,7 +298,7 @@ describe("the reader's fetch", () => {
     await follow(FEED);
     const call = await owner();
     for (const [name, response, expected] of asks) {
-      await db.exec("DROP TABLE IF EXISTS private_feeds");
+      await dropTables();
       answer = () => response;
       await poll(FEED);
       const { feeds } = (await (await call(ENDPOINT)).json()) as { feeds: unknown[] };
@@ -307,12 +359,12 @@ describe("the stored token", () => {
     const [row] = await rows();
     expect(JSON.stringify(row)).not.toContain("secret-token");
 
-    await db.prepare("UPDATE private_feeds SET url = ?1, followed_url = ?1").bind(`${FRIEND}/other`).run();
+    await db.prepare("UPDATE private_feeds SET url = ?1").bind(`${FRIEND}/other`).run();
     sent = [];
     await poll(`${FRIEND}/other`);
     expect(sent[0]?.authorization).toBeNull();
 
-    await db.prepare("UPDATE private_feeds SET url = ?1, followed_url = ?1").bind(FEED).run();
+    await db.prepare("UPDATE private_feeds SET url = ?1").bind(FEED).run();
     sent = [];
     await createPrivateFeedFetch({ ...feedsEnv, TOKEN_SIGNING_KEY: "another-signing-key-with-at-least-32-bytes" })(FEED);
     await createPrivateFeedFetch(feedsEnv)(FEED);
