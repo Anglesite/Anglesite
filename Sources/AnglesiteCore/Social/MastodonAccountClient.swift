@@ -37,6 +37,12 @@ struct MastodonAccount: Decodable, Sendable, Equatable {
     let source: Source?
     let moved: MoveTarget?
 
+    /// Where to follow this account now: its new address if it moved. Mastodon refuses a follow of
+    /// the old one (#2694).
+    var followTarget: (acct: String, actor: String?) {
+        moved.map { ($0.acct, $0.uri) } ?? (acct, uri)
+    }
+
     enum CodingKeys: String, CodingKey {
         case id, username, acct, uri, url, source, moved
         case avatarStatic = "avatar_static"
@@ -254,10 +260,17 @@ struct MastodonAccountClient: Sendable {
         return try await get(url, session: nil)
     }
 
-    /// The actor IRI of an account in an exported list whose own server no longer answers for its
-    /// handle. The old server still has a record of each account that it follows.
-    func actorID(ofAccount acct: String) async throws -> String? {
-        try await lookUp(username: acct).uri
+    /// Where to follow an account now, as this server knows it. The old server still has a record of
+    /// each account that it follows, also when that account's own server is gone or answers only
+    /// signed requests.
+    ///
+    /// - Returns: The handle with its host, the actor IRI if the server gives one, and whether the
+    ///   account moved.
+    func followTarget(ofAccount acct: String) async throws -> (handle: String, actor: String?, hasMoved: Bool) {
+        let account = try await lookUp(username: acct)
+        let target = account.followTarget
+        let handle = target.acct.contains("@") ? target.acct : "\(target.acct)@\(server.host ?? "")"
+        return (handle, target.actor, account.moved != nil)
     }
 
     // MARK: - Requests

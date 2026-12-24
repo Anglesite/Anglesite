@@ -150,7 +150,9 @@ public struct MastodonMoveRecord: Codable, Sendable, Equatable {
     /// The accounts to follow again: `accounts` without repeats and without the owner's own.
     ///
     /// - Parameters:
-    ///   - accounts: The old account's list. An `acct` with no host is on `server`.
+    ///   - accounts: The old account's list. An `acct` with no host is on `server`. The same account
+    ///     can be there two times, when the owner follows the old and the new address of someone who
+    ///     moved.
     ///   - server: The host that handles on the old server end with.
     ///   - ownActors: The site's actor and every old account of the owner's.
     ///   - siteHost: The site's own host. Any account there is the owner's.
@@ -162,7 +164,7 @@ public struct MastodonMoveRecord: Codable, Sendable, Equatable {
             let handle = account.acct.contains("@") ? account.acct : "\(account.acct)@\(server)"
             guard seen.insert(handle.lowercased()).inserted else { return nil }
             if let actor = account.actor {
-                guard !ownActors.contains(actor) else { return nil }
+                guard !ownActors.contains(actor), seen.insert(actor).inserted else { return nil }
             }
             let host = account.actor.flatMap { URL(string: $0)?.host } ?? String(handle.split(separator: "@").last ?? "")
             if let siteHost, host.caseInsensitiveCompare(siteHost) == .orderedSame { return nil }

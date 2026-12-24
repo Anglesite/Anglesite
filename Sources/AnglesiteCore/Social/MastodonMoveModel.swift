@@ -421,7 +421,7 @@ public final class MastodonMoveModel {
         return MastodonMoveRecord(
             oldHandle: "@\(name)@\(host)", oldActor: oldActor, username: account.username,
             profile: profile.isEmpty ? nil : profile,
-            follows: follows(following.map { ($0.acct, $0.uri) }), signOutFailed: signOutFailed)
+            follows: follows(following.map(\.followTarget)), signOutFailed: signOutFailed)
     }
 
     /// Refuses an account that already moved to some place other than this site.
