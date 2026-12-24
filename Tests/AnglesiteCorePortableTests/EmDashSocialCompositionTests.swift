@@ -46,7 +46,16 @@ struct EmDashSocialCompositionTests {
             onDomainAttach: nil, onMarkdownForAgents: nil, onProgress: nil)
     }
 
-    private static func target(_ secrets: Secrets, workers: [WorkerDescriptor]) -> EmDashDeployTarget {
+    /// This Mac's secrets for signing in to the site (#2707), made at an earlier publish.
+    private static func signInStore() throws -> EmDashDeployTargetTests.MemorySecretStore {
+        let store = EmDashDeployTargetTests.MemorySecretStore()
+        try store.write("signing", account: SecretAccounts.tokenSigningKey(siteID: "news"))
+        try store.write("password", account: SecretAccounts.ownerPassword(siteID: "news"))
+        return store
+    }
+
+    private static func target(_ secrets: Secrets, workers: [WorkerDescriptor]) throws -> EmDashDeployTarget {
+        let signIn = try signInStore()
         let cloudflareTarget = CloudflareDeployTarget(tokenSource: { "tok" })
         return EmDashDeployTarget(
             cloudflareTarget: cloudflareTarget, siteName: "news",
@@ -57,6 +66,7 @@ struct EmDashSocialCompositionTests {
                     siteURL: "https://news.example", displayName: "News",
                     keyPairSource: { _ in .init(privateKeyPem: "private", publicKeyPem: "public", publishToken: "publish") },
                     solidOidcSigningKeySource: { _ in "jwk" }, webdavPepperSource: { _ in "pepper" },
+                    signInSecretStore: signIn,
                     secretRunner: secrets.runner, accountIDSource: { _ in nil }, composeInto: composeInto)
             })
     }
@@ -68,7 +78,7 @@ struct EmDashSocialCompositionTests {
         let executor = FakeExecutor(Self.created)
         let secrets = Secrets()
         let context = Self.context(dir, executor: executor)
-        let target = Self.target(secrets, workers: [Self.webmention, Self.indieauth, Self.activitypub])
+        let target = try Self.target(secrets, workers: [Self.webmention, Self.indieauth, Self.activitypub])
 
         #expect(await target.prepare(context: context) == nil)
 
@@ -77,7 +87,8 @@ struct EmDashSocialCompositionTests {
         #expect(executor.steps.prefix(6) == ["cf --version", "d1 list --json", "d1 create news-cms", "r2 bucket info news-cms-media --json", "r2 bucket create news-cms-media", "kv namespace list"])
         #expect(executor.steps.contains("queues create news-webmention"))
         #expect(executor.steps.last == "d1 migrations apply AUTH_DB --remote --config wrangler.toml")
-        #expect(secrets.pushed.map(\.name) == ["EMDASH_ENCRYPTION_KEY", "AP_PRIVATE_KEY", "AP_PUBLIC_KEY", "AP_PUBLISH_TOKEN"])
+        #expect(secrets.pushed.map(\.name) == ["EMDASH_ENCRYPTION_KEY", "AP_PRIVATE_KEY", "AP_PUBLIC_KEY", "AP_PUBLISH_TOKEN",
+                                               "TOKEN_SIGNING_KEY", "INDIEAUTH_OWNER_PASSWORD"])
 
         let toml = try #require(WranglerConfigFile.read(configDirectory: context.configDirectory))
         #expect(toml.contains(#"main = "./src/worker.ts""#))
@@ -126,7 +137,8 @@ struct EmDashSocialCompositionTests {
     ]
 
     private static func cfTarget(
-        _ secrets: Secrets, workers: [WorkerDescriptor], accountID: String? = "acct-1"
+        _ secrets: Secrets, workers: [WorkerDescriptor], accountID: String? = "acct-1",
+        signIn: EmDashDeployTargetTests.MemorySecretStore = .init()
     ) -> EmDashDeployTarget {
         let cloudflareTarget = CloudflareDeployTarget(tokenSource: { "tok" }, accountIDSource: { _ in accountID })
         return EmDashDeployTarget(
@@ -138,6 +150,7 @@ struct EmDashSocialCompositionTests {
                     siteURL: "https://news.example", displayName: "News",
                     keyPairSource: { _ in .init(privateKeyPem: "private", publicKeyPem: "public", publishToken: "publish") },
                     solidOidcSigningKeySource: { _ in "jwk" }, webdavPepperSource: { _ in "pepper" },
+                    signInSecretStore: signIn,
                     secretRunner: secrets.runner, accountIDSource: { _ in nil }, composeInto: composeInto)
             })
     }
@@ -149,7 +162,10 @@ struct EmDashSocialCompositionTests {
         let executor = FakeExecutor(Self.createdWithCf)
         let secrets = Secrets()
         let context = Self.context(dir, executor: executor)
-        let target = Self.cfTarget(secrets, workers: [Self.webmention, Self.indieauth, Self.activitypub])
+        let signIn = try Self.signInStore()
+        let password = try OwnerSignIn.makeNewPassword(siteID: "news", secretStore: signIn)
+        let target = Self.cfTarget(
+            secrets, workers: [Self.webmention, Self.indieauth, Self.activitypub], signIn: signIn)
 
         #expect(await target.prepare(context: context) == nil)
         #expect(!executor.steps.contains { !$0.hasPrefix("cf ") }, "no wrangler call on a cf site")
@@ -157,6 +173,7 @@ struct EmDashSocialCompositionTests {
             "cf d1 create --name news-social",
             "cf kv namespaces create --title news-social",
             "cf queues create --queue-name news-webmention",
+            "cf workers secrets list --worker news",
             "cf d1 migrations apply 9e8d7c6b-aaaa-bbbb-cccc-1234567890ab --dir worker/migrations",
         ]
         #expect(Array(executor.steps.suffix(socialSteps.count)) == socialSteps)
@@ -166,7 +183,7 @@ struct EmDashSocialCompositionTests {
         }
         // Nothing is pushed before the build, and no secret is on a command line.
         #expect(secrets.pushed.isEmpty)
-        #expect(!executor.steps.contains { $0.contains("private") || $0.contains("publish") })
+        #expect(!executor.steps.contains { $0.contains("private") || $0.contains("publish") || $0.contains("signing") || $0.contains(password.value) })
 
         let script = try #require(CloudflareConfigFile.read(configDirectory: context.configDirectory))
         #expect(script.contains("AUTH_DB: bindings.d1("))
@@ -181,7 +198,20 @@ struct EmDashSocialCompositionTests {
         #expect(sent == [
             "EMDASH_ENCRYPTION_KEY": "emdash_enc_v1_key",
             "AP_PRIVATE_KEY": "private", "AP_PUBLIC_KEY": "public", "AP_PUBLISH_TOKEN": "publish",
+            "TOKEN_SIGNING_KEY": "signing", "INDIEAUTH_OWNER_PASSWORD": password.value,
         ])
+
+        // That deploy failed, so the owner's new password isn't on the site before one succeeds (#2707).
+        #expect(try OwnerSignIn.password(siteID: "news", secretStore: signIn) == password)
+        let deployed = FakeExecutor([
+            "wrangler": .init(exitCode: 0, output: "Published news (0.1 sec)\n  https://news.example.workers.dev"),
+        ])
+        guard case .succeeded = await target.publish(context: Self.context(dir, executor: deployed)) else {
+            Issue.record("expected the deploy to succeed")
+            return
+        }
+        #expect(try OwnerSignIn.password(siteID: "news", secretStore: signIn)
+            == .init(value: password.value, isPublished: true))
     }
 
     @Test("a cf site's social endpoint that cf can't create for want of an account gets the same hint as EmDash's own")
@@ -238,7 +268,7 @@ struct EmDashSocialCompositionTests {
         let dir = try Self.tempDir()
         defer { try? FileManager.default.removeItem(at: dir) }
         let executor = FakeExecutor(Self.created)
-        let target = Self.target(Secrets(), workers: [Self.webmention])
+        let target = try Self.target(Secrets(), workers: [Self.webmention])
         #expect(await target.prepare(context: Self.context(dir, executor: executor)) == nil)
         #expect(executor.steps.contains { $0.hasPrefix("queues create") })
     }

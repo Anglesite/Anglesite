@@ -30,7 +30,8 @@ struct SocialWorkerProvisionTargetAuthorizeTests {
         let target = SocialWorkerProvisionTarget(
             cloudflareTarget: inner, siteName: "site", workers: [], knownResources: .init(),
             keyPairSource: stubKeyPairSource, solidOidcSigningKeySource: stubSolidOidcSigningKeySource,
-            webdavPepperSource: stubWebdavPepperSource, secretRunner: stubSecretRunner,
+            webdavPepperSource: stubWebdavPepperSource, signInSecretStore: InMemorySecretStore(),
+            secretRunner: stubSecretRunner,
             accountIDSource: stubAccountIDSource)
         let result = await target.authorize(siteDirectory: tmpDir, configDirectory: TestSiteLayout.configDirectory(for: tmpDir))
         guard case .blocked(.domainConfigDrift) = result else {
@@ -46,7 +47,8 @@ struct SocialWorkerProvisionTargetAuthorizeTests {
         let target = SocialWorkerProvisionTarget(
             cloudflareTarget: inner, siteName: "site", workers: [], knownResources: .init(),
             keyPairSource: stubKeyPairSource, solidOidcSigningKeySource: stubSolidOidcSigningKeySource,
-            webdavPepperSource: stubWebdavPepperSource, secretRunner: stubSecretRunner,
+            webdavPepperSource: stubWebdavPepperSource, signInSecretStore: InMemorySecretStore(),
+            secretRunner: stubSecretRunner,
             accountIDSource: stubAccountIDSource)
         let result = await target.authorize(siteDirectory: tmpDir, configDirectory: TestSiteLayout.configDirectory(for: tmpDir))
         guard case .ready = result else {
@@ -74,7 +76,11 @@ struct SocialWorkerProvisionTargetPublishTests {
     /// task's diff stays confined to `SocialWorkerProvisionTarget.swift` and its own test file).
     private final class FakeExecutor: DeployExecutor, @unchecked Sendable {
         private let lock = NSLock()
-        private var byStep: [String: DeployStepResult] = [:]
+        /// The Worker already has the secrets for signing in (#2707), so no test here sends them.
+        private var byStep: [String: DeployStepResult] = [
+            "wranglerSubcommand:secret list --format json": .init(
+                exitCode: 0, output: #"[{"name":"TOKEN_SIGNING_KEY"},{"name":"INDIEAUTH_OWNER_PASSWORD"}]"#),
+        ]
 
         private func key(_ step: DeployStep) -> String {
             switch step {
@@ -144,7 +150,8 @@ struct SocialWorkerProvisionTargetPublishTests {
         let target = SocialWorkerProvisionTarget(
             cloudflareTarget: inner, siteName: "site", workers: [indieauth],
             keyPairSource: stubKeyPairSource, solidOidcSigningKeySource: stubSolidOidcSigningKeySource,
-            webdavPepperSource: stubWebdavPepperSource, secretRunner: stubSecretRunner,
+            webdavPepperSource: stubWebdavPepperSource, signInSecretStore: InMemorySecretStore(),
+            secretRunner: stubSecretRunner,
             accountIDSource: stubAccountIDSource)
         let cmd = DeployCommand(target: target, executor: executor)
         let result = await cmd.deploy(siteID: "s", siteDirectory: tmpDir, configDirectory: TestSiteLayout.configDirectory(for: tmpDir))
@@ -171,7 +178,8 @@ struct SocialWorkerProvisionTargetPublishTests {
         let target = SocialWorkerProvisionTarget(
             cloudflareTarget: inner, siteName: "site", workers: [indieauth],
             keyPairSource: stubKeyPairSource, solidOidcSigningKeySource: stubSolidOidcSigningKeySource,
-            webdavPepperSource: stubWebdavPepperSource, secretRunner: stubSecretRunner,
+            webdavPepperSource: stubWebdavPepperSource, signInSecretStore: InMemorySecretStore(),
+            secretRunner: stubSecretRunner,
             accountIDSource: stubAccountIDSource)
         let cmd = DeployCommand(target: target, executor: executor)
         let result = await cmd.deploy(siteID: "s", siteDirectory: tmpDir, configDirectory: TestSiteLayout.configDirectory(for: tmpDir))
@@ -198,7 +206,8 @@ struct SocialWorkerProvisionTargetPublishTests {
         let target = SocialWorkerProvisionTarget(
             cloudflareTarget: inner, siteName: "site", workers: [websub],
             keyPairSource: stubKeyPairSource, solidOidcSigningKeySource: stubSolidOidcSigningKeySource,
-            webdavPepperSource: stubWebdavPepperSource, secretRunner: stubSecretRunner,
+            webdavPepperSource: stubWebdavPepperSource, signInSecretStore: InMemorySecretStore(),
+            secretRunner: stubSecretRunner,
             accountIDSource: stubAccountIDSource)
         let cmd = DeployCommand(target: target, executor: executor)
         let result = await cmd.deploy(siteID: "s", siteDirectory: tmpDir, configDirectory: TestSiteLayout.configDirectory(for: tmpDir))
@@ -226,7 +235,8 @@ struct SocialWorkerProvisionTargetPublishTests {
         let target = SocialWorkerProvisionTarget(
             cloudflareTarget: inner, siteName: "site", workers: [indieauth],
             keyPairSource: stubKeyPairSource, solidOidcSigningKeySource: stubSolidOidcSigningKeySource,
-            webdavPepperSource: stubWebdavPepperSource, secretRunner: stubSecretRunner,
+            webdavPepperSource: stubWebdavPepperSource, signInSecretStore: InMemorySecretStore(),
+            secretRunner: stubSecretRunner,
             accountIDSource: stubAccountIDSource)
         let cmd = DeployCommand(target: target, executor: executor)
         let result = await cmd.deploy(siteID: "s", siteDirectory: tmpDir, configDirectory: TestSiteLayout.configDirectory(for: tmpDir))
@@ -250,7 +260,8 @@ struct SocialWorkerProvisionTargetPublishTests {
         let target = SocialWorkerProvisionTarget(
             cloudflareTarget: inner, siteName: "site", workers: [websub],
             keyPairSource: stubKeyPairSource, solidOidcSigningKeySource: stubSolidOidcSigningKeySource,
-            webdavPepperSource: stubWebdavPepperSource, secretRunner: stubSecretRunner,
+            webdavPepperSource: stubWebdavPepperSource, signInSecretStore: InMemorySecretStore(),
+            secretRunner: stubSecretRunner,
             accountIDSource: stubAccountIDSource)
         let cmd = DeployCommand(target: target, executor: executor)
         let result = await cmd.deploy(siteID: "s", siteDirectory: tmpDir, configDirectory: TestSiteLayout.configDirectory(for: tmpDir))

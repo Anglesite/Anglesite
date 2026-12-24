@@ -41,6 +41,7 @@ public actor SocialWorkerProvisionTarget: DeployTarget {
     private let keyPairSource: SocialWorkerProvisionCommand.KeyPairSource
     private let solidOidcSigningKeySource: SocialWorkerProvisionCommand.SolidOidcSigningKeySource
     private let webdavPepperSource: SocialWorkerProvisionCommand.WebdavPepperSource
+    private let signInSecretStore: any SecretStore
     private let secretRunner: SocialWorkerProvisionCommand.SecretRunner
     private let accountIDSource: SocialWorkerProvisionCommand.AccountIDSource
     private let composeInto: ComposeInto?
@@ -87,6 +88,7 @@ public actor SocialWorkerProvisionTarget: DeployTarget {
         keyPairSource: @escaping SocialWorkerProvisionCommand.KeyPairSource,
         solidOidcSigningKeySource: @escaping SocialWorkerProvisionCommand.SolidOidcSigningKeySource,
         webdavPepperSource: @escaping SocialWorkerProvisionCommand.WebdavPepperSource,
+        signInSecretStore: any SecretStore,
         secretRunner: @escaping SocialWorkerProvisionCommand.SecretRunner,
         accountIDSource: @escaping SocialWorkerProvisionCommand.AccountIDSource,
         composeInto: ComposeInto? = nil
@@ -116,6 +118,7 @@ public actor SocialWorkerProvisionTarget: DeployTarget {
         self.keyPairSource = keyPairSource
         self.solidOidcSigningKeySource = solidOidcSigningKeySource
         self.webdavPepperSource = webdavPepperSource
+        self.signInSecretStore = signInSecretStore
         self.secretRunner = secretRunner
         self.accountIDSource = accountIDSource
         self.composeInto = composeInto
@@ -414,6 +417,11 @@ public actor SocialWorkerProvisionTarget: DeployTarget {
         }
 
         let hasIndieAuth = workers.contains(where: { $0.id == WorkerComposition.indieauthWorkerID })
+        // After the config is written: `wrangler` reads the Worker's name from it.
+        if hasIndieAuth, let failure = await sendSignInSecrets(
+            tool: tool, context: context, environment: environment, source: source) {
+            return failure
+        }
         if case .cf = tool {
             // `cf` applies migrations to a database by its id, from the directory it's given
             // (#2081), and keeps the same `d1_migrations` record wrangler does. Unlike
@@ -510,6 +518,53 @@ public actor SocialWorkerProvisionTarget: DeployTarget {
             return .failed(reason: "couldn't push \(name): \(error)", exitCode: nil)
         }
         return nil
+    }
+
+    /// Sends the secrets that signing in to the site needs (#2707), each one only when the Worker
+    /// has none, or when the owner made a new password. If the Worker's list can't be read, the
+    /// publish stops rather than risk replacing one.
+    private func sendSignInSecrets(
+        tool: Tool, context: DeployTargetContext, environment: [String: String], source: String
+    ) async -> DeployCommand.Result? {
+        let listed = await context.executor.run(
+            step: tool.listSecrets(worker: siteName),
+            siteDirectory: context.siteDirectory, environment: environment, source: source)
+        let (names, failure) = EmDashDeployTarget.secretNames(in: listed)
+        if let failure { return failure }
+        let secrets: [(name: String, value: String)]
+        do {
+            secrets = try await OwnerSignIn.secretsToSend(
+                siteID: context.siteID, workerHas: names, secretStore: signInSecretStore, source: source)
+        } catch {
+            return .failed(reason: "couldn't prepare the secrets for signing in to the site: \(error)", exitCode: nil)
+        }
+        for (name, value) in secrets {
+            if let failure = await sendSecret(
+                name, value, tool: tool, context: context, environment: environment, source: source) {
+                return failure
+            }
+            if name == OwnerSignIn.passwordName, tool == .wrangler {
+                await recordPassword(value, siteID: context.siteID)
+            }
+        }
+        return nil
+    }
+
+    /// Records that the secrets in ``deploySecrets`` reached the Worker, after the deploy that
+    /// carried them.
+    func didDeploySecrets(siteID: String) async {
+        if let password = deploySecrets[OwnerSignIn.passwordName] { await recordPassword(password, siteID: siteID) }
+    }
+
+    /// A failure here isn't worth stopping for: the next publish sends the same password again.
+    private func recordPassword(_ password: String, siteID: String) async {
+        do {
+            try OwnerSignIn.didSend(password: password, siteID: siteID, secretStore: signInSecretStore)
+        } catch {
+            await LogCenter.shared.append(
+                source: "worker-provision:\(siteID)", stream: .stderr,
+                text: "the site has its owner password, but this Mac couldn't record that: \(error)")
+        }
     }
 
     // MARK: - Config persistence
@@ -629,5 +684,9 @@ extension SocialWorkerProvisionTarget.Tool {
         self == .wrangler
             ? .wranglerSubcommand(args: ["queues", "create", name])
             : .cfSubcommand(args: ["queues", "create", "--queue-name", name])
+    }
+
+    func listSecrets(worker: String) -> DeployStep {
+        (self == .wrangler ? EmDashDeployTarget.Tool.wrangler : .cf).listSecrets(worker: worker)
     }
 }

@@ -52,6 +52,9 @@ public actor EmDashDeployTarget: DeployTarget {
     /// gets `accountHint` added to its reason.
     private var accountUnresolved = false
 
+    /// What provisioned the social endpoints for this publish, to tell when their secrets arrived.
+    private var social: SocialWorkerProvisionTarget?
+
     /// The social endpoints' resources once `prepare` has provisioned them (#2162), recorded by
     /// the caller as `SiteSettings.provisionedWorkerResources`. `nil` for a site with none.
     public private(set) var socialResources: WorkerComposition.ProvisionedResources?
@@ -123,6 +126,7 @@ public actor EmDashDeployTarget: DeployTarget {
 
         // #2081 slice 4: the site's own `cf` when it publishes with `cf`, else wrangler, as before.
         deploySecrets = [:]
+        social = nil
         accountUnresolved = false
         let tool: Tool
         let probe = await context.executor.run(
@@ -288,6 +292,7 @@ public actor EmDashDeployTarget: DeployTarget {
         if let reason = writeFailure.latest {
             await LogCenter.shared.append(source: source, stream: .stderr, text: reason)
         }
+        self.social = social
         socialResources = await social.resources
         let socialSecrets = await social.deploySecrets
         deploySecrets.merge(socialSecrets) { own, _ in own }
@@ -329,16 +334,9 @@ public actor EmDashDeployTarget: DeployTarget {
         let listed = await context.executor.run(
             step: tool.listSecrets(worker: siteName),
             siteDirectory: context.siteDirectory, environment: environment, source: source)
-        if listed.exitCode == 0 {
-            guard let names = Self.jsonArray(in: listed.output)?.compactMap({ $0["name"] as? String }) else {
-                return .failed(reason: "couldn't read the EmDash Worker's secrets: \(listed.output)", exitCode: 0)
-            }
-            if names.contains(name) { return nil }
-        } else if !Self.isWorkerNotFound(listed.output) {
-            return .failed(
-                reason: listed.output.isEmpty ? "couldn't read the EmDash Worker's secrets" : listed.output,
-                exitCode: listed.exitCode)
-        }
+        let (names, failure) = Self.secretNames(in: listed)
+        if let failure { return failure }
+        if names.contains(name) { return nil }
 
         let key: String
         do {
@@ -360,6 +358,22 @@ public actor EmDashDeployTarget: DeployTarget {
             return .failed(reason: "couldn't push \(name): \(error)", exitCode: nil)
         }
         return nil
+    }
+
+    /// The names of the secrets that a Worker holds, from what `Tool.listSecrets(worker:)` answered:
+    /// none for a Worker that doesn't exist yet. With the names comes the failure to stop on, when
+    /// the list can't be read.
+    static func secretNames(in listed: DeployStepResult) -> (names: Set<String>, failure: DeployCommand.Result?) {
+        guard listed.exitCode == 0 else {
+            if isWorkerNotFound(listed.output) { return ([], nil) }
+            return ([], .failed(
+                reason: listed.output.isEmpty ? "couldn't read the names of the Worker's secrets" : listed.output,
+                exitCode: listed.exitCode))
+        }
+        guard let secrets = jsonArray(in: listed.output) else {
+            return ([], .failed(reason: "couldn't read the names of the Worker's secrets: \(listed.output)", exitCode: 0))
+        }
+        return (Set(secrets.compactMap { $0["name"] as? String }), nil)
     }
 
     /// A Worker that hasn't been deployed yet, as `wrangler secret list` says it, or as `cf`
@@ -407,6 +421,7 @@ public actor EmDashDeployTarget: DeployTarget {
             context = context.adding(environment: [WranglerInvocation.deploySecretsEnvironmentKey: secrets])
         }
         let result = await cloudflareTarget.publish(context: context, serverRendered: rendersOnServer)
+        if case .succeeded = result { await social?.didDeploySecrets(siteID: context.siteID) }
         if case .succeeded(let url, _) = result, let adminURL = Self.adminURL(siteURL: url) {
             let store = SiteConfigStore(configDirectory: context.configDirectory)
             do {

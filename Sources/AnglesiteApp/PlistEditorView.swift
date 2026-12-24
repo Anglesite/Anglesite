@@ -1321,6 +1321,9 @@ struct PlistEditorView: View {
                 activityPubHandleSection
                 movedFromSection
             }
+            if model.ownerSignInActive {
+                OwnerPasswordBox(model: model.ownerPassword)
+            }
             if model.postingAppsActive {
                 postingAppsSection
             }
