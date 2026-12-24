@@ -44,9 +44,12 @@ public enum ProfileLinkCheck {
         return (config?.fediverse?.links ?? []).filter { host(of: $0.value) != nil }
     }
 
-    /// The rows for `links`. `answer` is what ``otherAddress(of:)`` said, or `nil` while it is asked.
-    /// - Parameter homePage: ``SiteAddress/homePage(in:)``. Before the first publish there is nothing
-    ///   for another service to check, so there is no advice.
+    /// The rows for `links`.
+    /// - Parameters:
+    ///   - links: The site's profile links (``links(sourceDirectory:)``).
+    ///   - homePage: ``SiteAddress/homePage(in:)``. Before the first publish there is nothing for
+    ///     another service to check, so there is no advice.
+    ///   - answer: Where ``addressToAsk(links:homePage:)`` leads, or `nil` while it is asked.
     public static func rows(
         links: [DomainConfig.Fediverse.Link], homePage: String?, answer: RedirectAnswer?
     ) -> [Row] {

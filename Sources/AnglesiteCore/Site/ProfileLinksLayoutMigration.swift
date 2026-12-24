@@ -5,13 +5,13 @@ import Foundation
 /// The links are one line in `BaseLayout.astro`, which is the site's own file, so the template's
 /// change to it never reaches a site that already exists. A site that needs them mostly does exist
 /// already: the links come from a Mastodon account that was moved to it (#2671). So this step makes
-/// the template's own change (``edits``), and only that change. Every template since July 2026, and
+/// the template's own change (`edits`), and only that change. Every template since July 2026, and
 /// every theme pack, has the two lines it goes beside.
 ///
 /// It runs only for a site that has such links, and once the site has the template's copy of the
 /// scripts that the line loads. A layout that has a `rel="me"` link of its own is left alone, because
 /// its owner already decided this. For the same reason the line comes only once: a site whose layout
-/// has had it (``TemplateScriptsBaseline/hadProfileLinksLine``) doesn't get it back after its owner
+/// has had it (`TemplateScriptsBaseline.hadProfileLinksLine`) doesn't get it back after its owner
 /// takes it out. Best-effort, like every step of ``ExistingSiteMigration``.
 public enum ProfileLinksLayoutMigration {
     /// The file this step changes, relative to `Source/`.
@@ -43,8 +43,7 @@ public enum ProfileLinksLayoutMigration {
     public enum Layout: Sendable, Equatable {
         /// It does, by the template's line.
         case linksProfiles
-        /// It doesn't yet, and ``apply(sourceDirectory:configDirectory:templateDirectory:)`` can
-        /// change that.
+        /// It doesn't yet, and the next open of the site can change that.
         case older
         /// It is the owner's own in this respect: it has `rel="me"` links already, the template's
         /// line was taken out of it, or it isn't laid out as the template's.
