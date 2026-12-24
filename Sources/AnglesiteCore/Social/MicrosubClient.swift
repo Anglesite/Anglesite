@@ -85,6 +85,38 @@ public struct MicrosubTimelinePage: Sendable, Equatable, Decodable {
     public let paging: Paging
 }
 
+/// A followed feed that shows its posts only after a sign-in, and doesn't show them to this Reader
+/// now (#1571). ``PrivateFeedSignIn`` is the way in.
+public struct MicrosubPrivateFeed: Sendable, Equatable, Decodable, Identifiable {
+    /// The address that asks for the sign-in. It isn't always one of ``followed``: a followed
+    /// address can redirect to it.
+    public let url: URL
+    /// Whether an earlier sign-in stopped working, because it expired or the friend ended it.
+    /// `false` for a feed that nobody has signed in to yet.
+    public let signInEnded: Bool
+    /// The feed's addresses as the follow list has them, for ``MicrosubClient/unfollow(url:channel:)``.
+    public let followed: [String]
+    /// The server keeps one entry per address.
+    public var id: URL { url }
+
+    /// Creates an entry directly, for tests and previews.
+    public init(url: URL, signInEnded: Bool, followed: [String]) {
+        self.url = url
+        self.signInEnded = signInEnded
+        self.followed = followed
+    }
+
+    enum CodingKeys: String, CodingKey { case url, state, followed }
+
+    /// Decodes one entry of the Worker's list (`private-feeds.ts`).
+    public init(from decoder: any Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        url = try container.decode(URL.self, forKey: .url)
+        signInEnded = try container.decode(String.self, forKey: .state) == "sign-in-ended"
+        followed = try container.decode([String].self, forKey: .followed)
+    }
+}
+
 /// Failures surfaced by ``MicrosubClient`` calls.
 public enum MicrosubError: Error, Equatable, Sendable {
     /// The endpoint returned a non-2xx status; `body` is the raw response for diagnostics.
@@ -171,6 +203,40 @@ public struct MicrosubClient: Sendable {
         )
     }
 
+    // MARK: - Private feeds (#1571)
+
+    /// Lists the followed feeds that ask for a sign-in. Empty for a site whose Worker is from an
+    /// earlier Anglesite and can't use a sign-in yet: the next publish updates it.
+    public func privateFeeds() async throws -> [MicrosubPrivateFeed] {
+        struct Response: Decodable { let feeds: [MicrosubPrivateFeed] }
+        do {
+            let response: Response = try await sendAuthorized(URLRequest(url: privateFeedsEndpoint), method: "GET")
+            return response.feeds
+        } catch MicrosubError.requestFailed(status: 404, _) {
+            return []
+        }
+    }
+
+    /// Gives the site's Worker the token that opens `feedURL`. The Worker reads the feed with it at
+    /// once, so its posts are in the timeline when this returns.
+    ///
+    /// - Parameters:
+    ///   - token: The Bearer token that the friend's site issued to this site's owner.
+    ///   - feedURL: The exact address the token is for (``MicrosubPrivateFeed/url``).
+    /// - Returns: Whether the feed accepts the token from the Worker.
+    /// - Throws: ``MicrosubError``, as every other call here. The token isn't stored then.
+    public func sendPrivateFeedToken(_ token: String, feedURL: URL) async throws -> Bool {
+        struct Response: Decodable { let state: String }
+        var request = URLRequest(url: privateFeedsEndpoint)
+        request.httpMethod = "POST"
+        request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        request.httpBody = try JSONEncoder().encode(["url": feedURL.absoluteString, "token": token])
+        let response: Response = try await sendAuthorized(request, method: "POST")
+        return response.state == "signed-in"
+    }
+
+    private var privateFeedsEndpoint: URL { endpoint.appendingPathComponent("private-feeds") }
+
     // MARK: - Request plumbing
 
     private func get<Response: Decodable>(query: [URLQueryItem]) async throws -> Response {
@@ -234,14 +300,15 @@ public struct MicrosubClient: Sendable {
     /// Attaches the `Authorization: DPoP <token>` and `DPoP: <proof>` headers RFC 9449 requires —
     /// every microsub action is authorized this way, GET and POST alike (`auth.ts`'s `authorize`
     /// always passes `accessToken` to `verifyDpopProof`, so `ath` is never optional here). The
-    /// proof's `htu` is the bare endpoint URL (no query) — matching the server's
-    /// `expectedHtu: config.microsubEndpoint`, which `verifyDpopProof`'s own `normalizeHtu` would
-    /// strip a query string from regardless. `nonce` echoes a prior RFC 9449 §8 challenge on
+    /// proof's `htu` is the request's own address without its query (RFC 9449 §4.2). `nonce` echoes a prior RFC 9449 §8 challenge on
     /// retry (`authorizedSend`'s job to supply it); omitted on the first attempt.
     private func authorize(_ request: inout URLRequest, method: String, nonce: String? = nil) throws {
         request.setValue("DPoP \(accessToken)", forHTTPHeaderField: "Authorization")
+        var target = URLComponents(url: request.url ?? endpoint, resolvingAgainstBaseURL: true)
+        target?.query = nil
         do {
-            let proof = try dpopKeyPair.proof(htm: method, htu: endpoint.absoluteString, accessToken: accessToken, nonce: nonce)
+            let proof = try dpopKeyPair.proof(
+                htm: method, htu: target?.string ?? endpoint.absoluteString, accessToken: accessToken, nonce: nonce)
             request.setValue(proof, forHTTPHeaderField: "DPoP")
         } catch is DPoPError {
             throw MicrosubError.dpopUnavailable

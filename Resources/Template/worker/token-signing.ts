@@ -49,6 +49,18 @@ export async function deriveKey(secret: string, purpose: string): Promise<Crypto
   );
 }
 
+/** Like {@link deriveKey}, for encrypting a value that this Worker has to read back (AES-GCM). */
+export async function deriveEncryptionKey(secret: string, purpose: string): Promise<CryptoKey> {
+  const baseKey = await crypto.subtle.importKey("raw", new TextEncoder().encode(secret), "HKDF", false, ["deriveKey"]);
+  return crypto.subtle.deriveKey(
+    { name: "HKDF", hash: "SHA-256", salt: new Uint8Array(0), info: new TextEncoder().encode(purpose) },
+    baseKey,
+    { name: "AES-GCM", length: 256 },
+    false,
+    ["encrypt", "decrypt"],
+  );
+}
+
 /**
  * Derives a purpose-specific secret *string* from `secret` via HKDF, for a library that takes its
  * signing secret as a string and so can't use {@link deriveKey}'s `CryptoKey`. A token signed with

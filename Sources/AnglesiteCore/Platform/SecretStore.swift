@@ -170,9 +170,9 @@ public enum SecretAccounts {
         "indieauth:\(siteID):dpop-key"
     }
 
-    /// The AutoAuth token the Microsub reader presents when fetching a followed feed that gates
-    /// its content behind IndieAuth (#1891 — storage slice 1 of #1571's outbound-authenticated-
-    /// fetch follow-up). ``PrivateFeedSignIn`` writes it; nothing sends it to the reader yet. Keyed by both the site doing
+    /// The token the Microsub reader presents when fetching a followed feed that gates its content
+    /// behind IndieAuth (#1891, #1571). It is here only between the sign-in and the moment the site's
+    /// Worker has it: ``PrivateFeedSignIn`` writes it, then hands it over. Keyed by both the site doing
     /// the following and the specific feed URL, so tokens for two different friends' feeds, or the
     /// same feed followed from two site packages, never collide. Distinct from
     /// ``indieAuthAccessToken(siteID:)``, which is the reader's own sign-in session with its
