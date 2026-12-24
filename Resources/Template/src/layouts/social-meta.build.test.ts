@@ -27,6 +27,11 @@ function meta(html: string, key: string): string | undefined {
   return undefined;
 }
 
+/** The `href` of each `<link rel="me">`, in page order. */
+function headRelMe(html: string): (string | undefined)[] {
+  return [...html.matchAll(/<link\b[^>]*\brel="me"[^>]*>/g)].map(([tag]) => tag.match(/\bhref="([^"]*)"/)?.[1]);
+}
+
 /** Decodes the handful of HTML entities Astro emits in attribute and text content. */
 function decode(value: string): string {
   return value
@@ -124,6 +129,12 @@ test("BaseLayout emits Open Graph and Twitter Card tags", async (t) => {
     // Typed without the final slash (#2667).
     const profile = { name: "Fixture Bakery", url: "https://bakery.example" };
     await writeFile(join(fixtureDir, "src/data/profile.json"), JSON.stringify(profile), "utf8");
+    const links = [
+      { name: "Gravatar", value: "https://gravatar.com/bakery" },
+      { name: "Mastodon", value: "https://mastodon.example/@bakery" },
+      { name: "Open", value: "every day" },
+    ];
+    await writeFile(join(fixtureDir, "anglesite.json"), JSON.stringify({ version: 1, fediverse: { links } }), "utf8");
 
     execFileSync("npm", ["install", "--no-audit", "--no-fund", "--prefer-offline"], {
       cwd: fixtureDir,
@@ -194,14 +205,24 @@ test("BaseLayout emits Open Graph and Twitter Card tags", async (t) => {
       assert.match(links[0], /\bhref="https:\/\/bakery\.example\/"/);
     });
 
+    await t.test("the home page's <head>, and no other, links the owner's profiles (#2695)", async () => {
+      assert.deepEqual(headRelMe(await page(fixtureDir, "")), [
+        "https://gravatar.com/bakery",
+        "https://mastodon.example/@bakery",
+      ]);
+      assert.deepEqual(headRelMe(await page(fixtureDir, "about")), []);
+    });
+
     await t.test("og:site_name is SITE_NAME when set", async () => {
       assert.equal(meta(await page(fixtureDir, ""), "og:site_name"), "Fixture Bakery");
     });
 
     await t.test("og:site_name is absent when SITE_NAME is unset", async () => {
       await writeFile(join(fixtureDir, ".site-config"), "LANG=en-US\n", "utf8");
+      await rm(join(fixtureDir, "anglesite.json"));
       build(fixtureDir);
       const html = await page(fixtureDir, "");
+      assert.deepEqual(headRelMe(html), [], "a site with no profile links has no new markup (#2695)");
       assert.equal(meta(html, "og:site_name"), undefined);
       assert.doesNotMatch(html, /og:site_name/);
     });

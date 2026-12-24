@@ -339,6 +339,11 @@ final class PlistEditorModel {
     /// The site's own address, for the owner to copy into other profiles (#2667); `nil` before the
     /// first publish. Loaded by `loadSocial()`.
     private(set) var siteHomePage: String?
+    /// The owner's profiles on other services, with what each still needs (#2695), and whether the
+    /// home page links to them. Loaded by `loadProfileLinks()`.
+    private(set) var profileLinks: [ProfileLinkCheck.Row] = []
+    private(set) var profileLinksLayout = ProfileLinksLayoutMigration.Layout.linksProfiles
+    private let redirectProbe: any RedirectProbing
     private let siteID: String?
 
     /// "Publish posts to the Atmosphere" toggle state: an explicit choice always wins, and an
@@ -408,6 +413,7 @@ final class PlistEditorModel {
          onTypographyChanged: @escaping () -> Void = {},
          accountResolverTransport: @escaping CommunityActorResolver.Transport
              = CommunityActorResolver.defaultTransport,
+         redirectProbe: any RedirectProbing = HTTPRedirectProbe(),
          commitSettings: SettingsCommitter.Commit? = nil) {
         self.file = file
         self.initialWebsiteTitle = websiteTitle
@@ -446,6 +452,7 @@ final class PlistEditorModel {
         self.dependencySyncOffers = dependencySyncOffers
         self.onOpenDependencyFix = onOpenDependencyFix
         self.onTypographyChanged = onTypographyChanged
+        self.redirectProbe = redirectProbe
         self.accountResolverTransport = accountResolverTransport
         self.commitSettings = SettingsCommitter(sourceDirectory: sourceDirectory, commit: commitSettings)
         self.hasWebsiteIcons = WebsiteIconInstaller.hasInstalledIcons(in: sourceDirectory)
@@ -1986,6 +1993,19 @@ final class PlistEditorModel {
             return
         }
         socialSettings = (try? await SiteConfigStore(configDirectory: configDirectory).load()) ?? SiteSettings()
+    }
+
+    /// Shows the profile links at once, and fills in the advice that depends on where the site's other
+    /// address leads (#2695). Reads the files again each time, because the Move from Mastodon
+    /// assistant can have changed them. After `loadSocial()`, which reads the site's address.
+    func loadProfileLinks() async {
+        let links = ProfileLinkCheck.links(sourceDirectory: sourceDirectory)
+        profileLinksLayout = ProfileLinksLayoutMigration.layout(sourceDirectory: sourceDirectory)
+        profileLinks = ProfileLinkCheck.rows(links: links, homePage: siteHomePage, answer: nil)
+        guard let address = ProfileLinkCheck.addressToAsk(links: links, homePage: siteHomePage) else { return }
+        let answer = await redirectProbe.redirect(from: address)
+        guard !Task.isCancelled else { return }
+        profileLinks = ProfileLinkCheck.rows(links: links, homePage: siteHomePage, answer: answer)
     }
 
     /// Persists the "Publish posts to the Atmosphere" toggle immediately (read-modify-write, same

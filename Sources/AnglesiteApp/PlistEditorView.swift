@@ -1180,8 +1180,14 @@ struct PlistEditorView: View {
                 }
             }
             SiteAddressBox(address: model.siteHomePage)
+            if !model.profileLinks.isEmpty {
+                ProfileLinksBox(rows: model.profileLinks, layout: model.profileLinksLayout)
+            }
         }
-        .task { await model.loadSocial() }
+        .task {
+            await model.loadSocial()
+            await model.loadProfileLinks()
+        }
     }
 
     private var publishToAtmosphereBinding: Binding<Bool> {

@@ -324,13 +324,29 @@
     "1 effect found" : {
 
     },
+    "1. %@ leads to %@. Anglesite checked this just now." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "1. %1$@ leads to %2$@. Anglesite checked this just now."
+          }
+        }
+      }
+    },
     "1. Click Open Move Page. Anglesite copies your new handle, %@." : {
+
+    },
+    "2. In Gravatar, open Verified accounts, then Fediverse, and enter %@" : {
 
     },
     "2. Paste the handle into the first field." : {
 
     },
     "3. Enter the password of your old account, and click Move Followers." : {
+
+    },
+    "3. Move Fediverse to the first place in that list." : {
 
     },
     "301" : {
@@ -1600,6 +1616,9 @@
     "Anglesite didn't change your mail security settings. The policy only works after these records are published." : {
 
     },
+    "Anglesite doesn't add these profiles to your home page, because its layout is your own. For each one, add a link with rel=\"me\" there." : {
+
+    },
     "Anglesite found no accounts in that file." : {
 
     },
@@ -2395,6 +2414,9 @@
 
     },
     "Checking GitHub…" : {
+
+    },
+    "Checking how Mastodon can match this link…" : {
 
     },
     "Checking one more time…" : {
@@ -4110,6 +4132,22 @@
     "Graph…" : {
 
     },
+    "Gravatar removes the slash at the end of your site's address, so Mastodon can't match this link by itself. Anglesite couldn't check whether %@ can solve this. Check your internet connection, then open this tab again." : {
+
+    },
+    "Gravatar removes the slash at the end of your site's address, so Mastodon can't match this link yet. Where you manage your domain, set %@ to redirect to %@. The next steps then show here." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Gravatar removes the slash at the end of your site's address, so Mastodon can't match this link yet. Where you manage your domain, set %1$@ to redirect to %2$@. The next steps then show here."
+          }
+        }
+      }
+    },
+    "Gravatar removes the slash at the end of your site's address, so Mastodon doesn't find your site there. Your site's other address can solve this:" : {
+
+    },
     "Group" : {
 
     },
@@ -4889,6 +4927,9 @@
 
     },
     "Managed by Anglesite" : {
+
+    },
+    "Mastodon decides when it looks again and whether it shows the green mark." : {
 
     },
     "Mastodon lets only you start the move, on your old server:" : {
@@ -5990,6 +6031,9 @@
 
     },
     "Production Logs" : {
+
+    },
+    "Profile Links" : {
 
     },
     "Progress: %lld of 3 steps complete" : {
@@ -7887,6 +7931,12 @@
     "This Component Can't Be Shown Yet" : {
 
     },
+    "This link works, but it can't get Mastodon's green mark: Gravatar removes the slash at the end of your site's address." : {
+
+    },
+    "This link works, but it can't get Mastodon's green mark: Keybase shows your domain, and not a link that Mastodon accepts." : {
+
+    },
     "This Mac" : {
 
     },
@@ -8944,6 +8994,12 @@
           }
         }
       }
+    },
+    "Your home page doesn't link to these profiles yet. Close this site and open it again, then publish it." : {
+
+    },
+    "Your home page links to these profiles, which shows other services that they are yours. Publish your site to bring a change online." : {
+
     },
     "Your homepage image wasn't added." : {
 

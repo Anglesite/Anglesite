@@ -53,7 +53,8 @@ export interface AnglesiteWorkersConfig {
 }
 
 /// The bio, banner and links of the site's Fediverse profile (#2671). The app publishes them to the
-/// Worker as `AP_PROFILE`; no page build reads them.
+/// Worker as `AP_PROFILE`. Of these, only the links are on a page: the home page's
+/// `<link rel="me">` (#2695, `src/lib/profile-links.ts`).
 export interface AnglesiteFediverseConfig {
   bio?: string;
   banner?: string;
