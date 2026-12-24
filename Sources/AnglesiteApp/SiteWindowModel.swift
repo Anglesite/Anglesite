@@ -745,7 +745,12 @@ final class SiteWindowModel {
                 // exactly the one that should unlock Website ▸ Moderation… live.
                 Task { [weak self] in await self?.refreshIsHostedCommunity() }
             }
-            if case .running = phase { deploySound.play() } else { deploySound.stop() }
+            if case .running = phase {
+                deploySound.play()
+            } else {
+                deploySound.stop()
+                self?.publishDidEnd()
+            }
             // #2315: Stop Publishing also stops the background queue, so the stopped changes
             // don't go online a few seconds later anyway. Only an owner-started publish can end
             // as `.canceled`.
@@ -761,6 +766,14 @@ final class SiteWindowModel {
         }
         // Publish Site publishes itself, so background publishing resumes on its normal schedule.
         deploy.onOwnerStartedPublish = { [weak self] in Task { await self?.setPublishingPaused(false) } }
+    }
+
+    /// Brings an open Site Settings up to date after a publish. The publish may have made the
+    /// site's password, or sent a new one, even if it failed later (#2707). Apart from the
+    /// `deploy.onPhaseTransition` hook, so that a test can call it: the hook also posts a system
+    /// notification, which ends a process that has no app bundle.
+    func publishDidEnd() {
+        if case .plist(let settings)? = activeEditor { settings.refreshOwnerPassword() }
     }
 
     /// Re-reads `SiteSettings.communityActorURL != nil` from disk and updates the cached
