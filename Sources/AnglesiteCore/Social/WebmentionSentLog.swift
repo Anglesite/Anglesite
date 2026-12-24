@@ -8,8 +8,7 @@ public struct WebmentionTargetPair: Equatable, Sendable {
     /// The external URL being notified.
     public let target: URL
 
-    /// Creates a pair; identity is exact URL equality (no normalization), matching how the sent
-    /// log keys pairs.
+    /// Creates a pair; identity is exact URL equality (no normalization).
     public init(source: URL, target: URL) {
         self.source = source
         self.target = target
@@ -76,7 +75,9 @@ public struct WebmentionSentLog: Equatable, Sendable {
         try Self.fileStore(in: configDirectory).saveIntoExistingDirectory(Envelope(sent: sent))
     }
 
-    /// Pairs from `plan`'s entries not already recorded as sent.
+    /// Pairs from `plan`'s entries not already recorded as sent. Of the source, only the path
+    /// counts: a site that gets its own domain must not send its old webmentions again from the new
+    /// address, because the receivers would show each one twice (#2680).
     public func pending(in plan: SocialPublishPlan.Plan) -> [WebmentionTargetPair] {
         let sentKeys = Set(sent.map { pairKey(source: $0.source, target: $0.target) })
         var result: [WebmentionTargetPair] = []
@@ -102,6 +103,6 @@ public struct WebmentionSentLog: Equatable, Sendable {
     }
 
     private func pairKey(source: URL, target: URL) -> String {
-        "\(source.absoluteString)\n\(target.absoluteString)"
+        "\(SiteAddress.pagePath(source))\n\(target.absoluteString)"
     }
 }

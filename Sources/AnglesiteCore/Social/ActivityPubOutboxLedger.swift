@@ -11,6 +11,8 @@ public struct ActivityPubOutboxLedger: Codable, Equatable, Sendable {
         /// The entry's canonical page URL — the dedupe key ``ActivityPubOutboxLedger/contains(canonicalURL:)``
         /// and ``ActivityPubOutboxLedger/record(_:)`` match on. Chosen over the activity id
         /// because it's the identity that's stable across deploys and known *before* the POST.
+        /// Unlike `POSSESyndicationLog`, the site's address counts: at a new address, the site has
+        /// a new actor, whose outbox has none of the entries (#2680).
         public let canonicalURL: String
         /// The activity id the outbox DO returned for this insert.
         public let activityID: String

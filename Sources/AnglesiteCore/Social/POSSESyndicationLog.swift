@@ -4,13 +4,13 @@ import Foundation
 /// a crash cannot silently duplicate the post: the next deploy retries write-back from this ledger.
 public struct POSSESyndicationLog: Equatable, Sendable {
     /// One successful syndication: which source post went to which platform, and where it
-    /// landed. Identity for dedup purposes is (`canonicalURL`, `platform`) — see
+    /// landed. Identity for dedup purposes is (the path of `canonicalURL`, `platform`) — see
     /// ``POSSESyndicationLog/contains(canonicalURL:platform:)``.
     public struct Entry: Codable, Equatable, Sendable {
         /// Site-relative path of the source file carrying the `posse:` opt-in; used for the
         /// `syndication:` frontmatter write-back.
         public let sourceFile: String
-        /// The post's published URL on the owner's own site — the Webmention source.
+        /// The post's published URL on the owner's own site, at the address the site had then.
         public let canonicalURL: URL
         /// Normalized platform key (`"mastodon"` or `"bluesky"`), never the raw frontmatter
         /// spelling (`"fediverse"`, `"bsky"`).
@@ -76,9 +76,11 @@ public struct POSSESyndicationLog: Equatable, Sendable {
     }
 
     /// Whether this post has already been syndicated to this platform — the guard that makes a
-    /// re-run of the deploy pipeline a no-op instead of a double post.
+    /// re-run of the deploy pipeline a no-op instead of a double post. Only the page's path counts,
+    /// so a site that gets its own domain doesn't post its old posts again (#2680).
     public func contains(canonicalURL: URL, platform: String) -> Bool {
-        entries.contains { $0.canonicalURL == canonicalURL && $0.platform == platform }
+        let path = SiteAddress.pagePath(canonicalURL)
+        return entries.contains { $0.platform == platform && SiteAddress.pagePath($0.canonicalURL) == path }
     }
 
     /// The entry for the page at `path` on `platform`, whichever of the site's addresses it was
@@ -91,7 +93,7 @@ public struct POSSESyndicationLog: Equatable, Sendable {
         }
     }
 
-    /// Appends `entry` unless its (canonicalURL, platform) pair is already ledgered — recording
+    /// Appends `entry` unless its page is already ledgered for its platform — recording
     /// is idempotent so callers don't need their own dedup check.
     public mutating func record(_ entry: Entry) {
         guard !contains(canonicalURL: entry.canonicalURL, platform: entry.platform) else { return }

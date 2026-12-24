@@ -319,9 +319,8 @@ public struct CloudflareDeployTarget: DeployTarget {
     static func persistSiteURL(_ url: URL, siteDirectory: URL) {
         let configURL = siteDirectory.appendingPathComponent(WebsiteAnalyticsAsset.configRelativePath)
         let config = (try? String(contentsOf: configURL, encoding: .utf8)) ?? ""
-        let onDomain = SiteAddress.confirmedDomain(in: config) == nil
-            ? SiteAddress.addressDuringDomainChange(in: config) : SiteAddress.published(in: config)
-        let updated = SiteConfigFile.upsert([("SITE_URL", onDomain ?? url.absoluteString)], into: config)
+        let address = SiteAddress.onOwnDomain(in: config) ?? url.absoluteString
+        let updated = SiteConfigFile.upsert([("SITE_URL", address)], into: config)
         guard updated != config else { return }
         try? updated.write(to: configURL, atomically: true, encoding: .utf8)
     }
