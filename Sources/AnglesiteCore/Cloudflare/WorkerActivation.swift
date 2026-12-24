@@ -59,7 +59,8 @@ public enum WorkerActivation {
             var next: Set<String> = []
             for id in frontier {
                 guard visited.insert(id).inserted, let descriptor = byID[id] else { continue }
-                for required in descriptor.requires ?? [] where byID[required] != nil {
+                let requires = (descriptor.requires ?? []) + (WorkerComposition.templateRequirements[id] ?? [])
+                for required in requires where byID[required] != nil {
                     next.insert(required)
                 }
             }

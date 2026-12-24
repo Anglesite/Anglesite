@@ -34,7 +34,7 @@
     "@astrojs/markdown-remark": "^7.4.0",
     "@astrojs/react": "7.1.10",
     "@astrojs/rss": "^4.0.20",
-    "@dwk/activitypub": "1.0.0-beta.18",
+    "@dwk/activitypub": "1.0.0-beta.22",
     "@dwk/indieauth": "1.0.0-beta.4",
     "@dwk/mcp": "1.0.0-beta.1",
     "@dwk/micropub": "1.0.0-beta.9",

@@ -16,7 +16,9 @@ import {
   handleIndieAuthConsent,
   createConsentToken,
   verifyConsentToken,
+  createMastodonConsentToken,
   createSolidOidcConsentToken,
+  verifyMastodonConsentToken,
   verifySolidOidcConsentToken,
   handleSolidOidc,
   handleSolidOidcConsent,
@@ -2918,6 +2920,145 @@ test("apps without DPoP: the approval page, the metadata and the challenges say 
     expect(challenge.startsWith("DPoP "), path).toBe(true);
     expect(challenge.endsWith(`Bearer ${resource}`), `${path}: ${challenge}`).toBe(true);
   }
+});
+
+// --- Mastodon's client API (#2687) ----------------------------------------------------------
+
+const mastodonEnv = { ...testEnv, MASTODON_API: "true", AP_USERNAME: "alice", AP_DISPLAY_NAME: "Alice" } as WorkerEnv;
+const mastodonCallback = "icecubesapp://callback";
+/** One address per approval, as in `mintAccessToken`: the attempts of one address are limited. */
+let mastodonConsentIP = 1;
+
+function mastodonFetch(path: string, init?: RequestInit, env = mastodonEnv): Promise<Response> {
+  return worker.fetch(new Request(`https://owner.example${path}`, init), env, createExecutionContext());
+}
+
+function mastodonForm(path: string, fields: Record<string, string>, headers = {}, env = mastodonEnv): Promise<Response> {
+  return mastodonFetch(path, {
+    method: "POST", headers: { ...tokenHeaders, ...headers }, body: new URLSearchParams(fields),
+  }, env);
+}
+
+/** Registers an app as Ice Cubes does, and asks for the owner's approval. */
+async function mastodonApprovalPage(redirectURI = mastodonCallback, name = "Ice Cubes") {
+  const app = await (await mastodonForm("/api/v1/apps", {
+    client_name: name, redirect_uris: redirectURI, scopes: "read",
+  })).json() as { client_id: string; client_secret: string };
+  const page = await mastodonFetch(`/oauth/authorize?${new URLSearchParams({
+    client_id: app.client_id, redirect_uri: redirectURI, response_type: "code", scope: "read", state: "s1",
+  })}`);
+  const html = await page.text();
+  return { app, page, html, fields: extractHiddenFields(html) };
+}
+
+function approveMastodon(fields: Record<string, string>, password = "correct horse battery staple"): Promise<Response> {
+  mastodonConsentIP += 1;
+  return mastodonForm("/oauth/consent", { ...fields, password }, { "CF-Connecting-IP": `198.51.100.${mastodonConsentIP}` });
+}
+
+async function mastodonSignIn(extra: Record<string, string> = {}): Promise<string> {
+  const { app, fields } = await mastodonApprovalPage();
+  const approved = await approveMastodon({ ...fields, ...extra });
+  expect(approved.status).toBe(303);
+  const location = new URL(approved.headers.get("location")!);
+  const back = await mastodonFetch(location.pathname + location.search);
+  expect(back.status).toBe(302);
+  const callback = new URL(back.headers.get("location")!);
+  expect(callback.href.startsWith(mastodonCallback)).toBe(true);
+  expect(callback.searchParams.get("state")).toBe("s1");
+  const issued = await mastodonForm("/oauth/token", {
+    grant_type: "authorization_code", code: callback.searchParams.get("code")!,
+    client_id: app.client_id, client_secret: app.client_secret, redirect_uri: mastodonCallback,
+  });
+  expect(issued.status).toBe(200);
+  return (await issued.json() as { access_token: string }).access_token;
+}
+
+const readAs = (token: string, path: string) => mastodonFetch(path, { headers: { authorization: `Bearer ${token}` } });
+
+test("Mastodon API: answers 404 until the owner turns it on, and 503 without its actor (#2687)", async () => {
+  const paths = ["/api/v1/instance", "/api/v2/instance", "/oauth/authorize"];
+  for (const path of paths) {
+    expect((await mastodonFetch(path, undefined, testEnv)).status, path).toBe(404);
+    expect((await mastodonFetch(path, undefined, { ...mastodonEnv, ACTOR: undefined } as WorkerEnv)).status, path).toBe(503);
+  }
+  expect((await mastodonForm("/oauth/consent", {}, {}, testEnv)).status).toBe(404);
+});
+
+test("Mastodon API: an app signs in with the owner's password and reads the account (#2687)", async () => {
+  const token = await mastodonSignIn();
+
+  const account = await (await readAs(token, "/api/v1/accounts/verify_credentials")).json();
+  expect(account).toMatchObject({ username: "alice", acct: "alice", display_name: "Alice", url: "https://owner.example/" });
+  for (const path of ["/api/v1/timelines/home", "/api/v1/notifications"]) {
+    const response = await readAs(token, path);
+    expect(response.status, path).toBe(200);
+    expect(Array.isArray(await response.json()), path).toBe(true);
+  }
+  // It only reads, and its token opens nothing else.
+  const post = await mastodonForm("/api/v1/statuses", { status: "Hello" }, { authorization: `Bearer ${token}` });
+  expect(post.status).toBe(404);
+  expect((await postNote(token, bearerEnv)).status).toBe(401);
+  expect((await mastodonFetch("/api/v1/timelines/home")).status).toBe(401);
+});
+
+test("Mastodon API: a web app may read it from its own address (#2687)", async () => {
+  const preflight = await mastodonFetch("/api/v1/timelines/home", { method: "OPTIONS" });
+  expect(preflight.status).toBe(204);
+  expect(preflight.headers.get("access-control-allow-origin")).toBe("*");
+  expect((await mastodonFetch("/oauth/token", { method: "OPTIONS" })).status).toBe(204);
+});
+
+test("Mastodon API: the approval page names the app and where it goes, and can return to it (#2687)", async () => {
+  const { page, html } = await mastodonApprovalPage(mastodonCallback, "<b>Ice Cubes</b>");
+  expect(page.status).toBe(200);
+  expect(html).toContain("&lt;b&gt;Ice Cubes&lt;/b&gt;");
+  expect(html).toContain(mastodonCallback);
+  const policy = async (redirectURI: string) =>
+    /form-action ([^;]*);/.exec((await mastodonApprovalPage(redirectURI)).page.headers.get("content-security-policy") ?? "")?.[1];
+  expect(await policy(mastodonCallback)).toBe("'self' icecubesapp:");
+  expect(await policy("https://elk.example/api/callback?x=1")).toBe("'self' https://elk.example");
+  expect(await policy("urn:ietf:wg:oauth:2.0:oob")).toBe("'self'");
+});
+
+test("Mastodon API: an approval needs the password, and covers only that sign-in (#2687)", async () => {
+  const { fields } = await mastodonApprovalPage();
+  expect((await approveMastodon(fields, "wrong")).status).toBe(401);
+
+  const approved = new URL((await approveMastodon(fields)).headers.get("location")!);
+  for (const [name, value] of [["state", "s2"], ["scope", "read write"], ["code_challenge", "x".repeat(43)], ["consent", "1.x"]]) {
+    const changed = new URL(approved);
+    changed.searchParams.set(name, value);
+    if (name === "code_challenge") changed.searchParams.set("code_challenge_method", "S256");
+    // The approval page again, and no code.
+    expect((await mastodonFetch(changed.pathname + changed.search)).status, name).toBe(200);
+  }
+  expect((await mastodonFetch(approved.pathname + approved.search)).status).toBe(302);
+
+  const token = await createMastodonConsentToken(fields, "signing-key", 1000);
+  expect(await verifyMastodonConsentToken(token, fields, "signing-key", 1050)).toBe(true);
+  expect(await verifyMastodonConsentToken(token, fields, "signing-key", 1300)).toBe(false);
+  expect(await verifyMastodonConsentToken(token, fields, "another-key", 1050)).toBe(false);
+});
+
+test("Mastodon API: the owner can sign out every other app (#2687)", async () => {
+  const lost = await mastodonSignIn();
+  expect((await readAs(lost, "/api/v1/accounts/verify_credentials")).status).toBe(200);
+
+  const second = await mastodonSignIn();
+  expect((await readAs(lost, "/api/v1/accounts/verify_credentials")).status).toBe(200);
+  const third = await mastodonSignIn({ sign_out_others: "1" });
+  for (const [token, status] of [[lost, 401], [second, 401], [third, 200]] as const) {
+    expect((await readAs(token, "/api/v1/accounts/verify_credentials")).status).toBe(status);
+  }
+});
+
+test("Mastodon API: the API catalog lists it only while it is on (#2687)", async () => {
+  const anchors = async (env: WorkerEnv) =>
+    (await (await mastodonFetch("/.well-known/api-catalog", undefined, env)).json() as { linkset: { anchor: string }[] })
+      .linkset.map((entry) => entry.anchor);
+  expect(await anchors(mastodonEnv)).toContain("https://owner.example/api/v1/instance");
+  expect(await anchors(testEnv)).not.toContain("https://owner.example/api/v1/instance");
 });
 
 test("microsub: 503 when MICROSUB_DB isn't bound", async () => {

@@ -314,6 +314,26 @@ struct WorkerActivationTests {
         #expect(active == ["micropub", "indieauth"])
     }
 
+    @Test("the Mastodon API also activates IndieAuth, which signs its owner in (#2687)")
+    func mastodonApiActivatesIndieAuth() {
+        func worker(_ id: String, requires: [String]? = nil) -> WorkerDescriptor {
+            WorkerDescriptor(
+                id: id, displayName: id, description: "test fixture", group: "social",
+                binding: .settingsActivated, resources: .init(needsD1: false, needsKV: false, needsR2: false),
+                requires: requires)
+        }
+        var settings = SiteSettings()
+        settings.activeWorkerIDs = ["mastodon-api"]
+
+        let active = WorkerActivation.effectiveActiveIDs(
+            settings: settings,
+            // The published catalog names only `activitypub`.
+            catalog: [worker("activitypub"), worker("indieauth"), worker("mastodon-api", requires: ["activitypub"])],
+            graph: nil)
+
+        #expect(active == ["mastodon-api", "activitypub", "indieauth"])
+    }
+
     @Test("a required id not present in the catalog is silently dropped, not invented")
     func requiresIgnoresUnknownID() {
         let micropub = WorkerDescriptor(
