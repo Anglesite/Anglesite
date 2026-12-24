@@ -293,7 +293,7 @@ public struct ContainerDeployExecutor: DeployExecutor {
         if let reason = await ensureWorkTree(source: source) {
             return DeployStepResult(exitCode: nil, output: reason)
         }
-        if Self.stepReadsWranglerConfig(step), let failure = await stageWranglerConfig(source: source, step: step) {
+        if Self.stepReadsWranglerConfig(step), let failure = await stageWranglerConfig(source: source, step: step, siteDirectory: siteDirectory) {
             return failure
         }
         if case .build = step { await stageAppWrittenValues(siteDirectory: siteDirectory, source: source) }
@@ -459,11 +459,11 @@ public struct ContainerDeployExecutor: DeployExecutor {
     /// ``run(step:siteDirectory:environment:source:)``), or returns the failed step result if it
     /// couldn't. No host file (a site never scaffolded for deploy) stages nothing; wrangler reports
     /// the missing configuration itself, exactly as before #1960.
-    private func stageWranglerConfig(source: String, step: DeployStep) async -> DeployStepResult? {
+    private func stageWranglerConfig(source: String, step: DeployStep, siteDirectory: URL) async -> DeployStepResult? {
         // The build also gets `cloudflare.config.ts` on an adapter 15 site (#2081), in the same exec.
         let staging: [String]?
         if case .build = step {
-            staging = WranglerInvocation.buildConfigStagingArgv(configDirectory: configDirectory)
+            staging = WranglerInvocation.buildConfigStagingArgv(siteDirectory: siteDirectory, configDirectory: configDirectory)
         } else {
             staging = WranglerInvocation.configStagingArgv(configDirectory: configDirectory)
         }
@@ -583,7 +583,7 @@ public struct ContainerDeployExecutor: DeployExecutor {
         if let reason = await ensureWorkTree(source: source) {
             return .completed(DeployStepResult(exitCode: nil, output: reason), WellKnownBuildSeamResult())
         }
-        if Self.stepReadsWranglerConfig(.build), let failure = await stageWranglerConfig(source: source, step: .build) {
+        if Self.stepReadsWranglerConfig(.build), let failure = await stageWranglerConfig(source: source, step: .build, siteDirectory: siteDirectory) {
             return .completed(failure, WellKnownBuildSeamResult())
         }
         await stageAppWrittenValues(siteDirectory: siteDirectory, source: source)

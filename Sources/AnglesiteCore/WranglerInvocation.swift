@@ -50,7 +50,7 @@ public enum WranglerInvocation {
     /// write, then `Config/cloudflare.config.ts`, as the guest's installed packages call for:
     ///
     /// - adapter 15 and `cf` installed: the file is written to the working directory, or, when
-    ///   the host has none, the script exits with ``cloudflareConfigMissingExitCode`` and says so
+    ///   the host has none for it (``CloudflareConfigFile/readForSiteRoot(siteDirectory:configDirectory:)``), the script exits with ``cloudflareConfigMissingExitCode`` and says so
     ///   on stderr, because that build would publish a Worker with no bindings;
     /// - anything else: any copy left by an earlier build is removed, because the file imports
     ///   `cf/config` and `astro check` fails on a site without that package.
@@ -60,9 +60,9 @@ public enum WranglerInvocation {
     /// has one by the time it builds, because `EmDashDeployTarget` writes both files first. The
     /// `cloudflare.config.ts` content travels base64-encoded as the positional `$1`, never
     /// spliced into the script.
-    public static func buildConfigStagingArgv(configDirectory: URL) -> [String]? {
+    public static func buildConfigStagingArgv(siteDirectory: URL, configDirectory: URL) -> [String]? {
         guard let wrangler = configStagingArgv(configDirectory: configDirectory) else { return nil }
-        let encoded = CloudflareConfigFile.read(configDirectory: configDirectory)
+        let encoded = CloudflareConfigFile.readForSiteRoot(siteDirectory: siteDirectory, configDirectory: configDirectory)
             .map { Data($0.utf8).base64EncodedString() } ?? ""
         let file = CloudflareConfigFile.filename
         let script = """

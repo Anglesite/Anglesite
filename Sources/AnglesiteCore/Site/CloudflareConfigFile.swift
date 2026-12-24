@@ -8,7 +8,7 @@ import Foundation
 /// provisioning record until a later slice moves provisioning to `cf`. Like that file it is
 /// app-owned and never part of the site's repository: `ContainerDeployExecutor` stages it into
 /// the guest before the build, and only when the site's installed packages are adapter 15 and
-/// `cf` (``WranglerInvocation/buildConfigStagingArgv(configDirectory:)``), because the
+/// `cf` (``WranglerInvocation/buildConfigStagingArgv(siteDirectory:configDirectory:)``), because the
 /// file imports `cf/config` and would break `astro check` on a site without that package.
 ///
 /// A static site has one too: `SocialWorkerProvisionTarget` writes it beside `wrangler.toml` on
@@ -34,6 +34,14 @@ public enum CloudflareConfigFile {
     /// The file's contents, or `nil` when it doesn't exist or can't be read as UTF-8.
     public static func read(configDirectory: URL) -> String? {
         try? String(contentsOf: url(configDirectory: configDirectory), encoding: .utf8)
+    }
+
+    /// The file's contents for the site's own root, where an EmDash site's build, deploy and preview
+    /// look for it, or `nil` when there is none. Always `nil` for a static site: its file is
+    /// written for ``staticSiteDirectory``, and in the root it would point out of the site.
+    static func readForSiteRoot(siteDirectory: URL, configDirectory: URL) -> String? {
+        guard SiteEditingSurfaces.forSourceDirectory(siteDirectory).serverRenderedDeploy else { return nil }
+        return read(configDirectory: configDirectory)
     }
 
     /// Writes `script` atomically, creating `Config/` first if needed.

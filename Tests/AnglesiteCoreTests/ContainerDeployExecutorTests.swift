@@ -620,6 +620,16 @@ struct ContainerDeployExecutorTests {
         return dir
     }
 
+    /// The `Source/` of a site that holds `config` as its `cloudflare.config.ts`, and the
+    /// `Config/` beside it.
+    private func makeSite(kind: AnglesitePackage.SiteKind, config: String) throws -> (source: URL, config: URL) {
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent("\(UUID().uuidString).anglesite", isDirectory: true)
+        let (package, _) = try AnglesitePackage.createSkeleton(at: url, displayName: "Site", kind: kind)
+        try WranglerConfigFile.write("name = \"my-site\"\n", configDirectory: package.configURL)
+        try CloudflareConfigFile.write(config, configDirectory: package.configURL)
+        return (package.sourceURL, package.configURL)
+    }
+
     private let hostSiteDirectory = URL(fileURLWithPath: "/host/site-\(UUID().uuidString)", isDirectory: true)
 
     @Test("wrangler step stages the host's current Config/wrangler.toml into the guest before deploying")
@@ -718,13 +728,12 @@ struct ContainerDeployExecutorTests {
 
     @Test("the build's staging also carries Config/cloudflare.config.ts, base64-encoded as $1, for the guest to write only on adapter 15")
     func buildStagingCarriesCloudflareConfig() async throws {
-        let configDirectory = try makeHostConfigDirectory(wranglerToml: "name = \"my-site\"\n")
         let script = "import { defineConfig } from \"cf/config\";\nexport default defineConfig({ worker: { name: \"my-site\" } });\n"
-        try CloudflareConfigFile.write(script, configDirectory: configDirectory)
+        let site = try makeSite(kind: .emdash, config: script)
         let fake = fakePassing()
-        let executor = makeExecutor(fake: fake, configDirectory: configDirectory)
+        let executor = makeExecutor(fake: fake, configDirectory: site.config)
 
-        _ = await executor.run(step: .build, siteDirectory: hostSiteDirectory, environment: [:], source: "src")
+        _ = await executor.run(step: .build, siteDirectory: site.source, environment: [:], source: "src")
 
         let calls = await fake.execCalls
         #expect(calls.count == 2, "still one staging exec before the build")
@@ -739,6 +748,17 @@ struct ContainerDeployExecutorTests {
         #expect(staging[3] == "sh")
         #expect(Data(base64Encoded: staging[4]).flatMap { String(data: $0, encoding: .utf8) } == script)
         #expect(calls[1].argv == ["npm", "run", "build"])
+    }
+
+    @Test("a static site's cloudflare.config.ts, written for another directory, never reaches the site's root")
+    func buildStagingLeavesOutAStaticSitesConfig() async throws {
+        let site = try makeSite(kind: .anglesite, config: "export default {};\n")
+        let fake = fakePassing()
+
+        _ = await makeExecutor(fake: fake, configDirectory: site.config)
+            .run(step: .build, siteDirectory: site.source, environment: [:], source: "src")
+
+        #expect(await fake.execCalls.first?.argv.last == "")
     }
 
     @Test("with no Config/cloudflare.config.ts the build's staging passes an empty $1, which the guest refuses on adapter 15")
