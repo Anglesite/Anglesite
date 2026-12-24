@@ -9,6 +9,8 @@ struct OldPostsSheetView: View {
     @State private var isChoosing = false
     /// The account that the owner is asked about before its posts go.
     @State private var removing: OldPostsRecord?
+    /// The account that the owner is asked about before its old server loses its address.
+    @State private var keeping: OldPostsRecord?
 
     var body: some View {
         VStack(spacing: 0) {
@@ -52,6 +54,14 @@ struct OldPostsSheetView: View {
         } message: { _ in
             Text("Their pages go offline when you publish your site. You can add them again from the archive.")
         }
+        .confirmationDialog(
+            "Show the old posts at \(keeping?.host ?? "")?",
+            isPresented: Binding { keeping != nil } set: { if !$0 { keeping = nil } }, presenting: keeping
+        ) { account in
+            Button("Keep Old Addresses") { model.keepOldAddresses(of: account) }
+        } message: { account in
+            Text("From your next publish, \(account.host) shows only these posts. Nobody can reach your old server there anymore, and every other account on it loses its address. First move your followers, and make a backup of the server.")
+        }
     }
 
     private var isAskingToRemove: Binding<Bool> {
@@ -94,6 +104,7 @@ struct OldPostsSheetView: View {
                             Button("Remove…") { removing = account }
                                 .accessibilityIdentifier(AXID.oldPostsRemove)
                         }
+                        oldAddresses(of: account)
                     }
                 }
             }
@@ -139,6 +150,53 @@ struct OldPostsSheetView: View {
             Text("No page of your site links to them yet. You can add a link where you want one.")
                 .font(.caption)
                 .foregroundStyle(.secondary)
+            oldAddresses(of: account)
+        }
+    }
+
+    /// Whether the links that people have to the old posts still work.
+    @ViewBuilder
+    private func oldAddresses(of account: OldPostsRecord) -> some View {
+        switch model.oldAddressState(of: account) {
+        case .unavailable:
+            EmptyView()
+        case .off:
+            HStack(alignment: .firstTextBaseline) {
+                Text("Is \(account.host) your own domain? Then the old links to your posts can go on working.")
+                    .font(.callout)
+                Spacer()
+                Button("Keep Old Addresses…") { keeping = account }
+                    .accessibilityIdentifier(AXID.oldPostsKeepAddresses)
+            }
+        case .waiting:
+            HStack(alignment: .firstTextBaseline) {
+                Text("After your next publish, the old links to these posts open them.")
+                    .font(.callout)
+                Spacer()
+                Button("Don't Keep Them") { model.cancelOldAddresses(of: account) }
+            }
+        case .online(let address, let replaced):
+            VStack(alignment: .leading, spacing: 2) {
+                Text("The old links to these posts open them:").font(.callout)
+                Text(verbatim: address.absoluteString)
+                    .font(.callout)
+                    .foregroundStyle(.secondary)
+                    .textSelection(.enabled)
+                if !replaced.isEmpty {
+                    Text("Before, \(account.host) had these DNS records: \(replaced.formatted(.list(type: .and)))")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                        .textSelection(.enabled)
+                }
+            }
+        case .problem(let problem, let isOnline):
+            VStack(alignment: .leading, spacing: 6) {
+                Label(OldPostsFailure.text(for: problem, host: account.host), systemImage: "exclamationmark.triangle")
+                    .font(.callout)
+                if !isOnline {
+                    Button("Don't Keep Them") { model.cancelOldAddresses(of: account) }
+                }
+            }
         }
     }
 
@@ -217,10 +275,30 @@ enum OldPostsFailure {
             words(
                 String(localized: "Anglesite couldn't add your old posts."),
                 next: String(localized: "Try again."), detail: detail)
+        case .addressNotSaved(let detail):
+            words(
+                String(localized: "Anglesite couldn't save your choice about the old addresses."), safe: unchanged,
+                next: String(localized: "Try again."), detail: detail)
         case .notRemoved(let detail):
             words(
                 String(localized: "Anglesite couldn't remove the old posts."), safe: String(localized: "They are still on your site."),
                 next: String(localized: "Try again."), detail: detail)
+        }
+    }
+
+    /// Why the old host doesn't show the posts yet. The site itself is published.
+    static func text(for problem: OldAddress.Problem, host: String) -> String {
+        switch problem {
+        case .moveNeedsOldServer:
+            String(localized: "\(host) still shows your old server, because the move of your followers needs it. See Website ▸ Move from Mastodon… for the date. Publish again after that.")
+        case .notOnCloudflare:
+            String(localized: "\(host) isn't on your Cloudflare account. Add its domain to Cloudflare, then publish again.")
+        case .usedByAnotherProject:
+            String(localized: "\(host) shows another project of your Cloudflare account. Remove it from that project, then publish again.")
+        case .isSiteAddress:
+            String(localized: "\(host) is the address of this site, so it can't show only the old posts.")
+        case .notPublished:
+            String(localized: "Anglesite couldn't update the old posts at \(host). It tries again when you publish.")
         }
     }
 

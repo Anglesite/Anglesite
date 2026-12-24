@@ -11,6 +11,9 @@ public struct OldPostsRecord: Codable, Sendable, Equatable, Identifiable {
     public let host: String
     /// How many posts are on the site.
     public let posts: Int
+    /// The paths of the addresses that servers use for the posts, without the number, such as
+    /// `/users/name/statuses/`. `nil` in a record from before #2693's second part.
+    var postPaths: [String]?
 
     /// The host. The site keeps one account for each server.
     public var id: String { host }
@@ -81,7 +84,12 @@ struct OldPostsStore: Sendable {
             throw Failure.folderInUse(path(of: account.host))
         }
         let pages = OldPostsPages(archive)
-        let record = OldPostsRecord(username: account.username, host: account.host, posts: pages.posts.count)
+        // One that `_redirects` can't hold, or that is the page's own address, is no use there.
+        let paths = Set(pages.posts.map(\.serverPath)).filter {
+            $0.wholeMatch(of: #/(/[A-Za-z0-9_.~-]+)+//#) != nil
+        }
+        let record = OldPostsRecord(
+            username: account.username, host: account.host, posts: pages.posts.count, postPaths: paths.isEmpty ? nil : paths.sorted())
         var texts = pages.texts()
         let encoder = JSONEncoder()
         // The same archive makes the same file.

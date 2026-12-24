@@ -28,6 +28,9 @@ struct MastodonArchive: Sendable {
         let id: String
         let published: Date
         let updated: Date?
+        /// The path of the address that servers use, without the number:
+        /// `/users/name/statuses/`.
+        let serverPath: String
         let html: String
         let language: String?
         let warning: String?
@@ -140,6 +143,7 @@ struct MastodonArchive: Sendable {
         return Post(
             id: id, published: published,
             updated: (object["updated"] as? String).flatMap(ISO8601Timestamp.date(from:)),
+            serverPath: String(identifier.path.dropLast(id.count)),
             html: html,
             language: language.flatMap { $0.wholeMatch(of: #/[A-Za-z]{2,3}(-[A-Za-z0-9]{2,8})*/#) == nil ? nil : $0 },
             warning: warning.isEmpty ? nil : warning,

@@ -114,7 +114,7 @@ struct OldPostsTests {
             return "abc"
         }.add(try fixture.archive())
 
-        #expect(record == OldPostsRecord(username: "amy", host: "social.example.com", posts: 1))
+        #expect(record == OldPostsRecord(username: "amy", host: "social.example.com", posts: 1, postPaths: ["/users/amy/statuses/"]))
         #expect(fixture.store().accounts() == [record])
         let outside = try fixture.siteFiles().keys.filter { !$0.hasPrefix("public/old-posts/social.example.com/") }
         #expect(outside == ["src/content/notes/own.md"])
@@ -415,7 +415,7 @@ struct OldPostsModelTests {
         defer { fixture.remove() }
         try Data("SITE_URL=https://amy.example\n".utf8).write(to: fixture.source.appendingPathComponent(".site-config"))
         let model = OldPostsModel { _, _, _ in "abc" }
-        model.configure(sourceDirectory: fixture.source)
+        model.configure(sourceDirectory: fixture.source, configDirectory: fixture.directory)
         model.open()
         model.choose(fixture.root)
         await model.settled()
@@ -427,7 +427,7 @@ struct OldPostsModelTests {
 
         model.add()
         await model.settled()
-        let record = OldPostsRecord(username: "amy", host: "social.example.com", posts: 1)
+        let record = OldPostsRecord(username: "amy", host: "social.example.com", posts: 1, postPaths: ["/users/amy/statuses/"])
         #expect(model.step == .added(record))
         #expect(model.accounts == [record])
         #expect(model.address(of: record)?.absoluteString == "https://amy.example/old-posts/social.example.com/")
@@ -444,7 +444,7 @@ struct OldPostsModelTests {
         let fixture = try ArchiveFixture([ArchiveFixture.item("101", "<p>x</p>", to: [], cc: [])])
         defer { fixture.remove() }
         let model = OldPostsModel { _, _, _ in nil }
-        model.configure(sourceDirectory: fixture.source)
+        model.configure(sourceDirectory: fixture.source, configDirectory: fixture.directory)
         model.choose(fixture.root)
         await model.settled()
         #expect(model.failure == .noPublicPosts)

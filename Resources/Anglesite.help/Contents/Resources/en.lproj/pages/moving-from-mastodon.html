@@ -68,6 +68,16 @@
 	<p>Before each publish, Anglesite looks for private details on your site, and stops when it finds one. So it also leaves out an old post with something that looks like a phone number, an ID number, or a password, and shows how many there are. An email address in an old post becomes a link.</p>
 	<p>If you post more on your old account, download a new archive and add it in the same way. It replaces the earlier one. To take the old posts off your site, open <strong>Website ▸ Keep Old Mastodon Posts…</strong> again, click <strong>Remove…</strong>, and publish your site.</p>
 
+	<h3 id="old-addresses">Keeping the old addresses</h3>
+	<p>If your old server was on your own domain, the links that people have to your old posts can go on working. An address like <code>social.example.com/@name/123</code> then opens that post. Your site and the domain of the old server must both be on your Cloudflare account.</p>
+	<ol>
+		<li>Move your followers first, and wait until the assistant in <strong>Website ▸ Move from Mastodon…</strong> says that the move does not need your old server. Make a backup of the server.</li>
+		<li>Add your old posts as above, open <strong>Website ▸ Keep Old Mastodon Posts…</strong> again, and click <strong>Keep Old Addresses…</strong>.</li>
+		<li>Publish your site. The address of the old server now shows only your old posts. Nobody can reach the old server there anymore, and every other account on it loses its address.</li>
+	</ol>
+	<p>The assistant shows the DNS records that the address had before. To go back to the old server, remove the address from the <code>old-posts</code> project in your Cloudflare account, and add those records again. Anglesite then leaves the address as it is.</p>
+	<p>If your account was on a server of someone else, only that server decides what its addresses show. Your old posts are then on your site only.</p>
+
 	<h2>Closing your old server</h2>
 	<p>This is only for you if you run or rent your old server. If someone else runs it, you have nothing to stop.</p>
 	<ol>
@@ -77,7 +87,7 @@
 		<li>Stop the server. If you only stop it, other servers keep their copies of your old posts.</li>
 	</ol>
 	<p>To ask other servers to delete those copies, first run <strong>tootctl self-destruct</strong> on the server, or ask your host to do it. It deletes every account on the server, and you cannot undo it. Keep the server on until it is done.</p>
-	<p>Do not use the address of your old server for a new Fediverse server. Other servers remember the old one, and the two do not work together.</p>
+	<p>Do not use the address of your old server for a new Fediverse server. Other servers remember the old one, and the two do not work together. Your old posts can be there, because they are only pages.</p>
 
 	<p class="related">
 		<strong>See also:</strong>

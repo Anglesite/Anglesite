@@ -56,6 +56,8 @@ public final class OldPostsModel {
         case tooManyPosts
         case notAdded(detail: String)
         case notRemoved(detail: String)
+        /// The choice about the old addresses couldn't be saved.
+        case addressNotSaved(detail: String)
     }
 
     public private(set) var step: Step = .start
@@ -69,7 +71,13 @@ public final class OldPostsModel {
     /// Bound to the sheet.
     public var isPresented = false
 
+    /// The hosts that show the kept posts, or will after the next publish.
+    private var oldAddresses: [OldAddress] = []
+    /// Only a site on Cloudflare can have a second address with other files.
+    private var publishesOnCloudflare = false
+
     @ObservationIgnored private var store: OldPostsStore?
+    @ObservationIgnored private var addressStore: OldAddressStore?
     @ObservationIgnored private var archive: MastodonArchive?
     @ObservationIgnored private var work: Task<Void, Never>?
     private let commit: OldPostsStore.Commit
@@ -84,9 +92,12 @@ public final class OldPostsModel {
 
     /// Attaches the model to the open site.
     ///
-    /// - Parameter sourceDirectory: The site's `Source/` directory.
-    public func configure(sourceDirectory: URL) {
+    /// - Parameters:
+    ///   - sourceDirectory: The site's `Source/` directory.
+    ///   - configDirectory: The site's `Config/` directory.
+    public func configure(sourceDirectory: URL, configDirectory: URL) {
         stop()
+        addressStore = OldAddressStore(configDirectory: configDirectory)
         store = OldPostsStore(sourceDirectory: sourceDirectory, commit: commit)
         isConfigured = true
         isPresented = false
@@ -122,11 +133,58 @@ public final class OldPostsModel {
         guard let store else { return }
         accounts = store.accounts()
         siteAddress = DeployCoordinator.resolveSiteURL(siteDirectory: store.sourceDirectory).flatMap(URL.init(string:))
+        oldAddresses = addressStore?.load() ?? []
+        let target = try? DomainConfigStore(sourceDirectory: store.sourceDirectory).load().deployTarget
+        publishesOnCloudflare = DeployTargetCapabilities.supportsWorkers(for: DeployTargetKind(identifier: target))
     }
 
     /// The live address of an account's posts, once the site has an address.
     public func address(of account: OldPostsRecord) -> URL? {
         siteAddress.flatMap { URL(string: "/\(account.path)", relativeTo: $0)?.absoluteURL }
+    }
+
+    // MARK: The addresses that the posts always had
+
+    /// Whether the posts of an account are still at the addresses on their old server.
+    public enum OldAddressState: Equatable, Sendable {
+        /// They can't be: the site isn't on Cloudflare, or the old host is the site's own.
+        case unavailable
+        /// The owner didn't ask for it.
+        case off
+        /// The next publish does it.
+        case waiting
+        /// `address` is the account's old profile. `replaced` has the DNS records from before.
+        case online(address: URL, replaced: [String])
+        /// The last publish couldn't do it. The next one tries again. `isOnline` says whether an
+        /// earlier one could, so that the old addresses still open the posts.
+        case problem(OldAddress.Problem, isOnline: Bool)
+    }
+
+    /// What happens at the old addresses of `account`'s posts.
+    public func oldAddressState(of account: OldPostsRecord) -> OldAddressState {
+        guard publishesOnCloudflare, siteAddress?.host?.lowercased() != account.host else { return .unavailable }
+        guard let address = oldAddresses.first(where: { $0.host == account.host }) else { return .off }
+        if let problem = address.problem { return .problem(problem, isOnline: address.isOnline) }
+        guard address.isOnline, let url = URL(string: "https://\(account.host)/\(account.name)") else { return .waiting }
+        return .online(address: url, replaced: address.replacedRecords)
+    }
+
+    /// Asks the next publish to show the posts at the host of their old server, which then can't be
+    /// reached there. The owner has confirmed that.
+    public func keepOldAddresses(of account: OldPostsRecord) {
+        changeOldAddresses { try $0.add(account.host) }
+    }
+
+    /// Takes that back, while no publish has done it.
+    public func cancelOldAddresses(of account: OldPostsRecord) {
+        changeOldAddresses { try $0.cancel(account.host) }
+    }
+
+    private func changeOldAddresses(_ change: (OldAddressStore) throws -> Void) {
+        guard let addressStore else { return }
+        failure = nil
+        do { try change(addressStore) } catch { failure = .addressNotSaved(detail: "\(error)") }
+        refresh()
     }
 
     /// Reads the archive at `url`. Nothing in the site changes.

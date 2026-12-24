@@ -756,13 +756,8 @@ public final class MastodonMoveModel {
     /// It waits for the second round of follows, because that can ask the old server for an account
     /// that can't be found.
     public var oldServer: OldServer {
-        guard step == .finished, let movedAt = record?.movedAt else { return .needed }
-        let calendar = environment.calendar
-        let end = movedAt.addingTimeInterval(Self.deliveryTime)
-        guard let day = calendar.date(byAdding: .day, value: 1, to: calendar.startOfDay(for: end)) else {
-            return .needed
-        }
-        return environment.now() < day ? .neededUntil(day) : .notNeeded(since: day)
+        guard step == .finished, let record else { return .needed }
+        return record.oldServer(at: environment.now(), calendar: environment.calendar)
     }
 
     /// Gives a move from before #2696 a date. The first follow went out just after the app saw the

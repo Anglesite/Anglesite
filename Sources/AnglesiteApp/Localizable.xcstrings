@@ -65,7 +65,16 @@
     "%@ isn't confirmed yet. Open the link in Cloudflare's email, then choose Check Again." : {
 
     },
+    "%@ isn't on your Cloudflare account. Add its domain to Cloudflare, then publish again." : {
+
+    },
     "%@ Replaces “%@”." : {
+
+    },
+    "%@ shows another project of your Cloudflare account. Remove it from that project, then publish again." : {
+
+    },
+    "%@ still shows your old server, because the move of your followers needs it. See Website ▸ Move from Mastodon… for the date. Publish again after that." : {
 
     },
     "%@ already has a redirect." : {
@@ -242,6 +251,9 @@
           }
         }
       }
+    },
+    "%@ is the address of this site, so it can't show only the old posts." : {
+
     },
     "%@: %lld" : {
       "localizations" : {
@@ -530,6 +542,9 @@
 
     },
     "After that, Cloudflare bills your account: $0.75 for each 1,000 questions, $2 a month for each GB stored, and $0.75 for each million tokens. The AI models that write the answers are billed separately, after a free amount each day." : {
+
+    },
+    "After your next publish, the old links to these posts open them." : {
 
     },
     "AI Answers" : {
@@ -1583,6 +1598,9 @@
     "Anglesite couldn't save your changes to this site's CMS." : {
 
     },
+    "Anglesite couldn't save your choice about the old addresses." : {
+
+    },
     "Anglesite couldn't save your changes to “%@”." : {
 
     },
@@ -1692,6 +1710,9 @@
 
     },
     "Anglesite couldn't unpublish the post." : {
+
+    },
+    "Anglesite couldn't update the old posts at %@. It tries again when you publish." : {
 
     },
     "Anglesite couldn't update your email protection records on Cloudflare. Try again." : {
@@ -2105,6 +2126,16 @@
     },
     "Before" : {
 
+    },
+    "Before, %@ had these DNS records: %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Before, %1$@ had these DNS records: %2$@"
+          }
+        }
+      }
     },
     "Before your first publish, pick what license covers your content. \"All rights reserved\" is a valid choice — Anglesite just never picks it for you silently." : {
 
@@ -3679,6 +3710,9 @@
     "Done. Mail servers can now read your mail security policy at %@." : {
 
     },
+    "Don't Keep Them" : {
+
+    },
     "Dots" : {
 
     },
@@ -4166,6 +4200,9 @@
 
     },
     "From your email provider" : {
+
+    },
+    "From your next publish, %@ shows only these posts. Nobody can reach your old server there anymore, and every other account on it loses its address. First move your followers, and make a backup of the server." : {
 
     },
     "Frontmatter (read from content.config.ts)" : {
@@ -4740,6 +4777,12 @@
 
     },
     "Keep new copies on" : {
+
+    },
+    "Keep Old Addresses…" : {
+
+    },
+    "Keep Old Addresses" : {
 
     },
     "Keep Old Mastodon Posts…" : {
@@ -7319,6 +7362,9 @@
     "Show the inspector to review a suggestion" : {
 
     },
+    "Show the old posts at %@?" : {
+
+    },
     "Show this comment" : {
 
     },
@@ -8025,6 +8071,9 @@
 
     },
     "The new title is saved on the site itself." : {
+
+    },
+    "The old links to these posts open them:" : {
 
     },
     "The original is unchanged." : {
@@ -9645,6 +9694,9 @@
 
     },
     "iPhone/iPad" : {
+
+    },
+    "Is %@ your own domain? Then the old links to your posts can go on working." : {
 
     },
     "low confidence" : {

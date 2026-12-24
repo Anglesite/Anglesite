@@ -3689,7 +3689,7 @@ final class SiteWindowModel {
         // Before the network waits below. A window that closed while the site loaded must not start
         // follows that nothing can stop.
         if !isClosed, !Task.isCancelled { configureMastodonMove(for: currentSite) }
-        oldPosts.configure(sourceDirectory: currentSite.sourceDirectory)
+        oldPosts.configure(sourceDirectory: currentSite.sourceDirectory, configDirectory: currentSite.configDirectory)
         cleanup.configure(site: currentSite)
         reader.configure(site: currentSite)
         followers.configure(site: currentSite)
