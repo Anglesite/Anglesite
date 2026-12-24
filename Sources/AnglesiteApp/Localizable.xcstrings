@@ -748,6 +748,9 @@
     "Adding your old account to your site…" : {
 
     },
+    "Adding your old posts to your site…" : {
+
+    },
     "Address" : {
 
     },
@@ -6477,6 +6480,9 @@
     "Reading the settings for %@…" : {
 
     },
+    "Reading your archive…" : {
+
+    },
     "Reading your old account…" : {
 
     },
@@ -6619,6 +6625,9 @@
 
     },
     "Remove this post?" : {
+
+    },
+    "Removing the old posts from your site…" : {
 
     },
     "Remove “%@” from Anglesite?" : {
