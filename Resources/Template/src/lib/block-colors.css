@@ -13,7 +13,7 @@
 
    This file lives in src/lib/ so it reaches every site with the blocks that import it: the app
    keeps src/lib/ current on every open, while a block added to an older site arrives alone.
-   src/lib/content-blocks.spec.ts works the clamp out and checks it on every palette. */
+   src/components/content-blocks.spec.ts works the clamp out and checks it on every palette. */
 
 :root {
   --color-primary-ui: var(--color-primary);

@@ -13,7 +13,7 @@
  * and the absence of any policy resolves to null (all rights reserved — the legal default),
  * never to a permissive license.
  */
-import { ENTRY_COLLECTIONS, type EntryCollection } from "./collections.ts";
+import { ENTRY_COLLECTIONS, type EntryCollectionName } from "./collections.ts";
 
 /** A license the site can point at: a canonical URL plus a human-readable label. */
 export interface LicenseRef {
@@ -106,7 +106,7 @@ export function normalizeUsage(raw: unknown): AIUsage {
 }
 
 /** Every collection that can carry a license — the routed collections plus `blog`. */
-export type LicensableCollection = EntryCollection | "blog";
+export type LicensableCollection = EntryCollectionName | "blog";
 
 export interface LicensingPolicy {
   /** Site-wide default, or null for "assert nothing". */

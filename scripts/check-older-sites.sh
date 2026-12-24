@@ -30,6 +30,7 @@ usage() { echo "usage: check-older-sites.sh make|build <dir>" >&2; exit 64; }
 mkdir -p "$2"
 DIR=$(cd "$2" && pwd)
 cd "$(dirname "$0")/.."
+SELF=$PWD/scripts/check-older-sites.sh
 
 make_sites() {
     local entry date commit files
@@ -47,25 +48,33 @@ make_sites() {
     done
 }
 
+build_site() {
+    cd "$1/Site.anglesite/Source"
+    if [[ -f package-lock.json ]]; then npm ci --no-audit --no-fund; else npm install --no-audit --no-fund; fi
+    npm run build
+    # The Worker as a publish bundles it, with every social endpoint on.
+    npx wrangler deploy --dry-run --outdir "$1/bundle"
+}
+
 build_sites() {
-    local entry site
+    local entry date failed=()
     for entry in "${COMMITS[@]}"; do
-        site="$DIR/${entry%%:*}/Site.anglesite/Source"
-        echo "::group::Site of ${entry%%:*}"
-        (
-            cd "$site"
-            if [[ -f package-lock.json ]]; then npm ci --no-audit --no-fund; else npm install --no-audit --no-fund; fi
-            npm run build
-            # The Worker as a publish bundles it, with every social endpoint on.
-            npx wrangler deploy --dry-run --outdir "$DIR/${entry%%:*}/bundle"
-        )
+        date=${entry%%:*}
+        echo "::group::Site of $date"
+        # A process of its own, because `set -e` does nothing in a condition.
+        "$SELF" build-one "$DIR/$date" || failed+=("$date")
         echo "::endgroup::"
     done
+    if [[ ${#failed[@]} -gt 0 ]]; then
+        echo "::error::The site of ${failed[*]} doesn't build after this app updates it. See docs/ci-troubleshooting.md, older-sites."
+        exit 1
+    fi
     echo "✓ every older site builds after its update."
 }
 
 case "$1" in
     make) make_sites ;;
     build) build_sites ;;
+    build-one) build_site "$DIR" ;;
     *) usage ;;
 esac
