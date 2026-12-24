@@ -3529,7 +3529,9 @@ final class SiteWindowModel {
         dependencySyncOffers = migration.dependencyOffers ?? DependencySyncOffers()
         // The packages may need a download, so the loading view says what takes the time.
         if !migration.packagePaths.isEmpty { preview.isUpdatingDependencies = true }
-        siteUpdateNotice = SiteOpenUpdateNotice.build(migration: migration)
+        siteUpdateNotice = SiteOpenUpdateNotice.build(
+            migration: migration,
+            runsServerCode: WranglerConfigFile.runsWorker(configDirectory: resolved.configDirectory))
         siteUpdatedAt = .now
         if !migration.committed {
             // Files are correctly migrated on disk (git-recoverable either way) but the commit

@@ -75,9 +75,14 @@ public struct SiteOpenUpdateNotice: Sendable, Equatable {
     /// Builds the notice for one site open, or `nil` when there is nothing to tell the owner
     /// (nothing written, and no dependency update applied or held back).
     ///
-    /// - Parameter migration: What `ExistingSiteMigration.run` wrote. In its `dependencyOffers`,
-    ///   the updates, additions and overrides landed; held-back bumps are reported as kept (#1440).
-    public static func build(migration: ExistingSiteMigration.Report) -> SiteOpenUpdateNotice? {
+    /// - Parameters:
+    ///   - migration: What `ExistingSiteMigration.run` wrote. In its `dependencyOffers`, the
+    ///     updates, additions and overrides landed; held-back bumps are reported as kept (#1440).
+    ///   - runsServerCode: Whether the site has server code online (`WranglerConfigFile.runsWorker`).
+    ///     Without it, a publish brings visitors nothing from an update of that code.
+    public static func build(
+        migration: ExistingSiteMigration.Report, runsServerCode: Bool = false
+    ) -> SiteOpenUpdateNotice? {
         let dependencyOffers = migration.dependencyOffers
         var details: [String] = []
 
@@ -177,15 +182,21 @@ public struct SiteOpenUpdateNotice: Sendable, Equatable {
         }
         return SiteOpenUpdateNotice(
             message: message, details: details,
-            publishMessage: changesServerCode(migration)
+            // A publish builds only committed work (#2255), so it can't bring the rest online yet.
+            publishMessage: runsServerCode && migration.committed && changesServerCode(migration)
                 ? "Anglesite updated this site's server code. Publish the site to put it online." : nil)
     }
 
-    /// Whether the pass changed what the site's Worker runs: its own code, less the tests beside
-    /// it, or one of the packages that it is made of.
+    /// Whether the pass changed what the site's Worker runs: its code in `worker/`, less the tests
+    /// and type declarations there, an EmDash site's own entry and middleware, or one of the
+    /// packages that it is made of. Not the pages that an EmDash site's Worker renders.
     private static func changesServerCode(_ migration: ExistingSiteMigration.Report) -> Bool {
         let files = migration.refreshedPaths + migration.restoredPaths + migration.removedPaths
-        return files.contains { $0.hasPrefix("worker/") && !$0.hasSuffix(".test.ts") }
+        return files.contains { path in
+            path == "src/worker.ts" || path == "src/middleware.ts"
+                || path.hasPrefix("worker/") && path.hasSuffix(".ts")
+                && !path.hasSuffix(".test.ts") && !path.hasSuffix(".d.ts")
+        }
             || migration.dependencyOffers?.updates.contains { $0.name.hasPrefix("@dwk/") } == true
     }
 }
