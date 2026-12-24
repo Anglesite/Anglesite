@@ -54,7 +54,7 @@ public enum DependencyPeerCheck {
     /// - Parameters:
     ///   - updates: The bump offers `DependencySync.diff` produced.
     ///   - foreignPeerRequirements: Foreign-dependency name → its `peerDependencies` map,
-    ///     as returned by ``foreignPeerRequirements(sourceDirectory:untrackedDependencyNames:)``.
+    ///     as returned by ``foreignPeerRequirements(sourceDirectory:untrackedDependencyNames:configDirectory:)``.
     /// - Returns: The offers that passed every peer check (`allowed`) and the ones a
     ///   blocker excludes (`held`), each with its full blocker list.
     public static func partition(
@@ -109,7 +109,7 @@ public enum DependencyPeerCheck {
     ///   - untrackedDependencyNames: The site dependencies the template's `package.json`
     ///     doesn't declare — the only packages whose peer ranges are foreign constraints.
     ///   - configDirectory: The site's `Config/`, whose copy of the last lockfile answers for a
-    ///     package that neither source has: see ``replacedLockfileName``.
+    ///     package that neither source has: see `replacedLockfileName`.
     /// - Returns: Foreign-dependency name → its non-empty `peerDependencies` map; names
     ///   with no readable peer requirements are simply absent.
     public static func foreignPeerRequirements(
@@ -146,7 +146,7 @@ public enum DependencyPeerCheck {
     ///   - untrackedDependencyNames: The site dependencies the template doesn't declare.
     ///   - trackedDependencyNames: The packages the template declares.
     ///   - configDirectory: The site's `Config/`, whose copy of the last lockfile is read when
-    ///     the site has none: see ``replacedLockfileName``.
+    ///     the site has none: see `replacedLockfileName`.
     /// - Returns: Package name → the ranges required of it; empty without a readable lockfile.
     public static func foreignRequirements(
         sourceDirectory: URL,
