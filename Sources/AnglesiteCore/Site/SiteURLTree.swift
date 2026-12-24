@@ -170,10 +170,13 @@ private final class DirectoryBuilder {
         children.append(contentsOf: undatedLeaves)
         children.append(contentsOf: directoryNodes(feedCollections: feedCollections,
                                                    contentTypes: contentTypes))
+        // A collection served from another folder has no page at `/<collection>/`, so its row
+        // opens the folder that does serve it (#2675).
+        let servedRoute = indexPage == nil && pages.isEmpty ? entries.first?.routeBase : nil
         return URLTreeNode(
             id: "dir:\(route)",
             title: directoryTitle(segment: segment, collection: collectionName, contentTypes: contentTypes),
-            route: route,
+            route: servedRoute ?? route,
             kind: .directory(collection: collectionName,
                              hasFeed: collectionName.map(feedCollections.contains) ?? false),
             children: children)

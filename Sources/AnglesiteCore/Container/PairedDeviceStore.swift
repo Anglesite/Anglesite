@@ -2,7 +2,7 @@ import Foundation
 
 /// Registry of paired Anywhere-runtime devices, persisted as JSON — mirrors `ACPAgentStore`
 /// exactly (synchronous, not an actor; tiny; touched rarely — Settings edits and pairing events).
-public final class PairedDeviceStore: @unchecked Sendable {
+public final class PairedDeviceStore: Sendable {
     /// The store's original hand-rolled encoder/decoder never set a date strategy, so `Date`
     /// values (`PairedDevice.pairedAt`/`lastConnectedAt`, the revocation tombstone timestamps)
     /// were written with `JSONEncoder`'s default `.deferredToDate` (a raw numeric

@@ -1,4 +1,5 @@
 import Foundation
+import Synchronization
 import AnglesiteCore
 import Containerization
 
@@ -29,10 +30,9 @@ import Containerization
 /// recorded. `reapStranded` runs only on the failure paths that call `stopBareContainer`, and
 /// always after it — a VM the container *could* stop is `.stopped` by then and skipped; only a
 /// genuinely stranded one is still `.running`.
-final class OrphanReapingVirtualMachineManager: VirtualMachineManager, @unchecked Sendable {
+final class OrphanReapingVirtualMachineManager: VirtualMachineManager {
     private let wrapped: any VirtualMachineManager
-    private let lock = NSLock()
-    private var created: [any VirtualMachineInstance] = []
+    private let created = Mutex<[any VirtualMachineInstance]>([])
 
     init(wrapping wrapped: any VirtualMachineManager) {
         self.wrapped = wrapped
@@ -40,7 +40,7 @@ final class OrphanReapingVirtualMachineManager: VirtualMachineManager, @unchecke
 
     func create(config: some VMCreationConfig) async throws -> any VirtualMachineInstance {
         let vm = try await wrapped.create(config: config)
-        lock.withLock { created.append(vm) }
+        created.withLock { $0.append(vm) }
         return vm
     }
 
@@ -50,7 +50,7 @@ final class OrphanReapingVirtualMachineManager: VirtualMachineManager, @unchecke
     /// and there is nothing to release). Anything else is logged rather than silently leaked
     /// ("logs are sacred"), including the manual-recovery hint from #785.
     func reapStranded(onOutput: @Sendable (String, LogCenter.Stream) -> Void) async {
-        let instances = lock.withLock {
+        let instances = created.withLock { created in
             let snapshot = created
             created.removeAll()
             return snapshot

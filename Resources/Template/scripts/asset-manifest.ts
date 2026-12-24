@@ -5,23 +5,22 @@
  *
  * Cloudflare doesn't report a version's asset manifest, so going back to an earlier version
  * depends on the app keeping its own copy. The app runs this script in the site's container just
- * before `wrangler deploy` and records the result once Cloudflare has confirmed it holds every
+ * before the deploy and records the result once Cloudflare has confirmed it holds every
  * file. Run it as:
  *
  *     npx tsx scripts/asset-manifest.ts [assets-directory]
  *
  * It prints `{"version":1,"directory":…,"manifest":{"/path":{"hash","size"}}}` to stdout. With no
  * argument, the directory is the one the build pointed the deploy at: Build Output v1's
- * `workers/default/assets` for an EmDash site on adapter 15 (`build-output.ts`; `cf` hashes its
- * assets the same way), `dist/server/wrangler.json`'s `assets.directory` for one on adapter 14,
- * otherwise `dist`.
+ * `workers/default/assets` for an EmDash site on adapter 15 (`build-output.ts`),
+ * `dist/server/wrangler.json`'s `assets.directory` for one on adapter 14, otherwise `dist`, whose
+ * files a static site's publish uploads as they are.
  *
- * It reproduces wrangler's own manifest (`buildAssetManifest` in wrangler 4.169.0, the version
- * the template pins exactly). A hash is the first 32 hex characters of BLAKE3 over the file's
- * base64 contents followed by its extension, through the same `hash-wasm` wrangler bundles. The
- * files wrangler leaves out are left out here: `.assetsignore`, `_headers`, `_redirects`,
- * directories and whatever `.assetsignore` lists. `asset-manifest.test.ts` checks the result
- * against what the pinned wrangler actually sends.
+ * It reproduces the manifest that `cf` sends, which is the one wrangler sent. A hash is the first
+ * 32 hex characters of BLAKE3 over the file's base64 contents followed by its extension, through
+ * the same `hash-wasm`. The files `cf` leaves out are left out here: `.assetsignore`, `_headers`,
+ * `_redirects`, directories and whatever `.assetsignore` lists. `asset-manifest.test.ts` checks
+ * the result against what the pinned `cf` actually sends.
  *
  * `.assetsignore` uses gitignore patterns, matched without regard to case. Only patterns that
  * name paths outright are supported: plain names, optionally anchored with a leading `/` or
@@ -31,10 +30,10 @@
  *
  * Exit status:
  * - 0: the manifest is on stdout.
- * - 1: wrangler will refuse these assets, for one of the reasons it checks per file or in
+ * - 1: `cf` will refuse these assets, for one of the reasons it checks per file or in
  *   `.assetsignore` (a file over 25 MiB, a Pages `_worker.js` with no `.assetsignore`, an
  *   `.assetsignore` that isn't UTF-8 or contains a null character). The script doesn't check
- *   wrangler's limit on the number of files, which depends on the account's plan, so a deploy can
+ *   the limit on the number of files, which depends on the account's plan, so a deploy can
  *   still fail after a 0.
  * - 2: no manifest was recorded, for any other reason: a pattern it can't reproduce, no assets
  *   directory, an unreadable file, `hash-wasm` not installed (a site whose dependencies predate
@@ -61,24 +60,24 @@ export interface AssetManifestOutput {
   manifest: AssetManifest;
 }
 
-/** wrangler's per-file limit (25 MiB). */
+/** Cloudflare's per-file limit (25 MiB). */
 export const MAX_ASSET_SIZE = 26_214_400;
 
-/** The file names wrangler always leaves out, at the top of the assets directory. */
+/** The file names `cf` always leaves out, at the top of the assets directory. */
 const ALWAYS_IGNORED = ["/.assetsignore", "/_redirects", "/_headers"];
 
-/** The manifest can't be reproduced the way wrangler would build it. */
+/** The manifest can't be reproduced the way `cf` would build it. */
 export class UnsupportedAssetsError extends Error {
   override name = "UnsupportedAssetsError";
 }
 
-/** wrangler will refuse these assets, so there is nothing to record. */
+/** `cf` will refuse these assets, so there is nothing to record. */
 export class InvalidAssetsError extends Error {
   override name = "InvalidAssetsError";
 }
 
 interface Pattern {
-  /** Path segments, lowercased (wrangler's matcher ignores case). */
+  /** Path segments, lowercased (`cf`'s matcher ignores case). */
   segments: string[];
   /** Leading `/` or a `/` between segments: matched from the top of the assets directory only. */
   anchored: boolean;
@@ -87,13 +86,13 @@ interface Pattern {
 }
 
 /**
- * Parses `.assetsignore` lines (plus the patterns wrangler always adds) into matchers, or throws
+ * Parses `.assetsignore` lines (plus the patterns `cf` always adds) into matchers, or throws
  * `UnsupportedAssetsError` for a pattern this script doesn't reproduce.
  */
 export function parseIgnorePatterns(lines: string[]): Pattern[] {
   const patterns: Pattern[] = [];
   for (const raw of lines) {
-    // wrangler's matcher drops trailing whitespace, which includes the `\r` of a CRLF line.
+    // `cf`'s matcher drops trailing whitespace, which includes the `\r` of a CRLF line.
     const line = raw.replace(/\s+$/, "");
     if (line === "" || line.startsWith("#")) continue;
     if (/^\s/.test(line)) {
@@ -133,13 +132,13 @@ export function isIgnored(path: string, patterns: Pattern[]): boolean {
   return false;
 }
 
-/** wrangler's manifest key: the path from the assets directory, `/`-separated, with a leading `/`. */
+/** The manifest's key for a file: the path from the assets directory, `/`-separated, with a leading `/`. */
 function manifestKey(relativePath: string): string {
   if (isAbsolute(relativePath)) throw new Error("Expected relative path");
   return "/" + relativePath.split(sep).join("/");
 }
 
-/** Builds the manifest for `directory` exactly as wrangler 4.169.0 would. */
+/** Builds the manifest for `directory` exactly as `cf` would. */
 export async function buildAssetManifest(directory: string): Promise<AssetManifest> {
   let assetsIgnore: string | undefined;
   let bytes: Buffer | undefined;
@@ -149,7 +148,7 @@ export async function buildAssetManifest(directory: string): Promise<AssetManife
     if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error;
   }
   if (bytes) {
-    // As wrangler reads it: strict UTF-8 (a malformed byte is an error, not U+FFFD), no NUL.
+    // As `cf` reads it: strict UTF-8 (a malformed byte is an error, not U+FFFD), no NUL.
     try {
       assetsIgnore = new TextDecoder("utf-8", { fatal: true }).decode(bytes);
     } catch {
@@ -168,8 +167,8 @@ export async function buildAssetManifest(directory: string): Promise<AssetManife
     const key = manifestKey(relativePath);
     if (isIgnored(key.slice(1), patterns)) continue;
     const path = join(directory, relativePath);
-    // `stat`, like wrangler, follows links: a link to a file is uploaded as that file. The
-    // listing is Node's, as wrangler's is, so it treats a link to a directory the same way too.
+    // `stat`, like `cf`, follows links: a link to a file is uploaded as that file. The
+    // listing is Node's, as `cf`'s is, so it treats a link to a directory the same way too.
     const stats = statSync(path);
     if (stats.isDirectory()) continue;
     if (assetsIgnore === undefined && relativePath.startsWith("_worker.js")) {
@@ -189,7 +188,7 @@ export async function buildAssetManifest(directory: string): Promise<AssetManife
   return Object.fromEntries(Object.entries(manifest).sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0)));
 }
 
-/** The assets directory wrangler deploys from in `siteRoot` (see the header). */
+/** The assets directory the deploy uploads in `siteRoot` (see the header). */
 export function resolveAssetsDirectory(siteRoot: string): string {
   const output = resolveBuildOutput(siteRoot);
   if (output.layout === "build-output-v1") return output.publicDir;
@@ -218,7 +217,7 @@ async function main(args: string[]): Promise<number> {
     return 0;
   } catch (error) {
     if (error instanceof InvalidAssetsError) {
-      console.error(`asset-manifest: wrangler will refuse these assets: ${error.message}`);
+      console.error(`asset-manifest: Cloudflare will refuse these assets: ${error.message}`);
       return 1;
     }
     console.error(`asset-manifest: not recorded: ${(error as Error).message}`);

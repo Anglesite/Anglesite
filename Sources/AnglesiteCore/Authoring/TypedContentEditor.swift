@@ -71,6 +71,23 @@ public enum TypedContentEditor {
         read(from: FrontmatterDocument.parse(contents), descriptor: descriptor)
     }
 
+    /// The fields whose value in the file the form can't show in full: one written in a form that
+    /// ``FrontmatterDocument`` doesn't read, or text where the form has a list and the reverse.
+    /// Editing one would drop what isn't shown, so the form locks it.
+    public static func lockedFields(in contents: String, descriptor: ContentTypeDescriptor) -> Set<String> {
+        let doc = FrontmatterDocument.parse(contents)
+        return Set(descriptor.fields.filter { field in
+            guard field.kind != .markdown, let value = doc.value(for: field.name) else { return false }
+            if !doc.isReadInFull(field.name) { return true }
+            switch (field.kind, value) {
+            case (.string, .array(let items)), (.text, .array(let items)): return !items.isEmpty
+            case (.stringArray, .string(let text)), (.imageArray, .string(let text)): return !text.isEmpty
+            case (.stringArray, .objectArray), (.imageArray, .objectArray): return true
+            default: return false
+            }
+        }.map(\.name))
+    }
+
     /// Reads field values from an already-parsed document. `write` reuses this to derive the current
     /// values without re-parsing `contents` a second time.
     private static func read(from doc: FrontmatterDocument, descriptor: ContentTypeDescriptor) -> Values {

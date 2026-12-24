@@ -226,7 +226,7 @@ the declared-vs-live check — runs against the wrong assumptions.
 
 ## Deploy-time validation (#1173)
 
-Two independent checks run before `wrangler deploy`, closing the gap `DeployCoordinator.resolveSiteURL`
+Two independent checks run before the site is uploaded, closing the gap `DeployCoordinator.resolveSiteURL`
 used to document bluntly: a configured domain "is never verified to be live."
 
 - **Structural (template-side, network-free).** `pre-deploy-check.ts`'s `checkAnglesiteConfig`

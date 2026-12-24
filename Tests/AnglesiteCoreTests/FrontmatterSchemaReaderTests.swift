@@ -116,9 +116,10 @@ struct FrontmatterSchemaReaderTests {
         #expect(FrontmatterSchemaReader.declaredFields(
             forCollection: "blog", inContentConfig: Self.importingConfig, loadModule: load) == ["title", "typography"])
         #expect(requested.isEmpty, "an inline schema needs no module")
+        // `...socialFields` is an object in the same module, so its key counts too (#2675).
         #expect(FrontmatterSchemaReader.declaredFields(
             forCollection: "notes", inContentConfig: Self.importingConfig, loadModule: load)
-            == ["publishDate", "typography"])
+            == ["posse", "publishDate", "typography"])
         #expect(FrontmatterSchemaReader.declaredFields(
             forCollection: "articles", inContentConfig: Self.importingConfig, loadModule: load)
             == ["title", "publishDate"])
@@ -151,7 +152,7 @@ struct FrontmatterSchemaReaderTests {
         try Self.schemasModule.write(
             to: lib.appendingPathComponent("content-schemas.ts"), atomically: true, encoding: .utf8)
         #expect(FrontmatterSchemaReader.declaredFields(forCollection: "notes", siteDirectory: root)
-            == ["publishDate", "typography"])
+            == ["posse", "publishDate", "typography"])
 
         // A specifier that climbs out of the site is not followed.
         let escaping = Self.importingConfig.replacingOccurrences(

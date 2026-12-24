@@ -166,6 +166,7 @@ enum AXID {
     static let mastodonMoveFollowAgain = "mastodonMove.followAgain"
     static let mastodonMoveConfirm = "mastodonMove.confirm"
     static let mastodonMoveOpenPage = "mastodonMove.openPage"
+    static let mastodonMoveCloseServer = "mastodonMove.closeServer"
 
     /// Every hand-assigned identifier, for `AXIDTests`' uniqueness/format checks (the
     /// toolbar family is generated from `SiteToolbarItemID`, and the per-worker / per-site
@@ -183,7 +184,7 @@ enum AXID {
         settingsOwnerPasswordCopy, settingsOwnerPasswordNew,
         settingsCopySiteAddress, settingsCopyGravatarAddress,
         mastodonMoveHandle, mastodonMoveSignIn, mastodonMoveCopyProfile, mastodonMoveFollowAgain,
-        mastodonMoveConfirm, mastodonMoveOpenPage,
+        mastodonMoveConfirm, mastodonMoveOpenPage, mastodonMoveCloseServer,
         settingsTypographySourceCheck,
         debugSourceFilter, debugStreamFilter, debugSearchField,
         debugPauseToggle, debugAutoScrollToggle,

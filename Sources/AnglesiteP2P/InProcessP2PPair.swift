@@ -1,4 +1,5 @@
 import Foundation
+import Synchronization
 
 /// Loopback pair of ``P2PConnection`` endpoints: whatever one end sends, the other receives, per
 /// channel. Stands in for a real WebRTC peer connection in tests and local demos (spec §Architecture
@@ -32,8 +33,7 @@ public struct InProcessP2PPair: Sendable {
         /// use begins. `make()`'s public signature is synchronous, so it cannot `await` into this
         /// actor to assign a normal actor-isolated stored property after construction; routing the
         /// assignment through a `nonisolated` box (a plain, non-actor class) sidesteps that without
-        /// changing the public API. Safe because the single write always happens-before any `send`,
-        /// `inbound`, or `close` call that reads it.
+        /// changing the public API.
         private nonisolated let peerBox = PeerBox()
 
         /// Per-channel `AsyncStream` state, outside actor isolation — see the type doc comment.
@@ -82,65 +82,63 @@ public struct InProcessP2PPair: Sendable {
 }
 
 /// Holds an ``InProcessP2PPair/End``'s peer reference outside actor isolation so it can be set
-/// synchronously by `wire(to:)`. Not thread-safe by construction — safe only because the single
-/// write happens before any concurrent read (see `End.peerBox`'s doc comment).
-private final class PeerBox: @unchecked Sendable {
-    var peer: InProcessP2PPair.End?
+/// synchronously by `wire(to:)`.
+private final class PeerBox: Sendable {
+    private let stored = Mutex<InProcessP2PPair.End?>(nil)
+
+    var peer: InProcessP2PPair.End? {
+        get { stored.withLock { $0 } }
+        set { stored.withLock { $0 = newValue } }
+    }
 }
 
 /// Lock-guarded per-channel `AsyncStream` state for an ``InProcessP2PPair/End``. Exists so
 /// `inbound(_:)` can satisfy `P2PConnection`'s synchronous requirement without actor isolation
-/// (see `End`'s type doc comment); `@unchecked Sendable` because `NSLock` — not the type system —
-/// is what makes concurrent access safe here.
-private final class ChannelBox: @unchecked Sendable {
-    private let lock = NSLock()
-    private var streams: [P2PChannelID: AsyncStream<Data>] = [:]
-    private var continuations: [P2PChannelID: AsyncStream<Data>.Continuation] = [:]
-    private var closed = false
+/// (see `End`'s type doc comment).
+private final class ChannelBox: Sendable {
+    /// What the lock guards.
+    private struct Channels {
+        var streams: [P2PChannelID: AsyncStream<Data>] = [:]
+        var continuations: [P2PChannelID: AsyncStream<Data>.Continuation] = [:]
+        var closed = false
 
-    var isClosed: Bool {
-        lock.lock()
-        defer { lock.unlock() }
-        return closed
+        mutating func pair(
+            for channel: P2PChannelID
+        ) -> (stream: AsyncStream<Data>, continuation: AsyncStream<Data>.Continuation) {
+            if let stream = streams[channel], let continuation = continuations[channel] {
+                return (stream, continuation)
+            }
+            let (stream, continuation) = AsyncStream<Data>.makeStream(of: Data.self)
+            streams[channel] = stream
+            continuations[channel] = continuation
+            return (stream, continuation)
+        }
     }
 
+    private let channels = Mutex(Channels())
+
+    var isClosed: Bool { channels.withLock { $0.closed } }
+
     func inbound(_ channel: P2PChannelID) -> AsyncStream<Data> {
-        lock.lock()
-        defer { lock.unlock() }
-        let (stream, continuation) = channelPair(for: channel)
-        if closed {
-            continuation.finish()
+        channels.withLock { channels in
+            let (stream, continuation) = channels.pair(for: channel)
+            if channels.closed { continuation.finish() }
+            return stream
         }
-        return stream
     }
 
     func deliver(_ data: Data, on channel: P2PChannelID) {
-        lock.lock()
-        defer { lock.unlock() }
-        guard !closed else { return }
-        channelPair(for: channel).continuation.yield(data)
+        channels.withLock { channels in
+            guard !channels.closed else { return }
+            channels.pair(for: channel).continuation.yield(data)
+        }
     }
 
     func finishAll() {
-        lock.lock()
-        defer { lock.unlock() }
-        guard !closed else { return }
-        closed = true
-        for continuation in continuations.values {
-            continuation.finish()
+        channels.withLock { channels in
+            guard !channels.closed else { return }
+            channels.closed = true
+            for continuation in channels.continuations.values { continuation.finish() }
         }
-    }
-
-    /// Must be called with `lock` already held.
-    private func channelPair(
-        for channel: P2PChannelID
-    ) -> (stream: AsyncStream<Data>, continuation: AsyncStream<Data>.Continuation) {
-        if let stream = streams[channel], let continuation = continuations[channel] {
-            return (stream, continuation)
-        }
-        let (stream, continuation) = AsyncStream<Data>.makeStream(of: Data.self)
-        streams[channel] = stream
-        continuations[channel] = continuation
-        return (stream, continuation)
     }
 }

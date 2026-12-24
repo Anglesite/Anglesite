@@ -6,6 +6,9 @@ import Foundation
 /// `_anglesite-lan._tcp` (advertised by `LANHostAdvertiser`). Resolves each result to a DNS name
 /// + IP address and decodes its TXT record via `DiscoveredLANHost.init(txtRecord:dnsName:ipAddress:)`,
 /// dropping any result that fails to decode.
+///
+/// `@unchecked Sendable`: bridges a callback API. `lock` guards `browser`, `running` and
+/// `pendingConnections`; everything a resolve builds up is confined to `queue`, which is serial.
 public final class NWBonjourLANHostDiscovery: LANHostDiscovering, @unchecked Sendable {
     public static let serviceType = "_anglesite-lan._tcp"
 
@@ -201,7 +204,7 @@ public enum PlatformLANHostDiscovery {
 #else
 /// Platforms without `Network.framework` report no hosts — "Find on local network" is inert
 /// there rather than crashing or hanging indefinitely.
-public final class UnavailableLANHostDiscovery: LANHostDiscovering, @unchecked Sendable {
+public final class UnavailableLANHostDiscovery: LANHostDiscovering {
     public init() {}
     public func start(onUpdate: @escaping @Sendable ([DiscoveredLANHost]) -> Void) { onUpdate([]) }
     public func stop() {}

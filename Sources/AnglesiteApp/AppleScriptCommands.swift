@@ -112,6 +112,10 @@ private extension NSScriptCommand {
     }
 }
 
+/// Carries a suspended command into the task that runs its body.
+///
+/// `@unchecked Sendable`: `NSScriptCommand` isn't `Sendable`. The task that holds the box touches
+/// the command only on the main actor, once `suspendExecution()` has parked it.
 private final class AppleScriptCommandBox: @unchecked Sendable {
     let value: NSScriptCommand
 

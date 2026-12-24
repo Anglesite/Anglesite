@@ -93,6 +93,12 @@ final class TypedEntryEditorModel: InspectorEditorModel {
     /// ``showsControl(for:)``). Read once in `load()`, off the main actor; empty until then, and
     /// for a page singleton (no collection) or a schema `FrontmatterSchemaReader` can't read.
     private(set) var declaredOptionalFlagFields: Set<String> = []
+    /// The fields the form shows as locked, because the file has more for them than a control can
+    /// show and saving would drop the rest (#2675). See `TypedContentEditor.lockedFields`.
+    private(set) var lockedFields: Set<String> = []
+    /// `false` when the site works out this entry's address in code. `route` is then the page that
+    /// lists it, so nothing is saved for that address and the form has no search settings.
+    let hasKnownAddress: Bool
     var conflictDiskContents: String? {
         get { fileSession.conflictDiskContents }
         set { fileSession.conflictDiskContents = newValue }
@@ -109,6 +115,7 @@ final class TypedEntryEditorModel: InspectorEditorModel {
          sourceDirectory: URL,
          configDirectory: URL? = nil,
          siteID: String? = nil,
+         hasKnownAddress: Bool = true,
          gitCommit: @escaping NativeContentOperations.GitCommit = NativeContentOperations.processGitCommit,
          makeMicropubClient: @escaping MicropubClientFactory = TypedEntryEditorModel.defaultMicropubClientFactory()) {
         self.file = file
@@ -117,6 +124,7 @@ final class TypedEntryEditorModel: InspectorEditorModel {
         self.sourceDirectory = sourceDirectory
         self.configDirectory = configDirectory
         self.siteID = siteID
+        self.hasKnownAddress = hasKnownAddress
         self.gitCommit = gitCommit
         self.makeMicropubClient = makeMicropubClient
     }
@@ -147,7 +155,7 @@ final class TypedEntryEditorModel: InspectorEditorModel {
         if let config = try? String(contentsOf: sourceDirectory.appendingPathComponent(".site-config"), encoding: .utf8) {
             siteDefaultLangTag = SiteLanguageAsset.parseSettings(from: config).lang
         }
-        if let configDirectory,
+        if descriptor.declaration == nil, let configDirectory,
            let settings = try? await SiteConfigStore(configDirectory: configDirectory).load() {
             isCMSMode = CMSModeStatus.isProvisioned(settings: settings)
         } else {
@@ -190,7 +198,9 @@ final class TypedEntryEditorModel: InspectorEditorModel {
         // file+git — the site's canonical copy moves to the deployed CMS. `SiteConfigStore.load()`
         // (not the synchronous `.read(from:)`) is deliberate: this method runs on the main actor,
         // and `.read(from:)`'s own doc comment warns it blocks the calling thread on disk I/O.
-        if let configDirectory, let siteID,
+        // A collection the site brought itself stays in its files: its fields have no mf2
+        // properties to send, so the CMS would store an empty post (#2675).
+        if descriptor.declaration == nil, let configDirectory, let siteID,
            let settings = try? await SiteConfigStore(configDirectory: configDirectory).load(),
            CMSModeStatus.isProvisioned(settings: settings),
            let client = await makeMicropubClient(siteID, sourceDirectory) {
@@ -301,6 +311,7 @@ final class TypedEntryEditorModel: InspectorEditorModel {
     /// pass, #800 review fix round 1): `saveViaFile`'s entry-file commit must land *before* the
     /// robots-config commit, an ordering this method can't own without collapsing that sequence.
     private func applyRobotsConfig() throws -> Bool {
+        guard hasKnownAddress else { return false }
         let robotsChanged = try RobotsConfigFile.apply(
             source: robotsSource, noindex: noindexEnabled, disallowCrawl: disallowCrawlEnabled,
             path: route, under: sourceDirectory
@@ -417,8 +428,8 @@ final class TypedEntryEditorModel: InspectorEditorModel {
     /// Known residual: a frontmatter `slug:` override changes the route Astro serves but not this
     /// id — harmless here, since the id only has to be stable and unique per file.
     private var robotsSource: RobotsConfigSource {
-        if let collection = descriptor.collection {
-            let root = sourceDirectory.appendingPathComponent("src/content/\(collection)", isDirectory: true)
+        if let collection = descriptor.collection, let directory = descriptor.entriesDirectory {
+            let root = sourceDirectory.appendingPathComponent(directory, isDirectory: true)
             return .collection(collection, id: relativePath(of: file.url.deletingPathExtension(), under: root))
         }
         return .page(file: relativePath(of: file.url, under: sourceDirectory))
@@ -430,6 +441,7 @@ final class TypedEntryEditorModel: InspectorEditorModel {
         let read = TypedContentEditor.read(text, descriptor: descriptor)
         values = read
         savedValues = read
+        lockedFields = TypedContentEditor.lockedFields(in: text, descriptor: descriptor)
         numberDrafts.removeAll()
     }
 

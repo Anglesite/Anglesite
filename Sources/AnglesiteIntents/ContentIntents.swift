@@ -379,9 +379,11 @@ extension AddPostIntent {
         let coll = (collection?.isEmpty == false)
             ? collection!
             : ((filePath as NSString).deletingLastPathComponent as NSString).lastPathComponent
+        // An entry of a collection the site brought itself has the collection in its id too (#2675).
+        let slug = identifier.hasPrefix("\(coll)/") ? String(identifier.dropFirst(coll.count + 1)) : identifier
         // `contentType` is omitted: the memberwise init derives it from `coll` (#351), so the
         // collection→type-name mapping lives only in `PostEntity.contentTypeName(forCollection:)`.
-        return PostEntity(id: "\(siteID):post:\(identifier)", displayName: title, slug: identifier,
+        return PostEntity(id: "\(siteID):post:\(identifier)", displayName: title, slug: slug,
                           collection: coll, siteID: siteID)
     }
 }

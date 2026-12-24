@@ -18,6 +18,8 @@ public struct WorkerBindingSet: Sendable, Equatable {
         case sendEmail(destinationAddress: String)
         case text(String)
         case workerLoader
+        /// The site's published files, for a Worker that runs before them.
+        case assets
     }
 
     public struct NamedBinding: Sendable, Equatable {
@@ -87,26 +89,47 @@ public enum CloudflareConfigScript {
     /// The file name `cf` and `@astrojs/cloudflare` 15 read from the project root.
     public static let filename = "cloudflare.config.ts"
 
+    /// What Cloudflare records about the Worker's requests.
+    public struct Observability: Sendable, Equatable {
+        /// Whether every request is recorded, written out as a sampling rate of 1. When `false`
+        /// the file leaves the rate out, and Cloudflare's default applies.
+        public var recordsEveryRequest: Bool
+        /// Whether Workers Issues is on (#2095). A deploy whose file leaves it out turns it off.
+        public var issuesEnabled: Bool
+
+        public init(recordsEveryRequest: Bool = false, issuesEnabled: Bool = false) {
+            self.recordsEveryRequest = recordsEveryRequest
+            self.issuesEnabled = issuesEnabled
+        }
+    }
+
     /// The Worker to write.
     public struct Worker: Sendable, Equatable {
         public var name: String
         public var compatibilityDate: String
         public var compatibilityFlags: [String]
-        public var entrypoint: String
-        public var observabilityEnabled: Bool
-        public var cacheEnabled: Bool
+        /// The Worker's code, relative to the file. `nil` for a site that has only files.
+        public var entrypoint: String?
+        /// The paths that reach the Worker's code before a published file of the same name.
+        public var workerFirstRoutes: [String]
+        /// `nil` when Cloudflare records nothing, which is so for a site that has only files.
+        public var observability: Observability?
+        /// Whether Workers Caching is on. `nil` leaves the setting out of the file.
+        public var cacheEnabled: Bool?
         public var cronSchedules: [String]
         public var bindings: WorkerBindingSet
 
         public init(
-            name: String, compatibilityDate: String, compatibilityFlags: [String], entrypoint: String,
-            observabilityEnabled: Bool, cacheEnabled: Bool, cronSchedules: [String], bindings: WorkerBindingSet
+            name: String, compatibilityDate: String, compatibilityFlags: [String], entrypoint: String?,
+            workerFirstRoutes: [String] = [], observability: Observability?, cacheEnabled: Bool?,
+            cronSchedules: [String], bindings: WorkerBindingSet
         ) {
             self.name = name
             self.compatibilityDate = compatibilityDate
             self.compatibilityFlags = compatibilityFlags
             self.entrypoint = entrypoint
-            self.observabilityEnabled = observabilityEnabled
+            self.workerFirstRoutes = workerFirstRoutes
+            self.observability = observability
             self.cacheEnabled = cacheEnabled
             self.cronSchedules = cronSchedules
             self.bindings = bindings
@@ -176,9 +199,21 @@ public enum CloudflareConfigScript {
         lines.append("    name: \(literal(worker.name)),")
         lines.append("    compatibilityDate: \(literal(worker.compatibilityDate)),")
         lines.append("    compatibilityFlags: [\(worker.compatibilityFlags.map(literal).joined(separator: ", "))],")
-        lines.append("    entrypoint: \(literal(worker.entrypoint)),")
-        lines.append("    observability: { enabled: \(worker.observabilityEnabled) },")
-        lines.append("    cache: { enabled: \(worker.cacheEnabled) },")
+        if let entrypoint = worker.entrypoint {
+            lines.append("    entrypoint: \(literal(entrypoint)),")
+        }
+        if !worker.workerFirstRoutes.isEmpty {
+            lines.append("    assets: { runWorkerFirst: [\(worker.workerFirstRoutes.map(literal).joined(separator: ", "))] },")
+        }
+        if let observability = worker.observability {
+            var settings = ["enabled: true"]
+            if observability.recordsEveryRequest { settings.append("headSamplingRate: 1") }
+            if observability.issuesEnabled { settings.append("issues: { enabled: true }") }
+            lines.append("    observability: { \(settings.joined(separator: ", ")) },")
+        }
+        if let cacheEnabled = worker.cacheEnabled {
+            lines.append("    cache: { enabled: \(cacheEnabled) },")
+        }
         appendBlock(&lines, key: "triggers", open: "[", close: "]", entries: triggerLines)
         appendBlock(&lines, key: "env", open: "{", close: "}", entries: envLines)
         appendBlock(&lines, key: "exports", open: "{", close: "}", entries: exportLines)
@@ -218,6 +253,8 @@ public enum CloudflareConfigScript {
             return "bindings.text(\(literal(value)))"
         case .workerLoader:
             return "bindings.workerLoader()"
+        case .assets:
+            return "bindings.assets()"
         }
     }
 

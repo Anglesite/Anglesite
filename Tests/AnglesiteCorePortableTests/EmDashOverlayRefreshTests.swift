@@ -189,11 +189,14 @@ struct EmDashOverlayRefreshTests {
             }
 
             """
-        // The current overlay file is that one plus the worker exclusion, so the literal above
-        // cannot drift from what really shipped without this noticing.
+        // The current overlay file is that one plus the worker exclusion, with the test package's
+        // new name (#2081), so the literal above cannot drift from what really shipped without
+        // this noticing.
         let current = try String(
             contentsOf: git.appendingPathComponent("Resources/Template/emdash/tsconfig.json"), encoding: .utf8)
-        #expect(current == shipped.replacingOccurrences(of: #""dist"]"#, with: #""dist", "worker"]"#))
+        #expect(current == shipped
+            .replacingOccurrences(of: #""dist"]"#, with: #""dist", "worker"]"#)
+            .replacingOccurrences(of: "@cloudflare/vitest-pool-workers", with: "@cloudflare/vitest-plugin"))
 
         let untouched = try Self.makeSite(kind: .emdash, in: root.appendingPathComponent("u"))
         try Self.write(shipped, to: "tsconfig.json", in: untouched.sourceURL)

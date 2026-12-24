@@ -11,6 +11,9 @@ import Foundation
 /// losing a custom toolbar layout beats a launch crash. Call `purgeIfNeeded()` once, as early as
 /// possible and before any window with the guarded toolbar can be created (see
 /// `AppDelegate.applicationWillFinishLaunching`).
+///
+/// `@unchecked Sendable`: `UserDefaults` is documented as thread-safe, but isn't marked `Sendable`
+/// because a subclass might not be ([Swift Forums](https://forums.swift.org/t/why-isnt-userdefaults-sendable/88531)).
 public final class ToolbarConfigurationGuard: @unchecked Sendable {
     /// Shared instance bound to `UserDefaults.standard`. Tests construct their own with a scratch suite.
     public static let shared = ToolbarConfigurationGuard(defaults: .standard)

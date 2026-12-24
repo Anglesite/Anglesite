@@ -176,10 +176,22 @@ See [#644](https://github.com/Anglesite/Anglesite/issues/644) /
   prints a bare file name, so the annotation has no file location when two
   files in the repo share that name.
 - **Fails at "Check no test UserDefaults suites leaked":** a test used a
-  hand-rolled `UserDefaults(suiteName:)` instead of
-  `AnglesiteTestSupport`'s `TemporaryUserDefaults` and left a plist behind.
-  See `CONTRIBUTING.md` ▸ Testing and
+  hand-rolled `UserDefaults(suiteName:)` instead of `AnglesiteTestSupport`'s
+  `TemporaryUserDefaults` and left a plist behind, or a test process of this
+  job crashed before its clean-up. Suites that an earlier job left in the
+  scratch folder on the self-hosted Mac are not the cause: the step "Delete
+  test UserDefaults suites left by an earlier job" deletes them before the
+  tests. It does not touch `~/Library/Preferences`; a
+  `test-anglesite-*.plist` there stays until someone deletes it in the
+  runner's account. See `CONTRIBUTING.md` ▸ Testing and
   [#1727](https://github.com/Anglesite/Anglesite/issues/1727).
+- **Fails at "Delete test UserDefaults suites left by an earlier job":** a
+  leftover `test-anglesite-*` folder holds a file that the tests did not
+  write, so the step kept the folder. Each later job on that runner that
+  checks for leaks (`build-test`, `xcode27-compile`, `concurrency-tsan`)
+  fails here until someone deletes the folder. The log names the folder and
+  lists its contents. Look at the unexpected file, then delete the folder in
+  the runner's account.
 - **Fails at "Test" with suites named in the timing-sensitive filter still
   showing up:** they shouldn't run here at all — see the timing-sensitive step
   below; if one of them still executed in this lane, the skip filter and the
@@ -626,6 +638,14 @@ or a root config file. Make that change at site open (`ExistingSiteMigration`,
 or `StaticSiteWorker` for what the Worker code needs). To reproduce it, run
 `make`, the test with `ANGLESITE_OLDER_SITES` set to the folder, and `build`.
 
+The `template` job and `older-sites` also run `scripts/check-static-worker.sh`
+on the built site. It puts the config that the app writes for a static site
+(`Tests/AnglesiteCorePortableTests/Fixtures/StaticSite/`) into the site, as a
+publish does, bundles the Worker with `cf` and compares the files that `cf`
+would upload with `dist/`. It uploads nothing. A red there means that a publish
+would fail or send other files than the pre-deploy check scanned: look at the
+template's `cf` and `@cloudflare/vite-plugin` versions first.
+
 `linux-build-test` (portable SwiftPM targets, `swift:6.3.3-noble`
 container) is the Linux counterpart to `build-test`, but only compiles and
 tests the subset of targets that are Darwin-independent so far
@@ -723,8 +743,10 @@ covers the whole Mac and the nightly, so builds and the other steps overlap
 but build-test's test runs do not (the ThreadSanitizer suites, a small
 filtered set, are not locked). It is not wiped between jobs:
 `actions/checkout` cleans the workspace, but anything a job leaves elsewhere
-in the account's home (a leaked test `UserDefaults` suite, say) is still
-there for the next one. The account has no `sudo`, which is why the "Select
+in the account's home is still there for the next one. For the test
+`UserDefaults` suites that a crashed or cancelled run leaves, each job that
+checks for leaks first runs `scripts/check-test-userdefaults-leak.sh
+--clean-leftovers`. The account has no `sudo`, which is why the "Select
 latest available Xcode" steps use the Xcode the machine already has
 selected. Its tests share the machine-wide `scripts/swift-test.sh` lock with
 anyone else testing on that Mac.

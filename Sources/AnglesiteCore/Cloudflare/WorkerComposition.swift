@@ -17,12 +17,12 @@ public enum WorkerComposition {
         /// dashes, not starting with a dash) — it's interpolated into TOML and used as the
         /// Cloudflare project name, so anything else is rejected up front. Callers derive a
         /// conforming name via ``WorkerSiteName/derive(from:)``; passing a raw site UUID (upper-
-        /// case hex) is exactly the mistake that crash-looped every local `wrangler dev` (#1750).
+        /// case hex) is exactly the mistake that crash-looped every local preview of a Worker (#1750).
         case invalidSiteName(String)
         /// An emitted R2 `bucket_name` — whether derived from `siteName` or supplied via
         /// `ProvisionedResources` — fails wrangler's bucket rule
         /// (``WorkerSiteName/isValidR2BucketName(_:)``). Refused here so the failure surfaces as a
-        /// single clear error instead of a config-validation crash loop under `wrangler dev`.
+        /// single clear error instead of a config-validation crash loop under `cf dev`.
         case invalidR2BucketName(String)
         /// A route claim reached TOML generation without passing `WorkerRouteClaims` validation
         /// (callers derive claims via `WorkerRouteClaims.activeClaims`, which validates; this is
@@ -35,6 +35,10 @@ public enum WorkerComposition {
         /// the backstop, so EmDash's own bindings can never be shadowed.
         case notComposableOnEmDash(String)
     }
+
+    /// The Durable Object classes that the template's `worker/worker.ts` always exports, whether or
+    /// not a feature uses them.
+    static let durableObjectClasses = ["ActivityPubObject", "SolidPodObject"]
 
     /// Where the composed social endpoints run (#2162).
     public enum Host: Sendable, Equatable {
@@ -322,22 +326,30 @@ public enum WorkerComposition {
         /// ``Host/staticAssets`` composition; for ``Host/emdash``, left for `EmDashWorkerConfig`
         /// to merge with EmDash's own.
         public let cronSchedules: [String]
-        /// The same bindings as `toml`, as data, so `EmDashWorkerConfig` can also write them as
-        /// `cloudflare.config.ts` (#2081). Required, with no default: a hand-built value with an
+        /// The same bindings as `toml`, less the static-assets one, as data, so `EmDashWorkerConfig`
+        /// can also write them as `cloudflare.config.ts` (#2081). Required, with no default: a hand-built value with an
         /// empty set would deploy without the social bindings and give no error.
         public let bindings: WorkerBindingSet
+        /// The whole Worker of a ``Host/staticAssets`` composition, for `cloudflare.config.ts`
+        /// (#2081). `nil` for ``Host/emdash``, whose Worker `EmDashWorkerConfig` writes.
+        public let staticSiteWorker: CloudflareConfigScript.Worker?
 
         public init(
             toml: String, resources: ProvisionedResources, effectiveRoutes: [String], cronSchedules: [String] = [],
-            bindings: WorkerBindingSet
+            bindings: WorkerBindingSet, staticSiteWorker: CloudflareConfigScript.Worker? = nil
         ) {
             self.toml = toml
             self.resources = resources
             self.effectiveRoutes = effectiveRoutes
             self.cronSchedules = cronSchedules
             self.bindings = bindings
+            self.staticSiteWorker = staticSiteWorker
         }
     }
+
+    /// The Workers runtime that the composed Worker is written for, in both files.
+    static let compatibilityDate = "2026-07-15"
+    static let compatibilityFlags = ["nodejs_compat"]
 
     /// Whether `value` is a well-formed Workers Issues proof: exactly 64 lowercase hex characters.
     static func isIssuesProof(_ value: String) -> Bool {
@@ -448,19 +460,10 @@ public enum WorkerComposition {
     ///     ignores it. Wrangler turns Issues back *off* on any deploy whose config omits the key,
     ///     so this must be threaded on every deploy rather than set once. Defaults to `false`;
     ///     the local-dev path never passes it.
-    ///   - projectRoot: Absolute guest path the composed file's `main`, `[assets].directory`, and
-    ///     `migrations_dir` fields are rooted at, or `nil` (default) to leave them relative to the
-    ///     wrangler.toml's own location — wrangler's normal resolution and what the deploy path
-    ///     wants, since it writes its config inside the site root. The local-dev path (#1774)
-    ///     writes its ephemeral config *outside* the site tree
-    ///     (`/tmp/anglesite-workers-dev/<siteID>/wrangler.toml`, `ContainerizationControl
-    ///     .startWorkersDev`) so a transient session can never dirty the site's real, git-tracked
-    ///     config — but that means wrangler, which resolves every relative path field against the
-    ///     config file's own directory (not the process's CWD), can never find the real
-    ///     `worker/worker.ts` at `/workspace/site` with a bare relative path. Pass
-    ///     `"/workspace/site"` there to root every such field absolutely instead.
     ///   - host: Where the endpoints run (#2162). ``Host/staticAssets`` (the default) writes the
     ///     whole file; ``Host/emdash`` writes only the bindings, for `EmDashWorkerConfig` to merge.
+    ///   - heldDurableObjectClasses: The classes Cloudflare holds this Worker's objects for (#2081).
+    ///     Each stays declared, and the Worker's code with it, after its feature is turned off.
     /// - Returns: A ``WranglerConfiguration`` carrying the complete wrangler.toml string, the
     ///   resources it was composed with, and the effective `run_worker_first` route set.
     /// - Throws: ``ConfigError/invalidSiteName(_:)`` if `siteName` fails wrangler's lowercase
@@ -491,8 +494,8 @@ public enum WorkerComposition {
         mcpEnabled: Bool = false,
         issuesEnabled: Bool = false,
         issuesProof: String? = nil,
-        projectRoot: String? = nil,
-        host: Host = .staticAssets
+        host: Host = .staticAssets,
+        heldDurableObjectClasses: [String] = []
     ) throws -> WranglerConfiguration {
         guard isValidSiteName(siteName) else {
             throw ConfigError.invalidSiteName(siteName)
@@ -598,24 +601,31 @@ public enum WorkerComposition {
         }
         if host == .staticAssets {
             lines.append("name = \"\(siteName)\"")
-            lines.append("compatibility_date = \"2026-07-15\"")
-            lines.append("compatibility_flags = [\"nodejs_compat\"]")
+            lines.append("compatibility_date = \"\(compatibilityDate)\"")
+            lines.append("compatibility_flags = [\(compatibilityFlags.map { "\"\($0)\"" }.joined(separator: ", "))]")
         }
 
         let hasSocialFeatures = !workers.isEmpty
         // #1270 slice 3: a running experiment is the third enabler of Worker composition,
         // alongside an active catalog worker and inbox capture — a static-only site's first
         // running experiment gets a Worker for exactly its paths and nothing else (design §3).
+        var activeClasses: Set<String> = []
+        if hasActivityPub { activeClasses.insert("ActivityPubObject") }
+        if hasSolidPod || hasWebdav { activeClasses.insert("SolidPodObject") }
+        let keptClasses = durableObjectClasses.filter {
+            heldDurableObjectClasses.contains($0) && !activeClasses.contains($0)
+        }
         let composesWorker = hasSocialFeatures || inboxCaptureEnabled || hasRunningExperiment || mcpEnabled
+            || !keptClasses.isEmpty
         if composesWorker, host == .staticAssets {
-            lines.append("main = \"\(rooted("worker/worker.ts", projectRoot: projectRoot))\"")
+            lines.append("main = \"worker/worker.ts\"")
         }
         // An EmDash Worker's assets are the Cloudflare adapter's, and every social path reaches
         // that Worker: no static file sits at one, so there is nothing to route around.
         if host == .staticAssets {
             lines.append("")
             lines.append("[assets]")
-            lines.append("directory = \"\(rooted("dist", projectRoot: projectRoot))\"")
+            lines.append("directory = \"dist\"")
             if composesWorker {
                 lines.append("binding = \"ASSETS\"")
                 patterns = Set(WorkerRouteClaims.runWorkerFirstPatterns(effectiveClaims))
@@ -629,7 +639,7 @@ public enum WorkerComposition {
 
         if workers.contains(where: { $0.resources.needsD1 }), host == .staticAssets {
             lines.append(contentsOf: d1Block(
-                binding: "DB", siteName: siteName, id: resources.d1DatabaseID, projectRoot: projectRoot))
+                binding: "DB", siteName: siteName, id: resources.d1DatabaseID))
             recordD1("DB")
         }
 
@@ -641,8 +651,8 @@ public enum WorkerComposition {
         if hasRunningExperiment {
             lines.append(contentsOf: d1Block(
                 binding: "EXPERIMENTS_DB", siteName: siteName, migrationsDir: socialMigrationsDirectory,
-                id: resources.d1DatabaseID, projectRoot: projectRoot))
-            recordD1("EXPERIMENTS_DB", migrationsDir: rooted(socialMigrationsDirectory, projectRoot: projectRoot))
+                id: resources.d1DatabaseID))
+            recordD1("EXPERIMENTS_DB", migrationsDir: socialMigrationsDirectory)
         }
 
         // Keep the generic DB binding above for the other @dwk packages, while binding the same
@@ -650,8 +660,8 @@ public enum WorkerComposition {
         if hasIndieauth {
             lines.append(contentsOf: d1Block(
                 binding: "AUTH_DB", siteName: siteName, migrationsDir: socialMigrationsDirectory,
-                id: resources.d1DatabaseID, projectRoot: projectRoot))
-            recordD1("AUTH_DB", migrationsDir: rooted(socialMigrationsDirectory, projectRoot: projectRoot))
+                id: resources.d1DatabaseID))
+            recordD1("AUTH_DB", migrationsDir: socialMigrationsDirectory)
         }
 
         // Same shared per-site D1 database as DB/AUTH_DB, bound a third time under
@@ -659,8 +669,7 @@ public enum WorkerComposition {
         // table on first use, so no separate database or migration is needed here.
         if hasWebmentionReceive {
             lines.append(contentsOf: d1Block(
-                binding: "WEBMENTION_INBOX", siteName: siteName, id: resources.d1DatabaseID,
-                projectRoot: projectRoot))
+                binding: "WEBMENTION_INBOX", siteName: siteName, id: resources.d1DatabaseID))
             recordD1("WEBMENTION_INBOX")
         }
 
@@ -669,8 +678,7 @@ public enum WorkerComposition {
         // database or migration is needed here (matches the WEBMENTION_INBOX comment above).
         if hasMicropub {
             lines.append(contentsOf: d1Block(
-                binding: "MICROPUB_DB", siteName: siteName, id: resources.d1DatabaseID,
-                projectRoot: projectRoot))
+                binding: "MICROPUB_DB", siteName: siteName, id: resources.d1DatabaseID))
             recordD1("MICROPUB_DB")
         }
 
@@ -688,8 +696,7 @@ public enum WorkerComposition {
         // so no separate database or migration is needed here.
         if hasWebSub {
             lines.append(contentsOf: d1Block(
-                binding: "WEBSUB_DB", siteName: siteName, id: resources.d1DatabaseID,
-                projectRoot: projectRoot))
+                binding: "WEBSUB_DB", siteName: siteName, id: resources.d1DatabaseID))
             recordD1("WEBSUB_DB")
         }
 
@@ -708,8 +715,7 @@ public enum WorkerComposition {
         // migration is needed here (matches the WEBSUB_DB comment above).
         if hasMicrosub {
             lines.append(contentsOf: d1Block(
-                binding: "MICROSUB_DB", siteName: siteName, id: resources.d1DatabaseID,
-                projectRoot: projectRoot))
+                binding: "MICROSUB_DB", siteName: siteName, id: resources.d1DatabaseID))
             recordD1("MICROSUB_DB")
         }
 
@@ -811,6 +817,8 @@ public enum WorkerComposition {
             bindingSet.add("POD", .durableObject(className: "SolidPodObject"))
             bindingSet.durableObjectClasses.append("SolidPodObject")
         }
+        // Declared with no binding, so the endpoints stay off and the owner's data stays.
+        bindingSet.durableObjectClasses += keptClasses
 
         if inboxCaptureEnabled {
             lines.append("")
@@ -962,12 +970,24 @@ public enum WorkerComposition {
         }
 
         lines.append("")
+        var staticSiteWorker: CloudflareConfigScript.Worker?
+        if host == .staticAssets {
+            // `bindings` leaves ASSETS out, because an EmDash Worker gets it from the adapter.
+            let assets = WorkerBindingSet(env: composesWorker ? [.init(name: "ASSETS", binding: .assets)] : [])
+            staticSiteWorker = CloudflareConfigScript.Worker(
+                name: siteName, compatibilityDate: compatibilityDate, compatibilityFlags: compatibilityFlags,
+                entrypoint: composesWorker ? CloudflareConfigFile.staticSiteEntrypoint : nil,
+                workerFirstRoutes: patterns.sorted(),
+                observability: composesWorker ? .init(recordsEveryRequest: true, issuesEnabled: issuesEnabled) : nil,
+                cacheEnabled: nil, cronSchedules: cronSchedules, bindings: assets.merged(with: bindingSet))
+        }
         return WranglerConfiguration(
             toml: lines.joined(separator: "\n"),
             resources: resources,
             effectiveRoutes: patterns.sorted(),
             cronSchedules: cronSchedules,
-            bindings: bindingSet)
+            bindings: bindingSet,
+            staticSiteWorker: staticSiteWorker)
     }
 
     /// One `[[d1_databases]]` block bound to the shared per-site `\(siteName)-social` database.
@@ -976,11 +996,11 @@ public enum WorkerComposition {
     /// `EXPERIMENTS_DB` additionally carry a `migrations_dir` (the rest create their own tables
     /// on first use, so no migration is needed).
     private static func d1Block(
-        binding: String, siteName: String, migrationsDir: String? = nil, id: String?, projectRoot: String?
+        binding: String, siteName: String, migrationsDir: String? = nil, id: String?
     ) -> [String] {
         var block = ["", "[[d1_databases]]", "binding = \"\(binding)\"", "database_name = \"\(siteName)-social\""]
         if let migrationsDir {
-            block.append("migrations_dir = \"\(rooted(migrationsDir, projectRoot: projectRoot))\"")
+            block.append("migrations_dir = \"\(migrationsDir)\"")
         }
         if let id, !id.isEmpty {
             block.append("database_id = \"\(id)\"")
@@ -1007,15 +1027,6 @@ public enum WorkerComposition {
     /// name that would fail here never reaches `.site-config`/`wrangler.toml` either.
     static func isValidSiteName(_ siteName: String) -> Bool {
         WorkerSiteName.isValidWorkerName(siteName)
-    }
-
-    /// `relativePath` unchanged when `projectRoot` is `nil` (the deploy path's normal, wrangler-
-    /// relative-to-the-config-file resolution); otherwise `projectRoot` joined to it with exactly
-    /// one `/`, so a caller-supplied trailing slash on `projectRoot` never doubles up (#1774).
-    static func rooted(_ relativePath: String, projectRoot: String?) -> String {
-        guard let projectRoot else { return relativePath }
-        let trimmed = projectRoot.hasSuffix("/") ? String(projectRoot.dropLast()) : projectRoot
-        return "\(trimmed)/\(relativePath)"
     }
 
     /// Whether `value` is safe to interpolate as-is into a TOML basic string (`"..."`) — no

@@ -266,4 +266,98 @@ struct MastodonRefollowTests {
         #expect(await saved.follows.map(\.state) == [.sent, .accepted, .notFound])
         #expect(await saved.follows.first?.actor == Self.bo)
     }
+
+    // MARK: - Accounts that moved (#2694)
+
+    private static let newBo = "https://new.example/users/bo"
+
+    @Test("an account from a file that moved is followed at its new address")
+    func followsMovedAccountFromFile() async throws {
+        world.state.webfinger = ["acct:bo@social.example": Self.bo]
+        world.state.moves = [Self.bo: ("bo@new.example", Self.newBo)]
+        let saved = Saved([MastodonFollow(handle: "bo@social.example", actor: nil)])
+        try await refollow().run(saved.follows) { await saved.save($0) }
+        #expect(world.follows == [Self.newBo])
+        #expect(await saved.follows.map(\.actor) == [Self.newBo])
+    }
+
+    @Test("a new address that doesn't list the old one isn't followed")
+    func refusesUnprovenMove() async throws {
+        world.state.webfinger = ["acct:bo@social.example": Self.bo]
+        world.state.moves = [Self.bo: ("victim@new.example", Self.newBo)]
+        world.state.listsOldAddress = false
+        let saved = Saved([MastodonFollow(handle: "bo@social.example", actor: nil)])
+        try await refollow().run(saved.follows) { await saved.save($0) }
+        #expect(world.follows == [Self.bo])
+    }
+
+    @Test("the old and the new address in one file are one follow", arguments: [true, false])
+    func followsOldAndNewAddressOnce(oldComesFirst: Bool) async throws {
+        world.state.webfinger = ["acct:bo@social.example": Self.bo, "acct:bo@new.example": Self.newBo]
+        world.state.moves = [Self.bo: ("bo@new.example", Self.newBo)]
+        let handles = ["bo@social.example", "bo@new.example"]
+        let saved = Saved((oldComesFirst ? handles : handles.reversed()).map { MastodonFollow(handle: $0, actor: nil) })
+        try await refollow().run(saved.follows) { await saved.save($0) }
+        #expect(world.follows == [Self.newBo])
+        #expect(await saved.follows.map(\.state) == [.sent])
+    }
+
+    @Test("an account that moved after the first round is asked at its new address in the second")
+    func secondRoundTakesNewAddress() async throws {
+        let saved = Saved([MastodonFollow(handle: "bo@social.example", actor: Self.bo)])
+        try await refollow().run(saved.follows) { await saved.save($0) }
+        world.state.moves = [Self.bo: ("bo@new.example", Self.newBo)]
+        clock.advance(by: MastodonRefollow.patience)
+        try await refollow().run(saved.follows) { await saved.save($0) }
+        #expect(world.follows == [Self.bo, Self.newBo])
+        #expect(await saved.follows.map(\.state) == [.sentAgain])
+    }
+
+    @Test("a new address that the site's Worker already followed isn't asked a second time")
+    func leavesWorkersFollowAlone() async throws {
+        let saved = Saved([MastodonFollow(handle: "bo@social.example", actor: Self.bo)])
+        try await refollow().run(saved.follows) { await saved.save($0) }
+        world.state.moves = [Self.bo: ("bo@new.example", Self.newBo)]
+        world.state.siteFollowing = [Self.newBo]
+        clock.advance(by: MastodonRefollow.patience)
+        try await refollow().run(saved.follows) { await saved.save($0) }
+        #expect(world.follows == [Self.bo])
+        #expect(await saved.follows.map(\.state) == [.accepted])
+    }
+
+    @Test("a server that is gone: the old server's record gives the new address", arguments: [true, false])
+    func followsMovedAccountOfDeadServer(recordsHaveActors: Bool) async throws {
+        world.state.records = ["bo@social.example": Self.bo]
+        world.state.recordsHaveActors = recordsHaveActors
+        world.state.moves = [Self.bo: ("bo@new.example", Self.newBo)]
+        world.state.webfinger = ["acct:bo@new.example": Self.newBo]
+        world.state.unreadable = [Self.bo]
+        let saved = Saved([MastodonFollow(handle: "bo@social.example", actor: nil)])
+        try await refollow().run(saved.follows) { await saved.save($0) }
+        #expect(world.follows == [Self.newBo])
+    }
+
+    @Test("a server that answers only signed requests: the Worker's follow of the new address counts")
+    func countsWorkersFollowOfUnreadableAccount() async throws {
+        world.state.records = ["bo@social.example": Self.bo]
+        world.state.unreadable = [Self.bo]
+        let saved = Saved([MastodonFollow(handle: "bo@social.example", actor: Self.bo)])
+        try await refollow().run(saved.follows) { await saved.save($0) }
+        world.state.moves = [Self.bo: ("bo@new.example", Self.newBo)]
+        world.state.siteFollowing = [Self.newBo]
+        clock.advance(by: MastodonRefollow.patience)
+        try await refollow().run(saved.follows) { await saved.save($0) }
+        #expect(world.follows == [Self.bo])
+        #expect(await saved.follows.map(\.state) == [.accepted])
+    }
+
+    @Test("an account that can't be read, and that didn't move, keeps its address")
+    func keepsUnreadableAddress() async throws {
+        world.state.webfinger = ["acct:bo@social.example": Self.bo]
+        world.state.records = ["bo@social.example": Self.bo]
+        world.state.unreadable = [Self.bo]
+        let saved = Saved([MastodonFollow(handle: "bo@social.example", actor: nil)])
+        try await refollow().run(saved.follows) { await saved.save($0) }
+        #expect(world.follows == [Self.bo])
+    }
 }

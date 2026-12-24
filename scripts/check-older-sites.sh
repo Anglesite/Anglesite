@@ -53,7 +53,7 @@ build_site() {
     if [[ -f package-lock.json ]]; then npm ci --no-audit --no-fund; else npm install --no-audit --no-fund; fi
     npm run build
     # The Worker as a publish bundles it, with every social endpoint on.
-    npx wrangler deploy --dry-run --outdir "$1/bundle"
+    "$(dirname "$SELF")/check-static-worker.sh" "$PWD"
 }
 
 build_sites() {

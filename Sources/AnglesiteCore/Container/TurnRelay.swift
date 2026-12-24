@@ -1,13 +1,13 @@
 import Foundation
+import Synchronization
 
 /// Relays one conversational turn's ``AssistantEvent`` values to a consumer `AsyncStream`, so
 /// ``FoundationModelAssistant`` can stop *delivering* on cancel without cancelling the model stream
 /// (cancelling Apple's `streamResponse` mid-flight traps the process). Terminal transitions
 /// (`complete`/`cancel`/`detach`) are once-only and thread-safe — the draining task and `cancel()`
 /// race to end the same turn. Ungated, so it unit-tests on any toolchain (incl. CI without the model).
-final class TurnRelay: @unchecked Sendable {
-    private let lock = NSLock()
-    private var finished = false
+final class TurnRelay: Sendable {
+    private let finished = Mutex(false)
     private let continuation: AsyncStream<AssistantEvent>.Continuation
 
     init(_ continuation: AsyncStream<AssistantEvent>.Continuation) {
@@ -26,7 +26,7 @@ final class TurnRelay: @unchecked Sendable {
         // enqueues into the stream buffer and returns immediately, never calling back into user
         // code on this thread), so locking across it cannot deadlock; `finish()` *can* re-enter
         // (via `onTermination`), which is why `end` releases the lock before calling it.
-        lock.withLock {
+        finished.withLock { finished in
             if !finished { continuation.yield(event) }
         }
     }
@@ -48,7 +48,7 @@ final class TurnRelay: @unchecked Sendable {
         // under the lock, so a concurrent `deliver` (which checks `finished` and yields under the
         // same lock) cannot interleave a non-terminal event after it — the terminal stays last in
         // the buffer. Returns whether *this* call won the race and therefore owns the `finish()`.
-        let didFinish = lock.withLock { () -> Bool in
+        let didFinish = finished.withLock { finished in
             if finished { return false }
             finished = true
             if let event { continuation.yield(event) }
@@ -57,7 +57,7 @@ final class TurnRelay: @unchecked Sendable {
         guard didFinish else { return }
         // `finish()` runs *outside* the lock: it synchronously invokes the consumer's
         // `onTermination`, which re-enters this relay via `detach()`, so locking across it would
-        // deadlock the non-recursive `NSLock`. `finished` is already set, so any racing `deliver`
+        // deadlock the non-recursive `Mutex`. `finished` is already set, so any racing `deliver`
         // that next acquires the lock sees it and skips — no stray yield lands after the terminal.
         continuation.finish()
     }

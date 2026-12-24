@@ -37,7 +37,9 @@ public enum DeployTargetSelection {
         case GitHubPagesDeployTarget.id: return GitHubPagesDeployTarget()
         default:
             return CloudflareDeployTarget(
-                accountIDSource: CloudflareDeployTarget.defaultAccountIDSource, publishHistoryRecorder: .live)
+                accountIDSource: CloudflareDeployTarget.defaultAccountIDSource,
+                durableObjectClassesSource: CloudflareDeployTarget.defaultDurableObjectClassesSource,
+                publishHistoryRecorder: .live)
         }
     }
 

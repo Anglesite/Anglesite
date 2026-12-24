@@ -8,7 +8,7 @@ import AnglesiteTestSupport
 /// (#917) drives through `SiteRuntimeContainerCapability.updateActiveWorkers`. Owed from the
 /// #700 design doc §9 and #917 (#919): unit tests in `LocalContainerSiteRuntimeTests` cover the
 /// plumbing against a `FakeLocalContainerControl`, but nothing e2e-verifies that toggling a
-/// settings-activated worker on/off actually restarts/stops local `wrangler dev` inside a real
+/// settings-activated worker on/off actually restarts/stops local `cf dev` inside a real
 /// booted container.
 ///
 /// This whole *target* is excluded from CI's `swift test` (it's appended to `packageTargets` in
@@ -27,7 +27,7 @@ struct WorkerToggleEndToEndTests {
             binding: .settingsActivated, resources: .init(needsD1: true, needsKV: true, needsR2: false))
     ]
 
-    @Test("updateActiveWorkers toggles local wrangler-dev on and off for a running container")
+    @Test("updateActiveWorkers toggles the local Worker on and off for a running container")
     func toggleRestartsLocalWranglerDev() async throws {
         let siteID = "worker-toggle-e2e"
         let package = try makeThrowawayPackage()
@@ -71,9 +71,9 @@ struct WorkerToggleEndToEndTests {
         let workersDevURL = try #require(activeWorkersDevURL, "activating a worker should populate workersDevURL")
 
         let reachable = await pollForHTTPResponse(workersDevURL, timeout: .seconds(60))
-        #expect(reachable, "local wrangler-dev never answered within the timeout after the toggle-on")
+        #expect(reachable, "cf dev never answered within the timeout after the toggle-on")
 
-        // Step 4: toggle back off and assert wrangler-dev stops (workersDevURL returns to nil).
+        // Step 4: toggle back off and assert `cf dev` stops (workersDevURL returns to nil).
         let deactivated = SiteSettings()
         try await configStore.save(deactivated)
         await runtime.updateActiveWorkers(deactivated)
@@ -88,7 +88,7 @@ struct WorkerToggleEndToEndTests {
     }
 
     /// Polls `url` for any HTTP response (any status code is a pass — we only care that the local
-    /// wrangler-dev endpoint is accepting connections and speaking HTTP), bounded by `timeout`.
+    /// `cf dev` endpoint is accepting connections and speaking HTTP), bounded by `timeout`.
     /// Mirrors `ContainerizationControlTests.pollForHTTPResponse` — kept as a small,
     /// self-contained duplicate here per that file's own precedent (no shared test-support target
     /// for this local-only suite).
@@ -98,7 +98,7 @@ struct WorkerToggleEndToEndTests {
                 let (_, response) = try await URLSession.shared.data(from: url)
                 return response is HTTPURLResponse
             } catch {
-                // Not ready yet — wrangler-dev may still be starting up inside the guest.
+                // Not ready yet — cf dev may still be starting up inside the guest.
                 return false
             }
         }) != nil

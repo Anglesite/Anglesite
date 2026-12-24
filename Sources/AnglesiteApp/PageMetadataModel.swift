@@ -13,6 +13,9 @@ import AnglesiteCore
 final class PageMetadataModel: InspectorEditorModel {
     let file: FileRef
     let route: String
+    /// `false` when the site works out this entry's address in code (#2675). `route` is then the page
+    /// that lists it, so nothing is saved for that address and the form has no search settings.
+    let hasKnownAddress: Bool
     private let sourceDirectory: URL
     private let gitCommit: NativeContentOperations.GitCommit
 
@@ -59,10 +62,12 @@ final class PageMetadataModel: InspectorEditorModel {
     init(file: FileRef,
          route: String,
          sourceDirectory: URL,
+         hasKnownAddress: Bool = true,
          gitCommit: @escaping NativeContentOperations.GitCommit = NativeContentOperations.processGitCommit) {
         self.file = file
         self.route = route
         self.sourceDirectory = sourceDirectory
+        self.hasKnownAddress = hasKnownAddress
         self.gitCommit = gitCommit
     }
 
@@ -107,7 +112,7 @@ final class PageMetadataModel: InspectorEditorModel {
             fileSession = session
             savedMetadata = metadata
             warnIfNoModificationDate(after: "save")
-            let robotsChanged = try RobotsConfigFile.apply(
+            let robotsChanged = try hasKnownAddress && RobotsConfigFile.apply(
                 source: robotsSource, noindex: noindexEnabled, disallowCrawl: disallowCrawlEnabled,
                 path: route, under: sourceDirectory
             )

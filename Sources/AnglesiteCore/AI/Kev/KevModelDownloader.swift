@@ -1,4 +1,5 @@
 import Foundation
+import Synchronization
 #if canImport(FoundationNetworking)
 import FoundationNetworking
 #endif
@@ -391,36 +392,30 @@ public struct KevModelDownloader: Sendable {
 /// `URLError.cancelled`, which the downloader maps to `CancellationError`). Chunks are buffered
 /// unboundedly between arrival and the sink's disk write; disk is faster than the network in
 /// practice, and the per-file size bound still caps what a run can hold.
-private final class ChunkedDataTaskDelegate: NSObject, URLSessionDataDelegate, @unchecked Sendable {
-    private let lock = NSLock()
-    private var continuation: AsyncThrowingStream<Data, Error>.Continuation?
-    private var response: HTTPURLResponse?
+private final class ChunkedDataTaskDelegate: NSObject, URLSessionDataDelegate {
+    private let continuation: AsyncThrowingStream<Data, Error>.Continuation
+    private let response = Mutex<HTTPURLResponse?>(nil)
     let chunks: AsyncThrowingStream<Data, Error>
 
     override init() {
-        var captured: AsyncThrowingStream<Data, Error>.Continuation?
-        chunks = AsyncThrowingStream { captured = $0 }
+        (chunks, continuation) = AsyncThrowingStream<Data, Error>.makeStream()
         super.init()
-        continuation = captured
     }
 
-    var httpResponse: HTTPURLResponse? {
-        lock.lock(); defer { lock.unlock() }
-        return response
-    }
+    var httpResponse: HTTPURLResponse? { response.withLock { $0 } }
 
     func urlSession(_ session: URLSession, dataTask: URLSessionDataTask, didReceive response: URLResponse,
                     completionHandler: @escaping (URLSession.ResponseDisposition) -> Void) {
-        lock.lock(); self.response = response as? HTTPURLResponse; lock.unlock()
+        self.response.withLock { $0 = response as? HTTPURLResponse }
         completionHandler(.allow)
     }
 
     func urlSession(_ session: URLSession, dataTask: URLSessionDataTask, didReceive data: Data) {
-        continuation?.yield(data)
+        continuation.yield(data)
     }
 
     func urlSession(_ session: URLSession, task: URLSessionTask, didCompleteWithError error: Error?) {
-        if let error { continuation?.finish(throwing: error) } else { continuation?.finish() }
+        if let error { continuation.finish(throwing: error) } else { continuation.finish() }
     }
 }
 

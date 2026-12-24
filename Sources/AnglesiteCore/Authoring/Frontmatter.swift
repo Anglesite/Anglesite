@@ -80,6 +80,16 @@ public enum Frontmatter {
 
             guard let (key, rawValue) = splitKeyValue(line) else { continue }
 
+            // A value that goes on over the next lines (`title: >-`) is read whole, or left out when this
+            // doesn't read its form.
+            let continuation = continuation(of: rawValue, in: lines[(i + 1)...])
+            if !continuation.isEmpty {
+                i += continuation.count
+                // A bare `key:` with a map under it stays an empty value.
+                out[key] = value(rawValue, continuedBy: continuation) ?? (rawValue.isEmpty ? .string("") : nil)
+                continue
+            }
+
             if rawValue.isEmpty {
                 // Possible block array on the following indented `- item` lines.
                 var items: [String] = []
@@ -150,6 +160,117 @@ public enum Frontmatter {
         }
         let value = String(line[line.index(after: colon)...]).trimmingCharacters(in: .whitespaces)
         return (key, value)
+    }
+
+    /// The lines after a `key: value` line that belong to its value: a block of text (`>-`, `|`),
+    /// text or a `[list]` that goes on over several lines, or whatever a bare `key:` holds. Empty
+    /// for a value on one line, and for a bare `key:` whose lines are a list, which the callers read.
+    /// - Parameters:
+    ///   - raw: The text after the key's colon, trimmed.
+    ///   - lines: The lines after the key's own, to the end of the frontmatter.
+    static func continuation(of raw: String, in lines: ArraySlice<String>) -> ArraySlice<String> {
+        if raw.isEmpty, let first = lines.first(where: { !isBlankOrComment($0) }), blockArrayItem(first) != nil {
+            return []
+        }
+        var run = lines.prefix { $0.allSatisfy(\.isWhitespace) || $0.first == " " || $0.first == "\t" }
+        if raw.hasPrefix("["), let depth = openBrackets(raw), depth > 0 {
+            // The closing bracket can be at the start of a line, where a key would be.
+            var text = raw
+            for (offset, line) in lines.enumerated() {
+                text += "\n" + line
+                if openBrackets(text) == 0 { run = lines.prefix(offset + 1); break }
+            }
+        }
+        let isBlockText = raw.hasPrefix("|") || raw.hasPrefix(">")
+        while let last = run.last, isBlockText ? last.allSatisfy(\.isWhitespace) : isBlankOrComment(last) {
+            run.removeLast()
+        }
+        return run
+    }
+
+    /// The value of a key that goes on over `lines`, or `nil` when this doesn't read its form (a
+    /// nested map, a comment inside the value): the value is then left as it is in the file.
+    static func value(_ raw: String, continuedBy lines: ArraySlice<String>) -> FrontmatterValue? {
+        if raw.hasPrefix("|") || raw.hasPrefix(">") { return blockText(raw, lines).map(FrontmatterValue.string) }
+        let trimmed = ([raw] + lines).map { $0.trimmingCharacters(in: .whitespaces) }.drop(while: \.isEmpty)
+        guard let first = trimmed.first, !trimmed.contains(where: { $0.hasPrefix("#") || $0.contains(" #") }),
+              !["{", "&", "*", "!"].contains(where: first.hasPrefix) else { return nil }
+        let text = folded(trimmed)
+        if first.hasPrefix("[") {
+            guard text.hasSuffix("]"), case .array(let items) = parseScalarOrArray(text) else { return nil }
+            // A comma after the last item isn't one more item.
+            return .array(items.last == "" ? items.dropLast() : items)
+        }
+        if let quote = first.first, quote == "\"" || quote == "'" {
+            // A backslash at the end of a line joins it to the next one, which isn't read here.
+            guard text.count > 1, text.last == quote, !trimmed.contains(where: { $0.hasSuffix("\\") }) else { return nil }
+            return .string(unquote(text))
+        }
+        // `key:` with a map under it.
+        if raw.isEmpty, splitKeyValue(first) != nil { return nil }
+        return .string(text)
+    }
+
+    /// The text of a `|` or `>` block. `nil` for the rare forms: an indent or `+` in the header, a
+    /// first line that is blank, and lines indented further than the first in a `>` block.
+    private static func blockText(_ header: String, _ lines: ArraySlice<String>) -> String? {
+        guard ["|", "|-", ">", ">-"].contains(header), let first = lines.first else { return nil }
+        let indent = first.prefix { $0 == " " }
+        guard !indent.isEmpty, indent.count < first.count else { return nil }
+        var text: [String] = []
+        for line in lines {
+            if line.allSatisfy(\.isWhitespace) {
+                text.append("")
+            } else if line.hasPrefix(indent) {
+                text.append(String(line.dropFirst(indent.count)))
+            } else {
+                return nil
+            }
+        }
+        let end = header.hasSuffix("-") ? "" : "\n"
+        if header.hasPrefix("|") { return text.joined(separator: "\n") + end }
+        guard !text.contains(where: { $0.first == " " || $0.first == "\t" }) else { return nil }
+        return folded(text[...]) + end
+    }
+
+    /// Joins lines as YAML does: a line break is a space, and each blank line is a line break.
+    private static func folded(_ lines: ArraySlice<String>) -> String {
+        var text = lines.first ?? ""
+        var blanks = 0
+        for line in lines.dropFirst() {
+            if line.isEmpty {
+                blanks += 1
+            } else {
+                text += (blanks == 0 ? " " : String(repeating: "\n", count: blanks)) + line
+                blanks = 0
+            }
+        }
+        return text
+    }
+
+    /// How many brackets `text` opens and doesn't close, outside quotes. `nil` when it closes more
+    /// than it opens.
+    private static func openBrackets(_ text: String) -> Int? {
+        var depth = 0
+        var quote: Character?
+        for character in text {
+            if let open = quote {
+                if character == open { quote = nil }
+            } else if character == "\"" || character == "'" {
+                quote = character
+            } else if character == "[" {
+                depth += 1
+            } else if character == "]" {
+                depth -= 1
+                if depth < 0 { return nil }
+            }
+        }
+        return depth
+    }
+
+    static func isBlankOrComment(_ line: String) -> Bool {
+        let trimmed = line.trimmingCharacters(in: .whitespaces)
+        return trimmed.isEmpty || trimmed.hasPrefix("#")
     }
 
     /// If `line` is a block-array item (`^\s*-\s+item`), return its trimmed item text.

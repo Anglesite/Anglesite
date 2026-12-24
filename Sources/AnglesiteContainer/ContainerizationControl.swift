@@ -1,4 +1,5 @@
 import Foundation
+import Synchronization
 import AnglesiteCore
 import Containerization
 import ContainerizationOCI
@@ -38,7 +39,7 @@ public struct ContainerizationControl: LocalContainerControl {
     // Guest-side ports the dev server + MCP sidecar listen on (also the vsock ports the bridge maps to).
     private static let previewPort = UInt32(DevServer.defaultPort)
     private static let mcpPort: UInt32 = 4399
-    /// Wrangler's own conventional local-dev port.
+    /// Wrangler's conventional local-dev port, kept for `cf dev`.
     private static let workersPort: UInt32 = 8787
 
     /// Guest mountpoint for the read-only virtio-fs share of the host `Source/` repo (see `start()` step 3).
@@ -296,8 +297,8 @@ public struct ContainerizationControl: LocalContainerControl {
     ///   - siteID: The site whose container hosts the session — must already have a live
     ///     container from `start(siteID:sourceRepo:ref:onOutput:)`, else this throws.
     ///   - workers: The effective active `@dwk/workers` catalog descriptors composed into the
-    ///     ephemeral guest-side wrangler.toml.
-    ///   - onOutput: Receives every wrangler-dev/bridge output line (logs are sacred).
+    ///     ephemeral guest-side `cloudflare.config.ts`.
+    ///   - onOutput: Receives every `cf dev`/bridge output line (logs are sacred).
     ///   - onState: Receives supervisor lifecycle transitions (#699); see
     ///     `LocalContainerControl`'s 4-parameter requirement.
     public func startWorkersDev(
@@ -316,37 +317,20 @@ public struct ContainerizationControl: LocalContainerControl {
         // this PR builds that capability even though `start()` is its only caller today).
         await live.teardownWorkersDev(siteID: siteID)
 
-        // Ephemeral local config: lives outside /workspace/site entirely, so a transient
-        // local-dev session can never be confused with the site's real `Config/wrangler.toml`
-        // (#708 design §4; app-owned, never in the repo since #1960). No real resource ids — Miniflare creates local-persisted D1/KV/R2
-        // stores automatically for declared bindings in --local mode.
+        // Outside /workspace/site, so a local session changes no file of the site (#708 design §4),
+        // and no real resource IDs: `cf dev` keeps the declared D1/KV/R2 stores in this directory.
         //
         // The Worker name goes through the same derivation the deploy path uses (#1750): a stock
-        // site UUID is uppercase hex, which wrangler rejects for `name` ("alphanumeric and
-        // lowercase with dashes only") and for every R2 `bucket_name` derived from it — passing
-        // it raw crash-looped every session straight to the Debug Pane's Failed state. Derived
-        // from `siteID` rather than the display name so it's stable across renames (restarts
-        // reuse the same Miniflare state) and unique per site (a lowercased UUID still is).
-        let workerName = WorkerSiteName.derive(from: siteID)
-        // #1774: this config is composed for the ephemeral local-dev location below
-        // (/tmp/anglesite-workers-dev/<siteID>), which is deliberately outside /workspace/site —
-        // so its relative path fields (main, [assets].directory, migrations_dir) can never
-        // resolve against wrangler's own rule of "relative to the config file's directory".
-        // `projectRoot` roots them at the real site checkout instead.
-        let configuration = try WorkerComposition.generateWranglerToml(
-            siteName: workerName, workers: workers, projectRoot: "/workspace/site")
-        let configDir = "/tmp/anglesite-workers-dev/\(siteID)"
-        let configPath = "\(configDir)/wrangler.toml"
-        // wrangler refuses to start unless `[assets].directory` exists on disk, even though local
-        // dev never actually serves through it — the live preview goes straight to Astro's own
-        // dev server (astro-dev's :4321, wired up separately), not through this Worker's ASSETS
-        // binding. `astro build` (which populates the real `dist/`) only ever runs at deploy
-        // time, so an empty placeholder is exactly what a dev session needs here.
-        try await runToCompletion(container, id: "workers-dev-mkdir", onOutput: onOutput,
-            ["mkdir", "-p", configDir, "/workspace/site/dist"])
-        try await writeGuestFile(container, path: configPath, contents: configuration.toml, onOutput: onOutput)
+        // site UUID is uppercase hex, which Cloudflare rejects for the name and for every R2 bucket
+        // named after it. Derived from `siteID` rather than the display name so it's stable across
+        // renames (restarts reuse the same local data) and unique per site.
+        let directory = "/tmp/anglesite-workers-dev/\(siteID)"
+        try await runToCompletion(container, id: "workers-dev-config", onOutput: onOutput,
+            WranglerInvocation.localWorkerStagingArgv(
+                siteName: WorkerSiteName.derive(from: siteID), workers: workers,
+                siteRoot: "/workspace/site", directory: directory))
 
-        // `wrangler dev` is launched directly below, never through the template's `npm run
+        // `cf dev` is launched directly below, never through the template's `npm run
         // build` (which chains `prebuild` via npm's lifecycle convention) — so the two gitignored
         // JSON files `worker/worker.ts`/`worker/mcp-server.ts` statically import,
         // `experiments.json` and `mcp-config.json`, are never generated for this path, and the
@@ -364,8 +348,7 @@ public struct ContainerizationControl: LocalContainerControl {
         let supervisor = GuestProcessSupervisor(
             launcher: launcher,
             id: "workers-dev",
-            argv: ["sh", "-lc",
-                "cd /workspace/site && npx wrangler dev --local --config \(configPath) --port \(Self.workersPort)"],
+            argv: WranglerInvocation.localWorkerArgv(directory: directory, port: Self.workersPort),
             restartPolicy: .onCrash(maxAttempts: 3, baseBackoff: 0.5),
             onOutput: onOutput)
         try await supervisor.start()
@@ -391,7 +374,7 @@ public struct ContainerizationControl: LocalContainerControl {
         }
 
         // Vsock<->TCP bridge for the workers-dev port, matching the bridge-preview/bridge-mcp
-        // pattern above: wrangler-dev only ever binds a plain TCP socket, and
+        // pattern above: `cf dev` only ever binds a plain TCP socket, and
         // container.dialVsock(port:) dials an AF_VSOCK listener — without this bridge the proxy
         // below has nothing to connect to at the vsock layer, and every dial fails.
         //
@@ -647,7 +630,7 @@ public struct ContainerizationControl: LocalContainerControl {
 
             // Since containerization 0.48 (#922) the VM is sized by `VMResources`, independent of
             // the container's cgroup limits below; the default (4 vCPUs / 1 GiB) is smaller than the
-            // 2 GiB the dev server + a local wrangler worker need and OOM-kills astro. Size the VM to
+            // 2 GiB the dev server + a local Worker need and OOM-kills astro. Size the VM to
             // the cgroup limit plus guest headroom, matching what 0.35 did implicitly.
             let vmResources = VMResources(
                 cpus: 2,
@@ -954,10 +937,8 @@ public struct ContainerizationControl: LocalContainerControl {
     }
 
     /// A `ReaderStream` fed by explicit `write(_:)` calls rather than a fixed source — the bridge
-    /// between `InteractiveExecHandle.write(_:)` and the guest process's stdin. `@unchecked Sendable`
-    /// because `AsyncStream.Continuation` is already safe to call concurrently; there is no other
-    /// mutable state here.
-    private final class PipeReaderStream: ReaderStream, @unchecked Sendable {
+    /// between `InteractiveExecHandle.write(_:)` and the guest process's stdin.
+    private final class PipeReaderStream: ReaderStream {
         private let backing: AsyncStream<Data>
         private let continuation: AsyncStream<Data>.Continuation
 
@@ -1196,20 +1177,6 @@ public struct ContainerizationControl: LocalContainerControl {
         guard status.exitCode == 0 else {
             throw LocalContainerError.cloneFailed("`\(argv.joined(separator: " "))` exited \(status.exitCode)")
         }
-    }
-
-    /// Writes `contents` to `path` inside the guest via a one-shot `sh -c "echo <b64> | base64 -d
-    /// > path"`, base64-encoding the text first (avoiding any shell-quoting/escaping surface for
-    /// `contents`, which is a generated wrangler.toml — untrusted only in the sense that it embeds
-    /// a site name, already validated by `WorkerComposition.isValidSiteName`).
-    private func writeGuestFile(
-        _ container: LinuxContainer, path: String, contents: String,
-        onOutput: @escaping @Sendable (String, LogCenter.Stream) -> Void
-    ) async throws {
-        let encoded = Data(contents.utf8).base64EncodedString()
-        try await runToCompletion(container, id: "write-\(path.replacingOccurrences(of: "/", with: "-"))",
-            onOutput: onOutput,
-            ["sh", "-c", "echo \(encoded) | base64 -d > \(path)"])
     }
 
     /// Start a guest process detached (no `wait`), e.g. a long-running dev server. Its stdout/stderr
@@ -1451,40 +1418,52 @@ actor LiveContainers {
 /// raw text. Bytes are buffered until a `\n` is seen so a chunk that splits mid-line doesn't emit a
 /// partial line; `flush()` (called after `wait()`) emits any trailing unterminated line.
 ///
-/// Single-handler invocation (one `FileHandle` readability handler) means no concurrent access, so
-/// `@unchecked Sendable` is safe here exactly as for the upstream test `BufferWriter`.
-final class LineStreamingWriter: @unchecked Sendable, Writer {
+/// `onLine` always runs outside the lock, so it may call back into the writer. The lock doesn't
+/// order those calls: lines arrive in order only while one handler does all the writes.
+final class LineStreamingWriter: Writer {
+    /// What the lock guards.
+    private struct Buffer {
+        var pending = Data()   // bytes after the last emitted newline
+        var full = Data()      // entire raw stream, for `text`
+    }
+
     private let stream: LogCenter.Stream
     private let onLine: @Sendable (String, LogCenter.Stream) -> Void
-    private var pending = Data()   // bytes after the last emitted newline
-    private var full = Data()      // entire raw stream, for `text`
+    private let buffer = Mutex(Buffer())
 
     init(stream: LogCenter.Stream, onLine: @escaping @Sendable (String, LogCenter.Stream) -> Void) {
         self.stream = stream
         self.onLine = onLine
     }
 
-    var text: String { String(decoding: full, as: UTF8.self) }
+    var text: String { String(decoding: buffer.withLock { $0.full }, as: UTF8.self) }
 
     func write(_ data: Data) throws {
         guard !data.isEmpty else { return }
-        full.append(data)
-        pending.append(data)
-        let newline = UInt8(ascii: "\n")
-        while let idx = pending.firstIndex(of: newline) {
-            let lineData = pending[pending.startIndex..<idx]
-            onLine(String(decoding: lineData, as: UTF8.self), stream)
-            pending = Data(pending[pending.index(after: idx)...])
+        let lines = buffer.withLock { buffer in
+            buffer.full.append(data)
+            buffer.pending.append(data)
+            var lines: [String] = []
+            while let idx = buffer.pending.firstIndex(of: UInt8(ascii: "\n")) {
+                let lineData = buffer.pending[buffer.pending.startIndex..<idx]
+                lines.append(String(decoding: lineData, as: UTF8.self))
+                buffer.pending = Data(buffer.pending[buffer.pending.index(after: idx)...])
+            }
+            return lines
         }
+        for line in lines { onLine(line, stream) }
     }
 
     func close() throws {}
 
     /// Emit any buffered bytes that were never newline-terminated as a final line.
     func flush() {
-        guard !pending.isEmpty else { return }
-        onLine(String(decoding: pending, as: UTF8.self), stream)
-        pending.removeAll()
+        let trailing: String? = buffer.withLock { buffer in
+            guard !buffer.pending.isEmpty else { return nil }
+            defer { buffer.pending.removeAll() }
+            return String(decoding: buffer.pending, as: UTF8.self)
+        }
+        if let trailing { onLine(trailing, stream) }
     }
 }
 
@@ -1492,9 +1471,8 @@ final class LineStreamingWriter: @unchecked Sendable, Writer {
 /// `onDialError` wiring in `start()`): the first few occurrences always log, then only every 100th,
 /// each with a running count — enough to see a storm is happening and how big, without it evicting
 /// unrelated one-time boot lines (astro/mcp/bridge startup) out of the bounded ring buffer.
-final class EventRateLimiter: @unchecked Sendable {
-    private let lock = NSLock()
-    private var counts: [String: Int] = [:]
+final class EventRateLimiter: Sendable {
+    private let counts = Mutex<[String: Int]>([:])
 
     /// Rate-limits by a key derived from `message` — everything before the first `": "` — rather
     /// than the full string. Callers interpolate variable detail after a colon (an error's
@@ -1510,10 +1488,10 @@ final class EventRateLimiter: @unchecked Sendable {
             key = message
         }
 
-        lock.lock()
-        let count = (counts[key] ?? 0) + 1
-        counts[key] = count
-        lock.unlock()
+        let count = counts.withLock { counts in
+            counts[key, default: 0] += 1
+            return counts[key, default: 0]
+        }
 
         guard count <= 5 || count % 100 == 0 else { return }
         onOutput("\(message) (occurrence #\(count))", .stderr)

@@ -1,4 +1,5 @@
 import Foundation
+import Synchronization
 import OSLog
 import WebRTC
 
@@ -693,45 +694,48 @@ private final class DataChannelDelegateBridge: NSObject, RTCDataChannelDelegate,
 /// `InProcessP2PPair.ChannelBox`. It also lets `RTCDataChannelDelegate`'s message callback
 /// (invoked on a libwebrtc thread) deliver inbound bytes without hopping onto the actor at all,
 /// since delivery touches only this lock-guarded box, never actor-isolated state.
-private final class InboundChannelBox: @unchecked Sendable {
-    private let lock = NSLock()
-    private var streams: [P2PChannelID: AsyncStream<Data>] = [:]
-    private var continuations: [P2PChannelID: AsyncStream<Data>.Continuation] = [:]
-    private var closed = false
+private final class InboundChannelBox: Sendable {
+    /// What the lock guards.
+    private struct Channels {
+        var streams: [P2PChannelID: AsyncStream<Data>] = [:]
+        var continuations: [P2PChannelID: AsyncStream<Data>.Continuation] = [:]
+        var closed = false
+
+        mutating func pair(
+            for channel: P2PChannelID
+        ) -> (stream: AsyncStream<Data>, continuation: AsyncStream<Data>.Continuation) {
+            if let stream = streams[channel], let continuation = continuations[channel] {
+                return (stream, continuation)
+            }
+            let (stream, continuation) = AsyncStream<Data>.makeStream(of: Data.self)
+            streams[channel] = stream
+            continuations[channel] = continuation
+            return (stream, continuation)
+        }
+    }
+
+    private let channels = Mutex(Channels())
 
     func inbound(_ channel: P2PChannelID) -> AsyncStream<Data> {
-        lock.lock()
-        defer { lock.unlock() }
-        let pair = channelPair(for: channel)
-        if closed { pair.continuation.finish() }
-        return pair.stream
+        channels.withLock { channels in
+            let (stream, continuation) = channels.pair(for: channel)
+            if channels.closed { continuation.finish() }
+            return stream
+        }
     }
 
     func deliver(_ data: Data, on channel: P2PChannelID) {
-        lock.lock()
-        defer { lock.unlock() }
-        guard !closed else { return }
-        channelPair(for: channel).continuation.yield(data)
+        channels.withLock { channels in
+            guard !channels.closed else { return }
+            channels.pair(for: channel).continuation.yield(data)
+        }
     }
 
     func finishAll() {
-        lock.lock()
-        defer { lock.unlock() }
-        guard !closed else { return }
-        closed = true
-        for continuation in continuations.values { continuation.finish() }
-    }
-
-    /// Must be called with `lock` already held.
-    private func channelPair(
-        for channel: P2PChannelID
-    ) -> (stream: AsyncStream<Data>, continuation: AsyncStream<Data>.Continuation) {
-        if let stream = streams[channel], let continuation = continuations[channel] {
-            return (stream, continuation)
+        channels.withLock { channels in
+            guard !channels.closed else { return }
+            channels.closed = true
+            for continuation in channels.continuations.values { continuation.finish() }
         }
-        let (stream, continuation) = AsyncStream<Data>.makeStream(of: Data.self)
-        streams[channel] = stream
-        continuations[channel] = continuation
-        return (stream, continuation)
     }
 }

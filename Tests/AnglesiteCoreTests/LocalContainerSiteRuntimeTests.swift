@@ -678,8 +678,9 @@ struct LocalContainerSiteRuntimeTests {
     // MARK: - Preview runs the site's Worker (#2081 slice 5)
 
     /// A package with one active worker and an app-owned `Config/cloudflare.config.ts`.
-    private func cfPackage() async throws -> URL {
+    private func cfPackage(kind: AnglesitePackage.SiteKind = .emdash) async throws -> URL {
         let package = try temporaryPackage()
+        try AnglesitePackage(url: package).writeMarker(.init(displayName: "s1", kind: kind))
         let configDirectory = AnglesitePackage(url: package).configURL
         try await SiteConfigStore(configDirectory: configDirectory).save(SiteSettings(activeWorkerIDs: ["indieauth"]))
         try CloudflareConfigFile.write("export default {};\n", configDirectory: configDirectory)
@@ -697,6 +698,19 @@ struct LocalContainerSiteRuntimeTests {
         await rt.start(siteID: "s1", siteDirectory: AnglesitePackage(url: package).sourceURL)
 
         #expect(await control.previewWorkerConfigs == ["export default {};\n"])
+    }
+
+    @Test("a static site's cloudflare.config.ts, written for another directory, is never staged for the preview")
+    func staticSiteStagesNoWorkerConfig() async throws {
+        let control = FakeLocalContainerControl(startResult: .success(Self.ok))
+        let package = try await cfPackage(kind: .anglesite)
+        let rt = LocalContainerSiteRuntime(
+            ref: "HEAD", control: control, mcpClient: MCPClient(supervisor: .shared),
+            connect: { _, _ in }, workerCatalog: Self.indieAuthCatalog)
+
+        await rt.start(siteID: "s1", siteDirectory: AnglesitePackage(url: package).sourceURL)
+
+        #expect(await control.previewWorkerConfigs == [nil])
     }
 
     @Test("a site without cloudflare.config.ts stages nothing, and the guest's answer starts the session")

@@ -1,7 +1,4 @@
 import Foundation
-#if canImport(FoundationNetworking)
-import FoundationNetworking
-#endif
 
 /// Checks, on the live site and the old server, that a move can't fail or lose followers (#2671).
 ///
@@ -77,7 +74,7 @@ struct MastodonMoveChecker: Sendable {
             return .handleNotFound
         }
         do {
-            let actor = try await fetchActor(siteActor)
+            let actor = try await FediverseActorDocument.fetch(siteActor, transport: transport)
             guard actor.id == siteActor.absoluteString, actor.inbox?.isEmpty == false,
                   actor.publicKey?.publicKeyPem?.isEmpty == false
             else { return .siteCannotAcceptFollows("the actor has no inbox or key") }
@@ -115,7 +112,8 @@ struct MastodonMoveChecker: Sendable {
             try Task.checkCancellation()
             guard let url = URL(string: oldActor) else { throw lookUpError }
             do {
-                return try await fetchActor(url).movedTo.map(state(movedTo:)) ?? .notMoved
+                return try await FediverseActorDocument.fetch(url, transport: transport)
+                    .movedTo.map(state(movedTo:)) ?? .notMoved
             } catch CommunityActorResolverError.requestFailed(401, _), CommunityActorResolverError.requestFailed(403, _) {
                 if case MastodonAccountError.requestFailed(let status, _) = lookUpError, [401, 403].contains(status) {
                     throw PrivateServer()
@@ -129,42 +127,5 @@ struct MastodonMoveChecker: Sendable {
 
     private func state(movedTo actor: String) -> MoveState {
         actor == siteActor.absoluteString ? .movedHere : .movedElsewhere(actor)
-    }
-
-    private struct ActorDocument: Decodable {
-        struct Key: Decodable { let publicKeyPem: String? }
-        let id: String?
-        let inbox: String?
-        let publicKey: Key?
-        let alsoKnownAs: [String]
-        let movedTo: String?
-
-        enum CodingKeys: String, CodingKey { case id, inbox, publicKey, alsoKnownAs, movedTo }
-
-        init(from decoder: Decoder) throws {
-            let container = try decoder.container(keyedBy: CodingKeys.self)
-            id = try container.decodeIfPresent(String.self, forKey: .id)
-            inbox = try? container.decodeIfPresent(String.self, forKey: .inbox)
-            publicKey = try? container.decodeIfPresent(Key.self, forKey: .publicKey)
-            movedTo = try? container.decodeIfPresent(String.self, forKey: .movedTo)
-            // JSON-LD writes a list of one as the bare value.
-            alsoKnownAs = (try? container.decodeIfPresent([String].self, forKey: .alsoKnownAs))
-                ?? (try? container.decodeIfPresent(String.self, forKey: .alsoKnownAs)).map { [$0] }
-                ?? []
-        }
-    }
-
-    private func fetchActor(_ url: URL) async throws -> ActorDocument {
-        var request = URLRequest(url: url)
-        // The answer from before the publish would fail the check.
-        request.cachePolicy = .reloadIgnoringLocalCacheData
-        request.setValue(ActivityPubFollowersClient.acceptHeader, forHTTPHeaderField: "Accept")
-        request.timeoutInterval = ActorProfileFetcher.timeout
-        let (data, http) = try await transport(request)
-        guard (200..<300).contains(http.statusCode) else {
-            throw CommunityActorResolverError.requestFailed(
-                status: http.statusCode, body: String(decoding: data.prefix(400), as: UTF8.self))
-        }
-        return try JSONDecoder().decode(ActorDocument.self, from: data)
     }
 }

@@ -108,7 +108,7 @@ struct ContainerizationControlTests {
         try? await control.stop(siteID: "e2e-interactive")
     }
 
-    @Test("startWorkersDev boots a reachable local wrangler-dev endpoint for an active worker")
+    @Test("startWorkersDev boots a reachable local Worker endpoint for an active worker")
     func startsWorkersDevForActiveWorker() async throws {
         let siteID = "workers-dev-e2e"
         let control = ContainerizationControl()
@@ -131,7 +131,7 @@ struct ContainerizationControlTests {
             onState: { state in await collector.append(state) })
 
         let ok = await pollForHTTPResponse(workersDevURL, timeout: .seconds(60))
-        #expect(ok, "wrangler dev --local never answered within the timeout")
+        #expect(ok, "cf dev never answered within the timeout")
 
         // observe() replays the current state on subscribe, so `.running` must have been
         // delivered by the time the endpoint answers HTTP (#699).
@@ -143,9 +143,9 @@ struct ContainerizationControlTests {
     }
 
     /// Polls `url` for any HTTP response (any status code is a pass — we only care that
-    /// wrangler-dev is accepting connections and speaking HTTP), bounded by `timeout`. There is no
+    /// `cf dev` is accepting connections and speaking HTTP), bounded by `timeout`. There is no
     /// internal readiness wait for `startWorkersDev` equivalent to `start()`'s `waitUntilServing`
-    /// (wrangler-dev can take a few seconds to bind its port after the call returns), so this test
+    /// (`cf dev` can take a few seconds to bind its port after the call returns), so this test
     /// needs its own retry loop. Mirrors `AnglesiteContainerProbe.pollForHTTPResponse` in
     /// `Sources/AnglesiteContainerProbe/main.swift` — kept as a small, self-contained duplicate
     /// here rather than sharing code across the test target/executable boundary (SwiftPM test
@@ -156,7 +156,7 @@ struct ContainerizationControlTests {
                 let (_, response) = try await URLSession.shared.data(from: url)
                 return response is HTTPURLResponse
             } catch {
-                // Not ready yet — wrangler-dev may still be starting up inside the guest.
+                // Not ready yet — cf dev may still be starting up inside the guest.
                 return false
             }
         }) != nil
@@ -166,9 +166,8 @@ struct ContainerizationControlTests {
     /// Returns the repo directory URL (a `file://` path the driver clones into the guest).
     ///
     /// Stages a real `worker/` (plus the handful of files it imports from outside that directory)
-    /// and a `dist/` placeholder so `startWorkersDev` tests actually reach `wrangler dev`'s
-    /// bundling step instead of failing earlier at "entry point not found" / assets-directory
-    /// resolution (#1780) — real sites get this from `SiteScaffolder`'s template copy
+    /// so `startWorkersDev` tests actually reach `cf dev`'s bundling step instead of failing earlier
+    /// at "entry point not found" (#1780) — real sites get this from `SiteScaffolder`'s template copy
     /// (`scripts/scaffold.sh`), which this mirrors for the throwaway fixture.
     private func makeThrowawayAstroRepo() throws -> URL {
         let fm = FileManager.default
@@ -177,7 +176,7 @@ struct ContainerizationControlTests {
         let templateRoot = try AnglesiteTestSupport.templateRoot()
 
         // package.json + package-lock.json verbatim from the template: the exact dependency
-        // versions (including the `@dwk/*` worker packages and `wrangler` itself) the container
+        // versions (including the `@dwk/*` worker packages and `cf` itself) the container
         // image's baked node_modules archive was built from — `container/hydrate.sh` matches this
         // lockfile byte-for-byte to take its zero-install fast path instead of an offline `npm
         // install` that could never resolve these packages from a from-scratch `astro`-only
@@ -192,9 +191,7 @@ struct ContainerizationControlTests {
             .write(to: pages.appendingPathComponent("index.astro"), atomically: true, encoding: .utf8)
 
         // `worker/` verbatim — `worker.ts` and `mcp-server.ts` statically import sibling files
-        // (`experiments.ts`, `render-utils.ts`, …) throughout this directory, and
-        // `WorkerComposition.generateWranglerToml` emits `migrations_dir = "worker/migrations"`
-        // for every active D1-backed worker, so nothing less than the whole directory resolves.
+        // (`experiments.ts`, `render-utils.ts`, …) throughout this directory.
         try fm.copyItem(at: templateRoot.appendingPathComponent("worker"), to: dir.appendingPathComponent("worker"))
 
         // The handful of files `worker.ts`/`mcp-server.ts` import from *outside* `worker/` — the
@@ -215,14 +212,6 @@ struct ContainerizationControlTests {
             try fm.copyItem(
                 at: templateRoot.appendingPathComponent("scripts/\(name)"), to: scripts.appendingPathComponent(name))
         }
-
-        // `dist/` is Astro's build output — gitignored, so the template checkout never has one —
-        // but `generateWranglerToml` unconditionally emits `[assets] directory = "dist"`, and
-        // wrangler needs that directory to exist on disk even for a worker-only dev session.
-        let dist = dir.appendingPathComponent("dist", isDirectory: true)
-        try fm.createDirectory(at: dist, withIntermediateDirectories: true)
-        try "<!doctype html><title>e2e placeholder</title>\n"
-            .write(to: dist.appendingPathComponent("index.html"), atomically: true, encoding: .utf8)
 
         func git(_ args: [String]) throws {
             let p = Process()

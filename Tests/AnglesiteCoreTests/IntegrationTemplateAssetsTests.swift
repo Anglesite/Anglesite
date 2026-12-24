@@ -34,7 +34,9 @@ import AnglesiteTestSupport
                   "integrations/pages/store.astro", "integrations/pages/products.astro",
                   "integrations/pages/members.astro", "integrations/components/MemberCard.astro",
                   "integrations/public/sw.js", "integrations/public/carbon.txt",
-                  "integrations/worker/subscribe-worker.js", "integrations/worker/subscribe-wrangler.toml",
+                  "integrations/newsletter-worker/subscribe-worker.js", "integrations/newsletter-worker/cloudflare.config.ts",
+                  "integrations/newsletter-worker/vite.config.ts", "integrations/newsletter-worker/package.json",
+                  "integrations/newsletter-worker/.gitignore",
                   "integrations/docs/newsletter-setup.md", "integrations/docs/pwa-setup.md",
                   "integrations/docs/inbox-setup.md"] {
             #expect(FileManager.default.fileExists(atPath: root.appendingPathComponent(p).path), "missing staged \(p)")
@@ -58,9 +60,23 @@ import AnglesiteTestSupport
                   "src/pages/buy.astro", "src/pages/shop.astro", "src/pages/pricing.astro",
                   "src/pages/store.astro", "src/pages/products.astro",
                   "src/pages/members.astro", "src/components/MemberCard.astro",
-                  "public/carbon.txt", "worker/subscribe-worker.js", "worker/subscribe-wrangler.toml",
+                  "public/carbon.txt", "newsletter-worker",
                   "docs/newsletter-setup.md", "docs/pwa-setup.md", "docs/inbox-setup.md"] {
             #expect(!FileManager.default.fileExists(atPath: root.appendingPathComponent(p).path), "should be staged, not in src: \(p)")
+        }
+    }
+
+    /// The newsletter Worker has packages of its own, because its owner publishes it from a terminal,
+    /// where the site's aren't installed. Nothing updates them there, so new copies must be current.
+    @Test func newsletterWorkerPublishesWithTheTemplatesPackages() throws {
+        let root = try templateRoot()
+        func packages(_ path: String) throws -> [String: String] {
+            try PackageJSONDependencies.extract(from: String(contentsOf: root.appendingPathComponent(path), encoding: .utf8))
+        }
+        let worker = try packages("integrations/newsletter-worker/package.json")
+        let site = try packages("package.json")
+        for name in ["cf", "@cloudflare/vite-plugin"] {
+            #expect(worker[name] == site[name], "\(name)")
         }
     }
 

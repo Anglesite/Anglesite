@@ -182,7 +182,7 @@ jobs:
           matches 'JS/anglesite-gate/**' 'Resources/Template/scripts/gate-checks.ts' 'Resources/Template/scripts/emdash-gate/**' 'scripts/node-version.txt' '.github/actions/npm-ci/**' '.github/workflows/ci.yml' && emdashGate=true
           # Resources/Template/** covers the EmDash overlay's own package.json/package-lock.json
           # (Resources/Template/emdash/), the input to the emdash-site attributions manifest.
-          matches 'Resources/Template/**' 'scripts/node-version.txt' '.github/actions/npm-ci/**' '.github/actions/js-coverage/**' 'scripts/js-coverage-report.sh' 'scripts/check-emdash-overlay.sh' 'scripts/check-emdash-gate-runtime.mjs' 'scripts/generate-npm-attributions.mjs' 'scripts/carry-forward-attribution-overrides.mjs' 'scripts/carry-forward-attribution-overrides.test.mjs' 'scripts/carry-forward-swift-attribution-overrides.py' 'scripts/test-carry-forward-swift-attribution-overrides.py' 'scripts/check-upstream-versions.py' 'scripts/test-check-upstream-versions.py' 'scripts/attributions-overrides.json' '.github/workflows/ci.yml' && template=true
+          matches 'Resources/Template/**' 'scripts/node-version.txt' '.github/actions/npm-ci/**' '.github/actions/js-coverage/**' 'scripts/js-coverage-report.sh' 'scripts/check-emdash-overlay.sh' 'scripts/check-static-worker.sh' 'Tests/AnglesiteCorePortableTests/Fixtures/StaticSite/**' 'scripts/check-emdash-gate-runtime.mjs' 'scripts/generate-npm-attributions.mjs' 'scripts/carry-forward-attribution-overrides.mjs' 'scripts/carry-forward-attribution-overrides.test.mjs' 'scripts/carry-forward-swift-attribution-overrides.py' 'scripts/test-carry-forward-swift-attribution-overrides.py' 'scripts/check-upstream-versions.py' 'scripts/test-check-upstream-versions.py' 'scripts/attributions-overrides.json' '.github/workflows/ci.yml' && template=true
           matches 'Resources/Anglesite.help/**' 'scripts/check-help-links.sh' '.github/workflows/ci.yml' && helpBook=true
           matches 'Workers/**' 'scripts/node-version.txt' '.github/actions/npm-ci/**' '.github/actions/js-coverage/**' 'scripts/js-coverage-report.sh' '.github/workflows/ci.yml' && workers=true
           matches 'docs/specs/**' 'docs/superpowers/**' 'scripts/generate-docs-index.py' 'scripts/test-generate-docs-index.py' '.github/workflows/ci.yml' && docsIndex=true
@@ -340,7 +340,7 @@ jobs:
       # node:test suite (scripts/ plus src/); `test:scripts` stays in package.json as the fast
       # scripts-only subset for local iteration, but running it here too would be redundant.
       - run: npm test
-      # The worker suite runs on workerd (@cloudflare/vitest-pool-workers), where v8 coverage
+      # The worker suite runs on workerd (@cloudflare/vitest-plugin), where v8 coverage
       # does not work, so it uses istanbul (#2523). The provider is installed here only, with
       # --no-save, because the template's package.json ships into every new site: it must not
       # gain a dev dependency just for this repo's CI. The version tracks the installed vitest.
@@ -355,6 +355,8 @@ jobs:
           title: JS coverage (template worker, workerd)
           artifact-name: js-coverage-template-worker
       - run: npm run build
+      - name: Bundle the template's Worker as a publish does
+        run: ../../scripts/check-static-worker.sh .
       # Port-contract lint + per-pack chassis builds (#1179). Both are fast no-ops
       # until packs/ gains entries; once ports land, a pack that violates the
       # contract or breaks astro build fails this lane.
@@ -680,6 +682,11 @@ jobs:
       - name: Test ci-stable-source-mtimes.sh
         run: scripts/ci-stable-source-mtimes.test.sh
 
+      # Throwaway scratch and home folders only: what --clean-leftovers may delete, what it must
+      # keep, and that the check still fails on a suite left after the clean-up.
+      - name: Test check-test-userdefaults-leak.sh clean-up and check
+        run: scripts/check-test-userdefaults-leak.test.sh
+
       - name: Save SwiftPM build cache (main only)
         if: github.ref == 'refs/heads/main'
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
@@ -857,6 +864,14 @@ jobs:
     timeout-minutes: 40
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      # The self-hosted Mac is not wiped between jobs, so the suites that a crashed or cancelled
+      # test run left there fail the leak check at the end of every later job. Delete them before
+      # this job's tests start; that check still finds what this job leaves. The script's header
+      # says why this cannot touch another running job's suites.
+      - name: Delete test UserDefaults suites left by an earlier job
+        if: runner.environment == 'self-hosted'
+        run: scripts/check-test-userdefaults-leak.sh --clean-leftovers
 
       # Without this the restored `.build` cache only ever skipped the dependencies: a fresh
       # checkout stamps every source file "now", SwiftPM compares modification times, and so
@@ -1218,6 +1233,11 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
+      # See build-test's step of the same name.
+      - name: Delete test UserDefaults suites left by an earlier job
+        if: runner.environment == 'self-hosted'
+        run: scripts/check-test-userdefaults-leak.sh --clean-leftovers
+
       # See build-test's step of the same name: makes the restored `.build` cache skip unchanged
       # first-party sources, not just dependencies.
       - name: Give source files content-derived modification times
@@ -1478,6 +1498,11 @@ jobs:
     # the same deterministic coverage.
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      # See build-test's step of the same name.
+      - name: Delete test UserDefaults suites left by an earlier job
+        if: runner.environment == 'self-hosted'
+        run: scripts/check-test-userdefaults-leak.sh --clean-leftovers
 
       # See build-test's step of the same name: makes the restored `.build` cache skip unchanged
       # first-party sources, not just dependencies.

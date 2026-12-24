@@ -1,4 +1,5 @@
 import Foundation
+import Synchronization
 import AppKit
 import AnglesiteCore
 import AnglesiteContainer
@@ -404,16 +405,15 @@ func pinAnnouncedDevice(_ announce: DeviceAnnounceRecord, into pairedDevices: Pa
 /// place a CloudKit push is delivered and is not otherwise on speaking terms with the session task
 /// that built the service.
 ///
-/// `@unchecked Sendable`: the single stored property is guarded by `lock`. A global rather than a
-/// delegate property because `startPairingObservation` runs off the main actor, inside `runSession`.
-final class PairingServiceBox: @unchecked Sendable {
+/// A global rather than a delegate property because `startPairingObservation` runs off the main
+/// actor, inside `runSession`.
+final class PairingServiceBox: Sendable {
     static let shared = PairingServiceBox()
-    private let lock = NSLock()
-    private var stored: CloudKitPairingService?
+    private let stored = Mutex<CloudKitPairingService?>(nil)
 
     var service: CloudKitPairingService? {
-        get { lock.withLock { stored } }
-        set { lock.withLock { stored = newValue } }
+        get { stored.withLock { $0 } }
+        set { stored.withLock { $0 = newValue } }
     }
 }
 #endif

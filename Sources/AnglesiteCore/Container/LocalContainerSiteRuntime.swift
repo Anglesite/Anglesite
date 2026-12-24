@@ -26,11 +26,11 @@ public actor LocalContainerSiteRuntime: SiteRuntime, SiteRuntimeContainerCapabil
     private let beginActivity: @Sendable (String) -> ActivityAssertion.Lease
     private let workerCatalog: @Sendable () async -> [WorkerDescriptor]
     private let statusCenter: WorkersDevStatusCenter
-    /// Local wrangler-dev URLs learned per site — lets a supervisor-driven post-restart
+    /// Local `cf dev` URLs learned per site — lets a supervisor-driven post-restart
     /// `.running` re-attach the URL `startWorkersDev` returned (#699).
     private var workersDevURLs: [String: URL] = [:]
     /// Sites whose local Worker URL is the preview, because `astro dev` runs the site's own
-    /// Worker (#2081 slice 5). No wrangler-dev session belongs to them, so a state event that
+    /// Worker (#2081 slice 5). No `cf dev` session belongs to them, so a state event that
     /// still arrives for one comes from a superseded session and is ignored.
     private var previewRunsWorker: Set<String> = []
     private var fileWatcher: (any SiteFileWatching)?
@@ -151,14 +151,14 @@ public actor LocalContainerSiteRuntime: SiteRuntime, SiteRuntimeContainerCapabil
     }
 
     /// Computes the site's effective active-worker set (mirroring `DeployModel.runDeploy`'s own
-    /// pipeline) and starts local `wrangler dev` if it's non-empty. Returns `nil` on any failure —
+    /// pipeline) and starts local `cf dev` if it's non-empty. Returns `nil` on any failure —
     /// logged, never thrown — or when there are no active workers. #708 design §7/§6: a settings-
     /// activated worker reliably resolves here; a component-tied worker may not, if this site's
     /// `SiteGraphExplorerSnapshot` hasn't been populated yet (accepted thin-slice limitation, not
     /// solved by this PR — see the design doc §6).
     ///
     /// `logCenter`/`source` are captured locally (not read from `self` inside `onOutput`) so late-
-    /// arriving wrangler-dev output — it's a long-lived guest process, crash-restart-supervised, and
+    /// arriving `cf dev` output — it's a long-lived guest process, crash-restart-supervised, and
     /// can keep emitting long after this call returns — is always attributed to the `siteID` this
     /// call started it for, even if this runtime has since been reused for a different site (its
     /// `activeSiteID` would otherwise have moved on by the time a late line arrives).
@@ -215,7 +215,7 @@ public actor LocalContainerSiteRuntime: SiteRuntime, SiteRuntimeContainerCapabil
         } catch {
             await logCenter.append(
                 source: source, stream: .stderr,
-                text: "local wrangler-dev failed to start: \(error) — active workers will have no local dev endpoint this session")
+                text: "local cf dev failed to start: \(error) — active workers will have no local dev endpoint this session")
             await statusCenter.update(siteID: siteID, displayName: displayName, status: .failed(reason: "\(error)"))
             return nil
         }
@@ -252,7 +252,7 @@ public actor LocalContainerSiteRuntime: SiteRuntime, SiteRuntimeContainerCapabil
         }
     }
 
-    /// Recomputes the effective active-worker set and restarts local wrangler-dev to match — the
+    /// Recomputes the effective active-worker set and restarts local `cf dev` to match — the
     /// capability a future Workers tab (#700c) calls on toggle. Not called anywhere in this PR
     /// besides `start()`'s own initial computation (which goes through `startWorkersDevIfActive`
     /// directly, not through this method) — built and left as public API now so #700c needs no
@@ -484,8 +484,8 @@ public actor LocalContainerSiteRuntime: SiteRuntime, SiteRuntimeContainerCapabil
             // adapter 15 + `cf` site's `astro dev` runs its own Worker. `nil` until the first
             // publish writes it, and for every site that isn't EmDash.
             let packageURL = AnglesitePackage.packageRoot(fromSourceURL: siteDirectory)
-            let previewWorkerConfig = CloudflareConfigFile.read(
-                configDirectory: AnglesitePackage(url: packageURL).configURL)
+            let previewWorkerConfig = CloudflareConfigFile.readForSiteRoot(
+                siteDirectory: siteDirectory, configDirectory: AnglesitePackage(url: packageURL).configURL)
             let session = try await control.start(
                 siteID: siteID, sourceRepo: siteDirectory, ref: ref,
                 previewWorkerConfig: previewWorkerConfig,
@@ -529,7 +529,7 @@ public actor LocalContainerSiteRuntime: SiteRuntime, SiteRuntimeContainerCapabil
             activeSiteDirectory = siteDirectory
             containerTerminationLease = suddenTerminationLease
             activityLease.release()
-            // Local wrangler-dev (#708): computed once here, not wired to a live Settings
+            // Local `cf dev` (#708): computed once here, not wired to a live Settings
             // toggle yet (no Workers tab exists to trigger one — #700c). A start failure here
             // degrades to `workersDevURL: nil` rather than failing the whole runtime — wrangler-
             // dev is an add-on capability, unlike the MCP connection above.

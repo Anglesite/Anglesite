@@ -16,7 +16,6 @@ struct SiteWindow: View {
     /// nil payload — see `SiteWindowModel.loadAndStart` for how that's handled.
     let siteID: String?
 
-    private let contentTypeRegistry = ContentTypeRegistry()
     @State private var model: SiteWindowModel
 
     /// Sidebar visibility persisted per scene (window), per the design spec. Column WIDTH is restored
@@ -271,8 +270,8 @@ struct SiteWindow: View {
         var newPost: (@MainActor () -> Void)?
         var newLinkPost: (@MainActor () -> Void)?
         if model.editingSurfaces.typedContent {
-            newCollection = { model.newCollectionPresented = true }
-            newPost = { model.newPostPresented = true }
+            newCollection = { Task { await model.presentNewCollectionEntry() } }
+            newPost = { Task { await model.presentNewPost() } }
             newLinkPost = {
                 model.quickCaptureURL = QuickCapture.clipboardURLString()
                 model.quickCapturePresented = true
@@ -1951,7 +1950,7 @@ struct SiteWindow: View {
         }
         .sheet(isPresented: $bindableModel.newCollectionPresented) {
             NewCollectionEntrySheet(
-                descriptors: contentTypeRegistry.all.filter { $0.collection != nil }
+                descriptors: model.newEntryTypes
             ) { title, slug, descriptor, fieldValues in
                 await model.createCollectionEntry(
                     title: title, slug: slug, descriptor: descriptor, fieldValues: fieldValues)

@@ -173,6 +173,10 @@ public struct ContentTypeDescriptor: Sendable, Equatable, Identifiable {
     public let fields: [ContentTypeField]
     /// How this type projects to microformats2 and schema.org — see ``ContentTypeProjections``.
     public let projections: ContentTypeProjections
+    /// The site's own declaration, for a collection the site brought itself (#2675); `nil` for the
+    /// built-in types. Such a type has no microformats2 or schema.org projection, because nothing
+    /// says what its fields mean.
+    public let declaration: DeclaredCollection?
 
     /// Creates a descriptor. Pure declarative data — invariants (unique field names, the
     /// `.objectArray` member-kind convention) are enforced by review and tests, not here.
@@ -181,13 +185,20 @@ public struct ContentTypeDescriptor: Sendable, Equatable, Identifiable {
         displayName: String,
         storage: ContentStorage,
         fields: [ContentTypeField],
-        projections: ContentTypeProjections
+        projections: ContentTypeProjections,
+        declaration: DeclaredCollection? = nil
     ) {
         self.id = id
         self.displayName = displayName
         self.storage = storage
         self.fields = fields
         self.projections = projections
+        self.declaration = declaration
+    }
+
+    /// The folder this type's entries are in, relative to `Source/`; `nil` for pages and singletons.
+    public var entriesDirectory: String? {
+        declaration?.directory ?? collection.map { "src/content/\($0)" }
     }
 
     /// The default collection name for `.collection`-stored types; `nil` for pages.
@@ -202,8 +213,8 @@ public struct ContentTypeDescriptor: Sendable, Equatable, Identifiable {
         return nil
     }
 
-    /// Field names treated as a type's human-facing title, in no particular order. A descriptor
-    /// declares at most one of these; `ContentScaffold` fills whichever it declares from the
+    /// Field names treated as a type's human-facing title, in no particular order. A built-in
+    /// descriptor declares at most one of these; `ContentScaffold` fills whichever it declares from the
     /// caller-supplied title (#386).
     static let titleLikeFieldNames: Set<String> = ["title", "name", "itemReviewed"]
 
@@ -211,7 +222,8 @@ public struct ContentTypeDescriptor: Sendable, Equatable, Identifiable {
     /// `like` have none — they are identified by their target URL, not by a name — so the create
     /// UI hides the Title row for them and derives a slug from that URL instead (#916).
     public var titleField: ContentTypeField? {
-        fields.first { Self.titleLikeFieldNames.contains($0.name) }
+        // A site's own schema can have both a `title` and a `name`, which is then something else.
+        fields.first { $0.name == "title" } ?? fields.first { Self.titleLikeFieldNames.contains($0.name) }
     }
 
     /// Whether this type's title field, if it has one, is required by the schema. `bookmark`'s

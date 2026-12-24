@@ -22,6 +22,8 @@ public struct FrontmatterDocument: Equatable, Sendable {
         var key: String?               // nil ⟹ raw passthrough segment
         var value: FrontmatterValue?   // logical value for key segments
         var verbatim: [String]?        // original source lines; nil once a key segment is mutated
+        /// `true` when the source lines hold more than `value` does; see `isReadInFull(_:)`.
+        var hasMore = false
     }
 
     private var segments: [Segment]
@@ -52,6 +54,13 @@ public struct FrontmatterDocument: Equatable, Sendable {
     public func value(for key: String) -> FrontmatterValue? {
         guard let i = indexByKey[key] else { return nil }
         return segments[i].value
+    }
+
+    /// Whether ``value(for:)`` has all that the file says for `key`: `false` for a value in a form
+    /// this doesn't read, such as a nested map or a list with comments in it. Setting such a key
+    /// replaces all its lines, so a form shows it as locked instead. `true` for a missing key.
+    public func isReadInFull(_ key: String) -> Bool {
+        indexByKey[key].map { segments[$0].verbatim == nil || !segments[$0].hasMore } ?? true
     }
 
     /// Sets `key` to `value`, marking that one segment for re-render. This is the *only* way a
@@ -147,8 +156,18 @@ public struct FrontmatterDocument: Equatable, Sendable {
             }
 
             var verbatim = [line]
+            var hasMore = false
             let value: FrontmatterValue
-            if rawValue.isEmpty {
+            let continuation = Frontmatter.continuation(of: rawValue, in: block[(j + 1)...])
+            if !continuation.isEmpty {
+                // Text over several lines (`description: >-`) belongs to its key: re-rendering only
+                // the key's own line would leave the rest behind and break the file.
+                let read = Frontmatter.value(rawValue, continuedBy: continuation)
+                value = read ?? .string(rawValue)
+                hasMore = read == nil
+                verbatim += continuation
+                j += 1 + continuation.count
+            } else if rawValue.isEmpty {
                 // A bare `key:` header followed by `- …` lines is either a flat string list or a
                 // list of records (`  - field: value` starts a record; deeper-indented
                 // `field: value` lines continue it). Walk the block **once**, building both
@@ -214,16 +233,30 @@ public struct FrontmatterDocument: Equatable, Sendable {
                 } else {
                     value = items.isEmpty ? .string("") : .array(items)
                 }
-                j = k
+                // Lines after the last item that was read are still this key's: an item over several
+                // lines, or one after a comment.
+                let rest = Self.listRemainder(block[k...])
+                verbatim += rest
+                hasMore = !rest.isEmpty
+                j = k + rest.count
             } else {
                 value = Frontmatter.parseScalarOrArray(rawValue)
                 j += 1
             }
             indexByKey[key] = segments.count
-            segments.append(Segment(key: key, value: value, verbatim: verbatim))
+            segments.append(Segment(key: key, value: value, verbatim: verbatim, hasMore: hasMore))
         }
         return FrontmatterDocument(segments: segments, indexByKey: indexByKey, body: body,
                                    newline: newline, hadFrontmatter: true, hasBodySection: hasBodySection)
+    }
+
+    /// The lines that go on with a list after the items `parse` read: up to the next key, without
+    /// the blank lines and comments before it.
+    private static func listRemainder(_ lines: ArraySlice<String>) -> ArraySlice<String> {
+        var rest = lines.prefix { Frontmatter.isBlankOrComment($0) || $0.first == " " || $0.first == "\t"
+            || Frontmatter.blockArrayItem($0) != nil }
+        while let last = rest.last, Frontmatter.isBlankOrComment(last) { rest.removeLast() }
+        return rest
     }
 
     /// Leading-space count of a block-array item line — the indent its record's continuation lines

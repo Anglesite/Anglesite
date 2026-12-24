@@ -6,7 +6,7 @@ Scaffolding, deploys, and design flows are deterministic Swift; generative featu
 
 ## Status
 
-**Pre-release.** The v0 → v1 core is built (Phases 0–9): site plumbing, supervised subprocesses, the WKWebView live preview with the block editor (`JS/wysiwyg-engine`, edits routed through the MCP sidecar), deploy via `wrangler` (with the mandatory pre-deploy scan), Keychain/`gh` credentials, the per-site chat panel, multi-window, the deploy-readiness health badge, image-drop optimization, and per-edit undo.
+**Pre-release.** The v0 → v1 core is built (Phases 0–9): site plumbing, supervised subprocesses, the WKWebView live preview with the block editor (`JS/wysiwyg-engine`, edits routed through the MCP sidecar), deploy via `cf` (with the mandatory pre-deploy scan), Keychain/`gh` credentials, the per-site chat panel, multi-window, the deploy-readiness health badge, image-drop optimization, and per-edit undo.
 
 In progress (Phase 10, v2 polish):
 - **Mac App Store build.** `Anglesite` is the single sandboxed app target (`io.dwk.anglesite`). The old direct-download target has been retired. The host-side embedded Node runtime has been retired (#70); local Apple Containerization is the macOS runtime direction.

@@ -58,12 +58,17 @@ struct MastodonRefollow: Sendable {
 
         let membership = CommunityMembershipClient(
             ownActorURL: siteActor, publishToken: publishToken, transport: transport)
-        for index in follows.indices where isDue(follows[index]) {
+        for handle in follows.filter(isDue).map(\.handle) {
+            guard let index = follows.firstIndex(where: { $0.handle == handle }) else { continue }
             try Task.checkCancellation()
             let target: URL
             switch await lookUp(follows[index]) {
             case .found(let actor):
-                target = actor
+                // The old server's list already has the new address of an account that moved. A file
+                // doesn't, and an account that hasn't accepted in a day may have moved since.
+                let mayHaveMoved = follows[index].actor == nil || follows[index].state == .sent
+                target = mayHaveMoved ? await newAddress(of: actor, handle: handle) ?? actor : actor
+                try Task.checkCancellation()
             case .notFound:
                 follows[index].state = .notFound
                 try await save(follows)
@@ -73,6 +78,12 @@ struct MastodonRefollow: Sendable {
                 let failed = (follows[index].failedLookups ?? 0) + 1
                 follows[index].failedLookups = failed
                 if failed >= Self.maximumLookups { follows[index].state = .notFound }
+                try await save(follows)
+                continue
+            }
+            // The owner followed the old and the new address. One follow is enough.
+            guard !follows.contains(where: { $0.handle != handle && $0.actor == target.absoluteString }) else {
+                follows.remove(at: index)
                 try await save(follows)
                 continue
             }
@@ -143,11 +154,41 @@ struct MastodonRefollow: Sendable {
             isDefinite = Self.isDefinite(error)
         }
         do {
-            if let actor = try await oldServer.actorID(ofAccount: follow.handle) { return Self.usable(actor) }
+            if let known = try await oldServerRecord(of: follow.handle) { return Self.usable(known.actor) }
         } catch {
             isDefinite = isDefinite && Self.isDefinite(error)
         }
         return isDefinite ? .notFound : .noAnswer
+    }
+
+    /// The new address of an account that moved, or `nil` when it didn't, or when that isn't certain.
+    ///
+    /// Anyone can write another person's address in `movedTo`. So the new account must list the old
+    /// one, which is the check that Mastodon makes too. When a server is gone, or refuses a request
+    /// that isn't signed, the old server's record says whether the account moved.
+    private func newAddress(of actor: URL, handle: String) async -> URL? {
+        do {
+            let old = try await FediverseActorDocument.fetch(actor, transport: transport)
+            guard let id = old.id, URL(string: id) == actor,
+                  let movedTo = old.movedTo, case .found(let target) = Self.usable(movedTo)
+            else { return nil }
+            let new = try await FediverseActorDocument.fetch(target, transport: transport)
+            return new.id == movedTo && new.alsoKnownAs.contains(id) ? target : nil
+        } catch {
+            guard let known = try? await oldServerRecord(of: handle), known.hasMoved,
+                  case .found(let target) = Self.usable(known.actor)
+            else { return nil }
+            return target
+        }
+    }
+
+    /// The account's address now, as the old server knows it. `nil` when it gives none.
+    private func oldServerRecord(of handle: String) async throws -> (actor: String, hasMoved: Bool)? {
+        let target = try await oldServer.followTarget(ofAccount: handle)
+        if let actor = target.actor { return (actor, target.hasMoved) }
+        // A server older than Mastodon 4.2 gives only the handle, which is news only after a move.
+        guard target.hasMoved else { return nil }
+        return (try await CommunityActorResolver(transport: transport).resolveActorID("@\(target.handle)"), true)
     }
 
     private static func usable(_ actor: String) -> Lookup {
