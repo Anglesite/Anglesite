@@ -16,12 +16,12 @@
     "@cloudflare/vite-plugin": "^2.2.0",
     "@cloudflare/workers-types": "^5.20261217.1",
     "@types/node": "^26",
-    "@vitest/coverage-v8": "^4.1.12",
+    "@vitest/coverage-v8": "^5.1.2",
     "cf": "^1.2.0",
     "esbuild": "^0.28",
     "typescript": "^7.1.2",
-    "vite": "^8.4.2",
-    "vitest": "^4"
+    "vite": "^8.4.5",
+    "vitest": "^5"
   },
   "overrides": {
     "sharp": "^0.35.5",
