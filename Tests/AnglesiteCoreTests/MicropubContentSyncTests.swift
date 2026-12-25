@@ -400,6 +400,57 @@ extension MicropubContentSyncTests {
             atPath: siteDirectory.appendingPathComponent("src/content/notes/hello-abc123.md").path))
     }
 
+    private static func visibilityClient(_ properties: String) -> MicropubPostD1Client {
+        let body = d1Body("""
+        {"url": "https://me.example/notes/hello-abc123", "type": "h-entry",
+         "properties": "{\\"content\\":[\\"Hello\\"],\\"published\\":[\\"2026-07-24T12:00:00Z\\"]\(properties)}",
+         "deleted": 0, "updated_at": 1753300000}
+        """)
+        return MicropubPostD1Client(
+            accountID: "acct1", databaseID: "db1", apiToken: "token", transport: { _ in (body, response(200)) })
+    }
+
+    @Test("pullAndCommit never writes a post that isn't for everyone into the site's files",
+          arguments: ["contacts", "private", "unlisted", "something-new"])
+    func pullAndCommitLeavesOutRestrictedPosts(visibility: String) async throws {
+        let (siteDirectory, _) = try Self.makeThrowawaySite()
+        defer { try? FileManager.default.removeItem(at: siteDirectory.deletingLastPathComponent()) }
+        let configDirectory = siteDirectory.deletingLastPathComponent().appendingPathComponent("Config")
+        let file = siteDirectory.appendingPathComponent("src/content/notes/hello-abc123.md").path
+
+        let restricted = Self.visibilityClient(",\\\"visibility\\\":[\\\"\(visibility)\\\"]")
+        _ = await MicropubContentSync.pullAndCommit(
+            client: restricted, siteDirectory: siteDirectory, configDirectory: configDirectory)
+        #expect(!FileManager.default.fileExists(atPath: file))
+
+        // The same post while it was public has a file, and loses it when its owner limits it.
+        _ = await MicropubContentSync.pullAndCommit(
+            client: Self.visibilityClient(",\\\"visibility\\\":[\\\"public\\\"]"),
+            siteDirectory: siteDirectory, configDirectory: configDirectory)
+        #expect(FileManager.default.fileExists(atPath: file))
+        _ = await MicropubContentSync.pullAndCommit(
+            client: restricted, siteDirectory: siteDirectory, configDirectory: configDirectory)
+        #expect(!FileManager.default.fileExists(atPath: file))
+    }
+
+    @Test("pullAndCommit writes a public draft as a draft file, and leaves out one for contacts")
+    func pullAndCommitWritesPublicDrafts() async throws {
+        let (siteDirectory, _) = try Self.makeThrowawaySite()
+        defer { try? FileManager.default.removeItem(at: siteDirectory.deletingLastPathComponent()) }
+        let configDirectory = siteDirectory.deletingLastPathComponent().appendingPathComponent("Config")
+        let file = siteDirectory.appendingPathComponent("src/content/notes/hello-abc123.md")
+        let draft = ",\\\"post-status\\\":[\\\"draft\\\"]"
+
+        _ = await MicropubContentSync.pullAndCommit(
+            client: Self.visibilityClient(draft + ",\\\"visibility\\\":[\\\"contacts\\\"]"),
+            siteDirectory: siteDirectory, configDirectory: configDirectory)
+        #expect(!FileManager.default.fileExists(atPath: file.path))
+
+        _ = await MicropubContentSync.pullAndCommit(
+            client: Self.visibilityClient(draft), siteDirectory: siteDirectory, configDirectory: configDirectory)
+        #expect(try String(contentsOf: file, encoding: .utf8).contains("draft: true"))
+    }
+
     @Test("pullAndCommit returns 0 without touching git when the D1 query fails")
     func pullAndCommitD1FailureIsNoOp() async {
         let client = MicropubPostD1Client(

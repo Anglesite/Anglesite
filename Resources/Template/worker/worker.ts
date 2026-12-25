@@ -17,6 +17,7 @@ import {
 } from "@dwk/webmention";
 import {
   createMicropub,
+  createMicropubStore,
   type MicropubEnv,
 } from "@dwk/micropub";
 import { postUrls } from "./post-type-discovery.ts";
@@ -1214,15 +1215,20 @@ function handleMicropub(
   const commandPromise = env.AP_PUBLISH_TOKEN && request.method === "POST"
     ? readMicropubCommand(request.clone())
     : Promise.resolve(null);
-  return endEarlierBearerTokens(env).then(() => micropub(request, micropubEnv, ctx)).then(async (response) => {
-    const command = response.ok ? await commandPromise : null;
-    if (command?.action === "create" && response.status === 201) {
-      ctx.waitUntil(fanOutMicropubCreateToActivityPub(command.post, baseUrl, response, env, ctx));
-    } else if (command?.action === "delete") {
-      ctx.waitUntil(retractMicropubPost(command.url, baseUrl, env, ctx));
-    }
-    return withResourceMetadataChallenge(response, baseUrl, env);
-  });
+  // What the post was before the request: a change is sent to followers only by what it changes.
+  const wasPublicPromise = commandPromise.then((command) =>
+    command?.action === "change" ? isStoredPostPublic(command.url, env) : false);
+  return Promise.all([wasPublicPromise, endEarlierBearerTokens(env)])
+    .then(() => micropub(request, micropubEnv, ctx))
+    .then(async (response) => {
+      const command = response.ok ? await commandPromise : null;
+      if (command?.action === "create" && response.status === 201) {
+        ctx.waitUntil(fanOutMicropubCreateToActivityPub(command.post, baseUrl, response, env, ctx));
+      } else if (command?.action === "change") {
+        ctx.waitUntil(sendMicropubChangeToFollowers(command.url, await wasPublicPromise, baseUrl, env, ctx));
+      }
+      return withResourceMetadataChallenge(response, baseUrl, env);
+    });
 }
 
 /** What followers get of a Micropub post. */
@@ -1232,11 +1238,15 @@ interface MicropubPost {
   name: string;
   inReplyTo: string | undefined;
   photos: ExtractedPhoto[];
-  visibility: string | undefined;
+  /** The mf2 `post-status`: `draft`, or `published` when the client says nothing. */
+  status: string;
+  /** The mf2 `visibility`, `public` when the client says nothing. */
+  visibility: string;
   btoTargets: string[];
 }
 
-type MicropubCommand = { action: "create"; post: MicropubPost } | { action: "delete"; url: string };
+/** `change` is an update, a delete or an undelete of the post at `url`. */
+type MicropubCommand = { action: "create"; post: MicropubPost } | { action: "change"; url: string };
 
 /** The Micropub request that `request` makes, or `null` if followers have nothing to hear about it. */
 async function readMicropubCommand(request: Request): Promise<MicropubCommand | null> {
@@ -1247,24 +1257,13 @@ async function readMicropubCommand(request: Request): Promise<MicropubCommand | 
         url?: unknown;
         properties?: Record<string, unknown[] | undefined>;
       };
-      if (body.action !== undefined) return deleteCommand(body.action, body.url);
-      const { content, name, photo, visibility, "in-reply-to": inReplyTo, "mp-bto": bto } = body.properties ?? {};
-      return {
-        action: "create",
-        post: {
-          content: content?.[0],
-          name: typeof name?.[0] === "string" ? name[0].trim() : "",
-          inReplyTo: extractMf2Url(inReplyTo?.[0]),
-          photos: extractMf2Photos(photo),
-          visibility: typeof visibility?.[0] === "string" ? visibility[0] : undefined,
-          btoTargets: extractMf2StringList(bto),
-        },
-      };
+      if (body.action !== undefined) return changeCommand(body.action, body.url);
+      return { action: "create", post: micropubPost(body.properties ?? {}) };
     }
     const form = await request.formData();
     // `@dwk/micropub` takes a form with no action as a create, and a form can also say so itself.
     const action = form.get("action") ?? "create";
-    if (action !== "create") return deleteCommand(action, form.get("url"));
+    if (action !== "create") return changeCommand(action, form.get("url"));
     // A client can send a property as `name`, `name[]`, `properties[name]` or `properties[name][]`.
     // One walk over the fields, and not one `getAll()` for each spelling, keeps the order in which
     // the client sent them (#1325 review). A photo here is a bare URL: a form has no shape for its
@@ -1275,18 +1274,10 @@ async function readMicropubCommand(request: Request): Promise<MicropubCommand | 
       const name = key.replace(/^properties\[([^\]]+)\]/, "$1").replace(/\[\]$/, "");
       values.set(name, [...(values.get(name) ?? []), value]);
     }
-    const first = (name: string) => values.get(name)?.[0];
-    const html = first("content[html]");
+    const html = values.get("content[html]")?.[0];
     return {
       action: "create",
-      post: {
-        content: html === undefined ? first("content") : { html },
-        name: first("name")?.trim() ?? "",
-        inReplyTo: extractMf2Url(first("in-reply-to")),
-        photos: extractMf2Photos(values.get("photo")),
-        visibility: first("visibility"),
-        btoTargets: values.get("mp-bto") ?? [],
-      },
+      post: micropubPost({ ...Object.fromEntries(values), ...(html === undefined ? {} : { content: [{ html }] }) }),
     };
   } catch {
     // Can't recover the post — skip the fan-out rather than publish an empty Note.
@@ -1294,8 +1285,27 @@ async function readMicropubCommand(request: Request): Promise<MicropubCommand | 
   }
 }
 
-function deleteCommand(action: unknown, url: unknown): MicropubCommand | null {
-  return action === "delete" && typeof url === "string" && url !== "" ? { action, url } : null;
+function changeCommand(action: unknown, url: unknown): MicropubCommand | null {
+  return (action === "update" || action === "delete" || action === "undelete") && typeof url === "string" && url !== ""
+    ? { action: "change", url }
+    : null;
+}
+
+/** Reads a post from its mf2 properties, as a client sends them or as the database holds them. */
+function micropubPost(properties: Readonly<Record<string, readonly unknown[] | undefined>>): MicropubPost {
+  const text = (name: string) => {
+    const value = properties[name]?.[0];
+    return typeof value === "string" ? value.trim() : "";
+  };
+  return {
+    content: properties.content?.[0],
+    name: text("name"),
+    inReplyTo: extractMf2Url(properties["in-reply-to"]?.[0]),
+    photos: extractMf2Photos(properties.photo),
+    status: text("post-status") || "published",
+    visibility: text("visibility") || "public",
+    btoTargets: extractMf2StringList(properties["mp-bto"]),
+  };
 }
 
 /** The AS2 Public collection IRI — addressing a `to` value every server treats as "everyone". */
@@ -1312,15 +1322,20 @@ const AS2_PUBLIC = "https://www.w3.org/ns/activitystreams#Public";
  * exposing the restricted post's content in the public outbox collection. So a restricted post
  * with zero linkable targets gets no `bto` key at all: the caller must skip the fan-out entirely
  * (`null`) rather than post an object this package would treat as public.
+ *
+ * Everything else that is not `published` and `public` is `null` too: a draft, and a post that is
+ * `private` or `unlisted`. The outbox is a public list, so a post goes there only when its owner
+ * made it public. A value that this function doesn't know counts as not public.
  */
 export function resolveFanOutAddressing(
-  visibility: string | undefined,
+  status: string,
+  visibility: string,
   btoTargets: readonly string[],
 ): { to: string[] } | { bto: string[] } | null {
-  if (visibility === "contacts") {
-    return btoTargets.length > 0 ? { bto: [...btoTargets] } : null;
-  }
-  return { to: [AS2_PUBLIC] };
+  if (status !== "published") return null;
+  if (visibility === "public") return { to: [AS2_PUBLIC] };
+  if (visibility === "contacts" && btoTargets.length > 0) return { bto: [...btoTargets] };
+  return null;
 }
 
 /**
@@ -1371,10 +1386,8 @@ async function fanOutMicropubCreateToActivityPub(
   // A photo-only create (no caption) must still fan out (#1240, #1325 review) — requiring
   // `content` alone would drop exactly the case this issue exists to fix: a bare photo post
   // with no text is a normal, common shape, and Pixelfed only needs the `attachment` to render.
-  const content = mf2ContentHTML(post.content);
-  const { photos } = post;
-  if (!content && photos.length === 0) return;
-  const addressing = resolveFanOutAddressing(post.visibility, post.btoTargets);
+  if (!hasFediverseContent(post)) return;
+  const addressing = resolveFanOutAddressing(post.status, post.visibility, post.btoTargets);
   // Restricted with nobody to deliver to (#1565): never federate this Note at all, rather than
   // let it fall through to any public-addressing default — see `resolveFanOutAddressing`.
   if (!addressing) return;
@@ -1382,16 +1395,42 @@ async function fanOutMicropubCreateToActivityPub(
   if (!location) return;
 
   const actorIRI = `${baseUrl}${actorPath(env)}`;
-  // The same post that the site shows as an article: `postUrls` has already decided which it is.
-  const isArticle = post.name !== "" && new URL(location).pathname.startsWith("/articles/");
   const note = {
     "@context": "https://www.w3.org/ns/activitystreams",
     // A restricted post keeps the random id that the outbox makes, so nobody can work it out.
     ...("to" in addressing ? { id: await micropubObjectIri(location, actorIRI) } : {}),
+    ...micropubNote(post, location, actorIRI),
+    // No `cc` naming the followers collection: unlike the convention some AP implementations
+    // use for "public post, also cc followers" addressing, @dwk/activitypub's owner-publish
+    // outbox handler (`#publish` in its Durable Object) fans out to every current follower's
+    // inbox for a *publicly* addressed activity — it never inspects `to`/`cc` beyond that to
+    // decide delivery. A `bto`-only activity (no `to` at all, the restricted case above) is
+    // delivered individually to its blind recipients instead, with no follower fan-out (#496).
+    ...addressing,
+  };
+  try {
+    await postToOutbox(actorIRI, env, ctx, note);
+  } catch {
+    // Swallow: the Micropub post is already saved; a federation hiccup must not surface as a
+    // failure to the Micropub client.
+  }
+}
+
+/** Whether the post has something that a Fediverse server can show: text or a photo. */
+function hasFediverseContent(post: MicropubPost): boolean {
+  return mf2ContentHTML(post.content) !== "" || post.photos.length > 0;
+}
+
+/** The AS2 fields of the Micropub post at `location`, without its id and its addressing. */
+function micropubNote(post: MicropubPost, location: string, actorIRI: string) {
+  const { photos } = post;
+  // The same post that the site shows as an article: `postUrls` has already decided which it is.
+  const isArticle = post.name !== "" && new URL(location).pathname.startsWith("/articles/");
+  return {
     type: isArticle ? "Article" : "Note",
     ...(isArticle ? { name: post.name } : {}),
     attributedTo: actorIRI,
-    content,
+    content: mf2ContentHTML(post.content),
     // Without it, other servers show a reply as a post of its own (#1241).
     ...(post.inReplyTo ? { inReplyTo: post.inReplyTo } : {}),
     url: tagFediverseUrl(location, utmCodesArtifact),
@@ -1411,20 +1450,7 @@ async function fanOutMicropubCreateToActivityPub(
           }),
         }
       : {}),
-    // No `cc` naming the followers collection: unlike the convention some AP implementations
-    // use for "public post, also cc followers" addressing, @dwk/activitypub's owner-publish
-    // outbox handler (`#publish` in its Durable Object) fans out to every current follower's
-    // inbox for a *publicly* addressed activity — it never inspects `to`/`cc` beyond that to
-    // decide delivery. A `bto`-only activity (no `to` at all, the restricted case above) is
-    // delivered individually to its blind recipients instead, with no follower fan-out (#496).
-    ...addressing,
   };
-  try {
-    await postToOutbox(actorIRI, env, ctx, note);
-  } catch {
-    // Swallow: the Micropub post is already saved; a federation hiccup must not surface as a
-    // failure to the Micropub client.
-  }
 }
 
 /**
@@ -1442,26 +1468,75 @@ async function micropubObjectIri(postUrl: string, actorIRI: string): Promise<str
   return `${actorIRI}/outbox/${uuid}/object`;
 }
 
+/** The Micropub post at `url` as the database holds it, or `null` when it is deleted or not there. */
+async function storedMicropubPost(url: string, env: WorkerEnv): Promise<MicropubPost | null> {
+  if (!env.MICROPUB_DB) return null;
+  const record = await createMicropubStore({ MICROPUB_DB: env.MICROPUB_DB }).getPost(url);
+  return record && !record.deleted ? micropubPost(record.properties) : null;
+}
+
+function isPublicPost(post: MicropubPost | null): post is MicropubPost {
+  return post !== null && post.status === "published" && post.visibility === "public";
+}
+
+async function isStoredPostPublic(url: string, env: WorkerEnv): Promise<boolean> {
+  try {
+    return isPublicPost(await storedMicropubPost(url, env));
+  } catch {
+    return false;
+  }
+}
+
 /**
- * Takes a deleted Micropub post back from followers (#1241), as an EmDash site does for an article
- * (`retractFromFollowers`). Only a post that the outbox has: a `Delete` for any other would tell
- * followers about a post that they never got. A post from before {@link micropubObjectIri} has
- * another id, so followers keep it.
+ * Tells followers what an update, a delete or an undelete did to the Micropub post at `postUrl`:
+ *
+ * - The post is now public (the owner published a draft, for example): it goes out as a new post.
+ * - The post was public and still is: followers get its new version.
+ * - The post is not public now (deleted, a draft again, or for contacts only), or has no text and no
+ *   photo left: it is taken back, as an EmDash site does for an article (`retractFromFollowers`).
+ *
+ * A change or a delete is sent only for a post that the outbox has. For any other, followers would
+ * hear about a post that they never got; a post from before {@link micropubObjectIri} has another
+ * id, so followers keep it as it is. A post that was taken back does not go out again: its id
+ * is a `Tombstone`, and other servers refuse an id that they deleted.
  */
-async function retractMicropubPost(
+async function sendMicropubChangeToFollowers(
   postUrl: string,
+  wasPublic: boolean,
   baseUrl: string,
   env: WorkerEnv,
   ctx: ExecutionContext,
 ): Promise<void> {
   try {
-    const objectIRI = await micropubObjectIri(postUrl, `${baseUrl}${actorPath(env)}`);
-    const headers = { accept: "application/activity+json" };
-    const stored = await handleActivityPub(new Request(objectIRI, { headers }), env, ctx);
-    await stored.body?.cancel();
-    if (stored.ok) await retractFromFollowers(objectIRI, env, ctx, baseUrl);
+    const post = await storedMicropubPost(postUrl, env);
+    const actorIRI = `${baseUrl}${actorPath(env)}`;
+    const id = await micropubObjectIri(postUrl, actorIRI);
+    const outbox = await handleActivityPub(
+      new Request(id, { headers: { accept: "application/activity+json" } }), env, ctx);
+    const sent = outbox.ok ? ((await outbox.json()) as Record<string, unknown>) : null;
+    if (!isPublicPost(post) || !hasFediverseContent(post)) {
+      if (sent) await retractFromFollowers(id, env, ctx, baseUrl);
+      return;
+    }
+    const object: Record<string, unknown> = { id, ...micropubNote(post, postUrl, actorIRI), to: [AS2_PUBLIC] };
+    const context = { "@context": "https://www.w3.org/ns/activitystreams" };
+    if (sent) {
+      // The outbox merges an `Update` into the object that it has, field by field, so what the owner
+      // removed must be sent as empty, or the outbox goes on serving it.
+      const removed = [["attachment", []], ["inReplyTo", null], ["name", null]].filter(([field]) =>
+        sent[field as string] !== undefined && object[field as string] === undefined);
+      await postToOutbox(actorIRI, env, ctx, {
+        ...context,
+        type: "Update",
+        object: { ...object, ...Object.fromEntries(removed), updated: new Date().toISOString() },
+        to: [AS2_PUBLIC],
+        cc: [`${actorIRI}/followers`],
+      });
+    } else if (outbox.status === 404 && !wasPublic) {
+      await postToOutbox(actorIRI, env, ctx, { ...context, ...object });
+    }
   } catch {
-    // Swallow, as for a new post: the post itself is already deleted.
+    // Swallow, as for a new post: the change itself is already saved.
   }
 }
 
@@ -1566,7 +1641,8 @@ export async function retractFromFollowers(
     const response = await postToOutbox(actorIRI, env, ctx, {
       "@context": "https://www.w3.org/ns/activitystreams",
       type: "Delete",
-      object: objectId,
+      // The form that Mastodon sends. Pixelfed ignores a `Delete` whose object is a plain address.
+      object: { id: objectId, type: "Tombstone" },
       to: [AS2_PUBLIC],
       cc: [`${actorIRI}/followers`],
     });

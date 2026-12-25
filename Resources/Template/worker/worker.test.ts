@@ -2494,6 +2494,7 @@ test("micropub-to-activitypub fan-out (#1241): a deleted post is taken back from
     const deletes = (await outboxActivities()).filter(({ type, object }) =>
       type === "Delete" && (typeof object === "string" ? object : object?.id) === objectId);
     expect(deletes).toHaveLength(1);
+    expect(deletes[0].object).toEqual({ id: objectId, type: "Tombstone" });
     const served = await fetchWorker(new Request(objectId!, { headers: { accept: "application/activity+json" } }));
     expect(served.status).toBe(410);
   }
@@ -2507,6 +2508,88 @@ test("micropub-to-activitypub fan-out (#1241): a delete says nothing to follower
   });
   expect((await sendMicropub("delete", { action: "delete", url: created.headers.get("location")! })).ok).toBe(true);
   expect(await countDeletes()).toBe(before);
+});
+
+/** How many activities of each type the outbox lists that hold `text`. */
+async function outboxTypesWith(text: string): Promise<string[]> {
+  return (await outboxActivities()).filter((activity) => JSON.stringify(activity).includes(text)).map(({ type }) => type!).reverse();
+}
+
+test("micropub-to-activitypub fan-out: only a published public post goes to followers", async () => {
+  for (const [text, extra] of [
+    ["Kept: draft", { "post-status": ["draft"] }],
+    ["Kept: private", { visibility: ["private"] }],
+    ["Kept: unlisted", { visibility: ["unlisted"] }],
+    ["Kept: contacts", { visibility: ["contacts"] }],
+    ["Kept: private draft", { "post-status": ["draft"], visibility: ["private"] }],
+  ] as const) {
+    const json = await sendMicropub("create draft", { type: ["h-entry"], properties: { content: [text], ...extra } });
+    expect(json.status).toBe(201);
+    const form = new URLSearchParams({ h: "entry", content: text });
+    for (const [name, [value]] of Object.entries(extra)) form.set(name, value);
+    expect((await sendMicropub("create draft", form)).status).toBe(201);
+    expect(await outboxTypesWith(text)).toEqual([]);
+  }
+});
+
+test("micropub-to-activitypub fan-out: a draft goes to followers when its owner publishes it, and an edit follows it", async () => {
+  const created = await sendMicropub("create draft", {
+    type: ["h-entry"], properties: { content: ["Draft bread"], "post-status": ["draft"] },
+  });
+  const url = created.headers.get("location")!;
+  const update = (replace: Record<string, unknown[]>) => sendMicropub("update", { action: "update", url, replace });
+
+  expect((await update({ content: ["Better draft bread"] })).ok).toBe(true);
+  expect(await outboxTypesWith("draft bread")).toEqual([]);
+
+  expect((await update({ "post-status": ["published"] })).ok).toBe(true);
+  expect(await outboxTypesWith("Better draft bread")).toEqual(["Create"]);
+  expect(await federatedPost(url)).toMatchObject({ type: "Note", content: "<p>Better draft bread</p>" });
+
+  expect((await update({ content: ["Published bread"] })).ok).toBe(true);
+  expect(await outboxTypesWith("Published bread")).toContain("Update");
+});
+
+test("micropub-to-activitypub fan-out: what the owner removes from a post is gone from the outbox too", async () => {
+  const served = (id: string) => fetchWorker(new Request(id, { headers: { accept: "application/activity+json" } }));
+  const created = await sendMicropub("create", {
+    type: ["h-entry"],
+    properties: {
+      name: ["A title to remove"], content: ["Photo to remove"], photo: ["https://media.example/regret.jpg"],
+      "in-reply-to": ["https://social.example/users/ana/statuses/2"],
+    },
+  });
+  const url = created.headers.get("location")!;
+  const id = (await federatedPost(url))!.id!;
+  const before = await (await served(id)).json();
+  expect(before).toMatchObject({ attachment: [{ type: "Image" }], inReplyTo: "https://social.example/users/ana/statuses/2" });
+
+  const remove = (properties: string[]) => sendMicropub("update", { action: "update", url, delete: properties });
+  expect((await remove(["photo", "in-reply-to", "name"])).ok).toBe(true);
+  const after = (await (await served(id)).json()) as Record<string, unknown>;
+  expect(after.content).toBe("<p>Photo to remove</p>");
+  expect(after.attachment ?? []).toEqual([]);
+  expect(after.inReplyTo ?? null).toBeNull();
+  expect(after.name ?? null).toBeNull();
+
+  // With nothing left to show, the post is taken back.
+  expect((await remove(["content"])).ok).toBe(true);
+  expect((await served(id)).status).toBe(410);
+});
+
+test("micropub-to-activitypub fan-out: a post that stops being public is taken back from followers", async () => {
+  for (const [name, replace] of [
+    ["draft", { "post-status": ["draft"] }],
+    ["private", { visibility: ["private"] }],
+    ["contacts", { visibility: ["contacts"] }],
+  ] as const) {
+    const created = await sendMicropub("create", { type: ["h-entry"], properties: { content: [`Hidden later: ${name}`] } });
+    const url = created.headers.get("location")!;
+    const objectId = (await federatedPost(url))!.id!;
+    expect((await sendMicropub("update", { action: "update", url, replace })).ok).toBe(true);
+    const served = await fetchWorker(new Request(objectId, { headers: { accept: "application/activity+json" } }));
+    expect(served.status).toBe(410);
+  }
 });
 
 test("micropub-to-activitypub fan-out: never fires when ActivityPub isn't provisioned", async () => {
@@ -2527,22 +2610,32 @@ test("micropub-to-activitypub fan-out: never fires when ActivityPub isn't provis
   expect(response.status).toBe(201);
 });
 
-test("resolveFanOutAddressing (#1565): public/absent visibility always addresses the AS2 Public collection", () => {
-  expect(resolveFanOutAddressing(undefined, [])).toEqual({ to: ["https://www.w3.org/ns/activitystreams#Public"] });
-  expect(resolveFanOutAddressing("public", ["https://mastodon.example/users/friend"])).toEqual({
+test("resolveFanOutAddressing (#1565): a published public post always addresses the AS2 Public collection", () => {
+  expect(resolveFanOutAddressing("published", "public", [])).toEqual({ to: ["https://www.w3.org/ns/activitystreams#Public"] });
+  expect(resolveFanOutAddressing("published", "public", ["https://mastodon.example/users/friend"])).toEqual({
     to: ["https://www.w3.org/ns/activitystreams#Public"],
   });
 });
 
 test("resolveFanOutAddressing (#1565): restricted visibility with linked contacts addresses them blindly, never publicly", () => {
-  expect(resolveFanOutAddressing("contacts", ["https://mastodon.example/users/friend", "https://a.example/users/b"]))
+  expect(resolveFanOutAddressing("published", "contacts", ["https://mastodon.example/users/friend", "https://a.example/users/b"]))
     .toEqual({ bto: ["https://mastodon.example/users/friend", "https://a.example/users/b"] });
+});
+
+test("resolveFanOutAddressing: a draft, and every visibility that isn't public or contacts, addresses nobody", () => {
+  const friend = ["https://mastodon.example/users/friend"];
+  for (const [status, visibility] of [
+    ["draft", "public"], ["draft", "contacts"], ["published", "private"], ["published", "unlisted"],
+    ["published", "something-new"], ["something-new", "public"],
+  ]) {
+    expect(resolveFanOutAddressing(status, visibility, friend)).toBeNull();
+  }
 });
 
 test("resolveFanOutAddressing (#1565): restricted visibility with no linked contacts returns null rather than falling back to public", () => {
   // The critical privacy invariant: nobody to `bto` deliver to must skip federation entirely, not
   // default to `{ to: [Public] }` — see the doc comment on `resolveFanOutAddressing`.
-  expect(resolveFanOutAddressing("contacts", [])).toBeNull();
+  expect(resolveFanOutAddressing("published", "contacts", [])).toBeNull();
 });
 
 test("micropub-to-activitypub fan-out (#1565): a restricted JSON create with linked contacts delivers via bto, never appears in the public outbox", async () => {

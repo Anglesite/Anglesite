@@ -257,6 +257,18 @@ public enum MicropubContentSync {
             values: values, updatedAt: post.updatedAt)
     }
 
+    /// Whether `post` may be written into the site's files. Only a `public` post may (or one with no
+    /// `visibility`, which means the same): everything in `Source/` goes into git and into the public
+    /// build, so a post for contacts, a private one or an unlisted one stays in the database
+    /// (`2026-08-18-audience-limited-posting-decisions.md`). A value that this app doesn't know
+    /// counts as not public. ``MicropubPost/visibility`` reads such a value as public, so it can't
+    /// answer this question. A public draft passes: it is a file with `draft: true`, like a draft
+    /// made on the Mac, and the public build leaves it out.
+    static func isForEveryone(_ post: MicropubPostD1Client.Post) -> Bool {
+        guard let values = post.properties["visibility"], !values.isEmpty else { return true }
+        return values.allSatisfy { plainText(from: $0) == MicropubPostVisibility.public.rawValue }
+    }
+
     /// Queries `client` for every current post (live and soft-deleted), resolves each to its
     /// content type, and reconciles the result into `siteDirectory` via
     /// `MicropubContentCommitter`. Returns 0 (never throws) if the D1 query failed. Soft-deleted
@@ -266,12 +278,14 @@ public enum MicropubContentSync {
     /// post that `resolve(post:)` can't map (unknown collection, or a required field with no
     /// resolvable value even after the fallbacks above) is logged to `LogCenter`, per the design
     /// doc's Error Handling section, rather than silently vanishing.
+    /// A post that isn't for everyone is left out without a log line, and its file is removed if it
+    /// was public before (see `isForEveryone`).
     public static func pullAndCommit(
         client: MicropubPostD1Client, siteDirectory: URL, configDirectory: URL
     ) async -> Int {
         guard let posts = try? await client.listAllPosts() else { return 0 }
         var resolved: [ResolvedPost] = []
-        for post in posts where !post.deleted {
+        for post in posts where !post.deleted && isForEveryone(post) {
             if let resolvedPost = resolve(post: post) {
                 resolved.append(resolvedPost)
             } else {
