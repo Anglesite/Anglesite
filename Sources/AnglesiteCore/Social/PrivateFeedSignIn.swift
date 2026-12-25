@@ -78,7 +78,7 @@ public struct PrivateFeedSignIn: Sendable {
     ///
     /// Any token already stored for the feed stays until a new one is known to work.
     public func signIn(feedURL: URL, siteID: String, siteURL: URL) async throws {
-        let metadata = try await discoverSignIn(feedURL: feedURL)
+        let metadata = try await Self.discoverSignIn(feedURL: feedURL, transport: transport)
         let request = try SiteIndieAuthClient.makeAuthorizationRequest(
             metadata: metadata,
             scope: Self.scope,
@@ -101,7 +101,7 @@ public struct PrivateFeedSignIn: Sendable {
             throw PrivateFeedSignInError.wrongIdentity
         }
 
-        let (_, response) = try await fetchFeed(feedURL, accessToken: token.accessToken)
+        let (_, response) = try await Self.fetchFeed(feedURL, accessToken: token.accessToken, transport: transport)
         // A partly public feed answers 200 to everyone; its challenge is what says "not signed in".
         guard (200..<300).contains(response.statusCode), !Self.challengesForToken(response) else {
             throw PrivateFeedSignInError.stillRefused(status: response.statusCode)
@@ -132,6 +132,26 @@ public struct PrivateFeedSignIn: Sendable {
         return opens
     }
 
+    // MARK: - The owner's own feed
+
+    /// The address that a contact follows to read the restricted posts of the Anglesite site at
+    /// `siteURL` (`/contacts/feed` in the site's Worker). The site's public pages don't name it.
+    public static func feedURL(ofSite siteURL: URL) -> URL {
+        siteURL.appendingPathComponent("contacts").appendingPathComponent("feed")
+    }
+
+    /// Whether a reader can sign in to `feedURL` now, going by the feed's own answer (#2733).
+    ///
+    /// Asks as a stranger, with no credentials, and stops before the browser. `false` for a site
+    /// that is offline or not published, and for one whose Worker is too old to serve the feed or
+    /// to offer the sign-in. Until such a site publishes again, its address would not work for a
+    /// contact.
+    public static func isOffered(
+        at feedURL: URL, transport: Transport = SiteIndieAuthClient.defaultTransport
+    ) async -> Bool {
+        (try? await discoverSignIn(feedURL: feedURL, transport: transport)) != nil
+    }
+
     // MARK: - Discovery
 
     /// Fetches the feed with no credentials and returns the authorization server its refusal names.
@@ -139,14 +159,14 @@ public struct PrivateFeedSignIn: Sendable {
     /// Only the feed's own response counts. The site's home page names a sign-in too, but on a
     /// personal site that one is for its *owner*, so following it would ask the reader for their
     /// friend's password.
-    func discoverSignIn(feedURL: URL) async throws -> IndieAuthMetadata {
-        guard Self.isSecure(feedURL) else { throw PrivateFeedSignInError.insecureAddress }
-        let (data, response) = try await fetchFeed(feedURL, accessToken: nil)
+    static func discoverSignIn(feedURL: URL, transport: Transport) async throws -> IndieAuthMetadata {
+        guard isSecure(feedURL) else { throw PrivateFeedSignInError.insecureAddress }
+        let (data, response) = try await fetchFeed(feedURL, accessToken: nil, transport: transport)
         switch response.statusCode {
         case 401, 403: break
         // A feed can show public posts to everyone and more to a signed-in reader. It says so with
         // a challenge on a successful response.
-        case 200..<300 where Self.challengesForToken(response): break
+        case 200..<300 where challengesForToken(response): break
         case 200..<300: throw PrivateFeedSignInError.notPrivate
         default: throw PrivateFeedSignInError.unreachable("HTTP \(response.statusCode)")
         }
@@ -157,45 +177,49 @@ public struct PrivateFeedSignIn: Sendable {
                 ?? MicropubEndpointDiscovery.href(rel: "indieauth-metadata", inHTML: html),
               let metadataURL = URL(string: href, relativeTo: response.url ?? feedURL)?.absoluteURL
         else { throw PrivateFeedSignInError.signInNotOffered }
-        return try await fetchMetadata(at: metadataURL, feedURL: feedURL)
+        return try await fetchMetadata(at: metadataURL, feedURL: feedURL, transport: transport)
     }
 
-    private func fetchMetadata(at metadataURL: URL, feedURL: URL) async throws -> IndieAuthMetadata {
-        try Self.requireTrusted(metadataURL, feedURL: feedURL)
+    private static func fetchMetadata(
+        at metadataURL: URL, feedURL: URL, transport: Transport
+    ) async throws -> IndieAuthMetadata {
+        try requireTrusted(metadataURL, feedURL: feedURL)
         var request = URLRequest(url: metadataURL)
         request.setValue("application/json", forHTTPHeaderField: "Accept")
-        let (data, response) = try await send(request)
+        let (data, response) = try await send(request, transport: transport)
         guard (200..<300).contains(response.statusCode),
               let metadata = try? JSONDecoder().decode(IndieAuthMetadata.self, from: data)
         else { throw PrivateFeedSignInError.signInNotOffered }
 
         let finalURL = response.url ?? metadataURL
         for url in [finalURL, metadata.authorizationEndpoint, metadata.tokenEndpoint] {
-            try Self.requireTrusted(url, feedURL: feedURL)
+            try requireTrusted(url, feedURL: feedURL)
         }
         guard let issuer = URL(string: metadata.issuer),
-              Self.isSecure(issuer), Self.sameOrigin(issuer, feedURL),
+              isSecure(issuer), sameOrigin(issuer, feedURL),
               issuer.query == nil, issuer.fragment == nil,
-              Self.isPathPrefix(issuer.path, of: finalURL.path)
+              isPathPrefix(issuer.path, of: finalURL.path)
         else { throw PrivateFeedSignInError.untrustedSignIn }
         return metadata
     }
 
-    private func fetchFeed(_ feedURL: URL, accessToken: String?) async throws -> (Data, HTTPURLResponse) {
+    private static func fetchFeed(
+        _ feedURL: URL, accessToken: String?, transport: Transport
+    ) async throws -> (Data, HTTPURLResponse) {
         var request = URLRequest(url: feedURL)
         // A cached refusal would hide that the token works, and a cached success that it doesn't.
         request.cachePolicy = .reloadIgnoringLocalCacheData
         request.setValue("text/html, application/feed+json, application/atom+xml, application/rss+xml, */*;q=0.1",
                          forHTTPHeaderField: "Accept")
         if let accessToken { request.setValue("Bearer \(accessToken)", forHTTPHeaderField: "Authorization") }
-        let (data, response) = try await send(request)
-        if let finalURL = response.url, !Self.sameOrigin(finalURL, feedURL) {
+        let (data, response) = try await send(request, transport: transport)
+        if let finalURL = response.url, !sameOrigin(finalURL, feedURL) {
             throw PrivateFeedSignInError.feedMoved(to: finalURL)
         }
         return (data, response)
     }
 
-    private func send(_ request: URLRequest) async throws -> (Data, HTTPURLResponse) {
+    private static func send(_ request: URLRequest, transport: Transport) async throws -> (Data, HTTPURLResponse) {
         do {
             return try await transport(request)
         } catch {

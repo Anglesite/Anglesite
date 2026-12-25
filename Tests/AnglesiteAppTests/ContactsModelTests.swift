@@ -316,6 +316,77 @@ struct ContactsModelTests {
         await model.scanForMatches(candidateFollowerURLs: [bob])
         #expect(model.suggestions.isEmpty)
     }
+
+    // MARK: Private feed address (#2733)
+
+    private static func makePublishedSite(_ siteConfig: String) throws -> CurrentSite {
+        let site = try makeSite()
+        try Data(siteConfig.utf8).write(to: site.sourceDirectory.appendingPathComponent(".site-config"))
+        return site
+    }
+
+    @Test("shows the private feed address of the published site when a contact can sign in there")
+    func privateFeedAddressShown() async throws {
+        let model = ContactsModel(
+            contactsProvider: FakeContactsProvider(result: .success([])),
+            isPrivateFeedOffered: { $0.absoluteString == "https://me.example/contacts/feed" })
+        model.configure(site: try Self.makePublishedSite("DOMAIN=me.example\n"))
+        #expect(model.privateFeedAddress == nil)
+
+        await model.loadPrivateFeedAddress()
+
+        #expect(model.privateFeedAddress?.absoluteString == "https://me.example/contacts/feed")
+    }
+
+    @Test("shows no address when the published site doesn't offer the feed, also after it did")
+    func privateFeedAddressHidden() async throws {
+        let answers = AnswerQueue([true, false])
+        let model = ContactsModel(
+            contactsProvider: FakeContactsProvider(result: .success([])),
+            isPrivateFeedOffered: { _ in await answers.next() })
+        model.configure(site: try Self.makePublishedSite("DOMAIN=me.example\n"))
+
+        await model.loadPrivateFeedAddress()
+        #expect(model.privateFeedAddress != nil)
+        await model.loadPrivateFeedAddress()
+        #expect(model.privateFeedAddress == nil)
+    }
+
+    @Test("a site that was never published is not asked")
+    func privateFeedAddressUnpublished() async throws {
+        let answers = AnswerQueue([true])
+        let model = ContactsModel(
+            contactsProvider: FakeContactsProvider(result: .success([])),
+            isPrivateFeedOffered: { _ in await answers.next() })
+        model.configure(site: try Self.makeSite())
+
+        await model.loadPrivateFeedAddress()
+
+        #expect(model.privateFeedAddress == nil)
+        #expect(await answers.remaining == 1)
+    }
+
+    @Test("an answer for the previous site never shows on the next one")
+    func privateFeedAddressStale() async throws {
+        let gate = AsyncStream<Void>.makeStream()
+        let asked = AsyncStream<Void>.makeStream()
+        let model = ContactsModel(
+            contactsProvider: FakeContactsProvider(result: .success([])),
+            isPrivateFeedOffered: { _ in
+                asked.continuation.yield()
+                for await _ in gate.stream { break }
+                return true
+            })
+        model.configure(site: try Self.makePublishedSite("DOMAIN=me.example\n"))
+        let load = Task { await model.loadPrivateFeedAddress() }
+        for await _ in asked.stream { break }
+
+        model.configure(site: try Self.makeSite())
+        gate.continuation.yield()
+        await load.value
+
+        #expect(model.privateFeedAddress == nil)
+    }
 }
 
 /// Records `pushAllowlist` invocations from a detached `Task`, and lets a test await the Nth
@@ -384,4 +455,12 @@ private actor OrderedPushRecorder {
             continuations.append((count, continuation))
         }
     }
+}
+
+/// Answers in order, and counts what is left.
+private actor AnswerQueue {
+    private var answers: [Bool]
+    init(_ answers: [Bool]) { self.answers = answers }
+    var remaining: Int { answers.count }
+    func next() -> Bool { answers.isEmpty ? false : answers.removeFirst() }
 }

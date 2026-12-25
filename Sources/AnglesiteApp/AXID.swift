@@ -143,6 +143,10 @@ enum AXID {
     /// covers the reachability label and the "Check Again" button together.
     static let settingsSafariMCPBridgeStatus = "settings.safariMCPBridge.status"
 
+    // MARK: Contacts (#2733)
+
+    static let contactsCopyPrivateFeedAddress = "contacts.copyPrivateFeedAddress"
+
     // MARK: New Site (#2106)
 
     /// The New Site chooser's EmDash choice: set up a new one, or connect one the owner has.
@@ -192,6 +196,7 @@ enum AXID {
         debugServerHeader, debugLocalWorkersHeader,
         settingsDeveloperToolsToggle, settingsWorkerIssuesToggle,
         settingsSafariMCPBridgePort, settingsSafariMCPBridgeStatus,
+        contactsCopyPrivateFeedAddress,
         newSiteEmDashSetup, newSiteEmDashSite,
         deployWorkersPlanPaid, deployWorkersPlanFree, websiteInspectorWorkersPaidPlan,
     ]
