@@ -520,7 +520,7 @@ public struct CloudflareDeployTarget: DeployTarget {
     ///
     /// A Cloudflare API failure is `.unanswered`, and stops the publish (#2771): to go on could replace
     /// another site for good, and to stop costs the owner a retry. A later publish doesn't get here,
-    /// so an outage never stops a site that is already published.
+    /// so an outage doesn't stop a site that is already published, unless its settings can't be read.
     static func checkWorkerNameConflict(
         workerName: String?,
         siteDirectory: URL,
