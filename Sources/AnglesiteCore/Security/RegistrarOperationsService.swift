@@ -29,7 +29,7 @@ public enum RegistrarOperationError: Error, Equatable, Sendable {
 public protocol RegistrarOperationsService: Sendable {
     func searchDomains(query: String) async -> Result<[String], RegistrarOperationError>
     func checkDomainAvailability(domains: [String]) async -> Result<[RegistrarDomainCheck], RegistrarOperationError>
-    /// Buys `name`. `autoRenew` is the owner's answer to whether Cloudflare renews the domain, and
+    /// Buys `name` for one year. `autoRenew` is the owner's answer to whether Cloudflare renews the domain, and
     /// charges for it, each year (#2778). There is no default, so no caller can leave it out.
     func registerDomain(name: String, autoRenew: Bool) async -> Result<RegistrarRegistrationOutcome, RegistrarOperationError>
     /// Finds the account's registration that `hostname` belongs to: `hostname` itself, or for a

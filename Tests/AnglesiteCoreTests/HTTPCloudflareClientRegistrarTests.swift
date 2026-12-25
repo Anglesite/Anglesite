@@ -253,7 +253,7 @@ struct HTTPCloudflareClientRegistrarTests {
 
     // MARK: Automatic renewal (#2778)
 
-    @Test("registerDomain always sends the owner's renewal answer", arguments: [true, false])
+    @Test("registerDomain sends the owner's renewal answer, and the one year that the price is for", arguments: [true, false])
     func registerSendsAutoRenew(autoRenew: Bool) async throws {
         let spy = TransportSpy()
         let client = HTTPCloudflareClient(transport: spyTransport([
@@ -267,7 +267,8 @@ struct HTTPCloudflareClientRegistrarTests {
         let body = try JSONSerialization.jsonObject(with: try #require(sent.httpBody)) as? [String: Any]
         #expect(body?["domain_name"] as? String == "example.dev")
         #expect(body?["auto_renew"] as? Bool == autoRenew)
-        #expect(body?.count == 2)
+        #expect(body?["years"] as? Int == 1)
+        #expect(body?.count == 3)
     }
 
     @Test("registration decodes a domain that the account registered")

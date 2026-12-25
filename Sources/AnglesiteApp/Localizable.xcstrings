@@ -926,6 +926,9 @@
     "Anglesite can't read this sign-in" : {
 
     },
+    "Anglesite couldn't check whether %@ renews automatically." : {
+
+    },
     "Anglesite couldn't confirm the renewal change for %@." : {
 
     },
@@ -2365,6 +2368,9 @@
 
     },
     "By default, Anglesite saves new and imported site packages to the Anglesite folder in iCloud Drive, falling back to `~/Sites/` when iCloud is unavailable. Override this for development or testing." : {
+
+    },
+    "Check it on Cloudflare" : {
 
     },
     "Check that the Cloudflare account allows Artifacts, or use GitHub under Other Options." : {

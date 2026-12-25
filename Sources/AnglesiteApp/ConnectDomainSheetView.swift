@@ -84,6 +84,13 @@ struct ConnectDomainSheetView: View {
                 registrarInfoView
                 if let renewal = model.renewal {
                     renewalView(renewal)
+                } else if model.isRenewalUnknown {
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text("Anglesite couldn't check whether \(hostname) renews automatically.")
+                            .foregroundStyle(.secondary)
+                        Link("Check it on Cloudflare", destination: BuyDomainModel.cloudflareManageDomainsURL)
+                    }
+                    .font(.caption)
                 }
                 Button("Use a Different Domain") { model.beginChangeDomain() }
                     .buttonStyle(.link)

@@ -37,8 +37,12 @@ private actor FakeRegistrations: RegistrarOperationsService {
     private var changeResult: Result<RegistrarRegistrationOutcome, RegistrarOperationError> = .success(.succeeded)
     private var changeGate: AsyncStream<Void>?
     private(set) var changes: [Bool] = []
+    private let lookupError: RegistrarOperationError?
 
-    init(_ registration: RegistrarRegistration? = nil) { self.registration = registration }
+    init(_ registration: RegistrarRegistration? = nil, lookupError: RegistrarOperationError? = nil) {
+        self.registration = registration
+        self.lookupError = lookupError
+    }
 
     func setChangeResult(_ result: Result<RegistrarRegistrationOutcome, RegistrarOperationError>) { changeResult = result }
     /// Holds the next change until the returned continuation finishes.
@@ -49,7 +53,8 @@ private actor FakeRegistrations: RegistrarOperationsService {
     }
 
     func registration(forHostname hostname: String) async -> Result<RegistrarRegistration?, RegistrarOperationError> {
-        .success(registration)
+        if let lookupError { return .failure(lookupError) }
+        return .success(registration)
     }
     func setAutoRenew(domain: String, enabled: Bool) async -> Result<RegistrarRegistrationOutcome, RegistrarOperationError> {
         changes.append(enabled)
@@ -464,12 +469,43 @@ private actor FakeRegistrations: RegistrarOperationsService {
         #expect(try await openConnected(expired, dir: dir, site: site).renewal == nil)
     }
 
+    /// The owner of a Cloudflare domain hears that the check failed. For another company's domain, or
+    /// with no sign-in, the sheet stays silent.
+    @Test func failedRenewalLookupIsSaidOnlyForCloudflareDomains() async throws {
+        let (site, dir) = try makeSite()
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let refused = RegistrarOperationError.cloudflare(.unauthorized)
+        let cases: [(String, RegistrarOperationError?, Bool)] = [
+            ("Cloudflare, Inc.", refused, true),
+            ("CloudFlare, Inc.", .connection(detail: "offline"), true),
+            ("Cloudflare, Inc.", .noToken, false),
+            ("Cloudflare, Inc.", nil, false),
+            ("Namecheap", refused, false),
+        ]
+        for (company, error, isSaid) in cases {
+            let model = ConnectDomainModel(
+                rdap: FakeRDAPLookupService(result: RDAPDomainInfo(registrar: company, expiresAt: nil)),
+                registrar: FakeRegistrations(lookupError: error))
+            model.configure(site: site)
+            try DomainConfigStore(sourceDirectory: dir).save(
+                DomainConfig(domain: .init(hostname: "example.com", choice: "transfer", attach: true)))
+            model.openSheet()
+            #expect(!model.isRenewalUnknown)
+            await model.renewalLookupTask?.value
+            repeat { await Task.yield() } while model.isLookingUpRegistrarInfo
+
+            #expect(model.renewal == nil)
+            #expect(model.isRenewalUnknown == isSaid, "\(company), \(String(describing: error))")
+        }
+    }
+
     @Test func aChangeThatDidNotWorkKeepsTheOldStateAndSaysSo() async throws {
         let (site, dir) = try makeSite()
         defer { try? FileManager.default.removeItem(at: dir) }
         let refused = RegistrarOperationError.cloudflare(.unauthorized)
         let cases: [(Result<RegistrarRegistrationOutcome, RegistrarOperationError>, ConnectDomainModel.Renewal.Note)] = [
             (.success(.stillProcessing), .stillProcessing),
+            (.success(.blocked), .stillProcessing),
             (.success(.failed(reason: "No.")),
              .failed(DomainFailureCopy.renewalNotChanged(domain: "example.com", turningOn: true, reason: "No."))),
             (.success(.actionRequired),

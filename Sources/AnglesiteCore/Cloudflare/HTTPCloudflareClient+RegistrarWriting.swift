@@ -7,6 +7,9 @@ import FoundationNetworking
 
 private struct CFRegistrarRegisterRequest: Encodable, Sendable {
     let domain_name: String
+    /// Always sent. Without it Cloudflare uses the extension's minimum term, which is two years for
+    /// `.ai`, and charges for both while the app shows the price of one (#2791 review).
+    let years: Int
     let auto_renew: Bool
 }
 private struct CFRegistrarUpdateRequest: Encodable, Sendable {
@@ -26,7 +29,7 @@ extension HTTPCloudflareClient: CloudflareRegistrarWriting {
     /// ``CloudflareRegistrarWriting/registerDomain(name:autoRenew:apiToken:)``.
     public func registerDomain(name: String, autoRenew: Bool, apiToken: String) async throws -> RegistrarRegistrationOutcome {
         try await startWorkflow(
-            method: "POST", body: CFRegistrarRegisterRequest(domain_name: name, auto_renew: autoRenew),
+            method: "POST", body: CFRegistrarRegisterRequest(domain_name: name, years: 1, auto_renew: autoRenew),
             domain: name, statusResource: "registration-status",
             failure: "Cloudflare reported the registration failed.", apiToken: apiToken
         ) { accountID in

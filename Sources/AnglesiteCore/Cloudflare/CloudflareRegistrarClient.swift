@@ -96,7 +96,8 @@ public enum RegistrarRegistrationOutcome: Sendable, Equatable {
 /// Write-side Cloudflare Registrar API seam (register, renewal), deliberately separate from
 /// `CloudflareWriting` — see this plan's Global Constraints for why.
 public protocol CloudflareRegistrarWriting: Sendable {
-    /// Registers `name` against the token's account. Cloudflare completes most registrations
+    /// Registers `name` for one year against the token's account, so that the charge is
+    /// ``RegistrarDomainCheck/registrationCost``. An extension that needs a longer term is refused. Cloudflare completes most registrations
     /// synchronously within ~10s; slower ones are polled internally for up to ~15s before
     /// resolving to `.stillProcessing` — this call always returns a single resolved outcome.
     ///

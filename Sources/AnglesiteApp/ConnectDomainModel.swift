@@ -55,10 +55,17 @@ final class ConnectDomainModel {
     /// plays for its own async work.
     private(set) var isLookingUpRegistrarInfo: Bool = false
 
-    /// `nil` unless the owner's Cloudflare account has registered the connected domain. A domain from
-    /// another company, no Cloudflare sign-in and a failed lookup all look the same: the sheet says
-    /// nothing about renewal, because it knows nothing.
+    /// `nil` unless the owner's Cloudflare account has registered the connected domain.
     private(set) var renewal: Renewal?
+    /// Cloudflare gave no answer about renewal. "Not registered in this account" is an answer, and
+    /// without a sign-in the app doesn't ask, so neither sets this.
+    private var renewalLookupFailed = false
+    /// Whether to say that the renewal is unknown. Only for a domain whose registrar is Cloudflare:
+    /// for another company's domain, Cloudflare's silence says nothing about renewal.
+    var isRenewalUnknown: Bool {
+        guard renewalLookupFailed, case .available(let info) = registrarInfo else { return false }
+        return info.registrar?.localizedCaseInsensitiveContains("cloudflare") == true
+    }
     /// The lookup and the change behind `renewal`, exposed read-only so tests can await them.
     @ObservationIgnored private(set) var renewalLookupTask: Task<Void, Never>?
     @ObservationIgnored private(set) var renewalChangeTask: Task<Void, Never>?
@@ -121,6 +128,7 @@ final class ConnectDomainModel {
         registrarInfo = .idle
         renewalGeneration += 1
         renewal = nil
+        renewalLookupFailed = false
 
         if let site = currentSite,
            let declared = try? DomainConfigStore(sourceDirectory: site.sourceDirectory).load(),
@@ -208,11 +216,12 @@ final class ConnectDomainModel {
             switch result {
             case .success(.succeeded):
                 changed.isOn = on
-            case .success(.stillProcessing):
+            case .success(.stillProcessing), .success(.blocked):
+                // "Blocked" waits for the registry and can still finish, so it isn't a refusal.
                 changed.note = .stillProcessing
             case .success(.failed(let reason)):
                 changed.note = .failed(DomainFailureCopy.renewalNotChanged(domain: domain, turningOn: on, reason: reason))
-            case .success(.actionRequired), .success(.blocked):
+            case .success(.actionRequired):
                 changed.note = .failed(DomainFailureCopy.renewalNotChanged(domain: domain, turningOn: on, reason: nil))
             case .failure(let error):
                 changed.note = .failed(DomainFailureCopy.renewal(error, turningOn: on, domain: domain))
@@ -223,20 +232,27 @@ final class ConnectDomainModel {
 
     // MARK: - Private
 
-    /// Reads whether the connected domain renews by itself. Shows nothing until the answer is
+    /// Reads whether the connected domain renews by itself. Sets nothing until the answer is
     /// there, and nothing at all for a domain that is no longer active: after a domain expires, the
     /// owner has to renew it on Cloudflare, and this switch doesn't do that.
     private func loadRenewal(hostname: String) {
         renewalGeneration += 1
         let generation = renewalGeneration
         renewal = nil
+        renewalLookupFailed = false
         renewalLookupTask?.cancel()
         renewalLookupTask = Task { @MainActor [weak self, registrar = self.registrar, change = renewalChangeTask] in
             await change?.value
             let result = await registrar.registration(forHostname: hostname)
             guard let self, generation == self.renewalGeneration else { return }
-            guard case .success(let found?) = result, found.status == "active" else { return }
-            self.renewal = Renewal(domain: found.domain, expiresAt: found.expiresAt, isOn: found.autoRenew)
+            switch result {
+            case .success(let found?) where found.status == "active":
+                self.renewal = Renewal(domain: found.domain, expiresAt: found.expiresAt, isOn: found.autoRenew)
+            case .success, .failure(.noToken):
+                break
+            case .failure:
+                self.renewalLookupFailed = true
+            }
         }
     }
 
