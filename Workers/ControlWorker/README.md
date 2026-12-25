@@ -25,6 +25,8 @@ read -rs CONTROL_API_SECRET && export CONTROL_API_SECRET   # paste the key, then
 node scripts/check-live.ts https://<your Worker's address> https://github.com/<owner>/<site>
 ```
 
+It uses the branch `main`. For a different branch, add its name to the end of the command.
+
 ## How it works
 
 The app calls the Worker with `Authorization: Bearer <CONTROL_API_SECRET>`:
