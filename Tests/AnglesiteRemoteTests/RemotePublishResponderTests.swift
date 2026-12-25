@@ -41,7 +41,7 @@ struct RemotePublishResponderTests {
         ) { request, onUpdate in
             onUpdate(.log(text: request.siteID, isError: false))
             guard waitsForStop else { return Self.published }
-            while !Task.isCancelled { try? await Task.sleep(for: .milliseconds(5)) }
+            try? await Task.sleep(for: .seconds(60)) // sleep-is-subject: a publish that only its cancellation ends
             return .stopped
         }
     }

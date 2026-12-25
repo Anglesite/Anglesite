@@ -27,7 +27,7 @@ struct RemotePublishTests {
             await logCenter.append(source: "mcp", stream: .stdout, text: "not about the publish")
             await logCenter.append(source: "deploy:\(site.id)", stream: .stderr, text: "a warning")
             if waitsForStop {
-                while !Task.isCancelled { try? await Task.sleep(for: .milliseconds(5)) }
+                try? await Task.sleep(for: .seconds(60)) // sleep-is-subject: a publish that only its cancellation ends
                 return .failed(reason: PublishCancellation.canceledReason, exitCode: nil)
             }
             return result
