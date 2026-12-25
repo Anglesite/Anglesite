@@ -174,10 +174,8 @@ public enum SiteFileTree {
 
     /// Recursively lists files under `dir`, skipping excluded dirs/files. Returns [] if `dir` is absent.
     private static func files(in dir: URL, group: FileGroup, fileManager: FileManager) -> [FileRef] {
-        guard let enumerator = fileManager.enumerator(
-            at: dir,
-            includingPropertiesForKeys: [.isDirectoryKey, .isSymbolicLinkKey],
-            options: [.skipsHiddenFiles]
+        guard let enumerator = fileManager.treeEnumerator(
+            at: dir, includingPropertiesForKeys: [.isDirectoryKey, .isSymbolicLinkKey]
         ) else { return [] }
 
         var refs: [FileRef] = []

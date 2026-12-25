@@ -483,10 +483,8 @@ public enum SiteGraphExplorer {
     }
 
     private static func walk(_ dir: URL, fileManager: FileManager) -> [URL] {
-        guard let enumerator = fileManager.enumerator(
-            at: dir,
-            includingPropertiesForKeys: [.isDirectoryKey, .isSymbolicLinkKey],
-            options: [.skipsHiddenFiles]
+        guard let enumerator = fileManager.treeEnumerator(
+            at: dir, includingPropertiesForKeys: [.isDirectoryKey, .isSymbolicLinkKey]
         ) else { return [] }
         var files: [URL] = []
         for case let url as URL in enumerator {

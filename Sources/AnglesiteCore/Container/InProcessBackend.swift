@@ -7,6 +7,8 @@ import Synchronization
 import Darwin
 #elseif canImport(Glibc)
 import Glibc
+#elseif canImport(CRT)
+import CRT
 #endif
 
 /// The `SupervisorBackend`: spawns and supervises subprocesses with `Process()` directly, in the
@@ -20,6 +22,10 @@ import Glibc
 /// callbacks, SIGTERM→SIGKILL termination, and the log-drain-before-resume ordering that lets a
 /// caller `snapshot()` immediately after `waitForExit` without losing the tail of the output.
 public actor InProcessBackend: SupervisorBackend {
+    #if os(Windows)
+    private typealias Process = WindowsProcess
+    #endif
+
     private var entries: [UUID: Entry] = [:]
 
     /// Creates an empty backend. Per-process state is built lazily by each ``launch(_:restartPolicy:onRespawn:logCenter:)``,
@@ -44,8 +50,7 @@ public actor InProcessBackend: SupervisorBackend {
     ///   it comes back in ``ProcessResult/exitCode``.
     public func runOneShot(_ spec: SpawnSpec, logCenter: LogCenter?) async throws -> ProcessResult {
         let process = Process()
-        process.executableURL = spec.executable
-        process.arguments = spec.arguments
+        (process.executableURL, process.arguments) = HostTool.resolve(spec.executable, spec.arguments)
         if let environment = spec.environment {
             process.environment = environment
         }
@@ -143,6 +148,7 @@ public actor InProcessBackend: SupervisorBackend {
         }.value
     }
 
+    #if !os(Windows)
     /// `posix_spawn` + `waitpid`, with stdin from `/dev/null` (a daemonizing child must never
     /// inherit — and hold — the app's stdin) and stdout/stderr redirected to two private capture
     /// files the child's daemon grandchild can keep open without affecting us: once the direct
@@ -244,6 +250,45 @@ public actor InProcessBackend: SupervisorBackend {
             exitCode: exitCode(fromWaitStatus: status)
         )
     }
+    #else
+    /// Windows has neither `posix_spawn` nor `waitpid`. `Process` with the two capture files as its
+    /// output gives the same result: no pipe whose end a surviving grandchild can hold open.
+    private static func spawnAndWait(_ spec: SpawnSpec) throws -> ProcessResult {
+        let token = UUID().uuidString
+        let directory = FileManager.default.temporaryDirectory
+        let stdoutURL = directory.appendingPathComponent("anglesite-detach-\(token).out")
+        let stderrURL = directory.appendingPathComponent("anglesite-detach-\(token).err")
+        defer {
+            try? FileManager.default.removeItem(at: stdoutURL)
+            try? FileManager.default.removeItem(at: stderrURL)
+        }
+        let process = Process()
+        (process.executableURL, process.arguments) = HostTool.resolve(spec.executable, spec.arguments)
+        if let environment = spec.environment { process.environment = environment }
+        if let cwd = spec.workingDirectory { process.currentDirectoryURL = cwd }
+        do {
+            for url in [stdoutURL, stderrURL] { try Data().write(to: url) }
+            let out = try FileHandle(forWritingTo: stdoutURL)
+            let err = try FileHandle(forWritingTo: stderrURL)
+            defer {
+                try? out.close()
+                try? err.close()
+            }
+            process.standardInput = FileHandle.nullDevice
+            process.standardOutput = out
+            process.standardError = err
+            try process.run()
+            process.waitUntilExit()
+        } catch {
+            throw SupervisorBackendError.spawnFailed("\(spec.executable.path): \(error)")
+        }
+        return ProcessResult(
+            stdout: (try? Data(contentsOf: stdoutURL)) ?? Data(),
+            stderr: (try? Data(contentsOf: stderrURL)) ?? Data(),
+            exitCode: process.terminationStatus
+        )
+    }
+    #endif
 
     /// `WEXITSTATUS`/`WTERMSIG` by hand — the C macros don't import into Swift. A death by
     /// signal maps to `128 + signal` (the shell convention) so it can't be mistaken for a clean
@@ -403,18 +448,24 @@ public actor InProcessBackend: SupervisorBackend {
         // descendant in the group is holding the log pipes open — sweep the group. Only the
         // group: the leader's pid is dead and is never signalled again (it could be recycled),
         // so with no recorded group there is nothing safe to do.
+        #if !os(Windows)
         guard let group = entry.processGroupID else { return }
+        #endif
         while entry.finalReason == nil && Date() < deadline {
             try? await Task.sleep(nanoseconds: 50_000_000)
         }
         if entry.finalReason == nil {
+            #if os(Windows)
+            process.terminate()  // the job, which outlives its first process
+            #else
             Self.forceKillGroup(group)
+            #endif
         }
     }
 
     /// SIGKILL escalation while the leader is still running: its whole process group when one
     /// was recorded at spawn (the live leader keeps the group ID reserved), else the leader alone.
-    private static func forceKill(leader pid: pid_t, group: pid_t?) {
+    private static func forceKill(leader pid: Int32, group: Int32?) {
         #if canImport(Darwin)
         if let group { killpg(group, SIGKILL) } else { kill(pid, SIGKILL) }
         #endif
@@ -424,7 +475,7 @@ public actor InProcessBackend: SupervisorBackend {
     /// ID stays reserved for as long as any member lives, so a group that still answers
     /// `killpg(_, 0)` cannot have been recycled by an unrelated process; an empty group is left
     /// alone.
-    private static func forceKillGroup(_ group: pid_t) {
+    private static func forceKillGroup(_ group: Int32) {
         #if canImport(Darwin)
         if killpg(group, 0) == 0 { killpg(group, SIGKILL) }
         #endif
@@ -487,7 +538,7 @@ public actor InProcessBackend: SupervisorBackend {
         /// Foundation spawns it), or when the leader has already exited but its group is still
         /// alive; `nil` if that couldn't be confirmed, in which case SIGKILL escalation falls
         /// back to the leader alone. See `terminate`.
-        var processGroupID: pid_t?
+        var processGroupID: Int32?
         var stdinWriter: FileHandle?
         var supervisionTask: Task<Void, Never>?
         var attempt: Int = 0
@@ -530,8 +581,7 @@ public actor InProcessBackend: SupervisorBackend {
 
     private func startProcess(for entry: Entry) async throws {
         let process = Process()
-        process.executableURL = entry.executable
-        process.arguments = entry.arguments
+        (process.executableURL, process.arguments) = HostTool.resolve(entry.executable, entry.arguments)
         if let env = entry.environment { process.environment = env }
         if let cwd = entry.currentDirectoryURL { process.currentDirectoryURL = cwd }
 
@@ -733,7 +783,10 @@ public actor InProcessBackend: SupervisorBackend {
                 pending.append(data)
                 var lines: [String] = []
                 while let nl = pending.firstIndex(of: 0x0A) {
-                    let lineData = pending[..<nl]
+                    var lineData = pending[..<nl]
+                    #if os(Windows)
+                    if lineData.last == 0x0D { lineData.removeLast() }
+                    #endif
                     pending.removeSubrange(...nl)
                     lines.append(String(data: Data(lineData), encoding: .utf8) ?? "")
                 }

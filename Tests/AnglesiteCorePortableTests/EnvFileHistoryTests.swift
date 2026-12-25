@@ -2,7 +2,7 @@ import Foundation
 import Testing
 @testable import AnglesiteCore
 
-@Suite("EnvFileHistory (#2350)", .enabled(if: FileManager.default.isExecutableFile(atPath: "/usr/bin/git")))
+@Suite("EnvFileHistory (#2350)", .enabled(if: FileManager.default.isExecutableFile(atPath: HostTool.git)))
 struct EnvFileHistoryTests {
     @Test("env file names follow the scan's dotenv rule")
     func names() {
@@ -139,7 +139,7 @@ struct EnvFileHistoryTests {
         try repo.write(".env", "API_KEY=value\n")
         try repo.commitAll("add settings")
         let upstream = repo.root.appendingPathComponent("upstream.git")
-        try Repo.run(repo.root, "/usr/bin/git", ["init", "--quiet", "--bare", upstream.path])
+        try Repo.run(repo.root, HostTool.git, ["init", "--quiet", "--bare", upstream.path])
         try repo.git("remote", "add", "upstream", upstream.path)
         try repo.git("push", "--quiet", "upstream", "draft")
         try repo.git("fetch", "--quiet", "upstream")
@@ -165,7 +165,7 @@ struct EnvFileHistoryTests {
         defer { repo.remove() }
         #expect(await EnvFileHistory.live(repo.url) == .found([]))
         let fresh = repo.root.appendingPathComponent("fresh.git")
-        try Repo.run(repo.root, "/usr/bin/git", ["init", "--quiet", "--bare", fresh.path])
+        try Repo.run(repo.root, HostTool.git, ["init", "--quiet", "--bare", fresh.path])
         try repo.git("remote", "set-url", "origin", fresh.path)
         // refs/remotes/origin/draft still names the old push; the new repository has nothing.
         #expect(await EnvFileHistory.live(repo.url) == .found([".env"]))
@@ -176,7 +176,7 @@ struct EnvFileHistoryTests {
         let repo = try pushedThenRemoved()
         defer { repo.remove() }
         try FileManager.default.removeItem(at: repo.bare)
-        try Repo.run(repo.root, "/usr/bin/git", ["init", "--quiet", "--bare", repo.bare.path])
+        try Repo.run(repo.root, HostTool.git, ["init", "--quiet", "--bare", repo.bare.path])
         #expect(await EnvFileHistory.live(repo.url) == .found([".env"]))
     }
 
@@ -186,12 +186,12 @@ struct EnvFileHistoryTests {
         defer { repo.remove() }
         // Another clone pushes a commit this Mac never fetched, to a second branch.
         let other = repo.root.appendingPathComponent("other")
-        try Repo.run(repo.root, "/usr/bin/git", ["clone", "--quiet", repo.bare.path, other.path])
+        try Repo.run(repo.root, HostTool.git, ["clone", "--quiet", repo.bare.path, other.path])
         try "x\n".write(to: other.appendingPathComponent("x.md"), atomically: true, encoding: .utf8)
         for args in [["checkout", "--quiet", "-b", "elsewhere"], ["add", "-A"],
                      ["-c", "user.name=O", "-c", "user.email=o@example.invalid", "commit", "--quiet", "-m", "x"],
                      ["push", "--quiet", "origin", "elsewhere"]] {
-            try Repo.run(other, "/usr/bin/git", args)
+            try Repo.run(other, HostTool.git, args)
         }
         #expect(await EnvFileHistory.live(repo.url) == .found([]))
     }
@@ -201,12 +201,12 @@ struct EnvFileHistoryTests {
         let repo = try pushedThenRemoved()
         defer { repo.remove() }
         let other = repo.root.appendingPathComponent("other")
-        try Repo.run(repo.root, "/usr/bin/git", ["clone", "--quiet", repo.bare.path, other.path])
+        try Repo.run(repo.root, HostTool.git, ["clone", "--quiet", repo.bare.path, other.path])
         try "x\n".write(to: other.appendingPathComponent("x.md"), atomically: true, encoding: .utf8)
         for args in [["checkout", "--quiet", "-b", "elsewhere"], ["add", "-A"],
                      ["-c", "user.name=O", "-c", "user.email=o@example.invalid", "commit", "--quiet", "-m", "x"],
                      ["push", "--quiet", "origin", "elsewhere"], ["push", "--quiet", "origin", "--delete", "draft"]] {
-            try Repo.run(other, "/usr/bin/git", args)
+            try Repo.run(other, HostTool.git, args)
         }
         // `elsewhere` sits on the pushed `.env` commit, but this Mac never fetched it.
         #expect(await EnvFileHistory.live(repo.url) == .found([".env"]))
@@ -308,7 +308,7 @@ struct Repo {
     func pushToBareRemote() throws {
         let bare = root.appendingPathComponent("origin.git")
         if !FileManager.default.fileExists(atPath: bare.path) {
-            try Self.run(root, "/usr/bin/git", ["init", "--quiet", "--bare", bare.path])
+            try Self.run(root, HostTool.git, ["init", "--quiet", "--bare", bare.path])
             try git("remote", "add", "origin", bare.path)
         }
         try git("push", "--quiet", "origin", "draft")
@@ -316,7 +316,7 @@ struct Repo {
 
     @discardableResult
     func git(_ args: String...) throws -> String {
-        try Self.run(url, "/usr/bin/git", args)
+        try Self.run(url, HostTool.git, args)
     }
 
     @discardableResult

@@ -4,6 +4,7 @@ import AnglesiteSiteModel
 import Foundation
 import Testing
 @testable import AnglesiteCore
+import AnglesiteTestSupport
 
 @Suite("EmDash overlay refresh (#2177)")
 struct EmDashOverlayRefreshTests {
@@ -253,7 +254,7 @@ struct EmDashOverlayRefreshTests {
         #expect(clean == .intact)
     }
 
-    @Test("the gate fails closed when it can't read an overlay file of its own")
+    @Test("the gate fails closed when it can't read an overlay file of its own", .enabled(if: HostPlatform.isPOSIX, "needs permission bits"))
     func gateFailsClosedOnUnreadableOverlayFile() async throws {
         let root = try Self.tempDir()
         defer { try? FileManager.default.removeItem(at: root) }

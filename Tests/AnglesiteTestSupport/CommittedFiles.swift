@@ -1,3 +1,8 @@
+#if os(Windows)
+@testable import AnglesiteCore
+#else
+import AnglesiteCore
+#endif
 import Foundation
 
 /// A site's `Source/` as a git repository, for a test that checks what the app committed.
@@ -40,7 +45,7 @@ public enum CommittedFiles {
     @discardableResult
     private static func git(_ arguments: [String], in directory: URL) throws -> String {
         let process = Process()
-        process.executableURL = URL(fileURLWithPath: "/usr/bin/git")
+        process.executableURL = URL(fileURLWithPath: HostTool.git)
         process.arguments = arguments
         process.currentDirectoryURL = directory
         // The fixture doesn't depend on this machine's git setup.

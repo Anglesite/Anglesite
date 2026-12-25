@@ -195,7 +195,11 @@ public struct RemotePublishMailbox: Sendable {
     ///
     /// - Parameter pid: The process id.
     public static func isProcessAlive(_ pid: Int32) -> Bool {
-        pid > 0 && (kill(pid, 0) == 0 || errno == EPERM)
+        #if os(Windows)
+        return WindowsProcess.isAlive(pid)
+        #else
+        return pid > 0 && (kill(pid, 0) == 0 || errno == EPERM)
+        #endif
     }
 
     static var encoder: JSONEncoder {

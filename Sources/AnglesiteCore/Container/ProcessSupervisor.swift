@@ -43,7 +43,12 @@ public actor ProcessSupervisor {
     /// avoids that symbol entirely while achieving the same crash-suppression. Installed exactly once
     /// (Swift evaluates a `static let` lazily and thread-safely) the first time any supervisor is
     /// constructed — before any child can exist — so both the app and the test process are covered.
+    #if os(Windows)
+    // Windows has no SIGPIPE: a write to a closed pipe fails with an error.
+    private static let ignoreSIGPIPE: Void = ()
+    #else
     private static let ignoreSIGPIPE: Void = { signal(SIGPIPE, { _ in }) }()
+    #endif
 
     private let backend: SupervisorBackend
 
