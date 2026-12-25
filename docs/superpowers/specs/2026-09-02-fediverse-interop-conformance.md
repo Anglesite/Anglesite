@@ -48,17 +48,17 @@ through the Mastodon API that the site offers to apps.
 |---|---|---|---|---|---|
 | Handle resolves and shows in full | yes | yes | yes | yes | – |
 | Name, bio, avatar, link | yes | yes, but no link | yes | yes, but the link opens the AS2 document, and the banner and profile fields don't show | – |
-| Follow → Accept, unfollow | yes | yes | yes | **no** (caveat 1) | yes |
+| Follow → Accept, unfollow | yes | yes | yes | **no** (caveats 1 and 10) | yes |
 | Follow again after an unfollow | yes | **no**, for 7 days (caveat 2) | yes | **no** | **no**, for 7 days (caveat 2) |
 | Text and HTML posts | yes | yes | yes | not shown | not shown: Pixelfed shows only posts with a picture |
 | Article | title and link in the text | title as the subject line | title as a link | not shown | not shown, as above |
 | JPEG photo, with alt text | yes | yes | yes | **no** | yes |
 | WebP photo | yes | yes | yes | **no** | **no** by default; yes with `image/webp` in `media_types` |
 | Reply, both ways, in the thread | yes | yes | yes | site to Pixelfed: **no**; back: yes (caveat 9) | yes |
-| Like and boost, from the server to the site | yes | yes | yes | like: yes (caveat 9); boost: **no** | yes; a boost only if the site follows the booster |
+| Like and boost, from the server to the site | yes | yes | yes | like: yes (caveat 9); boost: **no**, because the site can't follow the booster (caveat 1) | yes; a boost only if the site follows the booster |
 | Follow, from the site to the server | not recorded | not recorded | not recorded | **no** | yes |
 | Like, from the site to the server | yes | **no** (caveat 1) | yes | **no** | yes |
-| Boost, from the site to the server | yes | yes | yes | **no** (only the undo was tried) | yes |
+| Boost, from the site to the server | yes | yes | yes | not tested (its undo: **no**) | yes |
 | Edit of a site's post | no: Misskey ignores edits | **no** (caveat 1) | yes | **no** | yes, also when a photo is removed |
 | Delete of a site's post | yes | yes | yes | **no** | yes (caveat 8) |
 | Draft, private, unlisted and contacts-only posts stay on the site | yes | yes | yes | not tested | yes |
@@ -79,6 +79,12 @@ Caveats:
    It answers `200` before it checks the signature, and it doesn't fetch the object, so nothing that the
    site sends has an effect there: no `Accept`, post, like or delete. The cause is in
    `@dwk/activitypub`, and the fix belongs there.
+
+   The signature is what stops the posts: the package remembers for 7 days that a server took
+   draft-cavage, and with that stored from the forced run, the unchanged Worker's posts and edits reached
+   Pixelfed. A site can't get there by itself, because the package stores this only after a refused first
+   try, and Pixelfed refuses none. The "as shipped" column was measured without it: on new storage, and
+   again after the stored value was removed.
 2. **A Friendica or Pixelfed user who unfollows can't follow again for 7 days.** Both give each `Follow` of
    one account the same id, and the package skips an activity whose id it saw in the last 7 days. It
    answers `202`, so the other server shows the follow, but the site has no such follower.
@@ -104,14 +110,13 @@ Caveats:
 9. **Pixelfed shows a site's post when a user searches for its address**, also as shipped, because it
    then fetches the post itself. The user can like it and comment on it, and both reach the site. A
    later edit or delete doesn't reach that copy (caveat 1).
-10. **A `Follow` that stays at "requested" can leave a follower behind.** When the user cancels it,
-    Pixelfed 0.15.2 sends no `Undo`, so the site, which accepted the follow, keeps the follower.
-11. **The site sends one copy of an activity for each follower**, also when the followers share one inbox:
-    three followers on one Pixelfed server got three copies. Pixelfed showed the post once. This belongs
-    in `@dwk/activitypub` too.
-
-The package remembers for 7 days that a server took draft-cavage. With that stored from the forced run,
-the unchanged Worker's posts and edits reached Pixelfed. So the signature is what stops them.
+10. **A Pixelfed user who cancels a follow stays a follower of the site.** As shipped, every Pixelfed
+    follow stays at "requested" (caveat 1). When the user cancels it, Pixelfed 0.15.2 sends no `Undo`,
+    so the site, which accepted the follow, keeps the follower.
+11. **The site sends one copy of a post, edit or delete for each follower**, also when the followers share
+    one inbox: three followers on one Pixelfed server got three copies. Pixelfed showed the post once.
+    The package's profile update already sends one copy for each inbox (`SELECT DISTINCT inbox`). This
+    belongs in `@dwk/activitypub` too.
 
 What a closed network can't show: how a server treats a site it has no history with (blocklists, spam
 limits, moderation queues), delivery under load, and Cloudflare's own edge in front of the actor. Four
@@ -270,7 +275,7 @@ loop back to the actor IRI, account processing fails. The worker rewrites it to
 **Pixelfed.** Three gates in `HandlesCreates`: the object must carry `to` (ours does), must not
 be a `Question`, and — for a non-reply `Note` — must pass `verifyNoteAttachment`. Only the last
 fails today. Pixelfed also treats a missing `manuallyApprovesFollowers` as *private*; the package
-always emits it, so follows show as following, not requested.
+always emits it, so follows show as following, not requested (but see caveats 1 and 10 of the live pass).
 
 **Friendica.** The most forgiving reader and the only one that actively repairs a missing
 `mediaType` by fetching the URL. It reads the FEP-2c59 back-link under the *older*
