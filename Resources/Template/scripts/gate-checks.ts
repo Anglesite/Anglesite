@@ -118,7 +118,7 @@ const EMAIL_DOMAIN_AT = /[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}/y;
  * Domain runs end at the next `@`, so the per-`@` checks never overlap.
  *
  * Two kinds of match are passed over (#2676): a fediverse handle, `@user@host`, which has the shape
- * of an address after its first `@`, and an address in the site's profile.
+ * of an address after its first `@`, and an address that the owner published on purpose.
  */
 function findEmail(content: string, published: PublishedContacts): Match | null {
   for (let at = content.indexOf("@"); at !== -1; at = content.indexOf("@", at + 1)) {
@@ -180,6 +180,44 @@ function findPattern(pattern: RegExp): (content: string) => Match | null {
  * 1. With separators or in a `tel:` link, such a number still counts.
  */
 const PHONE = /\b(?!(?<!tel:)1\d{9}\b)\d{3}[-.]?\d{3}[-.]?\d{4}\b/gi;
+
+/**
+ * An address written out in a page, a feed or a script: a web or `geo:` address, or an `href` to
+ * the site's own pages. It ends at whitespace, a quote, `<`, `>` or a backslash, or where one of
+ * those is escaped, as a name or a number, once or more (`&quot;`, `&#34;`, `&amp;quot;`). An
+ * escaped `&` doesn't end it. The scan is linear.
+ */
+const LINK_ADDRESS =
+  /(?:https?:\/\/|\bgeo:|\bhref\s*=\s*(?:["']|\\"|&quot;)?(?=[/?#.]))(?:[^\s"'<>\\&]|&(?!(?:(?:amp|#38|#x26);)*(?:quot|apos|lt|gt|#0*(?:34|39|60|62)|#x0*(?:22|27|3c|3e));))*/gi;
+
+/**
+ * The part of a coordinate that `PHONE` takes for a phone number: ten digits after a decimal
+ * point (`37.3268981241`), or a longitude with seven (`121.9552356`). No North American area code
+ * starts with 0 or 1, so `555.1234567` still counts as a phone number. So does a number after a
+ * `+`, such as `+1.4085551234`, which is how domain records write one. After a comma, a `+` is a
+ * space (`48.8583701234,+2.2944812345`).
+ */
+const LINK_COORDINATE = /(?<![\d.]|(?<!,|%2C)(?:\+|%2B))\d+\.\d{10}\b|\b[01]\d{2}\.\d{7}\b/gi;
+
+/** A North American phone number after its country code, `1.4085551234`. A longitude can look the
+ * same, but a link to a place has a latitude too. */
+const COUNTRY_CODE_PHONE = /^1\.[2-9]\d{9}$/;
+const LINK_DECIMAL = /(?<![\d.])\d{1,3}\.\d{3,}(?![\d.])/g;
+
+/** Blanks the coordinates in each link address, as in a link to a map (#2775). Any other number in
+ * the address is left for the scan. */
+function blankLinkCoordinates(content: string): string {
+  return content.replace(LINK_ADDRESS, (address) => {
+    let hasOther: boolean | undefined;
+    return address.replace(LINK_COORDINATE, (coordinate) => {
+      if (COUNTRY_CODE_PHONE.test(coordinate)) {
+        hasOther ??= (address.match(LINK_DECIMAL) ?? []).some((other) => !COUNTRY_CODE_PHONE.test(other));
+        if (!hasOther) return coordinate;
+      }
+      return " ".repeat(coordinate.length);
+    });
+  });
+}
 
 /** The first phone number in `content` that isn't the one in the site's profile. */
 function findPhone(content: string, published: PublishedContacts): Match | null {
@@ -370,6 +408,36 @@ export function checkBlockedRoutes(content: string, file: string): Issue[] {
 const MAILTO_SELF_LINK =
   /<a\s[^<>]*?href\s*=\s*(["'])mailto:([a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,})(?:\?[^"'<>]*)?\1[^<>]*>([^<]*)<\/a\s*>/gi;
 
+/** The same link in Markdown, `[ADDRESS](mailto:ADDRESS)`. A feed's summary is the start of the
+ *  post's Markdown when the post has no summary of its own. */
+const MAILTO_SELF_LINK_MARKDOWN =
+  /\[([a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,})\]\(mailto:([a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,})/gi;
+
+/** HTML as it was before a feed or a script escaped it: `&lt;a href=&quot;…` (Atom and RSS) or
+ *  `<a href=\"…` (JSON Feed). */
+function unescapeMarkup(content: string): string {
+  return decodeCharacterReferences(content).replace(/\\(["'/])/g, "$1");
+}
+
+/**
+ * The addresses in `content`, in lower case, that are the text of their own `mailto:` link, what
+ * the `mailto-link` repair makes. Showing the address there is the same intent as the link. The
+ * link counts in the escaped HTML of a feed too, so a post passes there when its page does (#2775).
+ */
+function linkedAddresses(content: string): Set<string> {
+  const linked = new Set<string>();
+  if (!/mailto:/i.test(content)) return linked;
+  const add = (target: string, text: string) => {
+    if (target.toLowerCase() === text.trim().toLowerCase()) linked.add(target.toLowerCase());
+  };
+  // As written too: unescaping a page can put a `>` or a quote inside one of its attributes.
+  for (const html of new Set([content, unescapeMarkup(content)])) {
+    for (const [, , target, text] of html.matchAll(MAILTO_SELF_LINK)) add(target, text);
+  }
+  for (const [, text, target] of content.matchAll(MAILTO_SELF_LINK_MARKDOWN)) add(target, text);
+  return linked;
+}
+
 /** A built HTML page under `dist/`, the only place a `mailto-link` repair applies. */
 function isBuiltPage(file: string): boolean {
   const normalized = file.replace(/\\/g, "/");
@@ -400,32 +468,31 @@ function blankFediverseCreator(content: string): string {
  * Scan content for likely PII (email, phone, SSN). One issue per pattern per file.
  *
  * What the owner published on purpose is not accidental exposure, so these pass: a `mailto:`
- * link's target (e.g. a contact-form fallback the owner deliberately configured), and the email
- * and phone number in `published`, from the site's own profile (#2676). A fediverse handle isn't
- * an email at all. Files under a `VENDORED_EMAIL_EXEMPT` directory skip the email check entirely,
- * at directory scale, and `OLD_POSTS_PAGE` files skip the phone check. The SSN pattern is
- * unaffected by any of these.
+ * link's target (e.g. a contact-form fallback the owner deliberately configured), an address that is
+ * the text of its own `mailto:` link anywhere in the file, and the email and phone number in
+ * `published`, from the site's own profile (#2676). A fediverse handle isn't an email at all, and
+ * a coordinate in a link isn't a phone number (#2775). Files under a `VENDORED_EMAIL_EXEMPT`
+ * directory skip the email check entirely, at directory scale, and `OLD_POSTS_PAGE` files skip the
+ * phone check. The SSN pattern is unaffected by any of these.
  */
 export function checkPII(content: string, file: string, published: PublishedContacts = NOTHING_PUBLISHED): Issue[] {
   const issues: Issue[] = [];
   // Blanked to spaces, not removed, so match positions in it are positions in `content`.
-  // A link whose visible text is its own address (`<a href="mailto:X">X</a>`, what the
-  // `mailto-link` repair makes) is blanked whole: showing the address there is the same intent.
-  const emailText = blankFediverseCreator(content)
-    .replace(MAILTO_SELF_LINK, (link, _quote: string, target: string, text: string) =>
-      target.toLowerCase() === text.trim().toLowerCase() ? " ".repeat(link.length) : link,
-    )
-    .replace(/mailto:[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}/g, (link) => " ".repeat(link.length));
+  const haystacks: Record<string, string | undefined> = {
+    email: blankFediverseCreator(content)
+      .replace(/mailto:[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}/g, (link) => " ".repeat(link.length)),
+    phone: blankLinkCoordinates(content),
+  };
+  const passing = { ...published, emails: new Set([...published.emails, ...linkedAddresses(content)]) };
   const normalized = file.replace(/\\/g, "/");
   const emailExempt = VENDORED_EMAIL_EXEMPT.some((dir) => dir.test(normalized));
   for (const { name, find } of PII_PATTERNS) {
     if (name === "email" && emailExempt) continue;
     if (name === "phone" && OLD_POSTS_PAGE.test(normalized)) continue;
-    const haystack = name === "email" ? emailText : content;
-    const match = find(haystack, published);
+    const match = find(haystacks[name] ?? content, passing);
     if (match) {
       const value = content.slice(match.index, match.index + match.length);
-      const ambiguous = sharesPublishedMask(name, value, published);
+      const ambiguous = sharesPublishedMask(name, value, passing);
       const mask = ambiguous ? maskAmbiguous(name) : name === "email" ? maskExcerpt : maskDigits;
       issues.push({
         severity: "error",
