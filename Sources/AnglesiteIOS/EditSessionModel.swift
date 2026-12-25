@@ -41,6 +41,10 @@ public final class EditSessionModel {
     /// The session's MCP connection for the edit pipeline; `nil` while no session runs.
     public private(set) var mcpClient: MCPClient?
 
+    /// The session's publish screen (#1432), or `nil` while the site isn't ready or its runtime
+    /// can't publish. Kept while the session reconnects, so a publish under way stays visible.
+    public private(set) var publishing: PublishSessionModel?
+
     /// Whether a runtime currently exists — drives the cover's Stop affordance.
     public var isSessionActive: Bool { runtime != nil }
 
@@ -106,6 +110,7 @@ public final class EditSessionModel {
         let stopping = runtime
         runtime = nil
         mcpClient = nil
+        publishing = nil
         setPhase(.idle)
         await stopping?.stop()
     }
@@ -152,6 +157,9 @@ public final class EditSessionModel {
         case .starting:
             setPhase(.starting)
         case .ready(_, let url, _):
+            if publishing == nil, let runtime = runtime as? any RemotePublishingSiteRuntime {
+                publishing = PublishSessionModel { await runtime.remotePublisher }
+            }
             setPhase(.ready(url))
         case .failed(_, let message):
             var composed = message

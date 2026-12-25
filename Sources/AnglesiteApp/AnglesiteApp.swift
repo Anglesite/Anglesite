@@ -43,6 +43,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         return nil
     }
     let contentIndexerStore = ContentIndexerStore()
+    /// Takes the publishes that a paired iPhone or iPad asks for (#1432). `nil` in a build without
+    /// the App Group, where the login-item helper has no way to pass one on.
+    private let remotePublishInbox = RemotePublishMailbox.shared().map { mailbox in
+        let runner = RemotePublishRunner(
+            operations: SiteOperations(openSites: .shared), openSite: { await AppDelegate.openWindow(siteID: $0) })
+        return RemotePublishInbox(mailbox: mailbox) { await runner.run($0, onUpdate: $1) }
+    }
 
     /// Purges a stale site-window toolbar customization (#1704) before any window can mount.
     /// `willFinishLaunching` runs ahead of window/scene restoration, unlike `didFinishLaunching`.
@@ -58,9 +65,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         // `bootstrap()` is async (it awaits the Spotlight handler installation on `SiteStore`);
         // we kick it off here without waiting — the launcher view's `task` modifier doesn't
         // block on it, and bootstrap's own defensive `load()` closes any race.
-        Task { [contentGraph, contentIndexerStore] in
+        Task { [contentGraph, contentIndexerStore, remotePublishInbox] in
             // This Task inherits the @MainActor context, so the store write needs no extra hop.
             contentIndexerStore.indexer = await AnglesiteIntents.bootstrap(contentGraph: contentGraph)
+            // After bootstrap, which loads the site registry that a request is looked up in.
+            await remotePublishInbox?.start()
         }
 
         // Build the on-device embedding provider off the main thread (model load is expensive),
@@ -79,6 +88,20 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         // authorization is requested lazily on the first posted notice, not at launch.
         CompletionNotifier.shared.install()
 
+    }
+
+    /// Opens `siteID`'s window for a publish from an iPhone or iPad. The Sites window opens it
+    /// (`SitesWindowRoot`), so when that window is closed, and the request therefore still stands,
+    /// this opens it first.
+    private static func openWindow(siteID: String) async {
+        let router = WindowRouter.shared
+        router.requestOpen(siteID: siteID)
+        try? await Task.sleep(for: .seconds(1))
+        guard router.requested == siteID else { return }
+        router.requested = nil
+        router.openSitesWindow?()
+        try? await Task.sleep(for: .seconds(1))
+        router.requestOpen(siteID: siteID)
     }
 
     /// Dynamic Dock menu (#522): recent sites + New Site, mirroring File ▸ Open Recent. Recent

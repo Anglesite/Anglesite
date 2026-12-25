@@ -46,6 +46,9 @@
     "Anglesite couldn't send this post. Your text is still here. Try again." : {
 
     },
+    "Asking your Mac to publish…" : {
+
+    },
     "Body" : {
 
     },
@@ -55,6 +58,9 @@
     "Cancel" : {
 
     },
+    "Checking your site for problems" : {
+
+    },
     "Choose File" : {
 
     },
@@ -62,6 +68,9 @@
 
     },
     "Choose one of your sites to see its posts." : {
+
+    },
+    "Close" : {
 
     },
     "Content" : {
@@ -112,6 +121,9 @@
     "Finding your sites…" : {
 
     },
+    "Finishing up" : {
+
+    },
     "Keep Editing" : {
 
     },
@@ -148,6 +160,12 @@
     "Open Settings" : {
 
     },
+    "Open Site" : {
+
+    },
+    "Output" : {
+
+    },
     "Pair Your Mac" : {
 
     },
@@ -172,7 +190,16 @@
     "Posts you create appear here, drafts included." : {
 
     },
+    "Preparing your pages" : {
+
+    },
     "Publish" : {
+
+    },
+    "Publish Site" : {
+
+    },
+    "Publish and Replace" : {
 
     },
     "Publish this site from Anglesite on your Mac first, then come back to post from here." : {
@@ -181,10 +208,22 @@
     "Published — site rebuilding." : {
 
     },
+    "Publishing stopped" : {
+
+    },
+    "Putting your site online" : {
+
+    },
+    "Ready to publish" : {
+
+    },
     "Refresh" : {
 
     },
     "Remove" : {
+
+    },
+    "Replace the earlier version?" : {
 
     },
     "Retry" : {
@@ -206,6 +245,9 @@
 
     },
     "Show Details" : {
+
+    },
+    "Show Output" : {
 
     },
     "Sign In" : {
@@ -250,7 +292,23 @@
     "Starting your site…" : {
 
     },
+    "Step %lld of %lld: %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Step %1$lld of %2$lld: %3$@"
+          }
+        }
+      }
+    },
     "Stop" : {
+
+    },
+    "Stopping…" : {
+
+    },
+    "Telling other sites about your changes" : {
 
     },
     "That content type isn't available." : {
@@ -269,6 +327,9 @@
 
     },
     "That photo couldn't be read." : {
+
+    },
+    "The connection to your Mac was lost" : {
 
     },
     "The post couldn't be loaded from your site." : {
@@ -307,7 +368,16 @@
     "Waking your Mac…" : {
 
     },
+    "What to Fix" : {
+
+    },
     "You closed the sign-in page before finishing. Sign in when you're ready." : {
+
+    },
+    "Your Mac builds the site, checks it, and puts it online." : {
+
+    },
+    "Your Mac goes on with the publish. Look at your site in a few minutes before you publish again." : {
 
     },
     "Your Sites" : {
@@ -319,6 +389,9 @@
     "Your site didn't accept this post. Your text is still here. Check the post, then try again. If this happens again, update and redeploy your site from Anglesite on your Mac." : {
 
     },
+    "Your site is published" : {
+
+    },
     "Your site needs you to sign in again before your posts can be shown." : {
 
     },
@@ -328,7 +401,13 @@
     "Your site needs you to sign in again. Your text is still here." : {
 
     },
+    "Your site online didn't change." : {
+
+    },
     "Your site signed you out. Sign in again to keep posting." : {
+
+    },
+    "Your site wasn't published" : {
 
     },
     "Your site's server had a problem. Try again in a few minutes." : {

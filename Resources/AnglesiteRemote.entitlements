@@ -144,6 +144,11 @@
             stale ones mask the result. Use a Release build, or a Debug build with both opt-in
             entitlements files selected; a default Debug build cannot show this.
 
+         2b. App Group, for publishing from an iPhone or iPad (#1432). Enable App Groups with
+            group.io.dwk.anglesite on this helper's App ID, then add to THIS file:
+              com.apple.security.application-groups = [group.io.dwk.anglesite]
+            The main app already carries it. Until then RemotePublishMailbox.shared() is nil here,
+            and the helper answers a publish request with a refusal instead of passing it on.
          3. Ubiquity container. RemoteSiteResolver's zero-prompt iCloud path stays dormant until
             this bundle ID carries the iCloud container entitlement from step 1; every site
             resolution takes the one-time access-panel/bookmark path in the meantime. That is

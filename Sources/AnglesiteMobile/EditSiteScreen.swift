@@ -21,6 +21,7 @@ struct EditSiteScreen: View {
     /// used (#1386), owned by the screen because the annotation feed only matters while the
     /// cover renders.
     @State private var annotationProvider: PreviewAnnotationProvider?
+    @State private var showsPublish = false
 
     var body: some View {
         NavigationStack {
@@ -32,6 +33,11 @@ struct EditSiteScreen: View {
                         // Suspends the session *UI* only — the session stays warm for quick
                         // re-entry (design §3); Stop is the explicit way to end it.
                         Button("Done") { dismiss() }
+                    }
+                    if model.publishing != nil {
+                        ToolbarItem(placement: .primaryAction) {
+                            Button("Publish") { showsPublish = true }
+                        }
                     }
                     if model.isSessionActive {
                         ToolbarItem(placement: .topBarTrailing) {
@@ -46,6 +52,11 @@ struct EditSiteScreen: View {
                         }
                     }
                 }
+        }
+        .sheet(isPresented: $showsPublish) {
+            if let publishing = model.publishing {
+                PublishScreen(model: publishing, siteDisplayName: model.siteDisplayName)
+            }
         }
         .task { await model.open() }
         .onAppear { registerAnnotationProvider() }

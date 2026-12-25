@@ -680,6 +680,23 @@ final class HelperAppDelegate: NSObject, NSApplicationDelegate {
     }
 }
 
+/// Opens the Anglesite app that this helper is embedded in, without bringing it to the front. The
+/// app takes a waiting publish request by itself (#1432). Does nothing if the app already runs, or
+/// for a helper that isn't inside an app (`swift build`).
+@MainActor
+func openContainingApp() async {
+    // Anglesite.app/Contents/Library/LoginItems/<this>.app
+    let app = (0..<4).reduce(Bundle.main.bundleURL) { url, _ in url.deletingLastPathComponent() }
+    guard app.pathExtension == "app" else { return helperLog("not inside an app, so there is none to open") }
+    let configuration = NSWorkspace.OpenConfiguration()
+    configuration.activates = false
+    do {
+        _ = try await NSWorkspace.shared.openApplication(at: app, configuration: configuration)
+    } catch {
+        helperLog("couldn't open \(app.lastPathComponent): \(error)")
+    }
+}
+
 func runSession() async {
     #if canImport(ServiceManagement)
     do {
@@ -767,9 +784,13 @@ func runSession() async {
         mcpHandler = { message in await mcpBridge.handle(message) }
     }
     let mcpResponder = MCPChannelResponder(connection: peer, handler: mcpHandler)
+    let publisher = RemotePublishResponder(
+        siteID: siteID, mailbox: RemotePublishMailbox.shared(), openApp: { await openContainingApp() },
+        send: { message in try await peer.send(try JSONEncoder().encode(message), on: .control) },
+        onLog: { helperLog("publish: \($0)") })
     let heartbeat = ControlHeartbeat(connection: peer, interval: .seconds(10), missLimit: 6, onMiss: { count in
         if count >= 6 { FileHandle.standardError.write(Data("control link presumed dead\n".utf8)) }
-    })
+    }, onMessage: { await publisher.handle($0) })
 
     // Presence heartbeat writer — still deferred (#1208 P2 → P3), but no longer blocked on a
     // mechanism. Task 7 defines PresenceHeartbeatWriter (write-side only, tested with injection);

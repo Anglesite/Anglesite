@@ -81,6 +81,8 @@ Scope separation: the deploy token's privileges are broader than TURN minting ne
 
 **Publish from the phone.** The phone never deploys. It sends a deploy *request* over `control`; the **Mac** runs the exact existing pipeline — `PreDeployCheck` (the non-bypassable gate, unchanged and unreachable from the phone) then deploy — streaming progress back over `control`. Failure output streams to the phone verbatim (logs are sacred).
 
+**Note (2026-12-25, #1432): the app publishes, not the helper.** Since #2616 every publish from outside a site's window runs in that window, because it needs the site's `Config/` folder, the Cloudflare sign-in and Publish Site's own questions, and the helper has none of them. The helper passes the request to the app through a folder in the App Group (`RemotePublishMailbox`), opens the app if it is closed, and relays what the app writes back. The app opens the site by itself. The device answers the one question that Siri also asks: whether to replace an earlier version on show (#2604). A lost connection doesn't stop a publish.
+
 ## Failure modes
 
 Each maps to owner-comprehensible UI, per the "the app advises; it does not delegate the decision" rule — messages speak about the owner's site and network, never about ICE or SDP.
