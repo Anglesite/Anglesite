@@ -20,6 +20,12 @@ public enum PublicChangeDialogs {
     static func clip(_ text: String, to limit: Int = 60) -> String {
         text.count <= limit ? text : String(text.prefix(limit)) + "\u{2026}"
     }
+
+    /// Like ``clip(_:to:)``, but keeps the end. The end of a host name says whose site it is, so
+    /// `harborbakery.com.<long label>.example.net` must not show as `harborbakery.com.…`.
+    static func clipHost(_ host: String, to limit: Int = 60) -> String {
+        host.count <= limit ? host : "\u{2026}" + String(host.suffix(limit))
+    }
 }
 
 extension AppIntent {

@@ -108,6 +108,12 @@ struct LinkPostIntentTests {
         let long = LinkPostDialogs.publishConfirmation(url: url, title: String(repeating: "x", count: 400), siteName: "My Site")
         #expect(long.hasSuffix(PublicChangeDialogs.visitorsWillSee))
         #expect(long.count < 200)
+        // A long host keeps its end, which says whose site it is.
+        let label = String(repeating: "x", count: 60)
+        let disguised = try #require(URL(string: "https://harborbakery.com.\(label).example.net/"))
+        let question = LinkPostDialogs.publishConfirmation(url: disguised, title: "", siteName: "My Site")
+        #expect(question.contains(".example.net on My Site"))
+        #expect(!question.contains("harborbakery.com"))
     }
 
     @Test("fetch failure still creates, with an empty title")

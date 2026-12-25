@@ -156,7 +156,7 @@ the owner. Thus an intent that changes a file is also an intent that publishes.
 |---|---|---|---|
 | `AddLinkPostIntent` with Publish on | **No** | The post goes live. It is also the only intent that opens an address from the request: with no title, it loads the page, and the page's title goes into the post. | Ask when Publish is on. Not a tool. |
 | `AddPageIntent` | **No** | A page has no draft state, so the new page goes live. | Ask. |
-| `AddPostIntent` | No | A draft. Visitors do not see it. | No question. |
+| `AddPostIntent` | No | A draft, which visitors do not see. But some collections have no drafts, such as announcements: there the post goes live. | Ask where there are no drafts. |
 | `BackupSiteIntent` | No | Sends the site, with its drafts, to the owner's repository. In a public repository, others can read them. | No question. Say so in the description. |
 | `EditContentIntent`, `AddTextBlockIntent`, `AddEffectIntent`, `ApplyThemeIntent` | Yes | The change goes live. The question does not say that. | Add "Visitors will see this". |
 | `AddBookingIntent`, `AddDonationsIntent`, `AddGiscusIntent`, `AddStoreIntent` | Yes | The change goes live. The question does not say that. | Same. |

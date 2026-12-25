@@ -32,8 +32,8 @@ extension AppIntentsTests {
             let operationID: String
             let sideEffect: OperationSideEffect
             /// Whether the workflow confirms before its side effect at *runtime*. This is the
-            /// matrix's "Confirms?" column, and it matches the descriptor's flag. `add-link-post`
-            /// confirms only with Publish on.
+            /// matrix's "Confirms?" column, and it matches the descriptor's flag. `add-post`
+            /// and `add-link-post` confirm only when visitors will see the entry.
             let confirmsAtRuntime: Bool
         }
 
@@ -62,7 +62,7 @@ extension AppIntentsTests {
             Workflow(label: "Site status", operationID: "site-status", sideEffect: .readOnly, confirmsAtRuntime: false),
             Workflow(label: "Find content by type", operationID: "find-content-by-type", sideEffect: .readOnly, confirmsAtRuntime: false),
             Workflow(label: "Add page", operationID: "add-page", sideEffect: .createsContent, confirmsAtRuntime: true),
-            Workflow(label: "Add post", operationID: "add-post", sideEffect: .createsContent, confirmsAtRuntime: false),
+            Workflow(label: "Add post", operationID: "add-post", sideEffect: .createsContent, confirmsAtRuntime: true),
             Workflow(label: "Preview a page", operationID: "preview-site", sideEffect: .readOnly, confirmsAtRuntime: false),
             Workflow(label: "Start a design interview", operationID: "start-design-interview", sideEffect: .readOnly, confirmsAtRuntime: false),
             Workflow(label: "Edit visible content with confirmation", operationID: "edit-content", sideEffect: .modifiesContent, confirmsAtRuntime: true),

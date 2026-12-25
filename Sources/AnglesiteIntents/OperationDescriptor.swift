@@ -145,16 +145,17 @@ public enum AnglesiteOperations {
             resultShape: .none
         ),
         OperationDescriptor(
-            // Asks, unlike `add-post`: a page has no draft state, so visitors see it (#2755).
+            // Always asks: a page has no draft state, so visitors see it (#2755).
             operationID: "add-page", displayName: "Add Page",
             intentTypeName: "AddPageIntent", sideEffect: .createsContent,
             requiresConfirmation: true, isCancellable: true,
             resultShape: .entity("PageEntity")
         ),
         OperationDescriptor(
+            // Asks only where the collection has no drafts, such as announcements (#2755).
             operationID: "add-post", displayName: "Add Post",
             intentTypeName: "AddPostIntent", sideEffect: .createsContent,
-            requiresConfirmation: false, isCancellable: true,
+            requiresConfirmation: true, isCancellable: true,
             resultShape: .entity("PostEntity")
         ),
         OperationDescriptor(
@@ -216,7 +217,7 @@ public enum AnglesiteOperations {
             resultShape: .none
         ),
         OperationDescriptor(
-            // Asks only with Publish on. A draft needs no question (#2755).
+            // Asks with Publish on, and where the site's bookmarks have no drafts (#2755).
             operationID: "add-link-post", displayName: "Add Link Post",
             intentTypeName: "AddLinkPostIntent", sideEffect: .createsContent,
             requiresConfirmation: true, isCancellable: false,

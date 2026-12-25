@@ -181,6 +181,33 @@ public struct NativeContentOperations: ContentOperationsService {
         return .created(filePath: relPath, identifier: finalSlug)
     }
 
+    /// Whether a new entry in `collection` starts as a draft. Follows the same choices as
+    /// ``createPost(siteID:title:collection:slug:onProgress:)``, and is `false` when the site has a
+    /// content config but the collection's fields can't be read: the entry's `draft: true` may then
+    /// mean nothing to the site. `true` where `createPost` refuses, because then nothing is written.
+    public func newEntryIsDraft(siteID: String, collection: String?) async -> Bool {
+        guard let root = await siteDirectory(siteID) else { return true }
+        let trimmed = (collection ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+        let target: String
+        let declaredFields: [String]?
+        if trimmed.isEmpty {
+            guard case .collection(let name, let fields) = PostCollectionResolver.resolve(siteDirectory: root) else {
+                return true
+            }
+            target = name
+            declaredFields = fields
+        } else {
+            target = trimmed
+            declaredFields = FrontmatterSchemaReader.read(siteDirectory: root)[trimmed]
+        }
+        if let own = ContentTypeRegistry.site(siteDirectory: root).descriptor(forCollection: target),
+           own.declaration != nil {
+            return Self.supportsDraft(own)
+        }
+        if let declaredFields, !declaredFields.isEmpty { return declaredFields.contains("draft") }
+        return FrontmatterSchemaReader.declaredCollectionNames(siteDirectory: root).isEmpty
+    }
+
     /// `ContentOperationsService` witness: derive the slug from `title` alone. Mirrors the plugin's
     /// `create_content` MCP tool, which takes only `{ type, title }`.
     public func createTyped(siteID: String, typeID: String, title: String, onProgress: ProgressHandler? = nil) async -> ContentCreateResult {

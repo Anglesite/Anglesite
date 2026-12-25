@@ -35,13 +35,13 @@ is `\(.applicationName)` at runtime.
 | 5 | Search content | `SearchContentIntent` | "What's on my site …" / "Search my site …" | read-only | no | `[ContentMatchEntity]` |
 | 5b | Site status | `SiteStatusIntent` | "How is my site doing …" / "My site status …" | read-only | no | — (dialog) |
 | 5c | Find content by type | `FindContentByTypeIntent` | *(no phrase — Shortcuts / entity match)* | read-only | no | `[PostEntity]` |
-| 6 | Add page / post | `AddPageIntent` / `AddPostIntent` | "Add a page …" / "Add a post …" | creates content | page: **yes**; post (a draft): no | `PageEntity?` / `PostEntity?` |
+| 6 | Add page / post | `AddPageIntent` / `AddPostIntent` | "Add a page …" / "Add a post …" | creates content | page: **yes**; post: **yes** where it can't start as a draft, such as announcements | `PageEntity?` / `PostEntity?` |
 | 7 | Preview a page | `PreviewSiteIntent` | "Preview my site …" / "Open my site preview …" | read-only | no | — (opens UI) |
 | 8 | Edit visible content with confirmation | `EditContentIntent` | "Edit this with Anglesite" / "Change this with Anglesite" | modifies content | **yes** † | — (dialog) |
 | 9 | List DNS records for this domain | `ListDNSRecordsIntent` | *(no phrase — Domain sheet GUI / Shortcuts)* | read-only | no | — (dialog) |
 | 10 | Add a DNS record | `AddDNSRecordIntent` | *(no phrase — Domain sheet GUI / Shortcuts)* | creates content | **yes** | — (dialog) |
 | 11 | Delete a DNS record | `DeleteDNSRecordIntent` | *(no phrase — Domain sheet GUI / Shortcuts)* | modifies content | **yes** | — (dialog) |
-| 12 | Add a link post | `AddLinkPostIntent` | *(no phrase — Shortcuts)* | creates content | **yes** with Publish on; draft: no | `PostEntity?` |
+| 12 | Add a link post | `AddLinkPostIntent` | *(no phrase — Shortcuts)* | creates content | **yes** when visitors will see it; draft: no | `PostEntity?` |
 | 13 | Add a paragraph / effect | `AddTextBlockIntent` / `AddEffectIntent` | *(no phrase — Shortcuts)* | modifies content | **yes** | — (dialog) |
 | 14 | Apply a theme | `ApplyThemeIntent` | *(no phrase — Shortcuts)* | modifies content | **yes** | — (dialog) |
 | 15 | Add booking / donations / comments / a store | `AddBookingIntent` / `AddDonationsIntent` / `AddGiscusIntent` / `AddStoreIntent` | *(no phrase — Shortcuts)* | creates content | **yes** | — (dialog) |
@@ -55,9 +55,10 @@ is `\(.applicationName)` at runtime.
 † `EditContentIntent.perform()` calls `requestConfirmation` before any write (the dry-run →
 confirm → apply flow). See `EditContentIntentFlowTests` / `EditContentIntentCancelTests`.
 
-**Confirms? = yes** also means that the intent needs an unlocked device, and that its question says
-what visitors will see (#2755). An open site publishes a change by itself after a few seconds (#357),
-so that question is the last one before the change is public.
+**Confirms? = yes** also means that the intent needs an unlocked device (#2755). Where the intent
+changes the site's pages, its question also says that visitors will see the change: an open site
+publishes a change by itself after a few seconds (#357), so that question is the last one before the
+change is public. The DNS questions give the record's value instead.
 
 ## Required app state per workflow
 

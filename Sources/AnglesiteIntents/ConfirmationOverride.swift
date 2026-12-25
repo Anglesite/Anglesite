@@ -10,7 +10,7 @@ public enum ConfirmationDecision: Sendable {
 }
 
 /// `@TaskLocal` binding point for ``ConfirmationDecision``. ``EditContentIntent``,
-/// ``AddPageIntent``, ``AddLinkPostIntent`` and ``DeleteDNSRecordIntent`` consult ``scoped``
+/// ``AddPageIntent``, ``AddPostIntent``, ``AddLinkPostIntent`` and ``DeleteDNSRecordIntent`` consult ``scoped``
 /// before calling `requestConfirmation`: a bound value short-circuits the real Siri
 /// dialog entirely (there is no way to programmatically answer one), while `nil` — always the
 /// case in production — falls through to the real confirmation. Same task-local pattern as

@@ -64,10 +64,9 @@ extension AppIntentsTests {
 
         @Test("an operation that changes what visitors see never runs without a question")
         func visibleChangesAsk() {
-            // The two that add something and don't ask: a post is a draft, and a backup goes to the
-            // owner's own repository.
+            // The one that adds something and doesn't ask: a backup goes to the owner's own repository.
             let quiet = AnglesiteOperations.all.filter { $0.sideEffect != .readOnly && !$0.requiresConfirmation }
-            #expect(Set(quiet.map(\.operationID)) == ["add-post", "backup-site"])
+            #expect(Set(quiet.map(\.operationID)) == ["backup-site"])
         }
     }
 }

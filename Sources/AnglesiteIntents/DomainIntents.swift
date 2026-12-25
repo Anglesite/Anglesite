@@ -21,13 +21,18 @@ public enum DomainDialogs {
     /// The question ``AddDNSRecordIntent`` asks. It shows the value, because that is where the
     /// domain or its email will point (#2755).
     public static func addConfirmation(type: String, name: String, content: String, domain: String) -> String {
-        "Add a \(type) record for \(name) to \(domain)? Its value is “\(PublicChangeDialogs.clip(content))”."
+        "Add a \(type) record for \(name) to \(domain)? Its value is “\(clipValue(content, type: type))”."
+    }
+    /// The value of a CNAME, MX or NS record is a host name, so its end is what counts.
+    private static func clipValue(_ content: String, type: String) -> String {
+        ["CNAME", "MX", "NS"].contains(type.uppercased())
+            ? PublicChangeDialogs.clipHost(content) : PublicChangeDialogs.clip(content)
     }
     /// The question ``DeleteDNSRecordIntent`` asks. It names the record and what it is for,
     /// because the owner gave only an identifier (#2755).
     public static func deleteConfirmation(_ record: DNSRecord, domain: String) -> String {
         "Delete the \(record.type) record for \(record.name) from \(domain)? "
-            + "\(DNSRecordLabeler.label(for: record)): “\(PublicChangeDialogs.clip(record.content))”. This can't be undone."
+            + "\(DNSRecordLabeler.label(for: record)): “\(clipValue(record.content, type: record.type))”. This can't be undone."
     }
     /// ``DeleteDNSRecordIntent`` found no record with the identifier it was given.
     public static func recordNotFound(domain: String) -> String {

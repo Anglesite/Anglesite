@@ -62,12 +62,18 @@ public struct AddLinkPostIntent: AppIntent {
         }
 
         // A draft needs no question. A published post goes live when the site publishes, and an open
-        // site does that by itself (#2755). Ask after the fetch, so that the question can show the
-        // title that came from someone else's page.
-        if publish {
+        // site does that by itself (#2755). So does a "draft" where the site's own bookmarks have no
+        // drafts. Ask after the fetch, so that the question can show the title that came from
+        // someone else's page.
+        let underTest = TypedContentOverride.scoped != nil
+        var visible = publish
+        if !visible, !underTest {
+            visible = await !content.newEntryIsDraft(siteID: site.id, collection: "bookmarks")
+        }
+        if visible {
             guard try await ownerConfirms(
                 LinkPostDialogs.publishConfirmation(url: url, title: resolvedTitle, siteName: site.displayName),
-                underTest: TypedContentOverride.scoped != nil
+                underTest: underTest
             ) else {
                 return .result(value: nil, dialog: IntentDialog(stringLiteral: LinkPostDialogs.canceled(siteName: site.displayName)))
             }
@@ -94,14 +100,15 @@ public struct AddLinkPostIntent: AppIntent {
         }
         ContentCreateFailurePhrase.logIfFailed(result, surface: "Shortcuts")
         return .result(
-            value: Self.createdLinkPost(result, siteID: site.id, title: resolvedTitle, published: publish),
+            value: Self.createdLinkPost(result, siteID: site.id, title: resolvedTitle, published: visible),
             dialog: IntentDialog(stringLiteral: LinkPostDialogs.created(
-                result, siteName: site.displayName, published: publish))
+                result, siteName: site.displayName, published: visible))
         )
     }
 
     /// Reconstruct the created entry as a ``PostEntity`` in the bookmarks collection.
-    /// `published` must mirror the `draft` field actually written — `PostEntity`'s memberwise
+    /// `published` must say whether visitors can see the entry, not only which `draft` value was
+    /// written — `PostEntity`'s memberwise
     /// init defaults `isDraft` to `true`, which would misreport a published entry as "(draft)"
     /// in Siri/Spotlight/Shortcuts results.
     static func createdLinkPost(
@@ -124,7 +131,7 @@ public enum LinkPostDialogs {
     /// The question ``AddLinkPostIntent`` asks before it publishes. It names the site that the link
     /// points at and the title, because Shortcuts can fill in both from somewhere else.
     public static func publishConfirmation(url: URL, title: String, siteName: String) -> String {
-        let link = PublicChangeDialogs.clip(url.host() ?? url.absoluteString)
+        let link = PublicChangeDialogs.clipHost(url.host() ?? url.absoluteString)
         let named = title.isEmpty ? "" : ", with the title “\(PublicChangeDialogs.clip(title))”"
         return PublicChangeDialogs.ask("Publish a link to \(link) on \(siteName)\(named)?")
     }

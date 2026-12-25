@@ -126,6 +126,13 @@ extension AppIntentsTests {
                 == "Add a TXT record for _atproto to example.com? Its value is “did=did:plc:abc”.")
             #expect(DomainDialogs.deleteConfirmation(Self.mail, domain: "example.com")
                 == "Delete the MX record for example.com from example.com? Email routing: “mail.example.com”. This can't be undone.")
+            // A host keeps its end, which says where the domain will point. Other values keep the start.
+            let long = String(repeating: "x", count: 60)
+            #expect(DomainDialogs.addConfirmation(
+                type: "cname", name: "www", content: "shop.\(long).example.net", domain: "example.com")
+                .hasSuffix(".example.net”."))
+            #expect(DomainDialogs.addConfirmation(
+                type: "TXT", name: "@", content: "v=spf1 \(long)", domain: "example.com").contains("“v=spf1 "))
         }
 
         @Test("DNS failure dialogs never quote Cloudflare's status or message (#2292)")

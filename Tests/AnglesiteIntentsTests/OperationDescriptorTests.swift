@@ -53,7 +53,7 @@ extension AppIntentsTests {
                 "preview-site": .init(sideEffect: .readOnly, requiresConfirmation: false, isCancellable: false, resultShape: .none),
                 "start-design-interview": .init(sideEffect: .readOnly, requiresConfirmation: false, isCancellable: false, resultShape: .none),
                 "add-page": .init(sideEffect: .createsContent, requiresConfirmation: true, isCancellable: true, resultShape: .entity("PageEntity")),
-                "add-post": .init(sideEffect: .createsContent, requiresConfirmation: false, isCancellable: true, resultShape: .entity("PostEntity")),
+                "add-post": .init(sideEffect: .createsContent, requiresConfirmation: true, isCancellable: true, resultShape: .entity("PostEntity")),
                 "edit-content": .init(sideEffect: .modifiesContent, requiresConfirmation: true, isCancellable: true, resultShape: .none),
                 "add-booking": .init(sideEffect: .createsContent, requiresConfirmation: true, isCancellable: false, resultShape: .none),
                 "add-donations": .init(sideEffect: .createsContent, requiresConfirmation: true, isCancellable: false, resultShape: .none),
