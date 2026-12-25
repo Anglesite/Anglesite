@@ -59,8 +59,8 @@ public enum EnvFileHistory {
     /// How long listing `origin` may take before the check stops (#2389 review). On the Mac,
     /// libgit2's own server timeouts (`SwiftGit2Bootstrap.serverTimeouts`, #2406) end a stalled
     /// call; this deadline still lets a cancelled backup return at once, and bounds a slow
-    /// connection that keeps trickling.
-    static let listTimeout: Duration = .seconds(30)
+    /// connection that keeps trickling. Only tests bind another value.
+    @TaskLocal static var listTimeout: Duration = .seconds(30)
 
     /// `work`'s value, or `fallback` when `timeout` passes or the calling task is cancelled
     /// first. The work itself isn't stopped (a libgit2 call or a child git can't be interrupted

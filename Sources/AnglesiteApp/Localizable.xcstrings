@@ -671,6 +671,12 @@
     "Add Agent…" : {
 
     },
+    "Add and Turn On" : {
+
+    },
+    "Add Anglesite's server code to this site?" : {
+
+    },
     "Add Contact" : {
 
     },
@@ -708,6 +714,9 @@
 
     },
     "Add Rule" : {
+
+    },
+    "Add Server Code…" : {
 
     },
     "Add Site" : {
@@ -1083,6 +1092,9 @@
     "Anglesite couldn't add the moderator." : {
 
     },
+    "Anglesite couldn't add the server code to this site." : {
+
+    },
     "Anglesite couldn't add the sound here." : {
 
     },
@@ -1443,6 +1455,9 @@
     "Anglesite couldn't reach your site." : {
 
     },
+    "Anglesite couldn't read its own copy of the server code." : {
+
+    },
     "Anglesite couldn't read that file. Choose a text or Markdown file." : {
 
     },
@@ -1516,6 +1531,9 @@
 
     },
     "Anglesite couldn't record the published URLs for this post." : {
+
+    },
+    "Anglesite couldn't record the server code in the site's history, so the site doesn't use it yet." : {
 
     },
     "Anglesite couldn't reject the follow request from %@." : {
@@ -1666,6 +1684,9 @@
 
     },
     "Anglesite couldn't save your email protection settings." : {
+
+    },
+    "Anglesite couldn't save your files in the site's history, so it didn't replace them." : {
 
     },
     "Anglesite couldn't save your license choice." : {
@@ -1843,6 +1864,9 @@
 
     },
     "Anglesite plugin" : {
+
+    },
+    "Anglesite replaces these files of this site: %@. Your copies stay in the site's history." : {
 
     },
     "Anglesite saved your choices but couldn't update this site's files to match." : {
@@ -4757,6 +4781,9 @@
 
     },
     "Inspector Tab" : {
+
+    },
+    "Install Anglesite again, then try again." : {
 
     },
     "Installed" : {
@@ -8056,6 +8083,9 @@
     "This site's building blocks are older than Anglesite supports. If you continue, Anglesite updates its copy of the site to the current version that it supports. Some pages may need changes after that. The folder you chose stays as it is." : {
 
     },
+    "This site's files changed after Anglesite asked, so it didn't add the server code." : {
+
+    },
     "TLS report mailbox" : {
 
     },
@@ -8225,6 +8255,9 @@
 
     },
     "The export file is unchanged." : {
+
+    },
+    "The features in Workers need it. Anglesite adjusts this site's build settings for it and keeps it up to date from now on. Visitors see no change until you publish." : {
 
     },
     "The feeds you already follow are unchanged." : {
@@ -8614,10 +8647,19 @@
     "This site can't accept posts from other apps yet. Update Anglesite, then publish the site again." : {
 
     },
+    "This site can't have Anglesite's server code, because Anglesite can't change its build settings." : {
+
+    },
+    "This site can't have Anglesite's server code, because it doesn't have the version that Anglesite needs of: %@." : {
+
+    },
     "This site does not have any collection-backed content types." : {
 
     },
     "This site doesn't have a domain yet." : {
+
+    },
+    "This site doesn't have Anglesite's server code yet. The features here need it." : {
 
     },
     "This site doesn't offer sign-in yet. Update Anglesite, then publish the site again." : {
@@ -8669,6 +8711,9 @@
 
     },
     "This site's saved domain settings don't match what's live on Cloudflare. Review and reconcile before publishing again." : {
+
+    },
+    "This site's settings keep Anglesite's server code out of its history, so it can't be published." : {
 
     },
     "This sound file isn't on your site yet. Choose a file." : {

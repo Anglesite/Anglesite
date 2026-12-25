@@ -112,10 +112,10 @@ public enum PackageJSONDependencies {
 
     /// Inserts each offer's `"name": "range"` as a new first entry in its
     /// target `dependencies`/`devDependencies` section, copying the
-    /// indentation of whatever currently comes first in that section. An
-    /// offer whose target section doesn't exist in `text` at all is silently
-    /// skipped — this mutates existing structure, it never fabricates a new
-    /// top-level section. An offer whose name is *already* a key in the
+    /// indentation of whatever currently comes first in that section. A
+    /// section that isn't in `text` is made at the end of the file (#2773):
+    /// a new Astro project has no `devDependencies`, and what a site publishes
+    /// with goes there. An offer whose name is *already* a key in the
     /// target section is also silently skipped — inserting it anyway would
     /// produce a second `"name": ...` key in the same JSON object, which is
     /// semantically broken even though most parsers (including
@@ -129,7 +129,10 @@ public enum PackageJSONDependencies {
         var result = text
         for offer in offers {
             let key = offer.section == .devDependencies ? "devDependencies" : "dependencies"
-            guard let span = objectSpan(forKey: key, in: result) else { continue }
+            guard let span = objectSpan(forKey: key, in: result) else {
+                result = addingSection(key, with: offer, to: result)
+                continue
+            }
             let escapedExistingName = NSRegularExpression.escapedPattern(for: offer.name)
             if let existsRegex = try? NSRegularExpression(pattern: "\"\(escapedExistingName)\"\\s*:"),
                existsRegex.firstMatch(in: result, range: NSRange(span, in: result)) != nil {
@@ -155,6 +158,18 @@ public enum PackageJSONDependencies {
             }
         }
         return result
+    }
+
+    /// `text` with a new section `key` that has `offer`, or `text` unchanged when it isn't a JSON
+    /// object, or has something else under that name.
+    private static func addingSection(_ key: String, with offer: DependencyAdditionOffer, to text: String) -> String {
+        guard let root = try? rootObject(of: text), root[key] == nil,
+              let open = text.firstIndex(of: "{"), let close = text.lastIndex(of: "}")
+        else { return text }
+        let layout = Layout(leading: text[text.index(after: open)...].prefix(while: \.isWhitespace))
+        let entry = layout.lineStart(2) + "\(quoted(offer.name)): \(quoted(offer.offeredRange))"
+        let section = layout.lineStart(1) + "\(quoted(key)): {" + entry + layout.lineStart(1) + "}"
+        return appending(section, toObject: open...close, closingWith: layout.lineStart(0), in: text)
     }
 
     /// Takes each package out of `dependencies` and `devDependencies`, with its comma, and leaves

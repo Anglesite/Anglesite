@@ -155,6 +155,15 @@ public enum CloudflareInvocation {
     static let staticSiteBundlerLeftOutReason =
         "This site doesn't have @cloudflare/vite-plugin, which Anglesite publishes its server code with. Anglesite leaves it out when it doesn't work with the site's version of another package, such as vite. The site can be published once that package has a version that works with it."
 
+    /// The exit status of ``staticSiteDeployScript`` for ``staticSiteWorkerMissingReason``.
+    static let staticSiteWorkerMissingExitCode: Int32 = 7
+
+    /// Why ``staticSiteDeployScript`` stopped on a site that uses a feature with server code and has
+    /// none of it (#2773). A site that comes from elsewhere gets that code only when its owner says so
+    /// (``StaticSiteWorker/addition(sourceDirectory:templateDirectory:)``).
+    static let staticSiteWorkerMissingReason =
+        "This site uses a feature that needs Anglesite's server code, and the site doesn't have it yet. Open the site's settings, choose Workers, and click Add Server Code. Then publish again."
+
     /// The reason a publish script of this type printed before it stopped with `exitCode`, or `nil`
     /// when the deploy tool itself failed.
     static func stopReason(exitCode: Int32, output: String) -> String? {
@@ -163,6 +172,7 @@ public enum CloudflareInvocation {
         case cfMissingExitCode: reason = cfMissingReason
         case staticSiteAdapterExitCode: reason = staticSiteAdapterReason
         case staticSiteBundlerLeftOutExitCode: reason = staticSiteBundlerLeftOutReason
+        case staticSiteWorkerMissingExitCode: reason = staticSiteWorkerMissingReason
         default: return nil
         }
         return output.contains(reason) ? reason : nil
@@ -179,6 +189,7 @@ public enum CloudflareInvocation {
         \(requireCf); \
         cf="$PWD/node_modules/.bin/cf"; cd \(CloudflareConfigFile.staticSiteDirectory) || exit 1; \
         if [ -f package.json ]; then \
+        if [ ! -f ../../\(StaticSiteWorker.entryPath) ]; then echo "\(staticSiteWorkerMissingReason)"; exit \(staticSiteWorkerMissingExitCode); fi; \
         if [ ! -f node_modules/@cloudflare/vite-plugin/package.json ]; then \
         if [ -f ../../package.json ] && ! grep -q '"@cloudflare/vite-plugin"' ../../package.json; then echo "\(staticSiteBundlerLeftOutReason)"; exit \(staticSiteBundlerLeftOutExitCode); fi; \
         echo "\(cfMissingReason)"; exit \(cfMissingExitCode); fi; \

@@ -2,7 +2,19 @@ import Foundation
 import Testing
 @testable import AnglesiteCore
 
-@Suite("EnvFileHistory (#2350)", .enabled(if: FileManager.default.isExecutableFile(atPath: HostTool.git)))
+/// Gives git more time to list `origin` than the app does. The other suites run at the same time, and
+/// on a busy Windows runner a local `git ls-remote` can wait longer than the app's 30 seconds.
+private struct MoreTimeToListOrigin: SuiteTrait, TestScoping {
+    func provideScope(
+        for test: Test, testCase: Test.Case?, performing function: @Sendable () async throws -> Void
+    ) async throws {
+        try await EnvFileHistory.$listTimeout.withValue(.seconds(300)) { try await function() }
+    }
+}
+
+@Suite(
+    "EnvFileHistory (#2350)", MoreTimeToListOrigin(),
+    .enabled(if: FileManager.default.isExecutableFile(atPath: HostTool.git)))
 struct EnvFileHistoryTests {
     @Test("env file names follow the scan's dotenv rule")
     func names() {

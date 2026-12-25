@@ -322,6 +322,15 @@ import AnglesiteSiteModel
         #expect(await site.migrate().dependencyOffers == nil, "once is enough")
     }
 
+    /// #2773: a new Astro project has none. Without `cf` it can't be published at all.
+    @Test func aProjectWithNoDevDependenciesGetsWhatItPublishesWith() async throws {
+        let site = try olderSite(#"{ "dependencies": { "astro": "7.0.0" } }"#)
+        _ = await site.migrate()
+        let ranges = try PackageJSONDependencies.extract(from: try #require(site.read("package.json", in: site.source)))
+        #expect(ranges["cf"] != nil)
+        #expect(await site.migrate().dependencyOffers == nil)
+    }
+
     @Test func aPackageThatTheOwnerUsesStays() async throws {
         // A script of theirs, a range of theirs, and test settings that the replacement can't run.
         let deploys = try olderSite(Self.olderPackage(scripts: #" "ship": "wrangler deploy" "#))
@@ -343,9 +352,10 @@ import AnglesiteSiteModel
             try elsewhere.write(settings, to: name, in: elsewhere.source)
             #expect(await elsewhere.migrate().dependencyOffers?.retired == ["wrangler"], "\(name)")
         }
-        // With no `devDependencies`, the replacements have no place to go, so the old ones stay in use.
+        // With no place for the replacements, the old ones stay in use.
         let flat = try olderSite(#"""
-            { "dependencies": { "astro": "7.0.0", "@cloudflare/vitest-pool-workers": "0.23.0", "wrangler": "4.153.0" } }
+            { "dependencies": { "astro": "7.0.0", "@cloudflare/vitest-pool-workers": "0.23.0", "wrangler": "4.153.0" },
+              "devDependencies": [] }
             """#)
         _ = await flat.migrate()
         #expect(flat.read("package.json", in: flat.source)?.contains("wrangler") == true)
