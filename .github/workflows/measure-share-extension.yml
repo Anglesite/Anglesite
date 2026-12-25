@@ -51,5 +51,18 @@ jobs:
             CODE_SIGNING_ALLOWED=NO LD_GENERATE_MAP_FILE=YES build > "$RUNNER_TEMP/build.log" 2>&1 \
             || { grep -E "error:|fatal" "$RUNNER_TEMP/build.log" | sort -u | head -30 | while read -r l; do echo "::error::$l"; done; tail -60 "$RUNNER_TEMP/build.log"; exit 1; }
           tail -3 "$RUNNER_TEMP/build.log"
+          xcodebuild -project Anglesite.xcodeproj -scheme MeasureShareExtension -configuration Release -derivedDataPath "$RUNNER_TEMP/dd" -showBuildSettings 2>/dev/null | grep -E "DEAD_CODE|STRIP|LTO|OPTIMIZATION_LEVEL|COMPILATION_MODE| ARCHS " | sort -u || true
       - name: Measure
         run: tmp-measure/measure.sh "${{ matrix.variant }}" "$RUNNER_TEMP/dd"
+      - name: Relink with dead code stripping
+        env:
+          ANGLESITE_SKIP_CONTAINER: '0'
+        run: |
+          set -o pipefail
+          xcodebuild -project Anglesite.xcodeproj -scheme MeasureShareExtension -configuration Release \
+            -destination 'generic/platform=macOS' -derivedDataPath "$RUNNER_TEMP/dd" \
+            -skipMacroValidation -skipPackagePluginValidation \
+            CODE_SIGNING_ALLOWED=NO LD_GENERATE_MAP_FILE=YES DEAD_CODE_STRIPPING=YES build 2>&1 | tee "$RUNNER_TEMP/build2.log" | tail -3
+          echo "dead_strip in link command: $(grep -c -- '-dead_strip' "$RUNNER_TEMP/build.log") then $(grep -c -- '-dead_strip' "$RUNNER_TEMP/build2.log")"
+      - name: Measure after dead code stripping
+        run: tmp-measure/measure.sh "${{ matrix.variant }}-deadstrip" "$RUNNER_TEMP/dd"
