@@ -194,13 +194,13 @@ struct EnvSchemaMigrationTests {
 
     @Test(
         "with a rule that hides every .env file, the file still lands in the site's commit",
-        .enabled(if: FileManager.default.isExecutableFile(atPath: "/usr/bin/git")))
+        .enabled(if: FileManager.default.isExecutableFile(atPath: HostTool.git)))
     func committedPastIgnoreRule() async throws {
         let fixture = try Fixture(gitignore: "dist/\n.env*\n")
         defer { fixture.remove() }
         @discardableResult
         func git(_ arguments: String...) throws -> String {
-            try Repo.run(fixture.source, "/usr/bin/git", arguments)
+            try Repo.run(fixture.source, HostTool.git, arguments)
         }
         try git("init", "--quiet")
         try git("config", "user.name", "Test")

@@ -505,8 +505,16 @@ packageDependencies.append(
 // swift-crypto 4.x (from 3.x), Yams, and — on Linux, where containerization never enters the
 // graph — swift-nio/swift-log/swift-system. Pinned to tag 1.0.0's commit, matching the revision-pin
 // policy below (SwiftGit2 / STTextView): deliberate bumps only.
+#if os(Windows)
+// 1.0.0 does not compile on Windows. This is the commit on the SDK's main branch that fixes it
+// (modelcontextprotocol/swift-sdk#496), 53 commits after 1.0.0 and in no release yet. Use the pin
+// below here too once a release has it.
+let mcpSDKRevision = "441ccb200078ac551529fd76fc3b53b3a05bd337"
+#else
+let mcpSDKRevision = "b91d1f08f156dafb5028e59f652b02a2ead029fa"
+#endif
 packageDependencies.append(
-    .package(url: "https://github.com/modelcontextprotocol/swift-sdk.git", revision: "b91d1f08f156dafb5028e59f652b02a2ead029fa")
+    .package(url: "https://github.com/modelcontextprotocol/swift-sdk.git", revision: mcpSDKRevision)
 )
 // swift-log, named directly because the SDK's `Transport` protocol requires a `Logging.Logger`
 // (#2548). Already in the graph through the SDK; pinned to the commit of tag 1.15.0, the version
@@ -651,6 +659,7 @@ packageTargets.removeAll { !portableTargets.contains($0.name) }
 // Darwin-only and already excluded via includeContainer.)
 packageProducts.removeAll { !portableTargets.contains($0.name) }
 
+#if os(Linux)
 // Linux shell core (#1968, D2 of the 2026-09-08 product-direction decisions): `ShellModel` —
 // the site lifecycle behind the GTK shell — is plain Foundation + AnglesiteCore, so it lives in
 // its own library that needs none of the GTK/libadwaita/WebKitGTK toolchain the executable
@@ -733,6 +742,38 @@ if ProcessInfo.processInfo.environment["ANGLESITE_LINUX_SHELL"] == "1" {
     // AnglesiteLinuxCore above, whose AnglesiteLinuxTests runs ungated. What remains here is the
     // GTK/WebKitGTK adapter code, which only a live GTK box exercises.
 }
+#endif
+
+#if os(Windows)
+// Cross-platform port phase 3 (#568): a test window, not a product yet. It shows that WinUI 3 and
+// WebView2 work from Swift and that a page can talk to AnglesiteBridgeCore; the Windows MVP (#569)
+// builds the real shell. Opt-in like the Linux shell above: swift-winui is large, and the portable
+// targets need none of it.
+if ProcessInfo.processInfo.environment["ANGLESITE_WINDOWS_SHELL"] == "1" {
+    // Generated Swift bindings for the Windows App SDK and WebView2 (dependency approved by the
+    // owner for this window, #568). Pinned to tag v0.2.2's commit, matching the revision-pin policy
+    // above. It targets Windows App SDK 1.5-preview1, whose runtime must be installed to run.
+    packageDependencies.append(
+        .package(url: "https://github.com/moreSwift/swift-winui.git", revision: "c4f1cb75c02f4a4fdefcef2e5c5c4388c7cf9389")
+    )
+    packageTargets.append(
+        .executableTarget(
+            name: "AnglesiteWindows",
+            dependencies: [
+                "AnglesiteCore",
+                "AnglesiteBridgeCore",
+                .product(name: "WinUI", package: "swift-winui"),
+                .product(name: "WebView2Core", package: "swift-winui"),
+                .product(name: "WinAppSDK", package: "swift-winui"),
+                .product(name: "UWP", package: "swift-winui"),
+            ],
+            path: "Sources/AnglesiteWindows",
+            swiftSettings: strictConcurrency
+        )
+    )
+    packageProducts.append(.executable(name: "anglesite-windows", targets: ["AnglesiteWindows"]))
+}
+#endif
 #endif
 
 let package = Package(

@@ -129,7 +129,7 @@ struct StaticSiteDeployTests {
         #expect(!result.output.contains("cf deploy"))
     }
 
-    @Test("a site without cf's packages, or with Astro's Cloudflare adapter, stops with a reason that the owner sees")
+    @Test("a site without cf's packages, or with Astro's Cloudflare adapter, stops with a reason that the owner sees", .enabled(if: HostPlatform.isPOSIX, "runs the container's script"))
     func stops() async throws {
         let package = try Self.makeSite(config: Self.withWorker)
         defer { try? FileManager.default.removeItem(at: package.url) }

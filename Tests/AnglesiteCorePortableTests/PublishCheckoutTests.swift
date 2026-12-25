@@ -1,6 +1,7 @@
 import Testing
 import Foundation
 @testable import AnglesiteCore
+import AnglesiteTestSupport
 
 /// `PublishCheckout` (#2255): Publish builds a clean checkout of the site's committed work, never
 /// the preview's working copy. The script runs for real against a "host" repo and a "guest" clone
@@ -86,7 +87,7 @@ struct PublishCheckoutTests {
         }
     }
 
-    @Test("the checkout is the host's committed tip: no uncommitted preview edits, host commits included")
+    @Test("the checkout is the host's committed tip: no uncommitted preview edits, host commits included", .enabled(if: HostPlatform.isPOSIX, "runs the container's script"))
     func committedOnly() throws {
         let f = try Fixture()
         // An outside edit the preview shows but nobody committed (#2244).

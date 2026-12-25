@@ -37,7 +37,7 @@ struct PodmanContainerControlIntegrationTests {
         try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
         try "hello from anglesite podman test\n".write(
             to: dir.appendingPathComponent("marker.txt"), atomically: true, encoding: .utf8)
-        let git = URL(fileURLWithPath: "/usr/bin/git")
+        let git = URL(fileURLWithPath: HostTool.git)
         let supervisor = ProcessSupervisor()
         for args in [
             ["init", "-q"],
@@ -148,7 +148,7 @@ struct PodmanContainerControlIntegrationTests {
             ["-c", "user.email=test@example.com", "-c", "user.name=Test", "commit", "-q", "-m", "initial"],
         ] {
             let result = try await supervisor.run(
-                source: "test", executable: URL(fileURLWithPath: "/usr/bin/git"), arguments: args,
+                source: "test", executable: URL(fileURLWithPath: HostTool.git), arguments: args,
                 currentDirectoryURL: site)
             try #require(result.exitCode == 0, "git \(args) failed: \(result.stderr)")
         }

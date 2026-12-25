@@ -3,6 +3,8 @@ import Foundation
 import Darwin
 #elseif canImport(Glibc)
 import Glibc
+#elseif canImport(WinSDK)
+import WinSDK
 #endif
 
 /// What a name-resolution probe learned about a hostname. Three-valued rather than a `Bool` for
@@ -85,12 +87,20 @@ public struct SystemDomainResolutionProbe: DomainResolutionProbing {
         }
     }
 
+    /// `getaddrinfo`'s "no such name". Windows defines `EAI_NONAME` as a macro for this code, which
+    /// Swift does not import.
+    #if canImport(WinSDK)
+    private static let noSuchName = WSAHOST_NOT_FOUND
+    #else
+    private static let noSuchName = EAI_NONAME
+    #endif
+
     private static func systemResolve(host: String) throws -> Bool {
         var hints = addrinfo()
         hints.ai_family = AF_UNSPEC
         // Glibc types SOCK_STREAM as __socket_type (an enum), not addrinfo.ai_socktype's Int32 —
         // Darwin's is already Int32. .rawValue only exists on the Glibc enum, hence the #if.
-        #if canImport(Darwin)
+        #if canImport(Darwin) || canImport(WinSDK)
         hints.ai_socktype = SOCK_STREAM
         #elseif canImport(Glibc)
         hints.ai_socktype = Int32(SOCK_STREAM.rawValue)
@@ -101,7 +111,7 @@ public struct SystemDomainResolutionProbe: DomainResolutionProbing {
         switch status {
         case 0:
             return true
-        case EAI_NONAME:
+        case Self.noSuchName:
             return false
         default:
             throw DomainLookupError.resolverError(status)

@@ -108,8 +108,8 @@ struct OldAccountLinks: Sendable {
     }
 
     private static func files(in directory: URL) -> [URL] {
-        guard let enumerator = FileManager.default.enumerator(
-            at: directory, includingPropertiesForKeys: [.isRegularFileKey, .fileSizeKey], options: .skipsHiddenFiles)
+        guard let enumerator = FileManager.default.treeEnumerator(
+            at: directory, includingPropertiesForKeys: [.isRegularFileKey, .fileSizeKey])
         else { return [] }
         var files: [URL] = []
         for case let url as URL in enumerator {

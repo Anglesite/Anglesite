@@ -6,6 +6,7 @@
 import Testing
 import Foundation
 @testable import AnglesiteCore
+import AnglesiteTestSupport
 
 @Suite("ProcessSupervisor run logging (portable)")
 struct ProcessSupervisorRunLoggingPortableTests {
@@ -54,7 +55,7 @@ struct ProcessSupervisorRunLoggingPortableTests {
         #expect(snapshot.filter { $0.stream == .stderr }.map(\.text) == ["note"])
     }
 
-    @Test("runDetaching honours cwd and environment, and maps a signal death to 128+signal")
+    @Test("runDetaching honours cwd and environment, and maps a signal death to 128+signal", .enabled(if: HostPlatform.isPOSIX, "needs signals"))
     func runDetachingCwdEnvironmentAndSignal() async throws {
         let supervisor = ProcessSupervisor()
         let dir = FileManager.default.temporaryDirectory

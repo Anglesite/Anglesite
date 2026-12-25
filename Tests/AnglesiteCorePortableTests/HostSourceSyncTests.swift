@@ -1,6 +1,7 @@
 import Testing
 import Foundation
 @testable import AnglesiteCore
+import AnglesiteTestSupport
 
 /// `HostSourceSync` (#2242): edits made outside Anglesite reach the container's working copy.
 /// The pure planning is tested directly; the guest scripts run for real against a git clone
@@ -288,7 +289,7 @@ struct HostSourceSyncTests {
         #expect(fixture.guestText("debug.log") == nil)
     }
 
-    @Test("a copied file keeps the host file's permissions")
+    @Test("a copied file keeps the host file's permissions", .enabled(if: HostPlatform.isPOSIX, "needs permission bits"))
     func keepsMode() async throws {
         let fixture = try Fixture(files: ["scripts/build.sh": "echo one\n"])
         let script = fixture.host.appendingPathComponent("scripts/build.sh")
@@ -299,6 +300,22 @@ struct HostSourceSyncTests {
         #expect(outcome.written == ["scripts/build.sh"])
         let mode = try FileManager.default.attributesOfItem(atPath: fixture.guest.appendingPathComponent("scripts/build.sh").path)[.posixPermissions] as? NSNumber
         #expect(mode?.intValue == 0o755)
+    }
+
+    @Test(
+        "a host without permission bits keeps an executable file executable",
+        .enabled(if: HostPlatform.isPOSIX, "needs permission bits"), arguments: [0o755, 0o644])
+    func keepsGuestExecutable(_ guestMode: Int) throws {
+        let fixture = try Fixture(files: ["scripts/build.sh": "echo one\n"])
+        let guest = fixture.guest.appendingPathComponent("scripts/build.sh")
+        try FileManager.default.setAttributes([.posixPermissions: guestMode], ofItemAtPath: guest.path)
+
+        for argv in HostSourceSync.writeArgvs(path: "scripts/build.sh", contents: Data("echo two\n".utf8), mode: nil) {
+            #expect(try Fixture.run(argv, in: fixture.guest).exitCode == 0)
+        }
+        #expect(fixture.guestText("scripts/build.sh") == "echo two\n")
+        let mode = try FileManager.default.attributesOfItem(atPath: guest.path)[.posixPermissions] as? NSNumber
+        #expect(mode?.intValue == guestMode)
     }
 
     @Test("a file deleted and then restored on the host comes back in the guest")
