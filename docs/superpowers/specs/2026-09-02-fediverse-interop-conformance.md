@@ -47,19 +47,21 @@ through the Mastodon API that the site offers to apps.
 | | Misskey 2026.12.0 | Friendica 2026.05 | Akkoma 3.13.2 | Pixelfed 0.15.2 as shipped | Pixelfed, draft-cavage forced |
 |---|---|---|---|---|---|
 | Handle resolves and shows in full | yes | yes | yes | yes | – |
-| Name, bio, avatar, link | yes | yes, but no link | yes | yes, but the link opens the AS2 document | – |
+| Name, bio, avatar, link | yes | yes, but no link | yes | yes, but the link opens the AS2 document, and the banner and profile fields don't show | – |
 | Follow → Accept, unfollow | yes | yes | yes | **no** (caveat 1) | yes |
 | Follow again after an unfollow | yes | **no**, for 7 days (caveat 2) | yes | **no** | **no**, for 7 days (caveat 2) |
 | Text and HTML posts | yes | yes | yes | not shown | not shown: Pixelfed shows only posts with a picture |
 | Article | title and link in the text | title as the subject line | title as a link | not shown | not shown, as above |
 | JPEG photo, with alt text | yes | yes | yes | **no** | yes |
 | WebP photo | yes | yes | yes | **no** | **no** by default; yes with `image/webp` in `media_types` |
-| Reply, both ways, in the thread | yes | yes | yes | site to Pixelfed: **no**; back: not tested | yes |
-| Like and boost, from the server to the site | yes | yes | yes | not tested | yes; a boost only if the site follows the booster |
+| Reply, both ways, in the thread | yes | yes | yes | site to Pixelfed: **no**; back: yes (caveat 9) | yes |
+| Like and boost, from the server to the site | yes | yes | yes | like: yes (caveat 9); boost: **no** | yes; a boost only if the site follows the booster |
+| Follow, from the site to the server | not recorded | not recorded | not recorded | **no** | yes |
 | Like, from the site to the server | yes | **no** (caveat 1) | yes | **no** | yes |
-| Boost, from the site to the server | yes | yes | yes | not tested | yes |
-| Edit of a site's post | no: Misskey ignores edits | **no** (caveat 1) | yes | not tested | yes |
-| Delete of a site's post | yes | yes | yes | **no** | see caveat 8 |
+| Boost, from the site to the server | yes | yes | yes | **no** (only the undo was tried) | yes |
+| Edit of a site's post | no: Misskey ignores edits | **no** (caveat 1) | yes | **no** | yes, also when a photo is removed |
+| Delete of a site's post | yes | yes | yes | **no** | yes (caveat 8) |
+| Draft, private, unlisted and contacts-only posts stay on the site | yes | yes | yes | not tested | yes |
 
 The pass found four faults in what the Worker sent for a Micropub post, all fixed with this table: a
 reply didn't name the post it answered, so it showed as a post of its own; an article came without its
@@ -97,7 +99,19 @@ Caveats:
    ([code](https://github.com/pixelfed/pixelfed/blob/v0.15.2/app/Http/Controllers/FederationController.php#L176)).
    The Worker sent the object as a plain address, so a deleted post stayed there, also with
    draft-cavage forced. That form by hand removed the post, and the Worker now sends it. Misskey,
-   Friendica and Akkoma accept it too. It wasn't run again on Pixelfed with this Worker.
+   Friendica and Akkoma accept it too. A second Pixelfed run on the same day, with this Worker and
+   draft-cavage forced, removed a deleted post and a post that was made private.
+9. **Pixelfed shows a site's post when a user searches for its address**, also as shipped, because it
+   then fetches the post itself. The user can like it and comment on it, and both reach the site. A
+   later edit or delete doesn't reach that copy (caveat 1).
+10. **A `Follow` that stays at "requested" can leave a follower behind.** When the user cancels it,
+    Pixelfed 0.15.2 sends no `Undo`, so the site, which accepted the follow, keeps the follower.
+11. **The site sends one copy of an activity for each follower**, also when the followers share one inbox:
+    three followers on one Pixelfed server got three copies. Pixelfed showed the post once. This belongs
+    in `@dwk/activitypub` too.
+
+The package remembers for 7 days that a server took draft-cavage. With that stored from the forced run,
+the unchanged Worker's posts and edits reached Pixelfed. So the signature is what stops them.
 
 What a closed network can't show: how a server treats a site it has no history with (blocklists, spam
 limits, moderation queues), delivery under load, and Cloudflare's own edge in front of the actor. Four
