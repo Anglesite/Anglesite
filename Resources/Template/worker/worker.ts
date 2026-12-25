@@ -328,7 +328,7 @@ export { SolidPodObject };
 
 const RATE_LIMIT_WINDOW_SECONDS = 3600;
 const RATE_LIMIT_MAX_PER_WINDOW = 5;
-/** App registrations and token requests per address. One sign-in to a Mastodon app takes two. */
+/** App registrations and token requests per address, and sign-outs. One sign-in to a Mastodon app takes two. */
 const MASTODON_SIGN_IN_MAX_PER_WINDOW = 20;
 const MAX_SUBJECT_LENGTH = 200;
 const MAX_FROM_LENGTH = 200;
@@ -2473,11 +2473,13 @@ async function handleMastodonApi(request: Request, env: WorkerEnv, ctx: Executio
     return new Response("The Mastodon API is not configured", { status: 503 });
   }
   if (hasMastodonWrites(env)) await endReadOnlyApprovals(env.AUTH_DB, mastodonWritesSince(env));
-  // Anyone can call these two, before any sign-in, and an app's registration adds a row to the
-  // site's database.
+  // Anyone can call these, before any sign-in, and an app's registration adds a row to the site's
+  // database. Sign-outs have their own count: an app that can't sign in must still be able to end
+  // its token, which has no end date.
   const { pathname } = new URL(request.url);
-  if (request.method === "POST" && (pathname === "/api/v1/apps" || pathname === "/oauth/token")) {
-    if (await isSignInRateLimited(request, env, "mastodon-sign-in", MASTODON_SIGN_IN_MAX_PER_WINDOW)) {
+  if (request.method === "POST" && ["/api/v1/apps", "/oauth/token", "/oauth/revoke"].includes(pathname)) {
+    const limit = pathname === "/oauth/revoke" ? "mastodon-sign-out" : "mastodon-sign-in";
+    if (await isSignInRateLimited(request, env, limit, MASTODON_SIGN_IN_MAX_PER_WINDOW)) {
       return new Response("Too Many Requests", { status: 429 });
     }
   }

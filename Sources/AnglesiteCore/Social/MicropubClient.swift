@@ -195,8 +195,8 @@ public enum MicropubError: Error, Equatable, Sendable {
 /// CMS-mode save and the iOS posting client share, so Mac and phone edits can't diverge (#867;
 /// 2026-07-17 spec §C.2/C.6, 2026-07-21 iOS design §6). Create/update/delete, draft⇄publish via
 /// `post-status`, single-post reads via `q=source`, browsing via the `q=source`-with-no-`url`
-/// list extension (shipped in `@dwk/micropub@1.0.0-beta.1`, davidwkeith/workers#351 — the
-/// version `workers-version.json` pins), and media uploads to the discovered media endpoint.
+/// list extension (shipped in `@dwk/micropub@1.0.0-beta.1`, davidwkeith/workers#351), and media
+/// uploads to the discovered media endpoint.
 ///
 /// Every call is a DPoP-bound, bearer-authorized request (RFC 9449) built fresh per call from
 /// the injected `dpopKeyPair`/`accessToken`, mirroring ``MicrosubClient``'s injectable-
