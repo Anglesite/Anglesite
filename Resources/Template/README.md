@@ -70,3 +70,16 @@ every page's `<head>`, and an `xmlns:rsl` `<rsl:content>` element per item in th
 Anglesite never emits an RSL `<legal type="warranty">`/`<legal type="attestation">`, a `<payment>`
 type other than `free`/`attribution`, or a `<reporting>` element — see
 `docs/superpowers/specs/2026-07-26-really-simple-licensing-spike.md` §Q3 for why.
+
+## Pictures
+
+When the site builds, each JPEG or PNG that a page shows from this site gets a WebP copy beside it in
+`dist/` (`photo.jpg` → `photo.jpg.webp`), and the page offers the copy to browsers that can show it.
+The original stays as the `<img>`'s own `src`, for browsers that can't. A picture stays as it is when
+a copy wouldn't be clearly smaller, when it already has a `srcset` or a `<picture>`, or when a
+stylesheet selects it by its position (`figure > img`), because the copy needs a `<picture>` element
+around the image. `scripts/webp-copies.ts` has the full list.
+
+- `WEBP_COPIES=off` in `.site-config` turns the copies off for the whole site.
+- `data-no-webp` on an `<img>` turns them off for that one. Use it when a script changes the image's
+  `src`: with a copy on offer, the browser would keep showing the first picture.
