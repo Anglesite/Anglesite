@@ -3217,6 +3217,44 @@ test("Mastodon API: an approval from while apps could only read doesn't become o
   expect((await readAs(writer, check, writableEnv("2026-12-03T00:00:00Z"))).status).toBe(401);
 });
 
+const postAs = (token: string, env: WorkerEnv) =>
+  mastodonForm("/api/v1/statuses", { status: "Hello" }, { authorization: `Bearer ${token}` }, env);
+
+test("Mastodon API: an earlier setting that comes back doesn't turn a read-only approval into one for changes", async () => {
+  const env = writableEnv("2026-12-04T00:00:00Z");
+  expect((await postAs(await mastodonSignIn({}, everyScope, env), env)).status).toBe(200);
+
+  // Changes are off, and the owner approves an app that asks for all access.
+  const approvedToRead = await mastodonSignIn({}, everyScope);
+  const reader = await mastodonSignIn({}, "read");
+  // The owner goes back to the earlier version of the site.
+  expect((await postAs(approvedToRead, env)).status).toBe(401);
+  expect((await readAs(reader, "/api/v1/accounts/verify_credentials", env)).status).toBe(200);
+  expect((await postAs(await mastodonSignIn({}, everyScope, env), env)).status).toBe(200);
+});
+
+test("Mastodon API: an approval counts only for what its page said", async () => {
+  const writable = writableEnv("2026-12-05T00:00:00Z");
+  for (const [before, after, says] of [
+    [mastodonEnv, writable, "change the profile</strong>"],
+    [writable, mastodonEnv, "It can't post or change anything."],
+  ] as const) {
+    // The publish comes while the page is open, or just after the owner approved the app.
+    for (const consentEnv of [after, before]) {
+      const { fields } = await mastodonApprovalPage(mastodonCallback, "Ice Cubes", everyScope, before);
+      const approved = await approveMastodon(fields, undefined, consentEnv);
+      const location = new URL(approved.headers.get("location")!);
+      const again = await mastodonFetch(location.pathname + location.search, undefined, after);
+      expect(again.status).toBe(200);
+      const html = await again.text();
+      expect(html).toContain(says);
+      // The owner approves what the page says now.
+      const next = new URL((await approveMastodon(extractHiddenFields(html), undefined, after)).headers.get("location")!);
+      expect((await mastodonFetch(next.pathname + next.search, undefined, after)).status).toBe(302);
+    }
+  }
+});
+
 test("Mastodon API: a setting that is not a past time leaves the API read-only", async () => {
   for (const value of ["", "true", "2026-13-01T00:00:00Z", "2999-01-01T00:00:00Z"]) {
     const { html } = await mastodonApprovalPage(mastodonCallback, "Ice Cubes", everyScope, writableEnv(value));

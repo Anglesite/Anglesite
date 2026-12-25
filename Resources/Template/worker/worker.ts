@@ -2082,7 +2082,11 @@ const MASTODON_OOB_REDIRECT = "urn:ietf:wg:oauth:2.0:oob";
  * A Mastodon app's sign-in request, as the fields of the approval form. `@dwk/mastodon-api` leaves
  * the PKCE challenge out of what it gives its approval hook, so that one comes from the address.
  */
-function mastodonGrantFields(request: MastodonAuthorizationRequest, codeChallenge: string): Record<string, string> {
+function mastodonGrantFields(
+  request: MastodonAuthorizationRequest,
+  codeChallenge: string,
+  env: Pick<WorkerEnv, "MASTODON_API_WRITES_SINCE">,
+): Record<string, string> {
   return {
     client_id: request.clientId,
     redirect_uri: request.redirectUri,
@@ -2090,11 +2094,14 @@ function mastodonGrantFields(request: MastodonAuthorizationRequest, codeChalleng
     scope: request.scope,
     ...(request.state !== undefined ? { state: request.state } : {}),
     ...(codeChallenge ? { code_challenge: codeChallenge, code_challenge_method: "S256" } : {}),
+    // What the page says that the app can do. When that is different by the time the owner approves,
+    // the proof doesn't match and the owner sees the page again.
+    changes_since: mastodonWritesSince(env),
   };
 }
 
 function mastodonConsentMessage(expiresAt: number, fields: Record<string, string>) {
-  const names = ["client_id", "redirect_uri", "scope", "state", "code_challenge"];
+  const names = ["client_id", "redirect_uri", "scope", "state", "code_challenge", "changes_since"];
   return new TextEncoder().encode(JSON.stringify([expiresAt, ...names.map((name) => fields[name] ?? "")]));
 }
 
@@ -2127,13 +2134,13 @@ export async function verifyMastodonConsentToken(
   return crypto.subtle.verify("HMAC", key, signature, mastodonConsentMessage(Number(match[1]), fields));
 }
 
-/**
- * What an app with these scopes can do, for the approval page. `write` and `follow` are
- * Mastodon's scopes for changes, whole or in parts such as `write:statuses`.
- */
+/** Whether an app asks for one of Mastodon's scopes for changes, whole or in parts such as `write:statuses`. */
+const asksForChanges = (scopes: readonly string[]) => scopes.some((scope) => /^(?:write|follow)(?::|$)/.test(scope));
+
+/** What an app with these scopes can do, for the approval page. */
 function mastodonAccess(scopes: readonly string[], env: Pick<WorkerEnv, "MASTODON_API_WRITES_SINCE">): string {
   const reads = "read this site's fediverse account: its timeline, notifications and posts";
-  return hasMastodonWrites(env) && scopes.some((scope) => /^(?:write|follow)(?::|$)/.test(scope))
+  return hasMastodonWrites(env) && asksForChanges(scopes)
     ? `${reads}. It also wants to <strong>post, reply, follow, block and change the profile</strong> as this account.`
     : `${reads}. It can't post or change anything.`;
 }
@@ -2188,13 +2195,25 @@ function hasMastodonApi(env: Pick<WorkerEnv, "MASTODON_API">): boolean {
   return env.MASTODON_API?.trim() === "true";
 }
 
-/** Whether a Mastodon app can also make changes, if the owner approved it for `write` or `follow`. */
-function hasMastodonWrites(env: Pick<WorkerEnv, "MASTODON_API_WRITES_SINCE">): boolean {
-  return settingSince(env.MASTODON_API_WRITES_SINCE) !== undefined;
+/** Since when a Mastodon app can also make changes, as the app wrote it. Empty while it can't. */
+function mastodonWritesSince(env: Pick<WorkerEnv, "MASTODON_API_WRITES_SINCE">): string {
+  return settingSince(env.MASTODON_API_WRITES_SINCE) === undefined ? "" : (env.MASTODON_API_WRITES_SINCE ?? "").trim();
 }
 
-/** The setting whose earlier approvals this isolate knows to be ended, per database. */
-const readOnlyApprovalsEnded = new WeakMap<D1Database, string>();
+/** Whether a Mastodon app can also make changes, if the owner approved it for `write` or `follow`. */
+function hasMastodonWrites(env: Pick<WorkerEnv, "MASTODON_API_WRITES_SINCE">): boolean {
+  return mastodonWritesSince(env) !== "";
+}
+
+/** The databases that have `anglesite_settings_seen`, as far as this isolate knows. */
+const hasSettingsSeen = new WeakSet<D1Database>();
+
+/** The table with the last value of a setting that the Worker acted on. */
+async function ensureSettingsSeen(db: D1Database): Promise<void> {
+  if (hasSettingsSeen.has(db)) return;
+  await db.prepare("CREATE TABLE IF NOT EXISTS anglesite_settings_seen (name TEXT PRIMARY KEY, value TEXT NOT NULL)").run();
+  hasSettingsSeen.add(db);
+}
 
 /**
  * Signs out the apps that the owner approved while the API was read-only (or before the owner last
@@ -2204,14 +2223,19 @@ const readOnlyApprovalsEnded = new WeakMap<D1Database, string>();
  *
  * It runs once for each value of the setting, at the first request after the publish that brings it,
  * and the database remembers the value. The time itself can't be the limit: the owner can turn the
- * setting on long before that publish. Every request waits for it, and a failure rejects the request.
+ * setting on long before that publish. Every request asks the database, not this isolate's memory,
+ * because an earlier version of the site, with its setting, can come back. A failure rejects the
+ * request.
  *
  * `@dwk/mastodon-api` has no call for this, so it relies on that package's tables. A test in
  * worker.test.ts fails if a new version changes them.
  */
 async function endReadOnlyApprovals(db: D1Database, setting: string): Promise<void> {
-  if (readOnlyApprovalsEnded.get(db) === setting) return;
-  await db.prepare("CREATE TABLE IF NOT EXISTS anglesite_settings_seen (name TEXT PRIMARY KEY, value TEXT NOT NULL)").run();
+  await ensureSettingsSeen(db);
+  const seen = await db
+    .prepare("SELECT value FROM anglesite_settings_seen WHERE name = 'mastodon-writes'")
+    .first<string>("value");
+  if (seen === setting) return;
   const isNew = "NOT EXISTS (SELECT 1 FROM anglesite_settings_seen WHERE name = 'mastodon-writes' AND value = ?)";
   const { results: tables } = await db
     .prepare("SELECT name FROM sqlite_master WHERE type = 'table' AND name IN ('mastodon_tokens', 'mastodon_codes')")
@@ -2231,7 +2255,16 @@ async function endReadOnlyApprovals(db: D1Database, setting: string): Promise<vo
       : []),
     db.prepare("INSERT OR REPLACE INTO anglesite_settings_seen (name, value) VALUES ('mastodon-writes', ?)").bind(setting),
   ]);
-  readOnlyApprovalsEnded.set(db, setting);
+}
+
+/**
+ * Makes every value of the setting new again, for {@link endReadOnlyApprovals}. The Worker calls it
+ * before an approval while the API is read-only. Without it, the value from before could come back
+ * with an earlier version of the site, and that approval would be one for changes.
+ */
+async function forgetMastodonWrites(db: D1Database): Promise<void> {
+  await ensureSettingsSeen(db);
+  await db.prepare("DELETE FROM anglesite_settings_seen WHERE name = 'mastodon-writes'").run();
 }
 
 /**
@@ -2254,7 +2287,7 @@ export async function handleMastodonConsent(request: Request, env: WorkerEnv): P
     return new Response("Sign-in for Mastodon apps is not configured", { status: 503 });
   }
   if (await isConsentRateLimited(request, env)) return new Response("Too Many Requests", { status: 429 });
-  if (hasMastodonWrites(env)) await endReadOnlyApprovals(env.AUTH_DB, env.MASTODON_API_WRITES_SINCE ?? "");
+  if (hasMastodonWrites(env)) await endReadOnlyApprovals(env.AUTH_DB, mastodonWritesSince(env));
   const form = await readBoundedForm(request);
   if (!form) return new Response("Invalid consent form", { status: 400 });
   if (!(await secretsMatch(form.get("password") ?? "", env.INDIEAUTH_OWNER_PASSWORD, env.TOKEN_SIGNING_KEY))) {
@@ -2276,10 +2309,11 @@ export async function handleMastodonConsent(request: Request, env: WorkerEnv): P
     const value = form.get(name);
     if (value !== null) fields[name] = value;
   }
+  const changesSince = form.get("changes_since") ?? "";
   const authorize = new URL("/oauth/authorize", new URL(request.url).origin);
   authorize.search = new URLSearchParams({
     ...fields,
-    consent: await createMastodonConsentToken(fields, env.TOKEN_SIGNING_KEY),
+    consent: await createMastodonConsentToken({ ...fields, changes_since: changesSince }, env.TOKEN_SIGNING_KEY),
   }).toString();
   return Response.redirect(authorize.toString(), 303);
 }
@@ -2299,7 +2333,7 @@ async function handleMastodonApi(request: Request, env: WorkerEnv, ctx: Executio
   if (!config || !env.ACTOR || !env.AUTH_DB || !canSignInOwner(env)) {
     return new Response("The Mastodon API is not configured", { status: 503 });
   }
-  if (hasMastodonWrites(env)) await endReadOnlyApprovals(env.AUTH_DB, env.MASTODON_API_WRITES_SINCE ?? "");
+  if (hasMastodonWrites(env)) await endReadOnlyApprovals(env.AUTH_DB, mastodonWritesSince(env));
   // Anyone can call these two, before any sign-in, and an app's registration adds a row to the
   // site's database.
   const { pathname } = new URL(request.url);
@@ -2321,6 +2355,7 @@ async function handleMastodonApi(request: Request, env: WorkerEnv, ctx: Executio
   const { baseUrl, actor } = config;
   const host = new URL(baseUrl).hostname;
   const signingKey = env.TOKEN_SIGNING_KEY;
+  const authDB = env.AUTH_DB;
   const mastodonApi = createActivitypubMastodonApi({
     config: resolveConfig(config),
     actor: env.ACTOR,
@@ -2340,9 +2375,12 @@ async function handleMastodonApi(request: Request, env: WorkerEnv, ctx: Executio
       },
       async approveAuthorization(authorization, httpRequest) {
         const params = new URL(httpRequest.url).searchParams;
-        const fields = mastodonGrantFields(authorization, params.get("code_challenge") ?? "");
+        const fields = mastodonGrantFields(authorization, params.get("code_challenge") ?? "", env);
         const consent = params.get("consent");
-        if (consent && (await verifyMastodonConsentToken(consent, fields, signingKey))) return { approved: true };
+        if (consent && (await verifyMastodonConsentToken(consent, fields, signingKey))) {
+          if (!hasMastodonWrites(env) && asksForChanges(authorization.scopes)) await forgetMastodonWrites(authDB);
+          return { approved: true };
+        }
         return mastodonConsentPage(authorization, fields, env);
       },
     },
