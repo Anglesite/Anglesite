@@ -99,10 +99,15 @@ command -v docker >/dev/null 2>&1 || { echo "docker not found on PATH" >&2; exit
 if ! docker buildx version >/dev/null 2>&1; then
     echo "This docker has no buildx plugin, which this script needs. Docker Desktop includes it." >&2
     echo "With Homebrew: brew install docker-buildx, then do the step that brew prints." >&2
+    echo "On Linux: install the buildx package (docker-buildx-plugin in Docker's own repository)." >&2
     exit 1
 fi
-docker info >/dev/null 2>&1 \
-    || { echo "docker can't reach a Docker engine. Start one (such as Docker Desktop), then run this again." >&2; exit 1; }
+# Docker's own message comes first: a missing permission or a wrong context also ends here.
+if ! DOCKER_ERROR=$(docker info 2>&1 >/dev/null); then
+    printf '%s\n' "$DOCKER_ERROR" >&2
+    echo "docker can't use a Docker engine (see above). If none is running, start one (such as Docker Desktop), then run this again." >&2
+    exit 1
+fi
 
 # Use a docker-container buildx builder explicitly so multi-platform builds don't depend on the
 # developer's globally active builder. Do not call `docker buildx use`; that would leave global
