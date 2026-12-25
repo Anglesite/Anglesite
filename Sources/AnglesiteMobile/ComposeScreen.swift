@@ -188,11 +188,10 @@ struct MicropubEntryForm: View {
                     Text("Public").tag(MicropubPostVisibility.public)
                     Text("Restricted to Contacts").tag(MicropubPostVisibility.contacts)
                 }
-                // Says plainly that picking "Restricted" doesn't yet gate who can read the post —
-                // the site's authenticated read gate is a later slice of #963, and an owner
-                // shouldn't infer enforcement from the label alone.
+                // Says who can read the post and how, since the label names only the people. The
+                // site's read gate (#1568) enforces it.
                 if model.visibility == .contacts {
-                    Text("Restricted posts are kept on your site, apart from its public pages. Only your contacts can read them once a future Anglesite update turns this on.")
+                    Text("Only your contacts can read this post. On your site, they sign in with their own website first. Your public pages don't show it.")
                         .font(.caption)
                         .foregroundStyle(.secondary)
                 }

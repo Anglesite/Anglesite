@@ -5820,6 +5820,9 @@
     "Only you can moderate this community." : {
 
     },
+    "Only your contacts can read this post. On your site, they sign in with their own website first. Your public pages don't show it." : {
+
+    },
     "Open" : {
 
     },
@@ -6284,6 +6287,9 @@
 
     },
     "Privacy & Analytics…" : {
+
+    },
+    "Private Feed" : {
 
     },
     "Probability variant wins" : {
@@ -6836,9 +6842,6 @@
     "Restarting (attempt %lld)" : {
 
     },
-    "Restricted posts are kept on your site, apart from its public pages. Only your contacts can read them once a future Anglesite update turns this on." : {
-
-    },
     "Restricted to Contacts" : {
 
     },
@@ -7210,6 +7213,9 @@
 
     },
     "Send Worker errors to their authors?" : {
+
+    },
+    "Send this address to a contact. In a feed reader that can sign in, such as Anglesite's Reader, it shows your restricted posts." : {
 
     },
     "Send to Back" : {
