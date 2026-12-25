@@ -28,14 +28,14 @@ public enum SetupThemeArguments {
     }
 }
 
-#if compiler(>=6.4) && canImport(FoundationModels)
+#if canImport(FoundationModels)
 import FoundationModels
 
 /// FoundationModels tool letting the on-device assistant apply a built-in theme by id.
 ///
-/// Gated to the Xcode-27 toolchain *and* `canImport(FoundationModels)` (see
-/// `SetupIntegrationTool` for the rationale) — which is why everything unit-testable lives in
-/// the non-gated `SetupThemeArguments` / `DesignApplyService` instead of here.
+/// Gated on `canImport(FoundationModels)` (see `SetupIntegrationTool` for the rationale), which is
+/// why everything unit-testable lives in the non-gated `SetupThemeArguments` /
+/// `DesignApplyService` instead of here.
 public struct SetupThemeTool: Tool, Sendable {
     /// The tool's wire name — a `static` mirror of `name` so call sites (transcript
     /// inspection, logging) can match tool invocations without constructing the tool.

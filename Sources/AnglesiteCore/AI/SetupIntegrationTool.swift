@@ -115,9 +115,9 @@ public enum SetupIntegrationArguments {
     }
 }
 
-// Gated to the Xcode-27 toolchain (FoundationModels absent at runtime on CI, #128) and to
-// canImport for genuine off-Darwin portability (cross-platform port design §5).
-#if compiler(>=6.4) && canImport(FoundationModels)
+// Gated on canImport: FoundationModels exists only on Apple platforms (cross-platform port
+// design §5).
+#if canImport(FoundationModels)
 import FoundationModels
 
 /// Chat front-door for the integration wizard. Plans first, applies only on a second call with

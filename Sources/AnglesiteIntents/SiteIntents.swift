@@ -8,11 +8,6 @@ import AnglesiteCore
 /// Tests bypass `@Dependency` and `requestConfirmation` through `SiteOperationsOverride.scoped`.
 /// `@Dependency` is gated by the AppIntents runtime to its own perform flow — direct
 /// `intent.perform()` calls from unit tests would otherwise crash. See `SiteOperationsOverride`.
-///
-/// macOS 27 — `LongRunningIntent` / `CancellableIntent` / `performBackgroundTask(onCancel:)` —
-/// are gated behind `#if compiler(>=6.4)` until GH ships Xcode 27 on the macos-15 runner. On
-/// Xcode 26.3 (Swift 6.3) the intents fall back to plain `AppIntent` with inline `await` calls
-/// (no extended budget, no Cancel UI). See #128 for cleanup once CI catches up.
 
 /// Deploys a site to production via `SiteOperations`. The only intent that both confirms with
 /// the user *and* still runs the pre-deploy security gate — confirmation guards against
@@ -48,8 +43,8 @@ public struct DeploySiteIntent: AppIntent {
         return "Publish \(siteName)? Visitors will see the site as it is now in Anglesite."
     }
 
-    /// Resolves the site, confirms, and runs the deploy — long-running and cancellable on
-    /// Xcode 27 (see the file-level note), inline otherwise.
+    /// Resolves the site, confirms, and runs the deploy — long-running and cancellable
+    /// (see the conformances at the end of this file).
     ///
     /// Returns the site as a value (like ``AuditSiteIntent``) so an agent/Shortcut can chain
     /// deploy→backup or audit→deploy→backup. The MCP bridge surfaces this as a typed output.
@@ -67,22 +62,17 @@ public struct DeploySiteIntent: AppIntent {
             let question = await Self.confirmation(for: resolved, siteName: site.displayName, ops: ops)
             try await requestConfirmation(dialog: IntentDialog(stringLiteral: question))
         }
-        // Deploys (build + upload) routinely exceed the default budget. On Xcode 27 we run via
+        // Deploys (build + upload) routinely exceed the default budget. We run via
         // `performBackgroundTask(onCancel:)` so the system can offer Cancel and we get extended
-        // execution time. On Xcode 26.3 those APIs don't exist; fall back to inline await — the
-        // deploy will run but isn't cancellable from the system UI.
+        // execution time.
         let result: DeployCommand.Result
         if scoped != nil {
             result = await ops.deploy(site: resolved)
         } else {
-            #if compiler(>=6.4)
             let onProgress = IntentProgressAdapter.handler(for: self.progress)
             result = try await performBackgroundTask {
                 await ops.deploy(site: resolved, onProgress: onProgress)
             } onCancel: { _ in }  // task cancellation propagates automatically through structured concurrency; no extra cleanup needed
-            #else
-            result = await ops.deploy(site: resolved)
-            #endif
         }
         // The result says whether a Cancel took effect. `Task.isCancelled` can't: a Cancel that
         // comes once the upload has started doesn't stop the publish (#2616).
@@ -110,8 +100,8 @@ public struct BackupSiteIntent: AppIntent {
     /// Shortcuts editor sentence: "Back up *site*".
     public static var parameterSummary: some ParameterSummary { Summary("Back up \(\.$site)") }
 
-    /// Resolves the site and runs the backup — long-running and cancellable on Xcode 27 (a git
-    /// push on a slow connection can exceed the default budget), inline otherwise.
+    /// Resolves the site and runs the backup — long-running and cancellable (a git push
+    /// on a slow connection can exceed the default budget).
     ///
     /// Returns the site as a value (like Audit/Deploy) so an agent/Shortcut can chain backup
     /// into a follow-up site operation. The MCP bridge surfaces this as a typed output.
@@ -122,19 +112,15 @@ public struct BackupSiteIntent: AppIntent {
             return .result(value: site, dialog: "Couldn't find \(site.displayName).")
         }
         // git push on a slow connection or large repo can exceed the default budget. Same
-        // long-running + cancellable adoption as deploy/audit on Xcode 27; fallback on 26.3.
+        // long-running + cancellable adoption as deploy/audit.
         let result: BackupCommand.Result
         if scoped != nil {
             result = await ops.backup(site: resolved)
         } else {
-            #if compiler(>=6.4)
             let onProgress = IntentProgressAdapter.handler(for: self.progress)
             result = try await performBackgroundTask {
                 await ops.backup(site: resolved, onProgress: onProgress)
             } onCancel: { _ in }  // task cancellation propagates automatically through structured concurrency; no extra cleanup needed
-            #else
-            result = await ops.backup(site: resolved)
-            #endif
         }
         if Task.isCancelled {
             return .result(value: site, dialog: IntentDialog(stringLiteral: SiteOperations.canceledDialog(operation: "backup", siteName: site.displayName)))
@@ -162,8 +148,8 @@ public struct AuditSiteIntent: AppIntent {
     /// Shortcuts editor sentence: "Check *site*".
     public static var parameterSummary: some ParameterSummary { Summary("Check \(\.$site)") }
 
-    /// Resolves the site and runs the audit — long-running and cancellable on Xcode 27 (a full
-    /// audit builds the site first), inline otherwise.
+    /// Resolves the site and runs the audit — long-running and cancellable (a full audit
+    /// builds the site first).
     ///
     /// Returns the site as a value so a Shortcut can pipe it straight into Deploy (audit→deploy).
     public func perform() async throws -> some IntentResult & ProvidesDialog & ReturnsValue<SiteEntity> {
@@ -173,19 +159,15 @@ public struct AuditSiteIntent: AppIntent {
             return .result(value: site, dialog: "Couldn't find \(site.displayName).")
         }
         // A full audit (build + runners) can exceed the default budget. Same long-running +
-        // cancellable adoption as deploy/backup on Xcode 27; fallback on 26.3.
+        // cancellable adoption as deploy/backup.
         let result: AuditCommand.Result
         if scoped != nil {
             result = await ops.audit(site: resolved)
         } else {
-            #if compiler(>=6.4)
             let onProgress = IntentProgressAdapter.handler(for: self.progress)
             result = try await performBackgroundTask {
                 await ops.audit(site: resolved, onProgress: onProgress)
             } onCancel: { _ in }  // task cancellation propagates automatically through structured concurrency; no extra cleanup needed
-            #else
-            result = await ops.audit(site: resolved)
-            #endif
         }
         if Task.isCancelled {
             return .result(value: site, dialog: IntentDialog(stringLiteral: SiteOperations.canceledDialog(operation: "check", siteName: site.displayName)))
@@ -291,9 +273,7 @@ public struct OpenPostIntent: OpenIntent {
 // offer a Cancel affordance; cancellation propagates into the operation task, whose command
 // actor SIGTERMs the running build/cf/git so it actually stops (see DeployCommand,
 // AuditCommand, BackupCommand). Both protocols are marker-only — no required methods —
-// so empty conditional conformance extensions are sufficient. Gated until #128 lands.
-#if compiler(>=6.4)
+// so empty conformance extensions are sufficient.
 extension DeploySiteIntent: LongRunningIntent, CancellableIntent {}
 extension BackupSiteIntent: LongRunningIntent, CancellableIntent {}
 extension AuditSiteIntent: LongRunningIntent, CancellableIntent {}
-#endif

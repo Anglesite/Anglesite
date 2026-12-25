@@ -1,7 +1,7 @@
 import Foundation
 import Testing
 @testable import AnglesiteCore
-#if compiler(>=6.4) && canImport(FoundationModels)
+#if canImport(FoundationModels)
 import FoundationModels
 #endif
 
@@ -196,7 +196,7 @@ struct DesignChangesPublishTests {
         func generate(prompt: String, context: AssistantContext) async throws -> AsyncThrowingStream<String, Error> {
             AsyncThrowingStream { $0.finish() }
         }
-        #if compiler(>=6.4) && canImport(FoundationModels)
+        #if canImport(FoundationModels)
         func generateStructured<T: Generable & Sendable>(
             prompt: String, context: AssistantContext, resultType: T.Type
         ) async throws -> T { throw CancellationError() }

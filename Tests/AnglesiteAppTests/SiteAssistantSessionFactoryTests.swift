@@ -3,9 +3,7 @@ import Foundation
 import AnglesiteCore
 @testable import AnglesiteAppCore
 
-#if compiler(>=6.4)
 import FoundationModels
-#endif
 
 /// Actor-based capture, not a plain `var` mutated inside `Task { }` — the assistant-builder
 /// closure runs synchronously but needs to await the (async) snapshot provider, so the capture
@@ -120,11 +118,9 @@ private actor StubConversationalAssistant: ConversationalAssistant {
         AsyncThrowingStream { $0.finish() }
     }
 
-    #if compiler(>=6.4)
     func generateStructured<T: Generable & Sendable>(prompt: String, context: AssistantContext, resultType: T.Type) async throws -> T {
         throw AssistantError.unsupported("stub")
     }
-    #endif
 
     func cancel() async {}
     func resetSession() async {}

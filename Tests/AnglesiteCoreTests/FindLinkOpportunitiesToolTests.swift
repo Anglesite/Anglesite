@@ -3,7 +3,7 @@ import Foundation
 import Testing
 @testable import AnglesiteCore
 
-#if compiler(>=6.4) && canImport(FoundationModels)
+#if canImport(FoundationModels)
 @Suite("FindLinkOpportunitiesTool")
 struct FindLinkOpportunitiesToolTests {
     private func doc(

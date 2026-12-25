@@ -33,7 +33,7 @@ let webRTCTestRPath: [LinkerSetting] = [
 // AnglesiteContainer imports apple/containerization — a Swift 6.2, macOS-15+ package that pulls in
 // the native NIO/gRPC/protobuf graph and only links on Apple-Silicon machines with the
 // virtualization entitlement. `swift build` / `swift test` compile ALL of a package's products, so
-// an *unconditional* AnglesiteContainer product would force CI's macos-15 runner to compile that
+// an *unconditional* AnglesiteContainer product would force CI's runners to compile that
 // whole graph (slow, and it can't run there anyway). The target/product/dependency are therefore
 // included BY DEFAULT — so the Xcode app build, which evaluates this manifest without being able to
 // inject env, gets the product to link — and dropped only when ANGLESITE_SKIP_CONTAINER=1, which
@@ -48,12 +48,6 @@ let includeContainer = ProcessInfo.processInfo.environment["ANGLESITE_SKIP_CONTA
 let includeContainer = false
 #endif
 
-// AnglesiteIntentsTests is conditionally included only on Swift 6.4+ (Xcode 27).
-// The test binary loads `AnglesiteIntents` whose AppIntent metadata references
-// `AppIntent.supportedModes` — a macOS 26+ symbol not present on the macOS 15
-// runtime of GH's `macos-15` runner (which currently caps at Xcode 26.3).
-// Locally on Xcode 27 the tests build + run normally; on the older toolchain
-// we drop them so `swift test` still passes. Tracking removal in #128.
 // SwiftGit2 (Anglesite's patched fork — see #640) is Darwin-only: it has no Linux platform
 // entry, and the App Sandbox problem it solves doesn't exist off-macOS in the first place.
 // GitInitRunner/NativeContentOperations keep the plain subprocess-git path as their
@@ -336,10 +330,8 @@ if includeContainer {
     )
 }
 
-// canImport(Darwin) joins the compiler gate: these targets depend on AnglesiteBridge /
-// AnglesiteIntents (WKWebView / AppIntents), so a future Swift 6.4 Linux toolchain must
-// not pull them in.
-#if compiler(>=6.4) && canImport(Darwin)
+// Darwin-only: these targets depend on AnglesiteBridge / AnglesiteIntents (WKWebView / AppIntents).
+#if canImport(Darwin)
 packageTargets.append(
     .target(
         name: "AnglesiteAppCore",
@@ -380,7 +372,7 @@ packageTargets.append(
 // AnglesiteContainerLocalTests depends on AnglesiteContainer, which pulls in the native
 // apple/containerization dependency and only links on Apple-Silicon dev machines with the
 // virtualization entitlement. A bare `swift test` (CI) must NEVER compile it — so, mirroring
-// the `#if compiler(>=6.4)` conditional-append above, the target is added only when
+// the `#if canImport(Darwin)` conditional-append above, the target is added only when
 // ANGLESITE_CONTAINER_TESTS=1 is set in the build environment. Its end-to-end suites
 // (ContainerizationControlTests, VsockEchoEndToEndTests, WorkerToggleEndToEndTests) are also
 // gated on ANGLESITE_CONTAINER_E2E at runtime, and need the virtualization entitlement, which

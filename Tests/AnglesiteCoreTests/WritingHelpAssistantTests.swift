@@ -2,7 +2,7 @@ import Testing
 import Foundation
 @testable import AnglesiteCore
 
-#if compiler(>=6.4) && canImport(FoundationModels)
+#if canImport(FoundationModels)
 import FoundationModels
 #endif
 
@@ -82,9 +82,9 @@ struct WritingHelpOutcomeCodableTests {
 }
 
 // Gated like the type under test — `WritingHelpAssisting`'s default implementation references
-// `GeneratedRewrite` (`@Generable`, Xcode-27 only). The logic here is model-free where possible
+// `GeneratedRewrite` (`@Generable`, Apple platforms only). The logic here is model-free where possible
 // (prompt building above); the assistant itself is exercised through a `ContentAssistant` fake.
-#if compiler(>=6.4) && canImport(FoundationModels)
+#if canImport(FoundationModels)
 
 @Suite("FoundationModelWritingHelpAssistant")
 struct FoundationModelWritingHelpAssistantTests {

@@ -231,9 +231,9 @@ public struct PreviewSiteIntent: AppIntent {
 // MARK: - Add Page
 
 /// Scaffolds a new page via `ContentOperationsService` and returns the created ``PageEntity``
-/// (nil on failure) so a Shortcut can chain create → preview. Long-running/cancellable on
-/// Xcode 27 (see the gated extension at the bottom of this file): first use may spawn the
-/// plugin's Node MCP server, which can exceed the default intent budget.
+/// (nil on failure) so a Shortcut can chain create → preview. Long-running/cancellable
+/// (see the extension at the bottom of this file): first use may spawn the plugin's Node
+/// MCP server, which can exceed the default intent budget.
 public struct AddPageIntent: AppIntent {
     /// The verb phrase Shortcuts/Siri/Spotlight show for this action.
     public static let title: LocalizedStringResource = "Add Page"
@@ -279,20 +279,16 @@ public struct AddPageIntent: AppIntent {
             return .result(value: nil, dialog: IntentDialog(stringLiteral: ContentDialogs.canceled(kind: .page, siteName: site.displayName)))
         }
         // Spawning the plugin's Node MCP server on first use can exceed the default budget, so the
-        // real call runs as a background task (extended time + Cancel) on Xcode 27; the scoped-test
-        // path and the Xcode 26.3 fallback await inline. Mirrors SiteIntents (#128 cleanup pending).
+        // real call runs as a background task (extended time + Cancel); the scoped-test path awaits
+        // inline. Mirrors SiteIntents.
         let result: ContentCreateResult
         if scoped != nil {
             result = await svc.createPage(siteID: site.id, name: name, route: route)
         } else {
-            #if compiler(>=6.4)
             let onProgress = IntentProgressAdapter.handler(for: self.progress)
             result = try await performBackgroundTask {
                 await svc.createPage(siteID: site.id, name: name, route: route, onProgress: onProgress)
             } onCancel: { _ in }  // task cancellation propagates automatically through structured concurrency; no extra cleanup needed
-            #else
-            result = await svc.createPage(siteID: site.id, name: name, route: route)
-            #endif
         }
         if Task.isCancelled {
             return .result(value: nil, dialog: IntentDialog(stringLiteral: ContentDialogs.canceled(kind: .page, siteName: site.displayName)))
@@ -376,14 +372,10 @@ public struct AddPostIntent: AppIntent {
         if scoped != nil {
             result = await svc.createPost(siteID: site.id, title: title2, collection: collection, slug: slug)
         } else {
-            #if compiler(>=6.4)
             let onProgress = IntentProgressAdapter.handler(for: self.progress)
             result = try await performBackgroundTask {
                 await svc.createPost(siteID: site.id, title: title2, collection: collection, slug: slug, onProgress: onProgress)
             } onCancel: { _ in }  // task cancellation propagates automatically through structured concurrency; no extra cleanup needed
-            #else
-            result = await svc.createPost(siteID: site.id, title: title2, collection: collection, slug: slug)
-            #endif
         }
         if Task.isCancelled {
             return .result(value: nil, dialog: IntentDialog(stringLiteral: ContentDialogs.canceled(kind: .post, siteName: site.displayName)))
@@ -416,11 +408,9 @@ extension AddPostIntent {
 }
 
 // `LongRunningIntent` / `CancellableIntent`: the create intents may spawn the plugin's Node MCP
-// server on first use, which can exceed the default budget. Gated until #128 (Xcode 27 on CI).
-#if compiler(>=6.4)
+// server on first use, which can exceed the default budget.
 extension AddPageIntent: LongRunningIntent, CancellableIntent {}
 extension AddPostIntent: LongRunningIntent, CancellableIntent {}
-#endif
 
 // MARK: - Dialog formatting (pure, unit-testable)
 

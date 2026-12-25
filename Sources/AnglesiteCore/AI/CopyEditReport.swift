@@ -26,7 +26,7 @@ public enum CopyFindingSeverity: Int, Sendable, Equatable, Comparable, CaseItera
 }
 
 /// Non-gated twin of `GeneratedCopyFinding` so aggregation is CI-testable (the `@Generable`
-/// type only exists on the Xcode-27 toolchain).
+/// type only exists on Apple platforms).
 public struct CopyFindingDraft: Sendable, Equatable {
     /// Checklist category, as the model emitted it (free string).
     public let category: String

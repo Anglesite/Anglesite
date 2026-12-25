@@ -4,9 +4,9 @@ import AnglesiteCore
 
 /// Drives the Review Copy sheet (#465): runs the chunked audit, tracks per-finding apply state,
 /// and performs the deterministic excerpt-replacement apply. Depends only on `CopyEditAuditing`
-/// so tests inject fakes; `auditor == nil` covers only the pre-6.4 toolchain, rendering the
+/// so tests inject fakes; `auditor == nil` covers only a build with no auditor, rendering the
 /// disabled-with-explanation state per the LLM policy. Apple Intelligence being off *at runtime*
-/// (a Swift 6.4 build, but the model unavailable) is a separate case: the auditor exists but
+/// is a separate case: the auditor exists but
 /// `report?.unavailableMessage` is set instead — the view shows the same explanation for both.
 @Observable @MainActor
 final class CopyEditReportModel: Identifiable {
@@ -49,8 +49,7 @@ final class CopyEditReportModel: Identifiable {
     var turnedOff: Bool { !AssistantSwitch.isOn() }
 
     /// Whether `ModelTierNoticeView` should show (#1965 review fix). `unavailable` alone only
-    /// covers the pre-6.4-toolchain case — Apple Intelligence going unavailable *at runtime*
-    /// (a 6.4+ build, but the on-device model off) surfaces separately via
+    /// covers a missing auditor — Apple Intelligence going unavailable *at runtime* surfaces separately via
     /// `report?.unavailableMessage`, which already renders its own "Apple Intelligence Required"
     /// explanation in `content`. Badging the sheet in that state contradicted that explanation.
     var showsModelTierBadge: Bool { !unavailable && !turnedOff && report?.unavailableMessage == nil }

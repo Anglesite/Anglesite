@@ -176,8 +176,7 @@ struct ProcessSupervisorWindowsTests {
         }
     }
 
-    // Foundation can't do this before 6.4.
-    #if compiler(>=6.4)
+    // Foundation can't do this before Swift 6.4, the oldest version we support on Windows.
     @Test("a path deeper than 260 characters works")
     func longPath() throws {
         let root = FileManager.default.temporaryDirectory.appendingPathComponent("w-long-\(UUID().uuidString)", isDirectory: true)
@@ -190,6 +189,5 @@ struct ProcessSupervisorWindowsTests {
         #expect(try String(contentsOf: file, encoding: .utf8) == "x")
         #expect(try FileManager.default.contentsOfDirectory(atPath: folder.path) == ["page.md"])
     }
-    #endif
 }
 #endif

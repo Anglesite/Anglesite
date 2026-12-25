@@ -3,8 +3,8 @@ import Foundation
 @testable import AnglesiteCore
 
 // Gated like the type under test — `AltTextGenerator` references `GeneratedAltText` (`@Generable`,
-// Xcode-27 only). The logic here is model-free: the vision call is injected as a closure.
-#if compiler(>=6.4) && canImport(FoundationModels)
+// Apple platforms only). The logic here is model-free: the vision call is injected as a closure.
+#if canImport(FoundationModels)
 
 @Suite("AltTextGenerator")
 struct AltTextGeneratorTests {

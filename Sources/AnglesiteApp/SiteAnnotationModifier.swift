@@ -14,14 +14,9 @@ import SwiftUI
 /// 2. **NSUserActivity** — voice-invocation path. Siri doesn't always traverse the view tree,
 ///    but it reliably reads the frontmost window's user activity. Publishing the entity id
 ///    there covers "deploy this" said into the global Siri box while a SiteWindow is up front.
-///
-/// Both are gated on `#if compiler(>=6.4)` because the macOS 27 APIs they call don't exist on
-/// Xcode 26.3. On the fallback toolchain the modifier becomes a no-op — voice "deploy this"
-/// falls back to the EntityStringQuery prompt, which is the pre-#103 behavior.
 extension View {
     @ViewBuilder
     func annotatedAsSite(_ site: SiteStore.Site) -> some View {
-        #if compiler(>=6.4)
         let entity = SiteEntity(site)
         self
             .appEntityIdentifier(EntityIdentifier(for: entity))
@@ -39,8 +34,5 @@ extension View {
                 activity.isEligibleForSearch = fresh.isEligibleForSearch
                 activity.appEntityIdentifier = fresh.appEntityIdentifier
             }
-        #else
-        self
-        #endif
     }
 }

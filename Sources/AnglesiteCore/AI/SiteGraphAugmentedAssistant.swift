@@ -1,8 +1,8 @@
 import Foundation
 
-// Gated to the Xcode-27 toolchain (FoundationModels absent at runtime on CI, #128) and to
-// canImport for genuine off-Darwin portability (cross-platform port design §5).
-#if compiler(>=6.4) && canImport(FoundationModels)
+// Gated on canImport: FoundationModels exists only on Apple platforms (cross-platform port
+// design §5).
+#if canImport(FoundationModels)
 import FoundationModels
 #endif
 
@@ -79,7 +79,7 @@ public actor SiteGraphAugmentedAssistant: ConversationalAssistant {
         return try await base.generate(prompt: enriched, context: context)
     }
 
-    #if compiler(>=6.4) && canImport(FoundationModels)
+    #if canImport(FoundationModels)
     /// Structured generation over the graph-enriched prompt; the `Generable` decoding itself is
     /// entirely the wrapped assistant's job. Citations are discarded, as in `generate`.
     public func generateStructured<T: Generable & Sendable>(

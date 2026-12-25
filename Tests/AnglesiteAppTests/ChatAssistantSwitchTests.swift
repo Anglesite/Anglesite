@@ -2,9 +2,7 @@ import Testing
 import Foundation
 import AnglesiteCore
 @testable import AnglesiteAppCore
-#if compiler(>=6.4)
 import FoundationModels
-#endif
 
 /// "Use the assistant" off (#2318) must stop chat for every backend, not only the on-device one:
 /// an external LLM endpoint or ACP agent never reaches `FoundationModelAssistant.makeSession`, so
@@ -62,11 +60,9 @@ private actor StubConversationalAssistant: ConversationalAssistant {
         AsyncThrowingStream { $0.finish() }
     }
 
-    #if compiler(>=6.4)
     func generateStructured<T: Generable & Sendable>(prompt: String, context: AssistantContext, resultType: T.Type) async throws -> T {
         throw AssistantError.unsupported("stub")
     }
-    #endif
 
     func cancel() async {}
     func resetSession() async {}

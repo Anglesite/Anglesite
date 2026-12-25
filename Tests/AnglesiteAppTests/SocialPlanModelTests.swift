@@ -4,7 +4,7 @@ import AnglesiteCore
 @testable import AnglesiteAppCore
 
 /// Regression coverage for a PR #1980 review finding: `ModelTierNoticeView` was gated only on
-/// `SocialPlanModel.unavailable` (the pre-6.4-toolchain case), not on `generate()` discovering
+/// `SocialPlanModel.unavailable` (no planner), not on `generate()` discovering
 /// Apple Intelligence unavailable at runtime (`planner.plan` returning `nil`), which sets
 /// `errorMessage` but left the badge showing right above it. `runtimeUnavailable`/
 /// `showsModelTierBadge` are the fix.
@@ -27,7 +27,7 @@ import AnglesiteCore
         pillars: [SocialPillar(name: "Behind the oven", detail: "process")], weeks: [])
 
     @MainActor
-    @Test("badge is hidden when the toolchain has no planner at all")
+    @Test("badge is hidden when there is no planner at all")
     func hiddenWhenCompileTimeUnavailable() {
         let model = SocialPlanModel(
             siteID: "s", sourceDirectory: URL(fileURLWithPath: "/tmp"),
@@ -50,7 +50,7 @@ import AnglesiteCore
     @MainActor
     @Test("badge is hidden when Apple Intelligence is unavailable at runtime")
     func hiddenWhenRuntimeUnavailable() async {
-        // `planner != nil` (a 6.4+ toolchain) but `plan()` returned `nil` — the exact case the
+        // `planner != nil`, but `plan()` returned `nil` — the exact case the
         // review finding named (Apple Intelligence toggled off, or pillar generation failing).
         let model = SocialPlanModel(
             siteID: "s", sourceDirectory: URL(fileURLWithPath: "/tmp"),

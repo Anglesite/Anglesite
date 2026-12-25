@@ -2,9 +2,7 @@ import Testing
 import Foundation
 import AnglesiteCore
 @testable import AnglesiteAppCore
-#if compiler(>=6.4)
 import FoundationModels
-#endif
 
 /// View ▸ Show/Hide Chat (⌃⌘K) and the toolbar Chat button both go through
 /// `SiteWindowModel.toggleChat()` / `showChat()`, which present the pane *and* ask `ChatModel`
@@ -153,11 +151,9 @@ private actor StubConversationalAssistant: ConversationalAssistant {
         AsyncThrowingStream { $0.finish() }
     }
 
-    #if compiler(>=6.4)
     func generateStructured<T: Generable & Sendable>(prompt: String, context: AssistantContext, resultType: T.Type) async throws -> T {
         throw AssistantError.unsupported("stub")
     }
-    #endif
 
     func cancel() async {}
     func resetSession() async {}

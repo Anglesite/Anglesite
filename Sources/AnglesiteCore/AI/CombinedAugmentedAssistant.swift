@@ -1,8 +1,8 @@
 import Foundation
 
-// Gated to the Xcode-27 toolchain (FoundationModels absent at runtime on CI, #128) and to
-// canImport for genuine off-Darwin portability (cross-platform port design §5).
-#if compiler(>=6.4) && canImport(FoundationModels)
+// Gated on canImport: FoundationModels exists only on Apple platforms (cross-platform port
+// design §5).
+#if canImport(FoundationModels)
 import FoundationModels
 #endif
 
@@ -71,7 +71,7 @@ public actor CombinedAugmentedAssistant: ConversationalAssistant {
         return try await base.generate(prompt: enriched, context: context)
     }
 
-    #if compiler(>=6.4) && canImport(FoundationModels)
+    #if canImport(FoundationModels)
     /// Enriches the prompt exactly like the streaming paths before delegating the guided
     /// generation (`Generable`) call to `base` — structured output benefits from the same
     /// grounding, it just has nowhere to surface citations.

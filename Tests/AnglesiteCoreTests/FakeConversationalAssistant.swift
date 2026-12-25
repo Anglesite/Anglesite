@@ -1,7 +1,7 @@
 import Foundation
 @testable import AnglesiteCore
 
-#if compiler(>=6.4)
+#if canImport(FoundationModels)
 import FoundationModels
 #endif
 
@@ -29,7 +29,7 @@ actor FakeConversationalAssistant: ConversationalAssistant {
     func generate(prompt: String, context: AssistantContext) async throws -> AsyncThrowingStream<String, Error> {
         AsyncThrowingStream { $0.yield("echo: \(prompt)"); $0.finish() }
     }
-    #if compiler(>=6.4)
+    #if canImport(FoundationModels)
     func generateStructured<T: Generable & Sendable>(prompt: String, context: AssistantContext, resultType: T.Type) async throws -> T {
         fatalError("not used by fake-backed tests")
     }

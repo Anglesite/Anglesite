@@ -135,7 +135,6 @@ public struct SiteEntityQuery: EntityStringQuery {
     }
 }
 
-#if compiler(>=6.4)
 /// Lets Spotlight ask for sites again when its index has a problem.
 extension SiteEntityQuery: IndexedEntityQuery {
     /// Writes these sites again, and removes the ones that are no longer on the owner's list.
@@ -154,5 +153,4 @@ extension SiteEntityQuery: IndexedEntityQuery {
         if !all.isEmpty { try await LiveSpotlightBackend().index(all) }
     }
 }
-#endif
 #endif

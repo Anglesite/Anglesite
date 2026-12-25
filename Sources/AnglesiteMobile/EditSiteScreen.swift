@@ -191,18 +191,11 @@ private struct P2PSessionPreview: View {
                 // the page (#1435).
                 webView.allowsBackForwardNavigationGestures = true
                 webView.isFindInteractionEnabled = true
-                // `appEntityUIElementProvider` and `uiElements(for:)` are gated behind
-                // `#if compiler(>=6.4)` in AnglesiteIntents (iOS 26+ SDK symbols); CI's
-                // `ios-build` toolchain predates both, so this call site must stay gated in
-                // lockstep or it fails to compile there even though the surrounding view
-                // type-checks fine.
-                #if compiler(>=6.4)
                 guard let annotationProvider else { return }
                 webView.appEntityUIElementProvider = { [weak annotationProvider] _, hitContext in
                     guard let annotationProvider else { return [] }
                     return annotationProvider.uiElements(for: hitContext)
                 }
-                #endif
             }
         )
     }
