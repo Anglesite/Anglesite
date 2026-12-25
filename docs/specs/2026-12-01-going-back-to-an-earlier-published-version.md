@@ -206,12 +206,16 @@ and page names, and never "commit", "deployment", "rollback" or "Worker".
      - The build is of the entry's `sourceCommit`, in a checkout of its own in the container
        (`PublishCheckout.Earlier`). `Source/` isn't touched.
      - The packages are the ones installed today, so the checkout keeps today's `package.json`,
-       lockfile and tool settings. It also keeps today's `scripts/`, `src/lib/` and `worker/`, and an
-       EmDash site's other app-owned files, because the app pins them (#1958) and the Worker and its
-       settings are today's. So the pages can differ a little from the ones first published.
+       lockfile and tool settings. It also keeps today's `scripts/`, `src/lib/`, `worker/` and `utm-codes.json`
+       (which the Worker imports), and an EmDash site's other app-owned files, because the app pins
+       them (#1958) and the Worker and its settings are today's. So the pages can differ a little
+       from the ones first published.
      - It is a publish like any other (`EarlierVersionRebuild`): the pre-deploy check runs and can
        refuse it, `cf deploy` puts it live, and the history gets a `wentBack` entry with a manifest
-       of its own. Cloudflare keeps the Worker's secrets.
+       of its own. Cloudflare keeps the Worker's secrets. The `/.well-known/` check compares that
+       version's files with the routes of the Worker that is live, so a file can't hide one. If
+       Cloudflare doesn't show the new deployment yet, the entry is made without it: the history
+       must know that the live version isn't the current work, or Resume Publishing wouldn't ask.
      - Nothing is asked first, because going back can be undone. The sheet says that the version is
        being built again and that its pages can look a little different, and the live row says so
        for as long as that build is live (`EarlierVersion.isRebuilt`).

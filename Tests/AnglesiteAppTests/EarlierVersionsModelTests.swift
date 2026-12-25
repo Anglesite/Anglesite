@@ -27,11 +27,13 @@ struct EarlierVersionsModelTests {
     func rebuilds() async throws {
         let (model, config) = try await openModel()
         defer { try? FileManager.default.removeItem(at: config) }
-        var states: [Bool] = []
+        var states: [EarlierVersion.ID?] = []
         model.performGoBack = { entry, _, onRebuild in
-            states.append(model.isRebuilding)
+            states.append(model.rebuildingID)
             onRebuild()
-            states.append(model.isRebuilding)
+            // The list stays usable, and the note stays with the row it is about.
+            model.selection = "v2"
+            states.append(model.rebuildingID)
             _ = try? await PublishHistoryStore(configDirectory: config).append(
                 PublishHistoryEntry(
                     versionID: "v3", deploymentID: "d-v3", publishedAt: Date(timeIntervalSince1970: 1_800_000_120),
@@ -42,26 +44,28 @@ struct EarlierVersionsModelTests {
 
         await model.goBackToSelection()
 
-        #expect(states == [false, true])
-        #expect(!model.isRebuilding)
+        #expect(states == [nil, "v1"])
+        #expect(model.rebuildingID == nil)
         #expect(!model.isGoingBack)
         #expect(model.liveRow?.id == "v1")
         #expect(model.liveRow?.isRebuilt == true)
     }
 
-    @Test("a build that fails clears the note and leaves the live version")
+    @Test("a build that fails clears the note, and says why beside the version it was for")
     func rebuildFails() async throws {
         let (model, config) = try await openModel()
         defer { try? FileManager.default.removeItem(at: config) }
         model.performGoBack = { _, _, onRebuild in
             onRebuild()
+            model.selection = "v2"
             return .rebuildFailed
         }
 
         await model.goBackToSelection()
 
-        #expect(!model.isRebuilding)
+        #expect(model.rebuildingID == nil)
         #expect(model.failure == .rebuildFailed)
+        #expect(model.selection == "v1")
         #expect(model.liveRow?.id == "v2")
         #expect(model.liveRow?.isRebuilt == false)
     }

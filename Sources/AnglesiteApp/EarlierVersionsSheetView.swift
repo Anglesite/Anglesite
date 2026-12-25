@@ -48,8 +48,8 @@ struct EarlierVersionsSheetView: View {
         .onChange(of: model.selection) { _, _ in
             Task { await model.loadSelectionDetail() }
         }
-        .onChange(of: model.isRebuilding) { _, isRebuilding in
-            guard isRebuilding else { return }
+        .onChange(of: model.rebuildingID) { _, rebuildingID in
+            guard rebuildingID != nil else { return }
             AccessibilityNotification.Announcement(String(localized: "Building this version again")).post()
         }
         .onChange(of: undoManager, initial: true) { _, manager in
@@ -133,7 +133,7 @@ struct EarlierVersionsSheetView: View {
                         .foregroundStyle(.secondary)
                         .fixedSize(horizontal: false, vertical: true)
                 }
-                if model.isRebuilding {
+                if model.rebuildingID == row.id {
                     Text("Cloudflare no longer has this version, so Anglesite is building it again. This can take a few minutes, and the pages can look a little different from before.")
                         .fixedSize(horizontal: false, vertical: true)
                 }

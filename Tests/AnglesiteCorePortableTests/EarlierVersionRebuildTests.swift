@@ -20,11 +20,17 @@ struct EarlierVersionRebuildTests {
     private actor FakeExecutor: DeployExecutor {
         private(set) var steps: [String] = []
         private(set) var deployEnvironment: [String: String] = [:]
-        private(set) var didPublishOldPosts = false
+        private(set) var claimedPaths: [String] = []
         let buildExit: Int32
         let scan: String
+        /// The files that the earlier version has under `public/.well-known/`.
+        let wellKnownFiles: [String]
 
-        init(buildExit: Int32 = 0, scan: String = #"{"version":1,"ok":true,"failures":[],"warnings":[]}"#) {
+        init(
+            buildExit: Int32 = 0, scan: String = #"{"version":1,"ok":true,"failures":[],"warnings":[]}"#,
+            wellKnownFiles: [String] = []
+        ) {
+            self.wellKnownFiles = wellKnownFiles
             self.buildExit = buildExit
             self.scan = scan
         }
@@ -45,6 +51,23 @@ struct EarlierVersionRebuildTests {
                 steps.append("\(step)")
                 return .init(exitCode: 0, output: "")
             }
+        }
+
+        /// Checks the version's own files, as `scripts/well-known.ts` does in the checkout.
+        func runBuildWithClaimManifest(
+            siteDirectory: URL, environment: [String: String], source: String, claimManifest: WellKnownClaimManifest
+        ) async -> WellKnownBuildSeamOutcome {
+            claimedPaths = claimManifest.entries.map(\.path)
+            let collisions = claimedPaths.filter(wellKnownFiles.contains)
+            guard collisions.isEmpty else {
+                steps.append("collision")
+                return .completed(
+                    .init(exitCode: 1, output: ""),
+                    WellKnownBuildSeamResult(findings: collisions.map { .init(path: $0, message: "\($0) has two owners") }))
+            }
+            return .completed(
+                await run(step: .build, siteDirectory: siteDirectory, environment: environment, source: source),
+                WellKnownBuildSeamResult())
         }
 
         func assetManifest(siteDirectory: URL, source: String) async -> AssetManifest? { EarlierVersionRebuildTests.rebuiltFiles }
@@ -72,7 +95,7 @@ struct EarlierVersionRebuildTests {
         return (package, chosen)
     }
 
-    private func rebuild(_ logs: LogCenter = LogCenter()) -> EarlierVersionRebuild {
+    private func rebuild(_ logs: LogCenter = LogCenter(), showsDeployment: Bool = true) -> EarlierVersionRebuild {
         let target = CloudflareDeployTarget(
             tokenSource: { nil },
             // Checks for a publish of the current work, which going back doesn't make.
@@ -80,15 +103,18 @@ struct EarlierVersionRebuildTests {
             accountIDSource: { _ in "acct" },
             publishHistoryRecorder: PublishHistoryRecorder(
                 latestDeployment: { _, _, _ in
-                    WorkerDeploymentSummary(deploymentID: "d3", versionID: "v3", createdOn: Date(timeIntervalSince1970: 1_800_001_200))
+                    guard showsDeployment else { return nil }
+                    return WorkerDeploymentSummary(deploymentID: "d3", versionID: "v3", createdOn: Date(timeIntervalSince1970: 1_800_001_200))
                 },
-                sessionNeedsFiles: { _, _, _, _ in false }, logCenter: logs))
+                sessionNeedsFiles: { _, _, _, _ in false }, sleep: { _ in }, logCenter: logs))
         return EarlierVersionRebuild(target: target, templateDirectory: { nil }, logCenter: logs)
     }
 
-    private func request(_ package: AnglesitePackage, _ entry: PublishHistoryEntry) -> EarlierVersionRebuild.Request {
+    private func request(
+        _ package: AnglesitePackage, _ entry: PublishHistoryEntry, claims: [WorkerRouteClaims.OwnedClaim] = []
+    ) -> EarlierVersionRebuild.Request {
         .init(siteID: "s", siteDirectory: package.sourceURL, configDirectory: package.configURL, apiToken: "token",
-              entry: entry, message: "Went back to the version from December 1")
+              entry: entry, message: "Went back to the version from December 1", wellKnownClaims: claims)
     }
 
     @Test("it builds, checks and publishes the version, and records it as a go-back with files of its own",
@@ -117,6 +143,73 @@ struct EarlierVersionRebuildTests {
         #expect(live.id == "v1")
         #expect(live.isRebuilt)
         #expect(DeployedRoutesSnapshot.load(from: package.configURL) == ["/", "/menu/"], "the current work's routes stay")
+    }
+
+    @Test("a version that is live is recorded even when Cloudflare doesn't show it, so Resume Publishing still asks")
+    func unseenDeployment() async throws {
+        let (package, chosen) = try await site()
+        defer { try? FileManager.default.removeItem(at: package.url) }
+
+        #expect(await rebuild(showsDeployment: false).run(request(package, chosen), executor: FakeExecutor()) == nil)
+
+        let entries = await PublishHistoryStore(configDirectory: package.configURL).entries()
+        #expect(entries.map(\.versionID) == ["v1", "v2", "v3"], "the ID that `cf deploy` printed")
+        #expect(EarlierVersions.isGoneBack(in: entries))
+        let live = try #require(EarlierVersions.rows(from: entries).first { $0.isLive })
+        #expect(live.id == "v1")
+        #expect(live.isRebuilt)
+        #expect(ResumeDecision.decide(entries: entries, hasNewerWork: true)
+            == .ask(liveVersionDate: chosen.publishedAt, restoring: Self.commit))
+    }
+
+    @Test("a version with a file at a /.well-known/ address that the site's Worker answers never goes live")
+    func wellKnownCollision() async throws {
+        let (package, chosen) = try await site()
+        defer { try? FileManager.default.removeItem(at: package.url) }
+        let claims = try Self.webfingerClaims()
+        let executor = FakeExecutor(wellKnownFiles: ["webfinger"])
+
+        #expect(await rebuild().run(request(package, chosen, claims: claims), executor: executor) == .rebuildRefused)
+
+        #expect(await executor.steps == ["collision"])
+        #expect(await PublishHistoryStore(configDirectory: package.configURL).entries().count == 2)
+    }
+
+    @Test("a /.well-known/ file of the current work doesn't stop a version without it")
+    func currentWellKnownFile() async throws {
+        let (package, chosen) = try await site()
+        defer { try? FileManager.default.removeItem(at: package.url) }
+        let directory = package.sourceURL.appendingPathComponent("public/.well-known", isDirectory: true)
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        try Data("{}".utf8).write(to: directory.appendingPathComponent("webfinger"))
+        let executor = FakeExecutor()
+
+        #expect(await rebuild().run(request(package, chosen, claims: try Self.webfingerClaims()), executor: executor) == nil)
+
+        #expect(await executor.claimedPaths.contains("webfinger"))
+    }
+
+    @Test("the claims are those of the workers that the last publish deployed")
+    func publishedClaims() throws {
+        let claims = try Self.webfingerClaims()
+        #expect(claims.contains { $0.owner == "webfinger" && $0.claim.path == "/.well-known/webfinger" })
+        #expect(claims.contains { $0.owner == WorkerComposition.apiCatalogOwnerID })
+        #expect(!claims.contains { $0.claim.path == "/not-well-known" })
+        #expect(try DeployCoordinator.publishedWellKnownClaims(
+            settings: SiteSettings(activeWorkerIDs: ["webfinger"]), catalog: Self.catalog, issuesEnabled: true).isEmpty,
+            "turned on, but not published yet")
+    }
+
+    private static let catalog = [WorkerDescriptor(
+        id: "webfinger", displayName: "WebFinger", description: "", group: "social", binding: .settingsActivated,
+        resources: .init(needsD1: false, needsKV: false, needsR2: false),
+        routes: ["/.well-known/webfinger", "/not-well-known"].map {
+            WorkerRouteClaim(path: $0, match: .exact, methods: ["GET"], handler: "handler")
+        })]
+
+    private static func webfingerClaims() throws -> [WorkerRouteClaims.OwnedClaim] {
+        try DeployCoordinator.publishedWellKnownClaims(
+            settings: SiteSettings(lastDeployedWorkerIDs: ["webfinger"]), catalog: catalog, issuesEnabled: false)
     }
 
     @Test("a version that the pre-deploy check refuses never goes live")
@@ -167,7 +260,7 @@ struct EarlierVersionRebuildTests {
         let (plain, _) = try await site()
         defer { try? FileManager.default.removeItem(at: plain.url) }
         let paths = EarlierVersionRebuild.currentPaths(siteDirectory: plain.sourceURL, templateDirectory: template)
-        for path in ["scripts", "src/lib", "worker", "package.json", "package-lock.json", "astro.config.ts"] {
+        for path in ["scripts", "src/lib", "worker", "utm-codes.json", "package.json", "package-lock.json", "astro.config.ts"] {
             #expect(paths.contains(path), "\(path)")
         }
         #expect(!paths.contains { $0.hasPrefix("src/pages") || $0.hasPrefix("src/content") || $0 == "src" })

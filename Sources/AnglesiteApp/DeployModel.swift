@@ -742,6 +742,15 @@ final class DeployModel {
         else { return failure }
         guard let container = await containerControlProvider(), !isOtherWorkRunning() else { return .rebuildNotReady }
         onRebuild()
+        let wellKnownClaims: [WorkerRouteClaims.OwnedClaim]
+        do {
+            wellKnownClaims = try DeployCoordinator.publishedWellKnownClaims(
+                settings: try await SiteConfigStore(configDirectory: configDirectory).load(),
+                catalog: await workerCatalog(), issuesEnabled: AppSettings.shared.tracksWorkerIssues)
+        } catch {
+            await logCenter.append(source: source, stream: .stderr, text: "couldn't read which routes the site's Worker serves: \(error)")
+            return .rebuildFailed
+        }
         let lease = suddenTerminationController.acquire()
         defer { lease.release() }
         let executor = ContainerDeployExecutor(
@@ -749,7 +758,7 @@ final class DeployModel {
             logCenter: logCenter, workTree: .earlier(checkout))
         return await rebuild.run(
             .init(siteID: siteID, siteDirectory: siteDirectory, configDirectory: configDirectory, apiToken: token,
-                  entry: entry, message: message),
+                  entry: entry, message: message, wellKnownClaims: wellKnownClaims),
             executor: executor)
     }
 

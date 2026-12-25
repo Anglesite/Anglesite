@@ -20,9 +20,10 @@ final class EarlierVersionsModel {
     }
     /// True while a go-back runs; the action is disabled and a progress indicator shows.
     private(set) var isGoingBack = false
-    /// True while a go-back builds the version again, because Cloudflare no longer has it (#2483).
-    /// That takes minutes rather than seconds, so the sheet says so.
-    private(set) var isRebuilding = false
+    /// The row that a go-back is building again, because Cloudflare no longer has it (#2483). That
+    /// takes minutes rather than seconds, so the sheet says so beside that row, and the owner can
+    /// look at others meanwhile.
+    private(set) var rebuildingID: EarlierVersion.ID?
     /// Why the last go-back didn't happen, for the sheet's message. Cleared by the next attempt.
     private(set) var failure: PublishGoBack.Failure?
     /// File lists by version, for "what going back will undo". Loaded for the live row and each
@@ -112,10 +113,12 @@ final class EarlierVersionsModel {
         failure = nil
         defer {
             isGoingBack = false
-            isRebuilding = false
+            rebuildingID = nil
         }
-        let result = await performGoBack(row.entry, leavingPaused) { [weak self] in self?.isRebuilding = true }
+        let result = await performGoBack(row.entry, leavingPaused) { [weak self] in self?.rebuildingID = row.id }
         await reload()
+        // The message belongs to this row, and another can be selected by now.
+        if result != nil { selection = row.id }
         failure = result
         return result == nil
     }

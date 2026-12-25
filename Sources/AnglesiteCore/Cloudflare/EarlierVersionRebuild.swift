@@ -23,10 +23,13 @@ public struct EarlierVersionRebuild: Sendable {
         public var entry: PublishHistoryEntry
         /// The new version's `workers/message`.
         public var message: String
+        /// The `/.well-known/` routes that the site's Worker serves, which no file in the build may
+        /// claim (``DeployCoordinator/publishedWellKnownClaims(settings:catalog:issuesEnabled:)``).
+        public var wellKnownClaims: [WorkerRouteClaims.OwnedClaim]
 
         public init(
             siteID: String, siteDirectory: URL, configDirectory: URL, apiToken: String, entry: PublishHistoryEntry,
-            message: String
+            message: String, wellKnownClaims: [WorkerRouteClaims.OwnedClaim]
         ) {
             self.siteID = siteID
             self.siteDirectory = siteDirectory
@@ -34,6 +37,7 @@ public struct EarlierVersionRebuild: Sendable {
             self.apiToken = apiToken
             self.entry = entry
             self.message = message
+            self.wellKnownClaims = wellKnownClaims
         }
     }
 
@@ -72,6 +76,8 @@ public struct EarlierVersionRebuild: Sendable {
         let directories = ["scripts", "src/lib", "worker"]
         let files = [
             "package.json", "package-lock.json", "tsconfig.json",
+            // Today's Worker imports it, and a site from before it has none (`StaticSiteWorker`).
+            "utm-codes.json",
             // The second is the one that an EmDash site's own extends.
             "astro.config.ts", "astro.anglesite.config.ts",
             "keystatic.config.ts", "vitest.config.ts", "vitest.astro.config.ts",
@@ -99,6 +105,7 @@ public struct EarlierVersionRebuild: Sendable {
                 siteID: request.siteID, siteDirectory: request.siteDirectory, configDirectory: request.configDirectory,
                 // What the last publish had, so that no page counts as removed.
                 currentRoutes: DeployedRoutesSnapshot.load(from: request.configDirectory) ?? [],
+                wellKnownDynamicClaims: request.wellKnownClaims,
                 publishOrigin: .wentBack,
                 earlierVersion: .init(versionID: request.entry.versionID, message: request.message))
         await (executor as? ContainerDeployExecutor)?.releaseWorkTree(source: "deploy:\(request.siteID)")
