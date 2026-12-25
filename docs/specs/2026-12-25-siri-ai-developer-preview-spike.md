@@ -9,9 +9,10 @@ Intents code on `main` at `dc03d5b`. "What was not checked" lists what needs Xco
 
 ## Recommendation
 
-- **Go** for a test branch with a small set of Siri tools and one app skill.
-- **No-go** for Siri tools on `main` now. Three things come first: Xcode 27.3 on each Mac that builds
-  the app, the end of #128, and the device test in "The test on a device".
+- **Go** for a test branch with Siri tools and one app skill. The branch does not merge.
+- **No-go** for Siri tools on `main` now. Four things come first: a build that is safe on an older
+  Xcode 27 (question 4), the questions in item 1 of the follow-up work, the device test, and Apple's
+  terms.
 - **Do first, and do not wait for Siri:** two actions can put a change on the public website with no
   question today. See "Which actions reach visitors with no question".
 
@@ -108,8 +109,13 @@ adopt more `wordProcessor` schemas. Make it a check in the test branch that a pl
 The compiler guard is a different problem. Our code uses `#if compiler(>=6.4)`. Xcode 27.0 and
 [Xcode 27.3](https://developer.apple.com/documentation/xcode-release-notes/xcode-27_3-release-notes)
 both have Swift 6.4, so this guard cannot find the 27.3 SDK. A tool on `main` breaks the build on
-each Mac that has an older Xcode 27. #128 must be complete first, because the hosted fallback image
-compiles `AnglesiteIntents` with Swift 6.3.
+each Mac that has an older Xcode 27. #128 does not change this. There are two solutions:
+
+- Put Xcode 27.3 on each Mac that builds the app, the CI Mac included.
+- Try a check for the SDK version: `#if canImport(AppIntents, _version: …)` around an
+  `@available(macOS 27.3, iOS 27.3, *)` extension that adds `ToolIntent`. Nobody has compiled this for
+  us, and `_version` is not an official feature. The test branch must check that it builds, and that
+  Siri sees a tool that is made this way. If it works, an older Xcode 27 can stay.
 
 ### 5. How can we evaluate Siri?
 
@@ -148,7 +154,7 @@ the owner. Thus an intent that changes a file is also an intent that publishes.
 
 | Intent | Asks? | Effect on an open site | Decision |
 |---|---|---|---|
-| `AddLinkPostIntent` with Publish on | **No** | The post goes live. It is also the only intent that opens an address from the request: with no title, it loads the page, and the page's title goes into the post. | Ask when Publish is on. Not a tool with Publish on. |
+| `AddLinkPostIntent` with Publish on | **No** | The post goes live. It is also the only intent that opens an address from the request: with no title, it loads the page, and the page's title goes into the post. | Ask when Publish is on. Not a tool. |
 | `AddPageIntent` | **No** | A page has no draft state, so the new page goes live. | Ask. |
 | `AddPostIntent` | No | A draft. Visitors do not see it. | No question. |
 | `BackupSiteIntent` | No | Sends the site, with its drafts, to the owner's repository. In a public repository, others can read them. | No question. Say so in the description. |
@@ -180,14 +186,22 @@ questions for one change teach people to say yes.
 
 ### 8. Must the publish question name what goes live?
 
-Yes. "Deploy X to production?" does not tell the owner what changes. `PublishHistoryEntry` already
-keeps `sourceCommit` and `changedPages`, so the app can compare the site with its last publish.
-Suggested words:
+Yes. "Deploy X to production?" does not tell the owner what changes. Suggested words:
 
-> Publish Harbor Bakery? Visitors will see 2 changes: the new page "Holiday hours" and an edit to "Menu".
+| Case | Words |
+|---|---|
+| There are changes | Publish Harbor Bakery? Visitors will see 2 changes: the new page "Holiday hours" and an edit to "Menu". |
+| Nothing is new | Harbor Bakery is up to date. Publish it again? |
+| The app cannot compare | Publish Harbor Bakery? Visitors will see the site as it is now in Anglesite. |
 
-With more than three changes, give the number and the first three names. If the app cannot compare, say
-"Visitors will see your latest changes". Keep the words for an earlier version (#2604).
+"Nothing is new" is the usual case, because an open site publishes by itself (question 7). Changes wait
+only when publishing is paused, offline, stopped or failed. With more than three changes, give the
+number and the first three names. Keep the words for an earlier version (#2604).
+
+The list of changes is work of its own. `PublishHistoryEntry.changedPages` cannot give it, because it
+compares a publish with the one before. `sourceCommit` can: compare that commit with the files now.
+That gives file paths, and the app must then find the page for each one. A change to a theme or a
+layout is on all pages, so call it "the design". The question for item 1 can use the third row first.
 
 ### 9. Must drafts be in the semantic index?
 
@@ -225,18 +239,25 @@ only style. Two more changes:
 
 | Set | Intents | When |
 |---|---|---|
-| First: read or open | `SearchContentIntent`, `SiteStatusIntent`, `FindContentByTypeIntent`, `AuditSiteIntent`, `PreviewSiteIntent`, `OpenSiteIntent`, `AnalyzeExperimentIntent` | Test branch |
-| First: safe to add | `AddPostIntent` (draft), `AddLinkPostIntent` with Publish off, `BackupSiteIntent` | Test branch |
-| Second: asks first | `AddPageIntent`, `EditContentIntent`, `ApplyThemeIntent`, `DeploySiteIntent` | After the device test shows that the question holds in a chain |
-| Not tools | DNS, booking, donations, comments, store | Stay in Shortcuts and the app |
+| First: read or open | `SearchContentIntent`, `SiteStatusIntent`, `FindContentByTypeIntent`, `AuditSiteIntent`, `PreviewSiteIntent`, `OpenSiteIntent`, `EditSiteIntent` (iPhone and iPad), `StartDesignInterviewIntent`, `AnalyzeExperimentIntent`, `ReviewCopyIntent`, `RepurposePostIntent`, `MakeQRCodeIntent` | Tools in the test branch. They can go to `main` when the four conditions are met. |
+| First: safe to add | `AddPostIntent` (draft), `BackupSiteIntent`, and a new intent that saves a link as a draft | Same |
+| Second: asks first | `AddPageIntent`, `EditContentIntent`, `AddTextBlockIntent`, `AddEffectIntent`, `ApplyThemeIntent`, `PlanSocialMediaIntent`, `DeploySiteIntent` | Tools in the test branch too, because the device test needs them. The test decides which ones can go to `main`. |
+| Not tools | `AddLinkPostIntent`, the three DNS intents, `AddBookingIntent`, `AddDonationsIntent`, `AddGiscusIntent`, `AddStoreIntent` | Stay in Shortcuts and the app |
 
-`DeploySiteIntent` is in the second set because one of the ten phrases uses it. If the owner decides
-that Siri must not publish, Siri can open the site, and the owner publishes there.
+This table has all 29 intents, and it covers the ten App Shortcuts. Seven of the ten are in the first
+set. "Deploy my site", "Add a page" and "Edit this" are in the second set, so Siri loses them if the
+device test fails. If the owner decides that Siri must not publish, Siri can open the site, and the
+owner publishes there.
+
+**Why a new link intent.** The `.tool` trait applies to a full type, and Siri fills in the parameters.
+Thus Siri could set Publish on `AddLinkPostIntent`, and a skill cannot prevent that. The new intent has
+no `publish` parameter. It does not load the page: if there is no title, Siri asks for one.
+`AddLinkPostIntent` stays in Shortcuts as it is, with the question from item 1.
 
 ## Candidate skills
 
 1. **`save-a-link`**: saves a link post as a draft, asks for a comment if there is none, and tells the
-   owner where the draft is. It works with the intents of today.
+   owner where the draft is. It needs the new link intent.
 2. **`write-a-post`**: the example in #2188, "write a post, add photos, then publish". It is not
    possible yet. `AddPostIntent` takes a title and no text, no intent adds a photo, and no intent
    publishes one draft (the core has `ContentCreationWorkflow.publish`). It needs those three first.
@@ -244,7 +265,8 @@ that Siri must not publish, Siri can open the site, and the owner publishes ther
 ## The test on a device
 
 For dwk, after the test branch exists. It needs a Mac with macOS 27.3 and Apple Intelligence, a build
-that is signed with the company team, and a test site with invented content.
+that is signed with the company team, and a test site with invented content. Pause automatic
+publishing on that site first, so that only Siri can publish it.
 
 1. Say "How is my site doing in Anglesite?" with the app in the background. Siri answers.
 2. Say "Deploy my site with Anglesite". It shows what Siri does with an old phrase.
@@ -262,15 +284,16 @@ None of these issues exists yet. Sizes are S, M and L.
 
 | Order | Work | Size | Needs |
 |---|---|---|---|
-| 1 | Ask before a voice or Shortcuts action goes live: questions 7 and 8, `authenticationPolicy`, complete `OperationDescriptor` with a test for all intents | M | Nothing |
+| 1 | Ask before a voice or Shortcuts action goes live: question 7, `authenticationPolicy`, complete `OperationDescriptor` with a test for all intents | M | Nothing |
 | 2 | Owner words for titles, descriptions, questions and results: question 10 | S | Nothing |
-| 3 | Spotlight: named index, `IndexedEntityQuery`, `OpenIntent` for pages and posts, `isDraft` property | M | Nothing |
-| 4 | Test branch: the first set of tools, and the skill `save-a-link` | M | Xcode 27.3 on the Macs, #128, items 1 and 2 |
-| 5 | Siri evaluations in a UI testing target | M | Item 4 and the device test |
-| 6 | Text and photos for `AddPostIntent`, an intent that publishes one draft, the skill `write-a-post` | L | Item 4 |
+| 3 | Name what goes live in the publish question: question 8 | M | Item 1 |
+| 4 | Spotlight: named index, `IndexedEntityQuery`, `OpenIntent` for pages and posts, `isDraft` property | M | Nothing |
+| 5 | Test branch: the first and second sets as tools, the new link intent, the skill `save-a-link`, the check for the SDK version | M | Items 1 and 2, and Xcode 27.3 on the Mac that builds it |
+| 6 | Siri evaluations in a UI testing target | M | Item 5 and the device test |
+| 7 | Text and photos for `AddPostIntent`, an intent that publishes one draft, the skill `write-a-post` | L | Item 5 |
 
 **Next step: item 1.** It is useful without Siri AI, because Shortcuts has the same gap today, and
-each later item depends on it. No change to the MCP schema is necessary, so there is no paired PR.
+the test branch depends on it. No change to the MCP schema is necessary, so there is no paired PR.
 
 ## What still holds from the June spike
 
