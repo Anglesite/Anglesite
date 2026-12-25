@@ -100,7 +100,7 @@ public struct RemotePublishMailbox: Sendable {
                 }
                 switch owner {
                 case .process(let pid) where !isAlive(pid):
-                    continuation.yield(.finished(.notPublished(reason: Self.appEndedReason, findings: [])))
+                    continuation.yield(.finished(.unconfirmed(reason: Self.appEndedReason)))
                     return
                 // Taking the request is what withdraws it: an app that is late then can't take it.
                 case .nobody where ContinuousClock.now >= giveUp && claim(id):

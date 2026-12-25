@@ -122,6 +122,34 @@ struct RemotePublishTests {
                 message: "An email address is on a page.", file: "dist/index.html", remediation: "Remove it.")]))
     }
 
+    @Test("sends no more findings than fit in one message")
+    func limitsFindings() async {
+        var operations = FakeOperations()
+        let failure = PreDeployCheck.ScanFailure(
+            category: .piiEmail, message: "An email address is on a page.", file: "dist/index.html",
+            remediation: "Remove it.")
+        operations.result = .blocked(failures: Array(repeating: failure, count: 300), warnings: [])
+        guard case .notPublished(let reason, let findings) = await runner(operations).run(
+            request(), onUpdate: { _ in })
+        else {
+            Issue.record("expected a stopped publish")
+            return
+        }
+        #expect(findings.count == RemotePublishRunner.findingLimit)
+        #expect(reason.contains("300"))
+    }
+
+    @Test("doesn't say that nothing was published when that isn't sure", arguments: [
+        "cf deploy exited successfully (code 0), but no deployed URL could be found in its output — the deploy likely succeeded; check the deploy log for the URL",
+        "cf deploy was terminated",
+    ])
+    func unconfirmed(reason: String) async {
+        var operations = FakeOperations()
+        operations.result = .failed(reason: reason, exitCode: nil)
+        #expect(await runner(operations).run(request()) { _ in }
+            == .unconfirmed(reason: SiteOperations.dialog(forDeploy: operations.result)))
+    }
+
     @Test("a site this Mac doesn't know isn't published")
     func unknownSite() async {
         var operations = FakeOperations()
@@ -267,7 +295,7 @@ struct RemotePublishTests {
                 mailbox.updates(for: request.id, pollInterval: .milliseconds(5), isAlive: { _ in false }))
             #expect(updates == [
                 .step(phase: "building"),
-                .finished(.notPublished(reason: RemotePublishMailbox.appEndedReason, findings: [])),
+                .finished(.unconfirmed(reason: RemotePublishMailbox.appEndedReason)),
             ])
         }
     }

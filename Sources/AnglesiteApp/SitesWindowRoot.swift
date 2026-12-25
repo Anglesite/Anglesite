@@ -10,7 +10,8 @@ struct SitesWindowRoot: View {
 
     var body: some View {
         SitesLauncherView()
-            .onChange(of: router.requested) { _, newValue in
+            // `initial`: a request can be older than this window, at a launch or when it was closed.
+            .onChange(of: router.requested, initial: true) { _, newValue in
                 guard let id = newValue else { return }
                 openWindow(value: id)   // WindowGroup(for: String.self) focuses or opens the site
                 router.requested = nil

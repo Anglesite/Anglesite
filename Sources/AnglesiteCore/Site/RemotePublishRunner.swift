@@ -14,6 +14,10 @@ public struct RemotePublishRunner: Sendable {
     /// that is too large, and one minified line of build output can be.
     static let longestLogPiece = 16_000
 
+    /// Most findings that are sent. They go in one message, which a data channel refuses when it is
+    /// too large, and a site can have one problem on hundreds of pages.
+    static let findingLimit = 50
+
     private let operations: any SiteOperationsService
     private let openSites: OpenSitePublisherRegistry
     private let logCenter: LogCenter
@@ -131,9 +135,12 @@ public struct RemotePublishRunner: Sendable {
         case .blocked(let failures, _):
             return .notPublished(
                 reason: SiteOperations.dialog(forDeploy: result),
-                findings: failures.map {
+                findings: failures.prefix(findingLimit).map {
                     RemotePublishFinding(message: $0.message, file: $0.file, remediation: $0.remediation)
                 })
+        case .failed(let reason, _) where [.publishUnconfirmed, .publishInterrupted]
+            .contains(OwnerPhrasing.operationKind(for: reason)):
+            return .unconfirmed(reason: SiteOperations.dialog(forDeploy: result))
         case .workerNameConflict, .domainConfigDrift, .failed:
             return .notPublished(reason: SiteOperations.dialog(forDeploy: result), findings: [])
         }
