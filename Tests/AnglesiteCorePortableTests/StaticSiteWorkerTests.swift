@@ -446,12 +446,22 @@ import AnglesiteSiteModel
         #expect(try site.git(["status", "--porcelain"]).isEmpty)
     }
 
-    @Test func aWorkerThatIsNotInTheHistoryIsCommittedAtTheNextOpen() async throws {
+    /// A publish would build the site without the Worker, so the owner must be able to try again,
+    /// also after the next open has committed the rest.
+    @Test(arguments: [false, true])
+    func aWorkerThatCouldNotBeCommittedCanBeAddedAgain(afterOpening: Bool) async throws {
         let site = try await Self.importedSite()
         await #expect(throws: StaticSiteWorker.AdditionError.notCommitted) {
             try await Self.add(to: site, gitCommitBatch: { _, _, _ in nil })
         }
-        _ = await site.migrate()
+        #expect(site.read("worker/worker.ts") == nil)
+        if afterOpening { _ = await site.migrate() }
+        #expect(StaticSiteWorker.addition(sourceDirectory: site.source, templateDirectory: Self.template)
+            == .available(replacing: []))
+
+        try await Self.add(to: site, replacing: [])
+
+        #expect(site.read("worker/worker.ts") == (try Self.current("worker/worker.ts")))
         #expect(try site.git(["status", "--porcelain"]).isEmpty)
         #expect(await site.gate() == .intact)
     }

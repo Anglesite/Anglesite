@@ -1896,9 +1896,9 @@ final class PlistEditorModel {
                 detail: ".gitignore: " + paths.joined(separator: ", "))
         case StaticSiteWorker.AdditionError.notCommitted:
             OwnerFacingCopy.failure(
-                String(localized: "Anglesite added the server code, but couldn't record it in the site's history."),
+                String(localized: "Anglesite couldn't record the server code in the site's history, so the site doesn't use it yet."),
                 safe: String(localized: "Your published site is unchanged."),
-                next: String(localized: "Close the site and open it again, then turn the feature on."),
+                next: String(localized: "Try again."),
                 error: error)
         default:
             OwnerFacingCopy.failure(

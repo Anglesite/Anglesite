@@ -974,9 +974,6 @@
     "Anglesite added the new setting at %@ but couldn't remove the old one. Mail servers ignore this setting while both are there. Click Publish DNS Records to try again." : {
 
     },
-    "Anglesite added the server code, but couldn't record it in the site's history." : {
-
-    },
     "Anglesite adds only public posts." : {
 
     },
@@ -1534,6 +1531,9 @@
 
     },
     "Anglesite couldn't record the published URLs for this post." : {
+
+    },
+    "Anglesite couldn't record the server code in the site's history, so the site doesn't use it yet." : {
 
     },
     "Anglesite couldn't reject the follow request from %@." : {
@@ -2990,9 +2990,6 @@
 
     },
     "Close Settings and open it again. If macOS asks to use your keychain, click Allow." : {
-
-    },
-    "Close the site and open it again, then turn the feature on." : {
 
     },
     "Close this window, choose Publish Site, then come back here." : {

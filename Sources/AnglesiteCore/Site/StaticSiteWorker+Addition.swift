@@ -31,8 +31,7 @@ extension StaticSiteWorker {
         /// The site's `.gitignore` leaves these files of the Worker out of its history, and a publish
         /// builds only what is there.
         case leftOutOfHistory([String])
-        /// The Worker is in the site, but not in its history, and a publish builds only what is there.
-        /// The next open of the site tries that again.
+        /// The commit failed. A publish builds only what is in the history, so the entry is out again.
         case notCommitted
     }
 
@@ -74,8 +73,7 @@ extension StaticSiteWorker {
     ///   - templateDirectory: The app's template.
     ///   - gitCommitBatch: Makes the commits; for tests.
     /// - Throws: ``AdditionError``, or ``TemplateScriptsSyncApplier/ApplyError`` for a file that can't
-    ///   be written. The entry is written last, so after any error but
-    ///   ``AdditionError/notCommitted`` the site has no Worker still, and this can run again.
+    ///   be written. After any error the site has no Worker still, and this can run again.
     public static func add(
         replacing: [String], sourceDirectory: URL, configDirectory: URL, templateDirectory: URL,
         gitCommitBatch: (@Sendable (URL, [String], String) async -> String?)? = nil
@@ -102,6 +100,7 @@ extension StaticSiteWorker {
         var changed: [String] = []
         let written = Result {
             try prepare(sourceDirectory: sourceDirectory, changed: &changed)
+            // The entry last: with it the site has a Worker.
             for path in paths.filter({ $0 != entryPath }) + [entryPath] {
                 try TemplateScriptsSyncApplier.applyQueued(
                     [.create(relativePath: path)], sourceDirectory: sourceDirectory,
@@ -114,7 +113,10 @@ extension StaticSiteWorker {
             touchedPaths: changed, sourceDirectory: sourceDirectory, configDirectory: configDirectory,
             message: additionMessage, gitCommitBatch: gitCommitBatch)
         try written.get()
-        if !committed { throw AdditionError.notCommitted }
+        if !committed {
+            try? FileManager.default.removeItem(at: sourceDirectory.appendingPathComponent(entryPath))
+            throw AdditionError.notCommitted
+        }
     }
 
     /// Those of `paths` that the site's ignore rules keep out of its history. The commit wouldn't have
