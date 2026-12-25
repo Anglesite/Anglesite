@@ -17,7 +17,7 @@ different runtime to pick up the result.
 |---|---|---|---|
 | [`scripts/vendor-container-image.sh`](../scripts/vendor-container-image.sh) | `Containers/anglesite-dev/` | Apple `container` CLI | **Apple Containerization** (local macOS app, arm64-only) — exports an OCI layout into `Resources/container-image/`, bundled into the app |
 | [`scripts/build-podman-image.sh`](../scripts/build-podman-image.sh) | `Containers/anglesite-dev/` | podman | **Linux** `SiteRuntime` substrate (`PodmanContainerControl`), developer builds — tags into the local podman store natively for the host's own arch, nothing exported |
-| [`scripts/build-container-image.sh`](../scripts/build-container-image.sh) | `container/` (lowercase) | Docker buildx | **Cloudflare Sandbox** / remote runtime (#62) and the packaged **Linux** app, which pins one digest per release (#1291) — pushed to a registry by digest; also usable for a local amd64/arm64 dev image outside the app |
+| [`scripts/build-container-image.sh`](../scripts/build-container-image.sh) | `container/` (lowercase) | Docker buildx | **Cloudflare Sandbox** / remote runtime (#62) and the packaged **Linux** app, which pins one digest per release (#1291) — pushed to a registry by digest, normally by the [`publish-container-image.yml`](../.github/workflows/publish-container-image.yml) workflow; also usable for a local amd64/arm64 dev image outside the app |
 
 `Containers/anglesite-dev/` and `container/` are two different build contexts
 that happen to live near each other in the tree — see
