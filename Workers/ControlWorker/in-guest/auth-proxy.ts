@@ -1,5 +1,5 @@
 import http from "node:http";
-import { isAuthorized } from "./auth-proxy-core.js";
+import { isAuthorized } from "./auth-proxy-core.ts";
 
 const SESSION_TOKEN = process.env.SESSION_TOKEN ?? "";
 const UPSTREAM_PORT = Number(process.env.UPSTREAM_PORT ?? "4321");

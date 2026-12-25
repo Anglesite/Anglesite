@@ -1,4 +1,4 @@
-import { safeEqual } from "./crypto.js";
+import { safeEqual } from "./crypto.ts";
 
 export { safeEqual };
 
