@@ -279,7 +279,7 @@ public enum MicropubContentSync {
     /// resolvable value even after the fallbacks above) is logged to `LogCenter`, per the design
     /// doc's Error Handling section, rather than silently vanishing.
     /// A post that isn't for everyone is left out without a log line, and its file is removed if it
-    /// was public before (``isForEveryone(_:)``).
+    /// was public before (see `isForEveryone`).
     public static func pullAndCommit(
         client: MicropubPostD1Client, siteDirectory: URL, configDirectory: URL
     ) async -> Int {
