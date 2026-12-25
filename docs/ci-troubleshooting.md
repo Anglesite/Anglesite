@@ -678,6 +678,44 @@ summary has the error digest. A failing *test* is annotated on its source
 line too, and listed in the summary above the log tail (#2405; see the
 `build-test` "failing test" bullet above).
 
+## `windows-build-test` — portable targets on Windows (non-required, own workflow)
+
+`.github/workflows/windows.yml` builds and tests the portable SwiftPM targets
+on a `windows-2022` runner with Swift 6.4.4 (#568). They are the same targets as
+in `linux-build-test`, without the Linux shell. It is not part of `ci.yml`, so
+the `ci` check does not include it: a red run shows on the pull request, but
+does not block the merge. There is no Windows app yet (#569), and the lane is
+there so that a change cannot break the shared code on Windows unseen.
+
+It runs for a change to the package, the sources, the tests or the template. It
+skips a change that is only in the Mac app and its two test targets. It has no
+build cache on purpose: a Windows cache would take space from the caches that
+the macOS lanes need, and a run from clean takes 10 to 15 minutes.
+
+What a red usually means:
+
+- **A compiler error such as "cannot find 'kill' in scope".** The code uses a
+  call that only Unix has. Look in `Sources/AnglesiteCore/Platform/` for the
+  shared version first (`WindowsProcess`, `HostTool`, `TreeEnumerator`), and
+  only then add an `#if os(Windows)` branch.
+- **A test fails here and passes on Linux.** The usual causes: a path made with
+  `/` and compared as text, a file mode (Windows has none), a file that is
+  replaced while it is open, or a program at a fixed path such as
+  `/usr/bin/git`. A test that is about Unix itself can have
+  `.enabled(if: HostPlatform.isPOSIX)`.
+- **"used by another process", or "did not end in … minutes", in the build.**
+  These are faults of Swift 6.4's build system on Windows: one of its steps
+  still holds a file that another step needs, or it stops for ever while it
+  plans the build. `scripts/windows-swift.ps1` starts `swift` for this lane. It
+  has a time limit, and it tries a build again when there is no compiler error.
+  A yellow warning on a green run says that a second try was necessary. If all
+  tries fail, run the job again.
+- **"Install Swift" fails.** The installer comes from swift.org, and the step
+  stops if Apple did not sign it. If swift.org is down, run the job again.
+
+The test window (`ANGLESITE_WINDOWS_SHELL=1`) is not built here. To run the
+tests on your own Windows PC, see "Developing on Windows" in the README.
+
 ## Release build (`main` and manual runs only)
 
 `build-test`'s `swift build -c release` step does not run on pull requests.

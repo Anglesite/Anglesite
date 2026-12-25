@@ -145,9 +145,9 @@ The checked-in `SessionStart` hook ([`.claude/hooks/session-start.sh`](.claude/h
 
 ## Developing on Windows
 
-The portable SwiftPM targets also build and test on Windows. There is no Windows app yet ([#569](https://github.com/Anglesite/Anglesite/issues/569)), and CI has no Windows lane, so run the tests yourself after a change to a `#if os(Windows)` part.
+The portable SwiftPM targets also build and test on Windows. There is no Windows app yet ([#569](https://github.com/Anglesite/Anglesite/issues/569)). The [`Windows` workflow](.github/workflows/windows.yml) builds and tests these targets on each pull request that changes them; [its runbook](docs/ci-troubleshooting.md) says what a red run means. It does not build the test window below.
 
-You need [Swift 6.4+](https://www.swift.org/install/windows/) and [Git for Windows](https://gitforwindows.org) on `PATH`, with `git config --global core.longpaths true`. Then use `swift build` and `swift test` as on Linux. Tests that start `/bin/sh` need `\bin` and `\usr` on the checkout's drive to point at Git for Windows' `usr\bin` and `usr`.
+You need [Swift 6.4+](https://www.swift.org/install/windows/) and [Git for Windows](https://gitforwindows.org) on `PATH`, with `git config --global core.longpaths true`. Some tests that publish a site fail if git changes line ends, so also use `git config --global core.autocrlf false`. Then use `swift build` and `swift test` as on Linux. Tests that start `/bin/sh` need `\bin` and `\usr` on the checkout's drive to point at Git for Windows' `usr\bin` and `usr`.
 
 A build on Windows changes `Package.resolved`, because the MCP SDK has another pin there. Don't commit that change: `git restore Package.resolved` takes it back.
 

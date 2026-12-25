@@ -1,0 +1,149 @@
+name: Windows
+
+# Builds and tests the portable SwiftPM targets on Windows (#568, owner decision 2026-12-25), so
+# that a change which breaks them there shows on its own pull request. There is no Windows app yet
+# (#569). The runbook is in docs/ci-troubleshooting.md, "windows-build-test".
+#
+# A workflow of its own, not a job in ci.yml: `ci`, the required check, covers only ci.yml, so a red
+# here shows on the pull request but does not block a merge while the port waits. It also has no
+# cache: a run from clean is 10 to 15 minutes on a free runner, and a Windows .build would take
+# space from the caches that the macOS lanes need (#1865).
+
+on:
+  push:
+    branches: [main]
+    paths: &paths
+      - 'Package.swift'
+      - 'Package.resolved'
+      - 'Sources/**'
+      - 'Tests/**'
+      # The portable tests read the template.
+      - 'Resources/Template/**'
+      - 'scripts/annotate-swift-log.sh'
+      - 'scripts/windows-swift.ps1'
+      - 'scripts/lib/timing-sensitive-tests.sh'
+      - '.github/workflows/windows.yml'
+      # The Mac app and its tests are not in the package off Darwin. Other targets are not either (see
+      # Package.swift), but they stay in: a list of all of them would hide a target that gets ported.
+      - '!Sources/AnglesiteApp/**'
+      - '!Tests/AnglesiteAppTests/**'
+      - '!Tests/AnglesiteIntentsTests/**'
+  pull_request:
+    branches: [main]
+    paths: *paths
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+env:
+  # 6.4 or later: Foundation in 6.3 cannot use paths longer than 260 characters.
+  SWIFT_VERSION: '6.4.4'
+
+jobs:
+  windows-build-test:
+    name: Windows (portable SwiftPM targets)
+    # A standard runner, which is free for a public repository.
+    runs-on: windows-2022
+    # More than the sum of the limits of the swift steps (74), so that a step's own limit comes first
+    # and the last step can still show the errors.
+    timeout-minutes: 85
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      # Before the checkout: the package's own checkouts have paths longer than 260 characters.
+      # core.autocrlf: Git for Windows changes the line ends of files that it checks out, and 7 tests
+      # that publish a site from a git checkout then fail. The Windows app must set this for its own
+      # checkouts (#569).
+      - name: Set git for long paths and unchanged line ends
+        run: |
+          git config --system core.longpaths true
+          git config --system core.autocrlf false
+
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      # The installer comes from swift.org and must have Apple's signature. It puts the toolchain
+      # in the machine's or the user's environment, which this job's later steps do not read, so
+      # copy those values to the files that GitHub reads.
+      - name: Install Swift
+        run: |
+          $release = "swift-$env:SWIFT_VERSION-RELEASE"
+          $url = "https://download.swift.org/$($release.ToLower())/windows10/$release/$release-windows10.exe"
+          $installer = "$env:RUNNER_TEMP\swift-installer.exe"
+          curl.exe -fsSL --retry 3 -o $installer $url
+          if ($LASTEXITCODE) { throw "Could not download $url" }
+          $signature = Get-AuthenticodeSignature $installer
+          "$($signature.Status): $($signature.SignerCertificate.Subject)"
+          if ($signature.Status -ne 'Valid' -or $signature.SignerCertificate.Subject -notmatch '^CN=Apple Inc\.,') {
+            throw 'The Swift installer is not signed by Apple.'
+          }
+          $process = Start-Process -Wait -PassThru -FilePath $installer -ArgumentList '/quiet'
+          if ($process.ExitCode) { throw "The Swift installer failed with exit code $($process.ExitCode)." }
+          foreach ($scope in 'Machine', 'User') {
+            foreach ($entry in [Environment]::GetEnvironmentVariables($scope).GetEnumerator()) {
+              if ($entry.Key -eq 'Path') {
+                $entry.Value -split ';' | Where-Object { $_ -match 'Swift' } | Out-File -Append $env:GITHUB_PATH
+              } elseif ($entry.Key -match '^(SDKROOT|SWIFT)') {
+                "$($entry.Key)=$($entry.Value)" | Out-File -Append $env:GITHUB_ENV
+              }
+            }
+          }
+
+      - name: Show toolchain version
+        run: swift --version
+
+      # In two steps, because one build of everything from clean once stopped for ever.
+      - name: Build AnglesiteCore (debug)
+        id: build-core
+        run: |
+          scripts/windows-swift.ps1 -Log "$env:RUNNER_TEMP\swift.log" -Minutes 14 -Tries 2 `
+            -Arguments 'build', '-c', 'debug', '--target', 'AnglesiteCore'
+
+      - name: Build the rest and the tests (debug)
+        id: build-tests
+        run: |
+          scripts/windows-swift.ps1 -Log "$env:RUNNER_TEMP\swift.log" -Minutes 10 -Tries 3 `
+            -Arguments 'build', '-c', 'debug', '--build-tests'
+
+      # Some portable tests start /bin/sh and /usr/bin/env. Windows reads those paths from the root
+      # of the current drive, so point both at the runner's Git for Windows.
+      - name: Give the tests a /bin and a /usr
+        run: |
+          $git = 'C:\Program Files\Git'
+          foreach ($drive in @((Split-Path -Qualifier $PWD), 'C:') | Select-Object -Unique) {
+            if (-not (Test-Path "$drive\usr")) { New-Item -ItemType Junction -Path "$drive\usr" -Target "$git\usr" }
+            if (-not (Test-Path "$drive\bin")) { New-Item -ItemType Junction -Path "$drive\bin" -Target "$git\usr\bin" }
+          }
+
+      # The same split as the other lanes (#1344): the suites with wall-clock limits run alone.
+      - name: Read the list of timing-sensitive suites
+        shell: bash
+        run: |
+          source scripts/lib/timing-sensitive-tests.sh
+          echo "TIMING_SENSITIVE_TEST_FILTER=$TIMING_SENSITIVE_TEST_FILTER" >> "$GITHUB_ENV"
+
+      - name: Test
+        id: test
+        run: |
+          scripts/windows-swift.ps1 -Log "$env:RUNNER_TEMP\swift.log" -Minutes 12 `
+            -Arguments 'test', '-c', 'debug', '--skip-build', '--skip', $env:TIMING_SENSITIVE_TEST_FILTER
+
+      - name: Test (timing-sensitive suites, isolated process)
+        id: test-timing-sensitive
+        run: |
+          scripts/windows-swift.ps1 -Log "$env:RUNNER_TEMP\swift.log" -Minutes 4 `
+            -Arguments 'test', '-c', 'debug', '--skip-build', '--filter', $env:TIMING_SENSITIVE_TEST_FILTER
+
+      # The script knows only paths such as /d/a/File.swift, so change D:\a\File.swift to that first.
+      # Only in a drive path: a failure message can have a backslash of its own, as in "# About\n".
+      - name: Surface Swift errors (annotations + job summary)
+        if: failure() && (steps.build-core.outcome == 'failure' || steps.build-tests.outcome == 'failure' || steps.test.outcome == 'failure' || steps.test-timing-sensitive.outcome == 'failure')
+        shell: bash
+        run: |
+          sed -E ':a; s#((^|[^A-Za-z])[A-Za-z]:[^ :"\\]*)\\+#\1/#; ta; s#(^|[^A-Za-z])([A-Za-z]):/#\1/\L\2/#g' "$RUNNER_TEMP/swift.log" > "$RUNNER_TEMP/swift-unix.log"
+          GITHUB_WORKSPACE="$(cygpath -u "$GITHUB_WORKSPACE")" scripts/annotate-swift-log.sh "$RUNNER_TEMP/swift-unix.log" "windows-build-test"
