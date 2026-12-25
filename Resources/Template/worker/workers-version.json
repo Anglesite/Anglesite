@@ -3,7 +3,7 @@
   "description": "Pinned @dwk/workers version range for this template. Read by Anglesite during scaffold and social-feature enablement. Updated when a new @dwk/workers release ships.",
   "version": "1.0.0-beta.2",
   "range": "1.0.0-beta.2",
-  "note": "IndieAuth, Webmention (inbound receive, V-3.1), Micropub (V-3.2), WebSub (hub, V-3.3), Microsub (reader, V-4.3), and ActivityPub (actor, V-4.1) are pinned to the exact published betas composed into worker.ts and verified by the template Worker integration suite; the remaining social packages remain gated on their conformance status until composed.",
+  "note": "IndieAuth, Webmention (inbound receive, V-3.1), Micropub (V-3.2), WebSub (hub, V-3.3), Microsub (reader, V-4.3), and ActivityPub (actor, V-4.1) are pinned to the exact published versions composed into worker.ts and verified by the template Worker integration suite; the remaining social packages remain gated on their conformance status until composed. `version` and `range` name the first release of the whole set that this template had; `packages` has the present versions.",
   "packages": {
     "@dwk/indieauth": "1.0.0",
     "@dwk/webmention": "1.0.1",

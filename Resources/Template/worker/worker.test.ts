@@ -3275,6 +3275,21 @@ test("Mastodon API: a web app may read it from its own address (#2687)", async (
   expect((await mastodonFetch("/oauth/token", { method: "OPTIONS" })).status).toBe(204);
 });
 
+test("Mastodon API: an app can sign out after its address reached the sign-in limit", async () => {
+  const token = await mastodonSignIn();
+  const { app } = await mastodonApprovalPage();
+  const address = { "CF-Connecting-IP": "203.0.113.88" };
+  for (let request = 1; request <= 20; request += 1) await mastodonForm("/oauth/token", {}, address);
+  expect((await mastodonForm("/oauth/token", {}, address)).status).toBe(429);
+
+  const signOut = { client_id: app.client_id, client_secret: app.client_secret, token };
+  for (let request = 1; request <= 20; request += 1) {
+    expect((await mastodonForm("/oauth/revoke", signOut, address)).status, `request ${request}`).toBe(200);
+  }
+  expect((await readAs(token, "/api/v1/accounts/verify_credentials")).status).toBe(401);
+  expect((await mastodonForm("/oauth/revoke", signOut, address)).status).toBe(429);
+});
+
 test("Mastodon API: the approval page names the app and where it goes, and can return to it (#2687)", async () => {
   const { page, html } = await mastodonApprovalPage(mastodonCallback, "<b>Ice Cubes</b>");
   expect(page.status).toBe(200);
@@ -3346,7 +3361,6 @@ test("Mastodon API: one address can't fill the database, and no request is large
   }
   expect((await mastodonForm("/api/v1/apps", app, address)).status).toBe(429);
   expect((await mastodonForm("/oauth/token", {}, address)).status).toBe(429);
-  expect((await mastodonForm("/oauth/revoke", {}, address)).status).toBe(429);
   expect((await mastodonForm("/api/v1/apps", app)).status).toBe(200);
   expect((await mastodonForm("/api/v1/apps", { ...app, client_name: "x".repeat(17_000) })).status).toBe(413);
 });
