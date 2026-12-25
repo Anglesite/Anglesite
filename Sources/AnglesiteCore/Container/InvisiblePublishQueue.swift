@@ -244,7 +244,7 @@ public actor InvisiblePublishQueue {
         if publishTask == nil { transition(to: .paused) }
     }
 
-    /// Ends a ``pause()``. With `publishingNow`, pending work publishes at once when online
+    /// Ends a ``pause(goingBackFrom:)``. With `publishingNow`, pending work publishes at once when online
     /// (Resume Publishing, #2213: the pause already served as the debounce). Without it, pending
     /// work goes back on the normal schedule (the owner chose Publish Site, #2315, which publishes
     /// itself): debounced when online, parked when offline.
@@ -263,7 +263,7 @@ public actor InvisiblePublishQueue {
         }
     }
 
-    /// Whether background publishing is paused — see ``pause()``.
+    /// Whether background publishing is paused — see ``pause(goingBackFrom:)``.
     public func isPublishingPaused() -> Bool { isPaused }
 
     /// The queue's current lifecycle state.
