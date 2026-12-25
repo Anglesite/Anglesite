@@ -24,7 +24,7 @@ See [`docs/build-plan.md`](docs/build-plan.md) for the full phased status.
 ## Documentation
 
 - [Build plan](docs/build-plan.md) — phased implementation roadmap
-- [High-level design](../anglesite/docs/dev/mac-app-design.md) — companion design doc in the sidecar repo
+- [High-level design](https://github.com/Anglesite/anglesite-skills/blob/main/docs/dev/mac-app-design.md) — companion design doc in the sidecar repo
 
 ## Requirements
 
@@ -160,7 +160,7 @@ swift run anglesite-windows
 
 ## Relationship to the sidecar repo
 
-This repo expects a sibling checkout of the sidecar repo, [`Anglesite/anglesite-skills`](https://github.com/Anglesite/anglesite-skills), in a directory named `anglesite` next to this one (both under the same parent directory) — or set `ANGLESITE_SIDECAR_SRC` to point elsewhere (`ANGLESITE_PLUGIN_SRC` remains a compatibility alias). The sibling repo supplies the **MCP sidecar** (`server/`), which the container-image scripts (`scripts/vendor-container-image.sh`, `scripts/build-podman-image.sh`) stage into the dev-server image; the MCP end-to-end tests also spawn it directly from the checkout (`ANGLESITE_PLUGIN_PATH`). Nothing from the sibling repo is bundled into the app itself anymore (#466).
+This repo expects a sibling checkout of the sidecar repo, [`Anglesite/anglesite-skills`](https://github.com/Anglesite/anglesite-skills), in a directory named `anglesite-skills` next to this one (both under the same parent directory) — or set `ANGLESITE_SIDECAR_SRC` to point elsewhere (`ANGLESITE_PLUGIN_SRC` remains a compatibility alias). Do not name it `anglesite`: on macOS's case-insensitive file system that is this app checkout itself. The sibling repo supplies the **MCP sidecar** (`server/`), which the container-image scripts (`scripts/vendor-container-image.sh`, `scripts/build-podman-image.sh`) stage into the dev-server image; the MCP end-to-end tests also spawn it directly from the checkout (`ANGLESITE_PLUGIN_PATH`). Nothing from the sibling repo is bundled into the app itself anymore (#466).
 
 `Resources/container-image/` is a gitignored local build artifact, so it's never rebuilt automatically — if your sidecar checkout was already vendored before pulling an app change that bumps the required MCP protocol version, the image quietly keeps serving the old one. `scripts/lib/stage-dev-image-context.sh` guards against the current known case (the MCP 2026-07-28 stateless spec, #1277): both vendor scripts refuse to stage a sidecar checkout older than the pinned minimum version and tell you how to update it. When in doubt, `git -C ../anglesite-skills pull` and re-run the vendor script before debugging an MCP failure.
 
