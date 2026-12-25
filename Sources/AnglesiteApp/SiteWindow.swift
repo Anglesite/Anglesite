@@ -1457,6 +1457,11 @@ struct SiteWindow: View {
                 }
             }
         }
+        .sheet(isPresented: $bindableModel.deploy.workerTakeoverPresented) {
+            if let offer = model.deploy.workerTakeoverOffer {
+                WorkerTakeoverSheetView(model: model.deploy, offer: offer)
+            }
+        }
         .sheet(isPresented: $bindableModel.deploy.domainConflictPresented) {
             if case .conflict(let hostname, let ownedBy) = model.deploy.domainAttachStatus {
                 DomainConflictSheetView(hostname: hostname, ownedBy: ownedBy) {
