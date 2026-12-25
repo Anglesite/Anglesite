@@ -100,6 +100,7 @@ struct ContentConfigParser {
         // A loader that isn't read can give its entries any id.
         var unread = files
         unread.hasCustomIDs = true
+        unread.isLoaderUnread = true
         var schema = (fields: DeclaredCollection.Schema.none, refusesOthers: false)
         for member in members {
             switch member {

@@ -112,7 +112,8 @@ public enum ContentScanner {
     // MARK: - Posts
 
     private static func scanPosts(_ projectRoot: URL, siteID: String) -> [SiteContentGraph.Post] {
-        let own = scanOwnEntries(projectRoot, siteID: siteID)
+        let addresses = EntryAddresses(projectRoot: projectRoot)
+        let own = scanOwnEntries(projectRoot, siteID: siteID, addresses: addresses)
         // A site can load a folder with a known name as a collection of its own; its entries are
         // listed once, under the name the site gives them.
         let ownPaths = Set(own.map(\.filePath))
@@ -124,32 +125,38 @@ public enum ContentScanner {
                 let relPosix = relativePosix(abs, from: projectRoot)
                 if !isEntryFile(relPosix) || ownPaths.contains(relPosix) { continue }
                 out.append(entry(
-                    abs, filePath: relPosix, siteID: siteID, collection: collection,
-                    fileSlug: basenameWithoutExtension(abs)))
+                    abs, filePath: relPosix, siteID: siteID,
+                    collection: addresses.collection(ofFile: relPosix) ?? .conventional(collection),
+                    routeBase: addresses.folder(ofCollection: collection)))
             }
         }
         return out + own
     }
 
+    /// The address `/<collection>/<file name>/` of each entry in a collection that Anglesite knows.
+    /// It was taken for the real one until #2772, so the last publish can have it on record.
+    static func formerAddresses(projectRoot: URL) -> Set<String> {
+        Set(scanPosts(projectRoot, siteID: "")
+            .filter { knownCollections.contains($0.collection) && $0.filePath.hasPrefix("src/content/\($0.collection)/") }
+            .map { EntryAddresses.encoded(EntryAddresses.path(collection: $0.collection, folder: nil, slug: $0.slug)) })
+    }
+
     /// The entries of the collections the site brought itself (#2675), from the folders its content
     /// config loads them from.
-    private static func scanOwnEntries(_ projectRoot: URL, siteID: String) -> [SiteContentGraph.Post] {
-        let collections = FrontmatterSchemaReader.declaredCollections(siteDirectory: projectRoot)
-            .collections.filter(\.isSiteOwn)
-        guard !collections.isEmpty else { return [] }
-        let routes = entryRoutes(projectRoot, collections: collections.map(\.name))
+    private static func scanOwnEntries(
+        _ projectRoot: URL, siteID: String, addresses: EntryAddresses
+    ) -> [SiteContentGraph.Post] {
         var seen: Set<String> = []
         var ids: Set<String> = []
         var out: [SiteContentGraph.Post] = []
-        for collection in collections {
+        for collection in addresses.ownCollections {
             guard let directory = collection.directory else { continue }
             for abs in walk(projectRoot.appendingPathComponent(directory), skippingBuildFolders: true) {
                 let relPosix = relativePosix(abs, from: projectRoot)
                 guard collection.contains(relPosix), seen.insert(relPosix).inserted else { continue }
                 let post = entry(
-                    abs, filePath: relPosix, siteID: siteID, collection: collection.name,
-                    fileSlug: collection.entryID(relPosix), declaration: collection,
-                    routeBase: routes[collection.name])
+                    abs, filePath: relPosix, siteID: siteID, collection: collection,
+                    routeBase: addresses.folder(ofCollection: collection.name))
                 // Two files can have the same `slug`; the owner sees both.
                 let isNew = ids.insert(post.id).inserted
                 out.append(isNew ? post : post.with(id: "\(siteID):post:\(collection.identifier(slug: relPosix))"))
@@ -159,11 +166,13 @@ public enum ContentScanner {
     }
 
     private static func entry(
-        _ abs: URL, filePath: String, siteID: String, collection: String, fileSlug: String,
-        declaration: DeclaredCollection? = nil, routeBase: String? = nil
+        _ abs: URL, filePath: String, siteID: String, collection: DeclaredCollection, routeBase: String?
     ) -> SiteContentGraph.Post {
         let fm = readFrontmatter(abs)
-        let slug = stringField(fm, "slug") ?? fileSlug
+        let ownSlug = stringField(fm, "slug")
+        let entryID = collection.entryID(filePath)
+        // An entry of a collection that Anglesite knows is identified by its file's name alone.
+        let slug = ownSlug ?? (collection.isSiteOwn ? entryID : basenameWithoutExtension(abs))
         let title = stringField(fm, "title")
             ?? stringField(fm, "name")
             ?? stringField(fm, "itemReviewed")
@@ -171,9 +180,9 @@ public enum ContentScanner {
         let tags: [String]
         if case let .array(t)? = fm["tags"] { tags = t } else { tags = [] }
         return SiteContentGraph.Post(
-            id: "\(siteID):post:\(declaration?.identifier(slug: slug) ?? slug)",
+            id: "\(siteID):post:\(collection.isSiteOwn ? collection.identifier(slug: slug) : slug)",
             siteID: siteID,
-            collection: collection,
+            collection: collection.name,
             slug: slug,
             title: title,
             draft: fm["draft"] == .bool(true),
@@ -184,41 +193,14 @@ public enum ContentScanner {
             filePath: filePath,
             lastModified: mtime(abs),
             routeBase: routeBase,
-            hasKnownAddress: declaration?.files.hasCustomIDs != true
+            addressSlug: ownSlug == nil && entryID != slug ? entryID : nil,
+            hasKnownAddress: !collection.hasUnknownIDs
         )
     }
 
     /// Whether a file has an extension Astro's content loaders read entries from.
     static func isEntryFile(_ path: String) -> Bool {
         entryExtensions.contains(fileExtension(URL(fileURLWithPath: path)))
-    }
-
-    /// Where each collection's entries are served: the folder of the dynamic page that loads the
-    /// collection and renders one entry of it. dwk.io's `src/pages/[...slug].astro` puts `projects`
-    /// at `/`, and a `src/pages/work/[id].astro` would put it at `/work/`. A collection that no
-    /// such page renders is left out, so its entries keep the `/<collection>/` convention.
-    private static func entryRoutes(_ projectRoot: URL, collections: [String]) -> [String: String] {
-        var routes: [String: Set<String>] = [:]
-        for page in walk(projectRoot.appendingPathComponent("src/pages")) where fileExtension(page) == ".astro" {
-            var folders = relativePosix(page, from: projectRoot).split(separator: "/").dropFirst(2)
-            // `work/[slug]/index.astro` is the same page as `work/[slug].astro`.
-            if folders.count > 1, folders.last == "index.astro" { folders.removeLast() }
-            guard folders.popLast()?.contains("[") == true, !folders.contains(where: { $0.contains("[") }),
-                  let source = try? String(contentsOf: page, encoding: .utf8),
-                  // A tag page or a paged list also loads the collection, but renders no entry.
-                  source.contains("render("), !source.contains("paginate(") else { continue }
-            let base = folders.isEmpty ? "/" : "/\(folders.joined(separator: "/"))/"
-            for collection in collections
-            where ["'", "\"", "`"].contains(where: { source.contains("getCollection(\($0)\(collection)\($0)") }) {
-                routes[collection, default: []].insert(base)
-            }
-        }
-        // When several pages do, the one named for the collection, else the most specific one.
-        return routes.reduce(into: [:]) { result, route in
-            let named = "/\(route.key)/"
-            result[route.key] = route.value.contains(named)
-                ? named : route.value.max { ($0.count, $0) < ($1.count, $1) }
-        }
     }
 
     // MARK: - Images
@@ -271,7 +253,7 @@ public enum ContentScanner {
     /// Recursively collect files under `dir` in sorted order. Missing dir → empty.
     /// `skippingBuildFolders` leaves out hidden files and folders like `node_modules`, for a folder
     /// that a site's config names rather than one the template has.
-    private static func walk(_ dir: URL, skippingBuildFolders: Bool = false) -> [URL] {
+    static func walk(_ dir: URL, skippingBuildFolders: Bool = false) -> [URL] {
         let fm = FileManager.default
         guard let entries = try? fm.contentsOfDirectory(
             at: dir, includingPropertiesForKeys: [.isDirectoryKey],
@@ -291,7 +273,7 @@ public enum ContentScanner {
     }
 
     /// POSIX path of `url` relative to `base` (forward slashes, no leading slash).
-    private static func relativePosix(_ url: URL, from base: URL) -> String {
+    static func relativePosix(_ url: URL, from base: URL) -> String {
         let urlComponents = url.standardizedFileURL.pathComponents
         let baseComponents = base.standardizedFileURL.pathComponents
         guard urlComponents.starts(with: baseComponents) else { return url.path }

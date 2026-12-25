@@ -293,7 +293,7 @@ struct DeclaredCollectionTests {
             == ContentTypeRegistry().collectionBackedTypeIDs)
         let posts = ContentScanner.scan(projectRoot: root, siteID: siteID).posts
         #expect(posts.map(\.id) == ["site-1:post:welcome", "site-1:post:one"])
-        #expect(posts.map(postRoute(for:)) == ["/blog/welcome/", "/notes/one/"])
+        #expect(posts.map(postRoute(for:)) == ["/blog/welcome/", "/notes/2026/one/"])
     }
 
     private var templateConfig: URL {

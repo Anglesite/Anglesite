@@ -24,14 +24,18 @@ public enum RepurposePrompt {
     /// Assembles the generation prompt from the spec's constraints (limit, URL policy,
     /// hashtags, style) plus the post's title/summary/body. `preamble` is the site's optional
     /// brand-voice guidance, prepended so it frames the whole request; nil just drops the
-    /// section.
-    public static func build(post: PostSource, postURL: String, spec: PlatformPostSpec,
+    /// section. Without a `postURL`, the text has no link.
+    public static func build(post: PostSource, postURL: String?, spec: PlatformPostSpec,
                              preamble: String?) -> String {
         var rules: [String] = []
         rules.append("Hard limit: \(spec.charLimit) characters total — shorter is better.")
-        rules.append(spec.includesURL
-            ? "End with the post's link: \(postURL)"
-            : "Do not include any URL (\(spec.platform) strips links); say 'link in bio' instead.")
+        if !spec.includesURL {
+            rules.append("Do not include any URL (\(spec.platform) strips links); say 'link in bio' instead.")
+        } else if let postURL {
+            rules.append("End with the post's link: \(postURL)")
+        } else {
+            rules.append("Do not include any URL.")
+        }
         rules.append(spec.allowsHashtags
             ? "A few relevant hashtags are welcome."
             : "No hashtags.")
@@ -59,7 +63,7 @@ public protocol PostRepurposing: Sendable {
     /// comes back as a ``PlatformPostVariant`` with ``PlatformPostVariant/failure`` set, so one
     /// bad generation never hides the others' results. `siteID`/`siteDirectory` scope the
     /// assistant's context to the site being worked on.
-    func variants(post: PostSource, postURL: String, specs: [PlatformPostSpec], preamble: String?,
+    func variants(post: PostSource, postURL: String?, specs: [PlatformPostSpec], preamble: String?,
                   siteID: String, siteDirectory: URL) async -> [PlatformPostVariant]
 }
 
@@ -93,7 +97,7 @@ public struct FoundationModelPostRepurposer: PostRepurposing {
     /// Generates the variants serially (one shared assistant context) rather than in parallel;
     /// if the assistant tier is unavailable, every spec gets the same user-facing
     /// "unavailable" failure rather than an error.
-    public func variants(post: PostSource, postURL: String, specs: [PlatformPostSpec], preamble: String?,
+    public func variants(post: PostSource, postURL: String?, specs: [PlatformPostSpec], preamble: String?,
                          siteID: String, siteDirectory: URL) async -> [PlatformPostVariant] {
         guard let assistant = ContentAssistantFactory.make(tier: .privateCloudCompute) else {
             return specs.map { PlatformPostVariant(
@@ -110,7 +114,7 @@ public struct FoundationModelPostRepurposer: PostRepurposing {
     }
 
     /// Spec §5.3: validate in Swift → one retry with the measured overshoot → fail with a message.
-    private func variant(for spec: PlatformPostSpec, post: PostSource, postURL: String,
+    private func variant(for spec: PlatformPostSpec, post: PostSource, postURL: String?,
                          preamble: String?, assistant: any ContentAssistant,
                          context: AssistantContext) async -> PlatformPostVariant {
         let prompt = RepurposePrompt.build(post: post, postURL: postURL, spec: spec, preamble: preamble)

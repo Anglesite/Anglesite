@@ -134,6 +134,26 @@ struct SocialAddressChangeTests {
         #expect(!post.contains("workers.dev"))
     }
 
+    /// Until #2772, a post served at `/old-post/` was sent out as `/blog/old-post/`.
+    @Test("a post syndicated with a wrong address isn't posted again with the right one")
+    func correctedAddress() async throws {
+        let site = try makeSite()
+        defer { site.remove() }
+        await syndicate(site, from: newBase)
+        #expect(site.network.statuses.count == 1)
+
+        let page = site.source.appendingPathComponent("src/pages/[slug].astro")
+        try FileManager.default.createDirectory(at: page.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try Data("const all = await getCollection('blog'); render(post)".utf8).write(to: page)
+        await syndicate(site, from: newBase)
+        #expect(site.network.statuses.count == 1)
+
+        try site.write("new-post", body: "Hello.")
+        await syndicate(site, from: newBase)
+        #expect(site.network.statuses.count == 2)
+        #expect(site.network.statuses.last?.removingPercentEncoding?.contains("\(Self.domain)/new-post/") == true)
+    }
+
     @Test("a post that the platform accepted but the ledger lost keeps its key at the domain")
     func syndicationKey() async throws {
         let site = try makeSite()

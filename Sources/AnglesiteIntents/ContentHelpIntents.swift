@@ -221,8 +221,7 @@ public struct RepurposePostIntent: AppIntent {
         let businessType = SiteBusinessType.read(sourceDirectory: sourceDirectory)
         let variants = await repurposer.variants(
             post: post,
-            postURL: PostSource.postURL(
-                domain: domain.isEmpty ? "example.com" : domain, collection: post.collection, slug: post.slug),
+            postURL: post.url(domain: domain.isEmpty ? "example.com" : domain),
             specs: RepurposePlatformSpecs.all,
             preamble: BrandVoiceGuidance.preamble(
                 conventions: nil, businessType: businessType, sourceDirectory: sourceDirectory),
@@ -231,7 +230,7 @@ public struct RepurposePostIntent: AppIntent {
         let block = RepurposeReply.text(postTitle: post.title, variants: variants)
         let summary = ContentHelpDialogs.repurposeSummary(
             postTitle: post.title, platformCount: variants.count - failed, failedCount: failed)
-        let dialog = domain.isEmpty ? "\(RepurposeReply.missingDomainWarning) \(summary)" : summary
+        let dialog = [RepurposeReply.linkWarning(for: post, domain: domain), summary].compactMap { $0 }.joined(separator: " ")
         return (block, dialog)
     }
 }

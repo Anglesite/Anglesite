@@ -77,6 +77,9 @@ public actor SiteContentGraph {
         /// The address of the folder that serves the entry (`/` or `/work/`), when the site's pages
         /// show it (#2675); `nil` for the `/<collection>/` convention. See `postRoute(for:)`.
         public let routeBase: String?
+        /// What the address ends in when that isn't the slug: `2026/hello` for an entry in a folder
+        /// of its collection (#2772). See `postAddress(for:)`.
+        public let addressSlug: String?
         /// `false` when the site works out its entries' addresses in code (`generateId`), so the
         /// slug here isn't what the address ends in. See `postAddress(for:)`.
         public let hasKnownAddress: Bool
@@ -94,6 +97,7 @@ public actor SiteContentGraph {
             filePath: String,
             lastModified: Date,
             routeBase: String? = nil,
+            addressSlug: String? = nil,
             hasKnownAddress: Bool = true
         ) {
             self.id = id
@@ -107,6 +111,7 @@ public actor SiteContentGraph {
             self.filePath = filePath
             self.lastModified = lastModified
             self.routeBase = routeBase
+            self.addressSlug = addressSlug
             self.hasKnownAddress = hasKnownAddress
         }
 
@@ -115,7 +120,8 @@ public actor SiteContentGraph {
             Post(
                 id: id ?? self.id, siteID: siteID, collection: collection, slug: slug, title: title ?? self.title,
                 draft: draft, publishDate: publishDate, tags: tags, filePath: filePath,
-                lastModified: lastModified, routeBase: routeBase, hasKnownAddress: hasKnownAddress)
+                lastModified: lastModified, routeBase: routeBase, addressSlug: addressSlug,
+                hasKnownAddress: hasKnownAddress)
         }
     }
 

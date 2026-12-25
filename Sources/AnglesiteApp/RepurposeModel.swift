@@ -24,8 +24,8 @@ final class RepurposeModel: Identifiable {
     /// The owner summary of `errorFailure`; `errorMessageDetail` holds its Show Details text.
     var errorMessage: String? { errorFailure?.summary }
     var errorMessageDetail: String? { errorFailure?.detail }
-    /// Set when the site has no configured domain — `RepurposeReply.missingDomainWarning`,
-    /// shown so the owner knows the links in each variant point at `example.com` (#465, Task 16
+    /// Set when the links in the variants aren't right (`RepurposeReply.linkWarning`). With no
+    /// configured domain, the owner must know that they point at `example.com` (#465, Task 16
     /// domain-resolution correction: the app writes `DOMAIN`, not `SITE_DOMAIN`, into
     /// `.site-config`, so this reuses `WebsiteAnalyticsAsset.bestHost` rather than a raw key read).
     var domainWarning: String?
@@ -63,15 +63,14 @@ final class RepurposeModel: Identifiable {
         self.post = post
         let config = (try? String(contentsOf: sourceDirectory.appendingPathComponent(".site-config"), encoding: .utf8)) ?? ""
         let domain = WebsiteAnalyticsAsset.bestHost(from: config, fallback: "")
-        domainWarning = domain.isEmpty ? RepurposeReply.missingDomainWarning : nil
+        domainWarning = RepurposeReply.linkWarning(for: post, domain: domain)
         let conventions = await conventionsStore.load()
         let preamble = BrandVoiceGuidance.preamble(
             conventions: conventions, businessType: SiteBusinessType.read(sourceDirectory: sourceDirectory),
             sourceDirectory: sourceDirectory)
         variants = await repurposer.variants(
             post: post,
-            postURL: PostSource.postURL(
-                domain: domain.isEmpty ? "example.com" : domain, collection: post.collection, slug: post.slug),
+            postURL: post.url(domain: domain.isEmpty ? "example.com" : domain),
             specs: RepurposePlatformSpecs.all,
             preamble: preamble, siteID: siteID, siteDirectory: sourceDirectory)
     }

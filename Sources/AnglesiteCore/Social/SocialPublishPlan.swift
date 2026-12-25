@@ -13,8 +13,8 @@ public enum SocialPublishPlan {
         /// Project-relative POSIX path of the source markdown file, for display and tracing.
         public let sourceFile: String
         /// The entry's public URL on the deployed site — the Webmention `source` every outbound
-        /// send will claim. Derived from the collection path and slug, since planning runs
-        /// without a built site to consult.
+        /// send will claim. Derived from the site's pages and the entry's file (`EntryAddresses`),
+        /// since planning runs without a built site to consult.
         public let canonicalURL: URL
         /// External `http(s)` URLs this entry links to (reply/bookmark/like/repost frontmatter
         /// plus body links), deduplicated, sorted, and with same-host links excluded — a site
@@ -109,6 +109,7 @@ public enum SocialPublishPlan {
 
         let siteHosts = Set(([baseHost] + otherAddresses.compactMap(\.host)).map { $0.lowercased() })
 
+        let addresses = EntryAddresses(projectRoot: projectRoot)
         let contentRoot = projectRoot.appendingPathComponent("src/content", isDirectory: true)
         let files = walk(contentRoot).filter { entryExtensions.contains($0.pathExtension.lowercased()) }
         let entries = files.compactMap { file -> Entry? in
@@ -117,9 +118,8 @@ public enum SocialPublishPlan {
             if isDraft(frontmatter["draft"]) || isFutureDated(frontmatter, after: referenceDate) { return nil }
 
             let relPath = relativePosix(file, from: projectRoot)
-            guard let canonical = canonicalURL(for: relPath, frontmatter: frontmatter, siteBase: siteBase) else {
-                return nil
-            }
+            guard let path = entryPath(for: relPath, frontmatter: frontmatter, addresses: addresses),
+                  let canonical = URL(string: path, relativeTo: siteBase)?.absoluteURL else { return nil }
 
             let targets = webmentionTargets(in: source, frontmatter: frontmatter, excludingHosts: siteHosts)
             let posseTargets = posseTargets(in: frontmatter)
@@ -135,21 +135,13 @@ public enum SocialPublishPlan {
         return Plan(entries: entries.sorted { $0.sourceFile < $1.sourceFile })
     }
 
-    private static func canonicalURL(
-        for relPath: String,
-        frontmatter: [String: FrontmatterValue],
-        siteBase: URL
-    ) -> URL? {
-        let parts = relPath.split(separator: "/").map(String.init)
-        guard parts.count >= 4, parts[0] == "src", parts[1] == "content" else { return nil }
-        let collection = parts[2]
-        guard !excludedCollections.contains(collection) else { return nil }
-        let collectionRelParts = Array(parts.dropFirst(3))
-        guard let lastPart = collectionRelParts.last else { return nil }
-        let fallbackSlug = (collectionRelParts.dropLast() + [basenameWithoutExtension(lastPart)])
-            .joined(separator: "/")
-        let slug = string(frontmatter["slug"]) ?? fallbackSlug
-        return URL(string: "/\(collection)/\(slug)/", relativeTo: siteBase)?.absoluteURL
+    /// The path of a publishable entry's page, or `nil` when it has none, or none that is known.
+    static func entryPath(
+        for relPath: String, frontmatter: [String: FrontmatterValue], addresses: EntryAddresses
+    ) -> String? {
+        let parts = relPath.split(separator: "/")
+        guard parts.count >= 4, !excludedCollections.contains(String(parts[2])) else { return nil }
+        return addresses.path(ofFile: relPath, frontmatter: frontmatter)
     }
 
     private static func webmentionTargets(
@@ -257,11 +249,6 @@ public enum SocialPublishPlan {
     static func string(_ value: FrontmatterValue?) -> String? {
         if case let .string(s)? = value, !s.isEmpty { return s }
         return nil
-    }
-
-    private static func basenameWithoutExtension(_ fileName: String) -> String {
-        guard let dot = fileName.lastIndex(of: ".") else { return fileName }
-        return String(fileName[..<dot])
     }
 
     static func walk(_ dir: URL) -> [URL] {

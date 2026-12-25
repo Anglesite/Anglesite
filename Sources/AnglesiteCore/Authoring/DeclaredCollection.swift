@@ -42,6 +42,8 @@ public struct DeclaredCollection: Sendable, Equatable {
         var patterns: [String] = []
         /// Whether the site works out the entries' ids itself (`generateId`).
         var hasCustomIDs = false
+        /// Whether the loader is written in a way that isn't read, so that its ids can be custom.
+        var isLoaderUnread = false
     }
 
     /// What is known about the collection's fields.
@@ -64,12 +66,23 @@ public struct DeclaredCollection: Sendable, Equatable {
     /// Whether an entry with a field that the schema doesn't have stops the site's build.
     var refusesOtherFields = false
 
+    /// The collection `name` as Anglesite's template has it, in its own folder of `src/content/`.
+    static func conventional(_ name: String) -> DeclaredCollection {
+        let folder = "src/content/\(name)"
+        return DeclaredCollection(name: name, files: .init(folder: .init(base: folder, directory: folder)), schema: .none)
+    }
+
     /// Whether the site brought this collection itself. A name Anglesite knows, in the folder it
     /// knows it by, isn't: those keep working as they do on a site made with Anglesite.
     var isSiteOwn: Bool {
         guard let directory else { return false }
         return !ContentScanner.knownCollections.contains(name) || directory != "src/content/\(name)"
     }
+
+    /// Whether the entries' addresses can't be known, because the site works out their ids in code.
+    /// The template loads `blog` through a function of its own, which isn't read, so a loader that
+    /// isn't read says nothing about a collection that Anglesite knows.
+    var hasUnknownIDs: Bool { files.hasCustomIDs && (isSiteOwn || !files.isLoaderUnread) }
 
     /// Whether an entry with this field stops the site's build. `false` when that isn't sure,
     /// because the schema has more than was read.
