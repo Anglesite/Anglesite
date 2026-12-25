@@ -1,8 +1,9 @@
 certs/
 caddy/logs/
-site/state/
+site/state*/
 site/*.tok
 site/*.log
 site/pid
 *.json
 __pycache__/
+pf/

@@ -21,6 +21,15 @@ is only on `ghcr.io`, and the first test computer couldn't reach `pkg-containers
 `lab.py` signs in to the site (Micropub, and the Mastodon API) and has helpers. `example-posts.py` posts text,
 HTML, an article, a JPEG, a WebP and a photo with no text.
 
+### Pixelfed scripts
+
+- `pixelfed.sh` does step 4 with `v0.15.2`. It makes the users `bob` and `carol` with API tokens in `pf/`, and
+  permits `10.77.0.*` in `isPublicIp` (`Helpers.php`). That is the only change to Pixelfed's code.
+- `TEMPLATE=... sh restart-site.sh shipped|cavage [fresh]` restarts the site, with its own signatures or with
+  draft-cavage only. `fresh` starts with a new site state.
+- `pf_lab.py` has the Pixelfed helpers. Run `t_follow.py`, `example-posts.py`, `t_posts.py`, `t_inter.py`,
+  `t_inter2.py`, `t_edit.py` and `t_small.py` in this order in `cavage`. Then run `t_shipped.py` in `shipped fresh`.
+
 ## Test
 
 - Find the handle, which has a dot and a hyphen, and look at name, bio and picture.
