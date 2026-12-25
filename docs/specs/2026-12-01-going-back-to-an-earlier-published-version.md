@@ -82,7 +82,7 @@ markers (D6), it is app-owned state, never in `Source/`:
 | `changedPages` | the pages whose files differ from the previous entry's: an `.html` file added, removed or changed between the two asset manifests, as routes (`/`, `/menu/`). `nil` when either manifest is missing. |
 | `origin` | `edit` (background publish), `manual` (Publish Now) or `wentBack` (§3) |
 | `assetManifest` | a reference to the static-asset manifest this publish uploaded (path → `{hash, size}`), or `none` when it couldn't be recorded or verified. See "Asset manifests" below. |
-| `restoredFrom` | `wentBack` only: the `versionID` of the entry gone back to. Going back makes a **new** version (§3), so this links it to the version it reproduces. A `wentBack` entry copies that entry's `sourceCommit` and points at the same `assetManifest` (a reference, not a copy), so the resume question (§4) has a commit to restore and the next publish's `changedPages` compares against the pages actually live. |
+| `restoredFrom` | `wentBack` only: the `versionID` of the entry gone back to. Going back makes a **new** version (§3), so this links it to the version it reproduces. A `wentBack` entry copies that entry's `sourceCommit` and points at the same `assetManifest` (a reference, not a copy; a version that was built again (§3) has a manifest of its own), so the resume question (§4) has a commit to restore and the next publish's `changedPages` compares against the pages actually live. |
 
 The deploy also gains `--tag anglesite --message "<summary>"`, so the history reads sensibly in
 Cloudflare's own dashboard. The summary is plain text built from the same manifest comparison as
@@ -201,9 +201,22 @@ and page names, and never "commit", "deployment", "rollback" or "Worker".
      the upload from the switch.
    - **If Cloudflare asks for files** (the session's `buckets` aren't empty), it no longer holds
      some of the chosen version's files: the manifest was verified at publish (§1), so it can't
-     be drift. The app doesn't keep old builds, so going back stops with the "files are no longer
-     kept" message (§5) and leaves the live site as it was. Open question 1 asks whether that can
-     happen within the 30-day window.
+     be drift. The app then builds the version again (#2483, owner decision 2026-12-24), as it
+     does when Cloudflare no longer has the version at all:
+     - The build is of the entry's `sourceCommit`, in a checkout of its own in the container
+       (`PublishCheckout.Earlier`). `Source/` isn't touched.
+     - The packages are the ones installed today, so the checkout keeps today's `package.json`,
+       lockfile and tool settings. It also keeps today's `scripts/`, `src/lib/` and `worker/`, and an
+       EmDash site's other app-owned files, because the app pins them (#1958) and the Worker and its
+       settings are today's. So the pages can differ a little from the ones first published.
+     - It is a publish like any other (`EarlierVersionRebuild`): the pre-deploy check runs and can
+       refuse it, `cf deploy` puts it live, and the history gets a `wentBack` entry with a manifest
+       of its own. Cloudflare keeps the Worker's secrets.
+     - Nothing is asked first, because going back can be undone. The sheet says that the version is
+       being built again and that its pages can look a little different, and the live row says so
+       for as long as that build is live (`EarlierVersion.isRebuilt`).
+     - It needs the site's preview running and no backup or site check at work. An entry without a
+       `sourceCommit` can't be built, and gets the "no longer kept" messages (§5).
    - **Not a fallback: re-sending values.** The app does hold the ActivityPub signing key and
      the publish token in `SecretStore` (`ActivityPubKeyProvisioning`), but not every secret: some
      are set outside the app (e.g. IndieAuth's). Copying held values into an upload would make
@@ -275,11 +288,15 @@ owner decides what happens to that newer work.
 | Cause | What the owner sees |
 |---|---|
 | Offline | "Going back needs an internet connection." The button is disabled, and it re-enables when the connection returns, the same rule as `waitingForConnection`. |
-| Version past retention | The row is not listed. If it is chosen just as it expires: "That version is no longer kept. Choose a more recent one." |
+| Version past retention | The row is not listed. If it is chosen just as it expires, it is built again (below). Without a `sourceCommit`: "That version is no longer kept. Choose a more recent one." |
 | Cloudflare refuses (Durable Object change, missing storage binding) | "This version can't be restored because your site's settings have changed since then." The details go to the Debug pane (Logs are sacred). |
 | Cloudflare answers 10220 ("a secret has changed") | Never expected, because §3 doesn't roll back. It means the app sent the wrong request, so it is logged as an internal error: the generic "Going back didn't work. Your site is unchanged." with the details in the Debug pane, not the "settings have changed" copy, which would hide the bug. |
 | An older version is live outside the app (someone rolled back in Cloudflare's dashboard), so secret edits fail with 10215 | The app notices that the live version isn't the newest one, both at publish and when provisioning's `wrangler secret put` fails with 10215, and shows the site as gone back: the status reads "Publishing paused" and the list marks the matching row "Live now". Going back to that row through §3 makes the newest version the live one again, so provisioning works afterwards. |
-| Cloudflare no longer holds some of the version's files (§3) | "That version's pages are no longer kept. Choose a more recent one." The live site is unchanged, and publishing returns to how it was before. |
+| Cloudflare no longer has the version, or some of its files (§3) | The version is built again. The sheet says so while it runs and afterwards. |
+| The same, and the entry has no `sourceCommit` | "That version's pages are no longer kept. Choose a more recent one." The live site is unchanged, and publishing returns to how it was before. |
+| The same, and the site can't be built right now | "Anglesite has to build that version again, and it can't do that right now. Wait until your site's preview is showing and any backup or site check has finished, then try again." |
+| The pre-deploy check refuses that build | "That version didn't pass the checks that run before every publish, so it can't go live again. Your site is unchanged." The findings go to the Debug pane. |
+| That build or its publish fails | "Cloudflare no longer has that version, and building it again didn't work. Try again, or choose a more recent one." |
 | Sign-in expired | The existing sign-in flow, then retry. |
 | A publish is in progress | Wait for it, then go back. The queue serializes them. |
 
@@ -402,12 +419,9 @@ list never shows them: it is built from the app's own publish history (§1), not
 
 ## Open questions
 
-1. **How long Cloudflare keeps an old version's files.** The spike showed that files survive a
-   newer publish. It didn't show whether files of a version that is still listed (within the
-   100 most recent, or 30 days) can be cleaned up sooner. If they can, §3's "Cloudflare asks
-   for files" case needs a better answer than "can't be restored": for example, keeping each
-   publish's built `dist/` in `Config/`, or rebuilding from `sourceCommit`. Ask Cloudflare, or
-   repeat the session check against a version a few weeks old.
+1. **How long Cloudflare keeps an old version's files.** *Resolved 2026-12-24 (owner, #2483): it
+   doesn't matter, because a version whose files are gone is built again* from its `sourceCommit`
+   (§3). The spike showed that files survive a newer publish, not for how long.
 2. **What counts as "changed pages"** for a site whose pages render on request (EmDash).
    *Resolved 2026-12-21 (owner, #2484): nothing page by page.* Those sites show "Design or code
    changed" instead of a page list (§2).

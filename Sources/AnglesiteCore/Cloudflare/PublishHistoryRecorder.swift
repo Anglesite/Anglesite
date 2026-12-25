@@ -37,6 +37,8 @@ public struct PublishHistoryRecorder: Sendable {
         /// When known, only a deployment serving it counts as this publish's.
         public var versionID: String?
         public var origin: PublishHistoryEntry.Origin
+        /// The `versionID` of the entry this publish built again (#2483), or `nil`.
+        public var restoredFrom: String?
         /// When `cf deploy` started: a deployment older than this is a stale read.
         public var startedAt: Date
         /// The `LogCenter` source the publish logs under.
@@ -45,7 +47,7 @@ public struct PublishHistoryRecorder: Sendable {
         public init(
             configDirectory: URL, accountID: String?, apiToken: String, manifest: AssetManifest?,
             sourceCommit: String?, versionID: String? = nil, origin: PublishHistoryEntry.Origin,
-            startedAt: Date, logSource: String
+            restoredFrom: String? = nil, startedAt: Date, logSource: String
         ) {
             self.configDirectory = configDirectory
             self.accountID = accountID
@@ -54,6 +56,7 @@ public struct PublishHistoryRecorder: Sendable {
             self.sourceCommit = sourceCommit
             self.versionID = versionID
             self.origin = origin
+            self.restoredFrom = restoredFrom
             self.startedAt = startedAt
             self.logSource = logSource
         }
@@ -185,7 +188,8 @@ public struct PublishHistoryRecorder: Sendable {
 
         let entry = PublishHistoryEntry(
             versionID: deployment.versionID, deploymentID: deployment.deploymentID,
-            publishedAt: deployment.createdOn, sourceCommit: publish.sourceCommit, origin: publish.origin)
+            publishedAt: deployment.createdOn, sourceCommit: publish.sourceCommit, origin: publish.origin,
+            restoredFrom: publish.restoredFrom)
         do {
             return try await store.append(entry, manifest: manifest)
         } catch {

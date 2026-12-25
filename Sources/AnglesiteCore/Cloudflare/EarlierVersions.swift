@@ -11,11 +11,15 @@ public struct EarlierVersion: Sendable, Equatable, Identifiable {
     public let isLive: Bool
     /// Whether this is the oldest publish the history holds, so nothing came before it to change.
     public let isFirst: Bool
+    /// Whether the site was built again to put this version live, so visitors can see pages that
+    /// differ a little from the ones it was published with (#2483). Only ever `true` for the live row.
+    public let isRebuilt: Bool
 
-    public init(entry: PublishHistoryEntry, isLive: Bool, isFirst: Bool) {
+    public init(entry: PublishHistoryEntry, isLive: Bool, isFirst: Bool, isRebuilt: Bool = false) {
         self.entry = entry
         self.isLive = isLive
         self.isFirst = isFirst
+        self.isRebuilt = isRebuilt
     }
 }
 
@@ -48,8 +52,16 @@ public enum EarlierVersions {
             let isLive = entry.versionID == live?.versionID
             guard isLive || entry.assetManifest != nil else { return nil }
             return EarlierVersion(
-                entry: entry, isLive: isLive, isFirst: entry.versionID == entries.first?.versionID)
+                entry: entry, isLive: isLive, isFirst: entry.versionID == entries.first?.versionID,
+                isRebuilt: isLive && isRebuilt(entries.last, from: entry))
         }
+    }
+
+    /// Whether `newest` went back to `original` by building it again: then its files are its own.
+    /// A go-back that reused the files Cloudflare still held points at the original's list.
+    private static func isRebuilt(_ newest: PublishHistoryEntry?, from original: PublishHistoryEntry) -> Bool {
+        guard let newest, newest.origin == .wentBack, newest.restoredFrom == original.versionID else { return false }
+        return newest.assetManifest != original.assetManifest
     }
 
     /// What a publish changed, as its row says it.

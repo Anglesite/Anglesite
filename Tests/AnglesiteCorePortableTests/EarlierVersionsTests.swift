@@ -31,6 +31,19 @@ struct EarlierVersionsTests {
         #expect(EarlierVersions.liveVersion(in: entries)?.versionID == "v1")
     }
 
+    @Test("a go-back with its own file list was built again; one that shares the original's wasn't (#2483)", arguments: [
+        ("v1", false), ("v3", true), (nil, true),
+    ] as [(String?, Bool)])
+    func isRebuilt(manifest: String?, rebuilt: Bool) {
+        var copy = entry("v3", .wentBack, restoredFrom: "v1")
+        copy.assetManifest = manifest
+        let rows = EarlierVersions.rows(from: [entry("v1"), entry("v2"), copy])
+        #expect(rows.map(\.isRebuilt) == [false, rebuilt])
+        // Only while that build is live.
+        let later = EarlierVersions.rows(from: [entry("v1"), entry("v2"), copy, entry("v4")])
+        #expect(later.allSatisfy { !$0.isRebuilt })
+    }
+
     @Test("the site has gone back only while the newest publish is a go-back (#2486)")
     func isGoneBack() {
         let wentBack = [entry("v1"), entry("v2"), entry("v3", .wentBack, restoredFrom: "v1")]

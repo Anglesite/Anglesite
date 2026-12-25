@@ -10,7 +10,8 @@ import FoundationNetworking
 /// **new** version from the chosen one and deploys that:
 /// 1. reads the chosen version's details and modules from Cloudflare;
 /// 2. opens an assets upload session with the manifest recorded for it at publish (slice 1). If
-///    Cloudflare asks for any file, it no longer holds that version's pages, and going back stops;
+///    Cloudflare asks for any file, it no longer holds that version's pages, and this stops
+///    (``EarlierVersionRebuild`` then builds the version again, #2483);
 /// 3. uploads a version with the same code, settings and bindings, leaving secrets out and keeping
 ///    today's with `keep_bindings`;
 /// 4. reads the new version back and compares it with the chosen one. Only an exact match is
@@ -37,6 +38,13 @@ public struct PublishGoBack: Sendable {
         /// Cloudflare refused the new version: the site's settings have changed since then
         /// (a Durable Object change, a storage binding that's gone).
         case settingsChanged
+        /// The version has to be built again (#2483), and the site can't be built right now: its
+        /// preview isn't running, or a backup or a site check is using it.
+        case rebuildNotReady
+        /// The version was built again, and the pre-deploy check refused it.
+        case rebuildRefused
+        /// Building the version again, or publishing that build, failed.
+        case rebuildFailed
         /// The Cloudflare sign-in expired or lacks a permission.
         case signInNeeded
         /// No connection.
@@ -44,6 +52,10 @@ public struct PublishGoBack: Sendable {
         /// Anything else, including a copy that didn't match. An internal error: the live site is
         /// unchanged, and the details are in the log.
         case failed
+
+        /// Whether Cloudflare no longer has what was published, which building the version again
+        /// puts right.
+        public var isMissingFromCloudflare: Bool { self == .versionNoLongerKept || self == .filesNoLongerKept }
     }
 
     /// One go-back.

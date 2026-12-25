@@ -1793,6 +1793,9 @@
     "Anglesite got your signature key from Zoho." : {
 
     },
+    "Anglesite has to build that version again, and it can't do that right now. Wait until your site's preview is showing and any backup or site check has finished, then try again." : {
+
+    },
     "Anglesite is open source. The complete source code for this version, including the libgit2 and LibXDiff code built into it, is published on GitHub with instructions for rebuilding it." : {
 
     },
@@ -2281,6 +2284,9 @@
     "Building this site was interrupted. Nothing was published, and your edits are saved." : {
 
     },
+    "Building this version again" : {
+
+    },
     "Building your community…" : {
 
     },
@@ -2352,6 +2358,15 @@
 
     },
     "Click Save again to finish." : {
+
+    },
+    "Cloudflare no longer had this version, so Anglesite built it again. Its pages can look a little different from before." : {
+
+    },
+    "Cloudflare no longer has that version, and building it again didn't work. Try again, or choose a more recent one." : {
+
+    },
+    "Cloudflare no longer has this version, so Anglesite is building it again. This can take a few minutes, and the pages can look a little different from before." : {
 
     },
     "Cloudflare sent an email to %@." : {
@@ -8050,6 +8065,9 @@
 
     },
     "That spot matched more than one place on the page — try a more specific element." : {
+
+    },
+    "That version didn't pass the checks that run before every publish, so it can't go live again. Your site is unchanged." : {
 
     },
     "That version is no longer kept. Choose a more recent one." : {

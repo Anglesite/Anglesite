@@ -48,6 +48,10 @@ struct EarlierVersionsSheetView: View {
         .onChange(of: model.selection) { _, _ in
             Task { await model.loadSelectionDetail() }
         }
+        .onChange(of: model.isRebuilding) { _, isRebuilding in
+            guard isRebuilding else { return }
+            AccessibilityNotification.Announcement(String(localized: "Building this version again")).post()
+        }
         .onChange(of: undoManager, initial: true) { _, manager in
             model.undoManager = manager
         }
@@ -102,6 +106,10 @@ struct EarlierVersionsSheetView: View {
                 if row.isLive {
                     Text("Visitors see this version now.")
                         .foregroundStyle(.secondary)
+                    if row.isRebuilt {
+                        Text("Cloudflare no longer had this version, so Anglesite built it again. Its pages can look a little different from before.")
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
                 } else {
                     // An EmDash site's pages aren't files, so a comparison of files would say they
                     // stay the same. The line about articles below says what changes instead.
@@ -123,6 +131,10 @@ struct EarlierVersionsSheetView: View {
                     }
                     Text("Automatic publishing pauses afterwards, so your newer changes don't replace it.")
                         .foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                if model.isRebuilding {
+                    Text("Cloudflare no longer has this version, so Anglesite is building it again. This can take a few minutes, and the pages can look a little different from before.")
                         .fixedSize(horizontal: false, vertical: true)
                 }
                 if let failure = model.failure {
@@ -159,7 +171,11 @@ struct EarlierVersionsSheetView: View {
                     await model.goBackToSelection()
                     if model.failure == nil, let live = model.liveRow {
                         let date = live.entry.publishedAt.formatted(.dateTime.weekday(.wide).month(.wide).day().hour().minute())
-                        AccessibilityNotification.Announcement(String(localized: "Went back to the version from \(date)")).post()
+                        var announcement = String(localized: "Went back to the version from \(date)")
+                        if live.isRebuilt {
+                            announcement += ". " + String(localized: "Cloudflare no longer had this version, so Anglesite built it again. Its pages can look a little different from before.")
+                        }
+                        AccessibilityNotification.Announcement(announcement).post()
                     }
                 }
             }

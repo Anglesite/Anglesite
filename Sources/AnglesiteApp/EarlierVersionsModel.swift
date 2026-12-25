@@ -20,6 +20,9 @@ final class EarlierVersionsModel {
     }
     /// True while a go-back runs; the action is disabled and a progress indicator shows.
     private(set) var isGoingBack = false
+    /// True while a go-back builds the version again, because Cloudflare no longer has it (#2483).
+    /// That takes minutes rather than seconds, so the sheet says so.
+    private(set) var isRebuilding = false
     /// Why the last go-back didn't happen, for the sheet's message. Cleared by the next attempt.
     private(set) var failure: PublishGoBack.Failure?
     /// File lists by version, for "what going back will undo". Loaded for the live row and each
@@ -29,8 +32,10 @@ final class EarlierVersionsModel {
 
     /// Goes back to an entry: pauses, calls Cloudflare, records it. Returns `nil` on success. The
     /// flag is whether to leave publishing paused afterwards (always, except an Undo that puts
-    /// back an unpaused state).
-    var performGoBack: (PublishHistoryEntry, _ leavingPaused: Bool) async -> PublishGoBack.Failure? = { _, _ in .failed }
+    /// back an unpaused state). `onRebuild` runs if the version has to be built again.
+    var performGoBack: (
+        PublishHistoryEntry, _ leavingPaused: Bool, _ onRebuild: @escaping @MainActor () -> Void
+    ) async -> PublishGoBack.Failure? = { _, _, _ in .failed }
     /// Whether automatic publishing is paused now, so an Undo can put that back.
     var isPublishingPaused: () -> Bool = { false }
     /// The undo manager Edit ▸ Undo uses while the sheet is key: the sheet's own, set by the view
@@ -105,8 +110,11 @@ final class EarlierVersionsModel {
         guard !isGoingBack else { return false }
         isGoingBack = true
         failure = nil
-        defer { isGoingBack = false }
-        let result = await performGoBack(row.entry, leavingPaused)
+        defer {
+            isGoingBack = false
+            isRebuilding = false
+        }
+        let result = await performGoBack(row.entry, leavingPaused) { [weak self] in self?.isRebuilding = true }
         await reload()
         failure = result
         return result == nil
@@ -130,6 +138,12 @@ extension PublishGoBack.Failure {
             String(localized: "That version is no longer kept. Choose a more recent one.")
         case .filesNoLongerKept:
             String(localized: "That version's pages are no longer kept. Choose a more recent one.")
+        case .rebuildNotReady:
+            String(localized: "Anglesite has to build that version again, and it can't do that right now. Wait until your site's preview is showing and any backup or site check has finished, then try again.")
+        case .rebuildRefused:
+            String(localized: "That version didn't pass the checks that run before every publish, so it can't go live again. Your site is unchanged.")
+        case .rebuildFailed:
+            String(localized: "Cloudflare no longer has that version, and building it again didn't work. Try again, or choose a more recent one.")
         case .settingsChanged:
             String(localized: "This version can't be restored because your site's settings have changed since then.")
         case .signInNeeded:
