@@ -7,10 +7,10 @@ import AnglesiteTestSupport
 struct OutboxBackfillPlanTests {
     let referenceDate = ISO8601DateFormatter().date(from: "2026-07-24T00:00:00Z")!
 
-    @Test("covers all 11 in-scope collections, excluding members")
-    func coversElevenCollections() throws {
+    @Test("covers all in-scope collections, excluding members")
+    func coversCollections() throws {
         let expected: Set<String> = [
-            "blog", "articles", "notes", "replies", "bookmarks", "likes",
+            "blog", "articles", "posts", "notes", "replies", "bookmarks", "likes",
             "photos", "albums", "events", "announcements", "reviews",
         ]
         #expect(OutboxBackfillPlan.collectionNames == expected)
@@ -40,6 +40,49 @@ struct OutboxBackfillPlanTests {
         #expect(entry.name == "Hello World")
         #expect(entry.canonicalURL.absoluteString == "https://owner.example/blog/hello/")
         #expect(entry.content == "This is the body of my first post.")
+    }
+
+    /// pulletsforever.com keeps its blog in `posts`, with `publishDate`.
+    @Test("an imported site's `posts` map to Article, whichever date field they have", arguments: ["publishDate", "pubDate", "date"])
+    func postsMapToArticle(dateField: String) throws {
+        let root = try writeSiteTree([
+            "src/content.config.ts": """
+            const posts = defineCollection({ loader: glob({ pattern: "**/*.md", base: "./src/content/posts" }) });
+            export const collections = { posts };
+            """,
+            "src/content/posts/hello.md": "---\ntitle: Hello\n\(dateField): \"2006-02-11\"\n---\nAn old post.\n",
+            "src/content/posts/draft.md": "---\ntitle: Draft\n\(dateField): \"2006-02-11\"\ndraft: true\n---\nNot yet.\n",
+            "src/content/posts/future.md": "---\ntitle: Future\n\(dateField): \"2099-01-01\"\n---\nNot yet.\n",
+        ])
+        defer { try? FileManager.default.removeItem(at: root) }
+
+        let plan = OutboxBackfillPlan.build(
+            projectRoot: root, siteBase: URL(string: "https://owner.example")!, referenceDate: referenceDate
+        )
+
+        #expect(plan.entries.map(\.sourceFile) == ["src/content/posts/hello.md"])
+        let entry = try #require(plan.entries.first)
+        #expect(entry.kind == .article)
+        #expect(entry.name == "Hello")
+        #expect(entry.publishedAt == ISO8601DateFormatter().date(from: "2006-02-11T00:00:00Z"))
+    }
+
+    /// Before #1716, New Post put posts in `src/content/posts/` on a site whose blog is `blog`.
+    @Test("a `posts` folder that no collection reads stays out of the outbox")
+    func unreadPostsFolderIsLeftOut() throws {
+        let post = "---\ntitle: Hello\npublishDate: 2026-01-01\n---\nHello.\n"
+        let root = try writeSiteTree([
+            "src/content.config.ts": "export const collections = { blog: defineCollection({ loader: collectionLoader('blog') }) };",
+            "src/content/blog/hello.md": post.replacingOccurrences(of: "publishDate", with: "pubDate"),
+            "src/content/posts/hello.md": post,
+        ])
+        defer { try? FileManager.default.removeItem(at: root) }
+
+        let plan = OutboxBackfillPlan.build(
+            projectRoot: root, siteBase: URL(string: "https://owner.example")!, referenceDate: referenceDate
+        )
+
+        #expect(plan.entries.map(\.sourceFile) == ["src/content/blog/hello.md"])
     }
 
     @Test("note has no title and maps to Note")

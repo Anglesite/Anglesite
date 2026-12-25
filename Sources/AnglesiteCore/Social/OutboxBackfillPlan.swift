@@ -16,7 +16,7 @@ public enum OutboxBackfillPlan {
     public enum AS2Kind: String, Equatable, Sendable {
         /// Short/untitled content — the safe default every microblogging client renders.
         case note = "Note"
-        /// Titled long-form content (`blog`, `articles` collections).
+        /// Titled long-form content (`blog`, `articles`, `posts` collections).
         case article = "Article"
     }
 
@@ -141,6 +141,8 @@ public enum OutboxBackfillPlan {
     private static let collections: [CollectionSpec] = [
         CollectionSpec("blog", kind: .article, titleKey: "title", dateKeys: ["pubDate"]),
         CollectionSpec("articles", kind: .article, titleKey: "title", dateKeys: ["publishDate"]),
+        // Not in the template: the blog of many sites that were imported. Its date is the site's own.
+        CollectionSpec("posts", kind: .article, titleKey: "title", dateKeys: ["publishDate", "pubDate", "date"]),
         CollectionSpec("notes", kind: .note, dateKeys: ["publishDate"]),
         CollectionSpec("replies", kind: .note, dateKeys: ["publishDate"], target: .asReplyTo(key: "inReplyTo")),
         CollectionSpec("bookmarks", kind: .note, titleKey: "title", dateKeys: ["publishDate"],
@@ -157,7 +159,7 @@ public enum OutboxBackfillPlan {
                         target: .asReviewSummary(itemKey: "itemReviewed", ratingKey: "rating")),
     ]
 
-    /// The 11 in-scope collection names (design doc D3) — exposed for a coverage test guarding
+    /// The in-scope collection names (design doc D3, and `posts`) — exposed for a coverage test guarding
     /// against silently dropping one.
     public static var collectionNames: Set<String> { Set(collections.map(\.name)) }
 
@@ -198,6 +200,11 @@ public enum OutboxBackfillPlan {
         var entries: [Entry] = []
 
         for spec in collections {
+            // Before #1716, New Post put posts in this folder also when no collection reads it, as
+            // on a site from the template. Those posts have no page, so their address would be a 404.
+            if spec.name == "posts",
+               !PostCollectionResolver.postCollections(siteDirectory: projectRoot).contains(spec.name) { continue }
+
             let collectionRoot = contentRoot.appendingPathComponent(spec.name, isDirectory: true)
             let files = SocialPublishPlan.walk(collectionRoot)
                 .filter { SocialPublishPlan.entryExtensions.contains($0.pathExtension.lowercased()) }

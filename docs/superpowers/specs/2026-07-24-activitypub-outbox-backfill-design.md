@@ -42,6 +42,7 @@ This app-side work (§4–§7) is gated on this landing in a tagged `@dwk/worker
 | Collection(s) | AS2 kind | Notes |
 |---|---|---|
 | `blog`, `articles` | `Article` | Longer-form; both schemas have a title + body. |
+| `posts` | `Article` | Not a template collection: the blog of many imported sites, such as pulletsforever.com (added 2026-12-25). Only when the site's content config declares it, or when the site has no config. A site's collections with other names stay out. |
 | `notes`, `replies` | `Note` | `replies` sets `inReplyTo` from its `inReplyTo` frontmatter field. |
 | `bookmarks`, `likes` | `Note` | Target expressed as plain text in `content` (e.g. "Liked: <url>"), not a native AS2 `Like` activity — the target usually isn't a resolvable AP object with an actor, so a real `Like` activity doesn't apply cleanly. |
 | `photos`, `albums` | `Note` + `attachment` | Image(s) as AS2 `attachment` entries. |

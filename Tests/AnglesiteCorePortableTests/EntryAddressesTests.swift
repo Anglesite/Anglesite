@@ -54,7 +54,7 @@ struct EntryAddressesTests {
             "site document": StandardSiteDocumentPlan.build(projectRoot: root).entries.first?.path,
             "search": hits.first { $0.path == file }?.route,
         ]
-        // The outbox takes only some collections (`posts` isn't one).
+        // The outbox takes only some collections, none of them a site's own.
         if let sent = OutboxBackfillPlan.build(projectRoot: root, siteBase: base).entries.first {
             found["outbox"] = sent.canonicalURL.path()
         }
@@ -89,7 +89,7 @@ struct EntryAddressesTests {
             "src/content/posts/hello.md": Self.entry,
         ])
         let found = try await addresses(ofOnlyEntryIn: root)
-        #expect(Set(found.keys) == ["preview", "webmentions", "site document", "search"])
+        #expect(found.count == 5)
         for (place, path) in found { #expect(path == "/hello/", "\(place)") }
         #expect(PostSource.load(slug: "hello", sourceDirectory: root)?.url(domain: "owner.example")
             == "https://owner.example/hello/")
