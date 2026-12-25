@@ -1497,7 +1497,7 @@ struct PlistEditorView: View {
                         .font(.caption)
                     if let detail = failure.detail { FailureDetailsView(detail: detail) }
                 }
-                Text("Apps such as Ice Cubes can always read your Fediverse account. With this on, each app that you approve can also post, reply, follow, block and change your profile. Its posts are on the Fediverse, not on your site, and a profile that you change in an app replaces the one from Anglesite. After you turn this on, sign in to each app again. Publish your site to apply a change.")
+                Text("Apps such as Ice Cubes can always read your Fediverse account. With this on, each app that you approve can also post, reply, follow, report, block accounts or whole servers, and change your profile. Its posts are on the Fediverse, not on your site, and a profile that you change in an app replaces the one from Anglesite. After you turn this on, sign in to each app again. Publish your site to apply a change.")
                     .font(.caption)
                     .foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
