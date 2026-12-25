@@ -1343,7 +1343,9 @@ jobs:
     needs: changes
     if: needs.changes.outputs.swiftMac == 'true'
     runs-on: ${{ (github.event_name == 'push' && github.ref == 'refs/heads/main' || github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository) && contains(format(',{0},', vars.SELFHOSTED_MAC_JOBS), ',ios-build,') && fromJSON('["self-hosted","macOS","ARM64","anglesite-ci"]') || 'xcode-27' }}
-    timeout-minutes: 15
+    # Raised from 15 with #128: the AppIntents step runs on hosted runners too since then, and a
+    # hosted run took 13.5 minutes (9 for the iOS build, 4 for that step).
+    timeout-minutes: 25
     env:
       # Pinned so a future XcodeGen release can't silently change what the sync guard accepts.
       # Bump deliberately; keep in sync with MIN_XCODEGEN in scripts/check-xcodeproj-sync.sh.
