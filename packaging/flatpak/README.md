@@ -61,12 +61,10 @@ for the design rationale and §9 for the verification record. A CI lane (`linux-
   needed to fetch git-pinned dependencies) and the engine JS's npm dependencies (built outside
   the sandboxed build step entirely, per step 2 above) need their dependencies vendored ahead of
   time for a real hermetic Flathub build — tracked in #1293.
-- No container image is published yet (#1291). The app downloads the one image its release pins
-  the first time it starts a preview, but `LinuxDevImagePin.reference` stays `nil` until the first
-  push to ghcr.io, and with no pin the app runs only a `localhost/anglesite-dev:latest` image that
-  `scripts/build-podman-image.sh` built. The release steps are in
-  [`container/README.md`](../../container/README.md) ▸ "One digest per app release". Once there is
-  a pin, run your own build instead with
+- The app downloads the one container image its release pins (`LinuxDevImagePin.reference`) the
+  first time it starts a preview (#1291). The release steps are in
+  [`container/README.md`](../../container/README.md) ▸ "One digest per app release". To run an
+  image that `scripts/build-podman-image.sh` built instead, use
   `flatpak run --env=ANGLESITE_DEV_IMAGE=localhost/anglesite-dev:latest io.dwk.anglesite.linux`.
 - No MIME-type association for `.anglesite` packages is registered (Linux has no direct
   equivalent of macOS's `io.dwk.anglesite.site` package UTI without a separate

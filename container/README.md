@@ -98,9 +98,8 @@ This keeps the *behavior-defining* layers (Node, git, Astro toolchain, MCP sidec
 
 ### Pinning the digest
 
-`Dockerfile.cloudflare`'s `ARG CANONICAL_IMAGE` default starts out on a floating
-tag (`ghcr.io/anglesite/anglesite-devserver:dev`), and the Linux app starts out with
-no pin at all. To pin both by digest (#1644, #1291):
+`Dockerfile.cloudflare`'s `ARG CANONICAL_IMAGE` default and the Linux app both pin the
+image by digest (#1644, #1291). To pin a new one:
 
 ```sh
 # 1. Build and push the canonical image; this also writes the resulting

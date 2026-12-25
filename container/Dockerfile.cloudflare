@@ -21,7 +21,7 @@
 # to 0.12.1 by the Cloudflare spike (#61); bump both together. See
 # Spikes/CloudflareSandboxSpike/ for the throwaway Worker that validated this.
 
-ARG CANONICAL_IMAGE=ghcr.io/anglesite/anglesite-devserver:dev
+ARG CANONICAL_IMAGE=ghcr.io/anglesite/anglesite-devserver@sha256:136b6e8bbd74cfb426cccc10d49ddb24cd18f5e6a6acc97f40ef8da16095c24f
 ARG SANDBOX_IMAGE=docker.io/cloudflare/sandbox:0.12.1
 
 FROM ${SANDBOX_IMAGE} AS sandbox
