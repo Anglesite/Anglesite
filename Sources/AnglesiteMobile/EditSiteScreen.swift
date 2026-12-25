@@ -21,7 +21,6 @@ struct EditSiteScreen: View {
     /// used (#1386), owned by the screen because the annotation feed only matters while the
     /// cover renders.
     @State private var annotationProvider: PreviewAnnotationProvider?
-    @State private var showsPublish = false
 
     var body: some View {
         NavigationStack {
@@ -36,8 +35,11 @@ struct EditSiteScreen: View {
                     }
                     if model.publishing != nil {
                         ToolbarItem(placement: .primaryAction) {
-                            Button("Publish") { showsPublish = true }
+                            Button("Publish") { model.isPublishPresented = true }
                         }
+                    }
+                    if case .ready = model.phase {
+                        ToolbarItemGroup(placement: .secondaryAction) { previewActions }
                     }
                     if model.isSessionActive {
                         ToolbarItem(placement: .topBarTrailing) {
@@ -52,8 +54,12 @@ struct EditSiteScreen: View {
                         }
                     }
                 }
+                // Browser bar: Back, Forward, and Reload stand in the bar while there is room, and the
+                // system folds them into its menu in a narrow window, before the preview gives up any
+                // space (#1435, platform spec §4).
+                .toolbarRole(.browser)
         }
-        .sheet(isPresented: $showsPublish) {
+        .sheet(isPresented: $model.isPublishPresented) {
             if let publishing = model.publishing {
                 PublishScreen(model: publishing, siteDisplayName: model.siteDisplayName)
             }
@@ -61,6 +67,29 @@ struct EditSiteScreen: View {
         .task { await model.open() }
         .onAppear { registerAnnotationProvider() }
         .onDisappear { unregisterAnnotationProvider() }
+    }
+
+    @ViewBuilder
+    private var previewActions: some View {
+        let navigation = model.navigation
+        Button {
+            navigation.goBack()
+        } label: {
+            Label("Back", systemImage: "chevron.backward")
+        }
+        .disabled(!navigation.canGoBack)
+        Button {
+            navigation.goForward()
+        } label: {
+            Label("Forward", systemImage: "chevron.forward")
+        }
+        .disabled(!navigation.canGoForward)
+        Button {
+            navigation.reload()
+        } label: {
+            Label("Reload", systemImage: "arrow.clockwise")
+        }
+        .disabled(!navigation.hasPage)
     }
 
     @ViewBuilder
@@ -92,6 +121,7 @@ struct EditSiteScreen: View {
                     Task { await model.pairAgain() }
                 }
             }
+            .scrollsWhenShort()
         }
     }
 
@@ -155,7 +185,12 @@ private struct P2PSessionPreview: View {
                     RemotePreviewSchemeHandler { await model.remotePreview }, forURLScheme: remotePreviewScheme)
                 return configuration
             },
+            navigation: model.navigation,
             configureWebView: { webView in
+                // A swipe with a finger or on a trackpad goes back and forward, and ⌘F finds text on
+                // the page (#1435).
+                webView.allowsBackForwardNavigationGestures = true
+                webView.isFindInteractionEnabled = true
                 // `appEntityUIElementProvider` and `uiElements(for:)` are gated behind
                 // `#if compiler(>=6.4)` in AnglesiteIntents (iOS 26+ SDK symbols); CI's
                 // `ios-build` toolchain predates both, so this call site must stay gated in

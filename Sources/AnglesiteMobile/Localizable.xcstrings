@@ -49,6 +49,9 @@
     "Asking your Mac to publish…" : {
 
     },
+    "Back" : {
+
+    },
     "Body" : {
 
     },
@@ -122,6 +125,9 @@
 
     },
     "Finishing up" : {
+
+    },
+    "Forward" : {
 
     },
     "Keep Editing" : {
@@ -199,7 +205,13 @@
     "Publish" : {
 
     },
+    "Publish Post" : {
+
+    },
     "Publish Site" : {
+
+    },
+    "Publish Site…" : {
 
     },
     "Publish and Replace" : {
@@ -221,6 +233,9 @@
 
     },
     "Refresh" : {
+
+    },
+    "Reload" : {
 
     },
     "Remove" : {
@@ -251,6 +266,9 @@
 
     },
     "Show Output" : {
+
+    },
+    "Show Posts" : {
 
     },
     "Sign In" : {
@@ -286,6 +304,9 @@
     "Signing in…" : {
 
     },
+    "Site" : {
+
+    },
     "Site Unreachable" : {
 
     },
@@ -306,6 +327,9 @@
       }
     },
     "Stop" : {
+
+    },
+    "Stop Editing" : {
 
     },
     "Stopping…" : {

@@ -5,6 +5,7 @@ import Foundation
 #if canImport(FoundationNetworking)
 import FoundationNetworking
 #endif
+import AnglesiteTestSupport
 @testable import AnglesiteIOS
 @testable import AnglesiteCore
 
@@ -27,6 +28,14 @@ private final class TransportBox: @unchecked Sendable {
     var transport: MicropubClient.Transport {
         { [self] request in try await handler(request) }
     }
+}
+
+/// The body of the last write.
+private final class CapturedBody: @unchecked Sendable {
+    private let lock = NSLock()
+    private var _body = Data()
+    func set(_ body: Data?) { lock.withLock { _body = body ?? Data() } }
+    var text: String { lock.withLock { String(decoding: _body, as: UTF8.self) } }
 }
 
 /// Drives `PostComposerModel`'s publish state machine (#869) against a faked transport: the
@@ -793,5 +802,210 @@ struct PostComposerModelTests {
         #expect(cleared == nil)
         let survivor = store.loadNewDraft(forSite: siteID, typeID: "note")
         #expect(survivor == newNote)
+    }
+
+    // MARK: - Leaving a post (#1435)
+
+    /// Holds each request until the test lets it go, so that a post can be left during a send.
+    private final class Gate: @unchecked Sendable {
+        private let lock = NSLock()
+        private var _entered = false
+        private let released: AsyncStream<Void>
+        private let continuation: AsyncStream<Void>.Continuation
+        init() { (released, continuation) = AsyncStream<Void>.makeStream() }
+        var entered: Bool { lock.withLock { _entered } }
+        func release() { continuation.finish() }
+        func pass() async {
+            lock.withLock { _entered = true }
+            for await _ in released {}
+        }
+    }
+
+    nonisolated private static let created: @Sendable (URLRequest) async throws -> (Data, HTTPURLResponse) = { _ in
+        (Data(), response(201, headers: ["Location": postURL.absoluteString]))
+    }
+
+    @Test("leaving a post keeps only what the owner typed since the last send")
+    func leaveKeepsUnsentChanges() async throws {
+        let siteID = UUID()
+        let store = Self.scratchStore()
+        let model = Self.model(transport: Self.created, store: store, siteID: siteID)
+        model.leave()
+        #expect(store.loadNewDraft(forSite: siteID, typeID: "note") == nil, "an untouched form is no draft")
+
+        model.values["body"] = .text("hi")
+        model.leave()
+        #expect(store.loadNewDraft(forSite: siteID, typeID: "note")?.editorValues["body"] == .text("hi"))
+
+        await model.saveDraft()
+        #expect(store.loadNewDraft(forSite: siteID, typeID: "note") == nil)
+        #expect(store.loadDraft(forSite: siteID, postURL: Self.postURL) == nil, "the site has it all")
+
+        model.visibility = .contacts
+        model.leave()
+        let kept = store.loadDraft(forSite: siteID, postURL: Self.postURL)
+        #expect(kept?.visibility == "contacts")
+        #expect(kept?.queuedStatus == nil)
+    }
+
+    @Test("leaving a post leaves its queued send queued, changed or not")
+    func leaveKeepsQueue() async {
+        let siteID = UUID()
+        let store = Self.scratchStore()
+        let model = Self.model(
+            transport: { _ in throw URLError(.notConnectedToInternet) }, store: store, siteID: siteID)
+        await model.publish()
+        model.leave()
+        #expect(store.loadNewDraft(forSite: siteID, typeID: "note")?.queuedStatus == "published")
+
+        model.values["body"] = .text("hi again")
+        model.leave()
+        let kept = store.loadNewDraft(forSite: siteID, typeID: "note")
+        #expect(kept?.editorValues["body"] == .text("hi again"))
+        #expect(kept?.queuedStatus == "published")
+    }
+
+    @Test("a post left during a send that the site refuses keeps its text, and isn't queued")
+    func leaveDuringRefusedSend() async throws {
+        let siteID = UUID()
+        let store = Self.scratchStore()
+        let gate = Gate()
+        let model = Self.model(
+            transport: { _ in await gate.pass(); return (Data(), Self.response(400)) }, store: store, siteID: siteID)
+        model.values["body"] = .text("hi")
+        let sending = Task { await model.saveDraft() }
+        try await waitUntil("the send is under way") { gate.entered }
+        model.leave()
+        gate.release()
+        await sending.value
+        let kept = store.loadNewDraft(forSite: siteID, typeID: "note")
+        #expect(kept?.editorValues["body"] == .text("hi"))
+        #expect(kept?.queuedStatus == nil)
+    }
+
+    @Test("a post left during a send keeps what the owner typed after the send started")
+    func leaveDuringSuccessfulSend() async throws {
+        let siteID = UUID()
+        let store = Self.scratchStore()
+        let gate = Gate()
+        let model = Self.model(
+            transport: { request in await gate.pass(); return try await Self.created(request) },
+            store: store, siteID: siteID)
+        model.values["body"] = .text("hi")
+        let sending = Task { await model.saveDraft() }
+        try await waitUntil("the send is under way") { gate.entered }
+        model.values["body"] = .text("hi there")
+        model.leave()
+        gate.release()
+        await sending.value
+        #expect(store.loadNewDraft(forSite: siteID, typeID: "note") == nil, "the post exists now")
+        let kept = store.loadDraft(forSite: siteID, postURL: Self.postURL)
+        #expect(kept?.editorValues["body"] == .text("hi there"))
+    }
+
+    @Test("an update sends the form as it was at the tap, not what is typed during its conflict check")
+    func updateSendsSnapshot() async throws {
+        let siteID = UUID()
+        let store = Self.scratchStore()
+        let gate = Gate()
+        let captured = CapturedBody()
+        // A restored edit of the post, so that no gated fetch is needed to open it.
+        try store.save(ComposerDraft(
+            siteID: siteID, typeID: "note", postURL: Self.postURL,
+            editorValues: .init(["body": .text("edited")]), fieldNames: ["body"],
+            baseline: MicropubPost(properties: ["content": [.string("original")]])))
+        let restored = PostComposerModel(
+            descriptor: Self.noteDescriptor(), siteID: siteID,
+            client: MicropubClient(
+                endpoint: Self.endpoint, accessToken: "tok", dpopKeyPair: DPoPKeyPair(),
+                transport: { request in
+                    if Self.isSourceFetch(request) {
+                        await gate.pass()
+                        return (Self.sourceJSON(properties: ["content": ["original"]]), Self.response(200))
+                    }
+                    captured.set(request.httpBody)
+                    return (Data(), Self.response(204))
+                }),
+            draftStore: store, restoringDraft: store.loadDraft(forSite: siteID, postURL: Self.postURL))
+        let sending = Task { await restored.saveDraft() }
+        try await waitUntil("the conflict check is under way") { gate.entered }
+        restored.values["body"] = .text("edited more")
+        gate.release()
+        await sending.value
+        #expect(captured.text.contains("edited"))
+        #expect(!captured.text.contains("edited more"))
+        restored.leave()
+        #expect(store.loadDraft(forSite: siteID, postURL: Self.postURL)?.editorValues["body"] == .text("edited more"))
+    }
+
+    @Test("text that the owner removed doesn't come back: leaving an unchanged form clears the old draft")
+    func leaveClearsUndoneDraft() async throws {
+        let siteID = UUID()
+        let store = Self.scratchStore()
+        func open(_ draft: ComposerDraft?) -> PostComposerModel {
+            PostComposerModel(
+                descriptor: Self.noteDescriptor(), siteID: siteID,
+                client: MicropubClient(
+                    endpoint: Self.endpoint, accessToken: "tok", dpopKeyPair: DPoPKeyPair(), transport: Self.created),
+                draftStore: store, restoringDraft: draft)
+        }
+        let first = open(nil)
+        first.values["body"] = .text("hi")
+        first.leave()
+        let second = open(store.loadNewDraft(forSite: siteID, typeID: "note"))
+        #expect(second.values["body"] == .text("hi"))
+        second.values["body"] = .text("")
+        second.leave()
+        #expect(store.loadNewDraft(forSite: siteID, typeID: "note") == nil)
+    }
+
+    @Test("a restored edit is measured against the site's copy, not against an empty form")
+    func leaveMeasuresRestoredEditAgainstBaseline() async throws {
+        let siteID = UUID()
+        let store = Self.scratchStore()
+        let box = TransportBox { _ in
+            (Self.sourceJSON(properties: [
+                "content": ["original"], "published": ["2026-12-01T10:00:00Z"],
+            ]), Self.response(200))
+        }
+        let client = MicropubClient(
+            endpoint: Self.endpoint, accessToken: "tok", dpopKeyPair: DPoPKeyPair(), transport: box.transport)
+        let opened = try await PostComposerModel.openExisting(
+            url: Self.postURL, descriptor: Self.noteDescriptor(), siteID: siteID, client: client, draftStore: store)
+        let original = opened.values
+        opened.values["body"] = .text("")
+        opened.leave()
+
+        let cleared = try #require(store.loadDraft(forSite: siteID, postURL: Self.postURL))
+        let restored = PostComposerModel(
+            descriptor: Self.noteDescriptor(), siteID: siteID, client: client, draftStore: store,
+            restoringDraft: cleared)
+        restored.leave()
+        #expect(store.loadDraft(forSite: siteID, postURL: Self.postURL) != nil, "an emptied post is a change")
+        restored.values = original
+        restored.leave()
+        #expect(store.loadDraft(forSite: siteID, postURL: Self.postURL) == nil, "back to the site's copy")
+    }
+
+    @Test("sending or leaving an opened post never deletes the draft of an unsent new one")
+    func openedPostLeavesNewDraftAlone() async throws {
+        let siteID = UUID()
+        let store = Self.scratchStore()
+        try store.save(ComposerDraft(siteID: siteID, typeID: "note", values: ["body": .init(.text("unsent"))]))
+        let box = TransportBox { request in
+            Self.isSourceFetch(request)
+                ? (Self.sourceJSON(properties: ["content": ["original"]]), Self.response(200))
+                : (Data(), Self.response(204))
+        }
+        let opened = try await PostComposerModel.openExisting(
+            url: Self.postURL, descriptor: Self.noteDescriptor(), siteID: siteID,
+            client: MicropubClient(
+                endpoint: Self.endpoint, accessToken: "tok", dpopKeyPair: DPoPKeyPair(), transport: box.transport),
+            draftStore: store)
+        opened.values["body"] = .text("edited")
+        await opened.saveDraft()
+        #expect(opened.phase == .savedDraft(Self.postURL))
+        opened.leave()
+        #expect(store.loadNewDraft(forSite: siteID, typeID: "note")?.editorValues["body"] == .text("unsent"))
     }
 }

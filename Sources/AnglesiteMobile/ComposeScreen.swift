@@ -287,13 +287,13 @@ private struct ImageFieldControl: View {
                     ProgressView()
                 } else {
                     PhotosPicker(selection: $pickerItem, matching: .images) {
-                        Image(systemName: "photo.badge.plus")
+                        Image(systemName: "photo.badge.plus").inputTarget()
                     }
                     .accessibilityLabel(Text("Choose Photo"))
                     Button {
                         importerPresented = true
                     } label: {
-                        Image(systemName: "folder")
+                        Image(systemName: "folder").inputTarget()
                     }
                     .accessibilityLabel(Text("Choose File"))
                 }
@@ -422,7 +422,7 @@ private struct StringListEditor: View {
                     Button(role: .destructive) {
                         rows.removeAll { $0.id == row.id }
                     } label: {
-                        Image(systemName: "minus.circle")
+                        Image(systemName: "minus.circle").inputTarget()
                     }
                     .accessibilityLabel(Text("Remove"))
                 }
@@ -431,11 +431,11 @@ private struct StringListEditor: View {
                 Button {
                     rows.append(Row(value: ""))
                 } label: {
-                    Label("Add", systemImage: "plus.circle")
+                    Label("Add", systemImage: "plus.circle").inputTarget()
                 }
                 if model != nil {
                     PhotosPicker(selection: $pickerItem, matching: .images) {
-                        Label("Add Photo", systemImage: "photo.badge.plus")
+                        Label("Add Photo", systemImage: "photo.badge.plus").inputTarget()
                     }
                 }
             }
@@ -519,7 +519,7 @@ private struct ObjectArrayEditor: View {
                         Button(role: .destructive) {
                             removeRow(row.id)
                         } label: {
-                            Image(systemName: "minus.circle")
+                            Image(systemName: "minus.circle").inputTarget()
                         }
                         .accessibilityLabel(Text("Remove"))
                     }
@@ -530,7 +530,7 @@ private struct ObjectArrayEditor: View {
             Button {
                 rows.append(Row(values: emptyRecord()))
             } label: {
-                Label("Add", systemImage: "plus.circle")
+                Label("Add", systemImage: "plus.circle").inputTarget()
             }
         }
         .buttonStyle(.borderless)
