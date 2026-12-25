@@ -67,6 +67,14 @@ describe("revealFinding", () => {
     expect(revealFinding("phone", "••••••••67")).toEqual({ found: true, exact: true, blockId: "b2" });
   });
 
+  it("passes over a coordinate in a link address, as the safety check does (#2775)", () => {
+    document.body.innerHTML = `
+      <p data-anglesite-block-id="b1">https://example.com/?ll=37.3268981267,-121.9552367</p>
+      <p data-anglesite-block-id="b2">5551234567 or 555.1234567</p>`;
+    expect(revealFinding("phone", "••••••••67")).toEqual({ found: true, exact: true, blockId: "b2" });
+    expect(revealFinding("phone", "•••.•••••67")).toEqual({ found: true, exact: true, blockId: "b2" });
+  });
+
   it("marks nothing for the excerpt of a value that masks like the published one (#2681 review)", () => {
     document.body.innerHTML = `
       <p data-anglesite-block-id="b1">me@example.com</p>

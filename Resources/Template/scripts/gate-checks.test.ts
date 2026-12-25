@@ -7,6 +7,8 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
+import { createMarkdownProcessor } from "@astrojs/markdown-remark";
+import { renderAtom, renderJsonFeed, renderRss, toFeedItem } from "../src/lib/feeds.ts";
 import * as gate from "./gate-checks";
 import * as preDeploy from "./pre-deploy-check";
 
@@ -808,4 +810,117 @@ test("checkPII: a phone number that masks like the published one gets an excerpt
   const published = { emails: new Set<string>(), phones: new Set(["4085551234"]) };
   const [issue] = gate.checkPII("<p>408-555-1234</p>\n<p>415-555-9934</p>", "dist/index.html", published);
   assert.deepEqual(issue.location, { line: 2, column: 4, excerpt: "•••-•••-••••" });
+});
+
+// #2775: coordinates in a link, and a contact address in a feed.
+
+/** The template's own page body and three feeds for one post, as the build writes them. */
+async function builtPost(body: string): Promise<Record<string, string>> {
+  const { code } = await (await createMarkdownProcessor()).render(body);
+  const site = "https://example.com/";
+  const entry = { id: "lunch", collection: "notes", data: { publishDate: new Date("2026-12-25") }, body };
+  const o = { title: "Notes", description: "Notes", site, feedUrl: `${site}feed`, items: [toFeedItem("notes", entry, site, code)] };
+  return {
+    "dist/notes/lunch/index.html": code,
+    "dist/rss.xml": await (await renderRss(o)).text(),
+    "dist/atom.xml": await renderAtom(o).text(),
+    "dist/feed.json": await renderJsonFeed(o).text(),
+  };
+}
+
+test("checkPII: a post with coordinates in a link and a mailto contact passes in the page and the feeds (#2775)", async () => {
+  // The link that stopped a real import: a search for lunch in an area of a map.
+  const map = "https://www.yelp.com/search?find_desc=lunch&l=g%3A-121.901979446%2C37.3268981241%2C-121.876401901%2C37.3473708175";
+  for (const body of [
+    `[Lunch](${map}) with [jo@example.com](mailto:jo@example.com).`,
+    "Write to [jo@example.com](mailto:jo@example.com?subject=Hi&body=Hello) or [Jo@Example.com](mailto:jo@example.com \"Email Jo\").",
+    // Markdown makes a bare address a link too, but the feed's summary shows it as written.
+    "Write to jo@example.com.",
+  ]) {
+    for (const [file, content] of Object.entries(await builtPost(body))) {
+      assert.ok(content.includes("jo@example.com"), file);
+      assert.deepEqual(gate.checkPII(content, file), [], `${file}: ${body}`);
+    }
+  }
+});
+
+test("checkPII: a phone number in a link, or an address that isn't linked, still fails in the page and the feeds (#2775)", async () => {
+  for (const [body, category] of [
+    ["[Call](https://example.com/call?n=4085551234)", "pii-phone"],
+    ["[Map](https://example.com/?ll=37.3268981241,-121.9552356&tel=408.555.1234)", "pii-phone"],
+    ["[Call](tel:+1.4085551234)", "pii-phone"],
+    ["[Ask Jo](mailto:jo@example.com), then `sam@example.com`.", "pii-email"],
+    ["[jo@example.com](mailto:jo@example.com), then `sam@example.com`.", "pii-email"],
+  ] as const) {
+    for (const [file, content] of Object.entries(await builtPost(body))) {
+      assert.deepEqual(piiCategories(content, file), [category], `${file}: ${body}`);
+    }
+  }
+});
+
+test("checkPII: a coordinate in a link address is not a phone number (#2775)", () => {
+  for (const content of [
+    '<a href="https://www.google.com/maps/@37.3541079,-121.9552356,17z">Map</a>',
+    '<iframe src="https://www.google.com/maps/embed?pb=!1m14!1d3172.3268981241!2d-121.9552356!3d37.3541079"></iframe>',
+    '<a href="geo:37.3268981241,-121.9552356">Map</a>',
+    "<a href='/map/#12/37.3268981241/-121.9552356'>Map</a>",
+    "&lt;a href=&quot;/map/?ll=37.3268981241,121.9552356&quot;&gt;Map&lt;/a&gt;",
+    '{"html":"<a href=\\"/map/?ll=37.3268981241,121.9552356\\">Map</a>"}',
+  ]) {
+    assert.deepEqual(piiCategories(content), [], content);
+  }
+});
+
+test("checkPII: only a coordinate is ignored, and only in a link address (#2775)", () => {
+  for (const [content, excerpt] of [
+    // Phone numbers with dots, as a link or a link's text.
+    ['<a href="https://example.com/408.555.1234">Call</a>', "•••.•••.••34"],
+    ['<a href="https://example.com/408.5551234">Call</a>', "•••.•••••34"],
+    ['<a href="https://example.com/1.408.555.1234">Call</a>', "•••.•••.••34"],
+    ['<a href="https://example.com/?n=+1.4085551234">Call</a>', "••••••••34"],
+    ['<a href="https://example.com/?n=%2B1.4085551234">Call</a>', "••••••••34"],
+    // The address ends before the text that follows it.
+    ['<a href="https://example.com/">1.4085551234</a>', "••••••••34"],
+    ["&lt;a href=&quot;https://example.com/&quot;&gt;1.4085551234&lt;/a&gt;", "••••••••34"],
+    ['<a href="tel:1.4085551234">Call</a>', "••••••••34"],
+    // A coordinate doesn't hide a phone number after it.
+    ['<a href="https://example.com/?ll=37.3268981241">Call 408-555-1234</a>', "•••-•••-••34"],
+  ] as const) {
+    const issues = gate.checkPII(content, "dist/index.html");
+    assert.deepEqual(issues.map((i) => i.category), ["pii-phone"], content);
+    assert.equal(issues[0].location?.excerpt, excerpt, content);
+  }
+});
+
+test("checkPII: the text of a mailto link passes in each way a feed escapes it (#2775)", () => {
+  for (const [file, content] of [
+    ["dist/feed.xml", "&lt;a href=&quot;mailto:jo@example.com&quot;&gt;jo@example.com&lt;/a&gt;"],
+    ["dist/feed.xml", '&lt;a href="mailto:jo@example.com?a=1&amp;amp;b=2">jo@example.com&lt;/a>'],
+    ["dist/feed.xml", "&#60;a href=&#34;mailto:jo@example.com&#34;&#62;jo@example.com&#60;/a&#62;"],
+    ["dist/feed.xml", '<![CDATA[<a href="mailto:jo@example.com">jo@example.com</a>]]>'],
+    ["dist/feed.json", '{"content_html":"<a href=\\"mailto:jo@example.com\\">jo@example.com</a>"}'],
+    ["dist/feed.json", '{"content_html":"<a href=\\"mailto:jo@example.com\\">jo@example.com<\\/a>"}'],
+    ["dist/index.html", '<a title="a &gt; b" href="mailto:jo@example.com">jo@example.com</a>'],
+  ] as const) {
+    assert.deepEqual(piiCategories(content, file), [], content);
+    // Another address in the same file is still found, at its own place.
+    const [issue] = gate.checkPII(`${content}\n<p>sam@example.com</p>`, file);
+    assert.deepEqual(issue?.location, { line: 2, column: 4, excerpt: "sa…om" }, content);
+  }
+});
+
+test("checkPII: an address that masks like a linked one offers no link, and an excerpt that finds nothing (#2775)", () => {
+  const [issue] = gate.checkPII('<a href="mailto:jo@example.com">jo@example.com</a>\n<p>joe@example.com</p>', "dist/index.html");
+  assert.deepEqual(issue.location, { line: 2, column: 4, excerpt: "jo…" });
+  assert.equal(issue.fix, undefined);
+});
+
+test("checkPII: the link and feed matches stay linear (#2775)", () => {
+  const start = Date.now();
+  for (const piece of ["https://", "href=", "href=   ", "&", "&quot;", "1", "1.", "1.2345678901", "a.", "[a", "[a@b.co](", "\\"]) {
+    gate.checkPII(`mailto: ${piece.repeat(100_000)}`, "dist/feed.xml");
+    gate.checkPII(`mailto: https://${piece.repeat(100_000)}`, "dist/feed.xml");
+    gate.checkPII(`mailto: [a@${piece.repeat(100_000)}`, "dist/feed.xml");
+  }
+  assert.ok(Date.now() - start < 5000, `took ${Date.now() - start} ms`);
 });

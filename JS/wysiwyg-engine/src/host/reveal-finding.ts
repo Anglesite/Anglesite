@@ -6,7 +6,8 @@
 // whose mask equals the excerpt. The value stays in the page: the result names only a block.
 //
 // The patterns and masks mirror `Resources/Template/scripts/gate-checks.ts` (`PII_PATTERNS`, with
-// what they leave out: fediverse handles and Unix times, #2676; `maskExcerpt`, `maskDigits`). The template is a separate package that this bundle can't import,
+// what they leave out: fediverse handles and Unix times, #2676, and coordinates in a link address,
+// #2775; `maskExcerpt`, `maskDigits`). The template is a separate package that this bundle can't import,
 // so `test/host/reveal-finding.test.ts` pins the same examples as `gate-checks.test.ts`. Change
 // both together.
 
@@ -62,9 +63,21 @@ function regexMatches(pattern: RegExp): (text: string) => Generator<Match> {
   };
 }
 
+/** Mirrors `LINK_ADDRESS` and `LINK_COORDINATE` in gate-checks.ts, for an address that is page text. */
+const LINK_ADDRESS = /(?:https?:\/\/|\bgeo:)[^\s"'<>\\]*/gi;
+const LINK_COORDINATE = /(?<![\d.+]|%2B)\d+\.\d{10}\b|\b[01]\d{2}\.\d{7}\b/gi;
+
+function blankLinkCoordinates(text: string): string {
+  return text.replace(LINK_ADDRESS, (address) =>
+    address.replace(LINK_COORDINATE, (coordinate) => " ".repeat(coordinate.length)),
+  );
+}
+
+const phones = regexMatches(/\b(?!(?<!tel:)1\d{9}\b)\d{3}[-.]?\d{3}[-.]?\d{4}\b/gi);
+
 const FINDERS: Record<FindingKind, (text: string) => Iterable<Match>> = {
   email: emails,
-  phone: regexMatches(/\b(?!(?<!tel:)1\d{9}\b)\d{3}[-.]?\d{3}[-.]?\d{4}\b/gi),
+  phone: (text) => phones(blankLinkCoordinates(text)),
   ssn: regexMatches(/\b\d{3}-\d{2}-\d{4}\b/g),
 };
 
