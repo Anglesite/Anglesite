@@ -3426,6 +3426,13 @@ export const ROUTES: readonly WorkerRoute[] = [
     methods: ["POST"],
     handler: (request, env) => handleMastodonConsent(request, env),
   },
+  // An app asks it who the owner is.
+  {
+    path: "/oauth/userinfo",
+    match: "exact",
+    methods: ["GET", "POST", "OPTIONS"],
+    handler: (request, env, ctx) => handleMastodonApi(request, env, ctx),
+  },
   ...["/oauth/token", "/oauth/revoke"].map((path): WorkerRoute => ({
     path,
     match: "exact",

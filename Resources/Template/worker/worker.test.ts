@@ -3154,6 +3154,24 @@ test("Mastodon API: an app signs in with the owner's password and reads the acco
   expect((await mastodonFetch("/api/v1/timelines/home")).status).toBe(401);
 });
 
+test("Mastodon API: an app that only signs people in asks who the owner is", async () => {
+  const token = await mastodonSignIn({}, "profile");
+  for (const method of ["GET", "POST"]) {
+    const owner = await mastodonFetch("/oauth/userinfo", { method, headers: { authorization: `Bearer ${token}` } });
+    expect(owner.status, method).toBe(200);
+    expect(await owner.json(), method).toMatchObject({ preferred_username: "alice", profile: "https://owner.example/" });
+    expect((await mastodonFetch("/oauth/userinfo", { method })).status, method).toBe(401);
+  }
+});
+
+test("Mastodon API: an open app gets new posts through a WebSocket", async () => {
+  const headers = { authorization: `Bearer ${await mastodonSignIn()}`, upgrade: "websocket" };
+  const response = await mastodonFetch("/api/v1/streaming?stream=user", { headers });
+  expect(response.status).toBe(101);
+  response.webSocket!.accept();
+  response.webSocket!.close(1000);
+});
+
 test("Mastodon API: a web app may read it from its own address (#2687)", async () => {
   const preflight = await mastodonFetch("/api/v1/timelines/home", { method: "OPTIONS" });
   expect(preflight.status).toBe(204);
