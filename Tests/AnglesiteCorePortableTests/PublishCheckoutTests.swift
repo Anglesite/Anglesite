@@ -65,6 +65,22 @@ struct PublishCheckoutTests {
             return try Self.run(argv, in: guest)
         }
 
+        /// The same, for an earlier version (#2483).
+        func prepare(earlier: PublishCheckout.Earlier) throws -> ContainerExecResult {
+            var argv = PublishCheckout.prepareArgv(path: publish.path, earlier: earlier)
+            for (standIn, real) in [(PublishCheckout.workingCopy, guest.path), (PublishCheckout.root, root.path)] {
+                argv[try #require(argv.firstIndex(of: standIn))] = real
+            }
+            return try Self.run(argv, in: guest)
+        }
+
+        /// Commits everything in the host repository, and returns the commit.
+        func commit(_ message: String) throws -> String {
+            try Self.git(["add", "-A"], in: host)
+            try Self.git(["commit", "-q", "-m", message], in: host)
+            return try Self.git(["rev-parse", "HEAD"], in: host)
+        }
+
         func text(_ root: URL, _ path: String) -> String? {
             (try? Data(contentsOf: root.appendingPathComponent(path))).map { String(decoding: $0, as: UTF8.self) }
         }
@@ -146,6 +162,53 @@ struct PublishCheckoutTests {
         #expect(second != nil)
         #expect(second != first)
         #expect(f.text(f.publish, "src/pages/about.md") == "# About us\n")
+    }
+
+    @Test("an earlier version is that commit's pages, with today's copy of the paths that must stay current (#2483)")
+    func earlierVersion() throws {
+        let f = try Fixture()
+        try Fixture.write("old check\n", f.host, "scripts/check.ts")
+        try Fixture.write("removed since\n", f.host, "scripts/embeds/old.ts")
+        try Fixture.write("old route\n", f.host, "src/pages/[slug].astro")
+        try Fixture.write("old neighbour\n", f.host, "src/pages/s.astro")
+        try Fixture.write("gone\n", f.host, "vitest.config.ts")
+        let earlier = try f.commit("earlier")
+        try FileManager.default.removeItem(at: f.host.appendingPathComponent("scripts/embeds"))
+        try FileManager.default.removeItem(at: f.host.appendingPathComponent("vitest.config.ts"))
+        for path in ["scripts/check.ts", "scripts/new.ts", "src/pages/[slug].astro", "src/pages/s.astro", "src/pages/about.md", "src/pages/new.md"] {
+            try Fixture.write("today\n", f.host, path)
+        }
+        let today = try f.commit("today")
+
+        let result = try f.prepare(earlier: .init(
+            commit: earlier, currentPaths: ["scripts", "vitest.config.ts", "src/pages/[slug].astro", "never/there.ts"]))
+        #expect(result.exitCode == 0, "\(result.stderr)")
+        #expect(PublishCheckout.preparedCommit(from: result.stdout) == earlier)
+        // The version's own files.
+        #expect(f.text(f.publish, "src/pages/about.md") == "# About\n")
+        #expect(f.text(f.publish, "src/pages/s.astro") == "old neighbour\n", "[slug] names one file, not a pattern")
+        #expect(f.text(f.publish, "src/pages/new.md") == nil)
+        // Today's.
+        #expect(f.text(f.publish, "scripts/check.ts") == "today\n")
+        #expect(f.text(f.publish, "scripts/new.ts") == "today\n")
+        #expect(f.text(f.publish, "scripts/embeds/old.ts") == nil)
+        #expect(f.text(f.publish, "src/pages/[slug].astro") == "today\n")
+        #expect(f.text(f.publish, "vitest.config.ts") == nil)
+        #expect(FileManager.default.fileExists(atPath: f.publish.appendingPathComponent("node_modules/astro").path))
+        // The site itself doesn't change (#72).
+        #expect(try Fixture.git(["rev-parse", "HEAD"], in: f.host) == today)
+        #expect(try Fixture.git(["status", "--porcelain"], in: f.host).isEmpty)
+        #expect(try Fixture.git(["status", "--porcelain"], in: f.guest).isEmpty)
+    }
+
+    @Test("a commit that the site's history doesn't have stops, and says so (#2483)")
+    func earlierVersionMissing() throws {
+        let f = try Fixture()
+        let missing = String(repeating: "a", count: 40)
+        let result = try f.prepare(earlier: .init(commit: missing, currentPaths: ["scripts"]))
+        #expect(result.exitCode != 0)
+        #expect(result.stderr.contains("the site's history has no commit \(missing)"))
+        #expect(!FileManager.default.fileExists(atPath: f.publish.path))
     }
 
     @Test("preparedCommit accepts only a full commit id")

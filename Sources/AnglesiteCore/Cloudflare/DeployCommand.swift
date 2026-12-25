@@ -228,7 +228,9 @@ public actor DeployCommand {
         onMarkdownForAgents: MarkdownForAgentsObserver? = nil,
         onProgress: ProgressHandler? = nil,
         /// How this publish started, for the site's publish history (#2213).
-        publishOrigin: PublishHistoryEntry.Origin = .manual
+        publishOrigin: PublishHistoryEntry.Origin = .manual,
+        /// The earlier version that `executor` builds, or `nil` for the site's current work (#2483).
+        earlierVersion: EarlierVersionPublish? = nil
     ) async -> Result {
         // Which host this site publishes to (#1682) — read once, here, so the kind check,
         // authorization and the publish hand-off below can't disagree about the target even if
@@ -297,8 +299,12 @@ public actor DeployCommand {
         // collision precedence" (docs/superpowers/specs/2026-07-14-well-known-support-design.md).
         // Non-fatal scan findings (a rejected symlink/oversized/percent-encoded file) are folded
         // into the preflight outcome's warnings below rather than blocking.
-        let wellKnownScan = WellKnownInventory.scanUserStatic(
-            wellKnownDirectory: siteDirectory.appendingPathComponent("public/.well-known", isDirectory: true))
+        // An earlier version (#2483) doesn't publish the working tree's files, so they can't stop it:
+        // the build below checks that version's own against the dynamic and runtime claims.
+        let wellKnownScan = earlierVersion == nil
+            ? WellKnownInventory.scanUserStatic(
+                wellKnownDirectory: siteDirectory.appendingPathComponent("public/.well-known", isDirectory: true))
+            : (rows: [], findings: [])
         let wellKnownRuntimeRows = WellKnownInventory.runtimeRows(from: await executor.reportOwnedPathClaims())
         let wellKnownDynamicRows = WellKnownInventory.dynamicRows(from: wellKnownDynamicClaims)
         let wellKnownInventory: [WellKnownEndpointDescriptor]
@@ -336,7 +342,8 @@ public actor DeployCommand {
             onDomainAttach: onDomainAttach,
             onMarkdownForAgents: onMarkdownForAgents,
             onProgress: onProgress,
-            publishOrigin: publishOrigin
+            publishOrigin: publishOrigin,
+            earlierVersion: earlierVersion
         )
 
         // #2103: anything the build itself needs from the target. An EmDash site's build reads

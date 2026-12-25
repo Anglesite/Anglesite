@@ -206,6 +206,24 @@ public enum DeployCoordinator {
         )
     }
 
+    /// The `/.well-known/` routes that the Worker of the site's last publish serves, for the collision
+    /// check of a build that is published with that Worker's settings (#2483). A publish of the
+    /// site's current work uses the workers that are active now instead
+    /// (``planWorkerActivation(siteID:siteDirectory:settings:catalog:contentGraph:)``).
+    ///
+    /// - Throws: ``WorkerRouteClaims/ValidationError`` when two of those workers claim the same route.
+    public static func publishedWellKnownClaims(
+        settings: SiteSettings, catalog: [WorkerDescriptor], issuesEnabled: Bool
+    ) throws -> [WorkerRouteClaims.OwnedClaim] {
+        let ids = Set(settings.lastDeployedWorkerIDs ?? [])
+        let workers = WorkerActivation.activeDescriptors(catalog: catalog, activeIDs: ids)
+        let claims = WorkerComposition.withIssuesProofClaim(
+            WorkerComposition.withCatalogClaims(
+                try WorkerRouteClaims.activeClaims(catalog: catalog, activeIDs: ids), workers: workers),
+            workers: workers, enabled: issuesEnabled)
+        return WorkerRouteClaims.wellKnownClaims(claims)
+    }
+
     /// The `LogCenter` source tags whose lines feed the Deploy drawer's visible/copyable log
     /// (`DeployModel.logLines`, filtered from the shared subscription by `sources.contains`).
     /// Must list every source a deploy-time subprocess can log under, or its output is silently
