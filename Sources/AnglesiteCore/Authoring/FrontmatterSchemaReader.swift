@@ -77,7 +77,7 @@ public enum FrontmatterSchemaReader {
     /// `src/lib/content-schemas.ts`, which ``read(siteDirectory:)`` leaves out. Used to ask "does
     /// this site's schema accept key X?" before writing an optional key into a `.strict()`
     /// collection (#2566): an existing site's config predates fields added to the registry later,
-    /// and the app adds only `typography` to it, where it can (`TypographySchemaMigration`, #2741).
+    /// and the app adds only two of them to it, where it can (`EntrySettingsMigration`).
     /// `nil` when the schema can't be read (no config, no such collection, or a shape this scan
     /// doesn't recognize) — callers treat that as "not declared".
     public static func declaredFields(forCollection collection: String, siteDirectory: URL) -> [String]? {
@@ -85,6 +85,23 @@ public enum FrontmatterSchemaReader {
         return declaredFields(
             forCollection: collection, inContentConfig: config.source,
             loadModule: moduleLoader(for: config.url, siteDirectory: siteDirectory))
+    }
+
+    /// Which of `names` one collection's entries can't have. Not the opposite of
+    /// ``declaredFields(forCollection:siteDirectory:)``: a schema that can't be read, or only in
+    /// part, gives none here, because nothing is known about the rest of it.
+    ///
+    /// - Parameters:
+    ///   - names: The field names to look for.
+    ///   - collection: The collection's name in the site's content config.
+    ///   - siteDirectory: The site's `Source/`.
+    /// - Returns: The names that the collection's schema surely doesn't have.
+    public static func missingFields(
+        _ names: Set<String>, inCollection collection: String, siteDirectory: URL
+    ) -> Set<String> {
+        guard let declared = declaredCollections(siteDirectory: siteDirectory).collections
+            .first(where: { $0.name == collection }) else { return [] }
+        return names.filter(declared.lacksField)
     }
 
     /// The text-only half of ``declaredFields(forCollection:siteDirectory:)``: `loadModule` returns

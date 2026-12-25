@@ -69,6 +69,13 @@ public struct DeclaredCollection: Sendable, Equatable {
         return !ContentScanner.knownCollections.contains(name) || directory != "src/content/\(name)"
     }
 
+    /// Whether an entry can't have a field with this name, as far as the schema was read. `false`
+    /// when the schema has more than was read, or there is none.
+    func lacksField(_ name: String) -> Bool {
+        guard case .fields(let fields, isComplete: true) = schema else { return false }
+        return !fields.contains { $0.name == name }
+    }
+
     /// Whether the entry form can show the collection's fields. Without a schema that was read, an
     /// entry gets the plain title and description form.
     public var hasReadableFields: Bool {

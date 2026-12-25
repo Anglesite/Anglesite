@@ -44,10 +44,10 @@ make_sites() {
         rm -rf "$files"/{packs,emdash,integrations}
         rm -f "$files"/scripts/{scaffold.sh,themes.ts,themes.json,check-pack.ts,build-packs.sh} "$files"/scripts/*.test.ts
         printf 'ANGLESITE_VERSION=0.1.0\n' > "$files/.site-config"
-        # #2741: an entry of each type that turns typography off, which the site's own
-        # src/content.config.ts refuses until the update.
+        # #2741, #2766: an entry of each type with the settings that the site's own
+        # src/content.config.ts can refuse until the update.
         for entry_file in "$files"/src/content/*/*.md; do
-            awk '{ print } NR == 1 { print "typography: false" }' "$entry_file" > "${entry_file%.md}-as-written.md"
+            awk '{ print } NR == 1 { print "typography: false\nlang: de" }' "$entry_file" > "${entry_file%.md}-as-written.md"
         done
         echo "made $date from ${commit:0:8}"
     done

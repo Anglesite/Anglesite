@@ -1,48 +1,57 @@
 import Foundation
 
-/// Lets the entries of a site made before December 21, 2026 take the `typography` setting (#2741).
+/// Lets the entries of an older Markdown site take the `lang` setting (#2766, for a site made
+/// before August 1, 2026) and the `typography` setting (#2741, before December 21, 2026).
 ///
-/// The setting is a field that #2566 added to each collection in the template's
+/// Each setting is a field that the template got later (#1191, #2566) in every collection of its
 /// `src/content.config.ts`. That file is the site's own, so the template's change to it never
 /// reaches a site that already exists, and the collections there refuse a key they don't know:
 /// `typography: false` in one bookmark stops the build of the whole site. So this step adds the
-/// field, and nothing else. Notes and articles usually need nothing, because their fields come from
+/// fields, and nothing else. Notes and articles usually need nothing, because their fields come from
 /// `src/lib/content-schemas.ts`, which the template sync keeps current.
 ///
-/// Every template since July 15, 2026 starts a collection's fields with the same line, and the new
+/// Every template since July 15, 2026 starts a collection's fields with the same line, and a new
 /// field goes right below it. There it is valid whatever fields follow, so a collection that its
-/// owner added fields to gets it too. A collection written in another way, or one that has a
-/// `typography` field already, is left alone. Until a collection has the field, the entry editor
+/// owner added fields to gets it too. A collection written in another way is left alone, and so is
+/// a field that a collection has already. Until a collection has the field, the entry editor
 /// doesn't show the control (`TypedEntryEditorModel.showsControl(for:)`).
+///
+/// The site's layouts are its own files too, and those from before August 1 print `lang="en"` on
+/// every page. This step doesn't change them, so there `lang` only stops being an error.
 ///
 /// Only for a static Markdown site; the caller decides that. Best-effort, like every step of
 /// ``ExistingSiteMigration``.
-public enum TypographySchemaMigration {
+public enum EntrySettingsMigration {
     /// The file this step changes, relative to `Source/`.
     public static let configPath = "src/content.config.ts"
 
-    /// The collections whose entries take the setting: every built-in type with the field, and the
-    /// blog, which isn't one of those types.
+    /// The collections whose entries take the settings: every built-in type with the fields, and
+    /// the blog, which isn't one of those types.
     static let collections = ["blog"] + ContentTypeRegistry.default.all.compactMap { type in
-        type.fields.contains { $0.name == "typography" } ? type.collection : nil
+        settings.allSatisfy { setting in type.fields.contains { $0.name == setting.name } } ? type.collection : nil
     }
+
+    /// The settings, with each field as the template writes it.
+    static let settings = [
+        (name: "lang", field: "lang: z.string().optional(),"),
+        (name: "typography", field: "typography: z.boolean().optional(),"),
+    ]
 
     /// The template's first lines of a collection's fields.
     private static let fieldsStart = "\n  schema: z.object({\n    ...socialFields,\n"
-    /// The field, as the template writes it.
-    private static let field = "    typography: z.boolean().optional(),\n"
 
     /// What one pass did.
     struct Outcome: Equatable {
         /// Whether the file was changed.
         var changed = false
-        /// The collections that still don't take the setting, by name: those that this step can't
-        /// change. One that can't be read isn't here, because nothing is known about its fields.
+        /// Each collection that still lacks a field, because this step can't change it, with the
+        /// fields to add: "events (`lang: z.string().optional(),`)". One that can't be read isn't
+        /// here, because nothing is known about its fields.
         var without: [String] = []
     }
 
-    /// `contents` with the field in each collection that can take it. The same text when there is
-    /// none.
+    /// `contents` with the fields in each collection that can take them. The same text when there
+    /// is none.
     static func updating(_ contents: String) -> String {
         let declared = FrontmatterSchemaReader.collections(fromContentConfig: contents)
         return collections.reduce(into: contents) { contents, name in
@@ -52,10 +61,10 @@ public enum TypographySchemaMigration {
                   !contents[start.upperBound..<end.lowerBound].contains("defineCollection("),
                   // From the line break at the end of the first line, which `fieldsStart` can need.
                   case let block = contents.index(before: start.upperBound)..<end.lowerBound,
-                  !(declared[name]?.contains("typography") ?? contents[block].contains("typography")),
                   let fields = contents.range(of: fieldsStart, range: block)
             else { return }
-            contents.insert(contentsOf: field, at: fields.upperBound)
+            let missing = settings.filter { !(declared[name]?.contains($0.name) ?? contents[block].contains($0.name)) }
+            contents.insert(contentsOf: missing.map { "    \($0.field)\n" }.joined(), at: fields.upperBound)
         }
     }
 
@@ -68,10 +77,13 @@ public enum TypographySchemaMigration {
         guard let contents = try? String(contentsOf: file, encoding: .utf8) else { return Outcome() }
         let updated = updating(contents)
         if updated != contents { try updated.write(to: file, atomically: true, encoding: .utf8) }
-        let without = FrontmatterSchemaReader.declaredCollections(siteDirectory: sourceDirectory).collections.filter {
-            guard collections.contains($0.name), case .fields(let fields, isComplete: true) = $0.schema else { return false }
-            return !fields.contains { $0.name == "typography" }
-        }
-        return Outcome(changed: updated != contents, without: without.map(\.name))
+        let without = FrontmatterSchemaReader.declaredCollections(siteDirectory: sourceDirectory).collections
+            .filter { collections.contains($0.name) }
+            .compactMap { collection -> String? in
+                let missing = settings.filter { collection.lacksField($0.name) }
+                return missing.isEmpty ? nil
+                    : "\(collection.name) (\(missing.map { "`\($0.field)`" }.joined(separator: " ")))"
+            }
+        return Outcome(changed: updated != contents, without: without)
     }
 }
