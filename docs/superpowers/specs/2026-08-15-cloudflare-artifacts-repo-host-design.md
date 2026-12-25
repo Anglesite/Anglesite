@@ -1,7 +1,7 @@
 # Cloudflare Artifacts as default site-repo host — design (#1266)
 
-**Status:** approved design. Slices 1–3 are built; the 2026-12-22 amendment below
-replaces the parts of this text that it names.
+**Status:** approved design. Slices 1–3 are built; the two amendments below
+replace the parts of this text that they name.
 **Issue:** [#1266](https://github.com/Anglesite/Anglesite/issues/1266) (becomes the epic).
 **Reference:** [Cloudflare CI/CD announcement](https://blog.cloudflare.com/ci-workflows/).
 
@@ -32,6 +32,129 @@ replaces the parts of this text that it names.
   sign-in made before that fails the probe, and "Keep a Copy" then asks the
   owner to sign in again, once. This replaces §6's silent fallback to GitHub.
   An outage says so and asks for no sign-in.
+
+## Amendment, 2026-12-25 (changes made outside the app)
+
+A change can reach a site's copy from outside the app: from a clone, a code editor or
+an agent. This amendment says how that change gets online. It replaces §4, the
+"Deploy pipeline" and "CI definition ownership" rows of §1, the CI parts of §1, §5, §7
+and §8, and slices 4 and 5 of §9. No code starts before the real check in
+[PR #2659](https://github.com/Anglesite/Anglesite/pull/2659) passes on a real
+Cloudflare account.
+
+### Owner decisions
+
+1. **The Mac app publishes these changes.** Workers Builds comes later, as an option for
+   owners who want to publish while the Mac is off. The CI Workflow of §4 is not built.
+2. **Pages, posts and pictures publish by themselves.** Code, packages and settings ask
+   first.
+3. **Each publish also updates the copy.** Today only Back Up does.
+
+### Costs
+
+Prices are from Cloudflare's pages on 2026-12-24. The examples use a build of 3 minutes,
+which is an estimate: nobody has measured a site build on Cloudflare.
+
+| Way | Cost to the owner | Works while the Mac is off |
+|---|---|---|
+| The Mac app (chosen) | $0 | No. The site must be open in Anglesite. |
+| [Workers Builds](https://developers.cloudflare.com/workers/ci-cd/builds/limits-and-pricing/) (later, as an option) | $0 for 3,000 minutes a month. On Workers Paid: 6,000 minutes, then $0.005 a minute. | Yes |
+| CI Workflow (§4, not built) | [Containers](https://developers.cloudflare.com/containers/platform/pricing/) need Workers Paid, $5 a month minimum. Then about $0.02 a build after the included use. | Yes |
+
+Each fetch or push is one [Artifacts operation](https://developers.cloudflare.com/artifacts/platform/pricing/),
+and five new tokens are one more. A check every 15 minutes, all day, is about 115
+operations for each site. Workers Free allows 1,000 a day. Workers Paid includes 10,000
+a month, then costs $0.15 for each 1,000.
+
+### Facts that set the design
+
+- **The app never brings a change back from the copy.** If something else publishes a
+  change that the Mac doesn't have, the next publish from the Mac removes it. So the Mac
+  must read the copy in every way above, also with Workers Builds.
+- **The copy can be older than the live site**, because a publish doesn't update it.
+- **The copy can't be published alone.** `cloudflare.config.ts` stays in `Config/`
+  ([file ownership](../../specs/2026-09-08-site-file-ownership-classification-decision.md)).
+- **The copy's history isn't the site's history.** "Keep a Copy" sends a snapshot
+  (`SnapshotBackup`): one commit with the current files, whose `Anglesite-Snapshot`
+  trailer names the local commit. Later backups stay in that mode. A merge that looks
+  for a common commit finds none.
+
+### How it works
+
+1. **After a publish, update the copy.** Use the same path as Back Up, with
+   `SourcePublishGate`. A failure doesn't change the publish result; the next publish
+   tries again. Back Up refuses `main`, so this slice must also allow `main` for a copy on
+   Cloudflare. Without that, a site on `main` never updates its copy.
+2. **Look for a change** when the site opens, and every 15 minutes while it is open. Fetch
+   to `refs/remotes/origin/*` only. The site's files don't change in this step.
+3. **Sort the change before it enters `Source/`.** The preview runs the files in `Source/`,
+   so code must wait outside until the owner agrees. The list below says what is content.
+4. **Combine it with the site.** Use a three-way merge. The base is the local commit that the
+   newest snapshot in the copy names in its trailer. Make the copy's tip a parent of the
+   merge commit: then `SnapshotBackup.prepare` accepts the next backup. An outside commit has
+   no trailer, and `SnapshotBackup.detect` reads only the tip, so the app must also remember
+   that this copy takes snapshots. Otherwise the next backup sends the full history. The merge
+   and the conflict sheet of iCloud sync (`SyncEngine`, `SyncConflictResolver`) are the model.
+5. **Publish in the usual way**, through `InvisiblePublishQueue`, with the same checks and
+   no override. While publishing is paused, the change waits.
+
+**Content, which publishes by itself:**
+
+- Markdown (`.md`) entries in `src/content/`. An entry with raw HTML is not content, because
+  HTML can hold scripts. `.mdx` files are not content, because they can hold code.
+- Pictures. SVG files are not content, because they can hold scripts.
+- Text in an `.astro` page. Its frontmatter, expressions, scripts and component tags are
+  code. If the app can't tell, it asks.
+
+All other files ask first. If one change has both kinds, all of it asks. An EmDash site
+keeps its content in EmDash, so its copy holds only code and always asks.
+
+### What the drawer shows
+
+| When | Text (draft) |
+|---|---|
+| The app must ask first | "A change from outside Anglesite is ready." Buttons: Publish, Show Changes |
+| It publishes | The usual four steps, and "This includes a change from outside Anglesite." |
+| It is online | "Your site is live, with a change from outside Anglesite." |
+| Both sides changed the same text | "This page changed on your Mac and outside Anglesite. Choose what to keep." |
+| A safety check stops it | The usual list of problems. The live site doesn't change. |
+
+`PublishHistoryEntry.Origin` gets a case for these publishes, so the owner can go back to
+the version before. An app version that doesn't know the case must still read the history.
+
+### Later: Workers Builds
+
+These must be solved before Workers Builds can be an option:
+
+- It builds [only the branch `main`](https://developers.cloudflare.com/workers/ci-cd/builds/git-integration/artifacts-integration/)
+  of an Artifacts repository.
+- Cloudflare documents that connection only in its dashboard. On 2026-12-24 the
+  `provider_type` values in its API schema don't include Artifacts.
+- The build needs the values of `cloudflare.config.ts`, a build token that stays in the
+  owner's account, and one more OAuth scope (`workers-ci.write`).
+- The docs don't say what occurs when the free minutes end. The drawer must show that the
+  change waits.
+- `npm run build:ci` and `BuildLogEnvelope` are ready for it: they run the same checks and
+  read the result from a build log.
+
+### Tests
+
+- The merge base from the trailer, with a copy that has one, several and no snapshots.
+- A copy that takes snapshots still takes them after an outside commit.
+- The sort of content and code, with one case for each rule above and one mixed change.
+- A code change doesn't reach `Source/` before the owner agrees.
+- Changes on both sides: different files, the same file, and the same text.
+- Paused publishing, a failed check, and a copy that can't be read: nothing is published.
+
+### Slices
+
+- **4a.** Each publish updates the copy.
+- **4b.** The app reads the copy, sorts the change, and combines it.
+- **4c.** The app publishes the change, and the drawer and the publish history show it.
+  This includes slice 5.
+- **4d, later.** Workers Builds as an option.
+
+Slice 6 stays. GitHub copies stay out of scope (§10).
 
 ## 1. Problem and goal
 
