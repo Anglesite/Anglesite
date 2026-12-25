@@ -112,7 +112,9 @@ A site shows these notices only after its next publish, which updates its Worker
 
 **Not covered.** A feed that offers its sign-in only in HTML (`<link rel="indieauth-metadata">`), with
 no challenge header, gets no notice. Following a friend's home page finds their public feed: the
-private one is `/contacts/feed`, and nothing on an Anglesite site names it yet.
+private one is `/contacts/feed`, and no public page names it. The owner copies the address from
+**Website ▸ Contacts…** and sends it (#2733). The app shows it only after the published site has
+answered that a contact can sign in there.
 
 The check on two published sites stays the acceptance criterion of #1571. The Worker tests run the
 same path between two sites in one runtime (`private-feeds.test.ts`).
