@@ -29,7 +29,7 @@
     "@astroanimate/core": "0.1.2",
     "@astrojs/markdown-remark": "^7.4.0",
     "@astrojs/rss": "^4.0.20",
-    "@dwk/activitypub": "1.0.0-beta.24",
+    "@dwk/activitypub": "1.0.0-beta.30",
     "@dwk/indieauth": "1.0.0-beta.4",
     "@dwk/mcp": "1.0.0-beta.1",
     "@dwk/micropub": "1.0.0-beta.9",

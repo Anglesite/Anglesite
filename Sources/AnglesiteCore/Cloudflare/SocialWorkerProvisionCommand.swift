@@ -212,6 +212,12 @@ public actor SocialWorkerProvisionCommand {
         /// #2686), threaded into `INDIEAUTH_BEARER_TOKENS_SINCE` via
         /// `WorkerComposition.compose`.
         bearerTokensSince: String? = nil,
+        /// Since when Mastodon apps may also make changes (``MastodonAppAccess``), threaded into
+        /// `MASTODON_API_WRITES_SINCE` via `WorkerComposition.compose`.
+        mastodonWritesSince: String? = nil,
+        /// The actor's join date (``ActivityPubActor/published(siteDirectory:)``), threaded into
+        /// `AP_PUBLISHED` via `WorkerComposition.compose`. A publish that makes the actor sets it.
+        apPublished: String? = nil,
         /// Effective active dynamic `/.well-known/` route claims (#746), with owner attribution —
         /// forwarded verbatim to `DeployCommand.deploy`'s pre-build #744 collision check, the same
         /// way `DeployModel.runDeploy` threads `WorkerRouteClaims.wellKnownClaims(routeClaims)`
@@ -332,6 +338,7 @@ public actor SocialWorkerProvisionCommand {
                         alsoKnownAs: alsoKnownAs, apProfile: apProfile,
                         apActorSlug: apActorSlug, apSharedInbox: apSharedInbox,
                         bearerTokensSince: bearerTokensSince,
+                        mastodonWritesSince: mastodonWritesSince, apPublished: apPublished,
                         activityPubActorType: activityPubActorType, moderators: moderators,
                         keyPairSource: keyPairSource, solidOidcSigningKeySource: solidOidcSigningKeySource,
                         webdavPepperSource: webdavPepperSource, signInSecretStore: signInSecretStore,
@@ -360,6 +367,7 @@ public actor SocialWorkerProvisionCommand {
             siteURL: siteURL, displayName: displayName, apUsername: apUsername, apIcon: apIcon,
             alsoKnownAs: alsoKnownAs, apProfile: apProfile,
             apActorSlug: apActorSlug, apSharedInbox: apSharedInbox, bearerTokensSince: bearerTokensSince,
+            mastodonWritesSince: mastodonWritesSince, apPublished: apPublished,
             inboxCaptureEnabled: inboxCaptureEnabled,
             inboxForwardEmail: inboxForwardEmail, activityPubActorType: activityPubActorType,
             moderators: moderators, experiments: experiments, mcpEnabled: mcpEnabled,

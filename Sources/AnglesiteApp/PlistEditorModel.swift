@@ -314,6 +314,10 @@ final class PlistEditorModel {
     /// `.site-config` — see `PostingAppAccess`. Loaded by `loadWorkers()`.
     private(set) var allowsMorePostingApps = false
     private(set) var postingAppsFailure: OwnerFacingCopy.Failure?
+    /// Whether Mastodon apps may also post, follow and change the profile, from `.site-config` — see
+    /// `MastodonAppAccess`. Loaded by `loadWorkers()`.
+    private(set) var allowsMastodonAppChanges = false
+    private(set) var mastodonAppsFailure: OwnerFacingCopy.Failure?
     /// The Workers tab's box with the password for signing in to the site (#2707).
     let ownerPassword: OwnerPasswordModel
 
@@ -1579,6 +1583,8 @@ final class PlistEditorModel {
         movedFromFailure = nil
         allowsMorePostingApps = PostingAppAccess.bearerTokensSince(siteDirectory: sourceDirectory) != nil
         postingAppsFailure = nil
+        allowsMastodonAppChanges = MastodonAppAccess.writesSince(siteDirectory: sourceDirectory) != nil
+        mastodonAppsFailure = nil
         refreshOwnerPassword()
         // `actorURL` is nilable here (an unresolvable/malformed site URL doesn't skip the check,
         // it just narrows it to the local outbox ledger) — see `isActivityPubHandleLocked`'s own
@@ -1673,17 +1679,35 @@ final class PlistEditorModel {
         }
     }
 
-    /// Lets in, or keeps out, posting apps that can't bind their sign-in to one device (#2686). It
-    /// takes effect at the next publish. An unreadable `.site-config` fails here rather than being
-    /// replaced by one that holds only this line.
+    /// Edits `.site-config` for a setting that takes effect at the next publish. An unreadable file
+    /// fails here rather than being replaced by one that holds only that setting's line.
+    private func updateSiteConfig(_ edit: (String) -> String) throws {
+        let existing = try WebsiteAnalyticsAsset.loadConfig(siteDirectory: sourceDirectory)
+        let updated = edit(existing)
+        guard updated != existing else { return }
+        try updated.write(
+            to: sourceDirectory.appendingPathComponent(".site-config"), atomically: true, encoding: .utf8)
+    }
+
+    /// Lets Mastodon apps make changes, or only read the account.
+    func setAllowsMastodonAppChanges(_ isAllowed: Bool) {
+        do {
+            try updateSiteConfig { MastodonAppAccess.setting(isAllowed, in: $0) }
+            allowsMastodonAppChanges = isAllowed
+            mastodonAppsFailure = nil
+        } catch {
+            mastodonAppsFailure = OwnerFacingCopy.failure(
+                String(localized: "Anglesite couldn't save the setting for Mastodon apps."),
+                safe: String(localized: "Your published site is unchanged."),
+                next: String(localized: "Try again."),
+                error: error)
+        }
+    }
+
+    /// Lets in, or keeps out, posting apps that can't bind their sign-in to one device (#2686).
     func setAllowsMorePostingApps(_ isAllowed: Bool) {
         do {
-            let existing = try WebsiteAnalyticsAsset.loadConfig(siteDirectory: sourceDirectory)
-            let updated = PostingAppAccess.setting(isAllowed, in: existing)
-            if updated != existing {
-                try updated.write(
-                    to: sourceDirectory.appendingPathComponent(".site-config"), atomically: true, encoding: .utf8)
-            }
+            try updateSiteConfig { PostingAppAccess.setting(isAllowed, in: $0) }
             allowsMorePostingApps = isAllowed
             postingAppsFailure = nil
         } catch {
@@ -2093,6 +2117,12 @@ final class PlistEditorModel {
     /// (`allowsMorePostingApps`) does something.
     var postingAppsActive: Bool {
         isWorkerOn(WorkerComposition.micropubWorkerID) || isWorkerOn(WorkerComposition.microsubWorkerID)
+    }
+
+    /// Whether Mastodon apps can sign in, so the setting for them (`allowsMastodonAppChanges`) does
+    /// something.
+    var mastodonAppsActive: Bool {
+        activityPubActive && isWorkerOn(WorkerComposition.mastodonApiWorkerID)
     }
 
     /// Whether the site has a sign-in for its owner, by itself or because another feature needs it,

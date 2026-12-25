@@ -34,6 +34,19 @@ struct SolidOidcKeyProvisioningTests {
         #expect(siteA != siteB)
     }
 
+    @Test("the key for notifications to Mastodon apps has the form that the Worker reads, and stays the same")
+    func pushKey() throws {
+        let store = InMemorySecretStore()
+        let key = try MastodonAppAccess.pushKey(siteID: "site-1", secretStore: store)
+        let object = try #require(try JSONSerialization.jsonObject(with: Data(key.utf8)) as? [String: String])
+        #expect(object["kty"] == "EC" && object["crv"] == "P-256")
+        for part in ["x", "y", "d"] {
+            #expect(object[part]?.wholeMatch(of: #/[A-Za-z0-9_-]{43}/#) != nil)
+        }
+        #expect(try MastodonAppAccess.pushKey(siteID: "site-1", secretStore: store) == key)
+        #expect(try SolidOidcKeyProvisioning.signingKeyJWK(siteID: "site-1", secretStore: store) != key)
+    }
+
     @Test("webdavPepper generates a non-empty secret and never regenerates")
     func webdavPepperStable() throws {
         let store = InMemorySecretStore()

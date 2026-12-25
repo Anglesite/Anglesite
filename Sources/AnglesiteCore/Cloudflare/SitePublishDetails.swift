@@ -32,6 +32,10 @@ public struct SitePublishDetails: Sendable, Equatable {
     public let apSharedInbox: Bool
     /// See ``PostingAppAccess/bearerTokensSince(siteDirectory:)``.
     public let bearerTokensSince: String?
+    /// See ``MastodonAppAccess/writesSince(siteDirectory:)``.
+    public let mastodonWritesSince: String?
+    /// See ``ActivityPubActor/published(siteDirectory:)``.
+    public let apPublished: String?
     /// `SiteSettings.inboxCaptureEnabled`.
     public let inboxCaptureEnabled: Bool
     /// See ``DeployCoordinator/resolveInboxForwardEmail(sourceDirectory:)``.
@@ -60,6 +64,8 @@ public struct SitePublishDetails: Sendable, Equatable {
         apActorSlug = ActivityPubActor.configuredSlug(siteDirectory: siteDirectory)
         apSharedInbox = ActivityPubActor.keepsSharedInbox(siteDirectory: siteDirectory)
         bearerTokensSince = PostingAppAccess.bearerTokensSince(siteDirectory: siteDirectory)
+        mastodonWritesSince = MastodonAppAccess.writesSince(siteDirectory: siteDirectory)
+        apPublished = ActivityPubActor.published(siteDirectory: siteDirectory)
         inboxCaptureEnabled = settings.inboxCaptureEnabled ?? false
         inboxForwardEmail = DeployCoordinator.resolveInboxForwardEmail(sourceDirectory: siteDirectory)
         isHostedCommunity = DeployCoordinator.resolveIsHostedCommunity(siteDirectory: siteDirectory)
@@ -124,6 +130,8 @@ extension SocialWorkerProvisionCommand {
             apActorSlug: details.apActorSlug,
             apSharedInbox: details.apSharedInbox,
             bearerTokensSince: details.bearerTokensSince,
+            mastodonWritesSince: details.mastodonWritesSince,
+            apPublished: details.apPublished,
             wellKnownDynamicClaims: wellKnownDynamicClaims,
             inboxCaptureEnabled: details.inboxCaptureEnabled,
             inboxForwardEmail: details.inboxForwardEmail,

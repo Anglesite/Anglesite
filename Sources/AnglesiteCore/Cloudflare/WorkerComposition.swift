@@ -146,6 +146,19 @@ public enum WorkerComposition {
         mcpEnabled || workers.contains { $0.resources.needsKV || $0.id == indieauthWorkerID }
     }
 
+    /// Whether the composed Worker needs the `MEDIA` bucket. Provisioning creates it on this and
+    /// `compose` binds it on this. Micropub keeps the pictures of posts in it, and so does the
+    /// Mastodon API when apps may post. With that turned off again, the Worker still serves the
+    /// pictures of the posts that are out, so a bucket that exists stays bound.
+    static func needsMediaBucket(
+        workers: [WorkerDescriptor], mastodonWritesSince: String?, existing bucketName: String? = nil
+    ) -> Bool {
+        func has(_ id: String) -> Bool { workers.contains { $0.id == id } }
+        return has(micropubWorkerID)
+            || has(activitypubWorkerID) && has(mastodonApiWorkerID)
+            && (mastodonWritesSince != nil || bucketName != nil)
+    }
+
     /// The bespoke app-side inbox-capture route (#587) — not a `@dwk/workers` catalog worker, so
     /// its claim lives here rather than in `catalog.json`. Appended automatically when
     /// `compose` is called with `inboxCaptureEnabled`.
@@ -424,6 +437,11 @@ public enum WorkerComposition {
     ///   - bearerTokensSince: Since when apps that can't make a DPoP-bound token may use Micropub and
     ///     Microsub (#2686, ``PostingAppAccess``), emitted as `INDIEAUTH_BEARER_TOKENS_SINCE`.
     ///     Ignored when neither is active. `nil` omits the var, and every token is bound.
+    ///   - mastodonWritesSince: Since when Mastodon apps may also post, follow and change the profile
+    ///     (``MastodonAppAccess``), emitted as `MASTODON_API_WRITES_SINCE`. Ignored while the
+    ///     Mastodon API is off. `nil` omits the var, and the API only reads.
+    ///   - apPublished: The actor's join date (``ActivityPubActor/published(siteDirectory:)``),
+    ///     emitted as `AP_PUBLISHED`. `nil` omits the var, and the actor has no date.
     ///   - experiments: The site's declared experiments (`DomainConfig.Experiments.active`,
     ///     #1270 slice 3) — only entries with `status == "running"` contribute anything. A
     ///     running experiment is Worker composition's third enabler (alongside
@@ -483,6 +501,8 @@ public enum WorkerComposition {
         apActorSlug: String? = nil,
         apSharedInbox: Bool = false,
         bearerTokensSince: String? = nil,
+        mastodonWritesSince: String? = nil,
+        apPublished: String? = nil,
         experiments: [DomainConfig.Experiments.Experiment] = [],
         mcpEnabled: Bool = false,
         issuesEnabled: Bool = false,
@@ -703,7 +723,9 @@ public enum WorkerComposition {
             bindingSet.add("SOCIAL_KV", .kv(id: resources.kvNamespaceID))
         }
 
-        if hasMicropub {
+        // On an EmDash site, `MEDIA` is EmDash's own bucket, and the pictures share it.
+        if host == .staticAssets, needsMediaBucket(
+            workers: workers, mastodonWritesSince: mastodonWritesSince, existing: resources.r2BucketName) {
             let bucketName = resources.r2BucketName ?? "\(siteName)-media"
             guard WorkerSiteName.isValidR2BucketName(bucketName) else {
                 throw ConfigError.invalidR2BucketName(bucketName)
@@ -795,6 +817,12 @@ public enum WorkerComposition {
         // this tells the Worker that the owner turned it on.
         if hasActivityPub, workers.contains(where: { $0.id == mastodonApiWorkerID }) {
             bindingSet.add("MASTODON_API", .text("true"))
+            if let mastodonWritesSince, isSafeVarValue(mastodonWritesSince) {
+                bindingSet.add(MastodonAppAccess.configKey, .text(mastodonWritesSince))
+            }
+        }
+        if hasActivityPub, let apPublished, !apPublished.isEmpty, isSafeVarValue(apPublished) {
+            bindingSet.add(ActivityPubActor.publishedKey, .text(apPublished))
         }
         // INDIEAUTH_BEARER_TOKENS_SINCE (#2686): the owner lets in apps that can't make a bound token.
         if hasMicropub || hasMicrosub, let bearerTokensSince, isSafeVarValue(bearerTokensSince) {

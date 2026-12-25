@@ -1574,6 +1574,9 @@
     "Anglesite couldn't save the redirect." : {
 
     },
+    "Anglesite couldn't save the setting for Mastodon apps." : {
+
+    },
     "Anglesite couldn't save the setting for posting apps." : {
 
     },
@@ -2020,6 +2023,9 @@
 
     },
     "Applying…" : {
+
+    },
+    "Apps such as Ice Cubes can always read your Fediverse account. With this on, each app that you approve can also post, reply, follow, block and change your profile. Its posts are on the Fediverse, not on your site, and a profile that you change in an app replaces the one from Anglesite. After you turn this on, sign in to each app again. Publish your site to apply a change." : {
 
     },
     "Approve" : {
@@ -4990,6 +4996,9 @@
     "Let AI systems use this content to train models." : {
 
     },
+    "Let Mastodon apps post and make changes" : {
+
+    },
     "Lets Anglesite back up your sites and publish them to your GitHub account. Create a fine-grained token at github.com/settings/tokens for All repositories with these permissions: Contents (read and write), Administration (read and write — lets Anglesite create a new project on GitHub when publishing), Pages (read and write — for publishing with GitHub Pages), Repository security advisories (read), and Dependabot alerts (read — both show a site's open security reports). Stored in the macOS Keychain and never written to logs." : {
 
     },
@@ -5210,6 +5219,9 @@
 
     },
     "Managed by Anglesite" : {
+
+    },
+    "Mastodon Apps" : {
 
     },
     "Mastodon can't move posts. Anglesite can make pages for them on your site, from the archive of your old account." : {

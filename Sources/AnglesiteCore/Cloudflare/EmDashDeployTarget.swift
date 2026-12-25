@@ -209,7 +209,7 @@ public actor EmDashDeployTarget: DeployTarget {
         var heldClasses: [String] = []
         if makeSocial == nil {
             heldClasses = await cloudflareTarget.heldDurableObjectClasses(
-                workerName: siteName, accountID: accountID, apiToken: context.credential, source: source)
+                workerName: siteName, accountID: accountID, apiToken: context.credential, source: source) ?? []
         }
         do {
             try Self.writeCloudflareConfig(

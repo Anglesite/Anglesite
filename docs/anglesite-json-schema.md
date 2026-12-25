@@ -127,7 +127,13 @@ The text and banner of the site's Fediverse profile (#2671). The Move from Masto
 this section when the owner copies the old profile. The name, the handle and the picture are not
 here: they come from the site's title and from `.site-config`'s `AP_USERNAME` and `AP_ICON`. An
 account that is older than the site's Anglesite Worker keeps its address with `AP_ACTOR_SLUG` there
-([design](superpowers/specs/2026-08-04-fediverse-handle-design.md)).
+([design](superpowers/specs/2026-08-04-fediverse-handle-design.md)). Its join date is `AP_PUBLISHED`
+there, in UTC such as `2026-12-23T23:45:00Z`. The publish that makes an account writes that line. For
+an older account, add it by hand.
+
+With `MASTODON_API_WRITES_SINCE` in `.site-config` (**Site Settings ▸ Workers ▸ Mastodon Apps**), the
+owner can also change the profile in a Mastodon app. Such a change is kept in the account's own
+storage on Cloudflare, not here, and it wins over this section until the setting is off again.
 
 | Field | Type | Meaning |
 |---|---|---|
