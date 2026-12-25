@@ -12,7 +12,7 @@ import Foundation
 ///   with the provider's own key. Anglesite can't start it on a provider's behalf.
 /// - Of these providers only Zoho has an API that returns the DKIM key
 ///   ([Zoho Mail Domain API](https://www.zoho.com/mail/help/api/domain-api.html)); using it needs a
-///   Zoho sign-in, which Anglesite doesn't offer by owner decision (2026-12-24, #2380), so the
+///   Zoho sign-in, which Anglesite doesn't offer by owner decision (2026-12-24, #2749), so the
 ///   owner pastes that key too. Google, Apple and Proton document no such API.
 /// - Where the value follows a documented pattern from the domain name alone (Fastmail's three
 ///   signature records, iCloud+'s `sig1` record), the plan adds it with no paste at all.
@@ -45,14 +45,6 @@ public struct EmailProviderValue: Sendable, Equatable, Identifiable {
     public init(id: String, kind: Kind) {
         self.id = id
         self.kind = kind
-    }
-
-    /// Whether the value signs mail. A missing signature sends more mail to spam folders.
-    public var isSignature: Bool {
-        switch kind {
-        case .signatureKey, .signatureHost: return true
-        case .verification, .mailServer, .senderPolicy: return false
-        }
     }
 
     /// Whether the owner also gives the record's name (a selector or a host), because the
