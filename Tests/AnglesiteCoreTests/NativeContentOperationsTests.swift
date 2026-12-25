@@ -200,14 +200,18 @@ struct NativeContentOperationsTests {
     }
 
     @Test("newEntryIsDraft agrees with the file that createPost writes for the template (#2755)",
-          arguments: [nil, "blog", "notes", "bookmarks", "announcements", "events"] as [String?])
+          arguments: [nil, "blog", "notes", "articles", "bookmarks", "announcements", "events"] as [String?])
     func newEntryIsDraftMatchesTheTemplate(collection: String?) async throws {
         let (ops, root, _) = makeOps()
         defer { try? FileManager.default.removeItem(at: root) }
-        let config = root.appendingPathComponent("src/content.config.ts")
-        try FileManager.default.createDirectory(at: config.deletingLastPathComponent(), withIntermediateDirectories: true)
-        try FileManager.default.copyItem(
-            at: try packageRepoRoot().appendingPathComponent("Resources/Template/src/content.config.ts"), to: config)
+        try FileManager.default.createDirectory(
+            at: root.appendingPathComponent("src/lib"), withIntermediateDirectories: true)
+        let template = try packageRepoRoot().appendingPathComponent("Resources/Template")
+        // `notes` and `articles` import their schemas from the second file.
+        for file in ["src/content.config.ts", "src/lib/content-schemas.ts"] {
+            try FileManager.default.copyItem(
+                at: template.appendingPathComponent(file), to: root.appendingPathComponent(file))
+        }
 
         let isDraft = await ops.newEntryIsDraft(siteID: "s1", collection: collection)
         let result = await ops.createPost(siteID: "s1", title: "Closed Monday", collection: collection, slug: nil)

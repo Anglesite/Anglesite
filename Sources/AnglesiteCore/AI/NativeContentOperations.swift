@@ -189,22 +189,23 @@ public struct NativeContentOperations: ContentOperationsService {
         guard let root = await siteDirectory(siteID) else { return true }
         let trimmed = (collection ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
         let target: String
-        let declaredFields: [String]?
         if trimmed.isEmpty {
-            guard case .collection(let name, let fields) = PostCollectionResolver.resolve(siteDirectory: root) else {
+            guard case .collection(let name, _) = PostCollectionResolver.resolve(siteDirectory: root) else {
                 return true
             }
             target = name
-            declaredFields = fields
         } else {
             target = trimmed
-            declaredFields = FrontmatterSchemaReader.read(siteDirectory: root)[trimmed]
         }
         if let own = ContentTypeRegistry.site(siteDirectory: root).descriptor(forCollection: target),
            own.declaration != nil {
             return Self.supportsDraft(own)
         }
-        if let declaredFields, !declaredFields.isEmpty { return declaredFields.contains("draft") }
+        // Follows an imported schema, which `createPost` doesn't: the template's `notes` and
+        // `articles` have one. An entry written without the schema has `draft: true` in any case.
+        if let fields = FrontmatterSchemaReader.declaredFields(forCollection: target, siteDirectory: root) {
+            return fields.contains("draft")
+        }
         return FrontmatterSchemaReader.declaredCollectionNames(siteDirectory: root).isEmpty
     }
 
