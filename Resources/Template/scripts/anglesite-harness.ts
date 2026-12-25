@@ -1,6 +1,9 @@
 import { fileURLToPath } from "node:url";
 import type { AstroIntegration } from "astro";
+import { siteHostsFromDomain } from "./broken-links.ts";
+import { readConfig } from "./config.ts";
 import { editorWriteReloadGuard } from "./editor-write-reload.ts";
+import { writeWebpCopies } from "./webp-copies.ts";
 
 /**
  * Copies each element's `data-astro-source-file`/`-loc` into a page-global map
@@ -23,14 +26,22 @@ export const SOURCE_ANNOTATION_CAPTURE = `(() => {
 })();`;
 
 /**
- * Dev-only Anglesite hooks: the Component Editor's component harness
- * (/_anglesite/component/[...name]), the block editor's reload guard
- * (`editor-write-reload.ts`) and its source-annotation capture (above).
- * Nothing in builds, so deployed sites carry no trace of any of them.
+ * Anglesite's own Astro hooks.
+ *
+ * In `astro dev` only, so deployed sites carry no trace of them: the Component
+ * Editor's component harness (/_anglesite/component/[...name]), the block
+ * editor's reload guard (`editor-write-reload.ts`) and its source-annotation
+ * capture (above).
+ *
+ * After a build: WebP copies of the site's pictures (`webp-copies.ts`, #1997).
+ * This integration comes before `co2Badge()` in astro.config.ts, so the badge
+ * weighs the pages with their copies.
+ *
  * Registered here, not in astro.config.ts, because this file is app-owned and
  * reaches existing sites on their next open.
  */
 export default function anglesiteHarness(): AstroIntegration {
+  let cacheDir: URL | undefined;
   return {
     name: "anglesite-harness",
     hooks: {
@@ -42,6 +53,18 @@ export default function anglesiteHarness(): AstroIntegration {
           pattern: "/_anglesite/component/[...name]",
           entrypoint: fileURLToPath(new URL("./harness/component.astro", import.meta.url)),
           prerender: false,
+        });
+      },
+      "astro:config:done": ({ config }) => {
+        cacheDir = config.cacheDir;
+      },
+      "astro:build:done": async ({ dir, logger }) => {
+        if (readConfig("WEBP_COPIES")?.toLowerCase() === "off" || !cacheDir) return;
+        await writeWebpCopies({
+          distDir: fileURLToPath(dir),
+          cacheDir: fileURLToPath(new URL("anglesite-webp/", cacheDir)),
+          siteHosts: siteHostsFromDomain(readConfig("DOMAIN")),
+          log: logger,
         });
       },
     },

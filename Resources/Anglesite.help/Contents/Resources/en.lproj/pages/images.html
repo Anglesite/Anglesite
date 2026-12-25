@@ -22,11 +22,12 @@
 	<h2>Anglesite optimizes it automatically</h2>
 	<p>Once you drop the image, Anglesite processes it without any extra steps on your part:</p>
 	<ul>
-		<li>Converts the image to WebP for efficient web delivery.</li>
-		<li>Strips embedded metadata (EXIF) to protect privacy and reduce file size.</li>
-		<li>Generates responsive sizes at 480, 768, 1024, and 1920 pixels wide so the image looks sharp on any screen and loads only what's needed.</li>
+		<li>Converts formats that browsers can't show, such as HEIC and TIFF, to JPEG or PNG.</li>
+		<li>Makes very large images smaller, to at most 2000 pixels on the longest side.</li>
+		<li>Removes the place where a photo was taken, to protect your privacy.</li>
 	</ul>
-	<p>The optimized images are saved into your site's <code>public/images/</code> folder. The image they replace is kept safely in <code>public/images/originals/</code> so nothing is lost. When optimization finishes, the preview updates to show the new image.</p>
+	<p>The image is saved into your site's <code>public/images/</code> folder, and the preview updates to show it.</p>
+	<p>When you publish, Anglesite also makes a WebP copy of each JPEG and PNG on your pages if the copy is smaller. Visitors download the copy, so pages load faster. Older browsers still get the original.</p>
 
 	<h2>If something goes wrong</h2>
 	<p>If an image can't be processed, Anglesite restores the original and shows a message explaining what happened.</p>
