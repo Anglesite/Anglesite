@@ -28,6 +28,16 @@ public final class SiteShellModel {
         case ready
     }
 
+    /// The composer column's content for the current selection.
+    public enum ComposerState {
+        /// Not opened yet, or on its way.
+        case loading
+        /// Open, with whatever the owner has typed so far.
+        case ready(PostComposerModel)
+        /// Couldn't be opened.
+        case failed(ComposerLoadFailure)
+    }
+
     /// One `List` selection over the sidebar's two sections: picking a site switches sites
     /// (resetting the type filter); picking a content row narrows the post list.
     public enum SidebarSelection: Hashable, Sendable {
@@ -47,8 +57,21 @@ public final class SiteShellModel {
     public private(set) var discoveredSites: [SitePickerModel.DiscoveredSite] = []
     /// The sidebar's content-type filter: a registry type id, or `nil` for "All Posts".
     public var selectedTypeID: String?
-    /// The composer column's selection.
-    public var selection: PostListItemSelection?
+    /// The composer column's selection. A different post drops the open composer; the same post
+    /// with a new title or draft state (a list refresh) keeps it.
+    public var selection: PostListItemSelection? {
+        didSet {
+            guard selection.map(PersistedSelection.init) != oldValue.map(PersistedSelection.init) else { return }
+            discardComposer()
+        }
+    }
+    /// What the composer column shows for ``selection`` — see ``ComposerState``. Held here, not in
+    /// the view: a window that is resized between one and three columns can rebuild its columns,
+    /// and the text the owner typed must outlive that (#1435).
+    public private(set) var composerState: ComposerState = .loading
+    /// Counts the composers this shell has dropped. The view uses it as the composer pane's
+    /// identity, so state never leaks from one post into the next.
+    public private(set) var composerGeneration = 0
     /// A restored `.existing(postURL:)` selection waiting for the post list to load so it can
     /// resolve into a real `PostListModel.Item` — cleared once applied or found stale.
     public private(set) var pendingRestoredPostURL: URL?
@@ -71,6 +94,7 @@ public final class SiteShellModel {
 
     private let sessions: any MicropubSessionProviding
     private let clientTransport: MicropubClient.Transport
+    private let draftStore: ComposerDraftStore
     private let pairedMacs: () throws -> [PairedDevice]
     private let makeEditRuntime: @MainActor () -> any SiteRuntime
 
@@ -85,7 +109,9 @@ public final class SiteShellModel {
     ///   - pairedMacs: `PairedDeviceStore().load` in production; feeds each `EditSessionModel`.
     ///   - makeEditRuntime: Builds an "Edit Site" session's runtime. The app passes
     ///     one over `P2PSiteRuntime`; the default is for a build that can't reach a Mac.
-    ///   - clientTransport: The transport for the post list's Micropub client; tests fake it.
+    ///   - clientTransport: The transport for the Micropub clients of the post list and the
+    ///     composer; tests fake it.
+    ///   - draftStore: Where the composer's drafts live; tests pass a scratch directory.
     public init(
         sessions: any MicropubSessionProviding,
         siteSelection: SiteSelectionModel = SiteSelectionModel(),
@@ -94,7 +120,8 @@ public final class SiteShellModel {
         editSessionRouter: EditSessionRouter = .shared,
         pairedMacs: @escaping () throws -> [PairedDevice] = { try PairedDeviceStore().load() },
         makeEditRuntime: @escaping @MainActor () -> any SiteRuntime = { PendingP2PSiteRuntime() },
-        clientTransport: @escaping MicropubClient.Transport = MicropubClient.defaultTransport
+        clientTransport: @escaping MicropubClient.Transport = MicropubClient.defaultTransport,
+        draftStore: ComposerDraftStore = ComposerDraftStore()
     ) {
         self.sessions = sessions
         self.siteSelection = siteSelection
@@ -104,6 +131,7 @@ public final class SiteShellModel {
         self.pairedMacs = pairedMacs
         self.makeEditRuntime = makeEditRuntime
         self.clientTransport = clientTransport
+        self.draftStore = draftStore
     }
 
     // MARK: - Derived state
@@ -186,6 +214,7 @@ public final class SiteShellModel {
             sessionState = .none
             session = nil
             postList = nil
+            discardComposer()
             return
         }
         sessionState = .checking
@@ -198,6 +227,7 @@ public final class SiteShellModel {
         } else {
             session = nil
             postList = nil
+            discardComposer()
             sessionState = .signedOut
         }
     }
@@ -258,9 +288,46 @@ public final class SiteShellModel {
     // MARK: - Composer
 
     /// Starts a new composition — of the sidebar-selected type, or `note` (the quickest
-    /// capture) when browsing all posts.
+    /// capture) when browsing all posts. When the open composition of that type is already on the
+    /// site, this starts the next one.
     public func startNewPost() {
-        selection = .new(typeID: selectedTypeID ?? "note")
+        let next = PostListItemSelection.new(typeID: selectedTypeID ?? "note")
+        if selection == next, composer?.postURL != nil { discardComposer() }
+        selection = next
+    }
+
+    /// The open composer, or `nil` while there is none.
+    public var composer: PostComposerModel? {
+        guard session != nil, selection != nil, case .ready(let model) = composerState else { return nil }
+        return model
+    }
+
+    /// Opens the composer for the current selection. Does nothing when it is open already, so a
+    /// composer pane that SwiftUI rebuilds shows the same text again.
+    public func loadComposer() async {
+        if case .ready = composerState { return }
+        guard let session, let site = selectedSite, let selection else { return }
+        let generation = composerGeneration
+        composerState = .loading
+        let loader = ComposerLoader(
+            siteID: site.id, registry: registry, draftStore: draftStore,
+            makeClient: { [clientTransport] in session.makeClient(transport: clientTransport) })
+        let result = await loader.load(ComposerLoadRequest(selection: selection, postList: postList))
+        // A pane that went away cancels its load, and the rebuilt pane starts its own. Only one of
+        // them may publish, and never over a composer that the owner can already type in.
+        guard generation == composerGeneration, !Task.isCancelled else { return }
+        if case .ready = composerState { return }
+        switch result {
+        case .success(let model): composerState = .ready(model)
+        case .failure(let failure): composerState = .failed(failure)
+        }
+    }
+
+    /// Drops the open composer. What the owner typed and didn't send stays on this device.
+    private func discardComposer() {
+        if case .ready(let model) = composerState { model.keepUnsentChanges() }
+        composerGeneration += 1
+        composerState = .loading
     }
 
     // MARK: - Edit Site sessions (#1431)

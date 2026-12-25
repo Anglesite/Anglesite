@@ -45,6 +45,13 @@ public final class EditSessionModel {
     /// can't publish. Kept while the session reconnects, so a publish under way stays visible.
     public private(set) var publishing: PublishSessionModel?
 
+    /// Whether the publish sheet is open. Here rather than in the screen, so that the menu bar's
+    /// Publish Site… can open it too (#1435).
+    public var isPublishPresented = false
+
+    /// Reload, Back, and Forward for the live preview (#1435).
+    public let navigation = PreviewNavigationModel()
+
     /// Loads the preview from the Mac, over whichever connection the session has now. `nil` when there
     /// is none.
     public var remotePreview: (any RemotePreviewLoading)? {
@@ -130,6 +137,7 @@ public final class EditSessionModel {
         runtime = nil
         mcpClient = nil
         publishing = nil
+        isPublishPresented = false
         setPhase(.idle)
         await stopping?.stop()
     }

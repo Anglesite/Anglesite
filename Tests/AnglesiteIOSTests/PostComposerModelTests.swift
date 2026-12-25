@@ -794,4 +794,47 @@ struct PostComposerModelTests {
         let survivor = store.loadNewDraft(forSite: siteID, typeID: "note")
         #expect(survivor == newNote)
     }
+
+    // MARK: - Leaving a post (#1435)
+
+    @Test("keepUnsentChanges stores only what the owner typed since the last send")
+    func keepUnsentChanges() async throws {
+        let siteID = UUID()
+        let store = Self.scratchStore()
+        let box = TransportBox { _ in
+            (Data(), Self.response(201, headers: ["Location": Self.postURL.absoluteString]))
+        }
+        let model = Self.model(transport: box.transport, store: store, siteID: siteID)
+        model.keepUnsentChanges()
+        #expect(store.loadNewDraft(forSite: siteID, typeID: "note") == nil, "an untouched form is no draft")
+
+        model.values["body"] = .text("hi")
+        model.keepUnsentChanges()
+        #expect(store.loadNewDraft(forSite: siteID, typeID: "note")?.editorValues["body"] == .text("hi"))
+
+        await model.saveDraft()
+        model.keepUnsentChanges()
+        #expect(store.loadDraft(forSite: siteID, postURL: Self.postURL) == nil, "the site has it all")
+
+        model.visibility = .contacts
+        model.keepUnsentChanges()
+        let kept = store.loadDraft(forSite: siteID, postURL: Self.postURL)
+        #expect(kept?.visibility == "contacts")
+        #expect(kept?.queuedStatus == nil)
+    }
+
+    @Test("keepUnsentChanges leaves a queued send queued")
+    func keepUnsentChangesKeepsQueue() async {
+        let siteID = UUID()
+        let store = Self.scratchStore()
+        let box = TransportBox { _ in throw URLError(.notConnectedToInternet) }
+        let model = Self.model(transport: box.transport, store: store, siteID: siteID)
+        model.values["body"] = .text("hi")
+        await model.publish()
+        model.values["body"] = .text("hi again")
+        model.keepUnsentChanges()
+        let kept = store.loadNewDraft(forSite: siteID, typeID: "note")
+        #expect(kept?.editorValues["body"] == .text("hi again"))
+        #expect(kept?.queuedStatus == "published")
+    }
 }

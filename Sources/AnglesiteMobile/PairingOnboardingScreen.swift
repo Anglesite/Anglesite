@@ -26,6 +26,7 @@ struct PairingOnboardingScreen: View {
                     }
                     .buttonStyle(.borderedProminent)
                 }
+                .scrollsWhenShort()
             case .cameraDenied:
                 ContentUnavailableView {
                     Label("Camera Access Needed", systemImage: "camera")
@@ -42,6 +43,7 @@ struct PairingOnboardingScreen: View {
                         Task { await model.beginScan() }
                     }
                 }
+                .scrollsWhenShort()
             case .scanning:
                 QRScannerView { model.handleScanned($0) }
                     .ignoresSafeArea()
@@ -71,6 +73,7 @@ struct PairingOnboardingScreen: View {
                     }
                     .buttonStyle(.borderedProminent)
                 }
+                .scrollsWhenShort()
             case .done:
                 // Momentary: onChange below hands off to the session immediately.
                 ProgressView()

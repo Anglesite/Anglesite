@@ -92,6 +92,9 @@ public final class PostComposerModel {
     /// In-progress number text per field, so a mid-edit draft like "3." never clobbers a valid
     /// stored number — mirrors `TypedEntryEditorModel.numberDrafts` on the Mac.
     private var numberDrafts: [String: String] = [:]
+    /// The values and visibility with nothing to lose: the empty form of a new post, the site's
+    /// copy of an opened one, or what the last send stored. See ``keepUnsentChanges()``.
+    private var settled: (values: TypedContentEditor.Values, visibility: MicropubPostVisibility)
 
     /// Starts a new composition of `descriptor` for `siteID`, empty-by-default values.
     ///
@@ -117,6 +120,7 @@ public final class PostComposerModel {
         for field in descriptor.fields {
             values[field.name] = TypedContentEditor.defaultValue(for: field.kind)
         }
+        self.settled = (values, .public)
         var restoredURL: URL?
         var restoredStatus: MicropubPostStatus?
         var restoredBaseline: MicropubPost?
@@ -191,6 +195,7 @@ public final class PostComposerModel {
         }
         self.values = values
         self.visibility = post.visibility
+        self.settled = (values, post.visibility)
         self.numberDrafts = [:]
         self.postURL = url
         self.baseline = post
@@ -255,6 +260,8 @@ public final class PostComposerModel {
     private func send(status: MicropubPostStatus) async {
         phase = .sending
         queuedStatus = status
+        // The owner can go on typing while the request is under way.
+        let sent = (values: values, visibility: visibility)
         do {
             if let url = postURL {
                 // Compare-and-swap: an existing post is only updated if the server still holds
@@ -272,6 +279,7 @@ public final class PostComposerModel {
                 let url = try await create(status: status)
                 postURL = url
             }
+            settled = sent
             clearQueuedDraft()
             if let url = postURL {
                 phase = status == .published ? .publishedRebuilding(url) : .savedDraft(url)
@@ -399,6 +407,16 @@ public final class PostComposerModel {
     /// backgrounding so an interrupted session restores (§3).
     public func persistDraft() {
         persistQueuedDraft(status: nil)
+    }
+
+    /// Persists what the owner typed since the last send, if anything, before this composer goes
+    /// away for another post (#1435): opening the same post, or a new one of this type, brings it
+    /// back. A send that waits for the network keeps waiting.
+    public func keepUnsentChanges() {
+        guard values != settled.values || visibility != settled.visibility else { return }
+        var status: MicropubPostStatus?
+        if case .waitingForNetwork = phase { status = queuedStatus }
+        persistQueuedDraft(status: status)
     }
 
     private func persistQueuedDraft(status: MicropubPostStatus?) {

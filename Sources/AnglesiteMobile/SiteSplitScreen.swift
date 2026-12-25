@@ -8,7 +8,7 @@ import AnglesiteMobileCore
 /// iPad (sites/content-types sidebar, post list, composer), collapsing to a single
 /// `NavigationStack` on iPhone. Single scene, no multi-window for v1.
 ///
-/// Sessions come from a ``MicropubSessionProviding`` — in production
+/// Sessions come from the shell's ``MicropubSessionProviding`` — in production
 /// ``StoredMicropubSessions``, which assembles a session from the credential the IndieAuth
 /// onboarding flow (#868) stored plus a fresh endpoint discovery. A site with no stored
 /// credential shows `SiteSignInScreen` in the content pane; there is no unauthenticated browse
@@ -20,14 +20,8 @@ import AnglesiteMobileCore
 /// (`SitePickerModel`), forwards the lifecycle triggers, and renders.
 struct SiteSplitScreen: View {
     @State private var sitePicker = SitePickerModel()
-    @State private var shell: SiteShellModel
-
-    /// - Parameter sessions: The session source; previews/tests can substitute
-    ///   ``NoMicropubSessions`` or a fake.
-    init(sessions: any MicropubSessionProviding = StoredMicropubSessions()) {
-        _shell = State(initialValue: SiteShellModel(
-            sessions: sessions, makeEditRuntime: { MacConnection.makeRuntime() }))
-    }
+    /// The app's shell model, which the menu bar's commands act on too.
+    let shell: SiteShellModel
 
     var body: some View {
         @Bindable var shell = shell
@@ -217,17 +211,10 @@ struct SiteSplitScreen: View {
 
     @ViewBuilder
     private var detailPane: some View {
-        if let session = shell.session, let site = shell.selectedSite, let selection = shell.selection {
-            ComposerPane(
-                selection: selection,
-                session: session,
-                siteID: site.id,
-                registry: shell.registry,
-                postList: shell.postList,
-                onSent: { Task { await shell.postList?.refresh() } }
-            )
-            // A fresh pane per selection: composer state must never leak across posts.
-            .id(selection)
+        if shell.session != nil, let site = shell.selectedSite, shell.selection != nil {
+            ComposerPane(shell: shell)
+            // A fresh pane per composer: its state must never leak across posts.
+            .id(shell.composerGeneration)
             .toolbar {
                 siteSwitcherToolbarItem(site: site)
             }
@@ -249,21 +236,19 @@ struct SiteSplitScreen: View {
         if !warmSites.isEmpty {
             VStack(spacing: 8) {
                 ForEach(warmSites) { site in
-                    HStack {
-                        Label {
-                            Text("Continue editing \(site.displayName)?")
-                        } icon: {
-                            Image(systemName: "paintbrush.pointed")
+                    // One row while it fits; in a narrow window or at a large text size the buttons
+                    // go under the question rather than squeeze it (#1435).
+                    ViewThatFits(in: .horizontal) {
+                        HStack {
+                            continueEditingQuestion(for: site)
+                            Spacer()
+                            continueEditingAnswers(for: site)
                         }
-                        Spacer()
-                        Button("Continue") {
-                            shell.resumeEditing(site)
+                        VStack(alignment: .leading) {
+                            continueEditingQuestion(for: site)
+                            HStack { continueEditingAnswers(for: site) }
                         }
-                        .buttonStyle(.borderedProminent)
-                        Button("Not Now") {
-                            shell.declineWarmSession(for: site)
-                        }
-                        .buttonStyle(.bordered)
+                        .frame(maxWidth: .infinity, alignment: .leading)
                     }
                 }
             }
@@ -271,54 +256,56 @@ struct SiteSplitScreen: View {
             .background(.thinMaterial)
         }
     }
+
+    private func continueEditingQuestion(for site: SitePickerModel.DiscoveredSite) -> some View {
+        Label {
+            Text("Continue editing \(site.displayName)?")
+        } icon: {
+            Image(systemName: "paintbrush.pointed")
+        }
+    }
+
+    @ViewBuilder
+    private func continueEditingAnswers(for site: SitePickerModel.DiscoveredSite) -> some View {
+        Button("Continue") {
+            shell.resumeEditing(site)
+        }
+        .buttonStyle(.borderedProminent)
+        Button("Not Now") {
+            shell.declineWarmSession(for: site)
+        }
+        .buttonStyle(.bordered)
+    }
 }
 
-/// Builds the right composer for a selection through `ComposerLoader` (`AnglesiteMobileCore`):
-/// a fresh model for a new post (restoring any interrupted draft of the same site + type), or an
-/// async `q=source` load for an existing one. Only the failure copy lives here.
+/// Shows the shell's composer for the current selection: a fresh model for a new post (restoring any
+/// interrupted draft of the same site + type), or an async `q=source` load for an existing one. The
+/// model lives in `SiteShellModel`, so what the owner typed is still there when a resized window
+/// rebuilds this pane (#1435). Only the failure copy lives here.
 private struct ComposerPane: View {
-    let selection: PostListItemSelection
-    let session: MicropubSession
-    let siteID: UUID
-    let registry: ContentTypeRegistry
-    let postList: PostListModel?
-    var onSent: () -> Void
-
-    @State private var model: PostComposerModel?
-    @State private var loadFailure: String?
+    let shell: SiteShellModel
 
     var body: some View {
-        Group {
-            if let model {
-                ComposeScreen(model: model, onSent: onSent)
-            } else if let loadFailure {
+        // A real container, so that `.task` runs once for the pane and not again for each state.
+        ZStack {
+            switch shell.composerState {
+            case .ready(let model):
+                ComposeScreen(model: model, onSent: { Task { await shell.postList?.refresh() } })
+            case .failed(let failure):
                 ContentUnavailableView {
                     Label("Couldn't Open Post", systemImage: "exclamationmark.triangle")
                 } description: {
-                    Text(verbatim: loadFailure)
+                    Text(verbatim: Self.describe(failure))
                 } actions: {
-                    Button("Try Again") { Task { await load() } }
+                    Button("Try Again") { Task { await shell.loadComposer() } }
                         .buttonStyle(.borderedProminent)
                 }
-            } else {
+            case .loading:
                 ProgressView()
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
             }
         }
-        .task { await load() }
-    }
-
-    private func load() async {
-        loadFailure = nil
-        let loader = ComposerLoader(
-            siteID: siteID, registry: registry, draftStore: ComposerDraftStore(),
-            makeClient: { session.makeClient() })
-        switch await loader.load(ComposerLoadRequest(selection: selection, postList: postList)) {
-        case .success(let loaded):
-            model = loaded
-        case .failure(let failure):
-            loadFailure = Self.describe(failure)
-        }
+        .task { await shell.loadComposer() }
     }
 
     private static func describe(_ failure: ComposerLoadFailure) -> String {
