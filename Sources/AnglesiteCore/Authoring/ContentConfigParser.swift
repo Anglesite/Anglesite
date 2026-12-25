@@ -100,19 +100,20 @@ struct ContentConfigParser {
         // A loader that isn't read can give its entries any id.
         var unread = files
         unread.hasCustomIDs = true
-        var schema = DeclaredCollection.Schema.none
+        var schema = (fields: DeclaredCollection.Schema.none, refusesOthers: false)
         for member in members {
             switch member {
             case .property("schema", let range): schema = self.schema(options.at(range))
-            case .shorthand("schema"): schema = constant("schema", in: options).map { self.schema($0) } ?? .unreadable
+            case .shorthand("schema"): schema = constant("schema", in: options).map { self.schema($0) } ?? (.unreadable, false)
             case .property("loader", let range): files = self.files(options.at(range)) ?? unread
             case .shorthand("loader"): files = constant("loader", in: options).flatMap { self.files($0) } ?? unread
             // Includes a schema written as a method.
-            case .spread, .unreadable: schema = .unreadable
+            case .spread, .unreadable: schema = (.unreadable, false)
             default: break
             }
         }
-        return DeclaredCollection(name: name, files: files, schema: schema)
+        return DeclaredCollection(
+            name: name, files: files, schema: schema.fields, refusesOtherFields: schema.refusesOthers)
     }
 
     /// The files Astro's `glob()` loader reads; no folder for `file()`, whose entries share one
@@ -152,18 +153,25 @@ struct ContentConfigParser {
 
     // MARK: Schemas
 
-    private func schema(_ value: Value, depth: Int = 0) -> DeclaredCollection.Schema {
-        guard depth < Self.maxDepth, let value = resolve(value) else { return .unreadable }
+    /// The schema's fields, and whether an entry with any other field is an error (`.strict()`), not
+    /// a field that is dropped or passed on. The last word on it in the schema counts.
+    private func schema(
+        _ value: Value, depth: Int = 0
+    ) -> (fields: DeclaredCollection.Schema, refusesOthers: Bool) {
+        guard depth < Self.maxDepth, let value = resolve(value) else { return (.unreadable, false) }
         let body = value.at(value.file.returned(from: value.range))
         if body.range != value.range { return schema(body, depth: depth + 1) }
         guard let calls = value.file.calls(value.range), calls.count >= 2, calls[0].name == "z",
               ["object", "strictObject", "looseObject"].contains(calls[1].name),
               let arguments = calls[1].arguments,
               var (fields, isComplete) = self.fields(value.at(arguments), depth: depth + 1)
-        else { return .unreadable }
+        else { return (.unreadable, false) }
+        var refusesOthers = calls[1].name == "strictObject"
         for step in calls.dropFirst(2) {
             switch step.name {
-            case "strict", "strip", "passthrough", "loose", "describe", "meta", "readonly", "brand": break
+            case "strict": refusesOthers = true
+            case "strip", "passthrough", "loose": refusesOthers = false
+            case "describe", "meta", "readonly", "brand": break
             case "extend", "safeExtend":
                 guard let arguments = step.arguments,
                       let added = self.fields(value.at(arguments), depth: depth + 1) else { isComplete = false; continue }
@@ -175,7 +183,7 @@ struct ContentConfigParser {
             default: isComplete = false
             }
         }
-        return .fields(fields, isComplete: isComplete)
+        return (.fields(fields, isComplete: isComplete), refusesOthers)
     }
 
     private func fields(_ value: Value, depth: Int) -> (fields: [DeclaredCollection.Field], isComplete: Bool)? {
@@ -206,7 +214,7 @@ struct ContentConfigParser {
     private func shared(_ value: Value, depth: Int) -> (fields: [DeclaredCollection.Field], isComplete: Bool)? {
         if let calls = value.file.calls(value.range), calls.count == 2, calls[1] == .init(name: "shape", arguments: nil) {
             guard let schemaValue = constant(calls[0].name, in: value),
-                  case .fields(let fields, let isComplete) = schema(schemaValue, depth: depth) else { return nil }
+                  case .fields(let fields, let isComplete) = schema(schemaValue, depth: depth).fields else { return nil }
             return (fields, isComplete)
         }
         return fields(value, depth: depth)

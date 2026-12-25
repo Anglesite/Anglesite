@@ -249,8 +249,9 @@ public enum ContentScaffold {
     }
 
     /// Render a new content entry's file contents from its descriptor: a YAML frontmatter block
-    /// (one line per non-markdown field, in declaration order) followed by a placeholder body for
-    /// the type's `markdown` field, if any. Pure; mirrors `renderPost`'s ISO8601 date format.
+    /// (one line per non-markdown field, in declaration order, less the settings that aren't set)
+    /// followed by a placeholder body for the type's `markdown` field, if any. Pure; mirrors
+    /// `renderPost`'s ISO8601 date format.
     /// `fieldValues` supplies caller-collected values by field name for the scalar-string kinds
     /// (`.string`, `.text`, `.url`, `.image`) and, since #531, the `.markdown` body and `.bool`
     /// fields (exact `"true"`/`"false"`); an absent key falls back to the title-like/empty default.
@@ -305,7 +306,12 @@ public enum ContentScaffold {
             case .enum(let cases):
                 let value = fieldValues[field.name] ?? cases.first ?? ""
                 lines.append("\(field.name): \"\(escapeYAML(value))\"")
-            case .string, .language, .text, .image:
+            // An unset language means the site's own, so a new entry gets no line for it either. The
+            // collections of an older site can refuse the key (#2766).
+            case .language:
+                let value = scalarValue(field, title: title, fieldValues: fieldValues)
+                if !value.isEmpty { lines.append("\(field.name): \"\(escapeYAML(value))\"") }
+            case .string, .text, .image:
                 lines.append("\(field.name): \"\(escapeYAML(scalarValue(field, title: title, fieldValues: fieldValues)))\"")
             // A `.url` line is commented out only when the field is optional *and* nothing was
             // supplied: an emitted `""` is not a valid URL under `z.string().url()`, unlike

@@ -61,12 +61,21 @@ public struct DeclaredCollection: Sendable, Equatable {
     public var directory: String? { files.folder?.directory }
     let files: EntryFiles
     let schema: Schema
+    /// Whether an entry with a field that the schema doesn't have stops the site's build.
+    var refusesOtherFields = false
 
     /// Whether the site brought this collection itself. A name Anglesite knows, in the folder it
     /// knows it by, isn't: those keep working as they do on a site made with Anglesite.
     var isSiteOwn: Bool {
         guard let directory else { return false }
         return !ContentScanner.knownCollections.contains(name) || directory != "src/content/\(name)"
+    }
+
+    /// Whether an entry with this field stops the site's build. `false` when that isn't sure,
+    /// because the schema has more than was read.
+    func refusesField(_ name: String) -> Bool {
+        guard refusesOtherFields, case .fields(let fields, isComplete: true) = schema else { return false }
+        return !fields.contains { $0.name == name }
     }
 
     /// Whether the entry form can show the collection's fields. Without a schema that was read, an

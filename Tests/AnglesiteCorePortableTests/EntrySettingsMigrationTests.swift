@@ -1,42 +1,44 @@
-// The `typography` setting for the entries of an older Markdown site (#2741).
+// The `typography` and `lang` settings for the entries of an older Markdown site (#2741, #2766).
 // Portable target: pure Foundation, run by the Linux CI leg. What the change does to a real build
 // is checked by scripts/check-older-sites.sh.
 import Foundation
 import Testing
 @testable import AnglesiteCore
 
-@Suite("TypographySchemaMigration (#2741)")
-struct TypographySchemaMigrationTests {
+@Suite("EntrySettingsMigration (#2741, #2766)")
+struct EntrySettingsMigrationTests {
     private static let template = URL(fileURLWithPath: #filePath)
         .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
         .appendingPathComponent("Resources/Template", isDirectory: true)
 
     private static func currentConfig() throws -> String {
-        try String(contentsOf: template.appendingPathComponent(TypographySchemaMigration.configPath), encoding: .utf8)
+        try String(contentsOf: template.appendingPathComponent(EntrySettingsMigration.configPath), encoding: .utf8)
     }
 
-    /// The template's config as it was before #2557: the current one without the field.
-    private static func olderConfig() throws -> String {
+    /// The template's config as it was before it had these settings: the current one without them.
+    private static func olderConfig(without settings: [String] = ["lang", "typography"]) throws -> String {
         try currentConfig().split(separator: "\n", omittingEmptySubsequences: false)
-            .filter { !$0.contains("typography") }.joined(separator: "\n")
+            .filter { line in !settings.contains { line.contains("\($0):") } }.joined(separator: "\n")
     }
 
-    @Test("every collection of an older site gets the fields that the template's has")
-    func olderConfigGetsTheField() throws {
-        let older = try Self.olderConfig()
-        let updated = TypographySchemaMigration.updating(older)
+    @Test("every collection of an older site gets the fields that the template's has",
+          arguments: [["lang", "typography"], ["typography"]])
+    func olderConfigGetsTheFields(settings: [String]) throws {
+        let older = try Self.olderConfig(without: settings)
+        let updated = EntrySettingsMigration.updating(older)
         let expected = FrontmatterSchemaReader.collections(fromContentConfig: try Self.currentConfig()).mapValues(Set.init)
         #expect(FrontmatterSchemaReader.collections(fromContentConfig: older).mapValues(Set.init) != expected)
         #expect(FrontmatterSchemaReader.collections(fromContentConfig: updated).mapValues(Set.init) == expected)
-        // Only that line was added, and once.
-        #expect(updated.replacingOccurrences(of: "    typography: z.boolean().optional(),\n", with: "") == older)
-        #expect(TypographySchemaMigration.updating(updated) == updated)
+        // Only those lines were added, and once.
+        let added = EntrySettingsMigration.settings.filter { settings.contains($0.name) }
+        #expect(added.reduce(updated) { $0.replacingOccurrences(of: "    \($1.field)\n", with: "") } == older)
+        #expect(EntrySettingsMigration.updating(updated) == updated)
     }
 
     @Test("the current template's config stays as it is")
     func currentConfigStays() throws {
         let current = try Self.currentConfig()
-        #expect(TypographySchemaMigration.updating(current) == current)
+        #expect(EntrySettingsMigration.updating(current) == current)
     }
 
     @Test("a collection with fields of the owner's own gets the field; the owner's other code stays")
@@ -45,6 +47,7 @@ struct TypographySchemaMigrationTests {
             const photos = defineCollection({
               schema: z.object({
                 ...socialFields,
+                lang: z.string().default("fr"),
                 image: z.string(), // shown in display typography
                 camera: z.string().default("x")
               }).strict(),
@@ -56,6 +59,7 @@ struct TypographySchemaMigrationTests {
               schema: z.object({
                 ...socialFields,
                 typography: z.enum(["serif", "sans"]).optional(),
+                lang: z.string().optional(),
               }).strict(),
             });
 
@@ -74,10 +78,10 @@ struct TypographySchemaMigrationTests {
 
             """
         let config = "import { z } from \"astro/zod\";\n" + ownFields + ownTypography + ownLayout
-        let updated = TypographySchemaMigration.updating(config)
+        let updated = EntrySettingsMigration.updating(config)
         #expect(updated == config.replacingOccurrences(
-            of: "    ...socialFields,\n    image:",
-            with: "    ...socialFields,\n    typography: z.boolean().optional(),\n    image:"))
+            of: "    ...socialFields,\n    lang: z.string().default",
+            with: "    ...socialFields,\n    typography: z.boolean().optional(),\n    lang: z.string().default"))
         #expect(updated != config)
     }
 
@@ -97,7 +101,7 @@ struct TypographySchemaMigrationTests {
             });
 
             """
-        #expect(TypographySchemaMigration.updating(config) == config)
+        #expect(EntrySettingsMigration.updating(config) == config)
     }
 
     @Test("the log names the collections that stay without the field, and only those")
@@ -106,21 +110,47 @@ struct TypographySchemaMigrationTests {
             of: "const events = defineCollection({\n", with: "const events = defineCollection( {\n")
         let lines = try await Self.open(config).lines
         #expect(lines.count == 1)
-        #expect(lines.first?.contains("the template's: events. ") == true)
+        #expect(lines.first?.contains(
+            "the template's: events (`lang: z.string().optional(),` `typography: z.boolean().optional(),`). ") == true)
         let windows = try await Self.open(
             try Self.olderConfig().replacingOccurrences(of: "\n", with: "\r\n")).lines
-        #expect(windows.first?.contains("the template's: blog, photos, albums,") == true)
+        #expect(windows.first?.contains("the template's: blog (`lang") == true)
         #expect(try await Self.open(try Self.olderConfig()).lines.isEmpty)
+    }
+
+    @Test("a field is refused only by a strict schema that was read to its end")
+    func refusedFields() throws {
+        let site = FileManager.default.temporaryDirectory.appendingPathComponent("refused-fields-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: site) }
+        try FileManager.default.createDirectory(at: site.appendingPathComponent("src"), withIntermediateDirectories: true)
+        try """
+            import { ownFields } from "own-fields";
+            const photos = defineCollection({ schema: z.object({ image: z.string() }).strict() });
+            const likes = defineCollection({ schema: z.object({ ...ownFields, likeOf: z.string() }).strict() });
+            const reviews = defineCollection({ schema: z.object({ rating: z.number() }) });
+            const events = defineCollection({ schema: z.object({ name: z.string() }).strict().passthrough() });
+            const albums = defineCollection({ schema: z.looseObject({ title: z.string() }) });
+            const replies = defineCollection({ schema: () => z.strictObject({ inReplyTo: z.string() }) });
+            export const collections = { photos, likes, reviews, events, albums, replies };
+            """.write(to: site.appendingPathComponent(EntrySettingsMigration.configPath), atomically: true, encoding: .utf8)
+        func refused(_ collection: String) -> Set<String> {
+            FrontmatterSchemaReader.refusedFields(["lang", "image"], inCollection: collection, siteDirectory: site)
+        }
+        #expect(refused("photos") == ["lang"])
+        #expect(refused("replies") == ["lang", "image"])
+        for collection in ["likes", "reviews", "events", "albums", "notes"] {
+            #expect(refused(collection).isEmpty, "\(collection)")
+        }
     }
 
     @Test("opening an older site adds the field and commits it, once")
     func openingASiteAddsTheField() async throws {
         let result = try await Self.open(try Self.olderConfig(), times: 2)
-        #expect(result.reports[0].touchedPaths.contains(TypographySchemaMigration.configPath))
+        #expect(result.reports[0].touchedPaths.contains(EntrySettingsMigration.configPath))
         let notice = try #require(SiteOpenUpdateNotice.build(migration: result.reports[0]))
         #expect(notice.details.contains { $0.contains("Settings for your entries") })
-        #expect(FrontmatterSchemaReader.collections(fromContentConfig: result.config)["bookmarks"]?.contains("typography") == true)
-        #expect(!result.reports[1].touchedPaths.contains(TypographySchemaMigration.configPath))
+        #expect(FrontmatterSchemaReader.collections(fromContentConfig: result.config)["bookmarks"]?.contains("lang") == true)
+        #expect(!result.reports[1].touchedPaths.contains(EntrySettingsMigration.configPath))
     }
 
     /// Opens a site that has this content config, and gives what each open did, the log and the
@@ -128,7 +158,7 @@ struct TypographySchemaMigrationTests {
     private static func open(
         _ contents: String, times: Int = 1
     ) async throws -> (reports: [ExistingSiteMigration.Report], lines: [String], config: String) {
-        let root = FileManager.default.temporaryDirectory.appendingPathComponent("typography-schema-\(UUID().uuidString)")
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent("entry-settings-\(UUID().uuidString)")
         defer { try? FileManager.default.removeItem(at: root) }
         let source = root.appendingPathComponent("Source", isDirectory: true)
         let config = root.appendingPathComponent("Config", isDirectory: true)
@@ -141,7 +171,7 @@ struct TypographySchemaMigrationTests {
             at: template.appendingPathComponent(schemas), to: source.appendingPathComponent(schemas))
         try "SECURITY_TXT_MODE=disabled\n".write(
             to: source.appendingPathComponent(".site-config"), atomically: true, encoding: .utf8)
-        let file = source.appendingPathComponent(TypographySchemaMigration.configPath)
+        let file = source.appendingPathComponent(EntrySettingsMigration.configPath)
         try contents.write(to: file, atomically: true, encoding: .utf8)
         let logCenter = LogCenter()
         var reports: [ExistingSiteMigration.Report] = []

@@ -65,10 +65,10 @@ make_sites() {
             echo "made $site from ${commit:0:8}"
             continue
         fi
-        # #2741: an entry of each type that turns typography off, which the site's own
-        # src/content.config.ts refuses until the update.
+        # #2741, #2766: an entry of each type with the settings that the site's own
+        # src/content.config.ts can refuse until the update.
         for entry_file in "$files"/src/content/*/*.md; do
-            awk '{ print } NR == 1 { print "typography: false" }' "$entry_file" > "${entry_file%.md}-as-written.md"
+            awk '{ print } NR == 1 { print "typography: false\nlang: de" }' "$entry_file" > "${entry_file%.md}-as-written.md"
         done
         echo "made $site from ${commit:0:8}"
     done
