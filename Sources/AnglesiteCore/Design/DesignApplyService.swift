@@ -86,7 +86,8 @@ public enum DesignApplyError: Error, Sendable, Equatable {
 /// built-in/freedesignmd theme-apply wizard and (later) the design-interview conversation, so
 /// there is exactly one "write design to disk" implementation.
 public enum DesignApplyService {
-    static let globalCSSRelativePath = "src/styles/global.css"
+    /// The site's stylesheet, which holds its theme tokens, relative to `Source/`.
+    public static let globalCSSRelativePath = "src/styles/global.css"
     static let rationaleRelativePath = "docs/design-rationale.md"
     /// Where the rationale lived before #2555. The name was easy to confuse with the site's
     /// `DESIGN.md` (the design.md token file agents read), so it moved to

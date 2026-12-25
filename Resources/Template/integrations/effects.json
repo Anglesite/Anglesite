@@ -635,6 +635,33 @@
         "kind": "inline",
         "allowedParents": null
       }
+    },
+    {
+      "component": "RaisedSign",
+      "title": "Raised Sign",
+      "ownerDescription": "Your business name as raised letters on a wall, with light and shadow that follow the scroll.",
+      "category": "scenes3D",
+      "aliases": [
+        "shop sign with solid letters",
+        "name standing out from the wall",
+        "letters that cast a shadow",
+        "chunky letters lit from the side"
+      ],
+      "keyProps": {
+        "text": "the words on the sign (default: the site's name)",
+        "wall": "theme color of the wall: primary, accent, background, surface or text (default \"primary\")",
+        "letters": "theme color of the letters, same choices (default \"background\")",
+        "depth": "how far the letters stand out: low, medium or high (default \"medium\")",
+        "level": "heading level 1, 2 or 3 (default 2); use 1 when the sign is the page's title"
+      },
+      "props": {
+        "text": "Your business name"
+      },
+      "snippet": "---\nimport RaisedSign from \"../components/effects/RaisedSign.astro\";\n---\n<RaisedSign text=\"Your business name\" />",
+      "placement": {
+        "kind": "inline",
+        "allowedParents": null
+      }
     }
   ]
 }

@@ -1,0 +1,139 @@
+---
+/**
+ * Effects gallery, 3D scenes: a name as raised letters on a wall, with light and shadow that follow
+ * the scroll or a drag. The heading is real text in the page. `src/lib/scenes/raised-sign.ts` draws
+ * the letters from where the browser put that text, and only then hides the text's own color. So
+ * screen readers, search engines, find-in-page and print always have the heading, and a visitor
+ * without WebGL 2, with Data Saver or with high contrast sees it as plain letters on the wall.
+ *
+ * Under `prefers-reduced-motion: reduce` the scene is a still picture. For everyone else it moves by
+ * itself for 4 seconds, then only with the visitor (WCAG 2.2.2).
+ *
+ * Inline placement. Directly in `<main>` the wall takes the full width of the page.
+ */
+import { readConfig } from "../../../scripts/config";
+
+type ThemeColor = "primary" | "accent" | "background" | "surface" | "text";
+type Depth = "low" | "medium" | "high";
+
+interface Props {
+  /** The words on the sign. Defaults to the site's name. */
+  text?: string;
+  /** The heading's level. Use 1 when the sign is the page's title. */
+  level?: 1 | 2 | 3;
+  /** The theme color of the wall. */
+  wall?: ThemeColor;
+  /** The theme color of the letters. */
+  letters?: ThemeColor;
+  /** How far the letters stand out from the wall. */
+  depth?: Depth;
+}
+
+const COLORS: readonly string[] = ["primary", "accent", "background", "surface", "text"];
+const DEPTHS: readonly string[] = ["low", "medium", "high"];
+const LEVELS: readonly number[] = [1, 2, 3];
+
+const { text, level = 2, wall = "primary", letters = "background", depth = "medium" } = Astro.props;
+// An unknown value (a typo in the source) falls back to the default, not to an invisible sign.
+const wallColor = COLORS.includes(wall) ? wall : "primary";
+const letterColor = COLORS.includes(letters) ? letters : "background";
+const letterDepth = DEPTHS.includes(depth) ? depth : "medium";
+const Heading = `h${LEVELS.includes(level) ? level : 2}` as "h1" | "h2" | "h3";
+const words = text?.trim() || readConfig("SITE_NAME")?.trim() || "Your business name";
+// The longest word sets the letter size, so that a long name isn't cut in the middle of a word.
+const longest = Math.max(...words.split(/\s+/).map((word) => Array.from(word).length));
+const fit = longest <= 6 ? "short" : longest <= 10 ? "medium" : "long";
+---
+<div
+  class={`raised-sign raised-sign--${fit}`}
+  data-depth={letterDepth}
+  style={`--sign-wall: var(--color-${wallColor}); --sign-letters: var(--color-${letterColor})`}
+>
+  <Heading class="raised-sign-words">{words}</Heading>
+</div>
+
+<script>
+  import { raiseSigns } from "../../lib/scenes/raised-sign";
+  raiseSigns(document);
+</script>
+
+<style>
+  .raised-sign {
+    position: relative;
+    isolation: isolate;
+    container-type: inline-size;
+    display: grid;
+    align-content: center;
+    box-sizing: border-box;
+    width: 100%;
+    min-height: min(62svh, 38rem);
+    padding: 3rem 1rem;
+    overflow: hidden;
+    background: var(--sign-wall, #2563eb);
+    color: var(--sign-letters, #ffffff);
+    /* A finger that moves sideways turns the sign; up and down still scrolls the page. */
+    touch-action: pan-y;
+  }
+
+  /* `main` has a maximum width and side padding. The wall ignores both. 100vw includes a classic
+     scrollbar, so the page clips the few pixels under it instead of scrolling sideways. */
+  :global(main) > .raised-sign {
+    width: 100vw;
+    margin-inline: calc(50% - 50vw);
+  }
+
+  :global(body:has(main > .raised-sign)) {
+    overflow-x: clip;
+  }
+
+  .raised-sign-words {
+    box-sizing: border-box;
+    max-width: 12ch;
+    margin: 0 auto;
+    /* Seen from the side, the face of a letter moves outward by up to its height: 0.34em for
+       `depth="high"` (HEIGHTS in raised-sign.ts). */
+    padding-inline: 0.34em;
+    font-size: clamp(2.5rem, 13cqi, 10rem);
+    font-weight: 800;
+    line-height: 1;
+    text-align: center;
+    overflow-wrap: anywhere;
+  }
+
+  .raised-sign--short .raised-sign-words {
+    font-size: clamp(3rem, 21cqi, 10.5rem);
+  }
+
+  .raised-sign--long .raised-sign-words {
+    max-width: 21ch;
+    font-size: clamp(1.75rem, 8.5cqi, 8rem);
+  }
+
+  /* The script adds the canvas and `is-raised` after it has drawn the letters. */
+  .raised-sign > :global(canvas) {
+    position: absolute;
+    inset: 0;
+    z-index: -1;
+    width: 100%;
+    height: 100%;
+  }
+
+  .raised-sign:global(.is-raised) .raised-sign-words {
+    color: transparent;
+  }
+
+  .raised-sign:global(.is-raised) .raised-sign-words::selection {
+    background: Highlight;
+    color: HighlightText;
+  }
+
+  @media print, (forced-colors: active) {
+    .raised-sign > :global(canvas) {
+      display: none;
+    }
+
+    .raised-sign:global(.is-raised) .raised-sign-words {
+      color: CanvasText;
+    }
+  }
+</style>

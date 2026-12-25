@@ -236,6 +236,7 @@ public enum EffectAppEnum: String, AppEnum {
     case blobMorph = "Blob Morph"
     case meshGradient = "Mesh Gradient"
     case dotGridPulse = "Dot Grid Pulse"
+    case raisedSign = "Raised Sign"
 
     public static var typeDisplayRepresentation: TypeDisplayRepresentation = "Effect"
     /// Each effect with the everyday words Siri also accepts for it, such as "flashlight effect" for
@@ -341,6 +342,14 @@ public enum EffectAppEnum: String, AppEnum {
                 "rippling dots",
                 "pulsing dot pattern",
                 "rhythmic dots that throb",
+            ]),
+        .raisedSign: DisplayRepresentation(
+            title: "Raised Sign",
+            synonyms: [
+                "shop sign with solid letters",
+                "name standing out from the wall",
+                "letters that cast a shadow",
+                "chunky letters lit from the side",
             ]),
     ]
 }

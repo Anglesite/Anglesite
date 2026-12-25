@@ -87,7 +87,7 @@ struct WYSIWYGInspectorView: View {
             colorControl(for: descriptor)
         case .enumeration:
             Picker(descriptor.label, selection: Binding(
-                get: { model.stringValue(for: descriptor.name) },
+                get: { model.choice(for: descriptor) },
                 set: { model.setString($0, for: descriptor.name) })
             ) {
                 ForEach(descriptor.enumOptions, id: \.self) { option in
@@ -95,8 +95,33 @@ struct WYSIWYGInspectorView: View {
                 }
             }
             .focused($focusedField, equals: descriptor.name)
+        case .themeColor:
+            themeColorControl(for: descriptor)
         case .file:
             fileControl(for: descriptor)
+        }
+    }
+
+    /// A theme color prop: a pop-up button with the names Design Settings uses for the same colors.
+    /// A notice below says when the color is hard to read on the one behind it.
+    private func themeColorControl(for descriptor: WYSIWYGPropDescriptor) -> some View {
+        VStack(alignment: .leading, spacing: 4) {
+            Picker(descriptor.label, selection: Binding(
+                get: { model.choice(for: descriptor) },
+                set: { model.setString($0, for: descriptor.name) })
+            ) {
+                Text("Main color").tag(ThemeColorToken.primary.rawValue)
+                Text("Accent color").tag(ThemeColorToken.accent.rawValue)
+                Text("Page background").tag(ThemeColorToken.background.rawValue)
+                Text("Card background").tag(ThemeColorToken.surface.rawValue)
+                Text("Text").tag(ThemeColorToken.text.rawValue)
+            }
+            .focused($focusedField, equals: descriptor.name)
+            if model.isHardToRead(descriptor) {
+                Text("These letters are hard to read on this wall in the light or dark version of your site. Choose another color.")
+                    .font(.callout)
+                    .foregroundStyle(.secondary)
+            }
         }
     }
 

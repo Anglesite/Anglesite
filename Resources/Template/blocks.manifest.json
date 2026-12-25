@@ -158,6 +158,55 @@
       }
     },
     {
+      "path": "src/components/effects/RaisedSign.astro",
+      "export": "RaisedSign",
+      "kind": "astro",
+      "name": "Raised Sign",
+      "description": "Your business name as raised letters on a wall, with light and shadow that follow the scroll.",
+      "icon": null,
+      "propEditors": [
+        {
+          "prop": "text",
+          "editor": "text"
+        },
+        {
+          "prop": "wall",
+          "editor": "select",
+          "options": [
+            "primary",
+            "accent",
+            "background",
+            "surface",
+            "text"
+          ]
+        },
+        {
+          "prop": "letters",
+          "editor": "select",
+          "options": [
+            "primary",
+            "accent",
+            "background",
+            "surface",
+            "text"
+          ]
+        },
+        {
+          "prop": "depth",
+          "editor": "select",
+          "options": [
+            "low",
+            "medium",
+            "high"
+          ]
+        }
+      ],
+      "slots": [],
+      "placement": {
+        "allowedParents": null
+      }
+    },
+    {
       "path": "src/components/Callout.astro",
       "export": "Callout",
       "kind": "astro",

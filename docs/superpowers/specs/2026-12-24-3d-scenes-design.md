@@ -1,7 +1,7 @@
 # 3D scenes and 3D objects on Anglesite sites — design
 
 **Date:** 2026-12-24
-**Status:** draft
+**Status:** current
 **Issue:** none yet
 **Related:** [Effects gallery](2026-08-17-effects-gallery-design.md), [Astro Animate](2026-07-27-astro-animate-design.md),
 [ADR-0008, no third-party JavaScript](https://github.com/Anglesite/anglesite-skills/blob/main/docs/decisions/0008-no-third-party-javascript.md)
@@ -193,7 +193,8 @@ A template test fails when a scene's compiled script is over 10 KB with Brotli.
   again when the edit ends.
 - **Inspector.** The 12 placeable effects have no inspector fields today (`"propEditors": []`). The
   scenes need them, and a new `themeColor` editor. The inspector's list is in `WYSIWYGCanvasController`,
-  not in the manifest, so change both.
+  not in the manifest, so change both. In the manifest a theme color is a `select`, because the sidecar
+  refuses the whole manifest for an editor kind that it doesn't know.
 - **Contrast.** Use `WCAGContrast`: at least 3:1 between the letters and the wall.
 - **EmDash sites.** The block editor edits pages and layout on both site kinds, so scenes and objects work
   there. An article written in EmDash can't hold one in the first version.

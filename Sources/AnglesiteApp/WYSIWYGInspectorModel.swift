@@ -21,6 +21,8 @@ final class WYSIWYGInspectorModel {
     private let sourceDirectory: URL?
     private let collection: LicensableCollection?
     private let licensingPolicy: LicensingPolicy
+    /// The site's stylesheet as it was when the block was selected, for `isHardToRead(_:)`.
+    private let globalCSS: String
 
     /// What the license section (#1672) should render for the selected block right now. Stored
     /// (not computed) and refreshed explicitly by `refreshLicenseSection()` — both on `init` and
@@ -39,6 +41,9 @@ final class WYSIWYGInspectorModel {
         self.sourceDirectory = sourceDirectory
         self.collection = LicensableCollection(routePath: routePath)
         self.licensingPolicy = sourceDirectory.flatMap { try? LicensingStore(sourceDirectory: $0).load() } ?? LicensingPolicy()
+        self.globalCSS = sourceDirectory.flatMap {
+            try? String(contentsOf: $0.appendingPathComponent(DesignApplyService.globalCSSRelativePath), encoding: .utf8)
+        } ?? ""
         refreshLicenseSection()
     }
 
@@ -54,6 +59,22 @@ final class WYSIWYGInspectorModel {
     func stringValue(for name: String) -> String {
         guard case .string(let value)? = node?.props[name] else { return "" }
         return value
+    }
+
+    /// The value of a pop-up button's prop: what the page's source says, or what the component uses
+    /// while the source says nothing.
+    func choice(for descriptor: WYSIWYGPropDescriptor) -> String {
+        let value = stringValue(for: descriptor.name)
+        return value.isEmpty ? descriptor.defaultValue ?? "" : value
+    }
+
+    /// `true` when `descriptor`'s color is hard to read on the color it names in `readableOn`, in the
+    /// light or the dark version of the site.
+    func isHardToRead(_ descriptor: WYSIWYGPropDescriptor) -> Bool {
+        guard let behind = descriptors.first(where: { $0.name == descriptor.readableOn }),
+              let letters = ThemeColorToken(rawValue: choice(for: descriptor)),
+              let wall = ThemeColorToken(rawValue: choice(for: behind)) else { return false }
+        return !ThemeColorToken.isLargeTextReadable(letters, on: wall, css: globalCSS)
     }
 
     func setString(_ value: String, for name: String) {

@@ -55,6 +55,34 @@ struct WYSIWYGInspectorModelTests {
         #expect(model.descriptors.isEmpty)
     }
 
+    @Test("a pop-up button shows the component's default until the page sets the prop")
+    func choiceFallsBackToDefault() throws {
+        let (controller, blockId) = Self.makeController(componentName: "RaisedSign", props: ["wall": .string("accent")])
+        let model = WYSIWYGInspectorModel(controller: controller, blockId: blockId)
+        let choices = Dictionary(uniqueKeysWithValues: model.descriptors.map { ($0.name, model.choice(for: $0)) })
+
+        #expect(choices == ["text": "", "wall": "accent", "letters": "background", "depth": "medium"])
+    }
+
+    @Test("a sign's letters get a notice only when the site's own colors make them hard to read")
+    func hardToReadLetters() throws {
+        let siteDirectory = try Self.makeSiteDirectory()
+        let cssURL = siteDirectory.appendingPathComponent(DesignApplyService.globalCSSRelativePath)
+        try FileManager.default.createDirectory(at: cssURL.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try ":root { --color-primary: #2563eb; --color-background: #ffffff; --color-surface: #f8fafc; }"
+            .write(to: cssURL, atomically: true, encoding: .utf8)
+
+        func hardToRead(_ props: [String: PropValue], in directory: URL?) -> [String] {
+            let (controller, blockId) = Self.makeController(componentName: "RaisedSign", props: props)
+            let model = WYSIWYGInspectorModel(controller: controller, blockId: blockId, sourceDirectory: directory)
+            return model.descriptors.filter { model.isHardToRead($0) }.map(\.name)
+        }
+        #expect(hardToRead([:], in: siteDirectory).isEmpty)
+        #expect(hardToRead(["wall": .string("surface")], in: siteDirectory) == ["letters"])
+        // With no site to read, there is nothing to warn about.
+        #expect(hardToRead(["wall": .string("surface")], in: nil).isEmpty)
+    }
+
     @Test("setString submits a setProp op and stringValue reflects the committed result")
     func setStringCommitsAndReflects() async throws {
         let (controller, blockId) = Self.makeController(componentName: "Callout", props: ["title": .string("old")])
