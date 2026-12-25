@@ -44,7 +44,10 @@ describe("mf2ContentHTML (#1241)", () => {
     ["one line", "<p>one line</p>"],
     ["a\r\nb\n \n\nc", "<p>a<br>b</p><p>c</p>"],
     ["<b>5 < 6</b> & \"so\"", "<p>&lt;b&gt;5 &lt; 6&lt;/b&gt; &amp; &quot;so&quot;</p>"],
-    ["(https://a.example/x_(y).)", '<p>(<a href="https://a.example/x_(y">https://a.example/x_(y</a>).)</p>'],
+    ["(https://a.example/x_(y).)", '<p>(<a href="https://a.example/x_(y)">https://a.example/x_(y)</a>.)</p>'],
+    ["(see https://a.example/x)", '<p>(see <a href="https://a.example/x">https://a.example/x</a>)</p>'],
+    ["https://a.example/Swift_(bird) now", '<p><a href="https://a.example/Swift_(bird)">https://a.example/Swift_(bird)</a> now</p>'],
+    ["https://a.example/x(, https://...", '<p><a href="https://a.example/x">https://a.example/x</a>(, https://...</p>'],
     ["javascript:alert(1) https://", "<p>javascript:alert(1) https://</p>"],
     ["  \n ", ""],
   ])("text %j", (text, html) => {

@@ -1262,7 +1262,9 @@ async function readMicropubCommand(request: Request): Promise<MicropubCommand | 
       };
     }
     const form = await request.formData();
-    if (form.has("action")) return deleteCommand(form.get("action"), form.get("url"));
+    // `@dwk/micropub` takes a form with no action as a create, and a form can also say so itself.
+    const action = form.get("action") ?? "create";
+    if (action !== "create") return deleteCommand(action, form.get("url"));
     // A client can send a property as `name`, `name[]`, `properties[name]` or `properties[name][]`.
     // One walk over the fields, and not one `getAll()` for each spelling, keeps the order in which
     // the client sent them (#1325 review). A photo here is a bare URL: a form has no shape for its

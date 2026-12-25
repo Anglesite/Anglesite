@@ -79,7 +79,9 @@ Caveats:
    doesn't follow the site isn't told through ActivityPub. A reply from a Mastodon app does reach them.
 4. **A post from before this change can't be taken back.** The Worker finds a deleted post by an id
    made from its address, and older posts have a random one.
-5. **Akkoma refuses forwarded activities** (`400`), such as another server's reply that the site passes
+5. **A post that is deleted and then restored doesn't come back for followers.** They got a `Delete`,
+   and the outbox answers `410` for its id. To send it again would take a new id.
+6. **Akkoma refuses forwarded activities** (`400`), such as another server's reply that the site passes
    on. It fetches the thread itself when it needs it.
 
 What a closed network can't show: how a server treats a site it has no history with (blocklists, spam

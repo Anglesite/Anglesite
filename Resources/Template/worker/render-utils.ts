@@ -54,13 +54,26 @@ export function mf2ContentHTML(raw: unknown): string {
 /** Escaped `text` with its `http(s)` addresses as links. Punctuation after an address isn't part of it. */
 function linkedText(text: string): string {
   return text
-    .split(/(https?:\/\/[^\s<>"']*[^\s<>"'.,;:!?()[\]{}])/i)
+    .split(/(https?:\/\/[^\s<>"']+)/i)
     // `split` with one group puts each match at an odd index.
     .map((part, index) => {
-      const escaped = escapeHTML(part);
-      return index % 2 === 1 ? `<a href="${escaped}">${escaped}</a>` : escaped;
+      const address = index % 2 === 1 ? withoutTrailingPunctuation(part) : "";
+      if (!URL.canParse(address)) return escapeHTML(part);
+      const escaped = escapeHTML(address);
+      return `<a href="${escaped}">${escaped}</a>${escapeHTML(part.slice(address.length))}`;
     })
     .join("");
+}
+
+/** `address` up to its last character that isn't punctuation. A `)` that closes a `(` in it stays: `Swift_(bird)`. */
+function withoutTrailingPunctuation(address: string): string {
+  let unopened = address.split(")").length - address.split("(").length;
+  let end = address.length;
+  for (; end > 0 && ".,;:!?()[]{}".includes(address[end - 1]); end--) {
+    if (address[end - 1] === ")" && unopened-- <= 0) break;
+    if (address[end - 1] === "(") unopened++;
+  }
+  return address.slice(0, end);
 }
 
 /**

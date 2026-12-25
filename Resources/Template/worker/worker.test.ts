@@ -2447,6 +2447,12 @@ test("micropub-to-activitypub fan-out (#1241): a reply names the post it answers
   }
 });
 
+test("micropub-to-activitypub fan-out (#1241): a form that names its action, create, goes out like one that doesn't", async () => {
+  const response = await sendMicropub("create", new URLSearchParams({ h: "entry", action: "create", content: "Named action" }));
+  expect(response.status).toBe(201);
+  expect(await federatedPost(response.headers.get("location"))).toMatchObject({ content: "<p>Named action</p>" });
+});
+
 test("micropub-to-activitypub fan-out (#1241): an article goes out with its title, and a titled post of another kind stays a Note", async () => {
   const article = await sendMicropub("create", {
     type: ["h-entry"], properties: { name: ["Bread for beginners"], content: ["Flour, water, salt and time."] },
