@@ -77,6 +77,55 @@ public protocol CloudflareReading: Sendable {
     /// Every Worker script name (the `id` field) visible to the token's first account. Used to
     /// detect a Worker-name collision before a site's first deploy (#740).
     func workerScriptNames(apiToken: String) async throws -> [String]
+    /// The zone's Workers routes, the second way for a Worker to answer at an address beside a
+    /// custom domain (``CloudflareWriting/workerAttached(to:apiToken:)``). `nil`, the default
+    /// answer, is from a client that can't look, so it never vouches that there are none (#1994).
+    func workerRoutes(zoneID: String, apiToken: String) async throws -> [WorkerRoute]?
+}
+
+extension CloudflareReading {
+    /// Can't look. See the requirement.
+    public func workerRoutes(zoneID: String, apiToken: String) async throws -> [WorkerRoute]? { nil }
+}
+
+/// One Workers route of a Cloudflare zone: the requests that a Worker answers
+/// ([Cloudflare's rules](https://developers.cloudflare.com/workers/configuration/routing/routes/#matching-behavior)).
+public struct WorkerRoute: Sendable, Equatable {
+    /// A host with an optional path, such as `example.com/*`. A `*` can begin the host and end the
+    /// path.
+    public let pattern: String
+    /// The Worker's name. `nil` for a route that keeps Workers away from what it matches.
+    public let script: String?
+
+    /// Memberwise initializer; the HTTP client and test fixtures build routes directly.
+    public init(pattern: String, script: String?) {
+        self.pattern = pattern
+        self.script = script
+    }
+
+    /// Whether the route matches some page of `host`.
+    func matches(host: String) -> Bool {
+        let pattern = parts.host.lowercased(), host = host.lowercased()
+        return pattern.hasPrefix("*") ? host.hasSuffix(pattern.dropFirst()) : host == pattern
+    }
+
+    /// Whether the route matches the home page of `host`.
+    func matchesHomePage(of host: String) -> Bool {
+        matches(host: host) && ["", "*", "/", "/*"].contains(parts.path)
+    }
+
+    private var parts: (host: String, path: String) {
+        var pattern = Substring(pattern)
+        if let scheme = pattern.range(of: "://") { pattern = pattern[scheme.upperBound...] }
+        let slash = pattern.firstIndex(of: "/") ?? pattern.endIndex
+        var host = pattern[..<slash], path = pattern[slash...]
+        // `example.com*` has its path's star next to the host.
+        if path.isEmpty, host.count > 1, host.hasSuffix("*") {
+            host.removeLast()
+            path = "*"
+        }
+        return (String(host), String(path))
+    }
 }
 
 /// Injectable HTTP boundary shared by every Cloudflare v4 REST client in this module.
