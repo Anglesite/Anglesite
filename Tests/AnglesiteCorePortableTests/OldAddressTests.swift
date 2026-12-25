@@ -13,7 +13,7 @@ private struct AddressFixture {
 
     init(site: String = "https://amy.example") throws {
         directory = FileManager.default.temporaryDirectory
-            .appendingPathComponent("test-anglesite-old-address-\(UUID().uuidString)", isDirectory: true)
+            .appendingPathComponent("old-address-tests-\(UUID().uuidString)", isDirectory: true)
         try FileManager.default.createDirectory(at: pages.appendingPathComponent("posts"), withIntermediateDirectories: true)
         try FileManager.default.createDirectory(at: config, withIntermediateDirectories: true)
         try Data("SITE_URL=\(site)\nCF_PROJECT_NAME=amy\n".utf8).write(to: source.appendingPathComponent(".site-config"))
