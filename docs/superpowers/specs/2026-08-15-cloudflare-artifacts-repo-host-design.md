@@ -74,53 +74,113 @@ a month, then costs $0.15 for each 1,000.
 - **The copy can be older than the live site**, because a publish doesn't update it.
 - **The copy can't be published alone.** `cloudflare.config.ts` stays in `Config/`
   ([file ownership](../../specs/2026-09-08-site-file-ownership-classification-decision.md)).
-- **The copy's history isn't the site's history.** "Keep a Copy" sends a snapshot
-  (`SnapshotBackup`): one commit with the current files, whose `Anglesite-Snapshot`
-  trailer names the local commit. Later backups stay in that mode. A merge that looks
-  for a common commit finds none.
+- **There are two kinds of copy.** Most copies hold the site's full history, so the copy and
+  the site have commits in common. A *snapshot copy* holds commits with only the current
+  files (`SnapshotBackup`), and each names its local commit in an `Anglesite-Snapshot`
+  trailer. The app makes one only when the environment-file check stops a push and the
+  owner chooses to send the current files only.
 
 ### How it works
 
 1. **After a publish, update the copy.** Use the same path as Back Up, with
-   `SourcePublishGate`. A failure doesn't change the publish result; the next publish
-   tries again. Back Up refuses `main`, so this slice must also allow `main` for a copy on
-   Cloudflare. Without that, a site on `main` never updates its copy.
+   `SourcePublishGate`. A failure doesn't change the publish result. Back Up refuses `main`,
+   so this slice must also allow `main` for a copy on Cloudflare. Without that, a site on
+   `main` never updates its copy. "When the copy isn't updated" below covers failures.
 2. **Look for a change** when the site opens, and every 15 minutes while it is open. Fetch
    to `refs/remotes/origin/*` only. The site's files don't change in this step.
 3. **Sort the change before it enters `Source/`.** The preview runs the files in `Source/`,
-   so code must wait outside until the owner agrees. The list below says what is content.
-4. **Combine it with the site.** Use a three-way merge. The base is the local commit that the
-   newest snapshot in the copy names in its trailer. Make the copy's tip a parent of the
-   merge commit: then `SnapshotBackup.prepare` accepts the next backup. An outside commit has
-   no trailer, and `SnapshotBackup.detect` reads only the tip, so the app must also remember
-   that this copy takes snapshots. Otherwise the next backup sends the full history. The merge
-   and the conflict sheet of iCloud sync (`SyncEngine`, `SyncConflictResolver`) are the model.
+   so code must wait outside until the owner agrees. "Content" below says what publishes by
+   itself.
+4. **Combine it with the site.** Use a three-way merge. "The base of the merge" below says
+   which commit is the base. Make the copy's tip a parent of the merge commit: then the next
+   backup is accepted, for both kinds of copy. Give the merge commit a trailer that names
+   the tip. The merge and the conflict sheet of iCloud sync (`SyncEngine`,
+   `SyncConflictResolver`) are the model.
 5. **Publish in the usual way**, through `InvisiblePublishQueue`, with the same checks and
    no override. While publishing is paused, the change waits.
 
-**Content, which publishes by itself:**
+#### The base of the merge
 
-- Markdown (`.md`) entries in `src/content/`. An entry with raw HTML is not content, because
-  HTML can hold scripts. `.mdx` files are not content, because they can hold code.
-- Pictures. SVG files are not content, because they can hold scripts.
-- Text in an `.astro` page. Its frontmatter, expressions, scripts and component tags are
-  code. If the app can't tell, it asks.
+The base is the newest work in the copy that this Mac already has. It isn't always the
+commit in the newest snapshot trailer: with that base, a merge can bring back text that the
+owner removed. Walk back from the copy's tip, and stop at the first commit that is one of
+these:
 
-All other files ask first. If one change has both kinds, all of it asks. An EmDash site
-keeps its content in EmDash, so its copy holds only code and always asks.
+- A commit in `HEAD`'s history. It is the base.
+- A snapshot whose trailer names a commit in `HEAD`'s history. The named commit is the base.
+
+If the outside work has merges, the walk can stop at more than one commit. When none of them
+is a snapshot, use git's own merge base. Otherwise, and when the walk finds nothing, don't
+merge: the drawer says that the change can't be combined, and offers to keep the site as it
+is.
+
+`SnapshotBackup.detect` reads only the tip, and an outside commit has no trailer. It must
+look for a trailer in the whole history of the copy instead. Then a snapshot copy stays one
+on every Mac, with no stored flag.
+
+#### Content, which publishes by itself
+
+- **Markdown (`.md`) in `src/content/` and `src/pages/`.**
+- **Pictures**, but not SVG, because an SVG can hold scripts.
+- **Text in an `.astro` page.** Its frontmatter, expressions, scripts and component tags are
+  code.
+
+These ask first, also in a content file:
+
+- A deleted or renamed file, because a page or a picture goes away or changes its address.
+- A change of `draft` or `visibility` that lets more people see an entry.
+- Raw HTML in Markdown, because HTML can hold scripts.
+- A link or picture address with a scheme other than `http`, `https`, `mailto` or `tel`, such
+  as `javascript:`. An address with no scheme is content.
+- `layout:` in the frontmatter of a Markdown page, because it imports a component.
+- All other files, `.mdx` included. If the app can't tell, it asks.
+
+If one change has both kinds, all of it asks. An EmDash site keeps its content in EmDash, so
+its copy holds only code and always asks.
+
+#### When the owner says no
+
+"Keep My Site As It Is" makes a merge commit that has the site's files and has the copy's tip
+as a parent. The outside work stays in the history, it never enters the site's files, and
+the next update of the copy works. The app doesn't ask about that change again. This commit
+doesn't get the trailer of step 4, because the site has no outside change.
+
+While a question waits, publishing goes on, but the copy can't be updated:
+`SnapshotBackup.prepare` refuses, or the push is rejected. That isn't a failure to report,
+because the drawer already shows the question.
+
+#### When the copy isn't updated
+
+- **A check stops the push.** A retry doesn't clear this, so the drawer shows it at once,
+  after the publish: "Your site is live. Its copy on Cloudflare wasn't updated." It lists the
+  problems. For an environment file in the history, it offers the same current-files-only
+  choice as Back Up.
+- **Cloudflare can't be reached, or the sign-in is too old.** The next publish tries again.
+  When the copy is more than one day behind, the drawer shows the same text, with the reason.
 
 ### What the drawer shows
 
 | When | Text (draft) |
 |---|---|
-| The app must ask first | "A change from outside Anglesite is ready." Buttons: Publish, Show Changes |
+| The app must ask first | "A change from outside Anglesite is ready." Buttons: Publish, Keep My Site As It Is, See What Changes |
 | It publishes | The usual four steps, and "This includes a change from outside Anglesite." |
 | It is online | "Your site is live, with a change from outside Anglesite." |
 | Both sides changed the same text | "This page changed on your Mac and outside Anglesite. Choose what to keep." |
+| The change can't be combined | "A change from outside Anglesite doesn't fit this version of your site." Button: Keep My Site As It Is |
 | A safety check stops it | The usual list of problems. The live site doesn't change. |
 
-`PublishHistoryEntry.Origin` gets a case for these publishes, so the owner can go back to
-the version before. An app version that doesn't know the case must still read the history.
+"See What Changes" doesn't show files or a diff. It lists the pages that change, and says
+what the change can do, such as "This change adds code that runs on your site."
+
+The publish history marks these publishes, so the owner can go back to the version before.
+`PublishHistoryEntry` gets a new optional field, such as `includesOutsideChange`, and `origin`
+keeps an existing case. A new `Origin` case would make the whole history unreadable in
+builds that don't know it.
+
+`InvisiblePublishQueue` doesn't change. At a publish, the app looks for the merge trailer of
+step 4 in the commits after the last published `sourceCommit`. So the drawer and the history
+know about the outside change after a restart too. If that commit isn't known, they don't
+mention it.
 
 ### Later: Workers Builds
 
@@ -139,9 +199,18 @@ These must be solved before Workers Builds can be an option:
 
 ### Tests
 
-- The merge base from the trailer, with a copy that has one, several and no snapshots.
-- A copy that takes snapshots still takes them after an outside commit.
-- The sort of content and code, with one case for each rule above and one mixed change.
+- The base of the merge, for a full copy and for a snapshot copy with one and with several
+  snapshots, for outside work with merges, and for a copy with no base.
+- An undo stays undone: a snapshot copy gets outside commit X, the app merges X, the owner
+  removes X's text, and outside commit Y lands on X before the copy is updated. The merge of
+  Y must not bring X's text back.
+- A snapshot copy stays a snapshot copy after an outside commit.
+- The sort of content and code, with one case for each line of both lists and one mixed
+  change.
+- "Keep My Site As It Is": the site's files don't change, the app doesn't ask again, and the
+  next update of the copy works.
+- A copy that can't be updated: each case above, and a question that waits.
+- An older build reads a publish history that has the new field.
 - A code change doesn't reach `Source/` before the owner agrees.
 - Changes on both sides: different files, the same file, and the same text.
 - Paused publishing, a failed check, and a copy that can't be read: nothing is published.
