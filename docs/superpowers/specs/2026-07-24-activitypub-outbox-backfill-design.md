@@ -18,7 +18,7 @@
 |---|---|---|
 | D1 | Blast-radius problem | **Request an upstream `@dwk/workers` change** (quiet insert + preserved `published`) rather than shipping against today's package or narrowing scope to dodge the problem. Mirrors the V-5 Stage 2 pattern: file upstream, gate this app-side work on it landing in a release. |
 | D2 | Backfill scope | **Full back-catalog**, not a capped recent-window — matches the issue's literal acceptance criterion ("the federated history reflects what's actually on the site"). |
-| D3 | Content collections (v1) | **11 of 12** — `blog`, `articles`, `notes`, `replies`, `bookmarks`, `likes`, `photos`, `albums`, `events`, `announcements`, `reviews`. `members` is excluded: it's roster data (who joined), not a publishable post, and federating "X joined" as a public Note is a different kind of thing than the rest of this feature. |
+| D3 | Content collections (v1; `posts` was added on 2026-12-25, see §4) | **11 of 12** — `blog`, `articles`, `notes`, `replies`, `bookmarks`, `likes`, `photos`, `albums`, `events`, `announcements`, `reviews`. `members` is excluded: it's roster data (who joined), not a publishable post, and federating "X joined" as a public Note is a different kind of thing than the rest of this feature. |
 | D4 | AS2 type mapping | **Note or Article only**, never a custom AS2 type — most fediverse clients (Mastodon included) render Note/Article reliably and often show nothing useful for anything else. See §4 for the per-collection table. |
 | D5 | Enumeration seam | **Filesystem walk** (extends `SocialPublishPlan`'s pattern), not the CMS-aware `getCollection`/`feeds.ts` seam. CMS-mode sites (`CMS_CONTENT_API_URL` set) are **out of scope for v1** — the walk silently finds nothing there. Matches the existing frontier: POSSE syndication (the closest analogous feature) doesn't support CMS-mode either. |
 | D6 | Trigger | **Every deploy, ledger-gated** — runs in `DeployCoordinator.runPostDeploySequencing` (the same slot as `WebSubPublishPing`/`syndicate()`), skipping anything already recorded. Cheap no-op on repeat deploys; automatically picks up posts authored directly in `Source/` on any later deploy, with no separate "first activation" code path needed. |
@@ -37,12 +37,12 @@ This app-side work (§4–§7) is gated on this landing in a tagged `@dwk/worker
 
 ## 4. Content enumeration + AS2 mapping
 
-`OutboxBackfillPlan` (new, `Sources/AnglesiteCore/`) mirrors `SocialPublishPlan.walk()`: reads `Source/src/content/{blog,articles,notes,replies,bookmarks,likes,photos,albums,events,announcements,reviews}` directly off disk, parses frontmatter via the existing `Frontmatter.parse`, and applies the same `draft`/future-dated-entry filter `SocialPublishPlan` already uses. Canonical URL derivation reuses the same `/<collection>/<slug>/` scheme.
+`OutboxBackfillPlan` (new, `Sources/AnglesiteCore/`) mirrors `SocialPublishPlan.walk()`: reads `Source/src/content/{blog,articles,notes,replies,bookmarks,likes,photos,albums,events,announcements,reviews,posts}` directly off disk, parses frontmatter via the existing `Frontmatter.parse`, and applies the same `draft`/future-dated-entry filter `SocialPublishPlan` already uses. Canonical URL derivation reuses the same `/<collection>/<slug>/` scheme.
 
 | Collection(s) | AS2 kind | Notes |
 |---|---|---|
 | `blog`, `articles` | `Article` | Longer-form; both schemas have a title + body. |
-| `posts` | `Article` | Not a template collection: the blog of many imported sites, such as pulletsforever.com (added 2026-12-25). Only when the site's content config declares it, or when the site has no config. A site's collections with other names stay out. |
+| `posts` | `Article` | Not a template collection: the blog of many imported sites, such as pulletsforever.com (added 2026-12-25). Only when Anglesite recognizes the page that serves it, because the template has none and a guessed address can't be taken back. A site's collections with other names stay out. |
 | `notes`, `replies` | `Note` | `replies` sets `inReplyTo` from its `inReplyTo` frontmatter field. |
 | `bookmarks`, `likes` | `Note` | Target expressed as plain text in `content` (e.g. "Liked: <url>"), not a native AS2 `Like` activity — the target usually isn't a resolvable AP object with an actor, so a real `Like` activity doesn't apply cleanly. |
 | `photos`, `albums` | `Note` + `attachment` | Image(s) as AS2 `attachment` entries. |

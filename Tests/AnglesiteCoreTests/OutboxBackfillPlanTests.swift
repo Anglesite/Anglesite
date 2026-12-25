@@ -42,14 +42,27 @@ struct OutboxBackfillPlanTests {
         #expect(entry.content == "This is the body of my first post.")
     }
 
+    /// The page of pulletsforever.com, which serves `posts` at the root.
+    private static let postsPage = """
+    ---
+    import { getCollection, render } from "astro:content";
+    const all = await getCollection("posts");
+    const { Content } = await render(Astro.props.post);
+    ---
+    <Content />
+    """
+
+    private static let postsConfig = """
+    const posts = defineCollection({ loader: glob({ pattern: "**/*.md", base: "./src/content/posts" }) });
+    export const collections = { posts };
+    """
+
     /// pulletsforever.com keeps its blog in `posts`, with `publishDate`.
     @Test("an imported site's `posts` map to Article, whichever date field they have", arguments: ["publishDate", "pubDate", "date"])
     func postsMapToArticle(dateField: String) throws {
         let root = try writeSiteTree([
-            "src/content.config.ts": """
-            const posts = defineCollection({ loader: glob({ pattern: "**/*.md", base: "./src/content/posts" }) });
-            export const collections = { posts };
-            """,
+            "src/content.config.ts": Self.postsConfig,
+            "src/pages/[slug].astro": Self.postsPage,
             "src/content/posts/hello.md": "---\ntitle: Hello\n\(dateField): \"2006-02-11\"\n---\nAn old post.\n",
             "src/content/posts/draft.md": "---\ntitle: Draft\n\(dateField): \"2006-02-11\"\ndraft: true\n---\nNot yet.\n",
             "src/content/posts/future.md": "---\ntitle: Future\n\(dateField): \"2099-01-01\"\n---\nNot yet.\n",
@@ -64,18 +77,26 @@ struct OutboxBackfillPlanTests {
         let entry = try #require(plan.entries.first)
         #expect(entry.kind == .article)
         #expect(entry.name == "Hello")
+        #expect(entry.canonicalURL.absoluteString == "https://owner.example/hello/")
         #expect(entry.publishedAt == ISO8601DateFormatter().date(from: "2006-02-11T00:00:00Z"))
     }
 
-    /// Before #1716, New Post put posts in `src/content/posts/` on a site whose blog is `blog`.
-    @Test("a `posts` folder that no collection reads stays out of the outbox")
-    func unreadPostsFolderIsLeftOut() throws {
-        let post = "---\ntitle: Hello\npublishDate: 2026-01-01\n---\nHello.\n"
-        let root = try writeSiteTree([
-            "src/content.config.ts": "export const collections = { blog: defineCollection({ loader: collectionLoader('blog') }) };",
-            "src/content/blog/hello.md": post.replacingOccurrences(of: "publishDate", with: "pubDate"),
-            "src/content/posts/hello.md": post,
-        ])
+    @Test("`posts` with no page that Anglesite recognizes stay out, so no guessed address is sent", arguments: [
+        // Before #1716, New Post put posts here also on a site whose blog is `blog`.
+        ["src/content.config.ts": "export const collections = { blog: defineCollection({ loader: collectionLoader('blog') }) };"],
+        // No content config.
+        [:],
+        // The page gets its entries from a helper.
+        ["src/content.config.ts": postsConfig,
+         "src/pages/[slug].astro": "---\nconst all = await getSortedPosts();\nconst { Content } = await render(all[0]);\n---\n<Content />"],
+        // The folder of the page is dynamic too.
+        ["src/content.config.ts": postsConfig, "src/pages/[year]/[slug].astro": postsPage],
+    ])
+    func postsWithoutKnownPageAreLeftOut(site: [String: String]) throws {
+        let root = try writeSiteTree(site.merging([
+            "src/content/blog/hello.md": "---\ntitle: Hello\npubDate: 2026-01-01\n---\nHello.\n",
+            "src/content/posts/hello.md": "---\ntitle: Hello\npublishDate: 2026-01-01\n---\nHello.\n",
+        ]) { $1 })
         defer { try? FileManager.default.removeItem(at: root) }
 
         let plan = OutboxBackfillPlan.build(

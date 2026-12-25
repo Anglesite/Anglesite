@@ -200,10 +200,10 @@ public enum OutboxBackfillPlan {
         var entries: [Entry] = []
 
         for spec in collections {
-            // Before #1716, New Post put posts in this folder also when no collection reads it, as
-            // on a site from the template. Those posts have no page, so their address would be a 404.
-            if spec.name == "posts",
-               !PostCollectionResolver.postCollections(siteDirectory: projectRoot).contains(spec.name) { continue }
+            // The template has no page for `posts`, so without one of the site's own their address
+            // would be a guess, and an outbox entry stays when the guess is wrong. This also leaves
+            // out the posts that New Post put in this folder before #1716, which no page shows.
+            if spec.name == "posts", addresses.folder(ofCollection: spec.name) == nil { continue }
 
             let collectionRoot = contentRoot.appendingPathComponent(spec.name, isDirectory: true)
             let files = SocialPublishPlan.walk(collectionRoot)
