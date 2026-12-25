@@ -101,14 +101,18 @@ final class InvisiblePublishCoordinator {
     ///
     /// `publishingSiteFiles` (resuming only) publishes the site's files on resume even when no
     /// edit is waiting: after going back, the files are newer than the live site (#2213 §4).
-    func setPaused(_ paused: Bool, publishingNow: Bool = false, publishingSiteFiles: Bool = false) async -> Bool? {
+    ///
+    /// `goingBackFrom` (pausing only): see ``InvisiblePublishQueue/pause(goingBackFrom:)``.
+    func setPaused(
+        _ paused: Bool, goingBackFrom: String? = nil, publishingNow: Bool = false, publishingSiteFiles: Bool = false
+    ) async -> Bool? {
         guard let queue else { return nil }
         // Set before any await, so a publish the queue begins meanwhile is refused.
         if paused { isPaused = true }
         await startTask?.value
         guard self.queue === queue else { return nil }
         if !paused, publishingSiteFiles { await queue.recordEdit() }
-        if paused { await queue.pause() } else { await queue.resume(publishingNow: publishingNow) }
+        if paused { await queue.pause(goingBackFrom: goingBackFrom) } else { await queue.resume(publishingNow: publishingNow) }
         isPaused = await queue.isPublishingPaused()
         return isPaused
     }

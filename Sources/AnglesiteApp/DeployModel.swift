@@ -686,16 +686,22 @@ final class DeployModel {
     /// with today's secrets. Waits for a publish that's already running, since publishes are
     /// serialized. The live site changes; `Source/` doesn't. Pausing around it is the caller's
     /// job (§4).
+    ///
+    /// When Cloudflare no longer has that version, builds the site again from the commit it was
+    /// published from (#2483), after `onRebuild`. That needs the site's container and nothing else
+    /// building in it, as ``deployUnattended`` does. Returns `nil` once the version is live.
     func goBack(
-        to entry: PublishHistoryEntry, siteID: String, siteDirectory: URL, configDirectory: URL, message: String
-    ) async -> Result<PublishHistoryEntry, PublishGoBack.Failure> {
+        to entry: PublishHistoryEntry, siteID: String, siteDirectory: URL, configDirectory: URL, message: String,
+        containerControlProvider: ContainerControlProvider, isOtherWorkRunning: @MainActor () -> Bool,
+        onRebuild: @MainActor () -> Void
+    ) async -> PublishGoBack.Failure? {
         let source = "deploy:\(siteID)"
-        guard !isGoingBack else { return .failure(.failed) }
+        guard !isGoingBack else { return .failed }
         // A deploy parked on a prompt (a Worker rename, a handle change, domain drift)
         // would run when the owner answers it and replace the version gone back to (#1076).
         guard !awaitingUserAction else {
             await logCenter.append(source: source, stream: .stderr, text: "couldn't go back: a publish is waiting for an answer to its question")
-            return .failure(.failed)
+            return .failed
         }
         isGoingBack = true
         defer { isGoingBack = false }
@@ -705,17 +711,17 @@ final class DeployModel {
         while case .running = phase {
             guard ContinuousClock.now < deadline, !Task.isCancelled else {
                 await logCenter.append(source: source, stream: .stderr, text: "couldn't go back: the publish already running didn't finish")
-                return .failure(.failed)
+                return .failed
             }
             try? await Task.sleep(for: .milliseconds(500))
         }
         guard !awaitingUserAction else {
             await logCenter.append(source: source, stream: .stderr, text: "couldn't go back: a publish is waiting for an answer to its question")
-            return .failure(.failed)
+            return .failed
         }
         guard let target = command.target(for: siteDirectory) as? CloudflareDeployTarget else {
             await logCenter.append(source: source, stream: .stderr, text: "couldn't go back: this site doesn't publish to Cloudflare")
-            return .failure(.notRestorable)
+            return .notRestorable
         }
         let token: String?
         do {
@@ -724,11 +730,36 @@ final class DeployModel {
             await logCenter.append(source: source, stream: .stderr, text: "couldn't go back: reading the Cloudflare sign-in failed: \(error)")
             token = nil
         }
-        guard let token else { return .failure(.signInNeeded) }
+        guard let token else { return .signInNeeded }
         let accountID = await target.accountIDSource(token)
-        return await PublishGoBack(logCenter: logCenter).goBack(.init(
+        let result = await PublishGoBack(logCenter: logCenter).goBack(.init(
             configDirectory: configDirectory, siteDirectory: siteDirectory, accountID: accountID, apiToken: token,
             entry: entry, message: message, logSource: source))
+        guard case .failure(let failure) = result else { return nil }
+
+        let rebuild = EarlierVersionRebuild(target: target, logCenter: logCenter)
+        guard failure.isMissingFromCloudflare, let checkout = rebuild.checkout(for: entry, siteDirectory: siteDirectory)
+        else { return failure }
+        guard let container = await containerControlProvider(), !isOtherWorkRunning() else { return .rebuildNotReady }
+        onRebuild()
+        let wellKnownClaims: [WorkerRouteClaims.OwnedClaim]
+        do {
+            wellKnownClaims = try DeployCoordinator.publishedWellKnownClaims(
+                settings: try await SiteConfigStore(configDirectory: configDirectory).load(),
+                catalog: await workerCatalog(), issuesEnabled: AppSettings.shared.tracksWorkerIssues)
+        } catch {
+            await logCenter.append(source: source, stream: .stderr, text: "couldn't read which routes the site's Worker serves: \(error)")
+            return .rebuildFailed
+        }
+        let lease = suddenTerminationController.acquire()
+        defer { lease.release() }
+        let executor = ContainerDeployExecutor(
+            control: container.control, siteID: container.siteID, configDirectory: configDirectory,
+            logCenter: logCenter, workTree: .earlier(checkout))
+        return await rebuild.run(
+            .init(siteID: siteID, siteDirectory: siteDirectory, configDirectory: configDirectory, apiToken: token,
+                  entry: entry, message: message, wellKnownClaims: wellKnownClaims),
+            executor: executor)
     }
 
     /// The drawer's Cancel (#2315). Takes effect only while the site is being built or checked:

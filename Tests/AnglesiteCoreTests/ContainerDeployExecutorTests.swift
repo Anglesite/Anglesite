@@ -328,6 +328,29 @@ struct ContainerDeployExecutorTests {
         #expect(calls.dropFirst().map(\.argv) == [["npm", "run", "build"], ["npx", "tsx", "scripts/pre-deploy-check.ts", "--json"], Self.deployArgv])
     }
 
+    @Test("an executor for an earlier version prepares that commit and runs every step there (#2483)")
+    func earlierWorkTreeRunsInCheckout() async {
+        let commit = String(repeating: "e", count: 40)
+        let earlier = PublishCheckout.Earlier(commit: commit, currentPaths: ["scripts", "package.json"])
+        let fake = FakeLocalContainerControl(
+            startResult: .failure(.virtualizationUnavailable),
+            execResult: ContainerExecResult(exitCode: 0, stdout: "\(commit)\n", stderr: ""))
+        let executor = ContainerDeployExecutor(
+            control: fake, siteID: "site-abc", configDirectory: Self.noConfigDirectory,
+            logCenter: LogCenter(), workTree: .earlier(earlier))
+
+        _ = await executor.run(step: .build, siteDirectory: Self.staticSource, environment: [:], source: "deploy")
+        await executor.releaseWorkTree(source: "deploy")
+
+        let calls = await fake.execCalls
+        #expect(calls.map(\.argv) == [
+            PublishCheckout.prepareArgv(path: executor.checkoutPath, earlier: earlier), ["npm", "run", "build"],
+            PublishCheckout.releaseArgv(path: executor.checkoutPath),
+        ])
+        #expect(calls.map(\.cwd) == ["/workspace/site", executor.checkoutPath, "/workspace/site"])
+        #expect(await executor.publishedCommit() == commit)
+    }
+
     @Test("a committed executor refuses to run when the checkout can't be prepared")
     func committedWorkTreeFailureStops() async {
         let fake = FakeLocalContainerControl(

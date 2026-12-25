@@ -3949,9 +3949,12 @@ final class SiteWindowModel {
 
     /// `publishingNow`: when resuming, publish waiting changes at once (Resume Publishing) rather
     /// than on the normal schedule (Publish Site, which publishes itself).
-    private func setPublishingPaused(_ paused: Bool, publishingNow: Bool = false, publishingSiteFiles: Bool = false) async {
+    /// `goingBackFrom`: see ``InvisiblePublishQueue/pause(goingBackFrom:)``.
+    private func setPublishingPaused(
+        _ paused: Bool, goingBackFrom: String? = nil, publishingNow: Bool = false, publishingSiteFiles: Bool = false
+    ) async {
         if let now = await invisiblePublish.setPaused(
-            paused, publishingNow: publishingNow, publishingSiteFiles: publishingSiteFiles) {
+            paused, goingBackFrom: goingBackFrom, publishingNow: publishingNow, publishingSiteFiles: publishingSiteFiles) {
             isPublishingPaused = now
             // The live version may have changed since the last pause.
             if now { await refreshLiveVersion() }
@@ -3968,9 +3971,9 @@ final class SiteWindowModel {
     /// Opens the Earlier Versions sheet.
     func showEarlierVersions() {
         guard let site, canShowEarlierVersions else { return }
-        earlierVersions.performGoBack = { [weak self] entry, leavingPaused in
+        earlierVersions.performGoBack = { [weak self] entry, leavingPaused, onRebuild in
             guard let self else { return .failed }
-            return await self.goBack(to: entry, leavingPaused: leavingPaused)
+            return await self.goBack(to: entry, leavingPaused: leavingPaused, onRebuild: onRebuild)
         }
         earlierVersions.isPublishingPaused = { [weak self] in self?.isPublishingPaused ?? false }
         Task { await earlierVersions.open(configDirectory: site.configDirectory) }
@@ -3983,10 +3986,16 @@ final class SiteWindowModel {
     ///
     /// `leavingPaused: false` (Undo Go Back, when publishing wasn't paused before the go-back it
     /// undoes) resumes publishing once it has gone back, so Undo puts things back as they were.
-    func goBack(to entry: PublishHistoryEntry, leavingPaused: Bool = true) async -> PublishGoBack.Failure? {
+    /// `onRebuild` runs if the version has to be built again, which takes a while (#2483).
+    func goBack(
+        to entry: PublishHistoryEntry, leavingPaused: Bool = true, onRebuild: @MainActor () -> Void = {}
+    ) async -> PublishGoBack.Failure? {
         guard let site else { return .notRestorable }
         let wasPaused = isPublishingPaused
-        await setPublishingPaused(true)
+        // Building a version again takes minutes, in which the owner can close the window or quit
+        // (#2483). The saved pause then says that it is this go-back's, not the owner's.
+        let newest = await PublishHistoryStore(configDirectory: site.configDirectory).entries().last?.deploymentID
+        await setPublishingPaused(true, goingBackFrom: newest)
         // §3 step 1: never go back unpaused, or a waiting edit would publish over the version.
         guard isPublishingPaused else {
             await LogCenter.shared.append(
@@ -3995,20 +4004,22 @@ final class SiteWindowModel {
             return .failed
         }
         let date = entry.publishedAt.formatted(.dateTime.weekday(.wide).month(.wide).day().hour().minute())
-        let result = await deploy.goBack(
+        if let failure = await deploy.goBack(
             to: entry, siteID: site.id, siteDirectory: site.sourceDirectory, configDirectory: site.configDirectory,
-            message: String(localized: "Went back to the version from \(date)"))
-        switch result {
-        case .success:
-            // Going back is newer than a publish that was waiting for the sheet to close.
-            questionWaitingForSheet = nil
-            await refreshLiveVersion()
-            if !leavingPaused { await setPublishingPaused(false, publishingNow: true) }
-            return nil
-        case .failure(let failure):
+            message: String(localized: "Went back to the version from \(date)"),
+            containerControlProvider: { [preview] in await preview.activeContainerControl() },
+            isOtherWorkRunning: { [backup, audit] in backup.isRunning || audit.isRunning },
+            onRebuild: onRebuild
+        ) {
             if !wasPaused { await setPublishingPaused(false, publishingNow: true) }
             return failure
         }
+        // Going back is newer than a publish that was waiting for the sheet to close.
+        questionWaitingForSheet = nil
+        await refreshLiveVersion()
+        // The pause is the owner's from here on.
+        await setPublishingPaused(leavingPaused, publishingNow: true)
+        return nil
     }
 
     /// Reads the publish history again, and returns whether the newest publish is a go-back.

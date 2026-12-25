@@ -3154,6 +3154,27 @@ test("Mastodon API: an app signs in with the owner's password and reads the acco
   expect((await mastodonFetch("/api/v1/timelines/home")).status).toBe(401);
 });
 
+test("Mastodon API: an app that only signs people in asks who the owner is", async () => {
+  const { html } = await mastodonApprovalPage(mastodonCallback, "Sign-in", "profile");
+  expect(html).toContain("see this account's name, address and picture. It can't read posts");
+  expect(html).not.toContain("timeline");
+  const token = await mastodonSignIn({}, "profile");
+  for (const method of ["GET", "POST"]) {
+    const owner = await mastodonFetch("/oauth/userinfo", { method, headers: { authorization: `Bearer ${token}` } });
+    expect(owner.status, method).toBe(200);
+    expect(await owner.json(), method).toMatchObject({ preferred_username: "alice", profile: "https://owner.example/" });
+    expect((await mastodonFetch("/oauth/userinfo", { method })).status, method).toBe(401);
+  }
+});
+
+test("Mastodon API: an open app gets new posts through a WebSocket", async () => {
+  const headers = { authorization: `Bearer ${await mastodonSignIn()}`, upgrade: "websocket" };
+  const response = await mastodonFetch("/api/v1/streaming?stream=user", { headers });
+  expect(response.status).toBe(101);
+  response.webSocket!.accept();
+  response.webSocket!.close(1000);
+});
+
 test("Mastodon API: a web app may read it from its own address (#2687)", async () => {
   const preflight = await mastodonFetch("/api/v1/timelines/home", { method: "OPTIONS" });
   expect(preflight.status).toBe(204);
@@ -3254,7 +3275,7 @@ test("Mastodon API: with changes on, an app that the owner approved posts and ed
   const env = writableEnv("2026-12-01T00:00:00Z");
   const page = async (scope: string, site: WorkerEnv) =>
     (await mastodonApprovalPage(mastodonCallback, "Ice Cubes", scope, site)).html;
-  expect(await page(everyScope, env)).toContain("<strong>post, reply, follow, block and change the profile</strong>");
+  expect(await page(everyScope, env)).toContain("<strong>post, reply, follow, report, block accounts or whole servers, and change the profile</strong>");
   expect(await page("read", env)).toContain("It can't post or change anything.");
   expect(await page(everyScope, mastodonEnv)).toContain("It can't post or change anything.");
 
@@ -3288,12 +3309,12 @@ test("Mastodon API: with changes on, an app sends a picture, and other forms sta
   const png = Uint8Array.from(
     atob("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8DwHwAFBQIAX8jx0gAAAABJRU5ErkJggg=="),
     (character) => character.charCodeAt(0));
-  const upload = (path: string, site: WorkerEnv) => {
+  const upload = (path: string, site: WorkerEnv, field = "file", method = "POST") => {
     const form = new FormData();
-    form.set("file", new File([png], "red.png", { type: "image/png" }));
+    form.set(field, new File([png], "red.png", { type: "image/png" }));
     // More than any other form may have.
     form.set("unused", "x".repeat(20_000));
-    return mastodonFetch(path, { method: "POST", headers: { authorization: `Bearer ${token}` }, body: form }, site);
+    return mastodonFetch(path, { method, headers: { authorization: `Bearer ${token}` }, body: form }, site);
   };
   const uploaded = await upload("/api/v2/media", env);
   expect(uploaded.status, await uploaded.clone().text()).toBe(200);
@@ -3301,6 +3322,10 @@ test("Mastodon API: with changes on, an app sends a picture, and other forms sta
   const picture = await mastodonFetch(new URL(url).pathname, undefined, env);
   expect(picture.headers.get("content-type")).toBe("image/png");
   await picture.arrayBuffer();
+  for (const path of ["/api/v1/accounts/update_credentials", "/api/v1/profile"]) {
+    expect((await upload(path, env, "avatar", "PATCH")).status, path).toBe(200);
+    expect((await upload(path, mastodonEnv, "avatar", "PATCH")).status, path).toBe(413);
+  }
   expect((await upload("/api/v1/statuses", env)).status).toBe(413);
   expect((await upload("/api/v2/media", mastodonEnv)).status).toBe(413);
 });

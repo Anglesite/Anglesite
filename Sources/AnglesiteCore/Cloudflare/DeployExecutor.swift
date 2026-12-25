@@ -189,11 +189,16 @@ public struct ContainerDeployExecutor: DeployExecutor {
         /// A clean checkout of the site's committed work (``PublishCheckout``), prepared once,
         /// before the executor's first step. What Publish builds, scans and deploys (#2255).
         case committed
+        /// The same for an earlier version of the site, to build it again (#2483).
+        case earlier(PublishCheckout.Earlier)
     }
+
+    /// Whether the steps run in a checkout of this executor's own, not in the preview's copy.
+    private var usesCheckout: Bool { workTree != .preview }
 
     /// The guest directory every step runs in.
     var guestDirectory: String {
-        workTree == .committed ? checkoutPath : PublishCheckout.workingCopy
+        usesCheckout ? checkoutPath : PublishCheckout.workingCopy
     }
 
     /// Creates an executor that runs steps in `siteID`'s container through `control`.
@@ -215,23 +220,24 @@ public struct ContainerDeployExecutor: DeployExecutor {
         self.workTree = workTree
     }
 
-    /// For ``WorkTree/committed``, prepares the checkout on the first call and reuses it after;
+    /// Unless it's ``WorkTree/preview``, prepares the checkout on the first call and reuses it after;
     /// returns why it couldn't be prepared, or `nil` when the steps can run. Always `nil` for
     /// ``WorkTree/preview``.
     func ensureWorkTree(source: String) async -> String? {
-        guard workTree == .committed else { return nil }
+        guard usesCheckout else { return nil }
         let control = control, siteID = siteID, logCenter = logCenter, path = checkoutPath
+        let earlier: PublishCheckout.Earlier? = if case .earlier(let version) = workTree { version } else { nil }
         let outcome = await checkoutPin.commit {
             do {
                 let result = try await CloudflareInvocation.exec(
-                    control: control, siteID: siteID, argv: PublishCheckout.prepareArgv(path: path),
+                    control: control, siteID: siteID, argv: PublishCheckout.prepareArgv(path: path, earlier: earlier),
                     environment: [:], workingDirectory: PublishCheckout.workingCopy,
                     logCenter: logCenter, source: source)
                 guard result.exitCode == 0, let commit = PublishCheckout.preparedCommit(from: result.stdout) else {
                     let detail = result.stderr.trimmingCharacters(in: .whitespacesAndNewlines)
                     return .failure(PublishCheckout.PrepareError(detail.isEmpty ? "exit \(result.exitCode)" : detail))
                 }
-                await logCenter.append(source: source, stream: .stdout, text: "publishing committed work at \(commit)")
+                await logCenter.append(source: source, stream: .stdout, text: "\(earlier == nil ? "publishing committed work" : "building an earlier version again") at \(commit)")
                 return .success(commit)
             } catch {
                 return .failure(PublishCheckout.PrepareError("\(error)"))
@@ -247,7 +253,7 @@ public struct ContainerDeployExecutor: DeployExecutor {
     /// Removes this executor's committed checkout, once the attempt is over. Best effort: a
     /// checkout left behind is pruned by a later prepare. No-op for ``WorkTree/preview``.
     func releaseWorkTree(source: String) async {
-        guard workTree == .committed else { return }
+        guard usesCheckout else { return }
         do {
             _ = try await CloudflareInvocation.exec(
                 control: control, siteID: siteID, argv: PublishCheckout.releaseArgv(path: checkoutPath),
@@ -447,7 +453,7 @@ public struct ContainerDeployExecutor: DeployExecutor {
     }
 
     public func publishedCommit() async -> String? {
-        guard workTree == .committed else { return nil }
+        guard usesCheckout else { return nil }
         return await checkoutPin.preparedCommit
     }
 
@@ -529,7 +535,7 @@ public struct ContainerDeployExecutor: DeployExecutor {
     /// Best effort: a failure builds with the committed values and stops nothing. No-op for
     /// ``WorkTree/preview`` and for a site with none of the values yet.
     private func stageAppWrittenValues(siteDirectory: URL, source: String) async {
-        guard workTree == .committed,
+        guard usesCheckout,
               let argv = Self.appWrittenValuesStagingArgv(siteDirectory: siteDirectory) else { return }
         let failure = "couldn't bring the site's address and publishing settings into this build"
         do {

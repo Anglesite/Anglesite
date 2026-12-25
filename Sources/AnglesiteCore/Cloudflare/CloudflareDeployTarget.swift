@@ -184,8 +184,9 @@ public struct CloudflareDeployTarget: DeployTarget {
         if publishHistoryRecorder != nil {
             assetManifest = await context.executor.assetManifest(
                 siteDirectory: context.siteDirectory, source: "deploy:\(context.siteID)")
-            if let message = await PublishHistoryRecorder.message(
-                for: assetManifest, configDirectory: context.configDirectory, serverRendered: serverRendered) {
+            let summary = await PublishHistoryRecorder.message(
+                for: assetManifest, configDirectory: context.configDirectory, serverRendered: serverRendered)
+            if let message = context.earlierVersion?.message ?? summary {
                 deployEnvironment[DeployVersionMessage.environmentKey] = message
             }
         }
@@ -219,15 +220,29 @@ public struct CloudflareDeployTarget: DeployTarget {
         }
         // The new version is live from here on, also when its URL can't be read below.
         if !serverRendered { await Self.recordPublishedHeaders(context: context) }
+        let configDirectory = context.configDirectory
+        func recordInHistory() async {
+            guard let publishHistoryRecorder else { return }
+            await publishHistoryRecorder.record(.init(
+                configDirectory: configDirectory, accountID: accountID, apiToken: context.credential,
+                manifest: assetManifest, sourceCommit: await context.executor.publishedCommit(),
+                versionID: PublishHistoryRecorder.versionID(fromDeployOutput: deployResult.output),
+                origin: context.publishOrigin, restoredFrom: context.earlierVersion?.versionID,
+                startedAt: started, logSource: "deploy:\(context.siteID)"))
+        }
         guard let url = Self.extractDeployedURL(from: deployResult.output) else {
+            // The app must know that the live version isn't the current work (#2483).
+            if context.earlierVersion != nil { await recordInHistory() }
             return .failed(
                 reason: "cf deploy exited successfully (code 0), but no deployed URL could be found in its output — the deploy likely succeeded; check the deploy log for the URL",
                 exitCode: 0
             )
         }
 
-        let configDirectory = context.configDirectory
-        try? DeployedRoutesSnapshot.save(context.currentRoutes, to: configDirectory)
+        // An earlier version (#2483) isn't the site's current work, which these three record or publish:
+        // its routes, its source bundle, and its old posts at their old address.
+        let isCurrentWork = context.earlierVersion == nil
+        if isCurrentWork { try? DeployedRoutesSnapshot.save(context.currentRoutes, to: configDirectory) }
         // Runs before `persistSiteURL` (#1077/#1124): a fresh confirmation from *this* deploy
         // persists `CF_DOMAIN_ATTACHED` as a side effect, which `persistSiteURL` checks to decide
         // which address to record.
@@ -244,22 +259,20 @@ public struct CloudflareDeployTarget: DeployTarget {
         }
         Self.persistSiteURL(url, siteDirectory: context.siteDirectory)
         await Self.persistWorkerDeployed(configDirectory: configDirectory)
-        await Self.uploadSourceBundleIfConfigured(
-            siteDirectory: context.siteDirectory, configDirectory: configDirectory,
-            environment: deployEnvironment, executor: context.executor, siteID: context.siteID
-        )
+        if isCurrentWork {
+            await Self.uploadSourceBundleIfConfigured(
+                siteDirectory: context.siteDirectory, configDirectory: configDirectory,
+                environment: deployEnvironment, executor: context.executor, siteID: context.siteID
+            )
+        }
         // Inline rather than detached: the next publish's message reads this history, so it must
         // be written first. The owner already sees "Finishing up…" (`.deployFinalizing`), and the
         // usual cost is one deployments read and one upload-session check, with no back-off.
-        if let publishHistoryRecorder {
-            await publishHistoryRecorder.record(.init(
-                configDirectory: configDirectory, accountID: accountID, apiToken: context.credential,
-                manifest: assetManifest, sourceCommit: await context.executor.publishedCommit(),
-                versionID: PublishHistoryRecorder.versionID(fromDeployOutput: deployResult.output),
-                origin: context.publishOrigin, startedAt: started, logSource: "deploy:\(context.siteID)"))
+        await recordInHistory()
+        if isCurrentWork {
+            await oldAddressPublisher?.publish(
+                context: context, environment: deployEnvironment, workerNames: workerScriptNamesSource)
         }
-        await oldAddressPublisher?.publish(
-            context: context, environment: deployEnvironment, workerNames: workerScriptNamesSource)
         return .succeeded(url: url, duration: duration)
     }
 

@@ -27,7 +27,8 @@ public struct PublishHistoryEntry: Codable, Sendable, Equatable {
     public var origin: Origin
     /// The `versionID` whose stored manifest holds this version's static files, or `nil` when none
     /// was recorded or verified (`assetManifest: none`). Its own `versionID` for an ordinary
-    /// publish; the entry it `restoredFrom` for a `wentBack` one, which shares that manifest.
+    /// publish, and for a `wentBack` one that was built again (#2483); the entry it `restoredFrom`
+    /// for any other `wentBack` one, which shares that manifest.
     public var assetManifest: String?
     /// `wentBack` only: the `versionID` of the entry gone back to.
     public var restoredFrom: String?
