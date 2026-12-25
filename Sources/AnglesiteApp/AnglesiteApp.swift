@@ -90,10 +90,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     }
 
-    /// Opens `siteID`'s window for a publish from an iPhone or iPad. The Sites window does it
-    /// (`SitesWindowRoot`), also for a request that was already waiting when that window appeared. The
-    /// helper may have launched the app a moment ago, so this asks for the Sites window until one has
-    /// taken the request.
+    /// Opens `siteID`'s window for a publish from an iPhone or iPad. The router does it at once when
+    /// the app has had a window. But the helper may have launched the app a moment ago: then the
+    /// first window takes the request, and this asks for the Sites window until one has.
     private static func openWindow(siteID: String) async {
         let router = WindowRouter.shared
         router.requestOpen(siteID: siteID)

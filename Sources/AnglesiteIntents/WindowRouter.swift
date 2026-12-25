@@ -12,7 +12,9 @@ public final class WindowRouter {
     public static let shared = WindowRouter()
     private init() {}
 
-    /// The site id the intent asked to open; the scene clears it after handling.
+    /// The site id the intent asked to open; ``openRequestedSite()`` or the "Sites" window clears it
+    /// after handling. Ask through one of the `request…` methods, not by setting this: a request that
+    /// nobody takes would bring the wrong site forward when another window opens later.
     public var requested: String?
 
     /// Pending navigation per site, set with an open request and consumed once by that site's
@@ -34,6 +36,13 @@ public final class WindowRouter {
         // `updateValue` (not `pendingNavigation[siteID] = route`) so a `nil` route records the
         // key with a nil value — "reset to root" — instead of removing the entry.
         pendingNavigation.updateValue(route, forKey: siteID)
+        requested = siteID
+        openRequestedSite()
+    }
+
+    /// Requests that `siteID`'s window open (or focus), and leaves the page in its preview alone:
+    /// for a click on a notification.
+    public func requestFocus(siteID: String) {
         requested = siteID
         openRequestedSite()
     }
@@ -69,6 +78,7 @@ public final class WindowRouter {
     public func requestDesignInterview(siteID: String) {
         pendingDesignInterview.insert(siteID)
         requested = siteID
+        openRequestedSite()
     }
 
     /// Take (and clear) the pending design-interview request for `siteID`. `true` when one was
@@ -86,6 +96,7 @@ public final class WindowRouter {
     public func requestBlockedPublishDetails(siteID: String) {
         pendingBlockedPublishDetails.insert(siteID)
         requested = siteID
+        openRequestedSite()
     }
 
     /// Take (and clear) the pending blocked-publish request for `siteID`. `true` when one was

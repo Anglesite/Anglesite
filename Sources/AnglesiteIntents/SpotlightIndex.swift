@@ -92,8 +92,8 @@ actor SpotlightIndex {
 /// What a query does when Spotlight asks for some of its entries again.
 enum SpotlightReindex {
     /// Writes the entries that Anglesite still finds, and removes the rest: Spotlight asks about an
-    /// id because it has an entry for it, and that entry would open nothing. If its site only
-    /// couldn't be read just now, the entry comes back when the owner opens the site.
+    /// id because it has an entry for it, and that entry would open nothing. Leave out the ids of a
+    /// site that couldn't be read (`ContentGraphLoader.settledIDs`), so that their entries stay.
     static func replace<Entity: Identifiable & Sendable>(
         _ identifiers: [String],
         with entities: [Entity],

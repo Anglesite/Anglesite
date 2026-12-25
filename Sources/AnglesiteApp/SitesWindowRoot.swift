@@ -2,8 +2,8 @@ import SwiftUI
 import AnglesiteIntents
 
 /// Root content for the "Sites" window. Wraps `SitesLauncherView` and bridges
-/// `WindowRouter` requests (from `OpenSiteIntent`) to `openWindow(value:)`. Holding the router
-/// as observed `@State` guarantees `.onChange` re-evaluates when an intent sets `requested`.
+/// `WindowRouter` requests that waited for a window, as at launch, to `openWindow(value:)`. Holding
+/// the router as observed `@State` guarantees `.onChange` re-evaluates when `requested` is set.
 struct SitesWindowRoot: View {
     let openWindow: OpenWindowAction
     @State private var router = WindowRouter.shared

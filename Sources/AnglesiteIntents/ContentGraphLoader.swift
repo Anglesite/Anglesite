@@ -39,6 +39,20 @@ actor ContentGraphLoader {
         await load(siteIDs: Set(await store.sites.map(\.id)), into: graph)
     }
 
+    /// The ids that `graph` can speak for: when it lacks one of these, that content is gone. Left out
+    /// are the ids of a site that is on the owner's list but couldn't be read just now, for example
+    /// because its access has to be renewed. Call it after `load(siteIDs:into:)`.
+    func settledIDs(_ identifiers: [String], in graph: SiteContentGraph) async -> [String] {
+        let listIsRead = (try? await store.load()) != nil
+        var unread: Set<String> = []
+        for siteID in Self.siteIDs(ofContentIDs: identifiers) {
+            if await graph.isPopulated(siteID: siteID) { continue }
+            let isListed = await store.find(id: siteID) != nil
+            if isListed || !listIsRead { unread.insert(siteID) }
+        }
+        return identifiers.filter { Self.siteIDs(ofContentIDs: [$0]).isDisjoint(with: unread) }
+    }
+
     private func load(siteID: String, into graph: SiteContentGraph) async {
         guard await !graph.isPopulated(siteID: siteID) else { return }
         if let running = scans[siteID] {

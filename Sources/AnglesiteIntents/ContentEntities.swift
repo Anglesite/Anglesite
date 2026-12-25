@@ -130,9 +130,11 @@ extension PageEntityQuery: IndexedEntityQuery {
     public func reindexEntities(
         for identifiers: [String], indexDescription: CSSearchableIndexDescription
     ) async throws {
+        let found = try await entities(for: identifiers)
+        let settled = await ContentGraphOverride.activeLoader?.settledIDs(identifiers, in: resolved)
         let backend = LiveContentSpotlightBackend()
         try await SpotlightReindex.replace(
-            identifiers, with: try await entities(for: identifiers),
+            settled ?? identifiers, with: found,
             index: backend.indexPages, delete: backend.deletePages)
     }
 
@@ -302,9 +304,11 @@ extension PostEntityQuery: IndexedEntityQuery {
     public func reindexEntities(
         for identifiers: [String], indexDescription: CSSearchableIndexDescription
     ) async throws {
+        let found = try await entities(for: identifiers)
+        let settled = await ContentGraphOverride.activeLoader?.settledIDs(identifiers, in: resolved)
         let backend = LiveContentSpotlightBackend()
         try await SpotlightReindex.replace(
-            identifiers, with: try await entities(for: identifiers),
+            settled ?? identifiers, with: found,
             index: backend.indexPosts, delete: backend.deletePosts)
     }
 
@@ -436,9 +440,11 @@ extension ImageEntityQuery: IndexedEntityQuery {
     public func reindexEntities(
         for identifiers: [String], indexDescription: CSSearchableIndexDescription
     ) async throws {
+        let found = try await entities(for: identifiers)
+        let settled = await ContentGraphOverride.activeLoader?.settledIDs(identifiers, in: resolved)
         let backend = LiveContentSpotlightBackend()
         try await SpotlightReindex.replace(
-            identifiers, with: try await entities(for: identifiers),
+            settled ?? identifiers, with: found,
             index: backend.indexImages, delete: backend.deleteImages)
     }
 

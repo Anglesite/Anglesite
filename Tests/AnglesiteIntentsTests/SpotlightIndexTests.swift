@@ -134,6 +134,22 @@ extension AppIntentsTests {
             #expect(await graph.isPopulated(siteID: siteID))
         }
 
+        @Test("a listed site that can't be read keeps its entries; the others can be judged")
+        func unreadSiteIsNotSettled() async throws {
+            let folder = FileManager.default.temporaryDirectory
+                .appendingPathComponent("content-graph-loader-\(UUID().uuidString)")
+            defer { try? FileManager.default.removeItem(at: folder) }
+            // Its package is there, but it has no `Source/` to list.
+            let unread = TestStore.site(id: "unread", name: "Harbor", path: folder.appendingPathComponent("Harbor").path)
+            let loader = ContentGraphLoader(store: try await TestStore.with([unread]))
+            let graph = SiteContentGraph()
+            await graph.load(siteID: "read", pages: [], posts: [], images: [])
+            await loader.load(siteIDs: ["unread", "read", "removed"], into: graph)
+            let settled = await loader.settledIDs(
+                ["unread:page:/a", "read:page:/b", "removed:page:/c"], in: graph)
+            #expect(settled == ["read:page:/b", "removed:page:/c"])
+        }
+
         @Test("every site on the list is read when Spotlight asks for everything")
         func loadsEverySite() async throws {
             let (store, siteID, folder) = try await makeStore()
