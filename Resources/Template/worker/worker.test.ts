@@ -3410,6 +3410,28 @@ test("Mastodon API: with changes on, an app that the owner approved posts and ed
   expect((await mastodonForm("/api/v1/statuses", { status: "No" }, { authorization: `Bearer ${token}` })).status).toBe(404);
 });
 
+test("Mastodon API: an app quotes a post, and sets who can quote the owner's posts", async () => {
+  const env = writableEnv("2026-12-01T00:00:00Z");
+  const token = await mastodonSignIn({}, everyScope, env);
+  type Post = { id: string; quote_approval: { automatic: string[] }; quote: { state: string; quoted_status: Post } | null };
+  const call = async (method: string, path: string, body?: unknown) => {
+    const response = await mastodonFetch(path, {
+      method,
+      headers: { authorization: `Bearer ${token}`, "content-type": "application/json" },
+      ...(body ? { body: JSON.stringify(body) } : {}),
+    }, env);
+    expect(response.status, `${method} ${path}`).toBe(200);
+    return response.json();
+  };
+  const first = await call("POST", "/api/v1/statuses", { status: "Quote me" }) as Post;
+  const second = await call("POST", "/api/v1/statuses", { status: "I do", quoted_status_id: first.id }) as Post;
+  expect(second.quote).toMatchObject({ state: "accepted", quoted_status: { id: first.id } });
+  expect((await call("GET", `/api/v1/statuses/${first.id}/quotes`) as Post[]).map(({ id }) => id)).toEqual([second.id]);
+  expect(first.quote_approval.automatic).toEqual(["public"]);
+  const closed = await call("PUT", `/api/v1/statuses/${first.id}/interaction_policy`, { quote_approval_policy: "nobody" }) as Post;
+  expect(closed.quote_approval.automatic).toEqual([]);
+});
+
 test("Mastodon API: with changes on, an app sends a picture, and other forms stay small", async () => {
   const env = writableEnv("2026-12-01T00:00:00Z");
   const token = await mastodonSignIn({}, everyScope, env);
