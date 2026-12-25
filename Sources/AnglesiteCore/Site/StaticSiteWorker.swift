@@ -97,8 +97,7 @@ public enum StaticSiteWorker {
 
     /// `offers` for a site that keeps its older Worker code: without the packages that the code runs
     /// on, is checked against, or is tested with. The site still gets all the others, which the
-    /// app-owned `scripts/` and `src/lib/` need, and ``publishPackages``. It keeps the packages that
-    /// the app no longer uses too, because the older code is tested with one of them.
+    /// app-owned `scripts/` and `src/lib/` need, and ``publishPackages``.
     static func withoutWorkerPackages(_ offers: DependencySyncOffers) -> DependencySyncOffers {
         func isWorkers(_ name: String) -> Bool {
             if publishPackages.contains(name) { return false }
@@ -106,8 +105,7 @@ public enum StaticSiteWorker {
         }
         return DependencySyncOffers(
             updates: offers.updates.filter { !isWorkers($0.name) },
-            additions: offers.additions.filter { !isWorkers($0.name) },
-            heldUpdates: offers.heldUpdates, overrides: offers.overrides)
+            additions: offers.additions.filter { !isWorkers($0.name) })
     }
 
     /// What every site publishes with (#2081), whatever Worker code it has: without them the

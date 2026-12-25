@@ -79,7 +79,7 @@ public struct SiteOpenUpdateNotice: Sendable, Equatable {
     ///
     /// - Parameters:
     ///   - migration: What `ExistingSiteMigration.run` wrote. In its `dependencyOffers`, the
-    ///     updates, additions and overrides landed; held-back bumps are reported as kept (#1440).
+    ///     updates, additions and overrides landed; what was held back is reported as such (#1440, #2776).
     ///   - runsServerCode: Whether the site has server code online (`CloudflareConfigFile.runsWorker`).
     ///     Without it, a publish brings visitors nothing from an update of that code.
     public static func build(
@@ -140,6 +140,9 @@ public struct SiteOpenUpdateNotice: Sendable, Equatable {
             for held in offers.heldUpdates {
                 details.append(DependencySyncCopy.heldCopy(for: held))
             }
+            for held in offers.heldAdditions {
+                details.append(DependencySyncCopy.heldCopy(for: held))
+            }
         }
 
         // A silent security.txt backfill/adopt (or a `.gitignore`/`.site-config` touch that
@@ -170,7 +173,8 @@ public struct SiteOpenUpdateNotice: Sendable, Equatable {
         // A released file (#2179) is kept as it is, like a held-back bump: worth a notice even
         // when nothing was written.
         let heldOnly = !wroteSomething
-            && (!(dependencyOffers?.heldUpdates.isEmpty ?? true) || !migration.releasedPaths.isEmpty
+            && (!(dependencyOffers?.heldUpdates.isEmpty ?? true) || !(dependencyOffers?.heldAdditions.isEmpty ?? true)
+                || !migration.releasedPaths.isEmpty
                 || workerBlocker != nil)
         guard wroteSomething || heldOnly || !migration.failedPaths.isEmpty else { return nil }
 

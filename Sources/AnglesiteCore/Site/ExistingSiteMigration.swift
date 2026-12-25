@@ -368,7 +368,10 @@ public enum ExistingSiteMigration {
            let blocker = StaticSiteWorker.blocker(
                sourceDirectory: sourceDirectory, templateRoot: templateDirectory, applying: plan.offers) {
             plan.blocker = blocker
-            plan.offers = StaticSiteWorker.withoutWorkerPackages(plan.offers)
+            // Checked again: what fits beside the template's packages may not fit beside the older ones.
+            plan.offers = DependencySyncChecker.check(
+                sourceDirectory: sourceDirectory, configDirectory: configDirectory,
+                templateDirectory: packageTemplate, keepsOlderWorker: true)
         }
         return plan
     }

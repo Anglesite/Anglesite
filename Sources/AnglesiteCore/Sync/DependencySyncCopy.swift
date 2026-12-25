@@ -3,19 +3,29 @@
 /// the site — never around semver ranges or `package.json` mechanics: the owner came here to
 /// publish a website, not to adjudicate a dependency graph (owner decision D1).
 public enum DependencySyncCopy {
-    /// Copy for one held-back bump (#1440): names the site's own packages that aren't ready for
+    /// Copy for one held-back bump (#1440): names the site's own packages that don't work with
     /// the newer version, and says the app is keeping the current one.
     public static func heldCopy(for held: DependencyHeldUpdate) -> String {
-        let names = held.blockers.map(\.dependentName)
-        let list: String
-        switch names.count {
-        case 1: list = names[0]
-        case 2: list = "\(names[0]) and \(names[1])"
-        default: list = names.dropLast().joined(separator: ", ") + ", and \(names.last ?? "")"
-        }
-        let verb = names.count == 1 ? "isn't" : "aren't"
-        return "This site also uses \(list), which \(verb) ready for the newer \(held.offer.name) yet. "
+        let verb = held.blockers.count == 1 ? "doesn't" : "don't"
+        return "This site also uses \(list(held.blockers)), which \(verb) work with the newer \(held.offer.name). "
             + "Updating \(held.offer.name) now would stop parts of this site from working, so "
             + "Anglesite is keeping it as it is."
+    }
+
+    /// Copy for one package that wasn't added (#2776): names the site's own packages that it
+    /// doesn't work with, and what adding it would have done.
+    public static func heldCopy(for held: DependencyHeldAddition) -> String {
+        "Anglesite didn't add \(held.offer.name), because it doesn't work with this site's version of "
+            + "\(list(held.blockers)). With both, the site's preview couldn't open."
+    }
+
+    /// The names of `blockers` as they read in a sentence.
+    private static func list(_ blockers: [DependencyPeerBlocker]) -> String {
+        let names = blockers.map(\.dependentName)
+        switch names.count {
+        case 1: return names[0]
+        case 2: return "\(names[0]) and \(names[1])"
+        default: return names.dropLast().joined(separator: ", ") + ", and \(names.last ?? "")"
+        }
     }
 }

@@ -124,6 +124,50 @@ import AnglesiteSiteModel
         #expect(site.read("package-lock.json", in: site.source) == lockfile)
     }
 
+    private static let realTemplate = URL(fileURLWithPath: #filePath)
+        .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
+        .appendingPathComponent("Resources/Template", isDirectory: true)
+
+    /// #2776, with the packages that the app really adds: `astro-seo-schema` needs `schema-dts` 1.
+    @Test func anImportedSiteWithNewerSchemaTypesGetsEveryPackageThatFits() async throws {
+        let site = try Fixture()
+        try site.write(
+            #"{ "dependencies": { "astro": "^7.4.12" }, "devDependencies": { "schema-dts": "^2.0.0" } }"#,
+            to: "package.json", in: site.source)
+
+        let report = await site.migrate(template: Self.realTemplate)
+
+        let held = try #require(report.dependencyOffers?.heldAdditions)
+        #expect(held.map(\.offer.name) == ["astro-seo-schema"])
+        #expect(held.first?.blockers.map(\.dependentName) == ["schema-dts"])
+        let template = try PackageJSONDependencies.extract(from: #require(site.read("package.json", in: Self.realTemplate)))
+        let packages = try PackageJSONDependencies.extract(from: #require(site.read("package.json", in: site.source)))
+        #expect(packages["schema-dts"] == "^2.0.0")
+        #expect(Set(template.keys).subtracting(packages.keys) == ["astro-seo-schema"])
+        #expect(SiteOpenUpdateNotice.build(migration: report)?.details.contains(
+            "Anglesite didn't add astro-seo-schema, because it doesn't work with this site's version of schema-dts. "
+                + "With both, the site's preview couldn't open.") == true)
+
+        #expect(await site.migrate(template: Self.realTemplate).dependencyOffers == nil)
+
+        // Once the site has a version that fits, the package comes in after all.
+        let text = try #require(site.read("package.json", in: site.source))
+        try site.write(text.replacingOccurrences(of: "^2.0.0", with: "^1.1.5"), to: "package.json", in: site.source)
+        #expect(await site.migrate(template: Self.realTemplate).dependencyOffers?.additions.map(\.name) == ["astro-seo-schema"])
+    }
+
+    /// The template's own packages must never hold each other back.
+    @Test func anImportedSiteWithNoPackagesOfItsOwnGetsAllOfTheTemplates() async throws {
+        let site = try Fixture()
+        try site.write(#"{ "dependencies": {}, "devDependencies": {} }"#, to: "package.json", in: site.source)
+
+        let offers = try #require(await site.migrate(template: Self.realTemplate).dependencyOffers)
+
+        #expect(offers.heldAdditions.isEmpty)
+        let template = try PackageJSONDependencies.extract(from: #require(site.read("package.json", in: Self.realTemplate)))
+        #expect(Set(offers.additions.map(\.name)) == Set(template.keys))
+    }
+
     /// The other update deletes the lockfile that says why the first one is held.
     @Test func anUpdateStaysHeldAfterAnotherOneDeletesTheLockfile() async throws {
         let site = try Fixture(kind: .emdash)
