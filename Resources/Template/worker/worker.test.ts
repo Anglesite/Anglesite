@@ -3346,6 +3346,7 @@ test("Mastodon API: one address can't fill the database, and no request is large
   }
   expect((await mastodonForm("/api/v1/apps", app, address)).status).toBe(429);
   expect((await mastodonForm("/oauth/token", {}, address)).status).toBe(429);
+  expect((await mastodonForm("/oauth/revoke", {}, address)).status).toBe(429);
   expect((await mastodonForm("/api/v1/apps", app)).status).toBe(200);
   expect((await mastodonForm("/api/v1/apps", { ...app, client_name: "x".repeat(17_000) })).status).toBe(413);
 });
