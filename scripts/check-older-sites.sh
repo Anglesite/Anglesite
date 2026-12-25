@@ -33,7 +33,7 @@ cd "$(dirname "$0")/.."
 SELF=$PWD/scripts/check-older-sites.sh
 
 make_sites() {
-    local entry date commit files
+    local entry date commit files entry_file
     for entry in "${COMMITS[@]}"; do
         date=${entry%%:*} commit=${entry#*:} files="$DIR/${entry%%:*}/files"
         # CI checks out one commit only.
@@ -44,6 +44,11 @@ make_sites() {
         rm -rf "$files"/{packs,emdash,integrations}
         rm -f "$files"/scripts/{scaffold.sh,themes.ts,themes.json,check-pack.ts,build-packs.sh} "$files"/scripts/*.test.ts
         printf 'ANGLESITE_VERSION=0.1.0\n' > "$files/.site-config"
+        # #2741: an entry of each type that turns typography off, which the site's own
+        # src/content.config.ts refuses until the update.
+        for entry_file in "$files"/src/content/*/*.md; do
+            awk '{ print } NR == 1 { print "typography: false" }' "$entry_file" > "${entry_file%.md}-as-written.md"
+        done
         echo "made $date from ${commit:0:8}"
     done
 }

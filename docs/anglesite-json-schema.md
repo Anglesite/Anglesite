@@ -200,9 +200,13 @@ change wait for the packages instead. A config that was changed there, or that s
 `smartypants`, is left as it is: its Markdown bodies keep Astro's English-only SmartyPants, and
 this section and `typography: false` don't reach them until someone makes that change by hand
 (the site log says what to change). Such a site's layouts and pages are its own files too, so
-their titles keep what they printed before. On a site made before then, only notes and articles
-take `typography: false` (their schemas come from the app-owned `src/lib/content-schemas.ts`);
-the other collections' schemas in its `src/content.config.ts` refuse the unknown key.
+their titles keep what they printed before.
+
+The collections in such a site's `src/content.config.ts`, also its own file, didn't know the
+`typography` key either, and one entry with it stopped the build. When the site opens, the app adds
+the field to each collection there that still starts its fields as the template does
+(`TypographySchemaMigration`, #2741). A collection written in another way still refuses the key:
+the app's editor doesn't show the setting for it, and the site log says what to add.
 
 An EmDash site's articles get the same rules as they render, in the site's language
 (`scripts/typeset-portable-text.ts`): the article page's title, summary and body, and the titles

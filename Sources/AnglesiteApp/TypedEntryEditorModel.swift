@@ -87,8 +87,9 @@ final class TypedEntryEditorModel: InspectorEditorModel {
     private(set) var isCMSMode = false
     /// The `.optionalBool` fields (e.g. `typography`, #2566) this site's own content config
     /// declares for the file's collection. Every registry collection schema is `.strict()`, and
-    /// the app never rewrites an existing site's `content.config.ts`, so a site made before a
-    /// field joined the registry would fail its next build once the field is written. The form
+    /// an existing site's `content.config.ts` is its own file. The app adds `typography` there at
+    /// open (`TypographySchemaMigration`, #2741), but not to a collection written in another way
+    /// than the template's, whose next build would fail once the field is written. The form
     /// shows such a field's control only when the key is declared here (see
     /// ``showsControl(for:)``). Read once in `load()`, off the main actor; empty until then, and
     /// for a page singleton (no collection) or a schema `FrontmatterSchemaReader` can't read.
