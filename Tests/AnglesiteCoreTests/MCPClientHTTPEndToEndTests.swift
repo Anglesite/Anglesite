@@ -1,6 +1,5 @@
 import Testing
 import Foundation
-import Darwin
 @testable import AnglesiteCore
 import AnglesiteTestSupport
 
@@ -24,7 +23,7 @@ struct MCPClientHTTPEndToEndTests {
         let pluginRoot = try #require(E2EPrerequisites.locateSiblingPlugin())
         let node = try #require(E2EPrerequisites.locateNode())
         let serverPath = pluginRoot.appendingPathComponent("server/index.mjs")
-        let port = try Self.freePort()
+        let port = try E2EServer.freePort()
 
         let projectRoot = URL(fileURLWithPath: NSTemporaryDirectory())
             .appendingPathComponent("mcp-http-e2e-\(UUID().uuidString)", isDirectory: true)
@@ -87,39 +86,4 @@ struct MCPClientHTTPEndToEndTests {
         #expect(result.isError == false)
         #expect(result.content.first?.text == "[]")
     }
-
-    // MARK: free-port probing
-    // (plugin / Node prerequisites live in `E2EPrerequisites`, shared with AppliesEditEndToEndTests)
-
-    // NB: do not interpolate `errno` into these messages. Reading `errno` links
-    // `libswift_DarwinFoundation1.dylib` (the macOS-27 SDK vends it through that overlay), which
-    // is absent on the macOS-15 CI runner — the whole test bundle then fails to `dlopen`. The bare
-    // syscall name is enough; socket()/bind() failing here is vanishingly rare.
-    private static func freePort() throws -> Int {
-        let fd = socket(AF_INET, SOCK_STREAM, 0)
-        guard fd >= 0 else { throw FreePortError("socket() failed") }
-        defer { close(fd) }
-        var addr = sockaddr_in()
-        addr.sin_family = sa_family_t(AF_INET)
-        addr.sin_port = 0
-        addr.sin_addr.s_addr = inet_addr("127.0.0.1")
-        let bindOK = withUnsafePointer(to: &addr) {
-            $0.withMemoryRebound(to: sockaddr.self, capacity: 1) {
-                Darwin.bind(fd, $0, socklen_t(MemoryLayout<sockaddr_in>.size))
-            }
-        }
-        guard bindOK == 0 else { throw FreePortError("bind() failed") }
-        var len = socklen_t(MemoryLayout<sockaddr_in>.size)
-        _ = withUnsafeMutablePointer(to: &addr) {
-            $0.withMemoryRebound(to: sockaddr.self, capacity: 1) { getsockname(fd, $0, &len) }
-        }
-        return Int(UInt16(bigEndian: addr.sin_port))
-    }
-}
-
-/// A genuine failure while reserving a loopback port — distinct from a missing-prerequisite skip.
-/// Surfaced through the test's `throws` channel so Swift Testing records it as an issue.
-private struct FreePortError: Error, CustomStringConvertible {
-    let description: String
-    init(_ description: String) { self.description = description }
 }

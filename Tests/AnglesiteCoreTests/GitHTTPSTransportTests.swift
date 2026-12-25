@@ -72,24 +72,33 @@ import SwiftGit2
         )
         try #require(made.exitCode == 0, "openssl req failed: \(made.stderr)")
 
-        let port = Int.random(in: 49_152...65_535)
-        let server = Process()
-        server.executableURL = openssl
-        server.arguments = ["s_server", "-accept", "\(port)", "-cert", certificate, "-key", key, "-quiet", "-www"]
-        server.standardInput = FileHandle.nullDevice
-        server.standardOutput = FileHandle.nullDevice
-        server.standardError = FileHandle.nullDevice
-        try server.run()
-        defer { server.terminate() }
+        let serverLog = directory.appendingPathComponent("server.log")
+        func startServer() throws -> (process: Process, url: String) {
+            let port = try E2EServer.freePort()
+            try Data().write(to: serverLog)
+            let output = try FileHandle(forWritingTo: serverLog)
+            let server = Process()
+            server.executableURL = openssl
+            server.arguments = ["s_server", "-accept", "\(port)", "-cert", certificate, "-key", key, "-quiet", "-www"]
+            server.standardInput = FileHandle.nullDevice
+            server.standardOutput = output
+            server.standardError = output
+            try server.run()
+            return (server, "https://127.0.0.1:\(port)/site.git")
+        }
 
-        let url = "https://127.0.0.1:\(port)/site.git"
-        var outcome = try await fetch(from: url)
+        var server = try startServer()
+        defer { server.process.terminate() }
+        var outcome = try await fetch(from: server.url)
         // The server needs a moment before it accepts connections.
         for _ in 0..<100 where outcome.message.contains("failed to connect") {
+            // It exits when something else took its port first.
+            if !server.process.isRunning { server = try startServer() }
             try await Task.sleep(for: .milliseconds(100)) // sleep-is-subject: retry against a real subprocess server that signals no ready event
-            outcome = try await fetch(from: url)
+            outcome = try await fetch(from: server.url)
         }
-        #expect(outcome.errorCode == -17 /* GIT_ECERTIFICATE */, "\(outcome.message)")
+        let output = (try? String(contentsOf: serverLog, encoding: .utf8)) ?? ""
+        #expect(outcome.errorCode == -17 /* GIT_ECERTIFICATE */, "\(outcome.message); the server said: \(output)")
     }
 }
 
