@@ -13,5 +13,5 @@
     "erasableSyntaxOnly": true,
     "verbatimModuleSyntax": true
   },
-  "include": ["in-guest/**/*.ts"]
+  "include": ["in-guest/**/*.ts", "scripts/**/*.ts"]
 }
