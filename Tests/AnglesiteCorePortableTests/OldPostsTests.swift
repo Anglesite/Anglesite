@@ -208,8 +208,8 @@ struct OldPostsTests {
             "url": "/media_attachments/files/1/original/cat.jpg",
         ]
         let fixture = try ArchiveFixture([
-            ArchiveFixture.item("101", "<p>call 2125551234</p>"),
-            ArchiveFixture.item("102", "<p><a href=\"https://x.example/p/2125551234\">x</a></p>"),
+            ArchiveFixture.item("101", "<p>my number is 123-45-6789</p>"),
+            ArchiveFixture.item("102", "<p>212-555-1234, <a href=\"https://x.example/p/2125551234\">x</a></p>"),
             ArchiveFixture.item("103", "<p><a href=\"https://x.example/jo@example.com\">x</a></p>"),
             ArchiveFixture.item("104", "<p>at 1700000000, on 2023-03-04, by @jo@example.com</p>", ["summary": "mail jo@example.com"]),
             ArchiveFixture.item("105", "<p>x</p>", [
@@ -218,7 +218,7 @@ struct OldPostsTests {
         ])
         defer { fixture.remove() }
         let pages = OldPostsPages(try fixture.archive())
-        #expect(pages.posts.map(\.id) == ["105", "104"])
+        #expect(pages.posts.map(\.id) == ["105", "104", "102"])
         let texts = pages.texts()
         #expect(texts.values.allSatisfy { !OldPostCheck.stopsPublish($0) })
         let fourth = try #require(texts["posts/104.html"]), fifth = try #require(texts["posts/105.html"])
@@ -230,8 +230,8 @@ struct OldPostsTests {
     }
 
     @Test("finds what the check before a publish finds", arguments: [
-        ("212-555-1234", true), ("tel:1125551234", true), ("1125551234", false), ("212555123456", false),
-        ("電話2125551234", true), ("é212.555.1234é", true), ("123-45-6789", true), ("AKIAABCDEFGHIJKLMNOP", true),
+        ("212-555-1234", false), ("2023-03-04", false), ("1123-45-6789", false),
+        ("番号123-45-6789", true), ("é123-45-6789é", true), ("123-45-6789", true), ("AKIAABCDEFGHIJKLMNOP", true),
         ("jo@example.com", true), ("@jo@example.com", false), ("a@b@example.com", true), ("jo@example", false),
         (#"<a href="mailto:jo@example.com">jo@example.com</a>"#, false), (#"<a href="mailto:jo@example.com">bo@example.com</a>"#, true),
         ("https://x.example/keystatic/", true), ("a keystatic site", false),
@@ -410,7 +410,7 @@ struct OldPostsModelTests {
                 ["type": "Document", "mediaType": "image/jpeg", "url": "/media_attachments/files/2/gone.jpg"],
             ]]),
             ArchiveFixture.item("102", "<p>y</p>", to: [], cc: []),
-            ArchiveFixture.item("103", "<p>call 212-555-1234</p>"),
+            ArchiveFixture.item("103", "<p>my number is 123-45-6789</p>"),
         ])
         defer { fixture.remove() }
         try Data("SITE_URL=https://amy.example\n".utf8).write(to: fixture.source.appendingPathComponent(".site-config"))

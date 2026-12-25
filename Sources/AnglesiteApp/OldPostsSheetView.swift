@@ -122,7 +122,7 @@ struct OldPostsSheetView: View {
                     Text("^[\(summary.privatePosts) post](inflect: true) that not everyone could see will be left out.")
                 }
                 if summary.stoppedPosts > 0 {
-                    Text("^[\(summary.stoppedPosts) public post](inflect: true) will be left out. Something in it looks like a phone number, an ID number, or a password, and that stops you from publishing.")
+                    Text("^[\(summary.stoppedPosts) public post](inflect: true) will be left out. Something in it looks like an ID number or a password, and that stops you from publishing.")
                 }
                 if summary.missingMedia > 0 {
                     Text("^[\(summary.missingMedia) file](inflect: true) can't be added. It's missing from the archive, larger than 25 MB, or of a kind that browsers don't show.")

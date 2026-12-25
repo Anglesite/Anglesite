@@ -2,18 +2,18 @@ import Foundation
 
 /// Finds the old posts that the check before a publish would stop at (#2693).
 ///
-/// The check reads every page of the site, and one phone number in one old post is enough to stop
-/// the owner's whole publish. The owner can't edit an old post, so such a post has to be known, and
+/// The check reads every page of the site, and one ID number in one old post is enough to stop the
+/// owner's whole publish. The owner can't edit an old post, so such a post has to be known, and
 /// left out, before it is in the site.
 ///
 /// These are the errors of the template's `scripts/gate-checks.ts` that the text of a post can
-/// cause. The check itself stays as it is, and still has the last word.
+/// cause. A phone number isn't one of them: the check lets it pass on these pages, because the posts
+/// were public already.
 enum OldPostCheck {
     /// The patterns as they stand in `gate-checks.ts`, with the flag for upper and lower case. A
     /// test finds each of them in that file.
     static let gatePatterns: [(source: String, ignoresCase: Bool)] = [
-        // A phone number, and a US social security number.
-        (#"\b(?!(?<!tel:)1\d{9}\b)\d{3}[-.]?\d{3}[-.]?\d{4}\b"#, true),
+        // A US social security number.
         (#"\b\d{3}-\d{2}-\d{4}\b"#, false),
         // Secrets.
         (#"(?:api[_-]?key|apikey)\s*[:=]\s*["']?[a-zA-Z0-9_-]{20,}"#, true),

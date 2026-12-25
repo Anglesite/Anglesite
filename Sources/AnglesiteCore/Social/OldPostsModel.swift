@@ -38,8 +38,8 @@ public final class OldPostsModel {
         public let privatePosts: Int
         /// Public posts that Anglesite couldn't read.
         public let unreadablePosts: Int
-        /// Public posts that the check before a publish would stop at: they have something like a
-        /// phone number, an ID number or a password in them. They are left out.
+        /// Public posts that the check before a publish would stop at: they have something like an
+        /// ID number or a password in them. They are left out.
         public let stoppedPosts: Int
     }
 
