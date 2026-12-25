@@ -207,7 +207,9 @@ extension ContentDialogs {
         let route = address(page?.route ?? path)
         if route == "/" { return "the home page" }
         if let title = page?.title, !title.isEmpty { return "the page “\(PublicChangeDialogs.clip(title))”" }
-        if let post = posts.first(where: { $0.filePath == path }) {
+        // The preview reports a post's address, not its file.
+        let post = posts.first { $0.filePath == path || postAddress(for: $0).map(address) == address(path) }
+        if let post {
             return "the post “\(PublicChangeDialogs.clip(post.title))”"
         }
         return route.hasPrefix("/") ? "the page at \(route)" : "this page"

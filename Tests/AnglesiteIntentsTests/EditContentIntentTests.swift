@@ -202,6 +202,7 @@ extension AppIntentsTests {
             #expect(name("/") == "the home page")
             #expect(name("src/pages/index.astro") == "the home page")
             #expect(name("src/pages/menu.astro") == "the page at /menu")
+            #expect(name("/blog/hello/") == "the post “Hello”")
             #expect(name("src/content/blog/hello.md") == "the post “Hello”")
             #expect(name("/unknown/") == "the page at /unknown")
             #expect(name("src/pages/unknown.astro") == "this page")

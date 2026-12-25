@@ -33,24 +33,15 @@ extension AppIntentsTests {
             #expect(String(localized: entity.displayRepresentation.subtitle ?? "") == "")
         }
 
-        @Test("the subtitle is the address or the folder's name, never the full path (#2756)")
-        func subtitleHidesTheAccountName() throws {
-            let folder = FileManager.default.temporaryDirectory
-                .appendingPathComponent("jane-\(UUID().uuidString)", isDirectory: true)
-            defer { try? FileManager.default.removeItem(at: folder) }
-            let site = TestStore.site(id: "s1", name: "Portfolio", path: folder.appendingPathComponent("My Work").path)
-            func subtitle(_ entity: SiteEntity) -> String {
-                String(localized: entity.displayRepresentation.subtitle ?? "")
+        @Test("the subtitle is the folder's name, never the full path (#2756)")
+        func subtitleHidesTheAccountName() {
+            func subtitle(_ path: String) -> String {
+                let entity = SiteEntity(TestStore.site(id: "s1", name: "Portfolio", path: path))
+                return String(localized: entity.displayRepresentation.subtitle ?? "")
             }
-            #expect(subtitle(SiteEntity(site)) == "My Work")
-
-            try FileManager.default.createDirectory(at: site.sourceDirectory, withIntermediateDirectories: true)
-            let config = site.sourceDirectory.appendingPathComponent(".site-config")
-            // A new site has a placeholder address until its first publish.
-            try "SITE_URL=https://example.com\n".write(to: config, atomically: true, encoding: .utf8)
-            #expect(subtitle(SiteEntity(site)) == "My Work")
-            try "SITE_URL=https://www.portfolio.net/\n".write(to: config, atomically: true, encoding: .utf8)
-            #expect(subtitle(SiteEntity(site)) == "www.portfolio.net")
+            #expect(subtitle("/Users/jane/Sites/My Work") == "My Work")
+            // The title already gives this name.
+            #expect(subtitle("/Users/jane/Sites/Portfolio") == "")
         }
 
         @Test("entities(for:) returns empty when id is unknown")

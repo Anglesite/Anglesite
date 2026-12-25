@@ -22,8 +22,7 @@ extension View {
     @ViewBuilder
     func annotatedAsSite(_ site: SiteStore.Site) -> some View {
         #if compiler(>=6.4)
-        // This runs on each redraw and uses only the id, so don't read the site's settings file.
-        let entity = SiteEntity(site, address: nil)
+        let entity = SiteEntity(site)
         self
             .appEntityIdentifier(EntityIdentifier(for: entity))
             .userActivity(SiteEntityAnnotation.activityType, isActive: true) { activity in
