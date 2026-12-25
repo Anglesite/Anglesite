@@ -262,7 +262,8 @@ public enum MicropubContentSync {
     /// build, so a post for contacts, a private one or an unlisted one stays in the database
     /// (`2026-08-18-audience-limited-posting-decisions.md`). A value that this app doesn't know
     /// counts as not public. ``MicropubPost/visibility`` reads such a value as public, so it can't
-    /// answer this question.
+    /// answer this question. A public draft passes: it is a file with `draft: true`, like a draft
+    /// made on the Mac, and the public build leaves it out.
     static func isForEveryone(_ post: MicropubPostD1Client.Post) -> Bool {
         guard let values = post.properties["visibility"], !values.isEmpty else { return true }
         return values.allSatisfy { plainText(from: $0) == MicropubPostVisibility.public.rawValue }

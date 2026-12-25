@@ -433,6 +433,24 @@ extension MicropubContentSyncTests {
         #expect(!FileManager.default.fileExists(atPath: file))
     }
 
+    @Test("pullAndCommit writes a public draft as a draft file, and leaves out one for contacts")
+    func pullAndCommitWritesPublicDrafts() async throws {
+        let (siteDirectory, _) = try Self.makeThrowawaySite()
+        defer { try? FileManager.default.removeItem(at: siteDirectory.deletingLastPathComponent()) }
+        let configDirectory = siteDirectory.deletingLastPathComponent().appendingPathComponent("Config")
+        let file = siteDirectory.appendingPathComponent("src/content/notes/hello-abc123.md")
+        let draft = ",\\\"post-status\\\":[\\\"draft\\\"]"
+
+        _ = await MicropubContentSync.pullAndCommit(
+            client: Self.visibilityClient(draft + ",\\\"visibility\\\":[\\\"contacts\\\"]"),
+            siteDirectory: siteDirectory, configDirectory: configDirectory)
+        #expect(!FileManager.default.fileExists(atPath: file.path))
+
+        _ = await MicropubContentSync.pullAndCommit(
+            client: Self.visibilityClient(draft), siteDirectory: siteDirectory, configDirectory: configDirectory)
+        #expect(try String(contentsOf: file, encoding: .utf8).contains("draft: true"))
+    }
+
     @Test("pullAndCommit returns 0 without touching git when the D1 query fails")
     func pullAndCommitD1FailureIsNoOp() async {
         let client = MicropubPostD1Client(

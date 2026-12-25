@@ -1492,8 +1492,8 @@ async function isStoredPostPublic(url: string, env: WorkerEnv): Promise<boolean>
  *
  * - The post is now public (the owner published a draft, for example): it goes out as a new post.
  * - The post was public and still is: followers get its new version.
- * - The post is not public now (deleted, a draft again, or for contacts only): it is taken back,
- *   as an EmDash site does for an article (`retractFromFollowers`).
+ * - The post is not public now (deleted, a draft again, or for contacts only), or has no text and no
+ *   photo left: it is taken back, as an EmDash site does for an article (`retractFromFollowers`).
  *
  * A change or a delete is sent only for a post that the outbox has. For any other, followers would
  * hear about a post that they never got; a post from before {@link micropubObjectIri} has another
@@ -1513,19 +1513,22 @@ async function sendMicropubChangeToFollowers(
     const id = await micropubObjectIri(postUrl, actorIRI);
     const outbox = await handleActivityPub(
       new Request(id, { headers: { accept: "application/activity+json" } }), env, ctx);
-    await outbox.body?.cancel();
-    if (!isPublicPost(post)) {
-      if (outbox.ok) await retractFromFollowers(id, env, ctx, baseUrl);
+    const sent = outbox.ok ? ((await outbox.json()) as Record<string, unknown>) : null;
+    if (!isPublicPost(post) || !hasFediverseContent(post)) {
+      if (sent) await retractFromFollowers(id, env, ctx, baseUrl);
       return;
     }
-    if (!hasFediverseContent(post)) return;
-    const object = { id, ...micropubNote(post, postUrl, actorIRI), to: [AS2_PUBLIC] };
+    const object: Record<string, unknown> = { id, ...micropubNote(post, postUrl, actorIRI), to: [AS2_PUBLIC] };
     const context = { "@context": "https://www.w3.org/ns/activitystreams" };
-    if (outbox.ok) {
+    if (sent) {
+      // The outbox merges an `Update` into the object that it has, field by field, so what the owner
+      // removed must be sent as empty, or the outbox goes on serving it.
+      const removed = [["attachment", []], ["inReplyTo", null], ["name", null]].filter(([field]) =>
+        sent[field as string] !== undefined && object[field as string] === undefined);
       await postToOutbox(actorIRI, env, ctx, {
         ...context,
         type: "Update",
-        object: { ...object, updated: new Date().toISOString() },
+        object: { ...object, ...Object.fromEntries(removed), updated: new Date().toISOString() },
         to: [AS2_PUBLIC],
         cc: [`${actorIRI}/followers`],
       });

@@ -2549,6 +2549,33 @@ test("micropub-to-activitypub fan-out: a draft goes to followers when its owner 
   expect(await outboxTypesWith("Published bread")).toContain("Update");
 });
 
+test("micropub-to-activitypub fan-out: what the owner removes from a post is gone from the outbox too", async () => {
+  const served = (id: string) => fetchWorker(new Request(id, { headers: { accept: "application/activity+json" } }));
+  const created = await sendMicropub("create", {
+    type: ["h-entry"],
+    properties: {
+      name: ["A title to remove"], content: ["Photo to remove"], photo: ["https://media.example/regret.jpg"],
+      "in-reply-to": ["https://social.example/users/ana/statuses/2"],
+    },
+  });
+  const url = created.headers.get("location")!;
+  const id = (await federatedPost(url))!.id!;
+  const before = await (await served(id)).json();
+  expect(before).toMatchObject({ attachment: [{ type: "Image" }], inReplyTo: "https://social.example/users/ana/statuses/2" });
+
+  const remove = (properties: string[]) => sendMicropub("update", { action: "update", url, delete: properties });
+  expect((await remove(["photo", "in-reply-to", "name"])).ok).toBe(true);
+  const after = (await (await served(id)).json()) as Record<string, unknown>;
+  expect(after.content).toBe("<p>Photo to remove</p>");
+  expect(after.attachment ?? []).toEqual([]);
+  expect(after.inReplyTo ?? null).toBeNull();
+  expect(after.name ?? null).toBeNull();
+
+  // With nothing left to show, the post is taken back.
+  expect((await remove(["content"])).ok).toBe(true);
+  expect((await served(id)).status).toBe(410);
+});
+
 test("micropub-to-activitypub fan-out: a post that stops being public is taken back from followers", async () => {
   for (const [name, replace] of [
     ["draft", { "post-status": ["draft"] }],
