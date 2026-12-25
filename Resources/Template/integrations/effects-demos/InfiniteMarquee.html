@@ -223,9 +223,70 @@ font-family:-apple-system,system-ui,sans-serif;background:Canvas;color:CanvasTex
             transform: none !important;
         }
     }
+
+  .calm-marquee {
+    position: relative;
+    width: 100%;
+    min-width: 0;
+  }
+  .calm-marquee--vertical {
+    width: fit-content;
+    max-width: 100%;
+  }
+  .calm-marquee > .calm-marquee-pause:checked ~ .marquee-container .marquee-content {
+    animation-play-state: paused;
+  }
+  .calm-marquee-pause {
+    appearance: none;
+    position: absolute;
+    inset-block-end: 4px;
+    inset-inline-end: 4px;
+    z-index: 1;
+    display: grid;
+    place-items: center;
+    box-sizing: border-box;
+    width: 32px;
+    height: 32px;
+    margin: 0;
+    border: 1px solid;
+    border-radius: 50%;
+    background: var(--color-background, Canvas);
+    color: var(--color-text, CanvasText);
+    cursor: pointer;
+  }
+  .calm-marquee-pause:focus-visible {
+    outline: 3px solid;
+    outline-offset: 2px;
+  }
+  .calm-marquee-pause::before {
+    content: "";
+    width: 12px;
+    height: 12px;
+    background: currentColor;
+    clip-path: polygon(0 0, 35% 0, 35% 100%, 65% 100%, 65% 0, 100% 0, 100% 100%, 0 100%);
+  }
+  .calm-marquee-pause:checked::before {
+    clip-path: polygon(15% 0, 100% 50%, 15% 100%);
+  }
+  /* A finger gets 44 pixels. */
+  .calm-marquee-pause::after {
+    content: "";
+    position: absolute;
+    inset: -7px;
+  }
+  @media (forced-colors: active) {
+    .calm-marquee-pause::before {
+      background: CanvasText;
+    }
+  }
+  @media print, (prefers-reduced-motion: reduce) {
+    .calm-marquee-pause {
+      display: none;
+    }
+  }
 </style>
 </head><body>
-<div class="marquee-container marquee-left pause-hover fade-mask" style="
+<div class="calm-marquee"><input type="checkbox" class="calm-marquee-pause" aria-label="Pause the moving content"><div class="marquee-container marquee-left pause-hover fade-mask" style="
         --speed: 30s; 
         --gap: 2rem;
         --card-width: 320px;
@@ -236,5 +297,5 @@ font-family:-apple-system,system-ui,sans-serif;background:Canvas;color:CanvasTex
         --text-color: #333;
         --name-color: #111;
         --handle-color: #666;
-    " data-astro-cid-i4rc6qvh><div class="marquee-track" data-astro-cid-i4rc6qvh><div class="marquee-content" data-marquee-part="1" data-astro-cid-i4rc6qvh>Infinite marquee demo</div><div class="marquee-content" data-marquee-part="2" aria-hidden="true" data-astro-cid-i4rc6qvh>Infinite marquee demo</div><div class="marquee-content" data-marquee-part="3" aria-hidden="true" data-astro-cid-i4rc6qvh>Infinite marquee demo</div><div class="marquee-content" data-marquee-part="4" aria-hidden="true" data-astro-cid-i4rc6qvh>Infinite marquee demo</div><div class="marquee-content" data-marquee-part="5" aria-hidden="true" data-astro-cid-i4rc6qvh>Infinite marquee demo</div><div class="marquee-content" data-marquee-part="6" aria-hidden="true" data-astro-cid-i4rc6qvh>Infinite marquee demo</div></div></div>
+    " data-astro-cid-i4rc6qvh><div class="marquee-track" data-astro-cid-i4rc6qvh><div class="marquee-content" data-marquee-part="1" data-astro-cid-i4rc6qvh>Infinite marquee demo</div><div class="marquee-content" data-marquee-part="2" aria-hidden="true" data-astro-cid-i4rc6qvh>Infinite marquee demo</div><div class="marquee-content" data-marquee-part="3" aria-hidden="true" data-astro-cid-i4rc6qvh>Infinite marquee demo</div><div class="marquee-content" data-marquee-part="4" aria-hidden="true" data-astro-cid-i4rc6qvh>Infinite marquee demo</div><div class="marquee-content" data-marquee-part="5" aria-hidden="true" data-astro-cid-i4rc6qvh>Infinite marquee demo</div><div class="marquee-content" data-marquee-part="6" aria-hidden="true" data-astro-cid-i4rc6qvh>Infinite marquee demo</div></div></div></div>
 </body></html>

@@ -285,7 +285,7 @@
     {
       "component": "InfiniteMarquee",
       "title": "Infinite marquee",
-      "ownerDescription": "A row of logos, text, or cards that scrolls continuously and loops.",
+      "ownerDescription": "A row of logos, text, or cards that scrolls continuously and loops, with a pause button for visitors.",
       "category": "backgrounds",
       "aliases": [
         "logos scroll endlessly",
@@ -345,7 +345,7 @@
     {
       "component": "BlobMorph",
       "title": "Blob Morph",
-      "ownerDescription": "An organic blob shape that continuously morphs between rounded shapes.",
+      "ownerDescription": "An organic blob shape that morphs between rounded shapes as visitors scroll.",
       "category": "generativeArt",
       "aliases": [
         "wobbly shape that changes form",
@@ -371,7 +371,7 @@
     {
       "component": "MeshGradient",
       "title": "Mesh Gradient",
-      "ownerDescription": "Soft blurred color blobs that drift slowly, creating an organic gradient mesh.",
+      "ownerDescription": "Soft blurred color blobs that drift as visitors scroll, creating an organic gradient mesh.",
       "category": "generativeArt",
       "aliases": [
         "blurry colors drifting around",
@@ -399,7 +399,7 @@
     {
       "component": "DotGridPulse",
       "title": "Dot Grid Pulse",
-      "ownerDescription": "A grid of dots that pulse in a wave pattern, creating a rhythmic animation.",
+      "ownerDescription": "A grid of dots with a wave that runs through it as visitors scroll.",
       "category": "generativeArt",
       "aliases": [
         "dots light up in a wave",

@@ -2,6 +2,9 @@
 /**
  * Effects gallery — Canvas Backgrounds (#768). Slow, blurred color-blob blending. Full-bleed
  * background layer: place inside a `position: relative` ancestor.
+ *
+ * It moves by itself for less than five seconds, then only while the visitor scrolls or points at it
+ * (`src/lib/effects/ambient-motion.ts`, #2753).
  */
 interface Props {
   colors?: string[];
@@ -13,68 +16,36 @@ const { colors = ["#7c3aed", "#2563eb", "#0891b2"] } = Astro.props;
 </div>
 
 <script>
-  class AuroraGradient {
-    constructor(root: HTMLElement) {
-      const canvas = root.querySelector("canvas") as HTMLCanvasElement;
-      const ctx = canvas.getContext("2d");
-      if (!ctx) return;
-      const colors = (root.dataset.colors ?? "").split(",").filter(Boolean);
-      const reduceMotion = matchMedia("(prefers-reduced-motion: reduce)").matches;
-      let raf = 0;
-      let running = false;
-      let t = 0;
+  import { ambientMotion } from "../../lib/effects/ambient-motion";
 
-      function resize() {
-        canvas.width = root.clientWidth;
-        canvas.height = root.clientHeight;
-      }
+  document.querySelectorAll<HTMLElement>(".aurora-gradient-root").forEach((root) => {
+    const canvas = root.querySelector("canvas");
+    const ctx = canvas?.getContext("2d");
+    if (!canvas || !ctx) return;
+    const colors = (root.dataset.colors ?? "").split(",").filter(Boolean);
+    let turn = 0;
 
-      function paint(time: number) {
-        if (!ctx) return;
-        ctx.clearRect(0, 0, canvas.width, canvas.height);
+    ambientMotion(root, canvas, {
+      draw(steps) {
+        const { width, height } = canvas;
+        // Faster than a motion without end needs to be: it has a few seconds to be seen.
+        turn += steps * 0.005;
+        ctx.clearRect(0, 0, width, height);
+        ctx.globalAlpha = 0.5;
         colors.forEach((color, i) => {
-          const angle = time + (i * Math.PI * 2) / colors.length;
-          const x = canvas.width / 2 + Math.cos(angle) * canvas.width * 0.3;
-          const y = canvas.height / 2 + Math.sin(angle) * canvas.height * 0.3;
-          const gradient = ctx.createRadialGradient(x, y, 0, x, y, Math.max(canvas.width, canvas.height) * 0.4);
+          const angle = turn + (i * Math.PI * 2) / colors.length;
+          const x = width / 2 + Math.cos(angle) * width * 0.3;
+          const y = height / 2 + Math.sin(angle) * height * 0.3;
+          const gradient = ctx.createRadialGradient(x, y, 0, x, y, Math.max(width, height) * 0.4);
           gradient.addColorStop(0, color);
           gradient.addColorStop(1, "transparent");
           ctx.fillStyle = gradient;
-          ctx.globalAlpha = 0.5;
-          ctx.fillRect(0, 0, canvas.width, canvas.height);
+          ctx.fillRect(0, 0, width, height);
         });
         ctx.globalAlpha = 1;
-      }
-
-      function tick() {
-        if (!running) return;
-        t += 0.002;
-        paint(t);
-        raf = requestAnimationFrame(tick);
-      }
-
-      resize();
-      if (reduceMotion) {
-        paint(0);
-      } else {
-        const observer = new IntersectionObserver((entries) => {
-          for (const entry of entries) {
-            if (entry.isIntersecting && !running) {
-              running = true;
-              raf = requestAnimationFrame(tick);
-            } else if (!entry.isIntersecting && running) {
-              running = false;
-              cancelAnimationFrame(raf);
-            }
-          }
-        });
-        observer.observe(root);
-        addEventListener("resize", resize, { passive: true });
-      }
-    }
-  }
-
-  document.querySelectorAll<HTMLElement>(".aurora-gradient-root").forEach((el) => new AuroraGradient(el));
+      },
+    });
+  });
 </script>
 
 <style>

@@ -1,6 +1,7 @@
 import { fileURLToPath } from "node:url";
 import type { AstroIntegration } from "astro";
 import { siteHostsFromDomain } from "./broken-links.ts";
+import { calmEffects } from "./calm-effects.ts";
 import { readConfig } from "./config.ts";
 import { editorWriteReloadGuard } from "./editor-write-reload.ts";
 import { writeWebpCopies } from "./webp-copies.ts";
@@ -33,6 +34,9 @@ export const SOURCE_ANNOTATION_CAPTURE = `(() => {
  * editor's reload guard (`editor-write-reload.ts`) and its source-annotation
  * capture (above).
  *
+ * In dev and in a build: the motion of three `@astroanimate/core` components can
+ * stop (`calm-effects.ts`, #2753).
+ *
  * After a build: WebP copies of the site's pictures (`webp-copies.ts`, #1997).
  * This integration comes before `co2Badge()` in astro.config.ts, so the badge
  * weighs the pages with their copies.
@@ -46,6 +50,7 @@ export default function anglesiteHarness(): AstroIntegration {
     name: "anglesite-harness",
     hooks: {
       "astro:config:setup": ({ command, injectRoute, injectScript, updateConfig }) => {
+        updateConfig({ vite: { plugins: [calmEffects()] } });
         if (command !== "dev") return;
         updateConfig({ vite: { plugins: [editorWriteReloadGuard()] } });
         injectScript("head-inline", SOURCE_ANNOTATION_CAPTURE);

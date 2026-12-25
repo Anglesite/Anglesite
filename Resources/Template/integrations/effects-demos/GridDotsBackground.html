@@ -87,6 +87,12 @@ font-family:-apple-system,system-ui,sans-serif;background:Canvas;color:CanvasTex
       animation: none !important;
     }
   }
+
+  .background-container[data-animate="true"] > .pattern-wrapper > .pattern-layer {
+    animation-duration: 4.8s;
+    animation-timing-function: ease-in-out;
+    animation-iteration-count: 1;
+  }
 </style>
 </head><body>
 <div class="background-container" data-variant="dots" data-mask="false" data-animate="false" style="--dot-color:rgba(255,255,255,0.25);--dot-size:2px;--gap:32px;--gb-height:300px;--gb-bg:#0f0f0f" data-astro-cid-6m4dgeme><!-- ✅ CRITERION 1: Meaningful visual content visible without JS --><div class="pattern-wrapper" data-astro-cid-6m4dgeme><div class="pattern-layer" data-astro-cid-6m4dgeme></div></div>Grid dots background demo</div>

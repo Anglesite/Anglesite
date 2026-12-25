@@ -19,67 +19,102 @@ font-family:-apple-system,system-ui,sans-serif;background:Canvas;color:CanvasTex
 </style>
 </head><body>
 <div class="aurora-gradient-root" data-colors="#7c3aed,#2563eb,#0891b2" data-astro-cid-gj7fsof7><canvas data-astro-cid-gj7fsof7></canvas></div>
-<script>class AuroraGradient {
-    constructor(root) {
-        const canvas = root.querySelector("canvas");
-        const ctx = canvas.getContext("2d");
-        if (!ctx)
+<script>{
+// The motion of the canvas backgrounds (ParticleField, AuroraGradient, GrainOverlay): it starts by
+// itself, slows down and stops in less than five seconds, and starts again only while the visitor
+// scrolls or points at it. A visitor can't press a button on a picture behind the text, so the
+// motion ends by itself instead (WCAG 2.2.2, #2753).
+/** How long the picture moves by itself, once, when it first comes on the screen. */
+const INTRO_MS = 4800;
+/** How long it goes on after the visitor's last scroll or pointer move. */
+const FOLLOW_MS = 1200;
+const SLOW_DOWN_MS = 800;
+/** Draws `picture` on `canvas`, which fills `root`. With reduced motion it is a still picture. */
+function ambientMotion(root, canvas, picture) {
+    const calmly = matchMedia("(prefers-reduced-motion: reduce)");
+    let onScreen = false;
+    let introduced = false;
+    let request = 0;
+    let stopAt = 0;
+    let previous = 0;
+    let speed = 0;
+    function moveFor(milliseconds) {
+        if (!onScreen || calmly.matches)
             return;
-        const colors = (root.dataset.colors ?? "").split(",").filter(Boolean);
-        const reduceMotion = matchMedia("(prefers-reduced-motion: reduce)").matches;
-        let raf = 0;
-        let running = false;
-        let t = 0;
-        function resize() {
-            canvas.width = root.clientWidth;
-            canvas.height = root.clientHeight;
+        stopAt = Math.max(stopAt, performance.now() + milliseconds);
+        if (!request)
+            request = requestAnimationFrame(frame);
+    }
+    function frame(time) {
+        request = 0;
+        // The clock, not a count of frames: a slow device and a hidden tab must stop in time too.
+        const left = stopAt - time;
+        if (left <= 0 || !onScreen || calmly.matches) {
+            previous = speed = 0;
+            return;
         }
-        function paint(time) {
-            if (!ctx)
-                return;
-            ctx.clearRect(0, 0, canvas.width, canvas.height);
+        const gap = previous ? Math.min(time - previous, 50) : 16;
+        previous = time;
+        speed = Math.min(speed + gap / SLOW_DOWN_MS, left / SLOW_DOWN_MS, 1);
+        picture.draw((speed * gap * 60) / 1000);
+        request = requestAnimationFrame(frame);
+    }
+    // Also draws the first picture: an observer reports once when it starts.
+    new ResizeObserver(() => {
+        const { clientWidth, clientHeight } = root;
+        if (!clientWidth || !clientHeight || (canvas.width === clientWidth && canvas.height === clientHeight))
+            return;
+        canvas.width = clientWidth;
+        canvas.height = clientHeight;
+        picture.resize?.(clientWidth, clientHeight);
+        picture.draw(0);
+    }).observe(root);
+    new IntersectionObserver((entries) => {
+        onScreen = entries[entries.length - 1].isIntersecting;
+        if (!onScreen || introduced)
+            return;
+        introduced = true;
+        moveFor(INTRO_MS);
+    }).observe(root);
+    addEventListener("scroll", () => moveFor(FOLLOW_MS), { passive: true });
+    addEventListener("pointermove", (event) => {
+        if (!onScreen)
+            return;
+        const box = root.getBoundingClientRect();
+        const { clientX: x, clientY: y } = event;
+        if (x >= box.left && x <= box.right && y >= box.top && y <= box.bottom)
+            moveFor(FOLLOW_MS);
+    }, { passive: true });
+}
+
+document.querySelectorAll(".aurora-gradient-root").forEach((root) => {
+    const canvas = root.querySelector("canvas");
+    const ctx = canvas?.getContext("2d");
+    if (!canvas || !ctx)
+        return;
+    const colors = (root.dataset.colors ?? "").split(",").filter(Boolean);
+    let turn = 0;
+    ambientMotion(root, canvas, {
+        draw(steps) {
+            const { width, height } = canvas;
+            // Faster than a motion without end needs to be: it has a few seconds to be seen.
+            turn += steps * 0.005;
+            ctx.clearRect(0, 0, width, height);
+            ctx.globalAlpha = 0.5;
             colors.forEach((color, i) => {
-                const angle = time + (i * Math.PI * 2) / colors.length;
-                const x = canvas.width / 2 + Math.cos(angle) * canvas.width * 0.3;
-                const y = canvas.height / 2 + Math.sin(angle) * canvas.height * 0.3;
-                const gradient = ctx.createRadialGradient(x, y, 0, x, y, Math.max(canvas.width, canvas.height) * 0.4);
+                const angle = turn + (i * Math.PI * 2) / colors.length;
+                const x = width / 2 + Math.cos(angle) * width * 0.3;
+                const y = height / 2 + Math.sin(angle) * height * 0.3;
+                const gradient = ctx.createRadialGradient(x, y, 0, x, y, Math.max(width, height) * 0.4);
                 gradient.addColorStop(0, color);
                 gradient.addColorStop(1, "transparent");
                 ctx.fillStyle = gradient;
-                ctx.globalAlpha = 0.5;
-                ctx.fillRect(0, 0, canvas.width, canvas.height);
+                ctx.fillRect(0, 0, width, height);
             });
             ctx.globalAlpha = 1;
-        }
-        function tick() {
-            if (!running)
-                return;
-            t += 0.002;
-            paint(t);
-            raf = requestAnimationFrame(tick);
-        }
-        resize();
-        if (reduceMotion) {
-            paint(0);
-        }
-        else {
-            const observer = new IntersectionObserver((entries) => {
-                for (const entry of entries) {
-                    if (entry.isIntersecting && !running) {
-                        running = true;
-                        raf = requestAnimationFrame(tick);
-                    }
-                    else if (!entry.isIntersecting && running) {
-                        running = false;
-                        cancelAnimationFrame(raf);
-                    }
-                }
-            });
-            observer.observe(root);
-            addEventListener("resize", resize, { passive: true });
-        }
-    }
+        },
+    });
+});
 }
-document.querySelectorAll(".aurora-gradient-root").forEach((el) => new AuroraGradient(el));
 </script>
 </body></html>

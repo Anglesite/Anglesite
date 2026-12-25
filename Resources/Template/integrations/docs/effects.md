@@ -17,6 +17,25 @@ Security Policy has no `'unsafe-inline'` and no script hashes — an inline scri
 `CardStack`, where it must be passed explicitly as `enhance={false}`) is the supported and
 tested mode.
 
+## Motion that stops
+
+Motion that starts by itself must stop in five seconds, or the visitor must be able to pause it
+([WCAG 2.2.2](https://www.w3.org/WAI/WCAG22/Understanding/pause-stop-hide)). A visitor's reduced motion
+setting stops all of it, but not everyone knows that setting. So:
+
+- **Six effects of the effects library** (ParticleField, AuroraGradient, GrainOverlay, BlobMorph,
+  MeshGradient, DotGridPulse) move for less than five seconds and then only while the visitor scrolls. The
+  first three also move under the pointer.
+- **InfiniteMarquee** has a pause button, because its moving text is content.
+- **TypewriterText** has a cursor that blinks six times and then stays on.
+- **GridDotsBackground** with `animate` drifts once and stops.
+
+The last three are in a package. When a page imports one of them, the build gives it our copy from
+`src/lib/effects/`, which puts the pause around the package's component (`scripts/calm-effects.ts`). The
+import line stays the package's. Don't import them by a path into `node_modules`.
+
+A new effect obeys the same rule, and the template's tests refuse one that moves without end.
+
 ## Import style
 
 Import each component from its own export path, not the package root:
@@ -270,7 +289,7 @@ import GridDotsBackground from "@astroanimate/core/GridDotsBackground";
 
 ## InfiniteMarquee
 
-A row of logos, text, or cards that scrolls continuously and loops.
+A row of logos, text, or cards that scrolls continuously and loops, with a pause button for visitors.
 
 | Prop | Notes |
 | --- | --- |
@@ -488,7 +507,7 @@ import ScrollProgressTrace from "../components/effects/ScrollProgressTrace.astro
 
 ## BlobMorph
 
-An organic blob shape that continuously morphs between rounded shapes.
+An organic blob shape that morphs between rounded shapes as visitors scroll.
 
 | Prop | Notes |
 | --- | --- |
@@ -504,7 +523,7 @@ import BlobMorph from "../components/effects/BlobMorph.astro";
 
 ## MeshGradient
 
-Soft blurred color blobs that drift slowly, creating an organic gradient mesh.
+Soft blurred color blobs that drift as visitors scroll, creating an organic gradient mesh.
 
 | Prop | Notes |
 | --- | --- |
@@ -519,7 +538,7 @@ import MeshGradient from "../components/effects/MeshGradient.astro";
 
 ## DotGridPulse
 
-A grid of dots that pulse in a wave pattern, creating a rhythmic animation.
+A grid of dots with a wave that runs through it as visitors scroll.
 
 | Prop | Notes |
 | --- | --- |

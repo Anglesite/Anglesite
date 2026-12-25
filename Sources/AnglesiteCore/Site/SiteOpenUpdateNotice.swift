@@ -22,7 +22,10 @@ public enum AppOwnedFileDescription {
         case "astro.config.ts", "tsconfig.json": return "Site build settings"
         case ProfileLinksLayoutMigration.layoutPath: return "Page layout"
         case EntrySettingsMigration.configPath: return "Settings for your entries"
-        default: return relativePath.hasPrefix("worker/") ? "Server code" : nil
+        default:
+            if relativePath.hasPrefix("worker/") { return "Server code" }
+            // Their motion stops by itself now (#2753).
+            return relativePath.hasPrefix(EffectComponentsRefresh.directory + "/") ? "Moving effects" : nil
         }
     }
 

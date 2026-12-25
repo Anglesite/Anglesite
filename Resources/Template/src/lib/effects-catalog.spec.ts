@@ -1,10 +1,23 @@
 import { describe, it, expect } from "vitest";
-import { readFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { experimental_AstroContainer as AstroContainer } from "astro/container";
 import { loadEffectsCatalog, legacyEntries } from "../../scripts/effects-catalog";
+import { CALM_EFFECTS } from "../../scripts/calm-effects";
 
 const catalog = loadEffectsCatalog();
 const legacy = legacyEntries(catalog);
+
+const packageSource = (component: string) =>
+  readFileSync(`node_modules/@astroanimate/core/dist/components/${component}/${component}.astro`, "utf8");
+
+/** Our file around a package component that would move without end (`scripts/calm-effects.ts`). */
+const calmSource = (component: string) => {
+  const path = `src/lib/effects/${component}.astro`;
+  return existsSync(path) ? readFileSync(path, "utf8") : "";
+};
+
+const cssOf = (source: string) =>
+  [...source.matchAll(/<style[^>]*>([\s\S]*?)<\/style>/g)].map((match) => match[1]).join("\n");
 
 describe("effects catalog (legacy)", () => {
   it("has at least one curated component", () => {
@@ -44,11 +57,7 @@ describe("effects catalog (legacy)", () => {
           htmlWithoutComments = htmlWithoutComments.replace(/<!--[\s\S]*?-->/g, "");
         }
         expect(htmlWithoutComments).not.toContain("<script");
-        const source = readFileSync(
-          `node_modules/@astroanimate/core/dist/components/${entry.component}/${entry.component}.astro`,
-          "utf8",
-        );
-        expect(source).toContain("prefers-reduced-motion");
+        expect(packageSource(entry.component)).toContain("prefers-reduced-motion");
       });
 
       it("demo snapshot is fresh", async () => {
@@ -74,13 +83,7 @@ describe("effects catalog (legacy)", () => {
         // server: every curated component's selectors are plain classes or
         // data-attributes (not Astro's :scope hash), so inlining the raw
         // rule set is safe for a page containing exactly one instance.
-        const componentSource = readFileSync(
-          `node_modules/@astroanimate/core/dist/components/${entry.component}/${entry.component}.astro`,
-          "utf8",
-        );
-        const componentCss = [...componentSource.matchAll(/<style[^>]*>([\s\S]*?)<\/style>/g)]
-          .map((match) => match[1])
-          .join("\n");
+        const componentCss = cssOf(packageSource(entry.component)) + cssOf(calmSource(entry.component));
         // Some upstream component sources (e.g. ArticleCard) carry CRLF line
         // endings, which this pipeline would otherwise copy verbatim into the
         // page. Git's `eol=lf` normalization strips the CRs from the committed
@@ -103,6 +106,61 @@ describe("effects catalog (legacy)", () => {
       });
     });
   }
+
+  it("no component moves without end, unless a visitor can stop it (#2753)", () => {
+    // These move only under a pointer, or show a wait.
+    const allowed = ["AnimatedButton", "Loader"];
+    const endless = legacy
+      .map((entry) => entry.component)
+      .filter((component) => /\binfinite\b/.test(cssOf(packageSource(component))));
+    expect(endless.filter((component) => !allowed.includes(component)).sort()).toEqual([...CALM_EFFECTS]);
+  });
+
+  describe("our copies of package components (#2753)", () => {
+    async function render(component: string, props: Record<string, unknown>): Promise<string> {
+      const container = await AstroContainer.create();
+      const mod = await import(/* @vite-ignore */ `@astroanimate/core/${component}`);
+      return container.renderToString(mod.default, { props, slots: { default: "<b>Sample</b>" } });
+    }
+
+    it("a page that imports the package's marquee gets a pause button before the moving content", async () => {
+      const html = await render("InfiniteMarquee", { speed: "12s", mainClassName: "mine" });
+      expect(html).toMatch(/<input type="checkbox" class="calm-marquee-pause" aria-label="[^"]+"[^>]*>/);
+      expect(html.indexOf("<input")).toBeLessThan(html.indexOf("marquee-container"));
+      expect(html.match(/<input/g)).toHaveLength(1);
+      // The props and the content still reach the package's component.
+      expect(html).toContain("--speed: 12s");
+      expect(html).toMatch(/class="[^"]*\bmine\b/);
+      expect(html.match(/<b>Sample<\/b>/g)).toHaveLength(6);
+      expect(html).not.toContain("calm-marquee--vertical");
+      expect(await render("InfiniteMarquee", { direction: "up" })).toContain("calm-marquee--vertical");
+    });
+
+    it("the button stops the marquee with CSS alone", () => {
+      expect(cssOf(calmSource("InfiniteMarquee"))).toMatch(
+        /\.calm-marquee-pause:checked ~ \.marquee-container \.marquee-content \{\s*animation-play-state: paused;/,
+      );
+    });
+
+    it("the package still has the elements that our rules name", async () => {
+      expect(await render("InfiniteMarquee", {})).toMatch(/class="marquee-container [\s\S]*class="marquee-content"/);
+      expect(await render("TypewriterText", { texts: ["Design."] })).toMatch(
+        /class="typewriter-root"[^>]*data-typewriter[\s\S]*class="typewriter-cursor"/,
+      );
+      const dots = await render("GridDotsBackground", { animate: true });
+      expect(dots).toMatch(/class="background-container"[^>]*data-animate="true"[\s\S]*class="pattern-wrapper"[^>]*>\s*<div class="pattern-layer"/);
+      expect(dots).toContain("<b>Sample</b>");
+    });
+
+    it("the cursor and the dots stop in less than five seconds", () => {
+      const blink = Number(cssOf(packageSource("TypewriterText")).match(/cursor-blink ([\d.]+)s/)?.[1]);
+      const count = Number(cssOf(calmSource("TypewriterText")).match(/animation-iteration-count: (\d+)/)?.[1]);
+      expect(blink * count).toBeLessThan(5);
+      const dots = cssOf(calmSource("GridDotsBackground"));
+      expect(dots).toContain("animation-iteration-count: 1;");
+      expect(Number(dots.match(/animation-duration: ([\d.]+)s/)?.[1])).toBeLessThan(5);
+    });
+  });
 
   it("every curated component is documented", () => {
     const docs = readFileSync("integrations/docs/effects.md", "utf8");

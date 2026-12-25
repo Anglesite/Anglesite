@@ -1,7 +1,10 @@
 ---
 /**
- * Effects gallery — Generative Art (#768). An organic blob shape that continuously morphs
- * between rounded shapes, creating an ever-shifting form. Pure CSS animation, no runtime JS.
+ * Effects gallery — Generative Art (#768). An organic blob shape that morphs between rounded
+ * shapes. Pure CSS animation, no runtime JS.
+ *
+ * It morphs once by itself, in less than five seconds, and then only with the scroll, so that a
+ * visitor never has to stop it (WCAG 2.2.2, #2753).
  */
 interface Props {
   color?: string;
@@ -16,14 +19,22 @@ const { color = "currentColor", size = "320px" } = Astro.props;
     width: var(--blob-size, 320px);
     height: var(--blob-size, 320px);
     background: color-mix(in srgb, var(--blob-color, currentColor) 25%, transparent);
-    animation: blob-morph-shift 12s ease-in-out infinite;
+    border-radius: 45% 55% 60% 40% / 50% 45% 55% 50%;
+    animation: blob-morph-shift 4.8s ease-in-out;
   }
+  @supports (animation-timeline: view()) {
+    .blob-morph {
+      /* Not `animation` again: the build's minifier would put the timeline in it, and browsers refuse that. */
+      animation-name: blob-morph-shift, blob-morph-shift;
+      animation-timeline: view(), auto;
+    }
+  }
+  /* No 0% or 100%: it starts and ends in the shape that the blob has without it. */
   @keyframes blob-morph-shift {
-    0%, 100% { border-radius: 42% 58% 65% 35% / 45% 40% 60% 55%; }
     33% { border-radius: 60% 40% 30% 70% / 55% 65% 35% 45%; }
     66% { border-radius: 35% 65% 55% 45% / 40% 30% 70% 60%; }
   }
   @media (prefers-reduced-motion: reduce) {
-    .blob-morph { animation: none; border-radius: 45% 55% 60% 40% / 50% 45% 55% 50%; }
+    .blob-morph { animation: none; }
   }
 </style>
