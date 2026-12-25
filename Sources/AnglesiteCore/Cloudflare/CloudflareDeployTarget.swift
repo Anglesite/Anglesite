@@ -84,6 +84,10 @@ public struct CloudflareDeployTarget: DeployTarget {
     /// through it; the production call sites (`DeployTargetSelection.target(forID:)`, and
     /// `DeployModel` forwarding it into `SocialWorkerProvisionCommand`) pass `.live`.
     public let publishHistoryRecorder: PublishHistoryRecorder?
+    /// Publishes the owner's old posts at the host of their old server (#2693), or `nil` to leave
+    /// them out. It defaults to inert like ``publishHistoryRecorder``, and the same call sites pass
+    /// `.live`.
+    public let oldAddressPublisher: OldAddressPublisher?
 
     /// All dependencies are injectable seams, so tests can drive a full deploy — credential
     /// gate, name-conflict check, domain-config-drift check, publish — with a literal token, a
@@ -100,7 +104,8 @@ public struct CloudflareDeployTarget: DeployTarget {
         accountIDSource: @escaping AccountIDSource = { _ in nil },
         durableObjectClassesSource: @escaping DurableObjectClassesSource = { _, _, _ in [] },
         existingWorkerSource: @escaping ExistingWorkerSource = { _, _ in nil },
-        publishHistoryRecorder: PublishHistoryRecorder? = nil
+        publishHistoryRecorder: PublishHistoryRecorder? = nil,
+        oldAddressPublisher: OldAddressPublisher? = nil
     ) {
         self.tokenSource = tokenSource
         self.workerScriptNamesSource = workerScriptNamesSource
@@ -111,6 +116,7 @@ public struct CloudflareDeployTarget: DeployTarget {
         self.durableObjectClassesSource = durableObjectClassesSource
         self.existingWorkerSource = existingWorkerSource
         self.publishHistoryRecorder = publishHistoryRecorder
+        self.oldAddressPublisher = oldAddressPublisher
     }
 
     // MARK: DeployTarget
@@ -252,6 +258,8 @@ public struct CloudflareDeployTarget: DeployTarget {
                 versionID: PublishHistoryRecorder.versionID(fromDeployOutput: deployResult.output),
                 origin: context.publishOrigin, startedAt: started, logSource: "deploy:\(context.siteID)"))
         }
+        await oldAddressPublisher?.publish(
+            context: context, environment: deployEnvironment, workerNames: workerScriptNamesSource)
         return .succeeded(url: url, duration: duration)
     }
 

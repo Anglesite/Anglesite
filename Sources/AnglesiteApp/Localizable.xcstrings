@@ -65,10 +65,19 @@
     "%@ isn't confirmed yet. Open the link in Cloudflare's email, then choose Check Again." : {
 
     },
+    "%@ isn't on your Cloudflare account. Add its domain to Cloudflare, then publish again." : {
+
+    },
     "%@ Replaces “%@”." : {
 
     },
+    "%@ shows another project of your Cloudflare account. Remove it from that project, then publish again." : {
+
+    },
     "%@ shows this feed only to people who sign in." : {
+
+    },
+    "%@ still shows your old server, because the move of your followers needs it. See Website ▸ Move from Mastodon… for the date. Publish again after that." : {
 
     },
     "%@ already has a redirect." : {
@@ -119,6 +128,16 @@
     },
     "%@ name" : {
 
+    },
+    "%@ on %@: ^[%lld post](inflect: true)" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "%1$@ on %2$@: ^[%3$lld post](inflect: true)"
+          }
+        }
+      }
     },
     "%@ signed you in under another address." : {
 
@@ -245,6 +264,9 @@
         }
       }
     },
+    "%@ is the address of this site, so it can't show only the old posts." : {
+
+    },
     "%@: %lld" : {
       "localizations" : {
         "en" : {
@@ -283,11 +305,24 @@
     "%lld effects found" : {
 
     },
+    "^[%lld file](inflect: true) can't be added. It's missing from the archive, larger than 25 MB, or of a kind that browsers don't show." : {
+
+    },
     "%lld followers" : {
 
     },
     "%lld incoming references" : {
 
+    },
+    "^[%lld media file](inflect: true) (%@) will be added too." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "^[%1$lld media file](inflect: true) (%2$@) will be added too."
+          }
+        }
+      }
     },
     "%lld of %lld" : {
       "localizations" : {
@@ -298,6 +333,9 @@
           }
         }
       }
+    },
+    "^[%lld post](inflect: true) can't be read and will be left out." : {
+
     },
     "%lld refs" : {
 
@@ -339,6 +377,9 @@
     "1 effect found" : {
 
     },
+    "1. On your old server, go to Preferences ▸ Import and export ▸ Data export, and request your archive." : {
+
+    },
     "1. %@ leads to %@. Anglesite checked this just now." : {
       "localizations" : {
         "en" : {
@@ -362,6 +403,12 @@
 
     },
     "2. Paste the handle into the first field." : {
+
+    },
+    "2. When Mastodon sends you an email, download the archive." : {
+
+    },
+    "3. Choose the ZIP file here, or the folder it unpacks to." : {
 
     },
     "3. Enter the password of your old account, and click Move Followers." : {
@@ -515,6 +562,9 @@
     "After that, Cloudflare bills your account: $0.75 for each 1,000 questions, $2 a month for each GB stored, and $0.75 for each million tokens. The AI models that write the answers are billed separately, after a free amount each day." : {
 
     },
+    "After your next publish, the old links to these posts open them." : {
+
+    },
     "AI Answers" : {
 
     },
@@ -594,6 +644,9 @@
 
     },
     "Add ${text} to ${site}" : {
+
+    },
+    "Add to My Site" : {
 
     },
     "Add Agent…" : {
@@ -728,6 +781,9 @@
     "Adding your old account to your site…" : {
 
     },
+    "Adding your old posts to your site…" : {
+
+    },
     "Address" : {
 
     },
@@ -798,6 +854,9 @@
 
     },
     "Allowed MX hosts" : {
+
+    },
+    "Already on your site" : {
 
     },
     "Already replacing this image — wait for it to finish" : {
@@ -875,6 +934,9 @@
     "Anglesite added the new setting at %@ but couldn't remove the old one. Mail servers ignore this setting while both are there. Click Publish DNS Records to try again." : {
 
     },
+    "Anglesite adds only public posts." : {
+
+    },
     "Anglesite already has this content saved, so discarding the copy doesn't lose anything" : {
 
     },
@@ -887,7 +949,20 @@
     "Anglesite applied only part of the theme, then stopped." : {
 
     },
+    "Anglesite can add ^[%lld public post](inflect: true) of **%@** on %@." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Anglesite can add ^[%1$lld public post](inflect: true) of **%2$@** on %3$@."
+          }
+        }
+      }
+    },
     "Anglesite can check new comments on this Mac before they appear on your site and hold anything that looks like spam for you to review. The screening model stays on your Mac and never sends your comments anywhere. Progress shows in Settings › General, where you can also download or remove it later." : {
+
+    },
+    "Anglesite can keep the posts of one account for each server. To keep this one, remove the other one first." : {
 
     },
     "Anglesite can't add a redirect for this address." : {
@@ -984,6 +1059,9 @@
 
     },
     "Anglesite couldn't add the video here." : {
+
+    },
+    "Anglesite couldn't add your old posts." : {
 
     },
     "Anglesite couldn't add “%@” to your contacts." : {
@@ -1358,6 +1436,9 @@
     "Anglesite couldn't read the settings for %@ from Cloudflare." : {
 
     },
+    "Anglesite couldn't read this archive." : {
+
+    },
     "Anglesite couldn't read this component's layout, so it can't be edited visually. It may use code Anglesite doesn't understand yet, or an edit made outside Anglesite may have left it incomplete. Your other pages and components aren't affected." : {
 
     },
@@ -1425,6 +1506,9 @@
 
     },
     "Anglesite couldn't remove the moderator." : {
+
+    },
+    "Anglesite couldn't remove the old posts." : {
 
     },
     "Anglesite couldn't remove the reported content." : {
@@ -1544,6 +1628,9 @@
     "Anglesite couldn't save your changes to this site's CMS." : {
 
     },
+    "Anglesite couldn't save your choice about the old addresses." : {
+
+    },
     "Anglesite couldn't save your changes to “%@”." : {
 
     },
@@ -1659,6 +1746,9 @@
 
     },
     "Anglesite couldn't unpublish the post." : {
+
+    },
+    "Anglesite couldn't update the old posts at %@. It tries again when you publish." : {
 
     },
     "Anglesite couldn't update your email protection records on Cloudflare. Try again." : {
@@ -2072,6 +2162,16 @@
     },
     "Before" : {
 
+    },
+    "Before, %@ had these DNS records: %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Before, %1$@ had these DNS records: %2$@"
+          }
+        }
+      }
     },
     "Before your first publish, pick what license covers your content. \"All rights reserved\" is a valid choice — Anglesite just never picks it for you silently." : {
 
@@ -2624,10 +2724,16 @@
     "Choose an image to insert into this page." : {
 
     },
+    "Choose Another…" : {
+
+    },
     "Choose Another File…" : {
 
     },
     "Choose another name." : {
+
+    },
+    "Choose Archive…" : {
 
     },
     "Choose in the preview" : {
@@ -2643,6 +2749,9 @@
 
     },
     "Choose the original site instead." : {
+
+    },
+    "Choose the ZIP file that Mastodon made, or the folder that it unpacks to." : {
 
     },
     "Choose where to save the local .anglesite file." : {
@@ -2811,6 +2920,9 @@
 
     },
     "Cloudflare (OAuth)" : {
+
+    },
+    "Cloudflare publishes 20,000 files for each site." : {
 
     },
     "Cloudflare Email Routing still receives some mail to %@. Turn it off in your Cloudflare account so all mail goes to %@." : {
@@ -3649,7 +3761,13 @@
     "Done. Mail servers can now read your mail security policy at %@." : {
 
     },
+    "Don't Keep Them" : {
+
+    },
     "Dots" : {
+
+    },
+    "Double-click it in the Finder, then choose the folder that it unpacks to." : {
 
     },
     "Double-click the site and find it again." : {
@@ -3659,6 +3777,9 @@
 
     },
     "Download (1 GB)" : {
+
+    },
+    "Download it again. If that doesn't help, double-click the ZIP file and choose the folder." : {
 
     },
     "Download Screening Model" : {
@@ -4133,6 +4254,9 @@
 
     },
     "From your email provider" : {
+
+    },
+    "From your next publish, %@ shows only these posts. Nobody can reach your old server there anymore, and every other account on it loses its address. First move your followers, and make a backup of the server." : {
 
     },
     "Frontmatter (read from content.config.ts)" : {
@@ -4730,6 +4854,18 @@
     "Keep new copies on" : {
 
     },
+    "Keep Old Addresses…" : {
+
+    },
+    "Keep Old Addresses" : {
+
+    },
+    "Keep Old Mastodon Posts…" : {
+
+    },
+    "Keep Old Mastodon Posts" : {
+
+    },
     "Keep the Original" : {
 
     },
@@ -5065,6 +5201,9 @@
 
     },
     "Managed by Anglesite" : {
+
+    },
+    "Mastodon can't move posts. Anglesite can make pages for them on your site, from the archive of your old account." : {
 
     },
     "Mastodon decides when it looks again and whether it shows the green mark." : {
@@ -5444,6 +5583,9 @@
     "No page changes" : {
 
     },
+    "No page of your site links to them yet. You can add a link where you want one." : {
+
+    },
     "No pending requests." : {
 
     },
@@ -5703,6 +5845,9 @@
 
     },
     "Online Copy" : {
+
+    },
+    "Only posts that everyone could see are added. Anglesite leaves out your followers-only and direct posts, your boosts, and your bookmarks." : {
 
     },
     "Only you can moderate this community." : {
@@ -6324,6 +6469,12 @@
     "Publish your site to get its address." : {
 
     },
+    "Publish your site to put them online." : {
+
+    },
+    "Publish your site to put them online at this address:" : {
+
+    },
     "Publish your site, then come back here." : {
 
     },
@@ -6408,6 +6559,9 @@
     "Purpose" : {
 
     },
+    "Put the posts of an old account on your site" : {
+
+    },
     "Puts your website online" : {
 
     },
@@ -6451,6 +6605,9 @@
 
     },
     "Reading the settings for %@…" : {
+
+    },
+    "Reading your archive…" : {
 
     },
     "Reading your old account…" : {
@@ -6543,6 +6700,9 @@
     "Remove" : {
 
     },
+    "Remove…" : {
+
+    },
     "Remove %@" : {
 
     },
@@ -6582,6 +6742,9 @@
     "Remove the Cloudflare sign-in or saved token in Settings ▸ Advanced ▸ Credentials, then search again." : {
 
     },
+    "Remove the old posts of %@?" : {
+
+    },
     "Remove the reported content?" : {
 
     },
@@ -6589,6 +6752,9 @@
 
     },
     "Remove this post?" : {
+
+    },
+    "Removing the old posts from your site…" : {
 
     },
     "Remove “%@” from Anglesite?" : {
@@ -7280,6 +7446,9 @@
     "Show the inspector to review a suggestion" : {
 
     },
+    "Show the old posts at %@?" : {
+
+    },
     "Show this comment" : {
 
     },
@@ -7787,6 +7956,9 @@
     "To ask other servers to delete those copies, first run tootctl self-destruct, or ask your host to do it. It deletes every account on your old server, and you can't undo it. Keep the server on until it is done." : {
 
     },
+    "To keep your public posts online, choose Website ▸ Keep Old Mastodon Posts…, and add that archive to your site." : {
+
+    },
     "To move from Mastodon, publish this site on Cloudflare." : {
 
     },
@@ -7991,6 +8163,9 @@
     "The new title is saved on the site itself." : {
 
     },
+    "The old links to these posts open them:" : {
+
+    },
     "The original is unchanged." : {
 
     },
@@ -8010,6 +8185,9 @@
 
     },
     "The post is unchanged." : {
+
+    },
+    "The posts get pages of their own. They don't go in your feeds, and your followers don't get them again." : {
 
     },
     "The preview can't start, because parts of this site need different versions of the same add-on." : {
@@ -8075,6 +8253,9 @@
     "The worker catalog couldn't be loaded. Check your network connection and reopen this tab." : {
 
     },
+    "Their pages go offline when you publish your site. You can add them again from the archive." : {
+
+    },
     "Theme applied." : {
 
     },
@@ -8103,6 +8284,9 @@
 
     },
     "They are still banned." : {
+
+    },
+    "They are still on your site." : {
 
     },
     "Thinking…" : {
@@ -8136,6 +8320,15 @@
 
     },
     "This agent runs alongside your site and can read and change its files while it works. Only add agents you trust with your site's content." : {
+
+    },
+    "This archive has more posts and pictures than your site can publish." : {
+
+    },
+    "This archive has no posts that everyone could see." : {
+
+    },
+    "This archive is too large to open as a ZIP file." : {
 
     },
     "This bans the reported member or removes the reported post, whichever was flagged. The report itself stays open until you dismiss it." : {
@@ -8238,6 +8431,9 @@
 
     },
     "This is your home page — search engines won't be able to crawl any page reachable only through it." : {
+
+    },
+    "This isn't a Mastodon archive." : {
 
     },
     "This isn't a sender policy. Copy the value that starts with v=spf1." : {
@@ -9271,6 +9467,9 @@
     "Your old account hasn't moved, and your followers are safe." : {
 
     },
+    "Your old posts are on your site." : {
+
+    },
     "Your old posts stay on your old server." : {
 
     },
@@ -9338,6 +9537,9 @@
 
     },
     "your site" : {
+
+    },
+    "Your site already has the posts of %@, from the same server." : {
 
     },
     "Your site can't accept followers yet." : {
@@ -9533,6 +9735,12 @@
     "^[%lld post](inflect: true) couldn't be saved." : {
 
     },
+    "^[%lld post](inflect: true) that not everyone could see will be left out." : {
+
+    },
+    "^[%lld public post](inflect: true) will be left out. Something in it looks like an ID number or a password, and that stops you from publishing." : {
+
+    },
     "^[Follow %lld account](inflect: true) again after the move" : {
 
     },
@@ -9597,6 +9805,9 @@
 
     },
     "iPhone/iPad" : {
+
+    },
+    "Is %@ your own domain? Then the old links to your posts can go on working." : {
 
     },
     "low confidence" : {

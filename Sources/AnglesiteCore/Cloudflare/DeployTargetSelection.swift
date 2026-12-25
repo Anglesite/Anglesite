@@ -40,7 +40,7 @@ public enum DeployTargetSelection {
                 accountIDSource: CloudflareDeployTarget.defaultAccountIDSource,
                 durableObjectClassesSource: CloudflareDeployTarget.defaultDurableObjectClassesSource,
                 existingWorkerSource: CloudflareDeployTarget.defaultExistingWorkerSource,
-                publishHistoryRecorder: .live)
+                publishHistoryRecorder: .live, oldAddressPublisher: .live)
         }
     }
 

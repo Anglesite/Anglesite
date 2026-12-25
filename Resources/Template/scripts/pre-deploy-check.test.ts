@@ -204,6 +204,22 @@ test("checkPII: the vendored exemption does not leak to owner-authored paths", (
   assert.equal(issues[0].category, "pii-email");
 });
 
+// #2693: the app makes these pages from posts that were public already, and nobody can edit them.
+test("checkPII: a phone number passes on the page of an old Mastodon post, and nothing else does", () => {
+  const page = '<p>212-555-1234 <a href="https://x.example/p/2125551234">x</a></p>';
+  assert.deepEqual(checkPII(page, "dist/old-posts/social.example.com/posts/101.html"), []);
+  assert.deepEqual(checkPII(page, "dist\\old-posts\\social.example.com\\index.html"), []);
+  const others = checkPII(`${page} jo@example.com 123-45-6789`, "dist/old-posts/social.example.com/index.html");
+  assert.deepEqual(others.map((i) => i.category).sort(), ["pii-email", "pii-ssn"]);
+});
+
+test("checkPII: a phone number on the owner's own page is found, also in a folder called old-posts", () => {
+  const page = "<p>212-555-1234</p>";
+  for (const file of ["dist/old-posts/index.html", "dist/old-posts/first/index.html", "dist/blog/old-posts/a.example/index.html"]) {
+    assert.deepEqual(checkPII(page, file).map((i) => i.category), ["pii-phone"], file);
+  }
+});
+
 test("checkMixedContent: flags an insecure src", () => {
   const issues = checkMixedContent('<img src="http://example.com/a.png">', "dist/index.html");
   assert.equal(issues.length, 1);

@@ -90,6 +90,8 @@ public actor SocialWorkerProvisionCommand {
     /// Forwarded into the internal `CloudflareDeployTarget` (#2213). Internal so a test can check
     /// that ``LiveCommandFactory`` passes one (#2604).
     nonisolated let publishHistoryRecorder: PublishHistoryRecorder?
+    /// Forwarded into the internal `CloudflareDeployTarget` (#2693). Internal like the recorder.
+    nonisolated let oldAddressPublisher: OldAddressPublisher?
 
     /// Creates a provisioner. Every dependency defaults to its production conformer; tests (and
     /// `DeployModel`, which threads its own executor) override only the seams they need.
@@ -127,7 +129,9 @@ public actor SocialWorkerProvisionCommand {
         /// Mirrors `CloudflareDeployTarget.publishHistoryRecorder` (#2213): `nil` (no publish
         /// history, no network) unless a caller passes one, as `DeployModel` and
         /// `LiveCommandFactory` do.
-        publishHistoryRecorder: PublishHistoryRecorder? = nil
+        publishHistoryRecorder: PublishHistoryRecorder? = nil,
+        /// Mirrors `CloudflareDeployTarget.oldAddressPublisher` (#2693), with the same callers.
+        oldAddressPublisher: OldAddressPublisher? = nil
     ) {
         self.tokenSource = tokenSource
         self.executor = executor
@@ -143,6 +147,7 @@ public actor SocialWorkerProvisionCommand {
         self.domainConfigDriftSource = domainConfigDriftSource
         self.emdashEncryptionKeySource = emdashEncryptionKeySource
         self.publishHistoryRecorder = publishHistoryRecorder
+        self.oldAddressPublisher = oldAddressPublisher
     }
 
     /// Provisions every Cloudflare resource the active workers need (D1, KV, R2, Queues,
@@ -297,7 +302,7 @@ public actor SocialWorkerProvisionCommand {
             domainConfigDriftSource: domainConfigDriftSource,
             accountIDSource: { apiToken in await self.accountIDSource(apiToken) },
             durableObjectClassesSource: durableObjectClassesSource,
-            publishHistoryRecorder: publishHistoryRecorder)
+            publishHistoryRecorder: publishHistoryRecorder, oldAddressPublisher: oldAddressPublisher)
 
         // #2103: an EmDash site is its EmDash Worker, provisioned and published by
         // `EmDashDeployTarget`. Routed here so the app's Publish Site and the headless App Intents

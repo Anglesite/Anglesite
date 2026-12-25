@@ -49,7 +49,7 @@ public enum CloudflareInvocation {
 
     /// A shell guard that stops with ``cfMissingReason`` when the site has no `cf` of its own. Never
     /// `npx cf`, which could fetch one that the site didn't install.
-    private static let requireCf =
+    static let requireCf =
         "if [ ! -x node_modules/.bin/cf ]; then echo \"\(cfMissingReason)\"; exit \(cfMissingExitCode); fi"
 
     /// The guest shell script the `.deploy` step runs on an EmDash site (#2081): `cf deploy

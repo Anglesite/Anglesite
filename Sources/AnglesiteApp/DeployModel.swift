@@ -1572,7 +1572,8 @@ final class DeployModel {
                 return try await cloudflareTarget.domainConfigDriftSource(declared, hostname, apiToken)
             },
             // #2213: the same recorder the resolved target publishes with (none for a test's fake).
-            publishHistoryRecorder: cloudflareTarget?.publishHistoryRecorder
+            publishHistoryRecorder: cloudflareTarget?.publishHistoryRecorder,
+            oldAddressPublisher: cloudflareTarget?.oldAddressPublisher
         )
 
         // Worker-name resolution precedence (#740, #825): moved to
