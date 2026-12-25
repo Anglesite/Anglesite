@@ -41,7 +41,10 @@ public struct EarlierVersionRebuild: Sendable {
     private let templateDirectory: @Sendable () -> URL?
     private let logCenter: LogCenter
 
-    /// - Parameter target: The target the site publishes through.
+    /// - Parameters:
+    ///   - target: The target the site publishes through.
+    ///   - templateDirectory: The app's template, as `DeployCommand` takes it.
+    ///   - logCenter: Where the reason for a failure goes.
     public init(
         target: CloudflareDeployTarget,
         templateDirectory: @escaping @Sendable () -> URL? = { TemplateRuntime.resolve().url },
@@ -83,8 +86,9 @@ public struct EarlierVersionRebuild: Sendable {
 
     /// Builds the version again, checks it, puts it live and records it as a go-back.
     ///
-    /// - Parameter executor: Runs the steps in ``checkout(for:siteDirectory:)``, which is removed
-    ///   afterwards.
+    /// - Parameters:
+    ///   - request: The version to put back, and its site.
+    ///   - executor: Runs the steps in ``checkout(for:siteDirectory:)``, which is removed afterwards.
     /// - Returns: `nil` once the version is live.
     public func run(_ request: Request, executor: any DeployExecutor) async -> PublishGoBack.Failure? {
         let publish = Target(
