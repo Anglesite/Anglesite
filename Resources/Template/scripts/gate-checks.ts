@@ -206,6 +206,17 @@ const PII_PATTERNS: Array<{ name: string; find: (content: string, published: Pub
 // "pagefind" somewhere in its route is scanned normally.
 const VENDORED_EMAIL_EXEMPT = [/^dist\/pagefind\//];
 
+/**
+ * The pages that the app makes from the archive of an old Mastodon account (#2693), in
+ * `public/old-posts/<old server>/`. Only the phone pattern is relaxed for them, on the owner's
+ * decision: everyone could read these posts already, nobody can edit them, and a link to
+ * another site often has a number of ten digits. Every other check still runs on them.
+ *
+ * The folder is named after a host, so it has a dot. A page of the owner's own at `/old-posts/`
+ * is scanned as usual.
+ */
+const OLD_POSTS_PAGE = /^dist\/old-posts\/[^/]+\.[^/]+\//;
+
 const SECRET_PATTERNS = [
   { name: "API key", pattern: /(?:api[_-]?key|apikey)\s*[:=]\s*["']?[a-zA-Z0-9_-]{20,}/gi },
   { name: "AWS key", pattern: /AKIA[0-9A-Z]{16}/g },
@@ -391,7 +402,8 @@ function blankFediverseCreator(content: string): string {
  * link's target (e.g. a contact-form fallback the owner deliberately configured), and the email
  * and phone number in `published`, from the site's own profile (#2676). A fediverse handle isn't
  * an email at all. Files under a `VENDORED_EMAIL_EXEMPT` directory skip the email check entirely,
- * at directory scale. The SSN pattern is unaffected by any of these.
+ * at directory scale, and `OLD_POSTS_PAGE` files skip the phone check. The SSN pattern is
+ * unaffected by any of these.
  */
 export function checkPII(content: string, file: string, published: PublishedContacts = NOTHING_PUBLISHED): Issue[] {
   const issues: Issue[] = [];
@@ -407,6 +419,7 @@ export function checkPII(content: string, file: string, published: PublishedCont
   const emailExempt = VENDORED_EMAIL_EXEMPT.some((dir) => dir.test(normalized));
   for (const { name, find } of PII_PATTERNS) {
     if (name === "email" && emailExempt) continue;
+    if (name === "phone" && OLD_POSTS_PAGE.test(normalized)) continue;
     const haystack = name === "email" ? emailText : content;
     const match = find(haystack, published);
     if (match) {

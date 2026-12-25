@@ -9578,7 +9578,7 @@
     "^[%lld post](inflect: true) that not everyone could see will be left out." : {
 
     },
-    "^[%lld public post](inflect: true) will be left out. Something in it looks like a phone number, an ID number, or a password, and that stops you from publishing." : {
+    "^[%lld public post](inflect: true) will be left out. Something in it looks like an ID number or a password, and that stops you from publishing." : {
 
     },
     "^[Follow %lld account](inflect: true) again after the move" : {
