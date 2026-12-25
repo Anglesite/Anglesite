@@ -89,10 +89,18 @@ fails at that step, or immediately after it with a dyld/"Library not loaded"
 error, look at what changed on the runner image (a new Xcode version may need
 excluding there): the fix is almost never in this repo's Swift code.
 
-**Hosted runs use GitHub's `xcode-27` image**, for all four lanes, for the
-nightly CodeQL scan and for `dependabot-attributions.yml`. It has Xcode 27 on
-a macOS 27 host. Both are necessary: a test bundle built for macOS 27 cannot
-be loaded on an older macOS. The `macos-26` image has neither.
+**Hosted runs use GitHub's `xcode-27` image**, for all four lanes and for
+`dependabot-attributions.yml`. It has Xcode 27 on a macOS 27 host. Both are
+necessary: a test bundle built for macOS 27 cannot be loaded on an older
+macOS. The `macos-26` image has neither.
+
+**The exception is the nightly CodeQL scan of the Swift code**
+(`codeql.yml`), which stays on `macos-26` with Xcode 26.
+[CodeQL supports neither Swift 6.4 nor Xcode 27](https://github.blog/changelog/2026-10-19-codeql-changes-for-macos-27-xcode-27-and-swift-6-4/).
+So the job scans only the targets that Xcode 26 can compile, without the
+FoundationModels code. If it fails on code that every other lane accepts, that
+code uses something newer than Swift 6.3 or the macOS 26 SDK outside a
+`canImport` gate: leave its target out of the job's list, or gate it.
 
 ## `build-test` — main macOS build/test
 
