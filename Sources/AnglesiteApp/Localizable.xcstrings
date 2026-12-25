@@ -8716,6 +8716,9 @@
     "This site's saved domain settings don't match what's live on Cloudflare. Review and reconcile before publishing again." : {
 
     },
+    "This site's settings keep Anglesite's server code out of its history, so it can't be published." : {
+
+    },
     "This sound file isn't on your site yet. Choose a file." : {
 
     },

@@ -296,6 +296,7 @@ final class PlistEditorModel {
     private(set) var isAddingServerCode = false
     private let templateDirectory: URL?
     /// Called once the server code is in the site's history, to bring it to the running preview.
+    /// ``onActiveWorkersChanged`` then starts it there.
     private let onServerCodeAdded: () async -> Void
 
     /// The Inbox Capture section's "forward to email" text field (#1570) — pre-filled by
@@ -1812,7 +1813,13 @@ final class PlistEditorModel {
         needsServerCode = false
         showServerCodeFailure(nil, for: offer.feature)
         await onServerCodeAdded()
-        if let feature = offer.feature { await setFeature(feature, isOn: true) }
+        if case .worker(let id)? = offer.feature {
+            await setWorkerActive(id, isOn: true)
+            return
+        }
+        // Features that are on already couldn't run in the preview without the code.
+        await onActiveWorkersChanged(workerSettings)
+        if offer.feature == .inboxCapture { await setInboxCaptureEnabled(true) }
     }
 
     /// `true` when the site has server code. If not, asks whether to add it, or says why the site
@@ -1881,6 +1888,12 @@ final class PlistEditorModel {
                 safe: String(localized: "Nothing was changed."),
                 next: String(localized: "Try again."),
                 error: error)
+        case StaticSiteWorker.AdditionError.leftOutOfHistory(let paths):
+            OwnerFacingCopy.Failure(
+                summary: OwnerPhrasing.compose(
+                    happened: String(localized: "This site's settings keep Anglesite's server code out of its history, so it can't be published."),
+                    safe: String(localized: "Nothing was changed.")),
+                detail: ".gitignore: " + paths.joined(separator: ", "))
         case StaticSiteWorker.AdditionError.notCommitted:
             OwnerFacingCopy.failure(
                 String(localized: "Anglesite added the server code, but couldn't record it in the site's history."),

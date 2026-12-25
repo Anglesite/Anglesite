@@ -136,6 +136,7 @@ struct PlistEditorModelServerCodeTests {
         await fixture.model.addServerCode(offer)
 
         #expect(!fixture.model.needsServerCode)
-        #expect(fixture.calls.names == ["code"])
+        // The preview starts the features that couldn't run before.
+        #expect(fixture.calls.names == ["code", "workers"])
     }
 }

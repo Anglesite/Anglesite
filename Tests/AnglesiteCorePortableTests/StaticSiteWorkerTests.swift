@@ -413,6 +413,31 @@ import AnglesiteSiteModel
         #expect(try site.git(["show", "HEAD~1:worker/tsconfig.json"]) == "{ \"files\": [] }\n")
     }
 
+    /// Git doesn't list a file that the site ignores, so nothing says that its only copy is here.
+    @Test func aSiteThatIgnoresTheWorkersFilesIsLeftAlone() async throws {
+        let site = try await Self.importedSite()
+        try site.git(["rm", "-q", "--cached", "worker/tsconfig.json"])
+        try PublishCheckoutTests.Fixture.write("worker/tsconfig.json\n", site.source, ".gitignore")
+        try site.git(["add", ".gitignore"])
+        try site.git(["commit", "-qm", "ignore"])
+
+        await #expect(throws: StaticSiteWorker.AdditionError.leftOutOfHistory(["worker/tsconfig.json"])) {
+            try await Self.add(to: site)
+        }
+
+        #expect(site.read("worker/tsconfig.json") == "{}\n")
+        #expect(site.read("worker/worker.ts") == nil)
+    }
+
+    @Test func aSiteWithNoHistoryKeepsItsFiles() async throws {
+        let site = try await Self.importedSite()
+        try FileManager.default.removeItem(at: site.source.appendingPathComponent(".git"))
+        await #expect(throws: StaticSiteWorker.AdditionError.ownFilesNotSaved(["worker/tsconfig.json"])) {
+            try await Self.add(to: site)
+        }
+        #expect(site.read("worker/tsconfig.json") == "{}\n")
+    }
+
     /// The owner agreed to replace the files in the question, and no others.
     @Test func aSiteThatChangedSinceTheQuestionIsLeftAlone() async throws {
         let site = try await Self.importedSite()

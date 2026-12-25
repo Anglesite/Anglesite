@@ -1,4 +1,8 @@
 import Foundation
+#if canImport(Darwin)
+import SwiftGit2
+import Clibgit2
+#endif
 
 /// Adds the template's Worker to a static site that has none (#2773). A site that comes from
 /// elsewhere has no Worker of Anglesite's, and it needs one as soon as its owner turns on a feature
@@ -24,6 +28,9 @@ extension StaticSiteWorker {
         case siteChanged
         /// The site's own files couldn't be saved in its history first, so they weren't replaced.
         case ownFilesNotSaved([String])
+        /// The site's `.gitignore` leaves these files of the Worker out of its history, and a publish
+        /// builds only what is there.
+        case leftOutOfHistory([String])
         /// The Worker is in the site, but not in its history, and a publish builds only what is there.
         /// The next open of the site tries that again.
         case notCommitted
@@ -78,20 +85,23 @@ extension StaticSiteWorker {
         guard case .available(let own) = addition(
             sourceDirectory: sourceDirectory, templateDirectory: templateDirectory),
             Set(own).isSubset(of: replacing) else { throw AdditionError.siteChanged }
+        let paths = TemplateScriptsManifest.workerFiles(templateRoot: templateDirectory).map(\.sitePath)
+        let ignored = await ignoredPaths(among: paths, in: sourceDirectory)
+        if !ignored.isEmpty { throw AdditionError.leftOutOfHistory(ignored) }
         if !own.isEmpty {
-            // Without a history the owner's text would be gone.
-            guard await ExistingSiteMigrationCommitter.uncommittedPaths(sourceDirectory) != nil else {
-                throw AdditionError.ownFilesNotSaved(own)
-            }
-            let unsaved = await ExistingSiteMigrationCommitter.saveOwnText(
+            var unsaved = await ExistingSiteMigrationCommitter.saveOwnText(
                 of: own, sourceDirectory: sourceDirectory, gitCommitBatch: gitCommitBatch)
-            if !unsaved.isEmpty { throw AdditionError.ownFilesNotSaved(unsaved) }
+            // That doesn't tell of a file that git doesn't list, or of a site with no history, and
+            // there the owner's text would be gone.
+            for path in own where !unsaved.contains(path) {
+                if await IgnoreFileRepair.readHead(sourceDirectory, path)?.hasPath != true { unsaved.append(path) }
+            }
+            if !unsaved.isEmpty { throw AdditionError.ownFilesNotSaved(unsaved.sorted()) }
         }
 
         var changed: [String] = []
         let written = Result {
             try prepare(sourceDirectory: sourceDirectory, changed: &changed)
-            let paths = TemplateScriptsManifest.workerFiles(templateRoot: templateDirectory).map(\.sitePath)
             for path in paths.filter({ $0 != entryPath }) + [entryPath] {
                 try TemplateScriptsSyncApplier.applyQueued(
                     [.create(relativePath: path)], sourceDirectory: sourceDirectory,
@@ -105,5 +115,24 @@ extension StaticSiteWorker {
             message: additionMessage, gitCommitBatch: gitCommitBatch)
         try written.get()
         if !committed { throw AdditionError.notCommitted }
+    }
+
+    /// Those of `paths` that the site's ignore rules keep out of its history. The commit wouldn't have
+    /// them, and on a Mac it wouldn't say so.
+    private static func ignoredPaths(among paths: [String], in sourceDirectory: URL) async -> [String] {
+        #if canImport(Darwin)
+        SwiftGit2Bootstrap.ensureInitialized
+        guard case .success(let repo) = Repository.at(sourceDirectory) else { return [] }
+        return paths.filter { path in
+            var ignored: Int32 = 0
+            return git_ignore_path_is_ignored(&ignored, repo.pointer, path) == GIT_OK.rawValue && ignored == 1
+        }
+        #else
+        // Its exit code is 1 when there are none.
+        let result = try? await ProcessSupervisor.shared.run(
+            source: "git:server-code", executable: URL(fileURLWithPath: "/usr/bin/git"),
+            arguments: ["check-ignore", "--"] + paths, currentDirectoryURL: sourceDirectory)
+        return result?.stdout.split(whereSeparator: \.isNewline).map(String.init) ?? []
+        #endif
     }
 }
