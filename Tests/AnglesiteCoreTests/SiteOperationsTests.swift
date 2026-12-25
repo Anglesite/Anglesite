@@ -990,7 +990,7 @@ private struct FlakyKVFactory: CommandFactory {
         )
     }
     func socialWorkerProvision() -> SocialWorkerProvisionCommand {
-        SocialWorkerProvisionCommand(tokenSource: { "token" }, executor: recorder, signInSecretStore: InMemorySecretStore())
+        SocialWorkerProvisionCommand(tokenSource: { "token" }, executor: recorder, signInSecretStore: InMemorySecretStore(), workerScriptNamesSource: { _ in [] })
     }
 }
 
@@ -1023,6 +1023,7 @@ private struct SocialWorkerFactory: CommandFactory {
             tokenSource: { "token" },
             executor: recorder,
             signInSecretStore: InMemorySecretStore(),
+            workerScriptNamesSource: { _ in [] },
             // The recorder needs an account; no test here should ask Cloudflare for one.
             accountIDSource: publishHistoryRecorder == nil
                 ? SocialWorkerProvisionCommand.defaultAccountIDSource : { _ in "account" },

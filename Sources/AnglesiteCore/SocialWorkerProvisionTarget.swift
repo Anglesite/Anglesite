@@ -135,7 +135,7 @@ public actor SocialWorkerProvisionTarget: DeployTarget {
     public func authorize(siteDirectory: URL, configDirectory: URL) async -> DeployTargetAuthorization {
         let authorization = await cloudflareTarget.authorize(siteDirectory: siteDirectory, configDirectory: configDirectory)
         if case .ready = authorization {
-            await CloudflareDeployTarget.persistWorkerProvisioned(configDirectory: configDirectory)
+            await cloudflareTarget.claimWorkerName(siteDirectory: siteDirectory, configDirectory: configDirectory)
         }
         return authorization
     }

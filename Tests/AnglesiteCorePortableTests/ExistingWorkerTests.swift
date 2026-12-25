@@ -166,6 +166,16 @@ struct ExistingWorkerTests {
         }
     }
 
+    @Test("a site with no Worker name of its own is asked, and a yes gives it the Worker's (#2771)")
+    func siteFromElsewhere() async throws {
+        try await Self.withSite("SITE_NAME=Home\n") { site in
+            let offer = try #require(await WorkerTakeoverOffer.offer(
+                for: ExistingWorker(name: "home"), siteDirectory: site, catalog: [], activeIDs: []))
+            try await offer.record(siteDirectory: site, configDirectory: site.appendingPathComponent("Config"))
+            #expect(SiteConfigFile.value(forKey: "CF_PROJECT_NAME", in: try Self.config(of: site)) == "home")
+        }
+    }
+
     @Test("a yes records the resources, and the account's address and handle as those of the last publish")
     func record() async throws {
         let worker = ExistingWorker(
