@@ -1,5 +1,6 @@
 import AppIntents
 import AnglesiteCore
+import CoreSpotlight
 import Foundation
 
 /// An Anglesite site, addressable by Siri/Shortcuts. The source behind it is per-platform, via
@@ -130,4 +131,25 @@ public struct SiteEntityQuery: EntityStringQuery {
         return sites.count == 1 ? sites.first.map(SiteEntity.init) : nil
     }
 }
+
+#if compiler(>=6.4)
+/// Lets Spotlight ask for sites again when its index has a problem.
+extension SiteEntityQuery: IndexedEntityQuery {
+    /// Writes these sites again, and removes the ones that are no longer on the owner's list.
+    public func reindexEntities(
+        for identifiers: [String], indexDescription: CSSearchableIndexDescription
+    ) async throws {
+        let backend = LiveSpotlightBackend()
+        try await SpotlightReindex.replace(
+            identifiers, with: try await entities(for: identifiers),
+            index: backend.index, delete: backend.deleteEntities)
+    }
+
+    /// Writes every site on the owner's list again.
+    public func reindexAllEntities(indexDescription: CSSearchableIndexDescription) async throws {
+        let all = try await suggestedEntities()
+        if !all.isEmpty { try await LiveSpotlightBackend().index(all) }
+    }
+}
+#endif
 #endif

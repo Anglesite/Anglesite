@@ -35,6 +35,21 @@ public final class WindowRouter {
         // key with a nil value — "reset to root" — instead of removing the entry.
         pendingNavigation.updateValue(route, forKey: siteID)
         requested = siteID
+        openRequestedSite()
+    }
+
+    /// Opens (or focuses) a site's window by its id. Each window of the app stashes its captured
+    /// `OpenWindowAction` here on appear, like ``openSitesWindow``. Only the "Sites" window observes
+    /// ``requested``, and it closes itself when it opens a site. So without this, a click on a
+    /// Spotlight result did nothing while the owner worked in a site's window (#2758).
+    @ObservationIgnored public var openSiteWindow: (@MainActor (String) -> Void)?
+
+    /// Opens the requested site's window now, if a window of the app has given the router a way to.
+    /// Otherwise, as at launch, the request waits for the first window that appears.
+    public func openRequestedSite() {
+        guard let siteID = requested, let openSiteWindow else { return }
+        requested = nil
+        openSiteWindow(siteID)
     }
 
     /// Take (and clear) the pending navigation for `siteID`. Returns `.none` when nothing is

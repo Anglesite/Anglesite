@@ -14,6 +14,7 @@ extension AppIntentsTests {
         private static var intents: [any AppIntent.Type] {
             [
                 DeploySiteIntent.self, BackupSiteIntent.self, AuditSiteIntent.self, OpenSiteIntent.self,
+                OpenPageIntent.self, OpenPostIntent.self,
                 SearchContentIntent.self, FindContentByTypeIntent.self, SiteStatusIntent.self,
                 PreviewSiteIntent.self, AddPageIntent.self, AddPostIntent.self, AddLinkPostIntent.self,
                 EditContentIntent.self, AddTextBlockIntent.self, AddEffectIntent.self, ApplyThemeIntent.self,

@@ -2033,16 +2033,17 @@ final class SiteWindowModel {
         }
     }
 
-    /// Apply (and clear) any pending `PreviewSiteIntent` navigation for `siteID`: navigate to a
-    /// page route, or reset the preview to the site root. Called from `loadAndStart` (cold-open,
-    /// where `.onChange` won't fire for the value set before the window observed it) and from
-    /// `.onChange(of: router.pendingNavigation)` (an already-open window) — the dual cold/warm
+    /// Apply (and clear) any pending `PreviewSiteIntent`, `OpenPageIntent` or `OpenPostIntent`
+    /// navigation for `siteID`: show the page the way a sidebar click does, so that it also comes
+    /// forward when the window shows an editor (#2758), or reset the preview to the site root.
+    /// Called from `loadAndStart` (cold-open, where `.onChange` won't fire for the value set before
+    /// the window observed it) and from `.onChange(of: router.pendingNavigation)` (an already-open window) — the dual cold/warm
     /// handling `SitesLauncherView` uses for `newSiteRequested`. `consumeNavigation` is keyed by
     /// siteID, so other sites' windows observing the same dict no-op here.
     @MainActor
     func applyPendingNavigation(for siteID: String) {
         switch router.consumeNavigation(for: siteID) {
-        case .some(.some(let route)): preview.navigate(toRoute: route)
+        case .some(.some(let route)): showBlockedFindingPage(BlockedFindingTarget(page: route, reveal: nil))
         case .some(.none): preview.clearRoute()
         case .none: break
         }

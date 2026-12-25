@@ -21,6 +21,7 @@ struct SitesWindowRoot: View {
                 // is scene-independent, so this stays valid after the launcher closes.
                 let openWindow = openWindow
                 router.openSitesWindow = { openWindow(id: "sites") }
+                router.openSiteWindow = { openWindow(value: $0) }
             }
     }
 }

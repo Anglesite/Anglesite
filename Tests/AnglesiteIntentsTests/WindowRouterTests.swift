@@ -59,6 +59,22 @@ struct WindowRouterTests {
         #expect(router.consumeNavigation(for: "siteA") == nil)
     }
 
+    @Test("with a window to open from, requestOpen opens the site at once and keeps its page (#2758)")
+    func requestOpenOpensFromAnyWindow() {
+        let router = freshRouter()
+        defer { router.openSiteWindow = nil }
+        var opened: [String] = []
+        router.requestOpen(siteID: "siteA", route: "/about")
+        router.openSiteWindow = { opened.append($0) }
+        router.openRequestedSite()   // the first window appears while a request waits
+        router.requestOpen(siteID: "siteB", route: "/contact")
+        #expect(opened == ["siteA", "siteB"])
+        #expect(router.requested == nil)
+        #expect(router.consumeNavigation(for: "siteB") == "/contact")
+        router.openRequestedSite()
+        #expect(opened.count == 2, "a request opens one window")
+    }
+
     @Test("requestDesignInterview sets the open trigger and records a pending request once")
     func requestDesignInterviewSetsPendingRequest() {
         let router = freshRouter()

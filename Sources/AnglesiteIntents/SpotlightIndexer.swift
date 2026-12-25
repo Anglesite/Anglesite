@@ -1,5 +1,4 @@
 import AppIntents
-import CoreSpotlight
 import Foundation
 import AnglesiteCore
 
@@ -73,17 +72,14 @@ public actor SpotlightIndexer {
     }
 }
 
-/// Production backend. Routes to `CSSearchableIndex.default()`, the system-wide index used by
-/// Spotlight and Siri. macOS 27 routes `IndexedEntity` writes through the semantic index.
+/// Production backend: the app's named index, through `SpotlightIndex`. macOS 27 routes
+/// `IndexedEntity` writes through the semantic index that Spotlight and Siri use.
 struct LiveSpotlightBackend: SpotlightIndexBackend {
     func index(_ entities: [SiteEntity]) async throws {
-        try await CSSearchableIndex.default().indexAppEntities(entities)
+        try await SpotlightIndex.shared.index(entities)
     }
 
     func deleteEntities(identifiers: [String]) async throws {
-        try await CSSearchableIndex.default().deleteAppEntities(
-            identifiedBy: identifiers,
-            ofType: SiteEntity.self
-        )
+        try await SpotlightIndex.shared.delete(SiteEntity.self, identifiers: identifiers)
     }
 }

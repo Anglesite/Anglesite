@@ -1,5 +1,4 @@
 import AppIntents
-import CoreSpotlight
 import Foundation
 import AnglesiteCore
 
@@ -178,25 +177,25 @@ public actor ContentSpotlightIndexer {
     }
 }
 
-/// Production backend. Routes to `CSSearchableIndex.default()`, the system-wide index used by
-/// Spotlight and Siri. macOS 27 routes `IndexedEntity` writes through the semantic index.
+/// Production backend: the app's named index, through `SpotlightIndex`. macOS 27 routes
+/// `IndexedEntity` writes through the semantic index that Spotlight and Siri use.
 struct LiveContentSpotlightBackend: ContentSpotlightBackend {
     func indexPages(_ entities: [PageEntity]) async throws {
-        try await CSSearchableIndex.default().indexAppEntities(entities)
+        try await SpotlightIndex.shared.index(entities)
     }
     func indexPosts(_ entities: [PostEntity]) async throws {
-        try await CSSearchableIndex.default().indexAppEntities(entities)
+        try await SpotlightIndex.shared.index(entities)
     }
     func indexImages(_ entities: [ImageEntity]) async throws {
-        try await CSSearchableIndex.default().indexAppEntities(entities)
+        try await SpotlightIndex.shared.index(entities)
     }
     func deletePages(identifiers: [String]) async throws {
-        try await CSSearchableIndex.default().deleteAppEntities(identifiedBy: identifiers, ofType: PageEntity.self)
+        try await SpotlightIndex.shared.delete(PageEntity.self, identifiers: identifiers)
     }
     func deletePosts(identifiers: [String]) async throws {
-        try await CSSearchableIndex.default().deleteAppEntities(identifiedBy: identifiers, ofType: PostEntity.self)
+        try await SpotlightIndex.shared.delete(PostEntity.self, identifiers: identifiers)
     }
     func deleteImages(identifiers: [String]) async throws {
-        try await CSSearchableIndex.default().deleteAppEntities(identifiedBy: identifiers, ofType: ImageEntity.self)
+        try await SpotlightIndex.shared.delete(ImageEntity.self, identifiers: identifiers)
     }
 }
