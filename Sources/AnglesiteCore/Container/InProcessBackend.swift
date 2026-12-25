@@ -448,12 +448,18 @@ public actor InProcessBackend: SupervisorBackend {
         // descendant in the group is holding the log pipes open — sweep the group. Only the
         // group: the leader's pid is dead and is never signalled again (it could be recycled),
         // so with no recorded group there is nothing safe to do.
+        #if !os(Windows)
         guard let group = entry.processGroupID else { return }
+        #endif
         while entry.finalReason == nil && Date() < deadline {
             try? await Task.sleep(nanoseconds: 50_000_000)
         }
         if entry.finalReason == nil {
+            #if os(Windows)
+            process.terminate()  // the job, which outlives its first process
+            #else
             Self.forceKillGroup(group)
+            #endif
         }
     }
 

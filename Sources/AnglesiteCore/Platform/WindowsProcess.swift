@@ -198,7 +198,9 @@ final class WindowsProcess: @unchecked Sendable {
 
     /// `argument` as the C runtime's command line rules read it back.
     static func quoted(_ argument: String) -> String {
-        if !argument.isEmpty, !argument.contains(where: { " \t\n\u{0B}\"".contains($0) }) { return argument }
+        // Scalars, not characters: a quote or a space with a combining mark is one other character.
+        let special = " \t\n\u{0B}\"".unicodeScalars
+        if !argument.isEmpty, !argument.unicodeScalars.contains(where: special.contains) { return argument }
         var result = "\"", backslashes = 0
         for character in argument.unicodeScalars {
             if character == "\\" { backslashes += 1; continue }

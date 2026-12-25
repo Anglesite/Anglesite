@@ -508,7 +508,8 @@ packageDependencies.append(
 #if os(Windows)
 // 1.0.0 does not compile on Windows. This is the commit on the SDK's main branch that fixes it
 // (modelcontextprotocol/swift-sdk#496), 53 commits after 1.0.0 and in no release yet. Use the pin
-// below here too once a release has it.
+// below here too once a release has it. Until then a Windows build changes the tracked
+// Package.resolved, which has the pins of macOS and Linux: don't commit that change.
 let mcpSDKRevision = "441ccb200078ac551529fd76fc3b53b3a05bd337"
 #else
 let mcpSDKRevision = "b91d1f08f156dafb5028e59f652b02a2ead029fa"

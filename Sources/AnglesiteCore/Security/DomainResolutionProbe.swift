@@ -91,11 +91,20 @@ public struct SystemDomainResolutionProbe: DomainResolutionProbing {
     /// Swift does not import.
     #if canImport(WinSDK)
     private static let noSuchName = WSAHOST_NOT_FOUND
+
+    /// Starts Winsock once for this process. Without it, `getaddrinfo` fails for every name.
+    private static let winsockStatus: Int32 = {
+        var data = WSADATA()
+        return WSAStartup(0x0202, &data)
+    }()
     #else
     private static let noSuchName = EAI_NONAME
     #endif
 
     private static func systemResolve(host: String) throws -> Bool {
+        #if canImport(WinSDK)
+        guard winsockStatus == 0 else { throw DomainLookupError.resolverError(winsockStatus) }
+        #endif
         var hints = addrinfo()
         hints.ai_family = AF_UNSPEC
         // Glibc types SOCK_STREAM as __socket_type (an enum), not addrinfo.ai_socktype's Int32 —

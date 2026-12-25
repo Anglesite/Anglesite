@@ -33,7 +33,7 @@ struct ProcessSupervisorWindowsTests {
 
     @Test(
         "arguments reach the program unchanged",
-        arguments: ["plain", "two words", "say \"hi\"", "back\\slash", "ends\\", "a b\\", "\\\"x", "", "50%PATH%", "a&b|c>d", "é ü 日本", "--k=v w"])
+        arguments: ["plain", "two words", "say \"hi\"", "back\\slash", "ends\\", "a b\\", "\\\"x", "", "50%PATH%", "a&b|c>d", "é ü 日本", "--k=v w", "a \u{301}b", "\"\u{301}"])
     func quoting(_ argument: String) async throws {
         let git = URL(fileURLWithPath: HostTool.git)
         let result = try await ProcessSupervisor().run(
@@ -112,6 +112,35 @@ struct ProcessSupervisorWindowsTests {
         #expect(!alive, "the grandchild still runs after terminate")
         _ = await supervisor.waitForExit(handle)
         #expect(ContinuousClock.now - start < .seconds(15), "waitForExit waited for the grandchild's pipe")
+    }
+
+    @Test("terminate stops a grandchild whose parent has ended", .timeLimit(.minutes(1)))
+    func terminateOrphan() async throws {
+        let supervisor = InProcessBackend()
+        // `ping` has the output pipes, so the supervisor can't see the end of them when `cmd` ends.
+        let handle = try await supervisor.launch(
+            SpawnSpec(
+                executable: cmd, arguments: ["/d", "/c", "start /b ping -n 40 127.0.0.1 & echo spawned"],
+                logSource: "w-orphan"),
+            restartPolicy: .never, onRespawn: nil, logCenter: LogCenter())
+        let deadline = ContinuousClock.now + .seconds(20)
+        while WindowsProcess.isAlive(handle.pid), ContinuousClock.now < deadline {
+            try await Task.sleep(for: .milliseconds(100)) // sleep-is-subject: polls a real child process's end
+        }
+        #expect(!WindowsProcess.isAlive(handle.pid))
+
+        let start = ContinuousClock.now
+        await supervisor.terminate(handle, timeout: 1)
+        _ = await supervisor.waitForExit(handle)
+        #expect(ContinuousClock.now - start < .seconds(10), "waitForExit waited for the grandchild")
+    }
+
+    @Test("git's own sh is found when only git is on PATH")
+    func shellBesideGit() throws {
+        let git = URL(fileURLWithPath: HostTool.git)
+        let shell = try #require(HostTool.shell(besideGit: git.path))
+        #expect(shell.hasSuffix("bin/sh.exe") || shell.hasSuffix("bin\\sh.exe"), "\(shell)")
+        #expect(HostTool.shell(besideGit: "C:\\no\\cmd\\git.exe") == nil)
     }
 
     @Test("runDetaching returns while a grandchild still runs", .timeLimit(.minutes(1)))

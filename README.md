@@ -149,6 +149,8 @@ The portable SwiftPM targets also build and test on Windows. There is no Windows
 
 You need [Swift 6.4+](https://www.swift.org/install/windows/) and [Git for Windows](https://gitforwindows.org) on `PATH`, with `git config --global core.longpaths true`. Then use `swift build` and `swift test` as on Linux. Tests that start `/bin/sh` need `\bin` and `\usr` on the checkout's drive to point at Git for Windows' `usr\bin` and `usr`.
 
+A build on Windows changes `Package.resolved`, because the MCP SDK has another pin there. Don't commit that change: `git restore Package.resolved` takes it back.
+
 A test window ([#568](https://github.com/Anglesite/Anglesite/issues/568)) shows a page in WebView2 and answers a message from it. It uses [swift-winui](https://github.com/moreSwift/swift-winui), which needs the Windows App Runtime that [its README](https://github.com/moreSwift/swift-winui#runtime-dependencies) names:
 
 ```powershell
