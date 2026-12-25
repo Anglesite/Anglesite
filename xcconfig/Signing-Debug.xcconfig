@@ -40,4 +40,9 @@ ANGLESITE_REMOTE_DEBUG_ENTITLEMENTS = Resources/AnglesiteRemote-Debug.entitlemen
 // ad-hoc signing above, which breaks the no-Apple-account Debug build promise.
 ANGLESITE_SHARE_EXTENSION_DEBUG_ENTITLEMENTS = Resources/ShareExtension/AnglesiteShareExtension-Debug.entitlements
 
+// Whether this build's entitlements carry CloudKit, where an iPhone and a Mac find each other
+// (#1208 P4, #1432). It goes into Info.plist of the iOS and the Mac app: DeviceConnections.swift says
+// why. "YES" without the entitlement makes the iOS app crash at "Edit Site".
+ANGLESITE_CLOUDKIT_ENABLED = NO
+
 #include? "Signing-Debug.local.xcconfig"

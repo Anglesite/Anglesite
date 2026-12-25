@@ -54,6 +54,11 @@ public actor WebRTCPeer: P2PConnection {
         case answerer
     }
 
+    /// Cloudflare's public STUN server, which needs no account. It tells each end its own address as
+    /// the internet sees it, so that two networks can often connect directly. A network that blocks
+    /// that needs a relay (#1208 P3).
+    public static let publicSTUNServers = ["stun:stun.cloudflare.com:3478"]
+
     private static let logger = Logger(subsystem: "io.dwk.anglesite", category: "WebRTCPeer")
 
     /// `send(_:on:)` backpressure ceiling: once a data channel's `bufferedAmount` exceeds this,

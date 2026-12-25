@@ -277,8 +277,11 @@ public actor CloudKitPairingService {
     private func refresh() async {
         pollCount += 1
         guard let database else { return }
+        // By date rather than "every record", which CloudKit refuses until someone adds an index on
+        // the record name by hand.
         let query = CKQuery(
-            recordType: DeviceAnnounceRecord.cloudKitRecordType, predicate: NSPredicate(value: true))
+            recordType: DeviceAnnounceRecord.cloudKitRecordType,
+            predicate: NSPredicate(format: "createdAt > %@", Date(timeIntervalSince1970: 0) as NSDate))
         do {
             let (matchResults, _) = try await database.records(matching: query, resultsLimit: 200)
             for (recordID, result) in matchResults {

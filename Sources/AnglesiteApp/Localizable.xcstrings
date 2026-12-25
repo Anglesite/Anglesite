@@ -456,6 +456,9 @@
     "A new handle can take a few minutes. Wait, then publish again." : {
 
     },
+    "A part of Anglesite then runs in the background whenever you're logged in. You can see and publish your sites from a paired iPhone or iPad while this Mac is on and awake, even when Anglesite is closed." : {
+
+    },
     "A site on your Cloudflare account already uses the name “%@”. Publish this site from Anglesite: it asks you when that can be this same site, and otherwise chooses a free name." : {
 
     },
@@ -910,6 +913,9 @@
     "Anglesite couldn't finish forwarding for %@." : {
 
     },
+    "Anglesite couldn't let your devices connect." : {
+
+    },
     "Anglesite couldn't read what that site stores, so nothing was published. If it's this site, try again. With a new name, what it stores stays behind." : {
 
     },
@@ -917,6 +923,9 @@
 
     },
     "Anglesite couldn't save a new password for your site." : {
+
+    },
+    "Anglesite couldn't turn off connections from your devices." : {
 
     },
     "Anglesite couldn't update your SPF record, so some forwarded mail may go to spam." : {
@@ -2354,6 +2363,9 @@
     "Click Save again to finish." : {
 
     },
+    "Click the switch to try again." : {
+
+    },
     "Cloudflare sent an email to %@." : {
 
     },
@@ -3179,6 +3191,9 @@
 
     },
     "Connection" : {
+
+    },
+    "Connections" : {
 
     },
     "Contacts" : {
@@ -4999,6 +5014,9 @@
     "Let Mastodon apps post and make changes" : {
 
     },
+    "Let your devices connect to this Mac" : {
+
+    },
     "Lets Anglesite back up your sites and publish them to your GitHub account. Create a fine-grained token at github.com/settings/tokens for All repositories with these permissions: Contents (read and write), Administration (read and write — lets Anglesite create a new project on GitHub when publishing), Pages (read and write — for publishing with GitHub Pages), Repository security advisories (read), and Dependabot alerts (read — both show a site's open security reports). Stored in the macOS Keychain and never written to logs." : {
 
     },
@@ -5138,6 +5156,9 @@
 
     },
     "Lower numbers are preferred mail servers, e.g. 10." : {
+
+    },
+    "macOS doesn't let it run yet. Turn on Anglesite under Login Items in System Settings." : {
 
     },
     "Mail to %@ goes to %@ now, so Anglesite changed nothing. To forward it instead, first remove that service's mail servers (MX records) in Manage Domain." : {
@@ -5926,6 +5947,9 @@
 
     },
     "Open GitHub personal access tokens" : {
+
+    },
+    "Open Login Items…" : {
 
     },
     "Open Profile" : {

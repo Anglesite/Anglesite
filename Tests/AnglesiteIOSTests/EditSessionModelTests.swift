@@ -151,6 +151,36 @@ struct EditSessionModelTests {
         #expect(await runtime.stopCount == 0)
     }
 
+    @Test("Try Again after a failure starts the same runtime again")
+    func retriesAfterFailure() async throws {
+        let calls = SharedCount()
+        let runtime = FakeP2PSiteRuntime(
+            script: [.failed(siteID: Self.siteID.uuidString, message: "Your Mac couldn't be reached.")])
+        let model = makeModel(paired: [Self.pairedMac()], runtime: runtime, factoryCalls: calls)
+        func hasFailed() async -> Bool {
+            await waitForPhase(model) { if case .failed = $0 { true } else { false } }
+        }
+        await model.open()
+        #expect(await hasFailed())
+        await model.open()
+        #expect(model.phase == .waking)
+        #expect(await hasFailed())
+        #expect(calls.value == 1)
+        #expect(await runtime.startCalls.count == 2)
+    }
+
+    @Test("pairing again ends the session and goes back to the pairing code")
+    func pairsAgain() async {
+        let runtime = FakeP2PSiteRuntime(
+            script: [.failed(siteID: Self.siteID.uuidString, message: "Your Mac couldn't be reached.")])
+        let model = makeModel(paired: [Self.pairedMac()], runtime: runtime)
+        await model.open()
+        await model.pairAgain()
+        #expect(model.phase == .pairingRequired)
+        #expect(!model.isSessionActive)
+        #expect(await runtime.stopCount == 1)
+    }
+
     @Test("stop ends the session; the next open builds a fresh runtime")
     func stopEndsSession() async {
         let calls = SharedCount()

@@ -1,9 +1,9 @@
 import Testing
-@testable import AnglesiteRemote
+@testable import AnglesiteCore
 
 @Suite struct LoginItemRegisteringTests {
     // Exercises the SHARED idempotency guard in `LoginItemRegistering.register()`'s default
-    // implementation (Sources/AnglesiteRemote/LoginItemRegistering.swift) — the same guard
+    // implementation (Sources/AnglesiteCore/Platform/LoginItemRegistering.swift) — the same guard
     // `SMAppServiceLoginItem` relies on, since neither conformer implements `register()` itself
     // anymore. `registerCallCount == 0` proves `performRegistration()` was never invoked: the
     // guard short-circuited before reaching the fake's own logic, not just that the fake

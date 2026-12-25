@@ -87,6 +87,10 @@ struct EditSiteScreen: View {
                     Task { await model.open() }
                 }
                 .buttonStyle(.borderedProminent)
+                Button("Pair Your Mac Again") {
+                    pairingModel = nil
+                    Task { await model.pairAgain() }
+                }
             }
         }
     }
@@ -146,7 +150,10 @@ private struct P2PSessionPreview: View {
         RemotePreviewWebView(
             url: url,
             makeConfiguration: {
-                WebViewBridge.localDevConfiguration(handler: handler)
+                let configuration = WebViewBridge.localDevConfiguration(handler: handler)
+                configuration.setURLSchemeHandler(
+                    RemotePreviewSchemeHandler { await model.remotePreview }, forURLScheme: remotePreviewScheme)
+                return configuration
             },
             configureWebView: { webView in
                 // `appEntityUIElementProvider` and `uiElements(for:)` are gated behind

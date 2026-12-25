@@ -115,7 +115,7 @@
     "Edit Site" : {
 
     },
-    "Editing your site happens through your Mac. In Anglesite on your Mac, open Settings, choose Devices, then scan the pairing code shown there." : {
+    "Editing your site happens through your Mac. In Anglesite on your Mac, open Settings and choose iPhone/iPad. Let your devices connect, then scan the pairing code shown there." : {
 
     },
     "Finding your sites…" : {
@@ -167,6 +167,9 @@
 
     },
     "Pair Your Mac" : {
+
+    },
+    "Pair Your Mac Again" : {
 
     },
     "Pick a Site" : {

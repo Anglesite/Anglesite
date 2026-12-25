@@ -37,6 +37,13 @@ public final class PairedDeviceStore: Sendable {
         )
     }
 
+    /// The list that the Mac app and its login-item helper share, in the App Group folder: the helper
+    /// adds a device, and Revoke in the app's settings must reach the helper. A build without the App
+    /// Group gets this process's own list.
+    public static func shared() -> PairedDeviceStore {
+        PairedDeviceStore(persistenceURL: SharedContainer.url()?.appendingPathComponent("paired-devices.json"))
+    }
+
     /// Reads the full list fresh from disk. Returns `[]` if no file exists yet.
     public func load() throws -> [PairedDevice] {
         try devicesStore.load() ?? []

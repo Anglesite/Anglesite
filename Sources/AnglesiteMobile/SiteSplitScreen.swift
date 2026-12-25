@@ -25,7 +25,8 @@ struct SiteSplitScreen: View {
     /// - Parameter sessions: The session source; previews/tests can substitute
     ///   ``NoMicropubSessions`` or a fake.
     init(sessions: any MicropubSessionProviding = StoredMicropubSessions()) {
-        _shell = State(initialValue: SiteShellModel(sessions: sessions))
+        _shell = State(initialValue: SiteShellModel(
+            sessions: sessions, makeEditRuntime: { MacConnection.makeRuntime() }))
     }
 
     var body: some View {

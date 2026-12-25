@@ -5,9 +5,6 @@ import AnglesiteCore
 import AnglesiteContainer
 import AnglesiteP2P
 import AnglesiteRemote
-#if canImport(ServiceManagement)
-import ServiceManagement
-#endif
 #if canImport(CloudKit)
 import CloudKit
 #endif
@@ -27,6 +24,10 @@ import Security
 // (CloudKit-backed on a build entitled for it, a helper-local mailbox otherwise — see
 // `makeSignalingTransport(sessionID:)`). See `HelperInvocation` for the two shapes and why P1's
 // stays.
+//
+// Anywhere runtime (#1208 P4, #1432) addition: with no arguments, which is how macOS starts a login
+// item, the helper listens. It serves each session that a paired device asks for in the owner's
+// private CloudKit database, one after the other. See `listenForSessions()`.
 
 // Anywhere runtime (#1208 P2) addition: a real `NSApplication` run loop. P2 adds the run loop
 // this file never had in P1 — a real gap: the design spec's own rationale for the helper being
@@ -126,6 +127,9 @@ func processCarriesCloudKitEntitlement(containerIdentifier: String) -> Bool {
 /// shared directory, which needs no pairing, no iCloud account, and no entitlement; deleting it to
 /// make room for the production shape would trade a working end-to-end proof for nothing.
 enum HelperInvocation {
+    /// The login item's own way in: serve what paired devices ask for, until the process ends.
+    case listen
+
     /// P1's local-only entry point: the site arrives as a host filesystem path and signaling runs
     /// through a shared directory, unsigned. Test/dev infra — `FileSignalingChannel`'s own doc
     /// comment says as much.
@@ -147,6 +151,7 @@ enum HelperInvocation {
 
     static let usage = """
         usage:
+          anglesite-remote-helper
           anglesite-remote-helper session <signal-dir> <site-root>
           anglesite-remote-helper connect <session-id> <device-id> <site-id> [<expected-package-path>]
         """
@@ -154,7 +159,7 @@ enum HelperInvocation {
     /// Parses `arguments` (a full `CommandLine.arguments`, argv[0] included). `nil` for anything
     /// that doesn't match one of the two shapes — the caller turns that into `usage`.
     static func parse(_ arguments: [String]) -> HelperInvocation? {
-        guard arguments.count >= 2 else { return nil }
+        guard arguments.count >= 2 else { return .listen }
         switch arguments[1] {
         case "session" where arguments.count == 4:
             return .fileSignaling(
@@ -180,9 +185,15 @@ enum HelperInvocation {
     /// panel. It deliberately points under `~/Sites` (the non-iCloud fallback root, per
     /// `AppSettings.sitesRoot`) rather than at the iCloud container: a URL inside the ubiquity
     /// container would match `RemoteSiteResolver`'s iCloud fast path and make it return a
-    /// confidently wrong `Source/` directory that never existed, instead of asking.
+    /// confidently wrong `Source/` directory that never existed, instead of asking. Only a package
+    /// that was found in that container, by its marker, comes back from there.
     static func defaultExpectedPackageURL(siteID: String) -> URL {
-        FileManager.default.portableHomeDirectory
+        if let container = FileManager.default.url(
+            forUbiquityContainerIdentifier: anglesiteCloudKitContainerIdentifier),
+           let package = RemoteSiteResolver.package(siteID: siteID, inUbiquityContainer: container) {
+            return package
+        }
+        return FileManager.default.portableHomeDirectory
             .appendingPathComponent("Sites", isDirectory: true)
             .appendingPathComponent("\(siteID).anglesite", isDirectory: true)
     }
@@ -202,6 +213,11 @@ struct SessionPlan {
     /// `envelopes()` and so starts the inner channel's poll loop right there — and the container
     /// boot that sits between plan-building and `WebRTCPeer.connect` legitimately costs minutes.
     let makeSignalingChannel: @Sendable () -> any SignalingChannel
+    /// STUN servers for the handshake. Empty on the P1 path, where both ends run on this Mac.
+    var iceServers: [String] = []
+    /// How long the peer may take to connect once the site runs, or `nil` for no limit. A device that
+    /// disappeared would otherwise keep its site running here.
+    var connectTimeout: Duration?
 }
 
 // MARK: - Building the production session plan
@@ -416,6 +432,17 @@ final class PairingServiceBox: Sendable {
         set { stored.withLock { $0 = newValue } }
     }
 }
+
+/// The same for the listening helper's `CloudKitSessionRequests`.
+final class SessionRequestsBox: Sendable {
+    static let shared = SessionRequestsBox()
+    private let stored = Mutex<CloudKitSessionRequests?>(nil)
+
+    var requests: CloudKitSessionRequests? {
+        get { stored.withLock { $0 } }
+        set { stored.withLock { $0 = newValue } }
+    }
+}
 #endif
 
 /// How long a `connect` waits for the requested device's announce to land before refusing.
@@ -546,7 +573,7 @@ func makeCloudKitSessionPlan(
     // strictly worse than the (idempotent, first-use-only) Keychain touch this costs on the
     // refusal path below.
     let signingKey = helperSigningKey()
-    let pairedDevices = PairedDeviceStore()
+    let pairedDevices = PairedDeviceStore.shared()
 
     // `false` (today, on every build this repo produces) means no announce can ever arrive, so an
     // unpaired device is refused immediately instead of stalling for `pairingWaitTimeout` first.
@@ -558,7 +585,37 @@ func makeCloudKitSessionPlan(
         deviceID: deviceID, in: pairedDevices, sessionID: sessionID,
         timeout: pairingIsObservable ? pairingWaitTimeout : .zero)
     helperLog("device \(deviceID) (\(pinned.displayName)) is paired; its key is pinned")
+    do {
+        return try await makeSessionPlan(
+            sessionID: sessionID, device: pinned, siteID: siteID, expectedPackageURL: expectedPackageURL,
+            signingKey: signingKey, asksForAccess: true)
+    } catch {
+        die("refusing session \(sessionID): \(error)")
+    }
+}
 
+/// Why this Mac can't serve a session that a paired device asked for.
+enum HelperSessionError: Error, CustomStringConvertible {
+    case noSiteAccess(siteID: String, reason: String)
+    case containerBootFailed(reason: String)
+
+    var description: String {
+        switch self {
+        case .noSiteAccess(let siteID, let reason): "this Mac has no access to site \(siteID): \(reason)"
+        case .containerBootFailed(let reason): "container boot failed: \(reason)"
+        }
+    }
+}
+
+/// Finds the site and prepares the signed signaling channel for `device`, whose key is pinned.
+///
+/// - Parameter asksForAccess: Whether to show the access panel for a site that this helper can't open
+///   yet. The listening helper doesn't: nobody may be at the Mac, and the panel would hold up every
+///   later session. A device's sites are in iCloud Drive, where the helper needs no panel.
+func makeSessionPlan(
+    sessionID: String, device: PairedDevice, siteID: String, expectedPackageURL: URL,
+    signingKey: DevicePairingKeyPair, asksForAccess: Bool
+) async throws -> SessionPlan {
     let resolver = RemoteSiteResolver(
         bookmarkStore: RemoteBookmarkStore(
             fileURL: helperApplicationSupportDirectory()
@@ -569,24 +626,25 @@ func makeCloudKitSessionPlan(
         // rather than passed. It is a plain `String` captured by value, so the closure stays
         // `@Sendable`.
         presentOpenPanel: { expectedPackageURL in
-            await presentSiteAccessPanel(for: expectedPackageURL, expecting: siteID)
+            guard asksForAccess else { return nil }
+            return await presentSiteAccessPanel(for: expectedPackageURL, expecting: siteID)
         })
     let siteRoot: URL
     do {
         siteRoot = try await resolver.resolveSourceDirectory(
             siteID: siteID, expectedPackageURL: expectedPackageURL)
     } catch {
-        die("refusing session \(sessionID): this Mac has no access to site \(siteID): \(error)")
+        throw HelperSessionError.noSiteAccess(siteID: siteID, reason: String(describing: error))
     }
     helperLog("resolved site \(siteID) to \(siteRoot.path)")
 
-    let pinnedPublicKey = pinned.pinnedPublicKey
+    let pinnedPublicKey = device.pinnedPublicKey
     return SessionPlan(siteID: siteID, siteRoot: siteRoot, makeSignalingChannel: {
         SignedSignalingChannel(
             wrapping: makeSignalingTransport(sessionID: sessionID),
             signingKey: signingKey, peerPublicKey: pinnedPublicKey,
             onLog: { helperLog("signaling: \($0)") })
-    })
+    }, iceServers: WebRTCPeer.publicSTUNServers, connectTimeout: .seconds(120))
 }
 
 /// The transport `SignedSignalingChannel` wraps on the production path: real CloudKit when this
@@ -645,7 +703,7 @@ final class HelperAppDelegate: NSObject, NSApplicationDelegate {
         //
         // Routing: this is the seam where a CloudKit push reaches whichever service is listening.
         //
-        // - `CloudKitPairingService` owns the only subscription in this epic, and (as of #1208 P2
+        // - `CloudKitPairingService` owns the subscription to device announces, and (as of #1208 P2
         //   Task 10) this process does construct one — see `startPairingObservation`. Its
         //   `handleRemoteNotification(_:)` claims the payload if the push is for its subscription
         //   and kicks off an immediate re-query, which is the whole point of this helper being a
@@ -657,15 +715,12 @@ final class HelperAppDelegate: NSObject, NSApplicationDelegate {
         //   long, and a per-session subscription would leave server-side litter). So there is no
         //   signaling push to route.
         //
-        // The consequence, stated rather than hidden: a push only reaches the pairing service if
-        // one exists, and one is built inside `makeCloudKitSessionPlan` — i.e. only once a
-        // `connect` invocation is already under way. Nothing in this process wakes an idle helper
-        // for a plain *reconnect* from an already-paired device. The helper has to already be
-        // running (login item) for a session to be served. Closing that gap needs a wake trigger
-        // this phase does not define.
+        // - `CloudKitSessionRequests` (#1432) owns the other subscription: a push for a paired
+        //   device's request to open a site makes the listening helper look at once.
         #if canImport(CloudKit)
         let subscriptionID = CKNotification(fromRemoteNotificationDictionary: userInfo)?.subscriptionID
-        let claimed = PairingServiceBox.shared.service?.handleRemoteNotification(userInfo) ?? false
+        let claimed = PairingServiceBox.shared.service?.handleRemoteNotification(userInfo) == true
+            || SessionRequestsBox.shared.requests?.handleRemoteNotification(userInfo) == true
         #else
         let subscriptionID: String? = nil
         let claimed = false
@@ -698,19 +753,16 @@ func openContainingApp() async {
 }
 
 func runSession() async {
-    #if canImport(ServiceManagement)
-    do {
-        try SMAppServiceLoginItem().register()
-    } catch {
-        FileHandle.standardError.write(Data("login item registration failed: \(error)\n".utf8))
-    }
-    #endif
-
     guard let invocation = HelperInvocation.parse(CommandLine.arguments) else {
         die(HelperInvocation.usage)
     }
+    let sigtermSource = installTerminationHandler()
+    defer { sigtermSource.cancel() }
     let plan: SessionPlan
     switch invocation {
+    case .listen:
+        await listenForSessions()
+        exit(0)
     case let .fileSignaling(signalDirectory, root):
         // NOT `root.lastPathComponent`: `<site-root>` is a site's `Source/` git repo, so that is the
         // literal string "Source" for every site on the machine — and this key names both the
@@ -723,6 +775,145 @@ func runSession() async {
             sessionID: sessionID, deviceID: deviceID, siteID: siteID,
             expectedPackageURL: expectedPackageURL)
     }
+    do {
+        try await serve(plan)
+    } catch {
+        die("\(error)")
+    }
+    exit(0)
+}
+
+/// Serves the sessions that paired devices ask for, until the process ends (#1432).
+///
+/// Needs CloudKit, where the requests come in. A build without it has nothing to listen to, so this
+/// returns and the process ends.
+func listenForSessions() async {
+    #if canImport(CloudKit)
+    guard processCarriesCloudKitEntitlement(containerIdentifier: anglesiteCloudKitContainerIdentifier) else {
+        helperLog("""
+            not listening for devices: this build's code signature does not carry the \
+            \(anglesiteCloudKitContainerIdentifier) CloudKit entitlement (see \
+            Resources/AnglesiteRemote.entitlements)
+            """)
+        return
+    }
+    let signingKey = helperSigningKey()
+    let pairedDevices = PairedDeviceStore.shared()
+    startPairingObservation(signingKey: signingKey, pairedDevices: pairedDevices)
+    let requests = CloudKitSessionRequests(
+        container: CKContainer(identifier: anglesiteCloudKitContainerIdentifier))
+    SessionRequestsBox.shared.requests = requests
+    let listener = RemoteSessionListener(
+        macPublicKey: signingKey.publicKeyData,
+        pairedDevice: { try pairedDevices.device(deviceID: $0) },
+        take: { await requests.withdraw(sessionID: $0) },
+        serve: { request, device in
+            do {
+                let plan = try await makeSessionPlan(
+                    sessionID: request.sessionID, device: device, siteID: request.siteID,
+                    expectedPackageURL: HelperInvocation.defaultExpectedPackageURL(siteID: request.siteID),
+                    signingKey: signingKey, asksForAccess: false)
+                try await serve(plan) { recordConnection(of: device, in: pairedDevices) }
+            } catch {
+                helperLog("session \(request.sessionID) ended: \(error)")
+                await sayGoodbye(over: SignedSignalingChannel(
+                    wrapping: makeSignalingTransport(sessionID: request.sessionID),
+                    signingKey: signingKey, peerPublicKey: device.pinnedPublicKey))
+            }
+        },
+        onLog: { helperLog($0) })
+    helperLog("listening for paired devices")
+    await listener.run(requests.requests())
+    #else
+    helperLog("not listening for devices: this platform has no CloudKit")
+    #endif
+}
+
+/// Tells a device that waits for the handshake that it won't come, so that it can say so at once.
+func sayGoodbye(over signaling: any SignalingChannel) async {
+    do {
+        try await signaling.send(SignalingEnvelope(seq: 1, sender: "helper", kind: .bye, payload: ""))
+    } catch {
+        helperLog("couldn't tell the device: \(error)")
+    }
+    await signaling.close()
+}
+
+/// Notes when `device` last connected, for the list in the app's settings.
+func recordConnection(of device: PairedDevice, in pairedDevices: PairedDeviceStore) {
+    var connected = device
+    connected.lastConnectedAt = Date()
+    do {
+        try pairedDevices.update(connected)
+    } catch {
+        helperLog("couldn't note the connection of \(device.displayName): \(error)")
+    }
+}
+
+/// What to clean up when macOS or the app ends this process in the middle of a session.
+enum TerminationCleanup {
+    static let current = Mutex<(@Sendable () async -> Void)?>(nil)
+}
+
+/// Makes SIGTERM clean up the current session first. macOS sends it when the owner logs out or turns
+/// the login item off.
+func installTerminationHandler() -> any DispatchSourceSignal {
+    // A raw C `signal()` handler can't safely call async Swift code (tearDown/peer.close() are
+    // actor-isolated), so route SIGTERM through a DispatchSourceSignal instead: it delivers on a
+    // normal GCD queue, which is a safe place to kick off a `Task` that runs the current session's
+    // `TerminationCleanup`, if there is one, before exiting.
+    // `signal(SIGTERM, ...)` first blocks the default disposition (immediate termination) so the
+    // dispatch source is the only thing that actually observes the signal. The source itself must be
+    // retained for the process lifetime — GCD sources stop firing if deallocated — hence
+    // returning it to `runSession()`, a long-lived async function that keeps it until teardown.
+    //
+    // A non-capturing closure handler is used instead of `SIG_IGN` deliberately, matching
+    // `ProcessSupervisor.swift`'s own `ignoreSIGPIPE` precedent: the Swift-vended `Darwin.SIG_IGN`
+    // constant is exported from the `libswift_DarwinFoundation3` overlay, which some of this repo's
+    // CI images don't ship — referencing it can make a binary fail to load ("Library not loaded:
+    // libswift_DarwinFoundation3.dylib"). The closure form avoids adding *this file's own*
+    // reference to that symbol. Note this target still ends up linking the dylib regardless, via
+    // `AnglesiteContainer`'s `apple/containerization` dependency (`ContainerizationOS/
+    // AsyncSignalHandler.swift` references `SIG_IGN` directly) — a pre-existing characteristic
+    // already shared by `AnglesiteContainerProbe`, not something this file can avoid on its own.
+    signal(SIGTERM, { _ in })
+    let source = DispatchSource.makeSignalSource(signal: SIGTERM, queue: .main)
+    source.setEventHandler {
+        Task {
+            let cleanUp = TerminationCleanup.current.withLock { $0 }
+            await cleanUp?()
+            exit(0)
+        }
+    }
+    source.resume()
+    return source
+}
+
+/// The handshake, as the end that answers, within the plan's time limit.
+func connectPeer(_ plan: SessionPlan) async throws -> WebRTCPeer {
+    let connecting = Task {
+        try await WebRTCPeer.connect(
+            role: .answerer, signaling: plan.makeSignalingChannel(), iceServers: plan.iceServers)
+    }
+    let limit = plan.connectTimeout.map { timeout in
+        Task {
+            try await Task.sleep(for: timeout)
+            connecting.cancel()
+        }
+    }
+    defer { limit?.cancel() }
+    return try await withTaskCancellationHandler {
+        try await connecting.value
+    } onCancel: {
+        connecting.cancel()
+    }
+}
+
+/// Boots the site's container, connects the peer and bridges its channels until the connection
+/// closes or this task is canceled. Tears the container down in every case.
+///
+/// - Parameter onConnected: Called once the peer's channels are open.
+func serve(_ plan: SessionPlan, onConnected: @Sendable () -> Void = {}) async throws {
     let siteID = plan.siteID
     let siteRoot = plan.siteRoot
 
@@ -747,7 +938,7 @@ func runSession() async {
             siteID: siteID, sourceRepo: siteRoot, ref: "HEAD",
             onOutput: { line, stream in FileHandle.standardError.write(Data(("[\(stream)] " + line + "\n").utf8)) })
     } catch {
-        die("container boot failed: \(error)")
+        throw HelperSessionError.containerBootFailed(reason: String(describing: error))
     }
 
     // Lifecycle markers on stderr, alongside the guest's own `[stdout]`/`[stderr]` lines. Logs are
@@ -759,12 +950,13 @@ func runSession() async {
 
     let peer: WebRTCPeer
     do {
-        peer = try await WebRTCPeer.connect(role: .answerer, signaling: plan.makeSignalingChannel())
+        peer = try await connectPeer(plan)
     } catch {
         await containerSession.tearDown(siteID: siteID)
-        die("P2P connect failed: \(error)")
+        throw error
     }
     helperLog("peer connected; bridging")
+    onConnected()
 
     let httpBridge = FetchBridgeServer(connection: peer, executor: LoopbackHTTPExecutor(baseURL: session.previewURL))
     let mcpBridge = LoopbackMCPBridge(mcpURL: session.mcpURL)
@@ -789,7 +981,10 @@ func runSession() async {
         send: { message in try await peer.send(try JSONEncoder().encode(message), on: .control) },
         onLog: { helperLog("publish: \($0)") })
     let heartbeat = ControlHeartbeat(connection: peer, interval: .seconds(10), missLimit: 6, onMiss: { count in
-        if count >= 6 { FileHandle.standardError.write(Data("control link presumed dead\n".utf8)) }
+        guard count >= 6 else { return }
+        FileHandle.standardError.write(Data("control link presumed dead\n".utf8))
+        // A device that went away without a word would otherwise keep the site running here.
+        Task { await peer.close() }
     }, onMessage: { await publisher.handle($0) })
 
     // Presence heartbeat writer — still deferred (#1208 P2 → P3), but no longer blocked on a
@@ -817,44 +1012,23 @@ func runSession() async {
     //
     // and add `async let presenceTask: Void = presenceWriter.run()` to the task group below.
 
-    // A raw C `signal()` handler can't safely call async Swift code (tearDown/peer.close() are
-    // actor-isolated), so route SIGTERM through a DispatchSourceSignal instead: it delivers on a
-    // normal GCD queue, which is a safe place to kick off a `Task` that closes the peer (letting the
-    // `async let`s below unwind naturally) and tears the container session down before exiting.
-    // `signal(SIGTERM, ...)` first blocks the default disposition (immediate termination) so the
-    // dispatch source is the only thing that actually observes the signal. The source itself must be
-    // retained for the process lifetime — GCD sources stop firing if deallocated — hence keeping it
-    // as a `let` local here rather than a throwaway expression: `runSession()` is a long-lived async
-    // function that doesn't return until teardown, so this local's lifetime spans the source's whole
-    // useful lifetime, the same guarantee the old top-level `let` gave for the whole process.
-    //
-    // A non-capturing closure handler is used instead of `SIG_IGN` deliberately, matching
-    // `ProcessSupervisor.swift`'s own `ignoreSIGPIPE` precedent: the Swift-vended `Darwin.SIG_IGN`
-    // constant is exported from the `libswift_DarwinFoundation3` overlay, which some of this repo's
-    // CI images don't ship — referencing it can make a binary fail to load ("Library not loaded:
-    // libswift_DarwinFoundation3.dylib"). The closure form avoids adding *this file's own*
-    // reference to that symbol. Note this target still ends up linking the dylib regardless, via
-    // `AnglesiteContainer`'s `apple/containerization` dependency (`ContainerizationOS/
-    // AsyncSignalHandler.swift` references `SIG_IGN` directly) — a pre-existing characteristic
-    // already shared by `AnglesiteContainerProbe`, not something this file can avoid on its own.
-    signal(SIGTERM, { _ in })
-    let sigtermSource = DispatchSource.makeSignalSource(signal: SIGTERM, queue: .main)
-    sigtermSource.setEventHandler {
-        Task {
+    TerminationCleanup.current.withLock {
+        $0 = {
             await peer.close()
             await containerSession.tearDown(siteID: siteID)
-            exit(0)
         }
     }
-    sigtermSource.resume()
-
-    async let httpTask: Void = httpBridge.run()
-    async let mcpTask: Void = mcpResponder.run()
-    async let heartbeatTask: Void = heartbeat.run()
-    _ = await (httpTask, mcpTask, heartbeatTask)
-
+    await withTaskCancellationHandler {
+        async let httpTask: Void = httpBridge.run()
+        async let mcpTask: Void = mcpResponder.run()
+        async let heartbeatTask: Void = heartbeat.run()
+        _ = await (httpTask, mcpTask, heartbeatTask)
+    } onCancel: {
+        Task { await peer.close() }
+    }
+    TerminationCleanup.current.withLock { $0 = nil }
+    await peer.close()
     await containerSession.tearDown(siteID: siteID)
-    exit(0)
 }
 
 // `main.swift` top-level code has no actor isolation the compiler can see, but this file's very

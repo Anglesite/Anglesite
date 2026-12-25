@@ -12,6 +12,8 @@
 	<key>com.apple.developer.icloud-services</key>
 	<array>
 		<string>CloudDocuments</string>
+		<!-- Where this device and the owner's Mac find each other (#1208 P4, #1432). -->
+		<string>CloudKit</string>
 	</array>
 	<!-- Cloudflare OAuth callback interception (#891), mirroring
 	     Resources/AnglesiteMobile.entitlements. -->
