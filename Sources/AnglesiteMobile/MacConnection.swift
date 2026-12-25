@@ -24,7 +24,7 @@ enum MacConnection {
                 guard UserDefaults.standard.string(forKey: announcedPairingKey) != pairing else { return }
                 try await CloudKitPairingService(container: container).announce(
                     deviceID: identity.deviceID, publicKeyData: identity.key.publicKeyData,
-                    displayName: identity.displayName)
+                    displayName: identity.displayName, macPublicKey: mac.pinnedPublicKey)
                 UserDefaults.standard.set(pairing, forKey: announcedPairingKey)
             },
             requests: CloudKitSessionRequests(container: container),

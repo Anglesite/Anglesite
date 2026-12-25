@@ -336,8 +336,14 @@ func helperDisplayName() -> String {
 /// `HelperAppDelegate`'s `application(_:didReceiveRemoteNotification:)` can hand pushes back to it —
 /// push is the latency optimization; the poll loop is the correctness floor (see
 /// `CloudKitPairingService`'s own doc comment).
+///
+/// - Parameter listening: `true` for the login item (#1432), whose peers scanned this Mac's code. It
+///   then doesn't announce this Mac, because the code has its key, and an announce would list this Mac
+///   as a device on the owner's other Macs. It also leaves announces for those Macs alone.
 @discardableResult
-func startPairingObservation(signingKey: DevicePairingKeyPair, pairedDevices: PairedDeviceStore) -> Bool {
+func startPairingObservation(
+    signingKey: DevicePairingKeyPair, pairedDevices: PairedDeviceStore, listening: Bool = false
+) -> Bool {
     guard processCarriesCloudKitEntitlement(containerIdentifier: anglesiteCloudKitContainerIdentifier) else {
         helperLog("""
             pairing observation is off: this build's code signature does not carry the \
@@ -354,25 +360,36 @@ func startPairingObservation(signingKey: DevicePairingKeyPair, pairedDevices: Pa
     let publicKeyData = signingKey.publicKeyData
     let displayName = helperDisplayName()
     Task {
-        do {
-            try await service.announce(
-                deviceID: ownDeviceID, publicKeyData: publicKeyData, displayName: displayName)
-            // Deliberately stable and parseable: this is how a peer that never saw this Mac's QR
-            // code (the P2 two-process harness, and any peer whose Mac runs a build without the
-            // shared-access-group entitlement — see `helperSigningKey()`) learns which announce
-            // record carries the key this process actually signs with.
-            helperLog("announced this Mac as device \(ownDeviceID) (\(displayName))")
-        } catch {
-            helperLog("""
-                could not announce this Mac (\(error)); a peer that has not already pinned this \
-                Mac's key has no way to verify the envelopes this process signs
-                """)
+        if !listening {
+            await announceThisMac(
+                over: service, deviceID: ownDeviceID, publicKeyData: publicKeyData, displayName: displayName)
         }
         for await announce in service.announcedDevices() where announce.deviceID != ownDeviceID {
+            if listening, announce.macPublicKey != publicKeyData { continue }
             pinAnnouncedDevice(announce, into: pairedDevices)
         }
     }
     return true
+}
+
+/// Publishes this Mac's own `DeviceAnnounceRecord`.
+func announceThisMac(
+    over service: CloudKitPairingService, deviceID: String, publicKeyData: Data, displayName: String
+) async {
+    do {
+        try await service.announce(
+            deviceID: deviceID, publicKeyData: publicKeyData, displayName: displayName)
+        // Deliberately stable and parseable: this is how a peer that never saw this Mac's QR
+        // code (the P2 two-process harness, and any peer whose Mac runs a build without the
+        // shared-access-group entitlement — see `helperSigningKey()`) learns which announce
+        // record carries the key this process actually signs with.
+        helperLog("announced this Mac as device \(deviceID) (\(displayName))")
+    } catch {
+        helperLog("""
+            could not announce this Mac (\(error)); a peer that has not already pinned this \
+            Mac's key has no way to verify the envelopes this process signs
+            """)
+    }
 }
 
 /// Records one observed announce in `pairedDevices`, or explains why it wasn't. See
@@ -799,7 +816,7 @@ func listenForSessions() async {
     }
     let signingKey = helperSigningKey()
     let pairedDevices = PairedDeviceStore.shared()
-    startPairingObservation(signingKey: signingKey, pairedDevices: pairedDevices)
+    startPairingObservation(signingKey: signingKey, pairedDevices: pairedDevices, listening: true)
     let requests = CloudKitSessionRequests(
         container: CKContainer(identifier: anglesiteCloudKitContainerIdentifier))
     SessionRequestsBox.shared.requests = requests
@@ -816,6 +833,8 @@ func listenForSessions() async {
                 try await serve(plan) { recordConnection(of: device, in: pairedDevices) }
             } catch {
                 helperLog("session \(request.sessionID) ended: \(error)")
+                // Once the handshake began, the peer has said goodbye by itself.
+                guard error is HelperSessionError else { return }
                 await sayGoodbye(over: SignedSignalingChannel(
                     wrapping: makeSignalingTransport(sessionID: request.sessionID),
                     signingKey: signingKey, peerPublicKey: device.pinnedPublicKey))

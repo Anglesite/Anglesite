@@ -129,11 +129,15 @@ public actor CloudKitPairingService {
     ///     CloudKit's per-record ceiling is 1 MB, so `CKAsset` (which exists for multi-megabyte
     ///     blobs) would add a round trip and a temp file for nothing.
     ///   - displayName: owner-facing device name for the pairing UI's device list.
-    public func announce(deviceID: String, publicKeyData: Data, displayName: String) async throws {
+    ///   - macPublicKey: the key of the Mac whose code this device scanned, so that the owner's other
+    ///     Macs can leave the announce alone (#1432).
+    public func announce(
+        deviceID: String, publicKeyData: Data, displayName: String, macPublicKey: Data? = nil
+    ) async throws {
         guard let database else { throw CloudKitUnavailable() }
         let record = DeviceAnnounceRecord(
             deviceID: deviceID, publicKeyData: publicKeyData,
-            displayName: displayName, createdAt: Date()
+            displayName: displayName, createdAt: Date(), macPublicKey: macPublicKey
         ).makeCloudKitRecord()
         let (saveResults, _) = try await database.modifyRecords(
             saving: [record], deleting: [], savePolicy: .allKeys, atomically: true)
@@ -315,6 +319,8 @@ public struct DeviceAnnounceRecord: Sendable, Equatable {
     public let displayName: String
     /// When the announcement was written. Also the freshness signal a re-announce changes.
     public let createdAt: Date
+    /// The key of the Mac that the announcement is for, or `nil` if it is for any.
+    public let macPublicKey: Data?
 
     /// Creates an announcement. The pairing flow builds these to publish; `init(record:)` builds
     /// them when reading peers' announcements back out of CloudKit.
@@ -325,11 +331,15 @@ public struct DeviceAnnounceRecord: Sendable, Equatable {
     ///     produces.
     ///   - displayName: owner-facing device name for the pairing UI.
     ///   - createdAt: when the announcement was written.
-    public init(deviceID: String, publicKeyData: Data, displayName: String, createdAt: Date) {
+    ///   - macPublicKey: the key of the Mac that it is for.
+    public init(
+        deviceID: String, publicKeyData: Data, displayName: String, createdAt: Date, macPublicKey: Data? = nil
+    ) {
         self.deviceID = deviceID
         self.publicKeyData = publicKeyData
         self.displayName = displayName
         self.createdAt = createdAt
+        self.macPublicKey = macPublicKey
     }
 }
 
@@ -346,6 +356,7 @@ extension DeviceAnnounceRecord {
         record["publicKey"] = publicKeyData as CKRecordValue
         record["displayName"] = displayName as CKRecordValue
         record["createdAt"] = createdAt as CKRecordValue
+        if let macPublicKey { record["macPublicKey"] = macPublicKey as CKRecordValue }
         return record
     }
 
@@ -364,7 +375,7 @@ extension DeviceAnnounceRecord {
         else { return nil }
         self.init(
             deviceID: deviceID, publicKeyData: publicKeyData,
-            displayName: displayName, createdAt: createdAt)
+            displayName: displayName, createdAt: createdAt, macPublicKey: record["macPublicKey"] as? Data)
     }
 }
 #endif

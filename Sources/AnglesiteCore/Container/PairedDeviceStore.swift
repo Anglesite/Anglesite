@@ -139,8 +139,12 @@ public final class PairedDeviceStore: Sendable {
     /// Looks up a paired device by its peer-supplied `deviceID` (not this store's own `id`) — the
     /// lookup `SignedSignalingChannel`/`CloudKitSignalingChannel` construction needs before
     /// opening a channel for an inbound connection request. `nil` for an unpaired/unknown device.
+    ///
+    /// Also `nil` for one that was revoked after it was paired but is still listed: a ``remove(id:)``
+    /// that broke off, or another process that saved a list it had loaded before the revoke.
     public func device(deviceID: String) throws -> PairedDevice? {
-        try load().first { $0.deviceID == deviceID }
+        let revokedAt = try revocationDate(deviceID: deviceID) ?? .distantPast
+        return try load().first { $0.deviceID == deviceID && $0.pairedAt > revokedAt }
     }
 
     private func persist(_ devices: [PairedDevice]) throws {

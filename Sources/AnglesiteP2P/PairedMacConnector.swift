@@ -1,6 +1,7 @@
 import AnglesiteCore
 import CryptoKit
 import Foundation
+import Synchronization
 
 /// Opens a connection to the Mac that a site is edited through. ``PairedMacConnector`` in production.
 public protocol MacConnecting: Sendable {
@@ -56,6 +57,34 @@ public struct RemoteDeviceIdentity: Sendable {
         try secrets.writeDevicePairingKeyPair(key)
         return RemoteDeviceIdentity(key: key, displayName: displayName)
     }
+}
+
+/// A signaling channel that notes whether the far end answered the offer.
+private final class AnswerNotingChannel: SignalingChannel {
+    private let inner: any SignalingChannel
+    private let answer = Mutex(false)
+
+    init(wrapping inner: any SignalingChannel) { self.inner = inner }
+
+    var sawAnswer: Bool { answer.withLock { $0 } }
+
+    func send(_ envelope: SignalingEnvelope) async throws { try await inner.send(envelope) }
+
+    func envelopes() -> AsyncStream<SignalingEnvelope> {
+        let (stream, continuation) = AsyncStream<SignalingEnvelope>.makeStream()
+        let envelopes = inner.envelopes()
+        let forwarding = Task {
+            for await envelope in envelopes {
+                if envelope.kind == .answer { answer.withLock { $0 = true } }
+                continuation.yield(envelope)
+            }
+            continuation.finish()
+        }
+        continuation.onTermination = { _ in forwarding.cancel() }
+        return stream
+    }
+
+    func close() async { await inner.close() }
 }
 
 /// Connects to the paired Mac (#1432): announces this device after a pairing, leaves a signed
@@ -115,8 +144,8 @@ public struct PairedMacConnector: MacConnecting {
         let request = try RemoteSessionRequest.signed(
             siteID: siteID, deviceID: identity.deviceID, macPublicKey: mac.pinnedPublicKey, with: identity.key)
         try await requests.post(request)
-        let signaling = SignedSignalingChannel(
-            wrapping: openSignaling(request.sessionID), signingKey: identity.key, peerPublicKey: mac.pinnedPublicKey)
+        let signaling = AnswerNotingChannel(wrapping: SignedSignalingChannel(
+            wrapping: openSignaling(request.sessionID), signingKey: identity.key, peerPublicKey: mac.pinnedPublicKey))
         do {
             return try await firstConnection(over: signaling, sessionID: request.sessionID, onAnswer: onAnswer)
         } catch {
@@ -129,15 +158,16 @@ public struct PairedMacConnector: MacConnecting {
 
     /// The handshake against the clock.
     private func firstConnection(
-        over signaling: any SignalingChannel, sessionID: String, onAnswer: @escaping @Sendable () async -> Void
+        over signaling: AnswerNotingChannel, sessionID: String, onAnswer: @escaping @Sendable () async -> Void
     ) async throws -> any P2PConnection {
         try await withThrowingTaskGroup(of: (any P2PConnection)?.self) { group in
             group.addTask {
                 do {
                     return try await openPeer(signaling)
                 } catch P2PConnectionError.closed {
-                    // The Mac said goodbye before the channels were open.
-                    throw MacConnectionError.refused
+                    // The Mac answers the handshake only once the site runs. So a goodbye before that
+                    // is about the site, and one after it, or a lost route, is about the network.
+                    throw signaling.sawAnswer ? MacConnectionError.unreachable : .refused
                 }
             }
             group.addTask {

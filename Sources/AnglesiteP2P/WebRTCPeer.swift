@@ -204,7 +204,9 @@ public actor WebRTCPeer: P2PConnection {
 
         signalingTask?.cancel()
         signalingTask = nil
-        try? await sendEnvelope(kind: .bye, payload: "")
+        // In a task of its own: `connect` also closes when its caller is canceled, and a canceled task
+        // may not send. The far end would then wait for its whole time limit.
+        await Task { try? await self.sendEnvelope(kind: .bye, payload: "") }.value
         await signaling.close()
 
         for dataChannel in dataChannels.values { dataChannel.close() }

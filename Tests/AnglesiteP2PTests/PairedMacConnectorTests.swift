@@ -21,10 +21,11 @@ struct PairedMacConnectorTests {
         func withdraw(sessionID: String) { withdrawn.append(sessionID) }
     }
 
-    /// A signaling channel that nothing comes in on.
+    /// A signaling channel on which only what a test puts in arrives.
     private actor SilentSignaling: SignalingChannel {
         private nonisolated let pair = AsyncStream<SignalingEnvelope>.makeStream()
         func send(_ envelope: SignalingEnvelope) {}
+        nonisolated func receive(_ envelope: SignalingEnvelope) { pair.continuation.yield(envelope) }
         nonisolated func envelopes() -> AsyncStream<SignalingEnvelope> { pair.stream }
         func close() { pair.continuation.finish() }
     }
@@ -97,6 +98,33 @@ struct PairedMacConnectorTests {
             _ = try await makeConnector(
                 Mailbox(takesAtOnce: true), startTimeout: .milliseconds(20), openPeer: Self.neverConnects
             ).connect(siteID: "site-1") {}
+        }
+    }
+
+    @Test("a connection that breaks off after the Mac's answer is about the network, not the site")
+    func brokenOffAfterAnswer() async {
+        let answer = SignalingEnvelope(seq: 1, sender: "helper", kind: .answer, payload: "")
+        let macKey = Self.macKey
+        await #expect(throws: MacConnectionError.unreachable) {
+            let connector = PairedMacConnector(
+                pairedMac: { Self.mac }, identity: { Self.phone }, announce: { _, _ in },
+                requests: Mailbox(takesAtOnce: true),
+                openSignaling: { _ in
+                    let channel = SilentSignaling()
+                    let signed = try! JSONEncoder().encode([
+                        "payload": answer.payload,
+                        "signature": try! macKey.sign(Data(answer.payload.utf8)).base64EncodedString(),
+                    ])
+                    var envelope = answer
+                    envelope.payload = String(decoding: signed, as: UTF8.self)
+                    channel.receive(envelope)
+                    return channel
+                },
+                openPeer: { signaling in
+                    for await _ in signaling.envelopes() { break }
+                    throw P2PConnectionError.closed
+                })
+            _ = try await connector.connect(siteID: "site-1") {}
         }
     }
 

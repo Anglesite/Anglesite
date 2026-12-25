@@ -63,6 +63,8 @@
          1. CloudKit signaling. Add to THIS file:
               com.apple.developer.icloud-container-identifiers = [iCloud.io.dwk.anglesite]
               com.apple.developer.icloud-services            = [CloudKit]
+              com.apple.developer.aps-environment            = production
+            (the last one is Push Notifications in the portal, and lets iCloud wake this helper),
             and add "CloudKit" to the existing com.apple.developer.icloud-services array in
             Resources/Anglesite.entitlements, which today lists only CloudDocuments (enough for
             iCloud Drive site storage, not for CloudKit).
