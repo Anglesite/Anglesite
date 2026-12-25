@@ -746,6 +746,10 @@ final class SiteWindowModel {
                 // very deploy that provisions the Group actor and writes `communityActorURL` is
                 // exactly the one that should unlock Website ▸ Moderation… live.
                 Task { [weak self] in await self?.refreshIsHostedCommunity() }
+                // The publish may be the one that puts the private feed online (#2733).
+                if self?.mainPaneMode == .contacts {
+                    Task { [weak self] in await self?.contacts.loadPrivateFeedAddress() }
+                }
             }
             if case .running = phase {
                 deploySound.play()

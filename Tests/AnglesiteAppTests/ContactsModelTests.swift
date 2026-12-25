@@ -319,9 +319,9 @@ struct ContactsModelTests {
 
     // MARK: Private feed address (#2733)
 
-    private static func makePublishedSite(_ siteConfig: String) throws -> CurrentSite {
+    private static func makeSite(config: String) throws -> CurrentSite {
         let site = try makeSite()
-        try Data(siteConfig.utf8).write(to: site.sourceDirectory.appendingPathComponent(".site-config"))
+        try Data(config.utf8).write(to: site.sourceDirectory.appendingPathComponent(".site-config"))
         return site
     }
 
@@ -330,8 +330,21 @@ struct ContactsModelTests {
         let model = ContactsModel(
             contactsProvider: FakeContactsProvider(result: .success([])),
             isPrivateFeedOffered: { $0.absoluteString == "https://me.example/contacts/feed" })
-        model.configure(site: try Self.makePublishedSite("DOMAIN=me.example\n"))
+        model.configure(site: try Self.makeSite(config: "SITE_URL=https://me.example\n"))
         #expect(model.privateFeedAddress == nil)
+
+        await model.loadPrivateFeedAddress()
+
+        #expect(model.privateFeedAddress?.absoluteString == "https://me.example/contacts/feed")
+    }
+
+    @Test("uses the site's own domain once it is attached")
+    func privateFeedAddressOnOwnDomain() async throws {
+        let model = ContactsModel(
+            contactsProvider: FakeContactsProvider(result: .success([])),
+            isPrivateFeedOffered: { _ in true })
+        model.configure(site: try Self.makeSite(
+            config: "SITE_URL=https://me.workers.dev\nDOMAIN=me.example\nCF_DOMAIN_ATTACHED=me.example\n"))
 
         await model.loadPrivateFeedAddress()
 
@@ -344,7 +357,7 @@ struct ContactsModelTests {
         let model = ContactsModel(
             contactsProvider: FakeContactsProvider(result: .success([])),
             isPrivateFeedOffered: { _ in await answers.next() })
-        model.configure(site: try Self.makePublishedSite("DOMAIN=me.example\n"))
+        model.configure(site: try Self.makeSite(config: "SITE_URL=https://me.example\n"))
 
         await model.loadPrivateFeedAddress()
         #expect(model.privateFeedAddress != nil)
@@ -352,13 +365,19 @@ struct ContactsModelTests {
         #expect(model.privateFeedAddress == nil)
     }
 
-    @Test("a site that was never published is not asked")
-    func privateFeedAddressUnpublished() async throws {
+    @Test("a site with no address of its own yet is not asked", arguments: [
+        "",
+        // The placeholder of a new site.
+        "SITE_URL=https://example.com\n",
+        // A domain that the owner chose but that isn't attached: it can still be someone else's site.
+        "DOMAIN=me.example\n",
+    ])
+    func privateFeedAddressUnpublished(config: String) async throws {
         let answers = AnswerQueue([true])
         let model = ContactsModel(
             contactsProvider: FakeContactsProvider(result: .success([])),
             isPrivateFeedOffered: { _ in await answers.next() })
-        model.configure(site: try Self.makeSite())
+        model.configure(site: try Self.makeSite(config: config))
 
         await model.loadPrivateFeedAddress()
 
@@ -377,7 +396,7 @@ struct ContactsModelTests {
                 for await _ in gate.stream { break }
                 return true
             })
-        model.configure(site: try Self.makePublishedSite("DOMAIN=me.example\n"))
+        model.configure(site: try Self.makeSite(config: "SITE_URL=https://me.example\n"))
         let load = Task { await model.loadPrivateFeedAddress() }
         for await _ in asked.stream { break }
 

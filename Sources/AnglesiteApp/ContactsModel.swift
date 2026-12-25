@@ -106,11 +106,16 @@ final class ContactsModel {
     /// only if so (#2733). A site that isn't published, can't be reached or has a Worker from before
     /// the feed's sign-in shows nothing, because its address would not work for a contact.
     ///
-    /// Runs each time the pane opens, not once per site: a publish, or a new domain, can change the
-    /// answer while the window stays open.
+    /// Takes the address from ``SiteAddress/homePage(in:)``, not `DeployCoordinator.resolveSiteURL`,
+    /// which also returns a domain that isn't attached yet. That domain can still be someone else's
+    /// site, with a private feed of its own.
+    ///
+    /// Runs each time the pane opens and after a publish while it is open, because a publish or a new
+    /// domain can change the answer.
     func loadPrivateFeedAddress() async {
         guard let sourceDirectory,
-            let siteURL = DeployCoordinator.resolveSiteURL(siteDirectory: sourceDirectory)
+            let siteURL = (try? WebsiteAnalyticsAsset.loadConfig(siteDirectory: sourceDirectory))
+                .flatMap(SiteAddress.homePage(in:))
                 .flatMap({ URL(string: $0) })
         else {
             privateFeedAddress = nil
