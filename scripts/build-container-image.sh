@@ -94,6 +94,15 @@ TEMPLATE_DIR="$REPO_ROOT/Resources/Template"
     || { echo "template manifests missing under $TEMPLATE_DIR" >&2; exit 1; }
 
 command -v docker >/dev/null 2>&1 || { echo "docker not found on PATH" >&2; exit 1; }
+# Without the plugin, docker reads `buildx create --name` as its own flags and reports only
+# "unknown flag: --name".
+if ! docker buildx version >/dev/null 2>&1; then
+    echo "This docker has no buildx plugin, which this script needs. Docker Desktop includes it." >&2
+    echo "With Homebrew: brew install docker-buildx, then do the step that brew prints." >&2
+    exit 1
+fi
+docker info >/dev/null 2>&1 \
+    || { echo "docker can't reach a Docker engine. Start one (such as Docker Desktop), then run this again." >&2; exit 1; }
 
 # Use a docker-container buildx builder explicitly so multi-platform builds don't depend on the
 # developer's globally active builder. Do not call `docker buildx use`; that would leave global
