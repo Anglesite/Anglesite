@@ -4065,6 +4065,8 @@ final class SiteWindowModel {
             await self?.publishOnRequest(siteID: siteID, onProgress: onProgress)
         }, checker: { [weak self] onProgress in
             await self?.checkOnRequest(siteID: siteID, onProgress: onProgress)
+        }, isReady: { [weak self] in
+            await self?.preview.activeContainerControl() != nil
         }, for: siteID)
         openSiteRegistration = (registry, registration)
     }

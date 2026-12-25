@@ -49,6 +49,23 @@ struct FakeBookmarking: SecurityScopedBookmarking {
         return RemoteBookmarkStore(fileURL: file)
     }
 
+    /// An iPhone or iPad names a site by its UUID, and its sites are the ones in this folder (#1432).
+    @Test func findsAPackageInTheUbiquityContainerByItsMarker() throws {
+        let container = FileManager.default.temporaryDirectory
+            .appendingPathComponent("ubiquity-\(UUID().uuidString)", isDirectory: true)
+        defer { try? FileManager.default.removeItem(at: container) }
+        let documents = container.appendingPathComponent("Documents", isDirectory: true)
+        try FileManager.default.createDirectory(at: documents, withIntermediateDirectories: true)
+        _ = try AnglesitePackage.createSkeleton(
+            at: documents.appendingPathComponent("Other.anglesite", isDirectory: true), displayName: "Other")
+        let (_, marker) = try AnglesitePackage.createSkeleton(
+            at: documents.appendingPathComponent("Mine.anglesite", isDirectory: true), displayName: "Mine")
+
+        let found = RemoteSiteResolver.package(siteID: marker.siteID.uuidString, inUbiquityContainer: container)
+        #expect(found?.lastPathComponent == "Mine.anglesite")
+        #expect(RemoteSiteResolver.package(siteID: UUID().uuidString, inUbiquityContainer: container) == nil)
+    }
+
     @Test func firstTimeGrantPersistsBookmarkAndReturnsSourceDirectory() async throws {
         let panelURL = URL(fileURLWithPath: "/tmp/MySite.anglesite")
         let sourceURL = panelURL.appendingPathComponent("Source")

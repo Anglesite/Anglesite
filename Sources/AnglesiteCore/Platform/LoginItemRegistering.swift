@@ -1,10 +1,10 @@
 import Foundation
 import Synchronization
-#if canImport(ServiceManagement)
+#if os(macOS)
 import ServiceManagement
 #endif
 
-/// Registers (or unregisters) this helper as a login item. Abstracted so tests exercise the
+/// Registers (or unregisters) the app's helper as a login item. Abstracted so tests exercise the
 /// decision logic without touching the real login-item database (`SMAppService` has no
 /// in-memory test mode and mutates real system state).
 public protocol LoginItemRegistering: Sendable {
@@ -29,9 +29,7 @@ extension LoginItemRegistering {
     }
 }
 
-/// Mirrors `SMAppService.Status`'s cases relevant to this helper's startup decision, without
-/// exposing the real enum (keeps this file compilable on non-Darwin per `Package.swift`'s
-/// existing platform-gating pattern for Darwin-only targets).
+/// Mirrors `SMAppService.Status`, which only macOS has.
 public enum LoginItemStatus: Sendable, Equatable {
     case notRegistered
     case enabled
@@ -39,15 +37,20 @@ public enum LoginItemStatus: Sendable, Equatable {
     case notFound
 }
 
-#if canImport(ServiceManagement)
-/// Production conformer over `SMAppService.agent`.
+#if os(macOS)
+/// Production conformer over `SMAppService.loginItem`: the helper app in the main app's
+/// `Contents/Library/LoginItems`. Registering it also starts it, and macOS starts it again at each
+/// login. Only the main app can register it.
 public struct SMAppServiceLoginItem: LoginItemRegistering {
-    private let service: SMAppService
+    /// The bundle identifier of the helper that serves an iPhone or iPad (#1208).
+    public static let remoteHelperIdentifier = "io.dwk.anglesite.remote"
 
-    /// - Parameter plistName: The launchd agent plist name registered under this bundle's
-    ///   `Contents/Library/LaunchAgents/` (SMAppService.agent's documented convention).
-    public init(plistName: String = "io.dwk.anglesite.remote.plist") {
-        self.service = SMAppService.agent(plistName: plistName)
+    private let identifier: String
+    private var service: SMAppService { SMAppService.loginItem(identifier: identifier) }
+
+    /// - Parameter identifier: The helper's bundle identifier.
+    public init(identifier: String = Self.remoteHelperIdentifier) {
+        self.identifier = identifier
     }
 
     public func status() -> LoginItemStatus {

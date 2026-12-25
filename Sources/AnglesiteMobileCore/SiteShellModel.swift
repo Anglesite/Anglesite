@@ -83,8 +83,8 @@ public final class SiteShellModel {
     ///   - registry: The content-type registry.
     ///   - editSessionRouter: The App Intent hand-off; `.shared` in production.
     ///   - pairedMacs: `PairedDeviceStore().load` in production; feeds each `EditSessionModel`.
-    ///   - makeEditRuntime: Builds an "Edit Site" session's runtime. Production hands out
-    ///     `PendingP2PSiteRuntime` until #1208 P4 ships the real `P2PSiteRuntime`.
+    ///   - makeEditRuntime: Builds an "Edit Site" session's runtime. The app passes
+    ///     one over `P2PSiteRuntime`; the default is for a build that can't reach a Mac.
     ///   - clientTransport: The transport for the post list's Micropub client; tests fake it.
     public init(
         sessions: any MicropubSessionProviding,

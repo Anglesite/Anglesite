@@ -19,7 +19,7 @@ struct PairingOnboardingScreen: View {
                 ContentUnavailableView {
                     Label("Pair Your Mac", systemImage: "qrcode.viewfinder")
                 } description: {
-                    Text("Editing your site happens through your Mac. In Anglesite on your Mac, open Settings, choose Devices, then scan the pairing code shown there.")
+                    Text("Editing your site happens through your Mac. In Anglesite on your Mac, open Settings and choose iPhone/iPad. Let your devices connect, then scan the pairing code shown there.")
                 } actions: {
                     Button("Scan Pairing Code") {
                         Task { await model.beginScan() }
