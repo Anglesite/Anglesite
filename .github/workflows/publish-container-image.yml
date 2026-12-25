@@ -1,0 +1,116 @@
+name: Publish container image
+
+# Builds the dev-server image that the packaged Linux app and Cloudflare Sandbox run, tests it, and
+# pushes it to ghcr.io (#1291). It runs only when a maintainer starts it (Actions ▸ this workflow ▸
+# Run workflow), as part of preparing a Linux release: container/README.md, "One digest per app
+# release". It changes nothing in the repo. A person still commits the digest it prints, because an
+# app release must run exactly the image its commit names (#1644's non-goals).
+#
+# Each platform is built on a runner with that processor, not under emulation, so that the image can
+# be run before it is pushed. The last job joins the two into the one digest that a release pins.
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}
+  cancel-in-progress: false
+
+env:
+  IMAGE: ghcr.io/anglesite/anglesite-devserver
+  # An attestation would add an "unknown" platform to the image that Apple `container` and
+  # Cloudflare can refuse (scripts/build-container-image.sh strips it from its own --push).
+  BUILDX_NO_DEFAULT_ATTESTATIONS: 1
+
+jobs:
+  build:
+    name: Build, test and push (${{ matrix.arch }})
+    # `main` only: a published image names a commit that everyone can find.
+    if: github.ref == 'refs/heads/main'
+    strategy:
+      matrix:
+        include:
+          - arch: amd64
+            runner: ubuntu-24.04
+          - arch: arm64
+            runner: ubuntu-24.04-arm
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 45
+    permissions:
+      contents: read
+      packages: write
+    env:
+      PLATFORM_TAG: build-${{ github.run_id }}-${{ matrix.arch }}
+    steps:
+      # Side by side, where the build script looks for the sidecar.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          path: anglesite
+          persist-credentials: false
+
+      # Same sidecar pin as ci.yml's build-test job; bump them together.
+      - name: Checkout MCP sidecar
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: Anglesite/anglesite-skills
+          ref: v1.16.2
+          path: anglesite-skills
+          persist-credentials: false
+
+      - name: Build
+        env:
+          PLATFORM: linux/${{ matrix.arch }}
+          IMAGE_REPO: ${{ env.IMAGE }}
+          IMAGE_TAG: ${{ env.PLATFORM_TAG }}
+        run: anglesite/scripts/build-container-image.sh
+
+      - name: Run a template site in it
+        run: anglesite/scripts/smoke-test-container-image.sh "$IMAGE:$PLATFORM_TAG"
+
+      # Only now, so that no dependency's install script ran next to a token that can push.
+      - name: Push
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin <<<"$GH_TOKEN"
+          docker push "$IMAGE:$PLATFORM_TAG"
+
+  publish:
+    name: Join both platforms
+    needs: build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      packages: write
+    steps:
+      - name: Join, and print the digest to pin
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin <<<"$GH_TOKEN"
+          # `dev` moves with each run. The second tag is this image's own, like the one that
+          # build-container-image.sh --push gives: a digest that no tag names is easy to delete by
+          # mistake, while a released app still downloads it.
+          tag="app-${GITHUB_SHA:0:12}-$(date -u +%Y%m%d%H%M%S)"
+          docker buildx imagetools create --tag "$IMAGE:dev" --tag "$IMAGE:$tag" \
+            "$IMAGE:build-$GITHUB_RUN_ID-amd64" "$IMAGE:build-$GITHUB_RUN_ID-arm64"
+          digest=$(docker buildx imagetools inspect "$IMAGE:$tag" --format '{{.Manifest.Digest}}')
+          [[ "$digest" =~ ^sha256:[0-9a-f]{64}$ ]] || { echo "::error::no digest for $IMAGE:$tag"; exit 1; }
+          docker buildx imagetools inspect "$IMAGE@$digest"
+          {
+            echo "### Published \`$IMAGE:$tag\`"
+            echo
+            echo "Pin this image for the next Linux release (container/README.md, \"One digest per app release\"):"
+            echo
+            echo '```sh'
+            echo "echo '$IMAGE@$digest' > container/CANONICAL_IMAGE_DIGEST"
+            echo "scripts/pin-cloudflare-canonical-image.sh"
+            echo "scripts/pin-cloudflare-canonical-image.sh --verify-public"
+            echo '```'
+            echo
+            echo "A new package starts out private. After the first run, make it public in the package's settings."
+          } >> "$GITHUB_STEP_SUMMARY"

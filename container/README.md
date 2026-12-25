@@ -124,8 +124,13 @@ from `LinuxDevImagePin.swift` (owner decision, 2026-12-22, #1291). There is no
 "latest" for the app to follow, so an image can't change under a released app, and
 a new image reaches people only with a new release. To prepare a Linux release:
 
-1. Run the two steps above, with `ANGLESITE_SIDECAR_SRC` at the sidecar release this
-   app version ships with, and commit the result.
+1. On GitHub, start the **Publish container image** workflow on `main` (Actions ▸ Publish
+   container image ▸ Run workflow). It builds each platform on its own kind of processor,
+   runs a template site in it (`scripts/smoke-test-container-image.sh`), and only then
+   pushes. Its summary shows the commands that pin the new digest. Run them and commit the
+   result. The two steps above do the same from a computer with Docker, but without the
+   test. For those, set `ANGLESITE_SIDECAR_SRC` to the sidecar release that this app
+   version ships with.
 2. Run `scripts/pin-cloudflare-canonical-image.sh --verify-public`. It fails unless
    anyone can download the pinned image, for both amd64 and arm64. A new GitHub
    package starts out **private**: after the very first push, make it public in the
@@ -134,6 +139,8 @@ a new image reaches people only with a new release. To prepare a Linux release:
    `ANGLESITE_PODMAN_PINNED_IMAGE_TEST=1 swift test --filter pinnedImageServesATemplateSite`.
 
 Never delete a pushed version that a release pins, because that release's new users
-could no longer start a preview. Each push gets its own `app-<commit>-<time>` tag, so a
-clean-up of untagged versions leaves them alone. An update downloads the new image
+could no longer start a preview. Each push gets its own `app-<commit>-<time>` tag. The
+workflow also tags the two platform images inside it, `build-<run>-<arch>`; keep those
+too, because the pinned digest points to them. After a push from a computer they have no
+tag, so never clean up untagged versions of this package. An update downloads the new image
 and leaves the old one in the owner's podman storage.
