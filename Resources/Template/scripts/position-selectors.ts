@@ -2,8 +2,9 @@
  * Finds the CSS selectors that depend on where an element sits: `figure > img`, `* + *`,
  * `img:first-child`. `webp-copies.ts` (Anglesite #1997) puts a `<picture>` around an `<img>`, which
  * gives the image a new parent and new neighbours, so such a selector would stop matching it (or
- * start to), and the published page would look different from the preview. It leaves a picture
- * that one of these selectors reaches as it is.
+ * start to), and the published page would look different from the preview. So would a selector that
+ * names `picture`, which had nothing to match before. It leaves a picture that one of these
+ * selectors reaches as it is.
  *
  * When in doubt it answers yes: a pseudo-class it doesn't know, and every state (`:hover`), counts
  * as matching. The cost of a wrong yes is one picture without a WebP copy.
@@ -24,6 +25,8 @@ interface Compound {
   anyOf: Selector[][];
   /** The arguments of `:has()`. */
   has: Selector[];
+  /** The arguments of `:not()`. */
+  not: Selector[];
 }
 
 /** `compounds[i]` and `compounds[i + 1]` are joined by `combinators[i]`. */
@@ -32,7 +35,13 @@ export interface Selector {
   combinators: Combinator[];
   /** Opened with a combinator (`:has(> img)`): `compounds[0]` stands for an element it doesn't name. */
   relative: boolean;
+  /** Its rule sets only properties of the element's own box, which `display: contents` takes away. */
+  boxOnly: boolean;
 }
+
+/** Properties of a box, none inherited: what a CSS reset sets on `img, picture, video`. */
+const BOX_PROPERTY =
+  /^(?:display|box-sizing|vertical-align|object-(?:fit|position)|(?:(?:min|max)-)?(?:width|height|inline-size|block-size)|(?:margin|padding|border)(?:-[a-z-]+)?)$/;
 
 const POSITIONAL_PSEUDO = /^(?:(?:first|last|only)-(?:child|of-type)|nth-.*)$/;
 
@@ -86,12 +95,21 @@ function nest(parents: string[], child: string): string[] {
   return parents.map((parent) => (child.includes("&") ? child.replaceAll("&", parent) : `${parent} ${child}`));
 }
 
-/** Every selector in `css`, as text: inside `@media` and other blocks, and with nesting resolved. */
-function selectorTexts(css: string): string[] {
-  const out: string[] = [];
+/** Whether a rule's body sets nothing but box properties, none of them `!important`. */
+function isBoxOnly(body: string): boolean {
+  if (/[{}]|!\s*important/i.test(body)) return false;
+  return body.split(";").every((declaration) => {
+    const property = declaration.split(":")[0].trim().toLowerCase();
+    return property === "" || BOX_PROPERTY.test(property);
+  });
+}
+
+/** Every selector in `css`: inside `@media` and other blocks too, and with nesting resolved. */
+function selectorsIn(css: string): Selector[] {
+  const out: Selector[] = [];
   const text = css.replace(/\/\*[\s\S]*?\*\//g, " ");
   /** The selectors each open block's own rules nest in, innermost last. */
-  const scopes: string[][] = [[]];
+  const scopes: Array<{ selectors: string[]; rule: Selector[]; start: number }> = [{ selectors: [], rule: [], start: 0 }];
   let from = 0;
   for (let i = 0; i < text.length; ) {
     const char = text[i];
@@ -101,17 +119,21 @@ function selectorTexts(css: string): string[] {
       i = skipGroup(text, i);
     } else if (char === "{") {
       const prelude = text.slice(from, i).trim();
-      const parents = scopes[scopes.length - 1];
+      const parents = scopes[scopes.length - 1].selectors;
       if (prelude.startsWith("@")) {
-        scopes.push(parents);
+        scopes.push({ selectors: parents, rule: [], start: i + 1 });
       } else {
         const selectors = splitList(prelude).flatMap((selector) => nest(parents, selector));
-        out.push(...selectors);
-        scopes.push(selectors);
+        const rule = selectors.map(parseSelector);
+        out.push(...rule);
+        scopes.push({ selectors, rule, start: i + 1 });
       }
       from = i += 1;
     } else if (char === "}") {
-      if (scopes.length > 1) scopes.pop();
+      if (scopes.length > 1) {
+        const { rule, start } = scopes.pop()!;
+        if (rule.length > 0 && isBoxOnly(text.slice(start, i))) for (const selector of rule) selector.boxOnly = true;
+      }
       from = i += 1;
     } else {
       if (char === ";") from = i + 1;
@@ -124,11 +146,11 @@ function selectorTexts(css: string): string[] {
 const NAME = /(?:[\w-]|[^\x00-\x7f]|\\.)+/y;
 
 function emptyCompound(): Compound {
-  return { tag: null, ids: [], classes: [], attributes: [], positional: false, anyOf: [], has: [] };
+  return { tag: null, ids: [], classes: [], attributes: [], positional: false, anyOf: [], has: [], not: [] };
 }
 
 function parseSelector(text: string): Selector {
-  const selector: Selector = { compounds: [], combinators: [], relative: false };
+  const selector: Selector = { compounds: [], combinators: [], relative: false, boxOnly: false };
   let compound: Compound | null = null;
   let combinator: Combinator | null = null;
   const current = (): Compound => {
@@ -180,7 +202,7 @@ function parseSelector(text: string): Selector {
       if (element) continue;
       if (POSITIONAL_PSEUDO.test(pseudo)) target.positional = true;
       else if (pseudo === "is" || pseudo === "where") target.anyOf.push(splitList(argument).map(parseSelector));
-      else if (pseudo === "not") target.positional ||= splitList(argument).map(parseSelector).some(dependsOnPosition);
+      else if (pseudo === "not") target.not.push(...splitList(argument).map(parseSelector));
       else if (pseudo === "has") target.has.push(...splitList(argument).map(parseSelector));
     } else {
       const value = name(i);
@@ -196,14 +218,22 @@ function dependsOnPosition(selector: Selector): boolean {
   return (
     selector.combinators.some((combinator) => combinator !== " ") ||
     selector.compounds.some(
-      (compound) => compound.positional || compound.has.some(dependsOnPosition) || compound.anyOf.flat().some(dependsOnPosition),
+      (compound) => compound.positional || [...compound.has, ...compound.not, ...compound.anyOf.flat()].some(dependsOnPosition),
     )
   );
 }
 
-/** The selectors in `css` that depend on an element's position, parsed once for many elements. */
+/** Whether `selector` names an element that wrapping an image adds. */
+function namesWrapper(selector: Selector): boolean {
+  return selector.compounds.some(
+    ({ tag, has, not, anyOf }) =>
+      tag === "picture" || tag === "source" || [...has, ...not, ...anyOf.flat()].some(namesWrapper),
+  );
+}
+
+/** The selectors in `css` that wrapping an image can change, parsed once for many elements. */
 export function positionSelectors(css: string): Selector[] {
-  return selectorTexts(css).map(parseSelector).filter(dependsOnPosition);
+  return selectorsIn(css).filter((selector) => dependsOnPosition(selector) || namesWrapper(selector));
 }
 
 // ---------------------------------------------------------------------------
@@ -247,11 +277,24 @@ function reaches(element: PageElement, selector: Selector): boolean {
     const before = index > 0 && selector.combinators[index - 1] !== " ";
     const after = selector.combinators[index] === "+" || selector.combinators[index] === "~";
     const nested = compound.anyOf.flat().some((option) => reaches(element, option));
-    return (before || after || compound.positional || nested) && matchesUpTo(element, selector, index);
+    const positional = compound.positional || compound.not.some(dependsOnPosition);
+    return (before || after || positional || nested) && matchesUpTo(element, selector, index);
   });
 }
 
-/** Whether any of `selectors` would match differently if `element` got a new parent. */
+/** Whether `selector`, which names `picture`, would start or stop matching around a wrapped `element`. */
+function reachesWrapped(element: PageElement, selector: Selector): boolean {
+  if (!namesWrapper(selector)) return false;
+  // `figure:has(picture)`, `img:not(picture img)`: true or false for an element that isn't worked out.
+  if (selector.compounds.some(({ has, not }) => [...has, ...not].some(namesWrapper))) return true;
+  // `img, picture { max-width: 100% }`: the wrapper has no box to set this on.
+  if (selector.boxOnly && selector.compounds.at(-1)?.tag === "picture") return false;
+  const wrapper: PageElement = { ...element, tag: "picture", attributes: new Map([["style", ""]]) };
+  const wrapped: PageElement = { ...element, parent: wrapper, previous: null };
+  return selector.compounds.some((_, index) => matchesUpTo(wrapper, selector, index) || matchesUpTo(wrapped, selector, index));
+}
+
+/** Whether any of `selectors` could match differently if `element` were wrapped in a `<picture>`. */
 export function styledByPosition(element: PageElement, selectors: Selector[]): boolean {
-  return selectors.some((selector) => reaches(element, selector));
+  return selectors.some((selector) => reaches(element, selector) || reachesWrapped(element, selector));
 }

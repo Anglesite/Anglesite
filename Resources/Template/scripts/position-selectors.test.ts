@@ -10,6 +10,7 @@ function reaches(css: string, html: string): boolean {
 }
 
 const FIGURE = `<main><figure class="hero"><img class="u-photo" src="/a.jpg"><figcaption>x</figcaption></figure></main>`;
+const LIST = `<ul class="g"><li>One<li><img src="/a.jpg"></ul>`;
 const SECOND = `<div class="body"><p>One</p><img src="/a.jpg"><p>Two</p></div>`;
 
 for (const [css, html] of [
@@ -27,6 +28,18 @@ for (const [css, html] of [
   [".body > * + *", SECOND],
   ["p + img", SECOND],
   ["p ~ *", SECOND],
+  ["ul.g > li > img", LIST],
+  ["body > figure > img", `<figure><img src="/a.jpg"></figure>`],
+  // Naming the wrapper: nothing to match in the preview, but it is there on the published page.
+  ["picture img", FIGURE],
+  [".hero picture", FIGURE],
+  ["picture + figcaption", FIGURE],
+  [":is(picture, video) img", FIGURE],
+  ["figure:has(picture)", FIGURE],
+  ["figure:has(source)", FIGURE],
+  ["img:not(picture img)", FIGURE],
+  ["picture { color: red }", FIGURE],
+  ["picture { display: block !important }", FIGURE],
   // Wrapped in at-rules, nested, after a comment, in a list.
   ["@media (width > 40rem) { @supports (display: grid) { figure > img { width: 1px } } }", FIGURE],
   [".hero { color: red; > img { width: 1px } }", FIGURE],
@@ -34,7 +47,7 @@ for (const [css, html] of [
   ["/* } */ a, figure > img:hover { width: 1px }", FIGURE],
 ] as const) {
   test(`reaches the image: ${css}`, () => {
-    assert.equal(reaches(css.includes("{") ? css : `${css} { width: 1px }`, html), true);
+    assert.equal(reaches(css.includes("{") ? css : `${css} { color: red }`, html), true);
   });
 }
 
@@ -52,6 +65,12 @@ for (const [css, html] of [
   ["figcaption:first-child", FIGURE],
   ["figure > p + img", FIGURE],
   ["figure:has(img)", FIGURE],
+  ["img:not(.wide)", FIGURE],
+  // A reset sets only the wrapper's own box, and it has none.
+  ["img, picture, video, svg { display: block; max-width: 100% }", FIGURE],
+  [".other picture img", FIGURE],
+  ["aside picture { color: red }", FIGURE],
+  ["video source", FIGURE],
   ["figure:has(> figcaption)", FIGURE],
   ["figure > img::before-x, a", `<p><img></p>`],
   ["p + p", SECOND],
@@ -60,10 +79,10 @@ for (const [css, html] of [
   ["@keyframes x { from { width: 1px } 50% { width: 2px } }", FIGURE],
 ] as const) {
   test(`leaves the image alone: ${css}`, () => {
-    assert.equal(reaches(css.includes("{") ? css : `${css} { width: 1px }`, html), false);
+    assert.equal(reaches(css.includes("{") ? css : `${css} { color: red }`, html), false);
   });
 }
 
-test("only the selectors that depend on position are kept", () => {
+test("only the selectors that wrapping an image can change on position are kept", () => {
   assert.equal(positionSelectors("img{} .a .b{} .a>.b{} li:last-child{}").length, 2);
 });

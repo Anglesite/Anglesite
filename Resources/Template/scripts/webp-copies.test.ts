@@ -135,14 +135,56 @@ test("a file of the owner's own with the copy's name is neither replaced nor off
   });
 });
 
-test("animated PNGs and HDR photos stay as they are", async () => {
+test("imported stylesheets count, also when they import each other", async () => {
+  const figure = `<figure><img src="/a.jpg"></figure>`;
+  await withCopies(
+    {
+      "linked.html": `<link rel="stylesheet" href="/css/m.css">${figure}`,
+      "inline.html": `<style>@import url(/css/n.css) screen;</style>${figure}`,
+      "other.html": `<style>@import "https://other.example/x.css";</style>${figure}`,
+      "css/m.css": `@import "n.css";`,
+      "css/n.css": `@import url("m.css"); figure > img { width: 100% }`,
+      "a.jpg": JPEG,
+    },
+    ({ result }) => assert.deepEqual(result.pages, ["other.html"]),
+  );
+});
+
+test("a page's microformats read the same with the copies as without", async () => {
+  const require = createRequire(import.meta.url);
+  const { mf2 } = require("microformats-parser") as typeof import("microformats-parser");
+  const html = [
+    `<p class="h-card"><img src="/a.jpg" alt="Jane"> <a href="/">Jane</a></p>`,
+    `<a class="h-card" href="/"><img src="/a.jpg" alt="Jane"></a>`,
+    `<div class="card h-card"><span><img src="/a.jpg" alt="Jane"></span></div>`,
+    `<a class="h-card" href="/"><img class="u-photo" src="/a.jpg" alt="Jane"></a>`,
+    `<article class="h-entry"><p class="p-name">Hi <img src="/a.jpg" alt="there"></p><img class="u-photo" src="/a.jpg" alt=""></article>`,
+  ].join("");
+  await withCopies({ "index.html": html, "a.jpg": JPEG }, ({ read }) => {
+    const options = { baseUrl: "https://site.example/" };
+    assert.deepEqual(mf2(read("index.html"), options), mf2(html, options));
+    // The two with a `u-photo` can still have a copy.
+    assert.equal(read("index.html").split("<picture").length - 1, 2);
+  });
+});
+
+test("animated PNGs, 16-bit PNGs and HDR photos stay as they are", async () => {
   // An animation chunk where a real one sits: after the header, before the image data.
   const header = 8 + 25;
   const chunk = Buffer.concat([Buffer.from([0, 0, 0, 8]), Buffer.from("acTL"), Buffer.alloc(12)]);
   const animated = Buffer.concat([PNG.subarray(0, header), chunk, PNG.subarray(header)]);
+  const deep: Buffer = await drawing().toColourspace("rgb16").png().toBuffer();
+  assert.equal((await sharp(deep).metadata()).depth, "ushort");
   const hdr = Buffer.concat([JPEG, Buffer.from(`xmlns:hdrgm="…" hdrgm:Version="1.0"`)]);
+  const iso = Buffer.concat([JPEG, Buffer.from("urn:iso:std:iso:ts:21496:-1\0")]);
   await withCopies(
-    { "index.html": `<img src="/a.png"><img src="/hdr.jpg">`, "a.png": animated, "hdr.jpg": hdr },
+    {
+      "index.html": `<img src="/a.png"><img src="/deep.png"><img src="/hdr.jpg"><img src="/iso.jpg">`,
+      "a.png": animated,
+      "deep.png": deep,
+      "hdr.jpg": hdr,
+      "iso.jpg": iso,
+    },
     ({ result }) => assert.deepEqual(result.copied, []),
   );
 });

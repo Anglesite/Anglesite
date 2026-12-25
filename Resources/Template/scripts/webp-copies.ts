@@ -17,11 +17,13 @@
  *
  * Left as they are:
  * - a picture whose copy would save less than a tenth, or less than 2 KB;
- * - GIFs, SVGs, pictures that are WebP or AVIF already, animated PNGs, and HDR photos, whose extra
- *   brightness the copy would lose;
+ * - GIFs, SVGs, pictures that are WebP or AVIF already, animated PNGs, and what WebP can't hold:
+ *   16-bit PNGs, and the extra brightness of HDR photos;
  * - an `<img>` that already offers a choice (`srcset`, or inside a `<picture>`);
  * - an `<img>` that a stylesheet selects by its position (`figure > img`): the `<picture>` around
  *   it would stop the rule from matching (`position-selectors.ts`);
+ * - an `<img>` that a microformat takes its photo from without a `u-photo` class, for the same
+ *   reason;
  * - pictures from other sites, CSS backgrounds, and pages rendered on request (an EmDash site's
  *   articles), which aren't in the build.
  *
@@ -46,11 +48,13 @@ const MIN_SAVING_BYTES = 2048;
 /** Part of every cache key: change it when the encoding below changes. */
 const ENCODING = "1";
 const COPY_SUFFIX = ".webp";
+/** An `@import`, with its address in quotes, in `url()` or both. */
+const IMPORT_PATTERN = /@import\s+(?:url\(\s*)?(?:"([^"]*)"|'([^']*)'|([^\s"');]+))/gi;
 const CONVERTED_EXTENSION = /\.(?:jpe?g|png)$/i;
 
 /** The part of `sharp` used here. Its own types aren't imported: a site may not have the package. */
 interface SharpImage {
-  metadata(): Promise<{ space?: string; channels?: number; xmp?: Uint8Array }>;
+  metadata(): Promise<{ space?: string; channels?: number; depth?: string; xmp?: Uint8Array }>;
   rotate(): SharpImage;
   keepIccProfile(): SharpImage;
   /** Missing from the `sharp` that sites on an older Astro have. */
@@ -106,9 +110,9 @@ function isAnimatedPng(bytes: Buffer): boolean {
   return animation !== -1 && animation < bytes.indexOf("IDAT");
 }
 
-/** Whether a photo carries an HDR gain map (Ultra HDR, or Apple's own), which WebP can't hold. */
+/** Whether a photo carries an HDR gain map (Ultra HDR, ISO 21496-1 or Apple's own), which WebP can't hold. */
 function hasGainMap(bytes: Buffer): boolean {
-  return bytes.includes("hdrgm:") || bytes.includes("HDRGainMap");
+  return ["hdrgm:", "urn:iso:std:iso:ts:21496", "HDRGainMap"].some((marker) => bytes.includes(marker));
 }
 
 /** The WebP bytes for a picture, or `null` when it should stay as it is. */
@@ -117,7 +121,8 @@ async function encode(bytes: Buffer, sharp: Sharp): Promise<Uint8Array | null> {
   const png = bytes.subarray(0, 4).equals(Buffer.from([0x89, 0x50, 0x4e, 0x47]));
   if (!(jpeg && !hasGainMap(bytes)) && !(png && !isAnimatedPng(bytes))) return null;
 
-  const { space, channels = 0, xmp } = await sharp(bytes).metadata();
+  const { space, channels = 0, depth, xmp } = await sharp(bytes).metadata();
+  if (depth === "ushort") return null;
   // `rotate()` applies the photo's own orientation, which the copy doesn't carry.
   let image = sharp(bytes).rotate();
   // A profile describes the color space it came with. Only an RGB picture stays in its own;
@@ -180,6 +185,16 @@ class CopyCache {
 // Pages
 // ---------------------------------------------------------------------------
 
+/**
+ * Whether a microformat may take `img` as its photo from where it sits. Without a `u-photo`, an
+ * h-card's photo is its only child image (or its only child's), and a `<picture>` in between hides it.
+ */
+function isImpliedPhoto(img: PageElement): boolean {
+  const has = (element: PageElement | null | undefined, name: RegExp) => name.test(element?.attributes.get("class") ?? "");
+  const root = /(?:^|\s)h-[a-z]/;
+  return !has(img, /(?:^|\s)u-[a-z]/) && (has(img.parent, root) || has(img.parent?.parent, root));
+}
+
 /** One `<img>` that may be offered a copy. */
 interface Candidate {
   element: PageElement;
@@ -187,9 +202,20 @@ interface Candidate {
   file: string;
 }
 
+interface Stylesheet {
+  selectors: Selector[];
+  /** The addresses it imports, as written. */
+  imports: string[];
+}
+
+function readStylesheet(css: string): Stylesheet {
+  const imports = [...css.matchAll(IMPORT_PATTERN)].map((match) => match[1] ?? match[2] ?? match[3]);
+  return { selectors: positionSelectors(css), imports };
+}
+
 class Site {
   private readonly index: OutputIndex;
-  private readonly stylesheets = new Map<string, Selector[]>();
+  private readonly stylesheets = new Map<string, Stylesheet>();
 
   constructor(
     private readonly distDir: string,
@@ -206,13 +232,25 @@ class Site {
     return this.index.servedFile(resolvePath(target.path, urlPathForDistPath(page)));
   }
 
-  private stylesheet(file: string): Selector[] {
-    let selectors = this.stylesheets.get(file);
-    if (!selectors) {
-      selectors = positionSelectors(readFileSync(join(this.distDir, file), "utf-8"));
-      this.stylesheets.set(file, selectors);
+  /**
+   * The selectors that a stylesheet link on `from` (a page, or another stylesheet) brings, with
+   * those of the stylesheets it imports. One from another site is left out: the site's CSP
+   * (`style-src 'self'`) blocks it.
+   */
+  private linked(reference: string, from: string, seen: Set<string>): Selector[] {
+    const file = this.resolve(reference, from);
+    if (file === null || seen.has(file)) return [];
+    seen.add(file);
+    let sheet = this.stylesheets.get(file);
+    if (!sheet) {
+      sheet = readStylesheet(readFileSync(join(this.distDir, file), "utf-8"));
+      this.stylesheets.set(file, sheet);
     }
-    return selectors;
+    return this.applied(sheet, file, seen);
+  }
+
+  private applied({ selectors, imports }: Stylesheet, from: string, seen: Set<string>): Selector[] {
+    return [...selectors, ...imports.flatMap((reference) => this.linked(reference, from, seen))];
   }
 
   /** The pictures on a page that may be offered a copy. */
@@ -223,19 +261,20 @@ class Site {
     for (const element of elements) {
       const { attributes } = element;
       if (element.tag !== "img" || attributes.has("srcset") || attributes.has("data-no-webp")) continue;
-      if (closestTag(element, "picture") || closestTag(element, "svg")) continue;
+      if (closestTag(element, "picture") || closestTag(element, "svg") || isImpliedPhoto(element)) continue;
       const file = this.resolve(attributes.get("src") ?? "", page);
       if (file !== null && CONVERTED_EXTENSION.test(file)) candidates.push({ element, file });
     }
     if (candidates.length === 0) return [];
 
     const selectors: Selector[] = [];
+    const seen = new Set<string>();
     for (const { tag, attributes, end } of elements) {
       if (tag === "style") {
-        selectors.push(...positionSelectors(html.slice(end, html.toLowerCase().indexOf("</style", end))));
+        const css = html.slice(end, html.toLowerCase().indexOf("</style", end));
+        selectors.push(...this.applied(readStylesheet(css), page, seen));
       } else if (tag === "link" && /\bstylesheet\b/i.test(attributes.get("rel") ?? "")) {
-        const file = this.resolve(attributes.get("href") ?? "", page);
-        if (file !== null) selectors.push(...this.stylesheet(file));
+        selectors.push(...this.linked(attributes.get("href") ?? "", page, seen));
       }
     }
     return candidates.filter(({ element }) => !styledByPosition(element, selectors));
