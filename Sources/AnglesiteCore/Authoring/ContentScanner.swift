@@ -121,17 +121,24 @@ public enum ContentScanner {
         var out: [SiteContentGraph.Post] = []
         for collection in knownCollections {
             let dir = contentDir.appendingPathComponent(collection)
-            let conventional = DeclaredCollection.conventional(collection)
             for abs in walk(dir) {
                 let relPosix = relativePosix(abs, from: projectRoot)
                 if !isEntryFile(relPosix) || ownPaths.contains(relPosix) { continue }
                 out.append(entry(
-                    abs, filePath: relPosix, siteID: siteID, collection: collection,
-                    fileSlug: basenameWithoutExtension(abs), entryID: conventional.entryID(relPosix),
+                    abs, filePath: relPosix, siteID: siteID,
+                    collection: addresses.collection(ofFile: relPosix) ?? .conventional(collection),
                     routeBase: addresses.folder(ofCollection: collection)))
             }
         }
         return out + own
+    }
+
+    /// The address `/<collection>/<file name>/` of each entry in a collection that Anglesite knows.
+    /// It was taken for the real one until #2772, so the last publish can have it on record.
+    static func formerAddresses(projectRoot: URL) -> Set<String> {
+        Set(scanPosts(projectRoot, siteID: "")
+            .filter { knownCollections.contains($0.collection) && $0.filePath.hasPrefix("src/content/\($0.collection)/") }
+            .map { EntryAddresses.encoded(EntryAddresses.path(collection: $0.collection, folder: nil, slug: $0.slug)) })
     }
 
     /// The entries of the collections the site brought itself (#2675), from the folders its content
@@ -148,8 +155,7 @@ public enum ContentScanner {
                 let relPosix = relativePosix(abs, from: projectRoot)
                 guard collection.contains(relPosix), seen.insert(relPosix).inserted else { continue }
                 let post = entry(
-                    abs, filePath: relPosix, siteID: siteID, collection: collection.name,
-                    fileSlug: collection.entryID(relPosix), declaration: collection,
+                    abs, filePath: relPosix, siteID: siteID, collection: collection,
                     routeBase: addresses.folder(ofCollection: collection.name))
                 // Two files can have the same `slug`; the owner sees both.
                 let isNew = ids.insert(post.id).inserted
@@ -160,12 +166,13 @@ public enum ContentScanner {
     }
 
     private static func entry(
-        _ abs: URL, filePath: String, siteID: String, collection: String, fileSlug: String,
-        entryID: String? = nil, declaration: DeclaredCollection? = nil, routeBase: String? = nil
+        _ abs: URL, filePath: String, siteID: String, collection: DeclaredCollection, routeBase: String?
     ) -> SiteContentGraph.Post {
         let fm = readFrontmatter(abs)
         let ownSlug = stringField(fm, "slug")
-        let slug = ownSlug ?? fileSlug
+        let entryID = collection.entryID(filePath)
+        // An entry of a collection that Anglesite knows is identified by its file's name alone.
+        let slug = ownSlug ?? (collection.isSiteOwn ? entryID : basenameWithoutExtension(abs))
         let title = stringField(fm, "title")
             ?? stringField(fm, "name")
             ?? stringField(fm, "itemReviewed")
@@ -173,9 +180,9 @@ public enum ContentScanner {
         let tags: [String]
         if case let .array(t)? = fm["tags"] { tags = t } else { tags = [] }
         return SiteContentGraph.Post(
-            id: "\(siteID):post:\(declaration?.identifier(slug: slug) ?? slug)",
+            id: "\(siteID):post:\(collection.isSiteOwn ? collection.identifier(slug: slug) : slug)",
             siteID: siteID,
-            collection: collection,
+            collection: collection.name,
             slug: slug,
             title: title,
             draft: fm["draft"] == .bool(true),
@@ -187,7 +194,7 @@ public enum ContentScanner {
             lastModified: mtime(abs),
             routeBase: routeBase,
             addressSlug: ownSlug == nil && entryID != slug ? entryID : nil,
-            hasKnownAddress: declaration?.files.hasCustomIDs != true
+            hasKnownAddress: !collection.hasUnknownIDs
         )
     }
 

@@ -11,7 +11,7 @@ import AnglesiteCore
 @Suite struct RepurposeModelTests {
     private struct StubRepurposer: PostRepurposing {
         let variants: [PlatformPostVariant]
-        func variants(post: PostSource, postURL: String, specs: [PlatformPostSpec], preamble: String?,
+        func variants(post: PostSource, postURL: String?, specs: [PlatformPostSpec], preamble: String?,
                      siteID: String, siteDirectory: URL) async -> [PlatformPostVariant] {
             variants
         }

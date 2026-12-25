@@ -95,31 +95,62 @@ struct EntryAddressesTests {
             == "https://owner.example/hello/")
     }
 
-    @Test("a site's own collection has the same address in the preview and in what is sent")
-    func ownCollection() async throws {
+    /// The loader's base is the folder above the entries, so `work/` is part of their ids.
+    @Test("a loader's base counts for a collection of the site and for a known one", arguments: ["projects", "work", "blog"])
+    func loaderBase(collection: String) async throws {
+        let folder = collection == "projects" ? "work" : collection
         let root = try site([
             "src/content.config.ts": """
-            export const collections = { projects: defineCollection({ loader: glob({ pattern: 'work/*.md', base: './src/content' }) }) };
+            export const collections = { \(collection): defineCollection({ loader: glob({ pattern: '\(folder)/*.md', base: './src/content' }) }) };
             """,
-            "src/pages/[...slug].astro": Self.entryPage("projects"),
-            "src/content/work/hello.md": Self.entry,
+            "src/pages/[...slug].astro": Self.entryPage(collection),
+            "src/content/\(folder)/hello.md": Self.entry,
         ])
-        for (place, path) in try await addresses(ofOnlyEntryIn: root) { #expect(path == "/work/hello/", "\(place)") }
+        for (place, path) in try await addresses(ofOnlyEntryIn: root) { #expect(path == "/\(folder)/hello/", "\(place)") }
     }
 
-    @Test("an address that the site works out in code isn't sent or shown as a guess")
-    func unknownAddress() async throws {
+    @Test("an address that the site works out in code isn't sent or shown as a guess", arguments: ["projects", "posts"])
+    func unknownAddress(collection: String) async throws {
         let root = try site([
             "src/content.config.ts": """
-            export const collections = { projects: defineCollection({ loader: glob({
-              pattern: '*.md', base: 'src/content/projects', generateId: ({ entry }) => entry.slice(3) }) }) };
+            export const collections = { \(collection): defineCollection({ loader: glob({
+              pattern: '*.md', base: 'src/content/\(collection)', generateId: ({ entry }) => entry.slice(3) }) }) };
             """,
-            "src/pages/[slug].astro": Self.entryPage("projects"),
-            "src/content/projects/01-hello.md": Self.entry,
+            "src/pages/[slug].astro": Self.entryPage(collection),
+            "src/content/\(collection)/01-hello.md": Self.entry,
         ])
         let found = try await addresses(ofOnlyEntryIn: root)
         // Selecting the entry shows the folder that lists it.
         #expect(found == ["preview": "/", "webmentions": nil, "site document": nil, "search": nil])
+        let post = try #require(PostSource.load(slug: "01-hello", sourceDirectory: root))
+        #expect(post.url(domain: "owner.example") == nil)
+    }
+
+    /// The template loads `blog` through a function, for a site that gets it from EmDash.
+    @Test("a known collection with a loader that isn't read keeps the address of its file's name")
+    func unreadLoader() async throws {
+        let root = try site([
+            "src/content.config.ts": "export const collections = { blog: defineCollection({ loader: collectionLoader('blog') }) };",
+            "src/pages/[slug].astro": Self.entryPage("blog"),
+            "src/content/blog/hello.md": Self.entry,
+        ])
+        for (place, path) in try await addresses(ofOnlyEntryIn: root) { #expect(path == "/hello/", "\(place)") }
+    }
+
+    /// The last publish recorded the addresses that Anglesite had guessed.
+    @Test("a corrected address doesn't count as a page that is gone")
+    func correctedAddressIsNotGone() throws {
+        let root = try site([
+            "src/pages/[slug].astro": Self.entryPage("posts"),
+            "src/content/posts/hello.md": Self.entry,
+            "src/content/notes/2026/one.md": Self.entry,
+        ])
+        let current = ContentScanner.scan(projectRoot: root, siteID: siteID).posts.compactMap(postAddress(for:))
+        #expect(Set(current) == ["/hello/", "/notes/2026/one/"])
+        let warnings = RouteCoverageScanner.scan(
+            currentRoutes: current, previousRoutes: ["/posts/hello/", "/notes/one/", "/posts/deleted/", "/about"],
+            redirectSources: [], formerAddresses: ContentScanner.formerAddresses(projectRoot: root))
+        #expect(warnings.map { $0.message.split(separator: " ").first } == ["/about", "/posts/deleted/"])
     }
 
     @Test("an entry in a folder has Astro's id in its address", arguments: [

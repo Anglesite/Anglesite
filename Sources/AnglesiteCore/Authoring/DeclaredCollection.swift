@@ -42,6 +42,8 @@ public struct DeclaredCollection: Sendable, Equatable {
         var patterns: [String] = []
         /// Whether the site works out the entries' ids itself (`generateId`).
         var hasCustomIDs = false
+        /// Whether the loader is written in a way that isn't read, so that its ids can be custom.
+        var isLoaderUnread = false
     }
 
     /// What is known about the collection's fields.
@@ -76,6 +78,11 @@ public struct DeclaredCollection: Sendable, Equatable {
         guard let directory else { return false }
         return !ContentScanner.knownCollections.contains(name) || directory != "src/content/\(name)"
     }
+
+    /// Whether the entries' addresses can't be known, because the site works out their ids in code.
+    /// The template loads `blog` through a function of its own, which isn't read, so a loader that
+    /// isn't read says nothing about a collection that Anglesite knows.
+    var hasUnknownIDs: Bool { files.hasCustomIDs && (isSiteOwn || !files.isLoaderUnread) }
 
     /// Whether an entry with this field stops the site's build. `false` when that isn't sure,
     /// because the schema has more than was read.

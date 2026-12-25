@@ -18,11 +18,11 @@ public struct PostSource: Sendable, Equatable {
     public let body: String
     /// Site-relative path of the source file (e.g. `src/content/blog/hello.md`).
     public let filePath: String
-    /// The path of the post's page on the site (e.g. `/blog/hello/`).
-    public let address: String
+    /// The path of the post's page on the site (e.g. `/blog/hello/`), or `nil` when the site works
+    /// it out in code.
+    public let address: String?
 
-    /// Memberwise initializer, public so tests can build fixtures without touching disk. Without an
-    /// `address`, the post has the template's `/<collection>/<slug>/`.
+    /// Memberwise initializer, public so tests can build fixtures without touching disk.
     public init(collection: String, slug: String, title: String, description: String?,
                 tags: [String], body: String, filePath: String, address: String? = nil) {
         self.collection = collection
@@ -32,7 +32,7 @@ public struct PostSource: Sendable, Equatable {
         self.tags = tags
         self.body = body
         self.filePath = filePath
-        self.address = address ?? EntryAddresses.path(collection: collection, folder: nil, slug: slug)
+        self.address = address
     }
 
     /// Finds `src/content/<collection>/<slug>.{md,mdoc}` across all collections.
@@ -75,8 +75,10 @@ public struct PostSource: Sendable, Equatable {
         return nil
     }
 
-    /// Canonical published URL for the post: ``address`` on `https://<domain>`.
-    public func url(domain: String) -> String {
+    /// Canonical published URL for the post: ``address`` on `https://<domain>`. `nil` when the
+    /// address isn't known, so that no guess gets into a text the owner shares.
+    public func url(domain: String) -> String? {
+        guard let address else { return nil }
         var host = domain
         // Case-insensitive match (the domain comes from a free-text wizard field stored
         // verbatim) — drop the same character count from the original string so the rest of

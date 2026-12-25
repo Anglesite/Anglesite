@@ -8,19 +8,32 @@ import Foundation
 struct EntryAddresses: Sendable {
     /// The collections the site brought itself (#2675).
     let ownCollections: [DeclaredCollection]
+    /// The collections of the site's content config that have a name and a folder Anglesite knows.
+    private let knownCollections: [DeclaredCollection]
     /// The folder of the page that renders each collection's entries, with a slash at both ends.
     private let folders: [String: String]
 
     /// - Parameter projectRoot: The site's `Source/`.
     init(projectRoot: URL) {
-        ownCollections = FrontmatterSchemaReader.declaredCollections(siteDirectory: projectRoot)
-            .collections.filter(\.isSiteOwn)
+        let declared = FrontmatterSchemaReader.declaredCollections(siteDirectory: projectRoot).collections
+        ownCollections = declared.filter(\.isSiteOwn)
+        knownCollections = declared.filter { !$0.isSiteOwn }
         folders = Self.servedFolders(projectRoot)
     }
 
     /// The folder that a collection's entries are served in (`/` or `/work/`), or `nil` when no page
     /// says so. Its entries then keep the template's `/<collection>/`.
     func folder(ofCollection name: String) -> String? { folders[name] }
+
+    /// The collection that an entry's file is in, as the site declares it: its loader's `base` is
+    /// what the entries' ids are relative to. A folder of `src/content/` that no collection of the
+    /// config covers is one as the template has it. `nil` for a file outside every collection.
+    func collection(ofFile file: String) -> DeclaredCollection? {
+        if let declared = (ownCollections + knownCollections).first(where: { $0.contains(file) }) { return declared }
+        let parts = file.split(separator: "/")
+        guard parts.count >= 4, parts[0] == "src", parts[1] == "content" else { return nil }
+        return .conventional(String(parts[2]))
+    }
 
     /// The path of an entry on the site, not percent-encoded: `/hello/` or `/blog/2026/hello/`.
     ///
@@ -30,15 +43,7 @@ struct EntryAddresses: Sendable {
     /// - Returns: `nil` for a file outside every collection, and for an entry whose address the site
     ///   works out in code, so that no guess is sent to another site.
     func path(ofFile file: String, frontmatter: [String: FrontmatterValue]) -> String? {
-        let collection: DeclaredCollection
-        if let own = ownCollections.first(where: { $0.contains(file) }) {
-            guard !own.files.hasCustomIDs else { return nil }
-            collection = own
-        } else {
-            let parts = file.split(separator: "/")
-            guard parts.count >= 4, parts[0] == "src", parts[1] == "content" else { return nil }
-            collection = .conventional(String(parts[2]))
-        }
+        guard let collection = collection(ofFile: file), !collection.hasUnknownIDs else { return nil }
         var slug = collection.entryID(file)
         if case .string(let given)? = frontmatter["slug"], !given.isEmpty { slug = given }
         return Self.path(collection: collection.name, folder: folders[collection.name], slug: slug)
@@ -48,6 +53,12 @@ struct EntryAddresses: Sendable {
     /// `/<collection>/` when that isn't known.
     static func path(collection: String, folder: String?, slug: String) -> String {
         "\(folder ?? "/\(collection)/")\(slug)/"
+    }
+
+    /// The path as a URL has it: a collection or slug with spaces, Unicode or reserved characters
+    /// would otherwise produce an invalid URL path and 404 silently in the preview.
+    static func encoded(_ path: String) -> String {
+        path.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed) ?? path
     }
 
     /// Where each collection's entries are served: the folder of the dynamic page that loads the

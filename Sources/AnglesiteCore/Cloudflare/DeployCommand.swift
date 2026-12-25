@@ -458,7 +458,8 @@ public actor DeployCommand {
         extraWarnings += RouteCoverageScanner.scan(
             currentRoutes: currentRoutes,
             previousRoutes: previousRoutes,
-            redirectSources: Set(redirects.map(\.source))
+            redirectSources: Set(redirects.map(\.source)),
+            formerAddresses: previousRoutes == nil ? [] : ContentScanner.formerAddresses(projectRoot: siteDirectory)
         )
         if !extraWarnings.isEmpty {
             switch preflightOutcome {

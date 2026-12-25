@@ -230,7 +230,7 @@ public struct RepurposePostIntent: AppIntent {
         let block = RepurposeReply.text(postTitle: post.title, variants: variants)
         let summary = ContentHelpDialogs.repurposeSummary(
             postTitle: post.title, platformCount: variants.count - failed, failedCount: failed)
-        let dialog = domain.isEmpty ? "\(RepurposeReply.missingDomainWarning) \(summary)" : summary
+        let dialog = [RepurposeReply.linkWarning(for: post, domain: domain), summary].compactMap { $0 }.joined(separator: " ")
         return (block, dialog)
     }
 }

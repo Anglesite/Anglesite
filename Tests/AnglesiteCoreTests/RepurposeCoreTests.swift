@@ -37,7 +37,8 @@ import Foundation
     }
 
     private let post = PostSource(
-        collection: "posts", slug: "a", title: "A", description: nil, tags: [], body: "", filePath: "src/content/posts/a.md")
+        collection: "posts", slug: "a", title: "A", description: nil, tags: [], body: "", filePath: "src/content/posts/a.md",
+        address: "/posts/a/")
 
     @Test func postURLNormalizesDomain() {
         #expect(post.url(domain: "example.com") == "https://example.com/posts/a/")

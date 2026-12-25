@@ -4,6 +4,14 @@ import Foundation
 public enum RepurposeReply {
     /// Prepended to the reply when the site has no configured domain — links would be wrong.
     public static let missingDomainWarning = "Note: this site has no domain configured, so links below use example.com — set your domain before posting."
+    /// Prepended when the site works out its posts' addresses in code, so the texts have no link.
+    public static let unknownAddressWarning = "Note: Anglesite can't tell this post's address on your site, so the texts below have no link — add it before posting."
+
+    /// What the owner must know about the link in the texts, or `nil` when it is right.
+    public static func linkWarning(for post: PostSource, domain: String) -> String? {
+        if post.address == nil { return unknownAddressWarning }
+        return domain.isEmpty ? missingDomainWarning : nil
+    }
 
     /// Renders the variants as one copy-pasteable chat reply. Per-platform failures are shown
     /// inline rather than dropped, and the framing reiterates that Anglesite never posts on the
@@ -86,7 +94,7 @@ public struct RepurposePostTool: Tool, Sendable {
             post: post, postURL: postURL, specs: RepurposePlatformSpecs.all,
             preamble: preamble, siteID: siteID, siteDirectory: siteDirectory)
         let reply = RepurposeReply.text(postTitle: post.title, variants: variants)
-        return domain.isEmpty ? RepurposeReply.missingDomainWarning + "\n\n" + reply : reply
+        return [RepurposeReply.linkWarning(for: post, domain: domain), reply].compactMap { $0 }.joined(separator: "\n\n")
     }
 }
 
