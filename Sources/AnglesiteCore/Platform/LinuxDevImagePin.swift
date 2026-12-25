@@ -8,5 +8,5 @@
 public enum LinuxDevImagePin {
     /// The `repository@sha256:…` reference, or `nil` while no image has been published. With
     /// `nil`, the app runs the image `scripts/build-podman-image.sh` builds on this computer.
-    public static let reference: String? = nil
+    public static let reference: String? = "ghcr.io/anglesite/anglesite-devserver@sha256:136b6e8bbd74cfb426cccc10d49ddb24cd18f5e6a6acc97f40ef8da16095c24f"
 }
