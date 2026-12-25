@@ -93,4 +93,16 @@ struct DomainFailureCopyTests {
         #expect(failure.summary == "Cloudflare couldn't register example.dev. Open your Cloudflare dashboard to see why, or choose a different domain.")
         #expect(failure.detail == "Cloudflare reported the registration failed.")
     }
+
+    @Test("a failed renewal change says what is still true, and an unconfirmed one makes no promise (#2778)")
+    func renewal() {
+        let offline = DomainFailureCopy.renewal(.connection(detail: "URLError -1009"), turningOn: true, domain: "example.com")
+        #expect(offline.summary == "Automatic renewal of example.com is still off. Check your internet connection, then try again.")
+        #expect(offline.detail == "URLError -1009")
+        let refused = DomainFailureCopy.renewal(.cloudflare(.unauthorized), turningOn: false, domain: "example.com")
+        #expect(refused.summary == "Automatic renewal of example.com is still on. \(CloudflareFailureCopy.signInAgainStep)")
+        let unconfirmed = DomainFailureCopy.renewal(.writeUnconfirmed(detail: "HTTP 502"), turningOn: true, domain: "example.com")
+        #expect(!unconfirmed.summary.contains("still"))
+        #expect(unconfirmed.detail == "HTTP 502")
+    }
 }

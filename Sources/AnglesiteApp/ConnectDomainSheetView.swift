@@ -5,6 +5,7 @@ import Foundation
 /// nudge in `DeployDrawerView` and permanently from `Website ▸ Connect a Domain…`.
 struct ConnectDomainSheetView: View {
     @Bindable var model: ConnectDomainModel
+    @State private var isConfirmingRenewal = false
 
     var body: some View {
         VStack(spacing: 0) {
@@ -81,6 +82,9 @@ struct ConnectDomainSheetView: View {
                 Label("We'll connect \(hostname) on your next Publish.", systemImage: "checkmark.circle.fill")
                     .labelStyle(.status(.success))
                 registrarInfoView
+                if let renewal = model.renewal {
+                    renewalView(renewal)
+                }
                 Button("Use a Different Domain") { model.beginChangeDomain() }
                     .buttonStyle(.link)
                     .font(.caption)
@@ -111,6 +115,65 @@ struct ConnectDomainSheetView: View {
             }
             .font(.caption)
             .foregroundStyle(.secondary)
+        }
+    }
+
+    /// Automatic renewal of a domain that the owner's Cloudflare account has registered (#2778).
+    private func renewalView(_ renewal: ConnectDomainModel.Renewal) -> some View {
+        VStack(alignment: .leading, spacing: 6) {
+            if renewal.isOn {
+                Text("Renews automatically each year. Cloudflare charges your account up to 30 days before the domain expires.")
+                    .font(.caption).foregroundStyle(.secondary)
+            } else {
+                Label {
+                    if let expiresAt = renewal.expiresAt {
+                        Text("\(renewal.domain) doesn't renew automatically. Your site's address stops working when it expires on \(Self.formattedExpiration(expiresAt)), unless you renew it.")
+                    } else {
+                        Text("\(renewal.domain) doesn't renew automatically. Your site's address stops working when it expires, unless you renew it.")
+                    }
+                } icon: {
+                    Image(systemName: "exclamationmark.triangle.fill")
+                }
+                .labelStyle(.status(.warning))
+            }
+
+            if renewal.isChanging {
+                HStack(spacing: 6) {
+                    ProgressView().controlSize(.small)
+                    Text("Asking Cloudflare…")
+                }
+                .font(.caption).foregroundStyle(.secondary)
+            } else if renewal.isOn {
+                Button("Turn Off Automatic Renewal") { model.setAutomaticRenewal(false) }
+                    .buttonStyle(.link)
+                    .font(.caption)
+            } else {
+                HStack(spacing: 12) {
+                    Button("Turn On Automatic Renewal…") { isConfirmingRenewal = true }
+                    // Cloudflare gives a price only for a domain that is still for sale, so the app
+                    // can't show the price of this one.
+                    Link("See the price on Cloudflare", destination: BuyDomainModel.cloudflareManageDomainsURL)
+                        .font(.caption)
+                }
+            }
+
+            switch renewal.note {
+            case .stillProcessing:
+                Text("Cloudflare is still making this change. Open this sheet again in a few minutes to see the result.")
+                    .font(.caption).foregroundStyle(.secondary)
+            case .failed(let failure):
+                FailureNote(failure: failure)
+            case nil:
+                EmptyView()
+            }
+        }
+        .fixedSize(horizontal: false, vertical: true)
+        .confirmationDialog(
+            "Renew \(renewal.domain) automatically every year?", isPresented: $isConfirmingRenewal
+        ) {
+            Button("Turn On Automatic Renewal") { model.setAutomaticRenewal(true) }
+        } message: {
+            Text("Cloudflare charges the payment method of your Cloudflare account each year, up to 30 days before the domain expires. The price can change. You can turn this off at any time.")
         }
     }
 

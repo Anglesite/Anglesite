@@ -35,7 +35,9 @@ real search → price → purchase flow, detecting the "needs dashboard setup" c
 
 ## Non-goals
 
-- Renewals or transfers via the Registrar API (not available upstream yet).
+- Renewals or transfers via the Registrar API (not available upstream yet). *Update, #2778: the API
+  now takes `auto_renew`, and its default is `false`. The confirmation asks, with the renewal price
+  shown and the answer on by default, and Connect a Domain can change it later.*
 - Registrant-contact management beyond what a purchase requires (there is no API for it either).
 - Domain registrar/expiration tracking for already-connected domains — that's #1194, a distinct
   capability with its own design.

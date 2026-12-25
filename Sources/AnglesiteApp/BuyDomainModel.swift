@@ -15,6 +15,9 @@ final class BuyDomainModel {
         let registrable: Bool
         let reason: String?
         let priceDisplay: String?
+        /// The yearly price from the second year on, without "/yr": the copy around it says "a year"
+        /// (#2778).
+        let renewalPriceDisplay: String?
     }
 
     enum Phase: Equatable {
@@ -23,7 +26,8 @@ final class BuyDomainModel {
         case results(query: String, candidates: [DomainCandidate])
         case confirming(candidate: DomainCandidate)
         case purchasing(candidate: DomainCandidate)
-        case purchased(hostname: String)
+        /// `renews`: the owner bought the domain with automatic renewal on (#2778).
+        case purchased(hostname: String, renews: Bool)
         case needsAccountSetup(hostname: String)
         case stillProcessing(hostname: String)
         /// Owner copy; the Cloudflare error, if any, is the Show Details text (#2292).
@@ -33,6 +37,10 @@ final class BuyDomainModel {
     private(set) var phase: Phase = .searching(query: "")
     var sheetPresented: Bool = false
     var queryInput: String = ""
+    /// Whether Cloudflare renews the domain by itself: the switch in the confirmation, on each time
+    /// a domain is picked (#2778). Cloudflare's own default for this API is off, and
+    /// then the site's address stops working when the domain expires.
+    var renewsAutomatically: Bool = true
 
     /// Whether the nested Cloudflare sign-in sheet is up, shown when a search hits `.noToken`.
     /// Presented by `BuyDomainSheetView` itself (a sheet stacked on the already-open purchase
@@ -58,6 +66,11 @@ final class BuyDomainModel {
     /// `cloudflareDomainsURL` marketing page. No deeper deep-link path is guessed here since one
     /// hasn't been verified against the live product.
     static let cloudflareDashboardURL = URL(string: "https://dash.cloudflare.com/")!
+
+    /// Cloudflare's "Manage domains" page, with the price and the renewal of each registered domain.
+    /// `:account` is Cloudflare's own placeholder: the dashboard asks which account, if there are
+    /// several. From https://developers.cloudflare.com/registrar/account-options/domain-management/.
+    static let cloudflareManageDomainsURL = URL(string: "https://dash.cloudflare.com/?to=/:account/registrar/domains")!
 
     private let ops: any RegistrarOperationsService
     private let signIn: @MainActor () async -> CloudflareStandaloneSignIn.Outcome
@@ -144,9 +157,16 @@ final class BuyDomainModel {
     func selectCandidate(_ candidate: DomainCandidate) {
         // `priceDisplay` can be nil for a `registrable: true` result (`CFRegistrarCheckResult
         // .pricing` decodes as optional) — require both so the confirm step never reads "Buy
-        // example.dev for an unknown price?" with an enabled Buy button on a real charge.
-        guard candidate.registrable, candidate.priceDisplay != nil, case .results = phase else { return }
+        // example.dev for an unknown price?" with an enabled Buy button on a real charge. The same
+        // goes for the renewal price: automatic renewal starts on, and it permits a yearly charge.
+        guard Self.canBuy(candidate), case .results = phase else { return }
+        renewsAutomatically = true
         phase = .confirming(candidate: candidate)
+    }
+
+    /// Whether `candidate` can be bought: it is available, and both of its prices are known.
+    static func canBuy(_ candidate: DomainCandidate) -> Bool {
+        candidate.registrable && candidate.priceDisplay != nil && candidate.renewalPriceDisplay != nil
     }
 
     func cancelConfirm() {
@@ -163,9 +183,11 @@ final class BuyDomainModel {
         // the Buy button carries `.keyboardShortcut(.defaultAction)`) would pass the guard above
         // and could fire a second `POST /registrar/registrations` for a real charge.
         phase = .purchasing(candidate: candidate)
+        // Read here for the same reason: this is what the switch said when the owner clicked Buy.
+        let autoRenew = renewsAutomatically
         inFlight?.cancel()
         inFlight = Task { @MainActor [weak self] in
-            await self?.runPurchase(candidate: candidate)
+            await self?.runPurchase(candidate: candidate, autoRenew: autoRenew)
         }
     }
 
@@ -237,7 +259,8 @@ final class BuyDomainModel {
                 let unsorted = checks.map {
                     DomainCandidate(
                         name: $0.name, registrable: $0.registrable, reason: $0.reason,
-                        priceDisplay: Self.priceDisplay(cost: $0.registrationCost, currency: $0.currency))
+                        priceDisplay: Self.firstYearDisplay($0),
+                        renewalPriceDisplay: Self.priceDisplay(cost: $0.renewalCost, currency: $0.currency))
                 }
                 // Available-first per the spec, with the row order within each group otherwise
                 // matching the API's response — `sorted(by:)` alone isn't a guaranteed-stable
@@ -278,18 +301,18 @@ final class BuyDomainModel {
         phase = .searching(query: query)
     }
 
-    private func runPurchase(candidate: DomainCandidate) async {
+    private func runPurchase(candidate: DomainCandidate, autoRenew: Bool) async {
         // `phase` is already `.purchasing(candidate:)` — set synchronously by `confirmPurchase()`.
         guard let site = currentSite else {
             phase = .failed(OwnerFacingCopy.Failure(summary: String(localized: "No site is open."), detail: nil))
             return
         }
-        switch await ops.registerDomain(name: candidate.name) {
+        switch await ops.registerDomain(name: candidate.name, autoRenew: autoRenew) {
         case .failure(let error):
             phase = .failed(DomainFailureCopy.registrar(error, action: .purchase, hostname: candidate.name))
         case .success(.succeeded):
             ConnectDomainCommand.recordTransfer(hostname: candidate.name, siteDirectory: site.sourceDirectory)
-            phase = .purchased(hostname: candidate.name)
+            phase = .purchased(hostname: candidate.name, renews: autoRenew)
         case .success(.failed(let reason)):
             phase = .failed(DomainFailureCopy.registrationFailed(hostname: candidate.name, reason: reason))
         case .success(.actionRequired), .success(.blocked):
@@ -299,10 +322,19 @@ final class BuyDomainModel {
         }
     }
 
+    /// The first-year price. It says "/yr" only when every later year costs the same (#2778).
+    private static func firstYearDisplay(_ check: RegistrarDomainCheck) -> String? {
+        guard let price = priceDisplay(cost: check.registrationCost, currency: check.currency) else { return nil }
+        if let renewalCost = check.renewalCost, renewalCost != check.registrationCost {
+            return String(localized: "\(price) the first year")
+        }
+        return "\(price)/yr"
+    }
+
     private static func priceDisplay(cost: String?, currency: String?) -> String? {
         guard let cost else { return nil }
-        if currency == "USD" { return "$\(cost)/yr" }
-        if let currency { return "\(currency) \(cost)/yr" }
-        return "\(cost)/yr"
+        if currency == "USD" { return "$\(cost)" }
+        if let currency { return "\(currency) \(cost)" }
+        return cost
     }
 }

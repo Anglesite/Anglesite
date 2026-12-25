@@ -30,6 +30,12 @@ private struct CFRegistrarCheckResponse: Decodable, Sendable {
 private struct CFRegistrarCheckRequest: Encodable, Sendable {
     let domains: [String]
 }
+private struct CFRegistrarRegistration: Decodable, Sendable {
+    let domain_name: String
+    let status: String
+    let expires_at: String?
+    let auto_renew: Bool
+}
 
 // MARK: - CloudflareRegistrarReading conformance
 
@@ -84,7 +90,36 @@ extension HTTPCloudflareClient: CloudflareRegistrarReading {
         return response.domains.map {
             RegistrarDomainCheck(
                 name: $0.name, registrable: $0.registrable, reason: $0.reason,
-                registrationCost: $0.pricing?.registration_cost, currency: $0.pricing?.currency)
+                registrationCost: $0.pricing?.registration_cost, renewalCost: $0.pricing?.renewal_cost,
+                currency: $0.pricing?.currency)
         }
+    }
+
+    /// `GET /accounts/{id}/registrar/registrations/{domain}`. See
+    /// ``CloudflareRegistrarReading/registration(domain:apiToken:)``.
+    ///
+    /// 404 is "Domain not found". 400 is "Invalid domain name", which is what a subdomain such as
+    /// `www.example.com` is to a registrar. Both mean that the account has no such registration.
+    public func registration(domain: String, apiToken: String) async throws -> RegistrarRegistration? {
+        let accountID = try await core.resolveAccountID(apiToken: apiToken)
+        let found: CFRegistrarRegistration
+        do {
+            found = try await core.get(
+                Self.registrationPath(accountID: accountID, domain: domain),
+                apiToken: apiToken, as: CFRegistrarRegistration.self)
+        } catch CloudflareError.http(status: 404), CloudflareError.http(status: 400) {
+            return nil
+        }
+        return RegistrarRegistration(
+            domain: found.domain_name, status: found.status,
+            expiresAt: found.expires_at, autoRenew: found.auto_renew)
+    }
+
+    /// The API path of one registration. `domain` can be text that the owner typed, so everything
+    /// that can't be in a host name is escaped.
+    static func registrationPath(accountID: String, domain: String) -> String {
+        let allowed = CharacterSet(charactersIn: "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-.")
+        let escaped = domain.addingPercentEncoding(withAllowedCharacters: allowed) ?? domain
+        return "/accounts/\(accountID)/registrar/registrations/\(escaped)"
     }
 }
