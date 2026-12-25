@@ -3155,6 +3155,9 @@ test("Mastodon API: an app signs in with the owner's password and reads the acco
 });
 
 test("Mastodon API: an app that only signs people in asks who the owner is", async () => {
+  const { html } = await mastodonApprovalPage(mastodonCallback, "Sign-in", "profile");
+  expect(html).toContain("see this account's name, address and picture. It can't read posts");
+  expect(html).not.toContain("timeline");
   const token = await mastodonSignIn({}, "profile");
   for (const method of ["GET", "POST"]) {
     const owner = await mastodonFetch("/oauth/userinfo", { method, headers: { authorization: `Bearer ${token}` } });
@@ -3272,7 +3275,7 @@ test("Mastodon API: with changes on, an app that the owner approved posts and ed
   const env = writableEnv("2026-12-01T00:00:00Z");
   const page = async (scope: string, site: WorkerEnv) =>
     (await mastodonApprovalPage(mastodonCallback, "Ice Cubes", scope, site)).html;
-  expect(await page(everyScope, env)).toContain("<strong>post, reply, follow, block and change the profile</strong>");
+  expect(await page(everyScope, env)).toContain("<strong>post, reply, follow, report, block accounts or whole servers, and change the profile</strong>");
   expect(await page("read", env)).toContain("It can't post or change anything.");
   expect(await page(everyScope, mastodonEnv)).toContain("It can't post or change anything.");
 
@@ -3306,12 +3309,12 @@ test("Mastodon API: with changes on, an app sends a picture, and other forms sta
   const png = Uint8Array.from(
     atob("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8DwHwAFBQIAX8jx0gAAAABJRU5ErkJggg=="),
     (character) => character.charCodeAt(0));
-  const upload = (path: string, site: WorkerEnv) => {
+  const upload = (path: string, site: WorkerEnv, field = "file", method = "POST") => {
     const form = new FormData();
-    form.set("file", new File([png], "red.png", { type: "image/png" }));
+    form.set(field, new File([png], "red.png", { type: "image/png" }));
     // More than any other form may have.
     form.set("unused", "x".repeat(20_000));
-    return mastodonFetch(path, { method: "POST", headers: { authorization: `Bearer ${token}` }, body: form }, site);
+    return mastodonFetch(path, { method, headers: { authorization: `Bearer ${token}` }, body: form }, site);
   };
   const uploaded = await upload("/api/v2/media", env);
   expect(uploaded.status, await uploaded.clone().text()).toBe(200);
@@ -3319,6 +3322,10 @@ test("Mastodon API: with changes on, an app sends a picture, and other forms sta
   const picture = await mastodonFetch(new URL(url).pathname, undefined, env);
   expect(picture.headers.get("content-type")).toBe("image/png");
   await picture.arrayBuffer();
+  for (const path of ["/api/v1/accounts/update_credentials", "/api/v1/profile"]) {
+    expect((await upload(path, env, "avatar", "PATCH")).status, path).toBe(200);
+    expect((await upload(path, mastodonEnv, "avatar", "PATCH")).status, path).toBe(413);
+  }
   expect((await upload("/api/v1/statuses", env)).status).toBe(413);
   expect((await upload("/api/v2/media", mastodonEnv)).status).toBe(413);
 });

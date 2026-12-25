@@ -2199,9 +2199,12 @@ const asksForChanges = (scopes: readonly string[]) => scopes.some((scope) => /^(
 
 /** What an app with these scopes can do, for the approval page. */
 function mastodonAccess(scopes: readonly string[], env: Pick<WorkerEnv, "MASTODON_API_WRITES_SINCE">): string {
+  if (scopes.length > 0 && scopes.every((scope) => scope === "profile")) {
+    return "see this account's name, address and picture. It can't read posts or change anything.";
+  }
   const reads = "read this site's fediverse account: its timeline, notifications and posts";
   return hasMastodonWrites(env) && asksForChanges(scopes)
-    ? `${reads}. It also wants to <strong>post, reply, follow, block and change the profile</strong> as this account.`
+    ? `${reads}. It also wants to <strong>post, reply, follow, report, block accounts or whole servers, and change the profile</strong> as this account.`
     : `${reads}. It can't post or change anything.`;
 }
 
@@ -2406,7 +2409,7 @@ async function handleMastodonApi(request: Request, env: WorkerEnv, ctx: Executio
   // own limit for the size.
   const isPictureForm = hasMastodonWrites(env)
     && /^multipart\/form-data\b/i.test(request.headers.get("content-type") ?? "")
-    && /^\/api\/v(?:[12]\/media(?:\/|$)|1\/accounts\/update_credentials$)/.test(pathname);
+    && /^\/api\/v(?:[12]\/media(?:\/|$)|1\/(?:accounts\/update_credentials|profile)$)/.test(pathname);
   if (request.body && !isPictureForm) {
     const body = await readBoundedBody(request);
     if (!body) return new Response("Payload Too Large", { status: 413 });

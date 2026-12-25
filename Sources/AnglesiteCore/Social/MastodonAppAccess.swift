@@ -4,9 +4,9 @@ import Foundation
 /// and the key for the notifications they get.
 ///
 /// The Mastodon API (#2687) only reads the account unless the owner turns on ``configKey``. With it,
-/// an app that the owner approves can also post, reply, follow, block and change the profile. Such a
-/// post is on the Fediverse only: the site's own posts are files in its repository, which the Worker
-/// can't write.
+/// an app that the owner approves can also post, reply, follow, report, block accounts or whole
+/// servers, and change the profile. Such a post is on the Fediverse only: the site's own posts are
+/// files in its repository, which the Worker can't write.
 ///
 /// The value is the time at which the owner turned it on. Most apps ask for all access at every
 /// sign-in, and the approval page said that they could only read while this was off. So at the first
