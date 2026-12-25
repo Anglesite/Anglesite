@@ -12,7 +12,9 @@ public final class WindowRouter {
     public static let shared = WindowRouter()
     private init() {}
 
-    /// The site id the intent asked to open; the scene clears it after handling.
+    /// The site id the intent asked to open; ``openRequestedSite()`` or the "Sites" window clears it
+    /// after handling. Ask through one of the `request…` methods, not by setting this: a request that
+    /// nobody takes would bring the wrong site forward when another window opens later.
     public var requested: String?
 
     /// Pending navigation per site, set with an open request and consumed once by that site's
@@ -35,6 +37,28 @@ public final class WindowRouter {
         // key with a nil value — "reset to root" — instead of removing the entry.
         pendingNavigation.updateValue(route, forKey: siteID)
         requested = siteID
+        openRequestedSite()
+    }
+
+    /// Requests that `siteID`'s window open (or focus), and leaves the page in its preview alone:
+    /// for a click on a notification.
+    public func requestFocus(siteID: String) {
+        requested = siteID
+        openRequestedSite()
+    }
+
+    /// Opens (or focuses) a site's window by its id. Each window of the app stashes its captured
+    /// `OpenWindowAction` here on appear, like ``openSitesWindow``. Only the "Sites" window observes
+    /// ``requested``, and it closes itself when it opens a site. So without this, a click on a
+    /// Spotlight result did nothing while the owner worked in a site's window (#2758).
+    @ObservationIgnored public var openSiteWindow: (@MainActor (String) -> Void)?
+
+    /// Opens the requested site's window now, if a window of the app has given the router a way to.
+    /// Otherwise, as at launch, the request waits for the first window that appears.
+    public func openRequestedSite() {
+        guard let siteID = requested, let openSiteWindow else { return }
+        requested = nil
+        openSiteWindow(siteID)
     }
 
     /// Take (and clear) the pending navigation for `siteID`. Returns `.none` when nothing is
@@ -54,6 +78,7 @@ public final class WindowRouter {
     public func requestDesignInterview(siteID: String) {
         pendingDesignInterview.insert(siteID)
         requested = siteID
+        openRequestedSite()
     }
 
     /// Take (and clear) the pending design-interview request for `siteID`. `true` when one was
@@ -71,6 +96,7 @@ public final class WindowRouter {
     public func requestBlockedPublishDetails(siteID: String) {
         pendingBlockedPublishDetails.insert(siteID)
         requested = siteID
+        openRequestedSite()
     }
 
     /// Take (and clear) the pending blocked-publish request for `siteID`. `true` when one was

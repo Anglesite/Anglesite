@@ -17,9 +17,8 @@ import AnglesiteIntents
 ///   System Settings.
 /// - **Foreground suppression**: a notice is only posted when the app is not frontmost — the
 ///   in-app drawer/sheet already shows the outcome when the user is looking at the window.
-/// - **Click routing**: activating a notification focuses the operation's site window by setting
-///   `WindowRouter.shared.requested` (the same mechanism `OpenSiteIntent` uses; the "Sites"
-///   scene observes it and calls `openWindow(value:)`, which focuses an existing window).
+/// - **Click routing**: activating a notification focuses the operation's site window through
+///   `WindowRouter.requestFocus(siteID:)`, which opens the window if the owner closed it.
 @MainActor
 final class CompletionNotifier: NSObject, UNUserNotificationCenterDelegate {
     static let shared = CompletionNotifier()
@@ -89,7 +88,7 @@ final class CompletionNotifier: NSObject, UNUserNotificationCenterDelegate {
     static let opensBlockedDetailsKey = "anglesite.opensBlockedDetails"
 
     /// The user clicked the notification: activate the app and focus the site window it came
-    /// from. Routing via `WindowRouter.requested` (not `requestOpen`) deliberately skips the
+    /// from. Routing via `WindowRouter.requestFocus` (not `requestOpen`) deliberately skips the
     /// pending-navigation side channel — focusing must not reset the preview's current route.
     /// A blocked-publish notice also opens the window's blocked-publish panel (#2288).
     nonisolated func userNotificationCenter(
@@ -105,7 +104,7 @@ final class CompletionNotifier: NSObject, UNUserNotificationCenterDelegate {
                 if opensBlockedDetails {
                     WindowRouter.shared.requestBlockedPublishDetails(siteID: siteID)
                 } else {
-                    WindowRouter.shared.requested = siteID
+                    WindowRouter.shared.requestFocus(siteID: siteID)
                 }
             }
             NSApp.activate()

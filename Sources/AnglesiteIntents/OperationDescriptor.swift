@@ -112,6 +112,18 @@ public enum AnglesiteOperations {
             resultShape: .none
         ),
         OperationDescriptor(
+            operationID: "open-page", displayName: "Open Page",
+            intentTypeName: "OpenPageIntent", sideEffect: .readOnly,
+            requiresConfirmation: false, isCancellable: false,
+            resultShape: .none
+        ),
+        OperationDescriptor(
+            operationID: "open-post", displayName: "Open Post",
+            intentTypeName: "OpenPostIntent", sideEffect: .readOnly,
+            requiresConfirmation: false, isCancellable: false,
+            resultShape: .none
+        ),
+        OperationDescriptor(
             operationID: "search-content", displayName: "Search Site Content",
             intentTypeName: "SearchContentIntent", sideEffect: .readOnly,
             requiresConfirmation: false, isCancellable: false,

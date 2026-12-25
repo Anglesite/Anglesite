@@ -59,6 +59,39 @@ struct WindowRouterTests {
         #expect(router.consumeNavigation(for: "siteA") == nil)
     }
 
+    @Test("with a window to open from, requestOpen opens the site at once and keeps its page (#2758)")
+    func requestOpenOpensFromAnyWindow() {
+        let router = freshRouter()
+        defer { router.openSiteWindow = nil }
+        var opened: [String] = []
+        router.requestOpen(siteID: "siteA", route: "/about")
+        router.openSiteWindow = { opened.append($0) }
+        router.openRequestedSite()   // the first window appears while a request waits
+        router.requestOpen(siteID: "siteB", route: "/contact")
+        #expect(opened == ["siteA", "siteB"])
+        #expect(router.requested == nil)
+        #expect(router.consumeNavigation(for: "siteB") == "/contact")
+        router.openRequestedSite()
+        #expect(opened.count == 2, "a request opens one window")
+    }
+
+    @Test("each kind of request opens the window, and none is left for a later window (#2758)")
+    func everyRequestIsTaken() {
+        let router = freshRouter()
+        defer { router.openSiteWindow = nil }
+        var opened: [String] = []
+        router.openSiteWindow = { opened.append($0) }
+
+        router.requestDesignInterview(siteID: "siteA")
+        router.requestBlockedPublishDetails(siteID: "siteB")
+        router.requestFocus(siteID: "siteC")
+        #expect(opened == ["siteA", "siteB", "siteC"])
+        #expect(router.requested == nil)
+        #expect(router.consumeDesignInterviewRequest(for: "siteA"))
+        #expect(router.consumeBlockedPublishDetailsRequest(for: "siteB"))
+        #expect(router.pendingNavigation["siteC"] == nil, "a focus leaves the preview's page alone")
+    }
+
     @Test("requestDesignInterview sets the open trigger and records a pending request once")
     func requestDesignInterviewSetsPendingRequest() {
         let router = freshRouter()

@@ -55,6 +55,8 @@ extension AppIntentsTests {
         /// `requiresConfirmation: true`.
         static let workflows: [Workflow] = [
             Workflow(label: "Open this site", operationID: "open-site", sideEffect: .readOnly, confirmsAtRuntime: false),
+            Workflow(label: "Open a page", operationID: "open-page", sideEffect: .readOnly, confirmsAtRuntime: false),
+            Workflow(label: "Open a post", operationID: "open-post", sideEffect: .readOnly, confirmsAtRuntime: false),
             Workflow(label: "Back up this site", operationID: "backup-site", sideEffect: .createsContent, confirmsAtRuntime: false),
             Workflow(label: "Audit this site", operationID: "audit-site", sideEffect: .readOnly, confirmsAtRuntime: false),
             Workflow(label: "Deploy with confirmation", operationID: "deploy-site", sideEffect: .publishes, confirmsAtRuntime: true),

@@ -157,6 +157,9 @@ struct SiteWindow: View {
                 // alone would leave Dock ▸ New Site a silent no-op on such launches (#522 review).
                 let openWindow = openWindow
                 WindowRouter.shared.openSitesWindow = { openWindow(id: "sites") }
+                WindowRouter.shared.openSiteWindow = { openWindow(value: $0) }
+                // A request from before the app had a window, when it relaunched with only this one.
+                WindowRouter.shared.openRequestedSite()
                 // The model's seam back into this view's presentation state — see
                 // `SiteWindowModel.setWebsiteInspectorSuspended`. Stored once, like the router
                 // closure above: `@State`/`@SceneStorage` read and write through storage that
@@ -195,8 +198,9 @@ struct SiteWindow: View {
             )
         }
         .task(id: model.site?.id) { await model.observeStoreChanges() }
-        // Warm path: an already-open window reacts to a new `PreviewSiteIntent` request (the
-        // cold path is `applyPendingNavigation` in `SiteWindowModel.loadAndStart`).
+        // Warm path: an already-open window reacts to a new `PreviewSiteIntent` request, or to a
+        // page or post from Spotlight (#2758). The cold path is `applyPendingNavigation` in
+        // `SiteWindowModel.loadAndStart`.
         .onChange(of: model.router.pendingNavigation) { _, _ in
             if let id = model.site?.id { model.applyPendingNavigation(for: id) }
         }

@@ -23,12 +23,13 @@ This **complements, not replaces**, the Phase C test-suite audit and the D.5 man
 Every row maps to a shipped intent in `Sources/AnglesiteIntents`, and `OperationInventoryTests` fails
 when an intent has no row in the registry. Ten intents have a curated Siri phrase in
 `AnglesiteShortcuts.appShortcuts`. The rest have none, because the 10-phrase budget is full, and are
-reached via Shortcuts or, for `OpenSiteIntent`, a tap on the entity. Phrases below are verbatim from the shortcuts provider; `Anglesite`
+reached via Shortcuts or, for `OpenSiteIntent`, `OpenPageIntent` and `OpenPostIntent`, a tap on the entity. Phrases below are verbatim from the shortcuts provider; `Anglesite`
 is `\(.applicationName)` at runtime.
 
 | # | Workflow | Intent | Curated Siri phrase(s) | Side effect | Confirms? | Returns |
 |---|---|---|---|---|---|---|
 | 1 | Open this site | `OpenSiteIntent` | *(no phrase — Spotlight/Shortcuts entity tap)* | read-only | no | — (opens UI) |
+| 1b | Open a page / post | `OpenPageIntent` / `OpenPostIntent` | *(no phrase — Spotlight/Shortcuts entity tap)* | read-only | no | — (opens UI) |
 | 2 | Back up this site | `BackupSiteIntent` | "Back up my site with Anglesite" | creates content | no | `SiteEntity` |
 | 3 | Audit this site | `AuditSiteIntent` | "Check my site with Anglesite" | read-only | no | `SiteEntity` |
 | 4 | Deploy with confirmation | `DeploySiteIntent` | "Publish my site with Anglesite" (or "Deploy my site with Anglesite") | publishes | **yes** | `SiteEntity` |
@@ -69,6 +70,7 @@ window is key; Preview = the WKWebView preview is focused (onscreen-awareness pa
 | Workflow | Cold (no window) | Launcher open | Site window frontmost | Preview focused | MAS grant present | MAS grant missing |
 |---|---|---|---|---|---|---|
 | Open site | Launch + open; Siri prompts for site | Prompts for site, opens | No-op if same, else switches | n/a | opens | opens (read-only) |
+| Open page/post | Launch + open at the page | Opens at the page | Shows the page, else switches | re-navigates current | opens | nothing opens (the page can't be read) |
 | Back up | Launch; prompts for site | Prompts for site | Acts on frontmost site | n/a | runs | **fails closed** ‡ |
 | Audit | Launch; prompts | Prompts | Acts on frontmost | n/a | runs | **fails closed** ‡ |
 | Deploy | Launch; prompts; **confirm** | Prompts; confirm | Confirm; runs | n/a | runs after confirm | **fails closed** ‡ |

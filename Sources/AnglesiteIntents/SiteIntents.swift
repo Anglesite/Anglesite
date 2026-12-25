@@ -218,7 +218,7 @@ public struct OpenSiteIntent: OpenIntent {
     public static var parameterSummary: some ParameterSummary { Summary("Open \(\.$target)") }
 
     /// Routes the request through ``WindowRouter`` because an intent can't call SwiftUI's
-    /// `openWindow`; the "Sites" scene observes the router and opens/focuses the window.
+    /// `openWindow`; the router opens/focuses the window through one that the app gave it.
     /// `@MainActor` since the router is.
     @MainActor
     public func perform() async throws -> some IntentResult & ProvidesDialog {
@@ -226,6 +226,64 @@ public struct OpenSiteIntent: OpenIntent {
         return .result(dialog: "Opening \(target.displayName).")
     }
 }
+
+#if os(macOS)
+/// Opens a page from a Spotlight result. Apple asks for one `OpenIntent` for each type of entity in
+/// the index (#2758). The site's window shows the page as a click in its sidebar does.
+public struct OpenPageIntent: OpenIntent {
+    /// The verb Siri/Shortcuts display and match against.
+    public static let title: LocalizedStringResource = "Open Page"
+    /// One-line explanation shown in the Shortcuts action gallery.
+    public static let description = IntentDescription("Open a page of a site in Anglesite.")
+    /// `true` for the same reason as ``OpenSiteIntent/openAppWhenRun``.
+    public static let openAppWhenRun = true
+
+    /// The page to open. The `OpenIntent` protocol requires the name `target`.
+    @Parameter(title: "Page", description: "The page to open.") public var target: PageEntity
+
+    /// Required by `AppIntent` — the runtime constructs the intent, then fills `@Parameter`s.
+    public init() {}
+
+    /// Shortcuts editor sentence: "Open *page*".
+    public static var parameterSummary: some ParameterSummary { Summary("Open \(\.$target)") }
+
+    /// Asks for the site's window with the page's route, like ``PreviewSiteIntent``.
+    @MainActor
+    public func perform() async throws -> some IntentResult & ProvidesDialog {
+        WindowRouter.shared.requestOpen(siteID: target.siteID, route: target.route)
+        return .result(dialog: "Opening \(target.displayName).")
+    }
+}
+
+/// Opens a post, or a draft, from a Spotlight result. See ``OpenPageIntent``.
+public struct OpenPostIntent: OpenIntent {
+    /// The verb Siri/Shortcuts display and match against.
+    public static let title: LocalizedStringResource = "Open Post"
+    /// One-line explanation shown in the Shortcuts action gallery.
+    public static let description = IntentDescription("Open a post or a draft of a site in Anglesite.")
+    /// `true` for the same reason as ``OpenSiteIntent/openAppWhenRun``.
+    public static let openAppWhenRun = true
+
+    /// The post to open. The `OpenIntent` protocol requires the name `target`.
+    @Parameter(title: "Post", description: "The post to open.") public var target: PostEntity
+    @Dependency private var graph: SiteContentGraph
+
+    /// Required by `AppIntent` — the runtime constructs the intent, then fills `@Parameter`s.
+    public init() {}
+
+    /// Shortcuts editor sentence: "Open *post*".
+    public static var parameterSummary: some ParameterSummary { Summary("Open \(\.$target)") }
+
+    /// Asks for the site's window with the post's route, which the graph knows: a site can serve a
+    /// collection from an address of its own (#2675). A post that is gone by now opens its site.
+    @MainActor
+    public func perform() async throws -> some IntentResult & ProvidesDialog {
+        let post = await (ContentGraphOverride.scoped ?? graph).post(id: target.id)
+        WindowRouter.shared.requestOpen(siteID: target.siteID, route: post.map(postRoute(for:)))
+        return .result(dialog: "Opening \(target.displayName).")
+    }
+}
+#endif
 
 // `LongRunningIntent` (→ `ProgressReportingIntent` → `AppIntent`) tells the system this work
 // can exceed the default intent execution budget, so a real deploy/audit/backup invoked from

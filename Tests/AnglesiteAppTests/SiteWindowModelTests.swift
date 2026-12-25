@@ -945,6 +945,30 @@ extension SiteWindowModelTests {
         #expect(plistModel.requestedTab == .securityReports)
     }
 
+    @Test("a page from Spotlight comes forward when the window shows an editor (#2758)")
+    func pendingNavigationLeavesTheEditor() async throws {
+        let (root, packageURL, _) = try makeSitePackage()
+        defer { try? FileManager.default.removeItem(at: root) }
+        let siteID = "pending-navigation-\(UUID().uuidString)"
+        let model = makeModel()
+        model.site = SiteStore.Site(
+            id: siteID, name: "Test", packageURL: packageURL,
+            isValid: true, missingSentinels: [], lastSeen: Date(), bookmarkData: nil
+        )
+        let file = FileRef(url: root.appendingPathComponent("dummy.astro"), group: .components, name: "dummy.astro")
+        model.activeEditor = .text(FileEditorModel(file: file))
+        model.mainPaneMode = .editor(file)
+
+        model.router.requestOpen(siteID: siteID, route: "/contact")
+        defer { if model.router.requested == siteID { model.router.requested = nil } }
+        model.applyPendingNavigation(for: siteID)
+
+        while model.preview.activeRoute == nil { await Task.yield() }
+        #expect(model.preview.activeRoute == "/contact")
+        #expect(model.mainPaneMode == .preview)
+        #expect(model.activeEditor == nil)
+    }
+
     @Test("applyNavigatorSelection navigates the preview to a directory's route for .directory, clearing any open editor/inspector")
     func applyNavigatorSelectionDirectoryNavigatesPreview() async throws {
         let (root, packageURL, package) = try makeSitePackage()
