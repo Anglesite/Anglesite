@@ -48,6 +48,7 @@ import {
   type MicrosubEnv,
   type MicrosubJob,
 } from "@dwk/microsub";
+import { decodeEntities } from "@dwk/mf2";
 import { createWebfinger } from "@dwk/webfinger";
 import {
   createSolidOidc,
@@ -2831,7 +2832,7 @@ async function linkedFeeds(env: Pick<WorkerEnv, "ASSETS">, origin: string): Prom
         element(el) {
           const rels = (el.getAttribute("rel") ?? "").toLowerCase().split(/\s+/);
           const type = (el.getAttribute("type") ?? "").trim().toLowerCase();
-          const href = el.getAttribute("href");
+          const href = decodeEntities(el.getAttribute("href") ?? "");
           if (!rels.includes("alternate") || !FEED_TYPES.has(type) || !href || !URL.canParse(href, base)) return;
           const feed = new URL(href, base);
           feed.hash = "";

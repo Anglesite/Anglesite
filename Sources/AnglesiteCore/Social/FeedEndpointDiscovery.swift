@@ -23,15 +23,19 @@ enum FeedEndpointDiscovery {
     }
 
     /// The feeds that a page declares, in document order: `rel="alternate"` with one of `types`
-    /// (lowercase). `base` is the page's own address, for a relative `href`.
+    /// (lowercase). `base` is the page's own address, for a relative `href`. A link inside a comment
+    /// or a script is not one of the page's.
     static func feedURLs(in html: String, base: URL, types: Set<String>) -> [URL] {
-        HTMLLinkAttributeScanning.tagAttributeStrings(in: html).compactMap { attrs in
+        let markup = html.replacingOccurrences(
+            of: #"<!--[\s\S]*?-->|<script\b[\s\S]*?</script>"#, with: "",
+            options: [.regularExpression, .caseInsensitive])
+        return HTMLLinkAttributeScanning.tagAttributeStrings(in: markup).compactMap { attrs in
             guard let rel = HTMLLinkAttributeScanning.attributeValue("rel", in: attrs),
                   isAlternateRel(rel),
                   let type = HTMLLinkAttributeScanning.attributeValue("type", in: attrs),
                   types.contains(type.trimmingCharacters(in: .whitespaces).lowercased()),
                   let href = HTMLLinkAttributeScanning.attributeValue("href", in: attrs),
-                  let url = URL(string: href, relativeTo: base)?.absoluteURL, isHTTPOrHTTPS(url)
+                  let url = URL(string: decodeHTMLEntities(href), relativeTo: base)?.absoluteURL, isHTTPOrHTTPS(url)
             else { return nil }
             return url
         }

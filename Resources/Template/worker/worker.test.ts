@@ -1513,6 +1513,8 @@ test("websub hub: a feed that the home page links to is a topic, at any path (#2
     <link rel="alternate" type="application/rss+xml" href="/feed.xml">
     <link rel="Alternate home" type="Application/Atom+XML" href="https://owner.example/blog/index.xml#top">
     <link rel="alternate" type="application/feed+json" href="https://elsewhere.example/feed.json">
+    <link rel="alternate" type="application/rss+xml" href="/?feed=rss2&amp;lang=en">
+    <!-- <link rel="alternate" type="application/rss+xml" href="/old.xml"> -->
     <link rel="alternate" hreflang="de" href="/de/">
     <link rel="stylesheet" type="application/rss+xml" href="/not-a-feed.xml">
   </head><body></body></html>`;
@@ -1524,6 +1526,7 @@ test("websub hub: a feed that the home page links to is a topic, at any path (#2
 
   expect(await publish("https://owner.example/feed.xml")).toBe(202);
   expect(await publish("https://owner.example/blog/index.xml")).toBe(202);
+  expect(await publish("https://owner.example/?feed=rss2&lang=en")).toBe(202);
   expect(
     await status({
       "hub.mode": "subscribe",
@@ -1536,6 +1539,7 @@ test("websub hub: a feed that the home page links to is a topic, at any path (#2
 
   expect(await publish("https://elsewhere.example/feed.json")).toBe(400);
   expect(await publish("https://owner.example/de/")).toBe(400);
+  expect(await publish("https://owner.example/old.xml")).toBe(400);
   expect(await publish("https://owner.example/not-a-feed.xml")).toBe(400);
   // A home page that can't be read adds no topic.
   const noHome = { ...testEnv, ASSETS: makeFakeAssets({}) };

@@ -108,16 +108,21 @@ public struct WebSubPublishPing: Sendable {
         return outcomes
     }
 
-    /// The feeds to ping: the ones the home page links to, then the template's own that it doesn't
-    /// link to but that the site has. An imported site can have its only feed at `/feed.xml`, and
-    /// the hub would try again and again to fetch a `/rss.xml` that isn't there (#2774).
+    /// The feeds to ping: the ones the home page links to, then the template's own. An imported site
+    /// can have its only feed at `/feed.xml`, or link to a comments feed that it no longer has, and
+    /// the hub would try again and again to fetch a feed that isn't there (#2774). So the app asks
+    /// for each one first, except for a template feed that the page links to.
     private func topics(origin: String) async -> [String] {
         let templateTopics = Self.topicPaths.map { "\(origin)\($0)" }
         // Without the home page, nothing says that the site differs from the template.
         guard let linked = await linkedFeeds(origin: origin) else { return templateTopics }
-        var topics = linked
-        for topic in templateTopics where !linked.contains(topic) {
-            if await !isMissing(topic) { topics.append(topic) }
+        var topics: [String] = []
+        for topic in linked + templateTopics.filter({ !linked.contains($0) }) {
+            if linked.contains(topic), templateTopics.contains(topic) {
+                topics.append(topic)
+            } else if await !isMissing(topic) {
+                topics.append(topic)
+            }
         }
         return topics
     }

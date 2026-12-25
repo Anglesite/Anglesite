@@ -60,16 +60,24 @@ struct WebSubPublishPingTests {
             <link rel="alternate" type="application/rss+xml" href="/feed.xml">
             <link rel="Alternate" type="Application/Atom+XML" href="https://example.com/blog/index.xml#top">
             <a rel="alternate" type="application/rss+xml" href="feed.xml">Feed</a>
+            <link rel="alternate" type="application/rss+xml" href="/?feed=rss2&amp;lang=en">
+            <link rel="alternate" type="application/rss+xml" href="/comments/feed/">
+            <!-- <link rel="alternate" type="application/rss+xml" href="/old.xml"> -->
+            <script>const tag = '<link rel="alternate" type="application/rss+xml" href="/script.xml">';</script>
             <link rel="alternate" type="application/feed+json" href="https://elsewhere.example/feed.json">
             <link rel="alternate" hreflang="de" href="/de/">
             <link rel="stylesheet" type="application/rss+xml" href="/not-a-feed.xml">
             """
         let ping = WebSubPublishPing(transport: Self.site(
-            home: home, missing: Set(WebSubPublishPing.topicPaths), recording: recorder))
+            home: home, missing: Set(WebSubPublishPing.topicPaths + ["/comments/feed", "/comments/feed/"]),
+            recording: recorder))
 
         let outcomes = await ping.notify(siteURL: "https://example.com")
 
-        #expect(recorder.topics == ["https://example.com/feed.xml", "https://example.com/blog/index.xml"])
+        #expect(recorder.topics == [
+            "https://example.com/feed.xml", "https://example.com/blog/index.xml",
+            "https://example.com/?feed=rss2&lang=en",
+        ])
         #expect(outcomes.map(\.topic) == recorder.topics)
         #expect(outcomes.allSatisfy { $0.accepted })
     }
