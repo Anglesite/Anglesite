@@ -116,6 +116,20 @@ describe("effects catalog (legacy)", () => {
     expect(endless.filter((component) => !allowed.includes(component)).sort()).toEqual([...CALM_EFFECTS]);
   });
 
+  it("no component runs a clock of its own, unless we turn it off (#2753)", async () => {
+    const clocks = legacy.filter((entry) =>
+      /setTimeout|setInterval|requestAnimationFrame/.test(packageSource(entry.component)),
+    );
+    // Both keep it behind `enhance`: our copy of TypewriterText refuses that, and CardStack goes
+    // through its stack only when a visitor drags a card.
+    expect(clocks.map((entry) => entry.component).sort()).toEqual(["CardStack", "TypewriterText"]);
+    const container = await AstroContainer.create();
+    const { default: Typewriter } = await import("@astroanimate/core/TypewriterText");
+    const html = await container.renderToString(Typewriter, { props: { texts: ["Design."], enhance: true } });
+    expect(html).toContain('data-enhance="false"');
+    expect(html.replace(/<!--[\s\S]*?-->/g, "")).not.toContain("<script");
+  });
+
   describe("our copies of package components (#2753)", () => {
     async function render(component: string, props: Record<string, unknown>): Promise<string> {
       const container = await AstroContainer.create();

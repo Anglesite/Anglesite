@@ -25,7 +25,9 @@ setting stops all of it, but not everyone knows that setting. So:
 
 - **Six effects of the effects library** (ParticleField, AuroraGradient, GrainOverlay, BlobMorph,
   MeshGradient, DotGridPulse) move for less than five seconds and then only while the visitor scrolls. The
-  first three also move under the pointer.
+  first three also move under the pointer. For the last three, a parent that clips its content needs
+  `overflow: clip`. With `overflow: hidden` the browser takes that parent for the thing that scrolls, and the
+  effect moves only once.
 - **InfiniteMarquee** has a pause button, because its moving text is content.
 - **TypewriterText** has a cursor that blinks six times and then stays on.
 - **GridDotsBackground** with `animate` drifts once and stops.

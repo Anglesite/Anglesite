@@ -1,7 +1,8 @@
 ---
 /**
  * `@astroanimate/core`'s TypewriterText with a cursor that blinks for less than five seconds and
- * then stays on. The package's own blinks without end (WCAG 2.2.2, #2753).
+ * then stays on. The package's own blinks without end (WCAG 2.2.2, #2753). `enhance` is off, because
+ * it types and erases without end. A published site's security policy blocks that script anyway.
  *
  * A page imports the package's name and gets this file (`scripts/calm-effects.ts`).
  */
@@ -11,7 +12,7 @@ import Typewriter from "@astroanimate/core/TypewriterText";
 
 type Props = ComponentProps<typeof Typewriter>;
 ---
-<Typewriter {...Astro.props} />
+<Typewriter {...Astro.props} enhance={false} />
 
 <style is:global>
   .typewriter-root[data-typewriter] > .typewriter-cursor {
