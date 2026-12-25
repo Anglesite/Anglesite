@@ -123,6 +123,43 @@ extension AppIntentsTests {
             #expect(fake.pageCalls.first?.route == "/about")
         }
 
+        @Test("AddPageIntent writes nothing when the owner says no (#2755)")
+        func addPageDeclined() async throws {
+            let fake = FakeContentOps()
+            try await ContentOperationsOverride.$scoped.withValue(fake) {
+                try await ConfirmationOverride.$scoped.withValue(.decline) {
+                    var intent = AddPageIntent()
+                    intent.site = entity()
+                    intent.name = "About Us"
+                    _ = try await intent.perform()
+                }
+            }
+            #expect(fake.pageCalls.isEmpty)
+        }
+
+        @Test("AddPostIntent makes a draft, so it doesn't ask (#2755)")
+        func addPostDoesNotAsk() async throws {
+            let fake = FakeContentOps()
+            try await ContentOperationsOverride.$scoped.withValue(fake) {
+                try await ConfirmationOverride.$scoped.withValue(.decline) {
+                    var intent = AddPostIntent()
+                    intent.site = entity()
+                    intent.title2 = "Hello World"
+                    _ = try await intent.perform()
+                }
+            }
+            #expect(fake.postCalls.count == 1)
+        }
+
+        @Test("the Add Page question names the page, the site and what visitors will see")
+        func addPageQuestion() {
+            #expect(ContentDialogs.addPageConfirmation(name: "Holiday hours", siteName: "Harbor Bakery")
+                == "Add the page “Holiday hours” to Harbor Bakery? Visitors will see this as soon as your site publishes.")
+            let long = ContentDialogs.addPageConfirmation(name: String(repeating: "x", count: 400), siteName: "Harbor Bakery")
+            #expect(long.hasSuffix(PublicChangeDialogs.visitorsWillSee))
+            #expect(long.count < 200)
+        }
+
         @Test("AddPostIntent forwards title + collection + slug to the service")
         func addPostForwards() async throws {
             let fake = FakeContentOps()

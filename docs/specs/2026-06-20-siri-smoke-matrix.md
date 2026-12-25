@@ -18,13 +18,12 @@ MAS build, anchored to automated fixtures so it can't silently drift.
 
 This **complements, not replaces**, the Phase C test-suite audit and the D.5 manual MCP smoke.
 
-## Scope — the nine supported workflows
+## Scope — the supported workflows
 
-Every row maps to a shipped intent in `Sources/AnglesiteIntents`. Most have a curated Siri phrase
-in `AnglesiteShortcuts.appShortcuts`; two exceptions ship without a curated phrase and are reached
-via Shortcuts / entity matching instead: `OpenSiteIntent` (an `OpenIntent` exercised via the
-entity-resolution path) and `FindContentByTypeIntent` (reached via Shortcuts / entity match — the
-10-phrase budget is full). Phrases below are verbatim from the shortcuts provider; `Anglesite`
+Every row maps to a shipped intent in `Sources/AnglesiteIntents`, and `OperationInventoryTests` fails
+when an intent has no row in the registry. Ten intents have a curated Siri phrase in
+`AnglesiteShortcuts.appShortcuts`. The rest have none, because the 10-phrase budget is full, and are
+reached via Shortcuts or, for `OpenSiteIntent`, a tap on the entity. Phrases below are verbatim from the shortcuts provider; `Anglesite`
 is `\(.applicationName)` at runtime.
 
 | # | Workflow | Intent | Curated Siri phrase(s) | Side effect | Confirms? | Returns |
@@ -36,19 +35,29 @@ is `\(.applicationName)` at runtime.
 | 5 | Search content | `SearchContentIntent` | "What's on my site …" / "Search my site …" | read-only | no | `[ContentMatchEntity]` |
 | 5b | Site status | `SiteStatusIntent` | "How is my site doing …" / "My site status …" | read-only | no | — (dialog) |
 | 5c | Find content by type | `FindContentByTypeIntent` | *(no phrase — Shortcuts / entity match)* | read-only | no | `[PostEntity]` |
-| 6 | Add page / post | `AddPageIntent` / `AddPostIntent` | "Add a page …" / "Add a post …" | creates content | no | `PageEntity?` / `PostEntity?` |
+| 6 | Add page / post | `AddPageIntent` / `AddPostIntent` | "Add a page …" / "Add a post …" | creates content | page: **yes**; post (a draft): no | `PageEntity?` / `PostEntity?` |
 | 7 | Preview a page | `PreviewSiteIntent` | "Preview my site …" / "Open my site preview …" | read-only | no | — (opens UI) |
 | 8 | Edit visible content with confirmation | `EditContentIntent` | "Edit this with Anglesite" / "Change this with Anglesite" | modifies content | **yes** † | — (dialog) |
 | 9 | List DNS records for this domain | `ListDNSRecordsIntent` | *(no phrase — Domain sheet GUI / Shortcuts)* | read-only | no | — (dialog) |
 | 10 | Add a DNS record | `AddDNSRecordIntent` | *(no phrase — Domain sheet GUI / Shortcuts)* | creates content | **yes** | — (dialog) |
 | 11 | Delete a DNS record | `DeleteDNSRecordIntent` | *(no phrase — Domain sheet GUI / Shortcuts)* | modifies content | **yes** | — (dialog) |
+| 12 | Add a link post | `AddLinkPostIntent` | *(no phrase — Shortcuts)* | creates content | **yes** with Publish on; draft: no | `PostEntity?` |
+| 13 | Add a paragraph / effect | `AddTextBlockIntent` / `AddEffectIntent` | *(no phrase — Shortcuts)* | modifies content | **yes** | — (dialog) |
+| 14 | Apply a theme | `ApplyThemeIntent` | *(no phrase — Shortcuts)* | modifies content | **yes** | — (dialog) |
+| 15 | Add booking / donations / comments / a store | `AddBookingIntent` / `AddDonationsIntent` / `AddGiscusIntent` / `AddStoreIntent` | *(no phrase — Shortcuts)* | creates content | **yes** | — (dialog) |
+| 16 | Plan social media | `PlanSocialMediaIntent` | *(no phrase — Shortcuts)* | creates content | **yes** | — (dialog) |
+| 17 | Review copy / repurpose a post | `ReviewCopyIntent` / `RepurposePostIntent` | *(no phrase — Shortcuts)* | read-only | no | — (dialog) / text |
+| 18 | Make a QR code | `MakeQRCodeIntent` | *(no phrase — Shortcuts)* | read-only | no | PNG file |
+| 19 | Analyze an experiment | `AnalyzeExperimentIntent` | *(no phrase — Shortcuts)* | read-only | no | — (dialog) |
+| 20 | Start a design interview | `StartDesignInterviewIntent` | "Design my site …" | read-only | no | — (opens UI) |
+| 21 | Edit this site (iPhone, iPad) | `EditSiteIntent` | *(no phrase — Shortcuts)* | read-only | no | — (opens UI) |
 
 † `EditContentIntent.perform()` calls `requestConfirmation` before any write (the dry-run →
-confirm → apply flow). The `AnglesiteOperations` descriptor for `edit-content` still declares
-`requiresConfirmation: false` with a `TODO(#239/#250)`; that flag flips when #239/#250 close.
-The **runtime gate is live regardless** — see `EditContentIntentFlowTests` /
-`EditContentIntentCancelTests`. The smoke-matrix coverage anchor (below) keys off the runtime
-behavior, not the stale descriptor flag.
+confirm → apply flow). See `EditContentIntentFlowTests` / `EditContentIntentCancelTests`.
+
+**Confirms? = yes** also means that the intent needs an unlocked device, and that its question says
+what visitors will see (#2755). An open site publishes a change by itself after a few seconds (#357),
+so that question is the last one before the change is public.
 
 ## Required app state per workflow
 

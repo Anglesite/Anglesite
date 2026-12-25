@@ -74,6 +74,9 @@ public struct AddBookingIntent: AppIntent {
     public static let description = IntentDescription(
         "Add a Cal.com or Calendly booking widget to a site."
     )
+    /// Runs only for someone who can unlock the device, because the change can reach visitors
+    /// (#2755). The system's default also runs an intent on a locked device.
+    public static let authenticationPolicy: IntentAuthenticationPolicy = .requiresAuthentication
 
     /// The target site, resolved from the recents registry via ``SiteEntity``'s query.
     @Parameter(title: "Site") public var site: SiteEntity
@@ -109,9 +112,8 @@ public struct AddBookingIntent: AppIntent {
         ]
         // Confirm before writing: booking wires external widgets into the site.
         if IntegrationOperationsOverride.scoped == nil {
-            try await requestConfirmation(
-                dialog: "Add \(provider) booking to \(site.displayName)?"
-            )
+            try await requestConfirmation(dialog: IntentDialog(stringLiteral: PublicChangeDialogs.ask(
+                "Add \(provider) booking to \(site.displayName)?")))
         }
         let dialog = await applyIntegration(ops: svc, id: .booking, answers: answers, site: site)
         return .result(dialog: IntentDialog(stringLiteral: dialog))
@@ -129,6 +131,9 @@ public struct AddDonationsIntent: AppIntent {
     public static let description = IntentDescription(
         "Add a donation button (Stripe, Liberapay, or GitHub Sponsors) to a site."
     )
+    /// Runs only for someone who can unlock the device, because the change can reach visitors
+    /// (#2755). The system's default also runs an intent on a locked device.
+    public static let authenticationPolicy: IntentAuthenticationPolicy = .requiresAuthentication
 
     /// The target site, resolved from the recents registry via ``SiteEntity``'s query.
     @Parameter(title: "Site") public var site: SiteEntity
@@ -159,9 +164,8 @@ public struct AddDonationsIntent: AppIntent {
             "link": link,
         ]
         if IntegrationOperationsOverride.scoped == nil {
-            try await requestConfirmation(
-                dialog: "Add \(provider) donation button to \(site.displayName)?"
-            )
+            try await requestConfirmation(dialog: IntentDialog(stringLiteral: PublicChangeDialogs.ask(
+                "Add \(provider) donation button to \(site.displayName)?")))
         }
         let dialog = await applyIntegration(ops: svc, id: .donations, answers: answers, site: site)
         return .result(dialog: IntentDialog(stringLiteral: dialog))
@@ -180,6 +184,9 @@ public struct AddGiscusIntent: AppIntent {
     public static let description = IntentDescription(
         "Add giscus GitHub-Discussions-backed comments to a site's blog posts."
     )
+    /// Runs only for someone who can unlock the device, because the change can reach visitors
+    /// (#2755). The system's default also runs an intent on a locked device.
+    public static let authenticationPolicy: IntentAuthenticationPolicy = .requiresAuthentication
 
     /// The target site, resolved from the recents registry via ``SiteEntity``'s query.
     @Parameter(title: "Site") public var site: SiteEntity
@@ -219,9 +226,8 @@ public struct AddGiscusIntent: AppIntent {
             "mapping": "pathname",
         ]
         if IntegrationOperationsOverride.scoped == nil {
-            try await requestConfirmation(
-                dialog: "Add giscus comments to \(site.displayName)?"
-            )
+            try await requestConfirmation(dialog: IntentDialog(stringLiteral: PublicChangeDialogs.ask(
+                "Add giscus comments to \(site.displayName)?")))
         }
         let dialog = await applyIntegration(ops: svc, id: .giscus, answers: answers, site: site)
         return .result(dialog: IntentDialog(stringLiteral: dialog))
@@ -309,6 +315,9 @@ public struct AddStoreIntent: AppIntent {
     public static let description = IntentDescription(
         "Answer a couple of questions and Anglesite sets up the right commerce integration."
     )
+    /// Runs only for someone who can unlock the device, because the change can reach visitors
+    /// (#2755). The system's default also runs an intent on a locked device.
+    public static let authenticationPolicy: IntentAuthenticationPolicy = .requiresAuthentication
 
     /// The target site, resolved from the recents registry via ``SiteEntity``'s query.
     @Parameter(title: "Site") public var site: SiteEntity
@@ -353,9 +362,8 @@ public struct AddStoreIntent: AppIntent {
             return .result(dialog: IntentDialog(stringLiteral: reply))
         }
         if IntegrationOperationsOverride.scoped == nil {
-            try await requestConfirmation(
-                dialog: "Set up \(descriptor.displayName) on \(site.displayName)?"
-            )
+            try await requestConfirmation(dialog: IntentDialog(stringLiteral: PublicChangeDialogs.ask(
+                "Set up \(descriptor.displayName) on \(site.displayName)?")))
         }
         let dialog = await applyIntegration(ops: svc, id: route.integrationID, answers: answers, site: site)
         return .result(dialog: IntentDialog(stringLiteral: dialog))

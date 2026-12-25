@@ -6,7 +6,7 @@ import Foundation
 /// Coverage anchor for the Siri AI smoke matrix (#237).
 ///
 /// `docs/specs/2026-06-20-siri-smoke-matrix.md` documents the product-level acceptance matrix —
-/// the nine supported Siri workflows, their phrases, app states, and expected outcomes. A doc
+/// the supported Siri workflows, their phrases, app states, and expected outcomes. A doc
 /// can silently drift from the code; this suite pins the *deterministic* claims of that doc to the
 /// shipped intent / operation registry so the matrix can't go stale unnoticed:
 ///
@@ -32,9 +32,8 @@ extension AppIntentsTests {
             let operationID: String
             let sideEffect: OperationSideEffect
             /// Whether the workflow confirms before its side effect at *runtime*. This is the
-            /// matrix's "Confirms?" column. For `edit-content` this is `true` even though the
-            /// descriptor flag is still `false` (TODO #239/#250) — the runtime gate is live and is
-            /// behaviorally asserted in `confirmationGatedWorkflowsRequestConfirmationAtRuntime`.
+            /// matrix's "Confirms?" column, and it matches the descriptor's flag. `add-link-post`
+            /// confirms only with Publish on.
             let confirmsAtRuntime: Bool
         }
 
@@ -49,7 +48,7 @@ extension AppIntentsTests {
         /// curated Siri phrase. `confirmsAtRuntime` mirrors each intent's `perform()` in
         /// `DomainIntents.swift`: `ListDNSRecordsIntent` never calls `requestConfirmation`;
         /// `AddDNSRecordIntent`/`DeleteDNSRecordIntent` both do, matching their registry
-        /// `requiresConfirmation: true` (unlike `edit-content`, there's no flag/runtime split here).
+        /// `requiresConfirmation: true`.
         /// `add-store` (#462) is the router-backed "Add a Store" wizard entry point
         /// (`AddStoreIntent`); like the bucket-3 integration intents it is not phrase-exposed
         /// (10-phrase budget) and always confirms before applying, matching its registry
@@ -62,7 +61,7 @@ extension AppIntentsTests {
             Workflow(label: "Search content", operationID: "search-content", sideEffect: .readOnly, confirmsAtRuntime: false),
             Workflow(label: "Site status", operationID: "site-status", sideEffect: .readOnly, confirmsAtRuntime: false),
             Workflow(label: "Find content by type", operationID: "find-content-by-type", sideEffect: .readOnly, confirmsAtRuntime: false),
-            Workflow(label: "Add page", operationID: "add-page", sideEffect: .createsContent, confirmsAtRuntime: false),
+            Workflow(label: "Add page", operationID: "add-page", sideEffect: .createsContent, confirmsAtRuntime: true),
             Workflow(label: "Add post", operationID: "add-post", sideEffect: .createsContent, confirmsAtRuntime: false),
             Workflow(label: "Preview a page", operationID: "preview-site", sideEffect: .readOnly, confirmsAtRuntime: false),
             Workflow(label: "Start a design interview", operationID: "start-design-interview", sideEffect: .readOnly, confirmsAtRuntime: false),
@@ -74,6 +73,16 @@ extension AppIntentsTests {
             Workflow(label: "Add a DNS record", operationID: "add-dns-record", sideEffect: .createsContent, confirmsAtRuntime: true),
             Workflow(label: "Delete a DNS record", operationID: "delete-dns-record", sideEffect: .modifiesContent, confirmsAtRuntime: true),
             Workflow(label: "Add a store", operationID: "add-store", sideEffect: .createsContent, confirmsAtRuntime: true),
+            Workflow(label: "Edit this site on iPhone or iPad", operationID: "edit-site", sideEffect: .readOnly, confirmsAtRuntime: false),
+            Workflow(label: "Add a link post", operationID: "add-link-post", sideEffect: .createsContent, confirmsAtRuntime: true),
+            Workflow(label: "Add a paragraph", operationID: "add-text-block", sideEffect: .modifiesContent, confirmsAtRuntime: true),
+            Workflow(label: "Add an effect", operationID: "add-effect", sideEffect: .modifiesContent, confirmsAtRuntime: true),
+            Workflow(label: "Apply a theme", operationID: "apply-theme", sideEffect: .modifiesContent, confirmsAtRuntime: true),
+            Workflow(label: "Review the copy", operationID: "review-copy", sideEffect: .readOnly, confirmsAtRuntime: false),
+            Workflow(label: "Plan social media", operationID: "plan-social-media", sideEffect: .createsContent, confirmsAtRuntime: true),
+            Workflow(label: "Repurpose a post", operationID: "repurpose-post", sideEffect: .readOnly, confirmsAtRuntime: false),
+            Workflow(label: "Make a QR code", operationID: "make-qr-code", sideEffect: .readOnly, confirmsAtRuntime: false),
+            Workflow(label: "Analyze an experiment", operationID: "analyze-experiment", sideEffect: .readOnly, confirmsAtRuntime: false),
         ]
 
         /// Capabilities the doc marks manual-only. These map to no automated assertion by design;
@@ -104,12 +113,13 @@ extension AppIntentsTests {
                     "matrix/registry drift — documented: \(documented.sorted()), shipped: \(shipped.sorted())")
         }
 
-        @Test("each workflow's documented side-effect matches the registry")
+        @Test("each workflow's documented side-effect and confirmation match the registry")
         func sideEffectsMatchRegistry() throws {
             for wf in Self.workflows {
                 let d = try #require(AnglesiteOperations.descriptor(forIntentTypeName: intentTypeName(for: wf.operationID)),
                                      "no descriptor for \(wf.operationID)")
                 #expect(d.sideEffect == wf.sideEffect, "\(wf.operationID) side-effect drifted from the matrix")
+                #expect(d.requiresConfirmation == wf.confirmsAtRuntime, "\(wf.operationID) confirmation drifted from the matrix")
             }
         }
 

@@ -16,6 +16,8 @@ public struct OperationDescriptor: Sendable, Equatable {
     public let sideEffect: OperationSideEffect
     /// Whether the intent gates on a user confirmation before running. Declared here so tests can
     /// enforce that risky operations (deploy, DNS mutations) never silently drop their prompt.
+    /// Such an intent also needs an unlocked device: `OperationInventoryTests` checks that its
+    /// `authenticationPolicy` agrees with this value (#2755).
     public let requiresConfirmation: Bool
     /// Whether a running invocation can be cancelled from the system UI. Mirrors the intent's
     /// `CancellableIntent` adoption, which the auto-derived schema can't express.
@@ -56,7 +58,8 @@ public enum OperationSideEffect: Sendable, Equatable {
     /// No persisted writes to the site or its repository.
     case readOnly
     /// Adds a new artifact without altering existing site source — a new page/post, or a backup
-    /// commit/snapshot pushed to a draft branch. Additive and reversible.
+    /// commit/snapshot pushed to a draft branch. Additive and reversible, but not always private:
+    /// an open site publishes a new page by itself (#357).
     case createsContent
     /// Alters existing site source in place (edit).
     case modifiesContent
@@ -72,6 +75,8 @@ public enum OperationResult: Sendable, Equatable {
     case entity(String)
     /// A list of entities of the named type — search/find operations that fan out.
     case entities(String)
+    /// A value that isn't an Anglesite entity (e.g. `"String"`), such as text or a file.
+    case value(String)
 }
 
 /// The canonical registry — the single source of truth for Siri-facing operation metadata.
@@ -140,9 +145,10 @@ public enum AnglesiteOperations {
             resultShape: .none
         ),
         OperationDescriptor(
+            // Asks, unlike `add-post`: a page has no draft state, so visitors see it (#2755).
             operationID: "add-page", displayName: "Add Page",
             intentTypeName: "AddPageIntent", sideEffect: .createsContent,
-            requiresConfirmation: false, isCancellable: true,
+            requiresConfirmation: true, isCancellable: true,
             resultShape: .entity("PageEntity")
         ),
         OperationDescriptor(
@@ -152,12 +158,9 @@ public enum AnglesiteOperations {
             resultShape: .entity("PostEntity")
         ),
         OperationDescriptor(
-            // TODO(#239/#250): flip `requiresConfirmation` to true when the EditContentIntent
-            // confirmation gate lands. Whichever of this PR and #250 merges second must update
-            // this line and the `declaredFields` value table — the test passes on stale data.
             operationID: "edit-content", displayName: "Edit Content",
             intentTypeName: "EditContentIntent", sideEffect: .modifiesContent,
-            requiresConfirmation: false, isCancellable: true,
+            requiresConfirmation: true, isCancellable: true,
             resultShape: .none
         ),
         OperationDescriptor(
@@ -200,9 +203,71 @@ public enum AnglesiteOperations {
             resultShape: .none
         ),
         OperationDescriptor(
-            operationID: "add-store", displayName: "Add Store",
+            operationID: "add-store", displayName: "Add a Store",
             intentTypeName: "AddStoreIntent", sideEffect: .createsContent,
             requiresConfirmation: true, isCancellable: false,
+            resultShape: .none
+        ),
+        OperationDescriptor(
+            // iPhone and iPad only. `.readOnly`: it opens the editing session and writes nothing itself.
+            operationID: "edit-site", displayName: "Edit Site",
+            intentTypeName: "EditSiteIntent", sideEffect: .readOnly,
+            requiresConfirmation: false, isCancellable: false,
+            resultShape: .none
+        ),
+        OperationDescriptor(
+            // Asks only with Publish on. A draft needs no question (#2755).
+            operationID: "add-link-post", displayName: "Add Link Post",
+            intentTypeName: "AddLinkPostIntent", sideEffect: .createsContent,
+            requiresConfirmation: true, isCancellable: false,
+            resultShape: .entity("PostEntity")
+        ),
+        OperationDescriptor(
+            operationID: "add-text-block", displayName: "Add Text Block",
+            intentTypeName: "AddTextBlockIntent", sideEffect: .modifiesContent,
+            requiresConfirmation: true, isCancellable: false,
+            resultShape: .none
+        ),
+        OperationDescriptor(
+            operationID: "add-effect", displayName: "Add Effect",
+            intentTypeName: "AddEffectIntent", sideEffect: .modifiesContent,
+            requiresConfirmation: true, isCancellable: false,
+            resultShape: .none
+        ),
+        OperationDescriptor(
+            operationID: "apply-theme", displayName: "Apply Theme",
+            intentTypeName: "ApplyThemeIntent", sideEffect: .modifiesContent,
+            requiresConfirmation: true, isCancellable: false,
+            resultShape: .none
+        ),
+        OperationDescriptor(
+            operationID: "review-copy", displayName: "Review Site Copy",
+            intentTypeName: "ReviewCopyIntent", sideEffect: .readOnly,
+            requiresConfirmation: false, isCancellable: false,
+            resultShape: .none
+        ),
+        OperationDescriptor(
+            operationID: "plan-social-media", displayName: "Plan Social Media",
+            intentTypeName: "PlanSocialMediaIntent", sideEffect: .createsContent,
+            requiresConfirmation: true, isCancellable: false,
+            resultShape: .none
+        ),
+        OperationDescriptor(
+            operationID: "repurpose-post", displayName: "Repurpose Post",
+            intentTypeName: "RepurposePostIntent", sideEffect: .readOnly,
+            requiresConfirmation: false, isCancellable: false,
+            resultShape: .value("String")
+        ),
+        OperationDescriptor(
+            operationID: "make-qr-code", displayName: "Make QR Code",
+            intentTypeName: "MakeQRCodeIntent", sideEffect: .readOnly,
+            requiresConfirmation: false, isCancellable: false,
+            resultShape: .value("IntentFile")
+        ),
+        OperationDescriptor(
+            operationID: "analyze-experiment", displayName: "Analyze Experiment",
+            intentTypeName: "AnalyzeExperimentIntent", sideEffect: .readOnly,
+            requiresConfirmation: false, isCancellable: false,
             resultShape: .none
         ),
     ]

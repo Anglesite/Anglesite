@@ -19,6 +19,9 @@ public struct EditContentIntent: AppIntent {
     public static let description = IntentDescription(
         "Apply a natural-language edit to an onscreen element of a site."
     )
+    /// Runs only for someone who can unlock the device, because the change can reach visitors
+    /// (#2755). The system's default also runs an intent on a locked device.
+    public static let authenticationPolicy: IntentAuthenticationPolicy = .requiresAuthentication
 
     /// The target element, resolved by Siri from "this heading" / "that image" via
     /// `appEntityUIElementProvider` (B.4 / #148). Transient — only resolvable while the
@@ -230,19 +233,22 @@ extension ContentDialogs {
     /// Before/after confirmation summary (#251). Spoken-friendly per kind; long fragments are
     /// truncated so Siri doesn't read paragraphs. Sourced from the plugin dry-run preview.
     public static func editConfirmation(edit: InterpretedEdit, pagePath: String, before: String?, after: String?) -> String {
-        func clip(_ s: String, _ n: Int = 60) -> String { s.count <= n ? s : String(s.prefix(n)) + "\u{2026}" }
+        func clip(_ s: String) -> String { PublicChangeDialogs.clip(s) }
+        let question: String
         switch edit.kind {
         case .text:
             if let b = before, let a = after {
-                return "Change the text from \"\(clip(b))\" to \"\(clip(a))\" on \(pagePath)?"
+                question = "Change the text from \"\(clip(b))\" to \"\(clip(a))\" on \(pagePath)?"
+            } else {
+                question = "Change the text to \"\(clip(edit.newText ?? ""))\" on \(pagePath)?"
             }
-            return "Change the text to \"\(clip(edit.newText ?? ""))\" on \(pagePath)?"
         case .attribute:
             let name = edit.attributeName ?? "attribute"
-            return "Change \(name) to \"\(clip(edit.attributeValue ?? ""))\" on \(pagePath)?"
+            question = "Change \(name) to \"\(clip(edit.attributeValue ?? ""))\" on \(pagePath)?"
         case .style:
-            return "Set \(edit.styleProperty ?? "style") to \(clip(edit.styleValue ?? "")) on \(pagePath)?"
+            question = "Set \(edit.styleProperty ?? "style") to \(clip(edit.styleValue ?? "")) on \(pagePath)?"
         }
+        return PublicChangeDialogs.ask(question)
     }
 
     /// Dispatch on the reply status. Single entry point the intent's `perform()` uses.

@@ -238,6 +238,9 @@ public struct AddPageIntent: AppIntent {
     public static let title: LocalizedStringResource = "Add Page"
     /// One-line explanation shown under the action in the Shortcuts editor.
     public static let description = IntentDescription("Scaffold a new page on a site with Anglesite.")
+    /// Runs only for someone who can unlock the device, because the change can reach visitors
+    /// (#2755). The system's default also runs an intent on a locked device.
+    public static let authenticationPolicy: IntentAuthenticationPolicy = .requiresAuthentication
 
     /// The site to add the page to, resolved by ``SiteEntity``'s `defaultQuery`.
     @Parameter(title: "Site") public var site: SiteEntity
@@ -262,11 +265,18 @@ public struct AddPageIntent: AppIntent {
         Summary("Add page \(\.$name) to \(\.$site)")
     }
 
-    /// Runs the create through the service (test override first), then speaks the outcome and
-    /// returns the created entity — or a cancellation dialog when the user hit Cancel mid-run.
+    /// Asks first, because a page has no draft state: an open site publishes it a few seconds
+    /// later (#2755). Then runs the create through the service (test override first), speaks the
+    /// outcome and returns the created entity — or a cancellation dialog when the user hit Cancel
+    /// mid-run.
     public func perform() async throws -> some IntentResult & ProvidesDialog & ReturnsValue<PageEntity?> {
         let scoped = ContentOperationsOverride.scoped
         let svc = scoped ?? content
+        guard try await ownerConfirms(
+            ContentDialogs.addPageConfirmation(name: name, siteName: site.displayName), underTest: scoped != nil
+        ) else {
+            return .result(value: nil, dialog: IntentDialog(stringLiteral: ContentDialogs.canceled(kind: .page, siteName: site.displayName)))
+        }
         // Spawning the plugin's Node MCP server on first use can exceed the default budget, so the
         // real call runs as a background task (extended time + Cancel) on Xcode 27; the scoped-test
         // path and the Xcode 26.3 fallback await inline. Mirrors SiteIntents (#128 cleanup pending).
@@ -458,6 +468,11 @@ public enum ContentDialogs {
     public static func preview(siteName: String, pageName: String? = nil) -> String {
         if let pageName { return "Opening the \(pageName) page of \(siteName)." }
         return "Opening \(siteName)."
+    }
+
+    /// The question ``AddPageIntent`` asks before it writes the page.
+    public static func addPageConfirmation(name: String, siteName: String) -> String {
+        PublicChangeDialogs.ask("Add the page “\(PublicChangeDialogs.clip(name))” to \(siteName)?")
     }
 
     /// Friendly dialog for a Siri/Shortcuts cancellation of a create operation.

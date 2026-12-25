@@ -4,13 +4,14 @@ public enum ConfirmationDecision: Sendable {
     /// Proceed as if the user accepted Siri's confirmation dialog — the intent falls through
     /// to the apply step.
     case confirm
-    /// Abort as if the user declined — ``EditContentIntent`` returns its "Okay, I won't
-    /// change …" dialog before applying anything, leaving the page untouched.
+    /// Abort as if the user declined — the intent returns a short dialog, such as
+    /// ``EditContentIntent``'s "Okay, I won't change …", before it writes anything.
     case decline
 }
 
-/// `@TaskLocal` binding point for ``ConfirmationDecision``. ``EditContentIntent`` consults
-/// ``scoped`` before calling `requestConfirmation`: a bound value short-circuits the real Siri
+/// `@TaskLocal` binding point for ``ConfirmationDecision``. ``EditContentIntent``,
+/// ``AddPageIntent``, ``AddLinkPostIntent`` and ``DeleteDNSRecordIntent`` consult ``scoped``
+/// before calling `requestConfirmation`: a bound value short-circuits the real Siri
 /// dialog entirely (there is no way to programmatically answer one), while `nil` — always the
 /// case in production — falls through to the real confirmation. Same task-local pattern as
 /// `ContentGraphOverride` / `SiteOperationsOverride`.

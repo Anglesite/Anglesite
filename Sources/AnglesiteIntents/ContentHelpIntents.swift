@@ -92,6 +92,9 @@ public struct PlanSocialMediaIntent: AppIntent {
     /// deliverable, not just a spoken reply.
     public static let description = IntentDescription(
         "Generate a social media plan and content calendar for a site.")
+    /// Runs only for someone who can unlock the device, because it writes a file into the
+    /// site (#2755). The system's default also runs an intent on a locked device.
+    public static let authenticationPolicy: IntentAuthenticationPolicy = .requiresAuthentication
 
     /// The site to plan for, resolved by ``SiteEntity``'s `defaultQuery`.
     @Parameter(title: "Site") public var site: SiteEntity

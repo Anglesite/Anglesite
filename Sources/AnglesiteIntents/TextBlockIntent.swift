@@ -43,6 +43,9 @@ public struct AddTextBlockIntent: AppIntent {
     public static let title: LocalizedStringResource = "Add Text Block"
     /// Longer explanation shown under the action in the Shortcuts editor.
     public static let description = IntentDescription("Add a paragraph of text to a site's home page.")
+    /// Runs only for someone who can unlock the device, because the change can reach visitors
+    /// (#2755). The system's default also runs an intent on a locked device.
+    public static let authenticationPolicy: IntentAuthenticationPolicy = .requiresAuthentication
 
     /// The target site, resolved from the recents registry via ``SiteEntity``'s query.
     @Parameter(title: "Site") public var site: SiteEntity
@@ -102,7 +105,8 @@ public struct AddTextBlockIntent: AppIntent {
         }
 
         if !underTest {
-            try await requestConfirmation(dialog: "Add this text to \(site.displayName)?")
+            try await requestConfirmation(dialog: IntentDialog(stringLiteral: PublicChangeDialogs.ask(
+                "Add this text to \(site.displayName)?")))
         }
 
         let body = Self.findNode(tagged: "BODY", in: model.tree) ?? model.tree

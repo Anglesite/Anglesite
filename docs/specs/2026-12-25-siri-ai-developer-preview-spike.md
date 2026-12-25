@@ -280,17 +280,17 @@ A second question for test 4: does the question also appear when the Mac is lock
 
 ## Suggested follow-up work
 
-None of these issues exists yet. Sizes are S, M and L.
+Sizes are S, M and L.
 
-| Order | Work | Size | Needs |
-|---|---|---|---|
-| 1 | Ask before a voice or Shortcuts action goes live: question 7, `authenticationPolicy`, complete `OperationDescriptor` with a test for all intents | M | Nothing |
-| 2 | Owner words for titles, descriptions, questions and results: question 10 | S | Nothing |
-| 3 | Name what goes live in the publish question: question 8 | M | Item 1 |
-| 4 | Spotlight: named index, `IndexedEntityQuery`, `OpenIntent` for pages and posts, `isDraft` property | M | Nothing |
-| 5 | Test branch: the first and second sets as tools, the new link intent, the skill `save-a-link`, the check for the SDK version | M | Items 1 and 2, and Xcode 27.3 on the Mac that builds it |
-| 6 | Siri evaluations in a UI testing target | M | Item 5 and the device test |
-| 7 | Text and photos for `AddPostIntent`, an intent that publishes one draft, the skill `write-a-post` | L | Item 5 |
+| Order | Issue | Work | Size | Needs |
+|---|---|---|---|---|
+| 1 | #2755 | Ask before a voice or Shortcuts action goes live: question 7, `authenticationPolicy`, complete `OperationDescriptor` with a test for all intents | M | Nothing |
+| 2 | #2756 | Owner words for titles, descriptions, questions and results: question 10 | S | Nothing |
+| 3 | #2757 | Name what goes live in the publish question: question 8 | M | Item 1 |
+| 4 | #2758 | Spotlight: named index, `IndexedEntityQuery`, `OpenIntent` for pages and posts, `isDraft` property | M | Nothing |
+| 5 | #2759 | Test branch: the first and second sets as tools, the new link intent, the skill `save-a-link`, the check for the SDK version | M | Items 1 and 2, and Xcode 27.3 on the Mac that builds it |
+| 6 | #2760 | Siri evaluations in a UI testing target | M | Item 5 and the device test |
+| 7 | #2761 | Text and photos for `AddPostIntent`, an intent that publishes one draft, the skill `write-a-post` | L | Item 5 |
 
 **Next step: item 1.** It is useful without Siri AI, because Shortcuts has the same gap today, and
 the test branch depends on it. No change to the MCP schema is necessary, so there is no paired PR.

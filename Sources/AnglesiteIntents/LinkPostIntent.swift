@@ -23,6 +23,9 @@ public struct AddLinkPostIntent: AppIntent {
     public static let title: LocalizedStringResource = "Add Link Post"
     public static let description = IntentDescription(
         "Create a link post (bookmark) for a web page on a site with Anglesite.")
+    /// Runs only for someone who can unlock the device, because the change can reach visitors
+    /// (#2755). The system's default also runs an intent on a locked device.
+    public static let authenticationPolicy: IntentAuthenticationPolicy = .requiresAuthentication
 
     @Parameter(title: "Site") public var site: SiteEntity
     @Parameter(title: "URL", description: "The web page the link post points at.")
@@ -56,6 +59,18 @@ public struct AddLinkPostIntent: AppIntent {
             let fetch = LinkMetadataOverride.scoped
                 ?? { try await LinkMetadataFetcher().fetch(url: $0) }
             resolvedTitle = (try? await fetch(url))?.title ?? ""
+        }
+
+        // A draft needs no question. A published post goes live when the site publishes, and an open
+        // site does that by itself (#2755). Ask after the fetch, so that the question can show the
+        // title that came from someone else's page.
+        if publish {
+            guard try await ownerConfirms(
+                LinkPostDialogs.publishConfirmation(url: url, title: resolvedTitle, siteName: site.displayName),
+                underTest: TypedContentOverride.scoped != nil
+            ) else {
+                return .result(value: nil, dialog: IntentDialog(stringLiteral: LinkPostDialogs.canceled(siteName: site.displayName)))
+            }
         }
 
         // `body` is always supplied — commentary text, or "" meaning "no body" — so a published
@@ -105,6 +120,19 @@ public struct AddLinkPostIntent: AppIntent {
 public enum LinkPostDialogs {
     public static let invalidURL =
         "That doesn’t look like a web address. Try a full link like https://example.com/post."
+
+    /// The question ``AddLinkPostIntent`` asks before it publishes. It names the site that the link
+    /// points at and the title, because Shortcuts can fill in both from somewhere else.
+    public static func publishConfirmation(url: URL, title: String, siteName: String) -> String {
+        let link = PublicChangeDialogs.clip(url.host() ?? url.absoluteString)
+        let named = title.isEmpty ? "" : ", with the title “\(PublicChangeDialogs.clip(title))”"
+        return PublicChangeDialogs.ask("Publish a link to \(link) on \(siteName)\(named)?")
+    }
+
+    /// Spoken when the owner says no to ``publishConfirmation(url:title:siteName:)``.
+    public static func canceled(siteName: String) -> String {
+        "Canceled adding the link post to \(siteName)."
+    }
 
     public static func created(_ result: ContentCreateResult, siteName: String, published: Bool) -> String {
         switch result {

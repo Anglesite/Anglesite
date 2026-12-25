@@ -67,6 +67,49 @@ struct LinkPostIntentTests {
         #expect(call.fieldValues["body"] == "")  // no commentary → explicit empty body, never the placeholder
     }
 
+    /// Runs the intent with the owner's answer set to no, and returns what it wrote.
+    private func callsAfterDecline(publish: Bool) async throws -> Int {
+        let recorder = Recorder()
+        let creator: ContentCreationWorkflow.TypedSlugCreator = { siteID, typeID, title, slug, fieldValues, _ in
+            recorder.calls.append((siteID, typeID, title, slug, fieldValues))
+            return .created(filePath: "src/content/bookmarks/x.md", identifier: "x")
+        }
+        try await TypedContentOverride.$scoped.withValue(creator) {
+            try await ConfirmationOverride.$scoped.withValue(.decline) {
+                var intent = AddLinkPostIntent()
+                intent.site = entity()
+                intent.url = URL(string: "https://example.com/post")!
+                intent.title2 = "My Title"
+                intent.publish = publish
+                _ = try await intent.perform()
+            }
+        }
+        return recorder.calls.count
+    }
+
+    @Test("with Publish on, nothing is written when the owner says no (#2755)")
+    func publishDeclined() async throws {
+        #expect(try await callsAfterDecline(publish: true) == 0)
+    }
+
+    @Test("a draft is saved with no question (#2755)")
+    func draftDoesNotAsk() async throws {
+        #expect(try await callsAfterDecline(publish: false) == 1)
+    }
+
+    @Test("the publish question names the linked site, the title and what visitors will see")
+    func publishQuestion() throws {
+        let url = try #require(URL(string: "https://example.com/post"))
+        #expect(LinkPostDialogs.publishConfirmation(url: url, title: "A Title", siteName: "My Site")
+            == "Publish a link to example.com on My Site, with the title “A Title”? Visitors will see this as soon as your site publishes.")
+        #expect(LinkPostDialogs.publishConfirmation(url: url, title: "", siteName: "My Site")
+            == "Publish a link to example.com on My Site? Visitors will see this as soon as your site publishes.")
+        // The title can come from someone else's page. A long one doesn't hide the last sentence.
+        let long = LinkPostDialogs.publishConfirmation(url: url, title: String(repeating: "x", count: 400), siteName: "My Site")
+        #expect(long.hasSuffix(PublicChangeDialogs.visitorsWillSee))
+        #expect(long.count < 200)
+    }
+
     @Test("fetch failure still creates, with an empty title")
     func fetchFailureProceeds() async throws {
         let recorder = Recorder()
