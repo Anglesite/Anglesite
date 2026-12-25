@@ -468,6 +468,10 @@ targets:
         product: AnglesiteP2P
 
 schemes:
+  MeasureShareExtension:
+    build:
+      targets:
+        AnglesiteShareExtension: all
   Anglesite:
     build:
       targets:

@@ -1,0 +1,55 @@
+# TEMPORARY, never merge: measures what the MCP SDK adds to the Share extension (#2552). Runs only
+# on pushes to this branch, on GitHub's hosted Mac, so it takes no slot on the self-hosted Mac.
+name: Measure Share extension (temporary)
+on:
+  push:
+    branches: [claude/measure-share-extension-2552]
+permissions:
+  contents: read
+concurrency:
+  group: measure-share-extension
+  cancel-in-progress: true
+jobs:
+  measure:
+    name: Share extension ${{ matrix.variant }}
+    runs-on: xcode-27
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        variant: [with-sdk, without-sdk]
+    env:
+      XCODEGEN_VERSION: 2.45.4
+      XCODEGEN_SHA256: 090ec29491aad50aec10631bf6e62253fed733c50f3aab0f5ffc86bc170bdbef
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Select Xcode
+        run: |
+          sudo xcode-select -s "$(ls -d /Applications/Xcode*.app | sort -V | tail -1)"
+          sw_vers; xcodebuild -version; swift --version
+      - name: Install XcodeGen (pinned)
+        run: |
+          set -euo pipefail
+          curl -fsSL "https://github.com/yonaskolb/XcodeGen/releases/download/${XCODEGEN_VERSION}/xcodegen.zip" -o "$RUNNER_TEMP/xcodegen.zip"
+          echo "${XCODEGEN_SHA256}  $RUNNER_TEMP/xcodegen.zip" | shasum -a 256 --check
+          unzip -q "$RUNNER_TEMP/xcodegen.zip" -d "$RUNNER_TEMP/xcodegen-dist"
+          echo "$RUNNER_TEMP/xcodegen-dist/xcodegen/bin" >> "$GITHUB_PATH"
+      - name: Swap the SDK for the empty stand-in
+        if: matrix.variant == 'without-sdk'
+        run: python3 tmp-measure/without-sdk.py && git diff --stat
+      - name: Build the Share extension (Release)
+        env:
+          ANGLESITE_SKIP_CONTAINER: '0'
+        run: |
+          set -euo pipefail
+          xcodegen generate
+          d=Anglesite.xcodeproj/project.xcworkspace/xcshareddata/swiftpm
+          mkdir -p "$d"; cp Package.resolved "$d/Package.resolved"
+          xcodebuild -project Anglesite.xcodeproj -scheme MeasureShareExtension -configuration Release \
+            -destination 'generic/platform=macOS' -derivedDataPath "$RUNNER_TEMP/dd" \
+            -skipMacroValidation -skipPackagePluginValidation \
+            CODE_SIGNING_ALLOWED=NO LD_GENERATE_MAP_FILE=YES build > "$RUNNER_TEMP/build.log" 2>&1 \
+            || { grep -E "error:|fatal" "$RUNNER_TEMP/build.log" | sort -u | head -30 | while read -r l; do echo "::error::$l"; done; tail -60 "$RUNNER_TEMP/build.log"; exit 1; }
+          tail -3 "$RUNNER_TEMP/build.log"
+      - name: Measure
+        run: tmp-measure/measure.sh "${{ matrix.variant }}" "$RUNNER_TEMP/dd"
