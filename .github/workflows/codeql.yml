@@ -60,7 +60,7 @@ jobs:
   analyze-swift:
     name: Analyze (swift)
     # Schedule/workflow_dispatch only, never on PRs or main pushes (#1865). This was the single
-    # most expensive job in the repo — 30-41 minutes on macos-26 with no cache (by design: CodeQL
+    # most expensive job in the repo — 30-41 minutes with no cache (by design: CodeQL
     # has to observe the compile, see the build step) — and it competed for the same
     # 5-concurrent macOS runner slots as ci.yml's lanes, so every Swift PR queued an extra
     # hour-plus of macOS time behind it (measured queue waits of 98-180 minutes for this job
@@ -76,7 +76,8 @@ jobs:
       security-events: write
       packages: read
       actions: read
-    runs-on: macos-26
+    # Xcode 27, which the package needs to compile (#128), as ci.yml's macOS jobs.
+    runs-on: xcode-27
     # Swift's portable-target build + CodeQL analysis has been landing at 42-46 minutes as the
     # portable targets grow, so 45 was too tight — three consecutive runs on #1680 timed out
     # mid-"Perform CodeQL Analysis" at 45m18s-45m43s (#1710). 60 gives real headroom.
@@ -85,13 +86,17 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       - name: Select latest available Xcode
-        # Same toolchain selection as ci.yml's build-test job — see the comment there for why
-        # Xcode 26.3 is excluded and macos-26 is required (Swift 6.2.x task-allocator bug).
+        # Same toolchain selection as ci.yml's build-test job.
         run: |
           set -euo pipefail
-          LATEST=$(ls -d /Applications/Xcode*.app 2>/dev/null | sort -V | grep -vE '/Xcode_26\.3(\.app|\.[0-9]+\.app)$' | tail -1)
+          LATEST=$(ls -d /Applications/Xcode*.app 2>/dev/null | sort -V | tail -1)
           echo "Selecting: $LATEST"
           sudo xcode-select -s "$LATEST"
+          MAJOR=$(xcodebuild -version | sed -n 's/^Xcode \([0-9]*\).*/\1/p')
+          if [ "${MAJOR:-0}" -lt 27 ]; then
+            echo "::error title=No Xcode 27 on this runner::Selected Xcode is ${MAJOR:-unknown}, and the package needs 27 or later. Check the runner image contents."
+            exit 1
+          fi
 
       # Swift needs an actual compile to build the CodeQL database. `build-mode: manual` replaces
       # autobuild's build-strategy guessing with the SwiftPM portable-target build ci.yml's

@@ -4,9 +4,9 @@ import Foundation
 
 // Gated like the types under test: FoundationModels exists only on Apple platforms. These are
 // live-model round-trip tests by design (Apple's FoundationModels exposes no fake/mock session to
-// substitute); they skip when the
-// on-device model isn't present so they never produce spurious CI failures. Registered in
-// scripts/lib/live-model-tests.sh so local full runs serialize on the on-device model (#1594).
+// substitute); they skip when the on-device model isn't present so they never produce spurious CI
+// failures. Registered in scripts/lib/live-model-tests.sh so local full runs serialize on the
+// on-device model (#1594).
 #if canImport(FoundationModels)
 import FoundationModels
 

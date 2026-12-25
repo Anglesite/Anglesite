@@ -60,7 +60,7 @@ jobs:
     if: >-
       github.event.pull_request.user.login == 'dependabot[bot]' &&
       github.event.pull_request.head.repo.full_name == github.repository
-    runs-on: macos-26 # arm64, as build-test's manifest checks
+    runs-on: xcode-27 # arm64, as build-test's manifest checks
     timeout-minutes: 30
     permissions:
       contents: write # push the regenerated manifests to the Dependabot branch
@@ -119,15 +119,19 @@ jobs:
             Resources/Attributions/emdash-site.json scripts/attributions-overrides.json
 
       # Same choice as ci.yml ▸ build-test ▸ "Select latest available Xcode" (keep the two in
-      # step): Package.swift gates some targets on the compiler, so a different toolchain could
-      # resolve a different graph than the one build-test checks app-binary.json against.
+      # step), so that both resolve the package with the same toolchain.
       - name: Select latest available Xcode
         if: steps.which.outputs.swift == 'true'
         run: |
           set -euo pipefail
-          LATEST=$(ls -d /Applications/Xcode*.app 2>/dev/null | sort -V | grep -vE '/Xcode_26\.3(\.app|\.[0-9]+\.app)$' | tail -1)
+          LATEST=$(ls -d /Applications/Xcode*.app 2>/dev/null | sort -V | tail -1)
           echo "Selecting: $LATEST"
           sudo xcode-select -s "$LATEST"
+          MAJOR=$(xcodebuild -version | sed -n 's/^Xcode \([0-9]*\).*/\1/p')
+          if [ "${MAJOR:-0}" -lt 27 ]; then
+            echo "::error title=No Xcode 27 on this runner::Selected Xcode is ${MAJOR:-unknown}, and the package needs 27 or later. Check the runner image contents."
+            exit 1
+          fi
           swift --version
 
       - name: Regenerate the Swift attribution manifest

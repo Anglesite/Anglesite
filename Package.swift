@@ -215,9 +215,7 @@ var packageTargets: [Target] = [
     //   - AnglesiteMobileCore: the iOS shell's orchestration (`SiteShellModel`), the composer
     //     loader, and the composer's presentation helpers. Foundation/Observation/Network only —
     //     no SwiftUI/UIKit — so the same tests run on the macOS host, and `ios-build`'s
-    //     AnglesiteMobile simulator build compiles it for iOS (the deployment target is iOS 27,
-    //     and the hosted macos-26 image has no iOS 27 simulator runtime, so an on-simulator
-    //     `xcodebuild test` can't run there yet).
+    //     AnglesiteMobile simulator build compiles it for iOS.
     //   - AnglesiteQuickLookUI: the Quick Look preview view and the thumbnail rendering, so the
     //     extensions can be smoke-rendered against a fixture package (the extensions themselves
     //     only wrap these in QLPreviewingController/QLThumbnailProvider entry points).
