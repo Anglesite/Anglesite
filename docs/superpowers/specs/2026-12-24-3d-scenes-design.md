@@ -52,15 +52,16 @@ no free camera, no code field and no upload of scene files.
 ## 4. 3D objects
 
 The owner drops a `.usdz` or `.glb` file on the page. An iPhone scan and most 3D programs can make one
-of these. The block has three levels:
+of these.
 
-1. **Every visitor** gets a picture with a description.
-2. **Safari 27** shows the object itself. [Safari 27.0](https://webkit.org/blog/18325/webkit-features-for-safari-27-0/)
-   has the HTML `<model>` element on iPhone, iPad and Mac, so we add no script. For a `.usdz` file on
-   an iPhone or iPad, a link opens
-   [AR Quick Look](https://webkit.org/blog/8421/viewing-augmented-reality-assets-in-safari-for-ios/),
-   which puts the object in the visitor's room.
-3. **Other browsers** show a **View in 3D** button. Only a press loads Three.js and the 3D file.
+Every visitor first gets a picture with a description, and a **View in 3D** button. The 3D file, which
+can be large, loads only after a press. Then:
+
+- **Safari 27** shows the object itself. [Safari 27.0](https://webkit.org/blog/18325/webkit-features-for-safari-27-0/)
+  has the HTML `<model>` element on iPhone, iPad and Mac, so it doesn't need Three.js.
+- **Other browsers** load Three.js with the file.
+- **iPhone and iPad** also show a **View in your room** link for a `.usdz` file. It opens
+  [AR Quick Look](https://webkit.org/blog/8421/viewing-augmented-reality-assets-in-safari-for-ios/).
 
 ## 5. Our own code or Three.js
 
@@ -85,8 +86,8 @@ because a correct reader for 3D files is too much code to write and keep safe ou
 
 ## 6. Limits that every scene obeys
 
-- **Weight:** at most 10 KB of script for a scene. A 3D file over 4 MB gets a warning. A file over
-  25 MiB is refused, because [Cloudflare refuses it](https://developers.cloudflare.com/workers/platform/limits/).
+- **Weight:** at most 10 KB of script for a scene. A 3D file doesn't count in the page's first download,
+  because it loads after a press. A file over 4 MB gets a warning. A file over 25 MiB is refused, because [Cloudflare refuses it](https://developers.cloudflare.com/workers/platform/limits/).
 - **Motion:** a scene moves by itself for at most 5 seconds. After that it moves only when the visitor
   scrolls or drags. This obeys [WCAG 2.2.2](https://www.w3.org/WAI/WCAG22/Understanding/pause-stop-hide)
   without a pause button.
@@ -100,8 +101,8 @@ because a correct reader for 3D files is too much code to write and keep safe ou
 | # | Decision | Suggestion |
 |---|---|---|
 | 1 | Which scenes come first? | Raised Sign, then Photo Wall, then Soft Folds |
-| 2 | Can the 3D object block use Three.js? It is a new dependency. | Yes, in this block only |
-| 3 | When does a 3D object load in other browsers? | After a press on **View in 3D** |
+| 2 | Can the 3D object block use Three.js? It is a new dependency. A visitor gets it only after a press, but each site's project gets the package (21 MB on disk), also when the site has no 3D object. | Yes, in this block only |
+| 3 | When does a 3D file load? If Safari loaded it with the page, a visitor on mobile data could get up to 25 MiB with no press. | After a press on **View in 3D**, in every browser |
 | 4 | Are the weight limits in section 6 correct? | Yes: 10 KB for a scene, a warning at 4 MB for a file |
 
 # Part 2: for the agents who build it
@@ -121,8 +122,10 @@ because a correct reader for 3D files is too much code to write and keep safe ou
 - **Raised Sign.** The browser lays out the heading. The script reads each word's position, draws the
   words to a hidden canvas, computes the distance to the letter edges, and draws the letters in one
   fragment shader. It hides the heading's color only after the first correct frame.
-- **Photo Wall.** This is a look for the existing `Gallery` block, not a new block. Use CSS 3D transforms
-  and a scroll-driven animation inside `@supports`. It adds no script, and links and `alt` text stay real.
+- **Photo Wall.** Make this its own block, with a slot for `Gallery Image` blocks. It can't be a look of
+  the `Gallery` block, because `BlockManifestSync` never changes a component or a manifest entry that a
+  site already has, so older sites would not get it. Use CSS 3D transforms and a scroll-driven animation
+  inside `@supports`. It adds no script, and links and `alt` text stay real.
 - **Soft Folds.** One displaced surface in WebGL 2. Its fallback is a CSS gradient in the same colors.
   Text on it must have a contrast of 4.5:1 against the lightest and the darkest fold.
 - **One live scene at a time.** Browsers limit the number of WebGL contexts. When a second scene comes
@@ -132,28 +135,37 @@ because a correct reader for 3D files is too much code to write and keep safe ou
 ## 9. The 3D object block
 
 ```html
-<figure>
-  <model src="/models/mug.usdz" stagemode="orbit">
-    <img src="/images/mug.webp" alt="Blue mug with a wide handle" width="800" height="800">
-  </model>
+<figure data-object-3d data-src="/models/mug.usdz">
+  <img src="/images/mug.webp" alt="Blue mug with a wide handle" width="800" height="800">
+  <button type="button" hidden>View in 3D</button>
+  <a rel="ar" href="/models/mug.usdz" hidden><img src="/images/view-in-room.svg" alt="View in your room"></a>
 </figure>
 ```
 
+- **Press.** A small module in `src/lib/` shows the button when the browser has `HTMLModelElement` or
+  WebGL 2. On a press it puts `<model src stagemode="orbit">` in place of the picture, or loads the
+  Three.js viewer. If either fails, the picture comes back with a short message.
 - **Import.** Add a `model` kind to `WYSIWYGMediaFileKind` (`usdz`, `glb`, in `public/models/`).
   `WYSIWYGMediaAssetImporter` already refuses files over 25 MiB. Check the file's first bytes, not only
   its name. Remove location data from the pictures in a scan, or refuse the file, as the video import does.
 - **Picture and description.** Both are required. The owner chooses the picture, or takes it from the
   preview.
-- **AR.** `<a rel="ar">` must hold exactly one `img` or `picture`. Show it only when
-  `relList.supports("ar")` is true, and only for `.usdz`.
-- **Three.js.** Load it with `import()` after the press. It is a template dependency with an exact version,
-  and an unused block adds nothing to a site. The package is 21 MB on disk, so the container image grows
-  and must be vendored again.
+- **AR.** The link is separate from the object, because a tap on a wrapped `<model>` could conflict with
+  `stagemode="orbit"`. Its child is an icon whose `alt` text is the link's name, so a screen reader doesn't
+  hear the object's description twice. Safari 27.0 also accepts a `<model>` in the link, but older versions
+  need exactly one `img` or `picture`. Show the link only when `relList.supports("ar")` is true, and only
+  for `.usdz`.
+- **Three.js.** Load it with `import()` after the press. It is a template dependency with an exact version.
+  An unused block adds nothing to the published files. But `DependencySyncChecker` offers new template
+  packages to every site, so `three` goes into each site's `package.json` and `node_modules` (21 MB). The
+  container image grows too, and must be vendored again.
 - **Security policy.** Three.js reads the pictures inside a 3D file through `blob:` addresses. The
   policy permits only `'self'` (and `data:` for pictures), so an object would lose its surface pictures,
-  and only on the published site. Add `blob:` to `img-src` and `connect-src` only when the site has the
-  block, in the same way as `EMBED_VIDEO_INLINE` in `csp.ts`. Only the site's own scripts can make a
-  `blob:` address.
+  and only on the published site. Add `blob:` to `img-src` and `connect-src` only when the site uses
+  the block. `csp.ts` runs before the build, so it searches `src/` for an import of the block. Do not use a
+  flag in `.site-config`: it would be wrong after an owner deletes the block, or adds it outside the app.
+  `pre-deploy-check.ts` also stops a publish when a built page has the block and the policy lacks `blob:`.
+  Only the site's own scripts can make a `blob:` address.
 - **Compression.** Do not support Draco or KTX2 files at first. Their readers start a worker from a
   `blob:` address, which would need a wider policy. Tell the owner that the file can't be used.
 - **Media type.** Safari expects `model/gltf-binary` and `model/vnd.usdz+zip`. Check what the published site
@@ -165,8 +177,9 @@ because a correct reader for 3D files is too much code to write and keep safe ou
 `import()` or a 3D file. Change it to:
 
 1. follow static imports in `dist/_astro/`, and add them to the page's weight;
-2. count a `<model>` source as part of the first download;
-3. report what a press loads as a separate number, from a `data-loads` attribute on the button.
+2. report what a press loads (the 3D file and the viewer) as a separate number, from the block's `data-src`,
+   and keep it out of the page's total. So the page limits (1.5 MB and 4 MB) stay about the first download;
+3. warn about a 3D file over 4 MB. The import in the app uses the same number.
 
 A template test fails when a scene's compiled script is over 10 KB with Brotli.
 
@@ -194,8 +207,9 @@ Settings. (or under a disclosure in dialogs)". Cloudflare R2 is then the first c
 
 ## 13. Tests
 
-- **Template:** the existing effect tests, plus: no script over 10 KB, the fallback content is in the HTML,
-  `aria-hidden` on each canvas, and no endless animation.
+- **Template:** the existing effect tests (`effects-library.spec.ts` expects exactly 12 placeable entries, so
+  slice 1 changes that number), plus: no script over 10 KB, the fallback content is in the HTML,
+  `aria-hidden` on each canvas, no endless animation, and `blob:` in the policy only with the block.
 - **Script logic, with a fake drawing context:** drawing stops after the first 5 seconds; no frame off the
   screen; reduced motion gives a still picture; a slow device ends as a still picture; no WebGL returns
   the plain content.
@@ -209,14 +223,18 @@ Settings. (or under a disclosure in dialogs)". Cloudflare R2 is then the first c
 |---|---|---|---|
 | 1 | Raised Sign, its inspector fields and the gallery category | M | decision 1 |
 | 2 | Weight check: imports, 3D files and loads after a press | S | – |
-| 3 | Photo Wall as a look of the Gallery block | S | decision 1 |
+| 3 | Photo Wall as its own block | M | decision 1 |
 | 4 | Soft Folds | M | slice 1 |
-| 5 | 3D object block: picture, `<model>` and AR Quick Look, with no new dependency | M | slice 2 |
-| 6 | Three.js viewer for other browsers | M | slice 5, decisions 2 and 3 |
-| 7 | Pause or end the endless motion in the existing effects | S | – |
+| 5 | 3D object block: picture, `<model>` after a press and AR Quick Look, with no new dependency | M | slice 2, decision 3 |
+| 6 | Three.js viewer for other browsers, and the `blob:` policy | M | slice 5, decision 2 |
 
-Slice 7 repairs an existing fault. Particle Field, Aurora Gradient, Grain Overlay, Blob Morph, Mesh
-Gradient and Dot Grid Pulse move without end and have no pause button, so they do not obey WCAG 2.2.2.
+**An existing fault, for its own issue.** Some effects in today's gallery move without end and have no pause
+that touch and keyboard visitors can use, so they do not obey WCAG 2.2.2. It must not wait for this design.
+
+- **Our own:** Particle Field, Aurora Gradient, Grain Overlay, Blob Morph, Mesh Gradient, Dot Grid Pulse.
+- **From `@astroanimate/core`:** Infinite Marquee (it pauses only on hover), Grid Dots Background, and the
+  cursor of Typewriter Text. These come from a package, so the repair is a CSS override, a wrapper or removal
+  from the catalog.
 
 ## 15. Not checked yet
 
@@ -224,5 +242,6 @@ Gradient and Dot Grid Pulse move without end and have no pause button, so they d
   its script logic was run with a fake drawing context, and its fallback was seen in a browser without
   WebGL 2.
 - The `blob:` problem in section 9 comes from the Three.js 0.187.0 source code, not from a test.
+- The tap on the AR link was not tried on an iPhone.
 - It is not known if `WKWebView` in the app shows `<model>`. If not, the preview shows the picture.
 - The sizes come from Rollup and Terser. Astro's own build can give slightly different numbers.
