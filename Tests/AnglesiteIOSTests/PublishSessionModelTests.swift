@@ -84,6 +84,29 @@ struct PublishSessionModelTests {
         #expect(model.phase == .published(address: Self.address))
     }
 
+    @Test("a Stop before the request went out still reaches the Mac")
+    func stopsEarly() async throws {
+        let mac = FakeMac()
+        let (gate, open) = AsyncStream<Void>.makeStream()
+        var asked = 0
+        let model = PublishSessionModel {
+            asked += 1
+            // The publish waits for its publisher; the Stop finds a session without one.
+            guard asked == 1 else { return nil }
+            for await _ in gate { break }
+            return mac
+        }
+        let publish = Task { await model.publish() }
+        try await waitUntil("the publish has begun") { asked == 1 }
+        await model.stop()
+        #expect(await mac.stops == 0)
+        open.yield()
+        try await waitUntil("the Mac was told") { await mac.stops == 1 }
+        await mac.send(.finished(.stopped))
+        await publish.value
+        #expect(model.phase == .stopped)
+    }
+
     @Test("publishes over an earlier version only after the owner agreed")
     func needsAnswer() async throws {
         let mac = FakeMac()

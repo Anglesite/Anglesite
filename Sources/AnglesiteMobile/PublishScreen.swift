@@ -54,7 +54,7 @@ struct PublishScreen: View {
         .accessibilityElement(children: .combine)
 
         switch model.phase {
-        case .idle, .stopped, .notPublished, .connectionLost:
+        case .idle, .stopped, .notPublished, .unconfirmed, .connectionLost:
             Button("Publish Site") { Task { await model.publish() } }
         case .running, .stopping:
             Button("Stop", role: .cancel) { Task { await model.stop() } }
@@ -75,6 +75,7 @@ struct PublishScreen: View {
         case .published: String(localized: "Your site is published")
         case .stopped: String(localized: "Publishing stopped")
         case .notPublished: String(localized: "Your site wasn't published")
+        case .unconfirmed: String(localized: "Your Mac couldn't confirm the publish")
         case .connectionLost: String(localized: "The connection to your Mac was lost")
         }
     }
@@ -97,7 +98,7 @@ struct PublishScreen: View {
         case .needsAnswer(let question): question
         case .published(let address): address.absoluteString
         case .stopped: String(localized: "Your site online didn't change.")
-        case .notPublished(let reason, _): reason
+        case .notPublished(let reason, _), .unconfirmed(let reason): reason
         case .connectionLost:
             String(localized: "Your Mac goes on with the publish. Look at your site in a few minutes before you publish again.")
         }

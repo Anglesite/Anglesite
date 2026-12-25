@@ -23,6 +23,8 @@ public final class PublishSessionModel {
         case stopped
         /// Nothing was published, for `reason`.
         case notPublished(reason: String, findings: [RemotePublishFinding])
+        /// The Mac can't tell whether the site changed, for `reason`.
+        case unconfirmed(reason: String)
         /// The connection ended first, so this device can't tell how the publish ended.
         case connectionLost
     }
@@ -99,6 +101,8 @@ public final class PublishSessionModel {
                 findings: [])
             return
         }
+        // A Stop that came before the request went out found nothing to stop.
+        if case .stopping = phase { await publisher.stopPublishing() }
         for await update in updates {
             switch update {
             case .step(let name):
@@ -128,6 +132,7 @@ public final class PublishSessionModel {
         case .stopped: .stopped
         case .needsAnswer(let question): .needsAnswer(question: question)
         case .notPublished(let reason, let findings): .notPublished(reason: reason, findings: findings)
+        case .unconfirmed(let reason): .unconfirmed(reason: reason)
         }
     }
 

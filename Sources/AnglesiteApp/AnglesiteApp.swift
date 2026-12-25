@@ -90,18 +90,18 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     }
 
-    /// Opens `siteID`'s window for a publish from an iPhone or iPad. The Sites window opens it
-    /// (`SitesWindowRoot`), so when that window is closed, and the request therefore still stands,
-    /// this opens it first.
+    /// Opens `siteID`'s window for a publish from an iPhone or iPad. The Sites window does it
+    /// (`SitesWindowRoot`), also for a request that was already waiting when that window appeared. The
+    /// helper may have launched the app a moment ago, so this asks for the Sites window until one has
+    /// taken the request.
     private static func openWindow(siteID: String) async {
         let router = WindowRouter.shared
         router.requestOpen(siteID: siteID)
-        try? await Task.sleep(for: .seconds(1))
-        guard router.requested == siteID else { return }
-        router.requested = nil
-        router.openSitesWindow?()
-        try? await Task.sleep(for: .seconds(1))
-        router.requestOpen(siteID: siteID)
+        for _ in 0..<60 {
+            // Throws only when the owner pressed Stop.
+            guard (try? await Task.sleep(for: .seconds(1))) != nil, router.requested == siteID else { return }
+            router.openSitesWindow?()
+        }
     }
 
     /// Dynamic Dock menu (#522): recent sites + New Site, mirroring File ▸ Open Recent. Recent

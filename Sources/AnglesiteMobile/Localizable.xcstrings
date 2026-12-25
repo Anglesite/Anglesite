@@ -380,6 +380,9 @@
     "Your Mac builds the site, checks it, and puts it online." : {
 
     },
+    "Your Mac couldn't confirm the publish" : {
+
+    },
     "Your Mac goes on with the publish. Look at your site in a few minutes before you publish again." : {
 
     },
