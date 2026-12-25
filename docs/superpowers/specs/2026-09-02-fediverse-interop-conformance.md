@@ -1,7 +1,7 @@
 # Fediverse interop conformance — static and live passes (#1241)
 
 - **Date:** 2026-09-02
-- **Status:** Live pass done for Misskey, Friendica and Akkoma (2026-12-25); Pixelfed pending
+- **Status:** Live pass done (2026-12-25): Misskey, Friendica and Akkoma work; posts don't reach Pixelfed yet
 - **Issue:** [#1241 — Fediverse interop conformance pass](https://github.com/Anglesite/Anglesite/issues/1241)
 - **Related:** the [Fediverse handle design](2026-08-04-fediverse-handle-design.md) (#1097,
   whose Decision 2 table this corrects), [#1239](https://github.com/Anglesite/Anglesite/issues/1239)
@@ -44,21 +44,22 @@ Each server ran from its project's own image, in containers on a closed network,
 handle, `@my-site.test@my-site.test`, has a dot and a hyphen. Posts went in through Micropub and
 through the Mastodon API that the site offers to apps.
 
-| | Misskey 2026.12.0 | Friendica 2026.05 | Akkoma 3.13.2 |
-|---|---|---|---|
-| Handle resolves and shows in full | yes | yes | yes |
-| Name, bio, avatar, link | yes | yes, but no link | yes |
-| Follow → Accept, unfollow | yes | yes | yes |
-| Follow again after an unfollow | yes | **no**, for 7 days (caveat 2) | yes |
-| Text and HTML posts | yes | yes | yes |
-| Article | title and link in the text | title as the subject line | title as a link |
-| JPEG and WebP photo, with alt text | yes | yes | yes |
-| Reply, both ways, in the thread | yes | yes | yes |
-| Like and boost, from the server to the site | yes | yes | yes |
-| Like, from the site to the server | yes | **no** (caveat 1) | yes |
-| Boost, from the site to the server | yes | yes | yes |
-| Edit of a site's post | no: Misskey ignores edits | **no** (caveat 1) | yes |
-| Delete of a site's post | yes | yes | yes |
+| | Misskey 2026.12.0 | Friendica 2026.05 | Akkoma 3.13.2 | Pixelfed 0.15.2 as shipped | Pixelfed, draft-cavage forced |
+|---|---|---|---|---|---|
+| Handle resolves and shows in full | yes | yes | yes | yes | – |
+| Name, bio, avatar, link | yes | yes, but no link | yes | yes, but the link opens the AS2 document | – |
+| Follow → Accept, unfollow | yes | yes | yes | **no** (caveat 1) | yes |
+| Follow again after an unfollow | yes | **no**, for 7 days (caveat 2) | yes | **no** | **no**, for 7 days (caveat 2) |
+| Text and HTML posts | yes | yes | yes | not shown | not shown: Pixelfed shows only posts with a picture |
+| Article | title and link in the text | title as the subject line | title as a link | not shown | not shown, as above |
+| JPEG photo, with alt text | yes | yes | yes | **no** | yes |
+| WebP photo | yes | yes | yes | **no** | **no** by default; yes with `image/webp` in `media_types` |
+| Reply, both ways, in the thread | yes | yes | yes | site to Pixelfed: **no**; back: not tested | yes |
+| Like and boost, from the server to the site | yes | yes | yes | not tested | yes; a boost only if the site follows the booster |
+| Like, from the site to the server | yes | **no** (caveat 1) | yes | **no** | yes |
+| Boost, from the site to the server | yes | yes | yes | not tested | yes |
+| Edit of a site's post | no: Misskey ignores edits | **no** (caveat 1) | yes | not tested | yes |
+| Delete of a site's post | yes | yes | yes | **no** | see caveat 8 |
 
 The pass found four faults in what the Worker sent for a Micropub post, all fixed with this table: a
 reply didn't name the post it answered, so it showed as a post of its own; an article came without its
@@ -67,14 +68,18 @@ with followers.
 
 Caveats:
 
-1. **Friendica drops likes and edits from the site.** The package signs a delivery with RFC 9421
+1. **Posts don't reach Pixelfed, and Friendica drops likes and edits.** The package signs a delivery with RFC 9421
    first, and tries draft-cavage when the other server refuses. Friendica can't read RFC 9421, but it
    answers `202` and then ignores what it can't verify, so the second try never comes. New posts,
    boosts and deletes still arrive, because Friendica fetches the object itself. With draft-cavage
-   forced in the test, the like and the edit arrived too.
-2. **A Friendica user who unfollows can't follow again for 7 days.** Friendica gives each `Follow` of
+   forced in the test, the like and the edit arrived too. Pixelfed also
+   [reads only draft-cavage](https://github.com/pixelfed/pixelfed/blob/v0.15.2/app/Util/ActivityPub/HttpSignature.php#L225).
+   It answers `200` before it checks the signature, and it doesn't fetch the object, so nothing that the
+   site sends has an effect there: no `Accept`, post, like or delete. The cause is in
+   `@dwk/activitypub`, and the fix belongs there.
+2. **A Friendica or Pixelfed user who unfollows can't follow again for 7 days.** Both give each `Follow` of
    one account the same id, and the package skips an activity whose id it saw in the last 7 days. It
-   answers `202`, so Friendica shows the follow, but the site has no such follower.
+   answers `202`, so the other server shows the follow, but the site has no such follower.
 3. **A reply through Micropub goes to the site's followers only.** Someone who gets a reply and
    doesn't follow the site isn't told through ActivityPub. A reply from a Mastodon app does reach them.
 4. **A post from before this change can't be taken back.** The Worker finds a deleted post by an id
@@ -87,17 +92,23 @@ Caveats:
 7. **Only a published, public post goes to followers.** A draft, private, unlisted or contacts-only
    post stays on the site, because the outbox is a public list. A draft goes out when its owner
    publishes it, a later edit goes out as an `Update`, and a post that stops being public is taken back.
+   Pixelfed gets none of this yet (caveat 1).
+8. **Pixelfed takes a post back only for a `Delete` whose object is a `Tombstone`**
+   ([code](https://github.com/pixelfed/pixelfed/blob/v0.15.2/app/Http/Controllers/FederationController.php#L176)).
+   The Worker sent the object as a plain address, so a deleted post stayed there, also with
+   draft-cavage forced. That form by hand removed the post, and the Worker now sends it. Misskey,
+   Friendica and Akkoma accept it too. It wasn't run again on Pixelfed with this Worker.
 
 What a closed network can't show: how a server treats a site it has no history with (blocklists, spam
-limits, moderation queues), delivery under load, and Cloudflare's own edge in front of the actor. Three
+limits, moderation queues), delivery under load, and Cloudflare's own edge in front of the actor. Four
 settings were changed only to make the test possible: Misskey's federation switch, which is off on a new
-server, and its allowance for private addresses; and Friendica's system account, which the image's
+server, and its allowance for private addresses; Pixelfed's check for private addresses; and Friendica's system account, which the image's
 automatic setup leaves without a name. The Akkoma image is from June 2024, the newest that the project has
 on Docker Hub.
 
-**Pixelfed** isn't in this pass: its image comes only from `ghcr.io`, which the test computer couldn't
-reach. `@dwk/activitypub`'s own conformance actor passed on pixelfed.social on 2026-07-20 (follow, photo,
-alt text, content warning); that run had a plain handle, not a dotted one, and not this Worker.
+`@dwk/activitypub`'s own conformance actor passed on pixelfed.social on 2026-07-20 (follow, photo, alt
+text, content warning). That run had an earlier version of the package, a plain handle and not this
+Worker, so it doesn't show that a site's posts reach Pixelfed today.
 
 ## What the actor actually serves
 
@@ -219,7 +230,7 @@ whole point of #1241: "static" rows become "live" only by running §Live runbook
 | Threads | yes (per design doc) | — | — | — | live (prior, per design doc) |
 | Misskey | yes — `validateActor` requires `/^\w([\w-.]*\w)?$/`, ≤128 chars; search parses `user@host` on the first `@` | yes; `Accept` resolves the embedded `Follow` | renders (HTML → MFM) | renders — `ApImageService` needs only an `https` `url`; `name` becomes alt text | live 2026-12-25 |
 | Sharkey / *key forks sharing `ApPersonService` | as Misskey (identical regex) | as Misskey | as Misskey | as Misskey | **static** |
-| Pixelfed | yes — `extractUsername` accepts `[A-Za-z0-9_.-]`; actor needs `inbox`, `publicKey.{id,publicKeyPem}`, and `manuallyApprovesFollowers` (absent ⇒ treated as **private**; ours is `false`) | yes; `Accept` validator wants `object.{id,type,actor,object}` — satisfied by the verbatim embedded `Follow` | ignored by design (no attachment) | **dropped** — `verifyAttachments` requires `mediaType` (#1770); after the fix, only `image/jpeg`, `image/jpg`, `image/png`, `image/gif` pass a default-config instance (**no WebP**) | **static** |
+| Pixelfed | yes — `extractUsername` accepts `[A-Za-z0-9_.-]`; actor needs `inbox`, `publicKey.{id,publicKeyPem}`, and `manuallyApprovesFollowers` (absent ⇒ treated as **private**; ours is `false`) | yes; `Accept` validator wants `object.{id,type,actor,object}` — satisfied by the verbatim embedded `Follow` | ignored by design (no attachment) | **dropped** — `verifyAttachments` requires `mediaType` (#1770); after the fix, only `image/jpeg`, `image/jpg`, `image/png`, `image/gif` pass a default-config instance (**no WebP**) | live 2026-12-25: resolves, but gets nothing that the site sends (caveat 1 of the live pass) |
 | Friendica | yes — no username grammar; `Search` strips the leading `@`, `APContact::getByURL` accepts any `FILTER_VALIDATE_EMAIL`-shaped address, `nick` = `preferredUsername` | yes; per-actor inbox used when `sharedinbox` is empty | renders (HTML → BBCode) | renders — `Image` with null `mediaType` is stored as `TYPE_UNKNOWN`, then `Post\Media::fetchAdditionalData` HEAD-fetches the URL and upgrades it to an image | live 2026-12-25 |
 | Akkoma | yes — `UserValidator` checks `preferredUsername` is valid UTF-8 only; `remote_user_changeset` validates `nickname` (`example.com@example.com`) against an email regex that allows `.` | yes | renders | renders | live 2026-12-25 |
 | Pleroma | inferred as Akkoma (same validator lineage; upstream source not fetched) | inferred | inferred | inferred | **unverified** |
@@ -270,7 +281,7 @@ Fold these into the design doc's Decision 2 (done in the same change as this doc
   so a site served at `www.example.com` federates as `@example.com@www.example.com`. Cosmetic, but
   it means the apex should be the canonical origin when both answer.
 
-## Live runbook (Pixelfed remains)
+## Live runbook
 
 Needs: a deployed Anglesite site with ActivityPub active on its production domain, and one
 account each on a Pixelfed, Friendica, and Misskey (or Sharkey) instance, plus a Pleroma or Akkoma

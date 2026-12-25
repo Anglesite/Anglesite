@@ -1641,7 +1641,8 @@ export async function retractFromFollowers(
     const response = await postToOutbox(actorIRI, env, ctx, {
       "@context": "https://www.w3.org/ns/activitystreams",
       type: "Delete",
-      object: objectId,
+      // The form that Mastodon sends. Pixelfed ignores a `Delete` whose object is a plain address.
+      object: { id: objectId, type: "Tombstone" },
       to: [AS2_PUBLIC],
       cc: [`${actorIRI}/followers`],
     });

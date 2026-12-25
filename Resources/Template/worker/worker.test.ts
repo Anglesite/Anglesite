@@ -2494,6 +2494,7 @@ test("micropub-to-activitypub fan-out (#1241): a deleted post is taken back from
     const deletes = (await outboxActivities()).filter(({ type, object }) =>
       type === "Delete" && (typeof object === "string" ? object : object?.id) === objectId);
     expect(deletes).toHaveLength(1);
+    expect(deletes[0].object).toEqual({ id: objectId, type: "Tombstone" });
     const served = await fetchWorker(new Request(objectId!, { headers: { accept: "application/activity+json" } }));
     expect(served.status).toBe(410);
   }
