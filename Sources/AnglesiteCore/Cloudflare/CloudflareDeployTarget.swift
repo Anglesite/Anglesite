@@ -45,6 +45,12 @@ public struct CloudflareDeployTarget: DeployTarget {
         _ accountID: String, _ workerName: String, _ apiToken: String
     ) async throws -> [WorkerDurableObjectClass]
 
+    /// Reads the Worker that already has the site's name (#2685), to ask the owner whether it is the
+    /// site. Defaults to `nil`, like ``AccountIDSource``: then the site gets another name.
+    public typealias ExistingWorkerSource = @Sendable (
+        _ workerName: String, _ apiToken: String
+    ) async throws -> ExistingWorker?
+
     /// The token seam this target was constructed with. Exposed so `DeployModel.runDeploy` can
     /// forward the exact same seam into companion commands (e.g. `SocialWorkerProvisionCommand`)
     /// instead of letting them silently default to the production implementation and diverge
@@ -71,6 +77,8 @@ public struct CloudflareDeployTarget: DeployTarget {
     public let accountIDSource: AccountIDSource
     /// See ``DurableObjectClassesSource``. Exposed like the other seams, for `DeployModel` to forward.
     public let durableObjectClassesSource: DurableObjectClassesSource
+    /// See ``ExistingWorkerSource``.
+    public let existingWorkerSource: ExistingWorkerSource
     /// Records each successful publish in the site's publish history (#2213), or `nil` to record
     /// nothing. Like `accountIDSource` it defaults to inert, so a test never reaches Cloudflare
     /// through it; the production call sites (`DeployTargetSelection.target(forID:)`, and
@@ -84,9 +92,9 @@ public struct CloudflareDeployTarget: DeployTarget {
     /// All dependencies are injectable seams, so tests can drive a full deploy — credential
     /// gate, name-conflict check, domain-config-drift check, publish — with a literal token, a
     /// canned script-name list, and a scripted executor, never touching the network or spawning a
-    /// process. `accountIDSource` and `durableObjectClassesSource` deliberately have no production
-    /// default (see their docs): production callers pass `CloudflareDeployTarget.defaultAccountIDSource`
-    /// and `CloudflareDeployTarget.defaultDurableObjectClassesSource` explicitly.
+    /// process. `accountIDSource`, `durableObjectClassesSource` and `existingWorkerSource` deliberately
+    /// have no production default (see their docs): production callers pass
+    /// `CloudflareDeployTarget.defaultAccountIDSource` and its counterparts explicitly.
     public init(
         tokenSource: @escaping TokenSource = CloudflareDeployTarget.keychainTokenSource,
         workerScriptNamesSource: @escaping WorkerScriptNamesSource = CloudflareDeployTarget.defaultWorkerScriptNames,
@@ -95,6 +103,7 @@ public struct CloudflareDeployTarget: DeployTarget {
         domainConfigDriftSource: @escaping DomainConfigDriftSource = CloudflareDeployTarget.defaultDomainConfigDriftSource,
         accountIDSource: @escaping AccountIDSource = { _ in nil },
         durableObjectClassesSource: @escaping DurableObjectClassesSource = { _, _, _ in [] },
+        existingWorkerSource: @escaping ExistingWorkerSource = { _, _ in nil },
         publishHistoryRecorder: PublishHistoryRecorder? = nil,
         oldAddressPublisher: OldAddressPublisher? = nil
     ) {
@@ -105,6 +114,7 @@ public struct CloudflareDeployTarget: DeployTarget {
         self.domainConfigDriftSource = domainConfigDriftSource
         self.accountIDSource = accountIDSource
         self.durableObjectClassesSource = durableObjectClassesSource
+        self.existingWorkerSource = existingWorkerSource
         self.publishHistoryRecorder = publishHistoryRecorder
         self.oldAddressPublisher = oldAddressPublisher
     }
@@ -588,5 +598,11 @@ public struct CloudflareDeployTarget: DeployTarget {
     public static let defaultDurableObjectClassesSource: DurableObjectClassesSource = { accountID, workerName, apiToken in
         try await HTTPCloudflareClient().durableObjectClasses(
             accountID: accountID, scriptName: workerName, apiToken: apiToken)
+    }
+
+    /// Production ``ExistingWorkerSource``, via `HTTPCloudflareClient`. Passed explicitly, like
+    /// ``defaultAccountIDSource``.
+    public static let defaultExistingWorkerSource: ExistingWorkerSource = { workerName, apiToken in
+        try await HTTPCloudflareClient().existingWorker(name: workerName, apiToken: apiToken)
     }
 }

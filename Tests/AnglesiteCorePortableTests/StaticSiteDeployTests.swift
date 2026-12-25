@@ -87,6 +87,21 @@ struct StaticSiteDeployTests {
         #expect(FileManager.default.fileExists(atPath: project.appendingPathComponent("node_modules/.bin/cf").path))
     }
 
+    @Test("the classes that only an earlier Worker had are staged as code beside the configuration (#2685)")
+    func keptClasses() async throws {
+        let config = try CloudflareConfigScript.render(try #require(WorkerComposition.compose(
+            siteName: "news", workers: [], heldDurableObjectClasses: ["RemoteStorageObject", "WebAuthnObject"]).staticSiteWorker))
+        let package = try Self.makeSite(config: config)
+        defer { try? FileManager.default.removeItem(at: package.url) }
+        try Self.installTools(in: package.sourceURL)
+
+        #expect(try await Self.publish(package).status == 0)
+
+        let project = package.sourceURL.appendingPathComponent(CloudflareConfigFile.staticSiteDirectory)
+        #expect(try String(contentsOf: project.appendingPathComponent("kept-classes.ts"), encoding: .utf8)
+            == Self.fixture("kept-classes.ts"))
+    }
+
     @Test("a site with only files is deployed from dist, with nothing to bundle, also after it had a Worker")
     func filesOnlySite() async throws {
         let package = try Self.makeSite(config: Self.withWorker)

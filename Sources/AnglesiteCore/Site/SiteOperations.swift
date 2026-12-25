@@ -486,10 +486,10 @@ public struct SiteOperations: Sendable {
         "\(count) \(count == 1 ? "issue" : "issues")"
     }
 
-    /// A first-publish name clash, as Shortcuts says it (#2291). The app picks a free name on
-    /// the next publish started there, so the owner is never asked to rename machinery.
+    /// A first-publish name clash, as Shortcuts says it (#2291). On the next publish started in the
+    /// app, it asks when the other site can be this one (#2685), and otherwise picks a free name.
     private static func nameTakenSentence(_ name: String) -> String {
-        "another site on your Cloudflare account already uses the name “\(name)”. Publish the site once from Anglesite, and Anglesite will choose a free name."
+        "a site on your Cloudflare account already uses the name “\(name)”. Publish the site once from Anglesite: it asks you when that can be this same site, and otherwise Anglesite will choose a free name."
     }
 
     /// Declared-vs-live address settings drift (#1173), in the owner's terms.
