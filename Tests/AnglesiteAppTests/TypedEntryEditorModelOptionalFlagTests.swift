@@ -5,8 +5,9 @@ import Foundation
 
 /// `TypedEntryEditorModel` shows an `.optionalBool` field's control (e.g. `typography`) only when
 /// the site's own content config declares the key (#2566): every registry collection schema is
-/// `.strict()`, and an existing site's `content.config.ts` is never rewritten by the app, so
-/// writing an undeclared key would break the site's next build.
+/// `.strict()`, and the app adds the key to an existing site's `content.config.ts` only where its
+/// collections still look like the template's (#2741), so writing an undeclared key would break the
+/// site's next build.
 @Suite("TypedEntryEditorModel optional-flag gating (#2566)")
 @MainActor
 struct TypedEntryEditorModelOptionalFlagTests {
