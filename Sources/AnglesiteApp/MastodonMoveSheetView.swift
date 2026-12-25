@@ -270,6 +270,8 @@ struct MastodonMoveSheetView: View {
                     Text("This is only for you if you run or rent your old server. If someone else runs it, you have nothing to stop.")
                     Text("1. Wait until \(day, format: Self.day).")
                     Text("2. Download your archive. On your old server, go to Preferences ▸ Import and export ▸ Data export. Make a backup of the server too. Your old posts are only there, and you can't get them later.")
+                    Text("To keep your public posts online, choose Website ▸ Keep Old Mastodon Posts…, and add that archive to your site.")
+                        .padding(.leading, 16)
                     Text("3. On your site, change the links to your old account.")
                     oldAccountLinks
                     Text("4. Stop the server. If you only stop it, other servers keep their copies of your old posts.")

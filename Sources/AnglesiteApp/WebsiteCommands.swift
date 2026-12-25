@@ -110,6 +110,10 @@ struct WebsiteCommands: Commands {
             Button("Move from Mastodon…") { model?.mastodonMove.open() }
                 .disabled(model?.canMoveFromMastodon != true)
 
+            // #2693: makes pages for the public posts of an old account, from its archive.
+            Button("Keep Old Mastodon Posts…") { model?.oldPosts.open() }
+                .disabled(model?.canKeepOldPosts != true)
+
             // #2556: branded QR codes that open the site's public pages.
             Button("QR Codes…") { model?.openQRCodes() }
                 .disabled(model?.canMakeQRCode != true)

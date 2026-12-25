@@ -757,6 +757,8 @@ struct SiteOperationsTests {
     @Test("the live factory's publishes are recorded in the publish history (#2604)")
     func liveFactoryRecordsPublishes() {
         #expect(LiveCommandFactory().socialWorkerProvision().publishHistoryRecorder != nil)
+        // The same goes for the old posts at their old address (#2693).
+        #expect(LiveCommandFactory().socialWorkerProvision().oldAddressPublisher != nil)
     }
 
     @Test("headless deploy backfills SECURITY_TXT_MODE before the deploy proceeds (#745)")

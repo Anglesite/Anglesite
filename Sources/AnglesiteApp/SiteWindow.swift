@@ -1566,6 +1566,9 @@ struct SiteWindow: View {
         .sheet(isPresented: $bindableModel.mastodonMove.isPresented) {
             MastodonMoveSheetView(model: model.mastodonMove)
         }
+        .sheet(isPresented: $bindableModel.oldPosts.isPresented) {
+            OldPostsSheetView(model: model.oldPosts)
+        }
         .sheet(isPresented: $bindableModel.buyDomain.sheetPresented) {
             BuyDomainSheetView(model: model.buyDomain)
         }

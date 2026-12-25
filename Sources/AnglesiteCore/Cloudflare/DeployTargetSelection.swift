@@ -39,7 +39,7 @@ public enum DeployTargetSelection {
             return CloudflareDeployTarget(
                 accountIDSource: CloudflareDeployTarget.defaultAccountIDSource,
                 durableObjectClassesSource: CloudflareDeployTarget.defaultDurableObjectClassesSource,
-                publishHistoryRecorder: .live)
+                publishHistoryRecorder: .live, oldAddressPublisher: .live)
         }
     }
 
