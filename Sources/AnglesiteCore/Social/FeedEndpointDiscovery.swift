@@ -19,18 +19,22 @@ enum FeedEndpointDiscovery {
         let finalURL = http.url ?? target
         guard let html = String(data: data, encoding: .utf8) ?? String(data: data, encoding: .isoLatin1) else { return nil }
 
-        for attrs in HTMLLinkAttributeScanning.tagAttributeStrings(in: html) {
+        return feedURLs(in: html, base: finalURL, types: feedTypes).first
+    }
+
+    /// The feeds that a page declares, in document order: `rel="alternate"` with one of `types`
+    /// (lowercase). `base` is the page's own address, for a relative `href`.
+    static func feedURLs(in html: String, base: URL, types: Set<String>) -> [URL] {
+        HTMLLinkAttributeScanning.tagAttributeStrings(in: html).compactMap { attrs in
             guard let rel = HTMLLinkAttributeScanning.attributeValue("rel", in: attrs),
                   isAlternateRel(rel),
                   let type = HTMLLinkAttributeScanning.attributeValue("type", in: attrs),
-                  feedTypes.contains(type.lowercased()),
-                  let href = HTMLLinkAttributeScanning.attributeValue("href", in: attrs)
-            else { continue }
-            if let url = URL(string: href, relativeTo: finalURL)?.absoluteURL, isHTTPOrHTTPS(url) {
-                return url
-            }
+                  types.contains(type.trimmingCharacters(in: .whitespaces).lowercased()),
+                  let href = HTMLLinkAttributeScanning.attributeValue("href", in: attrs),
+                  let url = URL(string: href, relativeTo: base)?.absoluteURL, isHTTPOrHTTPS(url)
+            else { return nil }
+            return url
         }
-        return nil
     }
 
     private static func isAlternateRel(_ rel: String) -> Bool {
