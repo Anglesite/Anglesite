@@ -2148,7 +2148,7 @@ test("micropub-to-activitypub fan-out: a successful create lands a Note in the o
   expect(outboxPage.orderedItems?.some((item) => item.object?.content?.includes("Hello, fediverse"))).toBe(true);
 });
 
-test("micropub-to-activitypub fan-out: an mf2 rich-text content object publishes its value, not \"[object Object]\"", async () => {
+test("micropub-to-activitypub fan-out: an mf2 rich-text content object publishes its HTML, not \"[object Object]\"", async () => {
   const { token, keyPair } = await mintAccessToken("create");
   const url = "https://owner.example/micropub";
   const ctx = createExecutionContext();
@@ -2162,7 +2162,7 @@ test("micropub-to-activitypub fan-out: an mf2 rich-text content object publishes
     body: JSON.stringify({
       type: ["h-entry"],
       // mf2 rich-text content shape: { html, value } — not a plain string. @dwk/micropub accepts
-      // this form; the fan-out must extract `.value`, never `String(...)`-coerce the object.
+      // this form; the fan-out must take the author's HTML, never `String(...)`-coerce the object.
       properties: { content: [{ html: "<p>Hello, <b>rich</b> fediverse</p>", value: "Hello, rich fediverse" }] },
     }),
   }), testEnv, ctx);
@@ -2171,7 +2171,7 @@ test("micropub-to-activitypub fan-out: an mf2 rich-text content object publishes
 
   const outboxPageResponse = await fetchWorker(new Request("https://owner.example/users/site/outbox?page=1"));
   const outboxPage = await outboxPageResponse.json() as { orderedItems?: Array<{ object?: { content?: string } }> };
-  expect(outboxPage.orderedItems?.some((item) => item.object?.content?.includes("Hello, rich fediverse"))).toBe(true);
+  expect(outboxPage.orderedItems?.some((item) => item.object?.content === "<p>Hello, <b>rich</b> fediverse</p>")).toBe(true);
   expect(outboxPage.orderedItems?.some((item) => item.object?.content?.includes("[object Object]"))).toBe(false);
 });
 
@@ -2396,6 +2396,111 @@ test("micropub-to-activitypub fan-out (#1240, #1325 review): a form-encoded crea
   expect(published?.object?.attachment).toEqual([
     { type: "Image", url: "https://media.example/nested.jpg", mediaType: "image/jpeg" },
   ]);
+});
+
+/** Sends one Micropub request, waits for what goes to followers after it, and returns the response. */
+async function sendMicropub(scope: string, body: object | URLSearchParams): Promise<Response> {
+  const { token, keyPair } = await mintAccessToken(scope);
+  const url = "https://owner.example/micropub";
+  const ctx = createExecutionContext();
+  const isForm = body instanceof URLSearchParams;
+  const response = await worker.fetch(new Request(url, {
+    method: "POST",
+    headers: {
+      "content-type": isForm ? "application/x-www-form-urlencoded" : "application/json",
+      authorization: `DPoP ${token}`,
+      DPoP: await dpopProof(url, "POST", keyPair, token),
+    },
+    body: isForm ? body.toString() : JSON.stringify(body),
+  }), testEnv, ctx);
+  await waitOnExecutionContext(ctx);
+  return response;
+}
+
+type OutboxActivity = { type?: string; object?: string | (Record<string, unknown> & { id?: string }) };
+
+/** The newest page of the site's outbox. */
+async function outboxActivities(): Promise<OutboxActivity[]> {
+  const response = await fetchWorker(new Request("https://owner.example/users/site/outbox?page=1"));
+  return (await response.json() as { orderedItems?: OutboxActivity[] }).orderedItems ?? [];
+}
+
+/** What followers got of the Micropub post at `url`. */
+async function federatedPost(url: string | null): Promise<(Record<string, unknown> & { id?: string }) | undefined> {
+  const objects = (await outboxActivities()).map((activity) => activity.object);
+  return objects.find((object) => typeof object === "object" && object.url === url) as
+    (Record<string, unknown> & { id?: string }) | undefined;
+}
+
+test("micropub-to-activitypub fan-out (#1241): a reply names the post it answers, so other servers show it in the thread", async () => {
+  const target = "https://social.example/users/ana/statuses/1";
+  const cite = { type: ["h-cite"], properties: { url: [target] } };
+  const form = new URLSearchParams({ h: "entry", content: "Form reply", "in-reply-to": target });
+  for (const body of [
+    { type: ["h-entry"], properties: { content: ["JSON reply"], "in-reply-to": [target] } },
+    { type: ["h-entry"], properties: { content: ["Cited reply"], "in-reply-to": [cite] } },
+    form,
+  ]) {
+    const response = await sendMicropub("create", body);
+    expect(response.status).toBe(201);
+    expect(await federatedPost(response.headers.get("location"))).toMatchObject({ type: "Note", inReplyTo: target });
+  }
+});
+
+test("micropub-to-activitypub fan-out (#1241): an article goes out with its title, and a titled post of another kind stays a Note", async () => {
+  const article = await sendMicropub("create", {
+    type: ["h-entry"], properties: { name: ["Bread for beginners"], content: ["Flour, water, salt and time."] },
+  });
+  expect(await federatedPost(article.headers.get("location"))).toMatchObject({
+    type: "Article", name: "Bread for beginners", content: "<p>Flour, water, salt and time.</p>",
+  });
+
+  const bookmark = await sendMicropub("create", {
+    type: ["h-entry"],
+    properties: { name: ["A page"], content: ["Worth a read"], "bookmark-of": ["https://example.com/page"] },
+  });
+  const note = await federatedPost(bookmark.headers.get("location"));
+  expect(note).toMatchObject({ type: "Note" });
+  expect(note).not.toHaveProperty("name");
+});
+
+test("micropub-to-activitypub fan-out (#1241): plain text goes out as HTML that shows the same text", async () => {
+  const response = await sendMicropub("create", {
+    type: ["h-entry"], properties: { content: ["One & two\nif a < b\n\nSee https://example.com/a?b=1&c=2."] },
+  });
+  expect((await federatedPost(response.headers.get("location")))?.content).toBe(
+    "<p>One &amp; two<br>if a &lt; b</p>" +
+      '<p>See <a href="https://example.com/a?b=1&amp;c=2">https://example.com/a?b=1&amp;c=2</a>.</p>',
+  );
+});
+
+test("micropub-to-activitypub fan-out (#1241): a deleted post is taken back from followers", async () => {
+  for (const [name, deletion] of [
+    ["json", (url: string) => ({ action: "delete", url })],
+    ["form", (url: string) => new URLSearchParams({ action: "delete", url })],
+  ] as const) {
+    const created = await sendMicropub("create", { type: ["h-entry"], properties: { content: [`Goes away: ${name}`] } });
+    const url = created.headers.get("location")!;
+    const objectId = (await federatedPost(url))?.id;
+    expect(objectId).toMatch(/^https:\/\/owner\.example\/users\/site\/outbox\/[0-9a-f-]{36}\/object$/);
+
+    expect((await sendMicropub("delete", deletion(url))).ok).toBe(true);
+    const deletes = (await outboxActivities()).filter(({ type, object }) =>
+      type === "Delete" && (typeof object === "string" ? object : object?.id) === objectId);
+    expect(deletes).toHaveLength(1);
+    const served = await fetchWorker(new Request(objectId!, { headers: { accept: "application/activity+json" } }));
+    expect(served.status).toBe(410);
+  }
+});
+
+test("micropub-to-activitypub fan-out (#1241): a delete says nothing to followers about a post they never got", async () => {
+  const countDeletes = async () => (await outboxActivities()).filter(({ type }) => type === "Delete").length;
+  const before = await countDeletes();
+  const created = await sendMicropub("create", {
+    type: ["h-entry"], properties: { content: ["Contacts only"], visibility: ["contacts"] },
+  });
+  expect((await sendMicropub("delete", { action: "delete", url: created.headers.get("location")! })).ok).toBe(true);
+  expect(await countDeletes()).toBe(before);
 });
 
 test("micropub-to-activitypub fan-out: never fires when ActivityPub isn't provisioned", async () => {

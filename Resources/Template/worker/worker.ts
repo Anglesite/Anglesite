@@ -79,10 +79,11 @@ import { GOAL_ENDPOINT_PATH } from "../scripts/experiments-paths.ts";
 import { base64url, decodeBase64url, deriveKey } from "./token-signing.ts";
 import {
   escapeHTML,
-  extractMf2ContentString,
   extractMf2Photos,
   extractMf2StringList,
+  extractMf2Url,
   imageMediaTypeForUrl,
+  mf2ContentHTML,
   type ExtractedPhoto,
 } from "./render-utils.ts";
 import { handleReaderCallback, handleReaderSignin } from "./reader-auth.ts";
@@ -1205,73 +1206,94 @@ function handleMicropub(
     AUTH_DB: env.AUTH_DB,
     TOKEN_SIGNING_KEY: env.TOKEN_SIGNING_KEY,
   };
-  // Extract the post content from a *clone taken before* `micropub()` ever reads the original
-  // request's body (V-4.1, #363). Cloning an unconsumed Request is always spec-safe; cloning
-  // one whose body a library has already read is not a documented-safe operation (workerd
-  // happens to tolerate it today, but a future `@dwk/micropub` release that reads the body via
-  // a locked stream reader could silently break the fan-out with no visible failure). Doing the
-  // extraction up front — before `micropub(request, ...)` is called — sidesteps that hazard
-  // entirely rather than relying on it.
-  const contentPromise: Promise<{
-    content: string;
-    photos: ExtractedPhoto[];
-    visibility: string | undefined;
-    btoTargets: string[];
-  }> = (async () => {
-    const empty = { content: "", photos: [], visibility: undefined, btoTargets: [] };
-    if (!env.AP_PUBLISH_TOKEN || request.method !== "POST") return empty;
-    const cloned = request.clone();
-    try {
-      const contentType = cloned.headers.get("content-type") ?? "";
-      if (contentType.includes("application/json")) {
-        const body = (await cloned.json()) as {
-          properties?: { content?: unknown[]; photo?: unknown[]; visibility?: unknown[]; "mp-bto"?: unknown[] };
-        };
-        return {
-          content: extractMf2ContentString(body.properties?.content?.[0]),
-          photos: extractMf2Photos(body.properties?.photo),
-          visibility: typeof body.properties?.visibility?.[0] === "string" ? body.properties.visibility[0] : undefined,
-          btoTargets: extractMf2StringList(body.properties?.["mp-bto"]),
-        };
-      }
-      const form = await cloned.formData();
-      const content = String(form.get("content") ?? form.get("properties[content]") ?? "");
-      const visibilityRaw = form.get("visibility") ?? form.get("properties[visibility]");
-      const visibility = typeof visibilityRaw === "string" && visibilityRaw.length > 0 ? visibilityRaw : undefined;
-      // Form-encoded `photo`/`photo[]`/`properties[photo][]` fields carry a bare URL string per
-      // entry — the mf2 `{ value, alt }` alt-text shape has no flat-form equivalent (per
-      // `@dwk/micropub`'s own `parseFormBody`, only one `photo[sub]` nested object can round-trip
-      // per request), so form-encoded photos never carry alt text — same fidelity Micropub form
-      // clients get today. `properties[photo][]` mirrors `content`'s `properties[content]`
-      // fallback two lines up — a client using that nesting convention for `content` would
-      // otherwise have its photos silently dropped from the fan-out (#1325 review). Walking
-      // `form.entries()` once (rather than concatenating separate `getAll()` calls) preserves
-      // submission order across mixed field names (#1325 review). `mp-bto`/`mp-bto[]` mirrors the
-      // same two-name convention for the restricted-post blind-recipient list (#1565).
-      const photoFieldNames = new Set(["photo", "photo[]", "properties[photo][]"]);
-      const btoFieldNames = new Set(["mp-bto", "mp-bto[]"]);
-      const rawPhotos: string[] = [];
-      const rawBtoTargets: string[] = [];
-      for (const [key, value] of form.entries()) {
-        if (typeof value !== "string" || value.length === 0) continue;
-        if (photoFieldNames.has(key)) rawPhotos.push(value);
-        else if (btoFieldNames.has(key)) rawBtoTargets.push(value);
-      }
-      return { content, photos: extractMf2Photos(rawPhotos), visibility, btoTargets: rawBtoTargets };
-    } catch {
-      // Can't recover the post content — skip the fan-out rather than publish an empty Note.
-      return empty;
-    }
-  })();
+  // Read a *clone taken before* `micropub()` ever reads the original request's body (V-4.1, #363).
+  // Cloning an unconsumed Request is always spec-safe; cloning one whose body a library has already
+  // read is not a documented-safe operation (workerd happens to tolerate it today, but a future
+  // `@dwk/micropub` release that reads the body via a locked stream reader could silently break the
+  // fan-out with no visible failure).
+  const commandPromise = env.AP_PUBLISH_TOKEN && request.method === "POST"
+    ? readMicropubCommand(request.clone())
+    : Promise.resolve(null);
   return endEarlierBearerTokens(env).then(() => micropub(request, micropubEnv, ctx)).then(async (response) => {
-    if (request.method === "POST" && response.status === 201) {
-      const { content, photos, visibility, btoTargets } = await contentPromise;
-      ctx.waitUntil(
-        fanOutMicropubCreateToActivityPub(content, photos, visibility, btoTargets, baseUrl, response, env, ctx),
-      );
+    const command = response.ok ? await commandPromise : null;
+    if (command?.action === "create" && response.status === 201) {
+      ctx.waitUntil(fanOutMicropubCreateToActivityPub(command.post, baseUrl, response, env, ctx));
+    } else if (command?.action === "delete") {
+      ctx.waitUntil(retractMicropubPost(command.url, baseUrl, env, ctx));
     }
     return withResourceMetadataChallenge(response, baseUrl, env);
   });
+}
+
+/** What followers get of a Micropub post. */
+interface MicropubPost {
+  /** The mf2 `content`, `name` and `in-reply-to` values, as the client sent them. */
+  content: unknown;
+  name: string;
+  inReplyTo: string | undefined;
+  photos: ExtractedPhoto[];
+  visibility: string | undefined;
+  btoTargets: string[];
+}
+
+type MicropubCommand = { action: "create"; post: MicropubPost } | { action: "delete"; url: string };
+
+/** The Micropub request that `request` makes, or `null` if followers have nothing to hear about it. */
+async function readMicropubCommand(request: Request): Promise<MicropubCommand | null> {
+  try {
+    if ((request.headers.get("content-type") ?? "").includes("application/json")) {
+      const body = (await request.json()) as {
+        action?: unknown;
+        url?: unknown;
+        properties?: Record<string, unknown[] | undefined>;
+      };
+      if (body.action !== undefined) return deleteCommand(body.action, body.url);
+      const { content, name, photo, visibility, "in-reply-to": inReplyTo, "mp-bto": bto } = body.properties ?? {};
+      return {
+        action: "create",
+        post: {
+          content: content?.[0],
+          name: typeof name?.[0] === "string" ? name[0].trim() : "",
+          inReplyTo: extractMf2Url(inReplyTo?.[0]),
+          photos: extractMf2Photos(photo),
+          visibility: typeof visibility?.[0] === "string" ? visibility[0] : undefined,
+          btoTargets: extractMf2StringList(bto),
+        },
+      };
+    }
+    const form = await request.formData();
+    if (form.has("action")) return deleteCommand(form.get("action"), form.get("url"));
+    // A client can send a property as `name`, `name[]`, `properties[name]` or `properties[name][]`.
+    // One walk over the fields, and not one `getAll()` for each spelling, keeps the order in which
+    // the client sent them (#1325 review). A photo here is a bare URL: a form has no shape for its
+    // alt text (per `@dwk/micropub`'s own `parseFormBody`).
+    const values = new Map<string, string[]>();
+    for (const [key, value] of form.entries()) {
+      if (typeof value !== "string" || value.length === 0) continue;
+      const name = key.replace(/^properties\[([^\]]+)\]/, "$1").replace(/\[\]$/, "");
+      values.set(name, [...(values.get(name) ?? []), value]);
+    }
+    const first = (name: string) => values.get(name)?.[0];
+    const html = first("content[html]");
+    return {
+      action: "create",
+      post: {
+        content: html === undefined ? first("content") : { html },
+        name: first("name")?.trim() ?? "",
+        inReplyTo: extractMf2Url(first("in-reply-to")),
+        photos: extractMf2Photos(values.get("photo")),
+        visibility: first("visibility"),
+        btoTargets: values.get("mp-bto") ?? [],
+      },
+    };
+  } catch {
+    // Can't recover the post — skip the fan-out rather than publish an empty Note.
+    return null;
+  }
+}
+
+function deleteCommand(action: unknown, url: unknown): MicropubCommand | null {
+  return action === "delete" && typeof url === "string" && url !== "" ? { action, url } : null;
 }
 
 /** The AS2 Public collection IRI — addressing a `to` value every server treats as "everyone". */
@@ -1337,10 +1359,7 @@ export function resolveFanOutAddressing(
  * stays the enforced, canonical copy.
  */
 async function fanOutMicropubCreateToActivityPub(
-  content: string,
-  photos: readonly ExtractedPhoto[],
-  visibility: string | undefined,
-  btoTargets: readonly string[],
+  post: MicropubPost,
   baseUrl: string,
   micropubResponse: Response,
   env: WorkerEnv,
@@ -1350,8 +1369,10 @@ async function fanOutMicropubCreateToActivityPub(
   // A photo-only create (no caption) must still fan out (#1240, #1325 review) — requiring
   // `content` alone would drop exactly the case this issue exists to fix: a bare photo post
   // with no text is a normal, common shape, and Pixelfed only needs the `attachment` to render.
+  const content = mf2ContentHTML(post.content);
+  const { photos } = post;
   if (!content && photos.length === 0) return;
-  const addressing = resolveFanOutAddressing(visibility, btoTargets);
+  const addressing = resolveFanOutAddressing(post.visibility, post.btoTargets);
   // Restricted with nobody to deliver to (#1565): never federate this Note at all, rather than
   // let it fall through to any public-addressing default — see `resolveFanOutAddressing`.
   if (!addressing) return;
@@ -1359,11 +1380,18 @@ async function fanOutMicropubCreateToActivityPub(
   if (!location) return;
 
   const actorIRI = `${baseUrl}${actorPath(env)}`;
+  // The same post that the site shows as an article: `postUrls` has already decided which it is.
+  const isArticle = post.name !== "" && new URL(location).pathname.startsWith("/articles/");
   const note = {
     "@context": "https://www.w3.org/ns/activitystreams",
-    type: "Note",
+    // A restricted post keeps the random id that the outbox makes, so nobody can work it out.
+    ...("to" in addressing ? { id: await micropubObjectIri(location, actorIRI) } : {}),
+    type: isArticle ? "Article" : "Note",
+    ...(isArticle ? { name: post.name } : {}),
     attributedTo: actorIRI,
     content,
+    // Without it, other servers show a reply as a post of its own (#1241).
+    ...(post.inReplyTo ? { inReplyTo: post.inReplyTo } : {}),
     url: tagFediverseUrl(location, utmCodesArtifact),
     ...(photos.length > 0
       ? {
@@ -1389,19 +1417,49 @@ async function fanOutMicropubCreateToActivityPub(
     // delivered individually to its blind recipients instead, with no follower fan-out (#496).
     ...addressing,
   };
-  const publishRequest = new Request(`${actorIRI}/outbox`, {
-    method: "POST",
-    headers: {
-      "content-type": "application/activity+json",
-      authorization: `Bearer ${env.AP_PUBLISH_TOKEN}`,
-    },
-    body: JSON.stringify(note),
-  });
   try {
-    await handleActivityPub(publishRequest, env, ctx);
+    await postToOutbox(actorIRI, env, ctx, note);
   } catch {
     // Swallow: the Micropub post is already saved; a federation hiccup must not surface as a
     // failure to the Micropub client.
+  }
+}
+
+/**
+ * The id in the outbox of the Micropub post at `postUrl`. It is made from the address, in the form of
+ * the ids that the outbox makes itself, so a later delete finds the post again and nothing has to
+ * store which is which. Each post has its own address, also after a delete (`postUrls`).
+ */
+async function micropubObjectIri(postUrl: string, actorIRI: string): Promise<string> {
+  const hash = new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(postUrl)));
+  // RFC 9562 version 8: a UUID with the site's own content.
+  hash[6] = (hash[6] & 0x0f) | 0x80;
+  hash[8] = (hash[8] & 0x3f) | 0x80;
+  const hex = Array.from(hash.subarray(0, 16), (byte) => byte.toString(16).padStart(2, "0")).join("");
+  const uuid = hex.replace(/^(.{8})(.{4})(.{4})(.{4})(.{12})$/, "$1-$2-$3-$4-$5");
+  return `${actorIRI}/outbox/${uuid}/object`;
+}
+
+/**
+ * Takes a deleted Micropub post back from followers (#1241), as an EmDash site does for an article
+ * (`retractFromFollowers`). Only a post that the outbox has: a `Delete` for any other would tell
+ * followers about a post that they never got. A post from before {@link micropubObjectIri} has
+ * another id, so followers keep it.
+ */
+async function retractMicropubPost(
+  postUrl: string,
+  baseUrl: string,
+  env: WorkerEnv,
+  ctx: ExecutionContext,
+): Promise<void> {
+  try {
+    const objectIRI = await micropubObjectIri(postUrl, `${baseUrl}${actorPath(env)}`);
+    const headers = { accept: "application/activity+json" };
+    const stored = await handleActivityPub(new Request(objectIRI, { headers }), env, ctx);
+    await stored.body?.cancel();
+    if (stored.ok) await retractFromFollowers(objectIRI, env, ctx, baseUrl);
+  } catch {
+    // Swallow, as for a new post: the post itself is already deleted.
   }
 }
 
