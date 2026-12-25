@@ -44,6 +44,16 @@ import AnglesiteSiteModel
             ] { try git(arguments) }
         }
 
+        /// A copy of `site`, history and all.
+        init(copying site: OlderSite) throws {
+            let package = site.source.deletingLastPathComponent()
+            let copy = FileManager.default.temporaryDirectory
+                .appendingPathComponent("older-worker-\(UUID().uuidString).anglesite", isDirectory: true)
+            try FileManager.default.copyItem(at: package, to: copy)
+            source = copy.appendingPathComponent(site.source.lastPathComponent, isDirectory: true)
+            config = copy.appendingPathComponent(site.config.lastPathComponent, isDirectory: true)
+        }
+
         /// The packages and the `prebuild` script of July 2026.
         private static func older(_ package: String) throws -> String {
             let indieauth = try #require(PackageJSONDependencies.extract(from: package)["@dwk/indieauth"])
@@ -332,9 +342,14 @@ import AnglesiteSiteModel
     // MARK: Adding the Worker (#2773)
 
     /// A blog that comes from elsewhere, with a `worker/` of its own, after its first open. That
-    /// open gives it the app's packages and scripts.
-    private static func importedSite(_ changes: [String: String] = [:]) async throws -> OlderSite {
-        var files = [
+    /// open gives it the app's packages and scripts. Each test gets a copy: to make one starts git
+    /// many times, which is slow enough on Windows to run other suites past their time limits.
+    private static func importedSite() async throws -> OlderSite {
+        try OlderSite(copying: await imported.value)
+    }
+
+    private static let imported = Task {
+        let site = try OlderSite([
             "package.json": """
                 {
                   "name": "blog",
@@ -350,9 +365,7 @@ import AnglesiteSiteModel
                 """,
             "worker/index.ts": "// the blog's own Worker\n",
             "worker/tsconfig.json": "{}\n",
-        ]
-        files.merge(changes) { _, new in new }
-        let site = try OlderSite(files)
+        ])
         try site.git(["rm", "-q", "worker/worker.ts", "worker/workers-version.json", "worker/subscribe-worker.js"])
         try site.git(["commit", "-qm", "import"])
         _ = await site.migrate()

@@ -55,7 +55,7 @@ struct PlistEditorModelServerCodeTests {
         let model = PlistEditorModel(
             file: FileRef(url: source.appendingPathComponent("Info.plist"), group: .metadata, name: "Info.plist"),
             websiteTitle: "Blog", sourceDirectory: source, configDirectory: config,
-            workerCatalogProvider: { [Self.pod] },
+            workerCatalogProvider: { [pod = Self.pod] in [pod] },
             onActiveWorkersChanged: { _ in calls.names.append("workers") },
             templateDirectory: Self.template,
             onServerCodeAdded: { calls.names.append("code") })
