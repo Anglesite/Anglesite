@@ -47,9 +47,18 @@ function world({ reducedMotion = false, forcedColors = false, saveData = false, 
   function fakeCanvas(count: { draws: number }) {
     const listeners = new Map<string, Set<Listener>>();
     const attributes: Record<string, string> = {};
+    let width = 0;
     return {
-      width: 0,
+      get width() {
+        return width;
+      },
+      /** A new width clears the picture, as in a browser. */
+      set width(value: number) {
+        width = value;
+        this.blank = true;
+      },
       height: 0,
+      blank: true,
       attributes,
       removed: false,
       ...listen(listeners),
@@ -69,11 +78,15 @@ function world({ reducedMotion = false, forcedColors = false, saveData = false, 
           };
         }
         if (!webgl) return null;
+        const canvas = this;
         return new Proxy({}, {
           get(_, key: string) {
             if (key === "getProgramParameter") return () => true;
             if (key === "getError") return () => glError;
-            if (key === "drawArrays") return () => void count.draws++;
+            if (key === "drawArrays") return () => {
+              count.draws++;
+              canvas.blank = false;
+            };
             return /^[A-Z0-9_]+$/.test(key) ? 1 : () => ({});
           },
         });
@@ -82,6 +95,8 @@ function world({ reducedMotion = false, forcedColors = false, saveData = false, 
   }
 
   let making = { draws: 0 };
+  /** The canvases that a visitor sees. */
+  const shown: ReturnType<typeof fakeCanvas>[] = [];
   let lastCanvas: ReturnType<typeof fakeCanvas> | undefined;
   let intersect: (entries: { isIntersecting: boolean }[]) => void = () => {};
   let mutate: () => void = () => {};
@@ -138,7 +153,10 @@ function world({ reducedMotion = false, forcedColors = false, saveData = false, 
         dataset: { depth: "medium" },
         querySelector: () => ({ textContent: "Tandem Cycle" }),
         getBoundingClientRect: () => ({ left: 0, top: 100, width: 390, height: 440 }),
-        insertBefore: (child: unknown) => void children.push(child),
+        insertBefore: (child: ReturnType<typeof fakeCanvas>) => {
+          children.push(child);
+          shown.push(child);
+        },
         classList: { add: (c: string) => classes.add(c), remove: (c: string) => classes.delete(c) },
         ...listen(listeners),
       };
@@ -167,6 +185,7 @@ function world({ reducedMotion = false, forcedColors = false, saveData = false, 
         const due = queue;
         queue = [];
         for (const f of due) f(now);
+        for (const canvas of shown) assert.equal(canvas.blank, false, `the picture is gone after the frame at ${now} ms`);
       }
       now = start + ms;
       return last - start;

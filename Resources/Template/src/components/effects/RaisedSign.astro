@@ -64,6 +64,7 @@ const fit = longest <= 6 ? "short" : longest <= 10 ? "medium" : "long";
     container-type: inline-size;
     display: grid;
     align-content: center;
+    box-sizing: border-box;
     width: 100%;
     min-height: min(62svh, 38rem);
     padding: 3rem 1rem;
@@ -86,9 +87,13 @@ const fit = longest <= 6 ? "short" : longest <= 10 ? "medium" : "long";
   }
 
   .raised-sign-words {
-    max-width: 11ch;
+    box-sizing: border-box;
+    max-width: 12ch;
     margin: 0 auto;
-    font-size: clamp(2.5rem, 14cqi, 10rem);
+    /* Seen from the side, the face of a letter moves outward by up to its height: 0.34em for
+       `depth="high"` (HEIGHTS in raised-sign.ts). */
+    padding-inline: 0.34em;
+    font-size: clamp(2.5rem, 13cqi, 10rem);
     font-weight: 800;
     line-height: 1;
     text-align: center;
@@ -100,7 +105,7 @@ const fit = longest <= 6 ? "short" : longest <= 10 ? "medium" : "long";
   }
 
   .raised-sign--long .raised-sign-words {
-    max-width: 20ch;
+    max-width: 21ch;
     font-size: clamp(1.75rem, 8.5cqi, 8rem);
   }
 

@@ -373,6 +373,7 @@ export function raiseSign(root: HTMLElement): (() => void) | null {
       if (tooSlow) {
         quality *= 0.75;
         fit();
+        draw(); // A new canvas size clears the picture.
       }
     }
     if (introLeft > 0 || Math.abs(aim.x - now.x) + Math.abs(aim.y - now.y) > 0.002) sign.wake();
