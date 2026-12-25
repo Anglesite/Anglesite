@@ -14,7 +14,7 @@ private struct ArchiveFixture {
 
     init(username: String = "amy", _ items: [[String: Any]]) throws {
         directory = FileManager.default.temporaryDirectory
-            .appendingPathComponent("test-anglesite-old-posts-\(UUID().uuidString)", isDirectory: true)
+            .appendingPathComponent("old-posts-tests-\(UUID().uuidString)", isDirectory: true)
         for folder in ["archive/media_attachments/files/1/original", "Source/src/content/notes"] {
             try FileManager.default.createDirectory(
                 at: directory.appendingPathComponent(folder), withIntermediateDirectories: true)
@@ -360,7 +360,7 @@ struct ArchiveFilesTests {
     private static let zip = Data(base64Encoded: "UEsDBBQAAAAAAAAAIVYL+UNWBgAAAAYAAAAFAAAAYS50eHRzdG9yZWRQSwMEFAAAAAgAAAAhVosVvbsgAAAAoA8AAAwAAABmb2xkZXIvYi50eHTtxaENAEAIBLBZSY5XL9k/jIFpTdPv13Ri27Zt27bPXlBLAQIUAxQAAAAAAAAAIVYL+UNWBgAAAAYAAAAFAAAAAAAAAAAAAACAAQAAAABhLnR4dFBLAQIUAxQAAAAIAAAAIVaLFb27IAAAAKAPAAAMAAAAAAAAAAAAAACAASkAAABmb2xkZXIvYi50eHRQSwUGAAAAAAIAAgBtAAAAcwAAAAAA")!
 
     private func withFile(_ data: Data, _ body: (URL) throws -> Void) throws {
-        let url = FileManager.default.temporaryDirectory.appendingPathComponent("test-anglesite-\(UUID().uuidString).zip")
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent("old-posts-tests-\(UUID().uuidString).zip")
         try data.write(to: url)
         defer { try? FileManager.default.removeItem(at: url) }
         try body(url)

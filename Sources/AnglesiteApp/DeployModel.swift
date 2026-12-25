@@ -143,6 +143,27 @@ final class DeployModel {
     /// Set when a rename attempt itself fails (invalid name, or no parked deploy). Cleared on
     /// every fresh presentation and on a successful rename-and-retry.
     private(set) var workerNameConflictError: OwnerFacingCopy.Failure?
+    /// Bound to a `.sheet` in `SiteWindow` that asks whether the Worker with the site's name is this
+    /// site (#2685). Raised for the `.workerNameConflict` outcome in place of the automatic rename,
+    /// when it can be. Reuses `pendingDeploy` to park and retry.
+    var workerTakeoverPresented: Bool = false
+    /// What ``workerTakeoverPresented`` asks. `nil` outside that flow.
+    private(set) var workerTakeover: WorkerTakeoverQuestion?
+    /// Set when an answer can't be used. Cleared on every fresh presentation.
+    private(set) var workerTakeoverError: OwnerFacingCopy.Failure?
+
+    enum WorkerTakeoverQuestion: Equatable {
+        case offer(WorkerTakeoverOffer)
+        /// The Worker `name` couldn't be read, so another name could leave this site's data behind.
+        case unreadable(name: String)
+
+        var workerName: String {
+            switch self {
+            case .offer(let offer): offer.worker.name
+            case .unreadable(let name): name
+            }
+        }
+    }
     /// The name Anglesite picked for the owner after a first-publish name clash (#2291), shown
     /// with the published result so a changed address isn't a surprise. Cleared when the next
     /// owner-started publish begins, or when the rename chain ends without publishing.
@@ -330,7 +351,7 @@ final class DeployModel {
     /// manual deploy parks on one of these dismisses it before the user can act, since the
     /// background run's own reset/outcome always presents as `false`.
     private var awaitingUserAction: Bool {
-        workerNameConflictPresented || blockedPresented || domainConfigDriftPresented
+        workerNameConflictPresented || workerTakeoverPresented || blockedPresented || domainConfigDriftPresented
             || activityPubHandleRenameConfirmationPresented
             // #2291: an automatic Worker rename answers the name clash for the owner. Between the
             // clash and the retried publish no sheet is up and `phase` isn't `.running`, so without
@@ -343,7 +364,8 @@ final class DeployModel {
     /// `pendingDeploy`, which a background publish can leave set with nothing on screen.
     var isWaitingForAnswerToPublish: Bool {
         tokenPromptPresented || licenseGatePresented || workersPlanQuestionPresented
-            || workerNameConflictPresented || activityPubHandleRenameConfirmationPresented
+            || workerNameConflictPresented || workerTakeoverPresented
+            || activityPubHandleRenameConfirmationPresented
             || automaticRenameBase != nil
     }
 
@@ -486,7 +508,7 @@ final class DeployModel {
         case .blocked(let failures, _):
             return .blocked(failureCount: failures.count)
         case .workerNameConflict(let name):
-            return .failed(reason: String(localized: "Another site on your Cloudflare account already uses the name “\(name)”. Publish this site from Anglesite, and Anglesite will choose a free name."))
+            return .failed(reason: String(localized: "A site on your Cloudflare account already uses the name “\(name)”. Publish this site from Anglesite: it asks you when that can be this same site, and otherwise chooses a free name."))
         case .domainConfigDrift(let findings):
             return .failed(reason: String(localized: "Some of your address's settings on Cloudflare don't match what this site expects. Open the site in Anglesite to review them, then publish again."))
         case .failed(let reason, _):
@@ -1004,6 +1026,98 @@ final class DeployModel {
     private func resetAutomaticRename() {
         automaticRenameBase = nil
         automaticRenameTried = []
+    }
+
+    /// What to ask about the Worker that has the site's name (#2685), or `nil` when nothing suggests
+    /// that it is this site. Only for the first name that clashes: the ones after it are the app's own
+    /// tries. An EmDash site has its own way to take over an install (#2106), and a background publish
+    /// can't ask.
+    private func checkTakeover(
+        name: String, target: CloudflareDeployTarget?, siteID: String, siteDirectory: URL,
+        catalog: [WorkerDescriptor], activeIDs: Set<String>
+    ) async -> WorkerTakeoverQuestion? {
+        guard automaticRenameBase == nil, let target,
+              !SiteEditingSurfaces.forSourceDirectory(siteDirectory).serverRenderedDeploy
+        else { return nil }
+        do {
+            guard let token = try await target.tokenSource(),
+                  let worker = try await target.existingWorkerSource(name, token),
+                  let offer = await WorkerTakeoverOffer.offer(
+                    for: worker, siteDirectory: siteDirectory, catalog: catalog, activeIDs: activeIDs)
+            else { return nil }
+            return .offer(offer)
+        } catch {
+            await logCenter.append(
+                source: "deploy:\(siteID)", stream: .stderr, text: "Reading the Worker \(name) failed: \(error)")
+            return .unreadable(name: name)
+        }
+    }
+
+    /// The takeover sheet's yes (#2685): the site uses the Worker and what it stores from now on.
+    /// Saves that, then retries the parked publish, which finds the name to be the site's own.
+    func publishToExistingWorker() async {
+        guard let pending = pendingDeploy, case .offer(let offer) = workerTakeover, offer.worker.problem == nil
+        else { return }
+        do {
+            try await offer.record(siteDirectory: pending.siteDirectory, configDirectory: pending.configDirectory)
+        } catch {
+            workerTakeoverError = OwnerFacingCopy.failure(
+                String(localized: "Anglesite couldn't save your answer."),
+                safe: String(localized: "Nothing was published."),
+                next: String(localized: "Try again."),
+                error: error)
+            return
+        }
+        // Canceled while it was being saved. The next publish goes to the Worker, as the owner said.
+        guard workerTakeover == .offer(offer) else { return }
+        retryAfterWorkerTakeover()
+    }
+
+    /// Looks for the Worker's Fediverse account at the address or handle that the owner typed, so that
+    /// a yes keeps its followers.
+    func findFediverseAccount(_ text: String) async {
+        guard case .offer(let offer) = workerTakeover else { return }
+        let found = await offer.findingAccount(text)
+        guard workerTakeover == .offer(offer) else { return }
+        workerTakeoverError = nil
+        if let found {
+            workerTakeover = .offer(found)
+        } else {
+            workerTakeoverError = OwnerFacingCopy.failure(
+                String(localized: "Anglesite didn't find that account on this site."),
+                next: String(localized: "Check the address, then try again."))
+        }
+    }
+
+    /// The takeover sheet's Try Again, for a Worker that couldn't be read: publishes again, which
+    /// reads it again.
+    func retryAfterWorkerTakeover() {
+        guard let pending = pendingDeploy else { return }
+        endWorkerTakeover()
+        pendingDeploy = nil
+        deploy(
+            siteID: pending.siteID, siteDirectory: pending.siteDirectory,
+            configDirectory: pending.configDirectory, currentRoutes: pending.currentRoutes,
+            containerControlProvider: pending.containerControlProvider, siteName: pending.siteName)
+    }
+
+    /// The takeover sheet's no: the site gets a free name, as any new site whose name is taken (#2291).
+    func publishUnderNewNameInstead() async {
+        guard let taken = workerTakeover?.workerName, let next = nextAutomaticWorkerName(after: taken) else { return }
+        endWorkerTakeover()
+        await renameWorkerAndRetry(next, automatic: true)
+    }
+
+    /// The takeover sheet's Cancel: abandons this publish, so the next one asks again.
+    func cancelWorkerTakeover() {
+        endWorkerTakeover()
+        pendingDeploy = nil
+    }
+
+    private func endWorkerTakeover() {
+        workerTakeoverPresented = false
+        workerTakeover = nil
+        workerTakeoverError = nil
     }
 
     func cancelWorkerNameConflictPrompt() {
@@ -1638,6 +1752,13 @@ final class DeployModel {
         }
 
         let result = provisionResult.asDeployCommandResult
+        // Before the publish counts as finished, because it reads the Worker from Cloudflare.
+        var takeover: WorkerTakeoverQuestion?
+        if case .workerNameConflict(let name) = result, presentation == .foreground {
+            takeover = await checkTakeover(
+                name: name, target: cloudflareTarget, siteID: siteID, siteDirectory: siteDirectory,
+                catalog: catalog, activeIDs: effectiveActiveIDs)
+        }
 
         subscription.cancel()
         _ = await logTask.value
@@ -1828,6 +1949,14 @@ final class DeployModel {
             transition(siteID: siteID, to: .workerNameConflict(name: name))
             drawerPresented = false
             workerNameConflictError = nil
+            activityPubHandleRenameConfirmationPresented = false
+            if let takeover {
+                workerNameConflictPresented = false
+                workerTakeoverError = nil
+                workerTakeover = takeover
+                workerTakeoverPresented = true
+                return result
+            }
             // #2291: decide for the owner. Never publish over the existing Worker (#740), and
             // don't ask the owner to name machinery either — pick a free name and publish again.
             // The sheet appears only if that fails or keeps clashing. A background publish never
@@ -1842,7 +1971,6 @@ final class DeployModel {
                 }
                 workerNameConflictPresented = presentation == .foreground
             }
-            activityPubHandleRenameConfirmationPresented = false
         case .domainConfigDrift(let findings):
             transition(siteID: siteID, to: .domainConfigDrift(findings: findings))
             // Same reasoning as `.blocked`: the modal sheet carries the actionable info, and

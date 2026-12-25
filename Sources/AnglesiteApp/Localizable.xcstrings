@@ -456,6 +456,9 @@
     "A new handle can take a few minutes. Wait, then publish again." : {
 
     },
+    "A site on your Cloudflare account already uses the name “%@”. Publish this site from Anglesite: it asks you when that can be this same site, and otherwise chooses a free name." : {
+
+    },
     "A Social Security number" : {
 
     },
@@ -551,6 +554,9 @@
 
     },
     "ACP Agents" : {
+
+    },
+    "Address or handle of its Fediverse account" : {
 
     },
     "After that, Cloudflare bills your account: $0.75 for each 1,000 questions, $2 a month for each GB stored, and $0.75 for each million tokens. The AI models that write the answers are billed separately, after a free amount each day." : {
@@ -892,10 +898,19 @@
     "Anglesite" : {
 
     },
+    "Anglesite can't publish to it, because it stores data in a way that Anglesite can't keep. With a new name, that site stays as it is." : {
+
+    },
+    "Anglesite can't publish to it, because its features keep their data in more than one database. With a new name, that site stays as it is." : {
+
+    },
     "Anglesite can't read this sign-in" : {
 
     },
     "Anglesite couldn't finish forwarding for %@." : {
+
+    },
+    "Anglesite couldn't read what that site stores, so nothing was published. If it's this site, try again. With a new name, what it stores stays behind." : {
 
     },
     "Anglesite couldn't read your site's password." : {
@@ -908,6 +923,9 @@
 
     },
     "Anglesite Debug" : {
+
+    },
+    "Anglesite didn't find that account on this site." : {
 
     },
     "Anglesite Website" : {
@@ -1871,9 +1889,6 @@
     "Another site on your Cloudflare account already used this site's name, so Anglesite published it as “%@”. Visitors see this name in your site's address until you connect your own." : {
 
     },
-    "Another site on your Cloudflare account already uses the name “%@”. Publish this site from Anglesite, and Anglesite will choose a free name." : {
-
-    },
     "Another site on your Cloudflare account already uses “%@”, and Anglesite couldn't choose a free name by itself. Until you connect your own address, visitors see this name in your site's address." : {
 
     },
@@ -1917,6 +1932,9 @@
 
     },
     "Anyone who found it could use it to get into your accounts." : {
+
+    },
+    "Anything else that its current code does stops." : {
 
     },
     "Apostrophes" : {
@@ -4094,6 +4112,9 @@
     "Find & Replace…" : {
 
     },
+    "Find Account" : {
+
+    },
     "Find LAN runtime hosts on local network" : {
 
     },
@@ -4503,6 +4524,9 @@
     "Icons" : {
 
     },
+    "If it is, Anglesite can publish to it:" : {
+
+    },
     "If the community is missing after you restart Anglesite, join it again." : {
 
     },
@@ -4698,6 +4722,9 @@
     "Is your Cloudflare account on the Workers Paid plan?" : {
 
     },
+    "Is “%@” this site?" : {
+
+    },
     "Issues" : {
 
     },
@@ -4711,6 +4738,12 @@
 
     },
     "It couldn't be checked, so it's being held back to be safe." : {
+
+    },
+    "It has a Fediverse account, and Anglesite can't check that its followers will follow this site." : {
+
+    },
+    "It has a Fediverse account, but not at %@. Tell Anglesite where it is, or the people who follow it won't follow this site." : {
 
     },
     "It is no longer in your site." : {
@@ -4759,6 +4792,15 @@
 
     },
     "It's still in the chat." : {
+
+    },
+    "Its address: %@" : {
+
+    },
+    "Its Fediverse account @%@ doesn't answer until you turn on ActivityPub for this site. Its followers are kept." : {
+
+    },
+    "Its Fediverse account @%@ keeps its followers, and gets a new signing key. Mastodon accepts the new key by itself. Other kinds of servers haven't been checked." : {
 
     },
     "Its files are unchanged." : {
@@ -6042,6 +6084,9 @@
     "Password hidden" : {
 
     },
+    "Passwords you made for opening its files in other apps stop working, so make new ones." : {
+
+    },
     "PDF (print)" : {
 
     },
@@ -6362,6 +6407,9 @@
 
     },
     "Publish Status" : {
+
+    },
+    "Publish to This Site" : {
 
     },
     "Publish Your Site First" : {
@@ -7896,6 +7944,9 @@
     "The title is too long. This collection takes %lld characters at most." : {
 
     },
+    "These features stop until you turn them on for this site: %@." : {
+
+    },
     "These rules aren't a simple list, so you can change them only in DESIGN.md." : {
 
     },
@@ -7906,6 +7957,9 @@
 
     },
     "This site isn't connected to an online backup yet. Set one up in the Website menu." : {
+
+    },
+    "This site replaces what visitors see there now. What it stores is kept." : {
 
     },
     "This site's building blocks are older than Anglesite supports. If you continue, Anglesite updates its copy of the site to the current version that it supports. Some pages may need changes after that. The folder you chose stays as it is." : {
@@ -8707,6 +8761,9 @@
     "Use a model from another company, one you run yourself, or an agent." : {
 
     },
+    "Use a New Name" : {
+
+    },
     "Use exactly this address, with the slash at the end, when you add your site to a profile on another service. Some services compare it letter by letter to check that the site is yours." : {
 
     },
@@ -9248,6 +9305,9 @@
 
     },
     "Your changes are still in the form. Click Save to try again." : {
+
+    },
+    "Your Cloudflare account already has a site with this name." : {
 
     },
     "Your Cloudflare account already has an AI Search setup for another site under the name Anglesite uses for %@." : {

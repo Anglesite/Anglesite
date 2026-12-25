@@ -340,6 +340,100 @@ struct DeployModelTests {
         #expect(SiteConfigFile.value(forKey: "CF_PROJECT_NAME", in: config) == "my-site-3")
     }
 
+    /// A model whose publish finds a Worker named `my-site`, which `existingWorker` reads.
+    private func modelWithTakenName(
+        executor: GatedDeployExecutor, existingWorker: @escaping CloudflareDeployTarget.ExistingWorkerSource
+    ) throws -> (model: DeployModel, siteDirectory: URL) {
+        let command = DeployCommand(
+            target: CloudflareDeployTarget(
+                tokenSource: { "test-token" }, workerScriptNamesSource: { _ in ["my-site"] },
+                existingWorkerSource: existingWorker),
+            executor: executor)
+        let siteDir = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
+        try FileManager.default.createDirectory(at: siteDir, withIntermediateDirectories: true)
+        try LicensingStore(sourceDirectory: siteDir).save(LicensingPolicy(licenseChosen: true))
+        try "CF_PROJECT_NAME=my-site\n".write(
+            to: siteDir.appendingPathComponent(".site-config"), atomically: true, encoding: .utf8)
+        return (DeployModel(command: command, logCenter: LogCenter(), tokenAvailabilityOverride: { true }), siteDir)
+    }
+
+    @Test("A taken name whose Worker can be this site asks, and a yes or a no publishes (#2685)", arguments: [true, false])
+    func existingWorkerAsksFirst(isThisSite: Bool) async throws {
+        let worker = ExistingWorker(
+            name: "my-site", resources: .init(r2BucketName: "old-media"), featureIDs: ["micropub"])
+        let executor = GatedDeployExecutor()
+        let (model, siteDir) = try modelWithTakenName(executor: executor) { name, _ in name == "my-site" ? worker : nil }
+
+        model.deploy(siteID: "s", siteDirectory: siteDir, configDirectory: siteDir, currentRoutes: [])
+        try await waitUntil("the question about the existing Worker") { model.workerTakeoverPresented && !model.isRunning }
+        let question = model.workerTakeover
+        #expect(question == .offer(WorkerTakeoverOffer(worker: worker, stoppingFeatures: ["micropub"])))
+        #expect(model.isWaitingForAnswerToPublish)
+        #expect(!model.workerNameConflictPresented)
+
+        if isThisSite { await model.publishToExistingWorker() } else { await model.publishUnderNewNameInstead() }
+        try await executor.waitUntilBuildIsParked()
+        await executor.resumeBuild()
+        try await waitUntil("the publish to succeed") {
+            if case .succeeded = model.phase { return true }
+            return false
+        }
+
+        #expect(!model.workerTakeoverPresented)
+        let config = try String(contentsOf: siteDir.appendingPathComponent(".site-config"), encoding: .utf8)
+        #expect(SiteConfigFile.value(forKey: "CF_PROJECT_NAME", in: config) == (isThisSite ? "my-site" : "my-site-2"))
+        let settings = try await SiteConfigStore(configDirectory: siteDir).load()
+        #expect(settings.provisionedWorkerResources?.r2BucketName == (isThisSite ? "old-media" : nil))
+    }
+
+    @Test("Canceling the question publishes nothing, and one with a problem can't be answered with a yes (#2685)")
+    func existingWorkerCanceled() async throws {
+        let executor = GatedDeployExecutor()
+        let (model, siteDir) = try modelWithTakenName(executor: executor) { _, _ in
+            ExistingWorker(name: "my-site", featureIDs: ["micropub"], problem: .severalDatabases)
+        }
+        model.deploy(siteID: "s", siteDirectory: siteDir, configDirectory: siteDir, currentRoutes: [])
+        try await waitUntil("the question about the existing Worker") { model.workerTakeoverPresented && !model.isRunning }
+
+        await model.publishToExistingWorker()
+        #expect(model.workerTakeoverPresented)
+        #expect(!model.isRunning)
+        model.cancelWorkerTakeover()
+        #expect(!model.workerTakeoverPresented)
+        #expect(!model.isWaitingForAnswerToPublish)
+        #expect(try await SiteConfigStore(configDirectory: siteDir).load().workerProvisioned != true)
+    }
+
+    @Test("A Worker that can't be read is never left behind for a new name without asking (#2685)")
+    func existingWorkerUnreadable() async throws {
+        actor Reads {
+            private var count = 0
+            func next() -> Int { count += 1; return count }
+        }
+        let reads = Reads()
+        let worker = ExistingWorker(name: "my-site", featureIDs: ["micropub"])
+        let (model, siteDir) = try modelWithTakenName(executor: GatedDeployExecutor()) { _, _ in
+            guard await reads.next() > 1 else { throw CloudflareError.malformedResponse }
+            return worker
+        }
+        model.deploy(siteID: "s", siteDirectory: siteDir, configDirectory: siteDir, currentRoutes: [])
+        try await waitUntil("the question about a Worker that couldn't be read") {
+            model.workerTakeover == .unreadable(name: "my-site") && !model.isRunning
+        }
+        #expect(model.workerTakeoverPresented)
+        #expect(!model.workerNameConflictPresented)
+        await model.publishToExistingWorker()
+        #expect(model.workerTakeoverPresented, "nothing is known about it, so there is no yes")
+        let config = try String(contentsOf: siteDir.appendingPathComponent(".site-config"), encoding: .utf8)
+        #expect(SiteConfigFile.value(forKey: "CF_PROJECT_NAME", in: config) == "my-site")
+
+        model.retryAfterWorkerTakeover()
+        try await waitUntil("the question about the Worker, read the second time") {
+            guard case .offer(let offer) = model.workerTakeover else { return false }
+            return offer.worker == worker && !model.isRunning
+        }
+    }
+
     @Test("After repeated clashes the model stops picking names and asks with the sheet (#2291)")
     func workerNameConflictFallsBackToSheetAfterRepeatedClashes() async throws {
         let executor = GatedDeployExecutor()

@@ -255,6 +255,8 @@ public enum WorkerComposition {
         /// The shared per-site D1 database's Cloudflare id — an *id* (unlike the queue/R2 names)
         /// because a Worker's configuration references databases by id.
         public var d1DatabaseID: String?
+        /// The database's name, when Anglesite didn't make it (#2685). `nil` for `\(siteName)-social`.
+        public var d1DatabaseName: String?
         /// The `SOCIAL_KV` namespace's Cloudflare id — an id for the same reason as
         /// `d1DatabaseID`.
         public var kvNamespaceID: String?
@@ -293,11 +295,13 @@ public enum WorkerComposition {
 
         /// Memberwise creation; the all-`nil` default is the pre-provisioning state.
         public init(
-            d1DatabaseID: String? = nil, kvNamespaceID: String? = nil, r2BucketName: String? = nil,
+            d1DatabaseID: String? = nil, d1DatabaseName: String? = nil,
+            kvNamespaceID: String? = nil, r2BucketName: String? = nil,
             queueName: String? = nil, websubQueueName: String? = nil, microsubQueueName: String? = nil,
             podBlobsR2BucketName: String? = nil, inboxKVNamespaceID: String? = nil, inboxAccountID: String? = nil
         ) {
             self.d1DatabaseID = d1DatabaseID
+            self.d1DatabaseName = d1DatabaseName
             self.kvNamespaceID = kvNamespaceID
             self.r2BucketName = r2BucketName
             self.queueName = queueName
@@ -451,7 +455,8 @@ public enum WorkerComposition {
     ///   - host: Where the endpoints run (#2162). ``Host/staticAssets`` (the default) composes the
     ///     whole Worker; ``Host/emdash`` only the bindings, for `EmDashWorkerConfig` to merge.
     ///   - heldDurableObjectClasses: The classes Cloudflare holds this Worker's objects for (#2081).
-    ///     Each stays declared, and the Worker's code with it, after its feature is turned off.
+    ///     Each stays declared, and the Worker's code with it, after its feature is turned off. One
+    ///     that the template's Worker doesn't have is kept only for ``Host/staticAssets`` (#2685).
     /// - Returns: A ``Composition`` carrying the Worker, the resources it was composed with, and the
     ///   effective `runWorkerFirst` route set.
     /// - Throws: ``ConfigError/invalidSiteName(_:)`` if `siteName` fails Cloudflare's lowercase
@@ -574,7 +579,7 @@ public enum WorkerComposition {
         let hasWebdav = workers.contains(where: { $0.id == webdavWorkerID })
 
         var bindingSet = WorkerBindingSet()
-        let socialDatabaseName = "\(siteName)-social"
+        let socialDatabaseName = resources.d1DatabaseName ?? "\(siteName)-social"
         func recordD1(_ binding: String, migrationsDir: String? = nil) {
             bindingSet.add(binding, .d1(databaseName: socialDatabaseName, id: resources.d1DatabaseID))
             if let migrationsDir { bindingSet.d1MigrationsDirectories[binding] = migrationsDir }
@@ -592,9 +597,13 @@ public enum WorkerComposition {
         var activeClasses: Set<String> = []
         if hasActivityPub { activeClasses.insert("ActivityPubObject") }
         if hasSolidPod || hasWebdav { activeClasses.insert("SolidPodObject") }
+        // A Worker that Anglesite took over can hold objects of a class that the template doesn't have
+        // (#2685). A static site's publish adds that class to the Worker's code.
+        let extraClasses = host == .staticAssets
+            ? heldDurableObjectClasses.filter { !durableObjectClasses.contains($0) } : []
         let keptClasses = durableObjectClasses.filter {
             heldDurableObjectClasses.contains($0) && !activeClasses.contains($0)
-        }
+        } + extraClasses
         let composesWorker = hasSocialFeatures || inboxCaptureEnabled || hasRunningExperiment || mcpEnabled
             || !keptClasses.isEmpty
         // An EmDash Worker's assets are the Cloudflare adapter's, and every social path reaches
@@ -817,9 +826,11 @@ public enum WorkerComposition {
         if host == .staticAssets {
             // `bindings` leaves ASSETS out, because an EmDash Worker gets it from the adapter.
             let assets = WorkerBindingSet(env: composesWorker ? [.init(name: "ASSETS", binding: .assets)] : [])
+            let entrypoint = extraClasses.isEmpty
+                ? CloudflareConfigFile.staticSiteEntrypoint : CloudflareConfigFile.keptClassesEntrypoint
             staticSiteWorker = CloudflareConfigScript.Worker(
                 name: siteName, compatibilityDate: compatibilityDate, compatibilityFlags: compatibilityFlags,
-                entrypoint: composesWorker ? CloudflareConfigFile.staticSiteEntrypoint : nil,
+                entrypoint: composesWorker ? entrypoint : nil,
                 workerFirstRoutes: patterns.sorted(),
                 observability: composesWorker ? .init(recordsEveryRequest: true, issuesEnabled: issuesEnabled) : nil,
                 cacheEnabled: nil, cronSchedules: cronSchedules, bindings: assets.merged(with: bindingSet))

@@ -28,8 +28,18 @@ cd "$PROJECT"
 diff -r "$SITE/dist" .cloudflare/output/v1/workers/default/assets
 "$CF" deploy --prebuilt --no-provision --dry-run </dev/null
 
+# A site whose Worker replaced one with other Durable Object classes, which stay declared (#2685).
+rm -rf .cloudflare
+cp "$FIXTURE/kept-classes.ts" .
+sed -e 's|entrypoint: ".*"|entrypoint: "./kept-classes.ts"|' \
+    -e 's|^    exports: {$|& RemoteStorageObject: exports.durableObject({ storage: "sqlite" }), WebAuthnObject: exports.durableObject({ storage: "sqlite" }),|' \
+    "$FIXTURE/worker-cloudflare.config.ts" > cloudflare.config.ts
+"$CF" build </dev/null
+grep -Eq '^export \{.*ActivityPubObject.*RemoteStorageObject.*WebAuthnObject' .cloudflare/output/v1/workers/default/bundle/index.js
+"$CF" deploy --prebuilt --no-provision --dry-run </dev/null
+
 # A site with only files, which has no Worker to bundle.
-rm -rf .cloudflare package.json vite.config.ts
+rm -rf .cloudflare package.json vite.config.ts kept-classes.ts
 cat > cloudflare.config.ts <<'TS'
 import { defineConfig } from "cf/config";
 

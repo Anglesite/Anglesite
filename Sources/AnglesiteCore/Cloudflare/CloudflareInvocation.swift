@@ -123,6 +123,9 @@ public enum CloudflareInvocation {
         var script = prepare
         if let workerSiteRoot {
             files += staticWorkerProject(siteRoot: workerSiteRoot).map { ($0.key, $0.value) }
+            if let module = CloudflareConfigFile.keptClassesModule(for: config) {
+                files.append((name: CloudflareConfigFile.keptClassesFilename, text: module))
+            }
             script += " && ln -sfn \(workerSiteRoot)/node_modules node_modules"
         }
         for (index, file) in files.enumerated() {
