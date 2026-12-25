@@ -16,7 +16,8 @@ import AnglesiteSiteModel
         let source: URL
         let config: URL
 
-        init(_ changes: [String: String] = [:]) throws {
+        /// - Parameter changes: Files to have in place of those, by path. One that is `nil` is left out.
+        init(_ changes: [String: String?] = [:]) throws {
             let root = FileManager.default.temporaryDirectory.appendingPathComponent("older-worker-\(UUID().uuidString)")
             try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
             let (package, _) = try AnglesitePackage.createSkeleton(
@@ -27,7 +28,7 @@ import AnglesiteSiteModel
                 try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
             }
             let current = try String(contentsOf: template.appendingPathComponent("package.json"), encoding: .utf8)
-            var files = [
+            var files: [String: String?] = [
                 ".site-config": "SECURITY_TXT_MODE=disabled\nANGLESITE_VERSION=0.1.0\n",
                 ".gitignore": "node_modules/\n",
                 "tsconfig.json": "{\n  \"extends\": \"astro/tsconfigs/strict\"\n}\n",
@@ -37,7 +38,7 @@ import AnglesiteSiteModel
                 "worker/subscribe-worker.js": "// an integration's\n",
             ]
             files.merge(changes) { _, new in new }
-            for (path, text) in files { try PublishCheckoutTests.Fixture.write(text, source, path) }
+            for case (let path, let text?) in files { try PublishCheckoutTests.Fixture.write(text, source, path) }
             for arguments in [
                 ["init", "-q"], ["config", "user.email", "t@example.com"], ["config", "user.name", "T"],
                 ["add", "-A"], ["commit", "-qm", "site"],
@@ -341,14 +342,35 @@ import AnglesiteSiteModel
 
     // MARK: Adding the Worker (#2773)
 
-    /// A blog that comes from elsewhere, with a `worker/` of its own, after its first open. That
-    /// open gives it the app's packages and scripts. Each test gets a copy: to make one starts git
-    /// many times, which is slow enough on Windows to run other suites past their time limits.
-    private static func importedSite() async throws -> OlderSite {
-        try OlderSite(copying: await imported.value)
+    /// An imported site with a `worker/tsconfig.json` of its own. It has the packages and the
+    /// settings that the first open gives it already, because that open starts git many times, and
+    /// on Windows that is slow enough to run other suites past their time limits. For the same
+    /// reason each test gets a copy of one site.
+    private static func importedSite() throws -> OlderSite {
+        try OlderSite(copying: imported.get())
     }
 
-    private static let imported = Task {
+    private static let imported = Result {
+        try OlderSite([
+            "package.json": current("package.json").replacingOccurrences(
+                of: #"    "prebuild": .*\n"#, with: "", options: .regularExpression),
+            "tsconfig.json": current("tsconfig.json"),
+            "worker/tsconfig.json": "{}\n",
+            "worker/worker.ts": nil, "worker/workers-version.json": nil, "worker/subscribe-worker.js": nil,
+        ])
+    }
+
+    private static func add(
+        to site: OlderSite, replacing: [String] = ["worker/tsconfig.json"],
+        gitCommitBatch: (@Sendable (URL, [String], String) async -> String?)? = nil
+    ) async throws {
+        try await StaticSiteWorker.add(
+            replacing: replacing, sourceDirectory: site.source, configDirectory: site.config,
+            templateDirectory: template, gitCommitBatch: gitCommitBatch)
+    }
+
+    @Test func anImportedSiteGetsTheWorkerWhenItsOwnerSaysSo() async throws {
+        // A blog that comes from elsewhere, with a Worker of its own.
         let site = try OlderSite([
             "package.json": """
                 {
@@ -365,24 +387,10 @@ import AnglesiteSiteModel
                 """,
             "worker/index.ts": "// the blog's own Worker\n",
             "worker/tsconfig.json": "{}\n",
+            "worker/worker.ts": nil, "worker/workers-version.json": nil, "worker/subscribe-worker.js": nil,
         ])
-        try site.git(["rm", "-q", "worker/worker.ts", "worker/workers-version.json", "worker/subscribe-worker.js"])
-        try site.git(["commit", "-qm", "import"])
+        // The first open gives it the app's packages and scripts, and leaves its `worker/` alone.
         _ = await site.migrate()
-        return site
-    }
-
-    private static func add(
-        to site: OlderSite, replacing: [String] = ["worker/tsconfig.json"],
-        gitCommitBatch: (@Sendable (URL, [String], String) async -> String?)? = nil
-    ) async throws {
-        try await StaticSiteWorker.add(
-            replacing: replacing, sourceDirectory: site.source, configDirectory: site.config,
-            templateDirectory: template, gitCommitBatch: gitCommitBatch)
-    }
-
-    @Test func anImportedSiteGetsTheWorkerWhenItsOwnerSaysSo() async throws {
-        let site = try await Self.importedSite()
         #expect(site.read("worker/worker.ts") == nil)
         let package = try #require(site.read("package.json"))
         // The file is the owner's, and the answer names it before anything changes.
@@ -413,7 +421,7 @@ import AnglesiteSiteModel
     }
 
     @Test func aFileThatTheHistoryLacksIsSavedThereFirst() async throws {
-        let site = try await Self.importedSite()
+        let site = try Self.importedSite()
         try PublishCheckoutTests.Fixture.write("{ \"files\": [] }\n", site.source, "worker/tsconfig.json")
 
         await #expect(throws: StaticSiteWorker.AdditionError.ownFilesNotSaved(["worker/tsconfig.json"])) {
@@ -428,7 +436,7 @@ import AnglesiteSiteModel
 
     /// Git doesn't list a file that the site ignores, so nothing says that its only copy is here.
     @Test func aSiteThatIgnoresTheWorkersFilesIsLeftAlone() async throws {
-        let site = try await Self.importedSite()
+        let site = try Self.importedSite()
         try site.git(["rm", "-q", "--cached", "worker/tsconfig.json"])
         try PublishCheckoutTests.Fixture.write("worker/tsconfig.json\n", site.source, ".gitignore")
         try site.git(["add", ".gitignore"])
@@ -443,7 +451,7 @@ import AnglesiteSiteModel
     }
 
     @Test func aSiteWithNoHistoryKeepsItsFiles() async throws {
-        let site = try await Self.importedSite()
+        let site = try Self.importedSite()
         try FileManager.default.removeItem(at: site.source.appendingPathComponent(".git"))
         await #expect(throws: StaticSiteWorker.AdditionError.ownFilesNotSaved(["worker/tsconfig.json"])) {
             try await Self.add(to: site)
@@ -453,7 +461,7 @@ import AnglesiteSiteModel
 
     /// The owner agreed to replace the files in the question, and no others.
     @Test func aSiteThatChangedSinceTheQuestionIsLeftAlone() async throws {
-        let site = try await Self.importedSite()
+        let site = try Self.importedSite()
         await #expect(throws: StaticSiteWorker.AdditionError.siteChanged) { try await Self.add(to: site, replacing: []) }
         #expect(site.read("worker/worker.ts") == nil)
         #expect(try site.git(["status", "--porcelain"]).isEmpty)
@@ -463,7 +471,7 @@ import AnglesiteSiteModel
     /// also after the next open has committed the rest.
     @Test(arguments: [false, true])
     func aWorkerThatCouldNotBeCommittedCanBeAddedAgain(afterOpening: Bool) async throws {
-        let site = try await Self.importedSite()
+        let site = try Self.importedSite()
         await #expect(throws: StaticSiteWorker.AdditionError.notCommitted) {
             try await Self.add(to: site, gitCommitBatch: { _, _, _ in nil })
         }
@@ -476,19 +484,19 @@ import AnglesiteSiteModel
 
         #expect(site.read("worker/worker.ts") == (try Self.current("worker/worker.ts")))
         #expect(try site.git(["status", "--porcelain"]).isEmpty)
-        #expect(await site.gate() == .intact)
+        #expect(StaticSiteWorker.isAppOwned(sourceDirectory: site.source, templateRoot: Self.template))
     }
 
     @Test(arguments: [
         ("package.json", #""@dwk/indieauth": "[^"]+""#, #""@dwk/indieauth": "file:../mine""#,
          StaticSiteWorker.Blocker.packages(["@dwk/indieauth"])),
-        ("tsconfig.json", #"^\{"#, "{ \"exclude\": \"packs\",", .typeScriptSettings),
+        ("tsconfig.json", #""exclude": \[[^\]]*\]"#, #""exclude": "packs""#, .typeScriptSettings),
         ("package.json", #""scripts""#, #""tasks""#, .buildScript),
     ])
     func aSiteThatCannotRunTheWorkerDoesNotGetIt(
         path: String, old: String, new: String, blocker: StaticSiteWorker.Blocker
     ) async throws {
-        let site = try await Self.importedSite()
+        let site = try Self.importedSite()
         let text = try #require(site.read(path))
         let changed = text.replacingOccurrences(of: old, with: new, options: .regularExpression)
         try #require(changed != text)
