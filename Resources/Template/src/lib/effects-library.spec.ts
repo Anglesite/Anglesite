@@ -55,6 +55,18 @@ describe("effects library (new, placeable components)", () => {
     }
   });
 
+  it("blocks.manifest.json has only editor kinds that the sidecar knows", () => {
+    // `propEditorKinds` in anglesite-skills' server/block-manifest-schema.mjs. One unknown kind and
+    // the sidecar refuses the whole manifest, so no block can be added to any page.
+    const known = ["text", "richtext", "image", "audio", "video", "captions", "boolean", "number", "select", "color", "array"];
+    const manifest = JSON.parse(readFileSync("blocks.manifest.json", "utf8")) as {
+      modules: { name: string; propEditors: { prop: string; editor: string }[] }[];
+    };
+    for (const module of manifest.modules) {
+      for (const { prop, editor } of module.propEditors) expect(known, `${module.name}.${prop}`).toContain(editor);
+    }
+  });
+
   it("generative-art components never emit a <script> tag", () => {
     for (const entry of entries.filter((e) => e.category === "generativeArt")) {
       const source = readFileSync(`src/components/effects/${entry.component}.astro`, "utf8");
@@ -196,14 +208,19 @@ describe("effects library (new, placeable components)", () => {
       expect(await render({ text: "Weihnachtsmarkt" })).toContain("raised-sign--long");
     });
 
-    it("only offers editors for props the component declares", () => {
+    it("only offers editors and choices that the component knows", () => {
       const manifest = JSON.parse(readFileSync("blocks.manifest.json", "utf8")) as {
-        modules: { export: string; propEditors: { prop: string }[] }[];
+        modules: { export: string; propEditors: { prop: string; options?: string[] }[] }[];
       };
       const props = readFileSync(componentPath("RaisedSign"), "utf8").match(/interface Props \{([\s\S]*?)\n\}/)?.[1] ?? "";
       const editors = manifest.modules.find((m) => m.export === "RaisedSign")?.propEditors ?? [];
       expect(editors.map((editor) => editor.prop)).toEqual(["text", "wall", "letters", "depth"]);
-      for (const { prop } of editors) expect(props).toMatch(new RegExp(`\\b${prop}\\?:`));
+      const source = readFileSync(componentPath("RaisedSign"), "utf8");
+      const union = (type: string) => source.match(new RegExp(`type ${type} = ([^;]+);`))?.[1].match(/\w+/g);
+      for (const { prop, options } of editors) {
+        expect(props).toMatch(new RegExp(`\\b${prop}\\?:`));
+        if (prop !== "text") expect(options, prop).toEqual(union(prop === "depth" ? "Depth" : "ThemeColor"));
+      }
     });
   });
 });

@@ -171,11 +171,25 @@
         },
         {
           "prop": "wall",
-          "editor": "themeColor"
+          "editor": "select",
+          "options": [
+            "primary",
+            "accent",
+            "background",
+            "surface",
+            "text"
+          ]
         },
         {
           "prop": "letters",
-          "editor": "themeColor"
+          "editor": "select",
+          "options": [
+            "primary",
+            "accent",
+            "background",
+            "surface",
+            "text"
+          ]
         },
         {
           "prop": "depth",

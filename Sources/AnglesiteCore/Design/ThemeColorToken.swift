@@ -1,7 +1,8 @@
 import Foundation
 
-/// The theme colors a block can take (`"editor": "themeColor"` in `blocks.manifest.json`). A block
-/// stores the name, not a hex value, so it follows the site's theme and its dark version.
+/// The theme colors a block can take. A block stores the name, not a hex value, so it follows the
+/// site's theme and its dark version. In `blocks.manifest.json` such a prop is a `select` with these
+/// names as its options: the sidecar refuses the whole manifest for an editor kind it doesn't know.
 public enum ThemeColorToken: String, CaseIterable, Codable, Sendable {
     case primary, accent, background, surface, text
 
