@@ -42,5 +42,12 @@ public final class StubCloudflareReader: CloudflareReading, @unchecked Sendable 
         listedZoneID = zoneID
         return records
     }
-    public func workerScriptNames(apiToken: String) async throws -> [String] { [] }
+
+    /// The account's Workers.
+    public var workerNames: [String] = []
+    /// The zone's Workers routes; `nil` answers "can't look", as a client without the call does.
+    public var routes: [WorkerRoute]?
+
+    public func workerScriptNames(apiToken: String) async throws -> [String] { workerNames }
+    public func workerRoutes(zoneID: String, apiToken: String) async throws -> [WorkerRoute]? { routes }
 }

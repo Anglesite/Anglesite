@@ -1,13 +1,13 @@
-# Sign-in to a friend's private feed (#1571, slice 2) — design
+# Sign-in to a friend's private feed (#1571) — design
 
-**Date:** 2026-12-22
-**Status:** draft
+**Date:** 2026-12-22, §6 added 2026-12-24
+**Status:** current
 **Issue:** [#1571](https://github.com/Anglesite/Anglesite/issues/1571)
 **Related:** [`2026-08-18-audience-limited-posting-decisions.md`](2026-08-18-audience-limited-posting-decisions.md) §2.5 (the deferral that #1571 lifts);
 [`2026-08-18-worker-read-gate-design.md`](2026-08-18-worker-read-gate-design.md) (the gate this extends)
 
-Slice 1 (#1891) added a Keychain slot for a token per followed feed. This slice gets the token.
-Slice 3 will make the site's Microsub reader send it.
+Slice 1 (#1891) added a Keychain slot for a token per followed feed. Slice 2 gets the token (§1 to
+§5). Slice 3 makes the site's Microsub reader send it (§6).
 
 ## 1. What was missing
 
@@ -24,7 +24,7 @@ answer that client:
   sent. The owner's consent page and the visitor's sign-in form allowed only their own site, so
   the browser could not go on to the other one.
 
-So the slice has two parts, and each works alone: the friend's side (Worker) and the app's side
+So slice 2 has two parts, and each works alone: the friend's side (Worker) and the app's side
 (`AnglesiteCore`).
 
 ## 2. The flow
@@ -43,6 +43,8 @@ So the slice has two parts, and each works alone: the friend's side (Worker) and
    redeems it at `/contacts/token` for a Bearer token.
 6. The app opens the feed with the token once. If that works, the token goes into the slice 1
    Keychain slot.
+7. The app sends the token to `me.example/microsub/private-feeds` and deletes its own copy. The
+   Worker reads the feed at once, so the posts are there when the Reader loads.
 
 ## 3. Relation to AutoAuth
 
@@ -84,11 +86,33 @@ code at the owner's `/token`. The result names the contact, not the owner. `/mic
 | The token must be Bearer, carry `read`, and name the reader's own site as `me` | Anything else can't be used, or belongs to another person |
 | The token is stored only after it opens the feed (a success on the feed's own site, with no challenge), and only in the platform secret store | No plist, no `Config/`, no git, no log. Errors carry no token, no code and nothing that the friend's token endpoint sent |
 
-## 6. Left for slice 3
+## 6. The reader's site (slice 3)
 
-- Send the token to the site's Worker and use it when it polls. `@dwk/microsub` accepts an
-  injected `fetch`, so this may need no upstream change.
-- The button in the Reader. Until the Worker sends the token, signing in would change nothing that
-  the owner can see.
-- Tell the owner when a token has expired and offer sign-in again.
-- The end-to-end check in #1571 on two published sites.
+`@dwk/microsub` accepts an injected `fetch`, so it needed no change. `worker/private-feeds.ts` gives
+it one that does two things: it adds the stored token to a request for that feed, and it records
+which feeds ask for a sign-in. `/microsub/private-feeds` is the app's side of it: `GET` lists the
+followed feeds that ask for a sign-in, and `POST` stores a token.
+
+| Decision | Reason |
+|---|---|
+| The app sends the token to the owner's own Worker. It isn't a Cloudflare secret or a setting | No publish and no Cloudflare sign-in is needed. The Reader is already signed in to this Worker |
+| The token is in `MICROSUB_DB`, encrypted with AES-GCM under a key derived from `TOKEN_SIGNING_KEY`, with the feed's address as authenticated data | It is a friend's credential. A copy of the database alone doesn't open their feed. It adds no binding |
+| A token goes only to the exact `https` address it is for, checked again on each redirect | A redirect, another page of the same site, or another feed never receives it |
+| Only the owner's DPoP-bound token with the `follow` scope can store one, and nothing reads one back. A plain Bearer token (#2686) isn't accepted here | Only Anglesite uses this address |
+| The Keychain copy is deleted when the Worker has the token | One copy to lose. If the Worker can't be reached, the copy stays, and another try needs no browser |
+| A feed asks for a sign-in when it refuses with a `Bearer` challenge or an `indieauth-metadata` link, or when it succeeds with that challenge. A plain 403 doesn't count | The same signs that the app follows. Sites also send a plain 403 to block bots |
+| A refused token is kept and the feed is shown as ended. The next success clears that | A friend who removes a contact by mistake and adds them again needs nothing from them |
+| The hourly poll deletes the tokens of feeds that are no longer followed under any address | Unfollowing also happens in other Microsub apps. One feed can be followed as `http://`, `www.` and the bare domain, so the Worker keeps every followed address that led to it |
+| A new token clears the feed's `ETag` | A feed can show public posts to everyone. "Not modified" for that answer would hide the private ones |
+
+In the Reader, each such feed has a notice above the timeline with **Sign In…** and **Unfollow**. The
+second button is there because a friend can refuse for good, and the notice would never go away.
+
+A site shows these notices only after its next publish, which updates its Worker.
+
+**Not covered.** A feed that offers its sign-in only in HTML (`<link rel="indieauth-metadata">`), with
+no challenge header, gets no notice. Following a friend's home page finds their public feed: the
+private one is `/contacts/feed`, and nothing on an Anglesite site names it yet.
+
+The check on two published sites stays the acceptance criterion of #1571. The Worker tests run the
+same path between two sites in one runtime (`private-feeds.test.ts`).

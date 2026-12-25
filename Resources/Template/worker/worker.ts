@@ -93,6 +93,12 @@ import {
 } from "./reader-token.ts";
 import { handleGatedFallback, handlePrivateFeed } from "./gated-content.ts";
 import { handleMcp } from "./mcp-server.ts";
+import {
+  createPrivateFeedFetch,
+  forgetUnfollowedFeeds,
+  handlePrivateFeeds,
+  PRIVATE_FEEDS_PATH,
+} from "./private-feeds.ts";
 import { isTrustedVouchDomain } from "./vouch-trust.ts";
 import { EmailMessage } from "cloudflare:email";
 
@@ -2293,13 +2299,18 @@ function handleMicrosub(
     return Promise.resolve(new Response("Microsub is not configured", { status: 503 }));
   }
   const baseUrl = new URL(request.url).origin;
-  const microsub = createMicrosub({ baseUrl, me: `${baseUrl}/`, acceptBearerTokens: acceptsBearerTokens(env) });
   const microsubEnv: MicrosubEnv = {
     MICROSUB_DB: env.MICROSUB_DB,
     MICROSUB_QUEUE: env.MICROSUB_QUEUE,
     AUTH_DB: env.AUTH_DB,
     TOKEN_SIGNING_KEY: env.TOKEN_SIGNING_KEY,
   };
+  const microsub = createMicrosub({
+    baseUrl,
+    me: `${baseUrl}/`,
+    acceptBearerTokens: acceptsBearerTokens(env),
+    fetch: createPrivateFeedFetch(microsubEnv),
+  });
   return endEarlierBearerTokens(env)
     .then(() => microsub(request, microsubEnv, ctx))
     .then((response) => withResourceMetadataChallenge(response, baseUrl, env));
@@ -2313,6 +2324,26 @@ function handleMicrosub(
 export function microsubSite(env: Pick<WorkerEnv, "SITE_URL">): { baseUrl: string; me: string } | null {
   const baseUrl = siteOrigin(env);
   return baseUrl ? { baseUrl, me: `${baseUrl}/` } : null;
+}
+
+/**
+ * The Reader's sign-ins to friends' private feeds (#1571) — see `private-feeds.ts`. A new token is
+ * tried at once, through the same consumer that the hourly poll uses.
+ */
+async function handleMicrosubPrivateFeeds(
+  request: Request,
+  env: WorkerEnv,
+  ctx: ExecutionContext,
+): Promise<Response> {
+  const { MICROSUB_DB, AUTH_DB, TOKEN_SIGNING_KEY } = env;
+  if (!MICROSUB_DB || !env.MICROSUB_QUEUE || !AUTH_DB || !TOKEN_SIGNING_KEY || !microsubSite(env)) {
+    return new Response("Microsub is not configured", { status: 503 });
+  }
+  const response = await handlePrivateFeeds(request, { MICROSUB_DB, AUTH_DB, TOKEN_SIGNING_KEY }, (feedUrl) => {
+    const message = { body: { kind: "poll", feedUrl }, attempts: 1, ack() {}, retry() {} };
+    return handleMicrosubQueue({ messages: [message] } as unknown as MessageBatch<MicrosubJob>, env, ctx);
+  });
+  return withResourceMetadataChallenge(response, new URL(request.url).origin, env);
 }
 
 /**
@@ -2337,7 +2368,7 @@ function handleMicrosubScheduled(
     AUTH_DB: env.AUTH_DB,
     TOKEN_SIGNING_KEY: env.TOKEN_SIGNING_KEY,
   };
-  return poll(controller, microsubEnv, ctx);
+  return poll(controller, microsubEnv, ctx).then(() => forgetUnfollowedFeeds(microsubEnv));
 }
 
 /**
@@ -2354,13 +2385,13 @@ function handleMicrosubQueue(
   if (!env.MICROSUB_DB || !env.MICROSUB_QUEUE || !env.AUTH_DB || !env.TOKEN_SIGNING_KEY || !site) {
     return Promise.resolve();
   }
-  const consume = createMicrosubQueueConsumer(site);
   const microsubEnv: MicrosubEnv = {
     MICROSUB_DB: env.MICROSUB_DB,
     MICROSUB_QUEUE: env.MICROSUB_QUEUE,
     AUTH_DB: env.AUTH_DB,
     TOKEN_SIGNING_KEY: env.TOKEN_SIGNING_KEY,
   };
+  const consume = createMicrosubQueueConsumer({ ...site, fetch: createPrivateFeedFetch(microsubEnv) });
   return consume(batch, microsubEnv, ctx);
 }
 
@@ -3090,6 +3121,13 @@ export const ROUTES: readonly WorkerRoute[] = [
     match: "exact",
     methods: ["GET", "POST"],
     handler: (request, env, ctx) => handleMicrosub(request, env, ctx),
+  },
+  {
+    // Friends' private feeds in the Reader (#1571): which ones ask for a sign-in, and their tokens.
+    path: PRIVATE_FEEDS_PATH,
+    match: "exact",
+    methods: ["GET", "POST"],
+    handler: (request, env, ctx) => handleMicrosubPrivateFeeds(request, env, ctx),
   },
   {
     // WebFinger discovery (V-4.4, #366): resolve acct:site@<host> to the ActivityPub actor.

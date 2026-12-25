@@ -1,7 +1,4 @@
 import Foundation
-#if canImport(FoundationNetworking)
-import FoundationNetworking
-#endif
 
 /// Checks that a domain's email signature records (DKIM) answer on the public internet (#2311),
 /// so Email Setup can say "your email is signed" only when receiving servers will see it.
@@ -22,16 +19,13 @@ public struct DKIMLookup: Sendable {
         case couldNotCheck
     }
 
-    private let transport: CloudflareTransport
-    private let resolver: URL
+    private let dns: PublicDNSLookup
 
     public init(
         transport: CloudflareTransport? = nil,
         resolver: URL = URL(string: "https://cloudflare-dns.com/dns-query")!
     ) {
-        // Optional and resolved here (#1990, `scripts/check-async-closure-default-args.sh`).
-        self.transport = transport ?? HTTPCloudflareClient.defaultTransport
-        self.resolver = resolver
+        dns = PublicDNSLookup(transport: transport, resolver: resolver)
     }
 
     /// The DKIM selectors a plan's records sign with: the first label of each `_domainkey` name.
@@ -47,23 +41,9 @@ public struct DKIMLookup: Sendable {
 
     /// Looks up `<selector>._domainkey.<domain>`.
     public func check(selector: String, domain: String) async -> Answer {
-        var components = URLComponents(url: resolver, resolvingAgainstBaseURL: false)!
-        components.queryItems = [
-            URLQueryItem(name: "name", value: "\(selector)._domainkey.\(domain)"),
-            URLQueryItem(name: "type", value: "TXT"),
-        ]
-        var request = URLRequest(url: components.url!)
-        request.setValue("application/dns-json", forHTTPHeaderField: "Accept")
-        guard let (data, response) = try? await transport(request), response.statusCode == 200,
-              let body = try? JSONDecoder().decode(Response.self, from: data)
+        guard let values = await dns.values(name: "\(selector)._domainkey.\(domain)", type: .txt)
         else { return .couldNotCheck }
-        // RCODE 0 = NOERROR, 3 = NXDOMAIN (the name doesn't exist yet). Anything else is a
-        // resolver problem, not an answer about the record.
-        guard body.status == 0 || body.status == 3 else { return .couldNotCheck }
-        let found = (body.answer ?? []).contains { answer in
-            answer.type == 16 && Self.isDKIMKey(answer.data)
-        }
-        return found ? .found : .notYet
+        return values.contains(where: Self.isDKIMKey) ? .found : .notYet
     }
 
     /// Checks every selector and returns the weakest answer: `.found` only when all are found.
@@ -82,20 +62,5 @@ public struct DKIMLookup: Sendable {
         guard let range = text.range(of: "p=", options: .caseInsensitive) else { return false }
         let after = text[range.upperBound...]
         return after.first.map { $0 != ";" } ?? false
-    }
-
-    /// The resolver's JSON answer; its keys are capitalized.
-    private struct Response: Decodable {
-        struct Record: Decodable {
-            let type: Int
-            let data: String
-        }
-        let status: Int
-        let answer: [Record]?
-
-        enum CodingKeys: String, CodingKey {
-            case status = "Status"
-            case answer = "Answer"
-        }
     }
 }

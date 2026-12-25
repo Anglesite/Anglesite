@@ -2,6 +2,7 @@ import AppKit
 import Foundation
 import Observation
 import AnglesiteCore
+import AnglesiteIOS
 
 /// Drives the Reader pane (Website ▸ Reader…, V-4.3 #365): sign in to the site's own deployed
 /// IndieAuth server, follow a feed, and render the resulting Microsub timeline. App glue only —
@@ -23,6 +24,10 @@ final class MicrosubReaderModel {
     private(set) var selectedChannelID: String?
     private(set) var timeline: [MicrosubTimelineEntry] = []
     private(set) var isLoading = false
+    /// The followed feeds that ask for a sign-in, or whose sign-in has ended (#1571).
+    private(set) var privateFeeds: [MicrosubPrivateFeed] = []
+    /// The private feed whose sign-in is under way. One at a time: each opens a browser window.
+    private(set) var signingInFeed: URL?
     /// The failure the alert shows (#2292): an owner-phrased three-part `summary` (what
     /// happened, what is safe, the next step) and the thrown error as `detail`, which the alert's
     /// Show Details button opens. Set through ``showError(_:_:)``; cleared by ``dismissError()``.
@@ -44,17 +49,27 @@ final class MicrosubReaderModel {
     private let secretStore: any SecretStore
     private let indieAuthClient: SiteIndieAuthClient
     private let microsubTransport: MicrosubClient.Transport
+    private let privateFeedSignIn: PrivateFeedSignIn
     private var pendingAuthRequest: SiteIndieAuthRequest?
     private var microsubClient: MicrosubClient?
 
     init(
         secretStore: any SecretStore = PlatformSecretStore.make(),
         indieAuthClient: SiteIndieAuthClient = SiteIndieAuthClient(),
-        microsubTransport: @escaping MicrosubClient.Transport = MicrosubClient.defaultTransport
+        microsubTransport: @escaping MicrosubClient.Transport = MicrosubClient.defaultTransport,
+        feedTransport: @escaping PrivateFeedSignIn.Transport = SiteIndieAuthClient.defaultTransport,
+        presentFeedSignIn: PrivateFeedSignIn.Presenter? = nil
     ) {
         self.secretStore = secretStore
         self.indieAuthClient = indieAuthClient
         self.microsubTransport = microsubTransport
+        // Resolved here, not as the parameter's default: see check-async-closure-default-args.sh.
+        privateFeedSignIn = PrivateFeedSignIn(
+            secretStore: secretStore, transport: feedTransport,
+            present: presentFeedSignIn ?? { url in
+                try await SiteMicropubSignIn().authenticate(
+                    authorizeURL: url, callbackScheme: SiteIndieAuthAppAuth.callbackScheme)
+            })
     }
 
     /// Records which site this reader talks to and restores an already-signed-in session from the
@@ -183,6 +198,7 @@ final class MicrosubReaderModel {
         microsubClient = nil
         channels = []
         timeline = []
+        privateFeeds = []
         selectedChannelID = nil
         pendingAuthRequest = nil
     }
@@ -205,6 +221,7 @@ final class MicrosubReaderModel {
                 selectedChannelID = list.first?.id
             }
             await loadTimeline()
+            await loadPrivateFeeds()
         } catch {
             showError(String(localized: "Couldn't Load Your Channels"), OwnerFacingCopy.failure(
                 String(localized: "Anglesite couldn't load your Reader channels."),
@@ -259,6 +276,7 @@ final class MicrosubReaderModel {
             try await microsubClient.follow(url: url, channel: channel)
             followURLText = ""
             await loadTimeline()
+            await loadPrivateFeeds()
         } catch {
             showError(String(localized: "Couldn't Follow the Feed"), OwnerFacingCopy.failure(
                 String(localized: "Anglesite couldn't follow \(url)."),
@@ -267,4 +285,97 @@ final class MicrosubReaderModel {
                 error: error))
         }
     }
+
+    // MARK: Private feeds (#1571)
+
+    /// Refreshes `privateFeeds`. It only adds a notice above a timeline that has already loaded or
+    /// already shown its own alert, so a failure keeps the notices there are and shows no alert.
+    func loadPrivateFeeds() async {
+        guard let microsubClient, let feeds = try? await microsubClient.privateFeeds() else { return }
+        privateFeeds = feeds
+    }
+
+    /// Signs in to `feed` in a browser window, then gives the sign-in to the owner's site, which
+    /// reads the feed with it at once.
+    func signIn(to feed: MicrosubPrivateFeed) async {
+        guard let siteID, let siteURL, let microsubClient, signingInFeed == nil else { return }
+        dismissError()
+        signingInFeed = feed.url
+        defer { signingInFeed = nil }
+        do {
+            // A sign-in that worked before, but didn't reach the site, needs no browser again.
+            var opens = try await privateFeedSignIn.handOver(feedURL: feed.url, siteID: siteID, to: microsubClient)
+            if !opens {
+                try await privateFeedSignIn.signIn(feedURL: feed.url, siteID: siteID, siteURL: siteURL)
+                opens = try await privateFeedSignIn.handOver(feedURL: feed.url, siteID: siteID, to: microsubClient)
+            }
+            guard opens else { throw PrivateFeedSignInError.stillRefused(status: 0) }
+        } catch is SiteWebAuthenticationCancelled {
+            return
+        } catch {
+            showError(String(localized: "Couldn't Sign In to the Feed"), Self.signInFailure(error, feed: feed, siteURL: siteURL),
+                      retry: { [weak self] in await self?.signIn(to: feed) })
+            return
+        }
+        await loadTimeline()
+        await loadPrivateFeeds()
+    }
+
+    /// Stops following `feed` in every channel, for a feed that the owner can't or won't sign in to.
+    func unfollow(_ feed: MicrosubPrivateFeed) async {
+        guard let microsubClient else { return }
+        dismissError()
+        do {
+            for channel in channels {
+                for address in feed.followed {
+                    try await microsubClient.unfollow(url: address, channel: channel.id)
+                }
+            }
+        } catch {
+            showError(String(localized: "Couldn't Unfollow the Feed"), OwnerFacingCopy.failure(
+                String(localized: "Anglesite couldn't unfollow \(feed.siteName)."),
+                next: String(localized: "Click Try Again."),
+                error: error),
+                retry: { [weak self] in await self?.unfollow(feed) })
+        }
+        await loadPrivateFeeds()
+    }
+
+    private static func signInFailure(_ error: any Error, feed: MicrosubPrivateFeed, siteURL: URL) -> OwnerFacingCopy.Failure {
+        let site = feed.siteName
+        let happened: String
+        var next: String? = String(localized: "Click Try Again.")
+        switch error {
+        case PrivateFeedSignInError.stillRefused:
+            happened = String(localized: "You signed in, but \(site) still doesn't show you this feed.")
+            next = String(localized: "Ask the site's owner to add your site's address to their contacts.")
+        case PrivateFeedSignInError.wrongIdentity:
+            happened = String(localized: "\(site) signed you in under another address.")
+            next = String(localized: "Click Try Again, and sign in as \(siteURL.host ?? siteURL.absoluteString).")
+        case PrivateFeedSignInError.notPrivate:
+            happened = String(localized: "\(site) doesn't ask for a sign-in now.")
+            next = String(localized: "New posts appear in the Reader within an hour.")
+        case PrivateFeedSignInError.feedMoved(let address):
+            happened = String(localized: "This feed has moved to \(address.absoluteString).")
+            next = String(localized: "Follow the new address instead.")
+        case PrivateFeedSignInError.signInNotOffered, PrivateFeedSignInError.insecureAddress, PrivateFeedSignInError.untrustedSignIn:
+            happened = String(localized: "Anglesite can't use the sign-in that \(site) offers.")
+            next = nil
+        case SiteIndieAuthError.callbackDenied:
+            happened = String(localized: "\(site) didn't let Anglesite read this feed.")
+            next = String(localized: "Click Try Again, and choose Allow when it asks.")
+        case is MicrosubError:
+            happened = String(localized: "You signed in to \(site), but Anglesite couldn't pass that on to your own site.")
+            next = String(localized: "Click Try Again. You don't have to sign in there a second time.")
+        default:
+            happened = String(localized: "Anglesite couldn't sign you in to \(site).")
+        }
+        return OwnerFacingCopy.failure(
+            happened, safe: String(localized: "The feeds you follow are unchanged."), next: next, error: error)
+    }
+}
+
+extension MicrosubPrivateFeed {
+    /// The site's address as the owner knows it, without the feed's own path.
+    var siteName: String { url.host ?? url.absoluteString }
 }
