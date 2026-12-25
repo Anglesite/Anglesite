@@ -459,6 +459,8 @@ async function main() {
   check(published.status === 200 && published.json?.data?.item?.status === "published", `publishing it succeeds (HTTP ${published.status})`);
   const cleanPage = await request(base, "/articles/council-vote/");
   check(cleanPage.status === 200 && cleanPage.text.includes("Council approves budget") && cleanPage.text.includes("h-entry"), "the published article renders as an h-entry");
+  // The page spreads this prop (#2768), so `astro check` doesn't notice when the layout renames it.
+  check(cleanPage.text.includes('property="article:modified_time"'), "the article page says when it was last changed");
   // The Worker has no site files, so a `.site-config` value reaches the page only through the copy
   // captured into the server bundle (#2133). check-emdash-overlay.sh sets this one before the build.
   check(cleanPage.text.includes(`<meta name="theme-color" content="${SITE_CONFIG_THEME_COLOR}">`), "a .site-config value reaches a page rendered in the Worker");
