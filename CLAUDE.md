@@ -61,10 +61,11 @@ Operationally: **File ▸ Import** copies a plain Anglesite directory into a new
 
 A second, embedded app target — `AnglesiteRemote`
 (#1208 P1, "Anywhere runtime") — is a faceless (`LSUIElement`) login-item helper living in
-`Anglesite.app/Contents/Library/LoginItems/`, registered via `SMAppService.agent`. It has no
-UI of its own, links `AnglesiteContainer` + `AnglesiteP2P`, and exists to serve P2P sessions
-(container boot + MCP/preview bridging) when the main app is closed. It is never launched
-directly by the user or Finder.
+`Anglesite.app/Contents/Library/LoginItems/`, registered via `SMAppService.loginItem` when the owner
+turns on **Settings ▸ iPhone/iPad ▸ Let your devices connect to this Mac**. It has no UI of its own,
+links `AnglesiteContainer` + `AnglesiteP2P`, and exists to serve P2P sessions (container boot +
+MCP/preview bridging) when the main app is closed. It is never launched directly by the user or
+Finder.
 
 A third embedded target, `AnglesiteSafariExtension` (#1098), is a standalone Manifest V3 Safari
 Web Extension that detects IndieWeb features (h-cards, feeds, webmentions, ActivityPub,

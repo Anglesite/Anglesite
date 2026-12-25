@@ -63,9 +63,18 @@
          1. CloudKit signaling. Add to THIS file:
               com.apple.developer.icloud-container-identifiers = [iCloud.io.dwk.anglesite]
               com.apple.developer.icloud-services            = [CloudKit]
+              com.apple.developer.aps-environment            = production
+            (the last one is Push Notifications in the portal, and lets iCloud wake this helper),
             and add "CloudKit" to the existing com.apple.developer.icloud-services array in
             Resources/Anglesite.entitlements, which today lists only CloudDocuments (enough for
             iCloud Drive site storage, not for CloudKit).
+            and "CloudKit" to the one in Resources/AnglesiteMobile.entitlements, together with
+            ANGLESITE_CLOUDKIT_ENABLED = YES in xcconfig/Signing-Release.xcconfig (#1432): an iOS app
+            can't read its own entitlements, so the build setting tells it.
+            For a local Debug build, Resources/AnglesiteRemote-Debug-CloudKit.entitlements has all of
+            this and step 2b already. Before the first App Store build, deploy the CloudKit schema to
+            Production in the CloudKit Console: Debug builds create the record types
+            (DeviceAnnounceRecord, SessionRequestRecord, SignalingEnvelopeRecord) in Development only.
             Until that lands, the helper's `connect` invocation degrades to a local directory
             mailbox for the signaling transport. It does NOT construct any CloudKit type: this
             process checks its own code signature first, because CKContainer(identifier:) traps
@@ -144,6 +153,13 @@
             stale ones mask the result. Use a Release build, or a Debug build with both opt-in
             entitlements files selected; a default Debug build cannot show this.
 
+         2b. App Group, for publishing from an iPhone or iPad (#1432). Enable App Groups with
+            group.io.dwk.anglesite on this helper's App ID, then add to THIS file:
+              com.apple.security.application-groups = [group.io.dwk.anglesite]
+            The main app already carries it. Until then RemotePublishMailbox.shared() is nil here,
+            and the helper answers a publish request with a refusal instead of passing it on. The list
+            of paired devices (PairedDeviceStore.shared()) needs it too: without it, Revoke in the
+            app's settings doesn't reach the helper.
          3. Ubiquity container. RemoteSiteResolver's zero-prompt iCloud path stays dormant until
             this bundle ID carries the iCloud container entitlement from step 1; every site
             resolution takes the one-time access-panel/bookmark path in the meantime. That is

@@ -21,6 +21,7 @@ struct EditSiteScreen: View {
     /// used (#1386), owned by the screen because the annotation feed only matters while the
     /// cover renders.
     @State private var annotationProvider: PreviewAnnotationProvider?
+    @State private var showsPublish = false
 
     var body: some View {
         NavigationStack {
@@ -32,6 +33,11 @@ struct EditSiteScreen: View {
                         // Suspends the session *UI* only — the session stays warm for quick
                         // re-entry (design §3); Stop is the explicit way to end it.
                         Button("Done") { dismiss() }
+                    }
+                    if model.publishing != nil {
+                        ToolbarItem(placement: .primaryAction) {
+                            Button("Publish") { showsPublish = true }
+                        }
                     }
                     if model.isSessionActive {
                         ToolbarItem(placement: .topBarTrailing) {
@@ -46,6 +52,11 @@ struct EditSiteScreen: View {
                         }
                     }
                 }
+        }
+        .sheet(isPresented: $showsPublish) {
+            if let publishing = model.publishing {
+                PublishScreen(model: publishing, siteDisplayName: model.siteDisplayName)
+            }
         }
         .task { await model.open() }
         .onAppear { registerAnnotationProvider() }
@@ -76,6 +87,10 @@ struct EditSiteScreen: View {
                     Task { await model.open() }
                 }
                 .buttonStyle(.borderedProminent)
+                Button("Pair Your Mac Again") {
+                    pairingModel = nil
+                    Task { await model.pairAgain() }
+                }
             }
         }
     }
@@ -135,7 +150,10 @@ private struct P2PSessionPreview: View {
         RemotePreviewWebView(
             url: url,
             makeConfiguration: {
-                WebViewBridge.localDevConfiguration(handler: handler)
+                let configuration = WebViewBridge.localDevConfiguration(handler: handler)
+                configuration.setURLSchemeHandler(
+                    RemotePreviewSchemeHandler { await model.remotePreview }, forURLScheme: remotePreviewScheme)
+                return configuration
             },
             configureWebView: { webView in
                 // `appEntityUIElementProvider` and `uiElements(for:)` are gated behind

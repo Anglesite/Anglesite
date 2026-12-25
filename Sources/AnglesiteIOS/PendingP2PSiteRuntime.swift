@@ -1,10 +1,9 @@
 import Foundation
 import AnglesiteCore
 
-/// Placeholder `SiteRuntime` behind the Edit Site session UI (#1431) until #1208 P4 ships the
-/// real WebRTC-backed `P2PSiteRuntime`: every start settles to an honest owner-facing failure.
-/// P4 replaces the one factory closure in the shell that constructs this — nothing else in the
-/// session UI knows which runtime it is driving.
+/// The `SiteRuntime` of a build that can't reach a Mac (#1431): one that isn't signed for iCloud's
+/// database, where the iPhone and the Mac find each other. Every start settles to an honest
+/// owner-facing failure. Other builds use `P2PSiteRuntime`.
 public actor PendingP2PSiteRuntime: SiteRuntime {
     /// Never connected by this runtime; exists to satisfy the seam so the preview leg's edit
     /// pipeline wiring stays identical when the real runtime lands.

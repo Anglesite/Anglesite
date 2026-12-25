@@ -37,6 +37,13 @@ public final class PairedDeviceStore: Sendable {
         )
     }
 
+    /// The list that the Mac app and its login-item helper share, in the App Group folder: the helper
+    /// adds a device, and Revoke in the app's settings must reach the helper. A build without the App
+    /// Group gets this process's own list.
+    public static func shared() -> PairedDeviceStore {
+        PairedDeviceStore(persistenceURL: SharedContainer.url()?.appendingPathComponent("paired-devices.json"))
+    }
+
     /// Reads the full list fresh from disk. Returns `[]` if no file exists yet.
     public func load() throws -> [PairedDevice] {
         try devicesStore.load() ?? []
@@ -132,8 +139,12 @@ public final class PairedDeviceStore: Sendable {
     /// Looks up a paired device by its peer-supplied `deviceID` (not this store's own `id`) — the
     /// lookup `SignedSignalingChannel`/`CloudKitSignalingChannel` construction needs before
     /// opening a channel for an inbound connection request. `nil` for an unpaired/unknown device.
+    ///
+    /// Also `nil` for one that was revoked after it was paired but is still listed: a ``remove(id:)``
+    /// that broke off, or another process that saved a list it had loaded before the revoke.
     public func device(deviceID: String) throws -> PairedDevice? {
-        try load().first { $0.deviceID == deviceID }
+        let revokedAt = try revocationDate(deviceID: deviceID) ?? .distantPast
+        return try load().first { $0.deviceID == deviceID && $0.pairedAt > revokedAt }
     }
 
     private func persist(_ devices: [PairedDevice]) throws {

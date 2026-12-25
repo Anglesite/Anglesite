@@ -41,6 +41,16 @@ public final class EditSessionModel {
     /// The session's MCP connection for the edit pipeline; `nil` while no session runs.
     public private(set) var mcpClient: MCPClient?
 
+    /// The session's publish screen (#1432), or `nil` while the site isn't ready or its runtime
+    /// can't publish. Kept while the session reconnects, so a publish under way stays visible.
+    public private(set) var publishing: PublishSessionModel?
+
+    /// Loads the preview from the Mac, over whichever connection the session has now. `nil` when there
+    /// is none.
+    public var remotePreview: (any RemotePreviewLoading)? {
+        get async { await (runtime as? any RemotePreviewingSiteRuntime)?.remotePreview }
+    }
+
     /// Whether a runtime currently exists — drives the cover's Stop affordance.
     public var isSessionActive: Bool { runtime != nil }
 
@@ -57,8 +67,8 @@ public final class EditSessionModel {
     ///   - siteDisplayName: Owner-facing name for titles and messages.
     ///   - pairedMacs: `PairedDeviceStore().load` in production. A throw is treated as "no
     ///     paired Mac" — the walk-in re-pairs, which also heals a corrupt store.
-    ///   - makeRuntime: Builds the session's `SiteRuntime`. Production hands out
-    ///     ``PendingP2PSiteRuntime`` until #1208 P4 ships the real `P2PSiteRuntime`.
+    ///   - makeRuntime: Builds the session's `SiteRuntime`: `P2PSiteRuntime` in production, or
+    ///     ``PendingP2PSiteRuntime`` in a build that isn't signed for iCloud's database.
     ///   - lastMacContact: When the Mac was last known reachable (CloudKit presence heartbeat,
     ///     read-side lands with P4) — folded into failure copy when available.
     ///   - onPhaseChange: Called after every ``phase`` transition. `SiteSplitScreen` uses this to
@@ -82,9 +92,15 @@ public final class EditSessionModel {
 
     /// Entry point every presentation of the cover calls. Gates on pairing, then starts a
     /// session — or, when one is already running warm (the cover was dismissed and re-entered),
-    /// leaves it untouched and keeps rendering its state.
+    /// leaves it untouched and keeps rendering its state. A session that failed starts again.
     public func open() async {
-        if runtime != nil { return }
+        if let runtime {
+            guard case .failed = phase else { return }
+            // The same runtime, so that a publish screen that is still open finds the new connection.
+            setPhase(.waking)
+            start(runtime)
+            return
+        }
         guard hasPairedMac else {
             setPhase(.pairingRequired)
             return
@@ -98,6 +114,13 @@ public final class EditSessionModel {
         await startSession()
     }
 
+    /// Goes back to the pairing code: the way out when the paired Mac no longer knows this device, or
+    /// was replaced.
+    public func pairAgain() async {
+        await stop()
+        setPhase(.pairingRequired)
+    }
+
     /// The explicit Stop action: ends the session for real. The observation is cancelled first
     /// so the runtime's own settle-to-idle can't race a stale phase back in.
     public func stop() async {
@@ -106,6 +129,7 @@ public final class EditSessionModel {
         let stopping = runtime
         runtime = nil
         mcpClient = nil
+        publishing = nil
         setPhase(.idle)
         await stopping?.stop()
     }
@@ -136,6 +160,10 @@ public final class EditSessionModel {
             }
         }
 
+        start(runtime)
+    }
+
+    private func start(_ runtime: any SiteRuntime) {
         let id = siteID.uuidString
         Task {
             // No local site files on iOS — the runtime reaches the site through the Mac.
@@ -152,6 +180,9 @@ public final class EditSessionModel {
         case .starting:
             setPhase(.starting)
         case .ready(_, let url, _):
+            if publishing == nil, let runtime = runtime as? any RemotePublishingSiteRuntime {
+                publishing = PublishSessionModel { await runtime.remotePublisher }
+            }
             setPhase(.ready(url))
         case .failed(_, let message):
             var composed = message

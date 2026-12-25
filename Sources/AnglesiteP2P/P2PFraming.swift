@@ -1,3 +1,4 @@
+import AnglesiteCore
 import Foundation
 
 // MARK: - Request/Response Heads
@@ -230,9 +231,11 @@ public enum HMRFrame: Sendable, Equatable {
 
 // MARK: - ControlMessage
 
-/// JSON messages on the `control` channel. Session lifecycle, heartbeat, and deploy management.
-/// `deployRequest` and `deployEvent` are declared now so the wire enum is stable,
-/// but P0 ships no handler for them (P5).
+/// JSON messages on the `control` channel. Session lifecycle, heartbeat, and publishing.
+///
+/// The publish messages only ask and report (#1432): the device sends ``deployRequest(id:replacesEarlierVersion:)``
+/// and ``deployStop(id:)``, and the Mac answers with ``deployEvent(id:update:)``. No message carries
+/// a setting that could skip a check, because the Mac runs its own.
 public enum ControlMessage: Codable, Sendable, Equatable {
     /// Session startup handshake.
     case hello(sessionID: String)
@@ -240,13 +243,16 @@ public enum ControlMessage: Codable, Sendable, Equatable {
     case ping(seq: Int)
     /// Heartbeat response.
     case pong(seq: Int)
-    /// Deploy request (P5).
-    case deployRequest(id: String)
-    /// Deploy progress event (P5).
-    case deployEvent(id: String, line: String)
+    /// The device asks the Mac to publish the session's site. `replacesEarlierVersion` is `true`
+    /// once the owner agreed to `RemotePublishOutcome.needsAnswer`.
+    case deployRequest(id: String, replacesEarlierVersion: Bool)
+    /// The owner pressed Stop for request `id`.
+    case deployStop(id: String)
+    /// What the Mac says about request `id`. Its last one carries `RemotePublishUpdate.finished`.
+    case deployEvent(id: String, update: RemotePublishUpdate)
 
     enum CodingKeys: String, CodingKey {
-        case type, sessionID, seq, id, line
+        case type, sessionID, seq, id, replacesEarlierVersion, update
     }
 
     public init(from decoder: Decoder) throws {
@@ -268,12 +274,16 @@ public enum ControlMessage: Codable, Sendable, Equatable {
 
         case "deployRequest":
             let id = try container.decode(String.self, forKey: .id)
-            self = .deployRequest(id: id)
+            let replaces = try container.decodeIfPresent(Bool.self, forKey: .replacesEarlierVersion) ?? false
+            self = .deployRequest(id: id, replacesEarlierVersion: replaces)
+
+        case "deployStop":
+            self = .deployStop(id: try container.decode(String.self, forKey: .id))
 
         case "deployEvent":
             let id = try container.decode(String.self, forKey: .id)
-            let line = try container.decode(String.self, forKey: .line)
-            self = .deployEvent(id: id, line: line)
+            let update = try container.decode(RemotePublishUpdate.self, forKey: .update)
+            self = .deployEvent(id: id, update: update)
 
         default:
             throw DecodingError.dataCorruptedError(forKey: .type, in: container, debugDescription: "Unknown type: \(type)")
@@ -296,14 +306,19 @@ public enum ControlMessage: Codable, Sendable, Equatable {
             try container.encode("pong", forKey: .type)
             try container.encode(seq, forKey: .seq)
 
-        case .deployRequest(let id):
+        case .deployRequest(let id, let replacesEarlierVersion):
             try container.encode("deployRequest", forKey: .type)
             try container.encode(id, forKey: .id)
+            try container.encode(replacesEarlierVersion, forKey: .replacesEarlierVersion)
 
-        case .deployEvent(let id, let line):
+        case .deployStop(let id):
+            try container.encode("deployStop", forKey: .type)
+            try container.encode(id, forKey: .id)
+
+        case .deployEvent(let id, let update):
             try container.encode("deployEvent", forKey: .type)
             try container.encode(id, forKey: .id)
-            try container.encode(line, forKey: .line)
+            try container.encode(update, forKey: .update)
         }
     }
 }

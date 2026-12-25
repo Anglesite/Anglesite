@@ -32,6 +32,10 @@ struct SettingsFailureTests {
             == "Anglesite couldn't load your paired devices. Your devices are still paired. Close Settings and open it again.")
         #expect(SettingsFailure.revokeDevice("iPhone", Boom()).summary
             == "Anglesite couldn't revoke “iPhone”. The device is still paired. Click Revoke to try again.")
+        #expect(SettingsFailure.deviceConnections(on: true, Boom()).summary
+            == "Anglesite couldn't let your devices connect. Your devices are still paired. Click the switch to try again.")
+        #expect(SettingsFailure.deviceConnections(on: false, Boom()).summary
+            == "Anglesite couldn't turn off connections from your devices. Your devices are still paired. Click the switch to try again.")
     }
 
     @Test("a pairing-code failure has detail only when something was thrown")
