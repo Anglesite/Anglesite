@@ -25,11 +25,13 @@ struct EarlierVersionRebuildTests {
         let scan: String
         /// The files that the earlier version has under `public/.well-known/`.
         let wellKnownFiles: [String]
+        let deployed: String
 
         init(
             buildExit: Int32 = 0, scan: String = #"{"version":1,"ok":true,"failures":[],"warnings":[]}"#,
-            wellKnownFiles: [String] = []
+            wellKnownFiles: [String] = [], deployed: String = EarlierVersionRebuildTests.deployed
         ) {
+            self.deployed = deployed
             self.wellKnownFiles = wellKnownFiles
             self.buildExit = buildExit
             self.scan = scan
@@ -46,7 +48,7 @@ struct EarlierVersionRebuildTests {
             case .deploy:
                 steps.append("deploy")
                 deployEnvironment = environment
-                return .init(exitCode: 0, output: EarlierVersionRebuildTests.deployed)
+                return .init(exitCode: 0, output: deployed)
             default:
                 steps.append("\(step)")
                 return .init(exitCode: 0, output: "")
@@ -160,6 +162,20 @@ struct EarlierVersionRebuildTests {
         #expect(live.isRebuilt)
         #expect(ResumeDecision.decide(entries: entries, hasNewerWork: true)
             == .ask(liveVersionDate: chosen.publishedAt, restoring: Self.commit))
+    }
+
+    @Test("a version that is live counts as gone back when `cf` prints no address, and is recorded")
+    func noAddress() async throws {
+        let (package, chosen) = try await site()
+        defer { try? FileManager.default.removeItem(at: package.url) }
+        let executor = FakeExecutor(deployed: "Current Version ID: v3")
+
+        #expect(await rebuild().run(request(package, chosen), executor: executor) == nil)
+
+        let newest = try #require(await PublishHistoryStore(configDirectory: package.configURL).entries().last)
+        #expect(newest.versionID == "v3")
+        #expect(newest.origin == .wentBack)
+        #expect(newest.restoredFrom == "v1")
     }
 
     @Test("a version with a file at a /.well-known/ address that the site's Worker answers never goes live")

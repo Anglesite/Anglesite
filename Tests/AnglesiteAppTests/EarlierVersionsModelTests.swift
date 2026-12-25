@@ -65,8 +65,50 @@ struct EarlierVersionsModelTests {
 
         #expect(model.rebuildingID == nil)
         #expect(model.failure == .rebuildFailed)
+        #expect(model.failedID == "v1")
         #expect(model.selection == "v1")
         #expect(model.liveRow?.id == "v2")
         #expect(model.liveRow?.isRebuilt == false)
+    }
+
+    @Test("a failure shows the sheet again when the owner closed it meanwhile")
+    func failsWhileClosed() async throws {
+        let (model, config) = try await openModel()
+        defer { try? FileManager.default.removeItem(at: config) }
+        model.performGoBack = { _, _, onRebuild in
+            onRebuild()
+            model.close()
+            return .rebuildRefused
+        }
+
+        await model.goBackToSelection()
+
+        #expect(model.sheetPresented)
+        #expect(model.failure == .rebuildRefused)
+        #expect(model.selection == "v1")
+
+        // Seen, so opening the sheet another time starts fresh.
+        model.close()
+        await model.open(configDirectory: config)
+        #expect(model.failure == nil)
+        #expect(model.selection == "v2")
+    }
+
+    @Test("opening the sheet during a rebuild shows the version that is being built")
+    func opensDuringRebuild() async throws {
+        let (model, config) = try await openModel()
+        defer { try? FileManager.default.removeItem(at: config) }
+        model.performGoBack = { _, _, onRebuild in
+            onRebuild()
+            model.close()
+            await model.open(configDirectory: config)
+            #expect(model.selection == "v1")
+            #expect(model.rebuildingID == "v1")
+            return .rebuildFailed
+        }
+
+        await model.goBackToSelection()
+
+        #expect(model.failedID == "v1")
     }
 }

@@ -14,18 +14,18 @@ final class EarlierVersionsModel {
     /// Bound to the sheet in `SiteWindow`.
     var sheetPresented = false
     private(set) var rows: [EarlierVersion] = []
-    var selection: EarlierVersion.ID? {
-        // A failure belongs to the row it was for.
-        didSet { if selection != oldValue { failure = nil } }
-    }
+    var selection: EarlierVersion.ID?
     /// True while a go-back runs; the action is disabled and a progress indicator shows.
     private(set) var isGoingBack = false
     /// The row that a go-back is building again, because Cloudflare no longer has it (#2483). That
     /// takes minutes rather than seconds, so the sheet says so beside that row, and the owner can
     /// look at others meanwhile.
     private(set) var rebuildingID: EarlierVersion.ID?
-    /// Why the last go-back didn't happen, for the sheet's message. Cleared by the next attempt.
+    /// Why the last go-back didn't happen, for the sheet's message beside ``failedID``'s row. Cleared
+    /// by the next attempt, and when the owner opens the sheet again.
     private(set) var failure: PublishGoBack.Failure?
+    /// The row that ``failure`` is about.
+    private(set) var failedID: EarlierVersion.ID?
     /// File lists by version, for "what going back will undo". Loaded for the live row and each
     /// selected row.
     private var manifests: [String: AssetManifest] = [:]
@@ -46,12 +46,14 @@ final class EarlierVersionsModel {
     var selectedRow: EarlierVersion? { rows.first { $0.id == selection } }
     var liveRow: EarlierVersion? { rows.first(where: \.isLive) }
 
-    /// Opens the sheet on `configDirectory`'s history, with the live row selected.
+    /// Opens the sheet on `configDirectory`'s history, with the live row selected, or the one that is
+    /// being built again.
     func open(configDirectory: URL) async {
         self.configDirectory = configDirectory
         failure = nil
         await reload()
-        selection = liveRow?.id ?? rows.first?.id
+        // The first is set when a go-back failed during the reload.
+        selection = (failure == nil ? nil : failedID) ?? rebuildingID ?? liveRow?.id ?? rows.first?.id
         sheetPresented = true
     }
 
@@ -117,10 +119,14 @@ final class EarlierVersionsModel {
         }
         let result = await performGoBack(row.entry, leavingPaused) { [weak self] in self?.rebuildingID = row.id }
         await reload()
-        // The message belongs to this row, and another can be selected by now.
-        if result != nil { selection = row.id }
+        guard let result else { return true }
+        // Building a version again takes minutes, so by now the owner can have selected another row
+        // or closed the sheet. Nothing else would tell them that the site is as it was (#2483).
         failure = result
-        return result == nil
+        failedID = row.id
+        selection = row.id
+        sheetPresented = true
+        return false
     }
 
     private func reload() async {

@@ -220,14 +220,25 @@ public struct CloudflareDeployTarget: DeployTarget {
         }
         // The new version is live from here on, also when its URL can't be read below.
         if !serverRendered { await Self.recordPublishedHeaders(context: context) }
+        let configDirectory = context.configDirectory
+        func recordInHistory() async {
+            guard let publishHistoryRecorder else { return }
+            await publishHistoryRecorder.record(.init(
+                configDirectory: configDirectory, accountID: accountID, apiToken: context.credential,
+                manifest: assetManifest, sourceCommit: await context.executor.publishedCommit(),
+                versionID: PublishHistoryRecorder.versionID(fromDeployOutput: deployResult.output),
+                origin: context.publishOrigin, restoredFrom: context.earlierVersion?.versionID,
+                startedAt: started, logSource: "deploy:\(context.siteID)"))
+        }
         guard let url = Self.extractDeployedURL(from: deployResult.output) else {
+            // The app must know that the live version isn't the current work (#2483).
+            if context.earlierVersion != nil { await recordInHistory() }
             return .failed(
                 reason: "cf deploy exited successfully (code 0), but no deployed URL could be found in its output — the deploy likely succeeded; check the deploy log for the URL",
                 exitCode: 0
             )
         }
 
-        let configDirectory = context.configDirectory
         // An earlier version (#2483) isn't the site's current work, which these three record or publish:
         // its routes, its source bundle, and its old posts at their old address.
         let isCurrentWork = context.earlierVersion == nil
@@ -257,14 +268,7 @@ public struct CloudflareDeployTarget: DeployTarget {
         // Inline rather than detached: the next publish's message reads this history, so it must
         // be written first. The owner already sees "Finishing up…" (`.deployFinalizing`), and the
         // usual cost is one deployments read and one upload-session check, with no back-off.
-        if let publishHistoryRecorder {
-            await publishHistoryRecorder.record(.init(
-                configDirectory: configDirectory, accountID: accountID, apiToken: context.credential,
-                manifest: assetManifest, sourceCommit: await context.executor.publishedCommit(),
-                versionID: PublishHistoryRecorder.versionID(fromDeployOutput: deployResult.output),
-                origin: context.publishOrigin, restoredFrom: context.earlierVersion?.versionID,
-                startedAt: started, logSource: "deploy:\(context.siteID)"))
-        }
+        await recordInHistory()
         if isCurrentWork {
             await oldAddressPublisher?.publish(
                 context: context, environment: deployEnvironment, workerNames: workerScriptNamesSource)

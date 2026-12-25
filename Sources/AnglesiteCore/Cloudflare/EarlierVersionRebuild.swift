@@ -118,6 +118,10 @@ public struct EarlierVersionRebuild: Sendable {
             }
             // The app put its own files back, so the next attempt can pass.
             return failures.contains { $0.category == .appOwnedScriptRestored } ? .rebuildFailed : .rebuildRefused
+        case .failed(let reason, exitCode: 0):
+            // `cf deploy` finished, so the version is live and in the history. Only its URL is unknown.
+            await log(request, "the earlier version is live: \(reason)")
+            return nil
         case .failed(let reason, _):
             await log(request, "couldn't build the earlier version again: \(reason)")
             return .rebuildFailed

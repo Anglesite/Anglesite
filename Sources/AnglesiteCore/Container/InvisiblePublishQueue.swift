@@ -69,6 +69,9 @@ public actor InvisiblePublishQueue {
         let lastEditedAt: Date
         /// Optional so a record written before pausing existed still decodes (as not paused).
         let paused: Bool?
+        /// Set while the pause belongs to a go-back that is still running (#2483): the newest
+        /// deployment in the publish history when it began. See ``pause(goingBackFrom:)``.
+        var goingBackFrom: String?
     }
 
     /// Name of the durable pending-marker file, written under the site's app-owned `Config/`
@@ -79,6 +82,7 @@ public actor InvisiblePublishQueue {
     /// (seconds since 2001) encoding, as a plain `JSONEncoder()` always wrote it, so a marker left
     /// by an earlier build still reads back the same (#2541).
     private let recordStore: CodableFileStore<Record>
+    private let configDirectory: URL
     private let debounce: Duration
     private let publisher: Publisher
     private let onStateChange: StateObserver?
@@ -89,6 +93,8 @@ public actor InvisiblePublishQueue {
     private var isOnline = false
     private var isPending = false
     private var isPaused = false
+    /// See ``Record/goingBackFrom``.
+    private var goingBackFrom: String?
     private var generation: UInt64 = 0
     private var lastEditedAt = Date.distantPast
     private var debounceTask: Task<Void, Never>?
@@ -114,6 +120,7 @@ public actor InvisiblePublishQueue {
         sleep: @escaping Sleep = { try await Task.sleep(for: $0) }
     ) {
         self.recordStore = Self.recordStore(configDirectory: configDirectory)
+        self.configDirectory = configDirectory
         self.debounce = debounce
         self.publisher = publisher
         self.onStateChange = onStateChange
@@ -140,16 +147,25 @@ public actor InvisiblePublishQueue {
     }
 
     /// Loads a pending marker and the paused flag from disk and begins scheduling against the
-    /// current connectivity.
-    public func start(isOnline: Bool) {
+    /// current connectivity. Ends a pause that a go-back left behind without going back (#2483): the
+    /// window closed, or the app quit, while it ran.
+    public func start(isOnline: Bool) async {
         self.isOnline = isOnline
         if let record = loadRecord(), record.version == Record.currentVersion {
             isPaused = record.paused ?? false
+            goingBackFrom = record.goingBackFrom
             if record.pending {
                 isPending = true
                 lastEditedAt = record.lastEditedAt
                 generation &+= 1
             }
+        }
+        if let previous = goingBackFrom {
+            let entries = await PublishHistoryStore(configDirectory: configDirectory).entries()
+            let wentBack = EarlierVersions.isGoneBack(in: entries) && entries.last?.deploymentID != previous
+            isPaused = wentBack
+            goingBackFrom = nil
+            persistRecord()
         }
         if isPaused {
             transition(to: .paused)
@@ -207,9 +223,21 @@ public actor InvisiblePublishQueue {
     /// Automatic Publishing (#2213) or Stop Publishing (#2315). Cancels a pending debounce and
     /// persists the pause. Doesn't cancel a publish that is already running (see ``stop()`` for
     /// why); its result is recorded and the queue then stays paused.
-    public func pause() {
-        guard !isPaused else { return }
+    ///
+    /// - Parameter deploymentID: For a pause that a go-back makes for itself (#2483), the newest
+    ///   deployment in the publish history. If the site is closed before the go-back ends, the next
+    ///   ``start(isOnline:)`` keeps the pause only when the history has a go-back since then.
+    ///   Pausing again without it makes the pause a lasting one.
+    public func pause(goingBackFrom deploymentID: String? = nil) {
+        guard !isPaused else {
+            if goingBackFrom != nil, deploymentID == nil {
+                goingBackFrom = nil
+                persistRecord()
+            }
+            return
+        }
         isPaused = true
+        goingBackFrom = deploymentID
         debounceTask?.cancel()
         debounceTask = nil
         persistRecord()
@@ -223,6 +251,7 @@ public actor InvisiblePublishQueue {
     public func resume(publishingNow: Bool = false) {
         guard isPaused else { return }
         isPaused = false
+        goingBackFrom = nil
         persistRecord()
         guard publishTask == nil else { return }
         if !isPending {
@@ -333,7 +362,7 @@ public actor InvisiblePublishQueue {
         }
         let record = Record(
             version: Record.currentVersion, pending: isPending, lastEditedAt: lastEditedAt,
-            paused: isPaused ? true : nil)
+            paused: isPaused ? true : nil, goingBackFrom: goingBackFrom)
         // Best effort, as before: a failed write only loses the "publish when back online" hint.
         try? recordStore.save(record)
     }

@@ -3949,9 +3949,12 @@ final class SiteWindowModel {
 
     /// `publishingNow`: when resuming, publish waiting changes at once (Resume Publishing) rather
     /// than on the normal schedule (Publish Site, which publishes itself).
-    private func setPublishingPaused(_ paused: Bool, publishingNow: Bool = false, publishingSiteFiles: Bool = false) async {
+    /// `goingBackFrom`: see ``InvisiblePublishQueue/pause(goingBackFrom:)``.
+    private func setPublishingPaused(
+        _ paused: Bool, goingBackFrom: String? = nil, publishingNow: Bool = false, publishingSiteFiles: Bool = false
+    ) async {
         if let now = await invisiblePublish.setPaused(
-            paused, publishingNow: publishingNow, publishingSiteFiles: publishingSiteFiles) {
+            paused, goingBackFrom: goingBackFrom, publishingNow: publishingNow, publishingSiteFiles: publishingSiteFiles) {
             isPublishingPaused = now
             // The live version may have changed since the last pause.
             if now { await refreshLiveVersion() }
@@ -3989,7 +3992,10 @@ final class SiteWindowModel {
     ) async -> PublishGoBack.Failure? {
         guard let site else { return .notRestorable }
         let wasPaused = isPublishingPaused
-        await setPublishingPaused(true)
+        // Building a version again takes minutes, in which the owner can close the window or quit
+        // (#2483). The saved pause then says that it is this go-back's, not the owner's.
+        let newest = await PublishHistoryStore(configDirectory: site.configDirectory).entries().last?.deploymentID
+        await setPublishingPaused(true, goingBackFrom: newest)
         // §3 step 1: never go back unpaused, or a waiting edit would publish over the version.
         guard isPublishingPaused else {
             await LogCenter.shared.append(
@@ -4011,7 +4017,8 @@ final class SiteWindowModel {
         // Going back is newer than a publish that was waiting for the sheet to close.
         questionWaitingForSheet = nil
         await refreshLiveVersion()
-        if !leavingPaused { await setPublishingPaused(false, publishingNow: true) }
+        // The pause is the owner's from here on.
+        await setPublishingPaused(leavingPaused, publishingNow: true)
         return nil
     }
 

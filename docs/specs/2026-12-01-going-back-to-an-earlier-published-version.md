@@ -216,6 +216,9 @@ and page names, and never "commit", "deployment", "rollback" or "Worker".
        version's files with the routes of the Worker that is live, so a file can't hide one. If
        Cloudflare doesn't show the new deployment yet, the entry is made without it: the history
        must know that the live version isn't the current work, or Resume Publishing wouldn't ask.
+     - The owner can close the sheet, the window or the app meanwhile. A failure shows the sheet
+       again. The saved pause says that it belongs to a go-back, so when the site opens next, it
+       ends unless the history shows that the go-back happened.
      - Nothing is asked first, because going back can be undone. The sheet says that the version is
        being built again and that its pages can look a little different, and the live row says so
        for as long as that build is live (`EarlierVersion.isRebuilt`).
