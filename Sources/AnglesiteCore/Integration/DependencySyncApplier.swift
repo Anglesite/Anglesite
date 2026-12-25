@@ -4,7 +4,7 @@ import Foundation
 /// `package.json`'s version ranges and inserts any accepted new-dependency
 /// entries and the `overrides` they need (#2673), takes out the packages that the app no longer
 /// uses (#2081), replaces the now-stale `package-lock.json`,
-/// refreshes the baseline for updates, additions, overrides and held-back updates, and bumps the
+/// refreshes the baseline for updates, additions, overrides and held-back offers, and bumps the
 /// `ANGLESITE_VERSION` stamp. The lockfile change, baseline save, and version bump are best-effort
 /// (`try?`) once the package.json rewrite itself has succeeded — none of them are
 /// things the user's file-open flow should hard-fail on.
@@ -28,7 +28,7 @@ public enum DependencySyncApplier {
     /// What one ``apply(_:sourceDirectory:configDirectory:templateDirectory:runningAppVersion:)``
     /// did to the site.
     public struct Applied: Sendable, Equatable {
-        /// The offers that are in `package.json` now, and the held-back updates it recorded.
+        /// The offers that are in `package.json` now, and the held-back ones it recorded.
         public let offers: DependencySyncOffers
         /// The `Source/`-relative paths that changed, for the caller to commit. A publish builds
         /// only committed work (#2255), so without a commit it keeps the old packages.
@@ -128,7 +128,10 @@ public enum DependencySyncApplier {
         let landedOverrides = (try? PackageJSONDependencies.extractOverrides(from: updatedText)) ?? [:]
         newBaseline = DependencyBaseline.recording(landedOverrides, in: newBaseline)
         for held in offers.heldUpdates {
-            newBaseline[DependencyBaseline.key(forHeldUpdate: held.offer.name)] = held.offer.offeredRange
+            newBaseline[DependencyBaseline.key(forHeldOffer: held.offer.name)] = held.offer.offeredRange
+        }
+        for held in offers.heldAdditions {
+            newBaseline[DependencyBaseline.key(forHeldOffer: held.offer.name)] = held.offer.offeredRange
         }
         try? DependencyBaseline.save(newBaseline, to: configDirectory)
 
@@ -144,6 +147,7 @@ public enum DependencySyncApplier {
         return Applied(
             offers: DependencySyncOffers(
                 updates: landedUpdates, additions: landedAdditions, heldUpdates: offers.heldUpdates,
+                heldAdditions: offers.heldAdditions,
                 overrides: offers.overrides.filter { landedOverrides[$0.key] == $0.value }, retired: landedRetired),
             changedPaths: changedPaths)
     }

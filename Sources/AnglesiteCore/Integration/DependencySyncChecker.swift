@@ -19,12 +19,26 @@ public enum DependencySyncChecker {
     ///   - configDirectory: The site's `Config/`, which holds its ``DependencyBaseline``.
     ///   - templateDirectory: The directory whose `package.json` the site follows
     ///     (``EmDashScaffold/packageTemplateDirectory(templateURL:kind:)``).
-    /// - Returns: The offers. An update that is held back is in them only until
+    /// - Returns: The offers. An update or an addition that is held back is in them only until
     ///   ``DependencySyncApplier`` has recorded it once at that range.
     public static func check(
         sourceDirectory: URL,
         configDirectory: URL,
         templateDirectory: URL
+    ) -> DependencySyncOffers {
+        check(
+            sourceDirectory: sourceDirectory, configDirectory: configDirectory,
+            templateDirectory: templateDirectory, keepsOlderWorker: false)
+    }
+
+    /// The same check for a site that may keep its older Worker code (``StaticSiteWorker``). With
+    /// `keepsOlderWorker` it keeps the packages of that code too, and everything else is checked
+    /// against those.
+    static func check(
+        sourceDirectory: URL,
+        configDirectory: URL,
+        templateDirectory: URL,
+        keepsOlderWorker: Bool
     ) -> DependencySyncOffers {
         guard let sitePackageText = try? String(
                 contentsOf: sourceDirectory.appendingPathComponent("package.json"), encoding: .utf8),
@@ -38,43 +52,65 @@ public enum DependencySyncChecker {
         templateDeps.merge(templateSections.devDependencies) { _, new in new }
 
         let baseline = DependencyBaseline.load(from: configDirectory)
-        let offers = DependencySync.diff(
+        var offers = DependencySync.diff(
             site: siteDeps,
             baseline: baseline,
             template: templateDeps,
             templateDevDependencyNames: Set(templateSections.devDependencies.keys)
         )
+        if keepsOlderWorker { offers = StaticSiteWorker.withoutWorkerPackages(offers) }
 
         // #1440: the site's *foreign* dependencies (declared in its package.json but not
         // tracked by the template) may pin a peer range a template bump would violate —
         // e.g. an imported site's own @astrojs/cloudflare requiring the astro major the
         // template just moved past. Such a bump is held for the owner, not auto-offered.
-        // A package of the app's own that goes away holds nothing back (#2081).
-        let retired = RetiredPackages.toRemove(
+        // A package of the app's own that goes away holds nothing back (#2081). With older Worker
+        // code all of them stay, because that code is tested with one of them.
+        let retired = keepsOlderWorker ? [] : RetiredPackages.toRemove(
             packageText: sitePackageText, site: siteDeps, baseline: baseline, template: templateDeps,
             additions: offers.additions, sourceDirectory: sourceDirectory)
         let untrackedNames = Set(siteDeps.keys).subtracting(templateDeps.keys).subtracting(retired)
-        var allowed: [DependencyUpdateOffer] = []
-        var held: [DependencyHeldUpdate] = []
-        if !offers.updates.isEmpty {
-            let foreignPeers = DependencyPeerCheck.foreignPeerRequirements(
-                sourceDirectory: sourceDirectory, untrackedDependencyNames: untrackedNames,
+        let sitePeers = offers.updates.isEmpty && offers.additions.isEmpty ? [:]
+            : DependencyPeerCheck.foreignPeerRequirements(
+                sourceDirectory: sourceDirectory, untrackedDependencyNames: Set(siteDeps.keys).subtracting(retired),
                 configDirectory: configDirectory)
-            (allowed, held) = DependencyPeerCheck.partition(
-                updates: offers.updates, foreignPeerRequirements: foreignPeers)
+        let (allowed, held) = DependencyPeerCheck.partition(
+            updates: offers.updates, foreignPeerRequirements: sitePeers.filter { untrackedNames.contains($0.key) })
+        let foreignRequirements = DependencyPeerCheck.foreignRequirements(
+            sourceDirectory: sourceDirectory, untrackedDependencyNames: untrackedNames,
+            trackedDependencyNames: Set(templateDeps.keys), configDirectory: configDirectory)
+        func overrides(for offers: DependencySyncOffers) -> [DependencyOverrideOffer] {
+            overrideOffers(
+                sitePackageText: sitePackageText, templatePackageText: templatePackageText, baseline: baseline,
+                updates: offers.updates, additions: offers.additions, foreignRequirements: foreignRequirements)
         }
-        let overrides = overrideOffers(
-            sitePackageText: sitePackageText, templatePackageText: templatePackageText, baseline: baseline,
-            updates: allowed, additions: offers.additions,
-            foreignRequirements: DependencyPeerCheck.foreignRequirements(
-                sourceDirectory: sourceDirectory, untrackedDependencyNames: untrackedNames,
-                trackedDependencyNames: Set(templateDeps.keys), configDirectory: configDirectory))
-        let unreported = held.filter {
-            baseline?[DependencyBaseline.key(forHeldUpdate: $0.offer.name)] != $0.offer.offeredRange
+
+        // #2776: the offers and what the site keeps against each other's peers, with the overrides
+        // that come along. For a package at the template's own range, the template's lockfile says
+        // what npm installs now; the site's can describe an older release.
+        let templatePeers = DependencyOfferCheck.templatePeers(templateDirectory: templateDirectory)
+        let installedPeers = sitePeers.merging(
+            templatePeers.filter { siteDeps[$0.key] != nil && siteDeps[$0.key] == templateDeps[$0.key] }
+                .mapValues(\.ranges)) { _, template in template }
+        let candidates = DependencySyncOffers(updates: allowed, additions: offers.additions, heldUpdates: held)
+        let siteOverrides = (try? PackageJSONDependencies.extractOverrides(from: sitePackageText)) ?? [:]
+        let checked = DependencyOfferCheck.holdingBackConflicts(
+            in: candidates,
+            declared: (try? PackageJSONDependencies.extractDeclaredRanges(from: sitePackageText)) ?? siteDeps,
+            sitePeers: installedPeers, templatePeers: templatePeers,
+            overrides: overrides(for: candidates).reduce(into: siteOverrides) { $0[$1.key] = $1.value })
+
+        func isUnreported(_ name: String, _ range: String) -> Bool {
+            baseline?[DependencyBaseline.key(forHeldOffer: name)] != range
         }
+        let heldNames = Set(checked.heldAdditions.map(\.offer.name))
         return DependencySyncOffers(
-            updates: allowed, additions: offers.additions, heldUpdates: unreported, overrides: overrides,
-            retired: retired)
+            updates: checked.updates, additions: checked.additions,
+            heldUpdates: checked.heldUpdates.filter { isUnreported($0.offer.name, $0.offer.offeredRange) },
+            heldAdditions: checked.heldAdditions.filter { isUnreported($0.offer.name, $0.offer.offeredRange) },
+            overrides: overrides(for: checked),
+            // The app's old package stays while the one that takes its place can't come in.
+            retired: retired.filter { !heldNames.contains(RetiredPackages.replacements[$0] ?? "") })
     }
 
     /// The template's `overrides` to add beside the offered packages (#2673), checked against the

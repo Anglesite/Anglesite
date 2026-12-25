@@ -1,8 +1,8 @@
 import Foundation
 
-/// One foreign dependency standing in the way of a held-back bump: the site's own
-/// (template-untracked) package and the `peerDependencies` range it declares for the
-/// package the template wants to bump.
+/// One package of the site standing in the way of a held-back offer. Either it is a foreign
+/// (template-untracked) one, with the `peerDependencies` range it declares for the offered package,
+/// or it is one that the offered package needs in another version than the site keeps (#2776).
 public struct DependencyPeerBlocker: Sendable, Equatable {
     public let dependentName: String
     public let requiredRange: String
@@ -12,8 +12,8 @@ public struct DependencyPeerBlocker: Sendable, Equatable {
     /// tests (and previews) can construct them directly.
     ///
     /// - Parameters:
-    ///   - dependentName: The foreign package declaring the peer requirement.
-    ///   - requiredRange: The `peerDependencies` range it declares for the bumped package.
+    ///   - dependentName: The site's package.
+    ///   - requiredRange: The `peerDependencies` range that the two of them don't meet.
     public init(dependentName: String, requiredRange: String) {
         self.dependentName = dependentName
         self.requiredRange = requiredRange
@@ -24,7 +24,7 @@ public struct DependencyPeerBlocker: Sendable, Equatable {
 /// dependencies declare a `peerDependencies` range the offered version falls outside (#1440).
 public struct DependencyHeldUpdate: Sendable, Equatable {
     public let offer: DependencyUpdateOffer
-    /// The blocking foreign dependencies, sorted by name for stable UI order. Never empty.
+    /// The site's blocking packages, sorted by name for stable UI order. Never empty.
     public let blockers: [DependencyPeerBlocker]
 
     /// Memberwise initializer — held updates are normally produced by
@@ -35,6 +35,26 @@ public struct DependencyHeldUpdate: Sendable, Equatable {
     ///   - offer: The withheld bump exactly as the template offered it.
     ///   - blockers: The foreign dependencies whose peer ranges exclude it.
     public init(offer: DependencyUpdateOffer, blockers: [DependencyPeerBlocker]) {
+        self.offer = offer
+        self.blockers = blockers
+    }
+}
+
+/// A package of the template that was not added, because npm couldn't install it beside one or more
+/// of the site's own (#2776).
+public struct DependencyHeldAddition: Sendable, Equatable {
+    public let offer: DependencyAdditionOffer
+    /// The site's packages that it doesn't work with. Never empty.
+    public let blockers: [DependencyPeerBlocker]
+
+    /// Memberwise initializer — held additions are normally produced by
+    /// ``DependencySyncChecker/check(sourceDirectory:configDirectory:templateDirectory:)``; this
+    /// exists so tests (and previews) can construct them directly.
+    ///
+    /// - Parameters:
+    ///   - offer: The addition exactly as the template offered it.
+    ///   - blockers: The site's packages that it doesn't work with.
+    public init(offer: DependencyAdditionOffer, blockers: [DependencyPeerBlocker]) {
         self.offer = offer
         self.blockers = blockers
     }
@@ -95,6 +115,44 @@ public enum DependencyPeerCheck {
         guard let components = DependencyVersionComparator.numericComponents(offeredRange) else { return nil }
         let floor = padded(components)
         return satisfies(floor, range: peerRange)
+    }
+
+    /// Whether npm can pick a version that is in both ranges. Unlike
+    /// ``offeredRangeSatisfies(_:peerRange:)`` this looks at all of `range`, because one that the
+    /// site declares can start far below what npm installs: `^7.0.0` does meet `^7.2.0`.
+    ///
+    /// - Returns: `nil` when either side can't be read, or `range` has no upper end (`>=5`,
+    ///   `latest`). Callers must treat it as "don't hold", never guess.
+    static func canMeet(_ range: String, peerRange: String) -> Bool? {
+        let range = joiningOperators(range), peerRange = joiningOperators(peerRange)
+        guard let (low, high) = bounds(of: range) else { return nil }
+        // Two ranges meet where one of them starts, so only those versions need a look.
+        var starts = [low]
+        for token in peerRange.split(whereSeparator: { " |".contains($0) }) {
+            guard let start = parsePartial(String(token.drop { "^~<>=".contains($0) }))?.triple else { continue }
+            starts += [start, [start[0], start[1], start[2] + 1]]  // `>1.2.3` starts at 1.2.4
+        }
+        var sawUnparseable = false
+        for start in starts where compare(start, low) >= 0 && compare(start, high) < 0 {
+            switch satisfies(start, range: peerRange) {
+            case true: return true
+            case false: continue
+            case nil: sawUnparseable = true
+            }
+        }
+        return sawUnparseable ? nil : false
+    }
+
+    /// The first version of a single `^`, `~`, exact or partial range, and the first one past it.
+    private static func bounds(of range: String) -> (low: [Int], high: [Int])? {
+        let sign = range.first.flatMap { "^~=".contains($0) ? $0 : nil }
+        guard let bound = parsePartial(sign == nil ? range : String(range.dropFirst())), bound.count > 0 else { return nil }
+        let t = bound.triple
+        switch sign {
+        case "^": return (t, caretUpperBoundary(bound))
+        case "~": return (t, bound.count >= 2 ? [t[0], t[1] + 1, 0] : [t[0] + 1, 0, 0])
+        default: return (t, bound.count == 3 ? [t[0], t[1], t[2] + 1] : upperBoundary(bound))
+        }
     }
 
     /// Reads the `peerDependencies` maps of the named untracked site dependencies: the
@@ -200,7 +258,7 @@ public enum DependencyPeerCheck {
         return range.components(separatedBy: "||").contains { alternative in
             guard satisfies(padded(line), range: alternative) == false else { return true }
             // An upper bound (`<4.0.0`) names a line without accepting anything in it.
-            return alternative.split(separator: " ").contains { token in
+            return joiningOperators(alternative).split(separator: " ").contains { token in
                 guard !token.hasPrefix("<") else { return false }
                 guard let required = DependencyVersionComparator.numericComponents(String(token)) else { return false }
                 return Array(padded(required).prefix(line.count)) == line
@@ -235,7 +293,7 @@ public enum DependencyPeerCheck {
     }
 
     /// The lockfile's `packages` object (v2/v3), or `nil` when there is no readable lockfile.
-    private static func lockfilePackages(at lockURL: URL) -> [String: Any]? {
+    static func lockfilePackages(at lockURL: URL) -> [String: Any]? {
         guard let data = try? Data(contentsOf: lockURL),
               let json = try? JSONSerialization.jsonObject(with: data),
               let root = json as? [String: Any]
@@ -278,7 +336,7 @@ public enum DependencyPeerCheck {
     /// else is `nil`. Pre-release suffixes are compared by their numeric core only (the
     /// one deliberate imprecision; peer ranges pinning pre-releases are vanishingly rare).
     private static func satisfies(_ version: [Int], range: String) -> Bool? {
-        let trimmed = range.trimmingCharacters(in: .whitespaces)
+        let trimmed = joiningOperators(range)
         guard !trimmed.isEmpty else { return true }
         var sawUnparseableGroup = false
         for group in trimmed.components(separatedBy: "||") {
@@ -291,6 +349,13 @@ public enum DependencyPeerCheck {
         // Every parseable alternative said no — but an unparseable one might have said
         // yes, so the honest answer there is "don't know".
         return sawUnparseableGroup ? nil : false
+    }
+
+    /// `range` trimmed, and with each operator next to its version: npm reads `>= 16.8.0` as
+    /// `>=16.8.0`, and packages are published with both.
+    private static func joiningOperators(_ range: String) -> String {
+        range.trimmingCharacters(in: .whitespaces)
+            .replacingOccurrences(of: #"([\^~<>=])\s+"#, with: "$1", options: .regularExpression)
     }
 
     /// One `||` alternative: a space-joined conjunction of comparators, or a hyphen range.

@@ -143,6 +143,12 @@ struct StaticSiteDeployTests {
         let modules = package.sourceURL.appendingPathComponent("node_modules")
         try FileManager.default.removeItem(at: modules.appendingPathComponent("@cloudflare/vite-plugin"))
         #expect(try await reason() == CloudflareInvocation.cfMissingReason)
+        // #2776: the app left the plugin out of the site's packages, so a restart doesn't bring it.
+        let packageJSON = package.sourceURL.appendingPathComponent("package.json")
+        try Data(#"{ "devDependencies": { "cf": "1.2.0", "vite": "^6.0.0" } }"#.utf8).write(to: packageJSON)
+        #expect(try await reason() == CloudflareInvocation.staticSiteBundlerLeftOutReason)
+        try Data(#"{ "devDependencies": { "@cloudflare/vite-plugin": "2.2.0" } }"#.utf8).write(to: packageJSON)
+        #expect(try await reason() == CloudflareInvocation.cfMissingReason)
         try FileManager.default.createDirectory(
             at: modules.appendingPathComponent("@astrojs/cloudflare"), withIntermediateDirectories: true)
         #expect(try await reason() == CloudflareInvocation.staticSiteAdapterReason)

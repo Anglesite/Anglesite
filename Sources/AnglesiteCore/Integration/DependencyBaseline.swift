@@ -14,10 +14,10 @@ public enum DependencyBaseline {
     /// before #2673 looks up package names only, so it ignores these entries.
     static func key(forOverride key: String) -> String { "overrides/\(key)" }
 
-    /// The entry that records an update held back for the owner (#1440), with the range it was
-    /// held at, so that ``DependencySyncChecker`` reports it once and not at each open. No package
-    /// can have this name either.
-    static func key(forHeldUpdate name: String) -> String { "held/\(name)" }
+    /// The entry that records an update (#1440) or an addition (#2776) that was held back, with the
+    /// range it was held at, so that ``DependencySyncChecker`` reports it once and not at each open.
+    /// No package can have this name either.
+    static func key(forHeldOffer name: String) -> String { "held/\(name)" }
 
     /// `packages`, plus an entry for each of `overrides`, so that one the owner removes later isn't
     /// added again.

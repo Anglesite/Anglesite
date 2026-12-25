@@ -251,6 +251,24 @@ import AnglesiteSiteModel
         #expect(Set(report.dependencyOffers?.additions.map(\.name) ?? []) == StaticSiteWorker.publishPackages)
     }
 
+    /// #2776: that site keeps its test tool too, and `html-validate` doesn't work with one that old.
+    @Test func aNewPackageMustFitTheOlderPackagesOfASiteThatKeepsItsCode() async throws {
+        let site = try OlderSite()
+        let current = try #require(site.read("package.json"))
+        let vitest = try #require(PackageJSONDependencies.extract(from: current)["vitest"])
+        let package = current
+            .replacingOccurrences(of: #""@dwk/indieauth": "1.0.0-beta.1""#, with: #""@dwk/indieauth": "file:../mine""#)
+            .replacingOccurrences(of: "\"vitest\": \"\(vitest)\"", with: #""vitest": "2.1.9""#)
+            .components(separatedBy: "\n").filter { !$0.contains("\"html-validate\":") }
+        try PublishCheckoutTests.Fixture.write(package.joined(separator: "\n"), site.source, "package.json")
+
+        let offers = try #require(await site.migrate().dependencyOffers)
+
+        #expect(offers.updates.isEmpty && offers.additions.isEmpty)
+        #expect(offers.heldAdditions.map(\.offer.name) == ["html-validate"])
+        #expect(offers.heldAdditions.first?.blockers.map(\.dependentName) == ["vitest"])
+    }
+
     /// The commit that saves the owner's text can fail, for example while another app holds the
     /// repository. The text must then outlive the next open too.
     @Test func textThatCouldNotBeSavedIsNotReplacedUntilItIs() async throws {
