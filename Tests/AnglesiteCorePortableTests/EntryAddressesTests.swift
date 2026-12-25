@@ -156,7 +156,8 @@ struct EntryAddressesTests {
     @Test("an entry in a folder has Astro's id in its address", arguments: [
         ("2026/hello.md", "", "/blog/2026/hello/"), ("hello/index.md", "", "/blog/hello/"),
         ("Hello World.md", "", "/blog/hello-world/"), ("2026/hello.md", "slug: hi\n", "/blog/hi/"),
-        ("héllo.md", "", "/blog/h%C3%A9llo/"),
+        // Not a letter with an accent: macOS can write that file name as two characters.
+        ("日記.md", "", "/blog/%E6%97%A5%E8%A8%98/"),
     ])
     func entryIDs(file: String, slug: String, address: String) async throws {
         let root = try site(["src/content/blog/\(file)": Self.entry.replacingOccurrences(of: "title:", with: "\(slug)title:")])
