@@ -102,6 +102,8 @@ struct MicrosubReaderView: View {
                 .padding(.horizontal)
             }
 
+            ForEach(reader.privateFeeds) { privateFeedNotice($0) }
+
             List {
                 if reader.timeline.isEmpty && !reader.isLoading {
                     Text("No entries yet — follow a feed above to get started.")
@@ -114,8 +116,43 @@ struct MicrosubReaderView: View {
             }
         }
         .task {
-            if reader.channels.isEmpty { await reader.loadChannels() }
+            if reader.channels.isEmpty {
+                await reader.loadChannels()
+            } else {
+                // A sign-in can end while the window stays open for days.
+                await reader.loadPrivateFeeds()
+            }
         }
+    }
+
+    /// One followed feed that shows nothing until the owner signs in at that site (#1571).
+    @ViewBuilder
+    private func privateFeedNotice(_ feed: MicrosubPrivateFeed) -> some View {
+        HStack {
+            Image(systemName: "lock")
+                .foregroundStyle(.secondary)
+                .accessibilityHidden(true)
+            if feed.signInEnded {
+                Text("Your sign-in to \(feed.siteName) has ended. Sign in again to get its new posts.")
+            } else {
+                Text("\(feed.siteName) shows this feed only to people who sign in.")
+            }
+            Spacer()
+            if reader.signingInFeed == feed.url {
+                ProgressView()
+                    .controlSize(.small)
+                    .accessibilityLabel("Signing in…")
+            }
+            Button("Unfollow") { Task { await reader.unfollow(feed) } }
+                .disabled(reader.signingInFeed != nil)
+            Button("Sign In…") { Task { await reader.signIn(to: feed) } }
+                .disabled(reader.signingInFeed != nil)
+        }
+        .padding(.horizontal)
+        .padding(.top, 8)
+        // Each notice has the same two buttons, so VoiceOver has to hear which feed they are for.
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel(feed.siteName)
     }
 
     private var channelSelection: Binding<String> {

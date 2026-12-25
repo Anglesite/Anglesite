@@ -68,6 +68,9 @@
     "%@ Replaces “%@”." : {
 
     },
+    "%@ shows this feed only to people who sign in." : {
+
+    },
     "%@ already has a redirect." : {
 
     },
@@ -75,6 +78,12 @@
 
     },
     "%@ changed on disk" : {
+
+    },
+    "%@ didn't let Anglesite read this feed." : {
+
+    },
+    "%@ doesn't ask for a sign-in now." : {
 
     },
     "%@ doesn't lead to your site yet. Point the address to Cloudflare at the company you bought it from, then publish again." : {
@@ -109,6 +118,9 @@
 
     },
     "%@ name" : {
+
+    },
+    "%@ signed you in under another address." : {
 
     },
     "%@ tool" : {
@@ -926,6 +938,9 @@
     "Anglesite can't use that file as an image." : {
 
     },
+    "Anglesite can't use the sign-in that %@ offers." : {
+
+    },
     "Anglesite checks again in a few minutes." : {
 
     },
@@ -1583,6 +1598,9 @@
     "Anglesite couldn't sign out of your old server. There, go to Preferences ▸ Account ▸ Authorized apps, and remove Anglesite." : {
 
     },
+    "Anglesite couldn't sign you in to %@." : {
+
+    },
     "Anglesite couldn't start creating the site. Nothing was added to your list of sites. Try again." : {
 
     },
@@ -1620,6 +1638,9 @@
 
     },
     "Anglesite couldn't undo the edit." : {
+
+    },
+    "Anglesite couldn't unfollow %@." : {
 
     },
     "Anglesite couldn't unpublish the post." : {
@@ -1921,6 +1942,9 @@
 
     },
     "Ask the assistant…" : {
+
+    },
+    "Ask the site's owner to add your site's address to their contacts." : {
 
     },
     "Asks Cloudflare to group repeated errors from your site's Workers, and sends errors that come from a Worker's own code to its authors so they can fix them. Only the kind of error and where in the Worker's code it happened are sent — never the error text, your visitors' requests, or your site's address. Takes effect the next time you publish, and only on sites with Workers turned on." : {
@@ -2717,6 +2741,9 @@
     "Click Try Again." : {
 
     },
+    "Click Try Again. You don't have to sign in there a second time." : {
+
+    },
     "Click in the Language field and press Return to try again." : {
 
     },
@@ -2730,6 +2757,12 @@
 
     },
     "Click to select the nearest node" : {
+
+    },
+    "Click Try Again, and choose Allow when it asks." : {
+
+    },
+    "Click Try Again, and sign in as %@." : {
 
     },
     "Close" : {
@@ -3225,6 +3258,9 @@
     "Couldn't Sign In" : {
 
     },
+    "Couldn't Sign In to the Feed" : {
+
+    },
     "Couldn't Start Sign-In" : {
 
     },
@@ -3238,6 +3274,9 @@
 
     },
     "Couldn't Undo or Redo" : {
+
+    },
+    "Couldn't Unfollow the Feed" : {
 
     },
     "Couldn't Unpublish the Post" : {
@@ -4022,6 +4061,9 @@
 
     },
     "Follow a feed or site URL…" : {
+
+    },
+    "Follow the new address instead." : {
 
     },
     "Followers" : {
@@ -5214,6 +5256,9 @@
 
     },
     "New Post" : {
+
+    },
+    "New posts appear in the Reader within an hour." : {
 
     },
     "New Post…" : {
@@ -8099,6 +8144,9 @@
     "This declines the follow request from %@." : {
 
     },
+    "This feed has moved to %@." : {
+
+    },
     "This file appears unused and will be permanently removed." : {
 
     },
@@ -8503,6 +8551,9 @@
 
     },
     "Undone" : {
+
+    },
+    "Unfollow" : {
 
     },
     "Ungroup" : {
@@ -8976,7 +9027,13 @@
     "You signed in as %@, not as the account you entered." : {
 
     },
+    "You signed in to %@, but Anglesite couldn't pass that on to your own site." : {
+
+    },
     "You signed in to another account than “%@”." : {
+
+    },
+    "You signed in, but %@ still doesn't show you this feed." : {
 
     },
     "You've used today's free Workers AI amount." : {
@@ -9221,6 +9278,9 @@
 
     },
     "Your saved site is unchanged." : {
+
+    },
+    "Your sign-in to %@ has ended. Sign in again to get its new posts." : {
 
     },
     "Your signature doesn't show yet. New records can take a few hours (Google: up to 72 hours)." : {

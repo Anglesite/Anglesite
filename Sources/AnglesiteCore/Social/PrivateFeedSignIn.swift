@@ -30,9 +30,10 @@ public enum PrivateFeedSignInError: Error, Equatable, Sendable {
     case stillRefused(status: Int)
 }
 
-/// Signs a site's reader in to a friend's private feed (#1571, slice 2): finds the friend's
-/// sign-in from the feed's own refusal, runs IndieAuth with PKCE and a read-only scope, checks that
-/// the token opens the feed, and stores it in the per-feed secret slot from slice 1.
+/// Signs a site's reader in to a friend's private feed (#1571): finds the friend's sign-in from the
+/// feed's own refusal, runs IndieAuth with PKCE and a read-only scope, checks that the token opens
+/// the feed, and stores it in the per-feed secret slot. ``handOver(feedURL:siteID:to:)`` then moves
+/// it to the owner's site, where the Reader polls.
 ///
 /// Unlike the app's other sign-ins, the server here belongs to someone else and its address comes
 /// from the network, so nothing it says is trusted beyond its own origin: the feed, the metadata
@@ -106,6 +107,29 @@ public struct PrivateFeedSignIn: Sendable {
             throw PrivateFeedSignInError.stillRefused(status: response.statusCode)
         }
         try secretStore.writeMicrosubFeedAutoAuthToken(token.accessToken, siteID: siteID, feedURL: feedURL.absoluteString)
+    }
+
+    /// Gives the token that ``signIn(feedURL:siteID:siteURL:)`` stored to the Reader on the owner's
+    /// own site, which reads the feed with it from then on.
+    ///
+    /// The secret store is only a stop on the way: once the site has the token, the copy on this
+    /// device is removed. If the site can't be reached, the copy stays, so that another try needs no
+    /// second visit to the friend's site.
+    ///
+    /// - Parameters:
+    ///   - feedURL: The feed that was signed in to.
+    ///   - siteID: The site package that follows the feed.
+    ///   - reader: The Reader on that site, signed in as its owner.
+    /// - Returns: Whether the feed now opens in the Reader. `false` also when no token is stored.
+    /// - Throws: ``MicrosubError`` when the site didn't take the token, or the secret store's error.
+    public func handOver(feedURL: URL, siteID: String, to reader: MicrosubClient) async throws -> Bool {
+        let feed = feedURL.absoluteString
+        guard let token = try secretStore.readMicrosubFeedAutoAuthToken(siteID: siteID, feedURL: feed),
+              !token.isEmpty
+        else { return false }
+        let opens = try await reader.sendPrivateFeedToken(token, feedURL: feedURL)
+        try secretStore.clearMicrosubFeedAutoAuthToken(siteID: siteID, feedURL: feed)
+        return opens
     }
 
     // MARK: - Discovery

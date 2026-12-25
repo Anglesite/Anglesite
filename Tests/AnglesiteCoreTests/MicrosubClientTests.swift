@@ -1,5 +1,6 @@
 import Testing
 import Foundation
+import AnglesiteTestSupport
 @testable import AnglesiteCore
 
 /// Tests `MicrosubClient` against an injected `Transport` — request shaping (method, DPoP/
@@ -200,6 +201,107 @@ struct MicrosubClientTests {
         await #expect(throws: MicrosubError.self) {
             _ = try await client.listChannels()
         }
+    }
+
+    // MARK: Private feeds (#1571)
+
+    /// The claims of the DPoP proof on `request`.
+    private func proofClaims(_ request: URLRequest) throws -> [String: Any] {
+        let part = try #require(request.value(forHTTPHeaderField: "DPoP")?.split(separator: ".")[1])
+        let base64 = part.replacing("-", with: "+").replacing("_", with: "/")
+        let data = try #require(Data(base64Encoded: base64 + String(repeating: "=", count: (4 - base64.count % 4) % 4)))
+        return try #require(try JSONSerialization.jsonObject(with: data) as? [String: Any])
+    }
+
+    @Test("privateFeeds lists the feeds that ask for a sign-in, with a proof for that address")
+    func privateFeedsDecodesResponse() async throws {
+        var captured: URLRequest?
+        let client = MicrosubClient(
+            endpoint: endpoint, accessToken: "tok-123", dpopKeyPair: DPoPKeyPair(),
+            transport: { request in
+                captured = request
+                let body = """
+                {"feeds":[
+                  {"url":"https://friend.example/contacts/feed","state":"sign-in-needed","followed":["https://friend.example/contacts/feed"]},
+                  {"url":"https://other.example/feed","state":"sign-in-ended","followed":["http://other.example/feed"]}]}
+                """
+                return (Data(body.utf8), self.response(200))
+            }
+        )
+
+        #expect(try await client.privateFeeds() == [
+            MicrosubPrivateFeed(
+                url: URL(string: "https://friend.example/contacts/feed")!, signInEnded: false,
+                followed: ["https://friend.example/contacts/feed"]),
+            MicrosubPrivateFeed(
+                url: URL(string: "https://other.example/feed")!, signInEnded: true, followed: ["http://other.example/feed"]),
+        ])
+        let request = try #require(captured)
+        #expect(request.httpMethod == "GET")
+        #expect(request.url?.absoluteString == "https://owner.example/microsub/private-feeds")
+        #expect(try proofClaims(request)["htu"] as? String == "https://owner.example/microsub/private-feeds")
+    }
+
+    @Test("the proof for a call with a query names the address without it")
+    func proofAddressHasNoQuery() async throws {
+        var captured: URLRequest?
+        let client = MicrosubClient(
+            endpoint: endpoint, accessToken: "tok-123", dpopKeyPair: DPoPKeyPair(),
+            transport: { request in
+                captured = request
+                return (Data(#"{"channels":[]}"#.utf8), self.response(200))
+            }
+        )
+        _ = try await client.listChannels()
+        #expect(try proofClaims(try #require(captured))["htu"] as? String == "https://owner.example/microsub")
+    }
+
+    @Test("a site published by an earlier Anglesite has no private feeds; any other failure is thrown")
+    func privateFeedsOnAnEarlierWorker() async throws {
+        func client(_ status: Int) -> MicrosubClient {
+            MicrosubClient(
+                endpoint: endpoint, accessToken: "tok-123", dpopKeyPair: DPoPKeyPair(),
+                transport: { _ in (Data("no".utf8), self.response(status)) })
+        }
+        #expect(try await client(404).privateFeeds().isEmpty)
+        await #expect(throws: MicrosubError.requestFailed(status: 401, body: "no")) { try await client(401).privateFeeds() }
+    }
+
+    @Test("handing a sign-in over sends the stored token once, and keeps it only when the site didn't take it")
+    func handOverMovesTheToken() async throws {
+        let feed = URL(string: "https://friend.example/contacts/feed")!
+        let store = InMemorySecretStore()
+        let signIn = PrivateFeedSignIn(secretStore: store, present: { $0 })
+        var bodies: [[String: String]] = []
+        func reader(_ status: Int, _ body: String) -> MicrosubClient {
+            MicrosubClient(
+                endpoint: endpoint, accessToken: "tok-123", dpopKeyPair: DPoPKeyPair(),
+                transport: { request in
+                    #expect(request.httpMethod == "POST")
+                    #expect(request.url?.absoluteString == "https://owner.example/microsub/private-feeds")
+                    bodies.append(try JSONDecoder().decode([String: String].self, from: request.httpBody ?? Data()))
+                    return (Data(body.utf8), self.response(status))
+                })
+        }
+        func stored() throws -> String? { try store.readMicrosubFeedAutoAuthToken(siteID: "site-1", feedURL: feed.absoluteString) }
+
+        // Nothing is stored yet, so there is nothing to send.
+        #expect(try await signIn.handOver(feedURL: feed, siteID: "site-1", to: reader(200, #"{"state":"signed-in"}"#)) == false)
+        #expect(bodies.isEmpty)
+
+        try store.writeMicrosubFeedAutoAuthToken("friend-token", siteID: "site-1", feedURL: feed.absoluteString)
+        await #expect(throws: MicrosubError.requestFailed(status: 500, body: "boom")) {
+            try await signIn.handOver(feedURL: feed, siteID: "site-1", to: reader(500, "boom"))
+        }
+        #expect(try stored() == "friend-token")
+
+        #expect(try await signIn.handOver(feedURL: feed, siteID: "site-1", to: reader(200, #"{"state":"signed-in"}"#)))
+        #expect(bodies.last == ["url": feed.absoluteString, "token": "friend-token"])
+        #expect(try stored() == nil)
+
+        try store.writeMicrosubFeedAutoAuthToken("friend-token", siteID: "site-1", feedURL: feed.absoluteString)
+        #expect(try await signIn.handOver(feedURL: feed, siteID: "site-1", to: reader(200, #"{"state":"sign-in-ended"}"#)) == false)
+        #expect(try stored() == nil)
     }
     #endif
 }
