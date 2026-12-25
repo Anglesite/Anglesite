@@ -384,7 +384,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        project: [ControlWorker, anglesite-oauth-callback, issues-relay, zoho-oauth-proxy]
+        project: [ControlWorker, anglesite-oauth-callback, issues-relay]
     defaults:
       run:
         working-directory: Workers/${{ matrix.project }}

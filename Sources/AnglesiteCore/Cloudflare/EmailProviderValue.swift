@@ -12,7 +12,8 @@ import Foundation
 ///   with the provider's own key. Anglesite can't start it on a provider's behalf.
 /// - Of these providers only Zoho has an API that returns the DKIM key
 ///   ([Zoho Mail Domain API](https://www.zoho.com/mail/help/api/domain-api.html)); using it needs a
-///   registered Zoho app (a follow-up). Google, Apple and Proton document no such API.
+///   Zoho sign-in, which Anglesite doesn't offer by owner decision (2026-12-24, #2380), so the
+///   owner pastes that key too. Google, Apple and Proton document no such API.
 /// - Where the value follows a documented pattern from the domain name alone (Fastmail's three
 ///   signature records, iCloud+'s `sig1` record), the plan adds it with no paste at all.
 public struct EmailProviderValue: Sendable, Equatable, Identifiable {

@@ -2,7 +2,6 @@ import Testing
 import Foundation
 @testable import AnglesiteAppCore
 @testable import AnglesiteCore
-import AnglesiteTestSupport
 
 /// `.timeLimit`: see #1349 — the full `AnglesiteAppTests` target has hung indefinitely under
 /// local machine contention (many concurrent `swift test` runs oversubscribing the cooperative
@@ -348,12 +347,14 @@ import AnglesiteTestSupport
 
     private static let key = String(repeating: "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEA", count: 4)
 
-    private func googleReview(ops: FakeOps, lookup: DKIMLookup? = nil) async throws -> EmailSetupModel {
+    private func review(
+        _ provider: EmailSetupPlanner.Provider = .googleWorkspace, ops: FakeOps, lookup: DKIMLookup? = nil
+    ) async throws -> EmailSetupModel {
         let model = EmailSetupModel(
             siteID: "s1", sourceDirectory: try tempDirectory(), domain: "example.com", ops: ops,
             dkimLookup: lookup ?? Self.lookup())
         model.choose(ecosystem: .mixedOrOther)
-        model.selectProvider(.googleWorkspace)
+        model.selectProvider(provider)
         model.dmarcReportEmail = "owner@example.com"
         model.buildPlan()
         repeat { await Task.yield() } while model.isRunning
@@ -362,7 +363,7 @@ import AnglesiteTestSupport
 
     @Test func aPastedKeyIsAddedAsItsOwnRecord() async throws {
         let ops = FakeOps()
-        let model = try await googleReview(ops: ops)
+        let model = try await review(ops: ops)
         model.providerInputs["signature"] = "v=DKIM1; k=rsa; p=\(Self.key)"
         #expect(model.canApply)
         model.apply()
@@ -377,8 +378,28 @@ import AnglesiteTestSupport
         #expect(model.appliedSelectors == ["google"])
     }
 
+    @Test func aZohoKeyIsPastedWithItsName() async throws {
+        // #2380: there is no Zoho sign-in, so the paste is the only way to add this key.
+        let ops = FakeOps()
+        let model = try await review(.zohoMail, ops: ops)
+        model.providerInputs["signature"] = "v=DKIM1; k=rsa; p=\(Self.key)"
+        #expect(!model.canApply, "Zoho's key needs the name the owner chose at Zoho")
+        model.selectorInput = "zmail"
+        #expect(model.canApply)
+        model.apply()
+        repeat { await Task.yield() } while model.isRunning
+        guard case .result(let result) = model.step else {
+            Issue.record("expected .result, got \(model.step)")
+            return
+        }
+        // 3 MX + SPF + DMARC + the pasted key.
+        #expect(result.addedCount == 6)
+        #expect(model.unfinishedValues.map(\.id) == ["verification"])
+        #expect(model.appliedSelectors == ["zmail"])
+    }
+
     @Test func aBlankValueStaysUnfinishedAndABadOneBlocksApply() async throws {
-        let model = try await googleReview(ops: FakeOps())
+        let model = try await review(ops: FakeOps())
         model.providerInputs["signature"] = "not a key"
         #expect(model.problem(for: model.reviewPlan!.providerValues[0]) == .notASignatureKey)
         #expect(!model.canApply)
@@ -400,7 +421,7 @@ import AnglesiteTestSupport
             (Data(#"{"Status":0,"Answer":[{"name":"x","type":16,"data":"v=DKIM1; p=MIIB"}]}"#.utf8),
              HTTPURLResponse(url: request.url!, statusCode: 200, httpVersion: nil, headerFields: nil)!)
         })
-        let model = try await googleReview(ops: FakeOps(), lookup: found)
+        let model = try await review(ops: FakeOps(), lookup: found)
         model.providerInputs["signature"] = Self.key
         model.apply()
         repeat { await Task.yield() } while model.isRunning || model.isCheckingSignature
@@ -412,7 +433,7 @@ import AnglesiteTestSupport
             DNSRecord(id: "1", type: "MX", name: "example.com", content: "aspmx.l.google.com", ttl: 1, proxied: false),
             DNSRecord(id: "2", type: "TXT", name: "example.com", content: "\"v=spf1 include:_spf.google.com ~all\"", ttl: 1, proxied: false),
         ]
-        let model = try await googleReview(ops: FakeOps(existingRecords: existing))
+        let model = try await review(ops: FakeOps(existingRecords: existing))
         let plan = try #require(model.reviewPlan)
         #expect(!plan.records.contains { $0.type == "MX" && $0.content == "aspmx.l.google.com" })
         #expect(!plan.records.contains { $0.type == "TXT" && $0.name == "@" })
@@ -424,7 +445,7 @@ import AnglesiteTestSupport
             id: "k", type: "TXT", name: "google._domainkey.example.com",
             content: "v=DKIM1; k=rsa; p=\(Self.key)", ttl: 1, proxied: false)
         let ops = FakeOps(existingRecords: [key])
-        let model = try await googleReview(ops: ops)
+        let model = try await review(ops: ops)
         let plan = try #require(model.reviewPlan)
         #expect(plan.providerValues.isEmpty)
         model.apply()
@@ -459,163 +480,5 @@ import AnglesiteTestSupport
         #expect(model.recommendation?.provider == .fastmail)
         #expect(model.availableProviders.contains(.icloudPlus))
         #expect(!model.availableProviders.contains(.appleBusiness))
-    }
-
-    // MARK: Zoho key from Zoho's API (#2380)
-
-    /// Answers Zoho's Mail API by path and mode: one account, one key `zmail` not yet verified.
-    private static let zohoTransport: CloudflareTransport = { request in
-        let url = request.url!
-        let body = request.httpBody.map { String(decoding: $0, as: UTF8.self) } ?? ""
-        let json: String
-        if url.path == "/api/accounts" {
-            json = #"{"status":{"code":200},"data":[{"zoid":42}]}"#
-        } else if body.contains("verifyDkimKey") {
-            json = #"{"status":{"code":200},"data":{"dkimstatus":true}}"#
-        } else if body.contains("makeDkimDefault") {
-            json = #"{"status":{"code":200}}"#
-        } else {
-            json = #"{"status":{"code":200},"data":{"dkimDetailList":[{"dkimId":"7","selector":"zmail","publicKey":"v=DKIM1; k=rsa; p=\#(key)","isVerified":false,"isDefault":true}]}}"#
-        }
-        return (Data(json.utf8), HTTPURLResponse(url: url, statusCode: 200, httpVersion: nil, headerFields: nil)!)
-    }
-
-    private func zohoReview(lookup: DKIMLookup? = nil) async throws -> EmailSetupModel {
-        let store = InMemorySecretStore()
-        try store.writeZohoCredential(.init(
-            accessToken: "at", refreshToken: "rt", expiresAt: Date().addingTimeInterval(3600), region: .us))
-        let zoho = ZohoEmailSetup(
-            signIn: ZohoDeviceSignIn(proxy: URL(string: "https://zoho.example.test")!, transport: Self.zohoTransport),
-            store: store, transport: Self.zohoTransport)
-        let model = EmailSetupModel(
-            siteID: "s1", sourceDirectory: try tempDirectory(), domain: "example.com", ops: FakeOps(),
-            dkimLookup: lookup ?? Self.lookup(), zoho: zoho)
-        model.choose(ecosystem: .mixedOrOther)
-        model.selectProvider(.zohoMail)
-        model.dmarcReportEmail = "owner@example.com"
-        model.buildPlan()
-        repeat { await Task.yield() } while model.isRunning
-        return model
-    }
-
-    private func waitForZohoKey(_ model: EmailSetupModel) async {
-        for _ in 0..<10_000 {
-            switch model.zohoKeyStep {
-            case .filled, .failed: return
-            default: await Task.yield()
-            }
-        }
-    }
-
-    @Test func withoutTheZohoProxyThereIsNoGetItFromZohoButton() async throws {
-        let model = EmailSetupModel(
-            siteID: "s1", sourceDirectory: try tempDirectory(), domain: "example.com", ops: FakeOps(),
-            dkimLookup: Self.lookup(), zoho: nil)
-        model.choose(ecosystem: .mixedOrOther)
-        model.selectProvider(.zohoMail)
-        model.dmarcReportEmail = "owner@example.com"
-        model.buildPlan()
-        repeat { await Task.yield() } while model.isRunning
-        #expect(!model.canGetKeyFromZoho)
-    }
-
-    @Test func getItFromZohoFillsTheKeyAndItsName() async throws {
-        let model = try await zohoReview()
-        #expect(model.canGetKeyFromZoho)
-        model.getKeyFromZoho()
-        await waitForZohoKey(model)
-        #expect(model.zohoKeyStep == .filled)
-        #expect(model.selectorInput == "zmail")
-        #expect(model.providerInputs["signature"] == "v=DKIM1; k=rsa; p=\(Self.key)")
-        #expect(model.canApply)
-    }
-
-    @Test func onceTheRecordAnswersZohoSignsWithTheKey() async throws {
-        let found = DKIMLookup(transport: { request in
-            (Data(#"{"Status":0,"Answer":[{"name":"x","type":16,"data":"v=DKIM1; p=MIIB"}]}"#.utf8),
-             HTTPURLResponse(url: request.url!, statusCode: 200, httpVersion: nil, headerFields: nil)!)
-        })
-        let model = try await zohoReview(lookup: found)
-        model.getKeyFromZoho()
-        await waitForZohoKey(model)
-        model.apply()
-        for _ in 0..<10_000 {
-            guard model.isRunning || model.isCheckingSignature || model.zohoFinish == nil else { break }
-            await Task.yield()
-        }
-        #expect(model.appliedSelectors == ["zmail"])
-        #expect(model.zohoFinish == .success(true))
-    }
-
-    /// Counts requests by path; answers the device flow and Zoho Mail as `answer` says.
-    private final class ZohoServer: @unchecked Sendable {
-        private let lock = NSLock()
-        private var counts: [String: Int] = [:]
-        let answer: @Sendable (String) -> (Int, String)
-        init(_ answer: @escaping @Sendable (String) -> (Int, String)) { self.answer = answer }
-        func count(_ path: String) -> Int { lock.withLock { counts[path] ?? 0 } }
-        var transport: CloudflareTransport {
-            { request in
-                let path = request.url!.path
-                self.lock.withLock { self.counts[path, default: 0] += 1 }
-                let (status, json) = self.answer(path)
-                return (Data(json.utf8), HTTPURLResponse(url: request.url!, statusCode: status, httpVersion: nil, headerFields: nil)!)
-            }
-        }
-    }
-
-    private static let deviceCode = #"{"user_code":"ABCD","device_code":"d","verification_url":"https://accounts.zoho.com/x","interval":5000,"expires_in":60000}"#
-
-    private func signedOutZohoReview(_ server: ZohoServer) async throws -> EmailSetupModel {
-        let zoho = ZohoEmailSetup(
-            signIn: ZohoDeviceSignIn(
-                proxy: URL(string: "https://zoho.example.test")!, transport: server.transport,
-                sleep: { _ in await Task.yield() }),
-            store: InMemorySecretStore(), transport: server.transport)
-        let model = EmailSetupModel(
-            siteID: "s1", sourceDirectory: try tempDirectory(), domain: "example.com", ops: FakeOps(),
-            dkimLookup: Self.lookup(), zoho: zoho)
-        model.choose(ecosystem: .mixedOrOther)
-        model.selectProvider(.zohoMail)
-        model.dmarcReportEmail = "owner@example.com"
-        model.buildPlan()
-        repeat { await Task.yield() } while model.isRunning
-        return model
-    }
-
-    @Test func aFreshSignInZohoRefusesIsNotRetried() async throws {
-        // #2413 review: the owner must not be asked to approve a second code for nothing.
-        let server = ZohoServer { path in
-            switch path {
-            case "/device/code": return (200, Self.deviceCode)
-            case "/device/token": return (200, #"{"access_token":"at","expires_in":3600}"#)
-            default: return (401, #"{"status":{"code":401}}"#)
-            }
-        }
-        let model = try await signedOutZohoReview(server)
-        model.getKeyFromZoho()
-        await waitForZohoKey(model)
-        #expect(model.zohoKeyStep == .failed(.notAllowed))
-        #expect(server.count("/device/code") == 1)
-    }
-
-    @Test func cancelStopsWaitingForApproval() async throws {
-        let server = ZohoServer { path in
-            path == "/device/code" ? (200, Self.deviceCode) : (400, #"{"error":"authorization_pending"}"#)
-        }
-        let model = try await signedOutZohoReview(server)
-        model.getKeyFromZoho()
-        for _ in 0..<10_000 {
-            if case .approve = model.zohoKeyStep { break }
-            await Task.yield()
-        }
-        guard case .approve = model.zohoKeyStep else {
-            Issue.record("expected .approve, got \(model.zohoKeyStep)")
-            return
-        }
-        model.cancelZoho()
-        for _ in 0..<100 { await Task.yield() }
-        #expect(model.zohoKeyStep == .idle)
-        #expect(model.canGetKeyFromZoho)
     }
 }
