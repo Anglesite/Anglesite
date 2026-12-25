@@ -63,14 +63,23 @@ function regexMatches(pattern: RegExp): (text: string) => Generator<Match> {
   };
 }
 
-/** Mirrors `LINK_ADDRESS` and `LINK_COORDINATE` in gate-checks.ts, for an address that is page text. */
+/** Mirrors `blankLinkCoordinates` in gate-checks.ts, for an address that is page text. */
 const LINK_ADDRESS = /(?:https?:\/\/|\bgeo:)[^\s"'<>\\]*/gi;
-const LINK_COORDINATE = /(?<![\d.+]|%2B)\d+\.\d{10}\b|\b[01]\d{2}\.\d{7}\b/gi;
+const LINK_COORDINATE = /(?<![\d.]|(?<!,|%2C)(?:\+|%2B))\d+\.\d{10}\b|\b[01]\d{2}\.\d{7}\b/gi;
+const COUNTRY_CODE_PHONE = /^1\.[2-9]\d{9}$/;
+const LINK_DECIMAL = /(?<![\d.])\d{1,3}\.\d{3,}(?![\d.])/g;
 
 function blankLinkCoordinates(text: string): string {
-  return text.replace(LINK_ADDRESS, (address) =>
-    address.replace(LINK_COORDINATE, (coordinate) => " ".repeat(coordinate.length)),
-  );
+  return text.replace(LINK_ADDRESS, (address) => {
+    let hasOther: boolean | undefined;
+    return address.replace(LINK_COORDINATE, (coordinate) => {
+      if (COUNTRY_CODE_PHONE.test(coordinate)) {
+        hasOther ??= (address.match(LINK_DECIMAL) ?? []).some((other) => !COUNTRY_CODE_PHONE.test(other));
+        if (!hasOther) return coordinate;
+      }
+      return " ".repeat(coordinate.length);
+    });
+  });
 }
 
 const phones = regexMatches(/\b(?!(?<!tel:)1\d{9}\b)\d{3}[-.]?\d{3}[-.]?\d{4}\b/gi);

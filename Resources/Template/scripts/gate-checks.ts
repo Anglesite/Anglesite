@@ -183,26 +183,40 @@ const PHONE = /\b(?!(?<!tel:)1\d{9}\b)\d{3}[-.]?\d{3}[-.]?\d{4}\b/gi;
 
 /**
  * An address written out in a page, a feed or a script: a web or `geo:` address, or an `href` to
- * the site's own pages. It ends at whitespace, a quote, `<`, `>` or a backslash, or where a feed
- * escapes one of those (`&quot;`). Each character can match in one way only, so the scan is linear.
+ * the site's own pages. It ends at whitespace, a quote, `<`, `>` or a backslash, or where one of
+ * those is escaped, as a name or a number, once or more (`&quot;`, `&#34;`, `&amp;quot;`). An
+ * escaped `&` doesn't end it. The scan is linear.
  */
 const LINK_ADDRESS =
-  /(?:https?:\/\/|\bgeo:|\bhref\s*=\s*(?:["']|\\"|&quot;)?(?=[/?#.]))(?:[^\s"'<>\\&]|&(?!quot;|apos;|lt;|gt;))*/gi;
+  /(?:https?:\/\/|\bgeo:|\bhref\s*=\s*(?:["']|\\"|&quot;)?(?=[/?#.]))(?:[^\s"'<>\\&]|&(?!(?:(?:amp|#38|#x26);)*(?:quot|apos|lt|gt|#0*(?:34|39|60|62)|#x0*(?:22|27|3c|3e));))*/gi;
 
 /**
  * The part of a coordinate that `PHONE` takes for a phone number: ten digits after a decimal
  * point (`37.3268981241`), or a longitude with seven (`121.9552356`). No North American area code
  * starts with 0 or 1, so `555.1234567` still counts as a phone number. So does a number after a
- * `+`, such as `+1.4085551234`, which is how domain records write one.
+ * `+`, such as `+1.4085551234`, which is how domain records write one. After a comma, a `+` is a
+ * space (`48.8583701234,+2.2944812345`).
  */
-const LINK_COORDINATE = /(?<![\d.+]|%2B)\d+\.\d{10}\b|\b[01]\d{2}\.\d{7}\b/gi;
+const LINK_COORDINATE = /(?<![\d.]|(?<!,|%2C)(?:\+|%2B))\d+\.\d{10}\b|\b[01]\d{2}\.\d{7}\b/gi;
+
+/** A North American phone number after its country code, `1.4085551234`. A longitude can look the
+ * same, but a link to a place has a latitude too. */
+const COUNTRY_CODE_PHONE = /^1\.[2-9]\d{9}$/;
+const LINK_DECIMAL = /(?<![\d.])\d{1,3}\.\d{3,}(?![\d.])/g;
 
 /** Blanks the coordinates in each link address, as in a link to a map (#2775). Any other number in
  * the address is left for the scan. */
 function blankLinkCoordinates(content: string): string {
-  return content.replace(LINK_ADDRESS, (address) =>
-    address.replace(LINK_COORDINATE, (coordinate) => " ".repeat(coordinate.length)),
-  );
+  return content.replace(LINK_ADDRESS, (address) => {
+    let hasOther: boolean | undefined;
+    return address.replace(LINK_COORDINATE, (coordinate) => {
+      if (COUNTRY_CODE_PHONE.test(coordinate)) {
+        hasOther ??= (address.match(LINK_DECIMAL) ?? []).some((other) => !COUNTRY_CODE_PHONE.test(other));
+        if (!hasOther) return coordinate;
+      }
+      return " ".repeat(coordinate.length);
+    });
+  });
 }
 
 /** The first phone number in `content` that isn't the one in the site's profile. */

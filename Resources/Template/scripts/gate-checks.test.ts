@@ -863,6 +863,11 @@ test("checkPII: a coordinate in a link address is not a phone number (#2775)", (
     '<a href="https://www.google.com/maps/@37.3541079,-121.9552356,17z">Map</a>',
     '<iframe src="https://www.google.com/maps/embed?pb=!1m14!1d3172.3268981241!2d-121.9552356!3d37.3541079"></iframe>',
     '<a href="geo:37.3268981241,-121.9552356">Map</a>',
+    // A `+` after a comma is a space.
+    '<a href="https://maps.google.com/?q=48.8583701234,+2.2944812345">Map</a>',
+    '<a href="https://maps.google.com/?q=48.8583701234%2C%2B2.2944812345">Map</a>',
+    // A longitude that looks like a phone number with its country code, next to a latitude.
+    '<a href="https://example.com/?lat=43.6044622345&#x26;lon=1.4442469012">Map</a>',
     "<a href='/map/#12/37.3268981241/-121.9552356'>Map</a>",
     "&lt;a href=&quot;/map/?ll=37.3268981241,121.9552356&quot;&gt;Map&lt;/a&gt;",
     '{"html":"<a href=\\"/map/?ll=37.3268981241,121.9552356\\">Map</a>"}',
@@ -879,9 +884,15 @@ test("checkPII: only a coordinate is ignored, and only in a link address (#2775)
     ['<a href="https://example.com/1.408.555.1234">Call</a>', "•••.•••.••34"],
     ['<a href="https://example.com/?n=+1.4085551234">Call</a>', "••••••••34"],
     ['<a href="https://example.com/?n=%2B1.4085551234">Call</a>', "••••••••34"],
+    // With its country code. Another number like it doesn't make it a coordinate.
+    ['<a href="https://example.com/call?n=1.4085551234">Call</a>', "••••••••34"],
+    ['<a href="https://wa.me/1.4085551234">Call</a>', "••••••••34"],
+    ['<a href="https://example.com/?a=1.4085551234&b=1.4155551234">Call</a>', "••••••••34"],
     // The address ends before the text that follows it.
     ['<a href="https://example.com/">1.4085551234</a>', "••••••••34"],
     ["&lt;a href=&quot;https://example.com/&quot;&gt;1.4085551234&lt;/a&gt;", "••••••••34"],
+    ["&lt;a href=&#34;https://example.com/?ll=37.3,-121.955&#34;&#62;1.4085551234&#60;/a&#62;", "••••••••34"],
+    ["&amp;lt;a href=&amp;quot;https://example.com/?ll=37.3,-121.955&amp;quot;&amp;gt;1.4085551234", "••••••••34"],
     ['<a href="tel:1.4085551234">Call</a>', "••••••••34"],
     // A coordinate doesn't hide a phone number after it.
     ['<a href="https://example.com/?ll=37.3268981241">Call 408-555-1234</a>', "•••-•••-••34"],
@@ -917,7 +928,7 @@ test("checkPII: an address that masks like a linked one offers no link, and an e
 
 test("checkPII: the link and feed matches stay linear (#2775)", () => {
   const start = Date.now();
-  for (const piece of ["https://", "href=", "href=   ", "&", "&quot;", "1", "1.", "1.2345678901", "a.", "[a", "[a@b.co](", "\\"]) {
+  for (const piece of ["https://", "href=", "href=   ", "&", "&quot;", "1", "1.", "1.2345678901", "1.4085551234,", "&amp;", "&#", "a.", "[a", "[a@b.co](", "\\"]) {
     gate.checkPII(`mailto: ${piece.repeat(100_000)}`, "dist/feed.xml");
     gate.checkPII(`mailto: https://${piece.repeat(100_000)}`, "dist/feed.xml");
     gate.checkPII(`mailto: [a@${piece.repeat(100_000)}`, "dist/feed.xml");
