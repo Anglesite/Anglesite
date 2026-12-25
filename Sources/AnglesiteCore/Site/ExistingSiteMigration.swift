@@ -8,6 +8,7 @@ import Foundation
 /// `MarkdownTypographyMigration` (#2605: a Markdown site's Astro config runs the typography plugin),
 /// `EntrySettingsMigration` (#2741, #2766: every entry of a Markdown site can set its typography and language),
 /// `ProfileLinksLayoutMigration` (#2695: the home page links to the owner's profiles),
+/// `EffectComponentsRefresh` (#2753: the site's unchanged copies of the effects get the template's repairs),
 /// and `SecurityTxtMigrationChecker`/`Applier` — for both the windowed site-open path
 /// (`SiteWindowModel.loadAndStart()`) and the headless App Intents/Shortcuts/Siri path
 /// (`SiteOperations`). One implementation, one set of decisions (#1962, owner decision D1,
@@ -289,6 +290,17 @@ public enum ExistingSiteMigration {
             await logCenter.append(
                 source: source, stream: .stderr,
                 text: "Existing-site migration couldn't add the profile links to \(ProfileLinksLayoutMigration.layoutPath) (\(error)) — it will be retried on the next open."
+            )
+        }
+
+        // #2753: after the template sync too, which brings the script that the new copies load.
+        let effects = EffectComponentsRefresh.apply(sourceDirectory: sourceDirectory, templateDirectory: templateDirectory)
+        report.otherTouchedPaths += effects.replaced
+        report.failedPaths += effects.failed
+        for path in effects.failed {
+            await logCenter.append(
+                source: source, stream: .stderr,
+                text: "Existing-site migration couldn't update \(path) — it will be retried on the next open."
             )
         }
 

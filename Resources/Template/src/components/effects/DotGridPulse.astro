@@ -3,6 +3,9 @@
  * Effects gallery — Generative Art (#768). A CSS grid of small dots that pulse in opacity
  * with a cascading wave pattern across rows and columns, creating a rhythmic animation effect.
  * Pure CSS animation, no runtime JS.
+ *
+ * Two waves run by themselves, in less than five seconds in a grid of any size, and then one runs
+ * only with the scroll, so that a visitor never has to stop them (WCAG 2.2.2, #2753).
  */
 interface Props {
   columns?: number;
@@ -10,11 +13,13 @@ interface Props {
   color?: string;
 }
 const { columns = 8, rows = 4, color = "currentColor" } = Astro.props;
-const dots = Array.from({ length: columns * rows }, (_, i) => i);
+// When the wave gets to each dot: 0 for the first one, 1 for the last one.
+const last = Math.max(1, columns + rows - 2);
+const dots = Array.from({ length: columns * rows }, (_, i) => ((i % columns) + Math.floor(i / columns)) / last);
 ---
 <div class="dot-grid-pulse" style={`--dgp-columns: ${columns}; --dgp-color: ${color}`}>
-  {dots.map((i) => (
-    <span class="dot-grid-pulse-dot" style={`--dgp-delay: ${(i % columns) * 0.1 + Math.floor(i / columns) * 0.1}s`}></span>
+  {dots.map((at) => (
+    <span class="dot-grid-pulse-dot" style={`--dgp-at: ${at.toFixed(3)}`}></span>
   ))}
 </div>
 
@@ -30,14 +35,29 @@ const dots = Array.from({ length: columns * rows }, (_, i) => i);
     height: 6px;
     border-radius: 50%;
     background: var(--dgp-color, currentColor);
-    animation: dot-grid-pulse-fade 2.4s ease-in-out infinite;
-    animation-delay: var(--dgp-delay, 0s);
+    opacity: 0.6;
+    animation: dot-grid-pulse-fade 1.8s calc(var(--dgp-at, 0) * 1.2s) ease-in-out 2;
   }
+  @supports (animation-timeline: view()) {
+    .dot-grid-pulse {
+      view-timeline: --dot-grid-pulse block;
+    }
+    .dot-grid-pulse-dot {
+      animation:
+        dot-grid-pulse-fade linear,
+        dot-grid-pulse-fade 1.8s calc(var(--dgp-at, 0) * 1.2s) ease-in-out 2;
+      animation-timeline: --dot-grid-pulse, auto;
+      animation-range:
+        cover calc(var(--dgp-at, 0) * 40%) cover calc(60% + var(--dgp-at, 0) * 40%),
+        normal;
+    }
+  }
+  /* No 0% or 100%: it starts and ends with the opacity that the dot has without it. */
   @keyframes dot-grid-pulse-fade {
-    0%, 100% { opacity: 0.15; }
-    50% { opacity: 1; }
+    25% { opacity: 0.15; }
+    75% { opacity: 1; }
   }
   @media (prefers-reduced-motion: reduce) {
-    .dot-grid-pulse-dot { animation: none; opacity: 0.6; }
+    .dot-grid-pulse-dot { animation: none; }
   }
 </style>

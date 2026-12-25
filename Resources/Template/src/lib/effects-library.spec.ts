@@ -74,6 +74,50 @@ describe("effects library (new, placeable components)", () => {
     }
   });
 
+  it("no component moves without end (WCAG 2.2.2, #2753)", () => {
+    for (const { component } of entries) {
+      const source = readFileSync(componentPath(component), "utf8");
+      const css = [...source.matchAll(/<style[^>]*>([\s\S]*?)<\/style>/g)].map((m) => m[1]).join("\n");
+      expect(css, component).not.toMatch(/\binfinite\b/);
+      // Motion by the clock is a frame loop or a timer. Both belong in a module of src/lib/ that stops
+      // them, with a test of its own: effects/ambient-motion.ts or scenes/raised-sign.ts.
+      expect(clientScript(component).body, component).not.toMatch(/requestAnimationFrame|setInterval|setTimeout|\.animate\(/);
+    }
+  });
+
+  it("a generative-art effect moves by itself for less than five seconds", async () => {
+    const seconds = (component: string) => {
+      const source = readFileSync(componentPath(component), "utf8");
+      return [...source.matchAll(/-(?:shift|drift|fade) ([\d.]+)s/g)].map((m) => Number(m[1]));
+    };
+    for (const component of ["BlobMorph", "MeshGradient"]) {
+      expect(seconds(component).length, component).toBeGreaterThan(0);
+      for (const length of seconds(component)) expect(length, component).toBeLessThan(5);
+    }
+    // Two waves of 1.8 s. The last dot starts 1.2 s after the first one, in a grid of any size.
+    expect(seconds("DotGridPulse")).toEqual([1.8, 1.8]);
+    expect(readFileSync(componentPath("DotGridPulse"), "utf8")).toContain("calc(var(--dgp-at, 0) * 1.2s) ease-in-out 2;");
+    const container = await AstroContainer.create();
+    // Not a plain path, because the type check of an older site, which has no such file, reads it.
+    const { default: DotGridPulse } = await import(/* @vite-ignore */ `../components/effects/${"DotGridPulse"}.astro`);
+    for (const props of [{ columns: 30, rows: 20 }, { columns: 1, rows: 1 }]) {
+      const html = await container.renderToString(DotGridPulse, { props });
+      const at = [...html.matchAll(/--dgp-at: ([\d.]+)/g)].map((m) => Number(m[1]));
+      expect(at).toHaveLength(props.columns * props.rows);
+      expect(Math.max(...at)).toBeLessThanOrEqual(1);
+    }
+  });
+
+  it("the build's minifier leaves the scroll timelines alone", async () => {
+    // It can write `animation: … view()`, which no browser accepts: the scroll would then do nothing.
+    const { transform } = await import("lightningcss");
+    for (const component of ["BlobMorph", "MeshGradient", "DotGridPulse"]) {
+      const css = readFileSync(componentPath(component), "utf8").match(/<style>([\s\S]*?)<\/style>/)?.[1] ?? "";
+      const { code } = transform({ filename: `${component}.css`, code: Buffer.from(css), minify: true });
+      expect(code.toString(), component).toMatch(/animation-timeline:[^;}]+,auto/);
+    }
+  });
+
   it("no component uses is:inline with a literal script body (CSP: script-src 'self')", () => {
     for (const entry of entries) {
       const source = readFileSync(`src/components/effects/${entry.component}.astro`, "utf8");

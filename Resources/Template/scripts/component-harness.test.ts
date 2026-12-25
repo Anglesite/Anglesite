@@ -91,13 +91,14 @@ test("anglesiteHarness injects the component route and the reload guard only in 
     prerender: false,
   });
   assert.deepEqual(devConfigs.flatMap((config) => config.vite?.plugins ?? []).map((plugin) => plugin.name), [
+    "anglesite-calm-effects",
     "anglesite-editor-write-reload",
   ]);
   // #2239: the source-annotation capture, inline in <head> so it runs before the dev toolbar.
   assert.deepEqual(devScripts, [["head-inline", SOURCE_ANNOTATION_CAPTURE]]);
 
   const buildRoutes: unknown[] = [];
-  const buildConfigs: unknown[] = [];
+  const buildConfigs: typeof devConfigs = [];
   const buildScripts: unknown[] = [];
   await setup({
     command: "build",
@@ -107,12 +108,15 @@ test("anglesiteHarness injects the component route and the reload guard only in 
     injectScript(stage: string, content: string) {
       buildScripts.push([stage, content]);
     },
-    updateConfig(config: unknown) {
+    updateConfig(config: (typeof devConfigs)[number]) {
       buildConfigs.push(config);
     },
   } as never);
 
   assert.deepEqual(buildRoutes, []);
-  assert.deepEqual(buildConfigs, []);
+  // #2753: visitors see the pages of a build, so the motion can stop there too.
+  assert.deepEqual(buildConfigs.flatMap((config) => config.vite?.plugins ?? []).map((plugin) => plugin.name), [
+    "anglesite-calm-effects",
+  ]);
   assert.deepEqual(buildScripts, []);
 });
