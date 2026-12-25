@@ -55,7 +55,7 @@ public enum RemotePublishOutcome: Codable, Sendable, Equatable {
     case needsAnswer(question: String)
     /// Nothing was published. `reason` is a sentence for the owner, and `findings` lists what the
     /// safety check stopped it for, if it did.
-    /// Only the first ``RemotePublishRunner/findingLimit`` findings are sent; `reason` has their number.
+    /// Only the first 50 findings are sent; `reason` has their number.
     case notPublished(reason: String, findings: [RemotePublishFinding])
     /// The Mac can't tell whether the site changed: the publish broke off, or its end wasn't seen.
     /// `reason` is a sentence for the owner.
