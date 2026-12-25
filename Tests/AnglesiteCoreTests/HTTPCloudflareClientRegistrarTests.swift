@@ -86,7 +86,7 @@ struct HTTPCloudflareClientRegistrarTests {
     func checkRegistrable() async throws {
         let checkJSON = """
         {"success":true,"errors":[],"messages":[],"result":{"domains":[
-            {"name":"example.dev","registrable":true,"tier":"standard","pricing":{"currency":"USD","registration_cost":"10.11","renewal_cost":"10.11"}}
+            {"name":"example.dev","registrable":true,"tier":"standard","pricing":{"currency":"USD","registration_cost":"10.11","renewal_cost":"12.20"}}
         ]}}
         """
         let client = HTTPCloudflareClient(transport: fakeTransport([
@@ -96,7 +96,7 @@ struct HTTPCloudflareClientRegistrarTests {
         let results = try await client.checkDomainAvailability(domains: ["example.dev"], apiToken: "t")
         #expect(results == [
             RegistrarDomainCheck(name: "example.dev", registrable: true, reason: nil,
-                                  registrationCost: "10.11", currency: "USD"),
+                                  registrationCost: "10.11", renewalCost: "12.20", currency: "USD"),
         ])
     }
 
@@ -114,7 +114,7 @@ struct HTTPCloudflareClientRegistrarTests {
         let results = try await client.checkDomainAvailability(domains: ["taken.dev"], apiToken: "t")
         #expect(results == [
             RegistrarDomainCheck(name: "taken.dev", registrable: false, reason: "domain_unavailable",
-                                  registrationCost: nil, currency: nil),
+                                  registrationCost: nil, renewalCost: nil, currency: nil),
         ])
     }
 
@@ -125,7 +125,7 @@ struct HTTPCloudflareClientRegistrarTests {
             "/accounts?per_page=1": (200, accountsJSON),
             "/registrar/registrations": (201, registerJSON),
         ]))
-        let outcome = try await client.registerDomain(name: "example.dev", apiToken: "t")
+        let outcome = try await client.registerDomain(name: "example.dev", autoRenew: true, apiToken: "t")
         #expect(outcome == .succeeded)
     }
 
@@ -136,7 +136,7 @@ struct HTTPCloudflareClientRegistrarTests {
             "/accounts?per_page=1": (200, accountsJSON),
             "/registrar/registrations": (201, registerJSON),
         ]))
-        let outcome = try await client.registerDomain(name: "example.dev", apiToken: "t")
+        let outcome = try await client.registerDomain(name: "example.dev", autoRenew: true, apiToken: "t")
         #expect(outcome == .actionRequired)
     }
 
@@ -147,7 +147,7 @@ struct HTTPCloudflareClientRegistrarTests {
             "/accounts?per_page=1": (200, accountsJSON),
             "/registrar/registrations": (201, registerJSON),
         ]))
-        let outcome = try await client.registerDomain(name: "example.dev", apiToken: "t")
+        let outcome = try await client.registerDomain(name: "example.dev", autoRenew: true, apiToken: "t")
         #expect(outcome == .blocked)
     }
 
@@ -165,7 +165,7 @@ struct HTTPCloudflareClientRegistrarTests {
             // the register route again and this test would falsely pass/fail on stale state.
             "example.dev/registration-status": (200, statusJSON),
         ]))
-        let outcome = try await client.registerDomain(name: "example.dev", apiToken: "t")
+        let outcome = try await client.registerDomain(name: "example.dev", autoRenew: true, apiToken: "t")
         #expect(outcome == .succeeded)
     }
 
@@ -178,7 +178,7 @@ struct HTTPCloudflareClientRegistrarTests {
             // See the comment in `registerAsyncThenSucceeds` above — same collision-avoidance need.
             "example.dev/registration-status": (200, acceptedJSON),
         ]))
-        let outcome = try await client.registerDomain(name: "example.dev", apiToken: "t")
+        let outcome = try await client.registerDomain(name: "example.dev", autoRenew: true, apiToken: "t")
         #expect(outcome == .stillProcessing)
     }
 
@@ -189,7 +189,7 @@ struct HTTPCloudflareClientRegistrarTests {
             "/accounts?per_page=1": (200, accountsJSON),
             "/registrar/registrations": (201, registerJSON),
         ]))
-        let outcome = try await client.registerDomain(name: "example.dev", apiToken: "t")
+        let outcome = try await client.registerDomain(name: "example.dev", autoRenew: true, apiToken: "t")
         guard case .failed(let reason) = outcome else {
             Issue.record("expected .failed, got \(outcome)"); return
         }
@@ -207,7 +207,7 @@ struct HTTPCloudflareClientRegistrarTests {
             "/accounts?per_page=1": (200, accountsJSON),
             "/registrar/registrations": (201, registerJSON),
         ]))
-        let outcome = try await client.registerDomain(name: "example.dev", apiToken: "t")
+        let outcome = try await client.registerDomain(name: "example.dev", autoRenew: true, apiToken: "t")
         #expect(outcome == .stillProcessing)
     }
 
@@ -218,7 +218,7 @@ struct HTTPCloudflareClientRegistrarTests {
             "/registrar/registrations": (401, "{\"success\":false}"),
         ]))
         await #expect(throws: CloudflareError.unauthorized) {
-            _ = try await client.registerDomain(name: "example.dev", apiToken: "bad")
+            _ = try await client.registerDomain(name: "example.dev", autoRenew: true, apiToken: "bad")
         }
     }
 
@@ -241,7 +241,7 @@ struct HTTPCloudflareClientRegistrarTests {
 
         _ = try await client.searchDomains(query: "example", apiToken: "t")
         _ = try await client.checkDomainAvailability(domains: ["example.dev"], apiToken: "t")
-        _ = try await client.registerDomain(name: "example.dev", apiToken: "t")
+        _ = try await client.registerDomain(name: "example.dev", autoRenew: true, apiToken: "t")
 
         let registrarRequests = spy.requests.filter { $0.url?.path.contains("/registrar/") == true }
         #expect(registrarRequests.count == 3)
@@ -249,5 +249,90 @@ struct HTTPCloudflareClientRegistrarTests {
             let path = try #require(request.url?.path)
             #expect(path.contains("/accounts/acct123/registrar/"))
         }
+    }
+
+    // MARK: Automatic renewal (#2778)
+
+    @Test("registerDomain sends the owner's renewal answer, and the one year that the price is for", arguments: [true, false])
+    func registerSendsAutoRenew(autoRenew: Bool) async throws {
+        let spy = TransportSpy()
+        let client = HTTPCloudflareClient(transport: spyTransport([
+            "/accounts?per_page=1": (200, accountsJSON),
+            "/registrar/registrations": (201, #"{"success":true,"errors":[],"messages":[],"result":{"state":"succeeded"}}"#),
+        ], spy: spy))
+        _ = try await client.registerDomain(name: "example.dev", autoRenew: autoRenew, apiToken: "t")
+
+        let sent = try #require(spy.requests.last)
+        #expect(sent.httpMethod == "POST")
+        let body = try JSONSerialization.jsonObject(with: try #require(sent.httpBody)) as? [String: Any]
+        #expect(body?["domain_name"] as? String == "example.dev")
+        #expect(body?["auto_renew"] as? Bool == autoRenew)
+        #expect(body?["years"] as? Int == 1)
+        #expect(body?.count == 3)
+    }
+
+    @Test("registration decodes a domain that the account registered")
+    func registrationDecodes() async throws {
+        let json = #"{"success":true,"errors":[],"messages":[],"result":{"domain_name":"example.com","status":"active","created_at":"2026-01-15T10:00:00Z","expires_at":"2027-01-15T10:00:00Z","auto_renew":false,"privacy_mode":"redaction","locked":true}}"#
+        let client = HTTPCloudflareClient(transport: fakeTransport([
+            "/accounts?per_page=1": (200, accountsJSON),
+            "/accounts/acct123/registrar/registrations/example.com": (200, json),
+        ]))
+        #expect(try await client.registration(domain: "example.com", apiToken: "t") == RegistrarRegistration(
+            domain: "example.com", status: "active", expiresAt: "2027-01-15T10:00:00Z", autoRenew: false))
+    }
+
+    @Test("registration is nil for a domain Cloudflare doesn't know or can't register", arguments: [404, 400])
+    func registrationNotFound(status: Int) async throws {
+        let client = HTTPCloudflareClient(transport: fakeTransport([
+            "/accounts?per_page=1": (200, accountsJSON),
+            "/registrar/registrations/": (status, #"{"success":false,"errors":[{"code":10000,"message":"Domain not found"}],"messages":[],"result":null}"#),
+        ]))
+        #expect(try await client.registration(domain: "www.example.com", apiToken: "t") == nil)
+    }
+
+    @Test("registration surfaces a refusal, which is not the same as no registration")
+    func registrationUnauthorized() async {
+        let client = HTTPCloudflareClient(transport: fakeTransport([
+            "/accounts?per_page=1": (200, accountsJSON),
+            "/registrar/registrations/": (403, #"{"success":false}"#),
+        ]))
+        await #expect(throws: CloudflareError.unauthorized) {
+            _ = try await client.registration(domain: "example.com", apiToken: "bad")
+        }
+    }
+
+    @Test("a typed address can't reach another API path")
+    func registrationPathIsEscaped() {
+        #expect(HTTPCloudflareClient.registrationPath(accountID: "a", domain: "example.com/x?y")
+            == "/accounts/a/registrar/registrations/example.com%2Fx%3Fy")
+    }
+
+    @Test("setAutoRenew patches only auto_renew", arguments: [true, false])
+    func setAutoRenewPatches(enabled: Bool) async throws {
+        let spy = TransportSpy()
+        let client = HTTPCloudflareClient(transport: spyTransport([
+            "/accounts?per_page=1": (200, accountsJSON),
+            "/registrar/registrations/example.com": (200, #"{"success":true,"errors":[],"messages":[],"result":{"state":"succeeded","completed":true}}"#),
+        ], spy: spy))
+        #expect(try await client.setAutoRenew(domain: "example.com", enabled: enabled, apiToken: "t") == .succeeded)
+
+        let sent = try #require(spy.requests.last)
+        #expect(sent.httpMethod == "PATCH")
+        #expect(sent.url?.path.hasSuffix("/accounts/acct123/registrar/registrations/example.com") == true)
+        let body = try JSONSerialization.jsonObject(with: try #require(sent.httpBody)) as? [String: Any]
+        #expect(body?["auto_renew"] as? Bool == enabled)
+        #expect(body?.count == 1)
+    }
+
+    @Test("a slow setAutoRenew is polled at update-status, not at registration-status")
+    func setAutoRenewPolls() async throws {
+        let client = HTTPCloudflareClient(transport: fakeTransport([
+            "/accounts?per_page=1": (200, accountsJSON),
+            "/registrar/registrations/example.com": (202, #"{"success":true,"errors":[],"messages":[],"result":{"state":"in_progress"}}"#),
+            "/registrar/registrations/example.com/update-status": (200, #"{"success":true,"errors":[],"messages":[],"result":{"state":"failed"}}"#),
+        ]))
+        let outcome = try await client.setAutoRenew(domain: "example.com", enabled: true, apiToken: "t")
+        #expect(outcome == .failed(reason: "Cloudflare reported the renewal change failed."))
     }
 }

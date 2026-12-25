@@ -62,6 +62,19 @@
     "%@ already moved to another account." : {
 
     },
+    "%@ doesn't renew automatically. Your site's address stops working when it expires on %@, unless you renew it." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "%1$@ doesn't renew automatically. Your site's address stops working when it expires on %2$@, unless you renew it."
+          }
+        }
+      }
+    },
+    "%@ doesn't renew automatically. Your site's address stops working when it expires, unless you renew it." : {
+
+    },
     "%@ isn't confirmed yet. Open the link in Cloudflare's email, then choose Check Again." : {
 
     },
@@ -140,6 +153,9 @@
       }
     },
     "%@ signed you in under another address." : {
+
+    },
+    "%@ the first year" : {
 
     },
     "%@ tool" : {
@@ -908,6 +924,12 @@
 
     },
     "Anglesite can't read this sign-in" : {
+
+    },
+    "Anglesite couldn't check whether %@ renews automatically." : {
+
+    },
+    "Anglesite couldn't confirm the renewal change for %@." : {
 
     },
     "Anglesite couldn't finish forwarding for %@." : {
@@ -2061,6 +2083,9 @@
     "Ask the site's owner to add your site's address to their contacts." : {
 
     },
+    "Asking Cloudflare…" : {
+
+    },
     "Asks Cloudflare to group repeated errors from your site's Workers, and sends errors that come from a Worker's own code to its authors so they can fix them. Only the kind of error and where in the Worker's code it happened are sent — never the error text, your visitors' requests, or your site's address. Takes effect the next time you publish, and only on sites with Workers turned on." : {
 
     },
@@ -2128,6 +2153,12 @@
 
     },
     "Automatic publishing pauses afterwards, so your newer changes don't replace it." : {
+
+    },
+    "Automatic renewal of %@ is still off." : {
+
+    },
+    "Automatic renewal of %@ is still on." : {
 
     },
     "Available once both AI Answers and AI Training are set to Disallow. Refusing a crawler while still permitting what it does would contradict itself." : {
@@ -2339,6 +2370,9 @@
     "By default, Anglesite saves new and imported site packages to the Anglesite folder in iCloud Drive, falling back to `~/Sites/` when iCloud is unavailable. Override this for development or testing." : {
 
     },
+    "Check it on Cloudflare" : {
+
+    },
     "Check that the Cloudflare account allows Artifacts, or use GitHub under Other Options." : {
 
     },
@@ -2355,6 +2389,18 @@
 
     },
     "Click the switch to try again." : {
+
+    },
+    "Close this sheet, then open it again to see whether automatic renewal is on." : {
+
+    },
+    "Cloudflare charges %@ a year to the same payment method, up to 30 days before the domain expires. The price can change. You can turn this off at any time." : {
+
+    },
+    "Cloudflare charges the payment method of your Cloudflare account each year, up to 30 days before the domain expires. The price can change. You can turn this off at any time." : {
+
+    },
+    "Cloudflare is still making this change. Open this sheet again in a few minutes to see the result." : {
 
     },
     "Cloudflare no longer had this version, so Anglesite built it again. Its pages can look a little different from before." : {
@@ -4752,6 +4798,9 @@
     "It couldn't be checked, so it's being held back to be safe." : {
 
     },
+    "It doesn't renew automatically. To change that, open Website ▸ Connect a Domain…" : {
+
+    },
     "It has a Fediverse account, and Anglesite can't check that its followers will follow this site." : {
 
     },
@@ -4777,6 +4826,9 @@
 
     },
     "It links to a page for editing the site." : {
+
+    },
+    "It renews automatically each year. To change that, open Website ▸ Connect a Domain…" : {
 
     },
     "It replaces your site's password when you publish. Apps that are already signed in stay signed in." : {
@@ -6024,6 +6076,9 @@
     "Open your Cloudflare dashboard to see why, or choose a different domain." : {
 
     },
+    "Open your Cloudflare dashboard to see why." : {
+
+    },
     "Open your email provider's settings for your domain." : {
 
     },
@@ -6622,6 +6677,15 @@
     "Quarantined copies" : {
 
     },
+    "Renew %@ automatically every year?" : {
+
+    },
+    "Renew automatically every year" : {
+
+    },
+    "Renews automatically each year. Cloudflare charges your account up to 30 days before the domain expires." : {
+
+    },
     "RSL" : {
 
     },
@@ -7027,6 +7091,9 @@
 
     },
     "Runs one read-only check of the live preview in Safari — console errors, failed network requests, a page-content summary, and a screenshot. It never changes your site." : {
+
+    },
+    "See the price on Cloudflare" : {
 
     },
     "See Workers AI Prices" : {
@@ -8002,6 +8069,15 @@
 
     },
     "TTL" : {
+
+    },
+    "Turn Off Automatic Renewal" : {
+
+    },
+    "Turn On Automatic Renewal" : {
+
+    },
+    "Turn On Automatic Renewal…" : {
 
     },
     "TXT %@" : {
@@ -9642,6 +9718,9 @@
 
     },
     "Your Site's Address" : {
+
+    },
+    "Your site's address stops working when the domain expires, unless you renew it on Cloudflare first. Renewal costs %@ a year now." : {
 
     },
     "Your site's existing search (Pagefind) keeps working for free either way — AI Search's conversational answers are an opt-in upgrade above it, not a replacement." : {

@@ -30,6 +30,48 @@ private actor ControllableRDAPLookupService: RDAPLookupService {
     }
 }
 
+/// The account's registrations (#2778). By default it has none, as for a domain that the owner
+/// bought from another company. Never the production service: that one reads the Keychain.
+private actor FakeRegistrations: RegistrarOperationsService {
+    private var registration: RegistrarRegistration?
+    private var changeResult: Result<RegistrarRegistrationOutcome, RegistrarOperationError> = .success(.succeeded)
+    private var changeGate: AsyncStream<Void>?
+    private(set) var changes: [Bool] = []
+    private let lookupError: RegistrarOperationError?
+
+    init(_ registration: RegistrarRegistration? = nil, lookupError: RegistrarOperationError? = nil) {
+        self.registration = registration
+        self.lookupError = lookupError
+    }
+
+    func setChangeResult(_ result: Result<RegistrarRegistrationOutcome, RegistrarOperationError>) { changeResult = result }
+    /// Holds the next change until the returned continuation finishes.
+    func holdChange() -> AsyncStream<Void>.Continuation {
+        let (stream, continuation) = AsyncStream<Void>.makeStream()
+        changeGate = stream
+        return continuation
+    }
+
+    func registration(forHostname hostname: String) async -> Result<RegistrarRegistration?, RegistrarOperationError> {
+        if let lookupError { return .failure(lookupError) }
+        return .success(registration)
+    }
+    func setAutoRenew(domain: String, enabled: Bool) async -> Result<RegistrarRegistrationOutcome, RegistrarOperationError> {
+        changes.append(enabled)
+        if let changeGate { for await _ in changeGate {} }
+        if case .success(.succeeded) = changeResult, let old = registration {
+            registration = RegistrarRegistration(
+                domain: old.domain, status: old.status, expiresAt: old.expiresAt, autoRenew: enabled)
+        }
+        return changeResult
+    }
+    func searchDomains(query: String) async -> Result<[String], RegistrarOperationError> { .success([]) }
+    func checkDomainAvailability(domains: [String]) async -> Result<[RegistrarDomainCheck], RegistrarOperationError> { .success([]) }
+    func registerDomain(name: String, autoRenew: Bool) async -> Result<RegistrarRegistrationOutcome, RegistrarOperationError> {
+        .failure(.noToken)
+    }
+}
+
 /// `.timeLimit`: see #1349 — the full `AnglesiteAppTests` target has hung indefinitely under
 /// local machine contention (many concurrent `swift test` runs oversubscribing the cooperative
 /// thread pool), with this suite one of the observed stall points. A wedged test now fails as an
@@ -43,7 +85,7 @@ private actor ControllableRDAPLookupService: RDAPLookupService {
     }
 
     @Test func openSheetResetsToChoosingPhase() throws {
-        let model = ConnectDomainModel(rdap: FakeRDAPLookupService(result: nil))
+        let model = ConnectDomainModel(rdap: FakeRDAPLookupService(result: nil), registrar: FakeRegistrations())
         let (site, dir) = try makeSite()
         defer { try? FileManager.default.removeItem(at: dir) }
         model.configure(site: site)
@@ -57,7 +99,7 @@ private actor ControllableRDAPLookupService: RDAPLookupService {
     }
 
     @Test func notNowDismissesWithoutWritingSiteConfig() throws {
-        let model = ConnectDomainModel(rdap: FakeRDAPLookupService(result: nil))
+        let model = ConnectDomainModel(rdap: FakeRDAPLookupService(result: nil), registrar: FakeRegistrations())
         let (site, dir) = try makeSite()
         defer { try? FileManager.default.removeItem(at: dir) }
         model.configure(site: site)
@@ -70,7 +112,7 @@ private actor ControllableRDAPLookupService: RDAPLookupService {
     }
 
     @Test func chooseBuyRecordsIntentAndDismisses() throws {
-        let model = ConnectDomainModel(rdap: FakeRDAPLookupService(result: nil))
+        let model = ConnectDomainModel(rdap: FakeRDAPLookupService(result: nil), registrar: FakeRegistrations())
         let (site, dir) = try makeSite()
         defer { try? FileManager.default.removeItem(at: dir) }
         model.configure(site: site)
@@ -112,7 +154,7 @@ private actor ControllableRDAPLookupService: RDAPLookupService {
     }
 
     @Test func beginTransferThenSubmitRecordsHostnameAndTransitionsToConnected() throws {
-        let model = ConnectDomainModel(rdap: FakeRDAPLookupService(result: nil))
+        let model = ConnectDomainModel(rdap: FakeRDAPLookupService(result: nil), registrar: FakeRegistrations())
         let (site, dir) = try makeSite()
         defer { try? FileManager.default.removeItem(at: dir) }
         model.configure(site: site)
@@ -131,7 +173,7 @@ private actor ControllableRDAPLookupService: RDAPLookupService {
     }
 
     @Test func submitTransferWithEmptyHostnameIsANoOp() throws {
-        let model = ConnectDomainModel(rdap: FakeRDAPLookupService(result: nil))
+        let model = ConnectDomainModel(rdap: FakeRDAPLookupService(result: nil), registrar: FakeRegistrations())
         let (site, dir) = try makeSite()
         defer { try? FileManager.default.removeItem(at: dir) }
         model.configure(site: site)
@@ -146,7 +188,7 @@ private actor ControllableRDAPLookupService: RDAPLookupService {
     }
 
     @Test func openSheetJumpsToConnectedWhenTransferAlreadyDeclared() throws {
-        let model = ConnectDomainModel(rdap: FakeRDAPLookupService(result: nil))
+        let model = ConnectDomainModel(rdap: FakeRDAPLookupService(result: nil), registrar: FakeRegistrations())
         let (site, dir) = try makeSite()
         defer { try? FileManager.default.removeItem(at: dir) }
         model.configure(site: site)
@@ -160,7 +202,7 @@ private actor ControllableRDAPLookupService: RDAPLookupService {
     }
 
     @Test func openSheetStaysAtChoosingWhenChoiceIsBuy() throws {
-        let model = ConnectDomainModel(rdap: FakeRDAPLookupService(result: nil))
+        let model = ConnectDomainModel(rdap: FakeRDAPLookupService(result: nil), registrar: FakeRegistrations())
         let (site, dir) = try makeSite()
         defer { try? FileManager.default.removeItem(at: dir) }
         model.configure(site: site)
@@ -173,7 +215,7 @@ private actor ControllableRDAPLookupService: RDAPLookupService {
     }
 
     @Test func openSheetSeedsRegistrarInfoFromCachedAnglesiteJSON() throws {
-        let model = ConnectDomainModel(rdap: FakeRDAPLookupService(result: nil))
+        let model = ConnectDomainModel(rdap: FakeRDAPLookupService(result: nil), registrar: FakeRegistrations())
         let (site, dir) = try makeSite()
         defer { try? FileManager.default.removeItem(at: dir) }
         model.configure(site: site)
@@ -189,7 +231,7 @@ private actor ControllableRDAPLookupService: RDAPLookupService {
 
     @Test func submitTransferPersistsFreshRegistrarLookup() async throws {
         let fake = FakeRDAPLookupService(result: RDAPDomainInfo(registrar: "Namecheap", expiresAt: "2028-01-01T00:00:00Z"))
-        let model = ConnectDomainModel(rdap: fake)
+        let model = ConnectDomainModel(rdap: fake, registrar: FakeRegistrations())
         let (site, dir) = try makeSite()
         defer { try? FileManager.default.removeItem(at: dir) }
         model.configure(site: site)
@@ -207,7 +249,7 @@ private actor ControllableRDAPLookupService: RDAPLookupService {
     }
 
     @Test func failedLookupDoesNotClobberCachedRegistrarInfo() async throws {
-        let model = ConnectDomainModel(rdap: FakeRDAPLookupService(result: nil))
+        let model = ConnectDomainModel(rdap: FakeRDAPLookupService(result: nil), registrar: FakeRegistrations())
         let (site, dir) = try makeSite()
         defer { try? FileManager.default.removeItem(at: dir) }
         model.configure(site: site)
@@ -228,7 +270,7 @@ private actor ControllableRDAPLookupService: RDAPLookupService {
     /// clobber `isLookingUpRegistrarInfo` after the newer lookup already cleared it.
     @Test func reopeningBeforeFirstLookupResolvesKeepsNewerResult() async throws {
         let fake = ControllableRDAPLookupService()
-        let model = ConnectDomainModel(rdap: fake)
+        let model = ConnectDomainModel(rdap: fake, registrar: FakeRegistrations())
         let (site, dir) = try makeSite()
         defer { try? FileManager.default.removeItem(at: dir) }
         model.configure(site: site)
@@ -269,7 +311,7 @@ private actor ControllableRDAPLookupService: RDAPLookupService {
     /// fix; it must seed `hostnameInput` with the current hostname so re-submitting a corrected
     /// value doesn't require retyping from scratch.
     @Test func beginChangeDomainSeedsHostnameAndTransitionsToEnteringHostname() throws {
-        let model = ConnectDomainModel(rdap: FakeRDAPLookupService(result: nil))
+        let model = ConnectDomainModel(rdap: FakeRDAPLookupService(result: nil), registrar: FakeRegistrations())
         let (site, dir) = try makeSite()
         defer { try? FileManager.default.removeItem(at: dir) }
         model.configure(site: site)
@@ -285,7 +327,7 @@ private actor ControllableRDAPLookupService: RDAPLookupService {
     }
 
     @Test func beginChangeDomainIsANoOpOutsideConnectedPhase() throws {
-        let model = ConnectDomainModel(rdap: FakeRDAPLookupService(result: nil))
+        let model = ConnectDomainModel(rdap: FakeRDAPLookupService(result: nil), registrar: FakeRegistrations())
         let (site, dir) = try makeSite()
         defer { try? FileManager.default.removeItem(at: dir) }
         model.configure(site: site)
@@ -303,7 +345,7 @@ private actor ControllableRDAPLookupService: RDAPLookupService {
     /// hostname — so reopening (or the fresh submit itself, before any new lookup resolves) could
     /// display the *old* domain's registrar as if it belonged to the *new* one.
     @Test func changingDomainClearsStaleRegistrarInfoForNewHostname() async throws {
-        let model = ConnectDomainModel(rdap: FakeRDAPLookupService(result: nil))
+        let model = ConnectDomainModel(rdap: FakeRDAPLookupService(result: nil), registrar: FakeRegistrations())
         let (site, dir) = try makeSite()
         defer { try? FileManager.default.removeItem(at: dir) }
         model.configure(site: site)
@@ -345,7 +387,7 @@ private actor ControllableRDAPLookupService: RDAPLookupService {
     /// concurrent producer must survive untouched, with no registrar attached to it.
     @Test func persistRegistrarInfoSkipsWhenOnDiskHostnameNoLongerMatches() async throws {
         let fake = ControllableRDAPLookupService()
-        let model = ConnectDomainModel(rdap: fake)
+        let model = ConnectDomainModel(rdap: fake, registrar: FakeRegistrations())
         let (site, dir) = try makeSite()
         defer { try? FileManager.default.removeItem(at: dir) }
         model.configure(site: site)
@@ -367,5 +409,138 @@ private actor ControllableRDAPLookupService: RDAPLookupService {
         #expect(saved.domain?.hostname == "other.example.com")
         #expect(saved.domain?.registrar == nil)
         #expect(saved.domain?.expiresAt == nil)
+    }
+
+    // MARK: Automatic renewal (#2778)
+
+    private func openConnected(_ registrar: FakeRegistrations, dir: URL, site: CurrentSite) async throws -> ConnectDomainModel {
+        let model = ConnectDomainModel(rdap: FakeRDAPLookupService(result: nil), registrar: registrar)
+        model.configure(site: site)
+        try DomainConfigStore(sourceDirectory: dir).save(
+            DomainConfig(domain: .init(hostname: "example.com", choice: "transfer", attach: true)))
+        model.openSheet()
+        await model.renewalLookupTask?.value
+        return model
+    }
+
+    private func registration(status: String = "active", autoRenew: Bool = false) -> RegistrarRegistration {
+        RegistrarRegistration(
+            domain: "example.com", status: status, expiresAt: "2027-08-13T04:00:00Z", autoRenew: autoRenew)
+    }
+
+    @Test func domainBoughtEarlierShowsRenewalOffAndTurnsOnOnlyWhenAsked() async throws {
+        let registrar = FakeRegistrations(registration())
+        let (site, dir) = try makeSite()
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let model = try await openConnected(registrar, dir: dir, site: site)
+
+        #expect(model.renewal == .init(domain: "example.com", expiresAt: "2027-08-13T04:00:00Z", isOn: false))
+        #expect(await registrar.changes.isEmpty)
+
+        model.setAutomaticRenewal(true)
+        #expect(model.renewal?.isChanging == true)
+        // A second click while the first is under way sends nothing.
+        model.setAutomaticRenewal(true)
+        await model.renewalChangeTask?.value
+
+        #expect(model.renewal == .init(domain: "example.com", expiresAt: "2027-08-13T04:00:00Z", isOn: true))
+        #expect(await registrar.changes == [true])
+    }
+
+    @Test func renewalCanBeTurnedOff() async throws {
+        let registrar = FakeRegistrations(registration(autoRenew: true))
+        let (site, dir) = try makeSite()
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let model = try await openConnected(registrar, dir: dir, site: site)
+
+        model.setAutomaticRenewal(false)
+        await model.renewalChangeTask?.value
+
+        #expect(model.renewal?.isOn == false)
+        #expect(await registrar.changes == [false])
+    }
+
+    /// Another company's domain, and one that has expired: the switch does nothing for either.
+    @Test func renewalIsHiddenForOtherRegistrarsAndExpiredDomains() async throws {
+        let (site, dir) = try makeSite()
+        defer { try? FileManager.default.removeItem(at: dir) }
+        #expect(try await openConnected(FakeRegistrations(), dir: dir, site: site).renewal == nil)
+        let expired = FakeRegistrations(registration(status: "expired"))
+        #expect(try await openConnected(expired, dir: dir, site: site).renewal == nil)
+    }
+
+    /// The owner of a Cloudflare domain hears that the check failed. For another company's domain, or
+    /// with no sign-in, the sheet stays silent.
+    @Test func failedRenewalLookupIsSaidOnlyForCloudflareDomains() async throws {
+        let (site, dir) = try makeSite()
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let refused = RegistrarOperationError.cloudflare(.unauthorized)
+        let cases: [(String, RegistrarOperationError?, Bool)] = [
+            ("Cloudflare, Inc.", refused, true),
+            ("CloudFlare, Inc.", .connection(detail: "offline"), true),
+            ("Cloudflare, Inc.", .noToken, false),
+            ("Cloudflare, Inc.", nil, false),
+            ("Namecheap", refused, false),
+        ]
+        for (company, error, isSaid) in cases {
+            let model = ConnectDomainModel(
+                rdap: FakeRDAPLookupService(result: RDAPDomainInfo(registrar: company, expiresAt: nil)),
+                registrar: FakeRegistrations(lookupError: error))
+            model.configure(site: site)
+            try DomainConfigStore(sourceDirectory: dir).save(
+                DomainConfig(domain: .init(hostname: "example.com", choice: "transfer", attach: true)))
+            model.openSheet()
+            #expect(!model.isRenewalUnknown)
+            await model.renewalLookupTask?.value
+            repeat { await Task.yield() } while model.isLookingUpRegistrarInfo
+
+            #expect(model.renewal == nil)
+            #expect(model.isRenewalUnknown == isSaid, "\(company), \(String(describing: error))")
+        }
+    }
+
+    @Test func aChangeThatDidNotWorkKeepsTheOldStateAndSaysSo() async throws {
+        let (site, dir) = try makeSite()
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let refused = RegistrarOperationError.cloudflare(.unauthorized)
+        let cases: [(Result<RegistrarRegistrationOutcome, RegistrarOperationError>, ConnectDomainModel.Renewal.Note)] = [
+            (.success(.stillProcessing), .stillProcessing),
+            (.success(.blocked), .stillProcessing),
+            (.success(.failed(reason: "No.")),
+             .failed(DomainFailureCopy.renewalNotChanged(domain: "example.com", turningOn: true, reason: "No."))),
+            (.success(.actionRequired),
+             .failed(DomainFailureCopy.renewalNotChanged(domain: "example.com", turningOn: true, reason: nil))),
+            (.failure(refused), .failed(DomainFailureCopy.renewal(refused, turningOn: true, domain: "example.com"))),
+        ]
+        for (result, note) in cases {
+            let registrar = FakeRegistrations(registration())
+            await registrar.setChangeResult(result)
+            let model = try await openConnected(registrar, dir: dir, site: site)
+            model.setAutomaticRenewal(true)
+            await model.renewalChangeTask?.value
+            #expect(model.renewal?.isOn == false)
+            #expect(model.renewal?.isChanging == false)
+            #expect(model.renewal?.note == note)
+        }
+    }
+
+    /// Closing the sheet during a change doesn't stop it, and a sheet that opens again meanwhile
+    /// reads the state after the change, not before it.
+    @Test func reopeningDuringAChangeShowsTheResult() async throws {
+        let registrar = FakeRegistrations(registration())
+        let gate = await registrar.holdChange()
+        let (site, dir) = try makeSite()
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let model = try await openConnected(registrar, dir: dir, site: site)
+
+        model.setAutomaticRenewal(true)
+        model.dismissSheet()
+        model.openSheet()
+        #expect(model.renewal == nil)
+
+        gate.finish()
+        await model.renewalLookupTask?.value
+        #expect(model.renewal?.isOn == true)
+        #expect(model.renewal?.isChanging == false)
     }
 }

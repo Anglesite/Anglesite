@@ -5,9 +5,10 @@ import AnglesiteCore
 /// first-publish nudge in `DeployDrawerView` and permanently from `Website ▸ Connect a Domain…`.
 /// Every domain-declaration action is a synchronous local file write via `ConnectDomainCommand` —
 /// no network calls, unlike `HardenModel`/`DomainModel`. The actual Workers Custom Domain attach
-/// stays owned by `CustomDomainAttachCommand`, which already runs on every deploy. The one
-/// exception is registrar/expiration lookup (#1194): a passive, best-effort RDAP query that never
-/// blocks or gates anything else in this sheet.
+/// stays owned by `CustomDomainAttachCommand`, which already runs on every deploy. There are two
+/// exceptions, and neither blocks or gates anything else in this sheet: the registrar/expiration
+/// lookup (#1194), a passive, best-effort RDAP query, and automatic renewal (#2778), which is read
+/// from the owner's Cloudflare account and changed only when the owner asks.
 @MainActor
 @Observable
 final class ConnectDomainModel {
@@ -26,6 +27,25 @@ final class ConnectDomainModel {
         case unavailable
     }
 
+    /// Whether Cloudflare renews the connected domain by itself (#2778). Domains bought in Anglesite
+    /// before that issue all have this off.
+    struct Renewal: Equatable {
+        enum Note: Equatable {
+            /// Cloudflare accepted the change and hasn't finished it.
+            case stillProcessing
+            case failed(OwnerFacingCopy.Failure)
+        }
+
+        /// The registered domain, which is `example.com` for a site at `www.example.com`.
+        let domain: String
+        /// Raw ISO 8601 date, like ``RDAPDomainInfo/expiresAt``.
+        let expiresAt: String?
+        var isOn: Bool
+        var isChanging = false
+        /// What to say about the last change, if it didn't simply work.
+        var note: Note?
+    }
+
     private(set) var phase: Phase = .choosing
     var sheetPresented: Bool = false
     var hostnameInput: String = ""
@@ -34,6 +54,23 @@ final class ConnectDomainModel {
     /// background `Task` `loadRegistrarInfo` spawns to finish, the same role `DomainModel.isRunning`
     /// plays for its own async work.
     private(set) var isLookingUpRegistrarInfo: Bool = false
+
+    /// `nil` unless the owner's Cloudflare account has registered the connected domain.
+    private(set) var renewal: Renewal?
+    /// Cloudflare gave no answer about renewal. "Not registered in this account" is an answer, and
+    /// without a sign-in the app doesn't ask, so neither sets this.
+    private var renewalLookupFailed = false
+    /// Whether to say that the renewal is unknown. Only for a domain whose registrar is Cloudflare:
+    /// for another company's domain, Cloudflare's silence says nothing about renewal.
+    var isRenewalUnknown: Bool {
+        guard renewalLookupFailed, case .available(let info) = registrarInfo else { return false }
+        return info.registrar?.localizedCaseInsensitiveContains("cloudflare") == true
+    }
+    /// The lookup and the change behind `renewal`, exposed read-only so tests can await them.
+    @ObservationIgnored private(set) var renewalLookupTask: Task<Void, Never>?
+    @ObservationIgnored private(set) var renewalChangeTask: Task<Void, Never>?
+    /// Same role as `registrarLookupGeneration`: a result for an earlier lookup is dropped.
+    @ObservationIgnored private var renewalGeneration = 0
 
     /// Set by `chooseBuy()` right before it dismisses this sheet; consumed by `SiteWindow`'s
     /// `onDismiss` on the `connectDomain` sheet registration to open `BuyDomainSheetView` only
@@ -44,6 +81,7 @@ final class ConnectDomainModel {
     var pendingBuyDomain: Bool = false
 
     private let rdap: any RDAPLookupService
+    private let registrar: any RegistrarOperationsService
     private var registrarLookupTask: Task<Void, Never>?
     private var currentSite: CurrentSite?
     /// Bumped every time `loadRegistrarInfo` starts a new lookup, and captured locally before the
@@ -62,9 +100,13 @@ final class ConnectDomainModel {
     /// owners who prefer registering directly on Cloudflare.
     static let cloudflareDomainsURL = URL(string: "https://www.cloudflare.com/products/registrar/")!
 
-    /// `rdap` is injectable for tests; production callers take the default `RDAPClient`.
-    init(rdap: any RDAPLookupService = RDAPClient()) {
+    /// Both services are injectable for tests; production callers take the defaults.
+    init(
+        rdap: any RDAPLookupService = RDAPClient(),
+        registrar: any RegistrarOperationsService = RegistrarOperations()
+    ) {
         self.rdap = rdap
+        self.registrar = registrar
     }
 
     /// Threaded from `SiteWindowModel.loadAndStart`, mirroring `DomainModel.configure(site:)`.
@@ -84,6 +126,9 @@ final class ConnectDomainModel {
         registrarLookupTask = nil
         isLookingUpRegistrarInfo = false
         registrarInfo = .idle
+        renewalGeneration += 1
+        renewal = nil
+        renewalLookupFailed = false
 
         if let site = currentSite,
            let declared = try? DomainConfigStore(sourceDirectory: site.sourceDirectory).load(),
@@ -91,6 +136,7 @@ final class ConnectDomainModel {
            declared.domain?.choice == NewSiteDomainChoice.transfer.rawValue {
             phase = .connected(hostname: hostname)
             loadRegistrarInfo(hostname: hostname, sourceDirectory: site.sourceDirectory)
+            loadRenewal(hostname: hostname)
         } else {
             phase = .choosing
         }
@@ -147,9 +193,68 @@ final class ConnectDomainModel {
         ConnectDomainCommand.recordTransfer(hostname: hostname, siteDirectory: site.sourceDirectory)
         phase = .connected(hostname: hostname)
         loadRegistrarInfo(hostname: hostname, sourceDirectory: site.sourceDirectory)
+        loadRenewal(hostname: hostname)
+    }
+
+    /// Turns automatic renewal of the connected domain on or off (#2778). Turning it on permits
+    /// Cloudflare to charge the owner's account each year, so the view calls this only after the
+    /// owner agreed to that; nothing else in the app calls it.
+    ///
+    /// Closing the sheet doesn't cancel the change, because Cloudflare may already have it. If the
+    /// sheet opens again meanwhile, `loadRenewal` waits for the change before it reads the state.
+    func setAutomaticRenewal(_ on: Bool) {
+        guard var changing = renewal, !changing.isChanging, changing.isOn != on else { return }
+        changing.isChanging = true
+        changing.note = nil
+        renewal = changing
+        let domain = changing.domain
+        let generation = renewalGeneration
+        renewalChangeTask = Task { @MainActor [weak self, registrar = self.registrar] in
+            let result = await registrar.setAutoRenew(domain: domain, enabled: on)
+            guard let self, generation == self.renewalGeneration, var changed = self.renewal else { return }
+            changed.isChanging = false
+            switch result {
+            case .success(.succeeded):
+                changed.isOn = on
+            case .success(.stillProcessing), .success(.blocked):
+                // "Blocked" waits for the registry and can still finish, so it isn't a refusal.
+                changed.note = .stillProcessing
+            case .success(.failed(let reason)):
+                changed.note = .failed(DomainFailureCopy.renewalNotChanged(domain: domain, turningOn: on, reason: reason))
+            case .success(.actionRequired):
+                changed.note = .failed(DomainFailureCopy.renewalNotChanged(domain: domain, turningOn: on, reason: nil))
+            case .failure(let error):
+                changed.note = .failed(DomainFailureCopy.renewal(error, turningOn: on, domain: domain))
+            }
+            self.renewal = changed
+        }
     }
 
     // MARK: - Private
+
+    /// Reads whether the connected domain renews by itself. Sets nothing until the answer is
+    /// there, and nothing at all for a domain that is no longer active: after a domain expires, the
+    /// owner has to renew it on Cloudflare, and this switch doesn't do that.
+    private func loadRenewal(hostname: String) {
+        renewalGeneration += 1
+        let generation = renewalGeneration
+        renewal = nil
+        renewalLookupFailed = false
+        renewalLookupTask?.cancel()
+        renewalLookupTask = Task { @MainActor [weak self, registrar = self.registrar, change = renewalChangeTask] in
+            await change?.value
+            let result = await registrar.registration(forHostname: hostname)
+            guard let self, generation == self.renewalGeneration else { return }
+            switch result {
+            case .success(let found?) where found.status == "active":
+                self.renewal = Renewal(domain: found.domain, expiresAt: found.expiresAt, isOn: found.autoRenew)
+            case .success, .failure(.noToken):
+                break
+            case .failure:
+                self.renewalLookupFailed = true
+            }
+        }
+    }
 
     /// Seeds `registrarInfo` from whatever's already cached in `anglesite.json` (instant, no
     /// spinner) and kicks off a fresh RDAP lookup in the background. A successful lookup updates

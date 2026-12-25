@@ -1,7 +1,7 @@
 import Foundation
 import AnglesiteCore
 
-/// Owner copy for the Manage Domain (DNS records) and Buy a Domain sheets (#2292). The
+/// Owner copy for the Manage Domain (DNS records), Buy a Domain and Connect a Domain sheets (#2292). The
 /// `CloudflareError` goes only in `detail`, behind Show Details; the next step comes from
 /// `CloudflareFailureCopy`, so these sheets agree with the other Cloudflare sheets.
 enum DomainFailureCopy {
@@ -116,6 +116,51 @@ enum DomainFailureCopy {
                 detail: OwnerPhrasing.technicalDetail(for: cause))
         }
     }
+
+    // MARK: Automatic renewal (#2778)
+
+    /// A renewal change that Anglesite couldn't send, or that Cloudflare refused.
+    static func renewal(_ error: RegistrarOperationError, turningOn: Bool, domain: String) -> OwnerFacingCopy.Failure {
+        let next: String
+        let detail: String?
+        switch error {
+        case .noToken:
+            return OwnerFacingCopy.Failure(summary: CloudflareTokenMessage.notFoundWithHint, detail: nil)
+        case .writeUnconfirmed(let detail):
+            return OwnerFacingCopy.Failure(
+                summary: OwnerPhrasing.compose(
+                    happened: String(localized: "Anglesite couldn't confirm the renewal change for \(domain)."),
+                    next: String(localized: "Close this sheet, then open it again to see whether automatic renewal is on.")),
+                detail: detail)
+        case .connection(let connectionDetail):
+            next = CloudflareFailureCopy.nextStep(forCloudflare: nil, tokenStep: CloudflareFailureCopy.signInAgainStep)
+            detail = connectionDetail
+        case .cloudflare(let cause):
+            next = CloudflareFailureCopy.nextStep(forCloudflare: cause, tokenStep: CloudflareFailureCopy.signInAgainStep)
+            detail = OwnerPhrasing.technicalDetail(for: cause)
+        }
+        return OwnerFacingCopy.Failure(
+            summary: OwnerPhrasing.compose(happened: renewalHappened(turningOn: turningOn, domain: domain), next: next),
+            detail: detail)
+    }
+
+    /// Cloudflare took the renewal change, and then it failed or stopped for something that only the
+    /// owner can do there. `reason` is Cloudflare's, if it gave one.
+    static func renewalNotChanged(domain: String, turningOn: Bool, reason: String?) -> OwnerFacingCopy.Failure {
+        OwnerFacingCopy.Failure(
+            summary: OwnerPhrasing.compose(
+                happened: renewalHappened(turningOn: turningOn, domain: domain),
+                next: String(localized: "Open your Cloudflare dashboard to see why.")),
+            detail: reason)
+    }
+
+    private static func renewalHappened(turningOn: Bool, domain: String) -> String {
+        turningOn
+            ? String(localized: "Automatic renewal of \(domain) is still off.")
+            : String(localized: "Automatic renewal of \(domain) is still on.")
+    }
+
+    // MARK: Registration
 
     /// Cloudflare answered, and the registration failed.
     static func registrationFailed(hostname: String, reason: String) -> OwnerFacingCopy.Failure {

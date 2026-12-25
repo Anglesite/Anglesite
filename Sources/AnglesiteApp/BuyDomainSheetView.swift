@@ -83,6 +83,7 @@ struct BuyDomainSheetView: View {
                     .font(.headline)
                 Text("This charges the payment method on file for your connected Cloudflare account.")
                     .font(.caption).foregroundStyle(.secondary)
+                renewalChoice(candidate)
                 HStack {
                     Button("Cancel") { model.cancelConfirm() }
                     Spacer()
@@ -98,9 +99,19 @@ struct BuyDomainSheetView: View {
                 Text("Purchasing…").foregroundStyle(.secondary)
             }
 
-        case .purchased(let hostname):
-            Label("We'll connect \(hostname) on your next Publish.", systemImage: "checkmark.circle.fill")
-                .labelStyle(.status(.success))
+        case .purchased(let hostname, let renews):
+            VStack(alignment: .leading, spacing: 8) {
+                Label("We'll connect \(hostname) on your next Publish.", systemImage: "checkmark.circle.fill")
+                    .labelStyle(.status(.success))
+                Group {
+                    if renews {
+                        Text("It renews automatically each year. To change that, open Website ▸ Connect a Domain…")
+                    } else {
+                        Text("It doesn't renew automatically. To change that, open Website ▸ Connect a Domain…")
+                    }
+                }
+                .font(.caption).foregroundStyle(.secondary)
+            }
 
         case .needsAccountSetup(let hostname):
             VStack(alignment: .leading, spacing: 8) {
@@ -123,6 +134,25 @@ struct BuyDomainSheetView: View {
                 FailureNote(failure: failure, font: .body)
                 escapeHatch
             }
+        }
+    }
+
+    /// Automatic renewal, on by default, with the yearly price beside it (#2778). Turning it on lets
+    /// Cloudflare charge the account each year, so the price and the date are part of the choice.
+    private func renewalChoice(_ candidate: BuyDomainModel.DomainCandidate) -> some View {
+        VStack(alignment: .leading, spacing: 4) {
+            Toggle("Renew automatically every year", isOn: $model.renewsAutomatically)
+            Group {
+                // `canBuy(_:)` lets no candidate without a renewal price get here.
+                let price = candidate.renewalPriceDisplay ?? "—"
+                if model.renewsAutomatically {
+                    Text("Cloudflare charges \(price) a year to the same payment method, up to 30 days before the domain expires. The price can change. You can turn this off at any time.")
+                } else {
+                    Text("Your site's address stops working when the domain expires, unless you renew it on Cloudflare first. Renewal costs \(price) a year now.")
+                }
+            }
+            .font(.caption).foregroundStyle(.secondary)
+            .fixedSize(horizontal: false, vertical: true)
         }
     }
 
@@ -161,7 +191,7 @@ struct BuyDomainSheetView: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .disabled(!candidate.registrable || candidate.priceDisplay == nil)
+        .disabled(!BuyDomainModel.canBuy(candidate))
     }
 
     private var footer: some View {

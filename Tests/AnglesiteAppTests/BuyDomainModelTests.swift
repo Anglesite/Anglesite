@@ -20,7 +20,7 @@ import AnglesiteTestSupport
         let ops = FakeRegistrarOps()
         await ops.setSearchResult(.success(["example.dev"]))
         await ops.setCheckResult(.success([
-            RegistrarDomainCheck(name: "example.dev", registrable: true, reason: nil, registrationCost: "10.11", currency: "USD"),
+            RegistrarDomainCheck(name: "example.dev", registrable: true, reason: nil, registrationCost: "10.11", renewalCost: "10.11", currency: "USD"),
         ]))
         await ops.setRegisterResult(.success(.succeeded))
 
@@ -49,7 +49,7 @@ import AnglesiteTestSupport
         model.confirmPurchase()
         repeat { await Task.yield() } while model.isRunning
 
-        #expect(model.phase == .purchased(hostname: "example.dev"))
+        #expect(model.phase == .purchased(hostname: "example.dev", renews: true))
         let config = try String(contentsOf: dir.appendingPathComponent(".site-config"), encoding: .utf8)
         #expect(config.contains("DOMAIN_CHOICE=transfer"))
         #expect(config.contains("DOMAIN=example.dev"))
@@ -60,7 +60,7 @@ import AnglesiteTestSupport
         let ops = FakeRegistrarOps()
         await ops.setSearchResult(.success(["taken.dev"]))
         await ops.setCheckResult(.success([
-            RegistrarDomainCheck(name: "taken.dev", registrable: false, reason: "domain_unavailable", registrationCost: nil, currency: nil),
+            RegistrarDomainCheck(name: "taken.dev", registrable: false, reason: "domain_unavailable", registrationCost: nil, renewalCost: nil, currency: nil),
         ]))
 
         let model = BuyDomainModel(ops: ops)
@@ -84,7 +84,7 @@ import AnglesiteTestSupport
         let ops = FakeRegistrarOps()
         await ops.setSearchResult(.success(["example.dev"]))
         await ops.setCheckResult(.success([
-            RegistrarDomainCheck(name: "example.dev", registrable: true, reason: nil, registrationCost: "10.11", currency: "USD"),
+            RegistrarDomainCheck(name: "example.dev", registrable: true, reason: nil, registrationCost: "10.11", renewalCost: "10.11", currency: "USD"),
         ]))
         await ops.setRegisterResult(.success(.actionRequired))
 
@@ -133,7 +133,7 @@ import AnglesiteTestSupport
         let ops = FakeRegistrarOps()
         await ops.setSearchResult(.success(["example.dev"]))
         await ops.setCheckResult(.success([
-            RegistrarDomainCheck(name: "example.dev", registrable: true, reason: nil, registrationCost: "10.11", currency: "USD"),
+            RegistrarDomainCheck(name: "example.dev", registrable: true, reason: nil, registrationCost: "10.11", renewalCost: "10.11", currency: "USD"),
         ]))
         await ops.setRegisterResult(.success(.succeeded))
 
@@ -161,7 +161,7 @@ import AnglesiteTestSupport
         repeat { await Task.yield() } while model.isRunning
 
         #expect(await ops.registeredNames == ["example.dev"])
-        #expect(model.phase == .purchased(hostname: "example.dev"))
+        #expect(model.phase == .purchased(hostname: "example.dev", renews: true))
     }
 
     /// Covers the Fix 4/5 pairing: closing the sheet mid-purchase doesn't cancel the in-flight
@@ -172,7 +172,7 @@ import AnglesiteTestSupport
         let ops = FakeRegistrarOps()
         await ops.setSearchResult(.success(["example.dev"]))
         await ops.setCheckResult(.success([
-            RegistrarDomainCheck(name: "example.dev", registrable: true, reason: nil, registrationCost: "10.11", currency: "USD"),
+            RegistrarDomainCheck(name: "example.dev", registrable: true, reason: nil, registrationCost: "10.11", renewalCost: "10.11", currency: "USD"),
         ]))
         await ops.setRegisterDelay(.milliseconds(150))
         await ops.setRegisterResult(.success(.succeeded))
@@ -207,7 +207,7 @@ import AnglesiteTestSupport
         #expect(candidate.name == "example.dev")
 
         repeat { await Task.yield() } while model.isRunning
-        #expect(model.phase == .purchased(hostname: "example.dev"))
+        #expect(model.phase == .purchased(hostname: "example.dev", renews: true))
         #expect(await ops.registeredNames == ["example.dev"])
     }
 
@@ -238,7 +238,7 @@ import AnglesiteTestSupport
         let ops = FakeRegistrarOps()
         await ops.setSearchResult(.failure(.noToken))
         await ops.setCheckResult(.success([
-            RegistrarDomainCheck(name: "example.dev", registrable: true, reason: nil, registrationCost: "10.11", currency: "USD"),
+            RegistrarDomainCheck(name: "example.dev", registrable: true, reason: nil, registrationCost: "10.11", renewalCost: "10.11", currency: "USD"),
         ]))
 
         let model = BuyDomainModel(ops: ops, signIn: {
@@ -460,7 +460,7 @@ import AnglesiteTestSupport
         let ops = FakeRegistrarOps()
         await ops.setSearchResult(.success(["example.dev"]))
         await ops.setCheckResult(.success([
-            RegistrarDomainCheck(name: "example.dev", registrable: true, reason: nil, registrationCost: nil, currency: nil),
+            RegistrarDomainCheck(name: "example.dev", registrable: true, reason: nil, registrationCost: nil, renewalCost: nil, currency: nil),
         ]))
 
         let model = BuyDomainModel(ops: ops)
@@ -487,9 +487,9 @@ import AnglesiteTestSupport
         let ops = FakeRegistrarOps()
         await ops.setSearchResult(.success(["taken.dev", "example.dev", "also-taken.dev"]))
         await ops.setCheckResult(.success([
-            RegistrarDomainCheck(name: "taken.dev", registrable: false, reason: "domain_unavailable", registrationCost: nil, currency: nil),
-            RegistrarDomainCheck(name: "example.dev", registrable: true, reason: nil, registrationCost: "10.11", currency: "USD"),
-            RegistrarDomainCheck(name: "also-taken.dev", registrable: false, reason: "domain_unavailable", registrationCost: nil, currency: nil),
+            RegistrarDomainCheck(name: "taken.dev", registrable: false, reason: "domain_unavailable", registrationCost: nil, renewalCost: nil, currency: nil),
+            RegistrarDomainCheck(name: "example.dev", registrable: true, reason: nil, registrationCost: "10.11", renewalCost: "10.11", currency: "USD"),
+            RegistrarDomainCheck(name: "also-taken.dev", registrable: false, reason: "domain_unavailable", registrationCost: nil, renewalCost: nil, currency: nil),
         ]))
 
         let model = BuyDomainModel(ops: ops)
@@ -506,6 +506,86 @@ import AnglesiteTestSupport
 
         #expect(candidates.map(\.name) == ["example.dev", "taken.dev", "also-taken.dev"])
     }
+
+    // MARK: Automatic renewal (#2778)
+
+    /// A model with one candidate for sale, whose first year costs less than each later year.
+    private func modelWithCandidate(
+        _ ops: FakeRegistrarOps, site: CurrentSite, renewalCost: String? = "25.00"
+    ) async throws -> (BuyDomainModel, BuyDomainModel.DomainCandidate) {
+        await ops.setSearchResult(.success(["example.dev"]))
+        await ops.setCheckResult(.success([
+            RegistrarDomainCheck(
+                name: "example.dev", registrable: true, reason: nil,
+                registrationCost: "4.16", renewalCost: renewalCost, currency: "USD"),
+        ]))
+        let model = BuyDomainModel(ops: ops)
+        model.configure(site: site)
+        return (model, try await search(model))
+    }
+
+    private struct UnexpectedPhase: Error { let phase: String }
+
+    @Test func renewalIsOnByDefaultWithItsOwnPrice() async throws {
+        let ops = FakeRegistrarOps()
+        let (site, dir) = try makeSite()
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let (model, candidate) = try await modelWithCandidate(ops, site: site)
+
+        #expect(candidate.priceDisplay == "$4.16 the first year")
+        #expect(candidate.renewalPriceDisplay == "$25.00")
+
+        model.selectCandidate(candidate)
+        #expect(model.renewsAutomatically)
+        model.confirmPurchase()
+        repeat { await Task.yield() } while model.isRunning
+
+        #expect(await ops.registeredAutoRenew == [true])
+        #expect(model.phase == .purchased(hostname: "example.dev", renews: true))
+    }
+
+    /// The owner's "no" reaches Cloudflare, and the next domain starts with renewal on again.
+    @Test func turningRenewalOffBuysWithoutItAndDoesNotStick() async throws {
+        let ops = FakeRegistrarOps()
+        let (site, dir) = try makeSite()
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let (model, candidate) = try await modelWithCandidate(ops, site: site)
+
+        model.selectCandidate(candidate)
+        model.renewsAutomatically = false
+        model.confirmPurchase()
+        repeat { await Task.yield() } while model.isRunning
+
+        #expect(await ops.registeredAutoRenew == [false])
+        #expect(model.phase == .purchased(hostname: "example.dev", renews: false))
+
+        model.selectCandidate(try await search(model))
+        #expect(model.renewsAutomatically)
+    }
+
+    private func search(_ model: BuyDomainModel) async throws -> BuyDomainModel.DomainCandidate {
+        model.openSheet()
+        model.queryInput = "example"
+        model.submitSearch()
+        repeat { await Task.yield() } while model.isRunning
+        guard case .results(_, let candidates) = model.phase else {
+            throw UnexpectedPhase(phase: "\(model.phase)")
+        }
+        return try #require(candidates.first)
+    }
+
+    /// Without a renewal price the owner can't agree to the yearly charge, so the domain can't be
+    /// picked, just like one without a first-year price.
+    @Test func candidateWithNoRenewalPriceCannotBeSelected() async throws {
+        let ops = FakeRegistrarOps()
+        let (site, dir) = try makeSite()
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let (model, candidate) = try await modelWithCandidate(ops, site: site, renewalCost: nil)
+
+        #expect(!BuyDomainModel.canBuy(candidate))
+        model.selectCandidate(candidate)
+        #expect(model.phase == .results(query: "example", candidates: [candidate]))
+    }
 }
 
 // MARK: - Fakes
@@ -518,6 +598,8 @@ private actor FakeRegistrarOps: RegistrarOperationsService {
     /// times a real-money `POST /registrar/registrations` would have fired (see the double-submit
     /// regression test).
     private(set) var registeredNames: [String] = []
+    /// The `autoRenew` of each `registerDomain` call, in call order.
+    private(set) var registeredAutoRenew: [Bool] = []
     /// An optional delay `registerDomain` awaits before resolving, so a test can hold two
     /// concurrent calls open at once to observe how many were actually made.
     private var registerDelay: Duration?
@@ -529,11 +611,21 @@ private actor FakeRegistrarOps: RegistrarOperationsService {
 
     func searchDomains(query: String) async -> Result<[String], RegistrarOperationError> { searchResult }
     func checkDomainAvailability(domains: [String]) async -> Result<[RegistrarDomainCheck], RegistrarOperationError> { checkResult }
-    func registerDomain(name: String) async -> Result<RegistrarRegistrationOutcome, RegistrarOperationError> {
+    func registerDomain(
+        name: String, autoRenew: Bool
+    ) async -> Result<RegistrarRegistrationOutcome, RegistrarOperationError> {
         registeredNames.append(name)
+        registeredAutoRenew.append(autoRenew)
         if let registerDelay {
             try? await Task.sleep(for: registerDelay)  // sleep-is-subject: fake's simulated registrar latency, not a wait-then-assert
         }
         return registerResult
+    }
+    // The purchase sheet neither reads nor changes the renewal of a domain it already bought.
+    func registration(forHostname hostname: String) async -> Result<RegistrarRegistration?, RegistrarOperationError> {
+        .success(nil)
+    }
+    func setAutoRenew(domain: String, enabled: Bool) async -> Result<RegistrarRegistrationOutcome, RegistrarOperationError> {
+        .failure(.noToken)
     }
 }
