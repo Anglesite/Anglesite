@@ -16,6 +16,17 @@ This Worker runs the Anglesite editor for a site without a Mac. It starts a cont
 3. In the Cloudflare dashboard, open the Worker, then **Settings** and **Variables and Secrets**. Add a secret with the name `CONTROL_API_SECRET` and the key as its value.
 4. Open the Worker's address. `{"error":"not found"}` means that it is ready. `{"error":"CONTROL_API_SECRET not configured"}` means that step 3 is still to do.
 
+## Check it with a real site
+
+This starts the site, asks for the preview, live reload and the MCP server, and stops the site again. It needs [Node](https://nodejs.org/) 24 on a computer. The site's repository must be an Anglesite site that anyone can read.
+
+```sh
+read -rs CONTROL_API_SECRET && export CONTROL_API_SECRET   # paste the key, then press Return
+node scripts/check-live.ts https://<your Worker's address> https://github.com/<owner>/<site>
+```
+
+It uses the branch `main`. For a different branch, add its name to the end of the command.
+
 ## How it works
 
 The app calls the Worker with `Authorization: Bearer <CONTROL_API_SECRET>`:
