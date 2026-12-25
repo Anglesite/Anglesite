@@ -155,6 +155,12 @@ public enum SecretAccounts {
         "indieauth:\(siteID):new-owner-password"
     }
 
+    /// The key that signs notifications to the owner's Mastodon apps (`WEB_PUSH_KEY`). See
+    /// `MastodonAppAccess`, which makes it.
+    static func webPushKey(siteID: String) -> String {
+        "mastodon-api:\(siteID):web-push-key"
+    }
+
     /// The site's own IndieAuth-issued DPoP-bound access token (V-4.3, #365) — what
     /// `MicrosubClient` presents to the site's deployed `/microsub` endpoint. Deliberately
     /// separate from `cloudflareToken`: this credential is minted by the site itself during

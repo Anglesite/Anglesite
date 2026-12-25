@@ -483,6 +483,7 @@ struct SiteOperationsTests {
         AP_ACTOR_SLUG=amy
         AP_SHARED_INBOX=true
         INDIEAUTH_BEARER_TOKENS_SINCE=2026-12-23T23:45:00Z
+        AP_PUBLISHED=2020-10-21T00:00:00Z
 
         """.write(
             to: site.sourceDirectory.appendingPathComponent(WebsiteAnalyticsAsset.configRelativePath),
@@ -512,6 +513,7 @@ struct SiteOperationsTests {
         #expect(script.contains(#"AP_ACTOR_SLUG: bindings.text("amy")"#))
         #expect(script.contains(#"AP_SHARED_INBOX: bindings.text("true")"#))
         #expect(script.contains(#"INDIEAUTH_BEARER_TOKENS_SINCE: bindings.text("2026-12-23T23:45:00Z")"#))
+        #expect(script.contains(#"AP_PUBLISHED: bindings.text("2020-10-21T00:00:00Z")"#))
         #expect(script.contains(#"SITE_URL: bindings.text("https://cafe.example")"#))
         #expect(script.contains("inbox-kv-id"))
         #expect(script.contains(#"INBOX_FORWARD_EMAIL: bindings.text("alice@cafe.example")"#))

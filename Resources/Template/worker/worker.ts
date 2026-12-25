@@ -23,6 +23,8 @@ import { postUrls } from "./post-type-discovery.ts";
 import {
   createActivityPub,
   createActivitypubMastodonApi,
+  createRemoteInteraction,
+  remoteInteractionLinks,
   ActivityPubObject,
   resolveConfig,
   verifyInboxSignature,
@@ -233,11 +235,23 @@ export interface WorkerEnv extends IndieAuthEnv {
   AP_ALSO_KNOWN_AS?: string;
   AP_PROFILE?: string;
   /**
+   * When the actor was made (ISO 8601), written by the app at the first publish with ActivityPub.
+   * Other servers and the owner's Mastodon apps show it as the join date.
+   */
+  AP_PUBLISHED?: string;
+  /** The P-256 private JWK that signs push notifications to Mastodon apps — see `resolveWebPush`. */
+  WEB_PUSH_KEY?: string;
+  /**
    * `"true"` while the owner lets Mastodon apps read this actor's account (#2687) — see
    * `handleMastodonApi`. The API has no binding of its own: `ACTOR` and `AUTH_DB` are there for
    * other features too, so they can't tell whether it is on.
    */
   MASTODON_API?: string;
+  /**
+   * Since when the owner lets Mastodon apps also post, follow and change the profile, as a UTC time
+   * such as `2026-12-23T23:45:00Z`. Unset, the API is read-only. See `endReadOnlyApprovals`.
+   */
+  MASTODON_API_WRITES_SINCE?: string;
   /**
    * Solid-OIDC signing key (V-storage, identity layer for `@dwk/solid-pod`). Optional: a site
    * that hasn't provisioned Solid-OIDC has none of it bound, and every `/oidc/*` route degrades
@@ -957,7 +971,12 @@ const BEARER_TOKEN_LIFETIME_SECONDS = 30 * 24 * 60 * 60;
  * setting off again, Micropub and Microsub refuse the Bearer tokens that are already out.
  */
 function bearerTokensSince(env: Pick<WorkerEnv, "INDIEAUTH_BEARER_TOKENS_SINCE">): number | undefined {
-  const value = env.INDIEAUTH_BEARER_TOKENS_SINCE?.trim() ?? "";
+  return settingSince(env.INDIEAUTH_BEARER_TOKENS_SINCE);
+}
+
+/** When the owner turned a setting on, in Unix seconds, from the time that the app writes for it. */
+function settingSince(setting: string | undefined): number | undefined {
+  const value = setting?.trim() ?? "";
   if (!/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z$/.test(value)) return undefined;
   const since = Date.parse(value) / 1000;
   // Also false for a date that doesn't exist (`NaN`).
@@ -1720,6 +1739,31 @@ export function resolveIntegrityKey(env: Pick<WorkerEnv, "AP_INTEGRITY_KEY">): J
 }
 
 /**
+ * The options for push notifications to Mastodon apps, from `env.WEB_PUSH_KEY`. As with
+ * {@link resolveIntegrityKey}, an unusable key means no notifications, and not a dead actor.
+ */
+export function resolveWebPush(env: Pick<WorkerEnv, "WEB_PUSH_KEY">, contact: string): ActivityPubConfig["webPush"] {
+  if (!env.WEB_PUSH_KEY) return undefined;
+  try {
+    const key = JSON.parse(env.WEB_PUSH_KEY) as JsonWebKey | null;
+    const isKeyPart = (value: unknown) => typeof value === "string" && /^[A-Za-z0-9_-]{43}$/.test(value);
+    if (key?.kty === "EC" && key.crv === "P-256" && isKeyPart(key.x) && isKeyPart(key.y) && isKeyPart(key.d)) {
+      return { privateKey: key, contact };
+    }
+  } catch {
+    // Not JSON: the same as any other unusable key.
+  }
+  console.error("activitypub: WEB_PUSH_KEY is not a P-256 private JWK, so apps get no notifications");
+  return undefined;
+}
+
+/** `env.AP_PUBLISHED`, when it is a date. */
+function joinDate(env: Pick<WorkerEnv, "AP_PUBLISHED">): string | undefined {
+  const time = Date.parse(env.AP_PUBLISHED ?? "");
+  return Number.isNaN(time) ? undefined : new Date(time).toISOString();
+}
+
+/**
  * The default `preferredUsername`: the serving origin's hostname with a leading `www.` stripped
  * (design doc §"The default: domain as username"). Needs no configuration — the caller already
  * has `baseUrl`'s host from the request origin.
@@ -1869,6 +1913,7 @@ export function activityPubConfig(request: Request, env: WorkerEnv): ActivityPub
       // entirely when undefined.
       icon: resolveApIcon(env, baseUrl),
       alsoKnownAs: resolveAlsoKnownAs(env),
+      published: joinDate(env),
       ...resolveApProfile(env, baseUrl),
     },
     // Only meaningful for a Group actor — @dwk/activitypub ignores this for a Person, but the
@@ -1880,6 +1925,10 @@ export function activityPubConfig(request: Request, env: WorkerEnv): ActivityPub
     privateKeyPem: env.AP_PRIVATE_KEY,
     publishToken: env.AP_PUBLISH_TOKEN,
     integrityKey: resolveIntegrityKey(env),
+    // A profile change from a Mastodon app is stored with the actor, and wins over the values above.
+    // When the owner turns the setting off, followers get the values above again.
+    editableProfile: hasMastodonApi(env) && hasMastodonWrites(env),
+    webPush: hasMastodonApi(env) && env.AUTH_DB ? resolveWebPush(env, `${baseUrl}/`) : undefined,
     // The package's shared-inbox route (POST /inbox at the origin root) collides with this
     // app's existing inbox-capture feature (#587, a public "visitor sends a message" form —
     // an unrelated concept already serving that exact path). Disabling it means inbound
@@ -2033,7 +2082,11 @@ const MASTODON_OOB_REDIRECT = "urn:ietf:wg:oauth:2.0:oob";
  * A Mastodon app's sign-in request, as the fields of the approval form. `@dwk/mastodon-api` leaves
  * the PKCE challenge out of what it gives its approval hook, so that one comes from the address.
  */
-function mastodonGrantFields(request: MastodonAuthorizationRequest, codeChallenge: string): Record<string, string> {
+function mastodonGrantFields(
+  request: MastodonAuthorizationRequest,
+  codeChallenge: string,
+  env: Pick<WorkerEnv, "MASTODON_API_WRITES_SINCE">,
+): Record<string, string> {
   return {
     client_id: request.clientId,
     redirect_uri: request.redirectUri,
@@ -2041,11 +2094,14 @@ function mastodonGrantFields(request: MastodonAuthorizationRequest, codeChalleng
     scope: request.scope,
     ...(request.state !== undefined ? { state: request.state } : {}),
     ...(codeChallenge ? { code_challenge: codeChallenge, code_challenge_method: "S256" } : {}),
+    // What the page says that the app can do. When that is different by the time the owner approves,
+    // the proof doesn't match and the owner sees the page again.
+    changes_since: mastodonWritesSince(env),
   };
 }
 
 function mastodonConsentMessage(expiresAt: number, fields: Record<string, string>) {
-  const names = ["client_id", "redirect_uri", "scope", "state", "code_challenge"];
+  const names = ["client_id", "redirect_uri", "scope", "state", "code_challenge", "changes_since"];
   return new TextEncoder().encode(JSON.stringify([expiresAt, ...names.map((name) => fields[name] ?? "")]));
 }
 
@@ -2078,8 +2134,23 @@ export async function verifyMastodonConsentToken(
   return crypto.subtle.verify("HMAC", key, signature, mastodonConsentMessage(Number(match[1]), fields));
 }
 
+/** Whether an app asks for one of Mastodon's scopes for changes, whole or in parts such as `write:statuses`. */
+const asksForChanges = (scopes: readonly string[]) => scopes.some((scope) => /^(?:write|follow)(?::|$)/.test(scope));
+
+/** What an app with these scopes can do, for the approval page. */
+function mastodonAccess(scopes: readonly string[], env: Pick<WorkerEnv, "MASTODON_API_WRITES_SINCE">): string {
+  const reads = "read this site's fediverse account: its timeline, notifications and posts";
+  return hasMastodonWrites(env) && asksForChanges(scopes)
+    ? `${reads}. It also wants to <strong>post, reply, follow, block and change the profile</strong> as this account.`
+    : `${reads}. It can't post or change anything.`;
+}
+
 /** The page where the owner approves a Mastodon app (#2687). */
-function mastodonConsentPage(request: MastodonAuthorizationRequest, fields: Record<string, string>): Response {
+function mastodonConsentPage(
+  request: MastodonAuthorizationRequest,
+  fields: Record<string, string>,
+  env: Pick<WorkerEnv, "MASTODON_API_WRITES_SINCE">,
+): Response {
   const hidden = Object.entries(fields)
     .map(([name, value]) => `<input type="hidden" name="${escapeHTML(name)}" value="${escapeHTML(value)}">`)
     .join("\n");
@@ -2092,12 +2163,12 @@ function mastodonConsentPage(request: MastodonAuthorizationRequest, fields: Reco
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width">
 <title>Approve sign-in</title></head><body><main>
 <h1>Approve sign-in</h1>
-<p>An app that calls itself <strong>${escapeHTML(request.clientName)}</strong> wants to read this site's fediverse account: its timeline, notifications and posts. It can't post or change anything.</p>
+<p>An app that calls itself <strong>${escapeHTML(request.clientName)}</strong> wants to ${mastodonAccess(request.scopes, env)}</p>
 <p>${target}</p>
 <p>The app keeps this access until it signs out, or until you sign out every app with the box below.</p>
 <form method="post" action="/oauth/consent">
 ${hidden}
-<p><label><input name="sign_out_others" type="checkbox" value="1"> Sign out every other app that reads this account</label></p>
+<p><label><input name="sign_out_others" type="checkbox" value="1"> Sign out every other app that uses this account</label></p>
 <label>Site owner password <input name="password" type="password" required autocomplete="current-password" maxlength="512"></label>
 <button type="submit">Approve</button>
 </form></main></body></html>`;
@@ -2124,8 +2195,83 @@ function hasMastodonApi(env: Pick<WorkerEnv, "MASTODON_API">): boolean {
   return env.MASTODON_API?.trim() === "true";
 }
 
-/** Whether an app can sign in: the owner's password, the signing key, and the store for the limit on attempts. */
-function canSignInMastodonApps<E extends WorkerEnv>(
+/** Since when a Mastodon app can also make changes, as the app wrote it. Empty while it can't. */
+function mastodonWritesSince(env: Pick<WorkerEnv, "MASTODON_API_WRITES_SINCE">): string {
+  return settingSince(env.MASTODON_API_WRITES_SINCE) === undefined ? "" : (env.MASTODON_API_WRITES_SINCE ?? "").trim();
+}
+
+/** Whether a Mastodon app can also make changes, if the owner approved it for `write` or `follow`. */
+function hasMastodonWrites(env: Pick<WorkerEnv, "MASTODON_API_WRITES_SINCE">): boolean {
+  return mastodonWritesSince(env) !== "";
+}
+
+/** The databases that have `anglesite_settings_seen`, as far as this isolate knows. */
+const hasSettingsSeen = new WeakSet<D1Database>();
+
+/** The table with the last value of a setting that the Worker acted on. */
+async function ensureSettingsSeen(db: D1Database): Promise<void> {
+  if (hasSettingsSeen.has(db)) return;
+  await db.prepare("CREATE TABLE IF NOT EXISTS anglesite_settings_seen (name TEXT PRIMARY KEY, value TEXT NOT NULL)").run();
+  hasSettingsSeen.add(db);
+}
+
+/**
+ * Signs out the apps that the owner approved while the API was read-only (or before the owner last
+ * turned changes on). Most apps ask for `write` at every sign-in, and the approval page then said
+ * that they can't change anything, so such an approval must not become one for changes. An app that
+ * asked only to read stays signed in.
+ *
+ * It runs once for each value of the setting, at the first request after the publish that brings it,
+ * and the database remembers the value. The time itself can't be the limit: the owner can turn the
+ * setting on long before that publish. Every request asks the database, not this isolate's memory,
+ * because an earlier version of the site, with its setting, can come back. A failure rejects the
+ * request.
+ *
+ * `@dwk/mastodon-api` has no call for this, so it relies on that package's tables. A test in
+ * worker.test.ts fails if a new version changes them.
+ */
+async function endReadOnlyApprovals(db: D1Database, setting: string): Promise<void> {
+  await ensureSettingsSeen(db);
+  const seen = await db
+    .prepare("SELECT value FROM anglesite_settings_seen WHERE name = 'mastodon-writes'")
+    .first<string>("value");
+  if (seen === setting) return;
+  const isNew = "NOT EXISTS (SELECT 1 FROM anglesite_settings_seen WHERE name = 'mastodon-writes' AND value = ?)";
+  const { results: tables } = await db
+    .prepare("SELECT name FROM sqlite_master WHERE type = 'table' AND name IN ('mastodon_tokens', 'mastodon_codes')")
+    .all<{ name: string }>();
+  // One transaction, so two first requests can't sign out an app that was approved between them.
+  await db.batch([
+    // Neither table is there on a site where no app has signed in yet.
+    ...(tables.length === 2
+      ? [
+          db.prepare(
+            `UPDATE mastodon_tokens SET revoked = 1
+              WHERE revoked = 0 AND account_id IS NOT NULL
+                AND (scope LIKE '%write%' OR scope LIKE '%follow%') AND ${isNew}`,
+          ).bind(setting),
+          db.prepare(`UPDATE mastodon_codes SET used = 1 WHERE used = 0 AND ${isNew}`).bind(setting),
+        ]
+      : []),
+    db.prepare("INSERT OR REPLACE INTO anglesite_settings_seen (name, value) VALUES ('mastodon-writes', ?)").bind(setting),
+  ]);
+}
+
+/**
+ * Makes every value of the setting new again, for {@link endReadOnlyApprovals}. The Worker calls it
+ * before an approval while the API is read-only. Without it, the value from before could come back
+ * with an earlier version of the site, and that approval would be one for changes.
+ */
+async function forgetMastodonWrites(db: D1Database): Promise<void> {
+  await ensureSettingsSeen(db);
+  await db.prepare("DELETE FROM anglesite_settings_seen WHERE name = 'mastodon-writes'").run();
+}
+
+/**
+ * Whether the owner can sign in, to approve a Mastodon app or on `/authorize_interaction`: the owner's
+ * password, the signing key, and the store for the limit on attempts.
+ */
+function canSignInOwner<E extends WorkerEnv>(
   env: E,
 ): env is E & Required<Pick<WorkerEnv, "INDIEAUTH_OWNER_PASSWORD" | "TOKEN_SIGNING_KEY" | "SOCIAL_KV">> {
   return Boolean(env.INDIEAUTH_OWNER_PASSWORD && env.TOKEN_SIGNING_KEY && env.SOCIAL_KV);
@@ -2137,10 +2283,11 @@ function canSignInMastodonApps<E extends WorkerEnv>(
  */
 export async function handleMastodonConsent(request: Request, env: WorkerEnv): Promise<Response> {
   if (!hasMastodonApi(env)) return notFound();
-  if (!canSignInMastodonApps(env) || !env.AUTH_DB) {
+  if (!canSignInOwner(env) || !env.AUTH_DB) {
     return new Response("Sign-in for Mastodon apps is not configured", { status: 503 });
   }
   if (await isConsentRateLimited(request, env)) return new Response("Too Many Requests", { status: 429 });
+  if (hasMastodonWrites(env)) await endReadOnlyApprovals(env.AUTH_DB, mastodonWritesSince(env));
   const form = await readBoundedForm(request);
   if (!form) return new Response("Invalid consent form", { status: 400 });
   if (!(await secretsMatch(form.get("password") ?? "", env.INDIEAUTH_OWNER_PASSWORD, env.TOKEN_SIGNING_KEY))) {
@@ -2162,17 +2309,20 @@ export async function handleMastodonConsent(request: Request, env: WorkerEnv): P
     const value = form.get(name);
     if (value !== null) fields[name] = value;
   }
+  const changesSince = form.get("changes_since") ?? "";
   const authorize = new URL("/oauth/authorize", new URL(request.url).origin);
   authorize.search = new URLSearchParams({
     ...fields,
-    consent: await createMastodonConsentToken(fields, env.TOKEN_SIGNING_KEY),
+    consent: await createMastodonConsentToken({ ...fields, changes_since: changesSince }, env.TOKEN_SIGNING_KEY),
   }).toString();
   return Response.redirect(authorize.toString(), 303);
 }
 
 /**
  * Mastodon's client API (#2687): lets the owner read this actor's timeline, notifications and
- * posts in a Mastodon app such as Ice Cubes. It is read-only; posting stays with Micropub.
+ * posts in a Mastodon app such as Ice Cubes. With `MASTODON_API_WRITES_SINCE`, an app that the
+ * owner approved for it can also post, follow and change the profile. Such a post is on the
+ * fediverse only; a post for the site itself comes through Micropub or the Anglesite app.
  *
  * It answers 404 while it is off, unlike the other handlers in this file: other servers and apps
  * try `/api/v1/instance` on any address, and a 503 tells them to come back.
@@ -2180,9 +2330,10 @@ export async function handleMastodonConsent(request: Request, env: WorkerEnv): P
 async function handleMastodonApi(request: Request, env: WorkerEnv, ctx: ExecutionContext): Promise<Response> {
   if (!hasMastodonApi(env)) return notFound();
   const config = activityPubConfig(request, env);
-  if (!config || !env.ACTOR || !env.AUTH_DB || !canSignInMastodonApps(env)) {
+  if (!config || !env.ACTOR || !env.AUTH_DB || !canSignInOwner(env)) {
     return new Response("The Mastodon API is not configured", { status: 503 });
   }
+  if (hasMastodonWrites(env)) await endReadOnlyApprovals(env.AUTH_DB, mastodonWritesSince(env));
   // Anyone can call these two, before any sign-in, and an app's registration adds a row to the
   // site's database.
   const { pathname } = new URL(request.url);
@@ -2191,7 +2342,12 @@ async function handleMastodonApi(request: Request, env: WorkerEnv, ctx: Executio
       return new Response("Too Many Requests", { status: 429 });
     }
   }
-  if (request.body) {
+  // A form with a picture is larger. The package checks the token before it reads one, and has its
+  // own limit for the size.
+  const isPictureForm = hasMastodonWrites(env)
+    && /^multipart\/form-data\b/i.test(request.headers.get("content-type") ?? "")
+    && /^\/api\/v(?:[12]\/media(?:\/|$)|1\/accounts\/update_credentials$)/.test(pathname);
+  if (request.body && !isPictureForm) {
     const body = await readBoundedBody(request);
     if (!body) return new Response("Payload Too Large", { status: 413 });
     request = new Request(request, { body });
@@ -2199,11 +2355,13 @@ async function handleMastodonApi(request: Request, env: WorkerEnv, ctx: Executio
   const { baseUrl, actor } = config;
   const host = new URL(baseUrl).hostname;
   const signingKey = env.TOKEN_SIGNING_KEY;
+  const authDB = env.AUTH_DB;
   const mastodonApi = createActivitypubMastodonApi({
     config: resolveConfig(config),
     actor: env.ACTOR,
     mastodonConfig: {
       baseUrl,
+      allowWrites: hasMastodonWrites(env),
       instance: { title: actor.name ?? host, description: `Posts from ${host}` },
       account: {
         // The handle people see, which can differ from the actor's address (#1239).
@@ -2213,17 +2371,118 @@ async function handleMastodonApi(request: Request, env: WorkerEnv, ctx: Executio
         url: `${baseUrl}/`,
         avatar: actor.icon,
         header: actor.image,
+        createdAt: actor.published,
       },
       async approveAuthorization(authorization, httpRequest) {
         const params = new URL(httpRequest.url).searchParams;
-        const fields = mastodonGrantFields(authorization, params.get("code_challenge") ?? "");
+        const fields = mastodonGrantFields(authorization, params.get("code_challenge") ?? "", env);
         const consent = params.get("consent");
-        if (consent && (await verifyMastodonConsentToken(consent, fields, signingKey))) return { approved: true };
-        return mastodonConsentPage(authorization, fields);
+        if (consent && (await verifyMastodonConsentToken(consent, fields, signingKey))) {
+          if (!hasMastodonWrites(env) && asksForChanges(authorization.scopes)) await forgetMastodonWrites(authDB);
+          return { approved: true };
+        }
+        return mastodonConsentPage(authorization, fields, env);
       },
     },
   });
   return mastodonApi(request, env as unknown as ActivityPubEnv & { AUTH_DB: D1Database }, ctx);
+}
+
+/** Where another fediverse site sends the owner to follow, reply, like or boost from here. */
+const INTERACTION_PATH = "/authorize_interaction";
+const INTERACTION_COOKIE = "__Host-interaction";
+/** The owner stays signed in on that page for a day. */
+const INTERACTION_SESSION_SECONDS = 24 * 60 * 60;
+
+/** The signed part of the session cookie. It ends when the owner changes the password. */
+function interactionMessage(expiresAt: number, password: string) {
+  return new TextEncoder().encode(JSON.stringify([expiresAt, password]));
+}
+
+async function createInteractionSession(signingKey: string, password: string): Promise<string> {
+  const expiresAt = Math.floor(Date.now() / 1000) + INTERACTION_SESSION_SECONDS;
+  const key = await deriveKey(signingKey, "remote-interaction-session");
+  const signature = await crypto.subtle.sign("HMAC", key, interactionMessage(expiresAt, password));
+  return `${expiresAt}.${base64url(new Uint8Array(signature))}`;
+}
+
+async function hasInteractionSession(request: Request, signingKey: string, password: string): Promise<boolean> {
+  const cookies = (request.headers.get("cookie") ?? "").split(";").map((cookie) => cookie.trim());
+  const value = cookies.find((cookie) => cookie.startsWith(`${INTERACTION_COOKIE}=`))?.slice(INTERACTION_COOKIE.length + 1);
+  const match = /^(\d{1,12})\.([A-Za-z0-9_-]{43})$/.exec(value ?? "");
+  const signature = match && decodeBase64url(match[2]);
+  if (!match || !signature || Number(match[1]) <= Math.floor(Date.now() / 1000)) return false;
+  const key = await deriveKey(signingKey, "remote-interaction-session");
+  return crypto.subtle.verify("HMAC", key, signature, interactionMessage(Number(match[1]), password));
+}
+
+/** The sign-in page before {@link handleRemoteInteraction}. Nothing about the address is fetched yet. */
+function interactionSignInPage(search: string): Response {
+  const body = `<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width">
+<title>Sign in</title></head><body><main>
+<h1>Sign in to go on</h1>
+<p>Another site sent you here to follow an account, or to answer a post, as this site.</p>
+<form method="post" action="${INTERACTION_PATH}/sign-in">
+<input type="hidden" name="query" value="${escapeHTML(search)}">
+<label>Site owner password <input name="password" type="password" required autocomplete="current-password" maxlength="512"></label>
+<button type="submit">Sign in</button>
+</form></main></body></html>`;
+  return new Response(body, {
+    status: 401,
+    headers: {
+      "content-type": "text/html; charset=utf-8",
+      "cache-control": "no-store",
+      "content-security-policy": "default-src 'none'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'",
+      "referrer-policy": "no-referrer",
+      "x-content-type-options": "nosniff",
+    },
+  });
+}
+
+/** The owner's answer on {@link interactionSignInPage}. */
+export async function handleInteractionSignIn(request: Request, env: WorkerEnv): Promise<Response> {
+  if (!canSignInOwner(env)) return new Response("Sign-in is not configured", { status: 503 });
+  if (await isConsentRateLimited(request, env)) return new Response("Too Many Requests", { status: 429 });
+  const form = await readBoundedForm(request);
+  if (!form) return new Response("Invalid sign-in form", { status: 400 });
+  if (!(await secretsMatch(form.get("password") ?? "", env.INDIEAUTH_OWNER_PASSWORD, env.TOKEN_SIGNING_KEY))) {
+    console.warn(JSON.stringify({ event: "remote_interaction.sign_in_rejected", reason: "password_invalid" }));
+    return new Response("Invalid site owner password", { status: 401 });
+  }
+  const back = new URL(INTERACTION_PATH, new URL(request.url).origin);
+  // Only a query, so the form can't send the owner to another page.
+  back.search = new URLSearchParams(form.get("query") ?? "").toString();
+  const session = await createInteractionSession(env.TOKEN_SIGNING_KEY, env.INDIEAUTH_OWNER_PASSWORD);
+  return new Response(null, {
+    status: 303,
+    headers: {
+      location: back.href,
+      "cache-control": "no-store",
+      "set-cookie": `${INTERACTION_COOKIE}=${session}; Path=/; Max-Age=${INTERACTION_SESSION_SECONDS}; HttpOnly; Secure; SameSite=Lax`,
+    },
+  });
+}
+
+/**
+ * `@dwk/activitypub`'s page to follow an account, or to answer a post, from another
+ * fediverse site. The address comes from a stranger, so the package does nothing with it until the
+ * owner is signed in, and it checks a token of its own on each form.
+ */
+async function handleRemoteInteraction(request: Request, env: WorkerEnv): Promise<Response> {
+  const config = activityPubConfig(request, env);
+  if (!config || !env.ACTOR || !canSignInOwner(env)) {
+    return new Response("Remote interaction is not configured", { status: 503 });
+  }
+  const { ACTOR: actor, INDIEAUTH_OWNER_PASSWORD: password, TOKEN_SIGNING_KEY: signingKey } = env;
+  const interaction = createRemoteInteraction({
+    config: resolveConfig(config),
+    actor,
+    signingKey,
+    authenticateOwner: async (asked) =>
+      (await hasInteractionSession(asked, signingKey, password)) || interactionSignInPage(new URL(asked.url).search),
+  });
+  return interaction(request, env);
 }
 
 /**
@@ -2261,8 +2520,13 @@ function handleWebFinger(
     type: "application/activity+json",
     href: actorHref,
   };
-  const resources: Record<string, { subject?: string; links: (typeof selfLink)[] }> = {
-    [canonicalAcct]: { links: [selfLink] },
+  // Where another site sends the owner to follow or answer from here. Without a sign-in, that page
+  // could only refuse.
+  const links = canSignInOwner(env)
+    ? [selfLink, ...remoteInteractionLinks(`${baseUrl}${INTERACTION_PATH}`)]
+    : [selfLink];
+  const resources: Record<string, { subject?: string; links: typeof links }> = {
+    [canonicalAcct]: { links },
   };
   const aliasLocals = new Set<string>();
   const slug = config.actor.username;
@@ -2270,7 +2534,7 @@ function handleWebFinger(
   const hostDefault = defaultApUsername(host);
   if (hostDefault !== preferredUsername) aliasLocals.add(hostDefault);
   for (const local of aliasLocals) {
-    resources[`acct:${local}@${host}`] = { subject: canonicalAcct, links: [selfLink] };
+    resources[`acct:${local}@${host}`] = { subject: canonicalAcct, links };
   }
   const webfinger = createWebfinger({ resources });
   return webfinger(request, {}, ctx);
@@ -2835,11 +3099,11 @@ function liveAPIs(baseUrl: string, request: Request, env: WorkerEnv): LiveAPI[] 
         link("/.well-known/nodeinfo", "https://nodeinfo.diaspora.software/"),
       ],
     });
-    if (hasMastodonApi(env) && env.AUTH_DB && canSignInMastodonApps(env)) {
+    if (hasMastodonApi(env) && env.AUTH_DB && canSignInOwner(env)) {
       apis.push({
         name: "mastodon-api",
         displayName: "Mastodon client API",
-        description: `Lets the owner of ${host} read their fediverse timeline in a Mastodon app, after they sign in.`,
+        description: `Lets the owner of ${host} use their fediverse account in a Mastodon app, after they sign in.`,
         representativeQueries: [
           `read the fediverse timeline of ${host}`,
           `show the fediverse notifications of ${host}`,
@@ -3108,6 +3372,19 @@ export const ROUTES: readonly WorkerRoute[] = [
     methods: ["POST", "OPTIONS"],
     handler: (request, env, ctx) => handleMastodonApi(request, env, ctx),
   })),
+  // Follow an account or answer a post from another fediverse site.
+  {
+    path: INTERACTION_PATH,
+    match: "exact",
+    methods: ["GET", "POST"],
+    handler: (request, env) => handleRemoteInteraction(request, env),
+  },
+  {
+    path: `${INTERACTION_PATH}/sign-in`,
+    match: "exact",
+    methods: ["POST"],
+    handler: (request, env) => handleInteractionSignIn(request, env),
+  },
   {
     // WebSub hub (V-3.3, #361): POST hub.mode=subscribe|unsubscribe|publish, validate, enqueue, 202.
     path: "/websub",

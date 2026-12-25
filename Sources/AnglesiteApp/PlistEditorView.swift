@@ -1327,6 +1327,9 @@ struct PlistEditorView: View {
             if model.postingAppsActive {
                 postingAppsSection
             }
+            if model.mastodonAppsActive {
+                mastodonAppsSection
+            }
             SettingsBox(title: "Inbox Capture") {
                 inboxCaptureSection
             }
@@ -1474,6 +1477,27 @@ struct PlistEditorView: View {
                     if let detail = failure.detail { FailureDetailsView(detail: detail) }
                 }
                 Text("Most IndieWeb apps, such as Quill, need this. Each one keeps its access for 30 days, and anyone who copies that access can use it too. To stop all of these apps, turn this off. If you turn it on again, each app must sign in again. Publish your site to apply a change.")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+        }
+    }
+
+    /// The setting for Mastodon apps that post and change the profile.
+    private var mastodonAppsSection: some View {
+        SettingsBox(title: "Mastodon Apps") {
+            VStack(alignment: .leading, spacing: 8) {
+                Toggle("Let Mastodon apps post and make changes", isOn: Binding(
+                    get: { model.allowsMastodonAppChanges },
+                    set: { model.setAllowsMastodonAppChanges($0) }))
+                    .accessibilityIdentifier(AXID.settingsMastodonApps)
+                if let failure = model.mastodonAppsFailure {
+                    StatusLabel(failure.summary, tone: .danger)
+                        .font(.caption)
+                    if let detail = failure.detail { FailureDetailsView(detail: detail) }
+                }
+                Text("Apps such as Ice Cubes can always read your Fediverse account. With this on, each app that you approve can also post, reply, follow, block and change your profile. Its posts are on the Fediverse, not on your site, and a profile that you change in an app replaces the one from Anglesite. After you turn this on, sign in to each app again. Publish your site to apply a change.")
                     .font(.caption)
                     .foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)

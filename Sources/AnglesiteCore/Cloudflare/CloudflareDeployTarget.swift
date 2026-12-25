@@ -579,17 +579,19 @@ public struct CloudflareDeployTarget: DeployTarget {
     /// declaring them after their feature is turned off (#2081). A list that can't be read doesn't
     /// stop the publish: Cloudflare refuses a version that leaves out a class it holds, and erases
     /// nothing. The log then says why the list was missing.
+    ///
+    /// - Returns: The classes, or `nil` when the list can't be read.
     func heldDurableObjectClasses(
         workerName: String, accountID: String?, apiToken: String, source: String
-    ) async -> [String] {
-        guard let accountID else { return [] }
+    ) async -> [String]? {
+        guard let accountID else { return nil }
         do {
             return try await durableObjectClassesSource(accountID, workerName, apiToken).map(\.name)
         } catch {
             await LogCenter.shared.append(
                 source: source, stream: .stderr,
                 text: "Couldn't read which data Cloudflare keeps for this site's features, so a feature that was turned off may stop this publish: \(error)")
-            return []
+            return nil
         }
     }
 
