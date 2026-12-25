@@ -58,29 +58,8 @@ final class EmailSetupModel: Identifiable {
     /// says so and the owner can try again.
     private(set) var couldNotReadDomain = false
 
-    /// Getting the Zoho signature key through Zoho's API (#2380).
-    enum ZohoKeyStep: Equatable {
-        case idle
-        case connecting
-        /// The owner types `userCode` at Zoho to let Anglesite in.
-        case approve(ZohoDeviceAuthorization)
-        case fetching
-        /// The key and its selector are in the fields.
-        case filled
-        case failed(ZohoDKIMProvisioner.Failure)
-    }
-
-    private(set) var zohoKeyStep: ZohoKeyStep = .idle
-    /// After apply, for a key from Zoho: `true` when Zoho signs mail with it, `false` when Zoho
-    /// can't see the record yet, a failure when Anglesite couldn't ask, `nil` before it asks.
-    private(set) var zohoFinish: Result<Bool, ZohoDKIMProvisioner.Failure>?
-    /// The selector of the key that came from Zoho; `nil` when the owner pasted the key.
-    private var zohoKeySelector: String?
-
     private let ops: any DomainOperationsService
     private let dkimLookup: DKIMLookup
-    private let zoho: ZohoEmailSetup?
-    private var zohoTask: Task<Void, Never>?
     private var inFlight: Task<Void, Never>?
     private var signatureTask: Task<Void, Never>?
     /// The zone's records when the plan was built: pasted values are checked against them too.
@@ -97,8 +76,7 @@ final class EmailSetupModel: Identifiable {
         currentProvider: String? = nil,
         forwarding: EmailForwardingModel? = nil,
         ops: any DomainOperationsService = DomainOperations(),
-        dkimLookup: DKIMLookup = DKIMLookup(),
-        zoho: ZohoEmailSetup? = ZohoEmailSetup.live()
+        dkimLookup: DKIMLookup = DKIMLookup()
     ) {
         self.siteID = siteID
         self.sourceDirectory = sourceDirectory
@@ -109,7 +87,6 @@ final class EmailSetupModel: Identifiable {
         self.step = hasMailbox ? .ecosystem : .forwarding
         self.ops = ops
         self.dkimLookup = dkimLookup
-        self.zoho = zoho
     }
 
     var isRunning: Bool {
@@ -250,46 +227,6 @@ final class EmailSetupModel: Identifiable {
         }
     }
 
-    /// Whether the owner can get the Zoho signature key from Zoho instead of pasting it: only
-    /// while Anglesite's Zoho proxy is deployed, and only while the plan still asks for the key.
-    var canGetKeyFromZoho: Bool {
-        guard zoho != nil, let plan = reviewPlan, plan.provider == .zohoMail else { return false }
-        return plan.providerValues.contains { $0.isSignature }
-    }
-
-    /// Signs in to Zoho when needed, then gets the domain's DKIM key (or has Zoho make one) and
-    /// fills in the key and its selector.
-    func getKeyFromZoho() {
-        guard let zoho, canGetKeyFromZoho else { return }
-        switch zohoKeyStep {
-        case .connecting, .approve, .fetching: return
-        default: break
-        }
-        let domain = self.domain
-        zohoTask?.cancel()
-        zohoTask = Task { @MainActor [weak self] in
-            await self?.runGetKeyFromZoho(zoho, domain: domain)
-        }
-    }
-
-    /// Stops a Zoho sign-in or key fetch, so the owner can paste the key instead.
-    func cancelZoho() {
-        zohoTask?.cancel()
-        zohoKeyStep = .idle
-    }
-
-    /// After apply, when Zoho refused the stored sign-in: signs in again, then asks Zoho to
-    /// check the key and sign with it.
-    func signInToZohoAndFinish() {
-        guard let zoho, zohoFinish == .failure(.signInNeeded) else { return }
-        zohoTask?.cancel()
-        zohoTask = Task { @MainActor [weak self] in
-            guard let self, await self.signIn(zoho) else { return }
-            self.zohoKeyStep = .idle
-            await self.finishZohoKey(afterFreshSignIn: true)
-        }
-    }
-
     /// Asks public DNS whether the signature records answer yet. New records can take a few
     /// hours to reach every resolver, so the result step offers this again.
     func checkSignature() {
@@ -303,7 +240,6 @@ final class EmailSetupModel: Identifiable {
             guard !Task.isCancelled, let self else { return }
             self.signatureCheck = answer
             self.isCheckingSignature = false
-            if answer == .found { await self.finishZohoKey() }
         }
     }
 
@@ -311,7 +247,6 @@ final class EmailSetupModel: Identifiable {
     func cancel() {
         inFlight?.cancel()
         signatureTask?.cancel()
-        zohoTask?.cancel()
     }
 
     private static func unique(_ selectors: [String]) -> [String] {
@@ -341,69 +276,6 @@ final class EmailSetupModel: Identifiable {
         existingSelectors = DKIMLookup.selectors(in: present) + setValues.compactMap(\.selector)
         removeOldMailServers = true
         step = .review(plan: plan, spfWasMerged: reconciled != basePlan)
-    }
-
-    private func runGetKeyFromZoho(_ zoho: ZohoEmailSetup, domain: String) async {
-        var signedInNow = false
-        if !zoho.isSignedIn {
-            guard await signIn(zoho) else { return }
-            signedInNow = true
-        }
-        zohoKeyStep = .fetching
-        var result = await zoho.provisioner.signatureKey(domain: domain)
-        guard !Task.isCancelled else { return }
-        if case .failure(.signInNeeded) = result, !signedInNow {
-            // Zoho refused the stored sign-in (now cleared): sign in once more. A fresh sign-in
-            // that Zoho refuses is not retried, so the owner never approves twice for nothing.
-            guard await signIn(zoho) else { return }
-            signedInNow = true
-            zohoKeyStep = .fetching
-            result = await zoho.provisioner.signatureKey(domain: domain)
-            guard !Task.isCancelled else { return }
-        }
-        switch result {
-        case .success(let key):
-            if let value = reviewPlan?.providerValues.first(where: \.isSignature) {
-                providerInputs[value.id] = key.publicKey
-            }
-            selectorInput = key.selector
-            zohoKeySelector = key.selector
-            zohoKeyStep = .filled
-        case .failure(.signInNeeded):
-            zohoKeyStep = .failed(.notAllowed)
-        case .failure(let failure):
-            zohoKeyStep = .failed(failure)
-        }
-    }
-
-    /// Runs the device sign-in, showing the code while Zoho waits. `false` when it failed (the
-    /// step says why) or was cancelled.
-    private func signIn(_ zoho: ZohoEmailSetup) async -> Bool {
-        zohoKeyStep = .connecting
-        let code = await zoho.requestCode()
-        guard !Task.isCancelled else { return false }
-        guard case .success(let authorization) = code else {
-            if case .failure(let failure) = code { zohoKeyStep = .failed(failure) }
-            return false
-        }
-        zohoKeyStep = .approve(authorization)
-        let signedIn = await zoho.completeSignIn(authorization)
-        guard !Task.isCancelled else { return false }
-        if case .failure(let failure) = signedIn {
-            zohoKeyStep = .failed(failure)
-            return false
-        }
-        return true
-    }
-
-    /// For a key from Zoho, once its record answers: asks Zoho to check it and sign with it.
-    private func finishZohoKey(afterFreshSignIn: Bool = false) async {
-        guard let zoho, let selector = zohoKeySelector, zohoFinish != .success(true),
-              appliedSelectors.contains(where: { $0.caseInsensitiveCompare(selector) == .orderedSame })
-        else { return }
-        let result = await zoho.provisioner.finish(domain: domain, selector: selector)
-        guard !Task.isCancelled else { return }
-        zohoFinish = afterFreshSignIn && result == .failure(.signInNeeded) ? .failure(.notAllowed) : result
     }
 
     private func runApply(plan: EmailSetupPlanner.DNSPlan, domain: String, dmarcReportEmail: String) async {
