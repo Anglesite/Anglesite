@@ -64,6 +64,12 @@ public struct DeclaredCollection: Sendable, Equatable {
     /// Whether an entry with a field that the schema doesn't have stops the site's build.
     var refusesOtherFields = false
 
+    /// The collection `name` as Anglesite's template has it, in its own folder of `src/content/`.
+    static func conventional(_ name: String) -> DeclaredCollection {
+        let folder = "src/content/\(name)"
+        return DeclaredCollection(name: name, files: .init(folder: .init(base: folder, directory: folder)), schema: .none)
+    }
+
     /// Whether the site brought this collection itself. A name Anglesite knows, in the folder it
     /// knows it by, isn't: those keep working as they do on a site made with Anglesite.
     var isSiteOwn: Bool {

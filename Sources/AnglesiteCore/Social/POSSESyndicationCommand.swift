@@ -124,7 +124,8 @@ public actor POSSESyndicationCommand {
                     await logError("unsupported destination '\(rawTarget)' in \(entry.sourceFile)", source: source)
                     continue
                 }
-                guard !ledger.contains(canonicalURL: entry.canonicalURL, platform: platform) else { continue }
+                guard !ledger.contains(canonicalURL: entry.canonicalURL, platform: platform),
+                      ledger.entry(sourceFile: entry.sourceFile, platform: platform) == nil else { continue }
 
                 let syndicationURL: URL
                 let keyURL = SiteAddress.page(entry.canonicalURL, on: keyBase)

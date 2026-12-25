@@ -4,8 +4,7 @@ import Foundation
 public struct PostSource: Sendable, Equatable {
     /// The content-collection directory name the post was found in (e.g. `blog`).
     public let collection: String
-    /// The post's file-name slug (no extension); combined with ``collection`` it forms the
-    /// published URL path.
+    /// The post's file-name slug (no extension).
     public let slug: String
     /// Frontmatter `title`, falling back to the slug when the frontmatter has none — a post
     /// always has *something* to display and to feed the prompt.
@@ -19,10 +18,13 @@ public struct PostSource: Sendable, Equatable {
     public let body: String
     /// Site-relative path of the source file (e.g. `src/content/blog/hello.md`).
     public let filePath: String
+    /// The path of the post's page on the site (e.g. `/blog/hello/`).
+    public let address: String
 
-    /// Memberwise initializer, public so tests can build fixtures without touching disk.
+    /// Memberwise initializer, public so tests can build fixtures without touching disk. Without an
+    /// `address`, the post has the template's `/<collection>/<slug>/`.
     public init(collection: String, slug: String, title: String, description: String?,
-                tags: [String], body: String, filePath: String) {
+                tags: [String], body: String, filePath: String, address: String? = nil) {
         self.collection = collection
         self.slug = slug
         self.title = title
@@ -30,6 +32,7 @@ public struct PostSource: Sendable, Equatable {
         self.tags = tags
         self.body = body
         self.filePath = filePath
+        self.address = address ?? EntryAddresses.path(collection: collection, folder: nil, slug: slug)
     }
 
     /// Finds `src/content/<collection>/<slug>.{md,mdoc}` across all collections.
@@ -57,6 +60,7 @@ public struct PostSource: Sendable, Equatable {
                 var tags: [String] = []
                 if case let .array(values)? = fields["tags"] { tags = values }
 
+                let filePath = "src/content/\(collection)/\(slug).\(ext)"
                 return PostSource(
                     collection: collection,
                     slug: slug,
@@ -64,14 +68,15 @@ public struct PostSource: Sendable, Equatable {
                     description: description,
                     tags: tags,
                     body: SiteContentChunker.plainText(markdown: Frontmatter.body(contents)),
-                    filePath: "src/content/\(collection)/\(slug).\(ext)")
+                    filePath: filePath,
+                    address: EntryAddresses(projectRoot: sourceDirectory).path(ofFile: filePath, frontmatter: fields))
             }
         }
         return nil
     }
 
-    /// Canonical published URL for a post: `https://<domain>/<collection>/<slug>/`.
-    public static func postURL(domain: String, collection: String, slug: String) -> String {
+    /// Canonical published URL for the post: ``address`` on `https://<domain>`.
+    public func url(domain: String) -> String {
         var host = domain
         // Case-insensitive match (the domain comes from a free-text wizard field stored
         // verbatim) — drop the same character count from the original string so the rest of
@@ -80,6 +85,6 @@ public struct PostSource: Sendable, Equatable {
             host = String(host.dropFirst(prefix.count))
         }
         host = host.hasSuffix("/") ? String(host.dropLast()) : host
-        return "https://\(host)/\(collection)/\(slug)/"
+        return "https://\(host)\(address)"
     }
 }

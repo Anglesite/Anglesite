@@ -404,7 +404,8 @@ public actor StandardSitePublishCommand {
     ) async -> AtprotoPutRecordClient.StrongRef? {
         // From the post's own URL, not made again here: the key's inputs include an address that can
         // differ from the site's today (#2602, #2680).
-        guard let posted = posseLedger?.entry(path: entry.path, platform: "bluesky") else { return nil }
+        guard let posted = posseLedger?.entry(path: entry.path, platform: "bluesky")
+            ?? posseLedger?.entry(sourceFile: entry.sourceFile, platform: "bluesky") else { return nil }
         let rkey = posted.syndicationURL.lastPathComponent
         // Best-effort: a lookup failure (network hiccup, the post since deleted) just means no
         // linkage this pass, not a publish failure — the next pass tries again.

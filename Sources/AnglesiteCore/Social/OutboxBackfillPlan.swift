@@ -43,7 +43,7 @@ public enum OutboxBackfillPlan {
         /// Project-relative POSIX path of the source file — the stable identity used to dedupe
         /// against already-backfilled objects.
         public let sourceFile: String
-        /// The post's public permalink (`/<collection>/<slug>/` on the site base); becomes the
+        /// The post's public permalink (`EntryAddresses` on the site base); becomes the
         /// AS2 object's `url`/`id` basis.
         public let canonicalURL: URL
         /// The AS2 object type this entry maps to (see ``OutboxBackfillPlan/AS2Kind``).
@@ -193,6 +193,7 @@ public enum OutboxBackfillPlan {
         siteBase: URL,
         referenceDate: Date = Date()
     ) -> Plan {
+        let addresses = EntryAddresses(projectRoot: projectRoot)
         let contentRoot = projectRoot.appendingPathComponent("src/content", isDirectory: true)
         var entries: [Entry] = []
 
@@ -210,9 +211,8 @@ public enum OutboxBackfillPlan {
                 guard publishedAt <= referenceDate else { continue }
 
                 let relPath = SocialPublishPlan.relativePosix(file, from: projectRoot)
-                guard let canonical = canonicalURL(for: relPath, frontmatter: frontmatter, siteBase: siteBase) else {
-                    continue
-                }
+                guard let path = addresses.path(ofFile: relPath, frontmatter: frontmatter),
+                      let canonical = URL(string: path, relativeTo: siteBase)?.absoluteURL else { continue }
 
                 let body = Frontmatter.body(source)
                 let name = spec.titleKey.flatMap { SocialPublishPlan.string(frontmatter[$0]) }
@@ -283,25 +283,5 @@ public enum OutboxBackfillPlan {
             return String(value)
         }
         return String(intValue)
-    }
-
-    /// Same `/<collection>/<slug>/` scheme as `SocialPublishPlan.canonicalURL` (kept separate
-    /// rather than reused since this version doesn't need `SocialPublishPlan`'s webmention-target
-    /// scanning and operates on an already-known collection name from `CollectionSpec`, not a
-    /// parsed path).
-    private static func canonicalURL(
-        for relPath: String,
-        frontmatter: [String: FrontmatterValue],
-        siteBase: URL
-    ) -> URL? {
-        let parts = relPath.split(separator: "/").map(String.init)
-        guard parts.count >= 4, parts[0] == "src", parts[1] == "content" else { return nil }
-        let collection = parts[2]
-        let collectionRelParts = Array(parts.dropFirst(3))
-        guard let lastPart = collectionRelParts.last else { return nil }
-        let basename = (lastPart as NSString).deletingPathExtension
-        let fallbackSlug = (collectionRelParts.dropLast() + [basename]).joined(separator: "/")
-        let slug = SocialPublishPlan.string(frontmatter["slug"]) ?? fallbackSlug
-        return URL(string: "/\(collection)/\(slug)/", relativeTo: siteBase)?.absoluteURL
     }
 }

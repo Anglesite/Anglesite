@@ -43,10 +43,9 @@ public func postRoute(for post: SiteContentGraph.Post) -> String {
 /// site works it out in code, so that nothing is saved under an address that is only a guess.
 public func postAddress(for post: SiteContentGraph.Post) -> String? {
     guard post.hasKnownAddress else { return nil }
-    // Percent-encode each component: a collection/slug with spaces, Unicode, or reserved chars
-    // would otherwise produce an invalid URL path and 404 silently in the preview.
-    let collection = post.collection.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed) ?? post.collection
-    let slug = post.slug.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed) ?? post.slug
-    let base = post.routeBase.map { $0.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed) ?? $0 }
-    return "\(base ?? "/\(collection)/")\(slug)/"
+    let path = EntryAddresses.path(
+        collection: post.collection, folder: post.routeBase, slug: post.addressSlug ?? post.slug)
+    // Percent-encoded: a collection/slug with spaces, Unicode, or reserved chars would otherwise
+    // produce an invalid URL path and 404 silently in the preview.
+    return path.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed) ?? path
 }

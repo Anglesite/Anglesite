@@ -70,8 +70,7 @@ final class RepurposeModel: Identifiable {
             sourceDirectory: sourceDirectory)
         variants = await repurposer.variants(
             post: post,
-            postURL: PostSource.postURL(
-                domain: domain.isEmpty ? "example.com" : domain, collection: post.collection, slug: post.slug),
+            postURL: post.url(domain: domain.isEmpty ? "example.com" : domain),
             specs: RepurposePlatformSpecs.all,
             preamble: preamble, siteID: siteID, siteDirectory: sourceDirectory)
     }

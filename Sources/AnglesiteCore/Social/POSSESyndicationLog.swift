@@ -83,6 +83,13 @@ public struct POSSESyndicationLog: Equatable, Sendable {
         return entries.contains { $0.platform == platform && SiteAddress.pagePath($0.canonicalURL) == path }
     }
 
+    /// The entry for the post in `sourceFile` on `platform`. A post can have a new address: Anglesite
+    /// had the wrong one for some imported sites (#2772). It is still the same post, so it must not
+    /// be posted again.
+    public func entry(sourceFile: String, platform: String) -> Entry? {
+        entries.first { $0.platform == platform && $0.sourceFile == sourceFile }
+    }
+
     /// The entry for the page at `path` on `platform`, whichever of the site's addresses it was
     /// posted from: a site that got its own domain since then still has its workers.dev URLs here
     /// (#2602).

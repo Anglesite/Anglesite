@@ -32,9 +32,11 @@ final class SiteSearchModel {
     private static let debounce = Duration.milliseconds(150)
 
     private let index: SiteKnowledgeIndex
+    private let graph: SiteContentGraph
 
-    init(index: SiteKnowledgeIndex) {
+    init(index: SiteKnowledgeIndex, graph: SiteContentGraph = SiteContentGraph()) {
         self.index = index
+        self.graph = graph
     }
 
     /// The identity `SiteWindow`'s `.task(id:)` keys on, so SwiftUI cancels an in-flight search
@@ -65,7 +67,7 @@ final class SiteSearchModel {
 
         let results = await SiteSearchIndex.search(
             index, siteID: siteID, query: trimmed,
-            limit: Self.resultLimit, kinds: scope.kinds)
+            limit: Self.resultLimit, kinds: scope.kinds, graph: graph)
         guard !Task.isCancelled else { return }
 
         hits = results

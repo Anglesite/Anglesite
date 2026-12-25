@@ -77,9 +77,7 @@ public struct RepurposePostTool: Tool, Sendable {
         let configURL = siteDirectory.appendingPathComponent(".site-config")
         let config = (try? String(contentsOf: configURL, encoding: .utf8)) ?? ""
         let domain = WebsiteAnalyticsAsset.bestHost(from: config, fallback: "")
-        let postURL = PostSource.postURL(
-            domain: domain.isEmpty ? "example.com" : domain,
-            collection: post.collection, slug: post.slug)
+        let postURL = post.url(domain: domain.isEmpty ? "example.com" : domain)
         let conventions = await conventionsStore?.load()
         let preamble = BrandVoiceGuidance.preamble(
             conventions: conventions, businessType: SiteBusinessType.read(sourceDirectory: siteDirectory),

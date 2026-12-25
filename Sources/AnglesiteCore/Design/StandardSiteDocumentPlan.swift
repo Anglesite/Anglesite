@@ -73,6 +73,7 @@ public enum StandardSiteDocumentPlan {
     /// Builds the document plan for a site's Astro project root (`Source/`): every non-draft,
     /// non-future-dated entry under `src/content`.
     public static func build(projectRoot: URL, referenceDate: Date = Date()) -> Plan {
+        let addresses = EntryAddresses(projectRoot: projectRoot)
         let contentRoot = projectRoot.appendingPathComponent("src/content", isDirectory: true)
         let files = SocialPublishPlan.walk(contentRoot)
             .filter { SocialPublishPlan.entryExtensions.contains($0.pathExtension.lowercased()) }
@@ -82,7 +83,8 @@ public enum StandardSiteDocumentPlan {
             guard !SocialPublishPlan.isDraft(frontmatter["draft"]) else { return nil }
 
             let relPath = SocialPublishPlan.relativePosix(file, from: projectRoot)
-            guard let path = documentPath(for: relPath, frontmatter: frontmatter) else { return nil }
+            guard let path = SocialPublishPlan.entryPath(
+                for: relPath, frontmatter: frontmatter, addresses: addresses) else { return nil }
 
             let mtime = mtime(file)
             let publishedAt = SocialPublishPlan.parseDate(
@@ -107,28 +109,6 @@ public enum StandardSiteDocumentPlan {
             )
         }
         return Plan(entries: entries.sorted { $0.sourceFile < $1.sourceFile })
-    }
-
-    /// `/<collection>/<slug>/` for a `src/content/<collection>/...` relative path — the same
-    /// collection/slug derivation `SocialPublishPlan.canonicalURL` uses, minus the host join.
-    /// Collections in `SocialPublishPlan.excludedCollections` (currently just `blogroll`, #1483)
-    /// are never Standard.site documents — see that property's doc comment.
-    private static func documentPath(for relPath: String, frontmatter: [String: FrontmatterValue]) -> String? {
-        let parts = relPath.split(separator: "/").map(String.init)
-        guard parts.count >= 4, parts[0] == "src", parts[1] == "content" else { return nil }
-        let collection = parts[2]
-        guard !SocialPublishPlan.excludedCollections.contains(collection) else { return nil }
-        let collectionRelParts = Array(parts.dropFirst(3))
-        guard let lastPart = collectionRelParts.last else { return nil }
-        let fallbackSlug = (collectionRelParts.dropLast() + [basenameWithoutExtension(lastPart)])
-            .joined(separator: "/")
-        let slug = SocialPublishPlan.string(frontmatter["slug"]) ?? fallbackSlug
-        return "/\(collection)/\(slug)/"
-    }
-
-    private static func basenameWithoutExtension(_ fileName: String) -> String {
-        guard let dot = fileName.lastIndex(of: ".") else { return fileName }
-        return String(fileName[..<dot])
     }
 
     /// A readable title from the path's last part, for an entry that has none.
