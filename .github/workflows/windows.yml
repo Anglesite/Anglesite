@@ -23,7 +23,8 @@ on:
       - 'scripts/windows-swift.ps1'
       - 'scripts/lib/timing-sensitive-tests.sh'
       - '.github/workflows/windows.yml'
-      # Only the Mac app and its tests: not in the package off Darwin.
+      # The Mac app and its tests are not in the package off Darwin. Other targets are not either (see
+      # Package.swift), but they stay in: a list of all of them would hide a target that gets ported.
       - '!Sources/AnglesiteApp/**'
       - '!Tests/AnglesiteAppTests/**'
       - '!Tests/AnglesiteIntentsTests/**'
@@ -48,7 +49,9 @@ jobs:
     name: Windows (portable SwiftPM targets)
     # A standard runner, which is free for a public repository.
     runs-on: windows-2022
-    timeout-minutes: 75
+    # More than the sum of the limits of the swift steps (74), so that a step's own limit comes first
+    # and the last step can still show the errors.
+    timeout-minutes: 85
     defaults:
       run:
         shell: pwsh
@@ -64,7 +67,7 @@ jobs:
 
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
-      # The installer comes from swift.org and must have a valid signature. It puts the toolchain
+      # The installer comes from swift.org and must have Apple's signature. It puts the toolchain
       # in the machine's or the user's environment, which this job's later steps do not read, so
       # copy those values to the files that GitHub reads.
       - name: Install Swift
@@ -76,7 +79,9 @@ jobs:
           if ($LASTEXITCODE) { throw "Could not download $url" }
           $signature = Get-AuthenticodeSignature $installer
           "$($signature.Status): $($signature.SignerCertificate.Subject)"
-          if ($signature.Status -ne 'Valid') { throw 'The Swift installer has no valid signature.' }
+          if ($signature.Status -ne 'Valid' -or $signature.SignerCertificate.Subject -notmatch '^CN=Apple Inc\.,') {
+            throw 'The Swift installer is not signed by Apple.'
+          }
           $process = Start-Process -Wait -PassThru -FilePath $installer -ArgumentList '/quiet'
           if ($process.ExitCode) { throw "The Swift installer failed with exit code $($process.ExitCode)." }
           foreach ($scope in 'Machine', 'User') {
@@ -135,9 +140,10 @@ jobs:
             -Arguments 'test', '-c', 'debug', '--skip-build', '--filter', $env:TIMING_SENSITIVE_TEST_FILTER
 
       # The script knows only paths such as /d/a/File.swift, so change D:\a\File.swift to that first.
+      # Only in a drive path: a failure message can have a backslash of its own, as in "# About\n".
       - name: Surface Swift errors (annotations + job summary)
         if: failure() && (steps.build-core.outcome == 'failure' || steps.build-tests.outcome == 'failure' || steps.test.outcome == 'failure' || steps.test-timing-sensitive.outcome == 'failure')
         shell: bash
         run: |
-          sed -E 's#\\#/#g; s#(^|[^A-Za-z])([A-Za-z]):/#\1/\L\2/#g' "$RUNNER_TEMP/swift.log" > "$RUNNER_TEMP/swift-unix.log"
+          sed -E ':a; s#((^|[^A-Za-z])[A-Za-z]:[^ :"\\]*)\\+#\1/#; ta; s#(^|[^A-Za-z])([A-Za-z]):/#\1/\L\2/#g' "$RUNNER_TEMP/swift.log" > "$RUNNER_TEMP/swift-unix.log"
           GITHUB_WORKSPACE="$(cygpath -u "$GITHUB_WORKSPACE")" scripts/annotate-swift-log.sh "$RUNNER_TEMP/swift-unix.log" "windows-build-test"

@@ -711,7 +711,7 @@ What a red usually means:
   A yellow warning on a green run says that a second try was necessary. If all
   tries fail, run the job again.
 - **"Install Swift" fails.** The installer comes from swift.org, and the step
-  stops if its signature is not valid. If swift.org is down, run the job again.
+  stops if Apple did not sign it. If swift.org is down, run the job again.
 
 The test window (`ANGLESITE_WINDOWS_SHELL=1`) is not built here. To run the
 tests on your own Windows PC, see "Developing on Windows" in the README.

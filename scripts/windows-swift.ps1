@@ -50,6 +50,7 @@ foreach ($try in 1..$Tries) {
   if (-not $stopped -and $process.ExitCode -eq 0) { exit 0 }
   $reason = if ($stopped) { "did not end in $Minutes minutes" } else { "failed with exit code $($process.ExitCode)" }
   "::warning::swift $($Arguments[0]) $reason (try $try of $Tries)."
-  if (Select-String -Path $Log -Pattern '\.swift:\d+:\d+: error:' -Quiet) { break }
+  # An error in a macro, such as #expect, has "macro expansion #expect" in place of the file.
+  if (Select-String -Path $Log -Pattern '(\.swift|macro expansion [^:]+):\d+:\d+: error:' -Quiet) { break }
 }
 exit 1
