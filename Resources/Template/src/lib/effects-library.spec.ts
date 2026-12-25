@@ -98,7 +98,8 @@ describe("effects library (new, placeable components)", () => {
     expect(seconds("DotGridPulse")).toEqual([1.8, 1.8]);
     expect(readFileSync(componentPath("DotGridPulse"), "utf8")).toContain("calc(var(--dgp-at, 0) * 1.2s) ease-in-out 2;");
     const container = await AstroContainer.create();
-    const { default: DotGridPulse } = await import("../components/effects/DotGridPulse.astro");
+    // Not a plain path, because the type check of an older site, which has no such file, reads it.
+    const { default: DotGridPulse } = await import(/* @vite-ignore */ `../components/effects/${"DotGridPulse"}.astro`);
     for (const props of [{ columns: 30, rows: 20 }, { columns: 1, rows: 1 }]) {
       const html = await container.renderToString(DotGridPulse, { props });
       const at = [...html.matchAll(/--dgp-at: ([\d.]+)/g)].map((m) => Number(m[1]));

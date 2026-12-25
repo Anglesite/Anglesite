@@ -128,7 +128,7 @@ describe("effects catalog (legacy)", () => {
     // through its stack only when a visitor drags a card.
     expect(clocks.map((entry) => entry.component).sort()).toEqual(["CardStack", "TypewriterText"]);
     const container = await AstroContainer.create();
-    const { default: Typewriter } = await import("@astroanimate/core/TypewriterText");
+    const { default: Typewriter } = await import(/* @vite-ignore */ `@astroanimate/core/${"TypewriterText"}`);
     const html = await container.renderToString(Typewriter, { props: { texts: ["Design."], enhance: true } });
     expect(html).toContain('data-enhance="false"');
     expect(withoutComments(html)).not.toContain("<script");
