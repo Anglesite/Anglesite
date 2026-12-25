@@ -129,6 +129,8 @@ public enum OwnerPhrasing {
         case publishUnconfirmed
         /// The publish was killed before it finished.
         case publishInterrupted
+        /// Cloudflare didn't say whether another site has this site's name, before a first publish.
+        case nameCheckUnavailable
         /// Anglesite's pre-publish safety check couldn't run at all.
         case safetyCheckUnavailable
         /// The stored Cloudflare sign-in couldn't be read.
@@ -142,6 +144,8 @@ public enum OwnerPhrasing {
     /// Maps a `DeployCommand`/`AuditCommand` failure reason to an ``OperationKind``.
     public static func operationKind(for reason: String) -> OperationKind {
         let r = reason.lowercased()
+        // First, because the site's name and Cloudflare's own words follow, and can hold any of these.
+        if r.hasPrefix("couldn't check the worker name") { return .nameCheckUnavailable }
         if r.contains("canceled") || r.contains("cancelled") { return .canceled }
         if r.contains("cloudflare api token") { return .cloudflareSignInUnreadable }
         if r.contains("pre-deploy scan") || r.contains("pre-deploy check") { return .safetyCheckUnavailable }

@@ -417,6 +417,8 @@ public struct SiteOperations: Sendable {
             return "Anglesite couldn't confirm this publish went through — it may have already succeeded. Check again in a few minutes before trying once more."
         case .publishInterrupted:
             return "Publishing was interrupted. Your edits are saved. Try again in a few minutes."
+        case .nameCheckUnavailable:
+            return "Anglesite couldn't check if another site on your Cloudflare account has this site's name. Nothing was published, and your edits are saved. Check your internet connection and your Cloudflare sign-in, then publish again."
         case .safetyCheckUnavailable:
             return "Anglesite's safety check couldn't run, so nothing was published. Your edits are saved."
         case .cloudflareSignInUnreadable:

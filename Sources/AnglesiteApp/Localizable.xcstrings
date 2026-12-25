@@ -1125,6 +1125,9 @@
     "Anglesite couldn't check for new follow requests." : {
 
     },
+    "Anglesite couldn't check if another site on your Cloudflare account has this site's name. Nothing was published, and your edits are saved. Check your internet connection and your Cloudflare sign-in, then publish again." : {
+
+    },
     "Anglesite couldn't check the Onion Routing setting for %@ on Cloudflare." : {
 
     },

@@ -848,9 +848,9 @@ struct DeployCommandTests {
         #expect(await CloudflareDeployTarget.hasDeployedBefore(configDirectory: TestSiteLayout.configDirectory(for: dir)))
     }
 
-    @Test("A thrown error from workerScriptNamesSource fails open and proceeds to build")
-    func availabilityCheckErrorFailsOpen() async {
-        let siteDir = makeSiteDirectory(projectName: "my-new-site", deployedBefore: false)
+    @Test("When Cloudflare doesn't answer the name check, only a published site goes on (#2771)", arguments: [true, false])
+    func unansweredNameCheck(deployedBefore: Bool) async {
+        let siteDir = makeSiteDirectory(projectName: "my-new-site", deployedBefore: deployedBefore)
         let exec = FakeExecutor()
             .set(.build, exitCode: 0, output: "")
             .set(.preflight, exitCode: 0, output: scanJSON(ok: true))
@@ -863,7 +863,13 @@ struct DeployCommandTests {
             executor: exec
         )
         let result = await cmd.deploy(siteID: "s", siteDirectory: siteDir, configDirectory: TestSiteLayout.configDirectory(for: siteDir))
-        guard case .succeeded = result else { Issue.record("expected .succeeded (fail open), got \(result)"); return }
+        if deployedBefore {
+            guard case .succeeded = result else { Issue.record("expected .succeeded, got \(result)"); return }
+        } else {
+            guard case .failed(let reason, nil) = result else { Issue.record("expected .failed, got \(result)"); return }
+            #expect(OwnerPhrasing.operationKind(for: reason) == .nameCheckUnavailable)
+            #expect(!exec.ran(.build))
+        }
     }
 
     // MARK: Domain config drift (#1173)
@@ -1563,6 +1569,7 @@ struct DeployCommandTests {
         let command = DeployCommand(
             target: CloudflareDeployTarget(
                 tokenSource: { "test-token" },
+                workerScriptNamesSource: { _ in [] },
                 customDomainAttachCommand: CustomDomainAttachCommand(client: writer),
                 markdownForAgentsCommand: MarkdownForAgentsCommand(client: writer)
             ),
@@ -1608,6 +1615,7 @@ struct DeployCommandTests {
         let command = DeployCommand(
             target: CloudflareDeployTarget(
                 tokenSource: { "test-token" },
+                workerScriptNamesSource: { _ in [] },
                 customDomainAttachCommand: CustomDomainAttachCommand(client: writer)
             ),
             executor: executor

@@ -857,10 +857,10 @@ struct SocialWorkerProvisionCommandTests {
     }
 
     /// The first publish can't reach Cloudflare at all. That must not turn off the check for the next.
-    @Test("a check that Cloudflare didn't answer is done again on the next publish (#2771)", arguments: [
+    @Test("a check that Cloudflare didn't answer stops the publish, and the next one does it again (#2771)", arguments: [
         "SITE_NAME=My Site\n", "CF_PROJECT_NAME=my-site\n",
     ])
-    func unansweredCheckClaimsNothing(config: String) async throws {
+    func unansweredCheckStops(config: String) async throws {
         let site = try temporaryDirectory()
         let configURL = site.appendingPathComponent(".site-config")
         try config.write(to: configURL, atomically: true, encoding: .utf8)
@@ -875,34 +875,19 @@ struct SocialWorkerProvisionCommandTests {
                 siteID: "site-1", siteDirectory: site, configDirectory: configDirectory, siteName: "my-site", workers: [])
         }
 
-        let offline = successExecutor().set(.deploy, exitCode: 1, output: "network timeout")
-        guard case .failed = await publish(offline, names: { _ in throw CloudflareError.http(status: 500) }) else {
-            Issue.record("expected the upload to fail"); return
-        }
-        #expect(offline.ran(.deploy), "an unanswered check doesn't stop the publish (#740)")
-        #expect(SiteConfigFile.value(forKey: "CF_PROJECT_NAME", in: try String(contentsOf: configURL, encoding: .utf8))
-            == SiteConfigFile.value(forKey: "CF_PROJECT_NAME", in: config))
+        let offline = successExecutor()
+        guard case .failed(let reason, nil, _) = await publish(
+            offline, names: { _ in throw CloudflareError.http(status: 500) })
+        else { Issue.record("expected the publish to stop"); return }
+        #expect(OwnerPhrasing.operationKind(for: reason) == .nameCheckUnavailable)
+        #expect(offline.calls.isEmpty)
+        #expect(try String(contentsOf: configURL, encoding: .utf8) == config)
         #expect(try await SiteConfigStore(configDirectory: configDirectory).load().workerProvisioned != true)
 
         let online = successExecutor()
         #expect(await publish(online, names: { _ in ["my-site"] })
             == .workerNameConflict(name: "my-site", resources: .init()))
         #expect(online.calls.isEmpty)
-    }
-
-    @Test("a publish that succeeds records its name, also when the check had no answer (#2771)")
-    func successRecordsName() async throws {
-        let site = try temporaryDirectory()
-        let result = await SocialWorkerProvisionCommand(
-            tokenSource: { "token" }, executor: successExecutor(), signInSecretStore: InMemorySecretStore(),
-            workerScriptNamesSource: { _ in throw CloudflareError.http(status: 500) }
-        ).provision(
-            siteID: "site-1", siteDirectory: site, configDirectory: TestSiteLayout.configDirectory(for: site),
-            siteName: "my-site", workers: [])
-
-        guard case .succeeded = result else { Issue.record("expected success, got \(result)"); return }
-        #expect(DeployCoordinator.resolveWorkerSiteName(
-            siteDirectory: site, siteID: "site-1", siteName: "New Name") == "my-site")
     }
 
     /// Without it, a new display name would send the next publish to another Worker, unchecked.
