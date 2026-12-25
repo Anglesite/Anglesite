@@ -121,7 +121,14 @@ describe("POST /status and /stop", () => {
   it("stops the sandbox", async () => {
     const res = await send(post("/stop", { siteID: "my-site-123" }));
     expect(await res.json()).toEqual({ stopped: true });
-    expect(sandbox.stop).toHaveBeenCalledTimes(1);
+    expect(sandbox.stop).toHaveBeenCalledExactlyOnceWith(undefined);
+  });
+
+  it("stops only the start that the token names", async () => {
+    const token = "b".repeat(64);
+    expect((await send(post("/stop", { siteID: "my-site-123", token }))).status).toBe(200);
+    expect(sandbox.stop).toHaveBeenCalledExactlyOnceWith(token);
+    expect((await send(post("/stop", { siteID: "my-site-123", token: "b" }))).status).toBe(400);
   });
 });
 

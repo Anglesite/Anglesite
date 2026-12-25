@@ -68,7 +68,7 @@ async function control(
   }
   const parsed = validateStopBody(body);
   if (isValidationError(parsed)) return badRequest(parsed);
-  await ctx.exports.Sandbox.getByName(parsed.siteID).stop();
+  await ctx.exports.Sandbox.getByName(parsed.siteID).stop(parsed.token);
   return json({ stopped: true });
 }
 

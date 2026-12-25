@@ -165,6 +165,19 @@ describe("start", () => {
     expect(container.running).toBe(false);
   });
 
+  it("says at once that the container is gone, instead of waiting for it", async () => {
+    container.openPorts.clear();
+    const wait = vi.fn(async () => container.destroy());
+    vi.stubGlobal("scheduler", { wait });
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    expect(await makeSandbox().start(BODY)).toEqual({
+      ok: false,
+      status: 500,
+      error: "the container stopped before the site was ready",
+    });
+    expect(wait).toHaveBeenCalledTimes(1);
+  });
+
   it("stops the container when a command can't run at all, and can start again", async () => {
     const sandbox = makeSandbox();
     vi.spyOn(container, "exec").mockRejectedValueOnce(new Error("exploded"));
@@ -194,6 +207,31 @@ describe("stop", () => {
     expect(container.destroy).not.toHaveBeenCalled();
     container.running = true;
     await sandbox.stop();
+    expect(container.running).toBe(false);
+  });
+});
+
+describe("stop with a token", () => {
+  const NEWER = { ...BODY, token: "b".repeat(64) };
+
+  it("leaves the container of a newer start alone, also while that is still booting", async () => {
+    const sandbox = makeSandbox();
+    await sandbox.start(BODY);
+    const newer = sandbox.start(NEWER);
+    await vi.waitFor(() => expect(container.start).toHaveBeenCalledTimes(2));
+    container.destroy.mockClear();
+    await sandbox.stop(TOKEN);
+    expect(container.destroy).not.toHaveBeenCalled();
+    expect(await newer).toEqual({ ok: true });
+    await sandbox.stop(TOKEN);
+    expect(container.running).toBe(true);
+    await sandbox.stop(NEWER.token);
+    expect(container.running).toBe(false);
+  });
+
+  it("stops a container whose token a restart of the Durable Object forgot", async () => {
+    container.running = true;
+    await makeSandbox().stop(TOKEN);
     expect(container.running).toBe(false);
   });
 });

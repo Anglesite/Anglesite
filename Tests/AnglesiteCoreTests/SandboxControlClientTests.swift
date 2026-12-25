@@ -34,8 +34,9 @@ struct SandboxControlClientTests {
         let fake = FakeSandboxControlClient(
             startResult: .success(SandboxSession(
                 previewURL: URL(string: "https://p")!, mcpURL: URL(string: "https://m/mcp")!)))
-        try await fake.stop(siteID: "site-1")
+        try await fake.stop(siteID: "site-1", token: SessionToken(value: "t"))
         #expect(await fake.stopped == ["site-1"])
+        #expect(await fake.stoppedTokens == [SessionToken(value: "t")])
     }
 
     @Test("fake returns configured status")

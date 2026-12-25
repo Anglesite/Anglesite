@@ -5,6 +5,7 @@ actor FakeSandboxControlClient: SandboxControlClient {
     var startResult: Result<SandboxSession, SandboxControlError>
     var statusResult: Result<SandboxStatus, SandboxControlError>
     private(set) var stopped: [String] = []
+    private(set) var stoppedTokens: [SessionToken] = []
     private(set) var startedToken: SessionToken?
 
     init(
@@ -26,7 +27,10 @@ actor FakeSandboxControlClient: SandboxControlClient {
         try statusResult.get()
     }
 
-    func stop(siteID: String) async throws { stopped.append(siteID) }
+    func stop(siteID: String, token: SessionToken) async throws {
+        stopped.append(siteID)
+        stoppedTokens.append(token)
+    }
 }
 
 /// The mirror image of `GatedFakeSandboxControlClient`: `start` succeeds immediately, while the
@@ -56,7 +60,7 @@ actor StopGatedFakeSandboxControlClient: SandboxControlClient {
         SandboxStatus(siteID: siteID, previewReady: true, mcpReady: true)
     }
 
-    func stop(siteID: String) async throws {
+    func stop(siteID: String, token: SessionToken) async throws {
         stopped.append(siteID)
         guard gateArmed else { return }
         gateArmed = false
@@ -74,6 +78,7 @@ actor StopGatedFakeSandboxControlClient: SandboxControlClient {
 actor GatedFakeSandboxControlClient: SandboxControlClient {
     private let result: Result<SandboxSession, SandboxControlError>
     private(set) var stopped: [String] = []
+    private(set) var stoppedTokens: [SessionToken] = []
 
     // Signals when `start` is parked (test waits on this before acting).
     private var parkedContinuation: CheckedContinuation<Void, Never>?
@@ -112,5 +117,8 @@ actor GatedFakeSandboxControlClient: SandboxControlClient {
         SandboxStatus(siteID: siteID, previewReady: true, mcpReady: true)
     }
 
-    func stop(siteID: String) async throws { stopped.append(siteID) }
+    func stop(siteID: String, token: SessionToken) async throws {
+        stopped.append(siteID)
+        stoppedTokens.append(token)
+    }
 }

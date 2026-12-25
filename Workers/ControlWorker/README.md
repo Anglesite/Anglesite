@@ -24,7 +24,7 @@ The app calls the Worker with `Authorization: Bearer <CONTROL_API_SECRET>`:
 |---|---|
 | `POST /start` with `siteID`, `gitRemote`, `gitRef` and `token` | `previewURL` and `mcpURL`, when both answer |
 | `POST /status` with `siteID` | `previewReady` and `mcpReady`. It never starts a container. |
-| `POST /stop` with `siteID` | Stops the container |
+| `POST /stop` with `siteID` and, if you want, `token` | Stops the container. With `token`, only the container of the start that had that token |
 
 `token` is 64 hexadecimal digits that the app makes for each start. The two servers in `in-guest/` check it: the preview wants it in the cookie `session_token`, and the MCP server as a bearer token.
 

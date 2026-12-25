@@ -5,7 +5,8 @@ import Foundation
 /// the App-target glue that calls it (`PreviewModel`) is not.
 public enum PreviewNavigation {
     /// The absolute preview URL for `route` against the dev-server `base`.
-    /// `route` is treated as a site-absolute path; `base`'s scheme/host/port are preserved.
+    /// `route` is treated as a site-absolute path; `base`'s scheme/host/port are preserved, and so
+    /// is its path: a Control Worker serves each site's preview below `/__anglesite/preview/<siteID>`.
     /// An empty route or `"/"` returns `base` (the site root). A query string or fragment in
     /// `route` (e.g. `/about?preview=1#top`) is carried over to the result rather than being
     /// percent-encoded into the path.
@@ -15,7 +16,8 @@ public enum PreviewNavigation {
         let normalized = trimmed.hasPrefix("/") ? trimmed : "/" + trimmed
         guard var comps = URLComponents(url: base, resolvingAgainstBaseURL: false),
               let routeComps = URLComponents(string: normalized) else { return base }
-        comps.path = routeComps.path
+        let basePath = comps.path.hasSuffix("/") ? String(comps.path.dropLast()) : comps.path
+        comps.path = basePath + routeComps.path
         comps.query = routeComps.query
         comps.fragment = routeComps.fragment
         return comps.url ?? base

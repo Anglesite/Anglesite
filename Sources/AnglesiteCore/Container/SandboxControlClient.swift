@@ -57,6 +57,7 @@ public protocol SandboxControlClient: Sendable {
     func start(siteID: String, gitRemote: URL, gitRef: String, token: SessionToken) async throws -> SandboxSession
     /// Probe whether the in-guest preview proxy and MCP endpoint are reachable.
     func status(siteID: String) async throws -> SandboxStatus
-    /// Stop the session and its container.
-    func stop(siteID: String) async throws
+    /// Stop the session that was started with `token`, and its container. A newer session of the
+    /// same site, which has its own token, keeps running.
+    func stop(siteID: String, token: SessionToken) async throws
 }

@@ -14,6 +14,8 @@ export interface ValidationError {
   message: string;
 }
 
+const TOKEN_ERROR: ValidationError = { field: "token", message: "must be 64 lowercase hex chars" };
+
 export function isValidationError(v: unknown): v is ValidationError {
   return typeof v === "object" && v !== null && "field" in v && "message" in v;
 }
@@ -34,7 +36,7 @@ export function validateStartBody(
   if (typeof b.gitRef !== "string" || !REF_RE.test(b.gitRef) || /\.\./.test(b.gitRef) || b.gitRef.startsWith("/"))
     return { field: "gitRef", message: "alphanumerics, . _ - / only; no .. or leading /" };
   if (typeof b.token !== "string" || !TOKEN_RE.test(b.token))
-    return { field: "token", message: "must be 64 lowercase hex chars" };
+    return TOKEN_ERROR;
   return {
     siteID: b.siteID,
     gitRemote: b.gitRemote,
@@ -44,14 +46,19 @@ export function validateStartBody(
 }
 
 export function validateStopBody(body: unknown): StopBody | ValidationError {
-  return validateSiteBody(body);
+  const site = validateSiteBody(body);
+  if (isValidationError(site)) return site;
+  const { token } = body as Record<string, unknown>;
+  if (token === undefined) return site;
+  if (typeof token !== "string" || !TOKEN_RE.test(token)) return TOKEN_ERROR;
+  return { ...site, token };
 }
 
 export function validateStatusBody(body: unknown): StatusBody | ValidationError {
   return validateSiteBody(body);
 }
 
-function validateSiteBody(body: unknown): StopBody | ValidationError {
+function validateSiteBody(body: unknown): StatusBody | ValidationError {
   if (typeof body !== "object" || body === null)
     return { field: "body", message: "must be a JSON object" };
   const b = body as Record<string, unknown>;

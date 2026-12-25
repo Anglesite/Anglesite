@@ -34,6 +34,8 @@ export type StartResult =
 /** One site's container: the Astro dev server, the auth proxy in front of it, and the MCP server. */
 export class Sandbox extends DurableObject {
   private lastStart: Promise<unknown> = Promise.resolve();
+  /** Of the start that the container belongs to. Not known after the Durable Object restarts. */
+  private token?: string;
 
   constructor(ctx: DurableObjectState, env: Cloudflare.Env) {
     super(ctx, env);
@@ -62,8 +64,14 @@ export class Sandbox extends DurableObject {
     return { previewReady, mcpReady };
   }
 
-  /** Stops the container, and with it the billing. A start that is under way then fails. */
-  async stop(): Promise<void> {
+  /**
+   * Stops the container, and with it the billing. A start that is under way then fails.
+   *
+   * With a token, only the container of that start: the app stops a start that a newer one has
+   * replaced once it returns, and the container is then already the newer one's.
+   */
+  async stop(token?: string): Promise<void> {
+    if (token && this.token && token !== this.token) return;
     if (this.container.running) await this.container.destroy();
   }
 
@@ -84,6 +92,7 @@ export class Sandbox extends DurableObject {
     const { container } = this;
     // The processes of an earlier start hold the ports and know only the earlier token.
     await this.stop();
+    this.token = body.token;
     container.start({
       image: container.images.devserver,
       instance: "standard-2",
@@ -95,6 +104,12 @@ export class Sandbox extends DurableObject {
       await container.setInactivityTimeout(INACTIVITY_TIMEOUT_MS);
       result = await this.boot(body);
       return result;
+    } catch (e) {
+      // stop() or a crash: every command and request to the container fails from then on.
+      if (container.running) throw e;
+      console.error("the container stopped during the start", e);
+      const error = "the container stopped before the site was ready";
+      return { ok: false, status: 500, error };
     } finally {
       // Nobody can use a container that didn't come up, and it is billed until it stops.
       if (!result?.ok) await this.stop();
@@ -130,6 +145,7 @@ export class Sandbox extends DurableObject {
     ];
     for (const { name, port, error } of servers) {
       while (!(await this.answers(port))) {
+        if (!this.container.running) throw new Error(`no container while waiting for ${name}`);
         if (Date.now() >= deadline) {
           await this.run(10, ["tail", "-n", "50", logFile(name)]);
           return { ok: false, status: 504, error };
