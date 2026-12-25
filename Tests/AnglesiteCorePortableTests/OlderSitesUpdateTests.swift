@@ -15,15 +15,17 @@ import AnglesiteSiteModel
         let template = URL(fileURLWithPath: #filePath)
             .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
             .appendingPathComponent("Resources/Template", isDirectory: true)
-        let templatePackages = try PackageJSONDependencies.extract(
-            from: String(contentsOf: template.appendingPathComponent("package.json"), encoding: .utf8))
         let sites = try FileManager.default.contentsOfDirectory(at: directory, includingPropertiesForKeys: nil)
-        #expect(sites.count >= 3)
+        #expect(sites.count >= 5)
 
         for site in sites {
             let name = site.lastPathComponent
+            let kind: AnglesitePackage.SiteKind = name.hasPrefix("emdash-") ? .emdash : .anglesite
+            let packageTemplate = EmDashScaffold.packageTemplateDirectory(templateURL: template, kind: kind)
+            let templatePackages = try PackageJSONDependencies.extract(
+                from: String(contentsOf: packageTemplate.appendingPathComponent("package.json"), encoding: .utf8))
             let (package, _) = try AnglesitePackage.createSkeleton(
-                at: site.appendingPathComponent("Site.anglesite", isDirectory: true), displayName: name, kind: .anglesite)
+                at: site.appendingPathComponent("Site.anglesite", isDirectory: true), displayName: name, kind: kind)
             let source = package.sourceURL
             try? FileManager.default.removeItem(at: source)
             try FileManager.default.moveItem(at: site.appendingPathComponent("files"), to: source)
@@ -53,7 +55,7 @@ import AnglesiteSiteModel
             #expect(updated == templatePackages, "\(name)")
             #expect(FileManager.default.contentsEqual(
                 atPath: source.appendingPathComponent("package-lock.json").path,
-                andPath: template.appendingPathComponent("package-lock.json").path), "\(name)")
+                andPath: packageTemplate.appendingPathComponent("package-lock.json").path), "\(name)")
             #expect(await AppOwnedScriptsGate.enforce(
                 sourceDirectory: source, configDirectory: package.configURL, templateDirectory: template,
                 source: "test", logCenter: LogCenter()) == .intact, "\(name)")
