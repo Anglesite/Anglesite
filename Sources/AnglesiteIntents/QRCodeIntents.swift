@@ -18,9 +18,9 @@ public struct MakeQRCodeIntent: AppIntent {
         "Make a QR code in your site's colors that opens one of its pages.")
 
     /// The site the code is for.
-    @Parameter(title: "Site") public var site: SiteEntity
+    @Parameter(title: "Site", description: "The site that the code opens.") public var site: SiteEntity
     /// The page's path. A missing leading slash is added.
-    @Parameter(title: "Page", description: "The page's path, for example /menu.", default: "/")
+    @Parameter(title: "Page", description: "The page's address on your site, for example /menu.", default: "/")
     public var page: String
     /// Optional text under the code; replaces the saved code's text for this run.
     @Parameter(title: "Text Under the Code", description: "Optional, for example Scan for the menu.")

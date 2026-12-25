@@ -19,22 +19,23 @@ import AnglesiteCore
 /// accidental voice/Shortcut triggers; the scan inside `DeployCommand` guards the content.
 public struct DeploySiteIntent: AppIntent {
     /// The verb Siri/Shortcuts display and match against.
-    public static let title: LocalizedStringResource = "Deploy Site"
+    public static let title: LocalizedStringResource = "Publish Site"
     /// One-line explanation shown in the Shortcuts action gallery.
-    public static let description = IntentDescription("Deploy a site to production with Anglesite. The site must be open in Anglesite.")
+    public static let description = IntentDescription(
+        "Publish a site, so that visitors see it as it is now in Anglesite. The site must be open in Anglesite.")
     /// Runs only for someone who can unlock the device, because the change can reach visitors
     /// (#2755). The system's default also runs an intent on a locked device.
     public static let authenticationPolicy: IntentAuthenticationPolicy = .requiresAuthentication
 
     /// The site to deploy, resolved through ``SiteEntity``'s `defaultQuery`.
-    @Parameter(title: "Site") public var site: SiteEntity
+    @Parameter(title: "Site", description: "The site to publish.") public var site: SiteEntity
     @Dependency private var ops: any SiteOperationsService
 
     /// Required by `AppIntent` — the runtime constructs the intent, then fills `@Parameter`s.
     public init() {}
 
-    /// Shortcuts editor sentence: "Deploy *site*".
-    public static var parameterSummary: some ParameterSummary { Summary("Deploy \(\.$site)") }
+    /// Shortcuts editor sentence: "Publish *site*".
+    public static var parameterSummary: some ParameterSummary { Summary("Publish \(\.$site)") }
 
     /// What to ask before publishing. When the site is showing an earlier version its owner went
     /// back to, the question says that publishing replaces it (#2604).
@@ -44,7 +45,7 @@ public struct DeploySiteIntent: AppIntent {
         if let earlier = await ops.earlierVersionOnShow(site: site) {
             return earlier.confirmation(siteName: siteName)
         }
-        return "Deploy \(siteName) to production?"
+        return "Publish \(siteName)? Visitors will see the site as it is now in Anglesite."
     }
 
     /// Resolves the site, confirms, and runs the deploy — long-running and cancellable on
@@ -96,10 +97,11 @@ public struct BackupSiteIntent: AppIntent {
     /// The verb Siri/Shortcuts display and match against.
     public static let title: LocalizedStringResource = "Back Up Site"
     /// One-line explanation shown in the Shortcuts action gallery.
-    public static let description = IntentDescription("Commit and push a site backup with Anglesite.")
+    public static let description = IntentDescription(
+        "Save a copy of a site to your backup. The copy includes your drafts, and other people can read them if the backup is public.")
 
     /// The site to back up, resolved through ``SiteEntity``'s `defaultQuery`.
-    @Parameter(title: "Site") public var site: SiteEntity
+    @Parameter(title: "Site", description: "The site to back up.") public var site: SiteEntity
     @Dependency private var ops: any SiteOperationsService
 
     /// Required by `AppIntent` — the runtime constructs the intent, then fills `@Parameter`s.
@@ -148,10 +150,10 @@ public struct AuditSiteIntent: AppIntent {
     /// app's plain-language UX (audiences here are site owners, not engineers).
     public static let title: LocalizedStringResource = "Check Site"
     /// One-line explanation shown in the Shortcuts action gallery.
-    public static let description = IntentDescription("Run an Anglesite audit and report findings. The site must be open in Anglesite.")
+    public static let description = IntentDescription("Check a site for problems. The site must be open in Anglesite.")
 
     /// The site to check, resolved through ``SiteEntity``'s `defaultQuery`.
-    @Parameter(title: "Site") public var site: SiteEntity
+    @Parameter(title: "Site", description: "The site to check.") public var site: SiteEntity
     @Dependency private var ops: any SiteOperationsService
 
     /// Required by `AppIntent` — the runtime constructs the intent, then fills `@Parameter`s.
@@ -207,7 +209,7 @@ public struct OpenSiteIntent: OpenIntent {
 
     /// The site to open. Named `target` because the `OpenIntent` protocol requires it — that
     /// contract is what lets Spotlight/Shortcuts pipe a resolved entity in (see the type doc).
-    @Parameter(title: "Site") public var target: SiteEntity
+    @Parameter(title: "Site", description: "The site to open.") public var target: SiteEntity
 
     /// Required by `AppIntent` — the runtime constructs the intent, then fills `@Parameter`s.
     public init() {}

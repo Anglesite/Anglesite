@@ -176,16 +176,36 @@ extension AppIntentsTests {
 
     @Suite("ContentDialogs.edit*", .serialized)
     struct ContentEditDialogTests {
-        @Test("editApplied: with file") func editApplied_withFile() {
-            #expect(ContentDialogs.editApplied(displayName: "h1 \u{2014} Hi", file: "src/pages/about.astro")
-                    == "Edited h1 \u{2014} Hi in src/pages/about.astro.")
+        @Test("editApplied names the page, not its file (#2756)") func editApplied_namesThePage() {
+            #expect(ContentDialogs.editApplied(displayName: "h1 \u{2014} Hi", page: "the page “About”")
+                    == "Edited h1 \u{2014} Hi on the page “About”.")
         }
 
-        @Test("editApplied: without file") func editApplied_withoutFile() {
-            #expect(ContentDialogs.editApplied(displayName: "h1 \u{2014} Hi", file: nil)
-                    == "Edited h1 \u{2014} Hi.")
-            #expect(ContentDialogs.editApplied(displayName: "h1 \u{2014} Hi", file: "")
-                    == "Edited h1 \u{2014} Hi.")
+        @Test("pageName gives the title for an address and for a file")
+        func pageName_givesTheTitle() {
+            let now = Date(timeIntervalSince1970: 0)
+            func page(_ route: String, _ file: String, _ title: String?) -> SiteContentGraph.Page {
+                .init(id: "s:page:\(route)", siteID: "s", route: route, filePath: file, title: title, lastModified: now)
+            }
+            let pages = [
+                page("/", "src/pages/index.astro", "Harbor Bakery"),
+                page("/about", "src/pages/about.astro", "About"),
+                page("/menu", "src/pages/menu.astro", nil),
+            ]
+            let posts = [SiteContentGraph.Post(
+                id: "s:post:hello", siteID: "s", collection: "blog", slug: "hello", title: "Hello",
+                draft: false, publishDate: nil, tags: [], filePath: "src/content/blog/hello.md", lastModified: now)]
+            func name(_ path: String) -> String { ContentDialogs.pageName(path: path, pages: pages, posts: posts) }
+            #expect(name("/about") == "the page “About”")
+            #expect(name("/about/") == "the page “About”")
+            #expect(name("src/pages/about.astro") == "the page “About”")
+            #expect(name("/") == "the home page")
+            #expect(name("src/pages/index.astro") == "the home page")
+            #expect(name("src/pages/menu.astro") == "the page at /menu")
+            #expect(name("/blog/hello/") == "the post “Hello”")
+            #expect(name("src/content/blog/hello.md") == "the post “Hello”")
+            #expect(name("/unknown/") == "the page at /unknown")
+            #expect(name("src/pages/unknown.astro") == "this page")
         }
 
         @Test("editFailed is owner copy and never quotes the reply message (#2292)")
@@ -207,26 +227,10 @@ extension AppIntentsTests {
                     == "Lost track of h1 \u{2014} Hi — try selecting it again.")
         }
 
-        @Test("editConfirmation: names element, page, and change") func editConfirmation_full() {
-            #expect(ContentDialogs.editConfirmation(
-                displayName: "h1 \u{2014} Welcome",
-                pagePath: "/about/",
-                instruction: "make it shorter")
-                    == "Update h1 \u{2014} Welcome on /about/? Change: make it shorter.")
-        }
-
-        @Test("editConfirmation: trims surrounding whitespace in the instruction") func editConfirmation_trimsInstruction() {
-            #expect(ContentDialogs.editConfirmation(
-                displayName: "p \u{2014} Intro",
-                pagePath: "/",
-                instruction: "  fix the typo  ")
-                    == "Update p \u{2014} Intro on /? Change: fix the typo.")
-        }
-
         @Test("editReply dispatches on status") func editReply_dispatchesOnStatus() {
             let applied = EditReply(id: "x", status: .applied, message: nil, file: "f.astro")
-            #expect(ContentDialogs.editReply(applied, displayName: "h1")
-                    == "Edited h1 in f.astro.")
+            #expect(ContentDialogs.editReply(applied, displayName: "h1", page: "the home page")
+                    == "Edited h1 on the home page.")
             let failed = EditReply(id: "x", status: .failed, message: "bad")
             #expect(ContentDialogs.editReply(failed, displayName: "h1")
                     == EditIntentDialogs.editFailed(failed, change: "edit h1"))

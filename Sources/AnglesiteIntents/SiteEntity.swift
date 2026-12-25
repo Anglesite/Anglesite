@@ -40,10 +40,13 @@ public struct SiteEntity: Sendable {
     /// entity via the macro init.
     public var directory: URL?
 
-    /// How Siri/Shortcuts render the entity: name as title, package path as subtitle — the path
-    /// is the disambiguator when two sites share a name.
+    /// How Siri/Shortcuts render the entity: name as title, and the package folder's name as
+    /// subtitle when it is a different one, to tell apart two sites that share a name. Never the
+    /// full path: it holds the name of the Mac account (#2756). The site's address would need a
+    /// read of its settings, which can wait on iCloud and fails for a site that isn't open.
     public var displayRepresentation: DisplayRepresentation {
-        DisplayRepresentation(title: "\(name)", subtitle: "\(directory?.path(percentEncoded: false) ?? "")")
+        let folder = directory?.deletingPathExtension().lastPathComponent ?? ""
+        return DisplayRepresentation(title: "\(name)", subtitle: "\(folder == name ? "" : folder)")
     }
 
     /// `AppEntity` requirement — the query the system uses whenever it must resolve a

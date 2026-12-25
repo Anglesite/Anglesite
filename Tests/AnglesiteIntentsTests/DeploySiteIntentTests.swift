@@ -61,7 +61,7 @@ extension AppIntentsTests {
         func confirmationNamesEarlierVersion() async {
             let (fake, site) = makeFakeAndSite()
             #expect(await DeploySiteIntent.confirmation(for: site, siteName: "Portfolio", ops: fake)
-                == "Deploy Portfolio to production?")
+                == "Publish Portfolio? Visitors will see the site as it is now in Anglesite.")
 
             let earlier = EarlierVersionOnShow(
                 publishedAt: Date(timeIntervalSince1970: 1_800_000_000), newerWorkConfirmed: true)

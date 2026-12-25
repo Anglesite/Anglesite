@@ -33,6 +33,17 @@ extension AppIntentsTests {
             #expect(String(localized: entity.displayRepresentation.subtitle ?? "") == "")
         }
 
+        @Test("the subtitle is the folder's name, never the full path (#2756)")
+        func subtitleHidesTheAccountName() {
+            func subtitle(_ path: String) -> String {
+                let entity = SiteEntity(TestStore.site(id: "s1", name: "Portfolio", path: path))
+                return String(localized: entity.displayRepresentation.subtitle ?? "")
+            }
+            #expect(subtitle("/Users/jane/Sites/My Work") == "My Work")
+            // The title already gives this name.
+            #expect(subtitle("/Users/jane/Sites/Portfolio") == "")
+        }
+
         @Test("entities(for:) returns empty when id is unknown")
         func unknownIdReturnsEmpty() async throws {
             let store = try await TestStore.with([

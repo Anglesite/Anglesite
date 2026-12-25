@@ -31,12 +31,12 @@ public struct SearchContentIntent: AppIntent {
     public static let description = IntentDescription("Search a site's pages, posts, and images.")
 
     /// The site to search, resolved by ``SiteEntity``'s `defaultQuery`.
-    @Parameter(title: "Site") public var site: SiteEntity
+    @Parameter(title: "Site", description: "The site to search.") public var site: SiteEntity
     /// Free-text term. A blank/whitespace query returns no matches rather than the whole
     /// content graph (#234) — see `matches(graph:siteID:query:)`.
     @Parameter(
         title: "Search",
-        description: "Words to match against page titles, post titles, slugs, tags, and image filenames."
+        description: "Words to look for in the titles, addresses and tags of pages and posts, and in the names of images."
     ) public var query: String
     @Dependency private var graph: SiteContentGraph
 
@@ -106,10 +106,10 @@ public struct FindContentByTypeIntent: AppIntent {
     public static let description = IntentDescription("List a site's content of a given type, e.g. events or reviews.")
 
     /// The site whose content to list, resolved by ``SiteEntity``'s `defaultQuery`.
-    @Parameter(title: "Site") public var site: SiteEntity
+    @Parameter(title: "Site", description: "The site to look in.") public var site: SiteEntity
     /// The typed kind to filter by — an `AppEnum` so Shortcuts offers a picker instead of a
     /// free-text collection name.
-    @Parameter(title: "Type") public var contentType: ContentTypeAppEnum
+    @Parameter(title: "Type", description: "The type of content to list, for example events.") public var contentType: ContentTypeAppEnum
     @Dependency private var graph: SiteContentGraph
 
     /// Required by `AppIntent`; the AppIntents runtime fills the `@Parameter` values after
@@ -161,7 +161,7 @@ public struct SiteStatusIntent: AppIntent {
     public static let description = IntentDescription("Report how much content a site has.")
 
     /// The site to report on, resolved by ``SiteEntity``'s `defaultQuery`.
-    @Parameter(title: "Site") public var site: SiteEntity
+    @Parameter(title: "Site", description: "The site to report on.") public var site: SiteEntity
     @Dependency private var graph: SiteContentGraph
 
     /// Required by `AppIntent`; the AppIntents runtime fills the `@Parameter` values after
@@ -207,9 +207,10 @@ public struct PreviewSiteIntent: AppIntent {
     public static let openAppWhenRun = true
 
     /// The site to preview, resolved by ``SiteEntity``'s `defaultQuery`.
-    @Parameter(title: "Site") public var site: SiteEntity
+    @Parameter(title: "Site", description: "The site to preview.") public var site: SiteEntity
     /// Optional page to navigate to once the dev server is up; `nil` opens the site's root.
-    @Parameter(title: "Page") public var page: PageEntity?
+    @Parameter(title: "Page", description: "Optional. The page to show first. Anglesite shows the home page when you leave this out.")
+    public var page: PageEntity?
 
     /// Required by `AppIntent`; the AppIntents runtime fills the `@Parameter` values after
     /// construction.
@@ -237,13 +238,13 @@ public struct AddPageIntent: AppIntent {
     /// The verb phrase Shortcuts/Siri/Spotlight show for this action.
     public static let title: LocalizedStringResource = "Add Page"
     /// One-line explanation shown under the action in the Shortcuts editor.
-    public static let description = IntentDescription("Scaffold a new page on a site with Anglesite.")
+    public static let description = IntentDescription("Add a page to a site.")
     /// Runs only for someone who can unlock the device, because the change can reach visitors
     /// (#2755). The system's default also runs an intent on a locked device.
     public static let authenticationPolicy: IntentAuthenticationPolicy = .requiresAuthentication
 
     /// The site to add the page to, resolved by ``SiteEntity``'s `defaultQuery`.
-    @Parameter(title: "Site") public var site: SiteEntity
+    @Parameter(title: "Site", description: "The site to add the page to.") public var site: SiteEntity
     /// The page title; also the source of the derived route when none is given.
     @Parameter(
         title: "Name",
@@ -251,8 +252,8 @@ public struct AddPageIntent: AppIntent {
     ) public var name: String
     /// Optional explicit route; `nil` lets the create path derive one from `name`.
     @Parameter(
-        title: "Route",
-        description: "Optional URL path relative to the site root, e.g. “/about”. Derived from the name when omitted."
+        title: "Address",
+        description: "Optional. The page's address on your site, for example “/about”. Anglesite makes one from the name when you leave this out."
     ) public var route: String?
     @Dependency private var content: any ContentOperationsService
 
@@ -321,13 +322,14 @@ public struct AddPostIntent: AppIntent {
     /// The verb phrase Shortcuts/Siri/Spotlight show for this action.
     public static let title: LocalizedStringResource = "Add Post"
     /// One-line explanation shown under the action in the Shortcuts editor.
-    public static let description = IntentDescription("Scaffold a new draft post on a site with Anglesite.")
+    public static let description = IntentDescription(
+        "Start a draft post. Visitors don't see it until you publish it. Where a section has no drafts, Anglesite asks you first.")
     /// Runs only for someone who can unlock the device, because the change can reach visitors
     /// (#2755). The system's default also runs an intent on a locked device.
     public static let authenticationPolicy: IntentAuthenticationPolicy = .requiresAuthentication
 
     /// The site to add the post to, resolved by ``SiteEntity``'s `defaultQuery`.
-    @Parameter(title: "Site") public var site: SiteEntity
+    @Parameter(title: "Site", description: "The site to add the post to.") public var site: SiteEntity
     /// The post title. Named `title2` only because `title` collides with the `AppIntent.title`
     /// static requirement; it still presents to the user as "Title".
     @Parameter(
@@ -336,13 +338,13 @@ public struct AddPostIntent: AppIntent {
     ) public var title2: String
     /// Optional collection to file the post in; `nil` uses the site's default.
     @Parameter(
-        title: "Collection",
-        description: "Optional content collection to add the post to, e.g. “blog”. Uses the site default when omitted."
+        title: "Section",
+        description: "Optional. The section of the site for the post, for example “blog”. Anglesite uses the site's usual section when you leave this out."
     ) public var collection: String?
     /// Optional explicit slug; `nil` lets the create path derive one from the title.
     @Parameter(
-        title: "Slug",
-        description: "Optional URL slug for the post, e.g. “my-first-post”. Derived from the title when omitted."
+        title: "Address",
+        description: "Optional. The last part of the post's address, for example “my-first-post”. Anglesite makes one from the title when you leave this out."
     ) public var slug: String?
     @Dependency private var content: any ContentOperationsService
 

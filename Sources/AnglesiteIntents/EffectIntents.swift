@@ -72,9 +72,9 @@ public struct AddEffectIntent: AppIntent {
     public static let authenticationPolicy: IntentAuthenticationPolicy = .requiresAuthentication
 
     /// The target site, resolved from the recents registry via ``SiteEntity``'s query.
-    @Parameter(title: "Site") public var site: SiteEntity
+    @Parameter(title: "Site", description: "The site to add the effect to.") public var site: SiteEntity
     /// The catalog effect to add.
-    @Parameter(title: "Effect") public var effect: EffectAppEnum
+    @Parameter(title: "Effect", description: "The effect to add to the home page.") public var effect: EffectAppEnum
     @Dependency private var catalog: EffectCatalog
 
     /// AppIntents requires a parameterless initializer; the framework populates `@Parameter`s

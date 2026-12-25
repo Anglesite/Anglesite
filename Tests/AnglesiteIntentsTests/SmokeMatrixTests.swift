@@ -82,7 +82,7 @@ extension AppIntentsTests {
             Workflow(label: "Plan social media", operationID: "plan-social-media", sideEffect: .createsContent, confirmsAtRuntime: true),
             Workflow(label: "Repurpose a post", operationID: "repurpose-post", sideEffect: .readOnly, confirmsAtRuntime: false),
             Workflow(label: "Make a QR code", operationID: "make-qr-code", sideEffect: .readOnly, confirmsAtRuntime: false),
-            Workflow(label: "Analyze an experiment", operationID: "analyze-experiment", sideEffect: .readOnly, confirmsAtRuntime: false),
+            Workflow(label: "Check a test", operationID: "analyze-experiment", sideEffect: .readOnly, confirmsAtRuntime: false),
         ]
 
         /// Capabilities the doc marks manual-only. These map to no automated assertion by design;

@@ -48,9 +48,9 @@ public struct AddTextBlockIntent: AppIntent {
     public static let authenticationPolicy: IntentAuthenticationPolicy = .requiresAuthentication
 
     /// The target site, resolved from the recents registry via ``SiteEntity``'s query.
-    @Parameter(title: "Site") public var site: SiteEntity
+    @Parameter(title: "Site", description: "The site to add the text to.") public var site: SiteEntity
     /// The paragraph's text content.
-    @Parameter(title: "Text") public var text: String
+    @Parameter(title: "Text", description: "The words of the new paragraph.") public var text: String
 
     /// AppIntents requires a parameterless initializer; the framework populates `@Parameter`s
     /// after construction.

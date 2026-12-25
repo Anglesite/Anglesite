@@ -74,7 +74,7 @@ extension AppIntentsTests {
             let fake = FakeExperimentResultsService(prefill: nil)
             let intent = AnalyzeExperimentIntent()
             let dialog = await intent.performForTesting(service: fake)
-            #expect(dialog.contains("don't see a running experiment"))
+            #expect(dialog.contains("don't see a running test"))
         }
 
         @Test("AnalyzeExperimentIntent's zero-argument path mentions the last concluded test when there's no running one")
