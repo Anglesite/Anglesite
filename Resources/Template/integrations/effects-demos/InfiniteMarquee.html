@@ -268,11 +268,12 @@ font-family:-apple-system,system-ui,sans-serif;background:Canvas;color:CanvasTex
   .calm-marquee-pause:checked::before {
     clip-path: polygon(15% 0, 100% 50%, 15% 100%);
   }
-  /* A finger gets 44 pixels. */
+  /* A finger gets 44 pixels. No further out than the marquee, or the page would scroll sideways. */
   .calm-marquee-pause::after {
     content: "";
     position: absolute;
-    inset: -7px;
+    inset-block: -8px -4px;
+    inset-inline: -8px -4px;
   }
   @media (forced-colors: active) {
     .calm-marquee-pause::before {

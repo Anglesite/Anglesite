@@ -42,6 +42,7 @@ struct EffectComponentsRefreshTests {
             .blob-morph { animation: none; border-radius: 45% 55% 60% 40% / 50% 45% 55% 50%; }
           }
         </style>
+
         """#
 
     private static func read(_ path: String, in root: URL = template) throws -> String {
