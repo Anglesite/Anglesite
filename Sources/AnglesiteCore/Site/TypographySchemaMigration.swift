@@ -32,15 +32,27 @@ public enum TypographySchemaMigration {
     /// The field, as the template writes it.
     private static let field = "    typography: z.boolean().optional(),\n"
 
+    /// What one pass did.
+    struct Outcome: Equatable {
+        /// Whether the file was changed.
+        var changed = false
+        /// The collections that still don't take the setting, by name: those that this step can't
+        /// change. One that can't be read isn't here, because nothing is known about its fields.
+        var without: [String] = []
+    }
+
     /// `contents` with the field in each collection that can take it. The same text when there is
     /// none.
     static func updating(_ contents: String) -> String {
-        collections.reduce(into: contents) { contents, name in
+        let declared = FrontmatterSchemaReader.collections(fromContentConfig: contents)
+        return collections.reduce(into: contents) { contents, name in
             guard let start = contents.range(of: "\nconst \(name) = defineCollection({\n"),
                   let end = contents.range(of: "\n});\n", range: start.upperBound..<contents.endIndex),
+                  // Without its `;` a collection has no end here, and the next one's was found.
+                  !contents[start.upperBound..<end.lowerBound].contains("defineCollection("),
                   // From the line break at the end of the first line, which `fieldsStart` can need.
                   case let block = contents.index(before: start.upperBound)..<end.lowerBound,
-                  !contents[block].contains("typography"),
+                  !(declared[name]?.contains("typography") ?? contents[block].contains("typography")),
                   let fields = contents.range(of: fieldsStart, range: block)
             else { return }
             contents.insert(contentsOf: field, at: fields.upperBound)
@@ -49,14 +61,17 @@ public enum TypographySchemaMigration {
 
     /// Makes the change to the site whose `Source/` is `sourceDirectory`.
     ///
-    /// - Returns: Whether the file was changed.
+    /// - Returns: What was done. Empty for a site without the file.
     /// - Throws: The error of a write that failed. The file is then as it was.
-    static func apply(sourceDirectory: URL) throws -> Bool {
+    static func apply(sourceDirectory: URL) throws -> Outcome {
         let file = sourceDirectory.appendingPathComponent(configPath)
-        guard let contents = try? String(contentsOf: file, encoding: .utf8) else { return false }
+        guard let contents = try? String(contentsOf: file, encoding: .utf8) else { return Outcome() }
         let updated = updating(contents)
-        guard updated != contents else { return false }
-        try updated.write(to: file, atomically: true, encoding: .utf8)
-        return true
+        if updated != contents { try updated.write(to: file, atomically: true, encoding: .utf8) }
+        let without = FrontmatterSchemaReader.declaredCollections(siteDirectory: sourceDirectory).collections.filter {
+            guard collections.contains($0.name), case .fields(let fields, isComplete: true) = $0.schema else { return false }
+            return !fields.contains { $0.name == "typography" }
+        }
+        return Outcome(changed: updated != contents, without: without.map(\.name))
     }
 }

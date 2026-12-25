@@ -257,8 +257,15 @@ public enum ExistingSiteMigration {
             // #2741: not only after the step above. An owner can write `typography: false` in any
             // entry, and it stops the build of a site whose collections don't know the key.
             do {
-                if try TypographySchemaMigration.apply(sourceDirectory: sourceDirectory) {
+                let outcome = try TypographySchemaMigration.apply(sourceDirectory: sourceDirectory)
+                if outcome.changed {
                     report.otherTouchedPaths.append(TypographySchemaMigration.configPath)
+                }
+                if !outcome.without.isEmpty {
+                    await logCenter.append(
+                        source: source, stream: .stdout,
+                        text: "Existing-site migration left these collections in \(TypographySchemaMigration.configPath) as they are, because they aren't written as the template's: \(outcome.without.joined(separator: ", ")). A `typography` key in one of their entries can stop the site's build. To use it there, add `typography: z.boolean().optional(),` to the collection's fields."
+                    )
                 }
             } catch {
                 report.failedPaths.append(TypographySchemaMigration.configPath)

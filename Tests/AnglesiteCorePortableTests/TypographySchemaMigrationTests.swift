@@ -45,7 +45,7 @@ struct TypographySchemaMigrationTests {
             const photos = defineCollection({
               schema: z.object({
                 ...socialFields,
-                image: z.string(),
+                image: z.string(), // shown in display typography
                 camera: z.string().default("x")
               }).strict(),
             });
@@ -81,29 +81,75 @@ struct TypographySchemaMigrationTests {
         #expect(updated != config)
     }
 
+    @Test("a collection that ends without a semicolon doesn't pass the field on to the next one")
+    func unfinishedCollectionDoesNotReachTheNext() {
+        let config = """
+            import { z } from "astro/zod";
+            const reviews = defineCollection({
+              schema: reviewsSchema,
+            })
+
+            const members = defineCollection({
+              schema: z.object({
+                ...socialFields,
+                name: z.string(),
+              }).strict(),
+            });
+
+            """
+        #expect(TypographySchemaMigration.updating(config) == config)
+    }
+
+    @Test("the log names the collections that stay without the field, and only those")
+    func logsWhatItLeaves() async throws {
+        let config = try Self.olderConfig().replacingOccurrences(
+            of: "const events = defineCollection({\n", with: "const events = defineCollection( {\n")
+        let lines = try await Self.open(config).lines
+        #expect(lines.count == 1)
+        #expect(lines.first?.contains("the template's: events. ") == true)
+        let windows = try await Self.open(
+            try Self.olderConfig().replacingOccurrences(of: "\n", with: "\r\n")).lines
+        #expect(windows.first?.contains("the template's: blog, photos, albums,") == true)
+        #expect(try await Self.open(try Self.olderConfig()).lines.isEmpty)
+    }
+
     @Test("opening an older site adds the field and commits it, once")
     func openingASiteAddsTheField() async throws {
+        let result = try await Self.open(try Self.olderConfig(), times: 2)
+        #expect(result.reports[0].touchedPaths.contains(TypographySchemaMigration.configPath))
+        let notice = try #require(SiteOpenUpdateNotice.build(migration: result.reports[0]))
+        #expect(notice.details.contains { $0.contains("Settings for your entries") })
+        #expect(FrontmatterSchemaReader.collections(fromContentConfig: result.config)["bookmarks"]?.contains("typography") == true)
+        #expect(!result.reports[1].touchedPaths.contains(TypographySchemaMigration.configPath))
+    }
+
+    /// Opens a site that has this content config, and gives what each open did, the log and the
+    /// config after it.
+    private static func open(
+        _ contents: String, times: Int = 1
+    ) async throws -> (reports: [ExistingSiteMigration.Report], lines: [String], config: String) {
         let root = FileManager.default.temporaryDirectory.appendingPathComponent("typography-schema-\(UUID().uuidString)")
         defer { try? FileManager.default.removeItem(at: root) }
         let source = root.appendingPathComponent("Source", isDirectory: true)
         let config = root.appendingPathComponent("Config", isDirectory: true)
-        for folder in [source.appendingPathComponent("src"), config] {
+        // The site has the app's copy of this file, which the notes and articles take their fields from.
+        let schemas = "src/lib/content-schemas.ts"
+        for folder in [source.appendingPathComponent("src/lib"), config] {
             try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         }
+        try FileManager.default.copyItem(
+            at: template.appendingPathComponent(schemas), to: source.appendingPathComponent(schemas))
         try "SECURITY_TXT_MODE=disabled\n".write(
             to: source.appendingPathComponent(".site-config"), atomically: true, encoding: .utf8)
         let file = source.appendingPathComponent(TypographySchemaMigration.configPath)
-        try Self.olderConfig().write(to: file, atomically: true, encoding: .utf8)
-        func open() async -> ExistingSiteMigration.Report {
-            await ExistingSiteMigration.runNoninteractively(
+        try contents.write(to: file, atomically: true, encoding: .utf8)
+        let logCenter = LogCenter()
+        var reports: [ExistingSiteMigration.Report] = []
+        for _ in 0..<times {
+            reports.append(await ExistingSiteMigration.runNoninteractively(
                 sourceDirectory: source, configDirectory: config, templateDirectory: nil,
-                source: "test", logCenter: LogCenter(), gitCommitBatch: { _, _, _ in "sha" })
+                source: "test", logCenter: logCenter, gitCommitBatch: { _, _, _ in "sha" }))
         }
-
-        let first = await open()
-        #expect(first.touchedPaths.contains(TypographySchemaMigration.configPath))
-        #expect(FrontmatterSchemaReader.declaredFields(forCollection: "bookmarks", siteDirectory: source)?.contains("typography") == true)
-        let second = await open()
-        #expect(!second.touchedPaths.contains(TypographySchemaMigration.configPath))
+        return (reports, await logCenter.snapshot().map(\.text), try String(contentsOf: file, encoding: .utf8))
     }
 }
