@@ -13,6 +13,8 @@ struct WYSIWYGPropDescriptorTests {
             WYSIWYGPropDescriptor(name: "accentColor", label: "Accent Color", kind: .color),
             WYSIWYGPropDescriptor(name: "level", label: "Level", kind: .enumeration, enumOptions: ["1", "2", "3"]),
             .file(name: "src", label: "Video", fileKind: .video),
+            WYSIWYGPropDescriptor(
+                name: "letters", label: "Letter Color", kind: .themeColor, defaultValue: "background", readableOn: "wall"),
         ]
         for descriptor in descriptors {
             let data = try JSONEncoder().encode(descriptor)
@@ -26,10 +28,12 @@ struct WYSIWYGPropDescriptorTests {
         #expect(descriptor.enumOptions.isEmpty)
     }
 
-    @Test("decodes a descriptor written before fileKind existed")
-    func decodesWithoutFileKind() throws {
+    @Test("decodes a descriptor written before fileKind, defaultValue and readableOn existed")
+    func decodesWithoutLaterFields() throws {
         let json = Data(#"{"name":"title","label":"Title","kind":"text","enumOptions":[]}"#.utf8)
         let descriptor = try JSONDecoder().decode(WYSIWYGPropDescriptor.self, from: json)
         #expect(descriptor.fileKind == nil)
+        #expect(descriptor.defaultValue == nil)
+        #expect(descriptor.readableOn == nil)
     }
 }

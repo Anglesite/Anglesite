@@ -676,7 +676,9 @@ final class WYSIWYGCanvasController {
     /// viewport landed with no visible feedback at all (#714 v2 slice 4 final review).
     func insertBlock(_ entry: WYSIWYGBlockPaletteEntry) async {
         let newId = UUID().uuidString
-        let content = BlockNodeContent(kind: entry.kind, componentName: entry.componentName, props: [:], slots: [:], sourceSpan: [0, 0])
+        let content = BlockNodeContent(
+            kind: entry.kind, componentName: entry.componentName, props: [:], slots: [:], sourceSpan: [0, 0],
+            manifestName: entry.manifestName)
         await insertBlockAndSelect(parentId: rootParentID, slot: "main", index: model.rootIds.count, newId: newId, block: content)
     }
 
@@ -927,13 +929,20 @@ struct WYSIWYGBlockPaletteEntry: Identifiable, Sendable {
     let displayName: String
     let kind: BlockKind
     let componentName: String
+    /// The block's name in `blocks.manifest.json`. Set it for a component that isn't directly in
+    /// `src/components/`: the import is then taken from the manifest, not guessed from `componentName`.
+    let manifestName: String?
     let props: [WYSIWYGPropDescriptor]
 
-    init(id: UUID, displayName: String, kind: BlockKind, componentName: String, props: [WYSIWYGPropDescriptor] = []) {
+    init(
+        id: UUID, displayName: String, kind: BlockKind, componentName: String, manifestName: String? = nil,
+        props: [WYSIWYGPropDescriptor] = []
+    ) {
         self.id = id
         self.displayName = displayName
         self.kind = kind
         self.componentName = componentName
+        self.manifestName = manifestName
         self.props = props
     }
 }
@@ -977,6 +986,19 @@ extension WYSIWYGCanvasController {
                 WYSIWYGPropDescriptor(name: "title", label: "Title", kind: .text),
                 .file(name: "poster", label: "Poster Picture", fileKind: .image),
                 .file(name: "captions", label: "Captions File", fileKind: .captions),
+            ]),
+        // The first 3D scene (docs/superpowers/specs/2026-12-24-3d-scenes-design.md). Its defaults are
+        // `RaisedSign.astro`'s own. With no words set, the sign shows the site's name.
+        WYSIWYGBlockPaletteEntry(
+            id: UUID(), displayName: "Raised Sign", kind: .astro, componentName: "RaisedSign", manifestName: "Raised Sign",
+            props: [
+                WYSIWYGPropDescriptor(name: "text", label: "Words", kind: .text),
+                WYSIWYGPropDescriptor(name: "wall", label: "Wall Color", kind: .themeColor, defaultValue: "primary"),
+                WYSIWYGPropDescriptor(
+                    name: "letters", label: "Letter Color", kind: .themeColor, defaultValue: "background", readableOn: "wall"),
+                WYSIWYGPropDescriptor(
+                    name: "depth", label: "Letter Height", kind: .enumeration, enumOptions: ["low", "medium", "high"],
+                    defaultValue: "medium"),
             ]),
     ]
 

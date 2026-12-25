@@ -325,13 +325,14 @@ import ProgressBar from "@astroanimate/core/ProgressBar";
 
 ## Effects library
 
-The 12 components below live in this template at `src/components/effects/` — hand-authored,
+The 13 components below live in this template at `src/components/effects/` — hand-authored,
 script-first effects distinct from the `@astroanimate/core` set above. They power the app's
 Effects gallery: each carries a `placement` (`inline` or `background`) in `integrations/effects.json`
 so the gallery knows where it can be dropped, and a matching entry in `blocks.manifest.json` so the
 component editor can place it. Every animated component here respects `prefers-reduced-motion`
 (generative-art components do so purely in CSS, with zero `<script>`; the rest gate a real client
-script behind a `matchMedia("(prefers-reduced-motion: reduce)")` check). Import from the template's
+script behind a `matchMedia("(prefers-reduced-motion: reduce)")` check). A 3D scene keeps its script in
+`src/lib/scenes/`, which the app always keeps current, so a repair there also reaches older sites. Import from the template's
 own `src/components/effects/` path, not a package.
 
 **Canvas Backgrounds**
@@ -531,4 +532,33 @@ A grid of dots that pulse in a wave pattern, creating a rhythmic animation.
 import DotGridPulse from "../components/effects/DotGridPulse.astro";
 ---
 <DotGridPulse columns={8} rows={4} color="currentColor" />
+```
+
+**3D scenes**
+
+A scene shows the owner's own name, photos or colors in 3D. It uses our own WebGL 2 code, at most 10 KB
+with Brotli, and no JavaScript library. It moves by itself for at most 5 seconds and then only when the
+visitor scrolls or drags. The real content stays in the page, and it is what a visitor sees with no WebGL 2,
+with Data Saver or with high contrast.
+
+## RaisedSign
+
+A name as raised letters on a wall, with light and shadow that follow the scroll or a drag. The words are
+a real heading. Directly in `<main>` the wall takes the full width of the page.
+
+| Prop | Notes |
+| --- | --- |
+| `text` | the words (default: `SITE_NAME` from `.site-config`) |
+| `wall` | theme color of the wall: `primary`, `accent`, `background`, `surface` or `text` (default `primary`) |
+| `letters` | theme color of the letters, same choices (default `background`) |
+| `depth` | how far the letters stand out: `low`, `medium` or `high` (default `medium`) |
+| `level` | heading level 1, 2 or 3 (default 2); use 1 when the sign is the page's title |
+
+Keep a contrast of at least 3:1 between `wall` and `letters`.
+
+```astro
+---
+import RaisedSign from "../components/effects/RaisedSign.astro";
+---
+<RaisedSign text="Your business name" />
 ```

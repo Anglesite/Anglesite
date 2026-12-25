@@ -1,7 +1,7 @@
 # 3D scenes and 3D objects on Anglesite sites — design
 
 **Date:** 2026-12-24
-**Status:** draft
+**Status:** current
 **Issue:** none yet
 **Related:** [Effects gallery](2026-08-17-effects-gallery-design.md), [Astro Animate](2026-07-27-astro-animate-design.md),
 [ADR-0008, no third-party JavaScript](https://github.com/Anglesite/anglesite-skills/blob/main/docs/decisions/0008-no-third-party-javascript.md)

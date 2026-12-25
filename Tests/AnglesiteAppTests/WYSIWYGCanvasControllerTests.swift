@@ -425,6 +425,32 @@ struct WYSIWYGCanvasControllerTests {
         #expect(heading?.props.first?.enumOptions == ["1", "2", "3", "4"])
     }
 
+    @Test("the palette's Raised Sign has the fields blocks.manifest.json names, and inserts by that manifest entry")
+    func stubPaletteRaisedSignMatchesManifest() async throws {
+        struct Manifest: Decodable {
+            struct Module: Decodable {
+                struct Editor: Decodable { let prop: String }
+                let export: String
+                let name: String
+                let propEditors: [Editor]
+            }
+            let modules: [Module]
+        }
+        let root = URL(fileURLWithPath: #filePath)
+            .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
+        let data = try Data(contentsOf: root.appendingPathComponent("Resources/Template/blocks.manifest.json"))
+        let module = try #require(try JSONDecoder().decode(Manifest.self, from: data).modules.first { $0.export == "RaisedSign" })
+        let entry = try #require(WYSIWYGCanvasController.stubBlockPalette.first { $0.componentName == "RaisedSign" })
+        #expect(entry.props.map(\.name) == module.propEditors.map(\.prop))
+        #expect(entry.manifestName == module.name)
+
+        let initial = BlockModel(path: "src/pages/index.astro", version: "v0", rootIds: [], blocks: [:])
+        let controller = WYSIWYGCanvasController(initialModel: initial, transport: StubWYSIWYGHostTransport(model: initial))
+        await controller.insertBlock(entry)
+        let inserted = try #require(controller.selectedBlockId.flatMap { controller.model.blocks[$0] })
+        #expect(inserted.manifestName == module.name)
+    }
+
     // MARK: WYSIWYGBlockTextAccess conformance (#1227 PR 2 final review)
 
     @Test("blockText returns nil for a block with no rich text (e.g. a component/image block)")
