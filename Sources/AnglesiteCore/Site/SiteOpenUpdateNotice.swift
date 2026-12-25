@@ -21,6 +21,7 @@ public enum AppOwnedFileDescription {
         case "src/lib/syndication-plugin.ts": return "Sharing new articles with followers"
         case "astro.config.ts", "tsconfig.json": return "Site build settings"
         case ProfileLinksLayoutMigration.layoutPath: return "Page layout"
+        case TypographySchemaMigration.configPath: return "Settings for your entries"
         default: return relativePath.hasPrefix("worker/") ? "Server code" : nil
         }
     }

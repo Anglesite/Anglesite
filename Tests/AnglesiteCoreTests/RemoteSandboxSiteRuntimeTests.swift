@@ -63,6 +63,7 @@ struct RemoteSandboxSiteRuntimeTests {
         await rt.stop()
         #expect(await rt.state == .idle)
         #expect(await fake.stopped == ["s1"])
+        #expect(await fake.stoppedTokens == [SessionToken(value: "fixedtoken")])
     }
 
     @Test("observe yields starting then ready")
@@ -123,10 +124,12 @@ struct RemoteSandboxSiteRuntimeTests {
         // The stale-generation guard must have fired; state is .idle, not .ready.
         #expect(await rt.state == .idle)
         // And the superseded boot must tear down the session it created, not orphan it: at the
-        // time the stop() ran, `activeSiteID` was still unset, so its teardown had nothing to
+        // time the stop() ran, `activeSession` was still unset, so its teardown had nothing to
         // stop — the abandoned start() alone knows about the just-created session (PR #542
         // review; user-reachable via Site ▸ Stop Dev Server during a boot).
         #expect(await gated.stopped == ["s1"])
+        // With its own token, so that the Worker leaves the session of a newer start alone (#2739).
+        #expect(await gated.stoppedTokens == [SessionToken(value: "fixedtoken")])
     }
 
     /// The rapid Stop → Restart race (PR #542 review): `stop()`'s final `.idle` used to be

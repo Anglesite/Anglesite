@@ -6,6 +6,7 @@ import Foundation
 /// `EnvSchemaMigration` (#2374: the names-only list of the site's secrets),
 /// `EmDashBuildMigration` (#2081: an EmDash site's build scripts and `.gitignore` for adapter 15),
 /// `MarkdownTypographyMigration` (#2605: a Markdown site's Astro config runs the typography plugin),
+/// `TypographySchemaMigration` (#2741: every entry of a Markdown site can turn typography off),
 /// `ProfileLinksLayoutMigration` (#2695: the home page links to the owner's profiles),
 /// and `SecurityTxtMigrationChecker`/`Applier` — for both the windowed site-open path
 /// (`SiteWindowModel.loadAndStart()`) and the headless App Intents/Shortcuts/Siri path
@@ -252,6 +253,26 @@ public enum ExistingSiteMigration {
                 )
             case .alreadyDecided, .waiting, .noConfig:
                 break
+            }
+            // #2741: not only after the step above. An owner can write `typography: false` in any
+            // entry, and it stops the build of a site whose collections don't know the key.
+            do {
+                let outcome = try TypographySchemaMigration.apply(sourceDirectory: sourceDirectory)
+                if outcome.changed {
+                    report.otherTouchedPaths.append(TypographySchemaMigration.configPath)
+                }
+                if !outcome.without.isEmpty {
+                    await logCenter.append(
+                        source: source, stream: .stdout,
+                        text: "Existing-site migration left these collections in \(TypographySchemaMigration.configPath) as they are, because they aren't written as the template's: \(outcome.without.joined(separator: ", ")). A `typography` key in one of their entries can stop the site's build. To use it there, add `typography: z.boolean().optional(),` to the collection's fields."
+                    )
+                }
+            } catch {
+                report.failedPaths.append(TypographySchemaMigration.configPath)
+                await logCenter.append(
+                    source: source, stream: .stderr,
+                    text: "Existing-site migration couldn't add the typography setting to \(TypographySchemaMigration.configPath) (\(error)) — it will be retried on the next open."
+                )
             }
         }
 

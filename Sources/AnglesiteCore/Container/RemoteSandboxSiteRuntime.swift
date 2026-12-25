@@ -15,7 +15,7 @@ public actor RemoteSandboxSiteRuntime: SiteRuntime {
     private let connect: @Sendable (MCPClient, URL, SessionToken) async throws -> Void
 
     private let stateMachine = SiteRuntimeStateMachine()
-    private var activeSiteID: String?
+    private var activeSession: (siteID: String, token: SessionToken)?
 
     /// Creates a runtime bound to one git remote+ref, with injectable token-minting and
     /// MCP-connect steps.
@@ -64,18 +64,19 @@ public actor RemoteSandboxSiteRuntime: SiteRuntime {
     public func start(siteID: String, siteDirectory: URL) async {
         await teardown()
         let gen = stateMachine.beginStarting(siteID: siteID)
+        let token = mintToken()
         do {
-            let token = mintToken()
             let session = try await control.start(
                 siteID: siteID, gitRemote: gitRemote, gitRef: gitRef, token: token)
             // A superseding start()/stop() may have run its teardown() while this attempt was
-            // suspended above — before `activeSiteID` was assigned, so that teardown() had nothing
+            // suspended above — before `activeSession` was assigned, so that teardown() had nothing
             // of ours to stop. If we've been superseded, this attempt alone knows about the session
-            // it just created, so it alone is responsible for tearing it down.
-            guard stateMachine.isCurrent(gen) else { try? await control.stop(siteID: siteID); return }
+            // it just created, so it alone is responsible for tearing it down. The token keeps that
+            // from stopping the superseding attempt's session, which may already be booting.
+            guard stateMachine.isCurrent(gen) else { try? await control.stop(siteID: siteID, token: token); return }
             try await connect(mcpClient, session.mcpURL, token)
-            guard stateMachine.isCurrent(gen) else { try? await control.stop(siteID: siteID); return }
-            activeSiteID = siteID
+            guard stateMachine.isCurrent(gen) else { try? await control.stop(siteID: siteID, token: token); return }
+            activeSession = (siteID, token)
             stateMachine.settle(gen: gen, to: .ready(siteID: siteID, url: session.previewURL))
         } catch {
             stateMachine.settle(gen: gen, to: .failed(siteID: siteID, message: Self.friendlyMessage(for: error)))
@@ -97,16 +98,16 @@ public actor RemoteSandboxSiteRuntime: SiteRuntime {
     // MARK: Internals
 
     private func teardown() async {
-        // Clear `activeSiteID` before the suspensions, not after: a superseding start() can
-        // complete a new boot (and re-assign `activeSiteID`) while this teardown is suspended in
+        // Clear `activeSession` before the suspensions, not after: a superseding start() can
+        // complete a new boot (and re-assign `activeSession`) while this teardown is suspended in
         // `control.stop`, and nilling on resume would clobber the newer boot's bookkeeping —
         // orphaning its session. Clearing first also means overlapping teardowns stop the
         // session exactly once (PR #542 review).
-        let sessionSiteID = activeSiteID
-        activeSiteID = nil
+        let session = activeSession
+        activeSession = nil
         await mcpClient.stop()
-        if let id = sessionSiteID {
-            try? await control.stop(siteID: id)
+        if let session {
+            try? await control.stop(siteID: session.siteID, token: session.token)
         }
     }
 

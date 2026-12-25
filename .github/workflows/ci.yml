@@ -384,7 +384,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        project: [ControlWorker, anglesite-oauth-callback, issues-relay, zoho-oauth-proxy]
+        project: [ControlWorker, anglesite-oauth-callback, issues-relay]
     defaults:
       run:
         working-directory: Workers/${{ matrix.project }}
@@ -393,6 +393,10 @@ jobs:
       - uses: ./.github/actions/npm-ci
         with:
           directory: Workers/${{ matrix.project }}
+      # The suites replace what the runtime provides, so only a build and a type check show that a
+      # package update removed something the Worker imports (#2739).
+      - run: npm run typecheck --if-present
+      - run: npx cf build
       - run: npm test -- --coverage
       - uses: ./.github/actions/js-coverage
         with:
@@ -660,7 +664,7 @@ jobs:
         run: scripts/annotate-swift-log.test.sh
 
       # No docker/network dependency — runs against throwaway container/ fixtures, so
-      # the CANONICAL_IMAGE_DIGEST -> Dockerfile.cloudflare rewrite (#1644) is checked
+      # the CANONICAL_IMAGE_DIGEST -> Workers/ControlWorker/Dockerfile rewrite (#1644) is checked
       # without touching this repo's real files.
       - name: Test pin-cloudflare-canonical-image.sh digest rewrite
         run: scripts/pin-cloudflare-canonical-image.test.sh

@@ -34,6 +34,61 @@ export function extractMf2ContentString(raw: unknown): string {
   return "";
 }
 
+/**
+ * An mf2 `content` entry as HTML, for a reader that takes only HTML (#1241): ActivityPub's `content`
+ * is HTML, so plain text sent as it is loses its line breaks and shows `a < b` as broken markup.
+ * `{ html }` is the author's own HTML and passes through. Plain text is escaped: a blank line starts
+ * a paragraph, a line break stays one, and an `http(s)` address becomes a link.
+ */
+export function mf2ContentHTML(raw: unknown): string {
+  const html = raw && typeof raw === "object" ? (raw as { html?: unknown }).html : undefined;
+  if (typeof html === "string" && html.trim() !== "") return html;
+  const text = extractMf2ContentString(raw).replace(/\r\n?/g, "\n").trim();
+  if (text === "") return "";
+  return text
+    .split(/\n[ \t]*\n\s*/)
+    .map((paragraph) => `<p>${linkedText(paragraph).replace(/\n/g, "<br>")}</p>`)
+    .join("");
+}
+
+/** Escaped `text` with its `http(s)` addresses as links. Punctuation after an address isn't part of it. */
+function linkedText(text: string): string {
+  return text
+    .split(/(https?:\/\/[^\s<>"']+)/i)
+    // `split` with one group puts each match at an odd index.
+    .map((part, index) => {
+      const address = index % 2 === 1 ? withoutTrailingPunctuation(part) : "";
+      if (!URL.canParse(address)) return escapeHTML(part);
+      const escaped = escapeHTML(address);
+      return `<a href="${escaped}">${escaped}</a>${escapeHTML(part.slice(address.length))}`;
+    })
+    .join("");
+}
+
+/** `address` up to its last character that isn't punctuation. A `)` that closes a `(` in it stays: `Swift_(bird)`. */
+function withoutTrailingPunctuation(address: string): string {
+  let unopened = address.split(")").length - address.split("(").length;
+  let end = address.length;
+  for (; end > 0 && ".,;:!?()[]{}".includes(address[end - 1]); end--) {
+    if (address[end - 1] === ")" && unopened-- <= 0) break;
+    if (address[end - 1] === "(") unopened++;
+  }
+  return address.slice(0, end);
+}
+
+/**
+ * The address that an mf2 property such as `in-reply-to` names: a plain URL, or a cited post
+ * (`{ type: ["h-cite"], properties: { url } }`, or `{ value }`). `undefined` if it isn't `http(s)`.
+ */
+export function extractMf2Url(raw: unknown): string | undefined {
+  const cited = (raw ?? {}) as { value?: unknown; properties?: { url?: unknown } };
+  const url = Array.isArray(cited.properties?.url) ? cited.properties.url[0] : cited.value;
+  const value = typeof raw === "string" ? raw : url;
+  return typeof value === "string" && URL.canParse(value) && /^https?:$/.test(new URL(value).protocol)
+    ? value
+    : undefined;
+}
+
 /** A photo attachment extracted from an mf2 `photo` property entry. */
 export interface ExtractedPhoto {
   readonly url: string;

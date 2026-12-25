@@ -25,9 +25,9 @@ public struct HTTPSandboxControlClient: SandboxControlClient {
     private struct StartResponse: Decodable { let previewURL: URL; let mcpURL: URL }
     private struct StatusBody: Encodable { let siteID: String }
     private struct StatusResponse: Decodable { let siteID: String; let previewReady: Bool; let mcpReady: Bool }
-    private struct StopBody: Encodable { let siteID: String }
+    private struct StopBody: Encodable { let siteID, token: String }
 
-    /// `POST /start` — boots (or resumes) the sandbox and returns the preview + MCP tunnel URLs.
+    /// `POST /start` — boots (or resumes) the sandbox and returns the preview + MCP URLs.
     /// A response that doesn't decode is reported as ``SandboxControlError/startFailed(_:)``, same
     /// as a Worker-reported boot failure — either way the session isn't usable.
     public func start(siteID: String, gitRemote: URL, gitRef: String, token: SessionToken) async throws -> SandboxSession {
@@ -41,10 +41,10 @@ public struct HTTPSandboxControlClient: SandboxControlClient {
         }
     }
 
-    /// `POST /stop` — asks the Worker to drop the tunnels and let the sandbox sleep. The response
-    /// body carries nothing useful, so only the status code matters.
-    public func stop(siteID: String) async throws {
-        _ = try await post("stop", body: StopBody(siteID: siteID))
+    /// `POST /stop` — asks the Worker to stop the container that was started with `token`. The
+    /// response body carries nothing useful, so only the status code matters.
+    public func stop(siteID: String, token: SessionToken) async throws {
+        _ = try await post("stop", body: StopBody(siteID: siteID, token: token.value))
     }
 
     /// `POST /status` — probes preview/MCP readiness. Uses POST (not GET) like the other calls so

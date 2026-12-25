@@ -26,6 +26,7 @@ Architecture decision records (ADRs): specs named `…-decision.md` / `…-decis
 
 | Date | Title | Issue | Status |
 |---|---|---|---|
+| 2026-12-24 | [3D scenes and 3D objects on Anglesite sites — design](specs/2026-12-24-3d-scenes-design.md) | — | draft |
 | 2026-12-22 | [Sign-in to a friend's private feed (#1571) — design](specs/2026-12-22-private-feed-sign-in-design.md) | [#1571](https://github.com/Anglesite/Anglesite/issues/1571) | current |
 | 2026-12-22 | [Move from Mastodon assistant](specs/2026-12-22-move-from-mastodon-design.md) | [#2671](https://github.com/Anglesite/Anglesite/issues/2671) | current |
 | 2026-12-08 | [Encrypted messaging at the owner's Bluesky DID (fm.lysn interop) — design](specs/2026-12-08-fm-lysn-encrypted-messaging-design.md) | [#2349](https://github.com/Anglesite/Anglesite/issues/2349) | draft |
@@ -38,7 +39,7 @@ Architecture decision records (ADRs): specs named `…-decision.md` / `…-decis
 | 2026-09-03 | [Generated docs index and `Status:` convention for design docs](specs/2026-09-03-docs-index-and-status-convention-design.md) | [#1816](https://github.com/Anglesite/Anglesite/issues/1816) | current |
 | 2026-09-02 | [WYSIWYG slice 6 — on-device AI services — design](specs/2026-09-02-wysiwyg-ai-services-design.md) | [#1227](https://github.com/Anglesite/Anglesite/issues/1227) | — |
 | 2026-09-02 | [RSVP, check-in, and repost as publishable post types](specs/2026-09-02-rsvp-checkin-repost-post-types-design.md) | [#1598](https://github.com/Anglesite/Anglesite/issues/1598) | current |
-| 2026-09-02 | [Fediverse interop conformance — static pass and live runbook (#1241)](specs/2026-09-02-fediverse-interop-conformance.md) | [#1241](https://github.com/Anglesite/Anglesite/issues/1241) | draft |
+| 2026-09-02 | [Fediverse interop conformance — static and live passes (#1241)](specs/2026-09-02-fediverse-interop-conformance.md) | [#1241](https://github.com/Anglesite/Anglesite/issues/1241) | draft |
 | 2026-09-01 | [Site-window AppKit shell (Stage 3 of #1699)](specs/2026-09-01-site-window-appkit-shell-design.md) | [#1699](https://github.com/Anglesite/Anglesite/issues/1699) | current |
 | 2026-08-31 | [WKWebView panes vs. NavigationSplitView/.inspector() chrome — direction decision (#1699)](specs/2026-08-31-wkwebview-split-chrome-crash-design.md) | [#1699](https://github.com/Anglesite/Anglesite/issues/1699), [#1696](https://github.com/Anglesite/Anglesite/issues/1696) | current |
 | 2026-08-31 | [Software factory Phase E — enforced failure-feedback loop + metrics](specs/2026-08-31-software-factory-phase-e-design.md) | [#1263](https://github.com/Anglesite/Anglesite/issues/1263), [#1256](https://github.com/Anglesite/Anglesite/issues/1256) | current |

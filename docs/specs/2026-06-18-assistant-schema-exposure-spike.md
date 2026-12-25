@@ -3,7 +3,12 @@
 **Issue:** [#235](https://github.com/Anglesite/Anglesite-app/issues/235) (parent [#135](https://github.com/Anglesite/Anglesite-app/issues/135), Phase D — System-wide MCP exposure)
 **Date:** 2026-06-18
 **Depends on:** D.1 audit ([#162](https://github.com/Anglesite/Anglesite-app/issues/162)) — [`2026-06-17-d1-intent-mcp-readiness-audit.md`](2026-06-17-d1-intent-mcp-readiness-audit.md); D.2 ([#163](https://github.com/Anglesite/Anglesite-app/issues/163)) — [`2026-06-17-d2-mcp-tool-descriptors-design.md`](2026-06-17-d2-mcp-tool-descriptors-design.md)
-**Status:** spike findings — answers the registration-mechanism question [#101](https://github.com/Anglesite/Anglesite-app/issues/101) left open
+**Status:** superseded by [`2026-12-25-siri-ai-developer-preview-spike.md`](2026-12-25-siri-ai-developer-preview-spike.md)
+
+> **Note (2026-12-25, #2188):** Finding 1 (no API to register an MCP tool) still holds. Findings 2 and 3 no
+> longer hold: since Xcode 27.3 an intent needs no schema to reach Siri AI, and the `WordProcessor`
+> schemas reach Shortcuts only. This spike answered the registration question that
+> [#101](https://github.com/Anglesite/Anglesite-app/issues/101) left open.
 
 ## Why this spike exists
 

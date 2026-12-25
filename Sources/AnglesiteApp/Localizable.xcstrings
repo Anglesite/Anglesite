@@ -980,9 +980,6 @@
     "Anglesite can't connect %@ because the mail domain isn't in your Cloudflare account. Check the mail domain above." : {
 
     },
-    "Anglesite can't connect to your Zoho region yet. Paste the key instead." : {
-
-    },
     "Anglesite can't create a site because part of the app is missing." : {
 
     },
@@ -1155,12 +1152,6 @@
 
     },
     "Anglesite couldn't connect to Safari." : {
-
-    },
-    "Anglesite couldn't connect to Zoho to turn on signing. Choose Check Again later." : {
-
-    },
-    "Anglesite couldn't connect to Zoho. Check your internet connection." : {
 
     },
     "Anglesite couldn't copy the pictures from your old profile." : {
@@ -1790,9 +1781,6 @@
     "Anglesite found your old account in these places, and doesn't change them:" : {
 
     },
-    "Anglesite got your signature key from Zoho." : {
-
-    },
     "Anglesite has to build that version again, and it can't do that right now. Wait until your site's preview is showing and any backup or site check has finished, then try again." : {
 
     },
@@ -2089,9 +2077,6 @@
 
     },
     "At least %@, with JavaScript" : {
-
-    },
-    "At Zoho, sign in and enter this code to let Anglesite get your key:" : {
 
     },
     "Atmosphere" : {
@@ -3188,9 +3173,6 @@
 
     },
     "Connected with an older API token" : {
-
-    },
-    "Connecting to Zoho…" : {
 
     },
     "Connection" : {
@@ -4314,12 +4296,6 @@
 
     },
     "Generates recommended platforms, bios, content pillars, and a weekly calendar — saved with your site, never posted for you." : {
-
-    },
-    "Get It from Zoho" : {
-
-    },
-    "Getting your signature key from Zoho…" : {
 
     },
     "GitHub" : {
@@ -5979,9 +5955,6 @@
     "Open Website Anyway" : {
 
     },
-    "Open Zoho" : {
-
-    },
     "Open a site to add files to it." : {
 
     },
@@ -7536,9 +7509,6 @@
     "Sign In to Cloudflare…" : {
 
     },
-    "Sign In to Zoho" : {
-
-    },
     "Sign In with GitHub" : {
 
     },
@@ -8116,9 +8086,6 @@
 
     },
     "The code didn't scan in the check. Try plain squares or turn off the logo." : {
-
-    },
-    "The code expired before you entered it. Try again." : {
 
     },
     "The code is lighter than its background. Many phones can't scan that." : {
@@ -9073,9 +9040,6 @@
     "Waiting for sign-in…" : {
 
     },
-    "Waiting for you to approve…" : {
-
-    },
     "Warning: %@" : {
 
     },
@@ -9296,9 +9260,6 @@
 
     },
     "You closed the sign-in page before finishing. Sign in when you're ready." : {
-
-    },
-    "You didn't let Anglesite in at Zoho. Try again, or paste the key." : {
 
     },
     "You joined %@, but Anglesite couldn't save it in its list on this Mac." : {
@@ -9714,39 +9675,6 @@
 
     },
     "Your writers sign in to EmDash in their browser to write, edit, and publish articles. You keep the website's design here, and Anglesite sets up EmDash for you the first time you publish the website." : {
-
-    },
-    "Zoho asks you to sign in again before it signs your mail with this key." : {
-
-    },
-    "Zoho asks you to sign in again. Choose Get It from Zoho." : {
-
-    },
-    "Zoho can't see your signature record yet. Choose Check Again later." : {
-
-    },
-    "Zoho code %@" : {
-
-    },
-    "Zoho didn't let this account manage the domain. Sign in at Zoho as a Zoho Mail admin, or paste the key." : {
-
-    },
-    "Zoho didn't let this account turn on signing. Sign in as a Zoho Mail admin, then choose Check Again." : {
-
-    },
-    "Zoho didn't turn on signing. In the Zoho Mail admin console, open DKIM and verify the key." : {
-
-    },
-    "Zoho doesn't have this domain. Add it in the Zoho Mail admin console first." : {
-
-    },
-    "Zoho doesn't have this domain. Check it in the Zoho Mail admin console." : {
-
-    },
-    "Zoho gave an answer Anglesite didn't expect. Paste the key instead." : {
-
-    },
-    "Zoho now signs your mail with this key." : {
 
     },
     "Zone" : {

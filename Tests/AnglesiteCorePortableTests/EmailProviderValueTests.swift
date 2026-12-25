@@ -104,7 +104,8 @@ import Testing
         let plan = EmailSetupPlanner.dnsPlan(for: .icloudPlus, domain: "example.com", dmarcReportEmail: "o@example.com")
         #expect(plan.records.contains(.init(
             type: "CNAME", name: "sig1._domainkey", content: "sig1.dkim.example.com.at.icloudmailadmin.com")))
-        #expect(!plan.providerValues.contains { $0.isSignature })
+        // No signature to paste: the token is the only value Apple gives.
+        #expect(plan.providerValues.map(\.kind) == [.verification(prefix: nil)])
     }
 
     @Test func protonAsksForThreeSignatureHostsAndVerification() {
@@ -234,7 +235,6 @@ import Testing
             == .init(type: "TXT", name: "@", content: "v=spf1 include:icloud.com ~all"))
         #expect(Self.spf.record(for: "include:icloud.com") == .failure(.notASenderPolicy))
         #expect(Self.spf.record(for: "v=spf1") == .failure(.notASenderPolicy))
-        #expect(!Self.spf.isSignature && !Self.mx1.isSignature && Self.appleSignature.isSignature)
     }
 
     @Test func appleBusinessValuesCountOnlyWhenAnglesiteAddedThem() {

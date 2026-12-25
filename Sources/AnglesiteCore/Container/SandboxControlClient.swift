@@ -1,13 +1,13 @@
 import Foundation
 
-/// The two tunnel URLs a started remote session exposes: the preview (auth-proxy port) and the
-/// in-container MCP server. Both are `*.trycloudflare.com` quick-tunnel URLs.
+/// The two URLs a started remote session exposes: the preview (auth-proxy port) and the
+/// in-container MCP server. Both are addresses of the Control Worker, which passes them on.
 public struct SandboxSession: Sendable, Equatable {
     /// URL of the auth-proxied dev-server preview the WKWebView loads.
     public let previewURL: URL
     /// URL of the in-container MCP server (HTTP/Streamable transport).
     public let mcpURL: URL
-    /// Wraps the two tunnel URLs the Control Worker returned from `start`.
+    /// Wraps the two URLs the Control Worker returned from `start`.
     public init(previewURL: URL, mcpURL: URL) {
         self.previewURL = previewURL
         self.mcpURL = mcpURL
@@ -53,10 +53,11 @@ public enum SandboxControlError: Error, Equatable {
 /// is one conformer; tests use `FakeSandboxControlClient`. No Cloudflare types leak across this seam.
 public protocol SandboxControlClient: Sendable {
     /// Boot (or resume) the sandbox for `siteID`, clone `gitRemote` at `gitRef`, start the in-guest
-    /// processes with `token` in their environment, and return the two tunnel URLs.
+    /// processes with `token` in their environment, and return the two URLs.
     func start(siteID: String, gitRemote: URL, gitRef: String, token: SessionToken) async throws -> SandboxSession
     /// Probe whether the in-guest preview proxy and MCP endpoint are reachable.
     func status(siteID: String) async throws -> SandboxStatus
-    /// Stop the session (drop tunnels, let the sandbox sleep).
-    func stop(siteID: String) async throws
+    /// Stop the session that was started with `token`, and its container. A newer session of the
+    /// same site, which has its own token, keeps running.
+    func stop(siteID: String, token: SessionToken) async throws
 }
