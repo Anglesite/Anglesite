@@ -92,9 +92,21 @@ public final class PostComposerModel {
     /// In-progress number text per field, so a mid-edit draft like "3." never clobbers a valid
     /// stored number — mirrors `TypedEntryEditorModel.numberDrafts` on the Mac.
     private var numberDrafts: [String: String] = [:]
-    /// The values and visibility with nothing to lose: the empty form of a new post, the site's
-    /// copy of an opened one, or what the last send stored. See ``keepUnsentChanges()``.
-    private var settled: (values: TypedContentEditor.Values, visibility: MicropubPostVisibility)
+    /// What a send carries: the form as it was when the owner asked for it. They can go on typing
+    /// while the request is under way.
+    private struct Snapshot: Equatable {
+        var values: TypedContentEditor.Values
+        var visibility: MicropubPostVisibility
+    }
+    /// The form with nothing to lose: empty for a new post, the site's copy of an opened one, or what
+    /// the last send stored. `nil` when a restored draft doesn't say what the site had. See
+    /// ``keepUnsentChanges()``.
+    private var settled: Snapshot?
+    /// Whether the draft of a new post of this type is this composition's. An opened post has its own.
+    private var ownsNewDraft: Bool
+    /// Whether the composer has gone away for another post, so that only the draft store still holds
+    /// what the owner typed.
+    private var isLeft = false
 
     /// Starts a new composition of `descriptor` for `siteID`, empty-by-default values.
     ///
@@ -120,7 +132,7 @@ public final class PostComposerModel {
         for field in descriptor.fields {
             values[field.name] = TypedContentEditor.defaultValue(for: field.kind)
         }
-        self.settled = (values, .public)
+        var settled: Snapshot? = Snapshot(values: values, visibility: .public)
         var restoredURL: URL?
         var restoredStatus: MicropubPostStatus?
         var restoredBaseline: MicropubPost?
@@ -140,6 +152,14 @@ public final class PostComposerModel {
         self.postURL = restoredURL
         self.baseline = restoredBaseline
         self.queuedStatus = restoredStatus
+        self.ownsNewDraft = restoredURL == nil
+        if let restoredURL {
+            settled = restoredBaseline.flatMap { post in
+                Self.formValues(of: post, url: restoredURL, descriptor: descriptor)
+                    .map { Snapshot(values: $0, visibility: post.visibility) }
+            }
+        }
+        self.settled = settled
         if let restoredVisibility { self.visibility = restoredVisibility }
         if restoredStatus != nil { self.phase = .waitingForNetwork }
     }
@@ -181,26 +201,35 @@ public final class PostComposerModel {
     /// pass would then wipe the post's actual content server-side (#1370 review) — so the
     /// caller must surface an error instead.
     private func adopt(post: MicropubPost, url: URL) -> Bool {
+        guard let values = Self.formValues(of: post, url: url, descriptor: descriptor) else { return false }
+        self.values = values
+        self.visibility = post.visibility
+        self.settled = Snapshot(values: values, visibility: post.visibility)
+        self.ownsNewDraft = false
+        self.numberDrafts = [:]
+        self.postURL = url
+        self.baseline = post
+        self.phase = .editing
+        return true
+    }
+
+    /// `post` as the form shows it, or `nil` when it doesn't decode into the type's fields.
+    private static func formValues(
+        of post: MicropubPost, url: URL, descriptor: ContentTypeDescriptor
+    ) -> TypedContentEditor.Values? {
         let slug = MicropubContentSync.collectionAndSlug(from: url.absoluteString)?.slug ?? ""
         guard let decoded = MicropubContentSync.values(
             for: descriptor,
             properties: post.properties,
             updatedAt: Int(Date.now.timeIntervalSince1970),
             slug: slug
-        ) else { return false }
+        ) else { return nil }
         var values = TypedContentEditor.Values()
         for field in descriptor.fields {
             values[field.name] = decoded[field.name]
                 ?? TypedContentEditor.defaultValue(for: field.kind)
         }
-        self.values = values
-        self.visibility = post.visibility
-        self.settled = (values, post.visibility)
-        self.numberDrafts = [:]
-        self.postURL = url
-        self.baseline = post
-        self.phase = .editing
-        return true
+        return values
     }
 
     // MARK: - Send path
@@ -260,8 +289,7 @@ public final class PostComposerModel {
     private func send(status: MicropubPostStatus) async {
         phase = .sending
         queuedStatus = status
-        // The owner can go on typing while the request is under way.
-        let sent = (values: values, visibility: visibility)
+        let sent = Snapshot(values: values, visibility: visibility)
         do {
             if let url = postURL {
                 // Compare-and-swap: an existing post is only updated if the server still holds
@@ -274,9 +302,9 @@ public final class PostComposerModel {
                     phase = .conflict(current)
                     return
                 }
-                try await update(url: url, status: status)
+                try await update(url: url, with: sent, status: status)
             } else {
-                let url = try await create(status: status)
+                let url = try await create(sent, status: status)
                 postURL = url
             }
             settled = sent
@@ -286,6 +314,7 @@ public final class PostComposerModel {
             } else {
                 phase = .editing
             }
+            if isLeft { keepUnsentChanges() }
         } catch let error as MicropubError {
             if error.requiresReauthorization {
                 phase = .authRequired
@@ -298,10 +327,12 @@ public final class PostComposerModel {
                 // on the next launch (#1370 review).
                 clearQueuedDraft()
                 phase = .failed(Failure(kind: .micropub(error.failureKind), detail: error.technicalDetail))
+                if isLeft { keepUnsentChanges() }
             }
         } catch {
             clearQueuedDraft()
             phase = .failed(Failure(kind: .other, detail: OwnerPhrasing.technicalDetail(for: error)))
+            if isLeft { keepUnsentChanges() }
         }
     }
 
@@ -317,13 +348,13 @@ public final class PostComposerModel {
         return normalized
     }
 
-    private func create(status: MicropubPostStatus) async throws -> URL {
+    private func create(_ sent: Snapshot, status: MicropubPostStatus) async throws -> URL {
         var properties = MicropubComposerProjection.properties(
-            for: descriptor, values: values, status: status, visibility: visibility)
+            for: descriptor, values: sent.values, status: status, visibility: sent.visibility)
         // `mp-slug` is create-only: derive it from the title field the same way the Mac's
         // file-based create does, so both paths land the same slug for the same title.
         let title = descriptor.titleField.flatMap { field -> String? in
-            if case .text(let s)? = values[field.name] { return s }
+            if case .text(let s)? = sent.values[field.name] { return s }
             return nil
         }
         if let slug = MicropubClient.deriveSlug(title: title) {
@@ -339,7 +370,7 @@ public final class PostComposerModel {
         return url
     }
 
-    private func update(url: URL, status: MicropubPostStatus) async throws {
+    private func update(url: URL, with sent: Snapshot, status: MicropubPostStatus) async throws {
         // Visibility only travels on an update when the owner actually changed the picker. The
         // Worker's tier vocabulary is wider than `MicropubPostVisibility`, and
         // `MicropubPost.visibility` reads anything it doesn't recognize (`unlisted`, `private`)
@@ -348,8 +379,8 @@ public final class PostComposerModel {
         // and leaves the server's real tier alone.
         let baselineVisibility = baseline?.visibility ?? .public
         let replace = MicropubComposerProjection.properties(
-            for: descriptor, values: values, status: status,
-            visibility: visibility != baselineVisibility ? visibility : nil)
+            for: descriptor, values: sent.values, status: status,
+            visibility: sent.visibility != baselineVisibility ? sent.visibility : nil)
         // A mapped property present on the baseline but absent from this send was cleared in
         // the form — delete it server-side. Unmapped properties (another client's vocabulary)
         // are never touched.
@@ -409,14 +440,27 @@ public final class PostComposerModel {
         persistQueuedDraft(status: nil)
     }
 
-    /// Persists what the owner typed since the last send, if anything, before this composer goes
-    /// away for another post (#1435): opening the same post, or a new one of this type, brings it
-    /// back. A send that waits for the network keeps waiting.
-    public func keepUnsentChanges() {
-        guard values != settled.values || visibility != settled.visibility else { return }
-        var status: MicropubPostStatus?
-        if case .waitingForNetwork = phase { status = queuedStatus }
-        persistQueuedDraft(status: status)
+    /// Call when this composer goes away for another post (#1435). What the owner typed since the last
+    /// send stays on this device: opening the same post, or a new one of this type, brings it back. When
+    /// there is nothing to keep, a draft from before goes, so text that the owner removed doesn't come
+    /// back. A send that is under way does the same again when it ends, and one that waits for the
+    /// network keeps waiting.
+    public func leave() {
+        isLeft = true
+        keepUnsentChanges()
+    }
+
+    private func keepUnsentChanges() {
+        let hasChanges = Snapshot(values: values, visibility: visibility) != settled
+        switch phase {
+        case .waitingForNetwork:
+            if hasChanges { persistQueuedDraft(status: queuedStatus) }
+        case .sending, .authRequired, .conflict:
+            // The send hasn't reached the site, so an earlier draft of it still counts.
+            if hasChanges { persistQueuedDraft(status: nil) }
+        case .editing, .failed, .savedDraft, .publishedRebuilding:
+            if hasChanges { persistQueuedDraft(status: nil) } else { clearQueuedDraft() }
+        }
     }
 
     private func persistQueuedDraft(status: MicropubPostStatus?) {
@@ -435,9 +479,11 @@ public final class PostComposerModel {
         queuedStatus = nil
         // Both identities this composition may have persisted under: its pre-create
         // "new:<type>" file and, once created, its "post:<url>" file — a create transitions
-        // from the first to the second mid-session.
-        draftStore.clear(forSite: siteID, postURL: nil, typeID: descriptor.id)
+        // from the first to the second mid-session. For an opened post the first belongs to
+        // another composition, whose text it may be the only copy of (#1435).
+        if ownsNewDraft { draftStore.clear(forSite: siteID, postURL: nil, typeID: descriptor.id) }
         if let postURL {
+            ownsNewDraft = false
             draftStore.clear(forSite: siteID, postURL: postURL, typeID: descriptor.id)
         }
     }

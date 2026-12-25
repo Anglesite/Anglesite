@@ -325,7 +325,7 @@ public final class SiteShellModel {
 
     /// Drops the open composer. What the owner typed and didn't send stays on this device.
     private func discardComposer() {
-        if case .ready(let model) = composerState { model.keepUnsentChanges() }
+        if case .ready(let model) = composerState { model.leave() }
         composerGeneration += 1
         composerState = .loading
     }
