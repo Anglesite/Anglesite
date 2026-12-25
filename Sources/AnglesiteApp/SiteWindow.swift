@@ -1458,8 +1458,8 @@ struct SiteWindow: View {
             }
         }
         .sheet(isPresented: $bindableModel.deploy.workerTakeoverPresented) {
-            if let offer = model.deploy.workerTakeoverOffer {
-                WorkerTakeoverSheetView(model: model.deploy, offer: offer)
+            if let question = model.deploy.workerTakeover {
+                WorkerTakeoverSheetView(model: model.deploy, question: question)
             }
         }
         .sheet(isPresented: $bindableModel.deploy.domainConflictPresented) {

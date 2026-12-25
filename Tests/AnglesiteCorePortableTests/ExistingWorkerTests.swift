@@ -89,9 +89,25 @@ struct ExistingWorkerTests {
         }
         #expect(try await problem(bindings: [Self.d1("AUTH_DB"), Self.d1("MICROPUB_DB", "db2")]) == .severalDatabases)
         #expect(try await problem(sqlite: false) == .objectsNotKept)
-        #expect(ExistingWorker(
+        #expect(try ExistingWorker(
             name: "home", hostnames: [], bindings: [], durableObjectClasses: [.init(name: "My_Object")],
             accountID: "acct").problem == .objectsNotKept)
+    }
+
+    @Test("a binding that doesn't say what it binds fails the read, instead of leaving the site an empty one")
+    func incompleteBinding() async throws {
+        func read(_ binding: String) async throws -> ExistingWorker {
+            try await Self.client(Self.answers(bindings: [binding])).existingWorker(name: "home", apiToken: "t")
+        }
+        #expect(try await read(#"{"type":"d1","name":"AUTH_DB","database_id":"\#(Self.database)"}"#)
+            .resources.d1DatabaseID == Self.database)
+        for binding in [
+            #"{"type":"d1","name":"AUTH_DB"}"#, #"{"type":"kv_namespace","name":"SOCIAL_KV"}"#,
+            #"{"type":"r2_bucket","name":"MEDIA"}"#, #"{"type":"queue","name":"WEBSUB_QUEUE"}"#,
+        ] {
+            await #expect(throws: CloudflareError.malformedResponse) { try await read(binding) }
+        }
+        #expect(try await read(#"{"type":"plain_text","name":"AP_ACTOR_SLUG","text":"alice"}"#).actorSlug == "alice")
     }
 
     /// A class or a database missing from the answer would be missing from the next publish.
@@ -102,9 +118,8 @@ struct ExistingWorkerTests {
     func unreadable(part: String) async {
         var answers = Self.answers()
         answers[part] = nil
-        await #expect(throws: CloudflareError.self) { [answers] in
-            try await Self.client(answers).existingWorker(name: "home", apiToken: "t")
-        }
+        let client = Self.client(answers)
+        await #expect(throws: CloudflareError.self) { try await client.existingWorker(name: "home", apiToken: "t") }
     }
 
     // MARK: - The offer
@@ -117,14 +132,21 @@ struct ExistingWorkerTests {
         return try await body(site)
     }
 
-    /// Serves one actor, at `address`.
-    private static func actor(at address: String) -> ActorProfileFetcher.Transport {
+    /// Serves the actor `alice` at `address`, whose document says that its address is `id`.
+    private static func actor(
+        at address: String, id: String? = nil, sharedInbox: String? = nil
+    ) -> ActorProfileFetcher.Transport {
         { request in
             let url = request.url!
-            let found = url.absoluteString == address
-            return (Data(#"{"preferredUsername":"alice"}"#.utf8), HTTPURLResponse(
-                url: url, statusCode: found ? 200 : 404, httpVersion: nil, headerFields: nil)!)
+            let endpoints = sharedInbox.map { #","endpoints":{"sharedInbox":"\#($0)"}"# } ?? ""
+            let body = #"{"id":"\#(id ?? address)","preferredUsername":"alice"\#(endpoints)}"#
+            return (Data(body.utf8), HTTPURLResponse(
+                url: url, statusCode: url.absoluteString == address ? 200 : 404, httpVersion: nil, headerFields: nil)!)
         }
+    }
+
+    private static func config(of site: URL) throws -> String {
+        try String(contentsOf: site.appendingPathComponent(".site-config"), encoding: .utf8)
     }
 
     @Test("a new site isn't asked about a Worker that has nothing of a site's")
@@ -154,30 +176,79 @@ struct ExistingWorkerTests {
             let offer = try #require(await WorkerTakeoverOffer.offer(
                 for: worker, siteDirectory: site, catalog: [], activeIDs: ["activitypub", "webdav"],
                 actorTransport: Self.actor(at: "https://example.com/users/alice")))
-            #expect(offer.fediverseAccount == .found(slug: "alice", username: "alice"))
+            #expect(offer.fediverseAccount == .found(.init(slug: "alice", username: "alice")))
+            #expect(offer.isFediverseOn)
             #expect(offer.stoppingFeatures == ["indieauth"])
             #expect(offer.replacesWebdavPasswords)
 
             let configDirectory = site.appendingPathComponent("Config")
-            try await offer.record(configDirectory: configDirectory)
+            try await offer.record(siteDirectory: site, configDirectory: configDirectory)
             let settings = try await SiteConfigStore(configDirectory: configDirectory).load()
             #expect(settings.provisionedWorkerResources == worker.resources)
             #expect(settings.workerProvisioned == true)
             #expect(settings.lastDeployedAPActorSlug == "alice")
             #expect(settings.lastDeployedAPUsername == "alice")
+            #expect(try Self.config(of: site) == config, "it says all of this already")
         }
     }
 
-    @Test("an account at another address is said, and isn't recorded as the site's")
+    /// A site built by hand has none of the keys that only the app writes.
+    @Test("the site stays on its own domain after the publish, and its account at the Worker's address")
+    func keepsDomain() async throws {
+        let worker = ExistingWorker(
+            name: "home", hostnames: ["example.com", "other.example", "www.example.com"],
+            featureIDs: ["activitypub"], actorSlug: "alice")
+        try await Self.withSite("CF_PROJECT_NAME=home\nSITE_URL=https://www.example.com\n") { site in
+            let offer = try #require(await WorkerTakeoverOffer.offer(
+                for: worker, siteDirectory: site, catalog: [], activeIDs: [],
+                actorTransport: Self.actor(
+                    at: "https://www.example.com/users/alice", sharedInbox: "https://www.example.com/inbox")))
+            #expect(offer.fediverseAccount == .found(.init(slug: "alice", username: "alice", hasSharedInbox: true)))
+            #expect(!offer.isFediverseOn, "so the sheet says that the account stops answering")
+            #expect(offer.stoppingFeatures == ["activitypub"])
+
+            try await offer.record(siteDirectory: site, configDirectory: site.appendingPathComponent("Config"))
+            CloudflareDeployTarget.persistSiteURL(URL(string: "https://home.me.workers.dev")!, siteDirectory: site)
+
+            let config = try Self.config(of: site)
+            #expect(SiteAddress.published(in: config) == "https://www.example.com")
+            #expect(SiteAddress.confirmedDomain(in: config) == "example.com")
+            #expect(SiteConfigFile.value(forKey: "DOMAIN_CHOICE", in: config) == "transfer")
+            #expect(ActivityPubActor.slug(siteDirectory: site) == "alice")
+            #expect(ActivityPubActor.keepsSharedInbox(siteDirectory: site))
+        }
+        // The Worker isn't on the domain that the site names, so nothing is recorded about it.
+        try await Self.withSite("CF_PROJECT_NAME=home\nDOMAIN=elsewhere.example\nSITE_URL=https://home.me.workers.dev\n") { site in
+            let before = try Self.config(of: site)
+            let offer = try #require(await WorkerTakeoverOffer.offer(
+                for: ExistingWorker(name: "home", hostnames: ["example.com"]), siteDirectory: site, catalog: [], activeIDs: []))
+            try await offer.record(siteDirectory: site, configDirectory: site.appendingPathComponent("Config"))
+            #expect(try Self.config(of: site) == before)
+        }
+    }
+
+    @Test("an account at another address is looked for where the owner says, and only its own id counts")
     func accountElsewhere() async throws {
         let worker = ExistingWorker(name: "home", featureIDs: ["activitypub"])
+        let address = "https://example.com/users/alice"
         try await Self.withSite("DOMAIN=example.com\nCF_DOMAIN_ATTACHED=example.com\n") { site in
             let offer = try #require(await WorkerTakeoverOffer.offer(
                 for: worker, siteDirectory: site, catalog: [], activeIDs: ["activitypub"],
-                actorTransport: Self.actor(at: "https://example.com/users/alice")))
+                actorTransport: Self.actor(at: address)))
             #expect(offer.fediverseAccount == .notFound(address: "https://example.com/users/site"))
+
+            for text in [address, "\(address)/ ", "@alice@example.com", "alice"] {
+                let found = await offer.findingAccount(text, transport: Self.actor(at: address))
+                #expect(found?.fediverseAccount == .found(.init(slug: "alice", username: "alice")), "\(text)")
+            }
+            #expect(await offer.findingAccount("bob", transport: Self.actor(at: address)) == nil)
+            #expect(await offer.findingAccount(" / ", transport: Self.actor(at: address)) == nil)
+            // The same Worker on another host: people follow the account there.
+            #expect(await offer.findingAccount(
+                "alice", transport: Self.actor(at: address, id: "https://old.example/users/alice")) == nil)
+
             let configDirectory = site.appendingPathComponent("Config")
-            try await offer.record(configDirectory: configDirectory)
+            try await offer.record(siteDirectory: site, configDirectory: configDirectory)
             #expect(try await SiteConfigStore(configDirectory: configDirectory).load().lastDeployedAPActorSlug == nil)
         }
         // With no address of its own yet, the site has none to look at.

@@ -145,12 +145,25 @@ final class DeployModel {
     private(set) var workerNameConflictError: OwnerFacingCopy.Failure?
     /// Bound to a `.sheet` in `SiteWindow` that asks whether the Worker with the site's name is this
     /// site (#2685). Raised for the `.workerNameConflict` outcome in place of the automatic rename,
-    /// when ``workerTakeoverOffer`` has an offer. Reuses `pendingDeploy` to park and retry.
+    /// when it can be. Reuses `pendingDeploy` to park and retry.
     var workerTakeoverPresented: Bool = false
-    /// What a yes on ``workerTakeoverPresented`` means. `nil` outside that flow.
-    private(set) var workerTakeoverOffer: WorkerTakeoverOffer?
-    /// Set when saving the yes fails. Cleared on every fresh presentation.
+    /// What ``workerTakeoverPresented`` asks. `nil` outside that flow.
+    private(set) var workerTakeover: WorkerTakeoverQuestion?
+    /// Set when an answer can't be used. Cleared on every fresh presentation.
     private(set) var workerTakeoverError: OwnerFacingCopy.Failure?
+
+    enum WorkerTakeoverQuestion: Equatable {
+        case offer(WorkerTakeoverOffer)
+        /// The Worker `name` couldn't be read, so another name could leave this site's data behind.
+        case unreadable(name: String)
+
+        var workerName: String {
+            switch self {
+            case .offer(let offer): offer.worker.name
+            case .unreadable(let name): name
+            }
+        }
+    }
     /// The name Anglesite picked for the owner after a first-publish name clash (#2291), shown
     /// with the published result so a changed address isn't a surprise. Cleared when the next
     /// owner-started publish begins, or when the rename chain ends without publishing.
@@ -1015,43 +1028,38 @@ final class DeployModel {
         automaticRenameTried = []
     }
 
-    /// What to do about a taken name before giving the site another one (#2685).
-    private enum TakeoverCheck {
-        /// Nothing suggests that the Worker is this site.
-        case notThisSite
-        case ask(WorkerTakeoverOffer)
-        /// The Worker couldn't be read, so another name could leave this site's data behind.
-        case unreadable(any Error)
-    }
-
-    /// Looks at the Worker that has the site's name. Only for the first name that clashes: the ones
-    /// after it are the app's own tries. An EmDash site has its own way to take over an install
-    /// (#2106), and a background publish can't ask.
+    /// What to ask about the Worker that has the site's name (#2685), or `nil` when nothing suggests
+    /// that it is this site. Only for the first name that clashes: the ones after it are the app's own
+    /// tries. An EmDash site has its own way to take over an install (#2106), and a background publish
+    /// can't ask.
     private func checkTakeover(
-        name: String, target: CloudflareDeployTarget?, siteDirectory: URL,
+        name: String, target: CloudflareDeployTarget?, siteID: String, siteDirectory: URL,
         catalog: [WorkerDescriptor], activeIDs: Set<String>
-    ) async -> TakeoverCheck {
+    ) async -> WorkerTakeoverQuestion? {
         guard automaticRenameBase == nil, let target,
               !SiteEditingSurfaces.forSourceDirectory(siteDirectory).serverRenderedDeploy
-        else { return .notThisSite }
+        else { return nil }
         do {
             guard let token = try await target.tokenSource(),
                   let worker = try await target.existingWorkerSource(name, token),
                   let offer = await WorkerTakeoverOffer.offer(
                     for: worker, siteDirectory: siteDirectory, catalog: catalog, activeIDs: activeIDs)
-            else { return .notThisSite }
-            return .ask(offer)
+            else { return nil }
+            return .offer(offer)
         } catch {
-            return .unreadable(error)
+            await logCenter.append(
+                source: "deploy:\(siteID)", stream: .stderr, text: "Reading the Worker \(name) failed: \(error)")
+            return .unreadable(name: name)
         }
     }
 
     /// The takeover sheet's yes (#2685): the site uses the Worker and what it stores from now on.
     /// Saves that, then retries the parked publish, which finds the name to be the site's own.
     func publishToExistingWorker() async {
-        guard let pending = pendingDeploy, let offer = workerTakeoverOffer, offer.worker.problem == nil else { return }
+        guard let pending = pendingDeploy, case .offer(let offer) = workerTakeover, offer.worker.problem == nil
+        else { return }
         do {
-            try await offer.record(configDirectory: pending.configDirectory)
+            try await offer.record(siteDirectory: pending.siteDirectory, configDirectory: pending.configDirectory)
         } catch {
             workerTakeoverError = OwnerFacingCopy.failure(
                 String(localized: "Anglesite couldn't save your answer."),
@@ -1061,7 +1069,30 @@ final class DeployModel {
             return
         }
         // Canceled while it was being saved. The next publish goes to the Worker, as the owner said.
-        guard workerTakeoverOffer == offer else { return }
+        guard workerTakeover == .offer(offer) else { return }
+        retryAfterWorkerTakeover()
+    }
+
+    /// Looks for the Worker's Fediverse account at the address or handle that the owner typed, so that
+    /// a yes keeps its followers.
+    func findFediverseAccount(_ text: String) async {
+        guard case .offer(let offer) = workerTakeover else { return }
+        let found = await offer.findingAccount(text)
+        guard workerTakeover == .offer(offer) else { return }
+        workerTakeoverError = nil
+        if let found {
+            workerTakeover = .offer(found)
+        } else {
+            workerTakeoverError = OwnerFacingCopy.failure(
+                String(localized: "Anglesite didn't find that account on this site."),
+                next: String(localized: "Check the address, then try again."))
+        }
+    }
+
+    /// The takeover sheet's Try Again, for a Worker that couldn't be read: publishes again, which
+    /// reads it again.
+    func retryAfterWorkerTakeover() {
+        guard let pending = pendingDeploy else { return }
         endWorkerTakeover()
         pendingDeploy = nil
         deploy(
@@ -1072,7 +1103,7 @@ final class DeployModel {
 
     /// The takeover sheet's no: the site gets a free name, as any new site whose name is taken (#2291).
     func publishUnderNewNameInstead() async {
-        guard let taken = workerTakeoverOffer?.worker.name, let next = nextAutomaticWorkerName(after: taken) else { return }
+        guard let taken = workerTakeover?.workerName, let next = nextAutomaticWorkerName(after: taken) else { return }
         endWorkerTakeover()
         await renameWorkerAndRetry(next, automatic: true)
     }
@@ -1085,7 +1116,7 @@ final class DeployModel {
 
     private func endWorkerTakeover() {
         workerTakeoverPresented = false
-        workerTakeoverOffer = nil
+        workerTakeover = nil
         workerTakeoverError = nil
     }
 
@@ -1722,10 +1753,10 @@ final class DeployModel {
 
         let result = provisionResult.asDeployCommandResult
         // Before the publish counts as finished, because it reads the Worker from Cloudflare.
-        var takeover = TakeoverCheck.notThisSite
+        var takeover: WorkerTakeoverQuestion?
         if case .workerNameConflict(let name) = result, presentation == .foreground {
             takeover = await checkTakeover(
-                name: name, target: cloudflareTarget, siteDirectory: siteDirectory,
+                name: name, target: cloudflareTarget, siteID: siteID, siteDirectory: siteDirectory,
                 catalog: catalog, activeIDs: effectiveActiveIDs)
         }
 
@@ -1919,21 +1950,11 @@ final class DeployModel {
             drawerPresented = false
             workerNameConflictError = nil
             activityPubHandleRenameConfirmationPresented = false
-            switch takeover {
-            case .notThisSite: break
-            case .ask(let offer):
+            if let takeover {
                 workerNameConflictPresented = false
                 workerTakeoverError = nil
-                workerTakeoverOffer = offer
+                workerTakeover = takeover
                 workerTakeoverPresented = true
-                return result
-            case .unreadable(let error):
-                workerNameConflictError = OwnerFacingCopy.failure(
-                    String(localized: "Anglesite couldn't check whether “\(name)” is this same site."),
-                    safe: String(localized: "Nothing was published."),
-                    next: String(localized: "If it is, click Cancel, then publish again."),
-                    error: error)
-                workerNameConflictPresented = true
                 return result
             }
             // #2291: decide for the owner. Never publish over the existing Worker (#740), and

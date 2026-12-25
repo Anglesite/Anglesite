@@ -459,9 +459,6 @@
     "A site on your Cloudflare account already uses the name “%@”. Publish this site from Anglesite: it asks you when that can be this same site, and otherwise chooses a free name." : {
 
     },
-    "A site on your Cloudflare account already uses “%@”, and Anglesite couldn't choose a free name by itself. Until you connect your own address, visitors see this name in your site's address." : {
-
-    },
     "A Social Security number" : {
 
     },
@@ -557,6 +554,9 @@
 
     },
     "ACP Agents" : {
+
+    },
+    "Address or handle of its Fediverse account" : {
 
     },
     "After that, Cloudflare bills your account: $0.75 for each 1,000 questions, $2 a month for each GB stored, and $0.75 for each million tokens. The AI models that write the answers are billed separately, after a free amount each day." : {
@@ -907,10 +907,10 @@
     "Anglesite can't read this sign-in" : {
 
     },
-    "Anglesite couldn't check whether “%@” is this same site." : {
+    "Anglesite couldn't finish forwarding for %@." : {
 
     },
-    "Anglesite couldn't finish forwarding for %@." : {
+    "Anglesite couldn't read what that site stores, so nothing was published. If it's this site, try again. With a new name, what it stores stays behind." : {
 
     },
     "Anglesite couldn't read your site's password." : {
@@ -923,6 +923,9 @@
 
     },
     "Anglesite Debug" : {
+
+    },
+    "Anglesite didn't find that account on this site." : {
 
     },
     "Anglesite Website" : {
@@ -1884,6 +1887,9 @@
 
     },
     "Another site on your Cloudflare account already used this site's name, so Anglesite published it as “%@”. Visitors see this name in your site's address until you connect your own." : {
+
+    },
+    "Another site on your Cloudflare account already uses “%@”, and Anglesite couldn't choose a free name by itself. Until you connect your own address, visitors see this name in your site's address." : {
 
     },
     "Another tool edited the website details while you had unsaved changes." : {
@@ -4106,6 +4112,9 @@
     "Find & Replace…" : {
 
     },
+    "Find Account" : {
+
+    },
     "Find LAN runtime hosts on local network" : {
 
     },
@@ -4518,9 +4527,6 @@
     "If it is, Anglesite can publish to it:" : {
 
     },
-    "If it is, click Cancel, then publish again." : {
-
-    },
     "If the community is missing after you restart Anglesite, join it again." : {
 
     },
@@ -4737,7 +4743,7 @@
     "It has a Fediverse account, and Anglesite can't check that its followers will follow this site." : {
 
     },
-    "It has a Fediverse account, but not at %@, where this site puts one. If you continue, the people who follow it don't follow this site. To keep them, click Cancel and set AP_ACTOR_SLUG in the site's settings file to the last part of the account's address." : {
+    "It has a Fediverse account, but not at %@. Tell Anglesite where it is, or the people who follow it won't follow this site." : {
 
     },
     "It is no longer in your site." : {
@@ -4789,6 +4795,9 @@
 
     },
     "Its address: %@" : {
+
+    },
+    "Its Fediverse account @%@ doesn't answer until you turn on ActivityPub for this site. Its followers are kept." : {
 
     },
     "Its Fediverse account @%@ keeps its followers, and gets a new signing key. Mastodon accepts the new key by itself. Other kinds of servers haven't been checked." : {

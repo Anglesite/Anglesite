@@ -366,8 +366,8 @@ struct DeployModelTests {
 
         model.deploy(siteID: "s", siteDirectory: siteDir, configDirectory: siteDir, currentRoutes: [])
         try await waitUntil("the question about the existing Worker") { model.workerTakeoverPresented && !model.isRunning }
-        let offer = model.workerTakeoverOffer
-        #expect(offer?.worker == worker)
+        let question = model.workerTakeover
+        #expect(question == .offer(WorkerTakeoverOffer(worker: worker, stoppingFeatures: ["micropub"])))
         #expect(model.isWaitingForAnswerToPublish)
         #expect(!model.workerNameConflictPresented)
 
@@ -406,14 +406,32 @@ struct DeployModelTests {
 
     @Test("A Worker that can't be read is never left behind for a new name without asking (#2685)")
     func existingWorkerUnreadable() async throws {
-        let executor = GatedDeployExecutor()
-        let (model, siteDir) = try modelWithTakenName(executor: executor) { _, _ in throw CloudflareError.malformedResponse }
+        actor Reads {
+            private var count = 0
+            func next() -> Int { count += 1; return count }
+        }
+        let reads = Reads()
+        let worker = ExistingWorker(name: "my-site", featureIDs: ["micropub"])
+        let (model, siteDir) = try modelWithTakenName(executor: GatedDeployExecutor()) { _, _ in
+            guard await reads.next() > 1 else { throw CloudflareError.malformedResponse }
+            return worker
+        }
         model.deploy(siteID: "s", siteDirectory: siteDir, configDirectory: siteDir, currentRoutes: [])
-        try await waitUntil("the sheet for a taken name") { model.workerNameConflictPresented && !model.isRunning }
-        #expect(model.workerNameConflictError != nil)
-        #expect(!model.workerTakeoverPresented)
+        try await waitUntil("the question about a Worker that couldn't be read") {
+            model.workerTakeover == .unreadable(name: "my-site") && !model.isRunning
+        }
+        #expect(model.workerTakeoverPresented)
+        #expect(!model.workerNameConflictPresented)
+        await model.publishToExistingWorker()
+        #expect(model.workerTakeoverPresented, "nothing is known about it, so there is no yes")
         let config = try String(contentsOf: siteDir.appendingPathComponent(".site-config"), encoding: .utf8)
         #expect(SiteConfigFile.value(forKey: "CF_PROJECT_NAME", in: config) == "my-site")
+
+        model.retryAfterWorkerTakeover()
+        try await waitUntil("the question about the Worker, read the second time") {
+            guard case .offer(let offer) = model.workerTakeover else { return false }
+            return offer.worker == worker && !model.isRunning
+        }
     }
 
     @Test("After repeated clashes the model stops picking names and asks with the sheet (#2291)")
