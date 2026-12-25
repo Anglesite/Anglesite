@@ -88,7 +88,8 @@ font-family:-apple-system,system-ui,sans-serif;background:Canvas;color:CanvasTex
     }
   }
 
-  .background-container[data-animate="true"] > .pattern-wrapper > .pattern-layer {
+  /* One selector more than the package's rule has in a build, so the order of the two doesn't matter. */
+  .background-container[data-animate="true"][data-variant] > .pattern-wrapper > .pattern-layer {
     animation-duration: 4.8s;
     animation-timing-function: ease-in-out;
     animation-iteration-count: 1;
