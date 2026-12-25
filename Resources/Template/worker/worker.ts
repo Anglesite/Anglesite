@@ -48,6 +48,7 @@ import {
   type MicrosubEnv,
   type MicrosubJob,
 } from "@dwk/microsub";
+import { decodeEntities } from "@dwk/mf2";
 import { createWebfinger } from "@dwk/webfinger";
 import {
   createSolidOidc,
@@ -2801,24 +2802,61 @@ function handleMicrosubQueue(
 }
 
 /**
- * The site's feed paths — the only topics the WebSub hub serves. These are the template's
- * static root feeds (src/pages/{rss.xml,atom.xml,feed.json}.ts); they cover everything the
- * site publishes, so a subscriber to any of them sees every update. The same list drives the
- * `rel="hub"` advertisement in the generated feeds (src/lib/feeds.ts) and Anglesite's
- * publish ping after a deploy — all three must agree or a discoverable topic would 400 on
- * subscribe or never receive a push.
+ * The template's root feeds (src/pages/{rss.xml,atom.xml,feed.json}.ts), which the WebSub hub
+ * always serves. They cover everything the site publishes, so a subscriber to any of them sees
+ * every update. The `rel="hub"` advertisement in the generated feeds (src/lib/feeds.ts) names the
+ * same paths. A site can have its feeds at other addresses: see {@link linkedFeeds}.
  */
 export const WEBSUB_TOPIC_PATHS = ["/rss.xml", "/atom.xml", "/feed.json"] as const;
 
+/** The types a page gives the links to its feeds: RSS, Atom and JSON Feed. */
+const FEED_TYPES = new Set(["application/rss+xml", "application/atom+xml", "application/feed+json"]);
+
+/**
+ * The feeds on `origin` that the site's home page links to (`rel="alternate"` with a feed type),
+ * such as the `/feed.xml` of an imported site (#2774). Anglesite's publish ping reads the same links
+ * (`WebSubPublishPing.linkedFeeds`), so both must follow the same rules.
+ *
+ * Empty when the static files have no home page, as on an EmDash site, whose feeds are the
+ * template's own.
+ */
+async function linkedFeeds(env: Pick<WorkerEnv, "ASSETS">, origin: string): Promise<string[]> {
+  if (!env.ASSETS) return [];
+  const feeds = new Set<string>();
+  try {
+    const home = await env.ASSETS.fetch(new Request(`${origin}/`));
+    if (!home.ok) return [];
+    const base = home.url || `${origin}/`;
+    await new HTMLRewriter()
+      .on("link, a", {
+        element(el) {
+          const rels = (el.getAttribute("rel") ?? "").toLowerCase().split(/\s+/);
+          const type = (el.getAttribute("type") ?? "").trim().toLowerCase();
+          const href = decodeEntities(el.getAttribute("href") ?? "");
+          if (!rels.includes("alternate") || !FEED_TYPES.has(type) || !href || !URL.canParse(href, base)) return;
+          const feed = new URL(href, base);
+          feed.hash = "";
+          if (feed.origin === origin) feeds.add(feed.href);
+        },
+      })
+      .transform(home)
+      .text();
+  } catch {
+    // The template's own feeds still work without the home page.
+  }
+  return [...feeds];
+}
+
 /**
  * WebSub hub configuration for a given canonical site origin. Topics are the root feeds on
- * that origin; the hub endpoint itself is `/websub` on the same origin.
+ * that origin and `feeds`, the site's other ones; the hub endpoint itself is `/websub` on the same
+ * origin.
  */
-function websubConfig(origin: string): WebSubConfig {
+function websubConfig(origin: string, feeds: readonly string[] = []): WebSubConfig {
   return {
     baseUrl: origin,
     hubUrl: `${origin}/websub`,
-    allowedTopics: WEBSUB_TOPIC_PATHS.map((path) => `${origin}${path}`),
+    allowedTopics: [...WEBSUB_TOPIC_PATHS.map((path) => `${origin}${path}`), ...feeds],
   };
 }
 
@@ -2918,12 +2956,12 @@ function atMainAddress(request: Request, origin: string): Request {
  * the hub isn't provisioned for this site (no queue/store binding, or no canonical `SITE_URL`
  * — see `siteOrigin`), mirroring `handleWebmentionReceive`'s degrade-gracefully contract.
  */
-function handleWebSubHub(request: Request, env: WorkerEnv, ctx: ExecutionContext): Promise<Response> {
+async function handleWebSubHub(request: Request, env: WorkerEnv, ctx: ExecutionContext): Promise<Response> {
   const origin = siteOrigin(env);
   if (!env.WEBSUB_QUEUE || !env.WEBSUB_DB || !origin) {
-    return Promise.resolve(new Response("WebSub hub is not configured", { status: 503 }));
+    return new Response("WebSub hub is not configured", { status: 503 });
   }
-  const hub = createWebSub(websubConfig(origin));
+  const hub = createWebSub(websubConfig(origin, await linkedFeeds(env, origin)));
   const websubEnv: WebSubEnv = {
     WEBSUB_DB: env.WEBSUB_DB,
     WEBSUB_QUEUE: env.WEBSUB_QUEUE,

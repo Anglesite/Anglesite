@@ -1508,6 +1508,45 @@ test("websub hub: a publish ping for a foreign topic is rejected (400)", async (
   expect(response.status).toBe(400);
 });
 
+test("websub hub: a feed that the home page links to is a topic, at any path (#2774)", async () => {
+  const home = `<!doctype html><html><head>
+    <link rel="alternate" type="application/rss+xml" href="/feed.xml">
+    <link rel="Alternate home" type="Application/Atom+XML" href="https://owner.example/blog/index.xml#top">
+    <link rel="alternate" type="application/feed+json" href="https://elsewhere.example/feed.json">
+    <link rel="alternate" type="application/rss+xml" href="/?feed=rss2&amp;lang=en">
+    <!-- <link rel="alternate" type="application/rss+xml" href="/old.xml"> -->
+    <link rel="alternate" hreflang="de" href="/de/">
+    <link rel="stylesheet" type="application/rss+xml" href="/not-a-feed.xml">
+  </head><body></body></html>`;
+  const env = { ...testEnv, ASSETS: makeFakeAssets({ "/": { status: 200, body: home } }) };
+  const status = async (fields: Record<string, string>, workerEnv: WorkerEnv = env) =>
+    (await worker.fetch(websubForm(fields), workerEnv, createExecutionContext())).status;
+  const publish = (topic: string, workerEnv?: WorkerEnv) =>
+    status({ "hub.mode": "publish", "hub.url": topic }, workerEnv);
+
+  expect(await publish("https://owner.example/feed.xml")).toBe(202);
+  expect(await publish("https://owner.example/blog/index.xml")).toBe(202);
+  expect(await publish("https://owner.example/?feed=rss2&lang=en")).toBe(202);
+  expect(
+    await status({
+      "hub.mode": "subscribe",
+      "hub.callback": "https://subscriber.example/callback",
+      "hub.topic": "https://owner.example/feed.xml",
+    }),
+  ).toBe(202);
+  // The template's own feeds stay topics.
+  expect(await publish("https://owner.example/rss.xml")).toBe(202);
+
+  expect(await publish("https://elsewhere.example/feed.json")).toBe(400);
+  expect(await publish("https://owner.example/de/")).toBe(400);
+  expect(await publish("https://owner.example/old.xml")).toBe(400);
+  expect(await publish("https://owner.example/not-a-feed.xml")).toBe(400);
+  // A home page that can't be read adds no topic.
+  const noHome = { ...testEnv, ASSETS: makeFakeAssets({}) };
+  expect(await publish("https://owner.example/feed.xml", noHome)).toBe(400);
+  expect(await publish("https://owner.example/rss.xml", noHome)).toBe(202);
+});
+
 test("websub hub: a non-POST method gets 405 with Allow: POST", async () => {
   const response = await fetchWorker(new Request("https://owner.example/websub", { method: "GET" }));
   expect(response.status).toBe(405);
