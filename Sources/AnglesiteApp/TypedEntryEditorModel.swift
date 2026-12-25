@@ -94,10 +94,10 @@ final class TypedEntryEditorModel: InspectorEditorModel {
     /// ``showsControl(for:)``). Read once in `load()`, off the main actor; empty until then, and
     /// for a page singleton (no collection) or a schema `FrontmatterSchemaReader` can't read.
     private(set) var declaredOptionalFlagFields: Set<String> = []
-    /// The `.language` fields that the file's collection doesn't have, on a site from before #1191
-    /// whose collection the app couldn't add them to (#2766). Unlike the flags above, a schema that
-    /// can't be read hides nothing: the control was there before this check.
-    private(set) var missingLanguageFields: Set<String> = []
+    /// The `.language` fields that the file's collection refuses, on a site from before #1191 whose
+    /// collection the app couldn't add them to (#2766). Unlike the flags above, a schema that can't
+    /// be read hides nothing: the control was there before this check.
+    private(set) var refusedLanguageFields: Set<String> = []
     /// The fields the form shows as locked, because the file has more for them than a control can
     /// show and saving would drop the rest (#2675). See `TypedContentEditor.lockedFields`.
     private(set) var lockedFields: Set<String> = []
@@ -168,30 +168,30 @@ final class TypedEntryEditorModel: InspectorEditorModel {
         }
         declaredOptionalFlagFields = await Self.readDeclaredOptionalFlagFields(
             of: descriptor, siteDirectory: sourceDirectory)
-        missingLanguageFields = await Self.readMissingLanguageFields(
+        refusedLanguageFields = await Self.readRefusedLanguageFields(
             of: descriptor, siteDirectory: sourceDirectory)
     }
 
-    /// Whether the form shows `field`'s control. Every kind shows except an `.optionalBool` or a
-    /// `.language` the site's schema doesn't declare: a choice there would write a key the
-    /// `.strict()` collection rejects, breaking the build (#2566, #2766).
+    /// Whether the form shows `field`'s control. Every kind shows except an `.optionalBool` the
+    /// site's schema doesn't declare and a `.language` it refuses: a choice there would write a key
+    /// the `.strict()` collection rejects, breaking the build (#2566, #2766).
     func showsControl(for field: ContentTypeField) -> Bool {
         switch field.kind {
         case .optionalBool: declaredOptionalFlagFields.contains(field.name)
-        case .language: !missingLanguageFields.contains(field.name)
+        case .language: !refusedLanguageFields.contains(field.name)
         default: true
         }
     }
 
-    /// The names of `descriptor`'s `.language` fields that its collection doesn't have. Disk reads,
-    /// so it runs detached from the main actor.
-    private nonisolated static func readMissingLanguageFields(
+    /// The names of `descriptor`'s `.language` fields that its collection refuses. Disk reads, so
+    /// it runs detached from the main actor.
+    private nonisolated static func readRefusedLanguageFields(
         of descriptor: ContentTypeDescriptor, siteDirectory: URL
     ) async -> Set<String> {
         let names = Set(descriptor.fields.filter { $0.kind == .language }.map(\.name))
         guard !names.isEmpty, let collection = descriptor.collection else { return [] }
         return await Task.detached(priority: .userInitiated) {
-            FrontmatterSchemaReader.missingFields(names, inCollection: collection, siteDirectory: siteDirectory)
+            FrontmatterSchemaReader.refusedFields(names, inCollection: collection, siteDirectory: siteDirectory)
         }.value
     }
 

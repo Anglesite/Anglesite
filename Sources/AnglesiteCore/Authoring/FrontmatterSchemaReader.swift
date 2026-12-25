@@ -87,21 +87,21 @@ public enum FrontmatterSchemaReader {
             loadModule: moduleLoader(for: config.url, siteDirectory: siteDirectory))
     }
 
-    /// Which of `names` one collection's entries can't have. Not the opposite of
-    /// ``declaredFields(forCollection:siteDirectory:)``: a schema that can't be read, or only in
-    /// part, gives none here, because nothing is known about the rest of it.
+    /// Which of `names` stop the build when one collection's entries have them. Not the opposite of
+    /// ``declaredFields(forCollection:siteDirectory:)``: a schema that takes other fields too gives
+    /// none here, and neither does one that can't be read to its end.
     ///
     /// - Parameters:
     ///   - names: The field names to look for.
     ///   - collection: The collection's name in the site's content config.
     ///   - siteDirectory: The site's `Source/`.
-    /// - Returns: The names that the collection's schema surely doesn't have.
-    public static func missingFields(
+    /// - Returns: The names that the collection's schema surely refuses.
+    public static func refusedFields(
         _ names: Set<String>, inCollection collection: String, siteDirectory: URL
     ) -> Set<String> {
         guard let declared = declaredCollections(siteDirectory: siteDirectory).collections
             .first(where: { $0.name == collection }) else { return [] }
-        return names.filter(declared.lacksField)
+        return names.filter(declared.refusesField)
     }
 
     /// The text-only half of ``declaredFields(forCollection:siteDirectory:)``: `loadModule` returns

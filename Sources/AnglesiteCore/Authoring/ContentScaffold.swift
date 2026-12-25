@@ -249,8 +249,9 @@ public enum ContentScaffold {
     }
 
     /// Render a new content entry's file contents from its descriptor: a YAML frontmatter block
-    /// (one line per non-markdown field, in declaration order, less the settings that aren't set) followed by a placeholder body for
-    /// the type's `markdown` field, if any. Pure; mirrors `renderPost`'s ISO8601 date format.
+    /// (one line per non-markdown field, in declaration order, less the settings that aren't set)
+    /// followed by a placeholder body for the type's `markdown` field, if any. Pure; mirrors
+    /// `renderPost`'s ISO8601 date format.
     /// `fieldValues` supplies caller-collected values by field name for the scalar-string kinds
     /// (`.string`, `.text`, `.url`, `.image`) and, since #531, the `.markdown` body and `.bool`
     /// fields (exact `"true"`/`"false"`); an absent key falls back to the title-like/empty default.

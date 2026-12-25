@@ -118,23 +118,29 @@ struct EntrySettingsMigrationTests {
         #expect(try await Self.open(try Self.olderConfig()).lines.isEmpty)
     }
 
-    @Test("a field is missing only from a schema that was read to its end")
-    func missingFields() throws {
-        let site = FileManager.default.temporaryDirectory.appendingPathComponent("missing-fields-\(UUID().uuidString)")
+    @Test("a field is refused only by a strict schema that was read to its end")
+    func refusedFields() throws {
+        let site = FileManager.default.temporaryDirectory.appendingPathComponent("refused-fields-\(UUID().uuidString)")
         defer { try? FileManager.default.removeItem(at: site) }
         try FileManager.default.createDirectory(at: site.appendingPathComponent("src"), withIntermediateDirectories: true)
         try """
             import { ownFields } from "own-fields";
             const photos = defineCollection({ schema: z.object({ image: z.string() }).strict() });
             const likes = defineCollection({ schema: z.object({ ...ownFields, likeOf: z.string() }).strict() });
-            export const collections = { photos, likes };
+            const reviews = defineCollection({ schema: z.object({ rating: z.number() }) });
+            const events = defineCollection({ schema: z.object({ name: z.string() }).strict().passthrough() });
+            const albums = defineCollection({ schema: z.looseObject({ title: z.string() }) });
+            const replies = defineCollection({ schema: () => z.strictObject({ inReplyTo: z.string() }) });
+            export const collections = { photos, likes, reviews, events, albums, replies };
             """.write(to: site.appendingPathComponent(EntrySettingsMigration.configPath), atomically: true, encoding: .utf8)
-        func missing(_ collection: String) -> Set<String> {
-            FrontmatterSchemaReader.missingFields(["lang", "image"], inCollection: collection, siteDirectory: site)
+        func refused(_ collection: String) -> Set<String> {
+            FrontmatterSchemaReader.refusedFields(["lang", "image"], inCollection: collection, siteDirectory: site)
         }
-        #expect(missing("photos") == ["lang"])
-        #expect(missing("likes").isEmpty)
-        #expect(missing("events").isEmpty)
+        #expect(refused("photos") == ["lang"])
+        #expect(refused("replies") == ["lang", "image"])
+        for collection in ["likes", "reviews", "events", "albums", "notes"] {
+            #expect(refused(collection).isEmpty, "\(collection)")
+        }
     }
 
     @Test("opening an older site adds the field and commits it, once")

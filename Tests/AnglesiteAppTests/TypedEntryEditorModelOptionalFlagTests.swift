@@ -83,7 +83,7 @@ struct TypedEntryEditorModelOptionalFlagTests {
         #expect(model.showsControl(for: ContentTypeField("publishDate", .datetime)))
     }
 
-    @Test("the language control is hidden only where the collection doesn't have the key (#2766)",
+    @Test("the language control is hidden only where the collection refuses the key (#2766)",
           arguments: [("", false), ("    lang: z.string().optional(),\n", true), ("    ...ownFields,\n", true)])
     func languageControl(field: String, shows: Bool) async throws {
         let (model, dir) = try makeModel(typeID: "photo", collection: "photos", contentConfig: """

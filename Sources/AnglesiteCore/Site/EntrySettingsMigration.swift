@@ -44,7 +44,7 @@ public enum EntrySettingsMigration {
     struct Outcome: Equatable {
         /// Whether the file was changed.
         var changed = false
-        /// Each collection that still lacks a field, because this step can't change it, with the
+        /// Each collection that still refuses a setting, because this step can't change it, with the
         /// fields to add: "events (`lang: z.string().optional(),`)". One that can't be read isn't
         /// here, because nothing is known about its fields.
         var without: [String] = []
@@ -80,7 +80,7 @@ public enum EntrySettingsMigration {
         let without = FrontmatterSchemaReader.declaredCollections(siteDirectory: sourceDirectory).collections
             .filter { collections.contains($0.name) }
             .compactMap { collection -> String? in
-                let missing = settings.filter { collection.lacksField($0.name) }
+                let missing = settings.filter { collection.refusesField($0.name) }
                 return missing.isEmpty ? nil
                     : "\(collection.name) (\(missing.map { "`\($0.field)`" }.joined(separator: " ")))"
             }
