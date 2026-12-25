@@ -61,9 +61,3 @@ figure img {
 	border: 1px solid var(--rule); border-radius: 10px;
 }
 figcaption { font-size: 13px; color: var(--fg-dim); margin-top: 0.5em; }
-.screenshot-placeholder {
-	display: flex; align-items: center; justify-content: center;
-	min-height: 160px; padding: 1.5em; text-align: center;
-	border: 2px dashed var(--rule); border-radius: 10px;
-	background: var(--card); color: var(--fg-dim); font-size: 13px;
-}

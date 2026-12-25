@@ -27,8 +27,9 @@ Anglesite.help/
 └── Contents/
     ├── Info.plist                      # help-book manifest (HPDBook* keys)
     └── Resources/
-        ├── AnglesiteHelp.png           # book icon shown in Help Viewer (placeholder)
+        ├── AnglesiteHelp.png           # book icon shown in Help Viewer (copy of the app icon)
         └── en.lproj/
+            ├── AnglesiteHelp.png       # the same icon again, see below
             ├── index.html              # access page (landing/TOC) — HPDBookAccessPath
             ├── pages/                  # one HTML file per topic
             ├── shrd/
@@ -50,7 +51,9 @@ Help-book `Contents/Info.plist` keys:
 | `HPDBookIndexPath` | `Anglesite.helpindex` |
 | `HPDBookIconPath` | `AnglesiteHelp.png` |
 
-The access path and index path are relative to the `en.lproj` folder.
+The access path and index path are relative to the `en.lproj` folder. For the icon path the sources disagree:
+Apple's guide says that it is relative to `Resources`, but some shipping books write it relative to the `.lproj`
+folder. The icon is therefore in both folders, so the path resolves either way. Keep the two files the same.
 
 ## Page list (task-based, mapped to shipped features)
 
@@ -150,4 +153,4 @@ low-risk if needed.)
 ## Follow-ups (logged, not in this pass)
 
 - Capture and drop in real screenshots for the placeholder slots.
-- Optional: book icon artwork (currently a placeholder `AnglesiteHelp.png`).
+- ~~Optional: book icon artwork.~~ Done in #619: `AnglesiteHelp.png` is a copy of the app icon.
