@@ -237,7 +237,7 @@ public struct OpenPageIntent: OpenIntent {
     public static let openAppWhenRun = true
 
     /// The page to open. The `OpenIntent` protocol requires the name `target`.
-    @Parameter(title: "Page") public var target: PageEntity
+    @Parameter(title: "Page", description: "The page to open.") public var target: PageEntity
 
     /// Required by `AppIntent` — the runtime constructs the intent, then fills `@Parameter`s.
     public init() {}
@@ -263,7 +263,7 @@ public struct OpenPostIntent: OpenIntent {
     public static let openAppWhenRun = true
 
     /// The post to open. The `OpenIntent` protocol requires the name `target`.
-    @Parameter(title: "Post") public var target: PostEntity
+    @Parameter(title: "Post", description: "The post to open.") public var target: PostEntity
     @Dependency private var graph: SiteContentGraph
 
     /// Required by `AppIntent` — the runtime constructs the intent, then fills `@Parameter`s.
