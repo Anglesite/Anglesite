@@ -128,16 +128,10 @@ public actor SocialWorkerProvisionTarget: DeployTarget {
     public typealias ComposeInto = @Sendable (WorkerComposition.Composition) throws -> Void
 
     /// Delegates to `CloudflareDeployTarget.authorize(siteDirectory:configDirectory:)` for the full pre-build gate
-    /// (token resolution, worker-name-conflict, domain-config-drift), then — only once that gate
-    /// returns `.ready` — persists the `SiteSettings.workerProvisioned` marker (#1075, in `Config/`
-    /// since #1960) so a later `checkWorkerNameConflict` on a retried/resumed provisioning attempt
-    /// recognizes this site's own candidate name rather than misreporting it as a foreign collision.
+    /// (token resolution, worker-name-conflict, domain-config-drift). It also records the name as the
+    /// site's own (#1075), so that a retried provisioning attempt isn't stopped by this site's Worker.
     public func authorize(siteDirectory: URL, configDirectory: URL) async -> DeployTargetAuthorization {
-        let authorization = await cloudflareTarget.authorize(siteDirectory: siteDirectory, configDirectory: configDirectory)
-        if case .ready = authorization {
-            await cloudflareTarget.claimWorkerName(siteDirectory: siteDirectory, configDirectory: configDirectory)
-        }
-        return authorization
+        await cloudflareTarget.authorize(siteDirectory: siteDirectory, configDirectory: configDirectory)
     }
 
     /// Writes the endpoint flags for the version about to be built, so that its pages and feeds

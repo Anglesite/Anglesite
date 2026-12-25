@@ -88,8 +88,9 @@ public struct CloudflareDeployTarget: DeployTarget {
     /// them out. It defaults to inert like ``publishHistoryRecorder``, and the same call sites pass
     /// `.live`.
     public let oldAddressPublisher: OldAddressPublisher?
-    /// The Worker that this publish goes to (`DeployCoordinator.resolveWorkerSiteName`), or `nil` for
-    /// the one in `.site-config`. A site that the app didn't make can have none there (#2771).
+    /// The Worker that this publish goes to (`DeployCoordinator.resolveWorkerSiteName`), which
+    /// `authorize` records as the site's own when it's free. `nil` checks the one in `.site-config`
+    /// and records nothing. A site that the app didn't make can have none there (#2771).
     let workerName: String?
 
     /// All dependencies are injectable seams, so tests can drive a full deploy — credential
@@ -142,16 +143,21 @@ public struct CloudflareDeployTarget: DeployTarget {
                 reason: "no CLOUDFLARE_API_TOKEN — add it in Settings → Advanced → Credentials, or set the env var",
                 exitCode: nil))
         }
-        if let conflict = await Self.checkWorkerNameConflict(
+        let nameCheck = await Self.checkWorkerNameConflict(
             workerName: workerName, siteDirectory: siteDirectory, configDirectory: configDirectory,
-            apiToken: token, workerScriptNamesSource: workerScriptNamesSource
-        ) {
-            return .blocked(conflict)
+            apiToken: token, workerScriptNamesSource: workerScriptNamesSource)
+        if case .taken(let name) = nameCheck {
+            return .blocked(.workerNameConflict(name: name))
         }
         if let drift = await Self.checkDomainConfigDrift(
             siteDirectory: siteDirectory, apiToken: token, domainConfigDriftSource: domainConfigDriftSource
         ) {
             return .blocked(drift)
+        }
+        // Only now, so that a stopped publish claims nothing, and before any `cf` call that could make
+        // the Worker, so that a retry knows its own (#1075).
+        if workerName != nil, nameCheck == .available {
+            await claimWorkerName(siteDirectory: siteDirectory, configDirectory: configDirectory)
         }
         return .ready(credential: token)
     }
@@ -263,6 +269,7 @@ public struct CloudflareDeployTarget: DeployTarget {
             context.onMarkdownForAgents?(markdownOutcome)
         }
         Self.persistSiteURL(url, siteDirectory: context.siteDirectory)
+        recordWorkerName(siteDirectory: context.siteDirectory)
         await Self.persistWorkerDeployed(configDirectory: configDirectory)
         if isCurrentWork {
             await Self.uploadSourceBundleIfConfigured(
@@ -425,10 +432,10 @@ public struct CloudflareDeployTarget: DeployTarget {
     /// live Cloudflare state under this candidate name in an attempt that then failed for an unrelated reason before
     /// `persistWorkerDeployed` ever ran. Without this second signal, a retry of that same site
     /// would see its own script on the account and misreport it as a foreign
-    /// conflict. Called once, immediately after a fresh `checkWorkerNameConflict` pass at the very
-    /// start of provisioning — before any `cf` call that could touch the name — so a *genuine*
-    /// foreign collision is still caught before this site's own provisioning ever runs. Written
-    /// unconditionally like `persistWorkerDeployed`; best-effort, matching `persistSiteURL`.
+    /// conflict. Called once, immediately after a fresh `checkWorkerNameConflict` that found the name
+    /// ``WorkerNameCheck/available``, at the very start of provisioning — before any `cf` call that
+    /// could touch the name — so a *genuine* foreign collision is still caught before this site's own
+    /// provisioning ever runs. Written unconditionally like `persistWorkerDeployed`; best-effort, matching `persistSiteURL`.
     static func persistWorkerProvisioned(configDirectory: URL) async {
         let store = SiteConfigStore(configDirectory: configDirectory)
         do {
@@ -438,15 +445,19 @@ public struct CloudflareDeployTarget: DeployTarget {
         }
     }
 
-    /// Marks the name that this publish goes to as the site's own, once `authorize` has found it free:
-    /// ``persistWorkerProvisioned(configDirectory:)``, and the name itself in `.site-config` when a
-    /// site has none there (#2771). Without the name, a renamed site would get another one from its
-    /// new display name, and the marker would skip the check for it. Best-effort like the marker.
-    func claimWorkerName(siteDirectory: URL, configDirectory: URL) async {
-        if let workerName {
-            try? WorkerNameRename.recordIfMissing(workerName, siteDirectory: siteDirectory)
-        }
+    /// Records the name that this publish goes to as the site's own: the marker of
+    /// ``persistWorkerProvisioned(configDirectory:)``, and the name itself in `.site-config` when the
+    /// site has none there (#2771).
+    private func claimWorkerName(siteDirectory: URL, configDirectory: URL) async {
+        recordWorkerName(siteDirectory: siteDirectory)
         await Self.persistWorkerProvisioned(configDirectory: configDirectory)
+    }
+
+    /// Without the name in `.site-config`, a new display name would give a published site another
+    /// Worker name, and nothing would check that one (#2771). Best-effort, like the markers.
+    private func recordWorkerName(siteDirectory: URL) {
+        guard let workerName else { return }
+        try? WorkerNameRename.recordIfMissing(workerName, siteDirectory: siteDirectory)
     }
 
     /// Uploads `Source/`'s snapshot to R2 (`DeployStep.bundleUpload`) when
@@ -497,22 +508,32 @@ public struct CloudflareDeployTarget: DeployTarget {
 
     // MARK: Pre-build checks
 
+    /// What `checkWorkerNameConflict` found about the Worker name of a publish.
+    enum WorkerNameCheck: Equatable {
+        /// The name is free, or already the site's own.
+        case available
+        /// Another Worker has it.
+        case taken(name: String)
+        /// Cloudflare didn't answer. The publish goes on (#740), but the name isn't the site's own
+        /// yet: with the marker, the next publish could replace a Worker with no question (#2771).
+        case unknown
+    }
+
     /// Checks whether the Worker name that this publish goes to collides with an existing Worker on the
     /// connected Cloudflare account. That is `workerName`, or `.site-config`'s `CF_PROJECT_NAME` when
     /// the caller doesn't say. It checks only when neither `SiteSettings.workerDeployed` (a full
     /// deploy has already succeeded under this name) nor `.workerProvisioned` (this site's own
     /// earlier provisioning already confirmed the name as ours, #1075) is set yet in
-    /// `Config/settings.plist` (#1960). Returns
-    /// `.workerNameConflict` on a confirmed collision, or `nil` when the check doesn't apply
-    /// (redeploy, already-provisioned, no candidate name) or can't be confirmed — a Cloudflare API
-    /// failure here must never block a deploy that would otherwise succeed (fail open).
+    /// `Config/settings.plist` (#1960). When the check doesn't apply (redeploy,
+    /// already-provisioned, no candidate name), the name is `.available`. A Cloudflare API failure is `.unknown`, and must never block a deploy that would
+    /// otherwise succeed (fail open).
     static func checkWorkerNameConflict(
         workerName: String?,
         siteDirectory: URL,
         configDirectory: URL,
         apiToken: String,
         workerScriptNamesSource: WorkerScriptNamesSource
-    ) async -> DeployCommand.Result? {
+    ) async -> WorkerNameCheck {
         let configURL = siteDirectory.appendingPathComponent(WebsiteAnalyticsAsset.configRelativePath)
         let config = (try? String(contentsOf: configURL, encoding: .utf8)) ?? ""
         let store = SiteConfigStore(configDirectory: configDirectory)
@@ -525,10 +546,9 @@ public struct CloudflareDeployTarget: DeployTarget {
         guard settings.workerDeployed != true,
               settings.workerProvisioned != true,
               let candidateName = workerName ?? SiteConfigFile.value(forKey: "CF_PROJECT_NAME", in: config)
-        else { return nil }
-        guard let names = try? await workerScriptNamesSource(apiToken) else { return nil }
-        guard names.contains(candidateName) else { return nil }
-        return .workerNameConflict(name: candidateName)
+        else { return .available }
+        guard let names = try? await workerScriptNamesSource(apiToken) else { return .unknown }
+        return names.contains(candidateName) ? .taken(name: candidateName) : .available
     }
 
     /// Grades the site's declared `anglesite.json` domain against live Cloudflare state (#1173).

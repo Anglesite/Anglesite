@@ -40,7 +40,10 @@ struct SocialWorkerProvisionTargetAuthorizeTests {
     @Test("persists workerProvisioned into Config/settings.plist on a successful authorize (#1075, #1960)")
     func persistsWorkerProvisionedOnSuccess() async throws {
         let tmpDir = try temporaryDirectory()
-        let inner = CloudflareDeployTarget(tokenSource: { "tok" })
+        try "CF_PROJECT_NAME=site\n".write(
+            to: tmpDir.appendingPathComponent(".site-config"), atomically: true, encoding: .utf8)
+        let inner = CloudflareDeployTarget(
+            tokenSource: { "tok" }, workerScriptNamesSource: { _ in [] }, workerName: "site")
         let target = SocialWorkerProvisionTarget(
             cloudflareTarget: inner, siteName: "site", workers: [], knownResources: .init(),
             keyPairSource: stubKeyPairSource, solidOidcSigningKeySource: stubSolidOidcSigningKeySource,
@@ -53,8 +56,8 @@ struct SocialWorkerProvisionTargetAuthorizeTests {
         }
         let settings = try await SiteConfigStore(configDirectory: TestSiteLayout.configDirectory(for: tmpDir)).load()
         #expect(settings.workerProvisioned == true)
-        #expect(!FileManager.default.fileExists(atPath: tmpDir.appendingPathComponent(".site-config").path),
-                "the marker is app-owned state and must not be written into Source/")
+        #expect(try String(contentsOf: tmpDir.appendingPathComponent(".site-config"), encoding: .utf8)
+                == "CF_PROJECT_NAME=site\n", "the marker is app-owned state and must not be written into Source/")
     }
 
     private func temporaryDirectory() throws -> URL {
