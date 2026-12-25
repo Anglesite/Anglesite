@@ -1,0 +1,19 @@
+{
+  auto_https off
+  admin off
+}
+(t) {
+  tls /certs/lab.crt /certs/lab.key
+  log {
+    output file /logs/{args[0]}.log
+    format json
+  }
+}
+https://my-site.test {
+  import t site
+  reverse_proxy 10.77.0.1:8787
+}
+https://pixelfed.test {
+  import t pixelfed
+  reverse_proxy pixelfed:8080
+}
