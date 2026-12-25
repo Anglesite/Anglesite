@@ -22,6 +22,9 @@ public struct DeploySiteIntent: AppIntent {
     public static let title: LocalizedStringResource = "Deploy Site"
     /// One-line explanation shown in the Shortcuts action gallery.
     public static let description = IntentDescription("Deploy a site to production with Anglesite. The site must be open in Anglesite.")
+    /// Runs only for someone who can unlock the device, because the change can reach visitors
+    /// (#2755). The system's default also runs an intent on a locked device.
+    public static let authenticationPolicy: IntentAuthenticationPolicy = .requiresAuthentication
 
     /// The site to deploy, resolved through ``SiteEntity``'s `defaultQuery`.
     @Parameter(title: "Site") public var site: SiteEntity

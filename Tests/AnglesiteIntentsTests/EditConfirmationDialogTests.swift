@@ -19,6 +19,18 @@ struct EditConfirmationDialogTests {
         #expect(s.contains("color"))
         #expect(s.contains("teal"))
     }
+    @Test("each kind of edit says that visitors will see it (#2755)")
+    func visitorsWillSee() {
+        let edits = [
+            InterpretedEdit(kind: .text, newText: "Hi", attributeName: nil, attributeValue: nil, styleProperty: nil, styleValue: nil, summary: "s"),
+            InterpretedEdit(kind: .attribute, newText: nil, attributeName: "alt", attributeValue: "A boat", styleProperty: nil, styleValue: nil, summary: "s"),
+            InterpretedEdit(kind: .style, newText: nil, attributeName: nil, attributeValue: nil, styleProperty: "color", styleValue: "teal", summary: "s"),
+        ]
+        for edit in edits {
+            let question = ContentDialogs.editConfirmation(edit: edit, pagePath: "/", before: nil, after: nil)
+            #expect(question.hasSuffix("? \(PublicChangeDialogs.visitorsWillSee)"))
+        }
+    }
     @Test("long before/after is truncated")
     func truncates() {
         let long = String(repeating: "x", count: 400)

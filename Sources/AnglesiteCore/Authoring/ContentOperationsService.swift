@@ -11,6 +11,11 @@ public protocol ContentOperationsService: Sendable {
     /// Scaffold a new collection entry. `nil`/empty `collection` falls back to the site's own blog
     /// collection (`PostCollectionResolver`, #1716); a `nil` slug is derived from `title`.
     func createPost(siteID: String, title: String, collection: String?, slug: String?, onProgress: ProgressHandler?) async -> ContentCreateResult
+    /// Whether a new entry in `collection` starts as a draft, so that visitors don't see it. Not
+    /// every collection has drafts: the template's `announcements` has none. `nil`/empty
+    /// `collection` means the one that ``createPost(siteID:title:collection:slug:onProgress:)``
+    /// picks. Ask the owner first when this is `false` and nothing else shows them the entry (#2755).
+    func newEntryIsDraft(siteID: String, collection: String?) async -> Bool
     /// Scaffold a typed entry (V-1.2 personal/business content types) from the content-type registry.
     /// `typeID` is a registry id (`note`, `article`, …); `title` seeds the name/title field and the
     /// slug. Collection-stored types only — non-collection types (e.g. the `profile` identity singleton)
@@ -24,6 +29,9 @@ public protocol ContentOperationsService: Sendable {
 }
 
 public extension ContentOperationsService {
+    /// Default witness for a runtime that can't read the site's schema: `false`, so the caller asks.
+    func newEntryIsDraft(siteID: String, collection: String?) async -> Bool { false }
+
     /// Progress-less convenience — the requirement with `onProgress: nil`, so callers with no
     /// progress UI (tests, batch paths) don't have to spell it.
     func createPage(siteID: String, name: String, route: String?) async -> ContentCreateResult {

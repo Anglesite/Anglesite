@@ -238,6 +238,9 @@ public struct AddPageIntent: AppIntent {
     public static let title: LocalizedStringResource = "Add Page"
     /// One-line explanation shown under the action in the Shortcuts editor.
     public static let description = IntentDescription("Scaffold a new page on a site with Anglesite.")
+    /// Runs only for someone who can unlock the device, because the change can reach visitors
+    /// (#2755). The system's default also runs an intent on a locked device.
+    public static let authenticationPolicy: IntentAuthenticationPolicy = .requiresAuthentication
 
     /// The site to add the page to, resolved by ``SiteEntity``'s `defaultQuery`.
     @Parameter(title: "Site") public var site: SiteEntity
@@ -262,11 +265,18 @@ public struct AddPageIntent: AppIntent {
         Summary("Add page \(\.$name) to \(\.$site)")
     }
 
-    /// Runs the create through the service (test override first), then speaks the outcome and
-    /// returns the created entity — or a cancellation dialog when the user hit Cancel mid-run.
+    /// Asks first, because a page has no draft state: an open site publishes it a few seconds
+    /// later (#2755). Then runs the create through the service (test override first), speaks the
+    /// outcome and returns the created entity — or a cancellation dialog when the user hit Cancel
+    /// mid-run.
     public func perform() async throws -> some IntentResult & ProvidesDialog & ReturnsValue<PageEntity?> {
         let scoped = ContentOperationsOverride.scoped
         let svc = scoped ?? content
+        guard try await ownerConfirms(
+            ContentDialogs.addPageConfirmation(name: name, siteName: site.displayName), underTest: scoped != nil
+        ) else {
+            return .result(value: nil, dialog: IntentDialog(stringLiteral: ContentDialogs.canceled(kind: .page, siteName: site.displayName)))
+        }
         // Spawning the plugin's Node MCP server on first use can exceed the default budget, so the
         // real call runs as a background task (extended time + Cancel) on Xcode 27; the scoped-test
         // path and the Xcode 26.3 fallback await inline. Mirrors SiteIntents (#128 cleanup pending).
@@ -312,6 +322,9 @@ public struct AddPostIntent: AppIntent {
     public static let title: LocalizedStringResource = "Add Post"
     /// One-line explanation shown under the action in the Shortcuts editor.
     public static let description = IntentDescription("Scaffold a new draft post on a site with Anglesite.")
+    /// Runs only for someone who can unlock the device, because the change can reach visitors
+    /// (#2755). The system's default also runs an intent on a locked device.
+    public static let authenticationPolicy: IntentAuthenticationPolicy = .requiresAuthentication
 
     /// The site to add the post to, resolved by ``SiteEntity``'s `defaultQuery`.
     @Parameter(title: "Site") public var site: SiteEntity
@@ -342,11 +355,21 @@ public struct AddPostIntent: AppIntent {
         Summary("Add post \(\.$title2) to \(\.$site)")
     }
 
-    /// Runs the create through the service (test override first), then speaks the outcome and
-    /// returns the created entity — or a cancellation dialog when the user hit Cancel mid-run.
+    /// Asks first where the collection has no drafts, such as announcements: visitors would see the
+    /// post at once (#2755). Then runs the create through the service (test override first), speaks
+    /// the outcome and returns the created entity — or a cancellation dialog when the user hit
+    /// Cancel mid-run.
     public func perform() async throws -> some IntentResult & ProvidesDialog & ReturnsValue<PostEntity?> {
         let scoped = ContentOperationsOverride.scoped
         let svc = scoped ?? content
+        let isDraft = await svc.newEntryIsDraft(siteID: site.id, collection: collection)
+        if !isDraft {
+            guard try await ownerConfirms(
+                ContentDialogs.addPostConfirmation(title: title2, siteName: site.displayName), underTest: scoped != nil
+            ) else {
+                return .result(value: nil, dialog: IntentDialog(stringLiteral: ContentDialogs.canceled(kind: .post, siteName: site.displayName)))
+            }
+        }
         let result: ContentCreateResult
         if scoped != nil {
             result = await svc.createPost(siteID: site.id, title: title2, collection: collection, slug: slug)
@@ -365,7 +388,7 @@ public struct AddPostIntent: AppIntent {
         }
         ContentCreateFailurePhrase.logIfFailed(result, surface: "Shortcuts")
         return .result(
-            value: Self.createdPost(result, siteID: site.id, title: title2, collection: collection),
+            value: Self.createdPost(result, siteID: site.id, title: title2, collection: collection, isDraft: isDraft),
             dialog: IntentDialog(stringLiteral: ContentDialogs.created(result, kind: .post, siteName: site.displayName))
         )
     }
@@ -374,7 +397,9 @@ public struct AddPostIntent: AppIntent {
 extension AddPostIntent {
     /// Reconstruct the created post; collection from the input when supplied, else parsed
     /// from the created file's parent directory.
-    static func createdPost(_ result: ContentCreateResult, siteID: String, title: String, collection: String?) -> PostEntity? {
+    static func createdPost(
+        _ result: ContentCreateResult, siteID: String, title: String, collection: String?, isDraft: Bool = true
+    ) -> PostEntity? {
         guard case let .created(filePath, identifier) = result else { return nil }
         let coll = (collection?.isEmpty == false)
             ? collection!
@@ -384,7 +409,7 @@ extension AddPostIntent {
         // `contentType` is omitted: the memberwise init derives it from `coll` (#351), so the
         // collection→type-name mapping lives only in `PostEntity.contentTypeName(forCollection:)`.
         return PostEntity(id: "\(siteID):post:\(identifier)", displayName: title, slug: slug,
-                          collection: coll, siteID: siteID)
+                          collection: coll, siteID: siteID, isDraft: isDraft)
     }
 }
 
@@ -458,6 +483,17 @@ public enum ContentDialogs {
     public static func preview(siteName: String, pageName: String? = nil) -> String {
         if let pageName { return "Opening the \(pageName) page of \(siteName)." }
         return "Opening \(siteName)."
+    }
+
+    /// The question ``AddPageIntent`` asks before it writes the page.
+    public static func addPageConfirmation(name: String, siteName: String) -> String {
+        PublicChangeDialogs.ask("Add the page “\(PublicChangeDialogs.clip(name))” to \(siteName)?")
+    }
+
+    /// The question ``AddPostIntent`` asks where the post can't start as a draft.
+    public static func addPostConfirmation(title: String, siteName: String) -> String {
+        PublicChangeDialogs.ask(
+            "Add the post “\(PublicChangeDialogs.clip(title))” to \(siteName)? It can't start as a draft there.")
     }
 
     /// Friendly dialog for a Siri/Shortcuts cancellation of a create operation.

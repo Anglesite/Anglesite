@@ -17,6 +17,9 @@ public struct ApplyThemeIntent: AppIntent {
     public static let title: LocalizedStringResource = "Apply Theme"
     /// One-line explanation shown in the Shortcuts action gallery.
     public static let description = IntentDescription("Apply a built-in visual theme to a site.")
+    /// Runs only for someone who can unlock the device, because the change can reach visitors
+    /// (#2755). The system's default also runs an intent on a locked device.
+    public static let authenticationPolicy: IntentAuthenticationPolicy = .requiresAuthentication
 
     /// The site whose design tokens the theme rewrites, resolved through ``SiteEntity``'s `defaultQuery`.
     @Parameter(title: "Site") public var site: SiteEntity
@@ -53,7 +56,8 @@ public struct ApplyThemeIntent: AppIntent {
         // A bound override means we're under test — skip the real Siri confirmation UI, which
         // isn't introspectable under `swift test` (mirrors AddDNSRecordIntent/DeleteDNSRecordIntent).
         if ThemeCatalogOverride.scoped == nil {
-            try await requestConfirmation(dialog: "Apply the \(theme.name) theme to \(site.displayName)?")
+            try await requestConfirmation(dialog: IntentDialog(stringLiteral: PublicChangeDialogs.ask(
+                "Apply the \(theme.name) theme to \(site.displayName)?")))
         }
         let package = AnglesitePackage(url: packageURL)
         let businessType = SiteBusinessType.read(sourceDirectory: package.sourceURL)

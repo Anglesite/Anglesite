@@ -93,6 +93,48 @@ extension AppIntentsTests {
             #expect(fake.deletedRecordIDs == ["r1"])
         }
 
+        private static let mail = DNSRecord(
+            id: "r1", type: "MX", name: "example.com", content: "mail.example.com", ttl: 1, proxied: false)
+
+        /// Runs the full delete, with the lookup and the question, and returns the deleted ids.
+        private func deleted(
+            _ recordID: String, from fake: FakeDomainOps, answer: ConfirmationDecision
+        ) async throws -> [String] {
+            try await DomainOperationsOverride.$scoped.withValue(fake) {
+                try await ConfirmationOverride.$scoped.withValue(answer) {
+                    var intent = DeleteDNSRecordIntent()
+                    intent.domain = "example.com"
+                    intent.recordID = recordID
+                    _ = try await intent.perform()
+                }
+            }
+            return fake.deletedRecordIDs
+        }
+
+        @Test("DeleteDNSRecordIntent deletes only a record it can name, and only on a yes (#2755)")
+        func deleteAsks() async throws {
+            #expect(try await deleted("r1", from: FakeDomainOps(records: [Self.mail]), answer: .confirm) == ["r1"])
+            #expect(try await deleted("r1", from: FakeDomainOps(records: [Self.mail]), answer: .decline) == [])
+            #expect(try await deleted("r2", from: FakeDomainOps(records: [Self.mail]), answer: .confirm) == [])
+            #expect(try await deleted("r1", from: FakeDomainOps(listError: .noToken), answer: .confirm) == [])
+        }
+
+        @Test("the DNS questions name the record and its value (#2755)")
+        func questions() {
+            #expect(DomainDialogs.addConfirmation(
+                type: "TXT", name: "_atproto", content: "did=did:plc:abc", domain: "example.com")
+                == "Add a TXT record for _atproto to example.com? Its value is “did=did:plc:abc”.")
+            #expect(DomainDialogs.deleteConfirmation(Self.mail, domain: "example.com")
+                == "Delete the MX record for example.com from example.com? Email routing: “mail.example.com”. This can't be undone.")
+            // A host keeps its end, which says where the domain will point. Other values keep the start.
+            let long = String(repeating: "x", count: 60)
+            #expect(DomainDialogs.addConfirmation(
+                type: "cname", name: "www", content: "shop.\(long).example.net", domain: "example.com")
+                .hasSuffix(".example.net”."))
+            #expect(DomainDialogs.addConfirmation(
+                type: "TXT", name: "@", content: "v=spf1 \(long)", domain: "example.com").contains("“v=spf1 "))
+        }
+
         @Test("DNS failure dialogs never quote Cloudflare's status or message (#2292)")
         func failureDialogs() {
             let refused = DomainDialogs.failed(.cloudflare(.api(message: "record exists")), action: .add, domain: "example.com")

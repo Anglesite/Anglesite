@@ -52,11 +52,9 @@ extension AppIntentsTests {
                 "find-content-by-type": .init(sideEffect: .readOnly, requiresConfirmation: false, isCancellable: false, resultShape: .entities("PostEntity")),
                 "preview-site": .init(sideEffect: .readOnly, requiresConfirmation: false, isCancellable: false, resultShape: .none),
                 "start-design-interview": .init(sideEffect: .readOnly, requiresConfirmation: false, isCancellable: false, resultShape: .none),
-                "add-page": .init(sideEffect: .createsContent, requiresConfirmation: false, isCancellable: true, resultShape: .entity("PageEntity")),
-                "add-post": .init(sideEffect: .createsContent, requiresConfirmation: false, isCancellable: true, resultShape: .entity("PostEntity")),
-                // TODO(#239/#250): flip requiresConfirmation to true when the EditContentIntent
-                // confirmation gate lands — this assertion passes on stale data until then.
-                "edit-content": .init(sideEffect: .modifiesContent, requiresConfirmation: false, isCancellable: true, resultShape: .none),
+                "add-page": .init(sideEffect: .createsContent, requiresConfirmation: true, isCancellable: true, resultShape: .entity("PageEntity")),
+                "add-post": .init(sideEffect: .createsContent, requiresConfirmation: true, isCancellable: true, resultShape: .entity("PostEntity")),
+                "edit-content": .init(sideEffect: .modifiesContent, requiresConfirmation: true, isCancellable: true, resultShape: .none),
                 "add-booking": .init(sideEffect: .createsContent, requiresConfirmation: true, isCancellable: false, resultShape: .none),
                 "add-donations": .init(sideEffect: .createsContent, requiresConfirmation: true, isCancellable: false, resultShape: .none),
                 "add-comments": .init(sideEffect: .createsContent, requiresConfirmation: true, isCancellable: false, resultShape: .none),
@@ -64,6 +62,16 @@ extension AppIntentsTests {
                 "add-dns-record": .init(sideEffect: .createsContent, requiresConfirmation: true, isCancellable: false, resultShape: .none),
                 "delete-dns-record": .init(sideEffect: .modifiesContent, requiresConfirmation: true, isCancellable: false, resultShape: .none),
                 "add-store": .init(sideEffect: .createsContent, requiresConfirmation: true, isCancellable: false, resultShape: .none),
+                "edit-site": .init(sideEffect: .readOnly, requiresConfirmation: false, isCancellable: false, resultShape: .none),
+                "add-link-post": .init(sideEffect: .createsContent, requiresConfirmation: true, isCancellable: false, resultShape: .entity("PostEntity")),
+                "add-text-block": .init(sideEffect: .modifiesContent, requiresConfirmation: true, isCancellable: false, resultShape: .none),
+                "add-effect": .init(sideEffect: .modifiesContent, requiresConfirmation: true, isCancellable: false, resultShape: .none),
+                "apply-theme": .init(sideEffect: .modifiesContent, requiresConfirmation: true, isCancellable: false, resultShape: .none),
+                "review-copy": .init(sideEffect: .readOnly, requiresConfirmation: false, isCancellable: false, resultShape: .none),
+                "plan-social-media": .init(sideEffect: .createsContent, requiresConfirmation: true, isCancellable: false, resultShape: .none),
+                "repurpose-post": .init(sideEffect: .readOnly, requiresConfirmation: false, isCancellable: false, resultShape: .value("String")),
+                "make-qr-code": .init(sideEffect: .readOnly, requiresConfirmation: false, isCancellable: false, resultShape: .value("IntentFile")),
+                "analyze-experiment": .init(sideEffect: .readOnly, requiresConfirmation: false, isCancellable: false, resultShape: .none),
             ]
             #expect(expected.count == AnglesiteOperations.all.count)
             for descriptor in AnglesiteOperations.all {

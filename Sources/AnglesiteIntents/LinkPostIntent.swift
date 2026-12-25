@@ -23,6 +23,9 @@ public struct AddLinkPostIntent: AppIntent {
     public static let title: LocalizedStringResource = "Add Link Post"
     public static let description = IntentDescription(
         "Create a link post (bookmark) for a web page on a site with Anglesite.")
+    /// Runs only for someone who can unlock the device, because the change can reach visitors
+    /// (#2755). The system's default also runs an intent on a locked device.
+    public static let authenticationPolicy: IntentAuthenticationPolicy = .requiresAuthentication
 
     @Parameter(title: "Site") public var site: SiteEntity
     @Parameter(title: "URL", description: "The web page the link post points at.")
@@ -58,6 +61,24 @@ public struct AddLinkPostIntent: AppIntent {
             resolvedTitle = (try? await fetch(url))?.title ?? ""
         }
 
+        // A draft needs no question. A published post goes live when the site publishes, and an open
+        // site does that by itself (#2755). So does a "draft" where the site's own bookmarks have no
+        // drafts. Ask after the fetch, so that the question can show the title that came from
+        // someone else's page.
+        let underTest = TypedContentOverride.scoped != nil
+        var visible = publish
+        if !visible, !underTest {
+            visible = await !content.newEntryIsDraft(siteID: site.id, collection: "bookmarks")
+        }
+        if visible {
+            guard try await ownerConfirms(
+                LinkPostDialogs.publishConfirmation(url: url, title: resolvedTitle, siteName: site.displayName),
+                underTest: underTest
+            ) else {
+                return .result(value: nil, dialog: IntentDialog(stringLiteral: LinkPostDialogs.canceled(siteName: site.displayName)))
+            }
+        }
+
         // `body` is always supplied — commentary text, or "" meaning "no body" — so a published
         // link post never contains the scaffold's placeholder text (Task 3's supplied-but-empty
         // rule; same contract as `AnglesiteCore.LinkPostCreation.fieldValues`).
@@ -79,14 +100,15 @@ public struct AddLinkPostIntent: AppIntent {
         }
         ContentCreateFailurePhrase.logIfFailed(result, surface: "Shortcuts")
         return .result(
-            value: Self.createdLinkPost(result, siteID: site.id, title: resolvedTitle, published: publish),
+            value: Self.createdLinkPost(result, siteID: site.id, title: resolvedTitle, published: visible),
             dialog: IntentDialog(stringLiteral: LinkPostDialogs.created(
-                result, siteName: site.displayName, published: publish))
+                result, siteName: site.displayName, published: visible))
         )
     }
 
     /// Reconstruct the created entry as a ``PostEntity`` in the bookmarks collection.
-    /// `published` must mirror the `draft` field actually written — `PostEntity`'s memberwise
+    /// `published` must say whether visitors can see the entry, not only which `draft` value was
+    /// written — `PostEntity`'s memberwise
     /// init defaults `isDraft` to `true`, which would misreport a published entry as "(draft)"
     /// in Siri/Spotlight/Shortcuts results.
     static func createdLinkPost(
@@ -105,6 +127,19 @@ public struct AddLinkPostIntent: AppIntent {
 public enum LinkPostDialogs {
     public static let invalidURL =
         "That doesn’t look like a web address. Try a full link like https://example.com/post."
+
+    /// The question ``AddLinkPostIntent`` asks before it publishes. It names the site that the link
+    /// points at and the title, because Shortcuts can fill in both from somewhere else.
+    public static func publishConfirmation(url: URL, title: String, siteName: String) -> String {
+        let link = PublicChangeDialogs.clipHost(url.host() ?? url.absoluteString)
+        let named = title.isEmpty ? "" : ", with the title “\(PublicChangeDialogs.clip(title))”"
+        return PublicChangeDialogs.ask("Publish a link to \(link) on \(siteName)\(named)?")
+    }
+
+    /// Spoken when the owner says no to ``publishConfirmation(url:title:siteName:)``.
+    public static func canceled(siteName: String) -> String {
+        "Canceled adding the link post to \(siteName)."
+    }
 
     public static func created(_ result: ContentCreateResult, siteName: String, published: Bool) -> String {
         switch result {
