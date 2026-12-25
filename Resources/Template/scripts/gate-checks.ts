@@ -213,9 +213,10 @@ const VENDORED_EMAIL_EXEMPT = [/^dist\/pagefind\//];
  * another site often has a number of ten digits. Every other check still runs on them.
  *
  * The folder is named after a host, so it has a dot. A page of the owner's own at `/old-posts/`
- * is scanned as usual.
+ * is scanned as usual. The part before the first dot has no dot, so there is one way to match, and
+ * the scan is linear.
  */
-const OLD_POSTS_PAGE = /^dist\/old-posts\/[^/]+\.[^/]+\//;
+const OLD_POSTS_PAGE = /^dist\/old-posts\/[^/.]+\.[^/]+\//;
 
 const SECRET_PATTERNS = [
   { name: "API key", pattern: /(?:api[_-]?key|apikey)\s*[:=]\s*["']?[a-zA-Z0-9_-]{20,}/gi },
