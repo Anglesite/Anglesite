@@ -124,6 +124,8 @@ enum OwnerFacingCopy {
                 detail: detail)
         case .publishInterrupted:
             return Failure(summary: String(localized: "Publishing was interrupted. Your edits are saved. Try again in a few minutes."), detail: detail)
+        case .nameCheckUnavailable:
+            return Failure(summary: String(localized: "Anglesite couldn't check if another site on your Cloudflare account has this site's name. Nothing was published, and your edits are saved. Check your internet connection and your Cloudflare sign-in, then publish again."), detail: detail)
         case .safetyCheckUnavailable:
             return Failure(summary: String(localized: "Anglesite's safety check couldn't run, so nothing was published. Your edits are saved."), detail: detail)
         case .cloudflareSignInUnreadable:

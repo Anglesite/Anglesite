@@ -179,6 +179,15 @@ struct SiteOperationsTests {
         #expect(!dialog.contains("cf deploy"))
     }
 
+    @Test("a name check that Cloudflare didn't answer says what to do, without the technical reason (#2771)")
+    func deployNameCheckDialog() {
+        let dialog = SiteOperations.dialog(forDeploy: .failed(
+            reason: "couldn't check the Worker name my-site: http(status: 500)", exitCode: nil))
+        #expect(dialog.contains("Nothing was published"))
+        #expect(dialog.hasSuffix("then publish again."))
+        #expect(!dialog.contains("500"))
+    }
+
     @Test("an upload Anglesite couldn't confirm says it may have succeeded (#2616)")
     func deployUnconfirmedDialog() {
         let dialog = SiteOperations.dialog(forDeploy: .failed(

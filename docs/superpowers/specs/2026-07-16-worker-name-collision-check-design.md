@@ -4,6 +4,7 @@
 - **Status:** Proposed
 - **Issue:** [#740 — Worker-name collision: local slug uniqueness doesn't check the Cloudflare account's actual Workers](https://github.com/Anglesite/Anglesite-app/issues/740)
 - **Related:** follow-up from [PR #739](https://github.com/Anglesite/Anglesite-app/pull/739) review, which made `SiteScaffolder` write a real `wrangler.toml` at scaffold time
+- **Changed by [#2771](https://github.com/Anglesite/Anglesite/issues/2771) (2026-12-25):** the check uses the name that the publish goes to, also when `.site-config` has no `CF_PROJECT_NAME`. A check that Cloudflare doesn't answer now stops a first publish, where this design let it go on.
 
 ## Problem
 
@@ -178,6 +179,6 @@ The user can also cancel out of the sheet with no changes made — deploy simply
 - The collision check runs only on a site's first deploy (per-site, per-install) — redeploys never
   pay the extra API round-trip or risk a false positive from remote state that's actually the site's
   own prior deploy.
-- A Cloudflare API failure during the collision check never blocks a deploy that would otherwise
-  succeed (fail open) — the check is a safety net, not a hard dependency.
+- A Cloudflare API failure during the collision check stops a first publish, and never a later one
+  (#2771).
 - `SiteScaffolder` remains fully offline; no Cloudflare coupling is added to the scaffold pipeline.
