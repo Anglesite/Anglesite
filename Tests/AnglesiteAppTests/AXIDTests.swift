@@ -56,6 +56,7 @@ struct AXIDTests {
         #expect(AXID.oldPostsChoose == "oldPosts.choose")
         #expect(AXID.oldPostsAdd == "oldPosts.add")
         #expect(AXID.oldPostsRemove == "oldPosts.remove")
+        #expect(AXID.oldPostsKeepAddresses == "oldPosts.keepAddresses")
         #expect(AXID.settingsMoveFromMastodon == "settings.workers.movedFrom.assistant")
         #expect(AXID.settingsCopySiteAddress == "settings.social.siteAddress.copy")
         #expect(AXID.settingsCopyGravatarAddress == "settings.social.gravatarAddress.copy")

@@ -31,6 +31,6 @@ public struct LiveCommandFactory: CommandFactory {
     public func socialWorkerProvision() -> SocialWorkerProvisionCommand {
         SocialWorkerProvisionCommand(
             durableObjectClassesSource: CloudflareDeployTarget.defaultDurableObjectClassesSource,
-            publishHistoryRecorder: .live)
+            publishHistoryRecorder: .live, oldAddressPublisher: .live)
     }
 }

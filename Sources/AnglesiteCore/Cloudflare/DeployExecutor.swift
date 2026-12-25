@@ -100,6 +100,10 @@ public protocol DeployExecutor: Sendable {
     /// The built site's `dist/_headers`, or `nil` when it couldn't be read (#2601). Defaults to `nil`.
     func builtHeaders(source: String) async -> String?
 
+    /// Runs ``OldAddressPublisher``'s command where this executor publishes from, with the
+    /// Cloudflare token and account of `environment` (#2693). `nil` when it can't. Defaults to `nil`.
+    func publishOldPosts(argv: [String], environment: [String: String], source: String) async -> DeployStepResult?
+
     /// The commit this executor publishes, once its steps have run, or `nil` when it doesn't know
     /// (#2213 records it in the publish history). Defaults to `nil`.
     func publishedCommit() async -> String?
@@ -128,6 +132,9 @@ public extension DeployExecutor {
 
     /// Default: unread.
     func builtHeaders(source: String) async -> String? { nil }
+
+    /// Default: it can't.
+    func publishOldPosts(argv: [String], environment: [String: String], source: String) async -> DeployStepResult? { nil }
 
     /// Default: unknown.
     func publishedCommit() async -> String? { nil }
@@ -423,6 +430,20 @@ public struct ContainerDeployExecutor: DeployExecutor {
             source: source, stream: .stderr,
             text: "couldn't read the published security headers, so the domain check can't compare them: \(reason)")
         return nil
+    }
+
+    /// Runs `argv` in the checkout the site was published from. Its output goes to the deploy log.
+    public func publishOldPosts(argv: [String], environment: [String: String], source: String) async -> DeployStepResult? {
+        if let reason = await ensureWorkTree(source: source) { return DeployStepResult(exitCode: nil, output: reason) }
+        do {
+            let result = try await CloudflareInvocation.exec(
+                control: control, siteID: siteID, argv: argv,
+                environment: CloudflareInvocation.guestEnvironment(from: environment),
+                workingDirectory: guestDirectory, logCenter: logCenter, source: source)
+            return DeployStepResult(exitCode: result.exitCode, output: result.stdout)
+        } catch {
+            return DeployStepResult(exitCode: nil, output: "couldn't exec in the container: \(error)")
+        }
     }
 
     public func publishedCommit() async -> String? {
