@@ -216,6 +216,9 @@ export async function handleGatedFallback(
   const record = await findPost(env.MICROPUB_DB, origin, pathname);
   if (!record || record.deleted) return null;
   if (record.properties.visibility?.[0] !== "contacts") return null;
+  // A draft is the owner's alone until they publish it. The database holds no `post-status` for a
+  // post that was published from the start.
+  if (record.properties["post-status"]?.[0] === "draft") return null;
 
   return renderGatedPermalink(atOrigin(record, origin), request.method);
 }
@@ -235,7 +238,7 @@ export async function handlePrivateFeed(request: Request, env: GatedContentEnv):
       filters: {
         order: "desc",
         postTypes: [],
-        postStatuses: [],
+        postStatuses: ["published"],
         visibilities: ["contacts"],
         propertyExists: [],
         propertyValues: [],

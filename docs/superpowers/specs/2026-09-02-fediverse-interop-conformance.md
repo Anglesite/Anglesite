@@ -79,10 +79,14 @@ Caveats:
    doesn't follow the site isn't told through ActivityPub. A reply from a Mastodon app does reach them.
 4. **A post from before this change can't be taken back.** The Worker finds a deleted post by an id
    made from its address, and older posts have a random one.
-5. **A post that is deleted and then restored doesn't come back for followers.** They got a `Delete`,
+5. **A post that was taken back doesn't come back for followers**, for example when its owner deletes
+   it and then restores it, or makes it private and then public again. They got a `Delete`,
    and the outbox answers `410` for its id. To send it again would take a new id.
 6. **Akkoma refuses forwarded activities** (`400`), such as another server's reply that the site passes
    on. It fetches the thread itself when it needs it.
+7. **Only a published, public post goes to followers.** A draft, private, unlisted or contacts-only
+   post stays on the site, because the outbox is a public list. A draft goes out when its owner
+   publishes it, a later edit goes out as an `Update`, and a post that stops being public is taken back.
 
 What a closed network can't show: how a server treats a site it has no history with (blocklists, spam
 limits, moderation queues), delivery under load, and Cloudflare's own edge in front of the actor. Three
