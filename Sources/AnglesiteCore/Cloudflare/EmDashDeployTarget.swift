@@ -77,15 +77,10 @@ public actor EmDashDeployTarget: DeployTarget {
 
     public nonisolated var rendersOnServer: Bool { true }
 
-    /// The full `CloudflareDeployTarget` gate, then the `workerProvisioned` marker, as
-    /// `SocialWorkerProvisionTarget` does, so a retried first publish doesn't read this site's own
-    /// Worker name as someone else's.
+    /// The full `CloudflareDeployTarget` gate. It also records the Worker name as the site's own, so a
+    /// retried first publish doesn't read it as someone else's.
     public func authorize(siteDirectory: URL, configDirectory: URL) async -> DeployTargetAuthorization {
-        let authorization = await cloudflareTarget.authorize(siteDirectory: siteDirectory, configDirectory: configDirectory)
-        if case .ready = authorization {
-            await CloudflareDeployTarget.persistWorkerProvisioned(configDirectory: configDirectory)
-        }
-        return authorization
+        await cloudflareTarget.authorize(siteDirectory: siteDirectory, configDirectory: configDirectory)
     }
 
     /// Provisions before the build, because the build copies the resources' ids into the server

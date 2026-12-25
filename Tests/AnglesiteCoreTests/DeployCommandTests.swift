@@ -762,7 +762,7 @@ struct DeployCommandTests {
         #expect(exec.ran(.build))
     }
 
-    @Test("No CF_PROJECT_NAME in .site-config skips the check entirely (fail open)")
+    @Test("With no Worker name from the caller or .site-config there is nothing to check")
     func noProjectNameSkipsCheck() async {
         let siteDir = makeSiteDirectory(projectName: nil, deployedBefore: false)
         let exec = FakeExecutor()
@@ -772,7 +772,7 @@ struct DeployCommandTests {
         let cmd = DeployCommand(
             target: CloudflareDeployTarget(
                 tokenSource: { "tok" },
-                workerScriptNamesSource: { _ in Issue.record("must not be called when CF_PROJECT_NAME is absent"); return [] }
+                workerScriptNamesSource: { _ in Issue.record("must not be called without a name to check"); return [] }
             ),
             executor: exec
         )

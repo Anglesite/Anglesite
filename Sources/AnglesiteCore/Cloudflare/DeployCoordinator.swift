@@ -243,7 +243,7 @@ public enum DeployCoordinator {
     }
 
     /// Worker-name resolution precedence (#740): prefer the site's already-established Worker name
-    /// (`.site-config`'s `CF_PROJECT_NAME`, set at the first successful deploy or by a
+    /// (`.site-config`'s `CF_PROJECT_NAME`, set when the site is made, by its first publish or by a
     /// worker-name-conflict rename) over re-deriving one from the site's display name. Falling back
     /// to re-derivation on every deploy would silently regenerate `cloudflare.config.ts` under the
     /// original (still-taken) name basis after a rename-and-retry, defeating the rename. Only a

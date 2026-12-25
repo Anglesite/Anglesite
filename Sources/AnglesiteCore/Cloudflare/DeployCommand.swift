@@ -58,7 +58,7 @@ public actor DeployCommand {
         /// The pre-deploy security scan refused the deploy. Carries the structured
         /// failures (and any warnings) so the UI can render a sheet with no override.
         case blocked(failures: [PreDeployCheck.ScanFailure], warnings: [PreDeployCheck.ScanWarning])
-        /// The candidate Worker name (`.site-config`'s `CF_PROJECT_NAME`) already exists on the
+        /// The Worker name that this publish goes to already exists on the
         /// connected Cloudflare account, and this site has never deployed before
         /// (`SiteSettings.workerDeployed` is not yet set, #1960) — refusing to silently let
         /// `cf deploy` take over an unrelated (or stale) Worker. Carries the taken name for

@@ -308,7 +308,8 @@ public actor SocialWorkerProvisionCommand {
             domainConfigDriftSource: domainConfigDriftSource,
             accountIDSource: { apiToken in await self.accountIDSource(apiToken) },
             durableObjectClassesSource: durableObjectClassesSource,
-            publishHistoryRecorder: publishHistoryRecorder, oldAddressPublisher: oldAddressPublisher)
+            publishHistoryRecorder: publishHistoryRecorder, oldAddressPublisher: oldAddressPublisher,
+            workerName: siteName)
 
         // #2103: an EmDash site is its EmDash Worker, provisioned and published by
         // `EmDashDeployTarget`. Routed here so the app's Publish Site and the headless App Intents

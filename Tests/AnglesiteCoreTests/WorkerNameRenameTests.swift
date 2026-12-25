@@ -29,4 +29,28 @@ struct WorkerNameRenameTests {
         }
         #expect(try String(contentsOf: source.appendingPathComponent(".site-config"), encoding: .utf8) == "CF_PROJECT_NAME=old-name\n")
     }
+
+    @Test("Records a name only for a site that has none (#2771)", arguments: [
+        ("SITE_NAME=Blog\n", "blog"), ("CF_PROJECT_NAME=old-name\n", "old-name"),
+    ])
+    func recordsMissingName(config: String, expected: String) throws {
+        let source = try makeSource(siteConfig: config)
+
+        try WorkerNameRename.recordIfMissing("blog", siteDirectory: source)
+
+        let updated = try String(contentsOf: source.appendingPathComponent(".site-config"), encoding: .utf8)
+        #expect(SiteConfigFile.value(forKey: "CF_PROJECT_NAME", in: updated) == expected)
+        #expect(updated.hasPrefix(config))
+    }
+
+    @Test("Leaves a file that it can't read alone (#2771)")
+    func keepsUnreadableFile() throws {
+        let source = try makeSource(siteConfig: "")
+        let file = source.appendingPathComponent(".site-config")
+        let bytes = Data([0x53, 0x3D, 0xFF, 0xFE, 0x0A])
+        try bytes.write(to: file)
+
+        #expect(throws: (any Error).self) { try WorkerNameRename.recordIfMissing("blog", siteDirectory: source) }
+        #expect(try Data(contentsOf: file) == bytes)
+    }
 }

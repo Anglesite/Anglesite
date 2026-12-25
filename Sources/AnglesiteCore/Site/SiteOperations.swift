@@ -361,7 +361,8 @@ public struct SiteOperations: Sendable {
                     siteID: site.id,
                     siteDirectory: url,
                     configDirectory: site.configDirectory,
-                    siteName: WorkerSiteName.derive(from: site.name),
+                    siteName: DeployCoordinator.resolveWorkerSiteName(
+                        siteDirectory: url, siteID: site.id, siteName: site.name),
                     workers: Self.v2StarterWorkers
                 )
             }

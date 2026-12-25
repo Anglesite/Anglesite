@@ -2,10 +2,10 @@ import SwiftUI
 import AnglesiteCore
 
 /// Asks whether the Worker that already has the site's name is this site (#2685), when it can be:
-/// it stores what a site made here stores, or the site was published before. A yes publishes to it
-/// and keeps its data. A no gives the site a free name, as `DeployModel` does by itself for a new
-/// site (#2291). No button is the default one: a yes replaces a live site, and a no can leave the
-/// site's own data behind.
+/// it stores what a site made here stores, the site was published before, or it comes from elsewhere
+/// (#2771). A yes publishes to it and keeps its data. A no gives the site a free name, as
+/// `DeployModel` does by itself for a new site (#2291). No button is the default one: a yes replaces
+/// a live site, and a no can leave the site's own data behind.
 struct WorkerTakeoverSheetView: View {
     let model: DeployModel
     let question: DeployModel.WorkerTakeoverQuestion

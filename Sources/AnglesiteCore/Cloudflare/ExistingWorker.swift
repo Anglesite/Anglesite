@@ -230,7 +230,8 @@ public struct WorkerTakeoverOffer: Sendable, Equatable {
     }
 
     /// The offer for `worker`, or `nil` when nothing suggests that it is the site's own: a new site
-    /// whose name is taken gets another name without a question (#2291).
+    /// whose name is taken gets another name without a question (#2291). The app gives each site that
+    /// it makes a Worker name, so a site with none comes from elsewhere and can have a Worker (#2771).
     ///
     /// - Parameters:
     ///   - worker: The Worker that has the site's name.
@@ -243,7 +244,9 @@ public struct WorkerTakeoverOffer: Sendable, Equatable {
         actorTransport: @escaping ActorProfileFetcher.Transport = ActorProfileFetcher.defaultTransport
     ) async -> WorkerTakeoverOffer? {
         var config = (try? WebsiteAnalyticsAsset.loadConfig(siteDirectory: siteDirectory)) ?? ""
-        guard SiteAddress.homePage(in: config) != nil || !worker.featureIDs.isEmpty else { return nil }
+        guard SiteAddress.homePage(in: config) != nil || !worker.featureIDs.isEmpty
+                || SiteConfigFile.value(forKey: "CF_PROJECT_NAME", in: config) == nil
+        else { return nil }
 
         var domainToRecord: String?
         if SiteAddress.confirmedDomain(in: config) == nil, let domain = ownDomain(of: worker, config: config) {
@@ -339,6 +342,7 @@ public struct WorkerTakeoverOffer: Sendable, Equatable {
     /// the workers.dev address as the site's (`CloudflareDeployTarget.persistSiteURL`), and the
     /// followers' account isn't there. The account's address and handle go in as those of the last
     /// publish, so that a later change to either is stopped or asked about, as on any published site.
+    /// The Worker's name goes in when the site has none, so that a new display name can't change it.
     public func record(siteDirectory: URL, configDirectory: URL) async throws {
         let configURL = siteDirectory.appendingPathComponent(WebsiteAnalyticsAsset.configRelativePath)
         let existing = (try? String(contentsOf: configURL, encoding: .utf8)) ?? ""
@@ -353,6 +357,7 @@ public struct WorkerTakeoverOffer: Sendable, Equatable {
             }
         }
         if config != existing { try config.write(to: configURL, atomically: true, encoding: .utf8) }
+        try WorkerNameRename.recordIfMissing(worker.name, siteDirectory: siteDirectory)
 
         try await SiteConfigStore(configDirectory: configDirectory).update { settings in
             settings.provisionedWorkerResources = worker.resources

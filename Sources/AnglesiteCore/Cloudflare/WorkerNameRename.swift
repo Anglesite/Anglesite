@@ -21,4 +21,11 @@ public enum WorkerNameRename {
         try SiteConfigFile.upsert([("CF_PROJECT_NAME", newName)], into: config)
             .write(to: configURL, atomically: true, encoding: .utf8)
     }
+
+    /// Records `name` as the site's when its `.site-config` has no `CF_PROJECT_NAME` (#2771).
+    static func recordIfMissing(_ name: String, siteDirectory: URL) throws {
+        let config = try WebsiteAnalyticsAsset.loadConfig(siteDirectory: siteDirectory)
+        guard SiteConfigFile.value(forKey: "CF_PROJECT_NAME", in: config) == nil else { return }
+        try apply(newName: name, siteDirectory: siteDirectory)
+    }
 }
