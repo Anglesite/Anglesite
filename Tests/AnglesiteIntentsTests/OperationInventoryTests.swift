@@ -33,7 +33,7 @@ extension AppIntentsTests {
             for file in try FileManager.default.contentsOfDirectory(at: folder, includingPropertiesForKeys: nil)
             where file.pathExtension == "swift" {
                 let source = try String(contentsOf: file, encoding: .utf8)
-                for match in source.matches(of: /struct (\w+)\s*:\s*(?:AppIntent|OpenIntent)\b/) {
+                for match in source.matches(of: #/struct (\w+)\s*:\s*(?:AppIntent|OpenIntent)\b/#) {
                     declared.insert(String(match.1))
                 }
             }
