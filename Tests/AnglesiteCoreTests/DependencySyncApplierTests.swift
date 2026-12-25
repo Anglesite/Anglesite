@@ -66,10 +66,9 @@ import Foundation
         #expect(SiteConfigFile.value(forKey: "ANGLESITE_VERSION", in: siteConfig) == "1.4.0")
     }
 
-    @Test func withholdsTheBaselineForAnAdditionThatDidNotLandBecauseItsSectionIsMissing() throws {
-        // No `devDependencies` key at all -> `PackageJSONDependencies.applyAdditions`
-        // silently drops a `.devDependencies`-targeted offer (Task 1 behavior,
-        // unchanged here). Baselining it anyway would make the next `diff` call
+    @Test func withholdsTheBaselineForAnAdditionThatDidNotLandBecauseItsSectionIsNotAnObject() throws {
+        // A `devDependencies` that isn't an object -> `PackageJSONDependencies.applyAdditions`
+        // silently drops a `.devDependencies`-targeted offer. Baselining it anyway would make the next `diff` call
         // think the site already has it and withhold the offer forever, with no
         // way for the user to ever see or accept it (#1108 review).
         let root = tmpDir()
@@ -78,7 +77,7 @@ import Foundation
         try FileManager.default.createDirectory(at: source, withIntermediateDirectories: true)
         try FileManager.default.createDirectory(at: config, withIntermediateDirectories: true)
         try """
-        { "dependencies": { "astro": "^5.0.0" } }
+        { "dependencies": { "astro": "^5.0.0" }, "devDependencies": "none" }
         """.write(to: source.appendingPathComponent("package.json"), atomically: true, encoding: .utf8)
         try "ANGLESITE_VERSION=1.2.0\n".write(to: source.appendingPathComponent(".site-config"), atomically: true, encoding: .utf8)
 

@@ -24,10 +24,12 @@ struct StaticSiteDeployTests {
     private static func installTools(in site: URL, buildStatus: Int = 0) throws {
         let bin = site.appendingPathComponent("node_modules/.bin/cf")
         let plugin = site.appendingPathComponent("node_modules/@cloudflare/vite-plugin/package.json")
-        for file in [bin, plugin] {
+        let worker = site.appendingPathComponent(StaticSiteWorker.entryPath)
+        for file in [bin, plugin, worker] {
             try FileManager.default.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
         }
         try "{}".write(to: plugin, atomically: true, encoding: .utf8)
+        try "export default {};\n".write(to: worker, atomically: true, encoding: .utf8)
         let key = CloudflareInvocation.deploySecretsEnvironmentKey
         try """
             #!/bin/sh
@@ -140,6 +142,12 @@ struct StaticSiteDeployTests {
         #expect(try await reason() == CloudflareInvocation.cfMissingReason)
         try Self.installTools(in: package.sourceURL)
         #expect(try await reason() == nil)
+        // #2773: a feature needs the Worker, and the site has none.
+        let worker = package.sourceURL.appendingPathComponent(StaticSiteWorker.entryPath)
+        try FileManager.default.moveItem(at: worker, to: worker.appendingPathExtension("away"))
+        #expect(try await reason() == CloudflareInvocation.staticSiteWorkerMissingReason)
+        #expect(OwnerPhrasing.operationKind(for: CloudflareInvocation.staticSiteWorkerMissingReason) == .unknown)
+        try FileManager.default.moveItem(at: worker.appendingPathExtension("away"), to: worker)
         let modules = package.sourceURL.appendingPathComponent("node_modules")
         try FileManager.default.removeItem(at: modules.appendingPathComponent("@cloudflare/vite-plugin"))
         #expect(try await reason() == CloudflareInvocation.cfMissingReason)

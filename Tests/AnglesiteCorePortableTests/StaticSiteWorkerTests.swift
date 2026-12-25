@@ -201,7 +201,7 @@ import AnglesiteSiteModel
         ("package.json", #""@dwk/indieauth": "1.0.0-beta.1""#, #""@dwk/indieauth": "file:../mine""#,
          StaticSiteWorker.Blocker.packages(["@dwk/indieauth"])),
         ("tsconfig.json", "{\n", "{ \"exclude\": \"packs\",\n", .typeScriptSettings),
-        ("package.json", #""prebuild""#, #""before""#, .buildScript),
+        ("package.json", #""prebuild": ""#, #""prebuild": 1, "before": ""#, .buildScript),
     ])
     func aSiteThatIsNotReadyKeepsItsCodeAndItsPackages(
         path: String, old: String, new: String, blocker: StaticSiteWorker.Blocker
@@ -327,6 +327,153 @@ import AnglesiteSiteModel
     ])
     func leavesTheWorkerOutOfTheSitesOwnTypeCheck(settings: String, expected: String?) {
         #expect(StaticSiteWorker.excludingWorker(settings) == expected)
+    }
+
+    // MARK: Adding the Worker (#2773)
+
+    /// A blog that comes from elsewhere, with a `worker/` of its own, after its first open. That
+    /// open gives it the app's packages and scripts.
+    private static func importedSite(_ changes: [String: String] = [:]) async throws -> OlderSite {
+        var files = [
+            "package.json": """
+                {
+                  "name": "blog",
+                  "type": "module",
+                  "scripts": {
+                    "build": "astro build"
+                  },
+                  "dependencies": {
+                    "astro": "^7.4.12"
+                  }
+                }
+
+                """,
+            "worker/index.ts": "// the blog's own Worker\n",
+            "worker/tsconfig.json": "{}\n",
+        ]
+        files.merge(changes) { _, new in new }
+        let site = try OlderSite(files)
+        try site.git(["rm", "-q", "worker/worker.ts", "worker/workers-version.json", "worker/subscribe-worker.js"])
+        try site.git(["commit", "-qm", "import"])
+        _ = await site.migrate()
+        return site
+    }
+
+    private static func add(
+        to site: OlderSite, replacing: [String] = ["worker/tsconfig.json"],
+        gitCommitBatch: (@Sendable (URL, [String], String) async -> String?)? = nil
+    ) async throws {
+        try await StaticSiteWorker.add(
+            replacing: replacing, sourceDirectory: site.source, configDirectory: site.config,
+            templateDirectory: template, gitCommitBatch: gitCommitBatch)
+    }
+
+    @Test func anImportedSiteGetsTheWorkerWhenItsOwnerSaysSo() async throws {
+        let site = try await Self.importedSite()
+        #expect(site.read("worker/worker.ts") == nil)
+        let package = try #require(site.read("package.json"))
+        // The file is the owner's, and the answer names it before anything changes.
+        #expect(StaticSiteWorker.addition(sourceDirectory: site.source, templateDirectory: Self.template)
+            == .available(replacing: ["worker/tsconfig.json"]))
+        #expect(try site.git(["status", "--porcelain"]).isEmpty)
+        let commits = try #require(Int(site.git(["rev-list", "--count", "HEAD"]).dropLast()))
+
+        try await Self.add(to: site)
+
+        for file in TemplateScriptsManifest.workerFiles(templateRoot: Self.template) {
+            #expect(site.read(file.sitePath) == (try Self.current(file.templatePath)))
+        }
+        #expect(site.read("package.json") == package.replacingOccurrences(
+            of: "    \"build\"",
+            with: "    \"prebuild\": \"npx tsx scripts/experiments-artifact.ts && npx tsx scripts/mcp-artifact.ts\",\n    \"build\""))
+        #expect(site.read("worker/index.ts") == "// the blog's own Worker\n")
+        #expect(try site.git(["show", "HEAD~1:worker/tsconfig.json"]) == "{}\n")
+        // Everything is in one commit, because a publish builds only what is in the history (#2255).
+        #expect(try site.git(["status", "--porcelain"]).isEmpty)
+        #expect(try site.git(["rev-list", "--count", "HEAD"]) == "\(commits + 1)\n")
+
+        // From here on it is a Worker like any other.
+        #expect(StaticSiteWorker.addition(sourceDirectory: site.source, templateDirectory: Self.template) == .notNeeded)
+        #expect(StaticSiteWorker.isAppOwned(sourceDirectory: site.source, templateRoot: Self.template))
+        #expect(await site.migrate().isEmpty)
+        #expect(await site.gate() == .intact)
+    }
+
+    @Test func aFileThatTheHistoryLacksIsSavedThereFirst() async throws {
+        let site = try await Self.importedSite()
+        try PublishCheckoutTests.Fixture.write("{ \"files\": [] }\n", site.source, "worker/tsconfig.json")
+
+        await #expect(throws: StaticSiteWorker.AdditionError.ownFilesNotSaved(["worker/tsconfig.json"])) {
+            try await Self.add(to: site, gitCommitBatch: { _, _, _ in nil })
+        }
+        #expect(site.read("worker/tsconfig.json") == "{ \"files\": [] }\n")
+        #expect(site.read("worker/worker.ts") == nil)
+
+        try await Self.add(to: site)
+        #expect(try site.git(["show", "HEAD~1:worker/tsconfig.json"]) == "{ \"files\": [] }\n")
+    }
+
+    /// The owner agreed to replace the files in the question, and no others.
+    @Test func aSiteThatChangedSinceTheQuestionIsLeftAlone() async throws {
+        let site = try await Self.importedSite()
+        await #expect(throws: StaticSiteWorker.AdditionError.siteChanged) { try await Self.add(to: site, replacing: []) }
+        #expect(site.read("worker/worker.ts") == nil)
+        #expect(try site.git(["status", "--porcelain"]).isEmpty)
+    }
+
+    @Test func aWorkerThatIsNotInTheHistoryIsCommittedAtTheNextOpen() async throws {
+        let site = try await Self.importedSite()
+        await #expect(throws: StaticSiteWorker.AdditionError.notCommitted) {
+            try await Self.add(to: site, gitCommitBatch: { _, _, _ in nil })
+        }
+        _ = await site.migrate()
+        #expect(try site.git(["status", "--porcelain"]).isEmpty)
+        #expect(await site.gate() == .intact)
+    }
+
+    @Test(arguments: [
+        ("package.json", #""@dwk/indieauth": "[^"]+""#, #""@dwk/indieauth": "file:../mine""#,
+         StaticSiteWorker.Blocker.packages(["@dwk/indieauth"])),
+        ("tsconfig.json", #"^\{"#, "{ \"exclude\": \"packs\",", .typeScriptSettings),
+        ("package.json", #""scripts""#, #""tasks""#, .buildScript),
+    ])
+    func aSiteThatCannotRunTheWorkerDoesNotGetIt(
+        path: String, old: String, new: String, blocker: StaticSiteWorker.Blocker
+    ) async throws {
+        let site = try await Self.importedSite()
+        let text = try #require(site.read(path))
+        let changed = text.replacingOccurrences(of: old, with: new, options: .regularExpression)
+        try #require(changed != text)
+        try PublishCheckoutTests.Fixture.write(changed, site.source, path)
+
+        #expect(StaticSiteWorker.addition(sourceDirectory: site.source, templateDirectory: Self.template) == .blocked(blocker))
+        await #expect(throws: StaticSiteWorker.AdditionError.siteChanged) { try await Self.add(to: site) }
+        #expect(site.read("worker/worker.ts") == nil)
+    }
+
+    @Test func aSiteWithAWorkerOrAnEmDashSiteNeedsNone() throws {
+        let site = try OlderSite()
+        #expect(StaticSiteWorker.addition(sourceDirectory: site.source, templateDirectory: nil) == .notNeeded)
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent("emdash-\(UUID().uuidString).anglesite")
+        defer { try? FileManager.default.removeItem(at: url) }
+        let (emdash, _) = try AnglesitePackage.createSkeleton(at: url, displayName: "Blog", kind: .emdash)
+        #expect(StaticSiteWorker.addition(sourceDirectory: emdash.sourceURL, templateDirectory: Self.template) == .notNeeded)
+    }
+
+    @Test(arguments: [
+        (#"{"scripts":{"build":"b"}}"#, #"{"scripts":{"prebuild": "P","build":"b"}}"#),
+        ("{\n\t\"scripts\": {\n\t\t\"build\": \"b\"\n\t}\n}", "{\n\t\"scripts\": {\n\t\t\"prebuild\": \"P\",\n\t\t\"build\": \"b\"\n\t}\n}"),
+        // Only the list that npm reads gets it.
+        (#"{"tool": {"scripts": {"a": "b"}}, "scripts": {"build": "b"}}"#,
+         #"{"tool": {"scripts": {"a": "b"}}, "scripts": {"prebuild": "P","build": "b"}}"#),
+        (#"{"scripts": {"prebuild": ["a"], "build": "b"}}"#, nil),
+        (#"{"scripts": {}}"#, nil),
+        (#"{"name": "blog"}"#, nil),
+        ("not JSON", nil),
+    ])
+    func aSiteWithNoPrebuildScriptGetsOne(package: String, expected: String?) {
+        let command = "npx tsx scripts/experiments-artifact.ts && npx tsx scripts/mcp-artifact.ts"
+        #expect(StaticSiteWorker.writingWorkerImports(package) == expected?.replacingOccurrences(of: "P", with: command))
     }
 
     /// The template itself must meet what the app asks of a site, or no site would qualify.

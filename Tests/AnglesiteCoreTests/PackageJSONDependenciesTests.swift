@@ -132,13 +132,36 @@ import Testing
         #expect(updated.contains("\"dependencies\": {\n  \"astro-embed\": \"^0.13.0\"\n}"))
     }
 
-    @Test func applyAdditionsSkipsWhenTheTargetSectionIsAbsent() {
+    /// #2773: a new Astro project has no `devDependencies`.
+    @Test func applyAdditionsMakesASectionThatIsAbsent() {
         let text = """
         {
-          "name": "anglesite-site"
+          "name": "blog",
+          "dependencies": {
+            "astro": "^7.0.0"
+          }
         }
         """
-        let offers = [DependencyAdditionOffer(name: "astro-embed", offeredRange: "^0.13.0", section: .dependencies)]
+        let offers = ["cf", "vitest"].map {
+            DependencyAdditionOffer(name: $0, offeredRange: "1.2.0", section: .devDependencies)
+        }
+        #expect(PackageJSONDependencies.applyAdditions(offers, to: text) == """
+        {
+          "name": "blog",
+          "dependencies": {
+            "astro": "^7.0.0"
+          },
+          "devDependencies": {
+            "vitest": "1.2.0",
+            "cf": "1.2.0"
+          }
+        }
+        """)
+    }
+
+    @Test(arguments: [#"{ "devDependencies": "none" }"#, "not JSON", "[]"])
+    func applyAdditionsSkipsAFileWithNoPlaceForTheSection(text: String) {
+        let offers = [DependencyAdditionOffer(name: "cf", offeredRange: "1.2.0", section: .devDependencies)]
         #expect(PackageJSONDependencies.applyAdditions(offers, to: text) == text)
     }
 

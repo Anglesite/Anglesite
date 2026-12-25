@@ -1279,7 +1279,7 @@ struct PlistEditorView: View {
                     .disabled(!model.workerDashboardEnabled)
                     .accessibilityIdentifier(AXID.settingsWorkersIssues)
                 }
-                if model.isLoadingWorkers {
+                if model.isLoadingWorkers || model.isAddingServerCode {
                     ProgressView().controlSize(.small)
                 }
             }
@@ -1298,6 +1298,18 @@ struct PlistEditorView: View {
                     .labelStyle(.status(.warning))
                     .font(.callout)
                 if let detail = model.workersErrorDetail { FailureDetailsView(detail: detail) }
+            }
+
+            if model.needsServerCode {
+                HStack(alignment: .firstTextBaseline) {
+                    Text("This site doesn't have Anglesite's server code yet. The features here need it.")
+                        .foregroundStyle(.secondary)
+                    Spacer()
+                    Button("Add Server Code…") { model.offerServerCode() }
+                        .disabled(model.isAddingServerCode)
+                        .accessibilityIdentifier(AXID.settingsAddServerCode)
+                }
+                .font(.callout)
             }
 
             ForEach(model.workerGroups) { group in
@@ -1335,6 +1347,22 @@ struct PlistEditorView: View {
             }
         }
         .task { await model.loadWorkers() }
+        .alert(
+            "Add Anglesite's server code to this site?",
+            isPresented: Binding(
+                get: { model.serverCodeOffer != nil },
+                set: { if !$0 { model.dismissServerCodeOffer() } }),
+            presenting: model.serverCodeOffer
+        ) { offer in
+            if offer.feature == nil {
+                Button("Add") { Task { await model.addServerCode(offer) } }
+            } else {
+                Button("Add and Turn On") { Task { await model.addServerCode(offer) } }
+            }
+            Button("Cancel", role: .cancel) {}
+        } message: { offer in
+            Text(PlistEditorModel.serverCodeMessage(for: offer))
+        }
     }
 
     private var inboxCaptureSection: some View {
@@ -1343,7 +1371,7 @@ struct PlistEditorView: View {
                 Toggle("Inbox Capture", isOn: Binding(
                     get: { model.inboxCaptureEnabled },
                     set: { newValue in
-                        Task { await model.setInboxCaptureEnabled(newValue) }
+                        Task { await model.setFeature(.inboxCapture, isOn: newValue) }
                     }))
                     .toggleStyle(.switch)
                     .labelsHidden()
@@ -1549,7 +1577,7 @@ struct PlistEditorView: View {
                 Toggle(row.descriptor.displayName, isOn: Binding(
                     get: { isOn },
                     set: { newValue in
-                        Task { await model.setWorkerActive(row.id, isOn: newValue) }
+                        Task { await model.setFeature(.worker(id: row.id), isOn: newValue) }
                     }))
                     .toggleStyle(.switch)
                     .labelsHidden()

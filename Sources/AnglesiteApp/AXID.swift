@@ -67,6 +67,8 @@ enum AXID {
     /// The Workers tab's one-time error-report setup guide (#2095 slice 3).
     static let settingsWorkersIssuesSetup = "settings.workers.issuesSetup"
     static let settingsWorkersAnalytics = "settings.workers.analytics"
+    /// The Workers tab's button for a site that has no server code (#2773).
+    static let settingsAddServerCode = "settings.workers.addServerCode"
     /// The Workers tab's Moved From field and its Add button (#2568).
     static let settingsMovedFromField = "settings.workers.movedFrom.field"
     static let settingsMovedFromAdd = "settings.workers.movedFrom.add"
@@ -192,7 +194,7 @@ enum AXID {
         withheldPagesBanner,
         mainPaneTakeoverHeader, mainPaneTakeoverDone,
         settingsTabs, settingsWorkersLogs, settingsWorkersAnalytics,
-        settingsWorkersIssues, settingsWorkersIssuesSetup, settingsTypographyToggle,
+        settingsWorkersIssues, settingsWorkersIssuesSetup, settingsAddServerCode, settingsTypographyToggle,
         settingsMovedFromField, settingsMovedFromAdd, settingsMoveFromMastodon, settingsPostingApps,
         settingsMastodonApps,
         settingsOwnerPasswordCopy, settingsOwnerPasswordNew,

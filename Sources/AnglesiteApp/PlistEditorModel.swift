@@ -275,6 +275,29 @@ final class PlistEditorModel {
     /// The most recently loaded `SiteSettings`, the base for toggle read-modify-write saves.
     private var workerSettings = SiteSettings()
 
+    /// A switch in the Workers tab, for a feature that runs in the site's Worker.
+    enum ServerFeature: Equatable {
+        case worker(id: String)
+        case inboxCapture
+    }
+
+    /// The question whether to add Anglesite's server code to a site that has none (#2773).
+    struct ServerCodeOffer: Equatable {
+        /// What a yes also turns on; `nil` when the owner asked for the code alone.
+        let feature: ServerFeature?
+        /// The site's own files that the code replaces, by path in the site.
+        let replacing: [String]
+    }
+
+    /// Whether the site has no server code yet, so that no feature in the tab can run.
+    private(set) var needsServerCode = false
+    /// The open question, `nil` when there is none.
+    private(set) var serverCodeOffer: ServerCodeOffer?
+    private(set) var isAddingServerCode = false
+    private let templateDirectory: URL?
+    /// Called once the server code is in the site's history, to bring it to the running preview.
+    private let onServerCodeAdded: () async -> Void
+
     /// The Inbox Capture section's "forward to email" text field (#1570) — pre-filled by
     /// `loadWorkers()` from `DeployCoordinator.resolveInboxForwardEmail` (`anglesite.json`'s
     /// `email.inboxForwardAddress`). Mutable, like `activityPubUsername`, so the Workers tab can
@@ -399,6 +422,8 @@ final class PlistEditorModel {
          workerCatalogProvider: (@Sendable () async -> [WorkerDescriptor])? = nil,
          graphSnapshotProvider: @escaping @MainActor () -> SiteGraphExplorerSnapshot? = { nil },
          onActiveWorkersChanged: @escaping (SiteSettings) async -> Void = { _ in },
+         templateDirectory: URL? = TemplateRuntime.resolve().url,
+         onServerCodeAdded: @escaping () async -> Void = {},
          analyticsProvider: any CloudflareWebAnalyticsProviding = CloudflareWebAnalyticsClient(),
          rumAnalyticsProvider: any CloudflareRUMAnalyticsProviding = CloudflareRUMAnalyticsClient(),
          customAnalyticsValidator: (any CustomAnalyticsHTMLValidating)? = nil,
@@ -437,6 +462,8 @@ final class PlistEditorModel {
         }
         self.graphSnapshotProvider = graphSnapshotProvider
         self.onActiveWorkersChanged = onActiveWorkersChanged
+        self.templateDirectory = templateDirectory
+        self.onServerCodeAdded = onServerCodeAdded
         self.analyticsProvider = analyticsProvider
         self.rumAnalyticsProvider = rumAnalyticsProvider
         // `customAnalyticsValidator` lets tests inject a fake directly; production leaves it nil
@@ -1571,6 +1598,7 @@ final class PlistEditorModel {
         inboxForwardEmailError = nil
         workerLastDeployedIDs = settings.lastDeployedWorkerIDs ?? []
         workerIssuesRelay = settings.workerIssuesRelay
+        needsServerCode = serverCodeAddition != .notNeeded
         let catalog = await workerCatalogProvider()
         let snapshot = graphSnapshotProvider()
         workerGroups = Self.workerGroups(catalog: catalog, settings: settings, snapshot: snapshot)
@@ -1739,6 +1767,133 @@ final class PlistEditorModel {
     /// How the Moved From list names an old account: its handle when the IRI shows one, else the IRI.
     static func movedFromDisplayName(_ account: String) -> String {
         URL(string: account).flatMap(ActorHandle.derive(from:)) ?? DisplayString.safe(account)
+    }
+
+    // MARK: Server code (#2773)
+
+    private var serverCodeAddition: StaticSiteWorker.Addition {
+        StaticSiteWorker.addition(sourceDirectory: sourceDirectory, templateDirectory: templateDirectory)
+    }
+
+    /// Turns a feature on or off. On a site without server code, turning one on asks the owner first
+    /// whether to add it, and the feature stays off until the answer is yes.
+    func setFeature(_ feature: ServerFeature, isOn: Bool) async {
+        if isOn, supportsWorkers, configDirectory != nil, !hasServerCode(orAskFor: feature) { return }
+        switch feature {
+        case .worker(let id): await setWorkerActive(id, isOn: isOn)
+        case .inboxCapture: await setInboxCaptureEnabled(isOn)
+        }
+    }
+
+    /// Asks the owner whether to add the server code, for a feature that is on already.
+    func offerServerCode() {
+        _ = hasServerCode(orAskFor: nil)
+    }
+
+    func dismissServerCodeOffer() {
+        serverCodeOffer = nil
+    }
+
+    /// The owner's yes to `offer`: adds the server code, then turns on the feature that needs it.
+    func addServerCode(_ offer: ServerCodeOffer) async {
+        serverCodeOffer = nil
+        guard !isAddingServerCode, let configDirectory, let templateDirectory else { return }
+        isAddingServerCode = true
+        defer { isAddingServerCode = false }
+        do {
+            try await StaticSiteWorker.add(
+                replacing: offer.replacing, sourceDirectory: sourceDirectory, configDirectory: configDirectory,
+                templateDirectory: templateDirectory)
+        } catch {
+            needsServerCode = serverCodeAddition != .notNeeded
+            showServerCodeFailure(Self.serverCodeFailure(error), for: offer.feature)
+            return
+        }
+        needsServerCode = false
+        showServerCodeFailure(nil, for: offer.feature)
+        await onServerCodeAdded()
+        if let feature = offer.feature { await setFeature(feature, isOn: true) }
+    }
+
+    /// `true` when the site has server code. If not, asks whether to add it, or says why the site
+    /// can't have it.
+    private func hasServerCode(orAskFor feature: ServerFeature?) -> Bool {
+        switch serverCodeAddition {
+        case .notNeeded:
+            needsServerCode = false
+            return true
+        case .available(let replacing):
+            showServerCodeFailure(nil, for: feature)
+            if !isAddingServerCode { serverCodeOffer = ServerCodeOffer(feature: feature, replacing: replacing) }
+        case .blocked(let blocker):
+            showServerCodeFailure(Self.serverCodeFailure(blocker), for: feature)
+        }
+        needsServerCode = true
+        return false
+    }
+
+    /// Beside the switch that the owner used.
+    private func showServerCodeFailure(_ failure: OwnerFacingCopy.Failure?, for feature: ServerFeature?) {
+        if feature == .inboxCapture { inboxCaptureFailure = failure } else { workersFailure = failure }
+    }
+
+    /// What the question says under its title.
+    static func serverCodeMessage(for offer: ServerCodeOffer) -> String {
+        var parts = [String(localized: "The features in Workers need it. Anglesite adjusts this site's build settings for it and keeps it up to date from now on. Visitors see no change until you publish.")]
+        if !offer.replacing.isEmpty {
+            let files = offer.replacing.map(DisplayString.safe).formatted(.list(type: .and))
+            parts.append(String(localized: "Anglesite replaces these files of this site: \(files). Your copies stay in the site's history."))
+        }
+        return parts.joined(separator: "\n\n")
+    }
+
+    private static func serverCodeFailure(_ blocker: StaticSiteWorker.Blocker) -> OwnerFacingCopy.Failure {
+        switch blocker {
+        case .packages([]):
+            OwnerFacingCopy.failure(
+                String(localized: "Anglesite couldn't read its own copy of the server code."),
+                safe: String(localized: "Nothing was changed."),
+                next: String(localized: "Install Anglesite again, then try again."))
+        case .packages(let names):
+            OwnerFacingCopy.failure(
+                String(localized: "This site can't have Anglesite's server code, because it doesn't have the version that Anglesite needs of: \(names.formatted(.list(type: .and)))."),
+                safe: String(localized: "Nothing was changed."))
+        case .typeScriptSettings, .buildScript:
+            OwnerFacingCopy.Failure(
+                summary: OwnerPhrasing.compose(
+                    happened: String(localized: "This site can't have Anglesite's server code, because Anglesite can't change its build settings."),
+                    safe: String(localized: "Nothing was changed.")),
+                detail: blocker == .buildScript
+                    ? "package.json: Anglesite can't add its commands to the prebuild script."
+                    : "tsconfig.json: Anglesite can't add the worker folder to the exclude list.")
+        }
+    }
+
+    private static func serverCodeFailure(_ error: any Error) -> OwnerFacingCopy.Failure {
+        switch error {
+        case StaticSiteWorker.AdditionError.siteChanged:
+            OwnerFacingCopy.failure(
+                String(localized: "This site's files changed after Anglesite asked, so it didn't add the server code."),
+                next: String(localized: "Try again."))
+        case StaticSiteWorker.AdditionError.ownFilesNotSaved:
+            OwnerFacingCopy.failure(
+                String(localized: "Anglesite couldn't save your files in the site's history, so it didn't replace them."),
+                safe: String(localized: "Nothing was changed."),
+                next: String(localized: "Try again."),
+                error: error)
+        case StaticSiteWorker.AdditionError.notCommitted:
+            OwnerFacingCopy.failure(
+                String(localized: "Anglesite added the server code, but couldn't record it in the site's history."),
+                safe: String(localized: "Your published site is unchanged."),
+                next: String(localized: "Close the site and open it again, then turn the feature on."),
+                error: error)
+        default:
+            OwnerFacingCopy.failure(
+                String(localized: "Anglesite couldn't add the server code to this site."),
+                safe: String(localized: "Your published site is unchanged."),
+                next: String(localized: "Try again."),
+                error: error)
+        }
     }
 
     /// Persists a settings-activated worker toggle immediately (design doc §8): read-modify-write

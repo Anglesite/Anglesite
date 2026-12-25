@@ -2417,6 +2417,7 @@ final class SiteWindowModel {
                     onActiveWorkersChanged: { settings in
                         await preview.activeWorkersChanged(settings)
                     },
+                    onServerCodeAdded: { [preview] in await preview.syncContentFromHost() },
                     containerControlProvider: { [preview] in await preview.activeContainerControl() },
                     securityReports: securityReports,
                     dependencySyncOffers: dependencySyncOffers,
