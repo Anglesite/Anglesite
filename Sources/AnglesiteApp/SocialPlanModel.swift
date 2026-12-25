@@ -27,9 +27,9 @@ final class SocialPlanModel: Identifiable {
     var runtimeUnavailable = false
 
     /// Whether `ModelTierNoticeView` should show (#1965 review fix). `unavailable` alone only
-    /// covers a missing planner; `runtimeUnavailable` covers Apple Intelligence going
-    /// unavailable at runtime, which previously left the on-device badge showing directly above
-    /// the "needs Apple Intelligence" error message.
+    /// covers a missing planner, which only tests have; `runtimeUnavailable` covers Apple
+    /// Intelligence going unavailable at runtime, which previously left the on-device badge
+    /// showing directly above the "needs Apple Intelligence" error message.
     var showsModelTierBadge: Bool { !unavailable && !runtimeUnavailable }
 
     init(siteID: String, sourceDirectory: URL, conventionsStore: ProjectConventionsStore,

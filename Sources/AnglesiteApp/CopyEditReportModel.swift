@@ -4,9 +4,9 @@ import AnglesiteCore
 
 /// Drives the Review Copy sheet (#465): runs the chunked audit, tracks per-finding apply state,
 /// and performs the deterministic excerpt-replacement apply. Depends only on `CopyEditAuditing`
-/// so tests inject fakes; `auditor == nil` covers only a build with no auditor, rendering the
-/// disabled-with-explanation state per the LLM policy. Apple Intelligence being off *at runtime*
-/// is a separate case: the auditor exists but
+/// so tests inject fakes; `auditor == nil` renders the disabled-with-explanation state per the
+/// LLM policy, but only tests use it: on macOS the factory always returns an auditor. Apple
+/// Intelligence being off *at runtime* is a separate case: the auditor exists but
 /// `report?.unavailableMessage` is set instead — the view shows the same explanation for both.
 @Observable @MainActor
 final class CopyEditReportModel: Identifiable {
@@ -49,9 +49,10 @@ final class CopyEditReportModel: Identifiable {
     var turnedOff: Bool { !AssistantSwitch.isOn() }
 
     /// Whether `ModelTierNoticeView` should show (#1965 review fix). `unavailable` alone only
-    /// covers a missing auditor — Apple Intelligence going unavailable *at runtime* surfaces separately via
-    /// `report?.unavailableMessage`, which already renders its own "Apple Intelligence Required"
-    /// explanation in `content`. Badging the sheet in that state contradicted that explanation.
+    /// covers a missing auditor, which only tests have — Apple Intelligence going unavailable
+    /// *at runtime* surfaces separately via `report?.unavailableMessage`, which already renders
+    /// its own "Apple Intelligence Required" explanation in `content`. Badging the sheet in that
+    /// state contradicted that explanation.
     var showsModelTierBadge: Bool { !unavailable && !turnedOff && report?.unavailableMessage == nil }
 
     init(siteID: String, sourceDirectory: URL, conventionsStore: ProjectConventionsStore,

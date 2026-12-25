@@ -889,7 +889,7 @@ func installTerminationHandler() -> any DispatchSourceSignal {
     // A non-capturing closure handler is used instead of `SIG_IGN` deliberately, matching
     // `ProcessSupervisor.swift`'s own `ignoreSIGPIPE` precedent: the Swift-vended `Darwin.SIG_IGN`
     // constant is exported from the `libswift_DarwinFoundation3` overlay, which some of this repo's
-    // CI images don't ship — referencing it can make a binary fail to load ("Library not loaded:
+    // CI images didn't ship — referencing it can make a binary fail to load ("Library not loaded:
     // libswift_DarwinFoundation3.dylib"). The closure form avoids adding *this file's own*
     // reference to that symbol. Note this target still ends up linking the dylib regardless, via
     // `AnglesiteContainer`'s `apple/containerization` dependency (`ContainerizationOS/

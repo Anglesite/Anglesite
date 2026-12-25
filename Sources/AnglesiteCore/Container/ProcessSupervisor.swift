@@ -38,7 +38,7 @@ public actor ProcessSupervisor {
     ///
     /// We install a no-op handler rather than `SIG_IGN` deliberately: the Swift-vended
     /// `Darwin.SIG_IGN` constant is exported from the `libswift_DarwinFoundation3` overlay, which the
-    /// macOS-26 CI runners don't ship — referencing it makes the whole test bundle fail to load
+    /// macOS-26 CI runners didn't ship — referencing it made the whole test bundle fail to load
     /// ("Library not loaded: libswift_DarwinFoundation3.dylib"). A non-capturing closure handler
     /// avoids that symbol entirely while achieving the same crash-suppression. Installed exactly once
     /// (Swift evaluates a `static let` lazily and thread-safely) the first time any supervisor is

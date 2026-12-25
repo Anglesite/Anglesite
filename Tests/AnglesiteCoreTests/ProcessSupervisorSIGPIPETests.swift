@@ -7,7 +7,7 @@ import Foundation
     /// end is closed must return an error instead of killing the process with signal 13 (which would
     /// abort the whole `swift test` run). We trigger a real SIGPIPE via raw POSIX, so simply reaching
     /// the assertion proves the process survived. (Deliberately avoids the `SIG_IGN`/`EPIPE` Swift
-    /// constants — they're vended by the `libswift_DarwinFoundation3` overlay the CI runners lack.)
+    /// constants — they're vended by the `libswift_DarwinFoundation3` overlay the older CI runners lacked.)
     @Test func writingToClosedPipeDoesNotKillTheProcess() {
         _ = ProcessSupervisor.shared  // forces the install-once SIGPIPE handler
 

@@ -45,10 +45,8 @@ Swift-relevant changes are under `Sources/AnglesiteApp`,
 `Tests/AnglesiteAppTests` or `Tests/AnglesiteIntentsTests` does not run
 those two jobs (the `app_only` list in the `changes` job), so `build-test`
 shows as *skipped* on it. No other target depends on those three, and
-`xcode27-compile`, which still runs, builds them and runs both test targets.
-`ios-build` runs too. One check is missing on such a PR: `build-test`'s
-DocC check of `AnglesiteAppCore`. A broken symbol link in the app's own doc
-comments is then found on the next change outside those paths.
+`xcode27-compile`, which still runs, builds them, runs both test targets and
+does the DocC check of `AnglesiteAppCore`. `ios-build` runs too.
 
 The `ci` job at the end is the single required-status-check. It passes only
 when `changes` succeeded and every other job in its `needs` list either
@@ -189,7 +187,8 @@ Xcode project), never as a new job.
 ## `xcode27-compile` — app and intents tests (Swift 6.4, Xcode 27)
 
 **What it runs:** builds every target with Xcode 27 (`swift build
---build-tests`), then runs `AnglesiteAppTests` and `AnglesiteIntentsTests`.
+--build-tests`), runs `AnglesiteAppTests` and `AnglesiteIntentsTests`, then
+does the DocC check of `AnglesiteAppCore` (see "DocC build" below).
 The lane is
 required. For a PR that changes only the app it is the one lane that runs
 these tests, because `build-test` is skipped (see "How the workflow is
@@ -384,6 +383,8 @@ places, not just here.
 **What it runs:** `swift package generate-documentation --warnings-as-errors`
 against an explicit, deliberate target list (not "every target") via the
 SwiftPM library targets directly — no `xcodegen`/`xcodebuild` involved.
+`AnglesiteAppCore` has its own step in `xcode27-compile`, because `build-test`
+is skipped for a PR that changes only the app.
 
 **Why an explicit target list:** a target-less run
 sweeps in dependency packages this repo doesn't own (e.g. MarkdownEngine's

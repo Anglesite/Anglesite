@@ -142,8 +142,8 @@ jobs:
           # target, and AnglesiteIntentsTests. No other target depends on them, and xcode27-compile,
           # which still runs, builds them and runs both test targets (#1822). Without this, a PR that
           # changes nothing else spends ~30 runner-minutes retesting code it has not touched (23 of
-          # the last 100 PRs). ios-build still runs too. What such a PR skips is build-test's DocC
-          # check of AnglesiteAppCore, which then runs on the next change outside these paths.
+          # the last 100 PRs). xcode27-compile also does the DocC check of
+          # AnglesiteAppCore, and ios-build still runs too.
           app_only=('Sources/AnglesiteApp/**' 'Tests/AnglesiteAppTests/**' 'Tests/AnglesiteIntentsTests/**')
           matches_outside_app() {
             local f pattern app
@@ -1126,7 +1126,8 @@ jobs:
       # don't own; and AnglesiteLANHost (an executableTarget) fails symbol-graph extraction
       # with an unrelated tooling issue ("AnglesiteLANHost.symbolgraphs doesn't exist").
       # AnglesiteContainer/AnglesiteContainerProbe are already dropped from the manifest by the
-      # workflow-level ANGLESITE_SKIP_CONTAINER=1.
+      # workflow-level ANGLESITE_SKIP_CONTAINER=1. AnglesiteAppCore is checked in xcode27-compile,
+      # which also runs for a PR that changes only the app.
       - name: Build documentation (DocC, warnings as errors)
         run: |
           swift package generate-documentation \
@@ -1138,7 +1139,6 @@ jobs:
             --target AnglesiteIOS \
             --target AnglesiteIntents \
             --target AnglesiteTestSupport \
-            --target AnglesiteAppCore \
             --target AnglesiteP2P \
             --warnings-as-errors
 
@@ -1167,9 +1167,9 @@ jobs:
 
   xcode27-compile:
     name: App and intents tests (Swift 6.4, Xcode 27)
-    # Builds the whole package and runs AnglesiteAppTests and AnglesiteIntentsTests. For a PR that
-    # changes only the app this is the lane that covers them (build-test is skipped for those, see
-    # `app_only` in the `changes` job).
+    # Builds the whole package, runs AnglesiteAppTests and AnglesiteIntentsTests, and checks the
+    # doc comments of AnglesiteAppCore. For a PR that changes only the app this is the lane that
+    # covers them (build-test is skipped for those, see `app_only` in the `changes` job).
     #
     # Only these two targets, not the whole suite: build-test runs every other one, and on the
     # self-hosted Mac a second full run would queue for the machine-wide test lock
@@ -1296,6 +1296,11 @@ jobs:
       - name: Surface Swift errors (annotations + job summary)
         if: failure() && steps.swift-test.outcome == 'failure'
         run: scripts/annotate-swift-log.sh "$RUNNER_TEMP/swift-test-xcode27.log" "App and intents tests (Xcode 27) ▸ Test"
+
+      # Here, not with the other targets in build-test: that job is skipped for a PR that changes
+      # only the app (`app_only` in the `changes` job), and such a PR can break a doc link too.
+      - name: Build documentation for AnglesiteAppCore (DocC, warnings as errors)
+        run: swift package generate-documentation --target AnglesiteAppCore --warnings-as-errors
 
       # Same check, for the same reason, as build-test's step of this name (#1727, #1745).
       - name: Check no test UserDefaults suites leaked
@@ -1585,10 +1590,8 @@ jobs:
     # the org's Actions policy only allows GitHub-owned/Verified-Creator actions. pipx is
     # preinstalled on the ubuntu runner images.
     #
-    # Same ARMED-but-skips-gracefully idiom as build-test's AnglesiteAppCore DocC step and
-    # ios-build's AppIntents schema step: green with a ::warning:: until #1467 lands
-    # REUSE.toml + LICENSES/, then it auto-activates and enforces with no edit here — #1467's
-    # own PR is the first this lane lint-checks for real.
+    # Green with a ::warning:: until #1467 lands REUSE.toml + LICENSES/, then it auto-activates
+    # and enforces with no edit here — #1467's own PR is the first this lane lint-checks for real.
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:

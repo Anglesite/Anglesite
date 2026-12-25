@@ -141,7 +141,7 @@ public actor VsockTCPProxy {
 /// `errno` value in its completion handler — zero ObjC-exception surface — while staying pure
 /// libdispatch. The raw-POSIX/`UnsafeMutableRawBufferPointer` approach also avoided the exception,
 /// but pulled in a Swift/Foundation overlay symbol (`libswift_DarwinFoundation1.dylib`) that CI's
-/// Xcode 26.2 toolchain doesn't ship, breaking `swift test`'s dlopen entirely (see #69). `DispatchIO`
+/// Xcode 26.2 toolchain didn't ship, breaking `swift test`'s dlopen entirely (see #69). `DispatchIO`
 /// touches none of that overlay.
 ///
 /// Each direction is a streaming `DispatchIO.read` (length `.max`) whose handler forwards received

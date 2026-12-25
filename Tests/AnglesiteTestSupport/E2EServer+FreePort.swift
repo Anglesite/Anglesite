@@ -18,7 +18,7 @@ extension E2EServer {
     public static func freePort() throws -> Int {
         // NB: do not interpolate `errno` into these messages. Reading `errno` links
         // `libswift_DarwinFoundation1.dylib` (the macOS-27 SDK vends it through that overlay), which
-        // is absent on the macOS-15 CI runner — the whole test bundle then fails to `dlopen`. The bare
+        // was absent on the macOS-15 CI runner — the whole test bundle then failed to `dlopen`. The bare
         // syscall name is enough; socket()/bind() failing here is vanishingly rare.
         let fd = socket(AF_INET, SOCK_STREAM, 0)
         guard fd >= 0 else { throw FreePortError(description: "socket() failed") }
