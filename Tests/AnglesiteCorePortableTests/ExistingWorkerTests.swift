@@ -171,11 +171,11 @@ struct ExistingWorkerTests {
         let worker = ExistingWorker(
             name: "home", resources: .init(d1DatabaseID: "d1", d1DatabaseName: "home-db"),
             featureIDs: ["activitypub", "indieauth"], hasWebdavPasswords: true)
-        let config = "CF_PROJECT_NAME=home\nDOMAIN=example.com\nCF_DOMAIN_ATTACHED=example.com\nAP_ACTOR_SLUG=alice\n"
+        let config = "CF_PROJECT_NAME=home\nDOMAIN=example.org\nCF_DOMAIN_ATTACHED=example.org\nAP_ACTOR_SLUG=alice\n"
         try await Self.withSite(config) { site in
             let offer = try #require(await WorkerTakeoverOffer.offer(
                 for: worker, siteDirectory: site, catalog: [], activeIDs: ["activitypub", "webdav"],
-                actorTransport: Self.actor(at: "https://example.com/users/alice")))
+                actorTransport: Self.actor(at: "https://example.org/users/alice")))
             #expect(offer.fediverseAccount == .found(.init(slug: "alice", username: "alice")))
             #expect(offer.isFediverseOn)
             #expect(offer.stoppingFeatures == ["indieauth"])
@@ -230,14 +230,14 @@ struct ExistingWorkerTests {
     @Test("an account at another address is looked for where the owner says, and only its own id counts")
     func accountElsewhere() async throws {
         let worker = ExistingWorker(name: "home", featureIDs: ["activitypub"])
-        let address = "https://example.com/users/alice"
-        try await Self.withSite("DOMAIN=example.com\nCF_DOMAIN_ATTACHED=example.com\n") { site in
+        let address = "https://example.org/users/alice"
+        try await Self.withSite("DOMAIN=example.org\nCF_DOMAIN_ATTACHED=example.org\n") { site in
             let offer = try #require(await WorkerTakeoverOffer.offer(
                 for: worker, siteDirectory: site, catalog: [], activeIDs: ["activitypub"],
                 actorTransport: Self.actor(at: address)))
-            #expect(offer.fediverseAccount == .notFound(address: "https://example.com/users/site"))
+            #expect(offer.fediverseAccount == .notFound(address: "https://example.org/users/site"))
 
-            for text in [address, "\(address)/ ", "@alice@example.com", "alice"] {
+            for text in [address, "\(address)/ ", "@alice@example.org", "alice"] {
                 let found = await offer.findingAccount(text, transport: Self.actor(at: address))
                 #expect(found?.fediverseAccount == .found(.init(slug: "alice", username: "alice")), "\(text)")
             }
