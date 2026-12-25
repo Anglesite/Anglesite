@@ -8,7 +8,7 @@ import Foundation
 public struct OperationDescriptor: Sendable, Equatable {
     /// Stable slug, e.g. "deploy-site". Unique across the registry.
     public let operationID: String
-    /// Human-facing name; matches the intent's `title`, e.g. "Deploy Site".
+    /// Human-facing name; matches the intent's `title`, e.g. "Publish Site".
     public let displayName: String
     /// The intent's Swift type name, e.g. "DeploySiteIntent". The coverage-anchor key; unique.
     public let intentTypeName: String
@@ -86,7 +86,7 @@ public enum AnglesiteOperations {
     /// fails fast rather than shipping an operation the system MCP schema misrepresents.
     public static let all: [OperationDescriptor] = [
         OperationDescriptor(
-            operationID: "deploy-site", displayName: "Deploy Site",
+            operationID: "deploy-site", displayName: "Publish Site",
             intentTypeName: "DeploySiteIntent", sideEffect: .publishes,
             requiresConfirmation: true, isCancellable: true,
             resultShape: .entity("SiteEntity")
@@ -266,7 +266,7 @@ public enum AnglesiteOperations {
             resultShape: .value("IntentFile")
         ),
         OperationDescriptor(
-            operationID: "analyze-experiment", displayName: "Analyze Experiment",
+            operationID: "analyze-experiment", displayName: "Check a Test",
             intentTypeName: "AnalyzeExperimentIntent", sideEffect: .readOnly,
             requiresConfirmation: false, isCancellable: false,
             resultShape: .none

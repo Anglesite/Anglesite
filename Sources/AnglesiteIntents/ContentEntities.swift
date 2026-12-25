@@ -16,7 +16,7 @@ public struct PageEntity: AppEntity, IndexedEntity, Identifiable, Sendable {
     public let displayName: String
     /// Site-relative route (e.g. `/about/`), exposed as a Shortcuts property so workflows can
     /// filter or display it.
-    @Property(title: "Route") public var route: String
+    @Property(title: "Address") public var route: String
     /// Owning site's stable UUID string, tying the entity back to its `SiteStore` site and
     /// `SiteContentGraph` partition.
     @Property(title: "Site") public var siteID: String
@@ -131,9 +131,9 @@ public struct PostEntity: AppEntity, IndexedEntity, Identifiable, Sendable {
     /// a collection entry always has a title in the graph.
     public let displayName: String
     /// URL slug within its collection, exposed as a Shortcuts property for filtering/display.
-    @Property(title: "Slug") public var slug: String
+    @Property(title: "Address") public var slug: String
     /// Astro content-collection directory name (`blog`, `notes`, …) the entry lives in.
-    @Property(title: "Collection") public var collection: String
+    @Property(title: "Section") public var collection: String
     /// Human-readable content-type display name (the typed dimension of #351), derived from the
     /// collection via ``contentTypeName(forCollection:)`` — surfaced so Shortcuts/Spotlight show
     /// "Note"/"Recipe" rather than a raw directory name.

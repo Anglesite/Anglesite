@@ -908,9 +908,6 @@
     "Analyze" : {
 
     },
-    "Analyze ${experimentName}" : {
-
-    },
     "Analyze Manually" : {
 
     },
@@ -2544,6 +2541,9 @@
     "Chat" : {
 
     },
+    "Check ${experimentName}" : {
+
+    },
     "Check ${site}" : {
 
     },
@@ -3694,9 +3694,6 @@
 
     },
     "Dependency Updates Available" : {
-
-    },
-    "Deploy ${site}" : {
 
     },
     "Describe the effect" : {
@@ -6456,6 +6453,9 @@
 
     },
     "Publish" : {
+
+    },
+    "Publish ${site}" : {
 
     },
     "Publish Again…" : {

@@ -119,7 +119,20 @@ struct SiteOperationsTests {
             runnersExecuted: [.seo], runnersSkipped: []
         )
         let dialog = SiteOperations.dialog(forAudit: .succeeded(report: report, duration: 1))
-        #expect(dialog == "Audit complete: 1 critical, 2 warning, 0 info.")
+        #expect(dialog == "Anglesite found 3 problems. 1 is important.")
+    }
+
+    @Test("audit dialog counts problems and suggestions in the owner's words (#2756)", arguments: [
+        ([], "Anglesite found no problems."),
+        ([.warning], "Anglesite found 1 problem."),
+        ([.critical], "Anglesite found 1 important problem."),
+        ([.critical, .critical], "Anglesite found 2 problems. 2 are important."),
+        ([.info], "Anglesite found no problems. It also has 1 suggestion."),
+        ([.warning, .warning, .info, .info], "Anglesite found 2 problems. It also has 2 suggestions."),
+    ] as [([AuditReport.Finding.Severity], String)])
+    func auditDialogWords(severities: [AuditReport.Finding.Severity], expected: String) {
+        let report = AuditReport(findings: severities.map { finding($0) }, runnersExecuted: [.seo], runnersSkipped: [])
+        #expect(SiteOperations.dialog(forAudit: .succeeded(report: report, duration: 1)) == expected)
     }
 
     @Test("audit dialog says which checks couldn't run, and doesn't sound clean when none could (#2616)")
@@ -127,17 +140,17 @@ struct SiteOperationsTests {
         let skipped = [AuditReport.SkippedRunner(category: .performance, reason: "no output")]
         let some = AuditReport(findings: [], runnersExecuted: [.seo], runnersSkipped: skipped)
         #expect(SiteOperations.dialog(forAudit: .succeeded(report: some, duration: 1))
-            == "Audit complete: 0 critical, 0 warning, 0 info. The performance check couldn't run.")
+            == "Anglesite found no problems in the checks that ran. The performance check couldn't run.")
         let none = AuditReport(findings: [], runnersExecuted: [], runnersSkipped: skipped)
         #expect(SiteOperations.dialog(forAudit: .succeeded(report: none, duration: 1))
-            == "Audit failed: none of the checks could run. Open the site in Anglesite and choose Audit to see why.")
+            == "Anglesite couldn't check this site: none of the checks could run. Open the site in Anglesite and choose Audit to see why.")
     }
 
     @Test("audit dialog says what to do when the site doesn't build (#2616)")
     func auditDialogBuildFailed() {
         let result = AuditCommand.Result.failed(reason: AuditCommand.buildFailedReason, exitCode: 1, logTail: [])
         #expect(SiteOperations.dialog(forAudit: result)
-            == "Audit failed: the site didn't build. Open it in Anglesite and choose Audit to see why.")
+            == "Anglesite couldn't check this site, because it didn't build. Open it in Anglesite and choose Audit to see why.")
     }
 
     @Test("deploy success dialog shows the published address")
@@ -385,7 +398,7 @@ struct SiteOperationsTests {
     @Test("audit failure dialog surfaces the reason")
     func auditFailureDialog() {
         let dialog = SiteOperations.dialog(forAudit: .failed(reason: "config missing", exitCode: 1, logTail: []))
-        #expect(dialog == "Audit failed: config missing")
+        #expect(dialog == "Anglesite couldn't check this site: config missing")
     }
 
     @Test("headless deploy with a settings-activated worker routes through provision and persists lastDeployedWorkerIDs")

@@ -77,6 +77,18 @@ import AnglesiteCore
         #expect(dialog.contains("giscus") || dialog.contains("Acme"))
     }
 
+    @Test("a provider's name works as well as its key (#2756)")
+    func providersMatchByNameOrKey() {
+        #expect(namedProvider("Cal.com", for: .booking)?.id == "cal")
+        #expect(namedProvider("cal", for: .booking)?.id == "cal")
+        #expect(namedProvider("calendly", for: .booking)?.displayName == "Calendly")
+        #expect(namedProvider("GitHub Sponsors", for: .donations)?.id == "github-sponsors")
+        // The parameter's description gave this key before, and the plan step refused it.
+        #expect(namedProvider("githubSponsors", for: .donations)?.id == "github-sponsors")
+        #expect(namedProvider("PayPal", for: .donations) == nil)
+        #expect(namedProvider("", for: .booking) == nil)
+    }
+
     @Test func dialogsCoverSuccessAndFailure() {
         #expect(IntegrationDialogs.applied(integration: "booking", siteName: "Acme").contains("Acme"))
         #expect(IntegrationDialogs.applyFailed(.couldNotWriteFiles)
@@ -95,7 +107,7 @@ import AnglesiteCore
         let dialog = try await IntegrationOperationsOverride.$scoped.withValue(ReflectingFakeService()) {
             try await intent.confirmAndApplyForTesting()
         }
-        #expect(dialog.contains("buyButton"))
+        #expect(dialog == "Set up Buy Button on Acme.")
     }
 
     @Test func addStoreIntentRoutesDigitalDownloadsLemonSqueezy() async throws {
@@ -107,7 +119,7 @@ import AnglesiteCore
         let dialog = try await IntegrationOperationsOverride.$scoped.withValue(ReflectingFakeService()) {
             try await intent.confirmAndApplyForTesting()
         }
-        #expect(dialog.contains("lemonSqueezy"))
+        #expect(dialog == "Set up Lemon Squeezy on Acme.")
     }
 
     @Test func addStoreIntentRepromptsWhenARequiredFieldIsMissing() async throws {

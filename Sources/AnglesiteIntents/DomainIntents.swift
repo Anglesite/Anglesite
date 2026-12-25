@@ -117,7 +117,7 @@ public struct ListDNSRecordsIntent: AppIntent {
 
     /// The zone to list, as a bare domain name (e.g. `example.com`); the service resolves it
     /// to a Cloudflare zone and reports `zoneNotFound` when it doesn't exist on the account.
-    @Parameter(title: "Domain") public var domain: String
+    @Parameter(title: "Domain", description: "The domain to look at, for example example.com.") public var domain: String
     @Dependency private var ops: any DomainOperationsService
 
     /// AppIntents requires a parameterless initializer; the framework populates `@Parameter`s
@@ -165,18 +165,23 @@ public struct AddDNSRecordIntent: AppIntent {
     public static let authenticationPolicy: IntentAuthenticationPolicy = .requiresAuthentication
 
     /// The zone to add to, as a bare domain name (e.g. `example.com`).
-    @Parameter(title: "Domain") public var domain: String
+    @Parameter(title: "Domain", description: "The domain to add the record to, for example example.com.") public var domain: String
     /// Record type, as the uppercase DNS mnemonic (TXT, CNAME, A, AAAA, or MX). A free string
     /// rather than an `AppEnum` so the service — not the Siri surface — owns which types are
     /// accepted.
     @Parameter(title: "Type", description: "TXT, CNAME, A, AAAA, or MX.") public var type: String
     /// Record name (host), e.g. `www` or `@`.
-    @Parameter(title: "Name") public var name: String
+    @Parameter(title: "Name", description: "The record's name, for example www. Use @ for the domain itself.") public var name: String
     /// Record content/value — the target hostname, IP address, or TXT payload depending on `type`.
-    @Parameter(title: "Content") public var content: String
+    @Parameter(title: "Content", description: "The record's value, as the service that asked for the record gave it to you.")
+    public var content: String
     /// Time-to-live in seconds. Defaults to `1`, which Cloudflare interprets as "automatic" —
     /// the right answer for owners who never think about TTLs.
-    @Parameter(title: "TTL", default: 1) public var ttl: Int
+    @Parameter(
+        title: "TTL",
+        description: "How long other computers keep the record before they look again, in seconds. Use 1 for automatic.",
+        default: 1
+    ) public var ttl: Int
     /// MX preference value; ignored for other record types. Optional so non-mail records don't
     /// prompt for it.
     @Parameter(title: "Priority", description: "Required for MX records — lower is a more preferred mail server.")
@@ -232,10 +237,10 @@ public struct DeleteDNSRecordIntent: AppIntent {
     public static let authenticationPolicy: IntentAuthenticationPolicy = .requiresAuthentication
 
     /// The zone to delete from, as a bare domain name (e.g. `example.com`).
-    @Parameter(title: "Domain") public var domain: String
+    @Parameter(title: "Domain", description: "The domain to delete the record from, for example example.com.") public var domain: String
     /// The provider-side record identifier, as surfaced by a prior ``ListDNSRecordsIntent``
     /// run — deletion is ID-addressed, never name-matched.
-    @Parameter(title: "Record ID", description: "From a prior List DNS Records call.") public var recordID: String
+    @Parameter(title: "Record ID", description: "The ID that Cloudflare gives the record.") public var recordID: String
     @Dependency private var ops: any DomainOperationsService
 
     /// AppIntents requires a parameterless initializer; the framework populates `@Parameter`s

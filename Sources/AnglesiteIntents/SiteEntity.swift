@@ -39,11 +39,16 @@ public struct SiteEntity: Sendable {
     /// App-internal rather than a schema `@Property`; nil only if AppIntents ever builds the
     /// entity via the macro init.
     public var directory: URL?
+    /// The site's public address with no `https://`, such as `harborbakery.com`; `nil` before the
+    /// first publish, and on iOS, where a read of the site's settings can wait on iCloud.
+    public var address: String?
 
-    /// How Siri/Shortcuts render the entity: name as title, package path as subtitle — the path
-    /// is the disambiguator when two sites share a name.
+    /// How Siri/Shortcuts render the entity: name as title, and the site's address or its folder's
+    /// name as subtitle, to tell apart two sites that share a name. Never the full path: it holds
+    /// the name of the Mac account (#2756).
     public var displayRepresentation: DisplayRepresentation {
-        DisplayRepresentation(title: "\(name)", subtitle: "\(directory?.path(percentEncoded: false) ?? "")")
+        let folder = directory?.deletingPathExtension().lastPathComponent
+        return DisplayRepresentation(title: "\(name)", subtitle: "\(address ?? folder ?? "")")
     }
 
     /// `AppEntity` requirement — the query the system uses whenever it must resolve a
@@ -57,18 +62,29 @@ public struct SiteEntity: Sendable {
     /// Memberwise initializer. Prefer `init(_:)` from a `SiteStore.Site` — it fills the dates
     /// from the filesystem and sets `directory` correctly; this one exists for tests and for
     /// the field-by-field cases where no live `Site` is at hand.
-    public init(id: String, name: String, creationDate: Date?, modificationDate: Date?, directory: URL? = nil) {
+    public init(id: String, name: String, creationDate: Date?, modificationDate: Date?, directory: URL? = nil,
+                address: String? = nil) {
         self.id = id
         self.name = name
         self.creationDate = creationDate
         self.modificationDate = modificationDate
         self.directory = directory
+        self.address = address
     }
 
     /// Builds the entity from a live registry entry, reading creation/modification dates off the
     /// `Source/` directory. Directory mtime misses in-file edits (only add/remove/rename bumps
     /// it); revisit with git timestamps after #68.
+    ///
+    /// Also reads the site's address from its settings file, so a view that redraws often should
+    /// pass the address, or `nil`, to ``init(_:address:)`` instead.
     public init(_ site: SiteStore.Site) {
+        let config = (try? WebsiteAnalyticsAsset.loadConfig(siteDirectory: site.sourceDirectory)) ?? ""
+        self.init(site, address: SiteAddress.homePage(in: config).flatMap { URL(string: $0)?.host() })
+    }
+
+    /// ``init(_:)`` for a caller that has the address already, or doesn't show it.
+    public init(_ site: SiteStore.Site, address: String?) {
         let keys: Set<URLResourceKey> = [.creationDateKey, .contentModificationDateKey]
         let values = try? site.sourceDirectory.resourceValues(forKeys: keys)
         self.init(
@@ -76,7 +92,8 @@ public struct SiteEntity: Sendable {
             name: site.name,
             creationDate: values?.creationDate,
             modificationDate: values?.contentModificationDate,
-            directory: site.packageURL
+            directory: site.packageURL,
+            address: address
         )
     }
 }

@@ -445,23 +445,46 @@ public struct SiteOperations: Sendable {
         }
     }
 
-    /// Audit counterpart to `dialog(forDeploy:)` — summarizes finding counts by severity, and
-    /// names the checks that couldn't run, so a check that didn't happen never sounds clean.
+    /// Audit counterpart to `dialog(forDeploy:)` — says how many problems there are and how many
+    /// are important, and names the checks that couldn't run, so a check that didn't happen never
+    /// sounds clean.
     public static func dialog(forAudit result: AuditCommand.Result) -> String {
         switch result {
         case .succeeded(let report, _) where report.runnersExecuted.isEmpty && !report.runnersSkipped.isEmpty:
-            return "Audit failed: none of the checks could run. Open the site in Anglesite and choose Audit to see why."
+            return "Anglesite couldn't check this site: none of the checks could run. Open the site in Anglesite and choose Audit to see why."
         case .succeeded(let report, _):
-            let c = report.findings.filter { $0.severity == .critical }.count
-            let w = report.findings.filter { $0.severity == .warning }.count
-            let i = report.findings.filter { $0.severity == .info }.count
-            let counts = "Audit complete: \(c) critical, \(w) warning, \(i) info."
-            return [counts, report.skippedSummary].compactMap { $0 }.joined(separator: " ")
+            return [checkSummary(report), report.skippedSummary].compactMap { $0 }.joined(separator: " ")
         case .failed(AuditCommand.buildFailedReason, _, _):
-            return "Audit failed: the site didn't build. Open it in Anglesite and choose Audit to see why."
+            return "Anglesite couldn't check this site, because it didn't build. Open it in Anglesite and choose Audit to see why."
         case .failed(let reason, _, _):
-            return "Audit failed: \(reason)"
+            return "Anglesite couldn't check this site: \(reason)"
         }
+    }
+
+    /// "Anglesite found 3 problems. 1 is important." An `.info` finding is a suggestion, so it
+    /// doesn't count as a problem.
+    private static func checkSummary(_ report: AuditReport) -> String {
+        func count(_ severity: AuditReport.Finding.Severity) -> Int {
+            report.findings.filter { $0.severity == severity }.count
+        }
+        let important = count(.critical)
+        let problems = important + count(.warning)
+        let suggestions = count(.info)
+        var sentences: [String] = []
+        switch (problems, important) {
+        case (0, _):
+            sentences.append(report.runnersSkipped.isEmpty
+                ? "Anglesite found no problems." : "Anglesite found no problems in the checks that ran.")
+        case (1, 1):
+            sentences.append("Anglesite found 1 important problem.")
+        default:
+            sentences.append("Anglesite found \(problems) problem\(problems == 1 ? "" : "s").")
+            if important > 0 { sentences.append("\(important) \(important == 1 ? "is" : "are") important.") }
+        }
+        if suggestions > 0 {
+            sentences.append("It also has \(suggestions) suggestion\(suggestions == 1 ? "" : "s").")
+        }
+        return sentences.joined(separator: " ")
     }
 
     /// Social-worker-provision counterpart to `dialog(forDeploy:)`. Always appends what was

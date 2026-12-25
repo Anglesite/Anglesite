@@ -27,16 +27,16 @@ public struct AddLinkPostIntent: AppIntent {
     /// (#2755). The system's default also runs an intent on a locked device.
     public static let authenticationPolicy: IntentAuthenticationPolicy = .requiresAuthentication
 
-    @Parameter(title: "Site") public var site: SiteEntity
+    @Parameter(title: "Site", description: "The site to add the link post to.") public var site: SiteEntity
     @Parameter(title: "URL", description: "The web page the link post points at.")
     public var url: URL
     /// Named `title2` because `title` collides with the `AppIntent.title` static — same
     /// workaround as `AddPostIntent`; presents as "Title".
-    @Parameter(title: "Title", description: "Optional title. Fetched from the page when omitted.")
+    @Parameter(title: "Title", description: "Optional. Anglesite uses the web page's own title when you leave this out.")
     public var title2: String?
-    @Parameter(title: "Commentary", description: "Optional commentary shown as the post body.")
+    @Parameter(title: "Commentary", description: "Optional. What you want to say about the web page.")
     public var commentary: String?
-    @Parameter(title: "Publish", description: "Publish immediately instead of saving a draft.", default: false)
+    @Parameter(title: "Publish", description: "Publish the post now. When this is off, Anglesite saves a draft.", default: false)
     public var publish: Bool
 
     @Dependency private var content: ContentCreationWorkflow

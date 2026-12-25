@@ -31,7 +31,7 @@ is `\(.applicationName)` at runtime.
 | 1 | Open this site | `OpenSiteIntent` | *(no phrase — Spotlight/Shortcuts entity tap)* | read-only | no | — (opens UI) |
 | 2 | Back up this site | `BackupSiteIntent` | "Back up my site with Anglesite" | creates content | no | `SiteEntity` |
 | 3 | Audit this site | `AuditSiteIntent` | "Check my site with Anglesite" | read-only | no | `SiteEntity` |
-| 4 | Deploy with confirmation | `DeploySiteIntent` | "Deploy my site with Anglesite" | publishes | **yes** | `SiteEntity` |
+| 4 | Deploy with confirmation | `DeploySiteIntent` | "Publish my site with Anglesite" (or "Deploy my site with Anglesite") | publishes | **yes** | `SiteEntity` |
 | 5 | Search content | `SearchContentIntent` | "What's on my site …" / "Search my site …" | read-only | no | `[ContentMatchEntity]` |
 | 5b | Site status | `SiteStatusIntent` | "How is my site doing …" / "My site status …" | read-only | no | — (dialog) |
 | 5c | Find content by type | `FindContentByTypeIntent` | *(no phrase — Shortcuts / entity match)* | read-only | no | `[PostEntity]` |
@@ -48,7 +48,7 @@ is `\(.applicationName)` at runtime.
 | 16 | Plan social media | `PlanSocialMediaIntent` | *(no phrase — Shortcuts)* | creates content | **yes** | — (dialog) |
 | 17 | Review copy / repurpose a post | `ReviewCopyIntent` / `RepurposePostIntent` | *(no phrase — Shortcuts)* | read-only | no | — (dialog) / text |
 | 18 | Make a QR code | `MakeQRCodeIntent` | *(no phrase — Shortcuts)* | read-only | no | PNG file |
-| 19 | Analyze an experiment | `AnalyzeExperimentIntent` | *(no phrase — Shortcuts)* | read-only | no | — (dialog) |
+| 19 | Check a test | `AnalyzeExperimentIntent` | *(no phrase — Shortcuts)* | read-only | no | — (dialog) |
 | 20 | Start a design interview | `StartDesignInterviewIntent` | "Design my site …" | read-only | no | — (opens UI) |
 | 21 | Edit this site (iPhone, iPad) | `EditSiteIntent` | *(no phrase — Shortcuts)* | read-only | no | — (opens UI) |
 
@@ -110,7 +110,7 @@ checked by hand against a fixture site and recorded in the PR description, never
 - **Foundation Models NL interpretation** — `EditContentIntent`'s on-device instruction → structured op. The interpreter seam is faked in CI (`EditInterpreterOverride`); the real on-device model output is manual (and unavailable on the CI runner).
 - **System-wide MCP bridge** — Phase D / #135, not yet built (`SystemMCPBridgeProbe` truthfully reports `.unsupported`). The D.5 MCP smoke covers this separately.
 - **MAS sandbox grant present/missing** — the security-scoped bookmark behavior needs a real sandboxed `AnglesiteMAS.app` launch (blocked on hosted CI per CLAUDE.md), so the "fail closed" column is a manual MAS pass.
-- **Deploy's live Siri confirmation prompt** — `requestConfirmation` needs intentsd / a registered app, absent under `swift test`. CI pins only the registry declaration; verify the actual "Deploy … to production?" prompt (and that declining aborts) by hand. The *edit* confirmation gate is the one with a behavioral CI test, via the `ConfirmationOverride` seam.
+- **Deploy's live Siri confirmation prompt** — `requestConfirmation` needs intentsd / a registered app, absent under `swift test`. CI pins only the registry declaration; verify the actual "Publish …?" prompt (and that declining aborts) by hand. The *edit* confirmation gate is the one with a behavioral CI test, via the `ConfirmationOverride` seam.
 
 ## App Store Target
 

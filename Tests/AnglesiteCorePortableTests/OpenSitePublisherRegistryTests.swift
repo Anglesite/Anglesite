@@ -50,7 +50,7 @@ struct OpenSitePublisherRegistryTests {
 
         registry.unregister(registration)
         #expect(SiteOperations.dialog(forAudit: await operations(registry).audit(site: site))
-            == "Audit failed: Bakery isn't open. Open it in Anglesite, wait for its preview to appear, then check it again.")
+            == "Anglesite couldn't check this site: Bakery isn't open. Open it in Anglesite, wait for its preview to appear, then check it again.")
     }
 
     @Test("a window that no longer shows the site counts as not open")

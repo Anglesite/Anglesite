@@ -17,7 +17,7 @@ public struct EditSiteIntent: AppIntent {
 
     /// The site to edit — resolved by the iOS entity query, so `id` is the site's stable
     /// package UUID (the identity the P2P session names sites by, design §2).
-    @Parameter(title: "Site") public var site: SiteEntity
+    @Parameter(title: "Site", description: "The site to edit.") public var site: SiteEntity
 
     /// Required by `AppIntent` — the runtime constructs the intent, then fills `@Parameter`s.
     public init() {}

@@ -15,31 +15,35 @@ import Foundation
 /// 10-phrase cap is already spent) — stays discoverable via the Shortcuts app.
 public struct AnalyzeExperimentIntent: AppIntent {
     /// Action name in the Shortcuts library.
-    public static let title: LocalizedStringResource = "Analyze Experiment"
+    public static let title: LocalizedStringResource = "Check a Test"
     /// Shortcuts-editor blurb.
     public static let description = IntentDescription(
-        "Compare two variants' visitor and conversion counts and report whether either is winning, or ask about your currently running test with no parameters at all.")
+        "See whether one version of a page works better than the other. Leave everything empty to check the test that runs now, or give the numbers yourself.")
 
     /// Optional label for the dialog, e.g. "Hero headline test". Purely cosmetic.
-    @Parameter(title: "Experiment Name", default: "")
+    @Parameter(title: "Test Name", description: "Optional. A name for the test, for example “Hero headline”.", default: "")
     public var experimentName: String
-    @Parameter(title: "Original Name", default: "Original")
+    @Parameter(title: "Original Name", description: "What to call the page as it was.", default: "Original")
     public var controlName: String
     /// Optional (unlike #769's original required parameters): leaving both impression counts
     /// unset is what selects the zero-argument live-lookup path in `run(service:)`.
-    @Parameter(title: "Original Visitors") public var controlImpressions: Int?
-    @Parameter(title: "Original Conversions") public var controlConversions: Int?
-    @Parameter(title: "Variant Name", default: "Variant")
+    @Parameter(title: "Original Visitors", description: "How many visitors saw the original.")
+    public var controlImpressions: Int?
+    @Parameter(title: "Original Conversions", description: "How many of them did what you wanted, for example sent a message.")
+    public var controlConversions: Int?
+    @Parameter(title: "Variant Name", description: "What to call the new version of the page.", default: "Variant")
     public var treatmentName: String
-    @Parameter(title: "Variant Visitors") public var treatmentImpressions: Int?
-    @Parameter(title: "Variant Conversions") public var treatmentConversions: Int?
+    @Parameter(title: "Variant Visitors", description: "How many visitors saw the new version.")
+    public var treatmentImpressions: Int?
+    @Parameter(title: "Variant Conversions", description: "How many of them did what you wanted.")
+    public var treatmentConversions: Int?
 
     /// Required by the AppIntents runtime; parameters are populated after init.
     public init() {}
 
-    /// Shortcuts-editor sentence: "Analyze (name) with (control) vs (variant)".
+    /// Shortcuts-editor sentence: "Check (name)", with the names and numbers below it.
     public static var parameterSummary: some ParameterSummary {
-        Summary("Analyze \(\.$experimentName)") {
+        Summary("Check \(\.$experimentName)") {
             \.$controlName
             \.$controlImpressions
             \.$controlConversions
@@ -64,11 +68,11 @@ public struct AnalyzeExperimentIntent: AppIntent {
         case (nil, nil):
             guard let prefill = await service.prefillForRunningExperiment() else {
                 if let outcome = await service.mostRecentConcludedOutcome() {
-                    return "I don't see a running experiment right now. Your last test, "
+                    return "I don't see a running test right now. Your last test, "
                         + "\(outcome.name), wrapped up on \(outcome.concludedAt) — you "
                         + "\(Self.phrase(outcome.decision)). Start a new one, or tell me the counts yourself."
                 }
-                return "I don't see a running experiment on any of your sites right now — "
+                return "I don't see a running test on any of your sites right now — "
                     + "start one, or tell me the counts yourself."
             }
             name = prefill.experiment.name
@@ -79,7 +83,7 @@ public struct AnalyzeExperimentIntent: AppIntent {
                 name: prefill.experiment.variant.name, impressions: prefill.counts.variantVisitors,
                 conversions: prefill.counts.variantConversions)
         case let (.some(controlVisitors), .some(treatmentVisitors)):
-            name = experimentName.isEmpty ? "This experiment" : experimentName
+            name = experimentName.isEmpty ? "This test" : experimentName
             control = ExperimentStats.Variant(
                 name: controlName.isEmpty ? "Original" : controlName,
                 impressions: controlVisitors, conversions: controlConversions ?? 0)

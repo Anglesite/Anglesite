@@ -50,7 +50,8 @@ private func applyIntegration(
         let terminal = await ops.apply(plan, siteID: site.id)
         switch terminal {
         case .done(let integrationID):
-            return IntegrationDialogs.applied(integration: integrationID, siteName: site.displayName)
+            let name = IntegrationID(rawValue: integrationID).map { IntegrationCatalog.descriptor(for: $0).displayName }
+            return IntegrationDialogs.applied(integration: name ?? integrationID, siteName: site.displayName)
         case .failed(let step, let problem, let detail):
             await LogCenter.shared.append(
                 source: "shortcuts:\(site.id)", stream: .stderr,
@@ -60,6 +61,14 @@ private func applyIntegration(
             return IntegrationDialogs.applyFailed(.noResult)
         }
     }
+}
+
+/// The service that `text` names. An owner says "Cal.com" or "GitHub Sponsors", and an older
+/// Shortcut can hold the identifier, such as "cal", so both forms match. `nil` for another name:
+/// the plan step then says which services there are.
+func namedProvider(_ text: String, for id: IntegrationID) -> Provider? {
+    func key(_ name: String) -> String { name.lowercased().filter { $0.isLetter || $0.isNumber } }
+    return IntegrationCatalog.descriptor(for: id).providers.first { [key($0.id), key($0.displayName)].contains(key(text)) }
 }
 
 // MARK: - Add Booking
@@ -79,15 +88,18 @@ public struct AddBookingIntent: AppIntent {
     public static let authenticationPolicy: IntentAuthenticationPolicy = .requiresAuthentication
 
     /// The target site, resolved from the recents registry via ``SiteEntity``'s query.
-    @Parameter(title: "Site") public var site: SiteEntity
-    /// Booking provider key (`cal` or `calendly`) — validated by the integration's plan step,
-    /// not here, so the accepted set stays owned by the descriptor.
-    @Parameter(title: "Provider", description: "cal or calendly.") public var provider: String
+    @Parameter(title: "Site", description: "The site to add booking to.") public var site: SiteEntity
+    /// The booking service, by its name or its key (see `namedProvider`). The integration's plan
+    /// step validates it, so the accepted set stays owned by the descriptor.
+    @Parameter(title: "Provider", description: "Cal.com or Calendly.") public var provider: String
     /// The owner's username/handle on the chosen provider — what the embedded widget points at.
-    @Parameter(title: "Username") public var username: String
+    @Parameter(title: "Username", description: "Your username at Cal.com or Calendly.") public var username: String
     /// Widget placement (`inline`, `floating`, or `button`); optional, defaulting to `inline`
     /// so a spoken invocation doesn't have to know placements exist.
-    @Parameter(title: "Placement", description: "inline, floating, or button.") public var style: String?
+    @Parameter(
+        title: "Placement",
+        description: "Optional. Use inline for a page of its own, floating for a button on each page, or button for one on the home page."
+    ) public var style: String?
     @Dependency private var ops: any IntegrationOperationsService
 
     /// AppIntents requires a parameterless initializer; the framework populates `@Parameter`s
@@ -106,14 +118,14 @@ public struct AddBookingIntent: AppIntent {
     public func perform() async throws -> some IntentResult & ProvidesDialog {
         let svc = IntegrationOperationsOverride.scoped ?? ops
         let answers: Answers = [
-            "provider": provider,
+            "provider": namedProvider(provider, for: .booking)?.id ?? provider,
             "username": username,
             "style": style ?? "inline",
         ]
         // Confirm before writing: booking wires external widgets into the site.
         if IntegrationOperationsOverride.scoped == nil {
             try await requestConfirmation(dialog: IntentDialog(stringLiteral: PublicChangeDialogs.ask(
-                "Add \(provider) booking to \(site.displayName)?")))
+                "Add \(namedProvider(provider, for: .booking)?.displayName ?? provider) booking to \(site.displayName)?")))
         }
         let dialog = await applyIntegration(ops: svc, id: .booking, answers: answers, site: site)
         return .result(dialog: IntentDialog(stringLiteral: dialog))
@@ -136,13 +148,13 @@ public struct AddDonationsIntent: AppIntent {
     public static let authenticationPolicy: IntentAuthenticationPolicy = .requiresAuthentication
 
     /// The target site, resolved from the recents registry via ``SiteEntity``'s query.
-    @Parameter(title: "Site") public var site: SiteEntity
-    /// Donation provider key (`stripe`, `liberapay`, or `githubSponsors`) — validated by the
-    /// integration's plan step, not here.
-    @Parameter(title: "Provider", description: "stripe, liberapay, or githubSponsors.") public var provider: String
+    @Parameter(title: "Site", description: "The site to add the donation button to.") public var site: SiteEntity
+    /// The donation service, by its name or its key (see `namedProvider`). The integration's plan
+    /// step validates it.
+    @Parameter(title: "Provider", description: "Stripe, Liberapay or GitHub Sponsors.") public var provider: String
     /// The provider-hosted donation URL the button links to — the owner pastes it rather than
     /// the app holding any payment credentials.
-    @Parameter(title: "Donation link") public var link: String
+    @Parameter(title: "Donation link", description: "The web address of your donation page at the provider.") public var link: String
     @Dependency private var ops: any IntegrationOperationsService
 
     /// AppIntents requires a parameterless initializer; the framework populates `@Parameter`s
@@ -160,12 +172,12 @@ public struct AddDonationsIntent: AppIntent {
     public func perform() async throws -> some IntentResult & ProvidesDialog {
         let svc = IntegrationOperationsOverride.scoped ?? ops
         let answers: Answers = [
-            "provider": provider,
+            "provider": namedProvider(provider, for: .donations)?.id ?? provider,
             "link": link,
         ]
         if IntegrationOperationsOverride.scoped == nil {
             try await requestConfirmation(dialog: IntentDialog(stringLiteral: PublicChangeDialogs.ask(
-                "Add \(provider) donation button to \(site.displayName)?")))
+                "Add a \(namedProvider(provider, for: .donations)?.displayName ?? provider) donation button to \(site.displayName)?")))
         }
         let dialog = await applyIntegration(ops: svc, id: .donations, answers: answers, site: site)
         return .result(dialog: IntentDialog(stringLiteral: dialog))
@@ -182,21 +194,22 @@ public struct AddGiscusIntent: AppIntent {
     public static let title: LocalizedStringResource = "Add Comments"
     /// Longer explanation shown under the action in the Shortcuts editor.
     public static let description = IntentDescription(
-        "Add giscus GitHub-Discussions-backed comments to a site's blog posts."
+        "Add comments to a site's posts. Visitors sign in with GitHub."
     )
     /// Runs only for someone who can unlock the device, because the change can reach visitors
     /// (#2755). The system's default also runs an intent on a locked device.
     public static let authenticationPolicy: IntentAuthenticationPolicy = .requiresAuthentication
 
     /// The target site, resolved from the recents registry via ``SiteEntity``'s query.
-    @Parameter(title: "Site") public var site: SiteEntity
+    @Parameter(title: "Site", description: "The site to add comments to.") public var site: SiteEntity
     /// GitHub repository in `owner/repo` form whose Discussions back the comments.
-    @Parameter(title: "Repository", description: "owner/repo.") public var repo: String
+    @Parameter(title: "Repository", description: "The GitHub repository that keeps the comments, for example owner/name.")
+    public var repo: String
     /// giscus's opaque repository ID (from giscus.app setup) — required alongside `repo`
     /// because the embed script can't look it up itself.
-    @Parameter(title: "Repository ID") public var repoId: String
+    @Parameter(title: "Repository ID", description: "The ID that giscus.app shows for the repository.") public var repoId: String
     /// giscus's opaque Discussions-category ID (from giscus.app setup).
-    @Parameter(title: "Category ID") public var categoryId: String
+    @Parameter(title: "Category ID", description: "The ID that giscus.app shows for the discussion category.") public var categoryId: String
     @Dependency private var ops: any IntegrationOperationsService
 
     /// AppIntents requires a parameterless initializer; the framework populates `@Parameter`s
@@ -227,7 +240,7 @@ public struct AddGiscusIntent: AppIntent {
         ]
         if IntegrationOperationsOverride.scoped == nil {
             try await requestConfirmation(dialog: IntentDialog(stringLiteral: PublicChangeDialogs.ask(
-                "Add giscus comments to \(site.displayName)?")))
+                "Add comments to \(site.displayName)? Visitors sign in with GitHub to write one.")))
         }
         let dialog = await applyIntegration(ops: svc, id: .giscus, answers: answers, site: site)
         return .result(dialog: IntentDialog(stringLiteral: dialog))
@@ -313,29 +326,30 @@ public struct AddStoreIntent: AppIntent {
     public static let title: LocalizedStringResource = "Add a Store"
     /// Longer explanation shown under the action in the Shortcuts editor.
     public static let description = IntentDescription(
-        "Answer a couple of questions and Anglesite sets up the right commerce integration."
+        "Say what you sell, and Anglesite adds the right kind of store to a site."
     )
     /// Runs only for someone who can unlock the device, because the change can reach visitors
     /// (#2755). The system's default also runs an intent on a locked device.
     public static let authenticationPolicy: IntentAuthenticationPolicy = .requiresAuthentication
 
     /// The target site, resolved from the recents registry via ``SiteEntity``'s query.
-    @Parameter(title: "Site") public var site: SiteEntity
+    @Parameter(title: "Site", description: "The site to add the store to.") public var site: SiteEntity
     /// The routing question — determines which integration gets set up.
-    @Parameter(title: "What are you selling?") public var category: StoreCategoryAppEnum
+    @Parameter(title: "What are you selling?", description: "What you sell. This decides which kind of store Anglesite adds.")
+    public var category: StoreCategoryAppEnum
     /// Follow-up for ``StoreCategoryAppEnum/digitalDownloads`` only; other categories ignore
     /// it. Optional so the router's Polar default applies when unanswered.
-    @Parameter(title: "Digital platform", description: "polar or lemonSqueezy — only used for digital downloads.")
+    @Parameter(title: "Digital platform", description: "Optional. Polar or Lemon Squeezy. Only for digital downloads.")
     public var digitalPreference: DigitalPreferenceAppEnum?
     /// Follow-up for ``StoreCategoryAppEnum/physicalGoods`` only; other categories ignore it.
     /// Optional so the router's Snipcart default applies when unanswered.
-    @Parameter(title: "Catalog size", description: "few or catalog — only used for physical goods.")
+    @Parameter(title: "Catalog size", description: "Optional. How many products you have. Only for physical goods.")
     public var catalogSize: CatalogSizeAppEnum?
     /// Escape hatch for the routed integration's remaining fields, as `key=value` pairs
     /// parsed by `SetupIntegrationArguments.parseConfig` — the routed target isn't known until
     /// runtime, so its fields can't be typed `@Parameter`s here. Missing required fields
     /// surface as a plan-stage reprompt rather than a hard failure.
-    @Parameter(title: "Details", description: "Remaining field values as key=value pairs, e.g. checkoutUrl=https://buy.stripe.com/xyz.")
+    @Parameter(title: "Details", description: "Optional. What the store service still needs, as name=value, for example checkoutUrl=https://buy.stripe.com/xyz.")
     public var config: String?
     @Dependency private var ops: any IntegrationOperationsService
 
@@ -396,7 +410,7 @@ extension AddBookingIntent {
             fatalError("confirmAndApplyForTesting requires a bound IntegrationOperationsOverride.scoped")
         }
         let answers: Answers = [
-            "provider": provider,
+            "provider": namedProvider(provider, for: .booking)?.id ?? provider,
             "username": username,
             "style": style ?? "inline",
         ]
@@ -412,7 +426,7 @@ extension AddDonationsIntent {
             fatalError("confirmAndApplyForTesting requires a bound IntegrationOperationsOverride.scoped")
         }
         let answers: Answers = [
-            "provider": provider,
+            "provider": namedProvider(provider, for: .donations)?.id ?? provider,
             "link": link,
         ]
         return await applyIntegration(ops: svc, id: .donations, answers: answers, site: site)

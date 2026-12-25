@@ -22,7 +22,7 @@ public struct ApplyThemeIntent: AppIntent {
     public static let authenticationPolicy: IntentAuthenticationPolicy = .requiresAuthentication
 
     /// The site whose design tokens the theme rewrites, resolved through ``SiteEntity``'s `defaultQuery`.
-    @Parameter(title: "Site") public var site: SiteEntity
+    @Parameter(title: "Site", description: "The site to change.") public var site: SiteEntity
     /// The catalog id of the theme. A plain string (not an `AppEnum`) so the catalog can grow
     /// without a schema change; an unrecognized id gets a dialog listing what's available
     /// rather than an error.
