@@ -7,6 +7,27 @@ and the onboarding design in
 [`2026-07-21-ios-cloudflare-onboarding-design.md`](2026-07-21-ios-cloudflare-onboarding-design.md).
 **Status:** Approved design; scoped into follow-up issues; #894 closes as superseded by this doc.
 
+## Update (2026-12-24, #2739)
+
+`@cloudflare/sandbox` 1.0 removed the class that the Worker was built on, and nobody had deployed
+the Worker yet. So it now uses Cloudflare's own
+[container API](https://developers.cloudflare.com/containers/api/durable-object-container/), and
+four things below no longer hold:
+
+- **No Sandbox SDK.** The package and its init binary are gone from the Worker and the image.
+- **No tunnels.** The preview and the MCP server are addresses of the Worker itself. Quick tunnels
+  [don't pass on server-sent events](https://developers.cloudflare.com/tunnel/get-started/quick-tunnels/#limitations),
+  which MCP answers use, and their traffic doesn't count as activity, so Cloudflare would stop a
+  container that is in use.
+- **No `container/Dockerfile.cloudflare`.** It is now
+  [`Workers/ControlWorker/Dockerfile`](../../../Workers/ControlWorker/Dockerfile), and it needs no
+  files from outside that folder. Node runs the two in-guest servers as TypeScript, so there is
+  no build step before the image.
+- **A second repository isn't needed.** The button accepts a folder of a public repository if the
+  folder is [complete in itself](https://developers.cloudflare.com/workers/platform/deploy-buttons/#limitations),
+  and `Workers/ControlWorker/` now is. Its README has the button. The first real deploy (#1645)
+  decides if it stays that way.
+
 ## Scope correction (read first)
 
 #894's own text, written 2026-07-22, says *"no such repo exists yet anywhere under the Anglesite
@@ -24,7 +45,7 @@ today, three PRs landed the substance of it **inside this monorepo**, not as a s
 - #62 (closed) added [`container/`](../../../container) — the shared OCI image
   (`Dockerfile`, Node pinned to `scripts/node-version.txt`, git, the baked MCP sidecar and
   pre-installed template deps per design §5b) plus
-  [`Dockerfile.cloudflare`](../../../container/Dockerfile.cloudflare), a thin wrapper that layers
+  `Dockerfile.cloudflare`, a thin wrapper that layers
   the Cloudflare Sandbox SDK's init binary on top of the canonical image by digest.
 
 So the Worker/DO/auth-proxy/Dockerfile pieces #894 asked for **already exist**. What's still

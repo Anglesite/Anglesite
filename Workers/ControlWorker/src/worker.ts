@@ -1,170 +1,121 @@
-import { getSandbox } from "@cloudflare/sandbox";
-import { Sandbox, type Env } from "./sandbox-env.js";
 import { authorized } from "./auth.js";
+import { MCP_PORT, PREVIEW_PORT, Sandbox } from "./sandbox.js";
+import type { StartResponse, StatusResponse } from "./types.js";
 import {
+  isValidationError,
+  isValidSiteID,
   validateStartBody,
   validateStatusBody,
   validateStopBody,
-  isValidationError,
+  type ValidationError,
 } from "./validation.js";
-import type { StartResponse, StatusResponse } from "./types.js";
 
 export { Sandbox };
 
-const json = (data: unknown, status = 200) =>
-  new Response(JSON.stringify(data), {
-    status,
-    headers: { "content-type": "application/json" },
-  });
+const CONTROL_PATHS = ["/start", "/status", "/stop"];
+/** `/__anglesite/mcp/<siteID>` and `/__anglesite/preview/<siteID>[/<page>]`. */
+const SITE_PATH = /^\/__anglesite\/(mcp|preview)\/([^/]+)(\/.*)?$/;
+const SITE_COOKIE = "anglesite_site";
 
-function withMCPPath(rawURL: string): string {
-  const url = new URL(rawURL);
-  const base = url.pathname.replace(/\/$/, "");
-  url.pathname = `${base}/mcp`;
-  return url.toString();
-}
+const json = (data: unknown, status = 200) => Response.json(data, { status });
+
+const badRequest = ({ message, field }: ValidationError) => json({ error: message, field }, 400);
 
 export default {
-  async fetch(request: Request, env: Env): Promise<Response> {
-    if (!authorized(request, env.CONTROL_API_SECRET)) {
-      return json(
-        {
-          error: env.CONTROL_API_SECRET
-            ? "unauthorized"
-            : "CONTROL_API_SECRET not configured",
-        },
-        env.CONTROL_API_SECRET ? 401 : 503,
-      );
-    }
-
-    const url = new URL(request.url);
-    const SITE_DIR = env.SITE_DIR || "/workspace";
-    const ASTRO_PORT = env.ASTRO_PORT || "4321";
-    const PROXY_PORT = env.PROXY_PORT || "8080";
-    const MCP_PORT = env.MCP_PORT || "4399";
-
+  async fetch(request: Request, env: Cloudflare.Env, ctx: ExecutionContext): Promise<Response> {
     try {
-      if (url.pathname === "/start" && request.method === "POST") {
-        const rawBody = await request.json();
-        const parsed = validateStartBody(rawBody);
-        if (isValidationError(parsed))
-          return json(
-            { error: parsed.message, field: parsed.field },
-            400,
-          );
-
-        const { siteID, gitRemote, gitRef, token } = parsed;
-        const sandbox = getSandbox(env.Sandbox, siteID);
-
-        const clean = await sandbox.exec(
-          `rm -rf '${SITE_DIR}'/* '${SITE_DIR}'/.[!.]*`,
-        );
-        if (!clean.success)
-          return json({ error: "workspace cleanup failed", exitCode: clean.exitCode }, 500);
-
-        const clone = await sandbox.exec(
-          `git clone --branch '${gitRef}' --depth 1 '${gitRemote}' '${SITE_DIR}'`,
-        );
-        if (!clone.success)
-          return json({ error: "clone failed", exitCode: clone.exitCode }, 500);
-
-        const hydrate = await sandbox.exec(`hydrate.sh '${SITE_DIR}'`, {
-          cwd: SITE_DIR,
-        });
-        if (!hydrate.success)
-          return json({ error: "hydrate failed", exitCode: hydrate.exitCode }, 500);
-
-        // startProcess is fire-and-forget — launch failures surface through the readiness probe below
-        await sandbox.startProcess("start-dev-server.sh", {
-          cwd: SITE_DIR,
-          env: { SITE_DIR, PORT: ASTRO_PORT, SESSION_TOKEN: token },
-        });
-
-        await sandbox.startProcess("node /opt/anglesite/auth-proxy.js", {
-          env: {
-            SESSION_TOKEN: token,
-            UPSTREAM_PORT: ASTRO_PORT,
-            PROXY_PORT,
-          },
-        });
-
-        await sandbox.startProcess("node /opt/anglesite/mcp-server.js", {
-          cwd: SITE_DIR,
-          env: { SESSION_TOKEN: token, MCP_PORT },
-        });
-
-        let ready = false;
-        for (let i = 0; i < 60; i++) {
-          const probe = await sandbox.exec(
-            `curl -sf -o /dev/null 'http://localhost:${ASTRO_PORT}/'`,
-          );
-          if (probe.success) {
-            ready = true;
-            break;
-          }
-          await new Promise((r) => setTimeout(r, 500));
-        }
-        if (!ready)
-          return json(
-            { error: "astro dev did not become ready in 30s" },
-            504,
-          );
-
-        const [previewTunnel, mcpTunnel] = await Promise.all([
-          sandbox.tunnels.get(Number(PROXY_PORT)),
-          sandbox.tunnels.get(Number(MCP_PORT)),
-        ]);
-
-        const response: StartResponse = {
-          previewURL: previewTunnel.url,
-          mcpURL: withMCPPath(mcpTunnel.url),
-        };
-        return json(response, 200);
-      }
-
-      if (url.pathname === "/status" && request.method === "POST") {
-        const rawBody = await request.json();
-        const parsed = validateStatusBody(rawBody);
-        if (isValidationError(parsed))
-          return json(
-            { error: parsed.message, field: parsed.field },
-            400,
-          );
-
-        const sandbox = getSandbox(env.Sandbox, parsed.siteID);
-        const [previewProbe, mcpProbe] = await Promise.all([
-          sandbox.exec(`curl -s -o /dev/null 'http://localhost:${PROXY_PORT}/'`),
-          sandbox.exec(`curl -s -o /dev/null 'http://localhost:${MCP_PORT}/mcp'`),
-        ]);
-        const response: StatusResponse = {
-          siteID: parsed.siteID,
-          previewReady: previewProbe.success,
-          mcpReady: mcpProbe.success,
-        };
-        return json(response, 200);
-      }
-
-      if (url.pathname === "/stop" && request.method === "POST") {
-        const rawBody = await request.json();
-        const parsed = validateStopBody(rawBody);
-        if (isValidationError(parsed))
-          return json(
-            { error: parsed.message, field: parsed.field },
-            400,
-          );
-
-        const sandbox = getSandbox(env.Sandbox, parsed.siteID);
-        await Promise.allSettled([
-          sandbox.tunnels.destroy(Number(PROXY_PORT)),
-          sandbox.tunnels.destroy(Number(MCP_PORT)),
-        ]);
-        return json({ stopped: true }, 200);
-      }
-
-      return json({ error: "not found" }, 404);
+      // Also for a browser, so that opening the Worker's address shows what is left to do.
+      if (!env.CONTROL_API_SECRET)
+        return json({ error: "CONTROL_API_SECRET not configured" }, 503);
+      const url = new URL(request.url);
+      if (request.method === "POST" && CONTROL_PATHS.includes(url.pathname))
+        return await control(request, url, env, ctx);
+      return await site(request, url, ctx);
     } catch (e) {
       console.error("worker unhandled error", e);
       return json({ error: "internal error" }, 500);
     }
   },
 };
+
+/** The three calls of the app, behind the key that the owner set (`HTTPSandboxControlClient`). */
+async function control(
+  request: Request,
+  url: URL,
+  env: Cloudflare.Env,
+  ctx: ExecutionContext,
+): Promise<Response> {
+  if (!authorized(request, env.CONTROL_API_SECRET)) return json({ error: "unauthorized" }, 401);
+
+  const body = await request.json();
+  if (url.pathname === "/start") {
+    const parsed = validateStartBody(body);
+    if (isValidationError(parsed)) return badRequest(parsed);
+    const result = await ctx.exports.Sandbox.getByName(parsed.siteID).start(parsed);
+    if (!result.ok) return json({ error: result.error, exitCode: result.exitCode }, result.status);
+    const response: StartResponse = {
+      previewURL: `${url.origin}/__anglesite/preview/${parsed.siteID}`,
+      mcpURL: `${url.origin}/__anglesite/mcp/${parsed.siteID}`,
+    };
+    return json(response);
+  }
+  if (url.pathname === "/status") {
+    const parsed = validateStatusBody(body);
+    if (isValidationError(parsed)) return badRequest(parsed);
+    const status = await ctx.exports.Sandbox.getByName(parsed.siteID).status();
+    const response: StatusResponse = { siteID: parsed.siteID, ...status };
+    return json(response);
+  }
+  const parsed = validateStopBody(body);
+  if (isValidationError(parsed)) return badRequest(parsed);
+  await ctx.exports.Sandbox.getByName(parsed.siteID).stop();
+  return json({ stopped: true });
+}
+
+/**
+ * Everything else goes to a site's container, whose two servers check the session token.
+ *
+ * A dev server asks for its files at the root (`/@vite/client`), and a workers.dev Worker has only
+ * one hostname. So the preview address sets a cookie that names the site, and goes to the root.
+ */
+async function site(request: Request, url: URL, ctx: ExecutionContext): Promise<Response> {
+  const [, kind, siteID, page = "/"] = SITE_PATH.exec(url.pathname) ?? [];
+  if (siteID !== undefined && !isValidSiteID(siteID)) return json({ error: "not found" }, 404);
+
+  if (kind === "mcp") return forward(request, siteID, MCP_PORT, `/mcp${url.search}`, ctx);
+  if (kind === "preview") {
+    return new Response(null, {
+      status: 302,
+      headers: {
+        // `page` starts with one slash: with two, the browser would go to another host.
+        location: `${page.replace(/^\/+/, "/")}${url.search}`,
+        "set-cookie": `${SITE_COOKIE}=${siteID}; Path=/; HttpOnly; Secure; SameSite=Lax`,
+      },
+    });
+  }
+
+  const cookieSite = siteFromCookie(request.headers.get("cookie"));
+  if (!cookieSite) return json({ error: "not found" }, 404);
+  return forward(request, cookieSite, PREVIEW_PORT, `${url.pathname}${url.search}`, ctx);
+}
+
+function forward(
+  request: Request,
+  siteID: string,
+  port: number,
+  path: string,
+  ctx: ExecutionContext,
+): Promise<Response> {
+  const forwarded = new Request(`http://localhost:${port}${path}`, request);
+  // Vite answers only to hosts it knows. Without this header, the request says `localhost`.
+  forwarded.headers.delete("host");
+  return ctx.exports.Sandbox.getByName(siteID).fetch(forwarded);
+}
+
+function siteFromCookie(header: string | null): string | undefined {
+  for (const part of (header ?? "").split(";")) {
+    const [name, value] = part.trim().split("=", 2);
+    if (name === SITE_COOKIE && value && isValidSiteID(value)) return value;
+  }
+  return undefined;
+}

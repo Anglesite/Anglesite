@@ -15,7 +15,7 @@ bump and which builder script applies to which runtime), see
 
 This directory builds the one image Anglesite publishes. Two things run it: the
 Cloudflare Sandbox / remote runtime (issue [#62](https://github.com/Anglesite/Anglesite/issues/62),
-through the wrapper [`Dockerfile.cloudflare`](Dockerfile.cloudflare)) and the packaged
+through the wrapper [`Workers/ControlWorker/Dockerfile`](../Workers/ControlWorker/Dockerfile)) and the packaged
 Linux app, which downloads it the first time it starts a preview
 ([#1291](https://github.com/Anglesite/Anglesite/issues/1291)). It is not the source of
 `Resources/container-image/`.
@@ -27,7 +27,7 @@ inside the Linux container so the dev server behaves consistently:
 | Substrate | Current source |
 |---|---|
 | **Apple Containerization** (local macOS) | `../Containers/anglesite-dev/`, vendored into the app bundle |
-| **Cloudflare Sandbox** (remote / iOS) | this directory, extended via [`Dockerfile.cloudflare`](Dockerfile.cloudflare) |
+| **Cloudflare Sandbox** (remote / iOS) | this directory, extended via [`Workers/ControlWorker/Dockerfile`](../Workers/ControlWorker/Dockerfile) |
 | **Podman** (packaged Linux app) | this directory, downloaded by digest (`LinuxDevImagePin.swift`) |
 | **Podman** (Linux developer build) | `../Containers/anglesite-dev/`, built by `../scripts/build-podman-image.sh` |
 
@@ -92,13 +92,13 @@ The default CMD ([`start-dev-server.sh`](start-dev-server.sh)) runs `astro dev` 
 
 - The Cloudflare/shared image is pushed to a registry (default GHCR). For reproducibility, pin the **base image by digest** and consume the **resulting image by digest** — not by floating tag.
 - **Apple Containerization** no longer consumes this lowercase path in the app. It uses the vendored OCI layout produced from `../Containers/anglesite-dev/`.
-- **Cloudflare Sandbox** can't run the base image entirely unmodified: the Sandbox SDK needs its standalone init binary in the image. [`Dockerfile.cloudflare`](Dockerfile.cloudflare) `FROM`s the base image (by digest) and adds **only** that binary. Cloudflare builds/pushes this thin wrapper to its own registry at `cf deploy`; the exact init source pin is finalized by the Cloudflare spike (#61).
+- **Cloudflare Sandbox** needs two servers more than the base image has: the ones that check the session token in front of the preview and the MCP server. [`Workers/ControlWorker/Dockerfile`](../Workers/ControlWorker/Dockerfile) is `FROM` the base image (by digest) and adds **only** those. Cloudflare builds and pushes this thin wrapper to the deploying account's own registry at `cf deploy`.
 
 This keeps the *behavior-defining* layers (Node, git, Astro toolchain, MCP sidecar, baked deps) reusable for the remote substrate while keeping the active macOS image source unambiguous.
 
 ### Pinning the digest
 
-`Dockerfile.cloudflare`'s `ARG CANONICAL_IMAGE` default and the Linux app both pin the
+`Workers/ControlWorker/Dockerfile`'s `ARG CANONICAL_IMAGE` default and the Linux app both pin the
 image by digest (#1644, #1291). To pin a new one:
 
 ```sh
@@ -106,7 +106,7 @@ image by digest (#1644, #1291). To pin a new one:
 #    "repo@sha256:..." reference to container/CANONICAL_IMAGE_DIGEST.
 scripts/build-container-image.sh --push
 
-# 2. Rewrite Dockerfile.cloudflare's ARG CANONICAL_IMAGE and LinuxDevImagePin.swift
+# 2. Rewrite Workers/ControlWorker/Dockerfile's ARG CANONICAL_IMAGE and LinuxDevImagePin.swift
 #    from that file.
 scripts/pin-cloudflare-canonical-image.sh
 ```

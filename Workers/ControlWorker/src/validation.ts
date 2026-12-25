@@ -5,6 +5,10 @@ const REF_RE = /^[A-Za-z0-9._\-/]+$/;
 const TOKEN_RE = /^[0-9a-f]{64}$/;
 const SITE_ID_RE = /^[A-Za-z0-9_-]{1,128}$/;
 
+export function isValidSiteID(siteID: string): boolean {
+  return SITE_ID_RE.test(siteID);
+}
+
 export interface ValidationError {
   field: string;
   message: string;
@@ -20,7 +24,7 @@ export function validateStartBody(
   if (typeof body !== "object" || body === null)
     return { field: "body", message: "must be a JSON object" };
   const b = body as Record<string, unknown>;
-  if (typeof b.siteID !== "string" || !SITE_ID_RE.test(b.siteID))
+  if (typeof b.siteID !== "string" || !isValidSiteID(b.siteID))
     return { field: "siteID", message: "1-128 chars, alphanumerics and - _ only" };
   if (typeof b.gitRemote !== "string" || !REPO_RE.test(b.gitRemote))
     return {
@@ -51,7 +55,7 @@ function validateSiteBody(body: unknown): StopBody | ValidationError {
   if (typeof body !== "object" || body === null)
     return { field: "body", message: "must be a JSON object" };
   const b = body as Record<string, unknown>;
-  if (typeof b.siteID !== "string" || !SITE_ID_RE.test(b.siteID))
+  if (typeof b.siteID !== "string" || !isValidSiteID(b.siteID))
     return { field: "siteID", message: "1-128 chars, alphanumerics and - _ only" };
   return { siteID: b.siteID };
 }

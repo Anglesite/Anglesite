@@ -28,8 +28,8 @@
 #   ANGLESITE_PLUGIN_SRC  legacy alias for ANGLESITE_SIDECAR_SRC
 #
 # Distribution (decision Q-D): the Cloudflare/shared image is pushed to a registry
-# BY DIGEST. Cloudflare Containers run amd64 (remote); the substrate layers its
-# sandbox init on top via container/Dockerfile.cloudflare (#61). The macOS Apple
+# BY DIGEST. Cloudflare Containers run amd64 (remote); the ControlWorker
+# layers its two servers on top via Workers/ControlWorker/Dockerfile. The macOS Apple
 # Containerization image is produced separately by scripts/vendor-container-image.sh
 # from Containers/anglesite-dev/ and bundled into the app.
 #
@@ -60,7 +60,7 @@ PLATFORM="${PLATFORM:-$DEFAULT_PLATFORM}"
 # that a push and the pin script write are not in the image, so they may have changed.
 if [[ $PUSH -eq 1 ]]; then
     CHANGED=$(git -C "$REPO_ROOT" status --porcelain -- . \
-        ':!container/CANONICAL_IMAGE_DIGEST' ':!container/Dockerfile.cloudflare' \
+        ':!container/CANONICAL_IMAGE_DIGEST' ':!Workers/ControlWorker/Dockerfile' \
         ':!Sources/AnglesiteCore/Platform/LinuxDevImagePin.swift')
     if [[ -n "$CHANGED" ]]; then
         printf 'This checkout has local changes. Commit or remove them before a --push:\n%s\n' "$CHANGED" >&2
@@ -194,7 +194,7 @@ if [[ $PUSH -eq 1 ]]; then
         echo "${IMAGE_REPO}@${DIGEST}" > "$DIGEST_FILE"
         echo
         echo "Wrote pinned reference to $DIGEST_FILE"
-        echo "Run scripts/pin-cloudflare-canonical-image.sh to update the Linux app's pin and Dockerfile.cloudflare."
+        echo "Run scripts/pin-cloudflare-canonical-image.sh to update the Linux app's pin and Workers/ControlWorker/Dockerfile."
     else
         echo >&2
         echo "warning: no digest resolved from buildx metadata; container/CANONICAL_IMAGE_DIGEST not written" >&2
