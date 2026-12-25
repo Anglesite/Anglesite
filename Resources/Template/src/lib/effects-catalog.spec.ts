@@ -16,6 +16,22 @@ const calmSource = (component: string) => {
   return existsSync(path) ? readFileSync(path, "utf8") : "";
 };
 
+// Astro preserves top-level template comments in the compiled output,
+// and several components' comments describe their conditional
+// <script> paths (e.g. "Script emitted ONLY when enhance=true") —
+// strip comments first so the check targets real <script> elements,
+// not comment prose that happens to mention the tag. Stripping loops
+// until stable so nested/overlapping "<!--" remnants can't survive a
+// single pass (CodeQL js/incomplete-multi-character-sanitization).
+function withoutComments(html: string): string {
+  let stripped = html;
+  for (let previous = ""; previous !== stripped; ) {
+    previous = stripped;
+    stripped = stripped.replace(/<!--[\s\S]*?-->/g, "");
+  }
+  return stripped;
+}
+
 const cssOf = (source: string) =>
   [...source.matchAll(/<style[^>]*>([\s\S]*?)<\/style>/g)].map((match) => match[1]).join("\n");
 
@@ -44,19 +60,7 @@ describe("effects catalog (legacy)", () => {
           slots: { default: "Sample content" },
         });
         expect(html.length).toBeGreaterThan(0);
-        // Astro preserves top-level template comments in the compiled output,
-        // and several components' comments describe their conditional
-        // <script> paths (e.g. "Script emitted ONLY when enhance=true") —
-        // strip comments first so the check targets real <script> elements,
-        // not comment prose that happens to mention the tag. Stripping loops
-        // until stable so nested/overlapping "<!--" remnants can't survive a
-        // single pass (CodeQL js/incomplete-multi-character-sanitization).
-        let htmlWithoutComments = html;
-        for (let previous = ""; previous !== htmlWithoutComments; ) {
-          previous = htmlWithoutComments;
-          htmlWithoutComments = htmlWithoutComments.replace(/<!--[\s\S]*?-->/g, "");
-        }
-        expect(htmlWithoutComments).not.toContain("<script");
+        expect(withoutComments(html)).not.toContain("<script");
         expect(packageSource(entry.component)).toContain("prefers-reduced-motion");
       });
 
@@ -127,7 +131,7 @@ describe("effects catalog (legacy)", () => {
     const { default: Typewriter } = await import("@astroanimate/core/TypewriterText");
     const html = await container.renderToString(Typewriter, { props: { texts: ["Design."], enhance: true } });
     expect(html).toContain('data-enhance="false"');
-    expect(html.replace(/<!--[\s\S]*?-->/g, "")).not.toContain("<script");
+    expect(withoutComments(html)).not.toContain("<script");
   });
 
   describe("our copies of package components (#2753)", () => {
