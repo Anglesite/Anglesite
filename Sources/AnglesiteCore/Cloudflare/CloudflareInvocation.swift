@@ -146,6 +146,15 @@ public enum CloudflareInvocation {
     static let staticSiteAdapterReason =
         "This site uses Astro's Cloudflare adapter, and Anglesite can't publish a site that does. To publish it, take @astrojs/cloudflare out of the site's Astro settings and packages."
 
+    /// The exit status of ``staticSiteDeployScript`` for ``staticSiteBundlerLeftOutReason``.
+    static let staticSiteBundlerLeftOutExitCode: Int32 = 6
+
+    /// Why ``staticSiteDeployScript`` stopped when the site's own `package.json` doesn't have the
+    /// Vite plugin, which ``DependencyOfferCheck`` holds back beside an old Vite (#2776). Then
+    /// restarting the preview, as ``cfMissingReason`` says, changes nothing.
+    static let staticSiteBundlerLeftOutReason =
+        "This site doesn't have @cloudflare/vite-plugin, which Anglesite publishes its server code with. Anglesite leaves it out when it doesn't work with the site's version of another package, such as vite. The site can be published once that package has a version that works with it."
+
     /// The reason a publish script of this type printed before it stopped with `exitCode`, or `nil`
     /// when the deploy tool itself failed.
     static func stopReason(exitCode: Int32, output: String) -> String? {
@@ -153,6 +162,7 @@ public enum CloudflareInvocation {
         switch exitCode {
         case cfMissingExitCode: reason = cfMissingReason
         case staticSiteAdapterExitCode: reason = staticSiteAdapterReason
+        case staticSiteBundlerLeftOutExitCode: reason = staticSiteBundlerLeftOutReason
         default: return nil
         }
         return output.contains(reason) ? reason : nil
@@ -169,7 +179,9 @@ public enum CloudflareInvocation {
         \(requireCf); \
         cf="$PWD/node_modules/.bin/cf"; cd \(CloudflareConfigFile.staticSiteDirectory) || exit 1; \
         if [ -f package.json ]; then \
-        if [ ! -f node_modules/@cloudflare/vite-plugin/package.json ]; then echo "\(cfMissingReason)"; exit \(cfMissingExitCode); fi; \
+        if [ ! -f node_modules/@cloudflare/vite-plugin/package.json ]; then \
+        if [ -f ../../package.json ] && ! grep -q '"@cloudflare/vite-plugin"' ../../package.json; then echo "\(staticSiteBundlerLeftOutReason)"; exit \(staticSiteBundlerLeftOutExitCode); fi; \
+        echo "\(cfMissingReason)"; exit \(cfMissingExitCode); fi; \
         (unset \(deploySecretsEnvironmentKey) CLOUDFLARE_API_TOKEN CLOUDFLARE_ACCOUNT_ID; exec "$cf" build </dev/null 2>&1) || exit $?; \
         set -- --prebuilt "$@"; \
         else set -- ../../dist "$@"; fi; \

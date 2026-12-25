@@ -3,8 +3,9 @@ import Foundation
 /// Checks what the app is about to write in a site's `package.json` for version conflicts (#2776).
 ///
 /// ``DependencyPeerCheck/partition(updates:foreignPeerRequirements:)`` asks whether the site's own
-/// packages accept an update. This asks the other way around too: whether an added or updated
-/// package accepts the versions that the site keeps. `astro-seo-schema` needs `schema-dts` 1, and
+/// packages accept an update. This asks the same for an addition, and for each package of the
+/// template that the site keeps at a version of its own. And it asks the other way around: whether
+/// an added or updated package accepts the versions that the site keeps. `astro-seo-schema` needs `schema-dts` 1, and
 /// next to a site's own `schema-dts` 2 npm installs nothing at all (`ERESOLVE`), so the preview
 /// can't open.
 enum DependencyOfferCheck {
@@ -43,15 +44,15 @@ enum DependencyOfferCheck {
     /// - Parameters:
     ///   - offers: The updates and additions, and the updates that are held back already.
     ///   - declared: Every package that the site declares now, with its range.
-    ///   - foreignPeers: The peers of the site's own packages, from
-    ///     ``DependencyPeerCheck/foreignPeerRequirements(sourceDirectory:untrackedDependencyNames:configDirectory:)``.
+    ///   - sitePeers: The peers of each package that the site has now, as installed. Those of one
+    ///     that is about to be updated don't count.
     ///   - templatePeers: The peers of the template's packages.
     ///   - overrides: The `overrides` that the site will have. npm goes by an override in place of
     ///     what the package itself asks for.
     static func holdingBackConflicts(
         in offers: DependencySyncOffers,
         declared: [String: String],
-        foreignPeers: [String: [String: String]],
+        sitePeers: [String: [String: String]],
         templatePeers: [String: Peers],
         overrides: [String: DependencyOverride]
     ) -> DependencySyncOffers {
@@ -66,10 +67,20 @@ enum DependencyOfferCheck {
             for offer in additions { ranges[offer.name] = offer.offeredRange }
             let missing = heldAdditions.reduce(into: [:]) { $0[$1.offer.name] = $1.blockers }
 
-            /// The site's packages that `name` can't be installed beside, for what it needs itself.
-            func blockers(_ name: String) -> [DependencyPeerBlocker] {
-                guard let peers = templatePeers[name] else { return [] }
-                return peers.ranges.sorted { $0.key < $1.key }.flatMap { peer, range -> [DependencyPeerBlocker] in
+            let keptPeers = sitePeers.filter { dependent, _ in !updates.contains { $0.name == dependent } }
+                .sorted { $0.key < $1.key }
+
+            /// The site's packages that `name` can't be installed beside at `offeredRange`: the ones
+            /// that need another version of it, then the ones that it needs another version of.
+            func blockers(_ name: String, _ offeredRange: String) -> [DependencyPeerBlocker] {
+                let refusing = keptPeers.compactMap { dependent, peers -> DependencyPeerBlocker? in
+                    guard let range = peers[name], !isOverridden(name, for: dependent, by: overrides),
+                          DependencyPeerCheck.canMeet(offeredRange, peerRange: range) == false
+                    else { return nil }
+                    return DependencyPeerBlocker(dependentName: dependent, requiredRange: range)
+                }
+                guard let peers = templatePeers[name] else { return refusing }
+                return eachOnce(refusing + peers.ranges.sorted { $0.key < $1.key }.flatMap { peer, range -> [DependencyPeerBlocker] in
                     guard !isOverridden(peer, for: name, by: overrides) else { return [] }
                     if let kept = ranges[peer] {
                         guard DependencyPeerCheck.canMeet(kept, peerRange: range) == false else { return [] }
@@ -77,23 +88,15 @@ enum DependencyOfferCheck {
                     }
                     // npm would bring in the held-back package by itself, and its conflict with it.
                     return peers.optional.contains(peer) ? [] : missing[peer] ?? []
-                }
+                })
             }
 
             let blockedUpdates = updates.compactMap { offer -> DependencyHeldUpdate? in
-                let found = eachOnce(blockers(offer.name))
+                let found = blockers(offer.name, offer.offeredRange)
                 return found.isEmpty ? nil : DependencyHeldUpdate(offer: offer, blockers: found)
             }
             let blockedAdditions = additions.compactMap { offer -> DependencyHeldAddition? in
-                let refusing = foreignPeers.sorted { $0.key < $1.key }.compactMap { dependent, peers in
-                    peers[offer.name].flatMap { range -> DependencyPeerBlocker? in
-                        guard !isOverridden(offer.name, for: dependent, by: overrides),
-                              DependencyPeerCheck.canMeet(offer.offeredRange, peerRange: range) == false
-                        else { return nil }
-                        return DependencyPeerBlocker(dependentName: dependent, requiredRange: range)
-                    }
-                }
-                let found = eachOnce(refusing + blockers(offer.name))
+                let found = blockers(offer.name, offer.offeredRange)
                 return found.isEmpty ? nil : DependencyHeldAddition(offer: offer, blockers: found)
             }
             if blockedUpdates.isEmpty, blockedAdditions.isEmpty { break }

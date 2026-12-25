@@ -13,10 +13,13 @@ public enum DependencySyncCopy {
     }
 
     /// Copy for one package that wasn't added (#2776): names the site's own packages that it
-    /// doesn't work with, and what adding it would have done.
+    /// doesn't work with, what adding it would have done, and what the site can't do without it.
     public static func heldCopy(for held: DependencyHeldAddition) -> String {
-        "Anglesite didn't add \(held.offer.name), because it doesn't work with this site's version of "
-            + "\(list(held.blockers)). With both, the site's preview couldn't open."
+        let names = list(held.blockers)
+        return "Anglesite didn't add \(held.offer.name), because it doesn't work with this site's version of "
+            + "\(names). With both, the site's preview couldn't open."
+            + (StaticSiteWorker.publishPackages.contains(held.offer.name)
+                ? " Until the site has another version of \(names), Anglesite can't publish its server code." : "")
     }
 
     /// The names of `blockers` as they read in a sentence.

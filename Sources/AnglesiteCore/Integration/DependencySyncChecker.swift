@@ -70,12 +70,12 @@ public enum DependencySyncChecker {
             packageText: sitePackageText, site: siteDeps, baseline: baseline, template: templateDeps,
             additions: offers.additions, sourceDirectory: sourceDirectory)
         let untrackedNames = Set(siteDeps.keys).subtracting(templateDeps.keys).subtracting(retired)
-        let foreignPeers = offers.updates.isEmpty && offers.additions.isEmpty ? [:]
+        let sitePeers = offers.updates.isEmpty && offers.additions.isEmpty ? [:]
             : DependencyPeerCheck.foreignPeerRequirements(
-                sourceDirectory: sourceDirectory, untrackedDependencyNames: untrackedNames,
+                sourceDirectory: sourceDirectory, untrackedDependencyNames: Set(siteDeps.keys).subtracting(retired),
                 configDirectory: configDirectory)
         let (allowed, held) = DependencyPeerCheck.partition(
-            updates: offers.updates, foreignPeerRequirements: foreignPeers)
+            updates: offers.updates, foreignPeerRequirements: sitePeers.filter { untrackedNames.contains($0.key) })
         let foreignRequirements = DependencyPeerCheck.foreignRequirements(
             sourceDirectory: sourceDirectory, untrackedDependencyNames: untrackedNames,
             trackedDependencyNames: Set(templateDeps.keys), configDirectory: configDirectory)
@@ -85,14 +85,19 @@ public enum DependencySyncChecker {
                 updates: offers.updates, additions: offers.additions, foreignRequirements: foreignRequirements)
         }
 
-        // #2776: the offers' own peers against what the site keeps, with the overrides that come along.
+        // #2776: the offers and what the site keeps against each other's peers, with the overrides
+        // that come along. For a package at the template's own range, the template's lockfile says
+        // what npm installs now; the site's can describe an older release.
+        let templatePeers = DependencyOfferCheck.templatePeers(templateDirectory: templateDirectory)
+        let installedPeers = sitePeers.merging(
+            templatePeers.filter { siteDeps[$0.key] != nil && siteDeps[$0.key] == templateDeps[$0.key] }
+                .mapValues(\.ranges)) { _, template in template }
         let candidates = DependencySyncOffers(updates: allowed, additions: offers.additions, heldUpdates: held)
         let siteOverrides = (try? PackageJSONDependencies.extractOverrides(from: sitePackageText)) ?? [:]
         let checked = DependencyOfferCheck.holdingBackConflicts(
             in: candidates,
             declared: (try? PackageJSONDependencies.extractDeclaredRanges(from: sitePackageText)) ?? siteDeps,
-            foreignPeers: foreignPeers,
-            templatePeers: DependencyOfferCheck.templatePeers(templateDirectory: templateDirectory),
+            sitePeers: installedPeers, templatePeers: templatePeers,
             overrides: overrides(for: candidates).reduce(into: siteOverrides) { $0[$1.key] = $1.value })
 
         func isUnreported(_ name: String, _ range: String) -> Bool {

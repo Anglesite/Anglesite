@@ -124,7 +124,8 @@ public enum DependencyPeerCheck {
     /// - Returns: `nil` when either side can't be read, or `range` has no upper end (`>=5`,
     ///   `latest`). Callers must treat it as "don't hold", never guess.
     static func canMeet(_ range: String, peerRange: String) -> Bool? {
-        guard let (low, high) = bounds(of: range.trimmingCharacters(in: .whitespaces)) else { return nil }
+        let range = joiningOperators(range), peerRange = joiningOperators(peerRange)
+        guard let (low, high) = bounds(of: range) else { return nil }
         // Two ranges meet where one of them starts, so only those versions need a look.
         var starts = [low]
         for token in peerRange.split(whereSeparator: { " |".contains($0) }) {
@@ -257,7 +258,7 @@ public enum DependencyPeerCheck {
         return range.components(separatedBy: "||").contains { alternative in
             guard satisfies(padded(line), range: alternative) == false else { return true }
             // An upper bound (`<4.0.0`) names a line without accepting anything in it.
-            return alternative.split(separator: " ").contains { token in
+            return joiningOperators(alternative).split(separator: " ").contains { token in
                 guard !token.hasPrefix("<") else { return false }
                 guard let required = DependencyVersionComparator.numericComponents(String(token)) else { return false }
                 return Array(padded(required).prefix(line.count)) == line
@@ -335,7 +336,7 @@ public enum DependencyPeerCheck {
     /// else is `nil`. Pre-release suffixes are compared by their numeric core only (the
     /// one deliberate imprecision; peer ranges pinning pre-releases are vanishingly rare).
     private static func satisfies(_ version: [Int], range: String) -> Bool? {
-        let trimmed = range.trimmingCharacters(in: .whitespaces)
+        let trimmed = joiningOperators(range)
         guard !trimmed.isEmpty else { return true }
         var sawUnparseableGroup = false
         for group in trimmed.components(separatedBy: "||") {
@@ -348,6 +349,13 @@ public enum DependencyPeerCheck {
         // Every parseable alternative said no — but an unparseable one might have said
         // yes, so the honest answer there is "don't know".
         return sawUnparseableGroup ? nil : false
+    }
+
+    /// `range` trimmed, and with each operator next to its version: npm reads `>= 16.8.0` as
+    /// `>=16.8.0`, and packages are published with both.
+    private static func joiningOperators(_ range: String) -> String {
+        range.trimmingCharacters(in: .whitespaces)
+            .replacingOccurrences(of: #"([\^~<>=])\s+"#, with: "$1", options: .regularExpression)
     }
 
     /// One `||` alternative: a space-joined conjunction of comparators, or a hyphen range.

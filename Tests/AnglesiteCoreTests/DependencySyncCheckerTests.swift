@@ -208,6 +208,27 @@ import Foundation
         #expect(offers.heldUpdates.isEmpty)
     }
 
+    /// #2776: the owner chose the version of `react-dom`, so it stays, and `react` with it.
+    @Test func holdsABumpThatATrackedPackageOfTheOwnersVersionRefuses() throws {
+        let (source, config) = try makeSite(
+            siteConfig: nil,
+            packageJSON: """
+            { "dependencies": { "react": "^18.2.0", "react-dom": "18.3.1" } }
+            """,
+            baseline: ["react": "^18.2.0", "react-dom": "^18.2.0"])
+        try writeFile("""
+        { "packages": { "node_modules/react-dom": { "peerDependencies": { "react": "^18.3.1" } } } }
+        """, to: source.appendingPathComponent("package-lock.json"))
+        let template = try makeTemplate(packageJSON: """
+        { "dependencies": { "react": "^19.3.1", "react-dom": "^19.3.1" } }
+        """)
+        let offers = DependencySyncChecker.check(
+            sourceDirectory: source, configDirectory: config, templateDirectory: template)
+        #expect(offers.updates.isEmpty)
+        #expect(offers.heldUpdates.map(\.offer.name) == ["react"])
+        #expect(offers.heldUpdates.first?.blockers.map(\.dependentName) == ["react-dom"])
+    }
+
     // MARK: - #2673: the template's overrides come with its packages
 
     /// An imported Astro 7 site without the template's packages. `@astroanimate/core` accepts no
