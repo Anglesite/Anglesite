@@ -83,3 +83,19 @@ around the image. `scripts/webp-copies.ts` has the full list.
 - `WEBP_COPIES=off` in `.site-config` turns the copies off for the whole site.
 - `data-no-webp` on an `<img>` turns them off for that one. Use it when a script changes the image's
   `src`: with a copy on offer, the browser would keep showing the first picture.
+
+## Links to other sites
+
+With **Keep links to other sites working** on (Website Settings, Website tab), Anglesite asks the
+[Internet Archive](https://web.archive.org) to save the pages this site links to, and checks the links
+each week. A link that is gone gets an entry in `saved-links.json`. The build then changes that link in
+`dist/`: it opens the saved copy, and a label says so ("saved copy, March 2024"). Your own text never
+changes. When the page comes back, the entry goes and the link is itself again.
+
+- The label has the class `saved-copy`, for your stylesheet.
+- A link that says what a post answers, likes or reposts (`u-in-reply-to` and the others) keeps its
+  address, because webmentions need it. The saved copy is a second link after it.
+- `rel="ugc"` on a link leaves it out. So does `noindex` on its page.
+
+`scripts/outbound-links.ts` finds the links, and has the full list of what it leaves out.
+`scripts/saved-links.ts` puts in the copies.

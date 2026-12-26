@@ -227,6 +227,11 @@ final class DeployModel {
     /// `onPhaseTransition`'s. Nothing is measured while this is `nil`.
     @ObservationIgnored var onPageWeights: ((_ siteID: String, _ weights: PageWeights) -> Void)?
 
+    /// Fires after a successful publish with the site's links to other sites, for
+    /// ``LinkArchiveModel`` (#2807), when the owner turned that option on. The site id is delivered
+    /// per run, like `onPhaseTransition`'s.
+    @ObservationIgnored var onOutboundLinks: ((_ siteID: String, _ links: OutboundLinks) -> Void)?
+
     /// Fires on every phase change — start and terminal alike — with the site id of the run the
     /// transition belongs to. The id is delivered per-run (not captured at wiring time) so a
     /// window replayed onto a different site can't mis-attribute a still-in-flight deploy's
@@ -1935,11 +1940,17 @@ final class DeployModel {
             if skippedBluesky, !blueskyNeededSignIn { drawerPresented = true }
             transition(siteID: siteID, to: .succeeded(url: displayURL, duration: duration))
             // An EmDash site renders its pages on request, so it has no built pages to weigh.
-            if onPageWeights != nil, !resolvedTarget.rendersOnServer,
-               let executor = containerExecutor as? ContainerDeployExecutor {
+            if !resolvedTarget.rendersOnServer, let executor = containerExecutor as? ContainerDeployExecutor {
                 Task { @MainActor [weak self] in
-                    guard let weights = await executor.pageWeights(source: "page-weight:\(siteID)") else { return }
-                    self?.onPageWeights?(siteID, weights)
+                    if self?.onPageWeights != nil,
+                       let weights = await executor.pageWeights(source: "page-weight:\(siteID)") {
+                        self?.onPageWeights?(siteID, weights)
+                    }
+                    if self?.onOutboundLinks != nil,
+                       (try? await SiteConfigStore(configDirectory: configDirectory).load())?.linkArchiveEnabled == true,
+                       let links = await executor.outboundLinks(source: "archive:\(siteID)") {
+                        self?.onOutboundLinks?(siteID, links)
+                    }
                 }
             }
         case .failed(let reason, let exit):

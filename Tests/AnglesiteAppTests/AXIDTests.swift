@@ -63,6 +63,8 @@ struct AXIDTests {
         #expect(AXID.settingsWorkerIssuesToggle == "settings.developerTools.workerIssues")
         #expect(AXID.settingsSafariMCPBridgePort == "settings.safariMCPBridge.port")
         #expect(AXID.settingsSafariMCPBridgeStatus == "settings.safariMCPBridge.status")
+        #expect(AXID.settingsLinkArchiveToggle == "settings.linkArchive.enabled")
+        #expect(AXID.settingsLinkArchiveExcludedSites == "settings.linkArchive.excludedSites")
         #expect(AXID.settingsTypographyToggle == "settings.typography.enabled")
         #expect(AXID.settingsTypographySourceCheck == "settings.typography.sourceCheck")
     }

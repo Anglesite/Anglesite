@@ -161,6 +161,21 @@ final class PlistEditorModel {
     /// The owner summary of `externalLinkCheckFailure`; `externalLinkCheckErrorDetail` holds its Show Details text (#2292).
     var externalLinkCheckError: String? { externalLinkCheckFailure?.summary }
     var externalLinkCheckErrorDetail: String? { externalLinkCheckFailure?.detail }
+    /// Whether links to other sites are kept working with the Internet Archive's copies (#2807) —
+    /// `Config/`-backed (`SiteSettings.linkArchiveEnabled`), read by `LinkArchiveKeeper`. Off until
+    /// the owner turns it on, because it sends the links' addresses to another organization.
+    private(set) var linkArchiveEnabled = false
+    /// Whether this kind of site can have it: the copies go in when the site is built, and an EmDash
+    /// site renders its pages on request.
+    private(set) var isLinkArchiveAvailable = false
+    /// The sites it leaves out, as the owner types them, with commas between them.
+    var linkArchiveExcludedSites = ""
+    private(set) var savedLinkArchiveExcludedSites = ""
+    private(set) var isSavingLinkArchive = false
+    private(set) var linkArchiveFailure: OwnerFacingCopy.Failure?
+    /// The owner summary of `linkArchiveFailure`; `linkArchiveErrorDetail` holds its Show Details text (#2292).
+    var linkArchiveError: String? { linkArchiveFailure?.summary }
+    var linkArchiveErrorDetail: String? { linkArchiveFailure?.detail }
     var mtaStsSettings = MTAStsPolicyAsset.Settings()
     private(set) var savedMtaStsSettings = MTAStsPolicyAsset.Settings()
     private(set) var mtaStsFailure: OwnerFacingCopy.Failure?
@@ -384,6 +399,9 @@ final class PlistEditorModel {
     var isDirty: Bool { entries != savedEntries && loadError == nil && !isLoading }
     var isAnalyticsDirty: Bool { analyticsSettings != savedAnalyticsSettings && loadError == nil && !isLoading }
     var isLangDirty: Bool { langSettings != savedLangSettings && loadError == nil && !isLoading }
+    var isLinkArchiveDirty: Bool {
+        linkArchiveExcludedSites != savedLinkArchiveExcludedSites && loadError == nil && !isLoading
+    }
     var isRedirectsDirty: Bool { redirectEntries != savedRedirectEntries && loadError == nil && !isLoading }
     var isUTMCodesDirty: Bool { utmCampaigns != savedUTMCampaigns && loadError == nil && !isLoading }
     var isLicensingDirty: Bool { licensingPolicy != savedLicensingPolicy && loadError == nil && !isLoading }
@@ -573,10 +591,17 @@ final class PlistEditorModel {
                 let settings = (try? await SiteConfigStore(configDirectory: configDirectory).load()) ?? SiteSettings()
                 markdownForAgentsEnabled = !(settings.markdownForAgentsDisabled ?? false)
                 externalLinkCheckEnabled = settings.externalLinkCheckEnabled ?? false
+                linkArchiveEnabled = settings.linkArchiveEnabled ?? false
+                linkArchiveExcludedSites = (settings.linkArchiveExcludedSites ?? []).joined(separator: ", ")
             } else {
                 markdownForAgentsEnabled = true
                 externalLinkCheckEnabled = false
+                linkArchiveEnabled = false
+                linkArchiveExcludedSites = ""
             }
+            savedLinkArchiveExcludedSites = linkArchiveExcludedSites
+            isLinkArchiveAvailable = SiteEditingSurfaces.forSourceDirectory(sourceDirectory).staticDeploy
+            linkArchiveFailure = nil
             markdownForAgentsFailure = nil
             externalLinkCheckFailure = nil
             let lang = SiteLanguageAsset.parseSettings(from: config)
@@ -648,6 +673,9 @@ final class PlistEditorModel {
         }
         if isLangDirty {
             guard await saveLang() else { return false }
+        }
+        if isLinkArchiveDirty {
+            guard await saveLinkArchiveExcludedSites() else { return false }
         }
         if isRedirectsDirty {
             guard await saveRedirects() else { return false }
@@ -2270,6 +2298,59 @@ final class PlistEditorModel {
         }
     }
 
+    /// Turns keeping links to other sites working on or off (#2807), immediately, like
+    /// `setExternalLinkCheckEnabled`. Off also gives every dead link its own address back, with the
+    /// next publish.
+    func setLinkArchiveEnabled(_ enabled: Bool) async {
+        guard await saveLinkArchive({ $0.linkArchiveEnabled = enabled ? true : nil }) else { return }
+        linkArchiveEnabled = enabled
+        // After the setting is saved, so that the keeper can't write the file again.
+        guard !enabled else { return }
+        do {
+            guard try SavedLinksStore(sourceDirectory: sourceDirectory).save([]) else { return }
+            commitSettings([SavedLinksStore.relativePath], "anglesite: stop using saved copies of dead links")
+        } catch {
+            linkArchiveFailure = OwnerFacingCopy.failure(
+                String(localized: "Anglesite couldn't give the links their own addresses back."),
+                safe: String(localized: "Your published site is unchanged."),
+                next: String(localized: "Turn this on and off again."),
+                error: error)
+        }
+    }
+
+    /// Saves the sites that the owner wants left out, in the form in which they are kept.
+    /// `LinkArchiveKeeper` applies the list when it next works.
+    @discardableResult
+    func saveLinkArchiveExcludedSites() async -> Bool {
+        guard isLinkArchiveDirty else { return true }
+        guard !isSavingLinkArchive else { return false }
+        isSavingLinkArchive = true
+        defer { isSavingLinkArchive = false }
+        let typed = linkArchiveExcludedSites
+        let sites = LinkArchiveKeeper.siteNames(in: typed)
+        guard await saveLinkArchive({ $0.linkArchiveExcludedSites = sites.isEmpty ? nil : sites }) else { return false }
+        savedLinkArchiveExcludedSites = sites.joined(separator: ", ")
+        // What the owner typed during the save stays, and is saved next.
+        if linkArchiveExcludedSites == typed { linkArchiveExcludedSites = savedLinkArchiveExcludedSites }
+        return true
+    }
+
+    private func saveLinkArchive(_ change: @escaping @Sendable (inout SiteSettings) -> Void) async -> Bool {
+        guard let configDirectory else { return false }
+        do {
+            try await SiteConfigStore(configDirectory: configDirectory).update(change)
+            linkArchiveFailure = nil
+            return true
+        } catch {
+            linkArchiveFailure = OwnerFacingCopy.failure(
+                String(localized: "Anglesite couldn't save this change."),
+                safe: String(localized: "Your published site is unchanged."),
+                next: String(localized: "Try again."),
+                error: error)
+            return false
+        }
+    }
+
     /// Dashboard deep-links are enabled only after the first deploy that included a worker
     /// (design doc §8) — before that there is nothing on Cloudflare to look at.
     var workerDashboardEnabled: Bool { !workerLastDeployedIDs.isEmpty }
@@ -2423,6 +2504,9 @@ final class PlistEditorModel {
             DirtyFacet(isDirty: isDirty, isSaving: isSaving) { await self.save() },
             DirtyFacet(isDirty: isAnalyticsDirty, isSaving: isSavingAnalytics) { await self.saveAnalytics() },
             DirtyFacet(isDirty: isLangDirty, isSaving: isSavingLang) { await self.saveLang() },
+            DirtyFacet(isDirty: isLinkArchiveDirty, isSaving: isSavingLinkArchive) {
+                await self.saveLinkArchiveExcludedSites()
+            },
             DirtyFacet(isDirty: isRedirectsDirty, isSaving: isSavingRedirects) { await self.saveRedirects() },
             DirtyFacet(isDirty: isUTMCodesDirty, isSaving: isSavingUTMCodes) { await self.saveUTMCodes() },
             DirtyFacet(isDirty: isLicensingDirty, isSaving: isSavingLicensing) { await self.saveLicensing() },

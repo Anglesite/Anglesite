@@ -965,6 +965,9 @@
     "Anglesite didn't find that account on this site." : {
 
     },
+    "Anglesite never sends links from hidden pages, private addresses or links to shared files." : {
+
+    },
     "Anglesite Website" : {
 
     },
@@ -987,6 +990,9 @@
 
     },
     "Anglesite applied only part of the theme, then stopped." : {
+
+    },
+    "Anglesite asks the Internet Archive to save each page you link to on other sites, which makes a public copy. While this site is open, it checks the links every week. When a page is gone, visitors get the saved copy, with a label that says so. This starts with your next publish." : {
 
     },
     "Anglesite can add ^[%lld public post](inflect: true) of **%@** on %@." : {
@@ -1297,6 +1303,9 @@
 
     },
     "Anglesite couldn't get your site's Agent Readiness score from Cloudflare." : {
+
+    },
+    "Anglesite couldn't give the links their own addresses back." : {
 
     },
     "Anglesite couldn't import that WordPress export." : {
@@ -4939,6 +4948,9 @@
     "Keep It Hidden" : {
 
     },
+    "Keep links to other sites working" : {
+
+    },
     "Keep My Changes" : {
 
     },
@@ -5130,6 +5142,9 @@
 
     },
     "Links on cards will be hard to read" : {
+
+    },
+    "Links to Other Sites" : {
 
     },
     "Links to other sites need a safety setting" : {
@@ -7780,6 +7795,9 @@
     "Sites root" : {
 
     },
+    "Sites to leave out" : {
+
+    },
     "Skip" : {
 
     },
@@ -8867,6 +8885,9 @@
     "Turn on “Suggest descriptions for dropped images” in Settings, and Anglesite offers a description of each new image for people using screen readers." : {
 
     },
+    "Turn this on and off again." : {
+
+    },
     "Turns every assistant feature on or off: chat, image descriptions, copy review, writing help, and suggested page descriptions. When off, Anglesite sends nothing to Apple Intelligence. The assistant only ever suggests; nothing changes on your site until you accept." : {
 
     },
@@ -9899,6 +9920,9 @@
 
     },
     "example.com" : {
+
+    },
+    "example.com, example.org" : {
 
     },
     "gpt-4o-mini" : {

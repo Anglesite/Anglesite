@@ -183,6 +183,16 @@ public struct SiteSettings: Sendable, Codable, Equatable {
     /// Settings.
     public var externalLinkCheckEnabled: Bool?
 
+    /// Owner opt-in to keeping links to other sites working (#2807): the Internet Archive is asked to
+    /// save the pages that the site links to, and visitors get its copy of a page that is gone. See
+    /// ``LinkArchiveKeeper``. `nil`/`false` (the default) means off, because it sends the links'
+    /// addresses to another organization, which keeps public copies.
+    public var linkArchiveEnabled: Bool?
+
+    /// Sites whose pages ``linkArchiveEnabled`` leaves out, as lowercase names such as
+    /// `example.com`, which also covers `www.example.com`. `nil` when the owner named none.
+    public var linkArchiveExcludedSites: [String]?
+
     /// Owner opt-out from drop-time image optimisation (#2019). `nil`/`false` (the default) means
     /// on: `WYSIWYGImageAssetIngestor` converts HEIC/TIFF/BMP to JPEG or PNG, downscales anything
     /// past `ImageOptimizer.defaultMaxPixelSize`, and removes location data before writing a
@@ -278,6 +288,8 @@ public struct SiteSettings: Sendable, Codable, Equatable {
         emdashResources: EmDashWorkerConfig.Resources? = nil,
         emdashWorkersPaidPlan: Bool? = nil,
         externalLinkCheckEnabled: Bool? = nil,
+        linkArchiveEnabled: Bool? = nil,
+        linkArchiveExcludedSites: [String]? = nil,
         imageOptimisationDisabled: Bool? = nil,
         workerIssuesRelay: WorkerIssuesRelayState? = nil,
         workerIssuesCloudflareCleanup: WorkerIssuesCloudflareAutomation? = nil,
@@ -312,6 +324,8 @@ public struct SiteSettings: Sendable, Codable, Equatable {
         self.emdashResources = emdashResources
         self.emdashWorkersPaidPlan = emdashWorkersPaidPlan
         self.externalLinkCheckEnabled = externalLinkCheckEnabled
+        self.linkArchiveEnabled = linkArchiveEnabled
+        self.linkArchiveExcludedSites = linkArchiveExcludedSites
         self.imageOptimisationDisabled = imageOptimisationDisabled
         self.workerIssuesRelay = workerIssuesRelay
         self.workerIssuesCloudflareCleanup = workerIssuesCloudflareCleanup
