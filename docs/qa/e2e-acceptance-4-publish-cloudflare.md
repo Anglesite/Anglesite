@@ -1,6 +1,6 @@
 # E2E Acceptance — Part 4: Publish to Cloudflare (no custom domain)
 
-**Sequence:** Part 4 of 4 — requires Part 3's exit state (edited site, preview ready).
+**Sequence:** Part 4 of 5 — requires Part 3's exit state (edited site, preview ready).
 **Scope:** first deploy of the site to Cloudflare on the `*.workers.dev` subdomain only — the "Set this up later" domain path. Custom-domain attach, Harden, and Domain wizards are out of scope.
 
 ## Landed blockers (code fixes in; this run still owes manual verification)
@@ -42,7 +42,7 @@ Verify the deploy pipeline end-to-end: readiness gating, first-run Cloudflare to
 
 - Toolbar **Publish Site** (paperplane, prominent, paired with the health badge) and **Website ▸ Publish Site…** (⇧⌘P) are enabled only when: site valid, preview runtime ready, and no backup/audit in flight.
 - Stop the dev server → Publish Site disables with tooltip "Open the preview first to start the runtime before publishing". Restart it before continuing.
-- The button is labeled **Publish Site** ("Publish" is the owner-facing verb per #334; the GitHub feature is **Publish to GitHub…**, and "deploy" survives only in the debug pane and logs).
+- The button is labeled **Publish Site** ("Publish" is the owner-facing verb per #334; the private copy of a site is **Keep a Copy on Cloudflare…** (Part 5), and "deploy" survives only in the debug pane and logs).
 
 ### 2. Token onboarding: happy path
 

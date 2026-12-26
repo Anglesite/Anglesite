@@ -1,7 +1,7 @@
 # End-to-End QA Acceptance Run — Overview
 
 **Tracking issue:** [#706](https://github.com/Anglesite/Anglesite/issues/706) — record all evidence there.
-**Scope:** the core owner journey, first launch through first publish, as four sequential parts:
+**Scope:** the core owner journey, first launch through first publish, then the Cloudflare services on a real account, as five sequential parts:
 
 | Part | Doc | Journey |
 |---|---|---|
@@ -9,6 +9,7 @@
 | 2 | [e2e-acceptance-2-new-website.md](e2e-acceptance-2-new-website.md) | Create a new website |
 | 3 | [e2e-acceptance-3-basic-edits.md](e2e-acceptance-3-basic-edits.md) | Basic edits on the website |
 | 4 | [e2e-acceptance-4-publish-cloudflare.md](e2e-acceptance-4-publish-cloudflare.md) | Publish to Cloudflare (no custom domain) |
+| 5 | [e2e-acceptance-5-cloudflare-services.md](e2e-acceptance-5-cloudflare-services.md) | Cloudflare services on a real account |
 
 **Target:** the `Anglesite` scheme (single sandboxed Mac App Store target). Run the parts **in order on the same machine and the same site** — each part's exit state is the next part's precondition.
 
@@ -19,7 +20,7 @@
 - Container boot artifacts provisioned (`scripts/vendor-container-image.sh` with `ANGLESITE_PLUGIN_SRC` set, plus `scripts/vendor-container-kernel.sh`) — see [local-container-runtime-smoke-test.md](local-container-runtime-smoke-test.md) §Artifact Provisioning. A checkout without them fails every preview by design (`UnavailableSiteRuntime`). This staging step already covers the MCP sidecar (`server/`); the app no longer bundles or loads separate Claude-plugin machinery (#466).
 - A build signed with `Resources/Anglesite.entitlements` (ad-hoc Debug is fine — the virtualization entitlement is unrestricted).
 - Network access (guest `npm install`, wrangler).
-- For Part 4: a Cloudflare account the tester controls, with no pre-existing token in Keychain or `CLOUDFLARE_API_TOKEN` in the environment.
+- For Parts 4 and 5: a Cloudflare account the tester controls, with no pre-existing token in Keychain or `CLOUDFLARE_API_TOKEN` in the environment.
 
 ## Fresh-state reset (before Part 1)
 
@@ -50,7 +51,7 @@ For each part: commit SHA + build config, macOS/Xcode versions, PASS/FAIL per ma
 - **#81 / #617** — the real-signed App Store variant of this run and Phase 10.1 closeout; this run on ad-hoc Debug signing is the rehearsal.
 - **#616** — distribution-grade pinned container artifacts; dev vendoring suffices for this run.
 - **#679 / #680** — keyboard-only pass and Mac-assed polish audit; overlap Part 1/3 surfaces but have their own checklists.
-- **#654 / #655** — GitHub publish / backup transport under sandbox: out of scope (Part 3 notes Backup is excluded from the minimal loop).
+- **#654 / #655** — GitHub publish / backup transport under sandbox: out of scope (Part 3 notes Backup is excluded from the minimal loop; Part 5 covers Backup to Cloudflare).
 
 ### Smaller gaps observed while authoring (filed)
 
