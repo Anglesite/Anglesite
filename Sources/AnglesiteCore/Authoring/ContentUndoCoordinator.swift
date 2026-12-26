@@ -96,7 +96,7 @@ public final class ContentUndoCoordinator {
     /// Realizes `mutation.before` at `mutation.relativePath`: `nil` means delete the file,
     /// non-`nil` means write those exact bytes. Called on the main actor from a `Task` the
     /// bridge spawns when the user invokes Edit ▸ Undo or Edit ▸ Redo.
-    public typealias Applier = @MainActor (Mutation) async -> ApplyOutcome
+    public typealias Applier = @MainActor @Sendable (Mutation) async -> ApplyOutcome
 
     /// The focused window's undo manager. Weak: the window owns it; this coordinator only
     /// registers into it. `nil` (no window attached yet) makes ``register(_:)`` a no-op.

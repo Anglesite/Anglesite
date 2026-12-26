@@ -77,7 +77,7 @@ public enum DesignConfigGenerator {
         let display: String
         let body: String
         let pairing: String
-        let score: (DesignAxes) -> Double
+        let score: @Sendable (DesignAxes) -> Double
     }
 
     private static let fontPairings: [FontPairing] = [

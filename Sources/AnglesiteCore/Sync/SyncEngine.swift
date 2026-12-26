@@ -534,7 +534,7 @@ public actor SyncEngine {
     /// commit machinery the fresh-peer bootstrap path uses for its own snapshot, mirroring the
     /// deterministic add→commit shape `BackupCommand` established for user-triggered backups. A
     /// no-op on a clean tree.
-    private static func snapshotIfDirty(repo: Repository, message: String) async -> Result<Void, EngineError> {
+    private nonisolated(nonsending) static func snapshotIfDirty(repo: Repository, message: String) async -> Result<Void, EngineError> {
         guard case .success(let status) = repo.status(options: [.includeUntracked, .recurseUntrackedDirs]) else {
             return .failure("couldn't read working-tree status.")
         }
@@ -565,7 +565,7 @@ public actor SyncEngine {
     /// ever passes the *actual* current branch tip as `ours`. A conflicted result touches
     /// nothing: no commit, no ref move — so the caller can report it without rewinding anything
     /// already merged earlier in the same reconciliation.
-    private static func threeWayMerge(
+    private nonisolated(nonsending) static func threeWayMerge(
         repo: Repository, ours oursOID: OID, theirs theirsOID: OID, branchName: String
     ) async -> Result<MergeOutcome, EngineError> {
         var oursGitOID = oursOID.oid

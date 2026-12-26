@@ -77,7 +77,6 @@ public actor InProcessBackend: SupervisorBackend {
 
         // `terminate()` is a `kill` that does nothing once the child has exited, so it is safe from
         // the cancelling task's thread, and also when the cancel came before this point.
-        nonisolated(unsafe) let child = process
         let terminatesOnCancel = spec.terminatesOnCancel
         return await withTaskCancellationHandler {
             let out: Data
@@ -96,7 +95,7 @@ public actor InProcessBackend: SupervisorBackend {
             let exitCode = await exitLatch.value()
             return ProcessResult(stdout: out, stderr: err, exitCode: exitCode)
         } onCancel: {
-            if terminatesOnCancel { child.terminate() }
+            if terminatesOnCancel { process.terminate() }
         }
     }
 
