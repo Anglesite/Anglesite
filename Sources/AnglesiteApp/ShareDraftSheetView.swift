@@ -31,8 +31,14 @@ struct ShareDraftSheetView: View {
             } else {
                 ScrollView {
                     VStack(alignment: .leading, spacing: 16) {
-                        about
-                        if isPublishingAutomatically { automaticPublishing }
+                        if let refusal = model.newDraftRefusal {
+                            Text(verbatim: refusal.ownerFacing.summary)
+                                .font(.callout)
+                                .fixedSize(horizontal: false, vertical: true)
+                        } else {
+                            about
+                            if isPublishingAutomatically { automaticPublishing }
+                        }
                         if let failure = model.failure { failureView(failure) }
                         drafts
                     }
@@ -130,6 +136,12 @@ struct ShareDraftSheetView: View {
                 }
                 ForEach(drafts) { row($0) }
             } else {
+                if let draft = model.newDraft {
+                    row(draft)
+                    Text("Anglesite couldn't read your other drafts.")
+                        .font(.callout)
+                        .foregroundStyle(.secondary)
+                }
                 Button("Look Again") { Task { await model.reload() } }
             }
         }
@@ -140,7 +152,7 @@ struct ShareDraftSheetView: View {
         return VStack(alignment: .leading, spacing: 6) {
             HStack {
                 Text("Shared \(date)").fontWeight(.medium)
-                if draft.id == model.newDraftID {
+                if draft.id == model.newDraft?.id {
                     Text("New")
                         .font(.caption.weight(.semibold))
                         .foregroundStyle(.green)
@@ -217,7 +229,7 @@ struct ShareDraftSheetView: View {
     private func share() {
         Task {
             await model.share()
-            if model.newDraftID != nil {
+            if model.newDraft != nil {
                 AccessibilityNotification.Announcement(String(localized: "Your draft is ready.")).post()
             } else if let failure = model.failure {
                 AccessibilityNotification.Announcement(failure.ownerFacing.summary).post()

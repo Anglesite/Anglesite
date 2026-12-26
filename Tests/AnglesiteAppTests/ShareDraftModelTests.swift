@@ -47,7 +47,7 @@ struct ShareDraftModelTests {
         await model.share()
 
         #expect(model.drafts?.map(\.id) == ["new", "old"])
-        #expect(model.newDraftID == "new")
+        #expect(model.newDraft?.id == "new")
         #expect(model.sheetPresented)
         #expect(model.canShare)
     }
@@ -64,7 +64,42 @@ struct ShareDraftModelTests {
         connection.isOnline = true
         await model.share()
         #expect(model.failure == nil)
-        #expect(model.newDraftID == "new")
+        #expect(model.newDraft?.id == "new")
+    }
+
+    @Test("a new draft isn't shown as the only one when the older ones couldn't be read")
+    func sharesWithAnUnreadList() async throws {
+        let connection = Connection()
+        let model = ShareDraftModel()
+        model.open(actions: .init(
+            list: { connection.isOnline ? .success([Self.draft("new"), Self.draft("old")]) : .failure(.offline) },
+            share: { .success(Self.draft("new")) }, delete: { _ in nil }))
+        try await waitUntil("the drafts to be asked for") { model.failure == .offline }
+        await model.share()
+        #expect(model.newDraft?.id == "new")
+        #expect(model.drafts == nil)
+        #expect(model.failure == .offline)
+
+        connection.isOnline = true
+        await model.share()
+        #expect(model.drafts?.map(\.id) == ["new", "old"])
+        #expect(model.newDraft?.id == "new")
+    }
+
+    @Test("a site that moved away from Cloudflare can still delete its old drafts, and make no new one")
+    func movedAway() async throws {
+        let model = ShareDraftModel()
+        model.open(actions: Self.actions(), newDraftRefusal: .notOnCloudflare)
+        try await waitUntil("the drafts to be read") { model.drafts != nil }
+        #expect(model.unavailable == nil)
+        #expect(!model.canShare)
+        await model.delete(Self.draft("old"))
+        #expect(model.unavailable == .notOnCloudflare)
+
+        let never = ShareDraftModel()
+        never.open(actions: Self.actions(list: .failure(.notPublished)), newDraftRefusal: .notOnCloudflare)
+        try await waitUntil("the drafts to be asked for") { never.failure != nil }
+        #expect(never.unavailable == .notOnCloudflare)
     }
 
     @Test("Stop works until the upload starts, and a stopped draft is no failure")
@@ -94,7 +129,7 @@ struct ShareDraftModelTests {
         }))
         try await waitUntil("the drafts to be read") { committed.drafts != nil }
         await committed.share()
-        #expect(committed.newDraftID == "new")
+        #expect(committed.newDraft?.id == "new")
     }
 
     @Test("a deleted draft leaves the list, and one that couldn't be deleted stays")

@@ -3503,7 +3503,9 @@ final class SiteWindowModel {
         isClosed = false
         // The site that this window showed until now.
         mastodonMove.stop()
+        // A new model, so that nothing that is still on its way for that site reaches this one's sheet.
         shareDraft.stop()
+        shareDraft = ShareDraftModel()
         oldPosts.stop()
         // SwiftUI's NSPersistentUIManager will happily restore a WindowGroup with a
         // nil payload, or one whose value no longer matches a known site (sites.json
@@ -4046,16 +4048,13 @@ final class SiteWindowModel {
         guard let site, canShareDraft else { return }
         let draftSite = DraftSharing.Site(
             id: site.id, sourceDirectory: site.sourceDirectory, configDirectory: site.configDirectory)
-        shareDraft.open(actions: .init(
-            list: { [deploy] in
-                await deploy.draftSharing(for: draftSite.sourceDirectory)?.drafts(of: draftSite)
-                    ?? .failure(.notOnCloudflare)
-            },
-            share: { [weak self] in await self?.share(draftSite) ?? .failure(.notReady) },
-            delete: { [deploy] id in
-                guard let sharing = deploy.draftSharing(for: draftSite.sourceDirectory) else { return .notOnCloudflare }
-                return await sharing.delete(id, of: draftSite)
-            }))
+        let sharing = deploy.draftSharing(for: draftSite.sourceDirectory)
+        shareDraft.open(
+            actions: .init(
+                list: { await sharing.drafts(of: draftSite) },
+                share: { [weak self] in await self?.share(draftSite) ?? .failure(.notReady) },
+                delete: { await sharing.delete($0, of: draftSite) }),
+            newDraftRefusal: deploy.newDraftRefusal(for: draftSite.sourceDirectory))
     }
 
     private func share(_ draftSite: DraftSharing.Site) async -> Result<SharedDraft, DraftSharing.Failure> {
@@ -4063,10 +4062,13 @@ final class SiteWindowModel {
         if hasUnsavedEdits { await saveAllEdits() }
         guard site?.id == draftSite.id else { return .failure(.notReady) }
         guard !hasUnsavedEdits else { return .failure(.unsavedChanges) }
-        return await deploy.shareDraft(
+        let result = await deploy.shareDraft(
             of: draftSite,
             containerControlProvider: { [preview] in await preview.activeContainerControl() },
             isOtherWorkRunning: { [backup, audit] in backup.isRunning || audit.isRunning || isStartingPublish })
+        // A background publish that came due meanwhile was put off, and nothing else tries it again.
+        invisiblePublish.retryPendingIfDeployable()
+        return result
     }
 
     /// Reads the publish history again, and returns whether the newest publish is a go-back.

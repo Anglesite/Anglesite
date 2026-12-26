@@ -959,6 +959,9 @@
     "Anglesite couldn't read your Cloudflare sign-in. Your edits are saved. Sign out of Cloudflare in Settings, then choose Publish Site to sign in again." : {
 
     },
+    "Anglesite couldn't read your other drafts." : {
+
+    },
     "Anglesite couldn't read your site's password." : {
 
     },

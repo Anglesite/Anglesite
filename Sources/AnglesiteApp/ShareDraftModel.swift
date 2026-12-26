@@ -24,7 +24,7 @@ final class ShareDraftModel {
     /// True until the upload starts. After that, nothing can stop the draft.
     private(set) var canStop = false
     /// The draft that was made while the sheet is open.
-    private(set) var newDraftID: SharedDraft.ID?
+    private(set) var newDraft: SharedDraft?
     private(set) var deletingID: SharedDraft.ID?
     /// Why the last thing the owner asked for didn't happen. Cleared by the next attempt.
     private(set) var failure: DraftSharing.Failure?
@@ -32,23 +32,32 @@ final class ShareDraftModel {
     @ObservationIgnored private var actions: Actions?
     @ObservationIgnored private var gate: PublishCancellation?
 
-    /// Why this site can't have drafts at all, which the sheet shows in place of everything else.
+    /// Why this site can't have a new draft, though it can have old ones: it published to Cloudflare
+    /// before, and publishes somewhere else now.
+    private(set) var newDraftRefusal: DraftSharing.Failure?
+
+    /// Why this site has no drafts and can't have any, which the sheet shows in place of everything else.
     var unavailable: DraftSharing.Failure? {
         switch failure {
-        case .emDashSite, .notOnCloudflare, .notPublished: failure
-        default: nil
+        case .emDashSite, .notOnCloudflare, .notPublished: newDraftRefusal ?? failure
+        default: drafts?.isEmpty == true ? newDraftRefusal : nil
         }
     }
 
-    var canShare: Bool { unavailable == nil && !isLoading && !isSharing && deletingID == nil }
+    var canShare: Bool { unavailable == nil && newDraftRefusal == nil && !isLoading && !isSharing && deletingID == nil }
 
     /// Opens the sheet and reads the drafts. While a draft is being made, it shows that one.
-    func open(actions: Actions) {
+    ///
+    /// - Parameters:
+    ///   - actions: What the sheet can do with the site.
+    ///   - newDraftRefusal: Why the site can't have a new draft, or `nil` when it can.
+    func open(actions: Actions, newDraftRefusal: DraftSharing.Failure? = nil) {
         sheetPresented = true
         guard !isSharing else { return }
         self.actions = actions
+        self.newDraftRefusal = newDraftRefusal
         drafts = nil
-        newDraftID = nil
+        newDraft = nil
         failure = nil
         Task { await reload() }
     }
@@ -70,7 +79,7 @@ final class ShareDraftModel {
         isSharing = true
         canStop = true
         failure = nil
-        newDraftID = nil
+        newDraft = nil
         let gate = PublishCancellation(onCommit: { [weak self] in
             Task { @MainActor [weak self] in self?.gateDidCommit() }
         })
@@ -85,8 +94,11 @@ final class ShareDraftModel {
         canStop = false
         switch result {
         case .success(let draft):
-            drafts = [draft] + (drafts ?? [])
-            newDraftID = draft.id
+            newDraft = draft
+            // The older drafts couldn't be read before. Their links work too, so this one must not look
+            // like the only one.
+            if drafts == nil { await reload() }
+            if let drafts, !drafts.contains(where: { $0.id == draft.id }) { self.drafts = [draft] + drafts }
         case .failure(.canceled):
             return
         case .failure(let reason):
@@ -115,6 +127,7 @@ final class ShareDraftModel {
             failure = reason
         } else {
             drafts?.removeAll { $0.id == draft.id }
+            if newDraft?.id == draft.id { newDraft = nil }
         }
     }
 }

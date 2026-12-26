@@ -787,12 +787,18 @@ final class DeployModel {
 
     // MARK: - Share a Draft (#2781)
 
-    /// Shares, lists and deletes the drafts of the site at `siteDirectory`, or `nil` when the site
-    /// doesn't publish to Cloudflare.
-    func draftSharing(for siteDirectory: URL) -> DraftSharing? {
-        (command.target(for: siteDirectory) as? CloudflareDeployTarget).map {
-            DraftSharing(tokenSource: $0.tokenSource, logCenter: logCenter)
-        }
+    /// Lists and deletes the drafts of the site at `siteDirectory`. A site that publishes somewhere
+    /// else now can still have drafts from when it published to Cloudflare, and their links work until
+    /// the owner deletes them.
+    func draftSharing(for siteDirectory: URL) -> DraftSharing {
+        let target = command.target(for: siteDirectory) as? CloudflareDeployTarget
+        return DraftSharing(
+            tokenSource: target?.tokenSource ?? CloudflareDeployTarget.keychainTokenSource, logCenter: logCenter)
+    }
+
+    /// Why the site at `siteDirectory` can't have a new draft, or `nil` when it can.
+    func newDraftRefusal(for siteDirectory: URL) -> DraftSharing.Failure? {
+        command.target(for: siteDirectory) is CloudflareDeployTarget ? nil : .notOnCloudflare
     }
 
     /// Builds the site and uploads it as a draft. The live site, its history and its settings stay as
@@ -810,7 +816,7 @@ final class DeployModel {
         of site: DraftSharing.Site, containerControlProvider: ContainerControlProvider,
         isOtherWorkRunning: @MainActor () -> Bool
     ) async -> Result<SharedDraft, DraftSharing.Failure> {
-        guard let sharing = draftSharing(for: site.sourceDirectory) else { return .failure(.notOnCloudflare) }
+        if let refusal = newDraftRefusal(for: site.sourceDirectory) { return .failure(refusal) }
         guard let container = await containerControlProvider(),
               !isRunning, !awaitingUserAction, !isWaitingForAnswerToPublish, !isOtherWorkRunning()
         else { return .failure(.notReady) }
@@ -821,7 +827,7 @@ final class DeployModel {
         else { return .failure(.failed(detail: "couldn't read which routes the site's Worker serves")) }
         let lease = suddenTerminationController.acquire()
         defer { lease.release() }
-        return await sharing.share(
+        return await draftSharing(for: site.sourceDirectory).share(
             site, wellKnownClaims: wellKnownClaims,
             executor: ContainerDeployExecutor(
                 control: container.control, siteID: container.siteID, configDirectory: site.configDirectory,
