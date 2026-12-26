@@ -1732,8 +1732,9 @@ final class DeployModel {
             // Read-modify-write (#1960): `SocialWorkerProvisionTarget.authorize` wrote
             // `workerProvisioned` into this same plist during the attempt — saving the
             // deploy-start `settings` snapshot would drop it.
+            let resources = provisionResult.resources
             do {
-                try await configStore.update { $0.provisionedWorkerResources = provisionResult.resources }
+                try await configStore.update { @Sendable in $0.provisionedWorkerResources = resources }
             } catch {
                 // Best-effort: the next publish finds the resources by name.
             }

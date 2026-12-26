@@ -170,7 +170,7 @@ enum SiteAssistantSessionFactory {
         // assistant would both append interview turns to the chat session's transcript and
         // re-enter that actor's single-flight session mid-drain.
         let designInterviewFactory: FoundationModelAssistant.DesignInterviewModelFactory? = packageURL.map { packageURL in
-            {
+            { @Sendable () async -> DesignInterviewModel in
                 // Read off the main actor — only DesignInterviewModel's init needs MainActor,
                 // and `.site-config` may live on slow (e.g. iCloud-backed) storage.
                 let businessType = SiteBusinessType.read(sourceDirectory: sourceDirectory) ?? ""

@@ -85,9 +85,9 @@ final class EmailForwardingModel {
             let outcome = await setup.run(request, sourceDirectory: sourceDirectory)
             switch outcome {
             case .waitingForConfirmation:
-                _ = try? await settings?.update { $0.pendingEmailForwarding = request }
+                _ = try? await settings?.update { @Sendable in $0.pendingEmailForwarding = request }
             case .forwarding:
-                _ = try? await settings?.update { $0.pendingEmailForwarding = nil }
+                _ = try? await settings?.update { @Sendable in $0.pendingEmailForwarding = nil }
             case .otherMailService, .addressHasOtherRule, .failed:
                 break
             }

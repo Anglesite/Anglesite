@@ -10,7 +10,7 @@ import AnglesiteTestSupport
         category: .canvasBackground, keyProps: [:], snippet: "s",
         placement: .init(kind: .background, allowedParents: nil))
 
-    static let modelJSON = """
+    nonisolated static let modelJSON = """
     {"version":"sha256:x","path":"src/pages/index.astro","tree":{"id":"n0","kind":"fragment","tag":null,"attrs":[],"span":[0,1],"loc":null,"children":[
       {"id":"n1","kind":"element","tag":"BODY","attrs":[],"span":[0,1],"loc":null,"children":[
         {"id":"n2","kind":"element","tag":"SECTION","attrs":[{"name":"class","value":"hero"}],"span":[0,1],"loc":null,"children":[]}
@@ -19,11 +19,11 @@ import AnglesiteTestSupport
     """
 
     @Test func fullFlowAppliesInsertBlock() async {
-        var appliedOp: String?
+        let appliedOp = LockedValue<String?>(nil)
         var enteredOverlay = false
         var exitedOverlay = false
         let router = TestEditRouter { message in
-            appliedOp = message.op
+            appliedOp.value = message.op
             return EditReply(id: message.id, status: .applied, message: nil)
         }
         let pageModelClient = PageModelClient { _, _ in
@@ -44,7 +44,7 @@ import AnglesiteTestSupport
         await controller.handlePick(click)
 
         #expect(exitedOverlay)
-        #expect(appliedOp == "insertBlock")
+        #expect(appliedOp.value == "insertBlock")
         #expect(controller.state == .succeeded)
     }
 
@@ -89,7 +89,7 @@ import AnglesiteTestSupport
             path: "/", element: .init(tag: "SECTION", id: nil, classes: ["hero"], nthChild: 1, ancestors: [], dataAnglesiteId: nil, dataTestId: nil, role: nil, ariaLabel: nil, textContent: nil))
 
         func indexApplied(for position: PlacementMatcher.InlinePosition) async -> Int? {
-            var applied: Int?
+            let applied = LockedValue<Int?>(nil)
             let controller = EffectPlacementController(
                 path: "src/pages/index.astro",
                 pageModelClient: PageModelClient { _, _ in
@@ -97,14 +97,14 @@ import AnglesiteTestSupport
                 },
                 editRouter: TestEditRouter { message in
                     if case .object(let component)? = message.component, case .int(let index)? = component["index"] {
-                        applied = index
+                        applied.value = index
                     }
                     return EditReply(id: message.id, status: .applied, message: nil)
                 })
             controller.inlinePosition = position
             controller.startPlacement(for: inlineEntry, enterOverlayMode: {}, exitOverlayMode: {})
             await controller.handlePick(click)
-            return applied
+            return applied.value
         }
 
         // The clicked SECTION is `<body>`'s only child (index 0 in the fixture tree).
@@ -214,6 +214,6 @@ import AnglesiteTestSupport
 /// target (e.g. `ComponentEditorModelStructureEditTests.RecordingRouter`) but closure-based since
 /// this suite only needs to observe the last applied op, not a full recording surface.
 private struct TestEditRouter: EditRouter {
-    let onApply: (EditMessage) -> EditReply
+    let onApply: @Sendable (EditMessage) -> EditReply
     func apply(_ message: EditMessage) async -> EditReply { onApply(message) }
 }

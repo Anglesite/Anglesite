@@ -577,7 +577,7 @@ private final class FakeInvertibleTransport: WYSIWYGServerInvertibleTransport, @
         return (.applied(model: model), nil)
     }
 
-    func onModelUpdate(_ listener: @escaping @Sendable (BlockModel) -> Void) async -> () -> Void { {} }
+    func onModelUpdate(_ listener: @escaping @Sendable (BlockModel) -> Void) async -> @Sendable () -> Void { {} }
 }
 
 extension WYSIWYGCanvasControllerTests {

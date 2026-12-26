@@ -87,7 +87,7 @@ struct BlockMoveTests {
             }
             return await inner.sendOp(envelope)
         }
-        func onModelUpdate(_ listener: @escaping @Sendable (BlockModel) -> Void) async -> () -> Void {
+        func onModelUpdate(_ listener: @escaping @Sendable (BlockModel) -> Void) async -> @Sendable () -> Void {
             await inner.onModelUpdate(listener)
         }
     }
@@ -163,7 +163,7 @@ struct BlockMoveTests {
 
     // MARK: - Component Editor outline
 
-    final class RecordingRouter: EditRouter {
+    @MainActor final class RecordingRouter: EditRouter {
         var lastMessage: EditMessage?
         func apply(_ message: EditMessage) async -> EditReply {
             lastMessage = message

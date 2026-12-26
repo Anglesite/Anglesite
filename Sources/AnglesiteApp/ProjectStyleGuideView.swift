@@ -176,7 +176,7 @@ private struct PickerConventionRow<Option: Hashable & CaseIterable & RawRepresen
 where Option.RawValue == String, Option.AllCases: RandomAccessCollection {
     let label: String
     let learned: Learned<Option>
-    let onSet: (Option) -> Void
+    let onSet: @MainActor (Option) -> Void
     let onClear: () -> Void
 
     var body: some View {
@@ -201,7 +201,7 @@ where Option.RawValue == String, Option.AllCases: RandomAccessCollection {
 private struct ToggleConventionRow: View {
     let label: String
     let learned: Learned<Bool>
-    let onSet: (Bool) -> Void
+    let onSet: @MainActor (Bool) -> Void
     let onClear: () -> Void
 
     var body: some View {

@@ -232,7 +232,7 @@ public actor SidecarWYSIWYGHostTransport: WYSIWYGServerInvertibleTransport {
 
     /// Listeners hear about a model ``refreshModel(knownVersion:)`` found changed (#2215) — not
     /// about the transport's own applied ops, whose result already carries the fresh model.
-    public func onModelUpdate(_ listener: @escaping @Sendable (BlockModel) -> Void) async -> () -> Void {
+    public func onModelUpdate(_ listener: @escaping @Sendable (BlockModel) -> Void) async -> @Sendable () -> Void {
         let token = UUID()
         listeners[token] = listener
         return { [weak self] in
