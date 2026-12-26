@@ -360,9 +360,7 @@ struct MicropubSiteConnectSheet: View {
         guard stillPending == 0 else {
             return ImportCompletionResult(importedCount: imported, completed: false)
         }
-        var settings = (try? await SiteConfigStore(configDirectory: configDirectory).load()) ?? SiteSettings()
-        settings.contentImportCompleted = true
-        try? await SiteConfigStore(configDirectory: configDirectory).save(settings)
+        _ = try? await SiteConfigStore(configDirectory: configDirectory).update { $0.contentImportCompleted = true }
         return ImportCompletionResult(importedCount: imported, completed: true)
     }
 

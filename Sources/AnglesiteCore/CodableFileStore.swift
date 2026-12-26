@@ -11,7 +11,7 @@ import Foundation
 /// save; ``ProjectConventionsStore`` treats its file as a re-derivable cache).
 ///
 /// Use ``json(fileURL:fileManager:outputFormatting:dateEncodingStrategy:dateDecodingStrategy:migrate:merge:)``
-/// or ``plist(fileURL:fileManager:outputFormat:migrate:)`` for the two formats already in use across
+/// or ``plist(fileURL:fileManager:outputFormat:migrate:merge:)`` for the two formats already in use across
 /// Core; the memberwise initializer accepts a custom `encode`/`decode` pair for anything else.
 public struct CodableFileStore<Value: Codable & Sendable>: Sendable {
     /// Rewrites raw file bytes before they reach `decode`, for a format-version bump that changes
@@ -35,7 +35,7 @@ public struct CodableFileStore<Value: Codable & Sendable>: Sendable {
     public var url: URL { fileURL }
 
     /// Creates a store with a custom encode/decode pair. Prefer ``json(fileURL:fileManager:outputFormatting:dateEncodingStrategy:dateDecodingStrategy:migrate:merge:)``
-    /// or ``plist(fileURL:fileManager:outputFormat:migrate:)`` unless neither format fits.
+    /// or ``plist(fileURL:fileManager:outputFormat:migrate:merge:)`` unless neither format fits.
     public init(
         fileURL: URL,
         fileManager: FileManager = .default,
@@ -138,7 +138,8 @@ extension CodableFileStore {
         fileURL: URL,
         fileManager: FileManager = .default,
         outputFormat: PropertyListSerialization.PropertyListFormat = .xml,
-        migrate: Migrate? = nil
+        migrate: Migrate? = nil,
+        merge: Merge? = nil
     ) -> CodableFileStore<Value> {
         CodableFileStore(
             fileURL: fileURL,
@@ -151,7 +152,8 @@ extension CodableFileStore {
             decode: { data in
                 try PropertyListDecoder().decode(Value.self, from: data)
             },
-            migrate: migrate
+            migrate: migrate,
+            merge: merge
         )
     }
 }

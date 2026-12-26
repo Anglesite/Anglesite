@@ -451,7 +451,7 @@ struct AnglesiteContainerProbe {
 
         let configStore = SiteConfigStore(configDirectory: AnglesitePackage(url: package).configURL)
         do {
-            try await configStore.save(SiteSettings())
+            try await configStore.update { $0 = SiteSettings() }
         } catch {
             print("WORKER-TOGGLE: FAIL — could not save initial (empty) settings: \(error)")
             return 1
@@ -481,7 +481,7 @@ struct AnglesiteContainerProbe {
 
         let activated = SiteSettings(activeWorkerIDs: ["indieauth"])
         do {
-            try await configStore.save(activated)
+            try await configStore.update { $0 = activated }
         } catch {
             print("WORKER-TOGGLE: FAIL — could not save activated settings: \(error)")
             await runtime.stop()
@@ -504,7 +504,7 @@ struct AnglesiteContainerProbe {
 
         let deactivated = SiteSettings()
         do {
-            try await configStore.save(deactivated)
+            try await configStore.update { $0 = deactivated }
         } catch {
             print("WORKER-TOGGLE: FAIL — could not save deactivated settings: \(error)")
             await runtime.stop()

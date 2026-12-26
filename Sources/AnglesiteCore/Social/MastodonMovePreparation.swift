@@ -101,18 +101,19 @@ struct MastodonMovePreparation: Sendable {
     private func switchOnFediverse() async throws -> Bool {
         let store = SiteConfigStore(configDirectory: configDirectory)
         do {
-            var settings = try await store.load()
+            let sourceDirectory = sourceDirectory
             let active = DeployCoordinator.resolveActiveWorkerIDs(
-                settings: settings, sourceDirectory: sourceDirectory).ids ?? []
+                settings: try await store.load(), sourceDirectory: sourceDirectory).ids ?? []
             let missing = Self.workerIDs.filter { !active.contains($0) }
             guard !missing.isEmpty else { return false }
-            for id in missing {
-                settings.activeWorkerIDs = DeployCoordinator.toggledActiveWorkerIDs(
-                    workerID: id, isOn: true, settings: settings, sourceDirectory: sourceDirectory)
+            try await store.update { settings in
+                for id in missing {
+                    settings.activeWorkerIDs = DeployCoordinator.toggledActiveWorkerIDs(
+                        workerID: id, isOn: true, settings: settings, sourceDirectory: sourceDirectory)
+                }
             }
-            try await store.save(settings)
-            _ = await DeployCoordinator.syncWorkerActivationToAnglesiteJSON(
-                configStore: store, sourceDirectory: sourceDirectory, settings: settings)
+            await DeployCoordinator.syncWorkerActivationToAnglesiteJSON(
+                configStore: store, sourceDirectory: sourceDirectory)
             return true
         } catch {
             throw Problem.notSaved("\(error)")

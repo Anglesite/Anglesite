@@ -143,25 +143,34 @@ public enum DeployCoordinator {
         return ids.sorted()
     }
 
-    /// Write-through for the Workers Settings tab toggle (#1172): mirrors `settings.activeWorkerIDs`
+    /// Write-through for the Workers Settings tab toggle (#1172): mirrors the saved `activeWorkerIDs`
     /// into `Source/anglesite.json`'s `workers.active` declaration, then records the synced value
     /// back into `Config/settings.plist` so `resolveActiveWorkerIDs` can tell a successful sync
     /// apart from a `Config/`-only write. Best-effort, like every other write-through call site
     /// (`CustomDomainAttachCommand`, `HardenExecutor`, `EmailSetupExecutor`): a git-tracked-file
     /// write failure must never block the Settings tab toggle the caller already committed to
     /// `Config/` — it just leaves `resolveActiveWorkerIDs` on the `Config/` fallback until the next
-    /// successful call. Returns `settings` unchanged if the `anglesite.json` write fails.
+    /// successful call.
+    ///
+    /// Both files are written inside one ``SiteConfigStore/update(_:)``, from the ids on disk at
+    /// that moment. So when two toggles overlap, the snapshot always describes the declaration that
+    /// was written with it.
+    ///
+    /// - Parameters:
+    ///   - configStore: The site's settings, with the new `activeWorkerIDs` already saved.
+    ///   - sourceDirectory: The site's `Source/` directory.
+    /// - Returns: The settings as saved, or `nil` if `Config/settings.plist` couldn't be written.
+    @discardableResult
     public static func syncWorkerActivationToAnglesiteJSON(
-        configStore: SiteConfigStore, sourceDirectory: URL, settings: SiteSettings
-    ) async -> SiteSettings {
-        let saved = DomainConfigStore.update(sourceDirectory: sourceDirectory) { config in
-            config.workers = DomainConfig.Workers(active: settings.activeWorkerIDs)
+        configStore: SiteConfigStore, sourceDirectory: URL
+    ) async -> SiteSettings? {
+        try? await configStore.update { settings in
+            let active = settings.activeWorkerIDs
+            let declared = DomainConfigStore.update(sourceDirectory: sourceDirectory) { config in
+                config.workers = DomainConfig.Workers(active: active)
+            }
+            if declared { settings.activeWorkerIDsMigratedToAnglesiteJSON = active }
         }
-        guard saved else { return settings }
-        var updated = settings
-        updated.activeWorkerIDsMigratedToAnglesiteJSON = settings.activeWorkerIDs
-        try? await configStore.save(updated)
-        return updated
     }
 
     /// Builds a `SiteGraphExplorerSnapshot` for `siteID` only when `contentGraph` has actually

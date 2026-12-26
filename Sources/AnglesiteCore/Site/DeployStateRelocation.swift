@@ -56,14 +56,15 @@ public enum DeployStateRelocation {
         if !plan.legacyMarkerKeys.isEmpty {
             let siteConfigURL = sourceDirectory.appendingPathComponent(WebsiteAnalyticsAsset.configRelativePath)
             if let config = try? String(contentsOf: siteConfigURL, encoding: .utf8) {
-                var settings = (try? SiteConfigStore.read(from: configDirectory, fileManager: fileManager)) ?? SiteSettings()
-                if SiteConfigFile.value(forKey: "CF_WORKER_DEPLOYED", in: config) != nil { settings.workerDeployed = true }
-                if SiteConfigFile.value(forKey: "CF_WORKER_PROVISIONED", in: config) != nil { settings.workerProvisioned = true }
-                if let bucket = SiteConfigFile.value(forKey: "CF_SOURCE_BUCKET", in: config)?
-                    .trimmingCharacters(in: .whitespacesAndNewlines), !bucket.isEmpty {
-                    settings.sourceBundleBucket = bucket
+                let moved = try? SiteConfigStore.update(in: configDirectory, fileManager: fileManager) { settings in
+                    if SiteConfigFile.value(forKey: "CF_WORKER_DEPLOYED", in: config) != nil { settings.workerDeployed = true }
+                    if SiteConfigFile.value(forKey: "CF_WORKER_PROVISIONED", in: config) != nil { settings.workerProvisioned = true }
+                    if let bucket = SiteConfigFile.value(forKey: "CF_SOURCE_BUCKET", in: config)?
+                        .trimmingCharacters(in: .whitespacesAndNewlines), !bucket.isEmpty {
+                        settings.sourceBundleBucket = bucket
+                    }
                 }
-                if (try? SiteConfigStore.write(settings, to: configDirectory, fileManager: fileManager)) != nil {
+                if moved != nil {
                     let stripped = SiteConfigFile.remove(plan.legacyMarkerKeys, from: config)
                     if (try? stripped.write(to: siteConfigURL, atomically: true, encoding: .utf8)) != nil {
                         touched.append(WebsiteAnalyticsAsset.configRelativePath)

@@ -1961,12 +1961,14 @@ final class PlistEditorModel {
         }
         guard let configDirectory else { return }
         let store = SiteConfigStore(configDirectory: configDirectory)
-        var settings = (try? await store.load()) ?? workerSettings
-        settings.activeWorkerIDs = DeployCoordinator.toggledActiveWorkerIDs(
-            workerID: workerID, isOn: isOn, settings: settings, sourceDirectory: sourceDirectory
-        )
+        let sourceDirectory = sourceDirectory
+        var settings: SiteSettings
         do {
-            try await store.save(settings)
+            settings = try await store.update {
+                $0.activeWorkerIDs = DeployCoordinator.toggledActiveWorkerIDs(
+                    workerID: workerID, isOn: isOn, settings: $0, sourceDirectory: sourceDirectory
+                )
+            }
         } catch {
             workersFailure = OwnerFacingCopy.failure(
                 String(localized: "Anglesite couldn't save the Worker change."),
@@ -1976,8 +1978,8 @@ final class PlistEditorModel {
             return
         }
         settings = await DeployCoordinator.syncWorkerActivationToAnglesiteJSON(
-            configStore: store, sourceDirectory: sourceDirectory, settings: settings
-        )
+            configStore: store, sourceDirectory: sourceDirectory
+        ) ?? settings
         workerSettings = settings
         workersFailure = nil
         for groupIndex in workerGroups.indices {
@@ -2007,10 +2009,9 @@ final class PlistEditorModel {
         guard let configDirectory else { return }
         let store = SiteConfigStore(configDirectory: configDirectory)
         guard enabled else {
-            var settings = (try? await store.load()) ?? workerSettings
-            settings.inboxCaptureEnabled = false
+            let settings: SiteSettings
             do {
-                try await store.save(settings)
+                settings = try await store.update { $0.inboxCaptureEnabled = false }
             } catch {
                 inboxCaptureFailure = OwnerFacingCopy.failure(
                     String(localized: "Anglesite couldn't save the inbox capture setting."),
@@ -2045,10 +2046,9 @@ final class PlistEditorModel {
             inboxCaptureFailure = OwnerFacingCopy.failure(String(localized: "Your Cloudflare sign-in doesn't allow Anglesite to store messages. Sign in again in Settings ▸ Advanced, then try again."))
             return
         }
-        var settings = (try? await store.load()) ?? workerSettings
-        settings.inboxCaptureEnabled = true
+        let settings: SiteSettings
         do {
-            try await store.save(settings)
+            settings = try await store.update { $0.inboxCaptureEnabled = true }
         } catch {
             inboxCaptureFailure = OwnerFacingCopy.failure(
                 String(localized: "Anglesite couldn't save the inbox capture setting."),
@@ -2241,11 +2241,8 @@ final class PlistEditorModel {
     func setPublishToAtmosphere(_ isOn: Bool) async {
         guard let configDirectory else { return }
         let store = SiteConfigStore(configDirectory: configDirectory)
-        var settings = (try? await store.load()) ?? socialSettings
-        settings.publishToAtmosphere = isOn
         do {
-            try await store.save(settings)
-            socialSettings = settings
+            socialSettings = try await store.update { $0.publishToAtmosphere = isOn }
             socialFailure = nil
         } catch {
             socialFailure = OwnerFacingCopy.failure(
@@ -2262,10 +2259,8 @@ final class PlistEditorModel {
     func setMarkdownForAgentsEnabled(_ enabled: Bool) async {
         guard let configDirectory else { return }
         let store = SiteConfigStore(configDirectory: configDirectory)
-        var settings = (try? await store.load()) ?? SiteSettings()
-        settings.markdownForAgentsDisabled = enabled ? nil : true
         do {
-            try await store.save(settings)
+            try await store.update { $0.markdownForAgentsDisabled = enabled ? nil : true }
             markdownForAgentsEnabled = enabled
             markdownForAgentsFailure = nil
         } catch {
@@ -2283,10 +2278,8 @@ final class PlistEditorModel {
     func setExternalLinkCheckEnabled(_ enabled: Bool) async {
         guard let configDirectory else { return }
         let store = SiteConfigStore(configDirectory: configDirectory)
-        var settings = (try? await store.load()) ?? SiteSettings()
-        settings.externalLinkCheckEnabled = enabled ? true : nil
         do {
-            try await store.save(settings)
+            try await store.update { $0.externalLinkCheckEnabled = enabled ? true : nil }
             externalLinkCheckEnabled = enabled
             externalLinkCheckFailure = nil
         } catch {

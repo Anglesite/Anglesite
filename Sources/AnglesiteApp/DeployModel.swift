@@ -1276,9 +1276,7 @@ final class DeployModel {
     func useNewActivityPubHandleAndRetry() async {
         guard let pending = pendingDeploy, let change = activityPubHandleRenameChange else { return }
         let configStore = SiteConfigStore(configDirectory: pending.configDirectory)
-        var settings = (try? await configStore.load()) ?? SiteSettings()
-        settings.activityPubHandleRenameAcknowledged = change.to
-        try? await configStore.save(settings)
+        _ = try? await configStore.update { $0.activityPubHandleRenameAcknowledged = change.to }
         pendingDeploy = nil
         activityPubHandleRenameChange = nil
         // Deliberately NOT clearing activityPubHandleRenameConfirmationPresented here — same

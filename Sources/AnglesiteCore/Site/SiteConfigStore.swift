@@ -335,29 +335,60 @@ public struct SiteSettings: Sendable, Codable, Equatable {
     }
 }
 
-/// Reads/writes `Config/settings.plist` for one package. Per-window; owned by the site window.
+/// Reads and changes `Config/settings.plist` for one package.
 ///
-/// Forward infrastructure established by #242 P4 alongside the chat-history relocation into
-/// `Config/`. Its first consumer — applying `SiteSettings.displayName` to the displayed site name —
-/// is tracked in #266; until then `Config/` holds chat history and this settings file.
+/// Many parts of the app change this file, often at the same time: a publish records what it
+/// deployed while the owner flips a switch in Settings. Each of them makes its own store, so actor
+/// isolation alone doesn't keep them apart. ``update(_:)`` does: it holds one lock per file, shared
+/// by every store in the process, from the read to the write. It is the only way to change the file
+/// from outside this module.
+///
+/// A write never loses what this version of the app can't read. A field that a newer version added
+/// stays in the file, and a file that doesn't decode is refused rather than replaced.
+///
+/// The lock covers this process only. A change that iCloud Drive brings in from another Mac still
+/// lands as a whole file.
 public actor SiteConfigStore {
-    private let store: CodableFileStore<SiteSettings>
+    /// Why ``update(_:)`` changed nothing.
+    public enum UpdateError: Error, Equatable, LocalizedError {
+        /// `settings.plist` exists, but this version of the app can't decode it.
+        case undecodable
+
+        public var errorDescription: String? {
+            "Anglesite can't read this site's settings file, so it didn't replace the file."
+        }
+    }
+
+    /// One lock per `settings.plist` path, shared by every store in the process. `NSLock` rather
+    /// than an actor for the reason `DomainConfigStore` gives: the critical section is one small
+    /// read and one small write, and synchronous callers need it too.
+    private static let fileLocks = SharedInstanceCache<NSLock>()
+
+    /// Top-level keys that earlier builds wrote and this one has replaced. Every other key that
+    /// ``SiteSettings`` doesn't know is kept on a write, so these must be named to go away.
+    private static let retiredKeys: Set<String> = [
+        "inboxCaptureAccountID", "inboxCaptureKVNamespaceID", "webmentionReceivePaidPlanAcknowledged",
+    ]
+
+    private let configDirectory: URL
+    private let fileManager: FileManager
 
     /// Points the store at `<configDirectory>/settings.plist` — the package's app-owned
     /// `Config/` directory, never the git-tracked `Source/`. `fileManager` is injectable for
     /// tests.
     public init(configDirectory: URL, fileManager: FileManager = .default) {
-        self.store = Self.makeStore(configDirectory: configDirectory, fileManager: fileManager)
+        self.configDirectory = configDirectory
+        self.fileManager = fileManager
     }
 
     /// Load settings, or a default (empty) `SiteSettings` when the file is absent or undecodable.
     ///
-    /// A decode failure falls back to defaults rather than throwing: settings are non-critical
-    /// (every field is optional with a sensible default), so a config written by a newer build, or
-    /// a corrupt one, must never block opening a site — the next `save` rewrites it cleanly. I/O
-    /// errors reading an existing file still throw.
+    /// A decode failure falls back to defaults rather than throwing: every field is optional with
+    /// a sensible default, so a file from a newer build, or a corrupt one, must never block
+    /// opening a site. ``update(_:)`` does not use this fallback, so the defaults never reach the
+    /// disk. I/O errors reading an existing file still throw.
     public func load() throws -> SiteSettings {
-        try Self.loadSettings(using: store)
+        try Self.read(from: configDirectory, fileManager: fileManager)
     }
 
     /// Synchronous, actor-independent read of a package's `settings.plist`. Same contract as
@@ -374,36 +405,132 @@ public actor SiteConfigStore {
         from configDirectory: URL,
         fileManager: FileManager = .default
     ) throws -> SiteSettings {
-        try Self.loadSettings(using: makeStore(configDirectory: configDirectory, fileManager: fileManager))
+        do {
+            return try loadSettings(using: makeStore(configDirectory: configDirectory, fileManager: fileManager))
+        } catch UpdateError.undecodable {
+            return SiteSettings()
+        }
     }
 
-    /// Synchronous, actor-independent write of a package's `settings.plist` — the counterpart to
-    /// ``read(from:fileManager:)`` for synchronous call sites (`DeployStateRelocation`, which runs
-    /// inside the synchronous existing-site migration pass). Same blocking-I/O caveat as `read`.
-    public nonisolated static func write(
+    /// Changes the settings in one step: reads the file, applies `body` and writes the result,
+    /// with no other write in between.
+    ///
+    /// Always change the value that `body` receives, never a copy loaded earlier. A copy misses
+    /// what other parts of the app wrote since (#1960).
+    ///
+    /// - Parameter body: Changes the settings as they are on disk now. It runs while the file's
+    ///   lock is held, so it must not call back into a `SiteConfigStore` for the same site.
+    /// - Returns: The settings as saved.
+    /// - Throws: ``UpdateError/undecodable`` when the file exists and doesn't decode, a read or
+    ///   write error, or whatever `body` throws. The file is then unchanged.
+    @discardableResult
+    public func update(_ body: @Sendable (inout SiteSettings) throws -> Void) throws -> SiteSettings {
+        try Self.update(in: configDirectory, fileManager: fileManager, body)
+    }
+
+    /// ``update(_:)`` for synchronous call sites (`DeployStateRelocation`, which runs inside the
+    /// synchronous existing-site migration pass). Same blocking-I/O caveat as
+    /// ``read(from:fileManager:)``.
+    ///
+    /// - Parameters:
+    ///   - configDirectory: The package's `Config/` directory.
+    ///   - fileManager: Injectable for tests.
+    ///   - body: Changes the settings as they are on disk now. See ``update(_:)``.
+    /// - Returns: The settings as saved.
+    /// - Throws: As ``update(_:)`` does.
+    @discardableResult
+    public nonisolated static func update(
+        in configDirectory: URL,
+        fileManager: FileManager = .default,
+        _ body: (inout SiteSettings) throws -> Void
+    ) throws -> SiteSettings {
+        let store = makeStore(configDirectory: configDirectory, fileManager: fileManager)
+        let lock = fileLocks.instance(forKey: store.url.standardizedFileURL.path) { NSLock() }
+        lock.lock()
+        defer { lock.unlock() }
+
+        var settings = try loadSettings(using: store)
+        try body(&settings)
+        try store.save(settings)
+        return settings
+    }
+
+    /// Replaces every field. Only for setting up a test: a caller in the app that has a whole
+    /// `SiteSettings` to write has a stale one, and must use ``update(_:)``.
+    func save(_ settings: SiteSettings) throws {
+        try update { $0 = settings }
+    }
+
+    /// The synchronous counterpart to `save(_:)`, for the same use.
+    nonisolated static func write(
         _ settings: SiteSettings,
         to configDirectory: URL,
         fileManager: FileManager = .default
     ) throws {
-        try makeStore(configDirectory: configDirectory, fileManager: fileManager).save(settings)
+        try update(in: configDirectory, fileManager: fileManager) { $0 = settings }
     }
 
     private static func makeStore(configDirectory: URL, fileManager: FileManager) -> CodableFileStore<SiteSettings> {
-        .plist(fileURL: configDirectory.appendingPathComponent("settings.plist"), fileManager: fileManager)
+        .plist(
+            fileURL: configDirectory.appendingPathComponent("settings.plist"),
+            fileManager: fileManager,
+            merge: keepUnknownFields)
     }
 
-    /// Shared `load()`/`read(from:)` body. Deliberately reads the file once and reuses those same
-    /// bytes for both the primary decode and the legacy-field migration below, rather than going
-    /// through ``CodableFileStore/loadOrDefault(_:)`` (which would swallow the `Data(contentsOf:)`
-    /// I/O error this method must still propagate — #1917 review).
+    /// The settings on disk, or empty settings when there is no file. Throws
+    /// ``UpdateError/undecodable`` for a file that doesn't decode, and the read's own error for one
+    /// that can't be read. Reads the file once and uses those same bytes for the decode and for the
+    /// legacy-field migration below.
     private static func loadSettings(using store: CodableFileStore<SiteSettings>) throws -> SiteSettings {
         guard store.exists() else { return SiteSettings() }
         let data = try Data(contentsOf: store.url)
         guard var settings = try? PropertyListDecoder().decode(SiteSettings.self, from: data) else {
-            return SiteSettings()
+            throw UpdateError.undecodable
         }
         migrateLegacyInboxCaptureFields(into: &settings, from: data)
         return settings
+    }
+
+    /// The `CodableFileStore.Merge` hook that carries fields this version doesn't know over to the
+    /// new file, at the top level and inside nested records. A field it does know is never carried
+    /// over, so setting one to `nil` clears it.
+    ///
+    /// Known and unknown are told apart by decoding the existing file and encoding it again: what
+    /// doesn't come back is unknown. Arrays are replaced whole.
+    @Sendable
+    private static func keepUnknownFields(new: Data, existing: Data?) throws -> Data {
+        guard let existing,
+              let settings = try? PropertyListDecoder().decode(SiteSettings.self, from: existing),
+              let old = try propertyList(existing),
+              let known = try propertyList(PropertyListEncoder().encode(settings)),
+              var merged = try propertyList(new),
+              carryUnknownFields(of: old.filter { !retiredKeys.contains($0.key) }, known: known, into: &merged)
+        else { return new }
+        return try PropertyListSerialization.data(fromPropertyList: merged, format: .xml, options: 0)
+    }
+
+    private static func propertyList(_ data: Data) throws -> [String: Any]? {
+        try PropertyListSerialization.propertyList(from: data, format: nil) as? [String: Any]
+    }
+
+    /// Returns whether there was anything to carry.
+    private static func carryUnknownFields(
+        of old: [String: Any], known: [String: Any], into new: inout [String: Any]
+    ) -> Bool {
+        var carried = false
+        for (key, value) in old {
+            if known[key] == nil {
+                new[key] = value
+                carried = true
+            } else if let value = value as? [String: Any], let known = known[key] as? [String: Any],
+                      // A nested record that is gone from `new` was cleared, with everything in it.
+                      var record = new[key] as? [String: Any],
+                      carryUnknownFields(of: value, known: known, into: &record) {
+                new[key] = record
+                carried = true
+            }
+        }
+        return carried
     }
 
     /// One-time, read-only migration for `inboxCaptureAccountID`/`inboxCaptureKVNamespaceID`
@@ -413,7 +540,8 @@ public actor SiteConfigStore {
     /// without this, a `settings.plist` written by that old manual-setup step would lose its ids
     /// on the next load. Only fills `provisionedWorkerResources` when it doesn't already carry
     /// inbox ids of its own — a value the new Settings UI wrote always wins over a stale legacy
-    /// one. Not persisted here; the next `save()` naturally rewrites the file in the new shape.
+    /// one. Not persisted here; the next ``update(_:)`` rewrites the file in the new shape and drops
+    /// the old keys (`retiredKeys`).
     private static func migrateLegacyInboxCaptureFields(into settings: inout SiteSettings, from data: Data) {
         guard settings.provisionedWorkerResources?.inboxAccountID == nil,
               settings.provisionedWorkerResources?.inboxKVNamespaceID == nil,
@@ -429,24 +557,5 @@ public actor SiteConfigStore {
     private struct LegacyInboxCaptureFields: Decodable {
         var inboxCaptureAccountID: String?
         var inboxCaptureKVNamespaceID: String?
-    }
-
-    /// Persist settings to `settings.plist` (XML plist, atomic), creating `Config/` if needed.
-    public func save(_ settings: SiteSettings) throws {
-        try store.save(settings)
-    }
-
-    /// Load, mutate, save — the read-modify-write every marker write should use (#1960). Several
-    /// independent writers touch `settings.plist` during one deploy (the deploy target's
-    /// `workerDeployed`/`workerProvisioned` markers and `deployedSourceBundleCommit`, then
-    /// `DeployCoordinator.persistProvisionedResources`); each must start from the file's current
-    /// contents rather than a snapshot loaded at deploy start, or the last writer silently drops
-    /// the earlier ones' fields. Returns the settings as saved.
-    @discardableResult
-    public func update(_ body: (inout SiteSettings) throws -> Void) throws -> SiteSettings {
-        var settings = try load()
-        try body(&settings)
-        try save(settings)
-        return settings
     }
 }

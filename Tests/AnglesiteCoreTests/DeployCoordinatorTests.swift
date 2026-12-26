@@ -742,13 +742,13 @@ struct DeployCoordinatorTests {
     func syncWorkerActivationWritesDeclarationAndRecordsSnapshot() async throws {
         let dir = try temporaryDirectory()
         let configStore = SiteConfigStore(configDirectory: dir)
-        let settings = SiteSettings(activeWorkerIDs: ["websub", "indieauth"])
+        try await configStore.update { $0.activeWorkerIDs = ["websub", "indieauth"] }
 
         let updated = await DeployCoordinator.syncWorkerActivationToAnglesiteJSON(
-            configStore: configStore, sourceDirectory: dir, settings: settings
+            configStore: configStore, sourceDirectory: dir
         )
 
-        #expect(updated.activeWorkerIDsMigratedToAnglesiteJSON == ["websub", "indieauth"])
+        #expect(updated?.activeWorkerIDsMigratedToAnglesiteJSON == ["websub", "indieauth"])
         let declared = try DomainConfigStore(sourceDirectory: dir).load()
         #expect(declared.workers?.active == ["websub", "indieauth"])
         // The returned settings were also persisted to Config/, not just returned.
@@ -761,15 +761,29 @@ struct DeployCoordinatorTests {
         let dir = try temporaryDirectory()
         try DomainConfigStore(sourceDirectory: dir).save(DomainConfig(domain: .init(hostname: "example.com")))
         let configStore = SiteConfigStore(configDirectory: dir)
-        let settings = SiteSettings(activeWorkerIDs: ["websub"])
+        try await configStore.update { $0.activeWorkerIDs = ["websub"] }
 
-        _ = await DeployCoordinator.syncWorkerActivationToAnglesiteJSON(
-            configStore: configStore, sourceDirectory: dir, settings: settings
+        await DeployCoordinator.syncWorkerActivationToAnglesiteJSON(
+            configStore: configStore, sourceDirectory: dir
         )
 
         let declared = try DomainConfigStore(sourceDirectory: dir).load()
         #expect(declared.domain?.hostname == "example.com")
         #expect(declared.workers?.active == ["websub"])
+    }
+
+    @Test("syncing keeps a setting that was saved after the caller's own change")
+    func syncWorkerActivationKeepsLaterSettings() async throws {
+        let dir = try temporaryDirectory()
+        let configStore = SiteConfigStore(configDirectory: dir)
+        try await configStore.update { $0.activeWorkerIDs = ["websub"] }
+        try await SiteConfigStore(configDirectory: dir).update { $0.workerDeployed = true }
+
+        await DeployCoordinator.syncWorkerActivationToAnglesiteJSON(
+            configStore: configStore, sourceDirectory: dir
+        )
+
+        #expect(try await configStore.load().workerDeployed == true)
     }
 
     // MARK: - toggledActiveWorkerIDs (#1172 review follow-up)
