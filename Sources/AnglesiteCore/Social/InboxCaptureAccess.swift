@@ -9,7 +9,7 @@ public enum InboxCaptureAccess: Sendable, Equatable {
     case notSignedIn
     /// Signed in, without the permission to store messages (Workers KV).
     case notAllowed
-    /// Cloudflare didn't answer any question, for example offline.
+    /// Cloudflare didn't answer every question, for example because the connection dropped.
     case unknown
 
     public static func check(
@@ -18,6 +18,6 @@ public enum InboxCaptureAccess: Sendable, Equatable {
         guard let token, !token.isEmpty else { return .notSignedIn }
         let capabilities = await prober.probe(token: token, zoneID: nil)
         if capabilities.contains(.kv) { return .allowed }
-        return capabilities.isEmpty ? .unknown : .notAllowed
+        return capabilities.contains(.account) ? .notAllowed : .unknown
     }
 }

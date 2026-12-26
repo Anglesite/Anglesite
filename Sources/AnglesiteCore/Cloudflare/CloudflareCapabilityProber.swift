@@ -36,10 +36,11 @@ public struct CloudflareCapabilityProber: Sendable {
 
         var probes: [(TokenCapability, String)] = []
         if let accountID = await firstAccountID(token: token) {
+            // Removed again below if one of these checks gets no answer.
+            caps.insert(.account)
             probes += [
                 (.workers, "accounts/\(accountID)/workers/scripts"),
                 (.turnstile, "accounts/\(accountID)/challenges/widgets"),
-                (.registrar, "accounts/\(accountID)/registrar/domains"),
                 (.kv, "accounts/\(accountID)/storage/kv/namespaces?per_page=1"),
             ]
         }
@@ -54,8 +55,10 @@ public struct CloudflareCapabilityProber: Sendable {
             ]
         }
         for (cap, path) in probes {
-            if await allowed(path, token: token) {
-                caps.insert(cap)
+            switch await allowed(path, token: token) {
+            case true?: caps.insert(cap)
+            case false?: break
+            case nil: if path.hasPrefix("accounts/") { caps.remove(.account) }
             }
         }
         return caps
@@ -71,8 +74,9 @@ public struct CloudflareCapabilityProber: Sendable {
         return envelope.result?.first?.id
     }
 
-    private func allowed(_ path: String, token: String) async -> Bool {
-        guard let (_, http) = try? await get(path, token: token) else { return false }
+    /// `nil` when no answer came, for example because the connection dropped.
+    private func allowed(_ path: String, token: String) async -> Bool? {
+        guard let (_, http) = try? await get(path, token: token) else { return nil }
         return http.statusCode != 401 && http.statusCode != 403
     }
 
