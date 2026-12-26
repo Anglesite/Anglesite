@@ -109,7 +109,7 @@ var packageTargets: [Target] = [
         name: "AnglesiteBridge",
         dependencies: ["AnglesiteCore", "AnglesiteBridgeCore"],
         path: "Sources/AnglesiteBridge",
-        swiftSettings: strictConcurrency
+        swiftSettings: swift6Mode
     ),
     .target(
         name: "AnglesiteIOS",
@@ -207,7 +207,7 @@ var packageTargets: [Target] = [
         name: "AnglesiteIOSTests",
         dependencies: ["AnglesiteIOS", "AnglesiteSiteModel", "AnglesiteCore", "AnglesiteTestSupport"],
         path: "Tests/AnglesiteIOSTests",
-        swiftSettings: strictConcurrency
+        swiftSettings: swift6Mode
     ),
     // #1968 (D2 of the 2026-09-08 product-direction decisions): the non-Mac app and extension
     // targets are real product code and need real test coverage, but every one of them is an
@@ -236,7 +236,7 @@ var packageTargets: [Target] = [
         name: "AnglesiteMobileCoreTests",
         dependencies: ["AnglesiteMobileCore", "AnglesiteIOS", "AnglesiteCore", "AnglesiteTestSupport"],
         path: "Tests/AnglesiteMobileCoreTests",
-        swiftSettings: strictConcurrency
+        swiftSettings: swift6Mode
     ),
     .target(
         name: "AnglesiteQuickLookUI",
@@ -413,7 +413,7 @@ packageTargets.append(contentsOf: [
             .product(name: "Logging", package: "swift-log"),
         ],
         path: "Sources/AnglesiteP2P",
-        swiftSettings: strictConcurrency
+        swiftSettings: swift6Mode
     ),
     .executableTarget(
         name: "anglesite-p2p-demo",
@@ -425,7 +425,7 @@ packageTargets.append(contentsOf: [
         name: "AnglesiteP2PTests",
         dependencies: ["AnglesiteP2P", "AnglesiteTestSupport", .product(name: "MCP", package: "swift-sdk")],
         path: "Tests/AnglesiteP2PTests",
-        swiftSettings: strictConcurrency,
+        swiftSettings: swift6Mode,
         linkerSettings: webRTCTestRPath
     ),
     // Anywhere runtime P1 (#1208): the Mac helper's implementation library —
@@ -452,7 +452,7 @@ packageTargets.append(contentsOf: [
         name: "AnglesiteRemoteTests",
         dependencies: ["AnglesiteRemote", "AnglesiteCore", "AnglesiteTestSupport", .product(name: "MCP", package: "swift-sdk")],
         path: "Tests/AnglesiteRemoteTests",
-        swiftSettings: strictConcurrency,
+        swiftSettings: swift6Mode,
         linkerSettings: webRTCTestRPath
     ),
 ])
