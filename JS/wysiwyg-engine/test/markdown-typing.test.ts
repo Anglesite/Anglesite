@@ -125,9 +125,9 @@ describe("Markdown at the start of a paragraph (#2831)", () => {
       expect(page().replaceAll("&nbsp;", " ")).toBe(`${html}</p>`);
     });
 
-  it.each(["##", "-", "1.", ">"])("%s that was there when the edit started stays text", (mark) => {
+  it.each(["##", "-", "1.", "&gt;"])("%s that was there when the edit started stays text", (mark) => {
     // After Undo, or on purpose: the owner wants the characters.
-    setUp(`<p>${mark.replace(">", "&gt;")}</p>`);
+    setUp(`<p>${mark}</p>`);
     edit(true);
     type(" a");
     expect(document.body.children).toHaveLength(1);
