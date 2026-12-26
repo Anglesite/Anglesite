@@ -168,7 +168,7 @@ function bundledSiteFiles(): Record<string, string> {
 
 /**
  * Whether the article pages may offer WebP copies of an article's main picture (#2754), as the
- * expression Vite puts in place of `__ANGLESITE_IMAGE_COPIES__` (`src/components/MainImage.astro`).
+ * expression Vite puts in place of `__ANGLESITE_IMAGE_COPIES__` (`src/lib/MainImage.astro`).
  */
 function imageCopiesDefine(): Record<string, string> {
   const manifest = siteFile("node_modules/@emdash-cms/cloudflare/package.json");

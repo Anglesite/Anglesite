@@ -428,7 +428,8 @@ async function download(base, address) {
 
 /**
  * Publishes an article whose main picture is `file`, through EmDash's API as its editor does, and
- * returns the picture's address. `size` is what the editor's browser measured.
+ * returns the picture's address and its id in the media library. `size` is what the editor's
+ * browser measured.
  */
 async function publishWithPicture(base, token, { slug, title, file, name, size }) {
   const form = new FormData();
@@ -452,18 +453,20 @@ async function publishWithPicture(base, token, { slug, title, file, name, size }
   check(draft.status === 201, `an article with ${name} as its main picture is saved (HTTP ${draft.status}: ${draft.text.slice(0, 200)})`);
   const published = await request(base, `/_emdash/api/content/articles/${draft.json.data.item.id}/publish`, { method: "POST", token, body: {} });
   check(published.status === 200, `publishing it succeeds (HTTP ${published.status}: ${published.text.slice(0, 200)})`);
-  return `/_emdash/api/media/file/${storageKey}`;
+  return { id, address: `/_emdash/api/media/file/${storageKey}` };
 }
 
 /** The main picture of an article (#2754): smaller WebP copies, and the original when one can't be made. */
 async function checkMainPicture(base, token) {
   // The `sharp` that Astro installs, found as scripts/webp-copies.ts finds it.
   const sharp = createRequire(createRequire(join(site, "package.json")).resolve("astro/package.json"))("sharp");
+  const photoOf = (dimensions) =>
+    sharp({ create: { ...dimensions, channels: 3, background: "#808080", noise: { type: "gaussian", mean: 128, sigma: 20 } } })
+      .jpeg({ quality: 90 })
+      .toBuffer();
   const size = { width: 1600, height: 900 };
-  const photo = await sharp({ create: { ...size, channels: 3, background: "#808080", noise: { type: "gaussian", mean: 128, sigma: 20 } } })
-    .jpeg({ quality: 90 })
-    .toBuffer();
-  const address = await publishWithPicture(base, token, { slug: "harbor-photo", title: "Harbor photo", file: photo, name: "harbor.jpg", size });
+  const photo = await photoOf(size);
+  const { id, address } = await publishWithPicture(base, token, { slug: "harbor-photo", title: "Harbor photo", file: photo, name: "harbor.jpg", size });
 
   const page = await request(base, "/articles/harbor-photo/");
   const tag = mainPictureTag(page.text, "the article page");
@@ -485,10 +488,30 @@ async function checkMainPicture(base, token) {
   const listed = srcsetAddresses(mainPictureTag(list.text, "the article list"));
   check([...listed.values()].join() === [...copies.values()].join(), "the article list offers the same copies, so they are converted once");
 
+  // EmDash's "Replace" gives the picture a new file at the same address, here a portrait one, and
+  // leaves the article as it was saved. The page must follow the new file's size.
+  const portrait = { width: 900, height: 1600 };
+  const form = new FormData();
+  form.append("file", new Blob([await photoOf(portrait)], { type: "image/jpeg" }), "harbor.jpg");
+  form.append("width", String(portrait.width));
+  form.append("height", String(portrait.height));
+  const replaced = await fetch(new URL(`/_emdash/api/media/${id}/replace`, base), {
+    method: "PUT",
+    headers: { Authorization: `Bearer ${token}`, "X-EmDash-Request": "1" },
+    body: form,
+    signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
+  });
+  check(replaced.status === 200, `EmDash replaces the picture's file (HTTP ${replaced.status}: ${(await replaced.text()).slice(0, 200)})`);
+  const replacedTag = mainPictureTag((await request(base, "/articles/harbor-photo/")).text, "the article page");
+  check(
+    replacedTag.includes(' width="900"') && replacedTag.includes(' height="1600"') && [...srcsetAddresses(replacedTag).keys()].join() === "640,900",
+    "after that, the page gives the new file's size and offers copies of it",
+  );
+
   // Bytes no decoder can read make the binding fail, as it also does when the month's free
   // conversions are used up. The visitor must still get the file that the owner uploaded.
   const damaged = Buffer.from("not a picture");
-  const damagedAddress = await publishWithPicture(base, token, { slug: "damaged-photo", title: "Damaged photo", file: damaged, name: "damaged.jpg", size });
+  const { address: damagedAddress } = await publishWithPicture(base, token, { slug: "damaged-photo", title: "Damaged photo", file: damaged, name: "damaged.jpg", size });
   const damagedPage = await request(base, "/articles/damaged-photo/");
   const damagedTag = mainPictureTag(damagedPage.text, "the page of the article with the damaged picture");
   check(damagedTag.includes(` src="${damagedAddress}"`), "its src is the original");

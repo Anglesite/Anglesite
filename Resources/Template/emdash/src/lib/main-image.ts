@@ -4,7 +4,7 @@
  * EmDash's image endpoint (`/_image`) makes the copies on request with the Worker's `IMAGES`
  * binding (Cloudflare Images), as it does for the pictures in an article's text. The original's
  * address stays the picture's `src`, so its `u-photo`, the feeds, the share image and the
- * Standard.site record don't change. `components/MainImage.astro` writes the markup.
+ * Standard.site record don't change. `MainImage.astro` writes the markup.
  *
  * Cloudflare's other way, `/cdn-cgi/image/` addresses, isn't used: Cloudflare, not the Worker,
  * decides there what a visitor gets when a conversion fails, and only a real account can show it.
@@ -45,23 +45,49 @@ const CONTENT_WIDTH = 1152;
 const ENDPOINT_KEY = /^[A-Za-z0-9._-]+$/;
 
 /**
- * The copies to offer for `image`, or `undefined` when only its original is shown: a picture from
- * another site, one whose size isn't stored (the browser couldn't tell which copy to load), and
- * any type but JPEG and PNG, which are the ones `scripts/webp-copies.ts` converts for built pages.
+ * The storage key of a picture that can get copies, or `undefined` when only its original is shown:
+ * a picture from another site, and any type but JPEG and PNG, which are the ones
+ * `scripts/webp-copies.ts` converts for built pages.
  */
-export function imageCopies(image: StoredImage | undefined): ImageCopies | undefined {
+export function convertibleKey(image: StoredImage | undefined): string | undefined {
   if (!image || image.src || (image.provider ?? "local") !== "local") return undefined;
   // Without a storage key the address holds EmDash's media id, which only its file route resolves.
   const key = image.meta?.storageKey;
   if (typeof key !== "string" || !ENDPOINT_KEY.test(key)) return undefined;
   const convertible = image.mimeType ? /^image\/(?:jpeg|png)$/i.test(image.mimeType) : /\.(?:jpe?g|png)$/i.test(key);
+  return convertible ? key : undefined;
+}
+
+/**
+ * The copies to offer for `image`, or `undefined` when only its original is shown. That includes a
+ * picture whose size isn't known: the browser couldn't tell which copy to load.
+ */
+export function imageCopies(image: StoredImage | undefined): ImageCopies | undefined {
+  if (!image || convertibleKey(image) === undefined) return undefined;
   const { width, height } = image;
-  if (!convertible || !isPixels(width) || !isPixels(height)) return undefined;
+  if (!isPixels(width) || !isPixels(height)) return undefined;
 
   const largest = Math.min(width, LARGEST_COPY);
   // A copy nearly as wide as the largest one saves a visitor little, and would count as one more.
   const smaller = COPY_WIDTHS.filter((copy) => copy <= largest * 0.8);
   return { width, height, widths: [...smaller, largest] };
+}
+
+/** A picture's size in pixels, as EmDash's media library has it. */
+export interface MediaSize {
+  width: number | null;
+  height: number | null;
+}
+
+/**
+ * `article` with its main picture's size taken from `sizes` (by storage key), or removed when it
+ * isn't there. The size saved in the article itself is from the day the article was saved, and
+ * EmDash's "Replace" gives a picture a new file, of any shape, without changing the article.
+ */
+export function withImageSize<T extends { image?: StoredImage }>(article: T, sizes: ReadonlyMap<string, MediaSize>): T {
+  if (!article.image) return article;
+  const size = sizes.get(convertibleKey(article.image) ?? "");
+  return { ...article, image: { ...article.image, width: size?.width ?? undefined, height: size?.height ?? undefined } };
 }
 
 /** The `sizes` for a picture `width` pixels wide, which `MainImage.astro` never shows wider than its column. */

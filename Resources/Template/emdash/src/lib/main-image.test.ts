@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { imageCopies, imageSizes, sendsOriginalOnFailure, type StoredImage } from "./main-image.ts";
+import { imageCopies, imageSizes, sendsOriginalOnFailure, withImageSize, type StoredImage } from "./main-image.ts";
 
 /** A photo as EmDash stores it in an article's image field, with `changes`. */
 function stored(changes: Partial<StoredImage> = {}): StoredImage {
@@ -56,6 +56,22 @@ test("no copies when the size isn't stored", () => {
     assert.equal(imageCopies(stored(size)), undefined, JSON.stringify(size));
   }
   assert.equal(imageCopies(undefined), undefined);
+});
+
+test("the media library's size replaces the one saved in the article", () => {
+  const article = { slug: "vote", image: stored() };
+  const replaced = withImageSize(article, new Map([["01KDGD0000PHOTO.jpg", { width: 900, height: 1600 }]]));
+  assert.deepEqual(imageCopies(replaced.image), { width: 900, height: 1600, widths: [640, 900] });
+  assert.equal(replaced.slug, "vote");
+  assert.equal(article.image.width, 4000, "the article passed in isn't changed");
+});
+
+test("a picture whose size the media library doesn't know gets no copies", () => {
+  for (const sizes of [new Map(), new Map([["01KDGD0000PHOTO.jpg", { width: null, height: null }]])]) {
+    assert.equal(imageCopies(withImageSize({ image: stored() }, sizes).image), undefined);
+  }
+  const without: { image?: StoredImage } = {};
+  assert.equal(withImageSize(without, new Map()), without);
 });
 
 test("sizes: the picture's own width, up to the template's column", () => {

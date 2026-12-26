@@ -2,9 +2,12 @@
 // An article's main picture, on its page and in the article list (#2754). The original's address
 // stays in `src`, for `u-photo` and for a browser that can't choose; the WebP copies are in `srcset`.
 // EmDash's own `Image` component isn't used here, because it puts a copy's address in `src`.
+// It is in `src/lib/`, not `src/components/`, because the app replaces its own files in a site, and
+// an owner's component could have the same name there.
 import { getImage } from "astro:assets";
-import type { ArticleView } from "../lib/emdash-articles.ts";
-import { imageSizes } from "../lib/main-image.ts";
+import { readConfig } from "../../scripts/config.ts";
+import type { ArticleView } from "./emdash-articles.ts";
+import { imageSizes } from "./main-image.ts";
 
 interface Props {
   article: Pick<ArticleView, "image" | "imageAlt" | "imageCopies">;
@@ -15,9 +18,11 @@ declare const __ANGLESITE_IMAGE_COPIES__: boolean | undefined;
 
 const { image, imageAlt, imageCopies } = Astro.props.article;
 
-/** The `srcset` and `sizes` of the copies, or nothing when this build can't make them. */
+/** The `srcset` and `sizes` of the copies, or nothing when the owner turned them off or this build can't make them. */
 async function copyAttributes(): Promise<{ srcset?: string; sizes?: string }> {
   if (!image || !imageCopies) return {};
+  // The owner's switch for the whole site, as for the built pages (`scripts/anglesite-harness.ts`).
+  if (readConfig("WEBP_COPIES")?.toLowerCase() === "off") return {};
   if (typeof __ANGLESITE_IMAGE_COPIES__ !== "boolean" || !__ANGLESITE_IMAGE_COPIES__) return {};
   // Astro converts only pictures with a full address. The endpoint reads the file from storage by
   // the address's path, and never fetches it.
@@ -38,10 +43,12 @@ const copies = await copyAttributes();
   <img class="u-photo" {...copies} src={image} alt={imageAlt} width={imageCopies?.width} height={imageCopies?.height} />
 )}
 
-{/* The width and height above are the original's, for its shape. `:where()` lets any rule of the site win. */}
+{/* The width and height above are the original's, for its shape. `:where()` lets any rule of the site
+    win, and `object-fit` keeps the shape when such a rule limits the height. */}
 <style is:global>
   :where(.h-entry > img.u-photo) {
     max-width: 100%;
     height: auto;
+    object-fit: contain;
   }
 </style>
