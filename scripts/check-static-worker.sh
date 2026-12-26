@@ -47,7 +47,10 @@ deploy_prebuilt() {
     rm -rf "$WORK/publish"
     mkdir -p "$WORK/publish/.cloudflare"
     cp -R .cloudflare/output "$WORK/publish/.cloudflare/output"
-    (cd "$WORK/publish" && app_cf deploy --prebuilt --no-provision)
+    # Not in a subshell: `cleanup` puts the site's `cf` back after a failure, and has to see AWAY.
+    pushd "$WORK/publish" >/dev/null
+    app_cf deploy --prebuilt --no-provision
+    popd >/dev/null
 }
 
 rm -rf "$PROJECT"
