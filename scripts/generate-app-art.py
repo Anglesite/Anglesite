@@ -9,7 +9,7 @@ The mark is a spray-painted, electric blue `</>` over a yellow anglesite gem in 
 seen from the top. The design and its rules are in
 docs/specs/2026-12-26-spray-paint-identity-decision.md.
 
-    scripts/generate-app-art.py              # draw all of it (about a minute)
+    scripts/generate-app-art.py              # draw all of it (about five minutes)
     scripts/generate-app-art.py icon         # only the icons
     scripts/generate-app-art.py about wall panels
 
@@ -20,9 +20,10 @@ seed, so the same versions of the libraries draw the same pictures.
 Writes:
   icon    Resources/Assets.xcassets/AppIcon.appiconset, Resources/SafariExtension/images and the
           Help Book icon
-  about   Resources/Assets.xcassets/AboutArt.imageset
+  about   Resources/Assets.xcassets/AboutArt*.imageset, with the neon on, partly on and off
   wall    Resources/Assets.xcassets/SprayWall.imageset
   panels  Resources/Assets.xcassets/Phase*.imageset, the three panels of the loading screen
+  motion  Resources/Assets.xcassets/Phase*Loop.imageset and Phase*Gas.imageset, their moving pictures
 """
 import json
 import sys
@@ -211,8 +212,9 @@ def gem_top(detail, cx=512, cy=517, R=238):
         F.append(([P(a+22.5, .74), P(a+45, 1), P(a+22.5, 1)], L(a+34, .30)*(.98 if i % 2 else .58)))
     return F
 
-def mark(px, detail=2):
-    """the mark on its wall, in linear light. detail is 2 from 128 px, 1 at 64, .5 at 32, 0 at 16 px"""
+def mark(px, detail=2, on=None):
+    """the mark on its wall, in linear light. detail is 2 from 128 px, 1 at 64, .5 at 32, 0 at 16 px.
+    on: how much each of the three strokes glows, from 0 to 1, for the neon flicker"""
     cv = Canvas(px, 31); F = gem_top(detail)
     v = np.zeros_like(cv.x); st = np.zeros_like(cv.x); lines = np.zeros_like(cv.x)
     for p, b in F:
@@ -239,6 +241,9 @@ def mark(px, detail=2):
         for x, y, l, w in [(232, 548, 196, 7.5), (360, 690, 138, 8), (466, 742, 118, 7.5), (786, 560, 178, 8), (676, 690, 92, 6.5), (296, 626, 92, 5)]:
             c, _ = cv.drip(x, y, l, w); cov = np.maximum(cov, c); core = np.maximum(core, c*.32)
     e = cov*(.35+core)
+    if on:      # a stroke that is off gives no light, and neither do its drips
+        near = np.argmin([np.min([cv.seg(*a[:2], *b[:2])[0] for a, b in zip(p, p[1:])], 0) for p in strokes], 0)
+        lamp = np.array(on, np.float32)[near]; e = e*lamp
     B = [(10, .45), (34, .34), (90, .26), (200, .16)] if detail == 2 else [(20, .32), (70, .26), (180, .2)] if detail in (1, .5) else [(50, .26)]
     glow = sum(a*cv.blur(e, sg) for sg, a in B)
     gl = st*np.clip(v, 0, 1); gg = .22*cv.blur(gl, 26)+.24*cv.blur(gl, 80)
@@ -251,15 +256,16 @@ def mark(px, detail=2):
     if detail == 2:   # yellow overspray round the stone, and grain in the facets
         soft = cv.blur(st, 9)+.5*cv.blur(st, 24); cg = np.maximum(st, smooth(.2, 1.15, soft*(1+.7*cv.noise(.8)))*.55*(1-st))
         v = np.where(st > .5, v+.022*cv.noise(1.1)+.025*cv.fbm(60, 4), .52)
-    face = ramp(np.clip(v, 0, 1), GOLD)
+    face = ramp(np.clip(v, 0, 1), GOLD)*(1 if on is None else .22+.78*np.mean(on))
     # the paint is a blue lamp: the dark facets and the rim pick it up
     face = face+hexc('#1c4dff')*(np.clip(glow, 0, 1.2)*.16*(1.05-np.clip(v, 0, 1)))[..., None]
     rgb = bg*(1-cg[..., None])+face*cg[..., None]
-    if detail: rgb = rgb+(lines*st)[..., None]*hexc('#fff3c4')*{2: .42, 1: .28, .5: 0}[detail]
+    if detail: rgb = rgb+(lines*st)[..., None]*hexc('#fff3c4')*{2: .42, 1: .28, .5: 0}[detail]*(1 if on is None else .22+.78*np.mean(on))
     # paint casts a soft dark edge on the stone, so that blue reads on yellow
     sh = np.clip(cv.blur(cov, 13 if detail else 20)*1.25, 0, 1)*st*(1-cov); rgb = rgb*(1-.80*sh[..., None])+hexc('#0a2fd0')*(sh*.55)[..., None]
     paint = ramp(np.clip(.44+.56*core, 0, 1))
     if detail == 2: paint = paint*(1+.10*cv.noise(1.2)[..., None]*(1-core[..., None]))
+    if on: paint = paint*lamp[..., None]+(hexc('#1b2b66')*(.55+.35*np.clip(core, 0, 1.2))[..., None])*(1-lamp[..., None])
     rgb = rgb*(1-cov[..., None])+paint*cov[..., None]*1.18+glow[..., None]*hexc('#1a5bff')*.13*(1-.6*st[..., None])
     return cv, rgb
 
@@ -311,8 +317,13 @@ CROWD = [
     (892, 862, 50, 'spikes', [(-1, (-2.0, .8), (-1.9, -1.7), 'fist'), (1, (1.7, .4), (1.4, -2.9), 'horns')]),
 ]
 
-def panel(kind, lit, sign, px=448):
-    """one panel of the loading screen: painted when lit, a chalk outline when not"""
+def dance(i, x, y, r, hair, arms, t):
+    """one person of the crowd at time t of the loop: everybody jumps, not quite together, and pumps the fists"""
+    ph = (i*.29) % .34; a = 3*t+ph; jump = abs(np.sin(np.pi*a))**.8*(.5 if i < 3 else .95)*r; pump = .42*np.sin(2*np.pi*a+.9+i)
+    return x+.10*r*np.sin(2*np.pi*(t+i*.4)), y-jump, r, hair, [(s, (e[0], e[1]+pump*.5), (h[0]+.12*s*np.sin(2*np.pi*a), h[1]+pump), k) for s, e, h, k in arms]
+
+def panel(kind, lit, sign, px=448, t=None):
+    """one panel of the loading screen: painted when lit, a chalk outline when not. t: the time in the loop, for motion"""
     cv = Canvas(px, 5); h, alb = wall(cv, hexc('#262b3c'), .5, [], pits=False)
     aa = 1/cv.k
     if kind == 'group':
@@ -323,9 +334,14 @@ def panel(kind, lit, sign, px=448):
         rgb = lin(m)
         if not lit: rgb = lin(np.repeat((m@np.array([.2,.3,.5]))[..., None], 3, 2)*np.array([.62,.68,.9]))*.22+alb*.10
         if lit:     # stage smoke, lit by the sign
-            smoke = np.exp(-((cv.y-760)/150)**2)*np.clip(1+.30*cv.fbm(110, 4), .3, 2)*np.clip(1-3*rgb.max(-1), 0, 1)
+            dark = np.clip(1-3*rgb.max(-1), 0, 1); clouds = cv.fbm(110, 4)
+            if t is not None:
+                clouds = (clouds+1.1*np.cos(2*np.pi*t)*cv.fbm(90, 3)+1.1*np.sin(2*np.pi*t)*cv.fbm(90, 3))/1.35
+                rgb = sign_gas(cv, rgb, n/px, t)
+            smoke = np.exp(-((cv.y-760)/150)**2)*np.clip(1+.30*clouds, .3, 2)*dark
             rgb = rgb+smoke[..., None]*hexc('#1c55ff')*.85
         for i, (x, y, r, hair, arms) in enumerate(CROWD):
+            if t is not None: x, y, r, hair, arms = dance(i, x, y, r, hair, arms, t)
             d = fan(cv, x, y, r, hair, arms); a = np.clip(.5-d/aa, 0, 1)[..., None]; far = i < 3
             rim = np.exp(-(np.maximum(-d, 0)/(3 if far else 4.5))**1.3)*np.clip(1.15-(cv.y-y)/(r*2.6), 0, 1.15)
             inside = hexc('#0a1a66')*.6 if far and lit else hexc('#04060f')
@@ -353,12 +369,126 @@ def panel(kind, lit, sign, px=448):
     return tonemap(rgb*(1-cov[..., None])+p*cov[..., None]*1.15+glow[..., None]*hexc('#1a5bff')*.15)
 
 
+# ---------------------------------------------------------------- motion
+# Every scene is a loop of FRAMES pictures, side by side on one long sheet. `NeonSheet` in NeonMotion.swift
+# has the same number, and the speed: 24 pictures in a second.
+FRAMES = 32
+
+def cycle(keys, t):
+    """a smooth closed curve through (time, value) keys; time goes from 0 to 1"""
+    k = np.array(keys, float); T = np.concatenate([k[:, 0]-1, k[:, 0], k[:, 0]+1]); V = np.tile(k[:, 1], 3)
+    i = int(np.searchsorted(T, t, side='right'))-1; h = T[i+1]-T[i]; u = (t-T[i])/h
+    m = [(V[j+1]-V[j-1])/(T[j+1]-T[j-1]) for j in (i, i+1)]
+    return (2*u**3-3*u**2+1)*V[i]+(u**3-2*u**2+u)*h*m[0]+(3*u**2-2*u**3)*V[i+1]+(u**3-u**2)*h*m[1]
+
+# The angles of one leg through one step cycle, in degrees: hip forward, knee bent, toe up.
+GAIT = {
+    'walk': dict(hip=[(0, 27), (.12, 23), (.30, 5), (.50, -16), (.62, -8), (.75, 17), (.88, 30)],
+                 knee=[(0, 5), (.14, 15), (.35, 5), (.50, 14), (.62, 46), (.73, 62), (.88, 24)],
+                 toe=[(0, 18), (.10, 0), (.40, 0), (.50, -14), (.62, -40), (.75, -14), (.88, 10)],
+                 lean=4, arm=24, elbow=26, bounce=0),
+    'run': dict(hip=[(0, 34), (.15, 20), (.30, -8), (.40, -26), (.55, -14), (.70, 30), (.85, 58)],
+                knee=[(0, 20), (.15, 38), (.30, 22), (.40, 18), (.55, 82), (.70, 112), (.85, 68)],
+                toe=[(0, 8), (.15, 0), (.30, -14), (.40, -34), (.55, -40), (.70, -10), (.85, 8)],
+                lean=17, arm=46, elbow=92, bounce=2.6)}
+
+def stride(kind, t):
+    """the limbs of the person at time t, as (points, width) in the 100-unit box, and the head"""
+    g = GAIT[kind]; at = lambda a: np.array([np.sin(np.radians(a)), np.cos(np.radians(a))])
+    legs = []
+    for ph in (0, .5):
+        h, k, f = (cycle(g[n], (t+ph) % 1) for n in ('hip', 'knee', 'toe'))
+        knee = 18.5*at(h); ankle = knee+17.5*at(h-k); a = np.radians(f+(h-k if kind == 'run' and h-k < -40 else 0))
+        legs.append((knee, ankle, ankle+7.5*np.array([np.cos(a), -np.sin(a)])))
+    if kind == 'walk': hip = np.array([48, 89-max(max(l[1][1], l[2][1]) for l in legs)])     # the lower foot stays on the ground
+    else: hip = np.array([46, 53+g['bounce']*np.cos(4*np.pi*(t-.18))])
+    neck = np.array([hip[0]+25*np.sin(np.radians(g['lean'])), hip[1]-25*np.cos(np.radians(g['lean']))])
+    L = [([neck, hip], 5.4)]
+    for i, ph in enumerate((.5, 0)):
+        if kind == 'walk' and i == 1:     # this arm holds the spray can up and moves only a little
+            b = 1.2*np.sin(2*np.pi*t); L.append(([neck+[1, 2], neck+[11, 14+b*.5], neck+[21, 9+b]], 3.1)); can = neck+[23, 2+b]; continue
+        s = g['arm']*np.cos(2*np.pi*(t+ph)); e = neck+[0, 2]+14*at(s-g['lean']*.4); w = e+13*at(s-g['lean']*.4+g['elbow'])
+        L.append(([neck+[0, 2], e, w], 3.1))
+    for k, a, f in legs: L.append(([hip+[0, 1], hip+k, hip+a, hip+f], 3.7))
+    head = neck+np.array([3+g['lean']*.25, -15])
+    return L, head, (can if kind == 'walk' else None)
+
+def neon(cv, limbs, head, t):
+    """distance to the tubes, and the bright gas that runs out along them. The gas moves a whole number of waves in a loop."""
+    d = np.full_like(cv.x, 1e9); gas = np.zeros_like(cv.x)
+    for pts, w in limbs:
+        s0, w = 0, w*8
+        for (ax, ay), (bx, by) in zip(U(pts), U(pts)[1:]):
+            q, u = cv.seg(ax, ay, bx, by); L = np.hypot(bx-ax, by-ay)
+            side = ((cv.x-ax)*(by-ay)-(cv.y-ay)*(bx-ax))/L; s = s0+u*L; s0 += L
+            near = q-w < d; d = np.where(near, q-w, d); gas = np.where(near, stream(s, side, w, t), gas)
+    hx, hy = U([head])[0]; q = np.hypot(cv.x-hx, cv.y-hy); r = 7.4*8; a = np.arctan2(cv.y-hy, cv.x-hx)
+    swirl = np.exp(-((q-r*.52)/(r*.26))**2)*(.5+.5*np.sin(2*a-4*np.pi*t))**2+.5*np.exp(-(q/(r*.35))**2)
+    near = q-r < d
+    return np.where(near, q-r, d), np.where(near, swirl, gas)
+
+def stream(s, side, w, t):
+    """gas in a tube: a thread that wanders from wall to wall, with bright knots that travel along it"""
+    way = w*.34*(np.sin(2*np.pi*(s/150-t))+.6*np.sin(2*np.pi*(s/83-2*t)+1.3))
+    thread = np.exp(-((side-way)/(w*.36))**2)
+    knots = (.5+.5*np.sin(2*np.pi*(s/128-2*t)))**3+.45*(.5+.5*np.sin(2*np.pi*(s/71-3*t)+2))**4
+    return thread*(.30+.95*knots)
+
+def person(kind, t, gas_t, px=448):
+    """one frame of the walker or the runner"""
+    cv = Canvas(px, 5); h, alb = wall(cv, hexc('#262b3c'), .5, [], pits=False)
+    L, head, can = stride(kind, t); d, gas = neon(cv, L, head, gas_t); soft = 11
+    if can is not None:
+        x, y = U([can])[0]; q = np.minimum(np.maximum(np.abs(cv.x-x)-25, np.abs(cv.y-y)-46), np.maximum(np.abs(cv.x-x)-11, np.abs(cv.y-y+58)-12))
+        gas = np.where(q < d, .45, gas); d = np.minimum(d, q)
+    n1, n2 = cv.noise(1.6), cv.noise(1.8); dens = smooth(soft*1.2, -soft*1.6, d+n1*soft*.4)
+    if can is None:       # lines of speed that run back past the runner
+        ex = np.zeros_like(cv.x)
+        for i, y in enumerate((30, 44, 57, 70)):
+            u = (gas_t*2+i*.37) % 1; x1 = 40-34*u; a, b = U([(x1-20, y), (x1+6, y)]); q, k = cv.seg(*a, *b)
+            ex = np.maximum(ex, np.exp(-(q/14)**2)*k*.95*np.sin(np.pi*u)*np.clip(1+.4*n2, 0, 1))
+    else:                 # the spray leaves the can in puffs that grow and fade
+        ex = np.zeros_like(cv.x); sx, sy = x+20, y-58
+        for i in range(4):
+            u = (gas_t*2+i/4) % 1; q = np.hypot(cv.x-sx-130*u, (cv.y-sy)+26*u*u); ex = np.maximum(ex, np.exp(-(q/(20+66*u))**2)*np.clip(.9+.6*n2, 0, 1.2)*(1-u)**.8*.95)
+    cov = np.maximum(dens, ex); inner = smooth(4, -30, d)
+    val = .34+.24*inner+.50*np.clip(gas, 0, 1.2)*inner
+    e = cov*(.30+.95*val); glow = .5*cv.blur(e, 18)+.4*cv.blur(e, 60)+.25*cv.blur(e, 160)
+    rgb = light(cv, h, alb, glow, hexc('#0b46ff')*1.15, .42)
+    p = ramp(np.clip(np.where(dens > ex, val, .45), 0, 1))
+    return tonemap(rgb*(1-cov[..., None])+p*cov[..., None]*1.15+glow[..., None]*hexc('#1a5bff')*.15)
+
+def sign_gas(cv, rgb, k, t):
+    """gas that moves in the three strokes of the lit sign, which has the scale k in its panel"""
+    P = lambda pts: [(512+(x-512)*k, 384+(y-517)*k) for x, y in pts]
+    w = 30*k
+    for i, pts in enumerate(([(362, 324), (196, 518), (356, 704)], [(575, 254), (458, 744)], [(670, 326), (830, 520), (668, 706)])):
+        pts, s0, d, g = P(pts), 40*i, np.full_like(cv.x, 1e9), np.zeros_like(cv.x)
+        for (ax, ay), (bx, by) in zip(pts, pts[1:]):
+            q, u = cv.seg(ax, ay, bx, by); L = np.hypot(bx-ax, by-ay); side = ((cv.x-ax)*(by-ay)-(cv.y-ay)*(bx-ax))/L
+            near = q < d; g = np.where(near, stream(s0+u*L, side, w, t), g); d = np.minimum(d, q); s0 += L
+        inside = smooth(w*1.05, w*.55, d)[..., None]; g = np.clip(g, 0, 1.2)[..., None]
+        rgb = rgb*(1-inside)+inside*ramp(.50+.48*g[..., 0])*1.1
+    return rgb
+
+def motion():
+    """the loops of the loading screen: a scene while its phase runs, and a still person with moving gas after it"""
+    sign = tonemap(mark(896, 1)[1])
+    sheet('PhaseWalkLoop', lambda t: person('walk', t, t)); sheet('PhaseWalkGas', lambda t: person('walk', 0, t))
+    sheet('PhaseRunLoop', lambda t: person('run', t*2 % 1, t)); sheet('PhaseRunGas', lambda t: person('run', 0, t))
+    sheet('PhaseSignLoop', lambda t: panel('group', True, sign, t=t))
+
+def sheet(name, frame):
+    n = 224; im = Image.new('RGB', (FRAMES*n, n))
+    for i in range(FRAMES): im.paste(picture(frame(i/FRAMES)).resize((n, n), Image.LANCZOS), (i*n, 0))
+    image_set(name, im, quality=82)
+
 # ---------------------------------------------------------------- output
 def picture(l): return Image.fromarray((srgb(l)*255+.5).astype(np.uint8))
 
-def image_set(name, im, kind='jpg'):
+def image_set(name, im, kind='jpg', quality=90):
     d = ASSETS/f'{name}.imageset'; d.mkdir(exist_ok=True); f = f'{name}@2x.{kind}'
-    im.save(d/f, **({'quality': 90, 'subsampling': 0} if kind == 'jpg' else {}))
+    im.save(d/f, **({'quality': quality, 'subsampling': 0 if quality > 85 else 2} if kind == 'jpg' else {}))
     c = {'images': [{'idiom': 'universal', 'scale': '1x'}, {'filename': f, 'idiom': 'universal', 'scale': '2x'}],
          'info': {'author': 'xcode', 'version': 1}}
     (d/'Contents.json').write_text(json.dumps(c, indent=2, separators=(',', ' : '))+'\n')
@@ -385,12 +515,17 @@ def plain_wall(w, h, seed=3, glow=None):
     return tonemap(light(cv, hm, alb, g, hexc('#0b46ff')*.62, .50))[:h, :w]
 
 def about():
-    """400 × 500 points: the mark fades into the wall, and the lower part stays quiet for the text"""
-    base = picture(plain_wall(800, 1000, glow=(400, 350, .16))); n = 660
-    m = picture(tonemap(mark(1536, 2)[1])).resize((n, n), Image.LANCZOS)
+    """400 × 500 points: the mark fades into the wall, and the lower part stays quiet for the text.
+    The neon flicker needs two more pictures: with every stroke off, and with only the last one off."""
+    for name, on in (('AboutArt', None), ('AboutArtOff', (0, 0, 0)), ('AboutArtPartial', (1, 1, 0))): image_set(name, about_art(on))
+
+def about_art(on):
+    share = 1 if on is None else float(np.mean(on))
+    base = picture(plain_wall(800, 1000, glow=(400, 350, .16*share))); n = 660
+    m = picture(tonemap(mark(1536, 2, on)[1])).resize((n, n), Image.LANCZOS)
     ax = np.linspace(-1, 1, n); X, Y = np.meshgrid(ax, ax)
     f = smooth(1.0, .74, np.maximum(np.hypot(X, Y)*.96, np.maximum(abs(X), abs(Y))))
-    base.paste(m, (70, 24), Image.fromarray((f*255).astype(np.uint8))); image_set('AboutArt', base)
+    base.paste(m, (70, 24), Image.fromarray((f*255).astype(np.uint8))); return base
 
 def loading_wall(): image_set('SprayWall', picture(plain_wall(1600, 1000)))
 
@@ -401,7 +536,7 @@ def panels():
             image_set(f'Phase{name}{state}', picture(panel(kind, lit, sign)).resize((224, 224), Image.LANCZOS))
 
 if __name__ == '__main__':
-    parts = {'icon': icon, 'about': about, 'wall': loading_wall, 'panels': panels}
+    parts = {'icon': icon, 'about': about, 'wall': loading_wall, 'panels': panels, 'motion': motion}
     names = sys.argv[1:] or list(parts)
     if bad := [n for n in names if n not in parts]: sys.exit(f"error: unknown part {bad[0]!r}; use {', '.join(parts)}")
     for n in names: print(n); parts[n]()

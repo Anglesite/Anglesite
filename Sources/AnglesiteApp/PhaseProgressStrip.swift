@@ -38,7 +38,11 @@ struct PhaseProgressStrip: View {
             switch size {
             case .full:
                 ForEach(PhasePanel.allCases, id: \.self) { panel in
-                    PaintedPanel(panel: panel, isLit: panel.isLit(filledCount: filledCount), maxDimension: size.cellDimension)
+                    PaintedPanel(
+                        panel: panel,
+                        isLit: panel.isLit(filledCount: filledCount),
+                        sheetName: panel.sheetName(filledCount: filledCount),
+                        maxDimension: size.cellDimension)
                 }
             case .compact:
                 cell(symbol: "figure.walk", filled: filledCount >= 1)
@@ -92,7 +96,8 @@ struct PhaseProgressStrip: View {
 
 /// The three panels of the loading screen, first to last. Each has two pictures in
 /// `Resources/Assets.xcassets`, drawn by `scripts/generate-app-art.py`: a chalk outline, and the
-/// same picture in glowing paint.
+/// same picture in glowing paint. Lit panels also have a ``NeonSheet``: the scene in motion while its
+/// phase runs, and after that the still scene with gas that moves in the strokes.
 enum PhasePanel: Int, CaseIterable {
     case walk, run, sign
 
@@ -108,12 +113,21 @@ enum PhasePanel: Int, CaseIterable {
     var dimImageName: String { imageName + "Dim" }
 
     func isLit(filledCount: Int) -> Bool { rawValue < filledCount }
+
+    /// The sheet that a lit panel plays, or `nil` for a panel that isn't lit. The last panel has only
+    /// the moving scene, because no phase follows it.
+    func sheetName(filledCount: Int) -> String? {
+        guard isLit(filledCount: filledCount) else { return nil }
+        let isActive = rawValue == filledCount - 1
+        return imageName + (isActive ? "Loop" : "Gas")
+    }
 }
 
-/// One panel: the outline, with the paint fading in over it when its phase completes.
+/// One panel: the outline, with the paint fading in over it when its phase starts.
 private struct PaintedPanel: View {
     let panel: PhasePanel
     let isLit: Bool
+    let sheetName: String?
     let maxDimension: CGFloat
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.colorSchemeContrast) private var contrast
@@ -128,11 +142,21 @@ private struct PaintedPanel: View {
                 ZStack {
                     Image(decorative: panel.dimImageName).resizable()
                     Image(decorative: panel.litImageName).resizable().opacity(isLit ? 1 : 0)
+                    if let sheetName, !reduceMotion {
+                        NeonLoop(sheetName: sheetName)
+                            .id(sheetName)
+                            .transition(.opacity)
+                    }
                 }
             }
             .clipShape(shape)
             .overlay(shape.stroke(isLit ? SprayPaint.litBlue : unlitBorder, lineWidth: isLit ? 1.5 : 1))
-            .shadow(color: isLit ? SprayPaint.electricBlue.opacity(0.8) : .clear, radius: 9)
-            .animation(reduceMotion ? nil : SprayPaint.lightUp, value: isLit)
+            // On a shape of its own, so that the light isn't drawn again for each moving picture.
+            .background {
+                shape.fill(SprayPaint.wall)
+                    .shadow(color: isLit ? SprayPaint.electricBlue.opacity(0.8) : .clear, radius: 9)
+            }
+            .animation(reduceMotion ? nil : SprayPaint.lightUp, value: sheetName)
+            .allowsHitTesting(false)
     }
 }

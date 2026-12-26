@@ -63,9 +63,7 @@ struct AboutView: View {
         .frame(width: Self.size.width, height: Self.size.height, alignment: .bottom)
         .background {
             // The text above says all that the picture says.
-            Image(decorative: "AboutArt")
-                .resizable()
-                .scaledToFill()
+            NeonSign()
                 .background(SprayPaint.wall)
         }
         .clipped()
