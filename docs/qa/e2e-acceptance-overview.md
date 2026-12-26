@@ -20,16 +20,16 @@ Before a release, also run [control-worker-smoke-test.md](control-worker-smoke-t
 - Apple Silicon Mac, macOS 26+ (macOS 27+ for the Siri AI probes to report green).
 - Xcode 27+ / Swift 6.4 toolchain; `xcodegen generate` run in the checkout.
 - Container boot artifacts provisioned (`scripts/vendor-container-image.sh` with `ANGLESITE_PLUGIN_SRC` set, plus `scripts/vendor-container-kernel.sh`) — see [local-container-runtime-smoke-test.md](local-container-runtime-smoke-test.md) §Artifact Provisioning. A checkout without them fails every preview by design (`UnavailableSiteRuntime`). This staging step already covers the MCP sidecar (`server/`); the app no longer bundles or loads separate Claude-plugin machinery (#466).
-- A build signed with `Resources/Anglesite.entitlements` (ad-hoc Debug is fine — the virtualization entitlement is unrestricted).
-- Network access (guest `npm install`, wrangler).
-- For Parts 4 and 5: a Cloudflare account the tester controls, with no pre-existing token in Keychain or `CLOUDFLARE_API_TOKEN` in the environment.
+- A build signed with `Resources/Anglesite.entitlements` (ad-hoc Debug is fine for Parts 1 to 3 — the virtualization entitlement is unrestricted). Parts 4 and 5 need a build signed with a real team, because macOS opens the Cloudflare sign-in only for an app with the Associated Domains entitlement (`xcconfig/Signing-Debug.local.xcconfig.example`).
+- Network access (guest `npm install`, `cf`).
+- For Parts 4 and 5: a Cloudflare account the tester controls, with no pre-existing Cloudflare sign-in or token in Keychain or `CLOUDFLARE_API_TOKEN` in the environment.
 - For Part 5: also a domain on that account that has no email, a mailbox at another address, and, for the bot settings, an unimportant site on its own domain.
 
 ## Fresh-state reset (before Part 1)
 
 1. Quit Anglesite.
 2. Delete the app container: `~/Library/Containers/io.dwk.anglesite/` (sandboxed builds keep Application Support, preferences, and `recents.json` there). For non-container state, also check `~/Library/Application Support/Anglesite/`.
-3. Remove the Cloudflare token from Keychain (Keychain Access → search "Anglesite" / "Cloudflare") and ensure `CLOUDFLARE_API_TOKEN` is not exported in the launch environment.
+3. Remove the Cloudflare sign-in and token from Keychain (Keychain Access → search "Anglesite" / "Cloudflare") and ensure `CLOUDFLARE_API_TOKEN` is not exported in the launch environment.
 4. Move aside any existing packages in the default Sites root (the iCloud "Anglesite" folder, or `~/Sites/*.anglesite` if iCloud is unavailable) — or use a Sites-root override pointed at an empty directory.
 
 ## Evidence to record

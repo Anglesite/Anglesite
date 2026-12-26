@@ -12,12 +12,12 @@ Two app-side gaps used to mean a freshly scaffolded site couldn't complete this 
 
 ## Purpose
 
-Verify the deploy pipeline end-to-end: readiness gating, first-run Cloudflare token onboarding, build → pre-deploy scan → wrangler inside the container, the no-override blocked path, and a live `*.workers.dev` site surfaced in the deploy drawer.
+Verify the deploy pipeline end-to-end: readiness gating, first-run Cloudflare sign-in, build → pre-deploy scan → `cf` inside the container, the no-override blocked path, and a live `*.workers.dev` site surfaced in the deploy drawer.
 
 ## Preconditions
 
 - Parts 1–3 passed on the same site; preview `.ready` (deploy runs **inside** the container — it is a hard dependency).
-- A Cloudflare account the tester controls; **no** token in Keychain and no `CLOUDFLARE_API_TOKEN` in the environment (fresh-state reset).
+- A Cloudflare account the tester controls; **no** Cloudflare sign-in or token in Keychain and no `CLOUDFLARE_API_TOKEN` in the environment (fresh-state reset).
 - Network access from the guest.
 
 ## Acceptance Matrix
@@ -25,15 +25,15 @@ Verify the deploy pipeline end-to-end: readiness gating, first-run Cloudflare to
 | # | Case | Result | Notes |
 |---|---|---|---|
 | 1 | Deploy affordance gating + tooltips |  |  |
-| 2 | Token onboarding: happy path |  |  |
-| 3 | Token onboarding: failure + cancel semantics |  |  |
+| 2 | Sign in with Cloudflare: happy path |  |  |
+| 3 | Sign in with Cloudflare: failure + cancel semantics |  |  |
 | 4 | Deploy progress drawer |  |  |
 | 5 | Blocked deploy: no override |  |  |
 | 6 | Success: live workers.dev URL |  |  |
 | 7 | Completion notification (quiet) |  |  |
 | 8 | Published-site content sanity |  |  |
 | 9 | Re-deploy idempotence |  |  |
-| 10 | Negative: container stopped / wrangler failure |  |  |
+| 10 | Negative: container stopped / `cf` failure |  |  |
 | 11 | Second-site subdomain uniqueness |  |  |
 
 ## Test Cases
@@ -44,22 +44,22 @@ Verify the deploy pipeline end-to-end: readiness gating, first-run Cloudflare to
 - Stop the dev server → Publish Site disables with tooltip "Open the preview first to start the runtime before publishing". Restart it before continuing.
 - The button is labeled **Publish Site** ("Publish" is the owner-facing verb per #334; the private copy of a site is **Keep a Copy on Cloudflare…** (Part 5), and "deploy" survives only in the debug pane and logs).
 
-### 2. Token onboarding: happy path
+### 2. Sign in with Cloudflare: happy path
 
-Click Publish Site with no stored token.
+Click Publish Site with no stored Cloudflare sign-in. If the license sheet shows first, answer it.
 
 Expected:
 
-- The deploy parks and the **"Connect to Cloudflare"** sheet appears: three numbered steps (link "Open Cloudflare API tokens" → pre-filled token page; the "Anglesite" custom token with "Edit Cloudflare Workers" fallback; create-and-paste), a secure paste field, **Cancel** / **Connect & deploy** (disabled while empty or verifying).
-- Create the token in the dashboard, paste it, click **Connect and Publish**: spinner "Checking token…" → green **"Connected to <account>"** flash → sheet dismisses → **the parked deploy starts by itself** (no second Deploy click).
-- The token is written to Keychain **only after** successful verification (check Keychain afterwards); it never appears in any log line.
+- The deploy parks and the **"Connect to Cloudflare"** sheet appears. It gives the reason ("Publishing needs a one-time sign-in to your Cloudflare account."), says what Anglesite uses the access for, and has **Cancel** and **Sign in with Cloudflare**. It has no field for a token.
+- Click **Sign in with Cloudflare**: the system's sign-in window opens at Cloudflare. Approve the access there. Then the sheet shows a green **"Connected to <account>"** and closes, and **the parked deploy starts by itself** (no second Publish click).
+- The sign-in is written to Keychain **only after** Cloudflare accepts it (check Keychain afterwards); no part of it appears in any log line.
 
-### 3. Token onboarding: failure + cancel semantics
+### 3. Sign in with Cloudflare: failure + cancel semantics
 
-- Paste a mangled token → red failure message ("That token didn't work…" template guidance); sheet stays open; Keychain untouched.
-- Empty/whitespace → "Paste your token first.", no verification attempt.
-- (Simulate offline) → "Couldn't reach Cloudflare…" copy.
-- **Cancel while a verification is in flight** → sheet closes, and no deploy may launch afterwards even if that verification later succeeds (the specifically-tested race). Re-clicking Deploy re-prompts.
+- Close Cloudflare's window, or decline the access on its page → the sheet stays open with no error, Keychain is untouched, and **Sign in with Cloudflare** works again.
+- (Simulate offline) → the sheet stays open with a red message, and Keychain is untouched. Record the text.
+- Leave Cloudflare's window open for more than 20 seconds → the sheet says "Still waiting for Cloudflare" and how to try again.
+- **Cancel in the sheet while a sign-in is in flight** → the sheet closes, and no deploy may launch afterwards, even if that sign-in later succeeds (the specifically-tested race). Click Publish Site again: the sheet comes back.
 
 ### 4. Deploy progress drawer
 
@@ -71,7 +71,7 @@ Seed a violation — e.g. paste a real-looking email address into page copy (PII
 
 Expected:
 
-- The pipeline stops after the scan; **wrangler never runs**.
+- The pipeline stops after the scan; **`cf` never runs**.
 - The blocked sheet says **"Nothing was published — your live site hasn't changed, and your edits are saved."**, lists each finding in owner terms (e.g. "A personal email address", with the page it's on such as "On /contact/") and keeps the scan's file paths and suggested fix under **Show Details**, and offers **only "OK"** — there is no bypass/override control anywhere (hard product rule, #2211).
 - Remove the violation, redeploy → scan passes. Non-blocking warnings (e.g. OG-image absence) appear in the warnings section without stopping the deploy.
 
@@ -81,7 +81,7 @@ Expected on completion:
 
 - Drawer header becomes the deployed URL — shape `https://<name>.<account>.workers.dev` — subtitle "deployed in N.N s", with **Copy URL**, a ShareLink, and **Open in browser** (opens the default browser at the live site).
 - The drawer **never auto-dismisses**; it closes only via **Dismiss**.
-- Edge case to note: if wrangler exits 0 but the URL can't be parsed, the app reports "wrangler exited cleanly but no deployed URL was found in its output" — a deploy may be live despite this error (parser fragility, see overview).
+- Edge case to note: if `cf` exits 0 but the URL can't be parsed, the app reports "Anglesite couldn't confirm this publish went through" — a deploy may be live despite this error (parser fragility, see overview).
 
 ### 7. Completion notification (quiet)
 
@@ -100,12 +100,12 @@ Visit the live URL in a browser:
 
 Make a small visible edit (Part 3, case 3 style), deploy again.
 
-Expected: no token prompt (Keychain hit); same URL; the edit is live after completion; drawer state from the prior run (logs, milestone) fully resets.
+Expected: no sign-in sheet (Keychain hit); same URL; the edit is live after completion; drawer state from the prior run (logs, milestone) fully resets.
 
-### 10. Negative: container stopped / wrangler failure
+### 10. Negative: container stopped / `cf` failure
 
 - Stop the dev server and attempt Site ▸ Deploy: it must refuse/disable rather than attempt a host-side deploy ("Container isn't running — open/start the site's preview first." if it reaches exec). There is **no host fallback** (host Node is retired).
-- Force a wrangler failure (e.g. revoke the token in the Cloudflare dashboard, then deploy): drawer shows "Deploy failed" + reason, red stderr lines, a **Copy log** button, and the on-device AI failure summary labeled "AI summary — verify against the log below" (summary is device-gated; its absence on non-AI hardware is not a fail).
+- Force a `cf` failure (e.g. revoke Anglesite's access in the Cloudflare dashboard, then deploy): drawer shows "Deploy failed" + reason, red stderr lines, a **Copy log** button, and the on-device AI failure summary labeled "AI summary — verify against the log below" (summary is device-gated; its absence on non-AI hardware is not a fail).
 
 ### 11. Second-site subdomain uniqueness
 
