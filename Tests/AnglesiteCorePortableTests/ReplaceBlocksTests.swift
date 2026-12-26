@@ -72,6 +72,24 @@ struct ReplaceBlocksTests {
         ]))
     }
 
+    @Test("finds the new id of a block that an op put on the page")
+    func placedId() {
+        func page(_ children: [BlockNode]) -> BlockModel {
+            let section = BlockNode(id: "n1", kind: .element, componentName: "section", props: [:], slots: ["default": children.map(\.id)], sourceSpan: [0, 0])
+            return BlockModel(path: "p", version: "v", rootIds: ["n1"], blocks: Dictionary(uniqueKeysWithValues: ([section] + children).map { ($0.id, $0) }))
+        }
+        let split = Self.text("n3", "Hello world")
+        let before = page([Self.text("n2", "One"), split, Self.text("n4", "Last")])
+        let after = page([Self.text("n2", "One"), Self.text("n3", "Hello"), Self.text("n4", "world"), Self.text("n5", "Last")])
+        let op = Op.replaceBlocks(
+            parentId: "n1", slot: "default", removed: [split],
+            inserted: [NewBlock(Self.text("n3", "Hello"), attrsFrom: "n3"), NewBlock(Self.text("block-1", "world"), attrsFrom: "n3")])
+        #expect(after.placedId(of: "block-1", by: op, on: before) == "n4")
+        #expect(after.placedId(of: "n3", by: op, on: before) == "n3")
+        #expect(after.placedId(of: "n2", by: op, on: before) == nil)
+        #expect(before.children(of: rootParentID, slot: "main") == ["n1"])
+    }
+
     @Test("the inverse puts the old blocks back")
     func inverseRestores() async {
         let first = Self.text("a", "One")

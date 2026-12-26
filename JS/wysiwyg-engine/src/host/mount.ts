@@ -60,6 +60,8 @@ declare global {
  */
 function wireSelection(engine: WysiwygEngine): () => void {
   const onClick = (event: MouseEvent) => {
+    // The press put the caret in a text and selected it. A drag in that text can end anywhere.
+    if (textNavigation?.pressIsInText) return;
     const blockId = engine.hitTest({ x: event.clientX, y: event.clientY });
     engine.selection.select(blockId);
   };
@@ -90,6 +92,9 @@ function wireSelection(engine: WysiwygEngine): () => void {
 function wireScrollIntoView(engine: WysiwygEngine): () => void {
   return engine.onEvent((event) => {
     if (event.type !== "selection-changed" || !event.blockId) return;
+    // Focus already scrolled to a text being edited. If a press started the edit, nothing may move
+    // under the pointer.
+    if (event.blockId === window.__anglesiteWysiwygRichTextEditor?.activeBlockId) return;
     // `?.` on the method itself, not just the element: jsdom (this file's own test environment)
     // has no layout engine and doesn't implement `Element.scrollIntoView` at all, unlike every
     // real browser engine (including WebKit/WKWebView, this code's actual runtime) — see
@@ -358,7 +363,8 @@ function showLastingNotice(message: string): void {
 }
 
 /** Typing splits and joins blocks on the page before the write is confirmed (`BlockTyping`). When
- *  the write is refused, the page shows something that isn't saved, so it loads again (#2831). */
+ *  the host doesn't confirm it, the page may show something that isn't saved, so it loads again. The
+ *  notice doesn't say which: a write can land and still fail afterwards (#2831). */
 function wireTypingFailure(engine: WysiwygEngine, richText: RichTextEditor, reload: () => void): () => void {
   let reloading = false;
   return engine.onEvent((event) => {
@@ -366,7 +372,8 @@ function wireTypingFailure(engine: WysiwygEngine, richText: RichTextEditor, relo
     reloading = true;
     postLog(`a new or joined paragraph was not saved (${event.reason}): ${event.message ?? "no detail"}`, true);
     richText.abandon();
-    if (event.reason !== "set-aside") showLastingNotice(t("typing.notSaved"));
+    engine.selection.clear(); // it can name the new block, which the page won't have
+    if (event.reason !== "set-aside") showLastingNotice(t("typing.reloaded"));
     reload();
   });
 }

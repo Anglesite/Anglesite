@@ -60,6 +60,32 @@ public struct RichTextRun: Codable, Equatable, Sendable {
 
     public static let lineBreak = RichTextRun(kind: .lineBreak, text: "\n")
 
+    /// The runs' text as the reader sees it: a newline for each line break and nowhere else. A line
+    /// wrap in the page's source is only a space there, so `plain(_:)` must not get it as a newline.
+    public static func plainText(_ runs: [RichTextRun]) -> String {
+        var text = ""
+        func dropSpace() { if text.last == " " { text.removeLast() } }
+        func read(_ run: RichTextRun) {
+            if run.kind == .lineBreak {
+                dropSpace()
+                text.unicodeScalars.append("\n")
+            } else if let children = run.children, !children.isEmpty {
+                children.forEach(read)
+            } else {
+                for scalar in run.text.unicodeScalars {
+                    if !" \t\n\r\u{c}".unicodeScalars.contains(scalar) {
+                        text.unicodeScalars.append(scalar)
+                    } else if let last = text.last, last != " ", last != "\n" {
+                        text.append(" ")
+                    }
+                }
+            }
+        }
+        runs.forEach(read)
+        dropSpace()
+        return text
+    }
+
     /// Plain text as runs, with a line break for each newline between two lines.
     public static func plain(_ text: String) -> [RichTextRun] {
         let lines = text.trimmingCharacters(in: .newlines).split(separator: "\n", omittingEmptySubsequences: false)
@@ -226,6 +252,24 @@ public struct BlockModel: Codable, Equatable, Sendable {
         self.version = version
         self.rootIds = rootIds
         self.blocks = blocks
+    }
+
+    /// The blocks in one slot of `parentId`, or the page's top blocks for ``rootParentID``.
+    public func children(of parentId: ParentRef, slot: String) -> [BlockId] {
+        parentId == rootParentID ? rootIds : blocks[parentId]?.slots[slot] ?? []
+    }
+
+    /// The id that this model has for a block that `op` put on the page `before` (#2831). The engine
+    /// makes up an id for a new block, and the sidecar then numbers the blocks in page order. The
+    /// parent comes before the change, so it keeps its id. `nil` when `op` placed no block `id`.
+    public func placedId(of id: BlockId, by op: Op, on before: BlockModel) -> BlockId? {
+        guard case .replaceBlocks(let parentId, let slot, let removed, let inserted) = op,
+              let offset = inserted.firstIndex(where: { $0.node.id == id }),
+              let first = removed.first,
+              let index = before.children(of: parentId, slot: slot).firstIndex(of: first.id)
+        else { return nil }
+        let siblings = children(of: parentId, slot: slot)
+        return siblings.indices.contains(index + offset) ? siblings[index + offset] : nil
     }
 }
 

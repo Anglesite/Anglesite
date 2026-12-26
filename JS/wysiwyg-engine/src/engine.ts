@@ -39,7 +39,7 @@ export class WysiwygEngine {
     this.opQueue = new OpQueue(transport, this.modelSync);
 
     this.#unsubscribeModel = transport.onModelUpdate((model) => {
-      this.modelSync.applyModel(model);
+      this.opQueue.adoptHostModel(model);
       this.#emit({ type: "model-updated", model });
       this.#invalidateSelectionIfGone(model);
     });
