@@ -169,7 +169,7 @@ export const SOURCE_SCAN_SKIP_DIRS = new Set(["node_modules", "dist", ".git", ".
 
 /** Text files the `--source` sweep reads for secrets. Anything else (images, fonts, archives) is
  * skipped by extension rather than sniffed. */
-export const SOURCE_SCAN_TEXT_FILES = /\.(md|mdx|json|ts|tsx|js|mjs|cjs|astro|toml|ya?ml|txt|html?|css|xml|svg)$/i;
+export const SOURCE_SCAN_TEXT_FILES = /\.(md|mdx|json|ts|tsx|js|mjs|cjs|astro|toml|ya?ml|txt|html?|css|xml|opml|svg)$/i;
 
 /** App-owned paths the sweep skips: the app verifies these against its own copy before trusting
  * this scan at all (#1958). */
@@ -1506,6 +1506,12 @@ async function scan(): Promise<Issue[]> {
   const relPaths: string[] = [];
 
   for await (const file of walk(publicDir)) {
+    // A list of feeds (#2825): a feed's address can hold a key. Not the PII checks, because feed
+    // readers write the owner's address in it, and numbers in feed addresses look like phones.
+    if (/\.opml$/i.test(file)) {
+      issues.push(...checkSecrets(await readFile(file, "utf-8"), publicRel(file)));
+      continue;
+    }
     if (!/\.(html?|js|css|json|xml|txt)$/i.test(file)) continue;
     const content = await readFile(file, "utf-8");
     const rel = publicRel(file);

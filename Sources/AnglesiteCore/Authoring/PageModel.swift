@@ -79,25 +79,29 @@ public struct PageModel: Sendable, Equatable, Codable {
     }
 
     /// One run of a node's text, in the sidecar's flat `editText` shape: the text, the inline
-    /// marks on it (`"strong"`, `"em"`, `"code"`), and the link it sits in, if any.
+    /// marks on it (`"strong"`, `"em"`, `"code"`), and the link it sits in, if any. `br` marks a
+    /// line break, whose text is a newline.
     public struct TextRun: Sendable, Equatable, Codable {
         public let text: String
         public let marks: [String]
         public let href: String?
+        public let br: Bool
 
-        public init(text: String, marks: [String] = [], href: String? = nil) {
+        public init(text: String, marks: [String] = [], href: String? = nil, br: Bool = false) {
             self.text = text
             self.marks = marks
             self.href = href
+            self.br = br
         }
 
-        enum CodingKeys: String, CodingKey { case text, marks, href }
+        enum CodingKeys: String, CodingKey { case text, marks, href, br }
 
         public init(from decoder: Decoder) throws {
             let c = try decoder.container(keyedBy: CodingKeys.self)
             text = try c.decode(String.self, forKey: .text)
             marks = try c.decodeIfPresent([String].self, forKey: .marks) ?? []
             href = try c.decodeIfPresent(String.self, forKey: .href)
+            br = try c.decodeIfPresent(Bool.self, forKey: .br) ?? false
         }
     }
 

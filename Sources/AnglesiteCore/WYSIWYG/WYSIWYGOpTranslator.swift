@@ -64,6 +64,12 @@ public enum WYSIWYGOpTranslator {
                 id: requestId, path: path, baseVersion: baseVersion,
                 nodeId: blockId, newParentId: resolveParent(toParentId, rootId: rootId), newIndex: toIndex)
 
+        case .replaceBlocks(_, _, let removed, let inserted):
+            // The sidecar finds the parent from the replaced blocks.
+            return ComponentStructureEditBuilder.replaceBlocks(
+                id: requestId, path: path, baseVersion: baseVersion,
+                nodeIds: removed.map(\.id), nodes: inserted.map(replacement(for:)))
+
         case .setProp(let blockId, let propName, let value, _):
             return ComponentStructureEditBuilder.setAttr(
                 id: requestId, path: path, baseVersion: baseVersion,
@@ -141,18 +147,41 @@ public enum WYSIWYGOpTranslator {
         }
     }
 
+    /// A block with everything it needs in one go: unlike `insertBlock`, `replaceBlocks` carries the
+    /// attributes and the text. A new container comes out empty; only an `existing` block brings
+    /// what is inside it.
+    private static func replacement(for new: NewBlock) -> ComponentStructureEditBuilder.ReplacementNode {
+        let node = new.node
+        if new.existing { return .existing(nodeId: node.id) }
+        let kind: ComponentStructureEditBuilder.ReplacementNode.Kind
+        if let manifestName = node.manifestName {
+            kind = .manifestBlock(manifestName)
+        } else if case .component(let tag, let path) = nodeSpec(for: node.componentName, kind: node.kind) {
+            kind = .component(tag: tag, componentPath: path)
+        } else {
+            kind = .element(tag: node.kind == .fragment ? "div" : node.componentName)
+        }
+        // A valueless attribute (`.null`) has no wire form, the same as in an insert.
+        let attrs = new.attrsFrom == nil ? node.props.compactMapValues(stringValue) : [:]
+        return .new(kind, attrs: attrs, attrsFrom: new.attrsFrom, runs: node.richText)
+    }
+
     private static func nodeSpec(for block: BlockNodeContent) -> ComponentStructureEditBuilder.NodeSpec {
-        switch block.kind {
+        nodeSpec(for: block.componentName, kind: block.kind)
+    }
+
+    private static func nodeSpec(for componentName: String, kind: BlockKind) -> ComponentStructureEditBuilder.NodeSpec {
+        switch kind {
         case .astro, .customElement:
-            return .component(tag: block.componentName, componentPath: block.componentName)
+            return componentSpec(for: componentName)
         case .element:
-            return .element(tag: block.componentName)
+            return tagSpec(for: componentName)
         case .text:
             // `componentName` IS the real tag name for a `.text`-kind block (see
             // JS/wysiwyg-engine/src/types.ts's `BlockNode.componentName` doc comment) — the
             // shipped palette entries are `.text` blocks named "p"/"h2". Hardcoding "span" here
             // discarded that and silently inserted an empty <span> for every palette entry.
-            return .element(tag: block.componentName)
+            return .element(tag: componentName)
         case .fragment:
             // A fragment is the page's synthetic tree root (or a nested fragment) —
             // PageModelBlockAdapter only ever produces this kind for nodes already in the tree,
@@ -161,5 +190,28 @@ public enum WYSIWYGOpTranslator {
             // if it's ever hit.
             return .element(tag: "div")
         }
+    }
+
+    /// The HTML elements that have no content and no end tag. `<img></img>` isn't valid HTML, so
+    /// these go in as written markup rather than as an `.element`, which always gets an end tag.
+    private static let voidTags: Set<String> = [
+        "area", "base", "br", "col", "embed", "hr", "img", "input", "link", "meta", "source", "track", "wbr",
+    ]
+
+    /// A block with no manifest name (#2831). Astro reads a capital first letter as a component and
+    /// anything else as an HTML tag, so only a capitalized name gets an import. A picture (`img`) or
+    /// a custom element (`my-widget`) must never get one: `import img from "../../img"` names a file
+    /// that doesn't exist, and the page then can't be built.
+    private static func componentSpec(for name: String) -> ComponentStructureEditBuilder.NodeSpec {
+        if name.first?.isUppercase == true {
+            // The sidecar wants a path from the project root, and `src/components/` is where the
+            // template keeps its components.
+            return .component(tag: name, componentPath: "src/components/\(name).astro")
+        }
+        return tagSpec(for: name)
+    }
+
+    private static func tagSpec(for tag: String) -> ComponentStructureEditBuilder.NodeSpec {
+        voidTags.contains(tag) ? .raw(markup: "<\(tag) />") : .element(tag: tag)
     }
 }

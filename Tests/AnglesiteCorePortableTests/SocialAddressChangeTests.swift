@@ -278,7 +278,7 @@ struct SocialAddressChangeTests {
         }
         let outcomes = await backfill(site, at: newBase, with: redirected)
         #expect(outcomes.map(\.accepted) == [false])
-        #expect(ActivityPubOutboxLedger.load(from: site.config) == nil)
+        #expect(ActivityPubOutboxLedger.load(from: site.config)?.entries == [])
     }
 
     @Test("the outbox's token isn't sent to an address that isn't confirmed")
@@ -287,7 +287,7 @@ struct SocialAddressChangeTests {
         defer { site.remove() }
         await backfill(site, at: newBase, confirmed: false)
         #expect(site.network.requests.isEmpty)
-        #expect(ActivityPubOutboxLedger.load(from: site.config) == nil)
+        #expect(ActivityPubOutboxLedger.load(from: site.config)?.entries == [])
         await backfill(site, at: newBase)
         #expect(site.network.requests.count == 1)
     }

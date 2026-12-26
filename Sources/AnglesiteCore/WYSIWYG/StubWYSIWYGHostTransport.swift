@@ -108,6 +108,20 @@ public actor StubWYSIWYGHostTransport: WYSIWYGHostTransport {
             guard spliceOut(parentId: fromParentId, slot: fromSlot, blockId: blockId) else { return nil }
             guard spliceIn(parentId: toParentId, slot: toSlot, index: toIndex, blockId: blockId) else { return nil }
 
+        case .replaceBlocks(let parentId, let slot, let removed, let inserted):
+            let siblings = parentId == rootParentID ? rootIds : blocks[parentId]?.slots[slot] ?? []
+            guard let first = removed.first, let index = siblings.firstIndex(of: first.id),
+                  siblings[index...].prefix(removed.count).elementsEqual(removed.map(\.id)) else { return nil }
+            let before = blocks
+            for block in removed {
+                guard spliceOut(parentId: parentId, slot: slot, blockId: block.id) else { return nil }
+                blocks.removeValue(forKey: block.id)
+            }
+            for (offset, new) in inserted.enumerated() {
+                blocks[new.node.id] = new.existing ? before[new.node.id] ?? new.node : new.node
+                guard spliceIn(parentId: parentId, slot: slot, index: index + offset, blockId: new.node.id) else { return nil }
+            }
+
         case .setProp(let blockId, let propName, let value, _):
             guard var node = blocks[blockId] else { return nil }
             node.props[propName] = value

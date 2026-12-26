@@ -6,10 +6,9 @@ import type {
   OpEnvelope,
   OpResult,
   BlockId,
-  ParentRef,
   OpRejectionReason,
 } from "../types.js";
-import { ROOT_PARENT_ID } from "../types.js";
+import { applyOp } from "../model-ops.js";
 
 /** Fixture-only, dependency-free stand-in for the sidecar's real content hash (`fileVersion()` in
  *  `Anglesite/anglesite-skills`'s server hashes actual source bytes). Good enough to detect
@@ -23,83 +22,9 @@ function hashModel(rootIds: BlockId[], blocks: Record<BlockId, BlockNode>): stri
   return `fixture-${h}`;
 }
 
-function spliceIntoSlot(
-  blocks: Record<BlockId, BlockNode>,
-  rootIds: BlockId[],
-  parentId: ParentRef,
-  slot: string,
-  index: number,
-  blockId: BlockId,
-  mode: "insert" | "remove",
-): boolean {
-  if (parentId === ROOT_PARENT_ID) {
-    if (mode === "insert") {
-      rootIds.splice(index, 0, blockId);
-    } else {
-      const i = rootIds.indexOf(blockId);
-      if (i === -1) return false;
-      rootIds.splice(i, 1);
-    }
-    return true;
-  }
-  const parent = blocks[parentId];
-  if (!parent) return false;
-  const slotIds = [...(parent.slots[slot] ?? [])];
-  if (mode === "insert") {
-    slotIds.splice(index, 0, blockId);
-  } else {
-    const i = slotIds.indexOf(blockId);
-    if (i === -1) return false;
-    slotIds.splice(i, 1);
-  }
-  blocks[parentId] = { ...parent, slots: { ...parent.slots, [slot]: slotIds } };
-  return true;
-}
-
-function applyOp(model: BlockModel, op: Op): BlockModel | null {
-  const blocks = { ...model.blocks };
-  const rootIds = [...model.rootIds];
-
-  switch (op.kind) {
-    case "insertBlock": {
-      blocks[op.newId] = { ...op.block, id: op.newId };
-      if (!spliceIntoSlot(blocks, rootIds, op.parentId, op.slot, op.index, op.newId, "insert")) return null;
-      break;
-    }
-    case "deleteBlock": {
-      if (!spliceIntoSlot(blocks, rootIds, op.parentId, op.slot, op.index, op.blockId, "remove")) return null;
-      delete blocks[op.blockId];
-      break;
-    }
-    case "moveBlock": {
-      if (!spliceIntoSlot(blocks, rootIds, op.fromParentId, op.fromSlot, op.fromIndex, op.blockId, "remove")) {
-        return null;
-      }
-      if (!spliceIntoSlot(blocks, rootIds, op.toParentId, op.toSlot, op.toIndex, op.blockId, "insert")) return null;
-      break;
-    }
-    case "setProp": {
-      const block = blocks[op.blockId];
-      if (!block) return null;
-      blocks[op.blockId] = { ...block, props: { ...block.props, [op.propName]: op.value } };
-      break;
-    }
-    case "editText": {
-      const block = blocks[op.blockId];
-      if (!block) return null;
-      blocks[op.blockId] = { ...block, richText: op.runs };
-      break;
-    }
-    case "setDesignToken": {
-      // Design tokens aren't part of the block tree the fixture models — accepted and
-      // round-tripped through the ops layer, but no observable effect on this model.
-      break;
-    }
-    default:
-      return null;
-  }
-
-  return { ...model, blocks, rootIds, version: hashModel(rootIds, blocks) };
+function applied(model: BlockModel, op: Op): BlockModel | null {
+  const tree = applyOp(model, op);
+  return tree && { ...model, ...tree, version: hashModel(tree.rootIds, tree.blocks) };
 }
 
 /** In-memory `HostTransport` standing in for the real sidecar-backed host (#1222, not yet
@@ -163,7 +88,7 @@ export class FixtureHost implements HostTransport {
     if (envelope.targetVersion !== this.#model.version) {
       return { status: "rejected", reason: "version-mismatch", freshModel: this.#model, message: "stale model version" };
     }
-    const next = applyOp(this.#model, envelope.op);
+    const next = applied(this.#model, envelope.op);
     if (next === null) {
       return { status: "rejected", reason: "invalid-target", message: "target block not found" };
     }

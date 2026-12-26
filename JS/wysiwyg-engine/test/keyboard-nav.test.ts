@@ -66,6 +66,32 @@ describe("KeyboardNavigation (#1589)", () => {
     expect(richText.activeBlockId).toBe("b1");
   });
 
+  it("a held Return starts or ends an edit one time (#2831)", () => {
+    // An id of its own: the navigators of the other tests still listen on `document`.
+    document.body.innerHTML = `<p data-anglesite-block-id="held">one</p>`;
+    const model = fixtureModel();
+    model.rootIds = ["held"];
+    model.blocks.held = { ...model.blocks.b1!, id: "held" };
+    const engine = new WysiwygEngine(model, fixtureTransport());
+    const richText = new RichTextEditor(engine);
+    const navigation = new KeyboardNavigation(engine, richText, document);
+    engine.selection.select("held");
+    const block = document.querySelector("p")!;
+    const holdReturn = (): void => {
+      for (let i = 0; i < 6; i++) {
+        const event = new KeyboardEvent("keydown", { key: "Enter", repeat: i > 0, bubbles: true, cancelable: true });
+        block.dispatchEvent(event);
+        if (block.contentEditable === "true") expect(event.defaultPrevented).toBe(true);
+      }
+    };
+
+    holdReturn();
+    expect(richText.activeBlockId).toBe("held");
+    holdReturn();
+    expect(richText.activeBlockId).toBeNull();
+    navigation.dispose();
+  });
+
   it("Return no-ops on a non-text-kind selected block", () => {
     const engine = new WysiwygEngine(fixtureModel(), fixtureTransport());
     const richText = new RichTextEditor(engine);

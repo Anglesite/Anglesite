@@ -13,9 +13,11 @@ public enum WYSIWYGBlockClipboardWriter {
     }
 
     private static func runHTML(_ run: RichTextRun) -> String {
-        let text = escapeHTML(run.text)
+        let children = run.children ?? []
+        let text = children.isEmpty ? escapeHTML(run.text) : children.map(runHTML).joined()
         switch run.kind {
         case .text: return text
+        case .lineBreak: return "<br>"
         case .strong: return "<strong>\(text)</strong>"
         case .em: return "<em>\(text)</em>"
         case .code: return "<code>\(text)</code>"

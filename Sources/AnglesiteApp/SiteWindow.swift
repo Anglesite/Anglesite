@@ -1529,6 +1529,12 @@ struct SiteWindow: View {
                 isEmDashSite: model.showsOpenEmDash,
                 onSignIn: { model.deploy.beginSignInWithCloudflare() })
         }
+        .sheet(isPresented: $bindableModel.shareDraft.sheetPresented) {
+            ShareDraftSheetView(
+                model: model.shareDraft,
+                isPublishingAutomatically: model.canPauseAutomaticPublishing,
+                onPausePublishing: { model.pauseAutomaticPublishing() })
+        }
         .sheet(isPresented: $bindableModel.agentReadiness.sheetPresented) {
             AgentReadinessSheetView(model: model.agentReadiness)
         }
@@ -2439,7 +2445,7 @@ struct SiteWindow: View {
             // this `.onDeleteCommand` attached unconditionally alongside `SiteNavigatorView`'s made
             // AppKit's Edit ▸ Delete menu-bridging pick between the two non-deterministically — see
             // `onDeleteCommand(active:perform:)`'s doc comment (`PreviewView.swift`).
-            .onDeleteCommand(active: model.preview.wysiwygCanvas?.hasKeyboardFocus == true) {
+            .onDeleteCommand(active: model.preview.wysiwygCanvas.map { $0.hasKeyboardFocus && !$0.isEditingText } == true) {
                 guard let canvas = model.preview.wysiwygCanvas else { return }
                 Task { await canvas.deleteSelectedBlock() }
             }
@@ -2450,14 +2456,15 @@ struct SiteWindow: View {
             // comment, `WYSIWYGCanvasController.swift`), so this closure returns `[]`: SwiftUI's
             // `onCopyCommand(perform:)` requires a non-optional `[NSItemProvider]` back, but there's
             // nothing left for its own pasteboard-placement plumbing to add on top of that.
-            .onCopyCommand(active: model.preview.wysiwygCanvas?.hasKeyboardFocus == true) {
+            .onCopyCommand(active: model.preview.wysiwygCanvas.map { $0.hasKeyboardFocus && !$0.isEditingText } == true) {
                 model.preview.wysiwygCanvas?.copySelectedBlock()
                 return []
             }
-            // #2316: block Cut and Paste, same `active:`-gated shape as Copy above. Both step
-            // aside while the owner edits text in a block (`isEditingText`), so Cut/Paste then act
-            // on the text. Paste is scoped to the block pasteboard type, so pasting anything else
-            // still reaches the window's URL paste (#531) and the web view. Both closures read
+            // #2316: block Cut and Paste, same `active:`-gated shape as Copy above. All four step
+            // aside while the owner edits text in a block (`isEditingText`), so they then act
+            // on the text (Delete and Copy since #2831: one click now starts an edit). Paste is
+            // scoped to the block pasteboard type, so pasting anything else still reaches the
+            // window's URL paste (#531) and the web view. The Cut and Paste closures read
             // and write `NSPasteboard.general` themselves, like Copy's.
             .onCutCommand(
                 active: model.preview.wysiwygCanvas.map { $0.hasKeyboardFocus && !$0.isEditingText } == true,

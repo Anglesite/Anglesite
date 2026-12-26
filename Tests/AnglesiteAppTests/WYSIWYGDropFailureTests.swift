@@ -21,6 +21,11 @@ struct WYSIWYGDropFailureTests {
         return WYSIWYGCanvasController(initialModel: initial, transport: StubWYSIWYGHostTransport(model: initial))
     }
 
+    static func palettePayload(_ componentName: String) throws -> WYSIWYGPaletteDragPayload {
+        WYSIWYGPaletteDragPayload(
+            try #require(WYSIWYGCanvasController.stubBlockPalette.first { $0.componentName == componentName }))
+    }
+
     static func makeSite() throws -> URL {
         let site = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
         try FileManager.default.createDirectory(at: site.appendingPathComponent("src/pages"), withIntermediateDirectories: true)
@@ -81,9 +86,9 @@ struct WYSIWYGDropFailureTests {
     // MARK: Palette drops
 
     @Test("a palette drop with no place to land adds nothing and shows a message")
-    func paletteDropWithoutTarget() async {
+    func paletteDropWithoutTarget() async throws {
         let controller = Self.makeController()
-        let payload = WYSIWYGPaletteDragPayload(kind: .text, componentName: "p", displayName: "Paragraph")
+        let payload = try Self.palettePayload("p")
 
         await performWYSIWYGPaletteDrop(payload: payload, controller: controller, logCenter: LogCenter()) {
             .failure(.editorNotReady)
@@ -96,9 +101,9 @@ struct WYSIWYGDropFailureTests {
     }
 
     @Test("a refused palette drop shows a message, and a later good drop clears it")
-    func paletteDropRefusedThenWorks() async {
+    func paletteDropRefusedThenWorks() async throws {
         let controller = Self.makeController()
-        let payload = WYSIWYGPaletteDragPayload(kind: .text, componentName: "p", displayName: "Paragraph")
+        let payload = try Self.palettePayload("p")
         controller.forceTargetVersion = "stale"
 
         await performWYSIWYGPaletteDrop(payload: payload, controller: controller, logCenter: LogCenter()) {
@@ -111,6 +116,38 @@ struct WYSIWYGDropFailureTests {
         await performWYSIWYGPaletteDrop(payload: payload, controller: controller, logCenter: LogCenter()) {
             .success(Self.rootTarget)
         }
+        #expect(controller.model.rootIds.count == 1)
+        #expect(controller.dropFailure == nil)
+    }
+
+    @Test("a dropped component keeps its manifest name, so its import is right (#2831)")
+    func paletteDropKeepsManifestName() async throws {
+        let controller = Self.makeController()
+
+        await performWYSIWYGPaletteDrop(
+            payload: try Self.palettePayload("RaisedSign"), controller: controller, logCenter: LogCenter()
+        ) {
+            .success(Self.rootTarget)
+        }
+
+        let inserted = try #require(controller.model.rootIds.first.flatMap { controller.model.blocks[$0] })
+        #expect(inserted.manifestName == "Raised Sign")
+    }
+
+    @Test("a refused insert from the palette or a menu shows a message and is logged, and a later good one clears it (#2831)")
+    func paletteInsertRefusedThenWorks() async throws {
+        let controller = Self.makeController()
+        let logCenter = LogCenter()
+        let entry = try #require(WYSIWYGCanvasController.stubBlockPalette.first { $0.componentName == "Callout" })
+        controller.forceTargetVersion = "stale"
+
+        await controller.insertBlock(entry, logCenter: logCenter)
+        #expect(controller.model.rootIds.isEmpty)
+        #expect(controller.dropFailure?.summary == "Anglesite couldn't add the block here. Your page is unchanged. Try again.")
+        #expect(await logCenter.snapshot().contains { $0.text.contains("insert of Callout was refused") })
+
+        controller.forceTargetVersion = nil
+        await controller.insertBlock(entry, logCenter: logCenter)
         #expect(controller.model.rootIds.count == 1)
         #expect(controller.dropFailure == nil)
     }

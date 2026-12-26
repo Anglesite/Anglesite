@@ -14,7 +14,7 @@ const INLINE_TAG_TO_RUN_KIND: Record<string, RichTextRun["kind"]> = {
 
 /**
  * Serializes a contenteditable element's live DOM into the honest-runs vocabulary (spec §4): only
- * strong/em/link/code ever survive as anything but text. Anything else the browser's
+ * strong/em/link/code and line breaks ever survive as anything but text. Anything else the browser's
  * contenteditable implementation might inject — a stray `<div>` from a paste, a styled `<span>` —
  * is not represented; its text content flattens into the surrounding run. This is the structural
  * backstop for roundtrip honesty, independent of how careful the editing UI upstream is.
@@ -23,44 +23,149 @@ const INLINE_TAG_TO_RUN_KIND: Record<string, RichTextRun["kind"]> = {
  * another — that nesting is preserved via `RichTextRun.children`, not flattened. `text` on a
  * composed run still carries the full flattened content, so a consumer that ignores `children`
  * gets a reasonable plain-text fallback rather than nothing.
+ *
+ * A line break is a run of its own: `{ kind: "break", text: "\n" }`. A `<br>` is one, and so is the
+ * start of a new block, such as a `<div>` or `<p>` that a paste brought (#2831). A `<br>` at the very
+ * end is dropped, because browsers add one there. `keepLastBreak` keeps it: the page had its own.
  */
-export function runsFromElement(el: Element): RichTextRun[] {
-  const runs: RichTextRun[] = [];
-  for (const node of Array.from(el.childNodes)) {
-    const run = runFromNode(node);
-    if (run) runs.push(run);
-  }
-  return mergeAdjacentTextRuns(runs);
+export function runsFromElement(el: Element, { keepLastBreak = false } = {}): RichTextRun[] {
+  return readRuns(withPlainBreaks(el, keepLastBreak));
 }
 
-function runFromNode(node: ChildNode): RichTextRun | null {
+/** Whether the last thing in `runs` is a line break, inside a format or not. */
+export function endsWithBreak(runs: RichTextRun[]): boolean {
+  const last = runs[runs.length - 1];
+  if (last === undefined) return false;
+  return last.kind === "break" || endsWithBreak(last.children ?? []);
+}
+
+/**
+ * The text of `runs` as the reader sees it: a newline for each line break and nowhere else. A line
+ * wrap in the page's source is only a space there.
+ */
+export function plainText(runs: RichTextRun[]): string {
+  const raw = (run: RichTextRun): string =>
+    run.kind === "break" ? "\n" : run.children ? run.children.map(raw).join("") : run.text.replace(/[ \t\n\r\f]+/g, " ");
+  const lines = runs.map(raw).join("").replace(/ {2,}/g, " ").split("\n");
+  // The page doesn't show a space next to a line break.
+  const last = lines.length - 1;
+  return lines
+    .map((line, i) => line.slice(i > 0 && line.startsWith(" ") ? 1 : 0))
+    .map((line, i) => (i < last && line.endsWith(" ") ? line.slice(0, -1) : line))
+    .join("\n");
+}
+
+/**
+ * The runs of a whole block, as an op sends them: `runsFromElement` without the spaces at the two
+ * ends, which the page doesn't show. The host trims them too, and Undo needs each edit to put back
+ * exactly what the source held (#2831). A space the owner just typed stays on the page, and goes
+ * out with the next word.
+ */
+export function blockRuns(el: Element, options: { keepLastBreak?: boolean } = {}): RichTextRun[] {
+  const runs = runsFromElement(el, options);
+  if (el.tagName.toLowerCase() === "pre") return runs;
+  return trimEnd(trimEnd(runs, "start"), "end");
+}
+
+function trimEnd(runs: RichTextRun[], end: "start" | "end"): RichTextRun[] {
+  const at = end === "start" ? 0 : runs.length - 1;
+  const run = runs[at];
+  if (!run || run.kind === "break") return runs;
+  let trimmed: RichTextRun;
+  if (run.children) {
+    const children = trimEnd(run.children, end);
+    trimmed = { ...run, text: children.map((child) => child.text).join(""), children };
+  } else {
+    // Also a non-breaking space, which is what a browser puts in for a space typed at the end.
+    trimmed = { ...run, text: end === "start" ? run.text.trimStart() : run.text.trimEnd() };
+  }
+  const rest = runs.filter((_, i) => i !== at);
+  if (trimmed.text === "") return trimEnd(rest, end);
+  return end === "start" ? [trimmed, ...rest] : [...rest, trimmed];
+}
+
+const BLOCK_SELECTOR =
+  "address, article, aside, blockquote, dd, div, dl, dt, figcaption, figure, footer, h1, h2, h3, h4, h5, h6, " +
+  "header, hr, li, main, nav, ol, p, pre, section, table, td, th, tr, ul";
+
+/**
+ * `el` itself when it holds no line break. Otherwise a copy in which each `<br>` is a break the
+ * reader sees, and each place where a block starts or ends between two lines has a `<br>` too. A
+ * `<br>` at the end of a block shows nothing (browsers put one in an empty line to keep it open),
+ * so the last one goes, unless `keepLastBreak`. The live page isn't touched: that would move the caret.
+ */
+function withPlainBreaks(el: Element, keepLastBreak: boolean): Element {
+  if (el.querySelector(`br, ${BLOCK_SELECTOR}`) === null) return el;
+  const copy = el.cloneNode(true) as Element;
+  let lineHasText = false;
+  let blockEnded = false;
+  let lastBreak: Element | null = null;
+  const startLineBefore = (node: ChildNode): void => {
+    if (blockEnded) node.before(copy.ownerDocument.createElement("br"));
+    blockEnded = false;
+  };
+  const edgeOfBlock = (): void => {
+    if (lineHasText) blockEnded = true;
+    lineHasText = false;
+  };
+  const visit = (node: Node): void => {
+    for (const child of Array.from(node.childNodes)) {
+      if (child.nodeType === Node.TEXT_NODE) {
+        // Not `trim()`: a line with only a non-breaking space in it is an empty line that shows.
+        if (/^[ \t\n\r\f]*$/.test(child.textContent ?? "")) continue;
+        startLineBefore(child);
+        lineHasText = true;
+        lastBreak = null;
+      } else if (child.nodeType === Node.ELEMENT_NODE) {
+        const element = child as Element;
+        if (element.matches("br")) {
+          startLineBefore(child);
+          lineHasText = false;
+          lastBreak = element;
+          continue;
+        }
+        const isBlock = element.matches(BLOCK_SELECTOR);
+        if (isBlock) edgeOfBlock();
+        visit(child);
+        if (isBlock) edgeOfBlock();
+      }
+    }
+  };
+  visit(copy);
+  if (!keepLastBreak) (lastBreak as Element | null)?.remove();
+  return copy;
+}
+
+function readRuns(el: Element): RichTextRun[] {
+  return mergeAdjacentTextRuns(Array.from(el.childNodes).flatMap(runsFromNode));
+}
+
+function runsFromNode(node: ChildNode): RichTextRun[] {
   if (node.nodeType === Node.TEXT_NODE) {
     const text = node.textContent ?? "";
-    return text.length > 0 ? { kind: "text", text } : null;
+    return text.length > 0 ? [{ kind: "text", text }] : [];
   }
-  if (node.nodeType !== Node.ELEMENT_NODE) return null;
+  if (node.nodeType !== Node.ELEMENT_NODE) return [];
 
   const el = node as Element;
   const tag = el.tagName.toLowerCase();
+  if (tag === "br") return [{ kind: "break", text: "\n" }];
   const kind = INLINE_TAG_TO_RUN_KIND[tag];
-  const text = el.textContent ?? "";
-  if (text.length === 0) return null;
-
-  if (!kind) return { kind: "text", text };
+  const children = readRuns(el);
+  if (children.length === 0) return [];
+  // Unrecognized markup has no run of its own, but the formats and breaks inside it stay.
+  if (!kind) return children;
 
   // Composing two recognized formats (e.g. toggling italic on a selection already inside a bold
-  // run) nests one recognized tag inside another — an entirely ordinary editing gesture. Recurse
-  // so that composition survives a commit instead of collapsing to a single flat run via
-  // `textContent`; `children` is populated only when a genuinely nested format is present, so a
+  // run) nests one recognized tag inside another — an entirely ordinary editing gesture. Keep the
+  // children so that composition survives a commit instead of collapsing to a single flat run;
+  // `children` is populated only when a genuinely nested format or a break is present, so a
   // plain (non-composed) recognized run stays exactly as flat as before.
-  const children = runsFromElement(el);
-  const isComposed = children.some((child) => child.kind !== "text");
-
-  if (kind === "link") {
-    const href = el.getAttribute("href") ?? "";
-    return isComposed ? { kind, text, href, children } : { kind, text, href };
-  }
-  return isComposed ? { kind, text, children } : { kind, text };
+  const text = children.map((child) => child.text).join("");
+  const run: RichTextRun = { kind, text };
+  if (kind === "link") run.href = el.getAttribute("href") ?? "";
+  if (children.some((child) => child.kind !== "text")) run.children = children;
+  return [run];
 }
 
 function mergeAdjacentTextRuns(runs: RichTextRun[]): RichTextRun[] {
@@ -400,7 +505,26 @@ export class RichTextEditor {
     if (event.key === "Escape") {
       this.exit();
       event.stopPropagation();
+      return;
     }
+    // Return ends the edit and leaves the block selected (#2831), in a block where it can't start a
+    // new paragraph; `BlockTyping` takes the key first in the others. While an input method
+    // is composing, Return accepts its text; WebKit reports that key with code 229.
+    if (event.key === "Enter" && !event.isComposing && event.keyCode !== 229) {
+      if (event.shiftKey) {
+        event.stopPropagation(); // the browser adds the line break
+        return;
+      }
+      event.preventDefault();
+      event.stopPropagation(); // else `KeyboardNavigation` starts the edit again
+      // A held key repeats: the Return that started this edit must not also end it.
+      if (!event.repeat) this.exit();
+    }
+  };
+  /** Stops a new paragraph that doesn't come from the Return key, such as a dictated one: the
+   *  browser would put a second block inside this one. */
+  #onBeforeInput = (event: InputEvent) => {
+    if (event.inputType === "insertParagraph") event.preventDefault();
   };
 
   constructor(engine: WysiwygEngine, options: RichTextEditorOptions = {}) {
@@ -417,6 +541,11 @@ export class RichTextEditor {
 
   get activeBlockId(): BlockId | null {
     return this.#activeBlockId;
+  }
+
+  /** The element whose text is being edited, or `null`. */
+  get activeElement(): HTMLElement | null {
+    return this.#activeElement;
   }
 
   /** Test-only accessor for the currently-attached DOM node — lets a test prove reattachment
@@ -438,13 +567,17 @@ export class RichTextEditor {
     if (!selection || selection.rangeCount === 0 || selection.isCollapsed) return null;
     const range = selection.getRangeAt(0);
     if (!this.#activeElement.contains(range.commonAncestorContainer)) return null;
-    const text = range.toString();
+    const selected = doc.createElement("div");
+    selected.append(range.cloneContents());
+    // In preformatted text a newline in the source is a line the reader sees.
+    const isPreformatted = doc.defaultView?.getComputedStyle(this.#activeElement).whiteSpace.startsWith("pre");
+    const text = isPreformatted ? range.toString() : plainText(runsFromElement(selected));
     if (text.length === 0) return null;
     return { blockId: this.#activeBlockId, range, text };
   }
 
   /**
-   * Replaces `range`'s live DOM content with `newText`, then re-serializes and submits an
+   * Replaces `range`'s live DOM content with `newText`, each newline in it as a line break, then re-serializes and submits an
    * `editText` op through the same commit path typing already uses — no positional run-splicing
    * (see plan Global Constraints): the DOM mutation plus `runsFromElement` re-serialization is
    * the "diff." `previousRuns` is this editor's `enter()`-time baseline, same invariant `#commit()`
@@ -456,13 +589,21 @@ export class RichTextEditor {
     if (this.#activeBlockId === null || this.#activeElement === null) return;
     const doc = this.#activeElement.ownerDocument;
     range.deleteContents();
-    range.insertNode(doc.createTextNode(newText));
+    const lines = newText.split(/\r?\n/);
+    while (lines.length > 1 && lines[0] === "") lines.shift();
+    while (lines.length > 1 && lines.at(-1) === "") lines.pop();
+    const replacement = doc.createDocumentFragment();
+    lines.forEach((line, index) => {
+      if (index > 0) replacement.append(doc.createElement("br"));
+      if (line !== "") replacement.append(doc.createTextNode(line));
+    });
+    range.insertNode(replacement);
     // Collapse and clear the live selection so a stray leftover Range doesn't confuse the next
     // selectionchange listener (the toolbar's own trigger, added in Task 6) into reopening itself
     // immediately after Accept.
     const selection = doc.getSelection();
     selection?.removeAllRanges();
-    const runs = runsFromElement(this.#activeElement);
+    const runs = this.#readRuns(this.#activeElement);
     void this.#engine.submit({
       kind: "editText",
       blockId: this.#activeBlockId,
@@ -472,7 +613,7 @@ export class RichTextEditor {
     this.#baselineRuns = runs;
   }
 
-  enter(blockId: BlockId, root: ParentNode = document): void {
+  enter(blockId: BlockId, root: ParentNode = document, focusOptions?: FocusOptions): void {
     // `root` exists precisely so a caller can pass another frame's Document (BreakpointCanvas), and
     // an element from another realm is not `instanceof` *this* realm's HTMLElement — an
     // `instanceof` guard here silently no-ops every cross-document edit. Duck-type on the DOM
@@ -492,7 +633,7 @@ export class RichTextEditor {
     this.#activeElement = el;
     el.contentEditable = "true";
     this.#attach(el);
-    el.focus();
+    el.focus(focusOptions);
     this.#onEditingChange?.(true);
 
     // Design doc §7a's known limitation: any applied op makes the host re-render the whole block
@@ -502,6 +643,24 @@ export class RichTextEditor {
     // `root`, since the active element can live in a specific breakpoint frame's document.
     this.#unsubscribeEngine?.();
     this.#unsubscribeEngine = this.#engine.onEvent((event) => this.#onEngineEvent(event, root));
+  }
+
+  /** Sends what was typed so far, without the wait. */
+  flush(): void {
+    this.#committer.flush();
+  }
+
+  /** The caller submits an op that carries this block's text, `runs`: typing up to now is in it, so
+   *  there is nothing left to commit. */
+  adoptRuns(runs: RichTextRun[]): void {
+    this.#committer.cancel();
+    this.#baselineRuns = runs;
+  }
+
+  /** Ends the edit and drops what wasn't sent yet. */
+  abandon(): void {
+    this.#committer.cancel();
+    this.exit();
   }
 
   /** Flushes any pending debounced commit and deactivates — called explicitly, or automatically on
@@ -517,6 +676,7 @@ export class RichTextEditor {
       this.#activeElement.removeEventListener("input", this.#onInput);
       this.#activeElement.removeEventListener("blur", this.#onBlur);
       this.#activeElement.removeEventListener("keydown", this.#onKeydown);
+      this.#activeElement.removeEventListener("beforeinput", this.#onBeforeInput);
       this.#activeElement.contentEditable = "false";
     }
     this.#activeBlockId = null;
@@ -674,12 +834,13 @@ export class RichTextEditor {
     selection?.addRange(range);
   }
 
-  /** Wires the three listeners `enter()`'s initial attach and the reattach path below both need —
-   *  factored out so the same `addEventListener` triplet isn't duplicated in both places. */
+  /** Wires the four listeners `enter()`'s initial attach and the reattach path below both need —
+   *  factored out so the same `addEventListener` calls aren't duplicated in both places. */
   #attach(element: HTMLElement): void {
     element.addEventListener("input", this.#onInput);
     element.addEventListener("blur", this.#onBlur);
     element.addEventListener("keydown", this.#onKeydown);
+    element.addEventListener("beforeinput", this.#onBeforeInput);
   }
 
   /** Any event carrying a model (`model-updated`, `applied`, or a `rejected` that adopted a fresh
@@ -689,12 +850,14 @@ export class RichTextEditor {
   #onEngineEvent(event: EngineEvent, root: ParentNode): void {
     if (!("model" in event) || !event.model) return;
     if (this.#activeBlockId === null) return;
+    if (event.type === "applied") this.#activeBlockId = event.renamed?.get(this.#activeBlockId) ?? this.#activeBlockId;
 
     const current = findBlockElement(this.#activeBlockId, root) as HTMLElement | null;
     if (current && current !== this.#activeElement) {
       this.#activeElement?.removeEventListener("input", this.#onInput);
       this.#activeElement?.removeEventListener("blur", this.#onBlur);
       this.#activeElement?.removeEventListener("keydown", this.#onKeydown);
+      this.#activeElement?.removeEventListener("beforeinput", this.#onBeforeInput);
       this.#activeElement = current;
       this.#attach(current);
       // The replacement node arrives from a fresh render — plain, non-editable DOM, same as any
@@ -718,9 +881,13 @@ export class RichTextEditor {
     }
   }
 
+  #readRuns(el: HTMLElement): RichTextRun[] {
+    return blockRuns(el, { keepLastBreak: endsWithBreak(this.#baselineRuns) });
+  }
+
   #commit(): void {
     if (!this.#activeBlockId || !this.#activeElement) return;
-    const runs = runsFromElement(this.#activeElement);
+    const runs = this.#readRuns(this.#activeElement);
     // A touch-and-revert (type, then delete back to the exact original text before the debounce or
     // a blur/Escape flush fires) would otherwise still submit a spurious no-op editText, reaching
     // the host/undo pipeline for an edit that never actually happened.
