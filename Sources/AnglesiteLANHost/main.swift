@@ -140,7 +140,7 @@ struct AnglesiteLANHost {
         await withCheckedContinuation { continuation in
             // Use a no-op handler instead of SIG_IGN to avoid pulling in libswift_DarwinFoundation3
             // (which some macOS runners don't ship), making the process fail to load at dyld time.
-            signal(SIGINT, { _ in })
+            signal(SIGINT, { @Sendable _ in })
             let sigint = DispatchSource.makeSignalSource(signal: SIGINT, queue: .main)
             sigint.setEventHandler { continuation.resume() }
             sigintSource = sigint
@@ -150,7 +150,7 @@ struct AnglesiteLANHost {
             // standing background process still runs `supervisor.shutdownAll()` instead of
             // dying immediately via the default disposition and orphaning the astro/node
             // children still holding the preview/MCP ports.
-            signal(SIGTERM, { _ in })
+            signal(SIGTERM, { @Sendable _ in })
             let sigterm = DispatchSource.makeSignalSource(signal: SIGTERM, queue: .main)
             sigterm.setEventHandler { continuation.resume() }
             sigtermSource = sigterm
