@@ -599,6 +599,17 @@ final class WYSIWYGCanvasController {
     /// menu still offers them, as it offers Delete: a right-click on a block asks about the block.
     var isEditingText = false
 
+    @ObservationIgnored private var textEditingRevision = -Double.infinity
+
+    /// Takes one `text-editing-changed` message. An arrow key that goes from one paragraph to the next
+    /// ends one text session and starts another, and the two messages can be handled in either order
+    /// (#2831): with the older one last, ⌘X in the text would cut the whole block.
+    func updateTextEditing(_ editing: Bool, revision: Double) {
+        guard revision > textEditingRevision else { return }
+        textEditingRevision = revision
+        isEditingText = editing
+    }
+
     /// True while a block Cut or Paste op is in flight. A second Cut or Paste (key repeat) is
     /// dropped: its op would be computed from the old model, and it would be rejected as a
     /// version mismatch.

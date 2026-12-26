@@ -127,20 +127,27 @@ struct WYSIWYGOpsDispatcherTests {
         guard case .rejected = result else { Issue.record("expected .rejected, got \(result)"); return }
     }
 
-    @Test("dispatch decodes a text-editing-changed message, and rejects one without a Bool (#2316)")
+    @Test("dispatch decodes a text-editing-changed message, and rejects one without a Bool or a revision (#2316)")
     func decodesTextEditingChanged() async {
         for editing in [true, false] {
-            let result = await WYSIWYGOpsDispatcher.dispatch(body: ["type": "text-editing-changed", "editing": editing], via: nil)
-            guard case .textEditingChanged(let decoded) = result else {
+            let result = await WYSIWYGOpsDispatcher.dispatch(body: ["type": "text-editing-changed", "editing": editing, "revision": 7], via: nil)
+            guard case .textEditingChanged(let decoded, let revision) = result else {
                 Issue.record("expected .textEditingChanged, got \(result)")
                 return
             }
             #expect(decoded == editing)
+            #expect(revision == 7)
         }
-        let bad = await WYSIWYGOpsDispatcher.dispatch(body: ["type": "text-editing-changed", "editing": "yes"], via: nil)
-        guard case .rejected = bad else {
-            Issue.record("expected .rejected, got \(bad)")
-            return
+        let badBodies: [[String: Any]] = [
+            ["type": "text-editing-changed", "editing": "yes", "revision": 7],
+            ["type": "text-editing-changed", "editing": true],
+        ]
+        for body in badBodies {
+            let bad = await WYSIWYGOpsDispatcher.dispatch(body: body, via: nil)
+            guard case .rejected = bad else {
+                Issue.record("expected .rejected, got \(bad)")
+                return
+            }
         }
     }
 

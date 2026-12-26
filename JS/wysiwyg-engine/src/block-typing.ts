@@ -6,7 +6,7 @@ import { ROOT_PARENT_ID } from "./types.js";
 import { BLOCK_ID_ATTR } from "./hit-test.js";
 import { placeOf } from "./model-ops.js";
 import { generateBlockId } from "./drag-drop.js";
-import { blockRuns, endsWithBreak, sameRuns } from "./rich-text.js";
+import { blockRuns, endsWithBreak, plainSpaceBefore, sameRuns } from "./rich-text.js";
 import { findBlockElement } from "./selection.js";
 import { isAtEdge } from "./text-navigation.js";
 
@@ -242,6 +242,7 @@ export class BlockTyping {
         if (last instanceof this.#view().HTMLBRElement) last.remove(); // it only kept the line open
         const at = first.el.childNodes.length;
         first.el.append(...Array.from(second.el.childNodes));
+        plainSpaceBefore(first.el, at);
         const runs = blockRuns(first.el, { keepLastBreak: endsWithBreak(second.block.richText ?? []) });
         this.#richText.adoptRuns(back ? [] : runs);
         this.#replace(place, removed, [{ ...first.block, richText: runs, attrsFrom: first.block.id }]);

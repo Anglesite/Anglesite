@@ -23,6 +23,20 @@ struct WYSIWYGCanvasControllerTests {
         #expect(reported?.inverse == .op(WYSIWYGOpInverter.invert(op)))
     }
 
+    @Test("the older of two text-editing messages doesn't count when it comes last (#2831)")
+    func ignoresLateTextEditingMessage() {
+        let initial = BlockModel(path: "src/pages/index.astro", version: "v0", rootIds: [], blocks: [:])
+        let controller = WYSIWYGCanvasController(initialModel: initial, transport: StubWYSIWYGHostTransport(model: initial))
+        controller.updateTextEditing(true, revision: 1)
+        #expect(controller.isEditingText)
+        // An arrow key ends the session in one paragraph (2) and starts one in the next (3).
+        controller.updateTextEditing(true, revision: 3)
+        controller.updateTextEditing(false, revision: 2)
+        #expect(controller.isEditingText)
+        controller.updateTextEditing(false, revision: 4)
+        #expect(!controller.isEditingText)
+    }
+
     @Test("submit adopts the fresh model on a version-mismatch rejection without calling onOpApplied")
     func submitAdoptsFreshModelOnRejection() async {
         let initial = BlockModel(path: "src/pages/index.astro", version: "v0", rootIds: [], blocks: [:])

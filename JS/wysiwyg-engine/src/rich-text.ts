@@ -495,6 +495,22 @@ const DEFAULT_BLUR_EXIT_DELAY_MS = 200;
  * version-mismatch rejection mid-edit discards the whole in-progress edit in one step rather than
  * reconstructing intermediate state.
  */
+/**
+ * Makes the space before child `at` of `el` a plain one, now that there is text after it (#2831). A
+ * browser keeps a space at the end of a text as a non-breaking one, and only its own typing turns it
+ * back. The line couldn't wrap between the two words.
+ */
+export function plainSpaceBefore(el: HTMLElement, at: number): void {
+  const nodes = Array.from(el.childNodes);
+  const text = (part: ChildNode[]): string => part.map((node) => node.textContent ?? "").join("");
+  if (!/[^\s]\u00a0$/.test(text(nodes.slice(0, at))) || !/^\S/.test(text(nodes.slice(at)))) return;
+  let last: ChildNode | null | undefined = nodes.slice(0, at).reverse().find((node) => node.textContent);
+  while (last && last.nodeType !== 3 /* Node.TEXT_NODE */) {
+    last = Array.from(last.childNodes).reverse().find((node) => node.textContent);
+  }
+  if (last) (last as Text).replaceData((last as Text).length - 1, 1, " ");
+}
+
 export class RichTextEditor {
   #engine: WysiwygEngine;
   #committer: DebouncedCommitter;
