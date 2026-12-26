@@ -126,6 +126,7 @@ final class SentinelView: NSView {
     var onFocusChange: ((Bool) -> Void)?
     private var observation: NSKeyValueObservation?
     private var isFocused = false
+    private lazy var slashMenu = MarkdownSlashMenu()
 
     override var isOpaque: Bool { false }
     override func hitTest(_ point: NSPoint) -> NSView? { nil }   // never intercept clicks
@@ -136,6 +137,7 @@ final class SentinelView: NSView {
         observation = nil
         guard let window else {
             update(focused: false)
+            slashMenu.attach(to: nil)
             return
         }
         observation = window.observe(\.firstResponder, options: [.initial, .new]) { [weak self] _, _ in
@@ -156,6 +158,7 @@ final class SentinelView: NSView {
 
     func prepareForRemoval() {
         update(focused: false)
+        slashMenu.attach(to: nil)
         onFocusChange = nil
         observation?.invalidate()
         observation = nil
@@ -164,6 +167,7 @@ final class SentinelView: NSView {
     private func refreshFocus() {
         guard let window else {
             update(focused: false)
+            slashMenu.attach(to: nil)
             return
         }
         var responderView = window.firstResponder as? NSView
@@ -171,6 +175,7 @@ final class SentinelView: NSView {
             responderView = text.delegate as? NSView
         }
         update(focused: responderView.map(contains(responder:)) ?? false)
+        slashMenu.attach(to: isFocused ? responderView as? NSTextView : nil)
     }
 
     /// The sentinel shares the editor's exact frame (`.background`), so a responder belongs to

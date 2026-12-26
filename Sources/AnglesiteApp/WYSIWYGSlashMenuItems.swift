@@ -13,7 +13,8 @@ enum WYSIWYGSlashMenuItems {
         textItems.filter { $0.id != "hr" }
     }
 
-    private static var textItems: [WYSIWYGSlashMenuItem] {
+    /// The blocks of a text. A post, which is Markdown, has these only.
+    static var textItems: [WYSIWYGSlashMenuItem] {
         [
             WYSIWYGSlashMenuItem(
                 id: "p", title: String(localized: "Paragraph"),
