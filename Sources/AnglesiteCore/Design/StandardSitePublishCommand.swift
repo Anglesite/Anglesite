@@ -249,12 +249,17 @@ public actor StandardSitePublishCommand {
             return
         }
         persistIdentity(did: publicationResult.did, siteID: siteID, siteDirectory: siteDirectory)
-        // A publication under an earlier key (#2819) stays until every document names the new one, and
-        // in the ledger until then, so that a later pass can finish this.
-        let replacedPublication = ledger.publicationURI.flatMap { uri in
-            uri == publicationResult.uri ? nil : ATProtoRecordAddress(uri)
-        }.flatMap { $0.account == session.did ? $0 : nil }
-        if replacedPublication == nil { ledger.publicationURI = publicationResult.uri }
+        // A publication under an earlier key (#2819) stays in the account, because the app doesn't ask
+        // for the permission to delete one (`ATProtoOAuthScope.repoGrants`).
+        if let earlierURI = ledger.publicationURI, earlierURI != publicationResult.uri,
+           ATProtoRecordAddress(earlierURI)?.account == session.did {
+            await logCenter.append(
+                source: source, stream: .stdout,
+                text: "standardsite: the site's publication is now \(publicationResult.uri). "
+                    + "The earlier record \(earlierURI) stays in the account, and you can delete it"
+            )
+        }
+        ledger.publicationURI = publicationResult.uri
         ledger.account = StandardSitePublishLog.accountKey(for: bluesky)
         try? ledger.save(to: configDirectory)
 
@@ -393,8 +398,7 @@ public actor StandardSitePublishCommand {
         // pass to retry rather than losing track of a record that's still live. A post whose new
         // record couldn't be written keeps its earlier one.
         // A post whose date can't be read is still there, so its record stays (#2811).
-        let heldPaths = Set(plan.heldPaths.values)
-        let currentPaths = Set(entries.map(\.path)).union(heldPaths)
+        let currentPaths = Set(entries.map(\.path)).union(plan.heldPaths.values)
         let staleEntries = isRateLimited ? [] : ledger.entries.filter { entry in
             if let currentURI = currentURIs[entry.path] { return entry.uri != currentURI }
             return !currentPaths.contains(entry.path)
@@ -437,27 +441,6 @@ public actor StandardSitePublishCommand {
             await logCenter.append(
                 source: source, stream: .stdout, text: "standardsite: unpublished \(staleEntry.path)"
             )
-        }
-
-        // The record of a post that waits for a date still names the earlier publication.
-        let hasHeldRecord = ledger.entries.contains { heldPaths.contains($0.path) }
-        if let replacedPublication, !isRateLimited, failedCount == 0, !hasHeldRecord {
-            do {
-                try await AtprotoPutRecordClient.deleteRecord(
-                    collection: "site.standard.publication", rkey: replacedPublication.key,
-                    pdsURL: bluesky.pdsURL, session: session, transport: transport
-                )
-                ledger.publicationURI = publicationResult.uri
-                try ledger.save(to: configDirectory)
-                await logCenter.append(
-                    source: source, stream: .stdout,
-                    text: "standardsite: replaced the site's earlier publication record with \(publicationResult.uri)"
-                )
-            } catch {
-                failedCount += 1
-                await logError(
-                    "couldn't remove the site's earlier publication record: \(error.localizedDescription)", source: source)
-            }
         }
 
         // A site whose articles are files has no "unchanged" count on purpose: deterministic rkeys

@@ -37,8 +37,7 @@ public struct StandardSitePublishLog: Equatable, Sendable {
     /// The ledger's file name inside the package's `Config/` directory — app-owned state, so it
     /// lives beside `settings.plist`, never in the site's git repo.
     public static let filename = "standard-site-publish.json"
-    /// The site's `site.standard.publication` record's at-URI, once first published. When its key
-    /// changes, this stays the earlier record's until that one is deleted.
+    /// The site's `site.standard.publication` record's at-URI, once first published.
     public var publicationURI: String?
     /// All recorded documents, in the order they were first published.
     public var entries: [Entry]

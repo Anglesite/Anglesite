@@ -199,7 +199,8 @@ for each lexicon it knows, so it refused every `anglesite-<hash>` key of section
 - **A changed publish date gives a new record.** The pass writes the new one first, and then deletes the
   earlier one, which it knows from the ledger. A failed write or deletion is tried again at the next
   publish. The same step replaces records with a key of section 2, on a server that took them. The
-  publication's earlier record goes last, when every document names the new one.
+  publication's earlier record stays in the account, because the app's sign-in doesn't ask for the
+  permission to delete one. The debug pane names it.
 - A cross-post that is in the ledger is not posted again.
 
 ## Alternatives considered

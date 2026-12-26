@@ -347,7 +347,7 @@ struct StandardSiteRecordKeyTests {
         return site
     }
 
-    @Test("a record with an earlier key is deleted once the new one is written, and the publication last")
+    @Test("a record with an earlier key is deleted once the new one is written, and the publication stays")
     func replacesEarlierKeys() async throws {
         let site = try Self.siteWithEarlierRecords()
         defer { try? FileManager.default.removeItem(at: site.root) }
@@ -356,8 +356,9 @@ struct StandardSiteRecordKeyTests {
         await site.publish(command)
         #expect(await site.stub.writes() == [
             "put publication/\(Self.publicationKey)", "put document/\(key)",
-            "delete document/anglesite-2", "delete publication/anglesite-1",
+            "delete document/anglesite-2",
         ])
+        #expect(await site.logged("The earlier record at://did:plc:owner/site.standard.publication/anglesite-1 stays"))
         #expect(await site.logged("done — published 0, updated 1, unpublished 0, failed 0"))
         let ledger = try #require(StandardSitePublishLog.load(from: site.config))
         #expect(ledger.publicationURI == "at://did:plc:owner/site.standard.publication/\(Self.publicationKey)")
@@ -378,10 +379,10 @@ struct StandardSiteRecordKeyTests {
         #expect(await site.stub.count("com.atproto.repo.deleteRecord") == 0)
 
         await site.publish(command)
-        #expect(await site.stub.writes().suffix(2) == ["delete document/anglesite-2", "delete publication/anglesite-1"])
+        #expect(await site.stub.writes().last == "delete document/anglesite-2")
     }
 
-    @Test("a post whose date can't be read keeps its earlier record, and the publication that it names",
+    @Test("a post whose date can't be read keeps its earlier record",
           arguments: ["hello", "café"])
     func keepsHeldRecord(slug: String) async throws {
         let site = try Self.siteWithEarlierRecords(slug: slug, date: "last winter")
@@ -395,7 +396,7 @@ struct StandardSiteRecordKeyTests {
 
         try site.write(Self.text(date: "2026-01-01"), to: "src/content/notes/\(slug).md")
         await site.publish(command)
-        #expect(await site.stub.writes().suffix(2) == ["delete document/anglesite-2", "delete publication/anglesite-1"])
+        #expect(await site.stub.writes().last == "delete document/anglesite-2")
     }
 
     @Test("an earlier record that couldn't be deleted is deleted later, even when the post is gone by then")
@@ -413,7 +414,6 @@ struct StandardSiteRecordKeyTests {
         await site.publish(command)
         #expect(await site.stub.writes() == [
             "put publication/\(Self.publicationKey)", "delete document/anglesite-2", "delete document/\(key)",
-            "delete publication/anglesite-1",
         ])
         #expect(StandardSitePublishLog.load(from: site.config)?.entries.isEmpty == true)
     }
