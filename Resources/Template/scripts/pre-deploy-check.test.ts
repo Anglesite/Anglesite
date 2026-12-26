@@ -37,6 +37,7 @@ import { mkdtemp, mkdir, readFile, writeFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { MTA_STS_MARKER, SECURITY_TXT_MARKER } from "./edge-artifacts";
+import { buildHeaders } from "./csp";
 import { GOAL_BEACON_SCRIPT_PATH } from "./experiments-paths";
 
 const GOOD = `/*
@@ -1200,6 +1201,8 @@ test("scanSourceTree flags dotenv files and secrets in content, and skips depend
     await mkdir(join(root, "scripts"), { recursive: true });
     await writeFile(join(root, "src", "content", "posts", "hello.md"), `# hi\n\n${FAKE_AWS_KEY}\n`);
     await writeFile(join(root, "src", "content", "posts", "clean.md"), "# clean\n");
+    await mkdir(join(root, "public", ".well-known"), { recursive: true });
+    await writeFile(join(root, "public", ".well-known", "following.opml"), `<outline xmlUrl="https://paid.example/${FAKE_AWS_KEY}"/>`);
     await writeFile(join(root, "config", ".env.local"), "SECRET=1\n");
     await writeFile(join(root, "node_modules", "dep", "index.js"), FAKE_AWS_KEY);
     await writeFile(join(root, "dist", "index.html"), FAKE_AWS_KEY);
@@ -1215,7 +1218,7 @@ test("scanSourceTree flags dotenv files and secrets in content, and skips depend
 
     const issues = await scanSourceTree(root);
     const files = issues.map((i) => i.file).sort();
-    assert.deepEqual(files, ["config/.env.local", "src/content/posts/hello.md"]);
+    assert.deepEqual(files, ["config/.env.local", "public/.well-known/following.opml", "src/content/posts/hello.md"]);
     assert.ok(issues.every((i) => i.severity === "error" && i.category === "exposed-token"));
     const dotenv = issues.find((i) => i.file === "config/.env.local");
     assert.match(dotenv?.message ?? "", /would be published/);
@@ -1426,6 +1429,49 @@ test("static build: a site's own /server/ and /client/ pages don't make it a ser
   } finally {
     await rm(site, { recursive: true, force: true });
   }
+});
+
+/** The report on a static site that publishes a list of followed feeds with this feed in a folder. */
+async function followingReport(xmlUrl: string): Promise<{ failures: Array<{ category: string; file?: string }>; warnings: Array<{ file?: string }> }> {
+  const site = await mkdtemp(join(tmpdir(), "pdc-following-"));
+  try {
+    const files: Record<string, string> = {
+      "dist/_headers": buildHeaders(""),
+      "dist/robots.txt": "User-agent: *\n",
+      "dist/index.html": "<!doctype html><html><body><p>Hello</p></body></html>",
+      // As a feed reader exports it: folders, numbers in addresses, and the owner's address.
+      "dist/.well-known/following.opml": `<?xml version="1.0" encoding="UTF-8"?>
+<opml version="2.0">
+  <head><title>Following</title><ownerEmail>jo@example.com</ownerEmail></head>
+  <body>
+    <outline text="News">
+      <outline text="A blog" type="rss" xmlUrl="${xmlUrl}" htmlUrl="http://blog.example/"/>
+    </outline>
+  </body>
+</opml>
+`,
+    };
+    for (const [path, content] of Object.entries(files)) {
+      await mkdir(join(site, path, ".."), { recursive: true });
+      await writeFile(join(site, path), content);
+    }
+    const run = await execFileAsync(TSX, [SCRIPT, "--json"], { cwd: site }).catch((e) => e);
+    assert.ok(run.stdout, `no report; stderr: ${run.stderr}`);
+    return JSON.parse(run.stdout);
+  } finally {
+    await rm(site, { recursive: true, force: true });
+  }
+}
+
+test("static build: the list of followed feeds passes, folders included (#2825)", async () => {
+  const report = await followingReport("https://blog.example/feeds/4085551234.xml");
+  assert.deepEqual(report.failures, []);
+  assert.deepEqual(report.warnings.filter((w) => w.file?.includes("following")), []);
+});
+
+test("static build: a feed address with a key in it stops the publish (#2825)", async () => {
+  const report = await followingReport(`https://paid.example/feed?api_key=${"a1b2c3d4".repeat(3)}`);
+  assert.deepEqual(report.failures.map((f) => [f.category, f.file]), [["exposed-token", "dist/.well-known/following.opml"]]);
 });
 
 test("profileContacts: the profile's email and phone number, and nothing from a bad file (#2676)", () => {

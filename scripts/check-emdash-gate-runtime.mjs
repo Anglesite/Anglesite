@@ -20,6 +20,10 @@
  * 4. When the build was given Anglesite's composed Worker config (check-emdash-overlay.sh stages
  *    one), the site's social endpoints run in the same Worker (#2162): a social route answers
  *    from the template Worker's handler, and the pages advertise it.
+ * 5. An article's main picture (#2754) is offered as WebP in smaller sizes, with the original still
+ *    in `src`, and a picture that can't be converted comes back from those same addresses as the
+ *    original. Locally the `IMAGES` binding is Cloudflare's simulator, so this shows what the site
+ *    does when the binding fails, not that a real account's monthly limit makes it fail.
  *
  * Headless EmDash: the site's `package.json` names `seed/seed.json`, which EmDash applies on the
  * first request (the `articles` collection), and its migrations run then too. EmDash's setup
@@ -46,6 +50,7 @@
 import { spawn, spawnSync } from "node:child_process";
 import { createHash, generateKeyPairSync, randomBytes } from "node:crypto";
 import { existsSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { createRequire } from "node:module";
 import { createServer } from "node:net";
 import { constants as osConstants } from "node:os";
 import { join, resolve } from "node:path";
@@ -399,6 +404,128 @@ function createAdminToken() {
   return token;
 }
 
+/** The start tag of the only main picture (`u-photo`) on a page, or fails. */
+function mainPictureTag(html, page) {
+  const tags = html.match(/<img\b[^>]*\bclass="u-photo"[^>]*>/g) ?? [];
+  check(tags.length === 1, `${page} shows one main picture`);
+  return tags[0].replace(/&(?:amp|#38);/g, "&");
+}
+
+/** The addresses in a tag's `srcset`, by width. */
+function srcsetAddresses(tag) {
+  const srcset = tag.match(/\bsrcset="([^"]*)"/)?.[1] ?? "";
+  return new Map(srcset.split(/,\s+/).filter(Boolean).map((candidate) => {
+    const [address, width] = candidate.split(/\s+/);
+    return [Number.parseInt(width, 10), address];
+  }));
+}
+
+/** Fetches a file from the preview, following no redirect: a page's own addresses need none. */
+async function download(base, address) {
+  const response = await fetch(new URL(address, base), { redirect: "manual", signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS) });
+  return { status: response.status, contentType: response.headers.get("content-type"), bytes: Buffer.from(await response.arrayBuffer()) };
+}
+
+/**
+ * Publishes an article whose main picture is `file`, through EmDash's API as its editor does, and
+ * returns the picture's address and its id in the media library. `size` is what the editor's
+ * browser measured.
+ */
+async function publishWithPicture(base, token, { slug, title, file, name, size }) {
+  const form = new FormData();
+  form.append("file", new Blob([file], { type: "image/jpeg" }), name);
+  form.append("width", String(size.width));
+  form.append("height", String(size.height));
+  const uploaded = await fetch(new URL("/_emdash/api/media", base), {
+    method: "POST",
+    headers: { Authorization: `Bearer ${token}`, "X-EmDash-Request": "1" },
+    body: form,
+    signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
+  });
+  const answer = await uploaded.text();
+  check(uploaded.status === 201, `EmDash stores ${name} (HTTP ${uploaded.status}: ${answer.slice(0, 200)})`);
+  const { id, storageKey } = JSON.parse(answer).data.item;
+  const draft = await request(base, "/_emdash/api/content/articles", {
+    method: "POST",
+    token,
+    body: { slug, status: "draft", data: { title, summary: "With a picture", image: { provider: "local", id, alt: title }, content: portableText("See the picture.") } },
+  });
+  check(draft.status === 201, `an article with ${name} as its main picture is saved (HTTP ${draft.status}: ${draft.text.slice(0, 200)})`);
+  const published = await request(base, `/_emdash/api/content/articles/${draft.json.data.item.id}/publish`, { method: "POST", token, body: {} });
+  check(published.status === 200, `publishing it succeeds (HTTP ${published.status}: ${published.text.slice(0, 200)})`);
+  return { id, address: `/_emdash/api/media/file/${storageKey}` };
+}
+
+/** The main picture of an article (#2754): smaller WebP copies, and the original when one can't be made. */
+async function checkMainPicture(base, token) {
+  // The `sharp` that Astro installs, found as scripts/webp-copies.ts finds it.
+  const sharp = createRequire(createRequire(join(site, "package.json")).resolve("astro/package.json"))("sharp");
+  const photoOf = (dimensions) =>
+    sharp({ create: { ...dimensions, channels: 3, background: "#808080", noise: { type: "gaussian", mean: 128, sigma: 20 } } })
+      .jpeg({ quality: 90 })
+      .toBuffer();
+  const size = { width: 1600, height: 900 };
+  const photo = await photoOf(size);
+  const { id, address } = await publishWithPicture(base, token, { slug: "harbor-photo", title: "Harbor photo", file: photo, name: "harbor.jpg", size });
+
+  const page = await request(base, "/articles/harbor-photo/");
+  const tag = mainPictureTag(page.text, "the article page");
+  check(tag.includes(` src="${address}"`), "its main picture's src is the original");
+  check(tag.includes(` width="${size.width}"`) && tag.includes(` height="${size.height}"`), "the page gives the original's width and height");
+  const copies = srcsetAddresses(tag);
+  check([...copies.keys()].join() === "640,1280,1600", `the page offers three sizes, none wider than the original (${[...copies.keys()].join(", ")})`);
+  const shared = page.text.match(/<meta property="og:image" content="([^"]*)"/)?.[1];
+  check(shared?.endsWith(address) === true, `the share image is the original (${shared})`);
+  for (const [width, copyAddress] of copies) {
+    const copy = await download(base, copyAddress);
+    const metadata = copy.status === 200 ? await sharp(copy.bytes).metadata() : {};
+    check(
+      copy.contentType === "image/webp" && metadata.format === "webp" && metadata.width === width && copy.bytes.length < photo.length,
+      `the ${width}-pixel address sends a WebP of that width (HTTP ${copy.status}, ${copy.contentType}, ${metadata.width} px, ${copy.bytes.length} of ${photo.length} bytes)`,
+    );
+  }
+  const list = await request(base, "/articles/");
+  const listed = srcsetAddresses(mainPictureTag(list.text, "the article list"));
+  check([...listed.values()].join() === [...copies.values()].join(), "the article list offers the same copies, so they are converted once");
+
+  // EmDash's "Replace" gives the picture a new file at the same address, here a portrait one, and
+  // leaves the article as it was saved. The page must follow the new file's size.
+  const portrait = { width: 900, height: 1600 };
+  const form = new FormData();
+  form.append("file", new Blob([await photoOf(portrait)], { type: "image/jpeg" }), "harbor.jpg");
+  form.append("width", String(portrait.width));
+  form.append("height", String(portrait.height));
+  const replaced = await fetch(new URL(`/_emdash/api/media/${id}/replace`, base), {
+    method: "PUT",
+    headers: { Authorization: `Bearer ${token}`, "X-EmDash-Request": "1" },
+    body: form,
+    signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
+  });
+  check(replaced.status === 200, `EmDash replaces the picture's file (HTTP ${replaced.status}: ${(await replaced.text()).slice(0, 200)})`);
+  const replacedTag = mainPictureTag((await request(base, "/articles/harbor-photo/")).text, "the article page");
+  check(
+    replacedTag.includes(' width="900"') && replacedTag.includes(' height="1600"') && [...srcsetAddresses(replacedTag).keys()].join() === "640,900",
+    "after that, the page gives the new file's size and offers copies of it",
+  );
+
+  // Bytes no decoder can read make the binding fail, as it also does when the month's free
+  // conversions are used up. The visitor must still get the file that the owner uploaded.
+  const damaged = Buffer.from("not a picture");
+  const { address: damagedAddress } = await publishWithPicture(base, token, { slug: "damaged-photo", title: "Damaged photo", file: damaged, name: "damaged.jpg", size });
+  const damagedPage = await request(base, "/articles/damaged-photo/");
+  const damagedTag = mainPictureTag(damagedPage.text, "the page of the article with the damaged picture");
+  check(damagedTag.includes(` src="${damagedAddress}"`), "its src is the original");
+  const failing = srcsetAddresses(damagedTag);
+  check(failing.size > 0, "it offers copies too, so the next check asks for one that can't be made");
+  for (const [width, copyAddress] of failing) {
+    const sent = await download(base, copyAddress);
+    check(
+      sent.status === 200 && sent.contentType === "image/jpeg" && sent.bytes.equals(damaged),
+      `when the conversion fails, the ${width}-pixel address sends the original (HTTP ${sent.status}, ${sent.contentType})`,
+    );
+  }
+}
+
 async function main() {
   if (composesSocial) stageActivityPubSecrets();
   // A clean local store every run: D1 (migrations + seed run again on first request), R2, KV.
@@ -592,6 +719,9 @@ async function main() {
     inlineIssues.length === 0,
     `EmDash renders the pasted markup with nothing the site's CSP would block${inlineIssues.length ? `: ${inlineIssues.join(" | ")}` : ""}`,
   );
+
+  // 3c. The main picture's smaller copies (#2754).
+  await checkMainPicture(base, token);
 
   // 4. Followers keep up with the article (#2174): an edit published again reaches them as an
   //    `Update` of the post they have, and unpublishing it as a `Delete`. Last, since the checks
