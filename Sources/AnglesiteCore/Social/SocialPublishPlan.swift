@@ -43,10 +43,14 @@ public enum SocialPublishPlan {
     public struct Plan: Equatable, Sendable {
         /// The plan's entries, sorted by source file for stable output.
         public let entries: [Entry]
+        /// The entries with something to send that wait, because their date can't be read: it can be a
+        /// future one, and what is sent can't be taken back (#2811). Sorted like `entries`.
+        public let heldEntries: [Entry]
 
         /// Memberwise initializer, public for tests and future senders to construct fixtures.
-        public init(entries: [Entry]) {
+        public init(entries: [Entry], heldEntries: [Entry] = []) {
             self.entries = entries
+            self.heldEntries = heldEntries
         }
 
         /// `true` when this deploy has no outbound social work at all — the common case, letting
@@ -95,7 +99,8 @@ public enum SocialPublishPlan {
     ///   - otherAddresses: The addresses that also show the site, such as its workers.dev one. A
     ///     link to one of them is a link to the site itself, so it gets no webmention (#2680).
     ///   - referenceDate: Entries dated after this are left out.
-    /// - Returns: The plan, with only the entries that have something to send.
+    /// - Returns: The plan, with only the entries that have something to send. An entry whose date
+    ///   can't be read is in ``Plan/heldEntries``.
     /// - Throws: ``PlanningError/invalidSiteBase(_:)`` when `siteBase` isn't an http(s) address.
     public static func build(
         projectRoot: URL,
@@ -112,27 +117,34 @@ public enum SocialPublishPlan {
         let addresses = EntryAddresses(projectRoot: projectRoot)
         let contentRoot = projectRoot.appendingPathComponent("src/content", isDirectory: true)
         let files = walk(contentRoot).filter { entryExtensions.contains($0.pathExtension.lowercased()) }
-        let entries = files.compactMap { file -> Entry? in
-            guard let source = try? String(contentsOf: file, encoding: .utf8) else { return nil }
+        var entries: [Entry] = []
+        var heldEntries: [Entry] = []
+        for file in files {
+            guard let source = try? String(contentsOf: file, encoding: .utf8) else { continue }
             let frontmatter = Frontmatter.parse(source)
-            if isDraft(frontmatter["draft"]) || isFutureDated(frontmatter, after: referenceDate) { return nil }
+            let publishDate = PostDate(in: frontmatter, keys: ["publishDate", "pubDate", "date", "start"])
+            if isDraft(frontmatter["draft"]) { continue }
+            if let date = publishDate.date, date > referenceDate { continue }
 
             let relPath = relativePosix(file, from: projectRoot)
             guard let path = entryPath(for: relPath, frontmatter: frontmatter, addresses: addresses),
-                  let canonical = URL(string: path, relativeTo: siteBase)?.absoluteURL else { return nil }
+                  let canonical = URL(string: path, relativeTo: siteBase)?.absoluteURL else { continue }
 
             let targets = webmentionTargets(in: source, frontmatter: frontmatter, excludingHosts: siteHosts)
             let posseTargets = posseTargets(in: frontmatter)
-            guard !targets.isEmpty || !posseTargets.isEmpty else { return nil }
+            guard !targets.isEmpty || !posseTargets.isEmpty else { continue }
 
-            return Entry(
+            let entry = Entry(
                 sourceFile: relPath,
                 canonicalURL: canonical,
                 webmentionTargets: targets,
                 posseTargets: posseTargets
             )
+            if publishDate == .unreadable { heldEntries.append(entry) } else { entries.append(entry) }
         }
-        return Plan(entries: entries.sorted { $0.sourceFile < $1.sourceFile })
+        return Plan(
+            entries: entries.sorted { $0.sourceFile < $1.sourceFile },
+            heldEntries: heldEntries.sorted { $0.sourceFile < $1.sourceFile })
     }
 
     /// The path of a publishable entry's page, or `nil` when it has none, or none that is known.
@@ -218,32 +230,6 @@ public enum SocialPublishPlan {
         default:
             return false
         }
-    }
-
-    private static func isFutureDated(_ frontmatter: [String: FrontmatterValue], after referenceDate: Date) -> Bool {
-        guard let publishDate = parseDate(
-            string(frontmatter["publishDate"]) ?? string(frontmatter["pubDate"])
-                ?? string(frontmatter["date"]) ?? string(frontmatter["start"])
-        ) else {
-            return false
-        }
-        return publishDate > referenceDate
-    }
-
-    static func parseDate(_ raw: String?) -> Date? {
-        guard let raw, !raw.isEmpty else { return nil }
-        if let date = ISO8601DateFormatter().date(from: raw) {
-            return date
-        }
-        let parts = raw.split(separator: "-")
-        guard parts.count == 3,
-              let year = Int(parts[0]),
-              let month = Int(parts[1]),
-              let day = Int(parts[2])
-        else { return nil }
-        var calendar = Calendar(identifier: .gregorian)
-        calendar.timeZone = TimeZone(secondsFromGMT: 0) ?? .gmt
-        return calendar.date(from: DateComponents(year: year, month: month, day: day))
     }
 
     static func string(_ value: FrontmatterValue?) -> String? {

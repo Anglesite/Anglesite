@@ -617,4 +617,32 @@ struct StandardSitePublishCommandTests {
         #expect(lines.contains { $0.text.contains("unpublished /notes/second/") })
         #expect(lines.contains { $0.text.contains("done — published 0, updated 1, unpublished 1, failed 0") })
     }
+
+    @Test("a document whose post gets a date that can't be read keeps its record (#2811)")
+    func keepsRecordOfUnreadableDate() async throws {
+        let site = try makeSite()
+        defer { try? FileManager.default.removeItem(at: site.root) }
+        let stub = APIStub()
+        let logCenter = LogCenter()
+        let command = StandardSitePublishCommand(
+            credentials: { _, _ in credentials },
+            transport: { try await stub.respond($0) },
+            logCenter: logCenter,
+            now: { Date(timeIntervalSince1970: 1_782_777_600) }
+        )
+        await command.publish(siteID: "site-1", siteDirectory: site.source, configDirectory: site.config)
+
+        let post = site.source.appendingPathComponent("src/content/notes/hello.md")
+        let text = try String(contentsOf: post, encoding: .utf8)
+        try text.replacingOccurrences(of: "2026-01-01", with: "last winter").write(to: post, atomically: true, encoding: .utf8)
+        await command.publish(siteID: "site-1", siteDirectory: site.source, configDirectory: site.config)
+
+        #expect(await stub.count(path: "/xrpc/com.atproto.repo.deleteRecord") == 0)
+        #expect(StandardSitePublishLog.load(from: site.config)?.entries.map(\.path) == ["/notes/hello/"])
+        let lines = await logCenter.snapshot()
+        #expect(lines.contains {
+            $0.text.contains("couldn't read the date of src/content/notes/hello.md, so its record is unchanged")
+        })
+        #expect(lines.contains { $0.text.contains("done — published 0, updated 0, unpublished 0, failed 0") })
+    }
 }

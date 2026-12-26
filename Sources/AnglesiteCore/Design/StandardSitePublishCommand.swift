@@ -126,7 +126,7 @@ public actor StandardSitePublishCommand {
     /// The documents one pass writes, or why it leaves the site's records alone.
     private enum Documents {
         /// `skipsUnchanged`: don't rewrite a record that would come out the same.
-        case entries([StandardSiteDocumentPlan.Entry], skipsUnchanged: Bool)
+        case plan(StandardSiteDocumentPlan.Plan, skipsUnchanged: Bool)
         case unavailable(reason: String)
     }
 
@@ -135,8 +135,8 @@ public actor StandardSitePublishCommand {
         let surfaces = SiteEditingSurfaces.forSourceDirectory(siteDirectory)
         if surfaces.externalContentEditor == .emdash {
             do {
-                return .entries(
-                    try await EmDashArticleListing.entries(siteURL: siteURL, transport: articleTransport),
+                return .plan(
+                    .init(entries: try await EmDashArticleListing.entries(siteURL: siteURL, transport: articleTransport)),
                     skipsUnchanged: true)
             } catch {
                 return .unavailable(reason: "couldn't read the site's articles: \(error.localizedDescription)")
@@ -147,8 +147,8 @@ public actor StandardSitePublishCommand {
         guard surfaces.typedContent else {
             return .unavailable(reason: "couldn't confirm where the site keeps its posts")
         }
-        let plan = StandardSiteDocumentPlan.build(projectRoot: siteDirectory, referenceDate: now())
-        return .entries(plan.entries, skipsUnchanged: false)
+        return .plan(
+            StandardSiteDocumentPlan.build(projectRoot: siteDirectory, referenceDate: now()), skipsUnchanged: false)
     }
 
     /// Identifies a record's exact content. It covers the record's own references too, so another
@@ -224,15 +224,22 @@ public actor StandardSitePublishCommand {
         ledger.account = StandardSitePublishLog.accountKey(for: bluesky)
         try? ledger.save(to: configDirectory)
 
-        let entries: [StandardSiteDocumentPlan.Entry]
+        let plan: StandardSiteDocumentPlan.Plan
         let skipsUnchanged: Bool
         switch await documents(siteDirectory: siteDirectory, siteURL: siteURL) {
-        case .entries(let found, let skips):
-            entries = found
+        case .plan(let found, let skips):
+            plan = found
             skipsUnchanged = skips
         case .unavailable(let reason):
             await logError("\(reason). Its existing records are unchanged; the next publish tries again.", source: source)
             return
+        }
+
+        let entries = plan.entries
+        for (file, path) in plan.heldPaths.sorted(by: { $0.key < $1.key }) {
+            let outcome = ledger.entries.contains { $0.path == path } ? "its record is unchanged" : "it isn't published"
+            await logError(
+                "couldn't read the date of \(file), so \(outcome). Write the date like 2026-07-08", source: source)
         }
 
         // Debug-pane visibility into the pass as a whole (#1233), not just each record — "logs
@@ -341,7 +348,8 @@ public actor StandardSitePublishCommand {
         // design doc's open questions). Diff first, delete after, so a `deleteRecord` failure
         // leaves the ledger entry in place for the next pass to retry rather than losing track of
         // a record that's still live.
-        let currentPaths = Set(entries.map(\.path))
+        // A post whose date can't be read is still there, so its record stays (#2811).
+        let currentPaths = Set(entries.map(\.path)).union(plan.heldPaths.values)
         let staleEntries = isRateLimited ? [] : ledger.entries.filter { !currentPaths.contains($0.path) }
         var unpublishedCount = 0
         for staleEntry in staleEntries {
