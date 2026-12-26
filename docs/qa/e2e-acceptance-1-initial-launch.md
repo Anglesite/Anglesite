@@ -64,7 +64,7 @@ Expected:
 - **File ▸ Export Site Source…** disabled. **File ▸ Print…** inert.
 - **Site menu**: every item (Publish Site… ⇧⌘P, Recheck Readiness, Backup, Audit, Harden…, Domain…, Add Integration…, Siri AI Readiness…, dev-server controls, Open in Browser) disabled.
 - **View**: pane switches ⌘1–3, Chat ⌃⌘K, Inspector ⌥⌘I inert; **"Show Debug Pane" (⌥⌘D) not visible** in a Release build until the Settings ▸ Advanced diagnostics toggle is on (visible by default in Debug builds).
-- **App menu ▸ About Anglesite** shows the custom panel with the `Phase <n> · macOS <version>` credits line. The website under the name opens `https://anglesite.dwk.io`, and a click on the name opens the Wikipedia article about the mineral.
+- **App menu ▸ About Anglesite** shows the custom panel with the `Phase <n> · macOS <version>` credits line. The website under the name opens `https://anglesite.dwk.io`, and a click on the name opens the Wikipedia article about the mineral. Both addresses in the browser end with `utm_source=anglesite&utm_medium=app&utm_campaign=about`.
 
 Fail if any site-scoped command is enabled with no site window focused.
 
