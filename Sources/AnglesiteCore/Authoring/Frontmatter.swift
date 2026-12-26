@@ -138,15 +138,16 @@ public enum Frontmatter {
     /// behavior: Swift's default grapheme-cluster mode treats a `\r\n` sequence as a single
     /// `Character`, so `\r?` and `\n` — matched as separate quantified items — can never match a
     /// real CRLF fence without it.
-    private static var frontmatterPattern: Regex<(Substring, Substring)> {
-        #/^(?:\u{FEFF}?|[\s\u{FEFF}]*\n)---[ \t]*\r?\n([\s\S]*?)\r?\n---/#.matchingSemantics(.unicodeScalar)
+    private static var frontmatterPattern: Regex<(Substring, Substring?)> {
+        #/^(?:\u{FEFF}?|[\s\u{FEFF}]*\n)---[ \t]*\r?\n(?:([\s\S]*?)\r?\n)??---/#.matchingSemantics(.unicodeScalar)
     }
 
     /// Extract the text between the opening `---<newline>` and the first following `<newline>---`,
     /// with nothing but a byte order mark or blank lines before it. `nil` if there is no such block.
     private static func frontmatterBlock(_ source: String) -> String? {
         guard let match = source.firstMatch(of: frontmatterPattern) else { return nil }
-        return String(match.output.1)
+        // An empty block has no line of its own: `---`, then `---`.
+        return String(match.output.1 ?? "")
     }
 
     /// Split `key: value` where key is `[A-Za-z0-9_-]+`. Value is right-trimmed of surrounding

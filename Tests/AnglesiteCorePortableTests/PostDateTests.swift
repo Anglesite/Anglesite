@@ -166,6 +166,17 @@ struct PostDateTests {
         #expect(Frontmatter.closingFenceIndex(of: file.components(separatedBy: "\n")) == nil)
     }
 
+    @Test("an empty block has no fields, and the text below it stays text", arguments: ["\n", "\r\n"])
+    func emptyBlock(newline: String) {
+        for text in ["Hi.\n", "Hello\ndraft: true\n\n---\nmore\n"] {
+            let file = ("---\n---\n" + text).replacingOccurrences(of: "\n", with: newline)
+            #expect(Frontmatter.parse(file).isEmpty)
+            #expect(Frontmatter.body(file) == text.replacingOccurrences(of: "\n", with: newline))
+            #expect(FrontmatterDocument.parse(file).keys.isEmpty)
+            #expect(FrontmatterDocument.parse(file).serialized() == file)
+        }
+    }
+
     @Test("an edit keeps the blank lines above the first ---, and doesn't add a second block", arguments: starts)
     func editorsKeepTheStart(start: String) throws {
         let newline = start.contains("\r\n") ? "\r\n" : "\n"
