@@ -12,7 +12,7 @@ import { SelectionToolbar } from "./selection-toolbar.js";
 import type { TextBarState } from "./selection-toolbar.js";
 import { NativeHostTransport } from "./native-host-transport.js";
 import { SelfWriteAnnouncingTransport, postToDevServer } from "./self-write-transport.js";
-import { clearBlockIds, countMarkable, renameBlockIds, snapshotSourceAnnotations, stampBlockIds } from "./block-stamping.js";
+import { clearBlockIds, countMarkable, refreshSourceLocs, renameBlockIds, snapshotSourceAnnotations, stampBlockIds } from "./block-stamping.js";
 import { DragReorderController, computeDropTarget } from "../drag-drop.js";
 import { renderHoverOutline } from "./hover-outline.js";
 import { wireImageDrop } from "./image-drop.js";
@@ -332,6 +332,10 @@ let dragReorder: DragReorderController | null = null;
 // of `unmount()` below, factored out so `mount()` can call it too (#1225 final-review round 2,
 // Finding B) rather than only being reachable from the native `unmountEngine()` call. Safe to call
 // when nothing is mounted: all globals are `undefined` and the optional-chained calls no-op.
+/** Whether an edit was still on its way when Edit Page went off. Its answer never comes to this page,
+ *  so the page can't be paired with its blocks again, and the next mount loads it again (#2831). */
+let isPageOutOfStep = false;
+
 function disposeMounted(): void {
   disposeStamping?.();
   disposeStamping = null;
@@ -375,6 +379,7 @@ function disposeMounted(): void {
   window.__anglesiteWysiwygQualityGates?.dispose();
   window.__anglesiteWysiwygKeyboardNav?.dispose();
   window.__anglesiteWysiwygAccessibility?.dispose();
+  if (window.__anglesiteWysiwygEngine?.opQueue.isWaiting) isPageOutOfStep = true;
   window.__anglesiteWysiwygEngine?.dispose();
   window.__anglesiteWysiwygRichTextEditor = undefined;
   window.__anglesiteWysiwygQualityGates = undefined;
@@ -402,12 +407,16 @@ function postContextMenu(blockId: BlockId, point: { x: number; y: number }): voi
   window.webkit?.messageHandlers?.wysiwyg?.postMessage({ type: "context-menu", blockId, ...point });
 }
 
-let nativeRevision = 0;
-/** Says what a native control over the page shows. The host handles messages in no fixed order, so
- *  each one says how new it is. The clock keeps the numbers rising when the page loads again. */
+let lastRevision = 0;
+/** The host handles messages in no fixed order, so each one says how new it is. The clock keeps the
+ *  numbers rising when the page loads again. */
+function nextRevision(): number {
+  return (lastRevision = Math.max(lastRevision + 1, Date.now()));
+}
+
+/** Says what a native control over the page shows. */
 function postNative(type: "slash-menu" | "text-bar", state: SlashMenuState | TextBarState | null): void {
-  nativeRevision = Math.max(nativeRevision + 1, Date.now());
-  window.webkit?.messageHandlers?.wysiwyg?.postMessage({ type, revision: nativeRevision, state });
+  window.webkit?.messageHandlers?.wysiwyg?.postMessage({ type, revision: nextRevision(), state });
 }
 
 const SET_ASIDE_NOTICE_KEY = "anglesite-wysiwyg-set-aside-notice";
@@ -496,7 +505,10 @@ function wireBlockStamping(engine: WysiwygEngine): () => void {
   stamp(engine.modelSync.current);
   const unsubscribe = engine.onEvent((event) => {
     if (event.type === "model-updated") stamp(event.model);
-    if (event.type === "applied" && event.renamed) renameBlockIds(document, event.renamed);
+    if (event.type !== "applied") return;
+    if (event.renamed) renameBlockIds(document, event.renamed);
+    // With an edit still on its way, the page is ahead of what the host answered.
+    if (!engine.opQueue.isWaiting) refreshSourceLocs(event.model, document);
   });
   return () => {
     unsubscribe();
@@ -560,7 +572,8 @@ window.__anglesiteWysiwygMount = {
     // Cut/Paste act on the text, as the owner expects, not on the whole block.
     window.__anglesiteWysiwygRichTextEditor = new RichTextEditor(engine, {
       onEditingChange: (editing) => {
-        window.webkit?.messageHandlers?.wysiwyg?.postMessage({ type: "text-editing-changed", editing });
+        window.webkit?.messageHandlers?.wysiwyg?.postMessage(
+          { type: "text-editing-changed", revision: nextRevision(), editing });
         window.__anglesiteWysiwygSlashMenu?.refresh();
         window.__anglesiteWysiwygSelectionToolbar?.refresh();
       },
@@ -605,6 +618,10 @@ window.__anglesiteWysiwygMount = {
     disposeTypingFailure = wireTypingFailure(
       engine, window.__anglesiteWysiwygRichTextEditor, () => window.location.reload());
     showEmptyText();
+    if (isPageOutOfStep) {
+      postLog("an edit was on its way when Edit Page went off, so the page loads again", true);
+      window.location.reload(); // the host mounts again on the new page
+    }
     window.__anglesiteWysiwygAccessibility = new AccessibilityAnnotator(engine, displayNames);
     // `wireSelection` below posts every `"selection-changed"` engine event to native regardless of
     // cause — clicks (its own hit-test listener), keyboard nav (`KeyboardNavigation` calling

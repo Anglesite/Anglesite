@@ -6,7 +6,7 @@ import { ROOT_PARENT_ID } from "./types.js";
 import { BLOCK_ID_ATTR } from "./hit-test.js";
 import { placeOf } from "./model-ops.js";
 import { generateBlockId } from "./drag-drop.js";
-import { blockRuns, endsWithBreak, listsIn, sameRuns } from "./rich-text.js";
+import { blockRuns, endsWithBreak, listsIn, plainSpaceBefore, sameRuns } from "./rich-text.js";
 import { findBlockElement } from "./selection.js";
 import { isAtEdge } from "./text-navigation.js";
 
@@ -455,6 +455,7 @@ export class BlockTyping {
         const at = first.el.childNodes.length;
         if (lists.length > 0) this.#richText.exit(); // the edit goes on in the text next to them
         first.el.append(...Array.from(second.el.childNodes));
+        plainSpaceBefore(first.el, at);
         const runs = blockRuns(first.el, { keepLastBreak: endsWithBreak(second.block.richText ?? []) });
         this.#richText.adoptRuns(back ? [] : runs);
         this.#replace(place, removed, [{
