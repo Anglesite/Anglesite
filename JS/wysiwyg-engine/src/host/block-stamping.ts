@@ -129,6 +129,18 @@ export function clearBlockIds(root: ParentNode): void {
   marked.delete(root);
 }
 
+/** Gives each marked element its block's new id, after an op that renumbered them (#2831). */
+export function renameBlockIds(root: ParentNode, ids: ReadonlyMap<BlockId, BlockId>): void {
+  let set = marked.get(root);
+  if (!set) marked.set(root, (set = new Set()));
+  for (const el of Array.from(root.querySelectorAll(`[${BLOCK_ID_ATTR}]`))) {
+    const id = ids.get(el.getAttribute(BLOCK_ID_ATTR) ?? "");
+    if (id === undefined) continue;
+    el.setAttribute(BLOCK_ID_ATTR, id);
+    set.add(el); // a new paragraph, which this module didn't mark, is cleared with the others
+  }
+}
+
 /**
  * Re-marks `root` for `model`: clears this module's old marks, then sets `BLOCK_ID_ATTR` on each
  * block's element as described above. An element that already carries a block id it didn't set

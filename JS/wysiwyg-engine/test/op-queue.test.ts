@@ -1,4 +1,4 @@
-import { describe, it, expect } from "vitest";
+import { describe, it, expect, vi } from "vitest";
 import { OpQueue } from "../src/op-queue.js";
 import type { OpQueueEvent } from "../src/op-queue.js";
 import { ModelSync } from "../src/model-sync.js";
@@ -108,5 +108,32 @@ describe("OpQueue", () => {
 
     const retryResult = await queue.retry(op);
     expect(retryResult.status).toBe("applied");
+  });
+});
+
+describe("OpQueue with more than one op (#2831)", () => {
+  const setTitle = (value: string): Op => ({ kind: "setProp", blockId: "b1", propName: "title", value, previousValue: "" });
+
+  it("sends the next op after the first is answered, with the new version", async () => {
+    const model = makeModel();
+    const host = new FixtureHost(model);
+    const queue = new OpQueue(host, new ModelSync(model));
+    const results = await Promise.all([queue.submit(setTitle("One")), queue.submit(setTitle("Two"))]);
+    expect(results.map((r) => r.status)).toEqual(["applied", "applied"]);
+    expect(host.model.blocks.b1?.props.title).toBe("Two");
+  });
+
+  it("goes on after the host or a listener throws", async () => {
+    const model = makeModel();
+    const host = new FixtureHost(model);
+    const queue = new OpQueue(host, new ModelSync(model));
+    vi.spyOn(host, "sendOp").mockRejectedValueOnce(new Error("no answer"));
+    const stop = queue.onEvent(() => {
+      stop();
+      throw new Error("listener");
+    });
+    const results = await Promise.allSettled(["One", "Two", "Three"].map((t) => queue.submit(setTitle(t))));
+    expect(results.map((r) => r.status)).toEqual(["rejected", "rejected", "fulfilled"]);
+    expect(host.model.blocks.b1?.props.title).toBe("Three");
   });
 });

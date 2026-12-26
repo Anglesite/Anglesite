@@ -1,0 +1,346 @@
+// @vitest-environment jsdom
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { BlockTyping } from "../src/block-typing.js";
+import { WysiwygEngine } from "../src/engine.js";
+import { BLOCK_ID_ATTR } from "../src/hit-test.js";
+import { renameBlockIds } from "../src/host/block-stamping.js";
+import { __testables } from "../src/host/mount.js";
+import { RichTextEditor, runsFromElement } from "../src/rich-text.js";
+import type { BlockModel, BlockNode } from "../src/types.js";
+import { NumberingHost, numbered } from "./numbering-host.js";
+
+const TEXT = "p, h1, h2, li, dt, dd, figcaption, button";
+let cleanUp: (() => void)[] = [];
+afterEach(() => {
+  for (const clean of cleanUp.splice(0)) clean();
+});
+
+/** The page `html`, the model a host would have for it, and an editor on both. */
+function setUp(html: string) {
+  document.body.innerHTML = html;
+  const blocks: Record<string, BlockNode> = {};
+  let count = 0;
+  const read = (el: Element): string => {
+    count += 1;
+    const id = `n${count}`;
+    el.setAttribute(BLOCK_ID_ATTR, id);
+    const isText = el.matches(TEXT) && !el.querySelector("img");
+    const block: BlockNode = {
+      id, kind: isText ? "text" : "element", componentName: el.matches("x-value") ? "" : el.tagName.toLowerCase(),
+      props: Object.fromEntries(Array.from(el.attributes).filter((a) => a.name !== BLOCK_ID_ATTR).map((a) => [a.name, a.value])),
+      slots: {}, sourceSpan: [0, 0],
+      ...(isText ? { richText: runsFromElement(el) } : {}),
+    };
+    blocks[id] = block;
+    if (!isText && el.children.length > 0) block.slots.default = Array.from(el.children).map(read);
+    return id;
+  };
+  const rootIds = Array.from(document.body.children).map(read);
+  const model = numbered({ path: "src/pages/index.astro", rootIds, blocks }, "v0");
+  const host = new NumberingHost(model);
+  const engine = new WysiwygEngine(model, host);
+  engine.onEvent((event) => {
+    if (event.type === "applied" && event.renamed) renameBlockIds(document, event.renamed);
+  });
+  const richText = new RichTextEditor(engine);
+  const typing = new BlockTyping(engine, richText);
+  cleanUp.push(() => typing.dispose(), () => richText.dispose());
+  return { host, engine, richText };
+}
+
+/** Starts the edit in the `index`-th element matching `selector`, `offset` characters in. */
+function caretIn(richText: RichTextEditor, selector: string, offset: number, index = 0): HTMLElement {
+  const el = document.querySelectorAll<HTMLElement>(selector)[index]!;
+  richText.enter(el.getAttribute(BLOCK_ID_ATTR)!);
+  const walker = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
+  let left = offset;
+  for (let text = walker.nextNode(); text; text = walker.nextNode()) {
+    const length = text.textContent!.length;
+    if (left <= length) {
+      document.getSelection()!.collapse(text, left);
+      return el;
+    }
+    left -= length;
+  }
+  document.getSelection()!.collapse(el, 0);
+  return el;
+}
+
+function key(richText: RichTextEditor, name: string, init: KeyboardEventInit = {}): KeyboardEvent {
+  const event = new KeyboardEvent("keydown", { key: name, bubbles: true, cancelable: true, ...init });
+  richText.activeElement!.dispatchEvent(event);
+  return event;
+}
+
+function type(richText: RichTextEditor, text: string): void {
+  const range = document.getSelection()!.getRangeAt(0);
+  const node = document.createTextNode(text);
+  range.insertNode(node);
+  document.getSelection()!.collapse(node, text.length);
+  richText.activeElement!.dispatchEvent(new Event("input", { bubbles: true }));
+}
+
+/** The page's text blocks, as the reader sees them: `tag:text`. */
+const shown = (): string[] =>
+  Array.from(document.querySelectorAll(TEXT)).map((el) => `${el.tagName.toLowerCase()}:${el.textContent}`);
+/** The same, as the host has them. */
+const saved = (model: BlockModel): string[] => {
+  const list = (ids: string[]): string[] => ids.flatMap((id) => {
+    const block = model.blocks[id]!;
+    if (block.kind !== "text") return Object.values(block.slots).flatMap(list);
+    return [`${block.componentName}:${(block.richText ?? []).map((r) => r.text).join("")}`];
+  });
+  return list(model.rootIds);
+};
+const settled = () => new Promise((resolve) => setTimeout(resolve, 0));
+
+/** Every block of the host's model has its element on the page, under the host's id. */
+function expectInStep(host: NumberingHost): void {
+  expect(shown()).toEqual(saved(host.model));
+  const onPage = Array.from(document.querySelectorAll(`[${BLOCK_ID_ATTR}]`)).map((el) => el.getAttribute(BLOCK_ID_ATTR));
+  expect(onPage).toEqual(onPage.map((_, i) => `n${i + 1}`));
+}
+
+describe("Return (#2831)", () => {
+  it("splits a paragraph at the caret, keeps its class, and goes on in the second half", async () => {
+    const { host, engine, richText } = setUp(`<section><p id="intro" class="lead">Hello <strong>big</strong> world</p></section><h2>Next</h2>`);
+    caretIn(richText, "p", 8);
+    expect(key(richText, "Enter").defaultPrevented).toBe(true);
+    expect(document.querySelector("section")!.innerHTML.replace(/ (data|content|tab|aria)[a-z-]*="[^"]*"/g, "")).toBe(
+      `<p id="intro" class="lead">Hello <strong>bi</strong></p><p class="lead"><strong>g</strong> world</p>`,
+    );
+    const second = document.querySelectorAll("p")[1];
+    expect(richText.activeElement).toBe(second);
+    expect(second?.contains(document.getSelection()!.anchorNode)).toBe(true);
+    await settled();
+    expectInStep(host);
+    expect(richText.activeBlockId).toBe("n3");
+    expect(engine.selection.current).toBe("n3");
+    expect(engine.modelSync.current).toEqual(host.model);
+    expect(host.sent.map((e) => e.op.kind)).toEqual(["replaceBlocks"]);
+    const op = host.sent[0]!.op;
+    expect(op.kind === "replaceBlocks" && op.inserted.map((b) => b.attrsFrom)).toEqual(["n2", "n2"]);
+  });
+
+  it.each([["p", "p"], ["h2", "p"], ["li", "li"], ["dt", "dd"], ["dd", "dt"]])("at the end of a %s starts a %s", async (tag, next) => {
+    const { host, richText } = setUp(`<div><${tag} class="big" data-astro-cid-abc="">Hello</${tag}></div>`);
+    caretIn(richText, tag, 5);
+    key(richText, "Enter");
+    const el = richText.activeElement!;
+    expect(el.tagName.toLowerCase()).toBe(next);
+    expect(el.innerHTML).toBe("<br>"); // keeps the empty line open
+    expect(el.hasAttribute("data-astro-cid-abc")).toBe(true); // the page's own styles reach it
+    expect(el.className).toBe(tag === next ? "big" : "");
+    type(richText, "More");
+    richText.exit();
+    await settled();
+    expect(saved(host.model)).toEqual([`${tag}:Hello`, `${next}:More`]);
+    expectInStep(host);
+  });
+
+  it("in the middle of a heading makes two headings, and at its start an empty one before it", async () => {
+    const { host, richText } = setUp(`<h2>Hello</h2>`);
+    caretIn(richText, "h2", 2);
+    key(richText, "Enter");
+    caretIn(richText, "h2", 0);
+    key(richText, "Enter");
+    await settled();
+    expect(shown()).toEqual(["h2:", "h2:He", "h2:llo"]);
+    expectInStep(host);
+  });
+
+  it("leaves the spaces at the split out of the source, as the host does, but keeps them on the page", async () => {
+    const { host, richText } = setUp(`<p>Hello big world</p>`);
+    caretIn(richText, "p", 5);
+    key(richText, "Enter");
+    await settled();
+    expect(saved(host.model)).toEqual(["p:Hello", "p:big world"]);
+    type(richText, "x");
+    richText.flush();
+    // Undo of the typing must put back exactly what the split wrote.
+    const typed = host.sent.at(-1)!.op;
+    expect(typed.kind === "editText" && typed.previousRuns).toEqual([{ kind: "text", text: "big world" }]);
+  });
+
+  it("an edit started before the last one is answered starts from the new text", () => {
+    const { host, engine, richText } = setUp(`<p>One</p><p>Two</p>`);
+    host.hold();
+    caretIn(richText, "p", 3);
+    type(richText, "!");
+    richText.exit();
+    expect(engine.modelSync.current.blocks.n1?.richText).toEqual([{ kind: "text", text: "One!" }]);
+    expect(engine.modelSync.confirmed.blocks.n1?.richText).toEqual([{ kind: "text", text: "One" }]);
+    host.release();
+  });
+
+  it("replaces the selected text", async () => {
+    const { host, richText } = setUp(`<p>Hello world</p>`);
+    const el = caretIn(richText, "p", 0);
+    document.getSelection()!.setBaseAndExtent(el.firstChild!, 2, el.firstChild!, 8);
+    key(richText, "Enter");
+    await settled();
+    expect(saved(host.model)).toEqual(["p:He", "p:rld"]);
+  });
+
+  it("sends what was typed just before it in the same edit", async () => {
+    const { host, richText } = setUp(`<p>Hello</p>`);
+    caretIn(richText, "p", 5);
+    type(richText, " there");
+    key(richText, "Enter");
+    await settled();
+    expect(saved(host.model)).toEqual(["p:Hello there", "p:"]);
+    expect(host.sent).toHaveLength(1);
+  });
+
+  it("keeps up with typing that is faster than the host", async () => {
+    const { host, engine, richText } = setUp(`<h1>Title</h1><p>One</p><p>Last</p>`);
+    host.hold();
+    caretIn(richText, "h1", 5);
+    for (const word of ["a", "b", "c"]) {
+      key(richText, "Enter");
+      type(richText, word);
+    }
+    richText.exit();
+    expect(host.sent).toHaveLength(1);
+    host.release();
+    await vi.waitFor(() => expect(host.sent).toHaveLength(4));
+    await settled();
+    expect(saved(host.model)).toEqual(["h1:Title", "p:a", "p:b", "p:c", "p:One", "p:Last"]);
+    expectInStep(host);
+    expect(engine.modelSync.current).toEqual(host.model);
+  });
+
+  it("does nothing new when held down, with a modifier, or where a paragraph can't go", async () => {
+    const { host, richText } = setUp(
+      `<p>Hello</p><button>Buy</button><figure><img><figcaption>A cat</figcaption></figure><x-value><p>Maybe</p></x-value>`);
+    caretIn(richText, "p", 2);
+    expect(key(richText, "Enter", { repeat: true }).defaultPrevented).toBe(true);
+    expect(key(richText, "Enter", { shiftKey: true }).defaultPrevented).toBe(false);
+    for (const [selector, index] of [["button", 0], ["figcaption", 0], ["p", 1]] as const) {
+      caretIn(richText, selector, 2, index);
+      key(richText, "Enter");
+      expect(richText.activeBlockId).toBeNull(); // Return ends the edit there
+    }
+    await settled();
+    expect(host.sent).toEqual([]);
+  });
+
+  it("also comes from dictation", () => {
+    const { richText } = setUp(`<p>Hello</p>`);
+    const el = caretIn(richText, "p", 5);
+    const event = new InputEvent("beforeinput", { inputType: "insertParagraph", bubbles: true, cancelable: true });
+    el.dispatchEvent(event);
+    expect(event.defaultPrevented).toBe(true);
+    expect(shown()).toEqual(["p:Hello", "p:"]);
+  });
+});
+
+describe("Backspace and Delete (#2831)", () => {
+  it.each([["Backspace", 1, 0], ["Delete", 0, 3]])("%s joins two blocks, with the caret between their texts", async (name, index, offset) => {
+    const { host, engine, richText } = setUp(`<h2>One</h2><p><em>two</em> three</p><p>End</p>`);
+    caretIn(richText, "h2, p", offset, index);
+    expect(key(richText, name).defaultPrevented).toBe(true);
+    type(richText, "-");
+    richText.exit();
+    await settled();
+    expect(saved(host.model)).toEqual(["h2:One-two three", "p:End"]);
+    expect(document.querySelector("h2 em")?.textContent).toBe("two");
+    expectInStep(host);
+    expect(engine.selection.current).toBe(document.querySelector("h2")!.getAttribute(BLOCK_ID_ATTR));
+  });
+
+  it("an empty paragraph goes away, and the other block stays what it is", async () => {
+    const { host, richText } = setUp(`<p>One</p><p></p><h2>Two</h2>`);
+    caretIn(richText, "h2", 0);
+    key(richText, "Backspace");
+    expect(shown()).toEqual(["p:One", "h2:Two"]);
+    expect(richText.activeElement?.tagName).toBe("H2");
+    await settled();
+    expectInStep(host);
+    key(richText, "Enter");
+    key(richText, "Backspace");
+    await settled();
+    expect(shown()).toEqual(["p:One", "h2:Two"]);
+    expectInStep(host);
+  });
+
+  it("an empty paragraph after a picture goes away and selects the picture", async () => {
+    const { host, engine, richText } = setUp(`<img src="cat.jpg"><p></p>`);
+    caretIn(richText, "p", 0);
+    key(richText, "Backspace");
+    await settled();
+    expect(host.model.rootIds).toEqual(["n1"]);
+    expect(document.querySelector("p")).toBeNull();
+    expect(engine.selection.current).toBe("n1");
+    expect(richText.activeBlockId).toBeNull();
+  });
+
+  it("saves the typing of the block that stays", async () => {
+    const { host, richText } = setUp(`<p></p><p>Two</p>`);
+    caretIn(richText, "p", 0, 1);
+    type(richText, "New ");
+    document.getSelection()!.collapse(richText.activeElement!, 0);
+    key(richText, "Backspace");
+    await settled();
+    expect(saved(host.model)).toEqual(["p:New Two"]);
+    expectInStep(host);
+  });
+
+  it("leaves the key to the browser away from the edge, and next to a picture", async () => {
+    const { host, richText } = setUp(`<img src="cat.jpg"><p>One</p><section><p>Two</p></section>`);
+    caretIn(richText, "p", 1);
+    expect(key(richText, "Backspace").defaultPrevented).toBe(false);
+    caretIn(richText, "p", 0);
+    expect(key(richText, "Backspace").defaultPrevented).toBe(false);
+    caretIn(richText, "p", 0, 1); // the first in its section
+    expect(key(richText, "Backspace").defaultPrevented).toBe(false);
+    await settled();
+    expect(host.sent).toEqual([]);
+  });
+});
+
+it("a refused change loads the page again and sends nothing that was typed after it", async () => {
+  const { host, engine, richText } = setUp(`<p>Hello</p>`);
+  const reload = vi.fn();
+  cleanUp.push(__testables.wireTypingFailure(engine, richText, reload));
+  host.refuseNext = true;
+  caretIn(richText, "p", 2);
+  key(richText, "Enter");
+  type(richText, "x");
+  richText.flush();
+  key(richText, "Enter");
+  await settled();
+  expect(reload).toHaveBeenCalledOnce();
+  expect(host.sent).toHaveLength(1);
+  expect(richText.activeBlockId).toBeNull();
+  expect(saved(engine.modelSync.current)).toEqual(["p:Hello"]);
+  expect(document.body.textContent).toContain("That change couldn't be saved");
+  sessionStorage.clear();
+});
+
+it("a long run of random typing keeps the page and the host the same", async () => {
+  const { host, engine, richText } = setUp(`<h2>Title</h2><section><p>One two</p><p>Three</p></section><p>Four <em>five</em></p>`);
+  let seed = 7;
+  const random = (below: number): number => {
+    seed = (seed * 1103515245 + 12345) % 2147483648;
+    return Math.floor((seed / 2147483648) * below);
+  };
+  for (let i = 0; i < 300; i++) {
+    const els = document.querySelectorAll(TEXT);
+    const index = random(els.length);
+    const length = els[index]!.textContent!.length;
+    const offset = [0, length, random(length + 1)][random(3)]!;
+    caretIn(richText, TEXT, offset, index);
+    const action = random(5);
+    if (action === 0) type(richText, String.fromCharCode(97 + random(26)));
+    else if (action <= 2) key(richText, "Enter");
+    else key(richText, action === 3 ? "Backspace" : "Delete");
+    if (random(4) === 0) await settled();
+  }
+  richText.exit();
+  await vi.waitFor(() => expect(engine.modelSync.current).toBe(engine.modelSync.confirmed));
+  await settled();
+  await settled();
+  expectInStep(host);
+  expect(host.sent.length).toBeGreaterThan(150);
+});

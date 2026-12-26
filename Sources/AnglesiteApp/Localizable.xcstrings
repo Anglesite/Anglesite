@@ -8182,6 +8182,9 @@
     "That address can’t be used as a link." : {
 
     },
+    "That change couldn't be saved, so the page is back to how it was." : {
+      "comment" : "Block editor notice, also read by VoiceOver: a new paragraph, or two joined paragraphs, couldn't be written to the site, and the page shows its saved version again."
+    },
     "That destination would send visitors back to the page they started from." : {
 
     },

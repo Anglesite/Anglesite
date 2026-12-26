@@ -364,6 +364,62 @@ public enum ComponentStructureEditBuilder {
         return [.object(obj)]
     }
 
+    /// A node that `replaceBlocks` writes (#2831) — mirrors the sidecar's `component.nodes` entry
+    /// (`server/block-replace-edit.mjs`).
+    public enum ReplacementNode: Equatable, Sendable {
+        public enum Kind: Equatable, Sendable {
+            case element(tag: String)
+            case component(tag: String, componentPath: String)
+            /// A block from `blocks.manifest.json`; the sidecar finds its tag and its file.
+            case manifestBlock(String)
+        }
+        /// One of the replaced blocks, or a node inside one, as it is in the source.
+        case existing(nodeId: String)
+        /// `attrsFrom` copies the attributes of a replaced node, and `attrs` go on top of them.
+        case new(Kind, attrs: [String: String] = [:], attrsFrom: String? = nil, runs: [RichTextRun]? = nil)
+
+        var jsonValue: JSONValue {
+            switch self {
+            case .existing(let nodeId):
+                return .object(["kind": .string("existing"), "nodeId": .string(nodeId)])
+            case .new(let kind, let attrs, let attrsFrom, let runs):
+                var obj: [String: JSONValue] = switch kind {
+                case .element(let tag): ["kind": .string("element"), "tag": .string(tag)]
+                case .component(let tag, let path): ["kind": .string("component"), "tag": .string(tag), "componentPath": .string(path)]
+                case .manifestBlock(let name): ["kind": .string("component"), "manifestBlock": .string(name)]
+                }
+                if !attrs.isEmpty { obj["attrs"] = .object(attrs.mapValues(JSONValue.string)) }
+                if let attrsFrom { obj["attrsFrom"] = .string(attrsFrom) }
+                if let runs { obj["runs"] = .array(runs.flatMap { wireRuns($0) }) }
+                return .object(obj)
+            }
+        }
+    }
+
+    /// Builds the `replaceBlocks` message: `nodes` go in the place of `nodeIds`, which are siblings
+    /// that follow each other. The reply's inverse is another `replaceBlocks`.
+    public static func replaceBlocks(
+        id: String,
+        path: String,
+        baseVersion: String,
+        nodeIds: [String],
+        nodes: [ReplacementNode]
+    ) -> EditMessage {
+        EditMessage(
+            id: id,
+            path: path,
+            selector: nil,
+            op: EditMessage.Op.replaceBlocks,
+            component: .object([
+                "path": .string(path),
+                "baseVersion": .string(baseVersion),
+                "nodeIds": .array(nodeIds.map(JSONValue.string)),
+                "nodes": .array(nodes.map(\.jsonValue)),
+            ]),
+            value: nil
+        )
+    }
+
     /// Builds the `setDesignToken` message: patch `token`'s value in `global.css`'s light
     /// `:root` block. `path` must be `"src/styles/global.css"` — the sidecar hardcodes and
     /// validates this exact target, so callers always pass that literal, not the edited page's

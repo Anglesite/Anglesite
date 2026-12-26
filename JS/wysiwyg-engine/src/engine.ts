@@ -49,7 +49,9 @@ export class WysiwygEngine {
     // `event.model` is present on every "applied" event and on a "rejected" one that adopted the
     // host's fresh model — both are model swaps that can delete the selected block.
     this.#unsubscribeOps = this.opQueue.onEvent((event) => {
+      const selectionRenamed = event.type === "applied" && !!event.renamed && this.selection.rename(event.renamed);
       this.#emit(event);
+      if (selectionRenamed) this.selection.announce();
       if (event.model) this.#invalidateSelectionIfGone(event.model);
     });
   }

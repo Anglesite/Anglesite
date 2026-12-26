@@ -3,11 +3,12 @@ import { RichTextEditor } from "../rich-text.js";
 import { QualityGateChips } from "../quality-gates.js";
 import { KeyboardNavigation } from "../keyboard-nav.js";
 import { TextNavigation } from "../text-navigation.js";
+import { BlockTyping } from "../block-typing.js";
 import { AccessibilityAnnotator } from "../accessibility.js";
 import { SelectionToolbar } from "./selection-toolbar.js";
 import { NativeHostTransport } from "./native-host-transport.js";
 import { SelfWriteAnnouncingTransport, postToDevServer } from "./self-write-transport.js";
-import { clearBlockIds, countMarkable, snapshotSourceAnnotations, stampBlockIds } from "./block-stamping.js";
+import { clearBlockIds, countMarkable, renameBlockIds, snapshotSourceAnnotations, stampBlockIds } from "./block-stamping.js";
 import { DragReorderController, computeDropTarget } from "../drag-drop.js";
 import { renderHoverOutline } from "./hover-outline.js";
 import { wireImageDrop } from "./image-drop.js";
@@ -248,12 +249,14 @@ function renderDropIndicator(): { update: (target: DropTarget | null) => void; d
 // window globals mount() sets) — mirrors no existing precedent in this file because mount.ts had
 // no internal functions worth unit-testing before this task; kept to the functions that need it
 // rather than exporting everything.
-export const __testables = { wireSelection, wireScrollIntoView, renderSelectionHandle, renderDropIndicator };
+export const __testables = { wireSelection, wireScrollIntoView, renderSelectionHandle, renderDropIndicator, wireTypingFailure };
 
 let disposeStamping: (() => void) | null = null;
 let disposeSetAside: (() => void) | null = null;
 let disposeSelection: (() => void) | null = null;
 let textNavigation: TextNavigation | null = null;
+let blockTyping: BlockTyping | null = null;
+let disposeTypingFailure: (() => void) | null = null;
 let disposeScroll: (() => void) | null = null;
 let disposeHandle: (() => void) | null = null;
 let disposeHover: (() => void) | null = null;
@@ -274,6 +277,10 @@ function disposeMounted(): void {
   disposeSelection = null;
   textNavigation?.dispose();
   textNavigation = null;
+  blockTyping?.dispose();
+  blockTyping = null;
+  disposeTypingFailure?.();
+  disposeTypingFailure = null;
   disposeScroll?.();
   disposeScroll = null;
   disposeHandle?.();
@@ -309,10 +316,9 @@ function disposeMounted(): void {
 
 /**
  * Marks the page's elements with block ids now and after each host model push (`model-updated`,
- * e.g. #2215's refresh after an outside edit). Not after `applied`: the only ops that skip the
- * reload are text edits that keep the block tree's shape (`SelfWriteAnnouncingTransport` reloads
- * any that don't), and the sidecar numbers nodes in tree order, so every id still names the same
- * element. Anything else reloads the page and mounts afresh.
+ * e.g. #2215's refresh after an outside edit). After an applied op the elements are the same ones,
+ * so they only get their blocks' new ids: the sidecar numbers nodes in tree order. When those can't
+ * be worked out, `SelfWriteAnnouncingTransport` lets the page reload and mount afresh.
  *
  * Each pass is logged to the debug pane, as a warning when a page with blocks gets none marked,
  * the failure mode #2239 was.
@@ -336,14 +342,44 @@ function wireSetAsideNotice(engine: WysiwygEngine): () => void {
   if (pending) showToast(pending, SET_ASIDE_NOTICE_MS);
   return engine.onEvent((event) => {
     if (event.type !== "rejected" || event.reason !== "set-aside" || !event.message) return;
-    showToast(event.message, SET_ASIDE_NOTICE_MS);
-    try {
-      sessionStorage.setItem(SET_ASIDE_NOTICE_KEY,
-        JSON.stringify({ message: event.message, until: Date.now() + SET_ASIDE_NOTICE_MS }));
-    } catch {
-      // Storage unavailable: the toast above is all the owner gets, until the reload.
-    }
+    showLastingNotice(event.message);
   });
+}
+
+/** Shows `message` now, and again after the reload that is about to happen. */
+function showLastingNotice(message: string): void {
+  showToast(message, SET_ASIDE_NOTICE_MS);
+  try {
+    sessionStorage.setItem(SET_ASIDE_NOTICE_KEY,
+      JSON.stringify({ message, until: Date.now() + SET_ASIDE_NOTICE_MS }));
+  } catch {
+    // Storage unavailable: the toast above is all the owner gets, until the reload.
+  }
+}
+
+/** Typing splits and joins blocks on the page before the write is confirmed (`BlockTyping`). When
+ *  the write is refused, the page shows something that isn't saved, so it loads again (#2831). */
+function wireTypingFailure(engine: WysiwygEngine, richText: RichTextEditor, reload: () => void): () => void {
+  let reloading = false;
+  return engine.onEvent((event) => {
+    if (event.type !== "rejected" || event.op.kind !== "replaceBlocks" || reloading) return;
+    reloading = true;
+    postLog(`a new or joined paragraph was not saved (${event.reason}): ${event.message ?? "no detail"}`, true);
+    richText.abandon();
+    if (event.reason !== "set-aside") showLastingNotice(t("typing.notSaved"));
+    reload();
+  });
+}
+
+/** An empty paragraph has no height, so the owner couldn't click it. Only the editor shows it. */
+function showEmptyText(): void {
+  const id = "__anglesite-wysiwyg-empty-text";
+  if (document.getElementById(id)) return;
+  const style = document.createElement("style");
+  style.id = id;
+  style.textContent =
+    `[${BLOCK_ID_ATTR}]:is(p, h1, h2, h3, h4, h5, h6, li, dt, dd):empty::before { content: "\\200b"; }`;
+  document.head.appendChild(style);
 }
 
 /** The set-aside notice left by the page before a reload, if still fresh; cleared once read. */
@@ -371,6 +407,7 @@ function wireBlockStamping(engine: WysiwygEngine): () => void {
   stamp(engine.modelSync.current);
   const unsubscribe = engine.onEvent((event) => {
     if (event.type === "model-updated") stamp(event.model);
+    if (event.type === "applied" && event.renamed) renameBlockIds(document, event.renamed);
   });
   return () => {
     unsubscribe();
@@ -415,12 +452,12 @@ window.__anglesiteWysiwygMount = {
     const transport = new NativeHostTransport();
     // Only the ops path is wrapped: it tells the dev server which writes are the editor's own, so
     // a text edit no longer reloads the page and replaces this engine (#2214).
-    // `currentModel` lets the wrapper see the tree an edit started from, so a formatting edit
-    // (which adds nodes and renumbers later blocks) still reloads.
+    // `currentModel` lets the wrapper see the tree an edit started from, to check that the page
+    // shows what was written.
     let mounted: WysiwygEngine | null = null;
     const engine = new WysiwygEngine(
       initialModel,
-      new SelfWriteAnnouncingTransport(transport, initialModel.path, postToDevServer, () => mounted?.modelSync.current ?? initialModel),
+      new SelfWriteAnnouncingTransport(transport, initialModel.path, postToDevServer, () => mounted?.modelSync.confirmed ?? initialModel),
     );
     mounted = engine;
     // First, before anything below looks an element up by block id: on a real site nothing else
@@ -460,6 +497,11 @@ window.__anglesiteWysiwygMount = {
     // One click in a text block edits it, and the arrow keys go from block to block (#2831).
     textNavigation = new TextNavigation(
       engine, window.__anglesiteWysiwygRichTextEditor, document, () => showToast(t("keyboard.lockedText")));
+    // Return starts a new paragraph, Backspace joins two (#2831).
+    blockTyping = new BlockTyping(engine, window.__anglesiteWysiwygRichTextEditor);
+    disposeTypingFailure = wireTypingFailure(
+      engine, window.__anglesiteWysiwygRichTextEditor, () => window.location.reload());
+    showEmptyText();
     window.__anglesiteWysiwygAccessibility = new AccessibilityAnnotator(engine, displayNames);
     // `wireSelection` below posts every `"selection-changed"` engine event to native regardless of
     // cause — clicks (its own hit-test listener), keyboard nav (`KeyboardNavigation` calling

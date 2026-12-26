@@ -128,6 +128,39 @@ public struct BlockNode: Codable, Equatable, Sendable {
 }
 
 
+/// A block that `Op.replaceBlocks` puts on the page (#2831) — matches TS `NewBlock`, which is a
+/// `BlockNode` with two more fields.
+public struct NewBlock: Codable, Equatable, Sendable {
+    public var node: BlockNode
+    /// Copies the attributes of this replaced block, so that both halves of a split paragraph keep
+    /// its class. `nil` gives the new block `node.props`.
+    public var attrsFrom: BlockId?
+    /// This is one of the replaced blocks (`node.id`), put back as it is, with everything inside it.
+    public var existing: Bool
+
+    public init(_ node: BlockNode, attrsFrom: BlockId? = nil, existing: Bool = false) {
+        self.node = node
+        self.attrsFrom = attrsFrom
+        self.existing = existing
+    }
+
+    private enum CodingKeys: String, CodingKey { case attrsFrom, existing }
+
+    public init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        node = try BlockNode(from: decoder)
+        attrsFrom = try container.decodeIfPresent(BlockId.self, forKey: .attrsFrom)
+        existing = try container.decodeIfPresent(Bool.self, forKey: .existing) ?? false
+    }
+
+    public func encode(to encoder: Encoder) throws {
+        try node.encode(to: encoder)
+        var container = encoder.container(keyedBy: CodingKeys.self)
+        try container.encodeIfPresent(attrsFrom, forKey: .attrsFrom)
+        if existing { try container.encode(true, forKey: .existing) }
+    }
+}
+
 /// `BlockNode` without `id` — matches TS's `Omit<BlockNode, "id">`, used by `insertBlock`'s payload
 /// (the id travels separately as `newId`).
 public struct BlockNodeContent: Codable, Equatable, Sendable {
@@ -202,6 +235,10 @@ public enum Op: Equatable, Sendable {
     case insertBlock(parentId: ParentRef, slot: String, index: Int, newId: BlockId, block: BlockNodeContent)
     case deleteBlock(parentId: ParentRef, slot: String, index: Int, blockId: BlockId, block: BlockNode)
     case moveBlock(blockId: BlockId, fromParentId: ParentRef, fromSlot: String, fromIndex: Int, toParentId: ParentRef, toSlot: String, toIndex: Int)
+    /// Replaces siblings that follow each other with other blocks, in one edit (#2831). Each list
+    /// has at least one block. An id in both lists is the same block, changed; an id the engine
+    /// made up for a new block lasts until the answer comes.
+    case replaceBlocks(parentId: ParentRef, slot: String, removed: [BlockNode], inserted: [NewBlock])
     case setProp(blockId: BlockId, propName: String, value: PropValue, previousValue: PropValue)
     case editText(blockId: BlockId, runs: [RichTextRun], previousRuns: [RichTextRun])
     case setDesignToken(tokenName: String, value: String, previousValue: String)
@@ -211,6 +248,7 @@ extension Op: Codable {
     private enum CodingKeys: String, CodingKey {
         case kind, parentId, slot, index, newId, block
         case blockId, fromParentId, fromSlot, fromIndex, toParentId, toSlot, toIndex
+        case removed, inserted
         case propName, value, previousValue
         case runs, previousRuns
         case tokenName
@@ -243,6 +281,12 @@ extension Op: Codable {
                 toParentId: try container.decode(ParentRef.self, forKey: .toParentId),
                 toSlot: try container.decode(String.self, forKey: .toSlot),
                 toIndex: try container.decode(Int.self, forKey: .toIndex))
+        case "replaceBlocks":
+            self = .replaceBlocks(
+                parentId: try container.decode(ParentRef.self, forKey: .parentId),
+                slot: try container.decode(String.self, forKey: .slot),
+                removed: try container.decode([BlockNode].self, forKey: .removed),
+                inserted: try container.decode([NewBlock].self, forKey: .inserted))
         case "setProp":
             self = .setProp(
                 blockId: try container.decode(BlockId.self, forKey: .blockId),
@@ -290,6 +334,12 @@ extension Op: Codable {
             try container.encode(toParentId, forKey: .toParentId)
             try container.encode(toSlot, forKey: .toSlot)
             try container.encode(toIndex, forKey: .toIndex)
+        case .replaceBlocks(let parentId, let slot, let removed, let inserted):
+            try container.encode("replaceBlocks", forKey: .kind)
+            try container.encode(parentId, forKey: .parentId)
+            try container.encode(slot, forKey: .slot)
+            try container.encode(removed, forKey: .removed)
+            try container.encode(inserted, forKey: .inserted)
         case .setProp(let blockId, let propName, let value, let previousValue):
             try container.encode("setProp", forKey: .kind)
             try container.encode(blockId, forKey: .blockId)

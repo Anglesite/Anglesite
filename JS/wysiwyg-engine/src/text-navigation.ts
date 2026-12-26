@@ -148,7 +148,8 @@ function toEdge(el: Element, caret: Range, back: boolean): Range {
   return range;
 }
 
-function isAtEdge(el: Element, caret: Range, back: boolean): boolean {
+/** Whether nothing the reader sees is between `caret` and the start (`back`) or the end of `el`. */
+export function isAtEdge(el: Element, caret: Range, back: boolean): boolean {
   const rest = toEdge(el, caret, back);
   return rest.toString() === "" && rest.cloneContents().querySelector("br") === null;
 }
