@@ -43,11 +43,11 @@ struct CloudflareOAuthTokenSourceTests {
         try store.writeCloudflareOAuthCredential(CloudflareOAuthCredential(
             accessToken: "soon-to-expire-tok", refreshToken: "old-refresh",
             expiresAt: epoch.addingTimeInterval(30), tokenEndpoint: endpoint))
-        var capturedRefreshToken: String?
+        let capturedRefreshToken = LockedValue<String?>(nil)
         let source = CloudflareOAuthTokenSource(
             secretStore: store,
             refresh: { refreshToken, tokenEndpoint in
-                capturedRefreshToken = refreshToken
+                capturedRefreshToken.value = refreshToken
                 #expect(tokenEndpoint == self.endpoint)
                 return OAuthToken(accessToken: "new-tok", tokenType: "bearer", expiresIn: 3600, refreshToken: "new-refresh")
             },
@@ -58,7 +58,7 @@ struct CloudflareOAuthTokenSourceTests {
             coordinator: CloudflareOAuthRefreshCoordinator())
 
         #expect(try await source.resolve() == "new-tok")
-        #expect(capturedRefreshToken == "old-refresh")
+        #expect(capturedRefreshToken.value == "old-refresh")
     }
 
     @Test("an expired credential refreshes, persists the new pair, and returns the new access token")
@@ -67,11 +67,11 @@ struct CloudflareOAuthTokenSourceTests {
         try store.writeCloudflareOAuthCredential(CloudflareOAuthCredential(
             accessToken: "old-tok", refreshToken: "old-refresh", expiresAt: epoch.addingTimeInterval(-1),
             tokenEndpoint: endpoint))
-        var capturedRefreshToken: String?
+        let capturedRefreshToken = LockedValue<String?>(nil)
         let source = CloudflareOAuthTokenSource(
             secretStore: store,
             refresh: { refreshToken, tokenEndpoint in
-                capturedRefreshToken = refreshToken
+                capturedRefreshToken.value = refreshToken
                 #expect(tokenEndpoint == self.endpoint)
                 return OAuthToken(accessToken: "new-tok", tokenType: "bearer", expiresIn: 3600, refreshToken: "new-refresh")
             },
@@ -79,7 +79,7 @@ struct CloudflareOAuthTokenSourceTests {
             coordinator: CloudflareOAuthRefreshCoordinator())
 
         #expect(try await source.resolve() == "new-tok")
-        #expect(capturedRefreshToken == "old-refresh")
+        #expect(capturedRefreshToken.value == "old-refresh")
         let stored = try store.readCloudflareOAuthCredential()
         #expect(stored?.accessToken == "new-tok")
         #expect(stored?.refreshToken == "new-refresh")

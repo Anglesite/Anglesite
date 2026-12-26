@@ -50,26 +50,30 @@ final class CloudflareAPITokenTestEnvironment: @unchecked Sendable {
     /// Claims the var in the "set" state. Suspends while a clearer holds exclusive "cleared" state.
     func claimSet(value: String = "test-token") async -> Token {
         while true {
-            lock.lock()
-            if case .cleared = mode {
-                await withCheckedContinuation { (continuation: CheckedContinuation<Void, Never>) in
-                    setWaiters.append(continuation)
-                    lock.unlock()
+            let claimed = lock.withLock {
+                switch mode {
+                case .idle:
+                    previousValue = ProcessInfo.processInfo.environment["CLOUDFLARE_API_TOKEN"]
+                    setenv("CLOUDFLARE_API_TOKEN", value, 1)
+                    mode = .set(holders: 1)
+                case .set(let holders):
+                    mode = .set(holders: holders + 1)
+                case .cleared:
+                    return false
                 }
-                continue
+                return true
             }
-            switch mode {
-            case .idle:
-                previousValue = ProcessInfo.processInfo.environment["CLOUDFLARE_API_TOKEN"]
-                setenv("CLOUDFLARE_API_TOKEN", value, 1)
-                mode = .set(holders: 1)
-            case .set(let holders):
-                mode = .set(holders: holders + 1)
-            case .cleared:
-                fatalError("unreachable: handled above")
+            if claimed { return Token { [weak self] in self?.releaseSet() } }
+            await withCheckedContinuation { (continuation: CheckedContinuation<Void, Never>) in
+                // The clearer may have released since the check above: then nothing would wake this
+                // waiter, so it tries again at once.
+                let mustWait = lock.withLock {
+                    guard case .cleared = mode else { return false }
+                    setWaiters.append(continuation)
+                    return true
+                }
+                if !mustWait { continuation.resume() }
             }
-            lock.unlock()
-            return Token { [weak self] in self?.releaseSet() }
         }
     }
 
@@ -77,17 +81,22 @@ final class CloudflareAPITokenTestEnvironment: @unchecked Sendable {
     /// another clearer holds "cleared".
     func claimClear() async -> Token {
         while true {
-            lock.lock()
-            if case .idle = mode {
+            let claimed = lock.withLock {
+                guard case .idle = mode else { return false }
                 previousValue = ProcessInfo.processInfo.environment["CLOUDFLARE_API_TOKEN"]
                 unsetenv("CLOUDFLARE_API_TOKEN")
                 mode = .cleared
-                lock.unlock()
-                return Token { [weak self] in self?.releaseClear() }
+                return true
             }
+            if claimed { return Token { [weak self] in self?.releaseClear() } }
             await withCheckedContinuation { (continuation: CheckedContinuation<Void, Never>) in
-                clearWaiters.append(continuation)
-                lock.unlock()
+                // As in `claimSet`: the last holder may have released since the check above.
+                let mustWait = lock.withLock {
+                    if case .idle = mode { return false }
+                    clearWaiters.append(continuation)
+                    return true
+                }
+                if !mustWait { continuation.resume() }
             }
         }
     }

@@ -259,9 +259,7 @@ final class MockCloudflareWriter: CloudflareWriting, @unchecked Sendable {
     }
     func addDNSRecord(zoneID: String, record: DNSRecordPayload, apiToken: String) async throws {
         try self.record("addDNSRecord:\(record.type)\(record.content.isEmpty ? "" : ":\(record.content)")")
-        lock.lock()
-        _addedRecords.append(record)
-        lock.unlock()
+        lock.withLock { _addedRecords.append(record) }
     }
     func deleteDNSRecord(zoneID: String, recordID: String, apiToken: String) async throws {
         try record("deleteDNSRecord:\(recordID)")

@@ -1,5 +1,6 @@
 import Testing
 import Foundation
+import AnglesiteTestSupport
 @testable import AnglesiteCore
 
 /// Tests `ATProtoOAuthClient`'s DPoP/PAR mechanics — pushed authorization request construction,
@@ -56,11 +57,11 @@ struct ATProtoOAuthClientTests {
 
     @Test("pushAuthorizationRequest posts a DPoP-proofed PAR body and builds the authorize URL from request_uri")
     func pushBuildsAuthorizeURL() async throws {
-        var capturedBody: String?
-        var capturedRequest: URLRequest?
+        let capturedBody = LockedValue<String?>(nil)
+        let capturedRequest = LockedValue<URLRequest?>(nil)
         let client = makeClient { req in
-            capturedRequest = req
-            capturedBody = req.httpBody.flatMap { String(data: $0, encoding: .utf8) }
+            capturedRequest.value = req
+            capturedBody.value = req.httpBody.flatMap { String(data: $0, encoding: .utf8) }
             let body = #"{"request_uri":"urn:ietf:params:oauth:request_uri:abc123","expires_in":300}"#
             return (Data(body.utf8), self.response(200, url: self.parEndpoint))
         }
@@ -69,16 +70,16 @@ struct ATProtoOAuthClientTests {
             tokenEndpoint: tokenEndpoint, scope: ATProtoOAuthScope.requested, loginHint: "alice.example.com",
             dpopKeyPair: DPoPKeyPair())
 
-        #expect(capturedRequest?.url == parEndpoint)
-        #expect(capturedRequest?.httpMethod == "POST")
-        let form = formValues(capturedBody)
+        #expect(capturedRequest.value?.url == parEndpoint)
+        #expect(capturedRequest.value?.httpMethod == "POST")
+        let form = formValues(capturedBody.value)
         #expect(form["response_type"] == "code")
         #expect(form["client_id"] == clientID.absoluteString)
         #expect(form["redirect_uri"] == redirectURI.absoluteString)
         // The granular scope carries `?`, `&`, `=`, `*` and `/` inside one form value; an unescaped
         // `&` or `=` would split it into bogus form fields on the server (#2347).
         #expect(form["scope"] == ATProtoOAuthScope.requested)
-        #expect(capturedBody?.contains("action=update") == false)
+        #expect(capturedBody.value?.contains("action=update") == false)
         #expect(form["login_hint"] == "alice.example.com")
         #expect(form["code_challenge_method"] == "S256")
         #expect(form["code_challenge"]?.isEmpty == false)
@@ -95,9 +96,9 @@ struct ATProtoOAuthClientTests {
 
     @Test("the PAR request's DPoP proof binds htm/htu to the PAR endpoint, with no ath claim")
     func pushDPoPProofBindsToPAREndpoint() async throws {
-        var capturedRequest: URLRequest?
+        let capturedRequest = LockedValue<URLRequest?>(nil)
         let client = makeClient { req in
-            capturedRequest = req
+            capturedRequest.value = req
             let body = #"{"request_uri":"urn:x","expires_in":300}"#
             return (Data(body.utf8), self.response(200, url: self.parEndpoint))
         }
@@ -105,7 +106,7 @@ struct ATProtoOAuthClientTests {
             issuer: issuer, parEndpoint: parEndpoint, authorizationEndpoint: authorizationEndpoint,
             tokenEndpoint: tokenEndpoint, scope: "atproto", loginHint: nil, dpopKeyPair: DPoPKeyPair())
 
-        let claims = dpopClaims(from: try #require(capturedRequest))
+        let claims = dpopClaims(from: try #require(capturedRequest.value))
         #expect(claims["htm"] as? String == "POST")
         #expect(claims["htu"] as? String == parEndpoint.absoluteString)
         #expect(claims["ath"] == nil)
@@ -114,10 +115,10 @@ struct ATProtoOAuthClientTests {
 
     @Test("a use_dpop_nonce challenge on PAR retries once with the echoed nonce")
     func pushRetriesOnceOnNonceChallenge() async throws {
-        var attempts = 0
+        let attempts = LockedValue(0)
         let client = makeClient { req in
-            attempts += 1
-            if attempts == 1 {
+            attempts.withLock { $0 += 1 }
+            if attempts.value == 1 {
                 let body = #"{"error":"use_dpop_nonce"}"#
                 return (Data(body.utf8), self.response(400, url: self.parEndpoint, headers: ["DPoP-Nonce": "server-nonce-1"]))
             }
@@ -130,25 +131,25 @@ struct ATProtoOAuthClientTests {
             issuer: issuer, parEndpoint: parEndpoint, authorizationEndpoint: authorizationEndpoint,
             tokenEndpoint: tokenEndpoint, scope: "atproto", loginHint: nil, dpopKeyPair: DPoPKeyPair())
 
-        #expect(attempts == 2)
+        #expect(attempts.value == 2)
         #expect(URLComponents(url: request.authorizeURL, resolvingAgainstBaseURL: false)!
             .queryItems!.first { $0.name == "request_uri" }?.value == "urn:x")
     }
 
     @Test("a second nonce challenge is not retried again and surfaces as .pushedAuthorizationRequestFailed")
     func pushDoesNotRetryTwice() async {
-        var attempts = 0
+        let attempts = LockedValue(0)
         let client = makeClient { _ in
-            attempts += 1
+            attempts.withLock { $0 += 1 }
             let body = #"{"error":"use_dpop_nonce"}"#
-            return (Data(body.utf8), self.response(400, url: self.parEndpoint, headers: ["DPoP-Nonce": "nonce-\(attempts)"]))
+            return (Data(body.utf8), self.response(400, url: self.parEndpoint, headers: ["DPoP-Nonce": "nonce-\(attempts.value)"]))
         }
         await #expect(throws: ATProtoOAuthError.self) {
             _ = try await client.pushAuthorizationRequest(
                 issuer: issuer, parEndpoint: parEndpoint, authorizationEndpoint: authorizationEndpoint,
                 tokenEndpoint: tokenEndpoint, scope: "atproto", loginHint: nil, dpopKeyPair: DPoPKeyPair())
         }
-        #expect(attempts == 2)
+        #expect(attempts.value == 2)
     }
 
     @Test("a non-2xx PAR response throws .pushedAuthorizationRequestFailed")
@@ -251,15 +252,15 @@ struct ATProtoOAuthClientTests {
         let request = ATProtoOAuthRequest(
             authorizeURL: authorizationEndpoint, state: "abc123", codeVerifier: "verifier", issuer: issuer,
             tokenEndpoint: tokenEndpoint)
-        var capturedBody: String?
-        var capturedRequest: URLRequest?
-        var transportCallCount = 0
+        let capturedBody = LockedValue<String?>(nil)
+        let capturedRequest = LockedValue<URLRequest?>(nil)
+        let transportCallCount = LockedValue(0)
         let client = makeClient { req in
-            transportCallCount += 1
-            capturedRequest = req
+            transportCallCount.withLock { $0 += 1 }
+            capturedRequest.value = req
             #expect(req.url == tokenEndpoint)
             #expect(req.httpMethod == "POST")
-            capturedBody = req.httpBody.flatMap { String(data: $0, encoding: .utf8) }
+            capturedBody.value = req.httpBody.flatMap { String(data: $0, encoding: .utf8) }
             let body = #"{"access_token":"tok-123","token_type":"DPoP","expires_in":3600,"refresh_token":"refresh-abc"}"#
             return (Data(body.utf8), self.response(200, url: tokenEndpoint))
         }
@@ -269,13 +270,13 @@ struct ATProtoOAuthClientTests {
         #expect(token.tokenType == "DPoP")
         #expect(token.expiresIn == 3600)
         #expect(token.refreshToken == "refresh-abc")
-        #expect(capturedBody?.contains("code_verifier=verifier") == true)
-        #expect(capturedBody?.contains("code=auth-code") == true)
-        #expect(capturedBody?.contains("grant_type=authorization_code") == true)
-        #expect(capturedBody?.contains("redirect_uri=") == true)
-        #expect(transportCallCount == 1)
+        #expect(capturedBody.value?.contains("code_verifier=verifier") == true)
+        #expect(capturedBody.value?.contains("code=auth-code") == true)
+        #expect(capturedBody.value?.contains("grant_type=authorization_code") == true)
+        #expect(capturedBody.value?.contains("redirect_uri=") == true)
+        #expect(transportCallCount.value == 1)
 
-        let claims = dpopClaims(from: try #require(capturedRequest))
+        let claims = dpopClaims(from: try #require(capturedRequest.value))
         #expect(claims["htm"] as? String == "POST")
         #expect(claims["htu"] as? String == tokenEndpoint.absoluteString)
         #expect(claims["ath"] == nil) // no access token exists yet at exchange time
@@ -284,10 +285,10 @@ struct ATProtoOAuthClientTests {
     @Test("a use_dpop_nonce challenge on exchange retries once with the echoed nonce")
     func exchangeRetriesOnceOnNonceChallenge() async throws {
         let request = makeRequest()
-        var attempts = 0
+        let attempts = LockedValue(0)
         let client = makeClient { req in
-            attempts += 1
-            if attempts == 1 {
+            attempts.withLock { $0 += 1 }
+            if attempts.value == 1 {
                 let body = #"{"error":"use_dpop_nonce"}"#
                 return (Data(body.utf8), self.response(400, url: tokenEndpoint, headers: ["DPoP-Nonce": "nonce-1"]))
             }
@@ -297,7 +298,7 @@ struct ATProtoOAuthClientTests {
             return (Data(body.utf8), self.response(200, url: tokenEndpoint))
         }
         let token = try await client.exchange(code: "auth-code", for: request, dpopKeyPair: DPoPKeyPair())
-        #expect(attempts == 2)
+        #expect(attempts.value == 2)
         #expect(token.accessToken == "tok")
     }
 
@@ -323,9 +324,9 @@ struct ATProtoOAuthClientTests {
 
     @Test("refresh posts grant_type=refresh_token with a DPoP proof and decodes the rotated token")
     func refreshPostsGrantType() async throws {
-        var capturedBody: String?
+        let capturedBody = LockedValue<String?>(nil)
         let client = makeClient { req in
-            capturedBody = req.httpBody.flatMap { String(data: $0, encoding: .utf8) }
+            capturedBody.value = req.httpBody.flatMap { String(data: $0, encoding: .utf8) }
             let body = #"{"access_token":"new-tok","token_type":"DPoP","expires_in":3600,"refresh_token":"new-refresh"}"#
             return (Data(body.utf8), self.response(200, url: tokenEndpoint))
         }
@@ -335,8 +336,8 @@ struct ATProtoOAuthClientTests {
         // atproto rotates refresh tokens per use — the caller must persist the *new* one, never
         // the one that was just consumed.
         #expect(token.refreshToken == "new-refresh")
-        #expect(capturedBody?.contains("grant_type=refresh_token") == true)
-        #expect(capturedBody?.contains("refresh_token=old-refresh") == true)
+        #expect(capturedBody.value?.contains("grant_type=refresh_token") == true)
+        #expect(capturedBody.value?.contains("refresh_token=old-refresh") == true)
     }
 
     @Test("a refused refresh token throws .sessionExpired, not .tokenExchangeFailed")
@@ -377,13 +378,13 @@ struct ATProtoOAuthClientTests {
 
     @Test("a + in a token reaches the server as a +, not as a space")
     func formEscapesPlus() async throws {
-        var capturedBody: String?
+        let capturedBody = LockedValue<String?>(nil)
         let client = makeClient { req in
-            capturedBody = req.httpBody.flatMap { String(data: $0, encoding: .utf8) }
+            capturedBody.value = req.httpBody.flatMap { String(data: $0, encoding: .utf8) }
             return (Data(#"{"access_token":"t","token_type":"DPoP"}"#.utf8), self.response(200, url: tokenEndpoint))
         }
         _ = try await client.refresh(refreshToken: "a+b/c=", tokenEndpoint: tokenEndpoint, dpopKeyPair: DPoPKeyPair())
-        #expect(capturedBody?.contains("+") == false)
-        #expect(formValues(capturedBody)["refresh_token"] == "a+b/c=")
+        #expect(capturedBody.value?.contains("+") == false)
+        #expect(formValues(capturedBody.value)["refresh_token"] == "a+b/c=")
     }
 }
