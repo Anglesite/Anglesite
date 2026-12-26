@@ -1529,6 +1529,12 @@ struct SiteWindow: View {
                 isEmDashSite: model.showsOpenEmDash,
                 onSignIn: { model.deploy.beginSignInWithCloudflare() })
         }
+        .sheet(isPresented: $bindableModel.shareDraft.sheetPresented) {
+            ShareDraftSheetView(
+                model: model.shareDraft,
+                isPublishingAutomatically: model.canPauseAutomaticPublishing,
+                onPausePublishing: { model.pauseAutomaticPublishing() })
+        }
         .sheet(isPresented: $bindableModel.agentReadiness.sheetPresented) {
             AgentReadinessSheetView(model: model.agentReadiness)
         }

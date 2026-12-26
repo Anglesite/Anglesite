@@ -138,7 +138,7 @@ final class SiteWindowModel {
     var publishStatus: PublishStatus {
         PublishStatus(
             queueState: invisiblePublishState,
-            isPublishing: deploy.isRunning,
+            isPublishing: deploy.isChangingLiveSite,
             lastPublished: deploy.lastPublished,
             hasPublishedBefore: deploy.hasPublishedBefore,
             queueStateChangedAt: invisiblePublishStateChangedAt,
@@ -165,6 +165,8 @@ final class SiteWindowModel {
     var sync = SyncModel()
     /// Website ▸ Earlier Versions… (#2213).
     var earlierVersions = EarlierVersionsModel()
+    /// Website ▸ Share a Draft… (#2781).
+    var shareDraft = ShareDraftModel()
     /// When the version visitors see was published: the newest publish, or the one the newest
     /// go-back copied (#2213). Refreshed when publishing pauses and after going back, so the
     /// Publishing paused popover names the right version.
@@ -1370,6 +1372,8 @@ final class SiteWindowModel {
         stopInvisiblePublishing()
         isClosed = true
         mastodonMove.stop()
+        // Unlike a publish (below), a draft is no use to an owner who can't see its link.
+        shareDraft.stop()
         oldPosts.stop()
         followers.stopPendingPolling()
         sync.stop()
@@ -3499,6 +3503,7 @@ final class SiteWindowModel {
         isClosed = false
         // The site that this window showed until now.
         mastodonMove.stop()
+        shareDraft.stop()
         oldPosts.stop()
         // SwiftUI's NSPersistentUIManager will happily restore a WindowGroup with a
         // nil payload, or one whose value no longer matches a known site (sites.json
@@ -4030,6 +4035,38 @@ final class SiteWindowModel {
         // The pause is the owner's from here on.
         await setPublishingPaused(leavingPaused, publishingNow: true)
         return nil
+    }
+
+    // MARK: - Share a Draft (#2781)
+
+    var canShareDraft: Bool { site?.isValid == true }
+
+    /// Opens the Share a Draft sheet.
+    func showShareDraft() {
+        guard let site, canShareDraft else { return }
+        let draftSite = DraftSharing.Site(
+            id: site.id, sourceDirectory: site.sourceDirectory, configDirectory: site.configDirectory)
+        shareDraft.open(actions: .init(
+            list: { [deploy] in
+                await deploy.draftSharing(for: draftSite.sourceDirectory)?.drafts(of: draftSite)
+                    ?? .failure(.notOnCloudflare)
+            },
+            share: { [weak self] in await self?.share(draftSite) ?? .failure(.notReady) },
+            delete: { [deploy] id in
+                guard let sharing = deploy.draftSharing(for: draftSite.sourceDirectory) else { return .notOnCloudflare }
+                return await sharing.delete(id, of: draftSite)
+            }))
+    }
+
+    private func share(_ draftSite: DraftSharing.Site) async -> Result<SharedDraft, DraftSharing.Failure> {
+        // The draft is built from what is saved, and the sheet covers the editors.
+        if hasUnsavedEdits { await saveAllEdits() }
+        guard site?.id == draftSite.id else { return .failure(.notReady) }
+        guard !hasUnsavedEdits else { return .failure(.unsavedChanges) }
+        return await deploy.shareDraft(
+            of: draftSite,
+            containerControlProvider: { [preview] in await preview.activeContainerControl() },
+            isOtherWorkRunning: { [backup, audit] in backup.isRunning || audit.isRunning || isStartingPublish })
     }
 
     /// Reads the publish history again, and returns whether the newest publish is a go-back.

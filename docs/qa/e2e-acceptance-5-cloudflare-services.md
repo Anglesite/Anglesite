@@ -28,6 +28,9 @@
 | 12 | Bot settings: Bot Preference Sync and `robots.txt` on the live domain |  |  |
 | 13 | Bot settings: Bot Fight Mode keeps the other settings |  |  |
 | 14 | Bot settings: Bot Fight Mode without the access |  |  |
+| 15 | Drafts: share one, and the live site stays the same |  |  |
+| 16 | Drafts: the draft can't reach the live site's data |  |  |
+| 17 | Drafts: delete one, and sites that can't have drafts |  |  |
 
 ## Site copy (Cloudflare Artifacts, #1266)
 
@@ -284,6 +287,48 @@ Expected:
 - In the dashboard, turn Bot Fight Mode off, and set the crawler policies back if you do not want to keep them.
 - In Licensing, set **Bot blocklist managed by** back to **Anglesite** if you turned off the sync, then publish. If not, no one blocks the named AI crawlers.
 - Delete both API tokens in the Cloudflare dashboard. Run `unset CF_TOKEN LIMITED` in Terminal.
+
+## Share a Draft (#2781)
+
+**Makes:** one Worker Preview of the site's own Worker for each draft. The free plan keeps 100 for each Worker.
+**Remove afterwards:** delete the drafts in **Website ▸ Share a Draft…**.
+**Site to use:** the Part 1–4 site, published with this build, with the contact form of case 8 if you did that case.
+
+### 15. Share one, and the live site stays the same
+
+- In the Cloudflare dashboard, open the site's Worker. Record the newest deployment and its version ID.
+- Choose **Website ▸ Pause Automatic Publishing**. Then make a visible edit (Part 3, case 3 style).
+- Choose **Website ▸ Share a Draft…** and click **Share a Draft**. Then click **Open** on the new row.
+
+Expected:
+
+- The link is `https://<ten characters>-<worker name>.<subdomain>.workers.dev`, and it opens in a private browser window with the edit on the page.
+- The live site doesn't show the edit. The dashboard's newest deployment is still the one that you recorded.
+- `curl -sI <link>` has `x-robots-tag: noindex`.
+- **Website ▸ Earlier Versions…** has no new row, and the toolbar's publish status never said **Publishing…**.
+
+### 16. The draft can't reach the live site's data
+
+- In the draft, fill in the contact form and send it. If the site has sign-in or `/mcp`, open those addresses in the draft too.
+- In the dashboard, open the preview and look at its bindings.
+
+Expected:
+
+- The form fails, and no message arrives in the site. The other addresses give the site's "not found" page.
+- The preview has no bindings and no secrets of the live site.
+
+### 17. Delete one, and sites that can't have drafts
+
+- Close the sheet, open it again, and click **Delete…** beside the draft. Confirm.
+- Reload the draft's link in the browser.
+- Choose **Website ▸ Share a Draft…** on a site that was never published, and on an EmDash site if you have one.
+
+Expected:
+
+- The row goes away, and the link stops working. The live site still works.
+- Each of the other two sites says why it can't have a draft, and **Share a Draft** is off. The dashboard has no new Worker.
+
+Choose **Website ▸ Resume Publishing** when you finish.
 
 ## Run closeout
 

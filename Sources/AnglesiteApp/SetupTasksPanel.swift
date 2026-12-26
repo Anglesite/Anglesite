@@ -19,7 +19,7 @@ struct SetupTasksPanel: View {
     /// starts or ends, so the list reloads then.
     private var reloadKey: [Bool] {
         [
-            model.deploy.isRunning,
+            model.deploy.isChangingLiveSite,
             model.domain.isRunning,
             model.domain.sheetPresented,
             model.connectDomain.sheetPresented,
@@ -134,7 +134,7 @@ struct SetupTasksPanel: View {
             return
         }
         let sourceDirectory = site.sourceDirectory
-        let isPublishing = model.deploy.isRunning
+        let isPublishing = model.deploy.isChangingLiveSite
         // `SiteConfigStore` is an actor, so its load already runs off the main actor.
         let settings = try? await SiteConfigStore(configDirectory: site.configDirectory).load()
         let config = await Task.detached { try? DomainConfigStore(sourceDirectory: sourceDirectory).load() }.value
