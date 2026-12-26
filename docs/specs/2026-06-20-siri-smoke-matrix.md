@@ -61,6 +61,11 @@ changes the site's pages, its question also says that visitors will see the chan
 publishes a change by itself after a few seconds (#357), so that question is the last one before the
 change is public. The DNS questions give the record's value instead.
 
+The question of `DeploySiteIntent` names what goes live (#2757, `PublishChanges`): "Publish Harbor
+Bakery? Visitors will see 2 changes: the new page “Holiday hours” and an edit to “Menu”." It compares
+the committed files with the commit of the last publish. If nothing is new, it says that the site is up
+to date. If the owner went back to an earlier version, it says that instead (#2604).
+
 ## Required app state per workflow
 
 States to exercise during a manual pass. "Resolves site" = how the `site`/`element` parameter

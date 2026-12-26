@@ -81,6 +81,11 @@ public enum ContentScanner {
     /// Best-effort page title: frontmatter `title`, else the `title="…"`/`title='…'` prop, else nil.
     private static func pageTitle(_ abs: URL) -> String? {
         guard let text = try? String(contentsOf: abs, encoding: .utf8) else { return nil }
+        return pageTitle(inText: text)
+    }
+
+    /// The same for a page's text, which can come from an earlier version of the file.
+    static func pageTitle(inText text: String) -> String? {
         if case let .string(t)? = Frontmatter.parse(text)[ "title" ], !t.isEmpty { return t }
         return firstTitleAttribute(in: text)
     }
@@ -173,10 +178,7 @@ public enum ContentScanner {
         let entryID = collection.entryID(filePath)
         // An entry of a collection that Anglesite knows is identified by its file's name alone.
         let slug = ownSlug ?? (collection.isSiteOwn ? entryID : basenameWithoutExtension(abs))
-        let title = stringField(fm, "title")
-            ?? stringField(fm, "name")
-            ?? stringField(fm, "itemReviewed")
-            ?? slug
+        let title = entryTitle(fm) ?? slug
         let tags: [String]
         if case let .array(t)? = fm["tags"] { tags = t } else { tags = [] }
         return SiteContentGraph.Post(
@@ -196,6 +198,20 @@ public enum ContentScanner {
             addressSlug: ownSlug == nil && entryID != slug ? entryID : nil,
             hasKnownAddress: !collection.hasUnknownIDs
         )
+    }
+
+    /// An entry's title, from the first of the fields that can hold one.
+    static func entryTitle(_ frontmatter: [String: FrontmatterValue]) -> String? {
+        stringField(frontmatter, "title")
+            ?? stringField(frontmatter, "name")
+            ?? stringField(frontmatter, "itemReviewed")
+    }
+
+    /// Whether the file at `path`, relative to `Source/`, is a page with an address of its own: not a
+    /// template for several pages (`[slug].astro`).
+    static func isPageFile(_ path: String) -> Bool {
+        path.hasPrefix("src/pages/") && !path.contains("[")
+            && pageExtensions.contains(fileExtension(URL(fileURLWithPath: path)))
     }
 
     /// Whether a file has an extension Astro's content loaders read entries from.

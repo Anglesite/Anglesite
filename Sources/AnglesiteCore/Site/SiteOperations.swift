@@ -76,6 +76,14 @@ public struct SiteOperations: Sendable {
         }
     }
 
+    /// What visitors would see differently after a publish of `site` (#2757). `nil` when that can't be
+    /// worked out, and when the site's folder can't be opened.
+    public func publishChanges(site: SiteStore.Site) async -> PublishChanges? {
+        try? await SiteAccess.withScopedAccess(to: site, in: store) { url in
+            await PublishChanges.read(sourceDirectory: url, configDirectory: site.configDirectory)
+        }
+    }
+
     // MARK: Operations
 
     /// Publishes the site. In the app that happens in the site's open window (#2616), which has
