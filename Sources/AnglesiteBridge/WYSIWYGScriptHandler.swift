@@ -18,7 +18,7 @@ public final class WYSIWYGScriptHandler: NSObject, WKScriptMessageHandler {
     private let logCenter: LogCenter
     private let onContextMenu: (@Sendable (BlockId, CGPoint) -> Void)?
     private let onSelectionChanged: (@Sendable (BlockId?) -> Void)?
-    private let onTextEditingChanged: (@Sendable (Bool) -> Void)?
+    private let onTextEditingChanged: (@Sendable (Bool, Double) -> Void)?
     private let onSlashMenu: (@Sendable (WYSIWYGSlashMenu.Update) -> Void)?
     private let onTextBar: (@Sendable (WYSIWYGTextBar.Update) -> Void)?
     private let onFocusInspectorRequested: (@Sendable (WYSIWYGOpsDispatcher.FocusDirection, BlockId) -> Void)?
@@ -44,7 +44,7 @@ public final class WYSIWYGScriptHandler: NSObject, WKScriptMessageHandler {
         logCenter: LogCenter = .shared,
         onContextMenu: (@Sendable (BlockId, CGPoint) -> Void)? = nil,
         onSelectionChanged: (@Sendable (BlockId?) -> Void)? = nil,
-        onTextEditingChanged: (@Sendable (Bool) -> Void)? = nil,
+        onTextEditingChanged: (@Sendable (Bool, Double) -> Void)? = nil,
         onSlashMenu: (@Sendable (WYSIWYGSlashMenu.Update) -> Void)? = nil,
         onTextBar: (@Sendable (WYSIWYGTextBar.Update) -> Void)? = nil,
         onFocusInspectorRequested: (@Sendable (WYSIWYGOpsDispatcher.FocusDirection, BlockId) -> Void)? = nil
@@ -80,8 +80,8 @@ public final class WYSIWYGScriptHandler: NSObject, WKScriptMessageHandler {
                 onContextMenu?(blockId, CGPoint(x: point.x, y: point.y))
             case .selectionChanged(let blockId):
                 onSelectionChanged?(blockId)
-            case .textEditingChanged(let editing):
-                onTextEditingChanged?(editing)
+            case .textEditingChanged(let editing, let revision):
+                onTextEditingChanged?(editing, revision)
             case .slashMenu(let update):
                 onSlashMenu?(update)
             case .textBar(let update):

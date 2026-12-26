@@ -88,6 +88,11 @@ export class OpQueue {
     this.#previewWaiting();
   }
 
+  /** Whether any op waits for the host's answer. */
+  get isWaiting(): boolean {
+    return this.#waiting.length > 0;
+  }
+
   submit(op: Op): Promise<OpResult> {
     return new Promise((resolve, reject) => {
       this.#waiting.push({ op, resolve, reject });
