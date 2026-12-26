@@ -78,7 +78,8 @@ public enum Frontmatter {
             // Only top-level keys (no leading whitespace) start a new field.
             if let first = line.first, first == " " || first == "\t" { continue }
 
-            guard let (key, rawValue) = splitKeyValue(line) else { continue }
+            guard let (key, text) = splitKeyValue(line) else { continue }
+            let rawValue = withoutComment(text)
 
             // A value that goes on over the next lines (`title: >-`) is read whole, or left out when this
             // doesn't read its form.
@@ -86,7 +87,8 @@ public enum Frontmatter {
             if !continuation.isEmpty {
                 i += continuation.count
                 // A bare `key:` with a map under it stays an empty value.
-                out[key] = value(rawValue, continuedBy: continuation) ?? (rawValue.isEmpty ? .string("") : nil)
+                out[key] = value(rawValue, continuedBy: continuation)
+                    ?? (rawValue.isEmpty ? onlyValue(in: continuation) ?? .string("") : nil)
                 continue
             }
 
@@ -95,7 +97,7 @@ public enum Frontmatter {
                 var items: [String] = []
                 var j = i + 1
                 while j < lines.count, let item = blockArrayItem(lines[j]) {
-                    items.append(unquote(item))
+                    items.append(unquote(withoutComment(item)))
                     j += 1
                 }
                 if !items.isEmpty {
@@ -151,15 +153,75 @@ public enum Frontmatter {
     }
 
     /// Split `key: value` where key is `[A-Za-z0-9_-]+`. Value is right-trimmed of surrounding
-    /// whitespace (`\s*(.*)` in the Node regex, then `.trim()`).
+    /// whitespace (`\s*(.*)` in the Node regex, then `.trim()`). As in YAML, the key can have quotes
+    /// around it (`"draft": true`) and spaces after it (`draft : true`) (#2811).
     static func splitKeyValue(_ line: String) -> (key: String, value: String)? {
         guard let colon = line.firstIndex(of: ":") else { return nil }
-        let key = String(line[line.startIndex..<colon])
+        var name = line[..<colon]
+        while let last = name.last, last == " " || last == "\t" { name.removeLast() }
+        if let quote = name.first, quote == "\"" || quote == "'", name.count > 1, name.last == quote {
+            name = name.dropFirst().dropLast()
+        }
+        let key = String(name)
         guard !key.isEmpty, key.allSatisfy({ $0.isLetter || $0.isNumber || $0 == "_" || $0 == "-" }) else {
             return nil
         }
         let value = String(line[line.index(after: colon)...]).trimmingCharacters(in: .whitespaces)
         return (key, value)
+    }
+
+    /// Whether a line under a bare `key:` is a map's. YAML needs a space after the colon of a map, so
+    /// `2026-07-08T10:00:00Z` and `https://example.com` are text.
+    private static func isMapEntry(_ line: String) -> Bool {
+        guard let value = splitKeyValue(line)?.value else { return false }
+        return value.isEmpty || line.contains(": ") || line.contains(":\t")
+    }
+
+    /// A value without the comment after it. As in YAML, a comment starts at a `#` that is not in
+    /// quotes and has a space before it.
+    /// - Parameter text: The text after the key's colon, trimmed.
+    static func withoutComment(_ text: String) -> String {
+        let isList = text.hasPrefix("[") || text.hasPrefix("{")
+        var quote: Character?
+        var isEscaped = false
+        // A quote opens only at the start of a value: in `It's` it is a character.
+        var canOpen = true
+        var isAfterSpace = true
+        for index in text.indices {
+            let character = text[index]
+            let isSpace = character == " " || character == "\t"
+            if let open = quote {
+                if isEscaped {
+                    isEscaped = false
+                } else if character == "\\", open == "\"" {
+                    isEscaped = true
+                } else if character == open {
+                    quote = nil
+                    // `''` in single quotes is an apostrophe, so the second one opens them again.
+                    canOpen = character == "'"
+                }
+            } else if canOpen, character == "\"" || character == "'" {
+                quote = character
+                canOpen = false
+            } else if character == "#", isAfterSpace {
+                return text[..<index].trimmingCharacters(in: .whitespaces)
+            } else if !isSpace {
+                canOpen = isList && "[{,:".contains(character)
+            }
+            isAfterSpace = isSpace
+        }
+        return text
+    }
+
+    /// The value under a bare `key:` when only comments are with it, read as if it were on the key's
+    /// own line. `nil` for more than one line, and for a map.
+    ///
+    /// `FrontmatterDocument` must not take such a value as read in full, because an edit would then
+    /// remove the comments.
+    static func onlyValue(in lines: ArraySlice<String>) -> FrontmatterValue? {
+        let texts = lines.map { withoutComment($0.trimmingCharacters(in: .whitespaces)) }.filter { !$0.isEmpty }
+        guard texts.count == 1, !isMapEntry(texts[0]) else { return nil }
+        return parseScalarOrArray(texts[0])
     }
 
     /// The lines after a `key: value` line that belong to its value: a block of text (`>-`, `|`),
@@ -207,8 +269,8 @@ public enum Frontmatter {
             return .string(unquote(text))
         }
         // `key:` with a map under it.
-        if raw.isEmpty, splitKeyValue(first) != nil { return nil }
-        return .string(text)
+        if raw.isEmpty, isMapEntry(first) { return nil }
+        return parseScalarOrArray(text)
     }
 
     /// The text of a `|` or `>` block. `nil` for the rare forms: an indent or `+` in the header, a
@@ -285,8 +347,8 @@ public enum Frontmatter {
 
     /// Also consumed by `FrontmatterDocument` for consistent scalar/array parsing semantics.
     static func parseScalarOrArray(_ raw: String) -> FrontmatterValue {
-        if raw == "true" { return .bool(true) }
-        if raw == "false" { return .bool(false) }
+        if ["true", "True", "TRUE"].contains(raw) { return .bool(true) }
+        if ["false", "False", "FALSE"].contains(raw) { return .bool(false) }
         if raw.hasPrefix("["), raw.hasSuffix("]") {
             let inner = String(raw.dropFirst().dropLast()).trimmingCharacters(in: .whitespaces)
             if inner.isEmpty { return .array([]) }

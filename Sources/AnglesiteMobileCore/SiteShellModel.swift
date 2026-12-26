@@ -96,7 +96,7 @@ public final class SiteShellModel {
     private let clientTransport: MicropubClient.Transport
     private let draftStore: ComposerDraftStore
     private let pairedMacs: () throws -> [PairedDevice]
-    private let makeEditRuntime: @MainActor () -> any SiteRuntime
+    private let makeEditRuntime: @MainActor @Sendable () -> any SiteRuntime
 
     /// Creates the shell model.
     ///
@@ -119,7 +119,7 @@ public final class SiteShellModel {
         registry: ContentTypeRegistry = .default,
         editSessionRouter: EditSessionRouter = .shared,
         pairedMacs: @escaping () throws -> [PairedDevice] = { try PairedDeviceStore().load() },
-        makeEditRuntime: @escaping @MainActor () -> any SiteRuntime = { PendingP2PSiteRuntime() },
+        makeEditRuntime: @escaping @MainActor @Sendable () -> any SiteRuntime = { PendingP2PSiteRuntime() },
         clientTransport: @escaping MicropubClient.Transport = MicropubClient.defaultTransport,
         draftStore: ComposerDraftStore = ComposerDraftStore()
     ) {

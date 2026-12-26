@@ -4,6 +4,8 @@
 **Date:** 2026-07-28
 **Status:** Approved design; ready for implementation planning.
 
+**Changed on 2026-12-26:** the loading screen now has painted panels of 112 points in place of the glyphs, on a painted wall in place of the native materials. See the [spray-paint identity decision](../../specs/2026-12-26-spray-paint-identity-decision.md). The phases, the counts, the messages and the publish drawer's compact strip still follow this document, but the compact strip's last cell shows only the app icon.
+
 ## Goal
 
 Replace the plain linear-progress-bar-only presentation of "loading" state (dev-server startup, deploy) with a nostalgic three-panel step indicator inspired by AOL's classic dial-up sign-on animation — three fixed boxes that fill in left-to-right as real, named phases complete, with the app's own icon appearing in the final box. Always-on (no settings toggle, unlike the dial-up sound) — this is a visual redesign, not a disruptive effect.

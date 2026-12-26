@@ -189,8 +189,7 @@ public enum ContentScanner {
             title: title,
             draft: fm["draft"] == .bool(true),
             // `pubDate` is the template `blog` collection's key (#1716); the rest use `publishDate`.
-            publishDate: parseDate(
-                stringField(fm, "publishDate") ?? stringField(fm, "pubDate") ?? stringField(fm, "date")),
+            publishDate: PostDate(in: fm, keys: ["publishDate", "pubDate", "date"]).date,
             tags: tags,
             filePath: filePath,
             lastModified: mtime(abs),
@@ -255,15 +254,6 @@ public enum ContentScanner {
         return nil
     }
 
-    /// Parse a frontmatter date the way `new Date(value).toISOString()` would for the realistic
-    /// inputs: a date-only `YYYY-MM-DD` (UTC midnight) or a full ISO-8601 timestamp. Anything else
-    /// (or nil) → nil, matching `dateISO` returning null for unparseable values.
-    static func parseDate(_ value: String?) -> Date? {
-        guard let value, !value.isEmpty else { return nil }
-        if let date = ISO8601Timestamp.date(from: value) { return date }
-        return dateOnlyFormatter.date(from: value)
-    }
-
     // MARK: - Filesystem helpers
 
     /// Recursively collect files under `dir` in sorted order. Missing dir → empty.
@@ -315,16 +305,6 @@ public enum ContentScanner {
         guard let size = try? url.resourceValues(forKeys: [.fileSizeKey]).fileSize else { return nil }
         return Int64(size)
     }
-
-    // MARK: - Date formatters
-
-    private static let dateOnlyFormatter: DateFormatter = {
-        let f = DateFormatter()
-        f.locale = Locale(identifier: "en_US_POSIX")
-        f.timeZone = TimeZone(identifier: "UTC")
-        f.dateFormat = "yyyy-MM-dd"
-        return f
-    }()
 }
 
 extension SiteContentGraph {

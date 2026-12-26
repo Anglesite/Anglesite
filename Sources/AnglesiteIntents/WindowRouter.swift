@@ -51,7 +51,7 @@ public final class WindowRouter {
     /// `OpenWindowAction` here on appear, like ``openSitesWindow``. Only the "Sites" window observes
     /// ``requested``, and it closes itself when it opens a site. So without this, a click on a
     /// Spotlight result did nothing while the owner worked in a site's window (#2758).
-    @ObservationIgnored public var openSiteWindow: (@MainActor (String) -> Void)?
+    @ObservationIgnored public var openSiteWindow: (@MainActor @Sendable (String) -> Void)?
 
     /// Opens the requested site's window now, if a window of the app has given the router a way to.
     /// Otherwise, as at launch, the request waits for the first window that appears.
@@ -136,5 +136,5 @@ public final class WindowRouter {
     /// `OpenWindowAction` here on appear. `OpenWindowAction` is scene-independent, so the closure
     /// stays valid after the capturing view disappears. Nil only before the launcher's first
     /// appearance — and the launcher is the app's default first scene.
-    @ObservationIgnored public var openSitesWindow: (@MainActor () -> Void)?
+    @ObservationIgnored public var openSitesWindow: (@MainActor @Sendable () -> Void)?
 }

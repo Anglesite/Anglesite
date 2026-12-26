@@ -148,11 +148,7 @@ public enum TypedContentEditor {
             return .flag(false)
         case .optionalBool:
             // Only a real YAML boolean counts; anything else (a quoted "false", a typo) reads as
-            // unset, and stays verbatim on disk unless the owner changes this field. That includes
-            // YAML's other spellings (`True`, `FALSE`): `Frontmatter.parse` yields `.bool` only for
-            // lowercase `true`/`false`, exactly as `.bool` fields above read them. Accepting the
-            // others here would need the raw scalar, since `.string` can't tell a bare `False`
-            // (a YAML boolean) from a quoted `"False"` (a string the schema rejects).
+            // unset, and stays verbatim on disk unless the owner changes this field.
             if case .bool(let b) = value { return .optionalFlag(b) }
             return .optionalFlag(nil)
         case .date, .datetime:
@@ -160,7 +156,7 @@ public enum TypedContentEditor {
             // scalar as `.string`, so matching `.string` here is exhaustive in practice. If that
             // invariant is ever relaxed, add a `.date` arm: the `.date(nil)` fallback would
             // otherwise silently drop a valid date.
-            if case .string(let s) = value { return .date(parseDate(s)) }
+            if case .string(let s) = value { return .date(PostDate.date(from: s)) }
             return .date(nil)
         case .number:
             if case .string(let s) = value { return .number(Double(s)) }
@@ -223,15 +219,5 @@ public enum TypedContentEditor {
     private static func format(_ date: Date, kind: ContentTypeField.Kind) -> String {
         let full = iso.string(from: date)
         return kind == .date ? String(full.prefix(10)) : full
-    }
-
-    private static func parseDate(_ s: String) -> Date? {
-        if let d = iso.date(from: s) { return d }
-        // date-only (yyyy-MM-dd) → midnight UTC
-        let df = DateFormatter()
-        df.calendar = Calendar(identifier: .iso8601)
-        df.timeZone = TimeZone(identifier: "UTC")
-        df.dateFormat = "yyyy-MM-dd"
-        return df.date(from: s)
     }
 }

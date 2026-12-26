@@ -73,7 +73,7 @@ Global rules:
 
 | Item | Tag | Notes |
 |---|---|---|
-| About Anglesite | shipped | |
+| About Anglesite | shipped | Own window since the [spray-paint identity](../../specs/2026-12-26-spray-paint-identity-decision.md) |
 | Settings… ⌘, | shipped | |
 | Provide Anglesite Feedback… | app | Opens `https://anglesite.dwk.io/feedback/` |
 | Privacy & Analytics… | app | Opens the Settings pane governing App Store analytics consent (Keynote pattern) |
