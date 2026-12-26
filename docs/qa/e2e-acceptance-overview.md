@@ -23,7 +23,7 @@ Before a release, also run [control-worker-smoke-test.md](control-worker-smoke-t
 - A build signed with `Resources/Anglesite.entitlements` (ad-hoc Debug is fine — the virtualization entitlement is unrestricted).
 - Network access (guest `npm install`, wrangler).
 - For Parts 4 and 5: a Cloudflare account the tester controls, with no pre-existing token in Keychain or `CLOUDFLARE_API_TOKEN` in the environment.
-- For Part 5: also a domain on that account that has no email, and a mailbox at another address.
+- For Part 5: also a domain on that account that has no email, a mailbox at another address, and, for the bot settings, an unimportant site on its own domain.
 
 ## Fresh-state reset (before Part 1)
 
@@ -48,6 +48,8 @@ For each part: commit SHA + build config, macOS/Xcode versions, PASS/FAIL per ma
 - **#586** — navigator content commands manual GUI verification → Part 3, cases 6–9.
 - **#491** — Component Editor slice-1 manual GUI smoke → Part 3, case 10.
 - **#656** — MAS-sandboxed GUI smoke of SwiftGit2 content ops (#649) → Part 3 run on a sandboxed build (this target is sandboxed, so the same pass counts; record git evidence).
+- **#1266** — site copies on Cloudflare → Part 5, cases 1–7. The issue has other open parts, so a PASS does not close it.
+- **#1627** — Bot Preference Sync against a live zone → Part 5, case 12. On PASS, the option can be on by default.
 
 ### Open issues adjacent, not required
 
