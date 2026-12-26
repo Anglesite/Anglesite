@@ -7,7 +7,7 @@ import AnglesiteQuickLookUI
 /// `QLPreviewingController` plumbing: the summary + view live in `AnglesiteQuickLookUI`, where
 /// `Tests/AnglesiteQuickLookUITests` renders them against a fixture package (#1968) — hosted
 /// extension tests never run on CI.
-final class PreviewViewController: NSViewController, QLPreviewingController {
+final class PreviewViewController: NSViewController, @MainActor QLPreviewingController {
     override var nibName: NSNib.Name? { nil }
 
     override func loadView() {
