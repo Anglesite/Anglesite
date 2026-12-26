@@ -46,7 +46,13 @@ export function endsWithBreak(runs: RichTextRun[]): boolean {
 export function plainText(runs: RichTextRun[]): string {
   const raw = (run: RichTextRun): string =>
     run.kind === "break" ? "\n" : run.children ? run.children.map(raw).join("") : run.text.replace(/[ \t\n\r\f]+/g, " ");
-  return runs.map(raw).join("").replace(/ *\n */g, "\n").replace(/ {2,}/g, " ");
+  const lines = runs.map(raw).join("").replace(/ {2,}/g, " ").split("\n");
+  // The page doesn't show a space next to a line break.
+  const last = lines.length - 1;
+  return lines
+    .map((line, i) => line.slice(i > 0 && line.startsWith(" ") ? 1 : 0))
+    .map((line, i) => (i < last && line.endsWith(" ") ? line.slice(0, -1) : line))
+    .join("\n");
 }
 
 const BLOCK_SELECTOR =
@@ -544,7 +550,9 @@ export class RichTextEditor {
     if (this.#activeBlockId === null || this.#activeElement === null) return;
     const doc = this.#activeElement.ownerDocument;
     range.deleteContents();
-    const lines = newText.replace(/^[\r\n]+|[\r\n]+$/g, "").split(/\r?\n/);
+    const lines = newText.split(/\r?\n/);
+    while (lines.length > 1 && lines[0] === "") lines.shift();
+    while (lines.length > 1 && lines.at(-1) === "") lines.pop();
     const replacement = doc.createDocumentFragment();
     lines.forEach((line, index) => {
       if (index > 0) replacement.append(doc.createElement("br"));
