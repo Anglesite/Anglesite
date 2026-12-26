@@ -331,14 +331,16 @@ struct StandardSiteRecordKeyTests {
     private static func text(date: String) -> String { "---\ntitle: Hello\npublishDate: \(date)\n---\nBody.\n" }
 
     /// A site with one note, whose records an earlier version wrote under its own keys.
-    private static func siteWithEarlierRecords(account: String = "did:plc:owner") throws -> Site {
+    private static func siteWithEarlierRecords(
+        account: String = "did:plc:owner", slug: String = "hello", date noteDate: String = "2026-01-01"
+    ) throws -> Site {
         let site = try Site(kind: .anglesite)
-        try site.write(text(date: "2026-01-01"), to: note)
+        try site.write(text(date: noteDate), to: "src/content/notes/\(slug).md")
         let date = Date(timeIntervalSince1970: 1_767_225_600)
         try StandardSitePublishLog(
             publicationURI: "at://\(account)/site.standard.publication/anglesite-1",
             entries: [.init(
-                path: "/notes/hello/", uri: "at://\(account)/site.standard.document/anglesite-2",
+                path: "/notes/\(slug)/", uri: "at://\(account)/site.standard.document/anglesite-2",
                 publishedAt: date, lastPublishedAt: date)]
         ).save(to: site.config)
         return site
@@ -365,15 +367,32 @@ struct StandardSiteRecordKeyTests {
         #expect(await site.stub.writes() == ["put publication/\(Self.publicationKey)", "put document/\(key)"])
     }
 
-    @Test("nothing is deleted while a new record can't be written")
-    func keepsEarlierRecordUntilReplaced() async throws {
-        let site = try Self.siteWithEarlierRecords()
+    @Test("nothing is deleted while a new record can't be written", arguments: ["hello", "café"])
+    func keepsEarlierRecordUntilReplaced(slug: String) async throws {
+        let site = try Self.siteWithEarlierRecords(slug: slug)
         defer { try? FileManager.default.removeItem(at: site.root) }
         let command = try site.command()
         await site.stub.set(documentStatuses: [400])
         await site.publish(command)
         #expect(await site.stub.count("com.atproto.repo.deleteRecord") == 0)
 
+        await site.publish(command)
+        #expect(await site.stub.writes().suffix(2) == ["delete document/anglesite-2", "delete publication/anglesite-1"])
+    }
+
+    @Test("a post whose date can't be read keeps its earlier record, and the publication that it names",
+          arguments: ["hello", "café"])
+    func keepsHeldRecord(slug: String) async throws {
+        let site = try Self.siteWithEarlierRecords(slug: slug, date: "last winter")
+        defer { try? FileManager.default.removeItem(at: site.root) }
+        try site.write(Self.text(date: "2026-01-02"), to: "src/content/notes/other.md")
+        let command = try site.command()
+        await site.publish(command)
+        #expect(await site.stub.writes().count == 2)
+        #expect(await site.stub.count("com.atproto.repo.deleteRecord") == 0)
+        #expect(await site.logged("so its record is unchanged"))
+
+        try site.write(Self.text(date: "2026-01-01"), to: "src/content/notes/\(slug).md")
         await site.publish(command)
         #expect(await site.stub.writes().suffix(2) == ["delete document/anglesite-2", "delete publication/anglesite-1"])
     }
@@ -465,14 +484,17 @@ struct StandardSiteRecordKeyTests {
         #expect(writes[1] == writes[0])
     }
 
-    @Test("the path is the one in the page's address, so that both make the same key")
+    @Test("the key comes from the path in the page's own address, so that both make the same one")
     func encodedPath() throws {
         let root = try writeSiteTree(prefix: "standard-site-path", [
             "src/content/notes/café.md": Self.text(date: "2026-01-01").replacing("title: Hello\n", with: ""),
         ])
         defer { try? FileManager.default.removeItem(at: root) }
         let entry = try #require(StandardSiteDocumentPlan.build(projectRoot: root).entries.first)
-        #expect(entry.path == "/notes/caf%C3%A9/")
+        #expect(entry.path == "/notes/café/")
+        #expect(entry.addressPath == "/notes/caf%C3%A9/")
+        #expect(try StandardSitePublishCommand.documentKey(siteID: "site-1", entry: entry)
+            == Self.key("2026-01-01T00:00:00Z", "/notes/caf%C3%A9/"))
         #expect(entry.title == "café")
     }
 }

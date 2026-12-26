@@ -13,9 +13,12 @@ public enum StandardSiteDocumentPlan {
         /// Project-relative POSIX path of the source markdown file.
         public let sourceFile: String
         /// URL path (leading and trailing slash, no host) joined with the publication's `url`
-        /// to form the document's canonical URL, e.g. `/blog/hello-world/`. Percent-encoded for an
-        /// entry in a file, as the page itself has it: the record's key comes from it.
+        /// to form the document's canonical URL, e.g. `/blog/hello-world/`. The ledger knows the
+        /// entry by it.
         public let path: String
+        /// `path` as the page itself has it: percent-encoded for an entry in a file, as `/caf%C3%A9/`.
+        /// The record has this one, and its key comes from it (#2819).
+        public let addressPath: String
         public let title: String
         public let description: String?
         public let tags: [String]
@@ -50,12 +53,13 @@ public enum StandardSiteDocumentPlan {
 
         /// Memberwise initializer, public for tests.
         public init(
-            sourceFile: String, path: String, title: String, description: String?, tags: [String],
+            sourceFile: String, path: String, addressPath: String? = nil, title: String, description: String?, tags: [String],
             publishedAt: Date, isDated: Bool = true, updatedAt: Date?, textContent: String,
             coverImageSourcePath: String? = nil
         ) {
             self.sourceFile = sourceFile
             self.path = path
+            self.addressPath = addressPath ?? path
             self.title = title
             self.description = description
             self.tags = tags
@@ -96,10 +100,8 @@ public enum StandardSiteDocumentPlan {
             guard !SocialPublishPlan.isDraft(frontmatter["draft"]) else { return nil }
 
             let relPath = SocialPublishPlan.relativePosix(file, from: projectRoot)
-            guard let plainPath = SocialPublishPlan.entryPath(
+            guard let path = SocialPublishPlan.entryPath(
                 for: relPath, frontmatter: frontmatter, addresses: addresses) else { return nil }
-            // The build reads its files from git, which has precomposed names. A Mac can give others.
-            let path = EntryAddresses.encoded(plainPath.precomposedStringWithCanonicalMapping)
 
             let mtime = mtime(file)
             let publishDate = PostDate(in: frontmatter, keys: ["publishDate", "pubDate", "date"])
@@ -111,15 +113,18 @@ public enum StandardSiteDocumentPlan {
             guard publishedAt <= referenceDate else { return nil }
             let updatedAt = mtime > publishedAt ? mtime : nil
 
-            let title = SocialPublishPlan.string(frontmatter["title"]) ?? fallbackTitle(plainPath)
+            let title = SocialPublishPlan.string(frontmatter["title"]) ?? fallbackTitle(path)
             let description = SocialPublishPlan.string(frontmatter["description"])
             let tags: [String]
             if case let .array(values)? = frontmatter["tags"] { tags = values } else { tags = [] }
             let textContent = SiteContentChunker.plainText(markdown: Frontmatter.body(source))
             let coverImageSourcePath = SocialPublishPlan.string(frontmatter["image"])
 
+            // The build reads its files from git, which has precomposed names. A Mac can give others.
+            let addressPath = EntryAddresses.encoded(path.precomposedStringWithCanonicalMapping)
+
             return Entry(
-                sourceFile: relPath, path: path, title: title, description: description, tags: tags,
+                sourceFile: relPath, path: path, addressPath: addressPath, title: title, description: description, tags: tags,
                 publishedAt: publishedAt, isDated: publishDate.date != nil, updatedAt: updatedAt, textContent: textContent,
                 coverImageSourcePath: coverImageSourcePath
             )

@@ -170,8 +170,8 @@ public actor StandardSitePublishCommand {
     /// address and date (`standardSiteDocumentRkey` in `scripts/standard-site.ts`).
     static func documentKey(siteID: String, entry: StandardSiteDocumentPlan.Entry) -> String {
         entry.isDated
-            ? ATProtoRecordKey.make(date: entry.publishedAt, seed: entry.path)
-            : ATProtoRecordKey.make(seed: "\(siteID)\n\(entry.path)")
+            ? ATProtoRecordKey.make(date: entry.publishedAt, seed: entry.addressPath)
+            : ATProtoRecordKey.make(seed: "\(siteID)\n\(entry.addressPath)")
     }
 
     private func perform(siteID: String, siteDirectory: URL, configDirectory: URL) async {
@@ -291,7 +291,7 @@ public actor StandardSitePublishCommand {
                 site: publicationResult.uri,
                 title: entry.title,
                 description: entry.description,
-                path: entry.path,
+                path: entry.addressPath,
                 publishedAt: iso8601(entry.publishedAt),
                 updatedAt: entry.updatedAt.map(iso8601),
                 tags: entry.tags,
@@ -376,7 +376,8 @@ public actor StandardSitePublishCommand {
         // pass to retry rather than losing track of a record that's still live. A post whose new
         // record couldn't be written keeps its earlier one.
         // A post whose date can't be read is still there, so its record stays (#2811).
-        let currentPaths = Set(entries.map(\.path)).union(plan.heldPaths.values)
+        let heldPaths = Set(plan.heldPaths.values)
+        let currentPaths = Set(entries.map(\.path)).union(heldPaths)
         let staleEntries = isRateLimited ? [] : ledger.entries.filter { entry in
             if let currentURI = currentURIs[entry.path] { return entry.uri != currentURI }
             return !currentPaths.contains(entry.path)
@@ -421,7 +422,9 @@ public actor StandardSitePublishCommand {
             )
         }
 
-        if let replacedPublication, !isRateLimited, failedCount == 0 {
+        // The record of a post that waits for a date still names the earlier publication.
+        let hasHeldRecord = ledger.entries.contains { heldPaths.contains($0.path) }
+        if let replacedPublication, !isRateLimited, failedCount == 0, !hasHeldRecord {
             do {
                 try await AtprotoPutRecordClient.deleteRecord(
                     collection: "site.standard.publication", rkey: replacedPublication.key,
