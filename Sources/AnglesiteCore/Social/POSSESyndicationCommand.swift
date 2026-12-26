@@ -139,7 +139,7 @@ public actor POSSESyndicationCommand {
 
                 let syndicationURL: URL
                 let keyURL = SiteAddress.page(entry.canonicalURL, on: keyBase)
-                let stableKey = POSSEStableKey.make("\(siteID)\n\(keyURL.absoluteString)\n\(platform)")
+                let keySeed = "\(siteID)\n\(keyURL.absoluteString)\n\(platform)"
                 do {
                     switch platform {
                     case "mastodon":
@@ -148,7 +148,7 @@ public actor POSSESyndicationCommand {
                             continue
                         }
                         syndicationURL = try await MastodonPOSSEClient.post(
-                            post, credentials: mastodon, idempotencyKey: "anglesite-\(stableKey)", transport: transport)
+                            post, credentials: mastodon, idempotencyKey: "anglesite-\(POSSEStableKey.make(keySeed))", transport: transport)
                     case "bluesky":
                         guard let bluesky = accountCredentials.bluesky else {
                             await logError("bluesky requested by \(entry.sourceFile), but no Bluesky account is connected", source: source)
@@ -157,7 +157,7 @@ public actor POSSESyndicationCommand {
                         let thumb = await resolveThumbnail(
                             post: post, credentials: bluesky, siteDirectory: siteDirectory, source: source)
                         syndicationURL = try await BlueskyPOSSEClient.post(
-                            post, credentials: bluesky, recordKey: "anglesite-\(stableKey)", now: now(),
+                            post, credentials: bluesky, recordKey: ATProtoRecordKey.make(seed: keySeed), now: now(),
                             thumb: thumb, transport: transport)
                     default:
                         continue

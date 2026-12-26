@@ -103,6 +103,8 @@ public actor StandardSiteGraphPublishCommand {
             return
         }
 
+        // The address of each entry's record, by file, for the records that this pass wrote.
+        var writtenURIs: [String: String] = [:]
         var publishedCount = 0
         var skippedCount = 0
         var failedCount = 0
@@ -127,7 +129,7 @@ public actor StandardSiteGraphPublishCommand {
                 continue
             }
 
-            let rkey = "anglesite-\(POSSEStableKey.make("\(siteID)\n\(entry.sourceFile)"))"
+            let rkey = ATProtoRecordKey.make(seed: "\(siteID)\n\(entry.sourceFile)")
             let record = StandardSiteGraphSubscriptionRecord(publication: publicationURI, createdAt: iso8601(now()))
             let result: AtprotoPutRecordClient.Result
             do {
@@ -140,6 +142,7 @@ public actor StandardSiteGraphPublishCommand {
                 await logError("couldn't publish \(entry.sourceFile): \(error.localizedDescription)", source: source)
                 continue
             }
+            writtenURIs[entry.sourceFile] = result.uri
             // The record write above already succeeded — a failure past this point is a local
             // ledger problem, not a publish failure, so it gets its own message rather than
             // falling into a shared catch that would misreport a live record as unpublished.
@@ -159,25 +162,33 @@ public actor StandardSiteGraphPublishCommand {
         }
 
         // Unpublish: a ledgered entry whose sourceFile no longer appears in the current plan
-        // means the owner removed that blogroll entry. Diff first, delete after, so a
+        // means the owner removed that blogroll entry. A record that this pass wrote under another
+        // key replaced the entry's earlier one (#2819). Diff first, delete after, so a
         // `deleteRecord` failure leaves the ledger entry in place for the next pass to retry
         // rather than losing track of a record that's still live.
         let currentSourceFiles = Set(plan.entries.map(\.sourceFile))
-        let staleEntries = ledger.entries.filter { !currentSourceFiles.contains($0.sourceFile) }
+        let staleEntries = ledger.entries.filter { entry in
+            if let writtenURI = writtenURIs[entry.sourceFile] { return entry.uri != writtenURI }
+            return !currentSourceFiles.contains(entry.sourceFile)
+        }
         var unpublishedCount = 0
         for staleEntry in staleEntries {
-            guard let rkey = staleEntry.uri.split(separator: "/").last else { continue }
+            guard let address = ATProtoRecordAddress(staleEntry.uri) else { continue }
             do {
-                try await AtprotoPutRecordClient.deleteRecord(
-                    collection: "site.standard.graph.subscription", rkey: String(rkey),
-                    pdsURL: bluesky.pdsURL, session: session, transport: transport
-                )
+                // A record in another account can't be deleted from here, and this account can have
+                // one with the same key.
+                if address.account == session.did {
+                    try await AtprotoPutRecordClient.deleteRecord(
+                        collection: "site.standard.graph.subscription", rkey: address.key,
+                        pdsURL: bluesky.pdsURL, session: session, transport: transport
+                    )
+                }
             } catch {
                 failedCount += 1
                 await logError("couldn't unpublish \(staleEntry.sourceFile): \(error.localizedDescription)", source: source)
                 continue
             }
-            ledger.entries.removeAll { $0.sourceFile == staleEntry.sourceFile }
+            ledger.entries.removeAll { $0.uri == staleEntry.uri }
             do {
                 try ledger.save(to: configDirectory)
             } catch {
@@ -185,6 +196,12 @@ public actor StandardSiteGraphPublishCommand {
                     "unpublished \(staleEntry.sourceFile), but its ledger update failed: \(error.localizedDescription)",
                     source: source
                 )
+                continue
+            }
+            if let writtenURI = writtenURIs[staleEntry.sourceFile] {
+                await logCenter.append(
+                    source: source, stream: .stdout,
+                    text: "standardsitegraph: replaced \(staleEntry.uri) with \(writtenURI)")
                 continue
             }
             unpublishedCount += 1
