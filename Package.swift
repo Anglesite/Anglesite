@@ -6,18 +6,6 @@ import Foundation
 // project.yml via XcodeGen). This package exposes the supporting libraries
 // that the app target links against, and drives CI via `swift test`.
 
-// The Swift 6 migration (#1825) moves one target at a time. A target in the Swift 6 language mode
-// treats every data-race and isolation issue as an error; a target still in the Swift 5 mode shows
-// the same issues as warnings, so its log is the list of what is left to fix. The package default
-// stays Swift 5 (`swiftLanguageModes` at the end of this file) until the last target has moved.
-// Use `swift6Mode` for a new target.
-let swift6Mode: [SwiftSetting] = [
-    .swiftLanguageMode(.v6)
-]
-let strictConcurrency: [SwiftSetting] = [
-    .enableUpcomingFeature("StrictConcurrency")
-]
-
 // Anywhere runtime (#1208): stasel/WebRTC vends a real dynamic .xcframework (unlike the
 // source packages above), and SwiftPM's build system places its resolved WebRTC.framework
 // directly in .build/<config>/Products/<config>/ — a *sibling* of a flat executable product,
@@ -80,20 +68,17 @@ anglesiteCoreTestsDependencies.append(.product(name: "SwiftGit2", package: "Swif
 var packageTargets: [Target] = [
     .target(
         name: "AnglesiteSiteModel",
-        path: "Sources/AnglesiteSiteModel",
-        swiftSettings: swift6Mode
+        path: "Sources/AnglesiteSiteModel"
     ),
     .target(
         name: "AnglesiteQuickLookSupport",
         dependencies: ["AnglesiteSiteModel"],
-        path: "Sources/AnglesiteQuickLookSupport",
-        swiftSettings: swift6Mode
+        path: "Sources/AnglesiteQuickLookSupport"
     ),
     .target(
         name: "AnglesiteCore",
         dependencies: anglesiteCoreDependencies,
-        path: "Sources/AnglesiteCore",
-        swiftSettings: swift6Mode
+        path: "Sources/AnglesiteCore"
     ),
     // Webview-agnostic message schema + engine-bundle lookup (cross-platform port design §6
     // "AnglesiteBridgeCore split") — no WebKit import, so it's portable off-Darwin. Each
@@ -102,20 +87,17 @@ var packageTargets: [Target] = [
     .target(
         name: "AnglesiteBridgeCore",
         dependencies: ["AnglesiteCore"],
-        path: "Sources/AnglesiteBridgeCore",
-        swiftSettings: swift6Mode
+        path: "Sources/AnglesiteBridgeCore"
     ),
     .target(
         name: "AnglesiteBridge",
         dependencies: ["AnglesiteCore", "AnglesiteBridgeCore"],
-        path: "Sources/AnglesiteBridge",
-        swiftSettings: swift6Mode
+        path: "Sources/AnglesiteBridge"
     ),
     .target(
         name: "AnglesiteIOS",
         dependencies: ["AnglesiteSiteModel", "AnglesiteCore"],
-        path: "Sources/AnglesiteIOS",
-        swiftSettings: swift6Mode
+        path: "Sources/AnglesiteIOS"
     ),
     .target(
         name: "AnglesiteIntents",
@@ -126,14 +108,12 @@ var packageTargets: [Target] = [
         // `SiteEntityUbiquityDiscovery`'s orchestration behind an `#if os(iOS)` gate that
         // `swift test` can never reach (#1394).
         dependencies: ["AnglesiteCore", "AnglesiteIOS"],
-        path: "Sources/AnglesiteIntents",
-        swiftSettings: swift6Mode
+        path: "Sources/AnglesiteIntents"
     ),
     .executableTarget(
         name: "AnglesiteLANHost",
         dependencies: ["AnglesiteCore"],
-        path: "Sources/AnglesiteLANHost",
-        swiftSettings: swift6Mode
+        path: "Sources/AnglesiteLANHost"
     ),
     // Test-only support shared across the test targets (e.g. the e2e prerequisite probes used by
     // both AnglesiteCoreTests and AnglesiteBridgeTests). Not exposed as a `.library` product, so
@@ -141,20 +121,17 @@ var packageTargets: [Target] = [
     .target(
         name: "AnglesiteTestSupport",
         dependencies: ["AnglesiteCore"],
-        path: "Tests/AnglesiteTestSupport",
-        swiftSettings: swift6Mode
+        path: "Tests/AnglesiteTestSupport"
     ),
     .testTarget(
         name: "AnglesiteSiteModelTests",
         dependencies: ["AnglesiteSiteModel"],
-        path: "Tests/AnglesiteSiteModelTests",
-        swiftSettings: swift6Mode
+        path: "Tests/AnglesiteSiteModelTests"
     ),
     .testTarget(
         name: "AnglesiteQuickLookSupportTests",
         dependencies: ["AnglesiteQuickLookSupport"],
-        path: "Tests/AnglesiteQuickLookSupportTests",
-        swiftSettings: swift6Mode
+        path: "Tests/AnglesiteQuickLookSupportTests"
     ),
     .testTarget(
         name: "AnglesiteCoreTests",
@@ -165,8 +142,7 @@ var packageTargets: [Target] = [
         // should produce. `.copy` (not `.process`) preserves the fixture's own directory layout
         // and byte-for-byte file contents in the test bundle, matching the convention other
         // targets in this file use for their own `Fixtures/` (see AnglesiteBridgeCoreTests below).
-        resources: [.copy("Fixtures")],
-        swiftSettings: swift6Mode
+        resources: [.copy("Fixtures")]
     ),
     // Glibc-safe subset of what used to live in AnglesiteCoreTests (#1284): rather than
     // purity-sweep the whole ~300-file AnglesiteCoreTests target (most of it touches Darwin-only
@@ -182,8 +158,7 @@ var packageTargets: [Target] = [
         // Tests/AnglesiteCorePortableTests/Fixtures/Kev/ holds the Kev tokenizer/packer golden
         // fixtures (#2059), generated from the released checkpoint by scripts/kev/. `.copy` keeps
         // them byte-for-byte, as the other targets' `Fixtures/` do.
-        resources: [.copy("Fixtures")],
-        swiftSettings: swift6Mode
+        resources: [.copy("Fixtures")]
     ),
     .testTarget(
         name: "AnglesiteBridgeCoreTests",
@@ -194,20 +169,17 @@ var packageTargets: [Target] = [
         // `Bundle.module` for this target — that accessor is only generated when the target
         // has at least one real declared resource, so Fixtures/placeholder.txt exists purely
         // to trigger it (Tests/AnglesiteBridgeCoreTests/Fixtures/placeholder.txt).
-        resources: [.copy("Fixtures")],
-        swiftSettings: swift6Mode
+        resources: [.copy("Fixtures")]
     ),
     .testTarget(
         name: "AnglesiteBridgeTests",
         dependencies: ["AnglesiteBridge", "AnglesiteTestSupport"],
-        path: "Tests/AnglesiteBridgeTests",
-        swiftSettings: swift6Mode
+        path: "Tests/AnglesiteBridgeTests"
     ),
     .testTarget(
         name: "AnglesiteIOSTests",
         dependencies: ["AnglesiteIOS", "AnglesiteSiteModel", "AnglesiteCore", "AnglesiteTestSupport"],
-        path: "Tests/AnglesiteIOSTests",
-        swiftSettings: swift6Mode
+        path: "Tests/AnglesiteIOSTests"
     ),
     // #1968 (D2 of the 2026-09-08 product-direction decisions): the non-Mac app and extension
     // targets are real product code and need real test coverage, but every one of them is an
@@ -229,20 +201,17 @@ var packageTargets: [Target] = [
     .target(
         name: "AnglesiteMobileCore",
         dependencies: ["AnglesiteIOS", "AnglesiteCore"],
-        path: "Sources/AnglesiteMobileCore",
-        swiftSettings: swift6Mode
+        path: "Sources/AnglesiteMobileCore"
     ),
     .testTarget(
         name: "AnglesiteMobileCoreTests",
         dependencies: ["AnglesiteMobileCore", "AnglesiteIOS", "AnglesiteCore", "AnglesiteTestSupport"],
-        path: "Tests/AnglesiteMobileCoreTests",
-        swiftSettings: swift6Mode
+        path: "Tests/AnglesiteMobileCoreTests"
     ),
     .target(
         name: "AnglesiteQuickLookUI",
         dependencies: ["AnglesiteQuickLookSupport", "AnglesiteSiteModel"],
-        path: "Sources/AnglesiteQuickLookUI",
-        swiftSettings: swift6Mode
+        path: "Sources/AnglesiteQuickLookUI"
     ),
     .testTarget(
         name: "AnglesiteQuickLookUITests",
@@ -252,20 +221,17 @@ var packageTargets: [Target] = [
         // package (marker + a small Source/ tree) the preview and thumbnail smoke tests render —
         // `.copy` keeps its directory layout intact in the test bundle, like the other Fixtures
         // resources in this file.
-        resources: [.copy("Fixtures")],
-        swiftSettings: swift6Mode
+        resources: [.copy("Fixtures")]
     ),
     .target(
         name: "AnglesiteShareExtensionCore",
         dependencies: ["AnglesiteCore"],
-        path: "Sources/AnglesiteShareExtensionCore",
-        swiftSettings: swift6Mode
+        path: "Sources/AnglesiteShareExtensionCore"
     ),
     .testTarget(
         name: "AnglesiteShareExtensionCoreTests",
         dependencies: ["AnglesiteShareExtensionCore", "AnglesiteCore"],
-        path: "Tests/AnglesiteShareExtensionCoreTests",
-        swiftSettings: swift6Mode
+        path: "Tests/AnglesiteShareExtensionCoreTests"
     )
 ]
 
@@ -290,8 +256,7 @@ if includeContainer {
                 .copy("Resources/container-image"),
                 .copy("Resources/container-kernel"),
                 .copy("Resources/container-initfs")
-            ],
-            swiftSettings: strictConcurrency
+            ]
         )
     )
     // Standalone, individually-codesignable CLI so the live vsock/boot gate can run entitled
@@ -307,8 +272,7 @@ if includeContainer {
                 "AnglesiteCore",
                 .product(name: "Containerization", package: "containerization")
             ],
-            path: "Sources/AnglesiteContainerProbe",
-            swiftSettings: strictConcurrency
+            path: "Sources/AnglesiteContainerProbe"
         )
     )
     // The actual Anywhere-runtime helper CLI (#1208 P1, Task 7): links AnglesiteContainer
@@ -327,8 +291,7 @@ if includeContainer {
         .executableTarget(
             name: "anglesite-remote-helper",
             dependencies: ["AnglesiteRemote", "AnglesiteCore", "AnglesiteContainer", "AnglesiteP2P"],
-            path: "Sources/anglesite-remote-helper",
-            swiftSettings: strictConcurrency
+            path: "Sources/anglesite-remote-helper"
         )
     )
 }
@@ -348,15 +311,14 @@ packageTargets.append(
         ],
         path: "Sources/AnglesiteApp",
         exclude: ["AnglesiteApp.swift", "LiveSiteRuntimeFactory.swift"],
-        swiftSettings: swift6Mode + [.define("ANGLESITE_MAS")]
+        swiftSettings: [.define("ANGLESITE_MAS")]
     )
 )
 packageTargets.append(
     .testTarget(
         name: "AnglesiteAppTests",
         dependencies: ["AnglesiteAppCore", "AnglesiteTestSupport"],
-        path: "Tests/AnglesiteAppTests",
-        swiftSettings: swift6Mode
+        path: "Tests/AnglesiteAppTests"
     )
 )
 packageTargets.append(
@@ -366,8 +328,7 @@ packageTargets.append(
         // is tested against; see the note on `AnglesiteIntents`' own dependency on it.
         // `AnglesiteTestSupport` for the shared `FakeUbiquityContainerResolver`.
         dependencies: ["AnglesiteIntents", "AnglesiteCore", "AnglesiteSiteModel", "AnglesiteIOS", "AnglesiteTestSupport"],
-        path: "Tests/AnglesiteIntentsTests",
-        swiftSettings: swift6Mode
+        path: "Tests/AnglesiteIntentsTests"
     )
 )
 #endif
@@ -392,8 +353,7 @@ if includeContainer && ProcessInfo.processInfo.environment["ANGLESITE_CONTAINER_
                 .product(name: "Containerization", package: "containerization"),
                 .product(name: "ContainerizationExtras", package: "containerization")
             ],
-            path: "Tests/AnglesiteContainerLocalTests",
-            swiftSettings: strictConcurrency
+            path: "Tests/AnglesiteContainerLocalTests"
         )
     )
 }
@@ -412,20 +372,17 @@ packageTargets.append(contentsOf: [
             .product(name: "MCP", package: "swift-sdk"),
             .product(name: "Logging", package: "swift-log"),
         ],
-        path: "Sources/AnglesiteP2P",
-        swiftSettings: swift6Mode
+        path: "Sources/AnglesiteP2P"
     ),
     .executableTarget(
         name: "anglesite-p2p-demo",
         dependencies: ["AnglesiteP2P", .product(name: "MCP", package: "swift-sdk")],
-        path: "Sources/anglesite-p2p-demo",
-        swiftSettings: swift6Mode
+        path: "Sources/anglesite-p2p-demo"
     ),
     .testTarget(
         name: "AnglesiteP2PTests",
         dependencies: ["AnglesiteP2P", "AnglesiteTestSupport", .product(name: "MCP", package: "swift-sdk")],
         path: "Tests/AnglesiteP2PTests",
-        swiftSettings: swift6Mode,
         linkerSettings: webRTCTestRPath
     ),
     // Anywhere runtime P1 (#1208): the Mac helper's implementation library —
@@ -445,14 +402,12 @@ packageTargets.append(contentsOf: [
         // LocalContainerControl/LocalContainerSession directly — see
         // Sources/AnglesiteCore/Container/LocalContainerControl.swift.
         dependencies: ["AnglesiteP2P", "AnglesiteCore"],
-        path: "Sources/AnglesiteRemote",
-        swiftSettings: swift6Mode
+        path: "Sources/AnglesiteRemote"
     ),
     .testTarget(
         name: "AnglesiteRemoteTests",
         dependencies: ["AnglesiteRemote", "AnglesiteCore", "AnglesiteTestSupport", .product(name: "MCP", package: "swift-sdk")],
         path: "Tests/AnglesiteRemoteTests",
-        swiftSettings: swift6Mode,
         linkerSettings: webRTCTestRPath
     ),
 ])
@@ -669,16 +624,14 @@ packageTargets.append(
     .target(
         name: "AnglesiteLinuxCore",
         dependencies: ["AnglesiteCore"],
-        path: "Sources/AnglesiteLinuxCore",
-        swiftSettings: swift6Mode
+        path: "Sources/AnglesiteLinuxCore"
     )
 )
 packageTargets.append(
     .testTarget(
         name: "AnglesiteLinuxTests",
         dependencies: ["AnglesiteLinuxCore", "AnglesiteCore", "AnglesiteSiteModel"],
-        path: "Tests/AnglesiteLinuxTests",
-        swiftSettings: swift6Mode
+        path: "Tests/AnglesiteLinuxTests"
     )
 )
 packageProducts.append(.library(name: "AnglesiteLinuxCore", targets: ["AnglesiteLinuxCore"]))
@@ -729,8 +682,7 @@ if ProcessInfo.processInfo.environment["ANGLESITE_LINUX_SHELL"] == "1" {
                 "CWebKitGTK",
                 .product(name: "Adwaita", package: "adwaita-swift")
             ],
-            path: "Sources/AnglesiteLinux",
-            swiftSettings: strictConcurrency
+            path: "Sources/AnglesiteLinux"
         )
     )
     packageProducts.append(.executable(name: "anglesite-linux", targets: ["AnglesiteLinux"]))
@@ -764,7 +716,9 @@ if ProcessInfo.processInfo.environment["ANGLESITE_WINDOWS_SHELL"] == "1" {
                 .product(name: "UWP", package: "swift-winui"),
             ],
             path: "Sources/AnglesiteWindows",
-            swiftSettings: strictConcurrency
+            // Still Swift 5: no CI lane compiles this window, so nothing can show that it is
+            // ready for Swift 6 (#1825). Move it when the Windows shell (#569) starts.
+            swiftSettings: [.swiftLanguageMode(.v5)]
         )
     )
     packageProducts.append(.executable(name: "anglesite-windows", targets: ["AnglesiteWindows"]))
@@ -781,7 +735,5 @@ let package = Package(
     products: packageProducts,
     dependencies: packageDependencies,
     targets: packageTargets,
-    // From tools version 6.0 the default is Swift 6 for every target. Keep Swift 5 as the default
-    // while targets move one at a time (see `swift6Mode` at the top of this file).
-    swiftLanguageModes: [.v5]
+    swiftLanguageModes: [.v6]
 )

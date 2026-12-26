@@ -58,7 +58,7 @@ func helperLog(_ message: String) {
 
 /// The CloudKit container the whole Anywhere-runtime epic shares with iCloud Drive site storage
 /// (design spec §Additional scope decisions: one container, one entitlement to manage).
-let anglesiteCloudKitContainerIdentifier = "iCloud.io.dwk.anglesite"
+nonisolated let anglesiteCloudKitContainerIdentifier = "iCloud.io.dwk.anglesite"
 
 /// Whether **this** process's own code signature actually carries the CloudKit capability for
 /// `containerIdentifier` — answered by reading the process's entitlements directly, without
@@ -469,12 +469,12 @@ final class SessionRequestsBox: Sendable {
 /// pairing observation actually started (see `startPairingObservation(signingKey:pairedDevices:)`);
 /// on a build that cannot observe announces at all, an unpaired device is still refused instantly,
 /// because no amount of waiting could change the answer.
-let pairingWaitTimeout: Duration = .seconds(90)
+nonisolated let pairingWaitTimeout: Duration = .seconds(90)
 
 /// How many times the grant panel is re-shown after the owner picks the wrong site. Two, not one:
 /// the first mismatch is an honest mistake worth a second try with an explanation, and an owner who
 /// misses twice is better served by the session failing than by a third identical panel.
-let siteAccessPanelAttemptLimit = 2
+nonisolated let siteAccessPanelAttemptLimit = 2
 
 /// Shows the one-time access-grant panel for a site this helper has no bookmark for, and confirms
 /// that what the owner picked is *actually the site that was asked for*.
@@ -1050,15 +1050,8 @@ func serve(_ plan: SessionPlan, onConnected: @Sendable () -> Void = {}) async th
     await containerSession.tearDown(siteID: siteID)
 }
 
-// `main.swift` top-level code has no actor isolation the compiler can see, but this file's very
-// first instruction runs on the process's initial (main) thread by definition — the same
-// guarantee `MainActor.assumeIsolated` exists to assert under Swift 6's strict concurrency
-// checking, which is what actually surfaces this: `HelperAppDelegate`'s implicit `@MainActor`
-// init is otherwise a main-actor-isolated call from a synchronous nonisolated context. Unrelated
-// to #1208 P2 Task 8 — this is a pre-existing gap in Task 1's `NSApplication` run-loop addition
-// that this build was simply the first to exercise via the full Xcode app scheme (prior tasks
-// only ran `swift build`, whose default settings didn't catch it).
-let delegate = MainActor.assumeIsolated { HelperAppDelegate() }
+// Top-level code in `main.swift` runs on the main actor.
+let delegate = HelperAppDelegate()
 let app = NSApplication.shared
 app.delegate = delegate
 app.run()

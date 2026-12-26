@@ -37,7 +37,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     /// (`NLContextualEmbedding`), then the lighter `NLEmbedding.sentenceEmbedding`, then `nil`
     /// (→ pure-lexical retrieval). Never the test-double fake. Runs the model load, so call it off
     /// the main thread.
-    private static func makeEmbeddingProvider() -> (any EmbeddingProvider)? {
+    private nonisolated static func makeEmbeddingProvider() -> (any EmbeddingProvider)? {
         if let contextual = NLContextualEmbeddingProvider() { return contextual }
         if let sentence = NLEmbeddingProvider() { return sentence }
         return nil
