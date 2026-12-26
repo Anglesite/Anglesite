@@ -100,7 +100,7 @@ macOS. The `macos-26` image has neither.
 So the job scans only the targets that Xcode 26 can compile, without the
 FoundationModels code. If it fails on code that every other lane accepts, that
 code uses something newer than Swift 6.3 or the macOS 26 SDK outside a
-`canImport` gate: leave its target out of the job's list, or gate it.
+`canImport` gate: leave its target out in that job, or gate it.
 
 ## `build-test` — main macOS build/test
 

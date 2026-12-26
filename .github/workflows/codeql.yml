@@ -79,9 +79,9 @@ jobs:
     # The one job that stays on Xcode 26: CodeQL supports neither Swift 6.4 nor a traced build on
     # macOS 27 or with Xcode 27
     # (https://github.blog/changelog/2026-10-19-codeql-changes-for-macos-27-xcode-27-and-swift-6-4/).
-    # The package needs Xcode 27 to compile (#128), so the build step below leaves out what Xcode
-    # 26 cannot compile. When CodeQL supports Swift 6.4: move this job to `xcode-27`, delete the
-    # "Hide the FoundationModels code" step, and build with a plain `swift build`.
+    # The package needs Xcode 27 to compile (#128), so a step below leaves out what Xcode 26 cannot
+    # compile. When CodeQL supports Swift 6.4: move this job to `xcode-27` and delete the
+    # "Leave out what Xcode 26 cannot compile" step.
     runs-on: macos-26
     # Swift's portable-target build + CodeQL analysis has been landing at 42-46 minutes as the
     # portable targets grow, so 45 was too tight — three consecutive runs on #1680 timed out
@@ -108,12 +108,23 @@ jobs:
           languages: swift
           build-mode: manual
 
-      - name: Hide the FoundationModels code, which Xcode 26 cannot compile
-        # Xcode 26 has the framework, so `canImport` is true, but not the macOS 27 API that the
-        # code uses. This turns the gate off in this job's checkout only. The scan never covered
-        # this code: until #128 a compiler check in the same line hid it from Xcode 26.
+      - name: Leave out what Xcode 26 cannot compile
+        # In this job's checkout only:
+        #   - The FoundationModels code. Xcode 26 has the framework, so `canImport` is true, but not
+        #     the macOS 27 API that the code uses. The scan never covered this code: until #128 a
+        #     compiler check in the same line hid it from Xcode 26.
+        #   - The two targets that need Xcode 27 as a whole, and the test targets, which a plain
+        #     `swift build` does not compile and some of which depend on those two.
         run: |
           set -euo pipefail
+          cat >> Package.swift <<'EOF'
+
+          let needsXcode27: Set = ["AnglesiteIntents", "AnglesiteAppCore"]
+          package.targets.removeAll { $0.type == .test || needsXcode27.contains($0.name) }
+          package.products.removeAll {
+              ($0 as? Product.Library)?.targets.contains(where: needsXcode27.contains) ?? false
+          }
+          EOF
           files=$(grep -rl '^ *#if canImport(FoundationModels)' Sources)
           printf '%s\n' "$files"
           printf '%s\n' "$files" | xargs sed -i '' 's/#if canImport(FoundationModels)/#if false/'
@@ -125,10 +136,9 @@ jobs:
         # references the AnglesiteContainer product unconditionally), and CodeQL's Swift
         # extractor traces it through Rosetta (all-x86_64 compiles on the arm64 runner), so it
         # blew past the 30-minute cap mid-BoringSSL on every run (#1052). This covers the
-        # portable first-party targets (AnglesiteSiteModel/Core/Bridge and friends), one
-        # `--target` at a time so that new ones join by themselves. NOT analyzed: AnglesiteIntents
-        # and the SwiftUI app shell (AnglesiteAppCore, Sources/AnglesiteApp), which need Xcode 27,
-        # and AnglesiteContainer.
+        # portable first-party targets (AnglesiteSiteModel/Core/Bridge and friends). NOT analyzed:
+        # AnglesiteIntents and the SwiftUI app shell (AnglesiteAppCore, Sources/AnglesiteApp),
+        # which need Xcode 27, and AnglesiteContainer.
         #
         # No DerivedData/SwiftPM cache here on purpose: CodeQL's Swift extractor only sees
         # source files that actually get *compiled* during this step. An incremental build
@@ -138,15 +148,7 @@ jobs:
         # build/test lanes, not this one — don't copy it here without checking that tradeoff.
         env:
           ANGLESITE_SKIP_CONTAINER: '1'
-        run: |
-          set -euo pipefail
-          targets=$(swift package dump-package | jq -r '.targets[]
-            | select(.type == "regular" or .type == "executable") | .name
-            | select(. != "AnglesiteIntents" and . != "AnglesiteAppCore")')
-          for target in $targets; do
-            echo "== $target"
-            swift build --target "$target"
-          done
+        run: swift build --package-path .
 
       - name: Perform CodeQL Analysis
         uses: github/codeql-action/analyze@536ab0cf61cdc964bbc218ac93b5274e7c297b2c # v4.39.7
