@@ -24,7 +24,9 @@ public struct SavedLinksStore: Sendable {
         }
     }
 
-    private struct Envelope: Codable, Sendable {
+    /// The file. Not `private`: Swift 6.4 then fails to compile every file that uses this store's
+    /// layout ("Global is external, but doesn't have external or weak linkage").
+    struct Envelope: Codable, Sendable {
         var version = 1
         let links: [SavedLink]
     }
