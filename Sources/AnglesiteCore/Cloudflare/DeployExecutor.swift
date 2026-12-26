@@ -418,6 +418,18 @@ public struct ContainerDeployExecutor: DeployExecutor {
             logCenter: logCenter, source: source)
     }
 
+    /// The links to other sites on the pages this executor just built, for ``LinkArchiveKeeper``
+    /// (#2807). Call it after the publish, as ``pageWeights(source:)``.
+    ///
+    /// - Parameter source: The log source for the script's stderr.
+    /// - Returns: `nil` when the links couldn't be read.
+    public func outboundLinks(source: String) async -> OutboundLinks? {
+        if await ensureWorkTree(source: source) != nil { return nil }
+        return await OutboundLinks.read(
+            control: control, siteID: siteID, workingDirectory: guestDirectory,
+            logCenter: logCenter, source: source)
+    }
+
     /// Reads `dist/_headers` where this executor built the site. The file's contents don't go to
     /// the deploy log; a failure to read it does.
     public func builtHeaders(source: String) async -> String? {

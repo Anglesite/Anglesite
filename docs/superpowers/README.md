@@ -26,6 +26,7 @@ Architecture decision records (ADRs): specs named `…-decision.md` / `…-decis
 
 | Date | Title | Issue | Status |
 |---|---|---|---|
+| 2026-12-25 | [Keep links to other sites working, with the Internet Archive — design](specs/2026-12-25-link-archive-design.md) | [#2807](https://github.com/Anglesite/Anglesite/issues/2807) | current |
 | 2026-12-24 | [3D scenes and 3D objects on Anglesite sites — design](specs/2026-12-24-3d-scenes-design.md) | — | current |
 | 2026-12-22 | [Sign-in to a friend's private feed (#1571) — design](specs/2026-12-22-private-feed-sign-in-design.md) | [#1571](https://github.com/Anglesite/Anglesite/issues/1571) | current |
 | 2026-12-22 | [Move from Mastodon assistant](specs/2026-12-22-move-from-mastodon-design.md) | [#2671](https://github.com/Anglesite/Anglesite/issues/2671) | current |

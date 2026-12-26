@@ -99,7 +99,12 @@ public struct BrokenLinkAuditRunner: AuditRunner {
 
         // Opt-in off-site check (#2001). Host-side, after the internal scan, and cooperative with
         // `AuditCommand`'s cancellation: the probe returns what it resolved and stops early.
-        let externalURLs = report.externalReferences.compactMap(URL.init(string:))
+        // A dead link whose visitors get a saved copy (#2807) is reported as that, whether or not the
+        // owner has links visited here, and neither its address nor the copy's is visited again.
+        let savedLinks = SavedLinksStore(sourceDirectory: siteDirectory).load()
+        findings += Self.savedLinkFindings(from: savedLinks)
+        let handled = Set(savedLinks.flatMap { [$0.url, $0.savedURL] })
+        let externalURLs = report.externalReferences.filter { !handled.contains($0) }.compactMap(URL.init(string:))
         if !externalURLs.isEmpty, await externalLinks.isEnabled(siteDirectory) {
             let results = await externalLinks.probe.probe(externalURLs)
             let gone = results.values.filter { $0 == .unreachable }.count
@@ -347,6 +352,20 @@ public struct BrokenLinkAuditRunner: AuditRunner {
                 location: nil))
         }
         return findings
+    }
+
+    /// One note for each dead link that leads visitors to a saved copy (#2807), so that the owner
+    /// knows about it and can put in a better link. Nothing is broken, so `.info`.
+    static func savedLinkFindings(from links: [SavedLinksStore.SavedLink]) -> [AuditReport.Finding] {
+        links.sorted { $0.url < $1.url }.map { link in
+            AuditReport.Finding(
+                category: .seo,
+                severity: .info,
+                title: "Link to another site uses a saved copy",
+                detail: "“\(link.url)” is gone, so visitors get the copy that the Internet Archive made on \(link.savedOn).",
+                remediation: "Nothing to do. If the page has a new address, you can update the link.",
+                location: link.url)
+        }
     }
 
     // MARK: - Source mapping

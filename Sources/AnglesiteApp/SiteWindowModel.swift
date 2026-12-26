@@ -150,6 +150,8 @@ final class SiteWindowModel {
     /// The weight of the page in the preview, for the toolbar chip (#2170). Measured after each
     /// publish and audit by the `onPageWeights` hooks wired in `init`.
     let pageWeight = PageWeightModel()
+    /// Keeps the site's links to other sites working (#2807), while its window is open.
+    private let linkArchive = LinkArchiveModel()
     /// The token from this window's `SourcePublishGateRegistry.shared.register(...)` call
     /// (#1959) — threaded to `close()` so its deferred `unregister` can't clobber a fresher
     /// registration for the same site id from a since-reopened window (PR #1981 review).
@@ -767,6 +769,9 @@ final class SiteWindowModel {
         }
         deploy.onPageWeights = { [weak self] siteID, weights in
             self?.pageWeight.record(weights, from: .publish, siteID: siteID)
+        }
+        deploy.onOutboundLinks = { [weak self] siteID, links in
+            self?.linkArchive.record(links, siteID: siteID)
         }
         audit.onPageWeights = { [weak self] siteID, weights in
             self?.pageWeight.record(weights, from: .audit, siteID: siteID)
@@ -3641,6 +3646,7 @@ final class SiteWindowModel {
             PreviewModel.sourcePublishGateProvider(for: preview), for: resolved.id)
         startAnsweringRequests(for: resolved.id)
         startInvisiblePublishing(for: currentSite)
+        linkArchive.start(for: currentSite)
         designDocumentFollow.start(for: currentSite) { [weak self] outcome in
             self?.designDocumentFollowed(outcome, siteID: currentSite.id)
         }
@@ -3771,6 +3777,8 @@ final class SiteWindowModel {
         isPublishingPaused = false
         // Stopped alongside: both follow the same open site's `Source/` (#2555).
         designDocumentFollow.stop()
+        // And this one commits changes to it (#2807).
+        linkArchive.stop()
     }
 
     // MARK: - DESIGN.md follow (#2555)

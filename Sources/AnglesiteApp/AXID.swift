@@ -94,6 +94,9 @@ enum AXID {
     /// renders. One id per row, so automation reads the row's state without knowing which shape it
     /// took.
     static func settingsWorkerStatus(_ workerID: String) -> String { "settings.workers.status.\(workerID)" }
+    /// The Website tab's Keep links to other sites working switch (#2807), and the sites it leaves out.
+    static let settingsLinkArchiveToggle = "settings.linkArchive.enabled"
+    static let settingsLinkArchiveExcludedSites = "settings.linkArchive.excludedSites"
     /// The Website tab's Typography switch (#2557): whether the site's build fixes punctuation.
     static let settingsTypographyToggle = "settings.typography.enabled"
     /// One Typography rule's checkbox, keyed by polytypo's rule id (`quotes`, `quote-punctuation`,
@@ -195,6 +198,7 @@ enum AXID {
         mainPaneTakeoverHeader, mainPaneTakeoverDone,
         settingsTabs, settingsWorkersLogs, settingsWorkersAnalytics,
         settingsWorkersIssues, settingsWorkersIssuesSetup, settingsAddServerCode, settingsTypographyToggle,
+        settingsLinkArchiveToggle, settingsLinkArchiveExcludedSites,
         settingsMovedFromField, settingsMovedFromAdd, settingsMoveFromMastodon, settingsPostingApps,
         settingsMastodonApps,
         settingsOwnerPasswordCopy, settingsOwnerPasswordNew,

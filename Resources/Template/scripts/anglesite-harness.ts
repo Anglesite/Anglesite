@@ -4,6 +4,7 @@ import { siteHostsFromDomain } from "./broken-links.ts";
 import { calmEffects } from "./calm-effects.ts";
 import { readConfig } from "./config.ts";
 import { editorWriteReloadGuard } from "./editor-write-reload.ts";
+import { applySavedLinks } from "./saved-links.ts";
 import { writeWebpCopies } from "./webp-copies.ts";
 
 /**
@@ -37,7 +38,8 @@ export const SOURCE_ANNOTATION_CAPTURE = `(() => {
  * In dev and in a build: the motion of three `@astroanimate/core` components can
  * stop (`calm-effects.ts`, #2753).
  *
- * After a build: WebP copies of the site's pictures (`webp-copies.ts`, #1997).
+ * After a build: saved copies for links that died (`saved-links.ts`, #2807), then
+ * WebP copies of the site's pictures (`webp-copies.ts`, #1997).
  * This integration comes before `co2Badge()` in astro.config.ts, so the badge
  * weighs the pages with their copies.
  *
@@ -46,6 +48,7 @@ export const SOURCE_ANNOTATION_CAPTURE = `(() => {
  */
 export default function anglesiteHarness(): AstroIntegration {
   let cacheDir: URL | undefined;
+  let siteRoot: URL | undefined;
   return {
     name: "anglesite-harness",
     hooks: {
@@ -62,8 +65,17 @@ export default function anglesiteHarness(): AstroIntegration {
       },
       "astro:config:done": ({ config }) => {
         cacheDir = config.cacheDir;
+        siteRoot = config.root;
       },
       "astro:build:done": async ({ dir, logger }) => {
+        if (siteRoot) {
+          applySavedLinks({
+            distDir: fileURLToPath(dir),
+            siteRoot: fileURLToPath(siteRoot),
+            siteHosts: siteHostsFromDomain(readConfig("DOMAIN")),
+            log: logger,
+          });
+        }
         if (readConfig("WEBP_COPIES")?.toLowerCase() === "off" || !cacheDir) return;
         await writeWebpCopies({
           distDir: fileURLToPath(dir),

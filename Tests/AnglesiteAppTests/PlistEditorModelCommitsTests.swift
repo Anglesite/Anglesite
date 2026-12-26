@@ -20,7 +20,7 @@ struct PlistEditorModelCommitsTests {
         func record(_ paths: [String]) { commits.append(paths) }
     }
 
-    private func makeModel(_ spy: Spy) async throws -> PlistEditorModel {
+    private func makeModel(_ spy: Spy, configDirectory: URL? = nil) async throws -> PlistEditorModel {
         let directory = FileManager.default.temporaryDirectory
             .appendingPathComponent("PlistEditorModelCommitsTests-\(UUID().uuidString)")
         let layoutURL = directory.appendingPathComponent(WebsiteAnalyticsAsset.layoutRelativePath)
@@ -31,7 +31,7 @@ struct PlistEditorModelCommitsTests {
         try Self.emptyPlist.write(to: plistURL, atomically: true, encoding: .utf8)
         let model = PlistEditorModel(
             file: FileRef(url: plistURL, group: .metadata, name: "Info.plist"),
-            websiteTitle: "Test Site", sourceDirectory: directory,
+            websiteTitle: "Test Site", sourceDirectory: directory, configDirectory: configDirectory,
             commitSettings: { _, paths, _ in
                 await spy.record(paths)
                 return "deadbeef"
@@ -85,6 +85,40 @@ struct PlistEditorModelCommitsTests {
         model.setTypographyEnabled(true)
         _ = await model.flushBeforeLeaving()
         #expect(await spy.commits == [["anglesite.json"], ["anglesite.json"]])
+    }
+
+    @Test("turning off saved copies of dead links gives the links their own addresses back (#2807)")
+    func linkArchive() async throws {
+        let spy = Spy()
+        let config = FileManager.default.temporaryDirectory.appendingPathComponent("link-archive-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: config, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: config) }
+        let model = try await makeModel(spy, configDirectory: config)
+        #expect(model.isLinkArchiveAvailable)
+        #expect(!model.linkArchiveEnabled)
+
+        await model.setLinkArchiveEnabled(true)
+        model.linkArchiveExcludedSites = "https://www.example.com/a, example.org"
+        #expect(model.hasAnyUnsavedEdits)
+        await model.saveAllDirty()
+        #expect(model.linkArchiveExcludedSites == "example.com, example.org")
+        #expect(!model.hasAnyUnsavedEdits)
+        var saved = try await SiteConfigStore(configDirectory: config).load()
+        #expect(saved.linkArchiveEnabled == true)
+        #expect(saved.linkArchiveExcludedSites == ["example.com", "example.org"])
+        #expect(await spy.commits.isEmpty)
+
+        let store = SavedLinksStore(sourceDirectory: model.sourceDirectory)
+        try store.save([.init(
+            url: "https://a.example.net/", savedURL: "https://web.archive.org/web/20240316000000/https://a.example.net/",
+            savedOn: "2024-03-16")])
+        await model.setLinkArchiveEnabled(false)
+        _ = await model.flushBeforeLeaving()
+        #expect(store.load().isEmpty)
+        #expect(await spy.commits == [[SavedLinksStore.relativePath]])
+        saved = try await SiteConfigStore(configDirectory: config).load()
+        #expect(saved.linkArchiveEnabled == nil)
+        #expect(saved.linkArchiveExcludedSites == ["example.com", "example.org"])
     }
 
     @Test("nothing is committed when nothing changed")
