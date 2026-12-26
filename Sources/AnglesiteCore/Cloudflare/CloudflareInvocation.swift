@@ -1,8 +1,8 @@
 import Foundation
 
-/// The guest scripts that run Cloudflare's `cf`, the files each needs beside it, which secrets a
-/// call may see in-guest, and the exec-and-drain-to-`LogCenter` loop that every call shares (#1821,
-/// #2081).
+/// The guest scripts that run Cloudflare's `cf`, which copy of it each runs, the files each needs
+/// beside it, which secrets a call may see in-guest, and the exec-and-drain-to-`LogCenter` loop that
+/// every call shares (#1821, #2081).
 public enum CloudflareInvocation {
     /// The exit status the staging script uses when the site needs `cloudflare.config.ts` and
     /// the host has none to stage.
@@ -47,33 +47,105 @@ public enum CloudflareInvocation {
     /// publish after it.
     static let replaceLiveVersionFlag = "--force"
 
-    /// A shell guard that stops with ``cfMissingReason`` when the site has no `cf` of its own. Never
-    /// `npx cf`, which could fetch one that the site didn't install.
-    static let requireCf =
-        "if [ ! -x node_modules/.bin/cf ]; then echo \"\(cfMissingReason)\"; exit \(cfMissingExitCode); fi"
+    // MARK: The app's own cf
 
-    /// The guest shell script the `.deploy` step runs on an EmDash site (#2081): `cf deploy
-    /// --prebuilt`, for the Build Output v1 that the site's build left. The step's own arguments
-    /// (`--message`) follow the script as `"$@"`.
+    /// The exit status of a script here when ``prepareTool`` couldn't get the app's own `cf` ready.
+    static let toolMissingExitCode: Int32 = 8
+
+    /// Why a script here stopped then.
+    static let toolMissingReason =
+        "Anglesite couldn't get its publish tool ready in the site's container, so nothing was sent to Cloudflare. Restarting the preview and publishing again should fix this."
+
+    /// Shell that every script here with the Cloudflare token starts with. It sets `$cf` to the
+    /// app's own copy of the tool, in `$tool`.
+    ///
+    /// A site's packages differ from one site to the next: its owner can add some, and one can stay at
+    /// an older version. What a publish runs doesn't depend on that. It is the `cf` of the app's template,
+    /// with the packages it needs, taken once from the ones that the container image holds
+    /// (`Containers/anglesite-dev/Dockerfile`). Building the site's own code (`cf build`, `cf dev`)
+    /// uses the site's `cf`, and never has the token.
+    ///
+    /// Two things make `cf` read a site's packages after all, so each script avoids both:
+    /// - Without `CF_DELEGATION`, `cf` hands over to the `cf` that the working directory has installed.
+    /// - It loads a `cloudflare.config.ts` in the working directory, whatever the command, and that
+    ///   file imports `cf/config`. So `cf` runs in a directory with no such file, or with one that
+    ///   the app wrote and ``linkTool`` next to it.
+    ///
+    /// `Fixtures/StaticSite/prepare-tool.sh` in the tests is this text, which
+    /// `scripts/check-static-worker.sh` runs with the real `cf`.
+    static let prepareTool = #"""
+        home=${ANGLESITE_HOME:-/opt/anglesite}; tool=$home/publish-tool; cf=$tool/node_modules/cf/bin/cf
+        if [ ! -x "$cf" ]; then
+          new=$(mktemp -d "$home/publish-tool.XXXXXX") && tar -tf "$home/baked-node-modules.tar" | node -e '
+            // cf and every package it depends on, by the lockfile the image installed from.
+            const packages = require(process.argv[1]).packages;
+            const installed = new Set(require("fs").readFileSync(0, "utf8").split("\n").map((path) => path.replace(/\/$/, "")));
+            const found = new Set(), queue = ["node_modules/cf"];
+            while (queue.length) {
+              const at = queue.pop();
+              if (found.has(at)) continue;
+              found.add(at);
+              const { dependencies, optionalDependencies, peerDependencies } = packages[at];
+              for (const name in { ...dependencies, ...optionalDependencies, ...peerDependencies }) {
+                for (let from = at; ; from = from.slice(0, Math.max(0, from.lastIndexOf("/node_modules/")))) {
+                  const path = (from && from + "/") + "node_modules/" + name;
+                  if (packages[path] && installed.has(path)) { queue.push(path); break; }
+                  if (!from) break;
+                }
+              }
+            }
+            // A nested package comes with the one it is in.
+            console.log([...found].filter((path) => !path.includes("/node_modules/")).join("\n"));
+          ' "$home/baked/package-lock.json" > "$new/packages" \
+            && tar -xf "$home/baked-node-modules.tar" -C "$new" -T "$new/packages" && mv -T "$new" "$tool"
+          if [ -n "$new" ]; then rm -rf "$new"; fi
+        fi
+        """# + "\nif [ ! -x \"$cf\" ]; then echo \"\(toolMissingReason)\"; exit \(toolMissingExitCode); fi\n"
+
+    /// Shell that lets the app's own `cloudflare.config.ts` in the working directory import
+    /// `cf/config` from ``prepareTool``'s packages.
+    static let linkTool = "ln -sfn \"$tool/node_modules\" node_modules"
+
+    /// Shell that deploys the Build Output v1 in the working directory, with `"$@"` as further
+    /// arguments, and exits with `cf`'s status. It runs in a directory with only that output in it.
+    /// The files are linked, not moved, because a later step reads the site's headers from them.
     ///
     /// - `--no-provision`: the app provisions the Worker's resources itself and records their
     ///   ids, so `cf` must never create one it doesn't know about.
-    /// - No `--force`: in a non-interactive run `cf` stops on remote changes it didn't make, and
-    ///   that stop is the owner's to look at. The exception is `replaceLiveVersionFlag`, which the
-    ///   step passes when the change is the app's own.
     /// - `2>&1`: `cf` writes its whole deploy report to stderr; the step reads stdout for the
-    ///   deployed URL and version ID. For the same reason the missing-`cf` reason goes to stdout:
+    ///   deployed URL and version ID. For the same reason the missing-tool reason goes to stdout:
     ///   the step's result carries stdout only.
     /// - `--secrets-file /dev/stdin` (#2081 slice 4): only when the target sends secrets in
     ///   ``deploySecretsEnvironmentKey``. `cf` reads the file as JSON first, and keeps every
     ///   secret the file doesn't name. Without secrets, its input is empty. Its own subshell
     ///   unsets the variable before `exec`, so neither `cf` nor anything it starts has the
     ///   secrets in its environment.
-    public static let deployScript = """
-        \(requireCf); \
-        if [ -n "$\(deploySecretsEnvironmentKey)" ]; then set -- "$@" --secrets-file /dev/stdin; fi; \
-        printf '%s' "$\(deploySecretsEnvironmentKey)" | (unset \(deploySecretsEnvironmentKey); exec node_modules/.bin/cf deploy --prebuilt --no-provision "$@" 2>&1)
+    private static let deployPrebuilt = """
+        output=.cloudflare/output; run=$(mktemp -d) && mkdir -p "$run/publish/.cloudflare" || exit 1
+        if [ -d $output ]; then
+          cp -al $output "$run/publish/$output" 2>/dev/null \
+            || { rm -rf "$run/publish/$output"; cp -R $output "$run/publish/$output"; } || exit 1
+        fi
+        cd "$run/publish" || exit 1
+        set -- deploy --prebuilt --no-provision "$@"
+        \(runDeploy)
+        code=$?; rm -rf "$run"; exit $code
         """
+
+    /// Shell that runs `cf` with `"$@"`, and with the secrets on stdin. See `deployPrebuilt`.
+    private static let runDeploy = """
+        if [ -n "$\(deploySecretsEnvironmentKey)" ]; then set -- "$@" --secrets-file /dev/stdin; fi
+        printf '%s' "$\(deploySecretsEnvironmentKey)" | (unset \(deploySecretsEnvironmentKey); export CF_DELEGATION=1; exec "$cf" "$@" 2>&1)
+        """
+
+    /// The guest shell script the `.deploy` step runs on an EmDash site (#2081): `cf deploy
+    /// --prebuilt`, for the Build Output v1 that the site's build left. The step's own arguments
+    /// (`--message`) follow the script as `"$@"`.
+    ///
+    /// No `--force`: in a non-interactive run `cf` stops on remote changes it didn't make, and that
+    /// stop is the owner's to look at. The exception is `replaceLiveVersionFlag`, which the step
+    /// passes when the change is the app's own.
+    public static let deployScript = prepareTool + deployPrebuilt
 
     // MARK: Static sites (#2081)
 
@@ -170,6 +242,7 @@ public enum CloudflareInvocation {
         let reason: String
         switch exitCode {
         case cfMissingExitCode: reason = cfMissingReason
+        case toolMissingExitCode: reason = toolMissingReason
         case staticSiteAdapterExitCode: reason = staticSiteAdapterReason
         case staticSiteBundlerLeftOutExitCode: reason = staticSiteBundlerLeftOutReason
         case staticSiteWorkerMissingExitCode: reason = staticSiteWorkerMissingReason
@@ -180,29 +253,40 @@ public enum CloudflareInvocation {
 
     /// The guest shell script the `.deploy` step runs on a static site (#2081), in the directory
     /// that `staticSiteStagingArgv(configDirectory:)` made. A site with a Worker is bundled with
-    /// `cf build`, then deployed as built; a site with only files is deployed from `dist/`.
-    /// Its flags, `2>&1` and the secrets are as ``deployScript`` says, but it always replaces what is
+    /// the site's own `cf build`, then deployed as built; a site with only files is deployed from
+    /// `dist/`. Its flags and the secrets are as `deployPrebuilt` says, but it always replaces what is
     /// live, with a warning in the log, as `wrangler deploy` always did on these sites. `cf build`
     /// runs the site's own code through Vite and needs no account, so it sees neither secrets nor token.
     static let staticSiteDeployScript = """
-        if [ -d node_modules/@astrojs/cloudflare ]; then echo "\(staticSiteAdapterReason)"; exit \(staticSiteAdapterExitCode); fi; \
-        \(requireCf); \
-        cf="$PWD/node_modules/.bin/cf"; cd \(CloudflareConfigFile.staticSiteDirectory) || exit 1; \
-        if [ -f package.json ]; then \
-        if [ ! -f ../../\(StaticSiteWorker.entryPath) ]; then echo "\(staticSiteWorkerMissingReason)"; exit \(staticSiteWorkerMissingExitCode); fi; \
-        if [ ! -f node_modules/@cloudflare/vite-plugin/package.json ]; then \
-        if [ -f ../../package.json ] && ! grep -q '"@cloudflare/vite-plugin"' ../../package.json; then echo "\(staticSiteBundlerLeftOutReason)"; exit \(staticSiteBundlerLeftOutExitCode); fi; \
-        echo "\(cfMissingReason)"; exit \(cfMissingExitCode); fi; \
-        (unset \(deploySecretsEnvironmentKey) CLOUDFLARE_API_TOKEN CLOUDFLARE_ACCOUNT_ID; exec "$cf" build </dev/null 2>&1) || exit $?; \
-        set -- --prebuilt "$@"; \
-        else set -- ../../dist "$@"; fi; \
-        if [ -n "$\(deploySecretsEnvironmentKey)" ]; then set -- "$@" --secrets-file /dev/stdin; fi; \
-        printf '%s' "$\(deploySecretsEnvironmentKey)" | (unset \(deploySecretsEnvironmentKey); exec "$cf" deploy --no-provision \(replaceLiveVersionFlag) "$@" 2>&1)
+        if [ -d node_modules/@astrojs/cloudflare ]; then echo "\(staticSiteAdapterReason)"; exit \(staticSiteAdapterExitCode); fi
+        \(prepareTool)
+        site=$PWD; cd \(CloudflareConfigFile.staticSiteDirectory) || exit 1
+        if [ -f package.json ]; then
+          if [ ! -f "$site/\(StaticSiteWorker.entryPath)" ]; then echo "\(staticSiteWorkerMissingReason)"; exit \(staticSiteWorkerMissingExitCode); fi
+          if [ ! -f node_modules/@cloudflare/vite-plugin/package.json ] || [ ! -x node_modules/.bin/cf ]; then
+            if [ -f "$site/package.json" ] && ! grep -q '"@cloudflare/vite-plugin"' "$site/package.json"; then echo "\(staticSiteBundlerLeftOutReason)"; exit \(staticSiteBundlerLeftOutExitCode); fi
+            echo "\(cfMissingReason)"; exit \(cfMissingExitCode)
+          fi
+          (unset \(deploySecretsEnvironmentKey) CLOUDFLARE_API_TOKEN CLOUDFLARE_ACCOUNT_ID; exec node_modules/.bin/cf build </dev/null 2>&1) || exit $?
+          set -- \(replaceLiveVersionFlag) "$@"
+          \(deployPrebuilt)
+        fi
+        \(linkTool) && set -- deploy ../../dist --no-provision \(replaceLiveVersionFlag) "$@" || exit 1
+        \(runDeploy)
         """
 
-    /// The guest shell script a `.cfSubcommand` step runs: the site's own `cf` with the step's
-    /// arguments as `"$@"`. Its input is empty, so `cf` never waits on a prompt.
-    public static let cfSubcommandScript = "\(requireCf); exec node_modules/.bin/cf \"$@\" </dev/null"
+    /// The guest shell script a `.cfSubcommand` step runs: ``prepareTool``'s `cf` with the step's
+    /// arguments as `"$@"`. Its input is empty, so `cf` never waits on a prompt. It doesn't run in
+    /// the site's directory, so a `--dir` there is passed on as an absolute path.
+    public static let cfSubcommandScript = prepareTool + """
+        site=$PWD; count=$#; last=
+        while [ "$count" -gt 0 ]; do
+          argument=$1; shift; count=$((count - 1))
+          if [ "$last" = --dir ]; then argument=$site/$argument; fi
+          last=$argument; set -- "$@" "$argument"
+        done
+        cd "$tool" || exit 1; export CF_DELEGATION=1; exec "$cf" "$@" </dev/null
+        """
 
     // MARK: Share a Draft (#2781)
 
@@ -219,12 +303,11 @@ public enum CloudflareInvocation {
     /// - The directory argument makes `cf` upload files alone. It refuses a configuration that has code.
     /// - No `2>&1`: `cf` prints the preview as JSON on stdout, and everything else on stderr.
     static let draftUploadScript = """
-        if [ -d node_modules/@astrojs/cloudflare ]; then echo "\(staticSiteAdapterReason)"; exit \(staticSiteAdapterExitCode); fi; \
-        \(requireCf); \
-        cf="$PWD/node_modules/.bin/cf"; \
-        rm -rf \(draftDirectory) && mkdir -p \(draftDirectory) && cd \(draftDirectory) || exit 1; \
-        printf '%s' "$1" | base64 -d > \(CloudflareConfigFile.filename) || exit 1; \
-        exec "$cf" previews deploy ../../dist --preview-name "$2" </dev/null
+        if [ -d node_modules/@astrojs/cloudflare ]; then echo "\(staticSiteAdapterReason)"; exit \(staticSiteAdapterExitCode); fi
+        \(prepareTool)
+        rm -rf \(draftDirectory) && mkdir -p \(draftDirectory) && cd \(draftDirectory) && \(linkTool) || exit 1
+        printf '%s' "$1" | base64 -d > \(CloudflareConfigFile.filename) || exit 1
+        export CF_DELEGATION=1; exec "$cf" previews deploy ../../dist --preview-name "$2" </dev/null
         """
 
     /// The guest command that runs ``draftUploadScript``.

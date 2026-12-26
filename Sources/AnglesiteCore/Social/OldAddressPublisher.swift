@@ -198,7 +198,7 @@ public struct OldAddressPublisher: Sendable {
             """
         let directory = ".cloudflare/old-posts"
         let script = """
-            \(CloudflareInvocation.requireCf); cf="$PWD/node_modules/.bin/cf"; \
+            \(CloudflareInvocation.prepareTool)
             pages=none; if [ -n "$1" ]; then pages=$(git rev-parse --verify "HEAD:$1") || exit 1; fi; \
             print=$( (printf '%s\\n' "$pages" "$3"; shift 3; printf '%s\\n' "$@") | sha256sum | cut -d ' ' -f 1); \
             if [ "$print" != "$2" ]; then \
@@ -207,6 +207,7 @@ public struct OldAddressPublisher: Sendable {
             && find \(directory)/files -name '*.html' -exec sed -i "s|<a href=\\"/\\">Home</a>|<a href=\\"$3\\">Home</a>|" {} + || exit 1; fi; \
             cd \(directory) || exit 1; shift 3; \
             while [ $# -gt 1 ]; do printf '%s' "$2" | base64 -d > "$1" || exit 1; shift 2; done; \
+            \(CloudflareInvocation.linkTool) && export CF_DELEGATION=1 || exit 1; \
             "$cf" deploy files --no-provision \(CloudflareInvocation.replaceLiveVersionFlag) </dev/null 2>&1 || exit $?; \
             fi; echo "\(marker)$print"
             """

@@ -283,10 +283,11 @@ struct OldAddressTests {
     func command() throws {
         let fixture = try AddressFixture()
         defer { fixture.remove() }
-        let bin = fixture.source.appendingPathComponent("node_modules/.bin")
+        let home = fixture.source.appendingPathComponent(".cloudflare/home")
+        let bin = home.appendingPathComponent("publish-tool/node_modules/cf/bin")
         try FileManager.default.createDirectory(at: bin, withIntermediateDirectories: true)
         let cf = bin.appendingPathComponent("cf")
-        try Data("#!/bin/sh\necho \"cf $*\"\n".utf8).write(to: cf)
+        try Data("#!/bin/sh\necho \"cf $*\"\necho \"delegation:$CF_DELEGATION\"\n".utf8).write(to: cf)
         try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: cf.path)
         try CommittedFiles.start(in: fixture.source)
         try Data("not committed".utf8).write(to: fixture.pages.appendingPathComponent("style.css"))
@@ -299,6 +300,7 @@ struct OldAddressTests {
             process.executableURL = URL(fileURLWithPath: "/usr/bin/env")
             process.arguments = argv
             process.currentDirectoryURL = fixture.source
+            process.environment = ProcessInfo.processInfo.environment.merging(["ANGLESITE_HOME": home.path]) { $1 }
             let out = Pipe()
             process.standardOutput = out
             try process.run()
@@ -308,7 +310,7 @@ struct OldAddressTests {
             return String(decoding: data, as: UTF8.self)
         }
         let first = try run(published: nil)
-        #expect(first.contains("cf deploy files --no-provision --force\n"))
+        #expect(first.contains("cf deploy files --no-provision --force\ndelegation:1\n"))
         let made = fixture.source.appendingPathComponent(".cloudflare/old-posts/files")
         #expect(try String(contentsOf: made.appendingPathComponent("posts/101.html"), encoding: .utf8)
             == #"<p>post</p> <a href="https://amy.example/">Home</a>"#)

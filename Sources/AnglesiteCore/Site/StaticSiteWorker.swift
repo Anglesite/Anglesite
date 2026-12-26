@@ -110,8 +110,8 @@ public enum StaticSiteWorker {
             additions: offers.additions.filter { !isWorkers($0.name) })
     }
 
-    /// What every site publishes with (#2081), whatever Worker code it has: without them the
-    /// publish stops (``CloudflareInvocation/cfMissingReason``).
+    /// What a site's Worker is bundled with (#2081), whatever code it has: without them the publish
+    /// stops (``CloudflareInvocation/cfMissingReason``). The upload uses the app's own `cf`.
     static let publishPackages: Set<String> = ["cf", "@cloudflare/vite-plugin"]
 
     /// The packages in the `types` of the template's `worker/tsconfig.json`. A site without one of

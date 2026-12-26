@@ -621,8 +621,8 @@ such a page must also work with an older layout (#2768). To reproduce it, run
 The `template` job and `older-sites` also run `scripts/check-static-worker.sh`
 on the built site. It puts the config that the app writes for a static site
 (`Tests/AnglesiteCorePortableTests/Fixtures/StaticSite/`) into the site, as a
-publish does, bundles the Worker with `cf` and compares the files that `cf`
-would upload with `dist/`. It uploads nothing. A red there means that a publish
+publish does, bundles the Worker with the site's `cf` and compares the files
+that the app's own `cf` would upload with `dist/`. It uploads nothing. A red there means that a publish
 would fail or send other files than the pre-deploy check scanned: look at the
 template's `cf` and `@cloudflare/vite-plugin` versions first.
 

@@ -774,6 +774,7 @@ public struct ContainerDeployExecutor: DeployExecutor {
             // before the first real positional parameter; it is never itself used as `$1`.
             return [
                 "sh", "-c",
+                CloudflareInvocation.prepareTool +
                 // `-C .`: the step's working directory, the committed checkout when publishing (#2255).
                 // There `.git` is only a pointer file into the guest, so the history goes in as a
                 // git bundle at the archive root instead (`git clone .git.bundle` restores it).
@@ -781,7 +782,7 @@ public struct ContainerDeployExecutor: DeployExecutor {
                 "&& git bundle create /tmp/source-history/.git.bundle HEAD " +
                 "&& tar czf /tmp/source-bundle.tar.gz --exclude=.git --exclude=dist --exclude=node_modules -C . . " +
                 "-C /tmp/source-history .git.bundle " +
-                "&& node_modules/.bin/cf r2 objects put \"source/$1.tar.gz\" --bucket-name \"$1\" " +
+                "&& cd \"$tool\" && export CF_DELEGATION=1 && \"$cf\" r2 objects put \"source/$1.tar.gz\" --bucket-name \"$1\" " +
                 "--file /tmp/source-bundle.tar.gz </dev/null",
                 "sh", bucket
             ]
