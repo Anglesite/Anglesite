@@ -303,7 +303,7 @@ final class SiteWindowModel {
                 apply = BrandVoiceUndo.wrap(
                     apply, engine: engine, store: conventionsStore, siteID: siteID,
                     limitTo: BrandVoiceUndo.savedFields(answers),
-                    register: { change in
+                    register: { [weak self] change in
                         // Puts the changed brand-voice fields back to one side (#2398), then
                         // shows the result in an open Style Guide. A failed write re-arms ⌘Z.
                         let restore: @Sendable (BrandVoiceUndo.Fields, BrandVoiceUndo.Fields) async -> Bool = {
@@ -313,7 +313,7 @@ final class SiteWindowModel {
                             await self?.styleGuide?.refresh()
                             return landed
                         }
-                        await MainActor.run {
+                        await MainActor.run { [weak self] in
                             self?.stateUndoCoordinator.register(StateUndoCoordinator.Step(
                                 actionName: String(localized: "Assistant Suggestion"),
                                 undo: { await restore(change.before, change.after) },
@@ -324,8 +324,8 @@ final class SiteWindowModel {
             // Every file the change wrote becomes one ⌘Z step (#2330: a theme writes several).
             let undoable = AssistantEditSnapshot.wrap(
                 apply, relativePaths: proposal.filePaths, sourceDirectory: sourceDirectory,
-                register: { changes in
-                    await MainActor.run {
+                register: { [weak self] changes in
+                    await MainActor.run { [weak self] in
                         let actionName = String(localized: "Assistant Suggestion")
                         self?.contentUndoCoordinator.register(group: changes.map {
                             ContentUndoCoordinator.Mutation(

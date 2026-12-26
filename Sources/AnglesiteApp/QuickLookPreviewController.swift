@@ -15,7 +15,7 @@ import SwiftUI
 /// Finder's Space-bar preview does — this controller only has to supply the package's `URL` as a
 /// `QLPreviewItem` (`NSURL` already conforms, via Quick Look's own category).
 @MainActor
-final class QuickLookPreviewController: NSViewController, QLPreviewPanelDataSource, QLPreviewPanelDelegate {
+final class QuickLookPreviewController: NSViewController, @MainActor QLPreviewPanelDataSource, QLPreviewPanelDelegate {
     /// The focused site's package root, or `nil` when no site is open. `SiteWindowModel.shareSite()`
     /// refreshes this immediately before toggling the panel, so it's always current at that point
     /// even though nothing keeps it live in between.
@@ -53,18 +53,25 @@ final class QuickLookPreviewController: NSViewController, QLPreviewPanelDataSour
         }
     }
 
+    // AppKit declares these three on `NSObject`, so they belong to no actor. It calls them on the
+    // main thread, while it walks the responder chain.
+
     override func acceptsPreviewPanelControl(_ panel: QLPreviewPanel!) -> Bool {
-        packageURL != nil
+        MainActor.assumeIsolated { packageURL != nil }
     }
 
     override func beginPreviewPanelControl(_ panel: QLPreviewPanel!) {
-        panel.dataSource = self
-        panel.delegate = self
+        MainActor.assumeIsolated {
+            panel.dataSource = self
+            panel.delegate = self
+        }
     }
 
     override func endPreviewPanelControl(_ panel: QLPreviewPanel!) {
-        panel.dataSource = nil
-        panel.delegate = nil
+        MainActor.assumeIsolated {
+            panel.dataSource = nil
+            panel.delegate = nil
+        }
     }
 
     // MARK: - QLPreviewPanelDataSource

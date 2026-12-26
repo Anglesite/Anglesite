@@ -483,7 +483,7 @@ struct SiteWindow: View {
         private var item: SiteShellSearchToolbarItem?
 
         func item(
-            model: SiteSearchModel, activate: @escaping (SiteSearchIndex.Hit) -> Void
+            model: SiteSearchModel, activate: @escaping @MainActor (SiteSearchIndex.Hit) -> Void
         ) -> SiteShellSearchToolbarItem {
             if let item { return item }
             let created = SiteShellSearchToolbarItem(model: model, activate: activate)
@@ -2609,7 +2609,7 @@ struct SiteWindow: View {
         guard model.site != nil, let navigator = model.navigator, let id = navigator.selection else {
             return nil
         }
-        let duplicateAction: (() -> Void)?
+        let duplicateAction: (@MainActor () -> Void)?
         if navigator.canDuplicate(id) {
             duplicateAction = {
                 Task { await model.duplicate(id: id) }
@@ -2617,7 +2617,7 @@ struct SiteWindow: View {
         } else {
             duplicateAction = nil
         }
-        let publishAction: (() -> Void)?
+        let publishAction: (@MainActor () -> Void)?
         if navigator.canPublish(id) {
             publishAction = {
                 Task { await model.publish(id: id) }
@@ -2625,7 +2625,7 @@ struct SiteWindow: View {
         } else {
             publishAction = nil
         }
-        let unpublishAction: (() -> Void)?
+        let unpublishAction: (@MainActor () -> Void)?
         if navigator.canUnpublish(id) {
             unpublishAction = {
                 Task { await model.unpublish(id: id) }

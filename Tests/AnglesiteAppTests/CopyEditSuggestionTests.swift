@@ -39,7 +39,7 @@ import AnglesiteCore
     @Test("accepting writes the suggestion and registers exactly one undo record")
     func acceptRegistersOneUndo() throws {
         var records: [ContentUndoCoordinator.Mutation] = []
-        let fixture = try Self.makeFixture { records.append($0) }
+        let fixture = try Self.makeFixture(recordUndo: { records.append($0) })
         defer { try? FileManager.default.removeItem(at: fixture.directory) }
 
         fixture.model.apply(fixture.finding)
@@ -82,7 +82,7 @@ import AnglesiteCore
     @Test("a second accept of the same finding writes nothing more")
     func secondAcceptIsNoOp() throws {
         var records: [ContentUndoCoordinator.Mutation] = []
-        let fixture = try Self.makeFixture { records.append($0) }
+        let fixture = try Self.makeFixture(recordUndo: { records.append($0) })
         defer { try? FileManager.default.removeItem(at: fixture.directory) }
 
         fixture.model.apply(fixture.finding)
@@ -95,7 +95,7 @@ import AnglesiteCore
     @Test("Dismiss writes nothing and registers no undo record")
     func dismissWritesNothing() throws {
         var records: [ContentUndoCoordinator.Mutation] = []
-        let fixture = try Self.makeFixture { records.append($0) }
+        let fixture = try Self.makeFixture(recordUndo: { records.append($0) })
         defer { try? FileManager.default.removeItem(at: fixture.directory) }
 
         fixture.model.dismiss(fixture.finding)

@@ -76,8 +76,8 @@ final class KevModelDownloadModel {
         downloadTask = Task { [weak self] in
             defer { self?.downloadTask = nil }
             do {
-                try await downloader.install { progress in
-                    await MainActor.run { self?.status = .downloading(progress) }
+                try await downloader.install { [weak self] progress in
+                    await MainActor.run { [weak self] in self?.status = .downloading(progress) }
                 }
                 self?.status = .installed
             } catch is CancellationError {

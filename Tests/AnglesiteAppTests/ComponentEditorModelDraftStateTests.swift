@@ -56,7 +56,7 @@ struct ComponentEditorModelDraftStateTests {
     /// Reply-scripted router: returns replies in order (looping the last one once exhausted) and
     /// records every message it was handed, so a test can inspect not just the last call but the
     /// full sequence (e.g. proving a rename's second write used a freshly re-derived span).
-    final class ScriptedRouter: EditRouter {
+    @MainActor final class ScriptedRouter: EditRouter {
         var messages: [EditMessage] = []
         private var replies: [EditReply]
 

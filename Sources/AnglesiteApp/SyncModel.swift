@@ -281,8 +281,11 @@ final class SyncModel {
         metadataObserver = NotificationCenter.default.addObserver(
             forName: .NSMetadataQueryDidUpdate, object: query, queue: .main
         ) { [weak self] _ in
-            guard let scheduler = self?.scheduler else { return }
-            Task { await scheduler.bundleChanged() }
+            // `queue: .main` makes this block run on the main thread.
+            MainActor.assumeIsolated {
+                guard let scheduler = self?.scheduler else { return }
+                Task { await scheduler.bundleChanged() }
+            }
         }
         metadataQuery = query
         query.start()
@@ -295,8 +298,11 @@ final class SyncModel {
         backgroundObserver = NotificationCenter.default.addObserver(
             forName: NSApplication.didResignActiveNotification, object: nil, queue: .main
         ) { [weak self] _ in
-            guard let scheduler = self?.scheduler else { return }
-            Task { await scheduler.appDidBackground() }
+            // `queue: .main` makes this block run on the main thread.
+            MainActor.assumeIsolated {
+                guard let scheduler = self?.scheduler else { return }
+                Task { await scheduler.appDidBackground() }
+            }
         }
     }
 }

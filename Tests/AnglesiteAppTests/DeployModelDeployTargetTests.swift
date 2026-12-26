@@ -16,7 +16,7 @@ private final class RecordingDeployExecutor: DeployExecutor, @unchecked Sendable
     }
 
     func run(step: DeployStep, siteDirectory: URL, environment: [String: String], source: String) async -> DeployStepResult {
-        lock.lock(); steps.append("\(step)"); lock.unlock()
+        lock.withLock { steps.append("\(step)") }
         switch step {
         case .preflight:
             return DeployStepResult(exitCode: 0, output: #"{"version":1,"ok":true,"failures":[],"warnings":[]}"#)

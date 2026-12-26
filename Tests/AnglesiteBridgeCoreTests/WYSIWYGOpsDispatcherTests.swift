@@ -13,7 +13,7 @@ struct WYSIWYGOpsDispatcherTests {
             received.append(envelope)
             return reply
         }
-        func onModelUpdate(_ listener: @escaping @Sendable (BlockModel) -> Void) async -> () -> Void { {} }
+        func onModelUpdate(_ listener: @escaping @Sendable (BlockModel) -> Void) async -> @Sendable () -> Void { {} }
         // note: brief's sample was `func onModelUpdate(...) -> () -> Void` (non-async); the real
         // protocol (Sources/AnglesiteCore/WYSIWYG/WYSIWYGHostTransport.swift) declares this async,
         // so this conformance is `async` to match.

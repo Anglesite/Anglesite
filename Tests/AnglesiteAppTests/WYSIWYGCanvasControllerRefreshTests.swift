@@ -57,7 +57,7 @@ struct WYSIWYGCanvasControllerRefreshTests {
             heldOp = nil
         }
 
-        func onModelUpdate(_ listener: @escaping @Sendable (BlockModel) -> Void) async -> () -> Void { {} }
+        func onModelUpdate(_ listener: @escaping @Sendable (BlockModel) -> Void) async -> @Sendable () -> Void { {} }
     }
 
     private static func model(version: String, blockIds: [BlockId]) -> BlockModel {

@@ -6,7 +6,7 @@ import AnglesiteCore
 @Suite("ComponentEditorModel props/code writes")
 @MainActor
 struct ComponentEditorModelCodeEditTests {
-    final class RecordingRouter: EditRouter {
+    @MainActor final class RecordingRouter: EditRouter {
         var lastMessage: EditMessage?
         var reply: EditReply
         init(reply: EditReply) { self.reply = reply }

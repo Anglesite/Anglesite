@@ -31,7 +31,7 @@ protocol InspectorEditorModel: AnyObject {
 
 /// What the right-hand inspector is editing for the current selection.
 @MainActor
-enum InspectorContext: Identifiable {
+enum InspectorContext: @MainActor Identifiable {
     case typed(TypedEntryEditorModel)
     case page(PageMetadataModel)
     /// A routed page/entry with no typed descriptor or frontmatter form — e.g. a plain `.astro`

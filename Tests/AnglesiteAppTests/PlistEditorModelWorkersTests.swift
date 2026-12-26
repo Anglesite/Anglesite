@@ -12,7 +12,7 @@ struct PlistEditorModelWorkersTests {
         <plist version="1.0"><dict/></plist>
         """
 
-    private static let catalog: [WorkerDescriptor] = [
+    private nonisolated static let catalog: [WorkerDescriptor] = [
         WorkerDescriptor(
             id: "webmention", displayName: "Webmentions", description: "Receive webmentions",
             group: "social", binding: .componentTied(componentIDs: ["webmention-form"]),
