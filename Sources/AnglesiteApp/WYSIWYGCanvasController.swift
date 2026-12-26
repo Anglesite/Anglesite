@@ -807,7 +807,7 @@ final class WYSIWYGCanvasController {
     /// Whether the list item can go in a list in the item before it, or out of the list that it is in
     /// (`BlockTyping.nest` and `unnest`, #2831).
     func canIndent(_ blockId: BlockId, outward: Bool) -> Bool {
-        guard turnIntoTag(of: blockId) == "li", let list = parent(of: blockId) else { return false }
+        guard turnIntoTag(of: blockId) == "li", let list = parent(of: blockId), ["ul", "ol"].contains(list.componentName) else { return false }
         return outward ? parent(of: list.id)?.componentName == "li" : list.slots.values.contains { $0.contains(blockId) && $0.first != blockId }
     }
 

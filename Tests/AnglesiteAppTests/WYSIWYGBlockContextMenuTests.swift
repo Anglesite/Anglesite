@@ -30,10 +30,11 @@ struct WYSIWYGBlockContextMenuTests {
             block("b1", "h2"), block("b2", "img", kind: .element), block("b3", "p", locked: true),
             block("list", "ul", kind: .element, holds: ["b4", "b5"]), block("b4", "li"),
             block("b5", "li", kind: .element, holds: ["inner"]), block("inner", "ul", kind: .element, holds: ["b6", "b9"]), block("b6", "li"), block("b9", "li"),
+            block("steps", "Steps", kind: .astro, holds: ["s1", "s2"]), block("s1", "li"), block("s2", "li"),
             block("quote", "blockquote", kind: .element, holds: ["b7", "b8"]), block("b7", "p"), block("b8", "h3"),
         ]
         let initial = BlockModel(
-            path: "src/pages/index.astro", version: "v0", rootIds: ["b1", "b2", "b3", "list", "quote"],
+            path: "src/pages/index.astro", version: "v0", rootIds: ["b1", "b2", "b3", "list", "quote", "steps"],
             blocks: Dictionary(uniqueKeysWithValues: blocks.map { ($0.id, $0) }))
         let controller = WYSIWYGCanvasController(initialModel: initial, transport: StubWYSIWYGHostTransport(model: initial))
         func choices(_ id: BlockId) -> [NSMenuItem]? {
@@ -53,7 +54,7 @@ struct WYSIWYGBlockContextMenuTests {
         #expect(choices("b8")?.filter { !$0.isEnabled }.map(\.title) == ["Quote"])
 
         // Format ▸ Text ▸ Increase and Decrease Indent Level.
-        #expect(["b1", "b4", "b6", "b7", "b9"].filter { controller.canIndent($0, outward: false) } == ["b9"])
+        #expect(["b1", "b4", "b6", "b7", "b9", "s2"].filter { controller.canIndent($0, outward: false) } == ["b9"])
         #expect(["b1", "b4", "b6", "b7", "b9"].filter { controller.canIndent($0, outward: true) } == ["b6", "b9"])
     }
 

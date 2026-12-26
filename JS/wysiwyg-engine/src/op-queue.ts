@@ -1,7 +1,7 @@
 import type { BlockId, HostTransport, Op, OpResult, BlockModel, OpRejectionReason } from "./types.js";
 import { invertOp } from "./ops.js";
 import { ModelSync } from "./model-sync.js";
-import { applyOp, matchBlockIds, renameOpIds } from "./model-ops.js";
+import { applyOp, matchBlockIds, renameOpIds, showsInPlace } from "./model-ops.js";
 
 export interface AppliedEvent {
   type: "applied";
@@ -11,6 +11,9 @@ export interface AppliedEvent {
   /** The blocks whose id changed with this op (old id -> new id), when any did. The host numbers
    *  blocks in page order, so one new block renames every block after it. */
   renamed?: ReadonlyMap<BlockId, BlockId>;
+  /** The page shows the change already, but the host's blocks aren't the ones that it shows, so the
+   *  ids on the page can name other blocks now. The page must load again before the next edit. */
+  outOfStep?: true;
 }
 
 export interface RejectedEvent {
@@ -134,6 +137,7 @@ export class OpQueue {
     this.#emit({
       type: "applied", op, inverse: invertOp(op), model: this.#modelSync.current,
       ...(renamed.size > 0 ? { renamed } : {}),
+      ...(!ids && op.kind === "replaceBlocks" && showsInPlace(op) ? { outOfStep: true as const } : {}),
     });
   }
 

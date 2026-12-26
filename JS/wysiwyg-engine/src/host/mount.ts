@@ -440,17 +440,22 @@ function showLastingNotice(message: string): void {
 }
 
 /** Typing splits and joins blocks on the page before the write is confirmed (`BlockTyping`). When
- *  the host doesn't confirm it, the page may show something that isn't saved, so it loads again. The
+ *  the host doesn't confirm it, the page may show something that isn't saved, so it loads again. So it
+ *  does when the host has other blocks than the page, or the next edit could go to the wrong one. The
  *  notice doesn't say which: a write can land and still fail afterwards (#2831). */
 function wireTypingFailure(engine: WysiwygEngine, richText: RichTextEditor, reload: () => void): () => void {
   let reloading = false;
   return engine.onEvent((event) => {
-    if (event.type !== "rejected" || event.op.kind !== "replaceBlocks" || reloading) return;
+    const isRefused = event.type === "rejected" && event.op.kind === "replaceBlocks";
+    const isOutOfStep = event.type === "applied" && event.outOfStep === true;
+    if ((!isRefused && !isOutOfStep) || reloading) return;
     reloading = true;
-    postLog(`a new or joined paragraph was not saved (${event.reason}): ${event.message ?? "no detail"}`, true);
+    postLog(isRefused
+      ? `a new or joined paragraph was not saved (${event.reason}): ${event.message ?? "no detail"}`
+      : "the page and its source have other blocks after an edit", true);
     richText.abandon();
     engine.selection.clear(); // it can name the new block, which the page won't have
-    if (event.reason !== "set-aside") showLastingNotice(t("typing.reloaded"));
+    if (!isRefused || event.reason !== "set-aside") showLastingNotice(t("typing.reloaded"));
     reload();
   });
 }
