@@ -16,7 +16,7 @@ struct TokenCapabilitiesTests {
     func stableRawValues() {
         #expect(TokenCapability.allCases.count == 10)
         #expect(TokenCapability.zoneSettings.rawValue == "zoneSettings")
-        #expect(TokenCapability(rawValue: "registrar") == .registrar)
+        #expect(TokenCapability(rawValue: "account") == .account)
         #expect(TokenCapability.kv.rawValue == "kv")
     }
 }

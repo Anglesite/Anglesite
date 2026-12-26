@@ -36,10 +36,10 @@ public struct CloudflareCapabilityProber: Sendable {
 
         var probes: [(TokenCapability, String)] = []
         if let accountID = await firstAccountID(token: token) {
+            caps.insert(.account)
             probes += [
                 (.workers, "accounts/\(accountID)/workers/scripts"),
                 (.turnstile, "accounts/\(accountID)/challenges/widgets"),
-                (.registrar, "accounts/\(accountID)/registrar/domains"),
                 (.kv, "accounts/\(accountID)/storage/kv/namespaces?per_page=1"),
             ]
         }

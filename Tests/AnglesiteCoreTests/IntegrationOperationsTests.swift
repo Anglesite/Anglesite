@@ -195,6 +195,13 @@ import Foundation
         #expect(await InboxCaptureAccess.check(token: nil, prober: prober(kv: 200)) == .notSignedIn)
         #expect(await InboxCaptureAccess.check(token: "t", prober: prober(kv: 200)) == .allowed)
         #expect(await InboxCaptureAccess.check(token: "t", prober: prober(kv: 403)) == .notAllowed)
+        // Cloudflare names the account and refuses the rest: an answer, not "couldn't check".
+        let refusedEverywhere = CloudflareCapabilityProber(transport: { request in
+            (Data(#"{"success":true,"result":[{"id":"a1"}]}"#.utf8),
+             HTTPURLResponse(url: request.url!, statusCode: request.url!.path.hasSuffix("/accounts") ? 200 : 403,
+                             httpVersion: nil, headerFields: nil)!)
+        })
+        #expect(await InboxCaptureAccess.check(token: "t", prober: refusedEverywhere) == .notAllowed)
         let offline = CloudflareCapabilityProber(transport: { _ in throw URLError(.notConnectedToInternet) })
         #expect(await InboxCaptureAccess.check(token: "t", prober: offline) == .unknown)
     }

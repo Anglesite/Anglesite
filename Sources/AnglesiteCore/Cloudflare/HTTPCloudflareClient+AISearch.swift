@@ -10,8 +10,8 @@ private struct CFAISearchInstance: Decodable, Sendable { let id: String; let nam
 // MARK: - AISearchProvisioning conformance
 
 extension HTTPCloudflareClient: AISearchProvisioning {
-    /// `POST /accounts/{id}/ai-search/instances`, creating a web-crawler-backed AI Search
-    /// instance for `domain`. Resolves the account first via `core.resolveAccountID`.
+    /// `POST /accounts/{id}/ai-search/namespaces/default/instances`, creating a web-crawler-backed
+    /// AI Search instance for `domain`. Resolves the account first via `core.resolveAccountID`.
     ///
     /// Unlike the other write paths, a 400 here is passed through and its error envelope
     /// decoded (#1486): Cloudflare validates the source website at create time, and a source
@@ -22,11 +22,9 @@ extension HTTPCloudflareClient: AISearchProvisioning {
     /// own message as ``CloudflareError/api(message:)``; an undecodable 400 body keeps the old
     /// ``CloudflareError/http(status:)`` behavior.
     ///
-    /// Flat shape, no `namespaces` segment — follows developers.cloudflare.com/ai-search/
-    /// get-started/api/'s verbatim curl examples. Cloudflare's auto-generated API reference
-    /// disagrees (documents a namespaced /namespaces/{name}/instances path instead) — see
-    /// Global Constraints. The flat shape is what the live API accepts (confirmed 2026-08-15,
-    /// same verification session that surfaced the 7028 behavior).
+    /// Request and response are the same as on the address without a namespace, which Cloudflare
+    /// deprecated (#2780) and which earlier Anglesite versions used. Instances made there are in
+    /// `default` too, so this address finds them (see `aiSearchInstancesPath(accountID:)`).
     public func createAISearchInstance(
         domain: String, instanceID: String, apiToken: String
     ) async throws -> AISearchInstance {
@@ -37,7 +35,7 @@ extension HTTPCloudflareClient: AISearchProvisioning {
             let source: String
         }
         let (data, http) = try await core.send(
-            method: "POST", "/accounts/\(accountID)/ai-search/instances",
+            method: "POST", Self.aiSearchInstancesPath(accountID: accountID),
             body: CreateBody(id: instanceID, type: "web-crawler", source: domain),
             apiToken: apiToken, passthroughStatuses: [400])
         if http.statusCode == 400 { throw Self.createFailureError(from: data) }
@@ -60,14 +58,21 @@ extension HTTPCloudflareClient: AISearchProvisioning {
         return CloudflareError.api(message: errors[0].message)
     }
 
-    /// `GET /accounts/{id}/ai-search/instances/{id}`, returning just the instance's configured
-    /// `source` (the crawled domain). See ``AISearchProvisioning/aiSearchInstanceSource(instanceID:apiToken:)``.
+    /// `GET /accounts/{id}/ai-search/namespaces/default/instances/{id}`, returning just the
+    /// instance's configured `source` (the crawled domain). See ``AISearchProvisioning/aiSearchInstanceSource(instanceID:apiToken:)``.
     public func aiSearchInstanceSource(instanceID: String, apiToken: String) async throws -> String {
         let accountID = try await core.resolveAccountID(apiToken: apiToken)
         struct CFAISearchInstanceDetail: Decodable, Sendable { let source: String }
         let result = try await core.get(
-            "/accounts/\(accountID)/ai-search/instances/\(instanceID)", apiToken: apiToken,
+            Self.aiSearchInstancesPath(accountID: accountID) + "/\(instanceID)", apiToken: apiToken,
             as: CFAISearchInstanceDetail.self)
         return result.source
+    }
+
+    /// The instances of the `default` namespace. Cloudflare makes that namespace for every
+    /// account, doesn't let anyone delete it, and puts each instance made without a namespace in
+    /// it (https://developers.cloudflare.com/ai-search/concepts/namespaces/).
+    private static func aiSearchInstancesPath(accountID: String) -> String {
+        "/accounts/\(accountID)/ai-search/namespaces/default/instances"
     }
 }

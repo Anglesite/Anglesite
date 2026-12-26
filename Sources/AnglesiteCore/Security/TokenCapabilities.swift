@@ -3,6 +3,9 @@
 /// at least read that product's API; absence (401/403 on the probe) means a wizard needing it must
 /// route the user through token re-onboarding (`AnglesiteTokenTemplate`) instead of failing mid-flow.
 public enum TokenCapability: String, CaseIterable, Codable, Sendable {
+    /// The account itself: Cloudflare answered with at least one account. A sign-in with this and
+    /// nothing else was refused everywhere, which is different from no answer at all.
+    case account
     /// Workers scripts (deploy).
     case workers
     /// Zone settings (SSL mode, HSTS, Speed Brain, ECH, …).
@@ -19,8 +22,6 @@ public enum TokenCapability: String, CaseIterable, Codable, Sendable {
     case zaraz
     /// Page Shield (client-side security) status + script reports.
     case pageShield
-    /// Registrar domain search/registration.
-    case registrar
     /// Workers KV namespace management (list/create) — used to gate inbox-capture provisioning
     /// (#764).
     case kv
