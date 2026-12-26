@@ -127,6 +127,38 @@ import Testing
         #expect(CloudflareStoredAccess.read(from: store).isEmpty)
     }
 
+    /// Settings can sign in again while the old sign-in is stored. A refresh of the old one that is
+    /// already running must not write it back over the new one.
+    @Test func refreshInFlightDoesNotReplaceANewSignIn() async throws {
+        let store = Store()
+        let endpoint = URL(string: "https://dash.cloudflare.com/oauth2/token")!
+        try store.writeCloudflareOAuthCredential(CloudflareOAuthCredential(
+            accessToken: "expired", refreshToken: "refresh", expiresAt: Date(timeIntervalSince1970: 0),
+            tokenEndpoint: endpoint))
+        let coordinator = CloudflareOAuthRefreshCoordinator()
+        let (started, startedContinuation) = AsyncStream<Void>.makeStream()
+        let (gate, open) = AsyncStream<Void>.makeStream()
+        let source = CloudflareOAuthTokenSource(
+            secretStore: store,
+            refresh: { _, _ in
+                startedContinuation.yield()
+                for await _ in gate { break }
+                return OAuthToken(accessToken: "old", tokenType: "bearer", expiresIn: 3600, refreshToken: "old-refresh")
+            },
+            coordinator: coordinator)
+
+        let resolving = Task { try await source.resolve() }
+        for await _ in started { break }
+        try await coordinator.signIn(CloudflareOAuthCredential(
+            accessToken: "new", refreshToken: "new-refresh", expiresAt: nil, tokenEndpoint: endpoint), in: store)
+        open.yield()
+        open.finish()
+
+        _ = try await resolving.value
+        #expect(store.values[SecretAccounts.cloudflareOAuthAccessToken] == "new")
+        #expect(store.values[SecretAccounts.cloudflareOAuthRefreshToken] == "new-refresh")
+    }
+
     /// A slot that can't be read counts as stored, so Sign Out stays available to clear it.
     @Test func unreadableSlotCountsAsStored() throws {
         let store = Store()

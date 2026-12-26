@@ -569,7 +569,7 @@ private struct AdvancedSettingsView: View {
                 CloudflareOAuthStatusRow(
                     legacyTokenChanges: cloudflareLegacyTokenChanges,
                     onRemoved: { cloudflareAccessRemovals += 1 })
-                Text("Signing in to Cloudflare from a Publish sheet stores this credential; it's what every Cloudflare-backed feature (publishing, Harden, Domain Config Audit, Onion Routing, Analytics, domain buy/transfer, inbound Webmention/Micropub sync, and copies of sites kept on Cloudflare) uses first. Refreshed automatically when it expires. Sign Out also removes the older API token below, so Anglesite keeps no Cloudflare access on this Mac.")
+                Text("Signing in to Cloudflare here or from a Publish sheet stores this credential; it's what every Cloudflare-backed feature (publishing, Harden, Domain Config Audit, Onion Routing, Analytics, domain buy/transfer, inbound Webmention/Micropub sync, and copies of sites kept on Cloudflare) uses first. Refreshed automatically when it expires. Sign Out also removes the older API token below, so Anglesite keeps no Cloudflare access on this Mac.")
                     .font(.caption)
                     .foregroundStyle(.secondary)
 
@@ -754,12 +754,11 @@ private struct AdvancedSettingsView: View {
 
 /// Cloudflare OAuth connection status (#1211) — the sibling of `CloudflareTokenRow` for the
 /// OAuth credential that every production Cloudflare call site now tries first (env var, then
-/// this, then the legacy pasted token — see `CloudflareAPICredentials.resolve()`). Read-only
-/// status + sign-out: sign-in itself only happens from a Deploy sheet's "Sign in with Cloudflare"
-/// flow (`CloudflareOAuthSignInView`), since Settings has nowhere to present the required
-/// `ASWebAuthenticationSession` browser sheet outside a deploy attempt today. Local-only (no
-/// network call) — shows whether a credential is stored and whether it still carries a refresh
-/// token, not a live-verified account name.
+/// this, then the legacy pasted token — see `CloudflareAPICredentials.resolve()`): status, sign-in
+/// and sign-out. Signing in here publishes nothing, and also replaces a sign-in that Cloudflare
+/// refuses (`CloudflareSettingsSignInModel`). The status is local-only (no network call) — whether
+/// a credential is stored and whether it still carries a refresh token, not a live-verified
+/// account name.
 private struct CloudflareOAuthStatusRow: View {
     /// Changes when the legacy token row below saves or clears, so this row reads again.
     let legacyTokenChanges: Int
@@ -775,6 +774,7 @@ private struct CloudflareOAuthStatusRow: View {
     @State private var canAutoRefresh = false
     @State private var errorMessage: String?
     @State private var confirmSignOutPresented = false
+    @State private var signIn = CloudflareSettingsSignInModel()
 
     var body: some View {
         LabeledContent("Cloudflare (OAuth)") {
@@ -782,8 +782,16 @@ private struct CloudflareOAuthStatusRow: View {
                 statusLabel
                 // Available whenever any stored credential still gives Anglesite access (#2309),
                 // including an old pasted token on its own.
-                Button("Sign Out…") { confirmSignOutPresented = true }
-                    .disabled(access.isEmpty)
+                HStack(spacing: 8) {
+                    // Two literals, not a ternary: a ternary makes a `String`, which isn't localized.
+                    if access.hasSignIn {
+                        Button("Sign In Again…") { signIn.present() }
+                    } else {
+                        Button("Sign In to Cloudflare…") { signIn.present() }
+                    }
+                    Button("Sign Out…") { confirmSignOutPresented = true }
+                        .disabled(access.isEmpty)
+                }
                 if let errorMessage {
                     StatusLabel(errorMessage, tone: .danger)
                         .font(.caption)
@@ -792,6 +800,19 @@ private struct CloudflareOAuthStatusRow: View {
         }
         .onAppear { refreshStatus() }
         .onChange(of: legacyTokenChanges) { refreshStatus() }
+        // Every way the sheet closes ends the sign-in and shows what is stored now.
+        .sheet(isPresented: $signIn.isPresented, onDismiss: {
+            signIn.cancel()
+            errorMessage = nil
+            refreshStatus()
+        }) {
+            CloudflareOAuthSignInView(
+                reason: String(localized: "Sign in once for every part of Anglesite that uses Cloudflare. This doesn't publish anything."),
+                tokenVerification: signIn.verification,
+                signInHint: signIn.hint,
+                onSignIn: { signIn.begin() },
+                onCancel: { signIn.cancel() })
+        }
         .alert("Sign out of Cloudflare?", isPresented: $confirmSignOutPresented) {
             Button("Sign Out", role: .destructive) { signOut() }
             Button("Cancel", role: .cancel) {}

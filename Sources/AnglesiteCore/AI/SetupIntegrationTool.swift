@@ -75,7 +75,7 @@ public enum SetupIntegrationArguments {
         case .failure(.editedContactForm(let path)):
             return "You changed this site's contact form (\(path)), so I left it alone. It can't send messages to your site's own Worker. Rename or remove that file, then set up the form again. Or keep the service it uses now."
         case .failure(.cloudflareAccessNeeded):
-            return "Your Cloudflare sign-in doesn't allow Anglesite to store messages. Sign out of Cloudflare in Settings, sign in again at the next Publish Site, then try again."
+            return "Your Cloudflare sign-in doesn't allow Anglesite to store messages. Sign in again in Settings ▸ Advanced, then try again."
         }
     }
 

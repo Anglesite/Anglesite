@@ -76,10 +76,11 @@ public actor CloudflareOAuthRefreshCoordinator {
     public static let shared = CloudflareOAuthRefreshCoordinator()
 
     private var inFlight: Task<String?, Error>?
-    /// Bumped by `signOut(_:)`. A refresh that started before a sign-out must not write its new
-    /// credential back after it (#2340 review): that would sign the owner in again while Settings
-    /// says "Not connected".
-    private var signOutGeneration = 0
+    /// Bumped by `signOut(_:)` and `signIn(_:)`. A refresh that started before either must not write
+    /// its credential back afterwards (#2340 review): after a sign-out it would sign the owner in
+    /// again while Settings says "Not connected", and after a new sign-in it would put the old one
+    /// back.
+    private var generation = 0
 
     public init() {}
 
@@ -87,16 +88,23 @@ public actor CloudflareOAuthRefreshCoordinator {
     /// write a credential back afterwards. A refresh that finishes later returns `nil` instead,
     /// as a failed refresh does.
     public func signOut(_ clear: @Sendable () throws -> Void) throws {
-        signOutGeneration += 1
+        generation += 1
         try clear()
     }
 
-    /// Writes `credential` unless a sign-out happened since `generation`. Actor-isolated, so it
-    /// runs entirely before or entirely after any `signOut(_:)`.
+    /// Stores a new sign-in, which can replace one that is still stored, so that no refresh of the
+    /// old one already in flight can write over it.
+    public func signIn(_ credential: CloudflareOAuthCredential, in secretStore: any SecretStore) throws {
+        generation += 1
+        try secretStore.writeCloudflareOAuthCredential(credential)
+    }
+
+    /// Writes `credential` unless a sign-out or a new sign-in happened since `started`.
+    /// Actor-isolated, so it runs entirely before or entirely after either.
     private func persist(
-        _ credential: CloudflareOAuthCredential, ifNoSignOutSince generation: Int, in secretStore: any SecretStore
+        _ credential: CloudflareOAuthCredential, ifUnchangedSince started: Int, in secretStore: any SecretStore
     ) throws -> String? {
-        guard signOutGeneration == generation else { return nil }
+        guard generation == started else { return nil }
         try secretStore.writeCloudflareOAuthCredential(credential)
         return credential.accessToken
     }
@@ -109,7 +117,7 @@ public actor CloudflareOAuthRefreshCoordinator {
         now: @escaping @Sendable () -> Date
     ) async throws -> String? {
         if let inFlight { return try await inFlight.value }
-        let generation = signOutGeneration
+        let started = generation
         let task = Task<String?, Error> {
             guard let refreshed = try? await refresh(refreshToken, tokenEndpoint) else { return nil }
             let updated = CloudflareOAuthCredential(
@@ -117,7 +125,7 @@ public actor CloudflareOAuthRefreshCoordinator {
                 refreshToken: refreshed.refreshToken ?? refreshToken,
                 expiresAt: refreshed.expiresIn.map { now().addingTimeInterval(TimeInterval($0)) },
                 tokenEndpoint: tokenEndpoint)
-            return try await self.persist(updated, ifNoSignOutSince: generation, in: secretStore)
+            return try await self.persist(updated, ifUnchangedSince: started, in: secretStore)
         }
         inFlight = task
         defer { inFlight = nil }

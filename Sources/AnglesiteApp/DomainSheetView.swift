@@ -118,7 +118,7 @@ struct DomainSheetView: View {
             Spacer()
             Image(systemName: "globe").font(.system(size: 40)).foregroundStyle(.secondary)
             Text("Enter the address to manage").font(.headline)
-            Text("The address must be in your Cloudflare account. If Anglesite can't read it, sign out of Cloudflare in Settings, then sign in again at the next Publish Site.")
+            Text("The address must be in your Cloudflare account. If Anglesite can't read it, sign in to Cloudflare again in Settings ▸ Advanced.")
                 .font(.callout).foregroundStyle(.secondary).multilineTextAlignment(.center).frame(maxWidth: 400)
             // Outside a Form, a hidden label never reaches the AX tree (verified by attribute
             // dump, #1734) — the explicit label is what VoiceOver announces.
