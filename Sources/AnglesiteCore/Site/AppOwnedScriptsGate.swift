@@ -29,9 +29,8 @@ import Foundation
 /// the two can never disagree about what "the app's copy" is). A template update lands as an
 /// app update, never as an edit inside the site.
 ///
-/// One implementation for every deploy path: `DeployCommand.deploy` runs it before anything else,
-/// and both the GUI (`DeployModel` → `SocialWorkerProvisionCommand.provision` → `DeployCommand`)
-/// and the headless App Intents path (`SiteOperations.deploy` → same) go through that spine.
+/// `DeployCommand.deploy` runs it before anything else, and every publish goes through that:
+/// `DeployModel` → `SocialWorkerProvisionCommand.provision` → `DeployCommand`.
 public enum AppOwnedScriptsGate {
     /// The commit message the host restore lands under, so the owner's history says what happened.
     public static let commitMessage = "chore: restore Anglesite-managed scripts before deploy"

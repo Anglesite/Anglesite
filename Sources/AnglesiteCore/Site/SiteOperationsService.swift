@@ -24,9 +24,6 @@ public protocol SiteOperationsService: Sendable {
     func backup(site: SiteStore.Site, onProgress: ProgressHandler?) async -> BackupCommand.Result
     /// Audits the site, with the same never-throws result contract as `deploy`.
     func audit(site: SiteStore.Site, onProgress: ProgressHandler?) async -> AuditCommand.Result
-    /// Provisions the V-2 social starter workers for the site; no progress hook, matching the
-    /// underlying command (see ``SiteOperations``).
-    func provisionSocialWorker(site: SiteStore.Site) async -> SocialWorkerProvisionCommand.Result
 }
 
 public extension SiteOperationsService {

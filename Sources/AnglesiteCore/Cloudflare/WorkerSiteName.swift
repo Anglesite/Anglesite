@@ -2,7 +2,7 @@ import Foundation
 
 /// The one place a site's identity (display name, `.site-config` fallback, or a stock UUID site
 /// id) is turned into a Worker name that Cloudflare will actually accept — shared by the deploy
-/// path (`DeployCoordinator.resolveWorkerSiteName`, `SiteOperations`, `SiteScaffolder`) and the
+/// path (`DeployCoordinator.resolveWorkerSiteName`, `SiteScaffolder`) and the
 /// local `cf dev` path (`ContainerizationControl.startWorkersDev`) so the two can't drift
 /// again (#1750).
 ///

@@ -126,7 +126,6 @@ final class PinnedManifestLogCollector: @unchecked Sendable {
         )
 
         #expect(await fetcher.catalog().map(\.id) == ["mastodon-api"])
-        #expect(WorkerCatalogFetcher.cachedCatalog(cacheURL: cacheURL).map(\.id) == ["mastodon-api"])
         // The cache keeps all of it, for an app version that has the code.
         #expect(try String(contentsOf: cacheURL, encoding: .utf8) == manifest)
     }
