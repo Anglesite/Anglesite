@@ -126,11 +126,20 @@ describe("SelectionToolbar", () => {
   });
 
   it("waits until the owner stops dragging over the text", () => {
-    document.dispatchEvent(new Event("pointerdown"));
+    document.dispatchEvent(new PointerEvent("pointerdown", { button: 0 }));
     select(makeRange("Range A"));
     expect(shown).toEqual([]);
     document.dispatchEvent(new Event("pointerup"));
     expect(shown).toHaveLength(1);
+  });
+
+  it("doesn't wait for the end of a press that a native menu takes", () => {
+    document.dispatchEvent(new PointerEvent("pointerdown", { button: 2 }));
+    select(makeRange("Range A"));
+    document.dispatchEvent(new PointerEvent("pointerdown", { button: 0, ctrlKey: true }));
+    toolbar.refresh();
+    expect(shown).toHaveLength(2);
+    expect(shown).not.toContain(null);
   });
 
   it("closes while the host's link field is open", () => {
@@ -208,6 +217,64 @@ describe("the formats in the bar (#2831)", () => {
     expect(step("strong")).toEqual(["Range <em>A Range</em> B", ["em"], "A Range"]);
     expect(step("em")).toEqual(["Range A Range B", [], "A Range"]);
     toolbar.dispose();
+    editor.dispose();
+    document.body.innerHTML = "";
+  });
+
+  it.each([
+    // The selection starts at the end of the text before the bold word, as after a drag.
+    [`One <strong>two</strong> three`, "", "two", "One two three"],
+    [`One <b>two</b> three`, "", "two", "One two three"],
+    // Only the selected part of a format goes.
+    [`<strong>One two three</strong>`, "One ", "two", "<strong>One </strong>two<strong> three</strong>"],
+    [`<strong>One <em>two three</em></strong>`, "One ", "two", "<strong>One </strong><em>two</em><strong><em> three</em></strong>"],
+    // Text that is bold in part is all bold after a click, in one piece.
+    [`One <strong>two</strong> three`, "One ", "two three", "One <strong>two three</strong>"],
+    [`<b>One</b> two`, "", "One two", "<strong>One two</strong>"],
+  ])("bold on %s, selected from after '%s'", (html, before, words, expected) => {
+    document.body.innerHTML = `<p data-anglesite-block-id="t1">${html}</p>`;
+    const editor = makeRichTextEditor();
+    editor.enter("t1");
+    const p = document.querySelector("p")!;
+    const texts: Text[] = [];
+    const walker = document.createTreeWalker(p, NodeFilter.SHOW_TEXT);
+    while (walker.nextNode()) texts.push(walker.currentNode as Text);
+    // The latest place for the start, and the earliest for the end, that still has the words.
+    const place = (offset: number): [Text, number] => {
+      let left = offset;
+      for (const text of texts) {
+        if (left <= text.length) return [text, left];
+        left -= text.length;
+      }
+      throw new Error("outside of the text");
+    };
+    const from = before === "" ? p.textContent!.indexOf(words) : before.length;
+    document.getSelection()!.setBaseAndExtent(...place(from), ...place(from + words.length));
+    editor.toggleFormat("strong");
+    expect(p.innerHTML).toBe(expected);
+    expect(document.getSelection()!.toString()).toBe(words);
+    editor.dispose();
+    document.body.innerHTML = "";
+  });
+
+  it("saves bold that goes on and off again, each as an Undo step of its own", async () => {
+    document.body.innerHTML = `<p data-anglesite-block-id="t1">Range A Range B</p>`;
+    const model = makeModel();
+    const engine = new WysiwygEngine(model, new FixtureHost(model));
+    const saved: unknown[] = [];
+    engine.onEvent((event) => {
+      if (event.type === "applied" && event.op.kind === "editText") saved.push([event.op.previousRuns, event.op.runs]);
+    });
+    const editor = new RichTextEditor(engine);
+    editor.enter("t1");
+    const text = document.querySelector("p")!.firstChild!;
+    document.getSelection()!.setBaseAndExtent(text, 0, text, 15);
+    editor.toggleFormat("strong");
+    editor.toggleFormat("strong");
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    const plain = [{ kind: "text", text: "Range A Range B" }];
+    const bold = [{ kind: "strong", text: "Range A Range B" }];
+    expect(saved).toEqual([[plain, bold], [bold, plain]]);
     editor.dispose();
     document.body.innerHTML = "";
   });

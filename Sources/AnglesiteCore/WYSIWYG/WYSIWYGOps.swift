@@ -137,8 +137,15 @@ public struct BlockNode: Codable, Equatable, Sendable {
     /// false` (#2393). The engine shows the owner why in place of starting an edit. `nil`
     /// (absent on the wire) everywhere else.
     public var textLocked: Bool?
+    /// `true` when the source has an HTML comment between this block and the one before it
+    /// (`PageModel.Node.commentBefore`, #2831), so the engine doesn't join the two. `nil` everywhere
+    /// else.
+    public var commentBefore: Bool?
+    /// `true` when the source has an HTML comment beside this block's children
+    /// (`PageModel.Node.commentInside`, #2831), so the engine doesn't take the last item out of the list.
+    public var commentInside: Bool?
 
-    public init(id: BlockId, kind: BlockKind, componentName: String, props: [String: PropValue], slots: [String: [BlockId]], sourceSpan: [Int], richText: [RichTextRun]? = nil, manifestName: String? = nil, sourceLoc: PageModel.Loc? = nil, componentPath: String? = nil, textLocked: Bool? = nil) {
+    public init(id: BlockId, kind: BlockKind, componentName: String, props: [String: PropValue], slots: [String: [BlockId]], sourceSpan: [Int], richText: [RichTextRun]? = nil, manifestName: String? = nil, sourceLoc: PageModel.Loc? = nil, componentPath: String? = nil, textLocked: Bool? = nil, commentBefore: Bool? = nil, commentInside: Bool? = nil) {
         self.id = id
         self.kind = kind
         self.componentName = componentName
@@ -150,6 +157,8 @@ public struct BlockNode: Codable, Equatable, Sendable {
         self.sourceLoc = sourceLoc
         self.componentPath = componentPath
         self.textLocked = textLocked
+        self.commentBefore = commentBefore
+        self.commentInside = commentInside
     }
 }
 

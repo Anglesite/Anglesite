@@ -182,8 +182,15 @@ describe("Markdown in text (#2831)", () => {
   it("saves the marks first, so that one Undo gives them back", async () => {
     edit();
     type("**a**");
+    type(" b");
+    richText.exit();
     await settled();
-    expect(host.sent.map((e) => (e.op.kind === "editText" ? e.op.runs : null))[0]).toEqual([{ kind: "text", text: "**a**" }]);
+    // The host makes one Undo step of the saves that name the same text before them.
+    const marks = [{ kind: "text", text: "**a**" }];
+    const format = [{ kind: "strong", text: "a" }];
+    expect(host.sent.map((e) => (e.op.kind === "editText" ? [e.op.previousRuns, e.op.runs] : null))).toEqual([
+      [[], marks], [marks, format], [format, [...format, { kind: "text", text: " b" }]],
+    ]);
   });
 
   it("types after the format with Option, a dead key, or an input method too", () => {

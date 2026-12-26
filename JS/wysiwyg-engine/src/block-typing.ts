@@ -193,6 +193,7 @@ export class BlockTyping {
       ...outer, id, attrsFrom: outer.id, slots: {}, ...(id === outer.id ? {} : { props: withoutId(outer.props) }),
       children: ids.map((child) => ({ ...(model.blocks[child] as BlockNode), existing: true })),
     });
+    if (before.length + after.length === 0 && outer.commentInside) return false;
     const tailId = before.length > 0 ? generateBlockId() : outer.id;
     let paragraph: NewBlock;
     if (isItem) paragraph = { ...PARAGRAPH, id: generateBlockId(), props: { ...slotOnly(outer.props), ...idOnly(el, block) }, richText: runs };
@@ -249,6 +250,13 @@ export class BlockTyping {
     const other = otherId === undefined ? undefined : this.#engine.modelSync.getBlock(otherId);
     const otherEl = other && (findBlockElement(other.id, this.#doc) as HTMLElement | null);
     if (!other || !otherEl) return false;
+    if ((back ? active.block : other).commentBefore) {
+      // The source has a comment here, which the page doesn't show. It stays, so the caret only goes on.
+      if (other.kind === "text" && !other.textLocked && this.#isTypable(otherEl)) {
+        this.#edit(other.id, otherEl, back ? otherEl.childNodes.length : 0);
+      }
+      return true;
+    }
     if (other.kind !== "text" || other.textLocked || !this.#isTypable(otherEl)) {
       if (!isEmpty) return false;
       // Nothing to join, so only the empty block goes, and the owner is at what was next to it.
@@ -293,8 +301,8 @@ export class BlockTyping {
    * paragraph, or goes after one with text, and is selected. After a line, the edit goes on in a new
    * paragraph.
    *
-   * With `keepsAttributes`, it is the same text as another kind of block, so another paragraph or
-   * heading keeps its class and the rest, and a list or a quote its `id`, for the links to it.
+   * The block that takes over the text keeps its `id`, for the links to it. With `keepsAttributes`,
+   * another paragraph or heading also keeps the class and the rest.
    */
   put(spec: BlockSpec, { keepsAttributes = false } = {}): void {
     const active = this.#active();
@@ -302,9 +310,9 @@ export class BlockTyping {
     const { el, block, place } = active;
     const oldRuns = block.richText ?? [];
     const runs = blockRuns(el, { keepLastBreak: endsWithBreak(oldRuns) });
-    const props = { ...spec.props, ...slotOnly(block.props) };
-    const id = generateBlockId();
     const leaf = firstLeaf(spec);
+    const props = { ...spec.props, ...slotOnly(block.props), ...(leaf.kind === "text" ? idOnly(el, block) : {}) };
+    const id = generateBlockId();
     if (leaf === spec && spec.kind === "text" && spec.componentName === el.tagName.toLowerCase()) return;
     if (leaf.kind === "text") {
       // Read now: a live range loses its place when its nodes move.
@@ -314,10 +322,10 @@ export class BlockTyping {
       const build = (part: BlockSpec, partId: BlockId): { block: NewBlock; el: HTMLElement } => {
         const partEl = this.#emptyCopy(el, part.componentName, keepsAll);
         partEl.setAttribute(BLOCK_ID_ATTR, partId);
-        if (part === spec && keepsAttributes && (keepsAll ? el.id : idOnly(el, block).id)) partEl.id = el.id;
+        if (part === spec && (keepsAll ? el.id : props.id)) partEl.id = el.id;
         const { children, ...own }: BlockSpec & { attrsFrom?: BlockId } = part !== spec ? part
           : keepsAll ? { ...part, props: block.props, attrsFrom: block.id }
-          : { ...part, props: keepsAttributes ? { ...props, ...idOnly(el, block) } : props };
+          : { ...part, props };
         if (part === leaf) {
           leafEl = partEl;
           return { block: { ...own, id: partId, richText: runs }, el: partEl };

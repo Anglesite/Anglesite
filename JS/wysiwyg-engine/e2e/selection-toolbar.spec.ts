@@ -29,6 +29,7 @@ const press = (page: Page, action: TextBarAction) =>
 
 test.beforeEach(async ({ page }) => {
   await page.goto("/fixture.html");
+  await page.evaluate(() => window.__enableBlockTyping()); // keeps the page after an op, like a real site
   await selectEditWord(page);
   await expect.poll(() => phase(page)).toEqual({ kind: "buttons" });
 });
@@ -42,6 +43,9 @@ test("the bar is where the selected text is, and closes with the selection", asy
 });
 
 test("it opens when a drag over the text ends", async ({ page }) => {
+  // A press on text that is selected would drag that text.
+  await page.evaluate(() => window.getSelection()?.removeAllRanges());
+  await expect.poll(() => bar(page)).toBeNull();
   const box = (await page.locator('[data-anglesite-block-id="t1"]').boundingBox())!;
   await page.mouse.move(box.x + 9, box.y + box.height / 2);
   await page.mouse.down();

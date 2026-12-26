@@ -93,6 +93,19 @@ struct PageModelEditableTextTests {
         #expect(model.blocks["n2"]?.textLocked == nil)
     }
 
+    /// The engine doesn't join two blocks with a comment between them (#2831).
+    @Test func commentBeforeReachesTheEngine() throws {
+        let json = """
+        {"id":"n1","kind":"element","tag":"p","runs":[{"text":"Hi","marks":[]}],"commentBefore":true}
+        """
+        let node = try JSONDecoder().decode(PageModel.Node.self, from: Data(json.utf8))
+        let block = try #require(PageModelBlockAdapter.adapt(page([node])).blocks["n1"])
+        #expect(block.commentBefore == true)
+        let list = try JSONDecoder().decode(PageModel.Node.self, from: Data(#"{"id":"n2","kind":"element","tag":"ul","commentInside":true}"#.utf8))
+        #expect(PageModelBlockAdapter.adapt(page([list])).blocks["n2"]?.commentInside == true)
+        #expect(String(decoding: try JSONEncoder().encode(block), as: UTF8.self).contains("\"commentBefore\":true"))
+    }
+
     @Test func textLockedReachesTheEngineOnlyWhenSet() throws {
         let locked = BlockNode(id: "n1", kind: .element, componentName: "p", props: [:], slots: [:], sourceSpan: [0, 1], textLocked: true)
         let plain = BlockNode(id: "n2", kind: .element, componentName: "p", props: [:], slots: [:], sourceSpan: [0, 1])

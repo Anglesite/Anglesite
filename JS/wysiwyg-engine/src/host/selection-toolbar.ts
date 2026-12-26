@@ -1,4 +1,4 @@
-import { findAncestorTag, toTopLevelViewport } from "../rich-text.js";
+import { findAncestorTag, hasFormat, toTopLevelViewport } from "../rich-text.js";
 import type { FormatKind, RichTextEditor, ViewportRect } from "../rich-text.js";
 import type { HostTransport, WritingHelpReply } from "../types.js";
 
@@ -70,6 +70,7 @@ export class SelectionToolbar {
     doc.addEventListener("pointerdown", this.#onPress, true);
     doc.addEventListener("pointerup", this.#onRelease, true);
     doc.addEventListener("pointercancel", this.#onRelease, true);
+    doc.addEventListener("contextmenu", this.#onRelease, true);
     doc.defaultView?.addEventListener("scroll", this.refresh, true);
     doc.defaultView?.addEventListener("resize", this.refresh);
   }
@@ -80,12 +81,14 @@ export class SelectionToolbar {
     this.#doc.removeEventListener("pointerdown", this.#onPress, true);
     this.#doc.removeEventListener("pointerup", this.#onRelease, true);
     this.#doc.removeEventListener("pointercancel", this.#onRelease, true);
+    this.#doc.removeEventListener("contextmenu", this.#onRelease, true);
     this.#doc.defaultView?.removeEventListener("scroll", this.refresh, true);
     this.#doc.defaultView?.removeEventListener("resize", this.refresh);
   }
 
-  #onPress = (): void => {
-    this.#isPressed = true;
+  #onPress = (event: PointerEvent): void => {
+    // A native menu that opens on a press takes the end of it, so the page would never see that.
+    this.#isPressed = event.button === 0 && !event.ctrlKey;
   };
 
   #onRelease = (): void => {
@@ -150,8 +153,8 @@ export class SelectionToolbar {
   #formats(range: Range): TextBarState["formats"] {
     const root = this.#richText.activeElement;
     if (!root) return [];
-    return (["strong", "em", "code", "link"] as const).filter(
-      (format) => findAncestorTag(range.commonAncestorContainer, format === "link" ? "a" : format, root) !== null);
+    return (["strong", "em", "code", "link"] as const).filter((format) => (format === "link"
+      ? findAncestorTag(range.commonAncestorContainer, "a", root) !== null : hasFormat(range, format, root)));
   }
 
   #close(): void {

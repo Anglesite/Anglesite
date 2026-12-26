@@ -69,6 +69,7 @@ final class WYSIWYGFloatingPanel: NSPanel {
             default: break
             }
             origin.x = max(visible.minX, min(origin.x, visible.maxX - size.width))
+            origin.y = max(visible.minY, min(origin.y, visible.maxY - size.height))
         }
         return CGRect(origin: origin, size: size)
     }

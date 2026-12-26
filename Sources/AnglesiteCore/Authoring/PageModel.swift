@@ -39,8 +39,13 @@ public struct PageModel: Sendable, Equatable, Codable {
         /// rewrite (a component, a live value, a line break, …), so the canvas must not offer to
         /// edit it (#2393). `nil` otherwise.
         public let textEditable: Bool?
+        /// `true` when the source has an HTML comment between this node and the sibling before it. The
+        /// tree has no node for it, and an edit that joins the two would delete it (#2831).
+        public let commentBefore: Bool?
+        /// `true` when the source has an HTML comment beside this node's children (#2831).
+        public let commentInside: Bool?
 
-        public init(id: String, kind: Kind, tag: String?, attrs: [Attr], span: Span, loc: Loc?, text: String?, children: [Node], block: BlockInfo?, runs: [TextRun]? = nil, textEditable: Bool? = nil) {
+        public init(id: String, kind: Kind, tag: String?, attrs: [Attr], span: Span, loc: Loc?, text: String?, children: [Node], block: BlockInfo?, runs: [TextRun]? = nil, textEditable: Bool? = nil, commentBefore: Bool? = nil, commentInside: Bool? = nil) {
             self.id = id
             self.kind = kind
             self.tag = tag
@@ -52,6 +57,8 @@ public struct PageModel: Sendable, Equatable, Codable {
             self.block = block
             self.runs = runs
             self.textEditable = textEditable
+            self.commentBefore = commentBefore
+            self.commentInside = commentInside
         }
 
         public init(from decoder: Decoder) throws {
@@ -67,10 +74,12 @@ public struct PageModel: Sendable, Equatable, Codable {
             block = try c.decodeIfPresent(BlockInfo.self, forKey: .block)
             runs = try c.decodeIfPresent([TextRun].self, forKey: .runs)
             textEditable = try c.decodeIfPresent(Bool.self, forKey: .textEditable)
+            commentBefore = try c.decodeIfPresent(Bool.self, forKey: .commentBefore)
+            commentInside = try c.decodeIfPresent(Bool.self, forKey: .commentInside)
         }
 
         enum CodingKeys: String, CodingKey {
-            case id, kind, tag, attrs, span, loc, text, children, block, runs, textEditable
+            case id, kind, tag, attrs, span, loc, text, children, block, runs, textEditable, commentBefore, commentInside
         }
 
         public enum Kind: String, Sendable, Codable {

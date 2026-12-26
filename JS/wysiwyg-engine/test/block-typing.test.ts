@@ -287,6 +287,31 @@ describe("Return in an empty item (#2831)", () => {
   });
 });
 
+describe("a comment between two blocks (#2831)", () => {
+  it.each([["Backspace", 1, 0, "One"], ["Delete", 0, 3, "Two"]] as const)("%s goes on to the next text and joins nothing", async (name, index, at, text) => {
+    const { host, engine, richText } = setUp(`<p>One</p><p>Two</p>`);
+    engine.modelSync.getBlock("n2")!.commentBefore = true;
+    caretIn(richText, "p", at, index);
+    expect(key(richText, name).defaultPrevented).toBe(true);
+    expect(shown()).toEqual(["p:One", "p:Two"]);
+    expect(richText.activeElement!.textContent).toBe(text);
+    await settled();
+    expect(host.sent).toEqual([]);
+  });
+});
+
+describe("a comment in a list (#2831)", () => {
+  it("keeps the list when its last item would leave it", async () => {
+    const { host, engine, richText } = setUp(`<ul><li></li></ul>`);
+    engine.modelSync.current.blocks[engine.modelSync.current.rootIds[0]!]!.commentInside = true;
+    caretIn(richText, "li", 0);
+    key(richText, "Backspace");
+    expect(shown()).toEqual(["li:"]);
+    await settled();
+    expect(host.sent).toEqual([]);
+  });
+});
+
 describe("Turn Into (#2831)", () => {
   it.each([
     ["h2", `<h2 class="x" id="a">One <em>two</em></h2>`],

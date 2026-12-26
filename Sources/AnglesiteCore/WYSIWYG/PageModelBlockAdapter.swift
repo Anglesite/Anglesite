@@ -35,7 +35,8 @@ public enum PageModelBlockAdapter {
                 slots: [:],
                 sourceSpan: [node.span.start ?? 0, node.span.end ?? 0],
                 richText: runs.map(richTextRun),
-                sourceLoc: node.loc)
+                sourceLoc: node.loc,
+                commentBefore: node.commentBefore)
             return
         }
         blocks[node.id] = BlockNode(
@@ -52,7 +53,9 @@ public enum PageModelBlockAdapter {
             manifestName: node.block?.name,
             sourceLoc: node.loc,
             componentPath: node.block?.manifestPath,
-            textLocked: node.textEditable == false ? true : nil)
+            textLocked: node.textEditable == false ? true : nil,
+            commentBefore: node.commentBefore,
+            commentInside: node.commentInside)
         for child in node.children {
             walk(child, into: &blocks)
         }

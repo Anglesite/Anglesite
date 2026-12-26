@@ -63,6 +63,12 @@ export interface BlockNode {
    *  text edit would lose (a component, a live value, …). Return on it explains why, in place of
    *  starting an edit (#2393). Mirrors Swift's `BlockNode.textLocked`. */
   textLocked?: boolean;
+  /** `true` when the source has an HTML comment between this block and the one before it, which
+   *  joining the two would delete (#2831). Mirrors Swift's `BlockNode.commentBefore`. */
+  commentBefore?: boolean;
+  /** `true` when the source has an HTML comment beside this block's children. A list that has one
+   *  can't go with its last item. Mirrors Swift's `BlockNode.commentInside`. */
+  commentInside?: boolean;
 }
 
 /** A block that `replaceBlocks` puts on the page (#2831). */

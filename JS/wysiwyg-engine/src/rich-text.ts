@@ -279,11 +279,76 @@ export function unwrapElement(el: HTMLElement): void {
 
 export type FormatKind = "strong" | "em" | "code";
 
-const FORMAT_TAG: Record<FormatKind, string> = { strong: "strong", em: "em", code: "code" };
+/** The tags of each format, the one that this editor writes first. */
+const FORMAT_TAGS: Record<FormatKind, string[]> = { strong: ["strong", "b"], em: ["em", "i"], code: ["code"] };
+
+/** The nearest element around `node` that gives it `kind`, inside `root`. */
+function formatAround(node: Node, kind: FormatKind, root: Element): HTMLElement | null {
+  for (let el = node.parentElement; el && el !== root; el = el.parentElement) {
+    if (FORMAT_TAGS[kind].includes(el.tagName.toLowerCase())) return el;
+  }
+  return null;
+}
+
+/** The text nodes that `range` has at least one character of. */
+function textIn(range: Range, root: Element): Text[] {
+  const walker = root.ownerDocument.createTreeWalker(root, 4 /* NodeFilter.SHOW_TEXT */);
+  const texts: Text[] = [];
+  for (let node = walker.nextNode() as Text | null; node; node = walker.nextNode() as Text | null) {
+    const from = node === range.startContainer ? range.startOffset : 0;
+    const to = node === range.endContainer ? range.endOffset : node.length;
+    if (to > from && range.intersectsNode(node)) texts.push(node);
+  }
+  return texts;
+}
+
+/** Whether all of the text in `range` has `kind`. A selection can start or end just outside of it. */
+export function hasFormat(range: Range, kind: FormatKind, root: Element): boolean {
+  const texts = textIn(range, root);
+  return texts.length > 0 && texts.every((text) => formatAround(text, kind, root) !== null);
+}
+
+function showsSomething(node: Node): boolean {
+  return node.textContent !== "" || (node as Element).querySelector?.("br, img") != null;
+}
+
+/** Takes `format` off `node`, and leaves it on what is before and after that. */
+function takeOutOf(format: HTMLElement, node: Node): void {
+  for (let inside = node; inside !== format; inside = inside.parentNode!) {
+    const parent = inside.parentNode as HTMLElement;
+    const after = parent.cloneNode(false) as HTMLElement;
+    after.removeAttribute("id");
+    while (inside.nextSibling) after.append(inside.nextSibling);
+    if (showsSomething(after)) parent.after(after);
+    const before = parent.cloneNode(false) as HTMLElement;
+    while (parent.firstChild !== inside) before.append(parent.firstChild!);
+    if (showsSomething(before)) {
+      parent.before(before);
+      parent.removeAttribute("id");
+    }
+  }
+  unwrapElement(format);
+}
+
+/** Makes one format of `wrapper` and the same one right before or after it, and removes what taking
+ *  the text out of a format left empty. */
+function joinWithNeighbors(wrapper: HTMLElement): void {
+  for (const side of ["previousSibling", "nextSibling"] as const) {
+    let next = wrapper[side];
+    while (next && !showsSomething(next) && next.nodeName !== "BR" && next.nodeName !== "IMG") {
+      next.remove();
+      next = wrapper[side];
+    }
+    if (next?.nodeName !== wrapper.nodeName || (next as Element).attributes.length > 0) continue;
+    if (side === "nextSibling") wrapper.append(...Array.from(next.childNodes));
+    else wrapper.prepend(...Array.from(next.childNodes));
+    next.remove();
+  }
+}
 
 /**
- * Toggles `kind` on the current selection within `root`: unwraps if the selection is already
- * inside a matching element, otherwise wraps it. Live-`Selection`-dependent — real behavior is
+ * Toggles `kind` on the current selection within `root`: takes it off if all of the selected text has
+ * it, otherwise puts it on. Live-`Selection`-dependent — real behavior is
  * covered by Playwright e2e goldens (Task 9), not jsdom, matching this package's established
  * test split (jsdom has no real text-selection behavior to verify against).
  */
@@ -293,12 +358,17 @@ export function toggleInlineFormat(root: HTMLElement, kind: FormatKind, doc: Doc
   const range = selection.getRangeAt(0);
   if (!root.contains(range.commonAncestorContainer)) return;
 
-  const tagName = FORMAT_TAG[kind];
-  const existing = findAncestorTag(range.commonAncestorContainer, tagName, root);
-  if (existing) {
-    unwrapElement(existing);
-  } else {
-    wrapRange(range, tagName, doc);
+  if (!hasFormat(range, kind, root)) {
+    const wrapper = wrapRange(range, FORMAT_TAGS[kind][0]!, doc);
+    for (const nested of Array.from(wrapper.querySelectorAll<HTMLElement>(FORMAT_TAGS[kind].join()))) unwrapElement(nested);
+    joinWithNeighbors(wrapper);
+    return;
+  }
+  const { startContainer, startOffset, endContainer, endOffset } = range;
+  for (let text of textIn(range, root)) {
+    if (text === endContainer && endOffset < text.length) text.splitText(endOffset);
+    if (text === startContainer && startOffset > 0) text = text.splitText(startOffset);
+    for (let format = formatAround(text, kind, root); format; format = formatAround(text, kind, root)) takeOutOf(format, text);
   }
 }
 
@@ -713,6 +783,13 @@ export class RichTextEditor {
     this.#committer.flush();
   }
 
+  /** Saves what was typed so far as an Undo step. What comes next is another one: the host makes one
+   *  step of all the saves that name the same text as the one before them. */
+  endUndoStep(): void {
+    this.#committer.flush();
+    if (this.#activeElement) this.#baselineRuns = this.#readRuns(this.#activeElement);
+  }
+
   /** The caller submits an op that carries this block's text, `runs`: typing up to now is in it, so
    *  there is nothing left to commit. */
   adoptRuns(runs: RichTextRun[]): void {
@@ -756,6 +833,7 @@ export class RichTextEditor {
   toggleFormat(kind: FormatKind): void {
     const el = this.#activeElement;
     if (!el) return;
+    this.endUndoStep();
     const selection = el.ownerDocument.getSelection();
     const range = selection?.rangeCount ? selection.getRangeAt(0) : null;
     const isInText = range !== null && el.contains(range.commonAncestorContainer);
@@ -766,21 +844,23 @@ export class RichTextEditor {
     const kept = end > start ? rangeFromTextOffsets(el, start, end) : null;
     if (kept) this.#restoreSelection(el, kept);
     this.#committer.notifyChange();
-    this.#committer.flush();
+    this.endUndoStep();
   }
 
   setLink(href: string): void {
     if (!this.#activeElement) return;
+    this.endUndoStep();
     setLinkFormat(this.#activeElement, href, this.#activeElement.ownerDocument);
     this.#committer.notifyChange();
-    this.#committer.flush();
+    this.endUndoStep();
   }
 
   unsetLink(): void {
     if (!this.#activeElement) return;
+    this.endUndoStep();
     unsetLinkFormat(this.#activeElement, this.#activeElement.ownerDocument);
     this.#committer.notifyChange();
-    this.#committer.flush();
+    this.endUndoStep();
   }
 
   /**
@@ -959,10 +1039,12 @@ export class RichTextEditor {
   #commit(): void {
     if (!this.#activeBlockId || !this.#activeElement) return;
     const runs = this.#readRuns(this.#activeElement);
-    // A touch-and-revert (type, then delete back to the exact original text before the debounce or
-    // a blur/Escape flush fires) would otherwise still submit a spurious no-op editText, reaching
-    // the host/undo pipeline for an edit that never actually happened.
-    if (sameRuns(runs, this.#baselineRuns)) return;
+    // A touch-and-revert (type, then delete back to the same text before the debounce or a
+    // blur/Escape flush fires) would otherwise still submit a spurious no-op editText, reaching the
+    // host/undo pipeline for an edit that never actually happened. The model has what was saved last:
+    // a change that goes back to the text from before the edit must be saved too.
+    const saved = this.#engine.modelSync.getBlock(this.#activeBlockId)?.richText ?? this.#baselineRuns;
+    if (sameRuns(runs, saved)) return;
     void this.#engine.submit({
       kind: "editText",
       blockId: this.#activeBlockId,

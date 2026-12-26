@@ -379,7 +379,9 @@ final class WYSIWYGCanvasController {
         }
         inFlightOps += 1
         defer { inFlightOps -= 1 }
+        let mountsBefore = mountCount
         let (result, serverInverse) = await invertible.applyServerInverse(inverse, requestId: UUID().uuidString)
+        if case .applied(let newModel) = result, mountCount != mountsBefore { catchUpEngine(with: newModel) }
         if case .rejected(let reason, let message, _) = result {
             await LogCenter.shared.append(
                 source: "wysiwyg", stream: .stderr,
@@ -882,6 +884,7 @@ final class WYSIWYGCanvasController {
     func mountEngine() {
         guard let webView else { return }
         closeFloatingPanels()
+        isEditingText = false // the page that was edited can't say so any more
         mountCount += 1
         // A new block has a temporary id until its op is answered.
         let selected = selectedBlockId.flatMap { model.blocks[$0]?.id }
@@ -899,6 +902,7 @@ final class WYSIWYGCanvasController {
     /// already-loaded page (Finding 6's teardown gap — see that method's doc comment).
     func unmountEngine() {
         closeFloatingPanels()
+        isEditingText = false // the page that was edited can't say so any more
         guard let webView else { return }
         webView.evaluateJavaScript(Self.unmountScript)
     }

@@ -118,6 +118,9 @@ struct WYSIWYGTextBarView: View {
         ]
     }
 
+    /// More characters than this are about 14 lines in the bar.
+    private static let longText = 600
+
     static var rewriting: String {
         String(localized: "Rewriting…", comment: "Block editor: shown while a suggested rewrite of the selected text is being written.")
     }
@@ -160,8 +163,14 @@ struct WYSIWYGTextBarView: View {
             .frame(minHeight: 24)
         case .preview(let text, let notice):
             VStack(alignment: .leading, spacing: 8) {
-                Text(verbatim: text)
-                    .fixedSize(horizontal: false, vertical: true)
+                // The buttons must stay on the screen, so a long text scrolls.
+                if text.count > Self.longText {
+                    ScrollView { Text(verbatim: text).frame(maxWidth: .infinity, alignment: .leading) }
+                        .frame(height: 240)
+                } else {
+                    Text(verbatim: text)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
                 if let notice {
                     Text(verbatim: notice)
                         .font(.caption)

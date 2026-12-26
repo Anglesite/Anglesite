@@ -313,6 +313,10 @@ struct WYSIWYGCanvasControllerTests {
         #expect(origin(.below, x: 100, y: 100) == CGPoint(x: 100, y: 124))
         #expect(origin(.above, x: 100, y: 400) == CGPoint(x: 100, y: 424))
         #expect(origin(.above, x: 900, y: 700) == CGPoint(x: 760, y: 496))
+        // No room on either side: over the text, but all of it on the screen.
+        let tall = WYSIWYGFloatingPanel.frame(
+            size: CGSize(width: 240, height: 700), .above, text: CGRect(x: 100, y: 400, width: 40, height: 20), visible: screen)
+        #expect(screen.contains(tall))
     }
 
     @Test("the / menu has the text blocks, then every component of the palette (#2831)")

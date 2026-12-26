@@ -113,7 +113,7 @@ export class MarkdownTyping {
       const opens = !/[\w*`]/.test(previous);
       if (!opens || words.trim() === "" || words !== words.trim() || words.includes(mark[0]!)) return;
       if (text.parentElement?.closest(tag)) return;
-      this.#richText.flush();
+      this.#richText.endUndoStep();
       const range = this.#doc.createRange();
       range.setStart(text, start);
       range.setEnd(text, offset);
@@ -125,6 +125,7 @@ export class MarkdownTyping {
       const selection = this.#doc.getSelection();
       selection?.collapse(format.parentNode, Array.from(format.parentNode!.childNodes).indexOf(format) + 1);
       this.#changed(el, null);
+      this.#richText.endUndoStep();
       return;
     }
   }
