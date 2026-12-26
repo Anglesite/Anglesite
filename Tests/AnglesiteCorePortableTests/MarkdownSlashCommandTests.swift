@@ -80,7 +80,7 @@ struct MarkdownSlashCommandTests {
     func turnKeepsPlace() throws {
         let edit = try #require(MarkdownSlashCommand.turn(NSRange(location: 4, length: 0), into: "h2", in: "- Milk", isWholeFile: true))
         #expect(edit.caret == 5)
-        for text in ["```\na\n```", "a\n```\nb"] {
+        for text in ["```\na\n```", "a\n```\nb", "a\n\n| b |\n| - |\n| c |"] {
             let all = NSRange(location: 0, length: (text as NSString).length)
             #expect(MarkdownSlashCommand.turn(all, into: "ul", in: text as NSString, isWholeFile: false) == nil)
         }
@@ -88,6 +88,14 @@ struct MarkdownSlashCommandTests {
         #expect(MarkdownSlashCommand.turn(NSRange(location: 0, length: 0), into: "ul", in: post, isWholeFile: true) == nil)
         #expect(MarkdownSlashCommand.turn(NSRange(location: 6, length: 0), into: "ul", in: post, isWholeFile: true) == nil)
         #expect(MarkdownSlashCommand.turn(NSRange(location: 20, length: 0), into: "ul", in: post, isWholeFile: true) != nil)
+    }
+
+    @Test("a / in a table is only a character", arguments: [
+        ("| /", "", true), ("| /", "\n| --- |", false), ("| a |\n| - |\n| b /", "", false), ("| a |\n| - |\n\n/", "", true),
+    ])
+    func ignoresTables(before: String, after: String, isCommand: Bool) {
+        let command = MarkdownSlashCommand(in: (before + after) as NSString, caret: before.utf16.count, isWholeFile: false)
+        #expect((command != nil) == isCommand)
     }
 
     @Test("the line becomes the block, with its text", arguments: [
@@ -152,6 +160,9 @@ struct MarkdownSlashCommandTests {
         ("p", "O[ne\n\nTwo", "One\n\n[\n\nTwo"),
         ("hr", "One[\nTwo", "One\n\n---\n\n[\n\nTwo"),
         ("h1", "---\ntitle: A\n---\n[", "---\ntitle: A\n---\n# ["),
+        ("h2", "Text\n\n| [ | |\n| --- | --- |\n| a | b |\n\nMore", "Text\n\n|  | |\n| --- | --- |\n| a | b |\n\n## [\n\nMore"),
+        ("ul", "|a|b|\n|:-|-|\n|[1|2|\n|3|4|", "|a|b|\n|:-|-|\n|1|2|\n|3|4|\n\n- ["),
+        ("h2", "a | b[\n\n--- | ---", "a | b\n\n## [\n\n--- | ---"),
     ])
     func inserts(id: String, marked: String, expected: String) throws {
         let caret = (marked as NSString).range(of: "[").location

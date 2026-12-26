@@ -38,6 +38,9 @@ export function textBlock(tag: string): BlockSpec {
 /** Only its own kind of block can be in it. */
 const HOLDS_OWN_KIND = new Set(["ul", "ol", "li", "dl", "table", "thead", "tbody", "tfoot", "tr"]);
 
+/** A part of a list or a table. A component can be the list: the template's `Steps` holds `<li>`. */
+const LIST_PARTS = new Set(["li", "dt", "dd", "caption", "thead", "tbody", "tfoot", "tr", "th", "td"]);
+
 const PARAGRAPH: Omit<BlockSpec, "children"> = { kind: "text", componentName: "p", props: {}, slots: {}, sourceSpan: [0, 0] };
 
 /**
@@ -567,7 +570,9 @@ export class BlockTyping {
     }
     const model = this.#engine.modelSync.current;
     let { block, place } = active;
-    for (let parent = model.blocks[place.parentId]; parent && HOLDS_OWN_KIND.has(parent.componentName); parent = model.blocks[place.parentId]) {
+    for (;;) {
+      const parent = model.blocks[place.parentId];
+      if (!parent || !(HOLDS_OWN_KIND.has(parent.componentName) || LIST_PARTS.has(block.componentName))) break;
       const outer = placeOf(model, parent.id);
       if (!outer) return false;
       [block, place] = [parent, outer];
@@ -575,11 +580,22 @@ export class BlockTyping {
     const near = findBlockElement(block.id, this.#doc);
     if (!near || !takesBlocks(model, place.parentId)) return false;
     this.#richText.exit();
-    const built = this.#build(spec, generateBlockId(), near);
+    const built = this.#build({ ...spec, props: { ...spec.props, ...slotOnly(block.props) } }, generateBlockId(), near);
     this.#replace(place, [this.#block(block.id) ?? block], [{ ...block, existing: true }, built.block]);
     if (this.#showsInPlace(built.block)) near.after(built.el);
     this.#goTo(built);
     return true;
+  }
+
+  /**
+   * `insert` for the host, which adds the block itself where this can't. That change is made to the
+   * model that the host has, so what was typed is saved first.
+   */
+  async insertOrSave(spec: BlockSpec): Promise<boolean> {
+    if (this.insert(spec)) return true;
+    this.#richText.exit();
+    for (let waits = 0; this.#engine.opQueue.isWaiting && waits < 150; waits++) await new Promise((done) => setTimeout(done, 20));
+    return false;
   }
 
   /** The edit goes on in the first text of a new block. One that isn't on the page yet is selected. */

@@ -106,8 +106,11 @@ struct WYSIWYGBlockPaletteTests {
             let isManifest = name.hasSuffix("*")
             let id = name.replacingOccurrences(of: "*", with: "")
             blocks[id] = BlockNode(
-                id: id, kind: isManifest ? .astro : .element, componentName: id.replacingOccurrences(of: "\\d", with: "", options: .regularExpression),
-                props: [:], slots: [:], sourceSpan: [0, 0], manifestName: isManifest ? id : nil)
+                id: id, kind: isManifest ? .astro : id.hasPrefix("text") ? .text : .element,
+                // `if` is a value that is worked out, and `text` is words with no tag.
+                componentName: id.hasPrefix("if") || id.hasPrefix("text")
+                    ? "" : id.replacingOccurrences(of: "\\d", with: "", options: .regularExpression),
+                props: id == "aside" ? ["slot": .string("side")] : [:], slots: [:], sourceSpan: [0, 0], manifestName: isManifest ? id : nil)
             stack[stack.count - 1].append(id)
             name = ""
         }
@@ -128,6 +131,7 @@ struct WYSIWYGBlockPaletteTests {
         ("BaseLayout(h p) style", "BaseLayout", 2), ("html(head body(p1 p2))", "body", 2),
         // A block, or a component next to others, is not the page's layout.
         ("Callout*(p)", rootParentID, 1), ("p1 Hero(p2)", rootParentID, 2), ("Hero", rootParentID, 1),
+        ("BaseLayout", "BaseLayout", 0),
     ])
     func atTheEnd(outline: String, parent: String, index: Int) {
         let place = model(outline).placeForNewBlock(after: nil)
@@ -140,11 +144,44 @@ struct WYSIWYGBlockPaletteTests {
         ("table(tbody(tr(td))) p", "td", rootParentID, 1), ("blockquote(p1 p2)", "p1", "blockquote", 1),
         ("Callout*(ul(li))", "li", "Callout", 1), ("BaseLayout(h p)", "BaseLayout", "BaseLayout", 2),
         ("p1 p2", "gone", rootParentID, 2),
+        ("BaseLayout(p1 if(img) p2)", "img", "BaseLayout", 2), ("BaseLayout(ul(if(li)) p)", "li", "BaseLayout", 1),
+        ("BaseLayout(Steps*(li1 li2) p)", "li1", "BaseLayout", 1), ("My*(tr(td))", "td", rootParentID, 1),
     ])
     func afterTheSelection(outline: String, selected: String, parent: String, index: Int) {
         let place = model(outline).placeForNewBlock(after: selected)
         #expect(place.parentId == parent)
         #expect(place.index == index)
+    }
+
+    @Test("goes in the same named slot as the block before it, and at the end of the page in none")
+    func namedSlot() {
+        let page = model("BaseLayout(p aside)")
+        let place = page.placeForNewBlock(after: "aside")
+        #expect(place.slotName == "side")
+        guard case .replaceBlocks(_, _, _, let inserted) = page.inserting(Self.list, at: place),
+              case .insertBlock(_, _, _, _, let content) = page.inserting(Self.paragraph.block, at: place) else {
+            Issue.record("unexpected op")
+            return
+        }
+        #expect(inserted.last?.node.props == ["slot": .string("side")])
+        #expect(content.props == ["slot": .string("side")])
+        #expect(page.placeForNewBlock(after: nil).slotName == nil)
+        #expect(page.placeForNewBlock(after: "p").slotName == nil)
+    }
+
+    @Test("next to bare text it goes in with the block on the other side, or by itself")
+    func besideBareText() {
+        let page = model("text1 p text2")
+        guard case .replaceBlocks(_, _, let removed, let inserted) =
+                page.inserting(Self.list, at: .init(parentId: rootParentID, slot: "main", index: 1)),
+              case .insertBlock(_, _, 3, _, let content) =
+                page.inserting(Self.list, at: .init(parentId: rootParentID, slot: "main", index: 3)) else {
+            Issue.record("unexpected op")
+            return
+        }
+        #expect(removed.map(\.id) == ["p"])
+        #expect(inserted.map(\.existing) == [false, true])
+        #expect(content.markup == "<ul><li></li></ul>")
     }
 
     private static let list = WYSIWYGSlashMenuItem.Block(

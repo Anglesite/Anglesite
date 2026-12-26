@@ -20,7 +20,7 @@ public struct MarkdownSlashCommand: Equatable, Sendable {
 
     /// The command that ends at `caret`, or `nil` where there is none. A `/` counts only at the start of
     /// a line or after a space, so not in "and/or" or in a web address, and never in code or in the
-    /// frontmatter. Only a whole file has frontmatter: in the body alone, `---` at the start is a line
+    /// frontmatter, nor in a table, whose rows can't be another block. Only a whole file has frontmatter: in the body alone, `---` at the start is a line
     /// across the page.
     public init?(in text: NSString, caret: Int, isWholeFile: Bool) {
         guard caret > 0, caret <= text.length else { return nil }
@@ -31,7 +31,8 @@ public struct MarkdownSlashCommand: Equatable, Sendable {
         let command = before[slash]
         let length = command.utf16.count
         guard before.filter({ $0 == "`" }).count.isMultiple(of: 2),
-              !Self.isInCodeOrFrontmatter(lineAt: line.location, of: text, isWholeFile: isWholeFile) else { return nil }
+              !Self.isInCodeOrFrontmatter(lineAt: line.location, of: text, isWholeFile: isWholeFile),
+              Self.lastRow(ofTableAt: line.location, in: text) == nil else { return nil }
         query = String(command.dropFirst())
         range = NSRange(location: caret - length, length: length)
     }
@@ -55,6 +56,34 @@ public struct MarkdownSlashCommand: Equatable, Sendable {
             start = NSMaxRange(range)
         }
         return isFrontmatter || fence != nil
+    }
+
+    /// The last line of the table that the line at `location` is in, or `nil` outside a table. The names
+    /// of the columns come first, then the line of dashes, and an empty line ends the table.
+    private static func lastRow(ofTableAt location: Int, in text: NSString) -> NSRange? {
+        func isBlank(_ line: NSRange) -> Bool { text.substring(with: line).allSatisfy(\.isWhitespace) }
+        var place = Lines.line(of: text, at: location)
+        guard !isBlank(place.line) else { return nil }
+        while place.all.location > 0 {
+            let above = Lines.line(of: text, at: place.all.location - 1)
+            if isBlank(above.line) { break }
+            place = above
+        }
+        var previous: NSRange?
+        var start: Int?
+        while true {
+            let line = text.substring(with: place.line)
+            if start == nil, let names = previous, line.contains("-"), text.substring(with: names).contains("|"),
+               line.range(of: "^[ \\t]*\\|?[ \\t]*:?-+:?[ \\t]*(\\|[ \\t]*:?-+:?[ \\t]*)*\\|?[ \\t]*$", options: .regularExpression) != nil {
+                start = names.location
+            }
+            previous = place.line
+            guard NSMaxRange(place.all) < text.length else { break }
+            let next = Lines.line(of: text, at: NSMaxRange(place.all))
+            if isBlank(next.line) { break }
+            place = next
+        }
+        return start.flatMap { $0 <= location ? place.line : nil }
     }
 
     // MARK: - The change
@@ -87,7 +116,9 @@ public struct MarkdownSlashCommand: Equatable, Sendable {
         guard !isInCodeOrFrontmatter(lineAt: all.location, of: text, isWholeFile: isWholeFile),
               !isInCodeOrFrontmatter(lineAt: end.location, of: text, isWholeFile: isWholeFile),
               !(isWholeFile && all.location == 0 && text.substring(with: lines[0]).hasPrefix("---")),
-              !lines.contains(where: { isFence(text.substring(with: $0)) }) else { return nil }
+              !lines.contains(where: {
+                  isFence(text.substring(with: $0)) || lastRow(ofTableAt: $0.location, in: text) != nil
+              }) else { return nil }
 
         let result = NSMutableString(string: text as String)
         var caret = selection.location
@@ -104,7 +135,8 @@ public struct MarkdownSlashCommand: Equatable, Sendable {
         return Edit(range: old, replacement: result.substring(with: new), caret: caret)
     }
 
-    /// Insert menu: the new block `id` in place of an empty line, or after the line that the caret is in.
+    /// Insert menu: the new block `id` in place of an empty line, or after the line or the table that the
+    /// caret is in.
     /// `nil` in code and in the frontmatter.
     public static func insert(_ id: String, at caret: Int, in text: NSString, isWholeFile: Bool) -> Edit? {
         let line = Lines(text: text, at: caret).current
@@ -114,7 +146,7 @@ public struct MarkdownSlashCommand: Equatable, Sendable {
         if text.substring(with: line).allSatisfy(\.isWhitespace) {
             return edit(choosing: id, in: text, command: NSRange(location: caret, length: 0))
         }
-        let end = NSMaxRange(line)
+        let end = NSMaxRange(lastRow(ofTableAt: line.location, in: text) ?? line)
         let longer = text.replacingCharacters(in: NSRange(location: end, length: 0), with: "\n") as NSString
         guard let new = edit(choosing: id, in: longer, command: NSRange(location: end + 1, length: 0)) else { return nil }
         return Edit(range: NSRange(location: end, length: 0), replacement: "\n" + new.replacement, caret: new.caret)

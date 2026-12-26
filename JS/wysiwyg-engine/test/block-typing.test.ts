@@ -696,6 +696,28 @@ describe("a block from the app's menus (#2831)", () => {
     expect(saved(host.model)).toEqual(["p:One", "li:"]);
   });
 
+  it("goes after a component that holds list items, and in the same named slot", async () => {
+    const { host, richText, typing } = setUp(`<x-steps><li>One</li><li>Two</li></x-steps><p slot="aside">Three</p>`);
+    caretIn(richText, "li", 1);
+    typing.insert(text("h2"));
+    await settled();
+    expect(outline()).toBe(`<x-steps><li>One</li><li>Two</li></x-steps><h2></h2><p slot="aside">Three</p>`);
+    caretIn(richText, "p", 1);
+    typing.insert(text("h2"));
+    await settled();
+    const op = host.sent.at(-1)!.op;
+    expect(op.kind === "replaceBlocks" && op.inserted[1]!.props).toEqual({ slot: "aside" });
+  });
+
+  it("saves what was typed before the host adds the block itself", async () => {
+    const { host, richText, typing } = setUp(`<x-value><p>One</p></x-value>`);
+    caretIn(richText, "p", 3);
+    type(richText, "!");
+    expect(await typing.insertOrSave(text("h2"))).toBe(false);
+    expect(saved(host.model)).toEqual(["p:One!"]);
+    expect(host.sent.map((e) => e.op.kind)).toEqual(["editText"]);
+  });
+
   it("changes nothing with no caret in a text", () => {
     const { host, typing } = setUp(`<p>One</p>`);
     expect(typing.insert(text("h2"))).toBe(false);

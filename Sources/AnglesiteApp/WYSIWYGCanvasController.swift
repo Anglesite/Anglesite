@@ -728,7 +728,7 @@ final class WYSIWYGCanvasController {
         guard isEditingText, let webView, let data = try? JSONEncoder().encode(block),
               let json = String(data: data, encoding: .utf8) else { return false }
         let reply = try? await webView.callAsyncJavaScript(
-            "return window.__anglesiteWysiwygBlockTyping?.insert(JSON.parse(block)) ?? false",
+            "return await window.__anglesiteWysiwygBlockTyping?.insertOrSave(JSON.parse(block)) ?? false",
             arguments: ["block": json], in: nil, contentWorld: .page)
         return reply as? Bool == true
     }

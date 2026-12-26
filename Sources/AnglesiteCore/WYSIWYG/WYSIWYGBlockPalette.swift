@@ -151,19 +151,19 @@ public enum WYSIWYGBlockPalette {
 
 extension WYSIWYGSlashMenuItem.Block {
     /// The block with its new blocks inside it, for `Op.replaceBlocks`, with a new id for each.
-    func newBlock() -> NewBlock {
+    func newBlock(props: [String: PropValue] = [:]) -> NewBlock {
         NewBlock(
             BlockNode(
-                id: UUID().uuidString, kind: kind, componentName: componentName, props: [:], slots: [:], sourceSpan: [0, 0],
+                id: UUID().uuidString, kind: kind, componentName: componentName, props: props, slots: [:], sourceSpan: [0, 0],
                 richText: kind == .text ? [] : nil, manifestName: manifestName),
             children: children.map { $0.newBlock() })
     }
 
     /// The block by itself, for `Op.insertBlock`. A plain tag, such as a list or a table, brings what is
     /// in it as markup. A component starts empty.
-    var content: BlockNodeContent {
+    func content(props: [String: PropValue] = [:]) -> BlockNodeContent {
         BlockNodeContent(
-            kind: kind, componentName: componentName, props: [:], slots: [:], sourceSpan: [0, 0],
+            kind: kind, componentName: componentName, props: props, slots: [:], sourceSpan: [0, 0],
             manifestName: manifestName, markup: manifestName == nil && !children.isEmpty ? markup : nil)
     }
 
@@ -179,13 +179,18 @@ extension BlockModel {
     /// which stays as it is: that change is the one that can carry more than one new block.
     public func inserting(_ block: WYSIWYGSlashMenuItem.Block, at place: Place) -> Op {
         let siblings = children(of: place.parentId, slot: place.slot)
-        let isAfter = place.index > 0
-        let next = isAfter ? place.index - 1 : place.index
-        guard !block.children.isEmpty, siblings.indices.contains(next), let neighbor = blocks[siblings[next]] else {
-            return .insertBlock(
-                parentId: place.parentId, slot: place.slot, index: place.index, newId: UUID().uuidString, block: block.content)
+        let props: [String: PropValue] = place.slotName.map { ["slot": .string($0)] } ?? [:]
+        // The sidecar can't keep bare text as a block of its own.
+        let neighbors = [place.index - 1, place.index].filter { index in
+            guard siblings.indices.contains(index), let block = blocks[siblings[index]] else { return false }
+            return !(block.kind == .text && block.componentName.isEmpty)
         }
-        let stays = NewBlock(neighbor, existing: true), new = block.newBlock()
+        guard !block.children.isEmpty, let next = neighbors.first, let neighbor = blocks[siblings[next]] else {
+            return .insertBlock(
+                parentId: place.parentId, slot: place.slot, index: place.index, newId: UUID().uuidString, block: block.content(props: props))
+        }
+        let isAfter = next < place.index
+        let stays = NewBlock(neighbor, existing: true), new = block.newBlock(props: props)
         return .replaceBlocks(
             parentId: place.parentId, slot: place.slot, removed: [neighbor], inserted: isAfter ? [stays, new] : [new, stays])
     }
@@ -194,11 +199,14 @@ extension BlockModel {
         public var parentId: ParentRef
         public var slot: String
         public var index: Int
+        /// The layout's named slot that the block goes in, as its `slot` attribute says.
+        public var slotName: String?
 
-        public init(parentId: ParentRef, slot: String, index: Int) {
+        public init(parentId: ParentRef, slot: String, index: Int, slotName: String? = nil) {
             self.parentId = parentId
             self.slot = slot
             self.index = index
+            self.slotName = slotName
         }
     }
 
@@ -214,19 +222,24 @@ extension BlockModel {
 
     /// Where a new block goes: after the selected one, or at the end of the page (#2831).
     ///
-    /// A list and a table hold only their own parts, so there it goes after them.
+    /// A list and a table hold only their own parts, so there it goes after them. Nothing can stand beside
+    /// a block that the page shows only sometimes or many times (`{open && <p>…</p>}`): such a parent has
+    /// no tag of its own, and the new block goes after the whole of it.
     public func placeForNewBlock(after selected: BlockId?) -> Place {
         let body = pageBody
-        guard let selected, selected != body?.id, var place = place(of: selected) else {
+        guard let selected, selected != body?.id, var block = blocks[selected], var place = place(of: selected) else {
             guard let body else { return Place(parentId: rootParentID, slot: "main", index: rootIds.count) }
             let slot = body.slots["default"] == nil ? body.slots.keys.sorted().first ?? "default" : "default"
             return Place(parentId: body.id, slot: slot, index: body.slots[slot]?.count ?? 0)
         }
-        while let parent = blocks[place.parentId], Self.holdsOwnKind.contains(parent.componentName),
+        while let parent = blocks[place.parentId], parent.componentName.isEmpty || Self.holdsOwnKind.contains(parent.componentName)
+                || Self.listParts.contains(block.componentName),
               let outer = self.place(of: parent.id) {
             place = outer
+            block = parent
         }
         place.index += 1
+        if case .string(let slot)? = block.props["slot"] { place.slotName = slot }
         return place
     }
 
@@ -238,8 +251,12 @@ extension BlockModel {
         if root.componentName == "html" {
             return root.slots.values.joined().lazy.compactMap { blocks[$0] }.first { $0.componentName == "body" }
         }
-        return root.componentName.first?.isUppercase == true && !root.slots.values.allSatisfy(\.isEmpty) ? root : nil
+        let isEmpty = root.slots.values.allSatisfy(\.isEmpty)
+        // With nothing in it, only its name tells a layout from a component such as `<Hero />`.
+        return root.componentName.first?.isUppercase == true && (!isEmpty || root.componentName.hasSuffix("Layout")) ? root : nil
     }
 
     private static let holdsOwnKind: Set = ["ul", "ol", "li", "dl", "table", "thead", "tbody", "tfoot", "tr"]
+    /// Also when a component is the list: the template's `Steps` holds `<li>`.
+    private static let listParts: Set = ["li", "dt", "dd", "caption", "thead", "tbody", "tfoot", "tr", "th", "td"]
 }
