@@ -204,7 +204,7 @@ export class BlockTyping {
     const previous = this.#block(place.siblings[place.index - 1]);
     const previousEl = previous && findBlockElement(previous.id, this.#doc);
     // A comment between the two would be deleted.
-    if (!list || !previous || !previousEl || block.commentBefore || !this.#canRebuild(previous)) return false;
+    if (!list || !isList(list) || !previous || !previousEl || block.commentBefore || !this.#canRebuild(previous)) return false;
     const children = this.#childrenOf(previous);
     const last = children.at(-1);
     const isNew = !last || !isList(last);
@@ -241,7 +241,7 @@ export class BlockTyping {
     const list = this.#block(place.parentId);
     const outer = this.#block(list && placeOf(model, list.id)?.parentId);
     const outerPlace = outer && placeOf(model, outer.id);
-    if (!list || !outer || !outerPlace || outer.componentName !== "li" || !this.#canRebuild(outer) || !this.#canRebuild(list)) return false;
+    if (!list || !isList(list) || !outer || !outerPlace || outer.componentName !== "li" || !this.#canRebuild(outer) || !this.#canRebuild(list)) return false;
     const around = this.#childrenOf(outer);
     if (around.at(-1)?.id !== list.id || !takesBlocks(model, outerPlace.parentId)) return false;
     const listEl = el.parentElement;

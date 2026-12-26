@@ -371,6 +371,16 @@ describe("lists in lists (#2831)", () => {
     expect(typing.indent("in", "n5")).toBe(false);
   });
 
+  it("Tab and Shift-Tab change nothing in a list that a component draws", async () => {
+    const { host, richText } = setUp(`<my-steps><li>a</li><li>b</li></my-steps>`);
+    caretIn(richText, "li", 0, 1);
+    key(richText, "Tab");
+    key(richText, "Tab", { shiftKey: true });
+    await settled();
+    expect(outline()).toBe(`<my-steps><li>a</li><li>b</li></my-steps>`);
+    expect(host.sent).toEqual([]);
+  });
+
   it("Tab in a paragraph is left to the browser", () => {
     const { richText } = setUp(`<p>a</p>`);
     caretIn(richText, "p", 0);
@@ -781,6 +791,31 @@ it("a refused change loads the page again and sends nothing that was typed after
   expect(saved(engine.modelSync.current)).toEqual(["p:Hello"]);
   expect(document.body.textContent).toContain("the page was loaded again");
   expect(engine.selection.current).toBeNull();
+  sessionStorage.clear();
+});
+
+it("loads the page again when the host has other blocks after a change, before the next edit can go wrong", async () => {
+  const { host, engine, richText } = setUp(`<ul><li>a</li><li>b</li><li>c</li></ul>`);
+  const reload = vi.fn();
+  cleanUp.push(__testables.wireTypingFailure(engine, richText, reload));
+  // A server from before `ownRuns` gives an item with a list in it as an element, not a text.
+  const send = host.sendOp.bind(host);
+  host.sendOp = async (envelope) => {
+    const result = await send(envelope);
+    if (result.status !== "applied") return result;
+    const blocks = Object.fromEntries(Object.entries(result.model.blocks).map(([id, block]) =>
+      [id, block.kind === "text" && block.slots.default ? { ...block, kind: "element" as const, textLocked: true } : block]));
+    return { ...result, model: { ...result.model, blocks } };
+  };
+  caretIn(richText, "li", 0, 1);
+  key(richText, "Tab");
+  type(richText, "x");
+  await settled();
+  expect(reload).toHaveBeenCalledOnce();
+  expect(richText.activeBlockId).toBeNull();
+  expect(engine.selection.current).toBeNull();
+  await settled();
+  expect(host.sent).toHaveLength(1);
   sessionStorage.clear();
 });
 
