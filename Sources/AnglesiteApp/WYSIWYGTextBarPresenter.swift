@@ -227,10 +227,10 @@ private struct TextBarButtonStyle: ButtonStyle {
     var isProminent = false
 
     func makeBody(configuration: Configuration) -> some View {
-        Body(configuration: configuration, isOn: isOn, isProminent: isProminent)
+        Face(configuration: configuration, isOn: isOn, isProminent: isProminent)
     }
 
-    private struct Body: View {
+    private struct Face: View {
         let configuration: Configuration
         let isOn: Bool
         let isProminent: Bool
