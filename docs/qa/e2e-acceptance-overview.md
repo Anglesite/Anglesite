@@ -11,6 +11,8 @@
 | 4 | [e2e-acceptance-4-publish-cloudflare.md](e2e-acceptance-4-publish-cloudflare.md) | Publish to Cloudflare (no custom domain) |
 | 5 | [e2e-acceptance-5-cloudflare-services.md](e2e-acceptance-5-cloudflare-services.md) | Cloudflare services on a real account |
 
+Before a release, also run [control-worker-smoke-test.md](control-worker-smoke-test.md). It is independent of the five parts and needs the Workers Paid plan.
+
 **Target:** the `Anglesite` scheme (single sandboxed Mac App Store target). Run the parts **in order on the same machine and the same site** — each part's exit state is the next part's precondition.
 
 ## Shared preconditions
@@ -21,6 +23,7 @@
 - A build signed with `Resources/Anglesite.entitlements` (ad-hoc Debug is fine — the virtualization entitlement is unrestricted).
 - Network access (guest `npm install`, wrangler).
 - For Parts 4 and 5: a Cloudflare account the tester controls, with no pre-existing token in Keychain or `CLOUDFLARE_API_TOKEN` in the environment.
+- For Part 5: also a domain on that account that has no email, and a mailbox at another address.
 
 ## Fresh-state reset (before Part 1)
 
