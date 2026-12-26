@@ -8,22 +8,25 @@ import Testing
         private let lock = NSLock()
         var values: [String: String] = [:]
         var failingAccounts: Set<String> = []
+        /// Items that can be deleted but not read or updated, as a keychain access list can do.
+        var lockedAccounts: Set<String> = []
         struct Refused: Error {}
 
         func read(account: String) throws -> String? {
             lock.lock(); defer { lock.unlock() }
-            if failingAccounts.contains(account) { throw Refused() }
+            if failingAccounts.contains(account) || lockedAccounts.contains(account) { throw Refused() }
             return values[account]
         }
         func write(_ value: String, account: String) throws {
             lock.lock(); defer { lock.unlock() }
-            if failingAccounts.contains(account) { throw Refused() }
+            if failingAccounts.contains(account) || lockedAccounts.contains(account) { throw Refused() }
             if value.isEmpty { values.removeValue(forKey: account) } else { values[account] = value }
         }
         func delete(account: String) throws {
             lock.lock(); defer { lock.unlock() }
             if failingAccounts.contains(account) { throw Refused() }
             values.removeValue(forKey: account)
+            lockedAccounts.remove(account)
         }
     }
 
@@ -129,7 +132,8 @@ import Testing
 
     /// Settings can sign in again while the old sign-in is stored. A refresh of the old one that is
     /// already running must not write it back over the new one.
-    @Test func refreshInFlightDoesNotReplaceANewSignIn() async throws {
+    @Test(arguments: [true, false])
+    func refreshInFlightDoesNotReplaceANewSignIn(refreshSucceeds: Bool) async throws {
         let store = Store()
         let endpoint = URL(string: "https://dash.cloudflare.com/oauth2/token")!
         try store.writeCloudflareOAuthCredential(CloudflareOAuthCredential(
@@ -143,6 +147,7 @@ import Testing
             refresh: { _, _ in
                 startedContinuation.yield()
                 for await _ in gate { break }
+                guard refreshSucceeds else { throw Store.Refused() }
                 return OAuthToken(accessToken: "old", tokenType: "bearer", expiresIn: 3600, refreshToken: "old-refresh")
             },
             coordinator: coordinator)
@@ -154,9 +159,22 @@ import Testing
         open.yield()
         open.finish()
 
-        _ = try await resolving.value
+        // The caller that waited on the old refresh gets the new sign-in, not "signed out".
+        #expect(try await resolving.value == "new")
         #expect(store.values[SecretAccounts.cloudflareOAuthAccessToken] == "new")
         #expect(store.values[SecretAccounts.cloudflareOAuthRefreshToken] == "new-refresh")
+    }
+
+    /// The messages for a sign-in that can't be read say to sign in again, so that has to work
+    /// without Sign Out.
+    @Test func newSignInReplacesOneTheKeychainWontUpdate() async throws {
+        let store = try store(signIn: true, legacyToken: false)
+        store.lockedAccounts = [SecretAccounts.cloudflareOAuthAccessToken]
+        try await CloudflareOAuthRefreshCoordinator().signIn(CloudflareOAuthCredential(
+            accessToken: "new", refreshToken: nil, expiresAt: nil,
+            tokenEndpoint: Self.credential.tokenEndpoint), in: store)
+        #expect(try store.readCloudflareOAuthCredential()?.accessToken == "new")
+        #expect(store.values[SecretAccounts.cloudflareOAuthRefreshToken] == nil)
     }
 
     /// A slot that can't be read counts as stored, so Sign Out stays available to clear it.

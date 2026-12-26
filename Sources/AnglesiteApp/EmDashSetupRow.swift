@@ -112,7 +112,7 @@ struct EmDashSetupRow: View {
         // Only when the token really sees no account: a failed lookup is `.unavailable` or
         // `.signInRefused` (#2481 review).
         case .noAccount:
-            return String(localized: "Anglesite couldn't find a Cloudflare account for this sign-in. Your EmDash sites are unchanged. Sign in with the account that has your EmDash site in Settings ▸ Advanced, then click Try Again.")
+            return String(localized: "Anglesite couldn't find a Cloudflare account for this sign-in. Your EmDash sites are unchanged. In Settings ▸ Advanced, sign in with the account that has your EmDash site. Then click Try Again.")
         case .signInFailed:
             return String(localized: "Anglesite couldn't finish signing in to Cloudflare. Your EmDash sites are unchanged. Try again in a moment.")
         case .unavailable:

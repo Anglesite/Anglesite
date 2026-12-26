@@ -938,7 +938,7 @@
     "Anglesite couldn't confirm the renewal change for %@." : {
 
     },
-    "Anglesite couldn't find a Cloudflare account for this sign-in. Your EmDash sites are unchanged. Sign in with the account that has your EmDash site in Settings ▸ Advanced, then click Try Again." : {
+    "Anglesite couldn't find a Cloudflare account for this sign-in. Your EmDash sites are unchanged. In Settings ▸ Advanced, sign in with the account that has your EmDash site. Then click Try Again." : {
 
     },
     "Anglesite couldn't finish forwarding for %@." : {
@@ -960,6 +960,9 @@
 
     },
     "Anglesite couldn't save a new password for your site." : {
+
+    },
+    "Anglesite couldn't sign in to Cloudflare. Try again in a moment." : {
 
     },
     "Anglesite couldn't turn off connections from your devices." : {
@@ -2439,6 +2442,9 @@
     "Cloudflare didn't accept the saved sign-in. Your EmDash sites are unchanged. Sign in again in Settings ▸ Advanced, then click Try Again." : {
 
     },
+    "Cloudflare didn't accept the sign-in." : {
+
+    },
     "Cloudflare is still making this change. Open this sheet again in a few minutes to see the result." : {
 
     },
@@ -2452,6 +2458,9 @@
 
     },
     "Cloudflare sent an email to %@." : {
+
+    },
+    "Cloudflare sign-in didn't open." : {
 
     },
     "Cloudflare's Bot Preference Sync manages named-bot blocking for this site, but Anglesite can't find this site's address in your Cloudflare account. Check the address. If it's in another Cloudflare account, sign in to that account in Settings ▸ Advanced." : {
@@ -8129,6 +8138,12 @@
 
     },
     "Try again in a few minutes, or use GitHub under Other Options. Show Details has Cloudflare's reason." : {
+
+    },
+    "Try again, or click Cancel and paste a Cloudflare API token under Credentials." : {
+
+    },
+    "Try again. If it fails again, click Cancel, then Sign Out, and paste a Cloudflare API token under Credentials." : {
 
     },
     "TTL" : {

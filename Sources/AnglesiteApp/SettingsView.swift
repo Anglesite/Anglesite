@@ -785,9 +785,9 @@ private struct CloudflareOAuthStatusRow: View {
                 HStack(spacing: 8) {
                     // Two literals, not a ternary: a ternary makes a `String`, which isn't localized.
                     if access.hasSignIn {
-                        Button("Sign In Again…") { signIn.present() }
+                        Button("Sign In Again…") { signIn.present(replacingSignIn: true) }
                     } else {
-                        Button("Sign In to Cloudflare…") { signIn.present() }
+                        Button("Sign In to Cloudflare…") { signIn.present(replacingSignIn: false) }
                     }
                     Button("Sign Out…") { confirmSignOutPresented = true }
                         .disabled(access.isEmpty)

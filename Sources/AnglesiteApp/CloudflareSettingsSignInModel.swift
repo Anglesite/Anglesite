@@ -20,6 +20,9 @@ final class CloudflareSettingsSignInModel {
     var hint: String? { attempt.hint }
 
     private let attempt: CloudflareSignInAttempt
+    /// An older sign-in is stored. Anglesite uses it before a pasted token, so the advice for a
+    /// failed sign-in has to put Sign Out first.
+    @ObservationIgnored private var replacesSignIn = false
     @ObservationIgnored private let signIn: @MainActor (CloudflareSignInAttempt) async -> CloudflareStandaloneSignIn.Outcome
 
     /// - Parameter signIn: Runs the sign-in and stores the credential. `nil` means the production
@@ -33,7 +36,8 @@ final class CloudflareSettingsSignInModel {
     }
 
     /// The row's button: opens the sheet, which says what the access is for before it asks.
-    func present() {
+    func present(replacingSignIn: Bool) {
+        replacesSignIn = replacingSignIn
         verification = .idle
         isPresented = true
     }
@@ -57,9 +61,30 @@ final class CloudflareSettingsSignInModel {
             case .cancelled:
                 verification = .idle
             case .failed(let message, let detail):
-                verification = .failed(message: message, detail: detail)
+                verification = .failed(
+                    message: Self.message(for: message, replacingSignIn: replacesSignIn), detail: detail)
             }
         }
+    }
+
+    /// The shared failure messages are written for a publish and send the owner to Settings. Here
+    /// the owner is in Settings and publishes nothing, so each gets its own words.
+    static func message(for shared: String, replacingSignIn: Bool) -> String {
+        let problem: String
+        switch shared {
+        case CloudflareSignInAttempt.signInDidNotOpenMessage:
+            problem = String(localized: "Cloudflare sign-in didn't open.")
+        case CloudflareSignInAttempt.signInRefusedMessage:
+            problem = String(localized: "Cloudflare didn't accept the sign-in.")
+        case CloudflareSignInAttempt.signInFailedMessage:
+            return String(localized: "Anglesite couldn't sign in to Cloudflare. Try again in a moment.")
+        default:
+            return shared
+        }
+        let next = replacingSignIn
+            ? String(localized: "Try again. If it fails again, click Cancel, then Sign Out, and paste a Cloudflare API token under Credentials.")
+            : String(localized: "Try again, or click Cancel and paste a Cloudflare API token under Credentials.")
+        return problem + " " + next
     }
 
     /// The sheet's Cancel button, and every other way the sheet closes.
