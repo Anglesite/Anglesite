@@ -75,14 +75,16 @@ struct FormatCommands: Commands {
                 .disabled(markdownController == nil && wysiwygController == nil)
             }
 
-            // Canvas only: in the Markdown editor these are characters at the start of a line.
             Menu("Turn Into") {
                 ForEach(WYSIWYGSlashMenuItems.turnIntoItems, id: \.id) { choice in
                     Button(choice.title) {
-                        guard let wysiwygController, let block = wysiwygController.selectedBlockId else { return }
-                        wysiwygController.turnBlock(block, into: choice.id)
+                        if let wysiwygController, let block = wysiwygController.selectedBlockId {
+                            wysiwygController.turnBlock(block, into: choice.id)
+                        } else {
+                            markdownController?.turnSelection?(choice.id)
+                        }
                     }
-                    .disabled(!canTurn(into: choice.id))
+                    .disabled(markdownController == nil && !canTurn(into: choice.id))
                 }
             }
 

@@ -20,8 +20,9 @@ public struct MarkdownSlashCommand: Equatable, Sendable {
 
     /// The command that ends at `caret`, or `nil` where there is none. A `/` counts only at the start of
     /// a line or after a space, so not in "and/or" or in a web address, and never in code or in the
-    /// frontmatter.
-    public init?(in text: NSString, caret: Int) {
+    /// frontmatter. Only a whole file has frontmatter: in the body alone, `---` at the start is a line
+    /// across the page.
+    public init?(in text: NSString, caret: Int, isWholeFile: Bool) {
         guard caret > 0, caret <= text.length else { return nil }
         let line = text.lineRange(for: NSRange(location: caret, length: 0))
         let before = text.substring(with: NSRange(location: line.location, length: caret - line.location))
@@ -30,12 +31,12 @@ public struct MarkdownSlashCommand: Equatable, Sendable {
         let command = before[slash]
         let length = command.utf16.count
         guard before.filter({ $0 == "`" }).count.isMultiple(of: 2),
-              !Self.isInCodeOrFrontmatter(lineAt: line.location, of: text) else { return nil }
+              !Self.isInCodeOrFrontmatter(lineAt: line.location, of: text, isWholeFile: isWholeFile) else { return nil }
         query = String(command.dropFirst())
         range = NSRange(location: caret - length, length: length)
     }
 
-    private static func isInCodeOrFrontmatter(lineAt location: Int, of text: NSString) -> Bool {
+    private static func isInCodeOrFrontmatter(lineAt location: Int, of text: NSString, isWholeFile: Bool) -> Bool {
         var fence: String?
         var isFrontmatter = false
         var start = 0
@@ -44,7 +45,7 @@ public struct MarkdownSlashCommand: Equatable, Sendable {
             let line = text.substring(with: range).trimmingCharacters(in: .whitespacesAndNewlines)
             if isFrontmatter {
                 isFrontmatter = line != "---"
-            } else if start == 0, line == "---" {
+            } else if start == 0, isWholeFile, line == "---" {
                 isFrontmatter = true
             } else if let open = fence {
                 if line.hasPrefix(open), line.allSatisfy({ $0 == open.first }) { fence = nil }
@@ -64,6 +65,46 @@ public struct MarkdownSlashCommand: Equatable, Sendable {
     /// with the text that is in it. A line across the page goes after the text. `nil` for a block that
     /// Markdown has no mark for.
     public func edit(choosing id: String, in text: NSString) -> Edit? {
+        Self.edit(choosing: id, in: text, command: range)
+    }
+
+    /// Format ▸ Turn Into: each line of `selection` becomes the block `id`, by the same rules. `nil` in
+    /// code and in the frontmatter.
+    public static func turn(_ selection: NSRange, into id: String, in text: NSString, isWholeFile: Bool) -> Edit? {
+        let all = text.lineRange(for: selection)
+        var lines: [NSRange] = []
+        var start = all.location
+        while start < NSMaxRange(all) {
+            let found = Lines.line(of: text, at: start)
+            lines.append(found.line)
+            start = NSMaxRange(found.all)
+        }
+        // An empty line between two others stays empty. Alone, it becomes the block.
+        lines.removeAll { text.substring(with: $0).allSatisfy(\.isWhitespace) }
+        if lines.isEmpty { lines = [Lines(text: text, at: selection.location).current] }
+        // Code and frontmatter can start in the selection.
+        let end = NSRange(location: NSMaxRange(lines[lines.count - 1]), length: 0)
+        guard !isInCodeOrFrontmatter(lineAt: all.location, of: text, isWholeFile: isWholeFile),
+              !isInCodeOrFrontmatter(lineAt: end.location, of: text, isWholeFile: isWholeFile),
+              !(isWholeFile && all.location == 0 && text.substring(with: lines[0]).hasPrefix("---")),
+              !lines.contains(where: { isFence(text.substring(with: $0)) }) else { return nil }
+
+        let result = NSMutableString(string: text as String)
+        var caret = selection.location
+        for (index, line) in lines.enumerated() {
+            let place = selection.length == 0 ? selection.location : NSMaxRange(line) + result.length - text.length
+            guard let edit = edit(
+                choosing: id, in: result, command: NSRange(location: place, length: 0), isLast: index == lines.count - 1)
+            else { return nil }
+            result.replaceCharacters(in: edit.range, with: edit.replacement)
+            caret = edit.caret
+        }
+        let old = NSRange(location: all.location, length: max(end.location, selection.location) - all.location)
+        let new = NSRange(location: old.location, length: old.length + result.length - text.length)
+        return Edit(range: old, replacement: result.substring(with: new), caret: caret)
+    }
+
+    private static func edit(choosing id: String, in text: NSString, command range: NSRange, isLast: Bool = true) -> Edit? {
         let lines = Lines(text: text, at: range.location)
         let line = lines.current
         var content = (text.substring(with: line) as NSString)
@@ -79,23 +120,24 @@ public struct MarkdownSlashCommand: Equatable, Sendable {
         content = content.substring(from: mark) as NSString
         caret = max(0, caret - mark)
         // The space before the `/` has done its work when no text comes after it.
-        let rest = content.substring(from: caret).trimmingCharacters(in: .whitespaces)
+        let hasCommand = range.length > 0
+        let rest = hasCommand ? content.substring(from: caret).trimmingCharacters(in: .whitespaces) : content.substring(from: caret)
         let start = content.substring(to: caret)
-        let kept = rest.isEmpty || start.isEmpty ? start.replacingOccurrences(of: "\\s+$", with: "", options: .regularExpression) : start
+        let kept = hasCommand && rest.isEmpty ? start.replacingOccurrences(of: "\\s+$", with: "", options: .regularExpression) : start
         let body = kept + rest
 
         let prefix: String
         let kind: Kind
         switch id {
         case "p": (prefix, kind) = ("", .other)
-        case "h2": (prefix, kind) = ("## ", .other)
-        case "h3": (prefix, kind) = ("### ", .other)
-        case "ul": (prefix, kind) = ("- ", .bullets)
-        case "ol": (prefix, kind) = ("\(lines.numberBefore.map { $0 + 1 } ?? 1). ", .numbers)
+        case "h1", "h2", "h3", "h4", "h5", "h6":
+            (prefix, kind) = (String(repeating: "#", count: Int(id.dropFirst()) ?? 1) + " ", .other)
+        case "ul": (prefix, kind) = (lines.mark(for: .bullets, indent: lead) + " ", .bullets)
+        case "ol": (prefix, kind) = (lines.mark(for: .numbers, indent: lead) + " ", .numbers)
         case "blockquote": (prefix, kind) = ("> ", .quote)
         case "hr":
             // Directly under a text, `---` would make that text a heading.
-            let above = body.isEmpty ? lines.gapBefore(.other) : oldMark + body + "\n\n"
+            let above = body.isEmpty ? lines.gapBefore(.other, indent: "") : oldMark + body + "\n\n"
             let replacement = above + "---\n\n"
             let isBeforeText = lines.next.map { Self.kind(of: $0) != .blank } ?? false
             return Edit(range: line, replacement: replacement + (isBeforeText ? "\n" : ""),
@@ -103,11 +145,20 @@ public struct MarkdownSlashCommand: Equatable, Sendable {
         default: return nil
         }
 
-        let gap = lines.gapBefore(kind)
+        let gap = lines.gapBefore(kind, indent: lead)
         let opening = gap + lead + prefix
         return Edit(
-            range: line, replacement: opening + body + lines.gapAfter(kind),
+            range: line, replacement: opening + body + (isLast ? lines.gapAfter(kind, indent: lead) : ""),
             caret: line.location + opening.utf16.count + kept.utf16.count)
+    }
+
+    private static func isFence(_ line: String) -> Bool {
+        line.range(of: "^\\s*(`{3,}|~{3,})", options: .regularExpression) != nil
+    }
+
+    /// How far a line's text is from the left, with a tab as four spaces.
+    private static func width(ofIndent line: String) -> Int {
+        line.prefix { $0 == " " || $0 == "\t" }.reduce(0) { $1 == "\t" ? $0 + 4 : $0 + 1 }
     }
 
     private static func kind(of line: String) -> Kind {
@@ -120,45 +171,71 @@ public struct MarkdownSlashCommand: Equatable, Sendable {
 
     /// The line of the command, with no line break, and the ones next to it.
     private struct Lines {
-        var current: NSRange
-        var previous: String?
-        var next: String?
+        let current: NSRange
+        let previous: String?
+        let next: String?
+        private let text: NSString
+        /// The current line with its line break.
+        private let all: NSRange
 
         init(text: NSString, at location: Int) {
-            func content(_ location: Int) -> (all: NSRange, line: NSRange) {
-                var start = 0, end = 0, contentsEnd = 0
-                text.getLineStart(&start, end: &end, contentsEnd: &contentsEnd, for: NSRange(location: location, length: 0))
-                return (NSRange(location: start, length: end - start), NSRange(location: start, length: contentsEnd - start))
+            self.text = text
+            (all, current) = Self.line(of: text, at: location)
+            previous = all.location > 0 ? text.substring(with: Self.line(of: text, at: all.location - 1).line) : nil
+            next = NSMaxRange(all) < text.length ? text.substring(with: Self.line(of: text, at: NSMaxRange(all)).line) : nil
+        }
+
+        static func line(of text: NSString, at location: Int) -> (all: NSRange, line: NSRange) {
+            var start = 0, end = 0, contentsEnd = 0
+            text.getLineStart(&start, end: &end, contentsEnd: &contentsEnd, for: NSRange(location: location, length: 0))
+            return (NSRange(location: start, length: end - start), NSRange(location: start, length: contentsEnd - start))
+        }
+
+        /// The item before or after this one in the same list: the first line there that isn't empty and
+        /// isn't inside an item.
+        private func sibling(_ kind: Kind, indent: String, before: Bool) -> String? {
+            let width = MarkdownSlashCommand.width(ofIndent: indent)
+            var place = before ? all.location : NSMaxRange(all)
+            while before ? place > 0 : place < text.length {
+                let found = Self.line(of: text, at: before ? place - 1 : place)
+                let line = text.substring(with: found.line)
+                if MarkdownSlashCommand.kind(of: line) != .blank, MarkdownSlashCommand.width(ofIndent: line) <= width {
+                    let isSibling = MarkdownSlashCommand.kind(of: line) == kind && MarkdownSlashCommand.width(ofIndent: line) == width
+                    return isSibling ? line.trimmingCharacters(in: .whitespaces) : nil
+                }
+                place = before ? found.all.location : NSMaxRange(found.all)
             }
-            let (all, line) = content(location)
-            current = line
-            if all.location > 0 { previous = text.substring(with: content(all.location - 1).line) }
-            if NSMaxRange(all) < text.length { next = text.substring(with: content(NSMaxRange(all)).line) }
+            return nil
+        }
+
+        /// The mark for a new item. Markdown ends a list where the mark changes, so it is the one that
+        /// the list has already, with the next number.
+        func mark(for kind: Kind, indent: String) -> String {
+            let previous = sibling(kind, indent: indent, before: true)
+            guard let item = previous ?? sibling(kind, indent: indent, before: false) else { return kind == .bullets ? "-" : "1." }
+            if kind == .bullets { return String(item.prefix(1)) }
+            let digits = item.prefix { $0.isNumber }
+            let number = previous == nil ? 1 : (Int(digits) ?? 0) + 1
+            return "\(number)\(item.dropFirst(digits.count).prefix(1))"
         }
 
         /// Two lines with no empty line between them are one block, but not two items or two quoted lines.
-        func gapBefore(_ kind: Kind) -> String {
+        func gapBefore(_ kind: Kind, indent: String) -> String {
             // Under the frontmatter or a line, everything is a new block.
-            previous?.trimmingCharacters(in: .whitespaces) != "---" && isOneBlock(previous, kind) ? "\n" : ""
+            previous?.trimmingCharacters(in: .whitespaces) != "---" && isOneBlock(previous, kind, indent) ? "\n" : ""
         }
 
-        func gapAfter(_ kind: Kind) -> String {
-            isOneBlock(next, kind) ? "\n" : ""
+        func gapAfter(_ kind: Kind, indent: String) -> String {
+            isOneBlock(next, kind, indent) ? "\n" : ""
         }
 
-        private func isOneBlock(_ neighbor: String?, _ kind: Kind) -> Bool {
+        private func isOneBlock(_ neighbor: String?, _ kind: Kind, _ indent: String) -> Bool {
             guard let neighbor else { return false }
             let other = MarkdownSlashCommand.kind(of: neighbor)
             if other == .blank { return false }
             let areItems = [other, kind].allSatisfy { $0 == .bullets || $0 == .numbers }
-            let isNested = areItems && neighbor.first?.isWhitespace == true
+            let isNested = areItems && MarkdownSlashCommand.width(ofIndent: neighbor) != MarkdownSlashCommand.width(ofIndent: indent)
             return !(other == kind && kind != .other) && !isNested
-        }
-
-        /// The number of the item just before, for the next one.
-        var numberBefore: Int? {
-            guard let previous, let digits = previous.range(of: "^\\s*\\d{1,9}(?=[.)]\\s)", options: .regularExpression) else { return nil }
-            return Int(previous[digits].trimmingCharacters(in: .whitespaces))
         }
     }
 }

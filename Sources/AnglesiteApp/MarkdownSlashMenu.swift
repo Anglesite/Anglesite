@@ -15,6 +15,8 @@ final class MarkdownSlashMenu: NSObject {
         var selected = 0
     }
 
+    /// Whether the text is a file with its frontmatter, and not only the body of one.
+    var isWholeFile = true
     private let allItems: [WYSIWYGSlashMenuItem]
     private let list = SlashMenuList()
     private weak var textView: NSTextView?
@@ -74,7 +76,7 @@ final class MarkdownSlashMenu: NSObject {
     }
 
     private func update() {
-        guard let textView, let command = Self.command(in: textView) else {
+        guard let textView, let command = command(in: textView) else {
             dismissedAt = nil
             close()
             return
@@ -90,12 +92,12 @@ final class MarkdownSlashMenu: NSObject {
         show()
     }
 
-    private static func command(in textView: NSTextView) -> MarkdownSlashCommand? {
+    private func command(in textView: NSTextView) -> MarkdownSlashCommand? {
         let selection = textView.selectedRange()
         // The storage's own string: `NSTextView.string` copies all of the text at each key.
         guard textView.isEditable, selection.length == 0, !textView.hasMarkedText(),
               let text = textView.textStorage?.mutableString else { return nil }
-        return MarkdownSlashCommand(in: text, caret: selection.location)
+        return MarkdownSlashCommand(in: text, caret: selection.location, isWholeFile: isWholeFile)
     }
 
     private func show() {
@@ -156,6 +158,25 @@ final class MarkdownSlashMenu: NSObject {
         guard let textView, let command = state?.command, let text = textView.textStorage?.mutableString,
               let edit = command.edit(choosing: id, in: text) else { return }
         close()
+        apply(edit, in: textView)
+    }
+
+    /// Format ▸ Turn Into: the lines of the selection become the block `id`.
+    func turnSelection(into id: String) {
+        guard let textView, textView.isEditable, let text = textView.textStorage?.mutableString else { return }
+        let selection = textView.selectedRange()
+        guard let edit = MarkdownSlashCommand.turn(selection, into: id, in: text, isWholeFile: isWholeFile) else {
+            NSSound.beep() // code, or the frontmatter
+            return
+        }
+        close()
+        apply(edit, in: textView)
+        if selection.length > 0 {
+            textView.setSelectedRange(NSRange(location: edit.range.location, length: edit.replacement.utf16.count))
+        }
+    }
+
+    private func apply(_ edit: MarkdownSlashCommand.Edit, in textView: NSTextView) {
         // One Undo step of its own, that gives back what was typed.
         textView.breakUndoCoalescing()
         guard textView.shouldChangeText(in: edit.range, replacementString: edit.replacement) else { return }

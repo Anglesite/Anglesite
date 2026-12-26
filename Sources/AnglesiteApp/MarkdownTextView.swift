@@ -49,7 +49,7 @@ struct MarkdownTextView: View {
                 configuration: Self.configuration(names: busNames, fitsContent: fitsContent),
                 documentId: documentId
             )
-            .background(EditorFocusSentinel(controller: controller, busNames: busNames))
+            .background(EditorFocusSentinel(controller: controller, busNames: busNames, isWholeFile: !fitsContent))
             .onAppear { controller.adoptBusNames(busNames) }
         }
     }
@@ -96,9 +96,12 @@ struct MarkdownTextView: View {
 private struct EditorFocusSentinel: NSViewRepresentable {
     let controller: MarkdownEditorController
     let busNames: MarkdownEditorController.BusNames
+    /// `false` in a form, whose editor has the body only.
+    let isWholeFile: Bool
 
     func makeNSView(context: Context) -> SentinelView {
         let view = SentinelView()
+        view.slashMenu.isWholeFile = isWholeFile
         view.onFocusChange = { [weak controller, busNames] focused in
             guard let controller else { return }
             if focused {
@@ -110,6 +113,9 @@ private struct EditorFocusSentinel: NSViewRepresentable {
         }
         controller.focusEditor = { [weak view] in
             view?.focusEditorTextView()
+        }
+        controller.turnSelection = { [weak view] id in
+            view?.slashMenu.turnSelection(into: id)
         }
         return view
     }
@@ -126,7 +132,7 @@ final class SentinelView: NSView {
     var onFocusChange: ((Bool) -> Void)?
     private var observation: NSKeyValueObservation?
     private var isFocused = false
-    private lazy var slashMenu = MarkdownSlashMenu()
+    private(set) lazy var slashMenu = MarkdownSlashMenu()
 
     override var isOpaque: Bool { false }
     override func hitTest(_ point: NSPoint) -> NSView? { nil }   // never intercept clicks

@@ -80,9 +80,30 @@ struct MarkdownSlashMenuTests {
         #expect(!menu.isOpen)
     }
 
+    @Test("a body can start with a divider, and a file can't")
+    func bodyAndFile() {
+        for (isWholeFile, opens) in [(false, true), (true, false)] {
+            let (textView, menu) = setUp("---\n\n")
+            menu.isWholeFile = isWholeFile
+            type("/", in: textView)
+            #expect(menu.isOpen == opens)
+        }
+    }
+
+    @Test("Turn Into changes the selected lines, and keeps them selected")
+    func turnsSelection() {
+        let (textView, menu) = setUp("Milk\nEggs")
+        textView.setSelectedRange(NSRange(location: 1, length: 5))
+        menu.turnSelection(into: "ol")
+        #expect(textView.string == "1. Milk\n2. Eggs")
+        #expect(textView.selectedRange() == NSRange(location: 0, length: 15))
+        menu.turnSelection(into: "p")
+        #expect(textView.string == "Milk\n\nEggs")
+    }
+
     @Test("a post has each text block of the page's menu, and each has a mark in Markdown")
     func hasEveryTextBlock() throws {
-        let command = try #require(MarkdownSlashCommand(in: "/", caret: 1))
+        let command = try #require(MarkdownSlashCommand(in: "/", caret: 1, isWholeFile: false))
         for item in WYSIWYGSlashMenuItems.textItems {
             #expect(command.edit(choosing: item.id, in: "/") != nil, "\(item.title)")
         }
