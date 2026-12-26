@@ -7,7 +7,8 @@ import { renameBlockIds } from "../src/host/block-stamping.js";
 import { __testables } from "../src/host/mount.js";
 import { PasteHandler } from "../src/paste.js";
 import { RichTextEditor, blockRuns, listsIn, runsFromElement } from "../src/rich-text.js";
-import type { BlockModel, BlockNode } from "../src/types.js";
+import { showsInPlace } from "../src/model-ops.js";
+import type { BlockModel, BlockNode, BlockSpec } from "../src/types.js";
 import { NumberingHost, numbered } from "./numbering-host.js";
 
 const TEXT = "p, h1, h2, li, dt, dd, figcaption, button";
@@ -638,6 +639,67 @@ describe("paste (#2831)", () => {
     await settled();
     expect(outline()).toBe("<p>ab</p>");
     expectInStep(host);
+  });
+});
+
+describe("a block from the app's menus (#2831)", () => {
+  const text = (componentName: string, children?: BlockSpec[]): BlockSpec => ({
+    kind: children ? "element" : "text", componentName, props: {}, slots: {}, sourceSpan: [0, 0], ...(children ? { children } : {}),
+  });
+  const table = text("table", [text("thead", [text("tr", [text("th")])]), text("tbody", [text("tr", [text("td")])])]);
+
+  it("goes where the caret is, and after a list or a table that the caret is in", async () => {
+    const { host, engine, richText, typing } = setUp(`<ul><li>One<ul><li>Two</li></ul></li></ul><p>Three</p>`);
+    caretIn(richText, "p", 5);
+    expect(typing.insert(table)).toBe(true);
+    await settled();
+    expect(outline()).toBe(
+      `<ul><li>One<ul><li>Two</li></ul></li></ul><p>Three</p><table><thead><tr><th></th></tr></thead><tbody><tr><td></td></tr></tbody></table>`);
+    expect(richText.activeElement).toBe(document.querySelector("th"));
+    expect(engine.modelSync.current.blocks[engine.selection.current!]?.componentName).toBe("th");
+
+    caretIn(richText, "ul ul li", 3);
+    type(richText, "!");
+    expect(typing.insert(text("h2"))).toBe(true);
+    await settled();
+    expect(outline()).toContain(`<ul><li>One<ul><li>Two!</li></ul></li></ul><h2></h2><p>Three</p>`);
+    expect(engine.modelSync.current).toEqual(host.model);
+
+    caretIn(richText, "td", 0);
+    expect(typing.insert(text("blockquote", [text("p")]))).toBe(true);
+    await settled();
+    expect(outline()).toMatch(/<\/table><blockquote><p><\/p><\/blockquote>$/);
+  });
+
+  it("a component with text in it goes after the owner's text, and only a reload can show it", async () => {
+    const { host, richText, typing } = setUp(`<p>One</p>`);
+    caretIn(richText, "p", 3);
+    typing.insert({ ...text("Callout", [text("p")]), kind: "astro", manifestName: "Callout" });
+    await settled();
+    expect(outline()).toBe(`<p>One</p>`);
+    const op = host.sent[0]!.op;
+    expect(showsInPlace(op)).toBe(false);
+    expect(saved(host.model)).toEqual(["p:One", "p:"]);
+  });
+
+  it("takes the place of an empty paragraph, and goes after words, which stay what they are", async () => {
+    const { host, richText, typing } = setUp(`<p>One</p>`);
+    caretIn(richText, "p", 1);
+    typing.insert(text("h2"));
+    await settled();
+    expect(outline()).toBe(`<p>One</p><h2></h2>`);
+    expect(richText.activeElement).toBe(document.querySelector("h2"));
+    typing.insert(text("ul", [text("li")]));
+    await settled();
+    expect(outline()).toBe(`<p>One</p><ul><li></li></ul>`);
+    expect(richText.activeElement).toBe(document.querySelector("li"));
+    expect(saved(host.model)).toEqual(["p:One", "li:"]);
+  });
+
+  it("changes nothing with no caret in a text", () => {
+    const { host, typing } = setUp(`<p>One</p>`);
+    expect(typing.insert(text("h2"))).toBe(false);
+    expect(host.sent).toEqual([]);
   });
 });
 
