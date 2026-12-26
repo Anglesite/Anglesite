@@ -134,6 +134,24 @@ struct WYSIWYGDropFailureTests {
         #expect(inserted.manifestName == "Raised Sign")
     }
 
+    @Test("a refused insert from the palette or a menu shows a message and is logged, and a later good one clears it (#2831)")
+    func paletteInsertRefusedThenWorks() async throws {
+        let controller = Self.makeController()
+        let logCenter = LogCenter()
+        let entry = try #require(WYSIWYGCanvasController.stubBlockPalette.first { $0.componentName == "Callout" })
+        controller.forceTargetVersion = "stale"
+
+        await controller.insertBlock(entry, logCenter: logCenter)
+        #expect(controller.model.rootIds.isEmpty)
+        #expect(controller.dropFailure?.summary == "Anglesite couldn't add the block here. Your page is unchanged. Try again.")
+        #expect(await logCenter.snapshot().contains { $0.text.contains("insert of Callout was refused") })
+
+        controller.forceTargetVersion = nil
+        await controller.insertBlock(entry, logCenter: logCenter)
+        #expect(controller.model.rootIds.count == 1)
+        #expect(controller.dropFailure == nil)
+    }
+
     // MARK: Picture drops
 
     @Test("a picture drop with no place to land reads and writes nothing")

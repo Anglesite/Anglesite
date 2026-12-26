@@ -674,12 +674,25 @@ final class WYSIWYGCanvasController {
     /// the current selection. Routes through `insertBlockAndSelect` so the new block is selected
     /// and pushed to the engine on success — without this, a block inserted below the visible
     /// viewport landed with no visible feedback at all (#714 v2 slice 4 final review).
-    func insertBlock(_ entry: WYSIWYGBlockPaletteEntry) async {
+    ///
+    /// A refused insert shows the same message on the canvas as a refused drop, and is logged. It
+    /// can be a site whose `blocks.manifest.json` has no block with this name (#2831).
+    func insertBlock(_ entry: WYSIWYGBlockPaletteEntry, logCenter: LogCenter = .shared) async {
         let newId = UUID().uuidString
         let content = BlockNodeContent(
             kind: entry.kind, componentName: entry.componentName, props: [:], slots: [:], sourceSpan: [0, 0],
             manifestName: entry.manifestName)
-        await insertBlockAndSelect(parentId: rootParentID, slot: "main", index: model.rootIds.count, newId: newId, block: content)
+        let result = await insertBlockAndSelect(
+            parentId: rootParentID, slot: "main", index: model.rootIds.count, newId: newId, block: content)
+        switch result {
+        case .applied:
+            dismissDropFailure()
+        case .rejected(let reason, let message, _):
+            await logCenter.append(
+                source: WYSIWYGImageAssetIngestor.logSource, stream: .stderr,
+                text: "insert of \(entry.componentName) was refused: \(reason.rawValue) — \(message ?? "no detail")")
+            reportDropFailure(WYSIWYGDropFailure.refused(reason: reason, message: message, subject: .block))
+        }
     }
 
     /// Submits an `insertBlock` op and selects the newly-inserted block on success — originally

@@ -74,6 +74,8 @@ export class KeyboardNavigation {
         break;
       case "Enter":
       case "Return":
+        // A held key repeats: the Return that ended an edit must not start it again.
+        if (event.repeat) break;
         if (this.#enterTextEditingIfPossible()) event.preventDefault();
         break;
       case "Escape":

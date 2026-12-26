@@ -449,7 +449,8 @@ export class RichTextEditor {
     if (event.key === "Enter" && !event.isComposing && event.keyCode !== 229) {
       event.preventDefault();
       event.stopPropagation(); // else `KeyboardNavigation` starts the edit again
-      this.exit();
+      // A held key repeats: the Return that started this edit must not also end it.
+      if (!event.repeat) this.exit();
     }
   };
   /** Stops a line break that doesn't come from the Return key: Control-O, or a dictated "new line". */
