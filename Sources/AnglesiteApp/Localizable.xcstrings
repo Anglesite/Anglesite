@@ -2433,6 +2433,9 @@
     "Close this sheet, then open it again to see whether automatic renewal is on." : {
 
     },
+    "If you pay Cloudflare for usage, it can email you when those charges pass an amount you choose. The email comes about a day later and doesn't stop your sites." : {
+
+    },
     "Cloudflare charges %@ a year to the same payment method, up to 30 days before the domain expires. The price can change. You can turn this off at any time." : {
 
     },
@@ -7142,6 +7145,9 @@
 
     },
     "See the price on Cloudflare" : {
+
+    },
+    "Set a Budget Alert in Billable Usage" : {
 
     },
     "See Workers AI Prices" : {
