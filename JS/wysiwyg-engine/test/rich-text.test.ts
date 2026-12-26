@@ -2,6 +2,7 @@
 import { describe, it, expect, vi } from "vitest";
 import {
   runsFromElement,
+  plainText,
   DebouncedCommitter,
   findAncestorTag,
   wrapRange,
@@ -23,27 +24,49 @@ function setBody(html: string): Element {
 
 describe("runsFromElement", () => {
   it.each([
-    ["Open daily.<br>Closed Mondays.", "Open daily. Closed Mondays."],
-    ["Open daily.<div>Closed Mondays.</div>", "Open daily. Closed Mondays."],
-    ["<div>One</div><div><br></div><div>Two</div>", "One Two"],
-    ["<ul><li>One</li><li>Two</li></ul>", "One Two"],
-    ["One <br>Two", "One Two"],
-    ["One<br> Two", "One Two"],
-    ["One<br>", "One"],
-    ["<br>One", "One"],
-  ])("reads the line break in %s as one space (#2831)", (html, text) => {
+    ["Open daily.<br>Closed Mondays.", ["Open daily.", "Closed Mondays."]],
+    ["Open daily.<div>Closed Mondays.</div>", ["Open daily.", "Closed Mondays."]],
+    ["<p>One</p><p>Two</p><p>Three</p>", ["One", "Two", "Three"]],
+    ["<div>One</div><div><br></div><div>Two</div>", ["One", "", "Two"]],
+    ["<ul><li>One</li><li>Two</li></ul>", ["One", "Two"]],
+    ["<div>One<br></div><div>Two</div>", ["One", "Two"]],
+    ["One<br><br>Two", ["One", "", "Two"]],
+    ["One<br>", ["One"]],
+    ["<br>One", ["", "One"]],
+    ["<br>", []],
+    ["<div><div>One</div></div>", ["One"]],
+    ["<div>One</div><div>\u00a0</div><div>Two</div>", ["One", "\u00a0", "Two"]],
+    ["One<br>\u00a0", ["One", "\u00a0"]],
+  ])("reads the lines of %s (#2831)", (html, lines) => {
     const root = setBody(html);
     const before = root.innerHTML;
-    expect(runsFromElement(root)).toEqual([{ kind: "text", text }]);
+    const read = runsFromElement(root);
+    expect(read.every((run) => run.kind === "text" || run.kind === "break")).toBe(true);
+    expect(read.map((run) => run.text).join("")).toBe(lines.join("\n"));
+    expect(read.filter((run) => run.kind === "break")).toHaveLength(Math.max(0, lines.length - 1));
     expect(root.innerHTML).toBe(before);
   });
 
-  it("keeps formatting on each side of a line break (#2831)", () => {
-    expect(runsFromElement(setBody("Open <strong>daily.</strong><br>Closed <em>Mondays</em>"))).toEqual([
-      { kind: "text", text: "Open " },
-      { kind: "strong", text: "daily." },
-      { kind: "text", text: " Closed " },
-      { kind: "em", text: "Mondays" },
+  it("reads the words of a selection with a newline for each line that the reader sees (#2831)", () => {
+    const text = (html: string) => plainText(runsFromElement(setBody(html)));
+    expect(text("\n  We are open daily and\n  closed on <em>Mondays</em>.\n")).toBe(" We are open daily and closed on Mondays. ");
+    expect(text("<strong>1 Main St<br>\n  Clara</strong>")).toBe("1 Main St\nClara");
+    expect(text("One <b> two</b>")).toBe("One two");
+  });
+
+  it("keeps formatting around and on each side of a line break (#2831)", () => {
+    expect(runsFromElement(setBody("<strong>1 Main St<br>Clara</strong><br><span><em>CA</em></span>"))).toEqual([
+      {
+        kind: "strong",
+        text: "1 Main St\nClara",
+        children: [
+          { kind: "text", text: "1 Main St" },
+          { kind: "break", text: "\n" },
+          { kind: "text", text: "Clara" },
+        ],
+      },
+      { kind: "break", text: "\n" },
+      { kind: "em", text: "CA" },
     ]);
   });
 
@@ -116,7 +139,11 @@ describe("runsFromElement", () => {
 
   it("flattens unrecognized markup to its text content — the honest-runs backstop", () => {
     const root = setBody('<div>block</div><span style="color:red">styled</span>');
-    expect(runsFromElement(root)).toEqual([{ kind: "text", text: "block styled" }]);
+    expect(runsFromElement(root)).toEqual([
+      { kind: "text", text: "block" },
+      { kind: "break", text: "\n" },
+      { kind: "text", text: "styled" },
+    ]);
   });
 
   it("merges adjacent text runs produced by flattening", () => {
@@ -797,6 +824,40 @@ describe("RichTextEditor", () => {
       ]);
       expect(engine.modelSync.getBlock("t1")?.richText).toEqual([{ kind: "text", text: "replaced text" }]);
     });
+
+    it("reads a line break as a newline, and writes a newline as a line break (#2831)", async () => {
+      document.body.innerHTML = `<div ${BLOCK_ID_ATTR}="t1">1 Main St<br>Clara</div>`;
+      const model = makeTextModel();
+      const engine = new WysiwygEngine(model, new FixtureHost(model));
+      const editor = new RichTextEditor(engine);
+      editor.enter("t1");
+      const el = editor.activeElementForTesting!;
+      document.getSelection()!.selectAllChildren(el);
+      const context = editor.currentSelectionContext(document)!;
+      expect(context.text).toBe("1 Main St\nClara");
+
+      editor.applyTextReplacement(context.range, "2 Main St\nSanta Clara\n");
+      expect(el.innerHTML).toBe("2 Main St<br>Santa Clara");
+      await vi.waitFor(() => expect(engine.modelSync.getBlock("t1")?.richText).toHaveLength(3));
+    });
+  });
+
+  it.each([
+    ["Hi<br>", "Hi there<br>", [{ kind: "text", text: "Hi there" }, { kind: "break", text: "\n" }]],
+    ["Hi", "Hi there<br>", [{ kind: "text", text: "Hi there" }]],
+    ["<em>Hi<br></em>", "<em>Hey<br></em>", [{ kind: "em", text: "Hey\n", children: [{ kind: "text", text: "Hey" }, { kind: "break", text: "\n" }] }]],
+  ])("keeps a line break at the end only when the page had it: %s (#2831)", async (before, after, expected) => {
+    document.body.innerHTML = `<div ${BLOCK_ID_ATTR}="t1">${before}</div>`;
+    const el = document.querySelector(`[${BLOCK_ID_ATTR}="t1"]`) as HTMLElement;
+    const model = makeTextModel();
+    model.blocks["t1"]!.richText = runsFromElement(el, { keepLastBreak: true });
+    const engine = new WysiwygEngine(model, new FixtureHost(model));
+    const editor = new RichTextEditor(engine);
+    editor.enter("t1");
+    el.innerHTML = after;
+    el.dispatchEvent(new Event("input", { bubbles: true }));
+    editor.exit();
+    await vi.waitFor(() => expect(engine.modelSync.getBlock("t1")?.richText).toEqual(expected));
   });
 });
 

@@ -337,7 +337,7 @@ public enum ComponentStructureEditBuilder {
         )
     }
 
-    /// Flattens one `RichTextRun` into the sidecar's flat `{text, marks, href?}` wire runs.
+    /// Flattens one `RichTextRun` into the sidecar's flat `{text, marks, href?, br?}` wire runs.
     /// `.link` carries no mark of its own on the wire — the sidecar's `serializeRuns` wraps in
     /// `<a href="...">` from `href` alone. A run with `children` (formatting inside formatting,
     /// e.g. italic inside bold) becomes one wire run per innermost child, each with every mark
@@ -347,7 +347,7 @@ public enum ComponentStructureEditBuilder {
         var marks = marks
         var href = href
         switch run.kind {
-        case .text: break
+        case .text, .lineBreak: break
         case .strong, .em, .code:
             if !marks.contains(run.kind.rawValue) { marks.append(run.kind.rawValue) }
         case .link:
@@ -359,6 +359,8 @@ public enum ComponentStructureEditBuilder {
         let canonical = ["strong", "em", "code"].filter(marks.contains)
         var obj: [String: JSONValue] = ["text": .string(run.text), "marks": .array(canonical.map(JSONValue.string))]
         if let href { obj["href"] = .string(href) }
+        // A sidecar that doesn't know `br` writes the run's newline, which shows as a space.
+        if run.kind == .lineBreak { obj["br"] = .bool(true) }
         return [.object(obj)]
     }
 

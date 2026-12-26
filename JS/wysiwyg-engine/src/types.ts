@@ -7,7 +7,8 @@ export type BlockId = string;
 export type PropValue = string | number | boolean | null | { [key: string]: PropValue } | PropValue[];
 
 export interface RichTextRun {
-  kind: "text" | "strong" | "em" | "link" | "code";
+  /** `"break"` is a line break inside the block (`<br>`); its `text` is `"\n"`. */
+  kind: "text" | "strong" | "em" | "link" | "code" | "break";
   text: string;
   /** Only meaningful when kind === "link". */
   href?: string;

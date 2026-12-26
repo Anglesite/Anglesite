@@ -1069,8 +1069,9 @@ extension WYSIWYGCanvasController: WYSIWYGBlockTextAccess {
     /// (#1227 PR 2 final review, Finding 1). Returning `nil` for a non-text block makes
     /// `RewriteBlockTool` reply `blockNotFound`, same as if the id didn't resolve at all.
     func blockText(_ id: String) async -> String? {
-        guard let runs = model.blocks[id]?.richText, !runs.isEmpty else { return nil }
-        return runs.map(\.text).joined()
+        guard let block = model.blocks[id], let runs = block.richText, !runs.isEmpty else { return nil }
+        // In preformatted text a newline in the source is a line the reader sees.
+        return block.componentName == "pre" ? runs.map(\.text).joined() : RichTextRun.plainText(runs)
     }
 
     /// The block currently selected in the canvas, if any — lets `RewriteBlockTool` (#1227 PR 2)
@@ -1083,7 +1084,7 @@ extension WYSIWYGCanvasController: WYSIWYGBlockTextAccess {
     /// the block's entire content).
     func submitRewrite(blockId: String, newText: String) async -> Bool {
         guard let node = model.blocks[blockId] else { return false }
-        let runs = [RichTextRun(kind: .text, text: newText, href: nil, children: nil)]
+        let runs = RichTextRun.plain(newText)
         let result = await submit(.editText(blockId: blockId, runs: runs, previousRuns: node.richText ?? []))
         if case .applied = result { return true }
         return false

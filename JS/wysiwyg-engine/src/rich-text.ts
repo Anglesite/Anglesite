@@ -14,7 +14,7 @@ const INLINE_TAG_TO_RUN_KIND: Record<string, RichTextRun["kind"]> = {
 
 /**
  * Serializes a contenteditable element's live DOM into the honest-runs vocabulary (spec §4): only
- * strong/em/link/code ever survive as anything but text. Anything else the browser's
+ * strong/em/link/code and line breaks ever survive as anything but text. Anything else the browser's
  * contenteditable implementation might inject — a stray `<div>` from a paste, a styled `<span>` —
  * is not represented; its text content flattens into the surrounding run. This is the structural
  * backstop for roundtrip honesty, independent of how careful the editing UI upstream is.
@@ -24,84 +24,119 @@ const INLINE_TAG_TO_RUN_KIND: Record<string, RichTextRun["kind"]> = {
  * composed run still carries the full flattened content, so a consumer that ignores `children`
  * gets a reasonable plain-text fallback rather than nothing.
  *
- * Runs have no line breaks, so a break the browser made (a `<br>`, or a `<div>` or `<p>` from a
- * paste) becomes a space. Without it the words on each side of the break join (#2831).
+ * A line break is a run of its own: `{ kind: "break", text: "\n" }`. A `<br>` is one, and so is the
+ * start of a new block, such as a `<div>` or `<p>` that a paste brought (#2831). A `<br>` at the very
+ * end is dropped, because browsers add one there. `keepLastBreak` keeps it: the page had its own.
  */
-export function runsFromElement(el: Element): RichTextRun[] {
-  return readRuns(breaksToSpaces(el));
+export function runsFromElement(el: Element, { keepLastBreak = false } = {}): RichTextRun[] {
+  return readRuns(withPlainBreaks(el, keepLastBreak));
 }
 
-const BREAK_SELECTOR =
-  "br, address, article, aside, blockquote, dd, div, dl, dt, figcaption, figure, footer, h1, h2, h3, h4, h5, h6, " +
+/** Whether the last thing in `runs` is a line break, inside a format or not. */
+export function endsWithBreak(runs: RichTextRun[]): boolean {
+  const last = runs[runs.length - 1];
+  if (last === undefined) return false;
+  return last.kind === "break" || endsWithBreak(last.children ?? []);
+}
+
+/**
+ * The text of `runs` as the reader sees it: a newline for each line break and nowhere else. A line
+ * wrap in the page's source is only a space there.
+ */
+export function plainText(runs: RichTextRun[]): string {
+  const raw = (run: RichTextRun): string =>
+    run.kind === "break" ? "\n" : run.children ? run.children.map(raw).join("") : run.text.replace(/[ \t\n\r\f]+/g, " ");
+  const lines = runs.map(raw).join("").replace(/ {2,}/g, " ").split("\n");
+  // The page doesn't show a space next to a line break.
+  const last = lines.length - 1;
+  return lines
+    .map((line, i) => line.slice(i > 0 && line.startsWith(" ") ? 1 : 0))
+    .map((line, i) => (i < last && line.endsWith(" ") ? line.slice(0, -1) : line))
+    .join("\n");
+}
+
+const BLOCK_SELECTOR =
+  "address, article, aside, blockquote, dd, div, dl, dt, figcaption, figure, footer, h1, h2, h3, h4, h5, h6, " +
   "header, hr, li, main, nav, ol, p, pre, section, table, td, th, tr, ul";
 
 /**
- * `el` itself when it holds no line break. Otherwise a copy with a space at each break that has
- * text on both sides and no whitespace there already. The live page isn't touched: a changed text
- * node would move the caret.
+ * `el` itself when it holds no line break. Otherwise a copy in which each `<br>` is a break the
+ * reader sees, and each place where a block starts or ends between two lines has a `<br>` too. A
+ * `<br>` at the end of a block shows nothing (browsers put one in an empty line to keep it open),
+ * so the last one goes, unless `keepLastBreak`. The live page isn't touched: that would move the caret.
  */
-function breaksToSpaces(el: Element): Element {
-  if (el.querySelector(BREAK_SELECTOR) === null) return el;
+function withPlainBreaks(el: Element, keepLastBreak: boolean): Element {
+  if (el.querySelector(`br, ${BLOCK_SELECTOR}`) === null) return el;
   const copy = el.cloneNode(true) as Element;
-  let previous = "";
-  let atBreak = false;
+  let lineHasText = false;
+  let blockEnded = false;
+  let lastBreak: Element | null = null;
+  const startLineBefore = (node: ChildNode): void => {
+    if (blockEnded) node.before(copy.ownerDocument.createElement("br"));
+    blockEnded = false;
+  };
+  const edgeOfBlock = (): void => {
+    if (lineHasText) blockEnded = true;
+    lineHasText = false;
+  };
   const visit = (node: Node): void => {
     for (const child of Array.from(node.childNodes)) {
       if (child.nodeType === Node.TEXT_NODE) {
-        const text = child.textContent ?? "";
-        if (text.length === 0) continue;
-        if (atBreak && /\S$/.test(previous) && /^\S/.test(text)) child.textContent = ` ${text}`;
-        previous = text;
-        atBreak = false;
+        // Not `trim()`: a line with only a non-breaking space in it is an empty line that shows.
+        if (/^[ \t\n\r\f]*$/.test(child.textContent ?? "")) continue;
+        startLineBefore(child);
+        lineHasText = true;
+        lastBreak = null;
       } else if (child.nodeType === Node.ELEMENT_NODE) {
-        const breaks = (child as Element).matches(BREAK_SELECTOR);
-        if (breaks) atBreak = true;
+        const element = child as Element;
+        if (element.matches("br")) {
+          startLineBefore(child);
+          lineHasText = false;
+          lastBreak = element;
+          continue;
+        }
+        const isBlock = element.matches(BLOCK_SELECTOR);
+        if (isBlock) edgeOfBlock();
         visit(child);
-        if (breaks) atBreak = true;
+        if (isBlock) edgeOfBlock();
       }
     }
   };
   visit(copy);
+  if (!keepLastBreak) (lastBreak as Element | null)?.remove();
   return copy;
 }
 
 function readRuns(el: Element): RichTextRun[] {
-  const runs: RichTextRun[] = [];
-  for (const node of Array.from(el.childNodes)) {
-    const run = runFromNode(node);
-    if (run) runs.push(run);
-  }
-  return mergeAdjacentTextRuns(runs);
+  return mergeAdjacentTextRuns(Array.from(el.childNodes).flatMap(runsFromNode));
 }
 
-function runFromNode(node: ChildNode): RichTextRun | null {
+function runsFromNode(node: ChildNode): RichTextRun[] {
   if (node.nodeType === Node.TEXT_NODE) {
     const text = node.textContent ?? "";
-    return text.length > 0 ? { kind: "text", text } : null;
+    return text.length > 0 ? [{ kind: "text", text }] : [];
   }
-  if (node.nodeType !== Node.ELEMENT_NODE) return null;
+  if (node.nodeType !== Node.ELEMENT_NODE) return [];
 
   const el = node as Element;
   const tag = el.tagName.toLowerCase();
+  if (tag === "br") return [{ kind: "break", text: "\n" }];
   const kind = INLINE_TAG_TO_RUN_KIND[tag];
-  const text = el.textContent ?? "";
-  if (text.length === 0) return null;
-
-  if (!kind) return { kind: "text", text };
+  const children = readRuns(el);
+  if (children.length === 0) return [];
+  // Unrecognized markup has no run of its own, but the formats and breaks inside it stay.
+  if (!kind) return children;
 
   // Composing two recognized formats (e.g. toggling italic on a selection already inside a bold
-  // run) nests one recognized tag inside another — an entirely ordinary editing gesture. Recurse
-  // so that composition survives a commit instead of collapsing to a single flat run via
-  // `textContent`; `children` is populated only when a genuinely nested format is present, so a
+  // run) nests one recognized tag inside another — an entirely ordinary editing gesture. Keep the
+  // children so that composition survives a commit instead of collapsing to a single flat run;
+  // `children` is populated only when a genuinely nested format or a break is present, so a
   // plain (non-composed) recognized run stays exactly as flat as before.
-  const children = readRuns(el);
-  const isComposed = children.some((child) => child.kind !== "text");
-
-  if (kind === "link") {
-    const href = el.getAttribute("href") ?? "";
-    return isComposed ? { kind, text, href, children } : { kind, text, href };
-  }
-  return isComposed ? { kind, text, children } : { kind, text };
+  const text = children.map((child) => child.text).join("");
+  const run: RichTextRun = { kind, text };
+  if (kind === "link") run.href = el.getAttribute("href") ?? "";
+  if (children.some((child) => child.kind !== "text")) run.children = children;
+  return [run];
 }
 
 function mergeAdjacentTextRuns(runs: RichTextRun[]): RichTextRun[] {
@@ -444,7 +479,7 @@ export class RichTextEditor {
       return;
     }
     // Return ends the edit and leaves the block selected (#2831). One block can't hold two
-    // paragraphs yet, so a break here would be lost when the text is saved. While an input method
+    // paragraphs yet, so there is nowhere for the new one to go. While an input method
     // is composing, Return accepts its text; WebKit reports that key with code 229.
     if (event.key === "Enter" && !event.isComposing && event.keyCode !== 229) {
       event.preventDefault();
@@ -493,13 +528,17 @@ export class RichTextEditor {
     if (!selection || selection.rangeCount === 0 || selection.isCollapsed) return null;
     const range = selection.getRangeAt(0);
     if (!this.#activeElement.contains(range.commonAncestorContainer)) return null;
-    const text = range.toString();
+    const selected = doc.createElement("div");
+    selected.append(range.cloneContents());
+    // In preformatted text a newline in the source is a line the reader sees.
+    const isPreformatted = doc.defaultView?.getComputedStyle(this.#activeElement).whiteSpace.startsWith("pre");
+    const text = isPreformatted ? range.toString() : plainText(runsFromElement(selected));
     if (text.length === 0) return null;
     return { blockId: this.#activeBlockId, range, text };
   }
 
   /**
-   * Replaces `range`'s live DOM content with `newText`, then re-serializes and submits an
+   * Replaces `range`'s live DOM content with `newText`, each newline in it as a line break, then re-serializes and submits an
    * `editText` op through the same commit path typing already uses — no positional run-splicing
    * (see plan Global Constraints): the DOM mutation plus `runsFromElement` re-serialization is
    * the "diff." `previousRuns` is this editor's `enter()`-time baseline, same invariant `#commit()`
@@ -511,13 +550,21 @@ export class RichTextEditor {
     if (this.#activeBlockId === null || this.#activeElement === null) return;
     const doc = this.#activeElement.ownerDocument;
     range.deleteContents();
-    range.insertNode(doc.createTextNode(newText));
+    const lines = newText.split(/\r?\n/);
+    while (lines.length > 1 && lines[0] === "") lines.shift();
+    while (lines.length > 1 && lines.at(-1) === "") lines.pop();
+    const replacement = doc.createDocumentFragment();
+    lines.forEach((line, index) => {
+      if (index > 0) replacement.append(doc.createElement("br"));
+      if (line !== "") replacement.append(doc.createTextNode(line));
+    });
+    range.insertNode(replacement);
     // Collapse and clear the live selection so a stray leftover Range doesn't confuse the next
     // selectionchange listener (the toolbar's own trigger, added in Task 6) into reopening itself
     // immediately after Accept.
     const selection = doc.getSelection();
     selection?.removeAllRanges();
-    const runs = runsFromElement(this.#activeElement);
+    const runs = this.#readRuns(this.#activeElement);
     void this.#engine.submit({
       kind: "editText",
       blockId: this.#activeBlockId,
@@ -776,9 +823,13 @@ export class RichTextEditor {
     }
   }
 
+  #readRuns(el: HTMLElement): RichTextRun[] {
+    return runsFromElement(el, { keepLastBreak: endsWithBreak(this.#baselineRuns) });
+  }
+
   #commit(): void {
     if (!this.#activeBlockId || !this.#activeElement) return;
-    const runs = runsFromElement(this.#activeElement);
+    const runs = this.#readRuns(this.#activeElement);
     // A touch-and-revert (type, then delete back to the exact original text before the debounce or
     // a blur/Escape flush fires) would otherwise still submit a spurious no-op editText, reaching
     // the host/undo pipeline for an edit that never actually happened.

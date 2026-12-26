@@ -42,6 +42,9 @@ public indirect enum PropValue: Codable, Equatable, Sendable {
 public struct RichTextRun: Codable, Equatable, Sendable {
     public enum Kind: String, Codable, Sendable {
         case text, strong, em, link, code
+        /// A line break inside the block (`<br>`). Its `text` is a newline, so that joined text
+        /// keeps the words on each side apart (#2831). Matches TS `"break"`.
+        case lineBreak = "break"
     }
     public var kind: Kind
     public var text: String
@@ -53,6 +56,40 @@ public struct RichTextRun: Codable, Equatable, Sendable {
         self.text = text
         self.href = href
         self.children = children
+    }
+
+    public static let lineBreak = RichTextRun(kind: .lineBreak, text: "\n")
+
+    /// The runs' text as the reader sees it: a newline for each line break and nowhere else. A line
+    /// wrap in the page's source is only a space there, so `plain(_:)` must not get it as a newline.
+    public static func plainText(_ runs: [RichTextRun]) -> String {
+        var text = ""
+        func dropSpace() { if text.last == " " { text.removeLast() } }
+        func read(_ run: RichTextRun) {
+            if run.kind == .lineBreak {
+                dropSpace()
+                text.unicodeScalars.append("\n")
+            } else if let children = run.children, !children.isEmpty {
+                children.forEach(read)
+            } else {
+                for scalar in run.text.unicodeScalars {
+                    if !" \t\n\r\u{c}".unicodeScalars.contains(scalar) {
+                        text.unicodeScalars.append(scalar)
+                    } else if let last = text.last, last != " ", last != "\n" {
+                        text.append(" ")
+                    }
+                }
+            }
+        }
+        runs.forEach(read)
+        dropSpace()
+        return text
+    }
+
+    /// Plain text as runs, with a line break for each newline between two lines.
+    public static func plain(_ text: String) -> [RichTextRun] {
+        let lines = text.trimmingCharacters(in: .newlines).split(separator: "\n", omittingEmptySubsequences: false)
+        return Array(lines.map { $0.isEmpty ? [] : [RichTextRun(kind: .text, text: String($0))] }.joined(separator: [.lineBreak]))
     }
 }
 
