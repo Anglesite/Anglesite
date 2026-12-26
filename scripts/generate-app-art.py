@@ -46,79 +46,79 @@ def smooth(a, b, x):
     t = np.clip((x-a)/(b-a), 0, 1); return t*t*(3-2*t)
 
 class Canvas:
-    def __init__(s, px, seed=1):
-        s.px, s.k = px, px/C
-        s.rng = np.random.default_rng(seed)
-        ax = (np.arange(px, dtype=np.float32)+.5)/s.k
-        s.x, s.y = np.meshgrid(ax, ax)
+    def __init__(self, px, seed=1):
+        self.px, self.k = px, px/C
+        self.rng = np.random.default_rng(seed)
+        ax = (np.arange(px, dtype=np.float32)+.5)/self.k
+        self.x, self.y = np.meshgrid(ax, ax)
         f = np.fft.fftfreq(px+2*(px//8)); fr = np.fft.rfftfreq(px+2*(px//8))
-        s.pad = px//8; s.f2 = f[:, None]**2+fr[None, :]**2
-    def blur(s, a, sigma):
-        sg = sigma*s.k
+        self.pad = px//8; self.f2 = f[:, None]**2+fr[None, :]**2
+    def blur(self, a, sigma):
+        sg = sigma*self.k
         if sg < .15: return a
-        p = np.pad(a, s.pad, mode='edge')
-        out = np.fft.irfft2(np.fft.rfft2(p)*np.exp(-2*np.pi**2*sg*sg*s.f2), s=p.shape)
-        return out[s.pad:-s.pad, s.pad:-s.pad].astype(np.float32)
-    def noise(s, sigma):
-        n = s.blur(s.rng.standard_normal((s.px, s.px)).astype(np.float32), sigma)
+        p = np.pad(a, self.pad, mode='edge')
+        out = np.fft.irfft2(np.fft.rfft2(p)*np.exp(-2*np.pi**2*sg*sg*self.f2), s=p.shape)
+        return out[self.pad:-self.pad, self.pad:-self.pad].astype(np.float32)
+    def noise(self, sigma):
+        n = self.blur(self.rng.standard_normal((self.px, self.px)).astype(np.float32), sigma)
         return n/n.std()
-    def fbm(s, sigma, octaves=5, gain=.55):
+    def fbm(self, sigma, octaves=5, gain=.55):
         t, a = 0, 1
         for _ in range(octaves):
-            t = t+a*s.noise(sigma); a *= gain; sigma /= 2
-            if sigma*s.k < .3: break
+            t = t+a*self.noise(sigma); a *= gain; sigma /= 2
+            if sigma*self.k < .3: break
         return t/t.std()
-    def spray(s, pts, R, flow=1.0, power=2.6, haze=.05, hz=2.6):
+    def spray(self, pts, R, flow=1.0, power=2.6, haze=.05, hz=2.6):
         """pts: list of (x,y,r_scale,flow). Integrates a nozzle along a Catmull-Rom curve."""
-        d = np.zeros((s.px, s.px), np.float32); P = resample(pts, step=max(2.5, R*.09))
+        d = np.zeros((self.px, self.px), np.float32); P = resample(pts, step=max(2.5, R*.09))
         for x, y, rs, fl in P:
             r = R*rs; w = r*hz*2.0
-            x0, x1 = [int(np.clip((x+q*w)*s.k, 0, s.px)) for q in (-1, 1)]
-            y0, y1 = [int(np.clip((y+q*w)*s.k, 0, s.px)) for q in (-1, 1)]
+            x0, x1 = [int(np.clip((x+q*w)*self.k, 0, self.px)) for q in (-1, 1)]
+            y0, y1 = [int(np.clip((y+q*w)*self.k, 0, self.px)) for q in (-1, 1)]
             if x1 <= x0 or y1 <= y0: continue
-            q = np.hypot(s.x[y0:y1, x0:x1]-x, s.y[y0:y1, x0:x1]-y)/r
+            q = np.hypot(self.x[y0:y1, x0:x1]-x, self.y[y0:y1, x0:x1]-y)/r
             d[y0:y1, x0:x1] += fl*flow*(np.exp(-q**power)+haze*np.exp(-(q/hz*1.6)**1.6))
         return d*max(2.5, R*.09)/R
-    def dots(s, items, ss=2):
+    def dots(self, items, ss=2):
         """items: (x,y,r,alpha) antialiased discs -> coverage"""
-        n = s.px*ss if s.px*ss <= 4096 else s.px; q = n/C
+        n = self.px*ss if self.px*ss <= 4096 else self.px; q = n/C
         im = Image.new('L', (n, n), 0); dr = ImageDraw.Draw(im)
         for x, y, r, a in items:
             rr = r*q
             if rr < .5:
                 a = a*(rr/.5)**2; rr = .5
             dr.ellipse([x*q-rr, y*q-rr, x*q+rr, y*q+rr], fill=int(255*min(1, a)))
-        if n != s.px: im = im.resize((s.px, s.px), Image.BOX)
+        if n != self.px: im = im.resize((self.px, self.px), Image.BOX)
         return np.asarray(im, np.float32)/255
-    def poly(s, polys, ss=4):
-        n = s.px*ss
-        while n > 6000: ss -= 1; n = s.px*ss
+    def poly(self, polys, ss=4):
+        n = self.px*ss
+        while n > 6000: ss -= 1; n = self.px*ss
         q = n/C; im = Image.new('L', (n, n), 0); dr = ImageDraw.Draw(im)
         for p in polys: dr.polygon([(x*q, y*q) for x, y in p], fill=255)
-        return np.asarray(im.resize((s.px, s.px), Image.BOX), np.float32)/255
-    def seg(s, x0, y0, x1, y1):
+        return np.asarray(im.resize((self.px, self.px), Image.BOX), np.float32)/255
+    def seg(self, x0, y0, x1, y1):
         dx, dy = x1-x0, y1-y0; L = dx*dx+dy*dy+1e-6
-        t = np.clip(((s.x-x0)*dx+(s.y-y0)*dy)/L, 0, 1)
-        return np.hypot(s.x-x0-t*dx, s.y-y0-t*dy), t
-    def drip(s, x, y, length, w, bulb=1.5):
+        t = np.clip(((self.x-x0)*dx+(self.y-y0)*dy)/L, 0, 1)
+        return np.hypot(self.x-x0-t*dx, self.y-y0-t*dy), t
+    def drip(self, x, y, length, w, bulb=1.5):
         """a run of wet paint: a thin tail that ends in a rounder bead"""
-        y1 = y+length; t = np.clip((s.y-y)/length, 0, 1)
-        wob = 1.6*np.sin(s.y/23+x)+.9*np.sin(s.y/9.7+x*2)
+        y1 = y+length; t = np.clip((self.y-y)/length, 0, 1)
+        wob = 1.6*np.sin(self.y/23+x)+.9*np.sin(self.y/9.7+x*2)
         r = w*(1.35-.75*t**.5)
-        body = np.abs(s.x-x-wob*.6)-r
-        body = np.where((s.y >= y) & (s.y <= y1), body, 99)
+        body = np.abs(self.x-x-wob*.6)-r
+        body = np.where((self.y >= y) & (self.y <= y1), body, 99)
         xb = x+(1.6*np.sin(y1/23+x)+.9*np.sin(y1/9.7+x*2))*.6
-        bead = np.hypot(s.x-xb, (s.y-y1)*.72)-w*.62*bulb
+        bead = np.hypot(self.x-xb, (self.y-y1)*.72)-w*.62*bulb
         d = np.minimum(body, bead)
-        aa = max(.8, 1/s.k)
+        aa = max(.8, 1/self.k)
         return np.clip(.5-d/aa, 0, 1), np.exp(-np.maximum(d, 0)/3)
-    def squircle(s, inset=100):
-        h = C/2-inset; u = np.abs(s.x-C/2)/h; v = np.abs(s.y-C/2)/h
+    def squircle(self, inset=100):
+        h = C/2-inset; u = np.abs(self.x-C/2)/h; v = np.abs(self.y-C/2)/h
         # Rounded rectangle with continuous corners (radius about 22.5 % of the side)
         r = .45; a = np.maximum(u-(1-r), 0)/r; b = np.maximum(v-(1-r), 0)/r
         d = (a**2.45+b**2.45)**(1/2.45)
         dist = np.where((a > 0) & (b > 0), (d-1)*r, np.maximum(u, v)-1)*h
-        return np.clip(.5-dist*s.k, 0, 1), dist
+        return np.clip(.5-dist*self.k, 0, 1), dist
 
 def resample(pts, step):
     P = np.array([(p+(1, 1))[:4] if len(p) < 4 else p for p in pts], float)
