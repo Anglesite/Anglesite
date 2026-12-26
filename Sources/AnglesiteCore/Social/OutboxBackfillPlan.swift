@@ -90,9 +90,14 @@ public enum OutboxBackfillPlan {
         /// All qualifying entries, sorted by ``Entry/sourceFile`` for deterministic output
         /// (filesystem enumeration order isn't stable across runs or platforms).
         public let entries: [Entry]
+        /// The files of the posts that are left out because their date can't be read (#2811), sorted.
+        public let filesWithUnreadableDate: [String]
         /// Wraps an already-built entry list — used directly only by tests; production code
         /// goes through `build`.
-        public init(entries: [Entry]) { self.entries = entries }
+        public init(entries: [Entry], filesWithUnreadableDate: [String] = []) {
+            self.entries = entries
+            self.filesWithUnreadableDate = filesWithUnreadableDate
+        }
     }
 
     /// How a collection's "target" frontmatter field (if any) becomes part of the AS2 object.
@@ -115,7 +120,7 @@ public enum OutboxBackfillPlan {
         let kind: AS2Kind
         /// Frontmatter key for the AS2 `name` (title); `nil` if this collection has no title field.
         let titleKey: String?
-        /// Date frontmatter keys to try, in order — passed straight to `SocialPublishPlan.parseDate`.
+        /// Date frontmatter keys to try, in order (see `PostDate`).
         let dateKeys: [String]
         let target: TargetTreatment
         /// Frontmatter key for a single-image field (photos) or an image-array field (albums);
@@ -171,22 +176,6 @@ public enum OutboxBackfillPlan {
         return String(trimmed.prefix(excerptMaxLength)) + "…"
     }
 
-    /// Tries each of `keys` in order against `frontmatter`, returning the first one that parses
-    /// as a date: a full ISO8601 timestamp first, then `SocialPublishPlan.parseDate(_:)` (which
-    /// adds the bare `yyyy-MM-dd` of `blog`'s `pubDate`).
-    ///
-    /// The first step is needed because `TypedContentEditor.format()` writes every other in-scope
-    /// date field with fractional seconds (`2026-06-26T12:00:00.000Z`), which
-    /// `SocialPublishPlan.parseDate(_:)` cannot parse.
-    private static func date(in frontmatter: [String: FrontmatterValue], keys: [String]) -> Date? {
-        for key in keys {
-            guard let raw = SocialPublishPlan.string(frontmatter[key]) else { continue }
-            if let date = ISO8601Timestamp.date(from: raw) { return date }
-            if let date = SocialPublishPlan.parseDate(raw) { return date }
-        }
-        return nil
-    }
-
     /// Builds the backfill plan by walking each in-scope collection directory under
     /// `<projectRoot>/src/content/`, parsing frontmatter, filtering drafts/future-dated entries
     /// (same rule as `SocialPublishPlan`), and mapping each surviving file to an `Entry`.
@@ -198,6 +187,7 @@ public enum OutboxBackfillPlan {
         let addresses = EntryAddresses(projectRoot: projectRoot)
         let contentRoot = projectRoot.appendingPathComponent("src/content", isDirectory: true)
         var entries: [Entry] = []
+        var filesWithUnreadableDate: [String] = []
 
         for spec in collections {
             // The template has no page for `posts`, so without one of the site's own their address
@@ -214,12 +204,13 @@ public enum OutboxBackfillPlan {
                 let frontmatter = Frontmatter.parse(source)
 
                 if SocialPublishPlan.isDraft(frontmatter["draft"]) { continue }
-                guard let publishedAt = date(in: frontmatter, keys: spec.dateKeys) else { continue }
-                guard publishedAt <= referenceDate else { continue }
+                let publishDate = PostDate(in: frontmatter, keys: spec.dateKeys)
 
                 let relPath = SocialPublishPlan.relativePosix(file, from: projectRoot)
                 guard let path = addresses.path(ofFile: relPath, frontmatter: frontmatter),
                       let canonical = URL(string: path, relativeTo: siteBase)?.absoluteURL else { continue }
+                if publishDate == .unreadable { filesWithUnreadableDate.append(relPath) }
+                guard let publishedAt = publishDate.date, publishedAt <= referenceDate else { continue }
 
                 let body = Frontmatter.body(source)
                 let name = spec.titleKey.flatMap { SocialPublishPlan.string(frontmatter[$0]) }
@@ -275,7 +266,9 @@ public enum OutboxBackfillPlan {
             }
         }
 
-        return Plan(entries: entries.sorted { $0.sourceFile < $1.sourceFile })
+        return Plan(
+            entries: entries.sorted { $0.sourceFile < $1.sourceFile },
+            filesWithUnreadableDate: filesWithUnreadableDate.sorted())
     }
 
     private static func attachmentURL(_ raw: String, siteBase: URL) -> Attachment? {

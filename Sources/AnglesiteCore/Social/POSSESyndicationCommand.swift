@@ -83,6 +83,13 @@ public actor POSSESyndicationCommand {
             return
         }
         var ledger = POSSESyndicationLog.load(from: configDirectory) ?? POSSESyndicationLog()
+        for entry in plan.heldEntries where entry.posseTargets.contains(where: { target in
+            normalizedPlatform(target).map { ledger.entry(sourceFile: entry.sourceFile, platform: $0) == nil } ?? false
+        }) {
+            await logError(
+                "\(entry.sourceFile) waits, because its date can't be read. Write the date like 2026-07-08",
+                source: source)
+        }
         guard plan.posseCount > 0 || !ledger.entries.isEmpty else { return }
 
         let accountCredentials = credentials(siteID, configDirectory)

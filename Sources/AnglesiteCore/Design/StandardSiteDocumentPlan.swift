@@ -65,9 +65,15 @@ public enum StandardSiteDocumentPlan {
     public struct Plan: Equatable, Sendable {
         /// The plan's entries, sorted by source file for stable output.
         public let entries: [Entry]
+        /// The posts whose date can't be read, by file, with the path of each one's page (#2811). The
+        /// date can be a future one, so these get no new record, and a record they have stays as it is.
+        public let heldPaths: [String: String]
 
         /// Memberwise initializer, public for tests.
-        public init(entries: [Entry]) { self.entries = entries }
+        public init(entries: [Entry], heldPaths: [String: String] = [:]) {
+            self.entries = entries
+            self.heldPaths = heldPaths
+        }
     }
 
     /// Builds the document plan for a site's Astro project root (`Source/`): every non-draft,
@@ -77,6 +83,7 @@ public enum StandardSiteDocumentPlan {
         let contentRoot = projectRoot.appendingPathComponent("src/content", isDirectory: true)
         let files = SocialPublishPlan.walk(contentRoot)
             .filter { SocialPublishPlan.entryExtensions.contains($0.pathExtension.lowercased()) }
+        var heldPaths: [String: String] = [:]
         let entries = files.compactMap { file -> Entry? in
             guard let source = try? String(contentsOf: file, encoding: .utf8) else { return nil }
             let frontmatter = Frontmatter.parse(source)
@@ -87,11 +94,12 @@ public enum StandardSiteDocumentPlan {
                 for: relPath, frontmatter: frontmatter, addresses: addresses) else { return nil }
 
             let mtime = mtime(file)
-            let publishedAt = SocialPublishPlan.parseDate(
-                SocialPublishPlan.string(frontmatter["publishDate"])
-                    ?? SocialPublishPlan.string(frontmatter["pubDate"])
-                    ?? SocialPublishPlan.string(frontmatter["date"])
-            ) ?? mtime
+            let publishDate = PostDate(in: frontmatter, keys: ["publishDate", "pubDate", "date"])
+            if publishDate == .unreadable {
+                heldPaths[relPath] = path
+                return nil
+            }
+            let publishedAt = publishDate.date ?? mtime
             guard publishedAt <= referenceDate else { return nil }
             let updatedAt = mtime > publishedAt ? mtime : nil
 
@@ -108,7 +116,7 @@ public enum StandardSiteDocumentPlan {
                 coverImageSourcePath: coverImageSourcePath
             )
         }
-        return Plan(entries: entries.sorted { $0.sourceFile < $1.sourceFile })
+        return Plan(entries: entries.sorted { $0.sourceFile < $1.sourceFile }, heldPaths: heldPaths)
     }
 
     /// A readable title from the path's last part, for an entry that has none.

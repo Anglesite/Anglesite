@@ -70,6 +70,12 @@ public struct ActivityPubOutboxBackfill: Sendable {
         confirmAddress: @Sendable () async -> Bool = { true }
     ) async -> [Outcome] {
         let plan = OutboxBackfillPlan.build(projectRoot: siteDirectory, siteBase: siteBase, referenceDate: referenceDate)
+        for file in plan.filesWithUnreadableDate {
+            await LogCenter.shared.append(
+                source: "activitypub-backfill:\(siteID)", stream: .stderr,
+                text: "\(file) isn't in the outbox, because its date can't be read. Write the date like 2026-07-08"
+            )
+        }
         guard !plan.entries.isEmpty else { return [] }
 
         // `try?` on a throwing function that itself returns `String?` auto-flattens to `String?`
