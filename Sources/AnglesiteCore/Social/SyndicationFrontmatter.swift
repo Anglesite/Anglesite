@@ -54,7 +54,10 @@ public enum SyndicationFrontmatter {
             // collapse to block form rather than appending after the key line.
             let toAdd = newURLs.filter { !inlineItems.contains($0) }
             guard !toAdd.isEmpty else { return contents }
-            let blockLines = ["syndication:"] + (inlineItems + toAdd).map { "  - \($0)" }
+            // The comment after the value stays on the key's line.
+            let text = Frontmatter.splitKeyValue(lines[keyIndex])?.value ?? ""
+            let comment = text.dropFirst(Frontmatter.withoutComment(text).count)
+            let blockLines = ["syndication:\(comment)"] + (inlineItems + toAdd).map { "  - \($0)" }
             lines.replaceSubrange(keyIndex...keyIndex, with: blockLines)
             return finish(lines.joined(separator: "\n"))
         }
@@ -64,7 +67,7 @@ public enum SyndicationFrontmatter {
         var itemEnd = keyIndex + 1
         var existing = Set<String>()
         while itemEnd < closing, let item = Frontmatter.blockArrayItem(lines[itemEnd]) {
-            existing.insert(Frontmatter.unquote(item))
+            existing.insert(Frontmatter.unquote(Frontmatter.withoutComment(item)))
             itemEnd += 1
         }
         let toAdd = newURLs.filter { !existing.contains($0) }
@@ -80,9 +83,9 @@ public enum SyndicationFrontmatter {
     /// Value parsing delegates to `Frontmatter.parseScalarOrArray` so quoting and inline-array
     /// semantics match the canonical reader.
     private static func inlineListItems(_ line: String) -> [String]? {
-        guard let (key, raw) = Frontmatter.splitKeyValue(line),
-              key == "syndication", !raw.isEmpty
-        else { return nil }
+        guard let (key, text) = Frontmatter.splitKeyValue(line), key == "syndication" else { return nil }
+        let raw = Frontmatter.withoutComment(text)
+        guard !raw.isEmpty else { return nil }
         switch Frontmatter.parseScalarOrArray(raw) {
         case .array(let items): return items.filter { !$0.isEmpty }
         case .string(let s): return s.isEmpty ? [] : [s]

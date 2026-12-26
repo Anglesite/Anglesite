@@ -24,6 +24,9 @@ public struct FrontmatterDocument: Equatable, Sendable {
         var verbatim: [String]?        // original source lines; nil once a key segment is mutated
         /// `true` when the source lines hold more than `value` does; see `isReadInFull(_:)`.
         var hasMore = false
+        /// The comment at the end of the key's own line, with the spaces before it. It stays when the
+        /// value is edited.
+        var comment = ""
     }
 
     private var segments: [Segment]
@@ -102,7 +105,9 @@ public struct FrontmatterDocument: Equatable, Sendable {
             if let verbatim = seg.verbatim {
                 lines.append(contentsOf: verbatim)
             } else if let key = seg.key, let value = seg.value {
-                lines.append(Self.render(key: key, value: value))
+                let rendered = Self.render(key: key, value: value).split(separator: "\n", maxSplits: 1)
+                lines.append(rendered[0] + seg.comment)
+                lines += rendered.dropFirst().map(String.init)
             }
         }
         lines.append("---")
@@ -149,12 +154,15 @@ public struct FrontmatterDocument: Equatable, Sendable {
                 j += 1
                 continue
             }
-            guard let (key, rawValue) = Frontmatter.splitKeyValue(line) else {
+            guard let (key, text) = Frontmatter.splitKeyValue(line) else {
                 segments.append(Segment(key: nil, value: nil, verbatim: [line]))
                 j += 1
                 continue
             }
 
+            let rawValue = Frontmatter.withoutComment(text)
+            var comment = String(text.dropFirst(rawValue.count))
+            if comment.hasPrefix("#") { comment = " " + comment }
             var verbatim = [line]
             var hasMore = false
             let value: FrontmatterValue
@@ -163,8 +171,13 @@ public struct FrontmatterDocument: Equatable, Sendable {
                 // Text over several lines (`description: >-`) belongs to its key: re-rendering only
                 // the key's own line would leave the rest behind and break the file.
                 let read = Frontmatter.value(rawValue, continuedBy: continuation)
-                value = read ?? .string(rawValue)
+                value = read ?? (rawValue.isEmpty ? Frontmatter.onlyValue(in: continuation) : nil) ?? .string(rawValue)
                 hasMore = read == nil
+                // This comment is between the items of a `[list]`, not after the value.
+                if rawValue.hasPrefix("["), !comment.isEmpty {
+                    hasMore = true
+                    comment = ""
+                }
                 verbatim += continuation
                 j += 1 + continuation.count
             } else if rawValue.isEmpty {
@@ -206,19 +219,26 @@ public struct FrontmatterDocument: Equatable, Sendable {
                 var records: [[FrontmatterRecordField]] = []
                 var items: [String] = []
                 var sawContinuation = false
+                // An edit writes the whole list again, without the comments in it.
+                var hasComment = false
+                func read(_ text: String) -> String {
+                    let value = Frontmatter.withoutComment(text)
+                    if value != text { hasComment = true }
+                    return value
+                }
                 var k = j + 1
                 while k < block.count, let itemText = Frontmatter.blockArrayItem(block[k]) {
                     let itemIndent = dashIndent(of: block[k])
                     var record: [FrontmatterRecordField] = []
                     if let (fieldKey, fieldRaw) = Frontmatter.splitKeyValue(itemText) {
-                        record.append(FrontmatterRecordField(fieldKey, Frontmatter.parseScalarOrArray(fieldRaw)))
+                        record.append(FrontmatterRecordField(fieldKey, Frontmatter.parseScalarOrArray(read(fieldRaw))))
                     }
-                    items.append(Frontmatter.unquote(itemText))
+                    items.append(Frontmatter.unquote(read(itemText)))
                     verbatim.append(block[k])
                     k += 1
                     while k < block.count,
                           let (fieldKey, fieldRaw) = recordContinuation(block[k], dashIndent: itemIndent) {
-                        record.append(FrontmatterRecordField(fieldKey, Frontmatter.parseScalarOrArray(fieldRaw)))
+                        record.append(FrontmatterRecordField(fieldKey, Frontmatter.parseScalarOrArray(read(fieldRaw))))
                         verbatim.append(block[k])
                         sawContinuation = true
                         k += 1
@@ -237,14 +257,14 @@ public struct FrontmatterDocument: Equatable, Sendable {
                 // lines, or one after a comment.
                 let rest = Self.listRemainder(block[k...])
                 verbatim += rest
-                hasMore = !rest.isEmpty
+                hasMore = !rest.isEmpty || hasComment
                 j = k + rest.count
             } else {
                 value = Frontmatter.parseScalarOrArray(rawValue)
                 j += 1
             }
             indexByKey[key] = segments.count
-            segments.append(Segment(key: key, value: value, verbatim: verbatim, hasMore: hasMore))
+            segments.append(Segment(key: key, value: value, verbatim: verbatim, hasMore: hasMore, comment: comment))
         }
         return FrontmatterDocument(segments: segments, indexByKey: indexByKey, body: body,
                                    newline: newline, hadFrontmatter: true, hasBodySection: hasBodySection)

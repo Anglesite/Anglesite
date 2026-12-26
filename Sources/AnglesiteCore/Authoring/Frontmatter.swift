@@ -97,7 +97,7 @@ public enum Frontmatter {
                 var items: [String] = []
                 var j = i + 1
                 while j < lines.count, let item = blockArrayItem(lines[j]) {
-                    items.append(unquote(item))
+                    items.append(unquote(withoutComment(item)))
                     j += 1
                 }
                 if !items.isEmpty {
@@ -181,13 +181,15 @@ public enum Frontmatter {
     /// quotes and has a space before it.
     /// - Parameter text: The text after the key's colon, trimmed.
     static func withoutComment(_ text: String) -> String {
-        // In other text a quote is only a character: `It's`.
-        let canHaveQuotes = text.first.map { "\"'[{".contains($0) } ?? false
+        let isList = text.hasPrefix("[") || text.hasPrefix("{")
         var quote: Character?
         var isEscaped = false
+        // A quote opens only at the start of a value: in `It's` it is a character.
+        var canOpen = true
         var isAfterSpace = true
         for index in text.indices {
             let character = text[index]
+            let isSpace = character == " " || character == "\t"
             if let open = quote {
                 if isEscaped {
                     isEscaped = false
@@ -195,13 +197,18 @@ public enum Frontmatter {
                     isEscaped = true
                 } else if character == open {
                     quote = nil
+                    // `''` in single quotes is an apostrophe, so the second one opens them again.
+                    canOpen = character == "'"
                 }
-            } else if canHaveQuotes, character == "\"" || character == "'" {
+            } else if canOpen, character == "\"" || character == "'" {
                 quote = character
+                canOpen = false
             } else if character == "#", isAfterSpace {
                 return text[..<index].trimmingCharacters(in: .whitespaces)
+            } else if !isSpace {
+                canOpen = isList && "[{,:".contains(character)
             }
-            isAfterSpace = character == " " || character == "\t"
+            isAfterSpace = isSpace
         }
         return text
     }
@@ -209,9 +216,9 @@ public enum Frontmatter {
     /// The value under a bare `key:` when only comments are with it, read as if it were on the key's
     /// own line. `nil` for more than one line, and for a map.
     ///
-    /// Only `parse` uses this. `FrontmatterDocument` must not take such a value as read in full,
-    /// because an edit would then remove the comments.
-    private static func onlyValue(in lines: ArraySlice<String>) -> FrontmatterValue? {
+    /// `FrontmatterDocument` must not take such a value as read in full, because an edit would then
+    /// remove the comments.
+    static func onlyValue(in lines: ArraySlice<String>) -> FrontmatterValue? {
         let texts = lines.map { withoutComment($0.trimmingCharacters(in: .whitespaces)) }.filter { !$0.isEmpty }
         guard texts.count == 1, !isMapEntry(texts[0]) else { return nil }
         return parseScalarOrArray(texts[0])
@@ -340,8 +347,8 @@ public enum Frontmatter {
 
     /// Also consumed by `FrontmatterDocument` for consistent scalar/array parsing semantics.
     static func parseScalarOrArray(_ raw: String) -> FrontmatterValue {
-        if raw == "true" { return .bool(true) }
-        if raw == "false" { return .bool(false) }
+        if ["true", "True", "TRUE"].contains(raw) { return .bool(true) }
+        if ["false", "False", "FALSE"].contains(raw) { return .bool(false) }
         if raw.hasPrefix("["), raw.hasSuffix("]") {
             let inner = String(raw.dropFirst().dropLast()).trimmingCharacters(in: .whitespaces)
             if inner.isEmpty { return .array([]) }

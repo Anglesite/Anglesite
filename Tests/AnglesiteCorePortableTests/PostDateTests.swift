@@ -93,13 +93,66 @@ struct PostDateTests {
         #expect(Frontmatter.parse("---\ntitle: \(value)\n---\n")["title"] == .string(expected))
     }
 
-    @Test("an edit replaces a key in quotes, and never removes a comment that the form can't show")
-    func editorKeepsOneKey() {
-        var document = FrontmatterDocument.parse("---\n\"title\": Old\ndraft : true\n---\nHi.\n")
+    @Test("a comment isn't part of a list's items")
+    func listComments() {
+        let post = Frontmatter.parse(
+            "---\nposse: # where\n  - mastodon # main\n  - 'a # b'\ntags: [what's new, \"c # d\"] # note\n---\n")
+        #expect(post["posse"] == .array(["mastodon", "a # b"]))
+        #expect(post["tags"] == .array(["what's new", "c # d"]))
+    }
+
+    @Test("an edit changes the value of a line, and leaves its comment")
+    func editorKeepsComments() {
+        let source = """
+        ---
+        "title": Old # working title
+        draft : true # wip
+        tags: [a] # topics
+        posse:
+          - mastodon # main
+        pubDate:
+          2027-01-30 # soon
+        ---
+        Hi.
+
+        """
+        var document = FrontmatterDocument.parse(source)
+        #expect(document.serialized() == source)
+        #expect(document.value(for: "draft") == .bool(true))
+        #expect(document.value(for: "posse") == .array(["mastodon"]))
+        #expect(document.value(for: "pubDate") == .string("2027-01-30"))
+        // An edit writes these whole, without the comments in them, so a form shows them locked.
+        #expect(!document.isReadInFull("posse"))
+        #expect(!document.isReadInFull("pubDate"))
+
         document.set(.string("New"), for: "title")
         document.set(.bool(false), for: "draft")
-        #expect(document.serialized() == "---\ntitle: \"New\"\ndraft: false\n---\nHi.\n")
-        #expect(!FrontmatterDocument.parse("---\npubDate:\n  2027-01-30 # soon\n---\n").isReadInFull("pubDate"))
+        document.set(.array(["a", "b"]), for: "tags")
+        #expect(document.serialized() == """
+        ---
+        title: "New" # working title
+        draft: false # wip
+        tags: # topics
+          - "a"
+          - "b"
+        posse:
+          - mastodon # main
+        pubDate:
+          2027-01-30 # soon
+        ---
+        Hi.
+
+        """)
+    }
+
+    @Test("adding a syndication address leaves the comment on the key's line", arguments: [
+        ("syndication: # later", "syndication: # later\n  - https://b.example/"),
+        ("syndication: [https://a.example/] # mine", "syndication: # mine\n  - https://a.example/\n  - https://b.example/"),
+        ("syndication:\n  - https://b.example/ # there", "syndication:\n  - https://b.example/ # there"),
+    ])
+    func syndicationComments(line: String, expected: String) {
+        #expect(SyndicationFrontmatter.adding(urls: ["https://b.example/"], to: "---\n\(line)\n---\nHi.\n")
+            == "---\n\(expected)\n---\nHi.\n")
     }
 
     // MARK: - What goes out
@@ -123,6 +176,7 @@ struct PostDateTests {
 
     @Test("a draft is never sent, however its line is written", arguments: [
         "\"draft\": true", "draft : true", "draft: true # not yet", "draft:\n  true",
+        "draft:\n  true # not yet", "draft: True",
     ])
     func draftIsKeptBack(line: String) throws {
         let note = Self.note("2026-01-01", target: "one").replacingOccurrences(of: "posse:", with: "\(line)\nposse:")
@@ -134,6 +188,9 @@ struct PostDateTests {
         #expect(StandardSiteDocumentPlan.build(projectRoot: root, referenceDate: Self.today).entries.isEmpty)
         #expect(OutboxBackfillPlan.build(projectRoot: root, siteBase: Self.site, referenceDate: Self.today).entries.isEmpty)
         #expect(ContentScanner.scan(projectRoot: root, siteID: "site").posts.map(\.draft) == [true])
+        // Micropub takes the status of a post from this value.
+        let descriptor = try #require(ContentTypeRegistry().descriptor(id: "note"))
+        #expect(TypedContentEditor.read(note, descriptor: descriptor)["draft"] == .flag(true))
     }
 
     @Test("a past date in any form is the date everywhere")
