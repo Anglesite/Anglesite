@@ -20,20 +20,32 @@ struct StaticSiteDeployTests {
         return package
     }
 
-    /// Installs a `cf` that says where it runs, with what, and what it can see.
+    /// Where the tests' container keeps what the app brings: `ANGLESITE_HOME` in ``run(_:in:secrets:)``.
+    private static func home(for site: URL) -> URL {
+        site.deletingLastPathComponent().appendingPathComponent("home", isDirectory: true)
+    }
+
+    /// Installs two of `cf`, the site's and the app's own, that say which they are, where they run,
+    /// with what, and what they can see.
     private static func installTools(in site: URL, buildStatus: Int = 0) throws {
-        let bin = site.appendingPathComponent("node_modules/.bin/cf")
+        try installTool("cf", at: site.appendingPathComponent("node_modules/.bin/cf"), buildStatus: buildStatus)
+        try installTool("app's cf", at: home(for: site).appendingPathComponent("publish-tool/node_modules/cf/bin/cf"))
         let plugin = site.appendingPathComponent("node_modules/@cloudflare/vite-plugin/package.json")
         let worker = site.appendingPathComponent(StaticSiteWorker.entryPath)
-        for file in [bin, plugin, worker] {
+        for file in [plugin, worker] {
             try FileManager.default.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
         }
         try "{}".write(to: plugin, atomically: true, encoding: .utf8)
         try "export default {};\n".write(to: worker, atomically: true, encoding: .utf8)
+    }
+
+    private static func installTool(_ name: String, at bin: URL, buildStatus: Int = 0) throws {
+        try FileManager.default.createDirectory(at: bin.deletingLastPathComponent(), withIntermediateDirectories: true)
         let key = CloudflareInvocation.deploySecretsEnvironmentKey
         try """
             #!/bin/sh
-            echo "$(basename "$PWD"): cf $*"
+            echo "$(basename "$PWD"): \(name) $*"
+            if [ "\(name)" != cf ] && [ -z "$CF_DELEGATION" ]; then echo "would hand over to the site's cf"; fi
             echo "secrets:${\(key)-none} token:${CLOUDFLARE_API_TOKEN-none} stdin:$(cat)"
             if [ "$1" = build ]; then exit \(buildStatus); fi
             """.write(to: bin, atomically: true, encoding: .utf8)
@@ -44,6 +56,7 @@ struct StaticSiteDeployTests {
     private static func run(_ argv: [String], in site: URL, secrets: String? = nil) async throws -> (status: Int32, output: String) {
         var environment = ["PATH": "/usr/bin:/bin", "CLOUDFLARE_API_TOKEN": "tok"]
         environment[CloudflareInvocation.deploySecretsEnvironmentKey] = secrets
+        environment["ANGLESITE_HOME"] = home(for: site).path
         let result = try await ProcessSupervisor.shared.run(
             source: "test", executable: URL(fileURLWithPath: "/usr/bin/env"), arguments: argv, environment: environment,
             currentDirectoryURL: site, logCenter: LogCenter())
@@ -76,7 +89,7 @@ struct StaticSiteDeployTests {
         #expect(result.output == """
             worker: cf build
             secrets:none token:none stdin:
-            worker: cf deploy --no-provision --force --prebuilt --message 2 changes --secrets-file /dev/stdin
+            publish: app's cf deploy --prebuilt --no-provision --force --message 2 changes --secrets-file /dev/stdin
             secrets:none token:tok stdin:{"K":"k$y'1"}
 
             """)
@@ -115,10 +128,14 @@ struct StaticSiteDeployTests {
         let result = try await Self.publish(package)
 
         #expect(result.output == """
-            worker: cf deploy --no-provision --force ../../dist --message 2 changes
+            worker: app's cf deploy ../../dist --no-provision --force --message 2 changes
             secrets:none token:tok stdin:
 
             """)
+        // Its `cloudflare.config.ts` imports `cf/config`, which must come from the app's copy too.
+        let modules = package.sourceURL.appendingPathComponent(CloudflareConfigFile.staticSiteDirectory + "/node_modules")
+        #expect(modules.resolvingSymlinksInPath().path
+            == Self.home(for: package.sourceURL).appendingPathComponent("publish-tool/node_modules").resolvingSymlinksInPath().path)
     }
 
     @Test("a Worker that doesn't build is never deployed")
@@ -128,7 +145,7 @@ struct StaticSiteDeployTests {
         try Self.installTools(in: package.sourceURL, buildStatus: 7)
         let result = try await Self.publish(package)
         #expect(result.status == 7)
-        #expect(!result.output.contains("cf deploy"))
+        #expect(!result.output.contains("deploy"))
     }
 
     @Test("a site without cf's packages, or with Astro's Cloudflare adapter, stops with a reason that the owner sees", .enabled(if: HostPlatform.isPOSIX, "runs the container's script"))
@@ -139,9 +156,13 @@ struct StaticSiteDeployTests {
             let result = try await Self.publish(package)
             return CloudflareInvocation.stopReason(exitCode: result.status, output: result.output)
         }
-        #expect(try await reason() == CloudflareInvocation.cfMissingReason)
+        #expect(try await reason() == CloudflareInvocation.toolMissingReason)
         try Self.installTools(in: package.sourceURL)
         #expect(try await reason() == nil)
+        let siteTool = package.sourceURL.appendingPathComponent("node_modules/.bin/cf")
+        try FileManager.default.moveItem(at: siteTool, to: siteTool.appendingPathExtension("away"))
+        #expect(try await reason() == CloudflareInvocation.cfMissingReason)
+        try FileManager.default.moveItem(at: siteTool.appendingPathExtension("away"), to: siteTool)
         // #2773: a feature needs the Worker, and the site has none.
         let worker = package.sourceURL.appendingPathComponent(StaticSiteWorker.entryPath)
         try FileManager.default.moveItem(at: worker, to: worker.appendingPathExtension("away"))
@@ -163,7 +184,7 @@ struct StaticSiteDeployTests {
         #expect(CloudflareInvocation.stopReason(exitCode: 2, output: "cf's own failure") == nil)
     }
 
-    @Test("a cf step runs the site's own cf, and a missing one stops the publish")
+    @Test("a cf step runs the app's own cf, away from the site's directory, and a missing one stops the publish")
     func cfStep() async throws {
         let package = try Self.makeSite(config: nil)
         defer { try? FileManager.default.removeItem(at: package.url) }
@@ -171,10 +192,52 @@ struct StaticSiteDeployTests {
             for: .cfSubcommand(args: ["d1", "create", "--name", "news $(id)"]),
             siteDirectory: package.sourceURL, configDirectory: package.configURL)
         let missing = try await Self.run(argv, in: package.sourceURL)
-        #expect(missing.status == CloudflareInvocation.cfMissingExitCode)
-        #expect(missing.output.contains(CloudflareInvocation.cfMissingReason))
+        #expect(missing.status == CloudflareInvocation.toolMissingExitCode)
+        #expect(missing.output.contains(CloudflareInvocation.toolMissingReason))
         try Self.installTools(in: package.sourceURL)
-        #expect(try await Self.run(argv, in: package.sourceURL).output.contains("cf d1 create --name news $(id)\n"))
+        #expect(try await Self.run(argv, in: package.sourceURL).output == """
+            publish-tool: app's cf d1 create --name news $(id)
+            secrets:none token:tok stdin:
+
+            """)
+        // The migrations are in the site.
+        let migrations = ContainerDeployExecutor.guestArgv(
+            for: .cfSubcommand(args: ["d1", "migrations", "apply", "db", "--dir", "worker/migrations"]),
+            siteDirectory: package.sourceURL, configDirectory: package.configURL)
+        #expect(try await Self.run(migrations, in: package.sourceURL).output.contains(
+            "app's cf d1 migrations apply db --dir \(package.sourceURL.resolvingSymlinksInPath().path)/worker/migrations\n"))
+    }
+
+    @Test("an EmDash build is deployed with the app's own cf, from a directory with nothing else of the site",
+          .enabled(if: HostPlatform.isPOSIX, "runs the container's script"))
+    func prebuiltDirectory() async throws {
+        let package = try Self.makeSite(config: nil)
+        defer { try? FileManager.default.removeItem(at: package.url) }
+        try Self.installTools(in: package.sourceURL)
+        let tool = Self.home(for: package.sourceURL).appendingPathComponent("publish-tool/node_modules/cf/bin/cf")
+        try "#!/bin/sh\nfind . -type f\necho \"$*\"\nexit 9\n".write(to: tool, atomically: true, encoding: .utf8)
+        try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: tool.path)
+        let headers = package.sourceURL.appendingPathComponent(".cloudflare/output/v1/workers/default/assets/_headers")
+        try FileManager.default.createDirectory(at: headers.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try "/*\n".write(to: headers, atomically: true, encoding: .utf8)
+        try "".write(to: package.sourceURL.appendingPathComponent("cloudflare.config.ts"), atomically: true, encoding: .utf8)
+
+        let result = try await Self.run(
+            ["sh", "-c", CloudflareInvocation.deployScript, "sh", "--message", "m"], in: package.sourceURL)
+
+        #expect(result.status == 9)
+        #expect(result.output == """
+            ./.cloudflare/output/v1/workers/default/assets/_headers
+            deploy --prebuilt --no-provision --message m
+
+            """)
+        // The domain check reads it after the publish.
+        #expect(FileManager.default.fileExists(atPath: headers.path))
+    }
+
+    @Test("check-static-worker.sh gets the tool ready with the script that a publish runs")
+    func toolFixture() throws {
+        #expect(try Self.fixture("prepare-tool.sh") == CloudflareInvocation.prepareTool)
     }
 
     @Test("only the deploy stages the site's Cloudflare settings, and stops when there are none")
@@ -318,6 +381,6 @@ struct StaticSiteDeployTests {
 
         #expect(argv.suffix(2) == ["sh", "news-src"])
         #expect(argv[2].hasSuffix(
-            "&& node_modules/.bin/cf r2 objects put \"source/$1.tar.gz\" --bucket-name \"$1\" --file /tmp/source-bundle.tar.gz </dev/null"))
+            "&& cd \"$tool\" && export CF_DELEGATION=1 && \"$cf\" r2 objects put \"source/$1.tar.gz\" --bucket-name \"$1\" --file /tmp/source-bundle.tar.gz </dev/null"))
     }
 }
