@@ -507,7 +507,33 @@ export class RichTextEditor {
   #onEditingChange: ((editing: boolean) => void) | undefined;
   /** The selection saved by `beginLinkEdit`, while the native link popover holds the session. */
   #held: HeldLinkSelection | null = null;
-  #onInput = () => this.#committer.notifyChange();
+  #onInput = () => {
+    this.#plainSpace();
+    this.#committer.notifyChange();
+  };
+
+  /** The non-breaking space that `keepSpaceAtEnd` put in, until there is text after it. */
+  #spaceAtEnd: { text: Text; at: number } | null = null;
+
+  /**
+   * Makes the space at `at` a non-breaking one, for a caret at the end of a text: a page doesn't show
+   * a plain space there, and a browser drops it when the owner types on. A browser does this itself
+   * for a space that is typed. With text after it, the space is a plain one again.
+   */
+  keepSpaceAtEnd(text: Text, at: number): void {
+    text.replaceData(at, 1, "\u00a0");
+    this.#spaceAtEnd = { text, at };
+  }
+
+  #plainSpace(): void {
+    if (!this.#spaceAtEnd) return;
+    const { text, at } = this.#spaceAtEnd;
+    const next = text.data[at + 1];
+    if (text.data[at] === "\u00a0" && next === undefined && text.isConnected) return; // still at the end
+    this.#spaceAtEnd = null;
+    if (text.data[at] === "\u00a0" && next !== undefined && next.trim() !== "") text.replaceData(at, 1, " ");
+  }
+
   /**
    * Blur no longer ends the session on the spot (#2216). While a link edit holds the session,
    * blur is expected — focus is in the native URL field — and is ignored. Otherwise the exit waits

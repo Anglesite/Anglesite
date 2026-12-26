@@ -148,6 +148,14 @@ describe("Markdown in text (#2831)", () => {
     expect(engine.modelSync.current.blocks.n1!.richText!.map((r) => r.text).join("").replaceAll("\u00a0", " ")).toBe(typed.replace(/[*`]/g, ""));
   });
 
+  it("has a plain space after the format once there is text after it", () => {
+    edit();
+    type("*a* ");
+    expect(page()).toBe("<p><em>a</em>&nbsp;</p>");
+    type("b");
+    expect(page()).toBe("<p><em>a</em> b</p>");
+  });
+
   it.each(["2*3*4", "a ** b **", "a * b *", "snake `", "`**x**`"])("%s stays as it is", (typed) => {
     edit();
     type(typed);

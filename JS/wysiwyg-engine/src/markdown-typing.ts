@@ -131,17 +131,17 @@ export class MarkdownTyping {
     if (!el?.contains(closed) || !selection?.isCollapsed || !this.#isAtEndOf(closed, selection.getRangeAt(0))) return;
     event.preventDefault();
     const next = closed.nextSibling;
-    // A plain space at the end of a block doesn't show; see `SlashMenu.choose`.
-    const typed = event.data === " " && !next?.textContent ? "\u00a0" : event.data;
+    const isAtEnd = !next?.textContent;
     let text: Text;
     if (next?.nodeType === 3 /* Node.TEXT_NODE */) {
       text = next as Text;
-      text.insertData(0, typed);
+      text.insertData(0, event.data);
     } else {
-      text = this.#doc.createTextNode(typed);
+      text = this.#doc.createTextNode(event.data);
       closed.after(text);
     }
-    selection.collapse(text, typed.length);
+    if (event.data === " " && isAtEnd) this.#richText.keepSpaceAtEnd(text, 0);
+    selection.collapse(text, event.data.length);
     this.#changed(el, event.data);
   };
 
