@@ -1,6 +1,6 @@
 # E2E Acceptance — Part 2: Create a New Website
 
-**Sequence:** Part 2 of 4 — requires Part 1's exit state (running app, empty launcher).
+**Sequence:** Part 2 of 5 — requires Part 1's exit state (running app, empty launcher).
 **Scope:** File ▸ New ▸ Site through a live previewing site window: template chooser, scaffold on disk, container boot, first render.
 
 ## Purpose

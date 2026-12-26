@@ -1,6 +1,6 @@
 # E2E Acceptance — Part 1: Initial Launch
 
-**Sequence:** Part 1 of 4 — see [e2e-acceptance-overview.md](e2e-acceptance-overview.md) for shared preconditions and the fresh-state reset.
+**Sequence:** Part 1 of 5 — see [e2e-acceptance-overview.md](e2e-acceptance-overview.md) for shared preconditions and the fresh-state reset.
 **Scope:** what a user experiences the very first time Anglesite launches: no recents, no bookmarks, no credentials, no sites.
 
 ## Purpose

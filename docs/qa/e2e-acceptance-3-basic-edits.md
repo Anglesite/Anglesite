@@ -1,6 +1,6 @@
 # E2E Acceptance — Part 3: Basic Edits
 
-**Sequence:** Part 3 of 4 — requires Part 2's exit state ("QA Bakery" open, preview ready).
+**Sequence:** Part 3 of 5 — requires Part 2's exit state ("QA Bakery" open, preview ready).
 **Scope:** the everyday editing loop: navigator + inspector edits, in-preview block editing and image drop, new page/post/component, rename/duplicate/delete, the Component Editor styles panel, save/undo/conflict semantics, and the git ledger.
 
 A PASS here (with evidence) closes the owed manual verifications **#586** (navigator content commands), **#491** (Component Editor slice-1 smoke), and — run on this sandboxed target with the git evidence recorded — **#656** (SwiftGit2 content-ops MAS smoke).
