@@ -39,19 +39,12 @@ final class StartupProgressModel {
     init(
         timingStore: StartupTimingStore = .shared,
         logCenter: LogCenter = .shared,
-        // `soundEffect` can't default directly to `DialupSoundEffectPlayer()` here: under this
-        // project's Swift 5.10 language mode (project.yml's SWIFT_VERSION, not Swift 6 mode),
-        // a default-argument expression that calls a `@MainActor`-isolated initializer is
-        // rejected as a call "in a synchronous nonisolated context," even though this
-        // initializer's enclosing type (and thus the init itself) is `@MainActor`. Defaulting
-        // to `nil` and constructing the real player in the (actor-isolated) init body sidesteps
-        // that restriction while keeping the same effective default and injectability for tests.
-        soundEffect: DialupSoundEffectPlaying? = nil,
+        soundEffect: any DialupSoundEffectPlaying = DialupSoundEffectPlayer(),
         clock: @escaping @Sendable () -> TimeInterval = { ProcessInfo.processInfo.systemUptime }
     ) {
         self.timingStore = timingStore
         self.logCenter = logCenter
-        self.soundEffect = soundEffect ?? DialupSoundEffectPlayer()
+        self.soundEffect = soundEffect
         self.clock = clock
     }
 

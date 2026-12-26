@@ -1,5 +1,7 @@
 import SwiftUI
-import AVFoundation
+// `AVCaptureSession` is not marked Sendable, but Apple's own guidance is to start and stop it on a
+// background queue, as this view does.
+@preconcurrency import AVFoundation
 
 /// Live camera QR scanner for pairing onboarding (#1431). Pure capture: every decoded string is
 /// forwarded to `onCode` on the main queue; deciding whether it's a pairing code (and ignoring
@@ -20,7 +22,7 @@ struct QRScannerView: UIViewControllerRepresentable {
 
     /// Owns the `AVCaptureSession`. A view controller (not a bare `UIView`) so session start/stop
     /// rides the appearance callbacks — backgrounding the app mid-scan tears the camera down.
-    final class ScannerViewController: UIViewController, AVCaptureMetadataOutputObjectsDelegate {
+    final class ScannerViewController: UIViewController, @MainActor AVCaptureMetadataOutputObjectsDelegate {
         var onCode: ((String) -> Void)?
 
         private let session = AVCaptureSession()
