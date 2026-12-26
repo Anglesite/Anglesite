@@ -1,4 +1,4 @@
-// swift-tools-version: 5.10
+// swift-tools-version: 6.0
 import PackageDescription
 import Foundation
 
@@ -6,9 +6,14 @@ import Foundation
 // project.yml via XcodeGen). This package exposes the supporting libraries
 // that the app target links against, and drives CI via `swift test`.
 
-// Step 1 of the Swift 6 migration: surface every data-race / isolation issue
-// as a warning under Swift 5 mode. Once the tree is clean, flip these targets
-// to the Swift 6 language mode (errors) by bumping swift-tools-version.
+// The Swift 6 migration (#1825) moves one target at a time. A target in the Swift 6 language mode
+// treats every data-race and isolation issue as an error; a target still in the Swift 5 mode shows
+// the same issues as warnings, so its log is the list of what is left to fix. The package default
+// stays Swift 5 (`swiftLanguageModes` at the end of this file) until the last target has moved.
+// Use `swift6Mode` for a new target.
+let swift6Mode: [SwiftSetting] = [
+    .swiftLanguageMode(.v6)
+]
 let strictConcurrency: [SwiftSetting] = [
     .enableUpcomingFeature("StrictConcurrency")
 ]
@@ -76,13 +81,13 @@ var packageTargets: [Target] = [
     .target(
         name: "AnglesiteSiteModel",
         path: "Sources/AnglesiteSiteModel",
-        swiftSettings: strictConcurrency
+        swiftSettings: swift6Mode
     ),
     .target(
         name: "AnglesiteQuickLookSupport",
         dependencies: ["AnglesiteSiteModel"],
         path: "Sources/AnglesiteQuickLookSupport",
-        swiftSettings: strictConcurrency
+        swiftSettings: swift6Mode
     ),
     .target(
         name: "AnglesiteCore",
@@ -98,7 +103,7 @@ var packageTargets: [Target] = [
         name: "AnglesiteBridgeCore",
         dependencies: ["AnglesiteCore"],
         path: "Sources/AnglesiteBridgeCore",
-        swiftSettings: strictConcurrency
+        swiftSettings: swift6Mode
     ),
     .target(
         name: "AnglesiteBridge",
@@ -110,7 +115,7 @@ var packageTargets: [Target] = [
         name: "AnglesiteIOS",
         dependencies: ["AnglesiteSiteModel", "AnglesiteCore"],
         path: "Sources/AnglesiteIOS",
-        swiftSettings: strictConcurrency
+        swiftSettings: swift6Mode
     ),
     .target(
         name: "AnglesiteIntents",
@@ -128,7 +133,7 @@ var packageTargets: [Target] = [
         name: "AnglesiteLANHost",
         dependencies: ["AnglesiteCore"],
         path: "Sources/AnglesiteLANHost",
-        swiftSettings: strictConcurrency
+        swiftSettings: swift6Mode
     ),
     // Test-only support shared across the test targets (e.g. the e2e prerequisite probes used by
     // both AnglesiteCoreTests and AnglesiteBridgeTests). Not exposed as a `.library` product, so
@@ -137,19 +142,19 @@ var packageTargets: [Target] = [
         name: "AnglesiteTestSupport",
         dependencies: ["AnglesiteCore"],
         path: "Tests/AnglesiteTestSupport",
-        swiftSettings: strictConcurrency
+        swiftSettings: swift6Mode
     ),
     .testTarget(
         name: "AnglesiteSiteModelTests",
         dependencies: ["AnglesiteSiteModel"],
         path: "Tests/AnglesiteSiteModelTests",
-        swiftSettings: strictConcurrency
+        swiftSettings: swift6Mode
     ),
     .testTarget(
         name: "AnglesiteQuickLookSupportTests",
         dependencies: ["AnglesiteQuickLookSupport"],
         path: "Tests/AnglesiteQuickLookSupportTests",
-        swiftSettings: strictConcurrency
+        swiftSettings: swift6Mode
     ),
     .testTarget(
         name: "AnglesiteCoreTests",
@@ -196,7 +201,7 @@ var packageTargets: [Target] = [
         name: "AnglesiteBridgeTests",
         dependencies: ["AnglesiteBridge", "AnglesiteTestSupport"],
         path: "Tests/AnglesiteBridgeTests",
-        swiftSettings: strictConcurrency
+        swiftSettings: swift6Mode
     ),
     .testTarget(
         name: "AnglesiteIOSTests",
@@ -225,7 +230,7 @@ var packageTargets: [Target] = [
         name: "AnglesiteMobileCore",
         dependencies: ["AnglesiteIOS", "AnglesiteCore"],
         path: "Sources/AnglesiteMobileCore",
-        swiftSettings: strictConcurrency
+        swiftSettings: swift6Mode
     ),
     .testTarget(
         name: "AnglesiteMobileCoreTests",
@@ -237,7 +242,7 @@ var packageTargets: [Target] = [
         name: "AnglesiteQuickLookUI",
         dependencies: ["AnglesiteQuickLookSupport", "AnglesiteSiteModel"],
         path: "Sources/AnglesiteQuickLookUI",
-        swiftSettings: strictConcurrency
+        swiftSettings: swift6Mode
     ),
     .testTarget(
         name: "AnglesiteQuickLookUITests",
@@ -248,19 +253,19 @@ var packageTargets: [Target] = [
         // `.copy` keeps its directory layout intact in the test bundle, like the other Fixtures
         // resources in this file.
         resources: [.copy("Fixtures")],
-        swiftSettings: strictConcurrency
+        swiftSettings: swift6Mode
     ),
     .target(
         name: "AnglesiteShareExtensionCore",
         dependencies: ["AnglesiteCore"],
         path: "Sources/AnglesiteShareExtensionCore",
-        swiftSettings: strictConcurrency
+        swiftSettings: swift6Mode
     ),
     .testTarget(
         name: "AnglesiteShareExtensionCoreTests",
         dependencies: ["AnglesiteShareExtensionCore", "AnglesiteCore"],
         path: "Tests/AnglesiteShareExtensionCoreTests",
-        swiftSettings: strictConcurrency
+        swiftSettings: swift6Mode
     )
 ]
 
@@ -275,9 +280,9 @@ if includeContainer {
                 .product(name: "ContainerizationExtras", package: "containerization")
             ],
             path: "Sources/AnglesiteContainer",
-            // `swift-tools-version: 5.10` silently drops `.copy()` resources whose path
-            // escapes the target directory (no warning, no error — the resource bundle
-            // just never gets the content). `Resources/container-{image,kernel,initfs}/`
+            // Under `swift-tools-version: 5.10`, SwiftPM silently dropped `.copy()` resources whose
+            // path escapes the target directory (no warning, no error — the resource bundle
+            // just never got the content). `Resources/container-{image,kernel,initfs}/`
             // are symlinked in-target here so the copy stays within
             // Sources/AnglesiteContainer while the vendored artifacts still live at the
             // top-level Resources/ alongside the rest of the app's bundled resources.
@@ -362,7 +367,7 @@ packageTargets.append(
         // `AnglesiteTestSupport` for the shared `FakeUbiquityContainerResolver`.
         dependencies: ["AnglesiteIntents", "AnglesiteCore", "AnglesiteSiteModel", "AnglesiteIOS", "AnglesiteTestSupport"],
         path: "Tests/AnglesiteIntentsTests",
-        swiftSettings: strictConcurrency
+        swiftSettings: swift6Mode
     )
 )
 #endif
@@ -414,7 +419,7 @@ packageTargets.append(contentsOf: [
         name: "anglesite-p2p-demo",
         dependencies: ["AnglesiteP2P", .product(name: "MCP", package: "swift-sdk")],
         path: "Sources/anglesite-p2p-demo",
-        swiftSettings: strictConcurrency
+        swiftSettings: swift6Mode
     ),
     .testTarget(
         name: "AnglesiteP2PTests",
@@ -441,7 +446,7 @@ packageTargets.append(contentsOf: [
         // Sources/AnglesiteCore/Container/LocalContainerControl.swift.
         dependencies: ["AnglesiteP2P", "AnglesiteCore"],
         path: "Sources/AnglesiteRemote",
-        swiftSettings: strictConcurrency
+        swiftSettings: swift6Mode
     ),
     .testTarget(
         name: "AnglesiteRemoteTests",
@@ -665,7 +670,7 @@ packageTargets.append(
         name: "AnglesiteLinuxCore",
         dependencies: ["AnglesiteCore"],
         path: "Sources/AnglesiteLinuxCore",
-        swiftSettings: strictConcurrency
+        swiftSettings: swift6Mode
     )
 )
 packageTargets.append(
@@ -673,7 +678,7 @@ packageTargets.append(
         name: "AnglesiteLinuxTests",
         dependencies: ["AnglesiteLinuxCore", "AnglesiteCore", "AnglesiteSiteModel"],
         path: "Tests/AnglesiteLinuxTests",
-        swiftSettings: strictConcurrency
+        swiftSettings: swift6Mode
     )
 )
 packageProducts.append(.library(name: "AnglesiteLinuxCore", targets: ["AnglesiteLinuxCore"]))
@@ -775,5 +780,8 @@ let package = Package(
     ],
     products: packageProducts,
     dependencies: packageDependencies,
-    targets: packageTargets
+    targets: packageTargets,
+    // From tools version 6.0 the default is Swift 6 for every target. Keep Swift 5 as the default
+    // while targets move one at a time (see `swift6Mode` at the top of this file).
+    swiftLanguageModes: [.v5]
 )
