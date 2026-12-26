@@ -16,7 +16,7 @@ struct DraftSharingTests {
         let list = urls.map { "\"\($0)\"" }.joined(separator: ", ")
         return """
             {
-              "type": "preview-deploy",
+              "type": "preview",
               "version": 1,
               "preview_id": "p1",
               "preview_name": "k7mq2w9xbd",
