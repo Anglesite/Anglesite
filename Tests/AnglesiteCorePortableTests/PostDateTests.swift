@@ -71,6 +71,37 @@ struct PostDateTests {
         #expect(PostDate(in: ["publishDate": .string("null"), "title": .string("Hi")], keys: keys) == .missing)
     }
 
+    /// Each line is one that Astro 7.5.2 reads as January 30, 2027.
+    @Test("reads the date line in each form that YAML allows", arguments: [
+        "\"pubDate\": 2027-01-30", "'pubDate': 2027-01-30", "pubDate : 2027-01-30", "\"pubDate\" : \"2027-01-30\" # soon",
+        "pubDate:\n  2027-01-30", "pubDate:\n  2027-01-30 # soon", "pubDate: # soon\n  2027-01-30",
+        "pubDate:\n  # soon\n  '2027-01-30'", "pubDate:\n  2027-01-30T00:00:00.000Z",
+    ])
+    func readsDateLine(line: String) {
+        let post = Frontmatter.parse("---\ntitle: Later\n\(line)\ntags: [a]\n---\n")
+        #expect(PostDate(in: post, keys: ["pubDate"]) == .known(Self.time("2027-01-30T00:00:00Z")))
+        #expect(post["title"] == .string("Later"))
+        #expect(post["tags"] == .array(["a"]))
+    }
+
+    @Test("a # is a comment only where YAML has one", arguments: [
+        ("C# and F#", "C# and F#"), ("https://a.example/#top", "https://a.example/#top"), ("It's # new", "It's"),
+        ("\"No # here\" # new", "No # here"), ("\"A \\\" # b\"", "A \" # b"), ("'It''s # here'", "It's # here"),
+        ("\n  https://a.example/ # new", "https://a.example/"), ("\n  name: Sam # new", ""),
+    ])
+    func comments(value: String, expected: String) {
+        #expect(Frontmatter.parse("---\ntitle: \(value)\n---\n")["title"] == .string(expected))
+    }
+
+    @Test("an edit replaces a key in quotes, and never removes a comment that the form can't show")
+    func editorKeepsOneKey() {
+        var document = FrontmatterDocument.parse("---\n\"title\": Old\ndraft : true\n---\nHi.\n")
+        document.set(.string("New"), for: "title")
+        document.set(.bool(false), for: "draft")
+        #expect(document.serialized() == "---\ntitle: \"New\"\ndraft: false\n---\nHi.\n")
+        #expect(!FrontmatterDocument.parse("---\npubDate:\n  2027-01-30 # soon\n---\n").isReadInFull("pubDate"))
+    }
+
     // MARK: - What goes out
 
     private static func note(_ date: String?, target: String) -> String {
@@ -88,6 +119,21 @@ struct PostDateTests {
         #expect(social == .init(entries: []))
         #expect(StandardSiteDocumentPlan.build(projectRoot: root, referenceDate: Self.today) == .init(entries: []))
         #expect(OutboxBackfillPlan.build(projectRoot: root, siteBase: Self.site, referenceDate: Self.today) == .init(entries: []))
+    }
+
+    @Test("a draft is never sent, however its line is written", arguments: [
+        "\"draft\": true", "draft : true", "draft: true # not yet", "draft:\n  true",
+    ])
+    func draftIsKeptBack(line: String) throws {
+        let note = Self.note("2026-01-01", target: "one").replacingOccurrences(of: "posse:", with: "\(line)\nposse:")
+        let root = try writeSiteTree(prefix: "post-date", ["src/content/notes/draft.md": note])
+        defer { try? FileManager.default.removeItem(at: root) }
+
+        let social = try SocialPublishPlan.build(projectRoot: root, siteBase: Self.site, referenceDate: Self.today)
+        #expect(social.isEmpty)
+        #expect(StandardSiteDocumentPlan.build(projectRoot: root, referenceDate: Self.today).entries.isEmpty)
+        #expect(OutboxBackfillPlan.build(projectRoot: root, siteBase: Self.site, referenceDate: Self.today).entries.isEmpty)
+        #expect(ContentScanner.scan(projectRoot: root, siteID: "site").posts.map(\.draft) == [true])
     }
 
     @Test("a past date in any form is the date everywhere")
@@ -168,8 +214,8 @@ struct PostDateTests {
             credentials: { _, _ in
                 .init(mastodon: .init(baseURL: URL(string: "https://mastodon.example")!, accessToken: "t"))
             },
-            transport: { _ in
-                Issue.record("a post with an unreadable date was sent")
+            transport: { request in
+                if request.url?.path == "/api/v1/statuses" { Issue.record("a post with an unreadable date was sent") }
                 throw URLError(.cancelled)
             },
             logCenter: logCenter)
@@ -180,6 +226,17 @@ struct PostDateTests {
         let lines = await logCenter.snapshot().map(\.text)
         #expect(lines.count == 1)
         #expect(lines.first?.contains("src/content/notes/unclear.md waits") == true)
+
+        // The same page was cross-posted from a file with another name: nothing waits.
+        var ledger = POSSESyndicationLog()
+        ledger.record(.init(
+            sourceFile: "src/content/notes/unclear.mdx", canonicalURL: URL(string: "https://mysite.test/notes/unclear/")!,
+            platform: "mastodon", syndicationURL: URL(string: "https://mastodon.example/@me/1")!, postedAt: Self.today))
+        try ledger.save(to: root.appendingPathComponent("Config"))
+        await command.syndicate(
+            siteID: "s", siteDirectory: root.appendingPathComponent("Source"),
+            configDirectory: root.appendingPathComponent("Config"), siteBase: Self.site)
+        #expect(await logCenter.snapshot().filter { $0.text.contains(" waits") }.count == 1)
     }
 
     @Test("the entry editor shows the date, and leaves its text as it is")
