@@ -336,7 +336,7 @@ struct WYSIWYGCanvasControllerTests {
     @Test("the text blocks and Image have a title, a symbol and other words that find them (#2831)")
     func slashMenuItems() {
         let items = WYSIWYGSlashMenuItems.textItems + [WYSIWYGSlashMenuItems.image]
-        #expect(items.map(\.id) == ["p", "h2", "h3", "ul", "ol", "blockquote", "hr", "table", "img"])
+        #expect(items.map(\.id) == ["p", "h2", "h3", "ul", "ol", "blockquote", "pre", "hr", "table", "img"])
         for item in items {
             #expect(!item.title.isEmpty && !item.symbolName.isEmpty && !item.keywords.isEmpty, "\(item.id)")
         }

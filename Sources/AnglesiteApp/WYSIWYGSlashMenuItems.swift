@@ -4,9 +4,9 @@ import Foundation
 /// The blocks that each site has (#2831), in the owner's language. `WYSIWYGBlockPalette` adds the site's
 /// own ones.
 enum WYSIWYGSlashMenuItems {
-    /// What a text can become: the text blocks, without the line and the table.
+    /// What a text can become, and be made back from: not a line, a table or code.
     static var turnIntoItems: [WYSIWYGSlashMenuItem] {
-        textItems.filter { $0.id != "hr" && $0.id != "table" }
+        textItems.filter { !["hr", "table", "pre"].contains($0.id) }
     }
 
     /// The blocks of a text. A post, which is Markdown, has these only.
@@ -37,6 +37,10 @@ enum WYSIWYGSlashMenuItems {
                 keywords: words(String(localized: "quotation, citation", comment: "Block editor / menu: other words that find Quote. Give the words an owner may type in your language, with commas.")),
                 symbolName: "text.quote",
                 block: .init(kind: .element, componentName: "blockquote", children: [.init(kind: .text, componentName: "p")])),
+            WYSIWYGSlashMenuItem(
+                id: "pre", title: String(localized: "Code Block", comment: "Block editor / menu: lines of computer code, shown as they are typed."),
+                keywords: words(String(localized: "code, preformatted", comment: "Block editor / menu: other words that find Code Block. Give the words an owner may type in your language, with commas.")),
+                symbolName: "curlybraces", block: .init(kind: .text, componentName: "pre")),
             WYSIWYGSlashMenuItem(
                 id: "hr", title: String(localized: "Divider", comment: "Block editor / menu: a line across the page between two parts."),
                 keywords: words(String(localized: "line, separator", comment: "Block editor / menu: other words that find Divider. Give the words an owner may type in your language, with commas.")),

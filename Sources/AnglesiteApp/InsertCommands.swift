@@ -195,7 +195,7 @@ struct InsertCommands: Commands {
 
             textBlock("Paragraph", "p")
             textBlock("Horizontal Rule", "hr")
-            PlannedItem("Preformatted Text")
+            textBlock("Preformatted Text", "pre")
             textBlock("Blockquote", "blockquote")
 
             Menu("List") {

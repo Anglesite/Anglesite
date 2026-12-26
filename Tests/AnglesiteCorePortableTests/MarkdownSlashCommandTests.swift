@@ -108,6 +108,8 @@ struct MarkdownSlashCommandTests {
         ("ol", "/|", "1. |"),
         ("ol", "1. a\n2. b\n/|", "1. a\n2. b\n3. |"),
         ("blockquote", "/| Words", "> |Words"),
+        ("pre", "/|", "```\n|\n```"),
+        ("pre", "Text\n- a b /|\nMore", "Text\n\n```\na b|\n```\n\nMore"),
         ("p", "- Milk /|", "Milk|"),
         ("p", "> ## Milk /|\n", "Milk|\n"),
     ])

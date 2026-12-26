@@ -3185,6 +3185,12 @@
     "Code" : {
 
     },
+    "code, preformatted" : {
+      "comment" : "Block editor / menu: other words that find Code Block. Give the words an owner may type in your language, with commas."
+    },
+    "Code Block" : {
+      "comment" : "Block editor / menu: lines of computer code, shown as they are typed."
+    },
     "Code: %@" : {
 
     },

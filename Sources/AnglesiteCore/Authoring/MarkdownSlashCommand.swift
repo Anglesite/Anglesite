@@ -183,6 +183,10 @@ public struct MarkdownSlashCommand: Equatable, Sendable {
         case "ul": (prefix, kind) = (lines.mark(for: .bullets, indent: lead) + " ", .bullets)
         case "ol": (prefix, kind) = (lines.mark(for: .numbers, indent: lead) + " ", .numbers)
         case "blockquote": (prefix, kind) = ("> ", .quote)
+        case "pre":
+            let opening = lines.gapBefore(.other, indent: "") + "```\n"
+            return Edit(range: line, replacement: opening + body + "\n```" + lines.gapAfter(.other, indent: ""),
+                        caret: line.location + opening.utf16.count + kept.utf16.count)
         case "table":
             // The caret goes in the first cell of the row with the names of the columns.
             let above = body.isEmpty ? lines.gapBefore(.other, indent: "") : oldMark + body + "\n\n"
