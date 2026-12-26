@@ -10,10 +10,8 @@ import Foundation
 /// `ProfileLinksLayoutMigration` (#2695: the home page links to the owner's profiles),
 /// `StandardSiteLayoutMigration` (#2819: each page names the right Standard.site record),
 /// `EffectComponentsRefresh` (#2753: the site's unchanged copies of the effects get the template's repairs),
-/// and `SecurityTxtMigrationChecker`/`Applier` — for both the windowed site-open path
-/// (`SiteWindowModel.loadAndStart()`) and the headless App Intents/Shortcuts/Siri path
-/// (`SiteOperations`). One implementation, one set of decisions (#1962, owner decision D1,
-/// 2026-09-08):
+/// and `SecurityTxtMigrationChecker`/`Applier`. It runs when a site's window opens
+/// (`SiteWindowModel.loadAndStart()`). One set of decisions (#1962, owner decision D1, 2026-09-08):
 ///
 /// - Every app-owned file the app knows the right answer for is applied without asking — a
 ///   missing file is created, a stale-but-untouched one refreshed, and one whose site copy had
@@ -24,7 +22,7 @@ import Foundation
 ///   maintains"), never through a blocking sheet.
 /// - `security.txt` is the one genuinely ambiguous item (a hand-authored file the app can't
 ///   positively classify) and the one decision still put to the owner: `securityTxtDecision` is
-///   how the windowed path asks (a sheet), and the headless path answers Preserve.
+///   how the window asks (a sheet).
 ///
 /// Best-effort throughout — a failure at any step is logged and does not stop the rest, since
 /// this runs ahead of a preview boot or a deploy that should still proceed whenever possible.
@@ -457,24 +455,5 @@ public enum ExistingSiteMigration {
                 source: source, stream: .stderr,
                 text: "Existing-site migration couldn't update the site's packages (\(error)) — it will be retried on the next open.")
         }
-    }
-
-    /// ``run(sourceDirectory:configDirectory:templateDirectory:runningAppVersion:securityTxtDecision:source:logCenter:gitCommitBatch:)``
-    /// for a caller with no UI to ask through — `SiteOperations`'s headless App Intents/Shortcuts/
-    /// Siri path (design doc "Noninteractive flows"). App-owned files are applied exactly as in the
-    /// windowed path; only the one owner-facing question (`security.txt`) defaults, to Preserve.
-    @discardableResult
-    public static func runNoninteractively(
-        sourceDirectory: URL,
-        configDirectory: URL,
-        templateDirectory: URL?,
-        source: String,
-        logCenter: LogCenter = .shared,
-        gitCommitBatch: (@Sendable (URL, [String], String) async -> String?)? = nil
-    ) async -> Report {
-        await run(
-            sourceDirectory: sourceDirectory, configDirectory: configDirectory, templateDirectory: templateDirectory,
-            securityTxtDecision: { .preserve }, source: source, logCenter: logCenter, gitCommitBatch: gitCommitBatch
-        )
     }
 }
