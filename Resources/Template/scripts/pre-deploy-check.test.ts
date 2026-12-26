@@ -37,6 +37,7 @@ import { mkdtemp, mkdir, readFile, writeFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { MTA_STS_MARKER, SECURITY_TXT_MARKER } from "./edge-artifacts";
+import { buildHeaders } from "./csp";
 import { GOAL_BEACON_SCRIPT_PATH } from "./experiments-paths";
 
 const GOOD = `/*
@@ -1423,6 +1424,39 @@ test("static build: a site's own /server/ and /client/ pages don't make it a ser
     const run = await execFileAsync(TSX, [SCRIPT, "--json"], { cwd: site }).catch((e) => e);
     const report = JSON.parse(run.stdout);
     assert.deepEqual(report.failures, []);
+  } finally {
+    await rm(site, { recursive: true, force: true });
+  }
+});
+
+test("static build: the list of followed feeds passes, folders included (#2825)", async () => {
+  const site = await mkdtemp(join(tmpdir(), "pdc-following-"));
+  try {
+    const files: Record<string, string> = {
+      "dist/_headers": buildHeaders(""),
+      "dist/robots.txt": "User-agent: *\n",
+      "dist/index.html": "<!doctype html><html><body><p>Hello</p></body></html>",
+      // As a feed reader exports it: folders, numbers in addresses, and the owner's address.
+      "dist/.well-known/following.opml": `<?xml version="1.0" encoding="UTF-8"?>
+<opml version="2.0">
+  <head><title>Following</title><ownerEmail>jo@example.com</ownerEmail></head>
+  <body>
+    <outline text="News">
+      <outline text="A blog" type="rss" xmlUrl="https://blog.example/feeds/4085551234.xml" htmlUrl="http://blog.example/"/>
+    </outline>
+  </body>
+</opml>
+`,
+    };
+    for (const [path, content] of Object.entries(files)) {
+      await mkdir(join(site, path, ".."), { recursive: true });
+      await writeFile(join(site, path), content);
+    }
+    const run = await execFileAsync(TSX, [SCRIPT, "--json"], { cwd: site }).catch((e) => e);
+    assert.ok(run.stdout, `no report; stderr: ${run.stderr}`);
+    const report = JSON.parse(run.stdout);
+    assert.deepEqual(report.failures, []);
+    assert.deepEqual(report.warnings.filter((w: { file?: string }) => w.file?.includes("following")), []);
   } finally {
     await rm(site, { recursive: true, force: true });
   }

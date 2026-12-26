@@ -84,6 +84,25 @@ around the image. `scripts/webp-copies.ts` has the full list.
 - `data-no-webp` on an `<img>` turns them off for that one. Use it when a script changes the image's
   `src`: with a copy on offer, the browser would keep showing the first picture.
 
+## Feeds you follow
+
+To share the list of feeds that you follow, put it at `public/.well-known/following.opml`. It is an
+[OPML 2.0 subscription list](https://opml.org/spec2.opml#subscriptionLists), the format that feed
+readers export, and folders are fine. Your site serves the file as it is at
+`/.well-known/following.opml`, where [FollowSpec](https://followspec.org) says to look for it, and any
+other site can read it. Without the file, that address answers 404.
+
+**The list is public.** Before you publish it, take out:
+
+- the address of each paid or private feed, because it can contain a key that is yours alone;
+- your email address, which some feed readers put in `<ownerEmail>`.
+
+The check that runs before each publish doesn't read this file, so it can't find these for you. A list
+of more than 64 KB is published too, with a warning.
+
+`scripts/csp.ts` writes the headers for this address into `public/_headers` at each build. Don't add
+them there by hand, because the build replaces that file.
+
 ## Links to other sites
 
 With **Keep links to other sites working** on (Website Settings, Website tab), Anglesite asks the
