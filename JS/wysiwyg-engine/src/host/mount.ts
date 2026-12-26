@@ -483,7 +483,7 @@ function showEmptyText(): void {
   const style = document.createElement("style");
   style.id = id;
   style.textContent =
-    `[${BLOCK_ID_ATTR}]:is(p, h1, h2, h3, h4, h5, h6, li, dt, dd):empty::before { content: "\\200b"; }`;
+    `[${BLOCK_ID_ATTR}]:is(p, h1, h2, h3, h4, h5, h6, li, dt, dd, th, td):empty::before { content: "\\200b"; }`;
   document.head.appendChild(style);
 }
 

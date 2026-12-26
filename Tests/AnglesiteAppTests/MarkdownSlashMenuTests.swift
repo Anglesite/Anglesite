@@ -41,7 +41,7 @@ struct MarkdownSlashMenuTests {
         let (textView, menu) = setUp("Hello ")
         type("/", in: textView)
         #expect(menu.press(keyCode: Self.up))
-        #expect(menu.selectedID == "hr")
+        #expect(menu.selectedID == "table")
         #expect(menu.press(keyCode: Self.down))
         #expect(menu.press(keyCode: Self.down))
         #expect(menu.selectedID == "h2")
@@ -99,6 +99,14 @@ struct MarkdownSlashMenuTests {
         #expect(textView.selectedRange() == NSRange(location: 0, length: 15))
         menu.turnSelection(into: "p")
         #expect(textView.string == "Milk\n\nEggs")
+    }
+
+    @Test("the Insert menu adds a block after the line")
+    func inserts() {
+        let (textView, menu) = setUp("Text")
+        menu.insert("ul")
+        #expect(textView.string == "Text\n\n- ")
+        #expect(textView.selectedRange() == NSRange(location: 8, length: 0))
     }
 
     @Test("a post has each text block of the page's menu, and each has a mark in Markdown")

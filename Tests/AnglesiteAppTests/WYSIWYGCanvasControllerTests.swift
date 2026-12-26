@@ -333,19 +333,29 @@ struct WYSIWYGCanvasControllerTests {
         #expect(screen.contains(tall))
     }
 
-    @Test("the / menu has the text blocks, then every component of the palette (#2831)")
-    func slashMenuItems() throws {
-        let items = WYSIWYGSlashMenuItems.all(palette: WYSIWYGCanvasController.stubBlockPalette)
-
-        #expect(items.prefix(7).map(\.id) == ["p", "h2", "h3", "ul", "ol", "blockquote", "hr"])
-        #expect(Set(items.map(\.id)).count == items.count)
-        #expect(items.allSatisfy { !$0.title.isEmpty && !$0.symbolName.isEmpty })
-        let callout = try #require(items.first { $0.id == "Callout" })
-        #expect(callout.block == .init(kind: .astro, componentName: "Callout", manifestName: "Callout"))
-        // The page model calls a plain tag an element, and the engine pairs blocks by their kind.
-        #expect(items.first { $0.id == "img" }?.block == .init(kind: .element, componentName: "img"))
-        #expect(items.first { $0.id == "p" }?.keywords.isEmpty == false)
+    @Test("the text blocks and Image have a title, a symbol and other words that find them (#2831)")
+    func slashMenuItems() {
+        let items = WYSIWYGSlashMenuItems.textItems + [WYSIWYGSlashMenuItems.image]
+        #expect(items.map(\.id) == ["p", "h2", "h3", "ul", "ol", "blockquote", "hr", "table", "img"])
+        for item in items {
+            #expect(!item.title.isEmpty && !item.symbolName.isEmpty && !item.keywords.isEmpty, "\(item.id)")
+        }
+        #expect(WYSIWYGSlashMenuItems.turnIntoItems.map(\.id) == ["p", "h2", "h3", "ul", "ol", "blockquote"])
+        #expect(WYSIWYGSlashMenuItems.heading(5).block == .init(kind: .text, componentName: "h5"))
     }
+
+    @Test("the canvas offers the site's own blocks after the text blocks")
+    func paletteFromManifest() {
+        let initial = BlockModel(path: "src/pages/index.astro", version: "v0", rootIds: [], blocks: [:])
+        let controller = WYSIWYGCanvasController(
+            initialModel: initial, transport: StubWYSIWYGHostTransport(model: initial), manifest: Self.manifest)
+        #expect(controller.blockPalette.map(\.displayName).suffix(2) == ["Image", "Callout"])
+    }
+
+    /// A site with one block of its own.
+    static let manifest = BlockManifest(blocks: [
+        .init(path: "src/components/Callout.astro", componentName: "Callout", name: "Callout", holdsBlocks: true),
+    ])
 
     @Test("WYSIWYGEngineStrings has text for every entry (#2408)")
     func engineStringsTableIsComplete() {
@@ -363,14 +373,39 @@ struct WYSIWYGCanvasControllerTests {
     func insertBlockFromPalette() async {
         let initial = BlockModel(path: "src/pages/index.astro", version: "v0", rootIds: [], blocks: [:])
         let controller = WYSIWYGCanvasController(initialModel: initial, transport: StubWYSIWYGHostTransport(model: initial))
-        let entry = WYSIWYGBlockPaletteEntry(id: UUID(), displayName: "Paragraph", kind: .text, componentName: "p")
 
-        await controller.insertBlock(entry)
+        await controller.insertBlock(WYSIWYGSlashMenuItems.textItems[0])
 
         #expect(controller.model.rootIds.count == 1)
         let insertedId = controller.model.rootIds[0]
         #expect(controller.model.blocks[insertedId]?.componentName == "p")
         #expect(controller.selectedBlockId == insertedId)
+    }
+
+    @Test("a block goes after the selected one, with what is in it, and is selected (#2831)")
+    func insertBlockAfterSelection() async throws {
+        func node(_ id: String, _ children: [String] = []) -> BlockNode {
+            BlockNode(id: id, kind: .element, componentName: id, props: [:], slots: children.isEmpty ? [:] : ["default": children], sourceSpan: [0, 0])
+        }
+        let initial = BlockModel(
+            path: "src/pages/index.astro", version: "v0", rootIds: ["BaseLayout"],
+            blocks: ["BaseLayout": node("BaseLayout", ["a", "b"]), "a": node("a"), "b": node("b")])
+        let controller = WYSIWYGCanvasController(
+            initialModel: initial, transport: StubWYSIWYGHostTransport(model: initial), manifest: Self.manifest)
+        controller.selectedBlockId = "a"
+        let callout = try #require(controller.blockPalette.last)
+
+        await controller.insertBlock(callout.item)
+
+        let inserted = try #require(controller.selectedBlockId.flatMap { controller.model.blocks[$0] })
+        #expect(controller.model.blocks["BaseLayout"]?.slots["default"] == ["a", inserted.id, "b"])
+        #expect(inserted.manifestName == "Callout")
+        #expect(inserted.slots["default"]?.compactMap { controller.model.blocks[$0]?.componentName } == ["p"])
+
+        controller.selectedBlockId = nil
+        await controller.insertBlock(WYSIWYGSlashMenuItems.heading(2))
+        #expect(controller.model.rootIds == ["BaseLayout"])
+        #expect(controller.model.blocks["BaseLayout"]?.slots["default"]?.last == controller.selectedBlockId)
     }
 
     @Test("insertBlockAndSelect selects the new block on success")
@@ -461,61 +496,6 @@ struct WYSIWYGCanvasControllerTests {
         let json = String(script[jsonStart..<script.index(before: script.endIndex)])
         let decoded = try JSONDecoder().decode([Finding].self, from: Data(json.utf8))
         #expect(decoded == [finding])
-    }
-
-    @Test("the palette's Callout offers the four kinds that Callout.astro has, and shows its default")
-    func stubPaletteCalloutKinds() throws {
-        let callout = try #require(WYSIWYGCanvasController.stubBlockPalette.first { $0.componentName == "Callout" })
-        let variant = try #require(callout.props.first { $0.name == "variant" })
-        #expect(variant.kind == .enumeration)
-        #expect(variant.enumOptions == ["note", "tip", "warning", "danger"])
-        #expect(variant.defaultValue == "note")
-    }
-
-    @Test("stubBlockPalette's Heading entry exposes an enum level prop")
-    func stubPaletteHeadingHasEnumLevel() {
-        let heading = WYSIWYGCanvasController.stubBlockPalette.first { $0.componentName == "h2" }
-        #expect(heading?.props.first?.kind == .enumeration)
-        #expect(heading?.props.first?.enumOptions == ["1", "2", "3", "4"])
-    }
-
-    /// #2831: with no manifest name, or one the manifest doesn't have, a block got an import of a
-    /// file that isn't there, and the page couldn't be built.
-    @Test(
-        "each component in the palette has only fields blocks.manifest.json names, and inserts by that manifest entry",
-        arguments: ["Callout", "AudioPlayer", "VideoPlayer", "RaisedSign"])
-    func stubPaletteComponentMatchesManifest(componentName: String) async throws {
-        struct Manifest: Decodable {
-            struct Module: Decodable {
-                struct Editor: Decodable { let prop: String }
-                let export: String
-                let name: String
-                let propEditors: [Editor]
-            }
-            let modules: [Module]
-        }
-        let root = URL(fileURLWithPath: #filePath)
-            .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
-        let data = try Data(contentsOf: root.appendingPathComponent("Resources/Template/blocks.manifest.json"))
-        let module = try #require(try JSONDecoder().decode(Manifest.self, from: data).modules.first { $0.export == componentName })
-        let entry = try #require(WYSIWYGCanvasController.stubBlockPalette.first { $0.componentName == componentName })
-        #expect(!entry.props.isEmpty)
-        #expect(Set(entry.props.map(\.name)).isSubset(of: module.propEditors.map(\.prop)))
-        #expect(entry.manifestName == module.name)
-
-        let initial = BlockModel(path: "src/pages/index.astro", version: "v0", rootIds: [], blocks: [:])
-        let controller = WYSIWYGCanvasController(initialModel: initial, transport: StubWYSIWYGHostTransport(model: initial))
-        await controller.insertBlock(entry)
-        let inserted = try #require(controller.selectedBlockId.flatMap { controller.model.blocks[$0] })
-        #expect(inserted.manifestName == module.name)
-    }
-
-    @Test("every palette entry is an HTML tag or has a manifest name")
-    func stubPaletteHasNoGuessedImports() {
-        let guessed = WYSIWYGCanvasController.stubBlockPalette.filter {
-            $0.componentName.first?.isUppercase == true && $0.manifestName == nil
-        }
-        #expect(guessed.map(\.displayName).isEmpty)
     }
 
     // MARK: WYSIWYGBlockTextAccess conformance (#1227 PR 2 final review)
