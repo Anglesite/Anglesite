@@ -16,6 +16,7 @@ import Foundation
 final class FakeOperations: SiteOperationsService, @unchecked Sendable {
     var sites: [String: SiteStore.Site] = [:]
     var earlierVersion: EarlierVersionOnShow?
+    var changes: PublishChanges?
     var deployResult: DeployCommand.Result = .failed(reason: "unstubbed deploy", exitCode: nil)
     var backupResult: BackupCommand.Result = .failed(reason: "unstubbed backup", exitCode: nil)
     var auditResult: AuditCommand.Result = .failed(reason: "unstubbed audit", exitCode: nil, logTail: [])
@@ -36,6 +37,7 @@ final class FakeOperations: SiteOperationsService, @unchecked Sendable {
     }
 
     func earlierVersionOnShow(site: SiteStore.Site) async -> EarlierVersionOnShow? { earlierVersion }
+    func publishChanges(site: SiteStore.Site) async -> PublishChanges? { changes }
 
     func deploy(site: SiteStore.Site, onProgress: ProgressHandler?) async -> DeployCommand.Result {
         deployCalls.append(site)

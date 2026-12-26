@@ -57,12 +57,17 @@ extension AppIntentsTests {
             #expect(fake.deployCalls.count == 1)
         }
 
-        @Test("the confirmation says when publishing replaces an earlier version (#2604)")
-        func confirmationNamesEarlierVersion() async {
+        @Test("the confirmation names what goes live (#2757), or the earlier version that it replaces (#2604)")
+        func confirmationNamesWhatGoesLive() async {
             let (fake, site) = makeFakeAndSite()
             #expect(await DeploySiteIntent.confirmation(for: site, siteName: "Portfolio", ops: fake)
                 == "Publish Portfolio? Visitors will see the site as it is now in Anglesite.")
 
+            fake.changes = PublishChanges(changes: [.newPage("Holiday hours"), .edited("Menu")])
+            #expect(await DeploySiteIntent.confirmation(for: site, siteName: "Portfolio", ops: fake)
+                == "Publish Portfolio? Visitors will see 2 changes: the new page “Holiday hours” and an edit to “Menu”.")
+
+            // The earlier version comes first, whatever the changes are.
             let earlier = EarlierVersionOnShow(
                 publishedAt: Date(timeIntervalSince1970: 1_800_000_000), newerWorkConfirmed: true)
             fake.earlierVersion = earlier

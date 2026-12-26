@@ -20,6 +20,7 @@ struct RemotePublishTests {
 
         func site(id: String) async -> SiteStore.Site? { known?.id == id ? known : nil }
         func earlierVersionOnShow(site: SiteStore.Site) async -> EarlierVersionOnShow? { earlier }
+        func publishChanges(site: SiteStore.Site) async -> PublishChanges? { nil }
         func deploy(site: SiteStore.Site, onProgress: ProgressHandler?) async -> DeployCommand.Result {
             published.add()
             onProgress?(.deployBuilding)

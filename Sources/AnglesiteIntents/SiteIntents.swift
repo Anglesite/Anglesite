@@ -32,15 +32,16 @@ public struct DeploySiteIntent: AppIntent {
     /// Shortcuts editor sentence: "Publish *site*".
     public static var parameterSummary: some ParameterSummary { Summary("Publish \(\.$site)") }
 
-    /// What to ask before publishing. When the site is showing an earlier version its owner went
-    /// back to, the question says that publishing replaces it (#2604).
+    /// What to ask before publishing: the question names what visitors will see differently (#2757).
+    /// When the site is showing an earlier version its owner went back to, the question says that
+    /// publishing replaces it instead (#2604).
     static func confirmation(
         for site: SiteStore.Site, siteName: String, ops: any SiteOperationsService
     ) async -> String {
         if let earlier = await ops.earlierVersionOnShow(site: site) {
             return earlier.confirmation(siteName: siteName)
         }
-        return "Publish \(siteName)? Visitors will see the site as it is now in Anglesite."
+        return PublishChanges.confirmation(siteName: siteName, changes: await ops.publishChanges(site: site))
     }
 
     /// Resolves the site, confirms, and runs the deploy — long-running and cancellable
