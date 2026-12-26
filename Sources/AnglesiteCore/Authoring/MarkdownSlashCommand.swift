@@ -62,7 +62,7 @@ public struct MarkdownSlashCommand: Equatable, Sendable {
     private enum Kind { case bullets, numbers, quote, blank, other }
 
     /// What the choice of the block `id` (`WYSIWYGSlashMenuItem.id`) does. The line becomes that block,
-    /// with the text that is in it. A line across the page goes after the text. `nil` for a block that
+    /// with the text that is in it. A line across the page and a table go after the text. `nil` for a block that
     /// Markdown has no mark for.
     public func edit(choosing id: String, in text: NSString) -> Edit? {
         Self.edit(choosing: id, in: text, command: range)
@@ -104,6 +104,22 @@ public struct MarkdownSlashCommand: Equatable, Sendable {
         return Edit(range: old, replacement: result.substring(with: new), caret: caret)
     }
 
+    /// Insert menu: the new block `id` in place of an empty line, or after the line that the caret is in.
+    /// `nil` in code and in the frontmatter.
+    public static func insert(_ id: String, at caret: Int, in text: NSString, isWholeFile: Bool) -> Edit? {
+        let line = Lines(text: text, at: caret).current
+        guard !isInCodeOrFrontmatter(lineAt: line.location, of: text, isWholeFile: isWholeFile),
+              !(isWholeFile && line.location == 0 && text.substring(with: line).hasPrefix("---")),
+              !isFence(text.substring(with: line)) else { return nil }
+        if text.substring(with: line).allSatisfy(\.isWhitespace) {
+            return edit(choosing: id, in: text, command: NSRange(location: caret, length: 0))
+        }
+        let end = NSMaxRange(line)
+        let longer = text.replacingCharacters(in: NSRange(location: end, length: 0), with: "\n") as NSString
+        guard let new = edit(choosing: id, in: longer, command: NSRange(location: end + 1, length: 0)) else { return nil }
+        return Edit(range: NSRange(location: end, length: 0), replacement: "\n" + new.replacement, caret: new.caret)
+    }
+
     private static func edit(choosing id: String, in text: NSString, command range: NSRange, isLast: Bool = true) -> Edit? {
         let lines = Lines(text: text, at: range.location)
         let line = lines.current
@@ -135,6 +151,12 @@ public struct MarkdownSlashCommand: Equatable, Sendable {
         case "ul": (prefix, kind) = (lines.mark(for: .bullets, indent: lead) + " ", .bullets)
         case "ol": (prefix, kind) = (lines.mark(for: .numbers, indent: lead) + " ", .numbers)
         case "blockquote": (prefix, kind) = ("> ", .quote)
+        case "table":
+            // The caret goes in the first cell of the row with the names of the columns.
+            let above = body.isEmpty ? lines.gapBefore(.other, indent: "") : oldMark + body + "\n\n"
+            let table = "|  |  |\n| --- | --- |\n|  |  |"
+            return Edit(range: line, replacement: above + table + lines.gapAfter(.other, indent: ""),
+                        caret: line.location + above.utf16.count + 2)
         case "hr":
             // Directly under a text, `---` would make that text a heading.
             let above = body.isEmpty ? lines.gapBefore(.other, indent: "") : oldMark + body + "\n\n"

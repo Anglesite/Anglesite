@@ -228,7 +228,8 @@ final class PreviewModel {
         // `WYSIWYGOpTranslator.translate`'s `rootId` doc comment.
         let transport = SidecarWYSIWYGHostTransport(
             path: path, pageModelClient: pageModelClient, editRouter: editRouter, rootId: pageModel.tree.id)
-        let canvas = WYSIWYGCanvasController(initialModel: seedModel, transport: transport)
+        let canvas = WYSIWYGCanvasController(
+            initialModel: seedModel, transport: transport, manifest: await Self.loadBlockManifest(siteDirectory: openSiteDirectory))
         canvas.undoCoordinator.undoManager = undoManager
         canvas.siteID = openSiteID
         // Block Copy's source read (#2316), over the same live MCP connection as the page model.
@@ -270,6 +271,21 @@ final class PreviewModel {
         // something to land in: without it the first chips only appear once the owner makes an
         // edit, so a page that already has issues opens looking clean.
         await canvas.runQualityGates(model: seedModel)
+    }
+
+    /// The site's own list of blocks (#2831), read off the main actor. A file that can't be read is
+    /// logged, and the owner still has the text blocks and pictures.
+    private static func loadBlockManifest(siteDirectory: URL?) async -> BlockManifest {
+        guard let siteDirectory else { return BlockManifest(blocks: []) }
+        do {
+            return try await Task.detached(priority: .userInitiated) {
+                try BlockManifest.load(siteDirectory: siteDirectory)
+            }.value
+        } catch {
+            await LogCenter.shared.append(
+                source: "wysiwyg", stream: .stderr, text: "couldn't read \(BlockManifest.fileName): \(error)")
+            return BlockManifest(blocks: [])
+        }
     }
 
     /// Site ▸ Edit Page toggle-off: unmounts the JS engine (best-effort — a no-op if the web view

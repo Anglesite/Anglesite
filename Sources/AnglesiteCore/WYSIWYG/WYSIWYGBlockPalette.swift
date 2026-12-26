@@ -1,0 +1,245 @@
+import Foundation
+
+/// One block that the owner can add to a page (#2831). The `/` menu, the Insert menu, the **+** button
+/// and the block palette all show the same list of these, and VoiceOver uses their names.
+public struct WYSIWYGBlockPaletteEntry: Identifiable, Equatable, Sendable {
+    /// The parts of the list, in the order that the menus show them.
+    public enum Group: CaseIterable, Sendable {
+        case text, block, effect
+    }
+
+    public var item: WYSIWYGSlashMenuItem
+    public var group: Group
+    /// One sentence on what the block is, for the palette.
+    public var details: String
+    /// The fields that the inspector shows for it.
+    public var props: [WYSIWYGPropDescriptor]
+
+    public init(item: WYSIWYGSlashMenuItem, group: Group, details: String = "", props: [WYSIWYGPropDescriptor] = []) {
+        self.item = item
+        self.group = group
+        self.details = details
+        self.props = props
+    }
+
+    public var id: String { item.id }
+    public var displayName: String { item.title }
+    public var componentName: String { item.block.componentName }
+}
+
+/// Makes the list: the text blocks, a picture, then the blocks of the site's own manifest.
+public enum WYSIWYGBlockPalette {
+    public static func entries(
+        text: [WYSIWYGSlashMenuItem], image: WYSIWYGSlashMenuItem, manifest: BlockManifest
+    ) -> [WYSIWYGBlockPaletteEntry] {
+        let components = manifest.blocks
+            .filter { !inlineComponents.contains($0.componentName) }
+            .map { entry(for: $0, in: manifest) }
+        return text.map { .init(item: $0, group: .text) }
+            + [.init(item: image, group: .block, props: imageProps)]
+            + components.filter { $0.group == .block } + components.filter { $0.group == .effect }
+    }
+
+    /// The fields of a block that is on the page. A site with an old manifest, or none, can have a block
+    /// that isn't in the list.
+    public static func props(of componentName: String, in entries: [WYSIWYGBlockPaletteEntry]) -> [WYSIWYGPropDescriptor] {
+        entries.first { $0.componentName == componentName }?.props ?? knownProps[componentName] ?? []
+    }
+
+    /// The player for a sound or video file that was dropped on the page (#2366). With no such block in
+    /// the site, the sidecar refuses it, and the owner sees why.
+    public static func mediaPlayer(for kind: WYSIWYGMediaFileKind) -> WYSIWYGBlockPaletteEntry? {
+        let (component, name): (String, String)
+        switch kind {
+        case .audio: (component, name) = ("AudioPlayer", "Audio Player")
+        case .video: (component, name) = ("VideoPlayer", "Video Player")
+        case .captions, .image: return nil
+        }
+        return entry(for: .init(path: "src/components/\(component).astro", componentName: component, name: name), in: .init(blocks: []))
+    }
+
+    /// The page model calls each block of the manifest `.astro`, and the engine pairs a new block with the
+    /// one in the answer by its kind, so a custom element is `.astro` here too.
+    private static func entry(for block: BlockManifest.Block, in manifest: BlockManifest) -> WYSIWYGBlockPaletteEntry {
+        let isEffect = block.path.hasPrefix("src/components/effects/")
+        return .init(
+            item: .init(
+                id: block.name, title: block.name,
+                symbolName: isEffect ? "sparkles" : block.kind == .customElement ? "puzzlepiece" : "square.on.square",
+                block: .init(
+                    kind: .astro, componentName: block.componentName, manifestName: block.name,
+                    children: startingContent(of: block, in: manifest))),
+            group: isEffect ? .effect : .block, details: block.details, props: props(of: block))
+    }
+
+    // MARK: - What a new block has in it
+
+    /// A new block that holds others starts with one, so that there is a place to type.
+    private static func startingContent(
+        of block: BlockManifest.Block, in manifest: BlockManifest
+    ) -> [WYSIWYGSlashMenuItem.Block] {
+        /// A block of a set, such as a tab, when the site has it.
+        func part(_ componentName: String) -> [WYSIWYGSlashMenuItem.Block] {
+            guard let part = manifest.blocks.first(where: { $0.componentName == componentName }) else { return [] }
+            return [.init(
+                kind: .astro, componentName: componentName, manifestName: part.name,
+                children: part.holdsBlocks ? [.init(kind: .text, componentName: "p")] : [])]
+        }
+        guard block.holdsBlocks else { return [] }
+        switch block.componentName {
+        case "Tabs": return part("Tab") + part("Tab")
+        case "CardGrid": return part("Card") + part("Card")
+        case "Gallery": return part("GalleryImage")
+        case "Steps": return [.init(kind: .text, componentName: "li")]
+        case "AudioPlayer", "VideoPlayer": return [] // The place in them is for a transcript.
+        default: return [.init(kind: .text, componentName: "p")]
+        }
+    }
+
+    /// Blocks that go in a line of text, so they can't stand by themselves on a page.
+    private static let inlineComponents: Set = ["Badge"]
+
+    // MARK: - Fields
+
+    private static let imageProps: [WYSIWYGPropDescriptor] = [
+        .init(name: "src", label: "Source", kind: .text),
+        .init(name: "alt", label: "Alt Text", kind: .text),
+    ]
+
+    /// The manifest's fields, or better ones for the template's own blocks: the manifest has no default
+    /// values, no theme colors and only the names from the code as labels.
+    private static func props(of block: BlockManifest.Block) -> [WYSIWYGPropDescriptor] {
+        // Not a field that this site's version of the block doesn't have.
+        let known = (knownProps[block.componentName] ?? []).filter { prop in
+            block.props.isEmpty || block.props.contains { $0.name == prop.name }
+        }
+        return known.isEmpty ? block.props : known
+    }
+
+    private static let knownProps: [String: [WYSIWYGPropDescriptor]] = [
+        "img": imageProps,
+        "Callout": [
+            .init(
+                name: "variant", label: "Kind", kind: .enumeration, enumOptions: ["note", "tip", "warning", "danger"],
+                defaultValue: "note"),
+            .init(name: "title", label: "Title", kind: .text),
+        ],
+        // #2366: the files are chosen, not typed. The app copies each into the site and sets the prop.
+        "AudioPlayer": [
+            .file(name: "src", label: "Sound File", fileKind: .audio),
+            .init(name: "title", label: "Title", kind: .text),
+            .init(name: "download", label: "Show Download Link", kind: .boolean),
+        ],
+        "VideoPlayer": [
+            .file(name: "src", label: "Video File", fileKind: .video),
+            .init(name: "title", label: "Title", kind: .text),
+            .file(name: "poster", label: "Poster Picture", fileKind: .image),
+            .file(name: "captions", label: "Captions File", fileKind: .captions),
+        ],
+        // The first 3D scene (docs/superpowers/specs/2026-12-24-3d-scenes-design.md). The defaults are
+        // `RaisedSign.astro`'s own. With no words set, the sign shows the site's name.
+        "RaisedSign": [
+            .init(name: "text", label: "Words", kind: .text),
+            .init(name: "wall", label: "Wall Color", kind: .themeColor, defaultValue: "primary"),
+            .init(name: "letters", label: "Letter Color", kind: .themeColor, defaultValue: "background", readableOn: "wall"),
+            .init(
+                name: "depth", label: "Letter Height", kind: .enumeration, enumOptions: ["low", "medium", "high"],
+                defaultValue: "medium"),
+        ],
+    ]
+}
+
+extension WYSIWYGSlashMenuItem.Block {
+    /// The block with its new blocks inside it, for `Op.replaceBlocks`, with a new id for each.
+    func newBlock() -> NewBlock {
+        NewBlock(
+            BlockNode(
+                id: UUID().uuidString, kind: kind, componentName: componentName, props: [:], slots: [:], sourceSpan: [0, 0],
+                richText: kind == .text ? [] : nil, manifestName: manifestName),
+            children: children.map { $0.newBlock() })
+    }
+
+    /// The block by itself, for `Op.insertBlock`. A plain tag, such as a list or a table, brings what is
+    /// in it as markup. A component starts empty.
+    var content: BlockNodeContent {
+        BlockNodeContent(
+            kind: kind, componentName: componentName, props: [:], slots: [:], sourceSpan: [0, 0],
+            manifestName: manifestName, markup: manifestName == nil && !children.isEmpty ? markup : nil)
+    }
+
+    private var markup: String {
+        "<\(componentName)>\(children.map(\.markup).joined())</\(componentName)>"
+    }
+}
+
+// MARK: - Where a new block goes
+
+extension BlockModel {
+    /// Adds a new block at `place`. With blocks in it, it goes in together with the block next to it,
+    /// which stays as it is: that change is the one that can carry more than one new block.
+    public func inserting(_ block: WYSIWYGSlashMenuItem.Block, at place: Place) -> Op {
+        let siblings = children(of: place.parentId, slot: place.slot)
+        let isAfter = place.index > 0
+        let next = isAfter ? place.index - 1 : place.index
+        guard !block.children.isEmpty, siblings.indices.contains(next), let neighbor = blocks[siblings[next]] else {
+            return .insertBlock(
+                parentId: place.parentId, slot: place.slot, index: place.index, newId: UUID().uuidString, block: block.content)
+        }
+        let stays = NewBlock(neighbor, existing: true), new = block.newBlock()
+        return .replaceBlocks(
+            parentId: place.parentId, slot: place.slot, removed: [neighbor], inserted: isAfter ? [stays, new] : [new, stays])
+    }
+
+    public struct Place: Equatable, Sendable {
+        public var parentId: ParentRef
+        public var slot: String
+        public var index: Int
+
+        public init(parentId: ParentRef, slot: String, index: Int) {
+            self.parentId = parentId
+            self.slot = slot
+            self.index = index
+        }
+    }
+
+    public func place(of id: BlockId) -> Place? {
+        if let index = rootIds.firstIndex(of: id) { return Place(parentId: rootParentID, slot: "main", index: index) }
+        for (parentId, node) in blocks {
+            for (slot, children) in node.slots {
+                if let index = children.firstIndex(of: id) { return Place(parentId: parentId, slot: slot, index: index) }
+            }
+        }
+        return nil
+    }
+
+    /// Where a new block goes: after the selected one, or at the end of the page (#2831).
+    ///
+    /// A list and a table hold only their own parts, so there it goes after them.
+    public func placeForNewBlock(after selected: BlockId?) -> Place {
+        let body = pageBody
+        guard let selected, selected != body?.id, var place = place(of: selected) else {
+            guard let body else { return Place(parentId: rootParentID, slot: "main", index: rootIds.count) }
+            let slot = body.slots["default"] == nil ? body.slots.keys.sorted().first ?? "default" : "default"
+            return Place(parentId: body.id, slot: slot, index: body.slots[slot]?.count ?? 0)
+        }
+        while let parent = blocks[place.parentId], Self.holdsOwnKind.contains(parent.componentName),
+              let outer = self.place(of: parent.id) {
+            place = outer
+        }
+        place.index += 1
+        return place
+    }
+
+    /// The layout around the whole page, such as `<BaseLayout>`. What comes after it is outside the
+    /// page's `<body>`, or not shown at all. A page can also have its own `<html>`.
+    private var pageBody: BlockNode? {
+        let roots = rootIds.compactMap { blocks[$0] }.filter { !["", "style", "script"].contains($0.componentName) }
+        guard roots.count == 1, let root = roots.first, root.manifestName == nil else { return nil }
+        if root.componentName == "html" {
+            return root.slots.values.joined().lazy.compactMap { blocks[$0] }.first { $0.componentName == "body" }
+        }
+        return root.componentName.first?.isUppercase == true && !root.slots.values.allSatisfy(\.isEmpty) ? root : nil
+    }
+
+    private static let holdsOwnKind: Set = ["ul", "ol", "li", "dl", "table", "thead", "tbody", "tfoot", "tr"]
+}

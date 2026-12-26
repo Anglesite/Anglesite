@@ -131,6 +131,41 @@ struct MarkdownSlashCommandTests {
         #expect(try choose("hr", marked) == expected)
     }
 
+    @Test("a table goes after the text, with the caret in its first cell", arguments: [
+        ("/|", "| | |\n| --- | --- |\n|  |  |"),
+        ("Prices /|\nMore", "Prices\n\n| | |\n| --- | --- |\n|  |  |\n\nMore"),
+    ])
+    func tables(marked: String, expected: String) throws {
+        // `|` is also the mark of a table, so compare without the caret.
+        let (text, command) = command(marked)
+        let found = try #require(command)
+        let edit = try #require(found.edit(choosing: "table", in: text))
+        let result = text.replacingCharacters(in: edit.range, with: edit.replacement) as NSString
+        #expect(result as String == expected.replacingOccurrences(of: "| | |", with: "|  |  |"))
+        #expect(edit.caret == result.range(of: "|  |").location + 2)
+    }
+
+    @Test("the Insert menu adds a new block and keeps the line that is there", arguments: [
+        ("h2", "[Text", "Text\n\n## ["),
+        ("h2", "One\n[\nTwo", "One\n\n## [\n\nTwo"),
+        ("ul", "- [a\n- b", "- a\n- [\n- b"),
+        ("p", "O[ne\n\nTwo", "One\n\n[\n\nTwo"),
+        ("hr", "One[\nTwo", "One\n\n---\n\n[\n\nTwo"),
+        ("h1", "---\ntitle: A\n---\n[", "---\ntitle: A\n---\n# ["),
+    ])
+    func inserts(id: String, marked: String, expected: String) throws {
+        let caret = (marked as NSString).range(of: "[").location
+        let text = marked.replacingOccurrences(of: "[", with: "") as NSString
+        let edit = try #require(MarkdownSlashCommand.insert(id, at: caret, in: text, isWholeFile: true))
+        let result = text.replacingCharacters(in: edit.range, with: edit.replacement) as NSString
+        #expect(result.replacingCharacters(in: NSRange(location: edit.caret, length: 0), with: "[") == expected)
+    }
+
+    @Test("the Insert menu adds nothing in code or in the frontmatter", arguments: [("---\ntitle: A\n---\n", 0), ("---\ntitle: A\n---\n", 5), ("```\na\n```", 0), ("```\na\n```", 5), ("```\na\n```", 7)])
+    func insertsNothing(text: String, caret: Int) {
+        #expect(MarkdownSlashCommand.insert("h2", at: caret, in: text as NSString, isWholeFile: true) == nil)
+    }
+
     @Test("a component of the site has no mark in Markdown")
     func noComponents() {
         let (text, command) = command("/|")
