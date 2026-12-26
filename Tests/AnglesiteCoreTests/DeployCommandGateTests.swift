@@ -4,8 +4,7 @@ import Foundation
 
 /// #1958 (owner decision D5): `DeployCommand.deploy` verifies the app-owned script set against
 /// the app's own copy before anything else runs — a tampered gate blocks (and is restored and
-/// committed), a restored one deploys, an untouched one is unaffected. The same spine serves the
-/// GUI and the headless App Intents path, so one set of tests covers both.
+/// committed), a restored one deploys, an untouched one is unaffected. Every publish goes through it.
 struct DeployCommandGateTests {
     /// A host-style executor: runs steps "at" the site directory, so it has no runtime copy of
     /// its own and the host verification is the whole gate.

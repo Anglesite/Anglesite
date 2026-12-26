@@ -22,8 +22,7 @@ import Foundation
 ///   maintains"), never through a blocking sheet.
 /// - `security.txt` is the one genuinely ambiguous item (a hand-authored file the app can't
 ///   positively classify) and the one decision still put to the owner: `securityTxtDecision` is
-///   how the window asks (a sheet), and ``runNoninteractively(sourceDirectory:configDirectory:templateDirectory:source:logCenter:gitCommitBatch:)``
-///   answers Preserve.
+///   how the window asks (a sheet).
 ///
 /// Best-effort throughout — a failure at any step is logged and does not stop the rest, since
 /// this runs ahead of a preview boot or a deploy that should still proceed whenever possible.
@@ -456,23 +455,5 @@ public enum ExistingSiteMigration {
                 source: source, stream: .stderr,
                 text: "Existing-site migration couldn't update the site's packages (\(error)) — it will be retried on the next open.")
         }
-    }
-
-    /// ``run(sourceDirectory:configDirectory:templateDirectory:runningAppVersion:securityTxtDecision:source:logCenter:gitCommitBatch:)``
-    /// for a caller with no UI to ask through (design doc "Noninteractive flows"). App-owned files are
-    /// applied exactly as when a window opens; only the one owner-facing question (`security.txt`) defaults, to Preserve.
-    @discardableResult
-    public static func runNoninteractively(
-        sourceDirectory: URL,
-        configDirectory: URL,
-        templateDirectory: URL?,
-        source: String,
-        logCenter: LogCenter = .shared,
-        gitCommitBatch: (@Sendable (URL, [String], String) async -> String?)? = nil
-    ) async -> Report {
-        await run(
-            sourceDirectory: sourceDirectory, configDirectory: configDirectory, templateDirectory: templateDirectory,
-            securityTxtDecision: { .preserve }, source: source, logCenter: logCenter, gitCommitBatch: gitCommitBatch
-        )
     }
 }

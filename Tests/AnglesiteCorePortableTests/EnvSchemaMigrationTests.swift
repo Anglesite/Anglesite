@@ -1,4 +1,5 @@
 // Portable target: Foundation only, over a temporary site and template; the Linux CI leg runs it.
+import AnglesiteTestSupport
 import AnglesiteSiteModel
 import Foundation
 import Testing

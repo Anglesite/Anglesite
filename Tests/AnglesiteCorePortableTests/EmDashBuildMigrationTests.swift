@@ -1,5 +1,6 @@
 // An existing EmDash site's build scripts and .gitignore, moved to the files Cloudflare's
 // adapter 15 writes (#2081). Portable target: pure Foundation, run by the Linux CI leg.
+import AnglesiteTestSupport
 import AnglesiteSiteModel
 import Testing
 import Foundation
