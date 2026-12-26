@@ -1,4 +1,5 @@
 import Testing
+import AnglesiteTestSupport
 @testable import AnglesiteAppCore
 @testable import AnglesiteCore
 
@@ -24,15 +25,15 @@ import Testing
 
     @Test("a failed sign-in keeps the sheet open with its reason, and can run again")
     func failed() async {
-        var outcome = CloudflareStandaloneSignIn.Outcome.failed(message: "It didn't open.", detail: "raw")
-        let model = CloudflareSettingsSignInModel(signIn: { _ in outcome })
+        let outcome = LockedValue(CloudflareStandaloneSignIn.Outcome.failed(message: "It didn't open.", detail: "raw"))
+        let model = CloudflareSettingsSignInModel(signIn: { _ in outcome.value })
         model.present(replacingSignIn: false)
         model.begin()
         await model.task?.value
         #expect(model.isPresented)
         #expect(model.verification == .failed(message: "It didn't open.", detail: "raw"))
 
-        outcome = .signedIn
+        outcome.value = .signedIn
         model.begin()
         await model.task?.value
         #expect(!model.isPresented)
