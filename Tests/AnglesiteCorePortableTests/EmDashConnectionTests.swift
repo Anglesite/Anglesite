@@ -230,11 +230,12 @@ struct EmDashConnectionTests {
 
     @Test("a site that already has a Worker of its own is never re-pointed at the install")
     func refusesPublishedSite() async throws {
-        for mark in [
-            { (s: inout SiteSettings) in s.workerDeployed = true },
-            { (s: inout SiteSettings) in s.workerProvisioned = true },
-            { (s: inout SiteSettings) in s.emdashResources = .init(d1DatabaseID: "db-own") },
-        ] {
+        let marks: [@Sendable (inout SiteSettings) -> Void] = [
+            { $0.workerDeployed = true },
+            { $0.workerProvisioned = true },
+            { $0.emdashResources = .init(d1DatabaseID: "db-own") },
+        ]
+        for mark in marks {
             let (root, source, config) = try Self.site()
             defer { try? FileManager.default.removeItem(at: root) }
             _ = try await SiteConfigStore(configDirectory: config).update(mark)

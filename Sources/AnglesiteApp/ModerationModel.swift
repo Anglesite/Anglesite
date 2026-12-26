@@ -484,14 +484,13 @@ final class ModerationModel {
         }
         guard let configDirectory else { return false }
         let store = SiteConfigStore(configDirectory: configDirectory)
-        var settings = (try? await store.load()) ?? SiteSettings()
-        var updated = settings.moderators ?? []
-        guard !updated.contains(trimmed) else { return true }
-        updated.append(trimmed)
-        settings.moderators = updated
         do {
-            try await store.save(settings)
-            moderators = updated
+            let settings = try await store.update {
+                var updated = $0.moderators ?? []
+                if !updated.contains(trimmed) { updated.append(trimmed) }
+                $0.moderators = updated
+            }
+            moderators = settings.moderators ?? []
             return true
         } catch {
             showError(String(localized: "Couldn't Add the Moderator"), OwnerFacingCopy.failure(
@@ -508,13 +507,11 @@ final class ModerationModel {
     func removeModerator(_ iri: String) async {
         guard let configDirectory else { return }
         let store = SiteConfigStore(configDirectory: configDirectory)
-        var settings = (try? await store.load()) ?? SiteSettings()
-        var updated = settings.moderators ?? []
-        updated.removeAll { $0 == iri }
-        settings.moderators = updated
         do {
-            try await store.save(settings)
-            moderators = updated
+            let settings = try await store.update { settings in
+                settings.moderators = (settings.moderators ?? []).filter { $0 != iri }
+            }
+            moderators = settings.moderators ?? []
         } catch {
             showError(String(localized: "Couldn't Remove the Moderator"), OwnerFacingCopy.failure(
                 String(localized: "Anglesite couldn't remove the moderator."),
