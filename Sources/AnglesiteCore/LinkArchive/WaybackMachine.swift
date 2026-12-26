@@ -46,6 +46,10 @@ public struct WebArchiveError: Error, Equatable, CustomStringConvertible {
         self.status = status
     }
 
+    /// Whether the archive takes no requests from anybody without an account, or no more from here
+    /// for now. Any other error can come from the one page that was asked about.
+    var isAboutAllRequests: Bool { status == 401 || status == 429 }
+
     /// For the log.
     public var description: String {
         status.map { "the Internet Archive answered HTTP \($0)" } ?? "the Internet Archive didn't answer"

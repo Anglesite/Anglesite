@@ -3,7 +3,7 @@ import Foundation
 /// What the app knows about each link of a site to another site (#2807), in
 /// `Config/link-archive.json`: whether the Internet Archive was asked to save it, what the weekly
 /// checks found, and the copy that visitors get. App-owned, so never in `Source/`; losing the file
-/// only starts the work again.
+/// only starts the work again, because the copies in use are in `Source/saved-links.json` too.
 struct LinkArchiveState: Codable, Sendable, Equatable {
     /// One link.
     struct Link: Codable, Sendable, Equatable {
@@ -21,6 +21,8 @@ struct LinkArchiveState: Codable, Sendable, Equatable {
         var goneChecks = 0
         /// The copy that visitors get, while the page is gone.
         var copy: WebArchiveCopy?
+        /// No lookup of a copy before this time. `nil` when one is due as soon as the page is gone.
+        var nextLookup: Date?
 
         init(url: String, day: String) {
             self.url = url
@@ -32,16 +34,31 @@ struct LinkArchiveState: Codable, Sendable, Equatable {
     var links: [Link] = []
     /// No request to the archive before this time, after it turned one down.
     var archiveRestsUntil: Date?
+    /// Whether ``links`` came from a publish. Without that it says nothing about the site, so nothing
+    /// in `Source/` may follow from it.
+    var hasList: Bool?
 
     /// The links after a publish: new ones are added, ones that no page has any more go, and the
     /// others keep what is known about them.
-    mutating func update(from published: OutboundLinks, today: String) {
+    ///
+    /// - Parameters:
+    ///   - published: What the site has now.
+    ///   - today: The day of a link that no post has.
+    ///   - saved: The copies in use. They count for a link that isn't known here: the site came from
+    ///     another Mac, or this file was lost.
+    mutating func update(from published: OutboundLinks, today: String, saved: [SavedLinksStore.SavedLink]) {
         let known = Dictionary(links.map { ($0.url, $0) }, uniquingKeysWith: { first, _ in first })
+        let copies = Dictionary(saved.map { ($0.url, $0) }, uniquingKeysWith: { first, _ in first })
         links = published.links.map { link in
             var state = known[link.url] ?? Link(url: link.url, day: today)
+            if known[link.url] == nil, let copy = copies[link.url] {
+                state.copy = WebArchiveCopy(url: copy.savedURL, day: copy.savedOn)
+                state.goneChecks = LinkArchiveKeeper.goneChecksNeeded
+            }
             if let day = link.published { state.day = day }
             return state
         }
+        hasList = true
     }
 
     static let filename = "link-archive.json"

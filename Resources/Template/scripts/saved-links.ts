@@ -125,14 +125,17 @@ function endOfLink(html: string, from: number): number {
   return -1;
 }
 
+/** One whole attribute, so that `href=` in the text of another one isn't taken for the link's own. */
+const ATTRIBUTE = /([^\s=/"'<>]+)(\s*=\s*)(?:"[^"]*"|'[^']*'|[^\s"'>]+)/g;
+
 /** The start tag with its `href` changed and the original kept beside it. */
 function startTag(tag: string, link: SavedLink): string {
-  const href = /(\shref\s*=\s*)(?:"[^"]*"|'[^']*'|[^\s"'>]+)/i;
-  return tag.replace(
-    href,
-    (_, before: string) =>
-      `${before}"${encodeAttribute(link.savedURL)}" data-originalurl="${encodeAttribute(link.url)}" data-versiondate="${link.savedOn}"`,
-  );
+  let changed = false;
+  return tag.replace(ATTRIBUTE, (attribute, name: string, equals: string) => {
+    if (changed || name.toLowerCase() !== "href") return attribute;
+    changed = true;
+    return `${name}${equals}"${encodeAttribute(link.savedURL)}" data-originalurl="${encodeAttribute(link.url)}" data-versiondate="${link.savedOn}"`;
+  });
 }
 
 /** `html` with every link in `links` leading to its saved copy; the same string when there is none. */

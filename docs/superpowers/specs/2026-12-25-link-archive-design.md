@@ -44,11 +44,14 @@ they would need a second copy of the site's links, and a build that starts witho
 | Swap | `Resources/Template/scripts/saved-links.ts` | At the end of the build, changes the links in `dist/`. |
 
 What the app knows about each link is in `Config/link-archive.json`. Only the dead links with a copy are
-in `Source/`, because a build anywhere else needs them.
+in `Source/`, because a build anywhere else needs them. When the first file is lost, or the site comes from
+another Mac, Anglesite takes the copies from the second.
 
 ### When a page counts as gone
 
-- Its server says 404 or 410 to a normal request, or its name doesn't exist any more.
+- Its server says 404 or 410 to a normal request, or its name doesn't exist any more. A name that the Mac
+  can't find is also looked up with Cloudflare's public resolver, because a filter on the owner's network
+  can hide a site that works for everybody else.
 - Three weekly checks in a row say so. A blocked visit, a slow server or a server error says nothing
   either way.
 - Nothing is checked while the archive can't be reached: the Mac may be offline, and then every site
@@ -61,7 +64,8 @@ One good check takes the copy away again.
 The archive's requests need no account: `GET https://web.archive.org/save/<address>` to save, and the
 [availability API](https://archive.org/help/wayback_api.php) to find a copy. The archive publishes no
 limits for this. [savepagenow](https://palewi.re/docs/savepagenow/), a tool that does the same, gives
-three saves a minute. When the archive turns a request down, Anglesite waits an hour.
+three saves a minute. When the archive turns a request down, Anglesite waits an hour, and tries a
+page that gave trouble again the next day, after the others.
 
 If the archive starts to want an account for this, the next step is a field for the owner's own key.
 

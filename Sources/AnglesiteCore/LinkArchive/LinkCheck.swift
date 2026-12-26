@@ -7,7 +7,8 @@ import FoundationNetworking
 public enum LinkCheckResult: Sendable, Equatable {
     /// The page answered.
     case alive
-    /// The page is gone: its site said so (404 or 410), or the site's name doesn't exist any more.
+    /// The page is gone: its site said so (404 or 410), or the site's name doesn't exist any more, for
+    /// anybody.
     case gone
     /// No clear answer, for example a blocked visit, a slow server or a server error.
     case unclear
@@ -22,21 +23,25 @@ public protocol LinkChecking: Sendable {
 
 /// Visits each page.
 ///
-/// Not ``HTTPExternalLinkProbe``, the audit's probe, for two reasons. The audit reports a problem from
-/// one visit, so it must not call a name that can't be found "gone": the Mac's own connection could be
-/// the cause. Here that counts, because ``LinkArchiveKeeper`` first makes sure that this Mac is online
-/// and wants three such answers over two weeks. And a "gone" answer here changes what visitors get, so
-/// it is confirmed with a normal `GET`: some servers answer 404 to every `HEAD`.
+/// Not ``HTTPExternalLinkProbe``, the audit's probe: a "gone" answer here changes what visitors get, so
+/// it needs a second opinion.
+///
+/// - A 404 or 410 is confirmed with a normal `GET`, because some servers answer 404 to every `HEAD`.
+/// - A name that this Mac can't find is looked up with a public resolver too. A family filter or an
+///   office network says the same of a name that works for everybody else.
 public struct HTTPLinkCheck: LinkChecking {
     static let maxConcurrent = 4
     static let timeout: TimeInterval = 20
 
     private let transport: CloudflareTransport
+    private let publicDNS: any PublicDNSLooking
 
-    /// - Parameter transport: Injectable for tests; `nil` means a plain `URLSession` that follows
-    ///   redirects.
-    public init(transport: CloudflareTransport? = nil) {
+    /// - Parameters:
+    ///   - transport: Injectable for tests; `nil` means a plain `URLSession` that follows redirects.
+    ///   - publicDNS: Injectable for tests.
+    public init(transport: CloudflareTransport? = nil, publicDNS: any PublicDNSLooking = PublicDNSLookup()) {
         self.transport = transport ?? HTTPExternalLinkProbe.defaultTransport
+        self.publicDNS = publicDNS
     }
 
     public func check(_ urls: [String]) async -> [String: LinkCheckResult] {
@@ -70,7 +75,9 @@ public struct HTTPLinkCheck: LinkChecking {
             default: return .unclear
             }
         } catch let error as URLError where error.code == .cannotFindHost {
-            return .gone
+            // After a redirect it is another site's name that is missing.
+            guard let host = (error.failingURL ?? url).host else { return .unclear }
+            return await publicDNS.addresses(of: host) == [] ? .gone : .unclear
         } catch {
             return Task.isCancelled ? nil : .unclear
         }

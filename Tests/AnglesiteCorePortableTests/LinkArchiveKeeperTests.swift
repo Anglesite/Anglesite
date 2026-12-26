@@ -16,12 +16,15 @@ struct LinkArchiveKeeperTests {
         var copies: [String: WebArchiveCopy] = [:]
         var unsavable: Set<String> = []
         var error: WebArchiveError?
+        /// Pages that the archive has trouble with, whatever is asked about them.
+        var troubled: [String: WebArchiveError] = [:]
         private(set) var lookups: [String] = []
         private(set) var saves: [String] = []
 
         func isUp() -> Bool { up }
         func copy(of url: String, nearest day: String) throws -> WebArchiveCopy? {
             lookups.append("\(url) \(day)")
+            if let error = troubled[url] { throw error }
             return copies[url]
         }
         func save(_ url: String) throws -> Bool {
@@ -34,6 +37,7 @@ struct LinkArchiveKeeperTests {
         func set(copy: WebArchiveCopy, of url: String) { copies[url] = copy }
         func set(unsavable: Set<String>) { self.unsavable = unsavable }
         func set(error: WebArchiveError?) { self.error = error }
+        func set(trouble: WebArchiveError?, with url: String) { troubled[url] = trouble }
     }
 
     /// Everything is alive unless the table says otherwise.
@@ -180,6 +184,75 @@ struct LinkArchiveKeeperTests {
         site.clock.pass(days: 2.0 / 24)
         await keeper.runPass()
         #expect(await site.archive.saves == [Self.post, Self.post, Self.page])
+    }
+
+    @Test("a page that the archive always has trouble with doesn't hold up the others", arguments: [503, nil])
+    func troubledSave(status: Int?) async throws {
+        let site = try Fixture()
+        defer { site.remove() }
+        await site.archive.set(trouble: WebArchiveError(status: status), with: Self.post)
+        let keeper = site.keeper()
+        await keeper.record(Self.links)
+        for _ in 0..<3 {
+            await keeper.runPass()
+            site.clock.pass(days: 1.0 / 24)
+        }
+        #expect(await site.archive.saves == [Self.page])
+        // One try a day for the page with trouble.
+        #expect(await site.archive.lookups.filter { $0.hasPrefix(Self.post) }.count == 1)
+        site.clock.pass(days: 1)
+        await keeper.runPass()
+        #expect(await site.archive.lookups.filter { $0.hasPrefix(Self.post) }.count == 2)
+    }
+
+    @Test("a dead link whose lookup failed is looked up again the next day, and doesn't hold up the others")
+    func troubledLookup() async throws {
+        let site = try Fixture()
+        defer { site.remove() }
+        await site.checker.set(.gone, for: Self.post)
+        await site.checker.set(.gone, for: Self.page)
+        await site.archive.set(copy: Self.copy, of: Self.post)
+        await site.archive.set(copy: .init(url: "https://web.archive.org/web/20250101000000/\(Self.page)", day: "2025-01-01"), of: Self.page)
+        let keeper = site.keeper()
+        await keeper.record(Self.links)
+        for _ in 0..<2 {
+            await keeper.runPass()
+            site.clock.pass(days: 7)
+        }
+        await site.archive.set(trouble: WebArchiveError(status: 503), with: Self.post)
+        await keeper.runPass()
+        #expect(site.saved.isEmpty)
+        site.clock.pass(days: 2.0 / 24)
+        await keeper.runPass()
+        #expect(site.saved.map(\.url) == [Self.page])
+        await site.archive.set(trouble: nil, with: Self.post)
+        site.clock.pass(days: 1)
+        await keeper.runPass()
+        #expect(site.saved.map(\.url) == [Self.post, Self.page])
+        #expect(await site.checker.calls.count == 3)
+    }
+
+    @Test("keeps the copies that another Mac found, before and after the first publish here")
+    func fromAnotherMac() async throws {
+        let site = try Fixture()
+        defer { site.remove() }
+        await site.checker.set(.gone, for: Self.post)
+        let saved = SavedLinksStore.SavedLink(url: Self.post, savedURL: Self.copy.url, savedOn: Self.copy.day)
+        try SavedLinksStore(sourceDirectory: site.source).save([saved])
+        // A state file that can't be read is the same as none.
+        try Data("{".utf8).write(to: site.config.appendingPathComponent("link-archive.json"))
+        let keeper = site.keeper()
+        await keeper.runPass()
+        #expect(site.saved == [saved])
+        await keeper.record(Self.links)
+        await keeper.runPass()
+        #expect(site.saved == [saved])
+        #expect(site.commits.all.isEmpty)
+
+        await site.checker.set(.alive, for: Self.post)
+        site.clock.pass(days: 7)
+        await keeper.runPass()
+        #expect(site.saved.isEmpty)
     }
 
     @Test("checks nothing while the archive can't be reached: this Mac may be offline")

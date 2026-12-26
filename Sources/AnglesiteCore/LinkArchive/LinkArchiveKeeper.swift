@@ -30,6 +30,10 @@ public actor LinkArchiveKeeper {
     /// How often a page that the archive can't save is tried, a day apart.
     static let saveAttempts = 3
     static let saveRetryInterval: TimeInterval = 24 * 60 * 60
+    /// When to ask again for a copy of a dead page: after an answer that there is none, and after no
+    /// useful answer.
+    static let lookupInterval: TimeInterval = 7 * 24 * 60 * 60
+    static let lookupRetryInterval: TimeInterval = 24 * 60 * 60
     /// How long to leave the archive alone after it turned a request down.
     static let archiveRest: TimeInterval = 60 * 60
 
@@ -80,7 +84,8 @@ public actor LinkArchiveKeeper {
     /// Takes over the links that the site has after a publish.
     public func record(_ links: OutboundLinks) async {
         guard isEnabled else { return }
-        state.update(from: links, today: Self.day(now()))
+        state.update(
+            from: links, today: Self.day(now()), saved: SavedLinksStore(sourceDirectory: sourceDirectory).load())
         await persist()
     }
 
@@ -102,6 +107,7 @@ public actor LinkArchiveKeeper {
         // answer says whether the archive can be asked for copies.
         if hasRequestsToMake, await archive.isUp() {
             await checkLinks()
+            await findCopies()
             await writeSavedLinks()
             await saveLinks()
         } else {
@@ -125,7 +131,8 @@ public actor LinkArchiveKeeper {
 
     private var hasRequestsToMake: Bool {
         let excluded = excludedSites
-        return !linksToCheck(excluding: excluded).isEmpty || nextSave(excluding: excluded) != nil
+        return !linksToCheck(excluding: excluded).isEmpty || nextLookup(excluding: excluded) != nil
+            || nextSave(excluding: excluded) != nil
     }
 
     private func linksToCheck(excluding excluded: [String]) -> [String] {
@@ -135,13 +142,23 @@ public actor LinkArchiveKeeper {
         }.map(\.url)
     }
 
-    private func nextSave(excluding excluded: [String]) -> LinkArchiveState.Link? {
+    private func nextLookup(excluding excluded: [String]) -> LinkArchiveState.Link? {
         guard !archiveRests else { return nil }
         return state.links.first { link in
+            link.goneChecks >= Self.goneChecksNeeded && link.copy == nil
+                && link.nextLookup.map { now() >= $0 } ?? true && !Self.isExcluded(link.url, by: excluded)
+        }
+    }
+
+    private func nextSave(excluding excluded: [String]) -> LinkArchiveState.Link? {
+        guard !archiveRests else { return nil }
+        let due = state.links.filter { link in
             link.savedAt == nil && link.goneChecks == 0 && link.failedSaves < Self.saveAttempts
                 && link.lastSaveAttempt.map { now().timeIntervalSince($0) >= Self.saveRetryInterval } ?? true
                 && !Self.isExcluded(link.url, by: excluded)
         }
+        // One that was never tried goes first, so that pages with trouble don't hold up the others.
+        return due.first { $0.lastSaveAttempt == nil } ?? due.first
     }
 
     /// Whether `url` is on one of `sites` or below it: `example.com` also leaves out
@@ -178,6 +195,7 @@ public actor LinkArchiveKeeper {
             case .alive:
                 state.links[index].goneChecks = 0
                 state.links[index].copy = nil
+                state.links[index].nextLookup = nil
             case .gone:
                 state.links[index].goneChecks += 1
             case .unclear:
@@ -186,33 +204,37 @@ public actor LinkArchiveKeeper {
         }
         await log("checked \(results.count) link(s) to other sites, \(results.values.filter { $0 == .gone }.count) gone")
         await persist()
-        await findCopies(for: Set(results.keys))
     }
 
-    /// Looks up a copy for each dead link that has none, when it was checked in this pass, so once a week.
-    private func findCopies(for checked: Set<String>) async {
-        for link in state.links
-        where link.goneChecks >= Self.goneChecksNeeded && link.copy == nil && checked.contains(link.url) {
-            guard !Task.isCancelled, !archiveRests else { return }
+    /// Looks up a copy for each dead link that has none.
+    private func findCopies() async {
+        while !Task.isCancelled, let link = nextLookup(excluding: excludedSites) {
             do {
                 let copy = try await archive.copy(of: link.url, nearest: link.day)
-                if let index = state.links.firstIndex(where: { $0.url == link.url }) { state.links[index].copy = copy }
+                update(link) {
+                    $0.copy = copy
+                    $0.nextLookup = now().addingTimeInterval(Self.lookupInterval)
+                }
+                await persist()
                 await log(copy.map { "\(link.url) is gone; visitors get the copy of \($0.day)" }
                     ?? "\(link.url) is gone, and the Internet Archive has no copy")
                 try await sleep(Self.lookupPause)
             } catch let error as WebArchiveError {
+                if !error.isAboutAllRequests {
+                    update(link) { $0.nextLookup = now().addingTimeInterval(Self.lookupRetryInterval) }
+                }
                 await rest(after: error)
             } catch {
                 return
             }
         }
-        await persist()
     }
 
     /// Brings `Source/saved-links.json` up to date and commits it, so that the change is published.
     private func writeSavedLinks() async {
-        // The owner may have turned this off, or left a site out, during the checks.
-        guard isEnabled else { return }
+        // The owner may have turned this off, or left a site out, during the checks. And before the
+        // first publish here, the file from another Mac is right.
+        guard isEnabled, state.hasList == true else { return }
         let excluded = excludedSites
         let links = state.links.compactMap { link in
             link.copy.flatMap { copy in
@@ -239,6 +261,8 @@ public actor LinkArchiveKeeper {
                 let pause = try await saveOne(link)
                 try await sleep(pause)
             } catch let error as WebArchiveError {
+                // Tomorrow again, after the others.
+                if !error.isAboutAllRequests { update(link) { $0.lastSaveAttempt = now() } }
                 await rest(after: error)
             } catch {
                 return
@@ -253,9 +277,9 @@ public actor LinkArchiveKeeper {
         // Days are written so that they sort.
         let hasRecentCopy = copy.map { $0.day >= recent } ?? false
         let isSaved = if hasRecentCopy { true } else { try await archive.save(link.url) }
-        if let index = state.links.firstIndex(where: { $0.url == link.url }) {
-            state.links[index].lastSaveAttempt = now()
-            if isSaved { state.links[index].savedAt = now() } else { state.links[index].failedSaves += 1 }
+        update(link) {
+            $0.lastSaveAttempt = now()
+            if isSaved { $0.savedAt = now() } else { $0.failedSaves += 1 }
         }
         await persist()
         guard !hasRecentCopy else { return Self.lookupPause }
@@ -270,6 +294,12 @@ public actor LinkArchiveKeeper {
     }
 
     // MARK: - Helpers
+
+    /// Changes what is known about `link`, if a publish didn't take it away during a request.
+    private func update(_ link: LinkArchiveState.Link, _ change: (inout LinkArchiveState.Link) -> Void) {
+        guard let index = state.links.firstIndex(where: { $0.url == link.url }) else { return }
+        change(&state.links[index])
+    }
 
     private func persist() async {
         do {

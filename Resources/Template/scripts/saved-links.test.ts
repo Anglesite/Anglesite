@@ -56,6 +56,12 @@ test("the address matches however the page writes it, with or without a fragment
   }
 });
 
+test("the text of another attribute is never taken for the address", () => {
+  const html = page(`<a title="see href=foo" data-href='x' HREF = https://gone.example/a?b=1&amp;c=2 class=x>y</a>`);
+  const changed = useSavedLinks(html, links);
+  assert.match(changed, /<a title="see href=foo" data-href='x' HREF = "https:\/\/web\.archive\.org\/[^"]*" data-originalurl="[^"]*" data-versiondate="2024-03-12" class=x>y /);
+});
+
 test("a longer or shorter address is a different page", () => {
   const html = page('<a href="https://gone.example/a">x</a><a href="https://gone.example/a?b=1&amp;c=2&amp;d=3">y</a>');
   assert.equal(useSavedLinks(html, links), html);

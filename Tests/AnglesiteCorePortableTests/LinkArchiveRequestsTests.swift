@@ -202,13 +202,28 @@ struct LinkArchiveRequestsTests {
             (Server(.status(403)), .unclear, ["HEAD"]),
             (Server(.status(500)), .unclear, ["HEAD"]),
             (Server(.failure(.timedOut)), .unclear, ["HEAD"]),
-            (Server(.failure(.cannotFindHost)), .gone, ["HEAD"]),
         ]
         for (server, expected, methods) in cases {
             let results = await HTTPLinkCheck(transport: server.transport).check(["https://a.example.net/"])
             #expect(results == ["https://a.example.net/": expected])
             #expect(server.requests.compactMap(\.httpMethod) == methods)
         }
+    }
+
+    /// A public resolver with one answer for every name.
+    private struct PublicDNS: PublicDNSLooking {
+        let answer: [String]?
+        func addresses(of host: String) async -> [String]? { answer }
+        func nameservers(of domain: String) async -> [String]? { nil }
+    }
+
+    @Test("a name that this Mac can't find is gone only when it doesn't exist for anybody", arguments: [
+        ([], .gone), (["192.0.2.1"], .unclear), (nil, .unclear),
+    ] as [([String]?, LinkCheckResult)])
+    func missingName(answer: [String]?, expected: LinkCheckResult) async {
+        let check = HTTPLinkCheck(
+            transport: Server(.failure(.cannotFindHost)).transport, publicDNS: PublicDNS(answer: answer))
+        #expect(await check.check(["https://a.example.net/"]) == ["https://a.example.net/": expected])
     }
 
     @Test("checks each address once, also when there are more than run at one time")
