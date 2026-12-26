@@ -19,6 +19,8 @@ struct StartupTerminalLine: View {
 
     private static let quipDwell = Duration.seconds(3)
     private static let logStep = Duration.milliseconds(100)
+    /// Slow enough that the line doesn't flicker when the log is busy.
+    private static let reducedMotionLogStep = Duration.seconds(1)
 
     private var showsLog: Bool { isPinned || isHovering }
 
@@ -71,12 +73,12 @@ struct StartupTerminalLine: View {
     }
 
     /// Plays the log of this start from its first line, and then follows it. With Reduce Motion, it
-    /// shows only the newest line.
+    /// shows only the newest line, once a second.
     private func playLog() async {
         logLine = nil
         while showsLog, !Task.isCancelled {
             logLine = reduceMotion ? model.log.last : Self.line(after: logLine, in: model.log)
-            try? await Task.sleep(for: Self.logStep)
+            try? await Task.sleep(for: reduceMotion ? Self.reducedMotionLogStep : Self.logStep)
         }
     }
 

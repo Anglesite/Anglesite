@@ -15,6 +15,19 @@ struct StartupProgressView: View {
     var onOpenDebugger: (() -> Void)?
 
     var body: some View {
+        GeometryReader { pane in
+            // Scrolls only in a pane that is too low for the open log reader.
+            ScrollView {
+                content
+                    .frame(maxWidth: .infinity, minHeight: pane.size.height)
+            }
+            .scrollBounceBehavior(.basedOnSize)
+        }
+        .background(SprayWallBackground(glow: Double(model.phase.panelFillCount) / 3))
+        .environment(\.colorScheme, .dark)
+    }
+
+    private var content: some View {
         VStack(spacing: 12) {
             Text(title)
                 .font(.headline)
@@ -37,8 +50,5 @@ struct StartupProgressView: View {
         .padding(20)
         // Sets what `.secondary` means for everything on the wall, the tip card included.
         .foregroundStyle(.white, SprayPaint.quietText)
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .background(SprayWallBackground(glow: Double(model.phase.panelFillCount) / 3))
-        .environment(\.colorScheme, .dark)
     }
 }
