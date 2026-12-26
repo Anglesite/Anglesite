@@ -144,11 +144,11 @@ struct PostComposerModelTests {
         // The stored tier is one this client's enum doesn't model (the Worker's vocabulary is
         // wider), so `MicropubPost.visibility` reads it back as `.public`. Re-stamping that lossy
         // read would republish a restricted post to the world — the update must omit the property.
-        let stored: [String: Any] = ["content": ["original"], "visibility": ["unlisted"]]
+        let stored = Self.sourceJSON(properties: ["content": ["original"], "visibility": ["unlisted"]])
         nonisolated(unsafe) var updateBody: [String: Any]?
         let box = TransportBox { request in
             if Self.isSourceFetch(request) {
-                return (Self.sourceJSON(properties: stored), Self.response(200))
+                return (stored, Self.response(200))
             }
             updateBody = try JSONSerialization.jsonObject(with: request.httpBody ?? Data())
                 as? [String: Any]
@@ -173,11 +173,11 @@ struct PostComposerModelTests {
 
     @Test("deliberately changing the picker on an existing post does send the new value")
     func updateSendsChangedVisibility() async throws {
-        let stored: [String: Any] = ["content": ["original"], "visibility": ["public"]]
+        let stored = Self.sourceJSON(properties: ["content": ["original"], "visibility": ["public"]])
         nonisolated(unsafe) var capturedReplace: [String: [Any]]?
         let box = TransportBox { request in
             if Self.isSourceFetch(request) {
-                return (Self.sourceJSON(properties: stored), Self.response(200))
+                return (stored, Self.response(200))
             }
             let body = try JSONSerialization.jsonObject(with: request.httpBody ?? Data())
                 as? [String: Any]
@@ -404,18 +404,18 @@ struct PostComposerModelTests {
 
     @Test("a server copy that changed since the baseline surfaces as a conflict, not an update")
     func concurrentEditConflicts() async throws {
-        let baseline: [String: Any] = ["content": ["original"]]
+        let baseline = Self.sourceJSON(properties: ["content": ["original"]])
         let box = TransportBox { _ in
-            (Self.sourceJSON(properties: baseline), Self.response(200))
+            (baseline, Self.response(200))
         }
         let model = try await Self.existingModel(box: box)
         model.values["body"] = .text("my edit")
 
         // Another device edited the post: the pre-update CAS re-fetch now sees a new copy.
-        let theirs: [String: Any] = ["content": ["their newer edit"]]
+        let theirs = Self.sourceJSON(properties: ["content": ["their newer edit"]])
         box.handler = { request in
             #expect(Self.isSourceFetch(request), "no update may be sent on a conflict")
-            return (Self.sourceJSON(properties: theirs), Self.response(200))
+            return (theirs, Self.response(200))
         }
         await model.saveDraft()
 
@@ -451,9 +451,9 @@ struct PostComposerModelTests {
     func unreadableTheirsThenSendKeepsMine() async throws {
         // `photo` requires its image: a site copy with no `photo` can't be adopted into the form.
         let postURL = URL(string: "https://owner.example/photos/p1")!
-        let mine: [String: Any] = ["photo": ["https://owner.example/a.jpg"], "summary": ["mine"]]
-        let theirs: [String: Any] = ["summary": ["a caption, no image"]]
-        let box = TransportBox { _ in (Self.sourceJSON(properties: mine), Self.response(200)) }
+        let mine = Self.sourceJSON(properties: ["photo": ["https://owner.example/a.jpg"], "summary": ["mine"]])
+        let theirs = Self.sourceJSON(properties: ["summary": ["a caption, no image"]])
+        let box = TransportBox { _ in (mine, Self.response(200)) }
         let model = try await PostComposerModel.openExisting(
             url: postURL,
             descriptor: ContentTypeRegistry.default.descriptor(id: "photo")!,
@@ -462,7 +462,7 @@ struct PostComposerModelTests {
                 endpoint: Self.endpoint, accessToken: "tok", dpopKeyPair: DPoPKeyPair(),
                 transport: box.transport),
             draftStore: Self.scratchStore())
-        box.handler = { _ in (Self.sourceJSON(properties: theirs), Self.response(200)) }
+        box.handler = { _ in (theirs, Self.response(200)) }
         await model.saveDraft()
         guard case .conflict = model.phase else {
             Issue.record("expected .conflict, got \(model.phase)")
@@ -480,7 +480,7 @@ struct PostComposerModelTests {
         nonisolated(unsafe) var sentUpdate = false
         box.handler = { request in
             if Self.isSourceFetch(request) {
-                return (Self.sourceJSON(properties: theirs), Self.response(200))
+                return (theirs, Self.response(200))
             }
             sentUpdate = true
             return (Data(), Self.response(204))
@@ -500,15 +500,15 @@ struct PostComposerModelTests {
         }
         let model = try await Self.existingModel(box: box)
         model.values["body"] = .text("my edit")
-        let theirs: [String: Any] = ["content": ["their newer edit"]]
-        box.handler = { _ in (Self.sourceJSON(properties: theirs), Self.response(200)) }
+        let theirs = Self.sourceJSON(properties: ["content": ["their newer edit"]])
+        box.handler = { _ in (theirs, Self.response(200)) }
         await model.saveDraft()
 
         // The site still holds "theirs"; keeping mine must now update straight over it.
         nonisolated(unsafe) var updateBody: [String: Any]?
         box.handler = { request in
             if Self.isSourceFetch(request) {
-                return (Self.sourceJSON(properties: theirs), Self.response(200))
+                return (theirs, Self.response(200))
             }
             updateBody = try JSONSerialization.jsonObject(with: request.httpBody ?? Data())
                 as? [String: Any]
@@ -625,10 +625,11 @@ struct PostComposerModelTests {
     @Test("CAS survives a completed update — no refetch, baseline constructed locally")
     func casSurvivesCompletedUpdate() async throws {
         let original: [String: Any] = ["content": ["original"], "category": ["keep-me"]]
+        let originalJSON = Self.sourceJSON(properties: original)
         nonisolated(unsafe) var capturedReplace: [String: [Any]]?
         let box = TransportBox { request in
             if Self.isSourceFetch(request) {
-                return (Self.sourceJSON(properties: original), Self.response(200))
+                return (originalJSON, Self.response(200))
             }
             let body = try JSONSerialization.jsonObject(with: request.httpBody ?? Data())
                 as? [String: Any]
@@ -646,11 +647,12 @@ struct PostComposerModelTests {
         // `try?`-refetch code silently nulled on any blip), so no conflict fires...
         var serverNow = original
         for (name, values) in capturedReplace ?? [:] { serverNow[name] = values }
+        let serverNowJSON = Self.sourceJSON(properties: serverNow)
         model.resumeEditing()
         model.values["body"] = .text("second edit")
         box.handler = { request in
             if Self.isSourceFetch(request) {
-                return (Self.sourceJSON(properties: serverNow), Self.response(200))
+                return (serverNowJSON, Self.response(200))
             }
             return (Data(), Self.response(204))
         }
@@ -678,10 +680,11 @@ struct PostComposerModelTests {
     @Test("cleared fields still delete on the save after a completed save")
     func clearedFieldsDeleteAfterPriorSave() async throws {
         let original: [String: Any] = ["content": ["body"], "category": ["old-tag"]]
+        let originalJSON = Self.sourceJSON(properties: original)
         nonisolated(unsafe) var capturedReplace: [String: [Any]]?
         let box = TransportBox { request in
             if Self.isSourceFetch(request) {
-                return (Self.sourceJSON(properties: original), Self.response(200))
+                return (originalJSON, Self.response(200))
             }
             let body = try JSONSerialization.jsonObject(with: request.httpBody ?? Data())
                 as? [String: Any]
@@ -695,12 +698,13 @@ struct PostComposerModelTests {
         // locally-updated baseline, which must still know `category` exists server-side.
         var serverNow = original
         for (name, values) in capturedReplace ?? [:] { serverNow[name] = values }
+        let serverNowJSON = Self.sourceJSON(properties: serverNow)
         model.resumeEditing()
         model.values["tags"] = .list([])
         nonisolated(unsafe) var capturedDelete: [String]?
         box.handler = { request in
             if Self.isSourceFetch(request) {
-                return (Self.sourceJSON(properties: serverNow), Self.response(200))
+                return (serverNowJSON, Self.response(200))
             }
             let body = try JSONSerialization.jsonObject(with: request.httpBody ?? Data())
                 as? [String: Any]

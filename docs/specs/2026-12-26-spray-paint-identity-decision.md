@@ -47,7 +47,8 @@ The owner chose this on 2026-12-26, in three rounds of drawings:
   build, phase, macOS version and copyright. It adds a button for the acknowledgments and a link to
   the app's website. The name is a hidden link to the Wikipedia article about the mineral: it looks
   like plain text, but VoiceOver says that it is a link. Both links carry the same UTM tags
-  (`utm_source=anglesite`, `utm_medium=app`, `utm_campaign=about`).
+  (`utm_source=anglesite`, `utm_medium=app`, `utm_campaign=about`). A click on the mark shows the
+  thanks to the beta testers in place of the facts. The names are in `BetaTester.all`.
 - **Loading screen** (`StartupProgressView`). The three panels start as chalk outlines and fill with
   paint. The yellow comes on only in the last panel, when the site is ready. That panel is a punk
   concert: a crowd with raised fists stands below the lit mark, and no hand covers the mark. The

@@ -11,8 +11,10 @@ import { Schema } from "astro-seo-schema";
 import BaseLayout from "../../layouts/BaseLayout.astro";
 import LicenseLink from "../../components/LicenseLink.astro";
 import Interactions from "../../components/Interactions.astro";
+import MainImage from "../../lib/MainImage.astro";
 import { articleCacheOptions } from "../../lib/worker-cache.ts";
 import { articlePermalink, articleView, unmappedFields, type EmDashArticleData } from "../../lib/emdash-articles.ts";
+import { withCurrentImageSizes } from "../../lib/main-image-sizes.ts";
 import { hasStandardSiteRecord } from "../../lib/standard-site-articles.ts";
 import { entrySchema } from "../../lib/schema.ts";
 import { ownerName } from "../../lib/profile.ts";
@@ -32,7 +34,7 @@ export const prerender = false;
 
 const slug = decodeSlug(Astro.params.slug);
 const { entry, cacheHint } = slug ? await getEmDashEntry("articles", slug) : { entry: null, cacheHint: undefined };
-const data = entry ? typesetArticle(entry.data as unknown as EmDashArticleData) : null;
+const [data] = entry ? await withCurrentImageSizes([typesetArticle(entry.data as unknown as EmDashArticleData)]) : [null];
 const view = data ? articleView(data) : null;
 if (!entry || !data || !view) {
   return new Response(null, { status: 404 });
@@ -96,7 +98,7 @@ const newerLayoutProps = {
     {view.authors.length > 0 && (
       <p class="byline">By {view.authors.map((name, i) => <>{i > 0 && ", "}<span class="p-author h-card">{name}</span></>)}</p>
     )}
-    {view.image && <img class="u-photo" src={view.image} alt={view.imageAlt} />}
+    <MainImage article={view} />
     {view.summary && <p class="p-summary">{view.summary}</p>}
     <div class="e-content"><PortableText value={(data as { content?: PortableTextValue }).content ?? []} /></div>
     <a class="u-url" href={permalink}>

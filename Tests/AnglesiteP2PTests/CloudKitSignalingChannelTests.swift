@@ -213,9 +213,12 @@ struct CloudKitSignalingChannelTests {
         #expect(received.payload == "offer-sdp")
 
         // host must never see its own write on its own stream.
-        var hostIterator = host.envelopes().makeAsyncIterator()
+        let hostEnvelopes = host.envelopes()
         let neverArrives = await withTaskGroup(of: SignalingEnvelope?.self) { group in
-            group.addTask { await hostIterator.next() }
+            group.addTask {
+                var iterator = hostEnvelopes.makeAsyncIterator()
+                return await iterator.next()
+            }
             group.addTask {
                 try? await Task.sleep(for: .seconds(5))  // sleep-is-subject: negative assertion, no event to wait for
                 return nil

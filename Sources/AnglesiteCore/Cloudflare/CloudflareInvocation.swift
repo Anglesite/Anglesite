@@ -204,6 +204,34 @@ public enum CloudflareInvocation {
     /// arguments as `"$@"`. Its input is empty, so `cf` never waits on a prompt.
     public static let cfSubcommandScript = "\(requireCf); exec node_modules/.bin/cf \"$@\" </dev/null"
 
+    // MARK: Share a Draft (#2781)
+
+    /// The directory, in the site's checkout, that ``draftUploadScript`` runs `cf` in. It is not
+    /// ``CloudflareConfigFile/staticSiteDirectory``: the configuration there has the live site's
+    /// bindings, and a draft must never have those.
+    static let draftDirectory = ".cloudflare/draft"
+
+    /// The guest shell script that uploads the built `dist/` as a Worker Preview. `$1` is the
+    /// draft's own `cloudflare.config.ts`, base64-encoded, and `$2` is the preview's name.
+    ///
+    /// - `cf previews deploy`, never `cf deploy`: it makes no version of the Worker, so the live
+    ///   site can't change.
+    /// - The directory argument makes `cf` upload files alone. It refuses a configuration that has code.
+    /// - No `2>&1`: `cf` prints the preview as JSON on stdout, and everything else on stderr.
+    static let draftUploadScript = """
+        if [ -d node_modules/@astrojs/cloudflare ]; then echo "\(staticSiteAdapterReason)"; exit \(staticSiteAdapterExitCode); fi; \
+        \(requireCf); \
+        cf="$PWD/node_modules/.bin/cf"; \
+        rm -rf \(draftDirectory) && mkdir -p \(draftDirectory) && cd \(draftDirectory) || exit 1; \
+        printf '%s' "$1" | base64 -d > \(CloudflareConfigFile.filename) || exit 1; \
+        exec "$cf" previews deploy ../../dist --preview-name "$2" </dev/null
+        """
+
+    /// The guest command that runs ``draftUploadScript``.
+    static func draftUploadArgv(config: String, previewName: String) -> [String] {
+        ["sh", "-c", draftUploadScript, "sh", Data(config.utf8).base64EncodedString(), previewName]
+    }
+
     // MARK: Local preview of a static site's Worker (#2081)
 
     /// The Worker that the local preview of a static site runs: the one a publish sends, with the

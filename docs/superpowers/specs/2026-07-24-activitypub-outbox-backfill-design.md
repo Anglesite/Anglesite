@@ -23,7 +23,7 @@
 | D5 | Enumeration seam | **Filesystem walk** (extends `SocialPublishPlan`'s pattern), not the CMS-aware `getCollection`/`feeds.ts` seam. CMS-mode sites (`CMS_CONTENT_API_URL` set) are **out of scope for v1** — the walk silently finds nothing there. Matches the existing frontier: POSSE syndication (the closest analogous feature) doesn't support CMS-mode either. |
 | D6 | Trigger | **Every deploy, ledger-gated** — runs in `DeployCoordinator.runPostDeploySequencing` (the same slot as `WebSubPublishPing`/`syndicate()`), skipping anything already recorded. Cheap no-op on repeat deploys; automatically picks up posts authored directly in `Source/` on any later deploy, with no separate "first activation" code path needed. |
 | D7 | Idempotency | **New ledger**, `Config/activitypub-outbox.json`, keyed by canonical URL — not a reuse of `POSSESyndicationLog` (different concept: outbound copies to other platforms vs. this site's own outbox history), but the same record-before-continue crash-safety shape. |
-| D8 | Object content | **Plain-text excerpt** (~500 chars, matching `ReceivedInteraction`'s truncation precedent), not full rendered HTML — avoids needing a markdown-to-HTML renderer in Swift. `url` on the AS2 object links to the full canonical page. |
+| D8 | Object content (of the quiet entries; for new posts see §8) | **Plain-text excerpt** (~500 chars, matching `ReceivedInteraction`'s truncation precedent), not full rendered HTML — avoids needing a markdown-to-HTML renderer in Swift. `url` on the AS2 object links to the full canonical page. |
 
 ## 3. Upstream request (`davidwkeith/workers`)
 
@@ -87,9 +87,22 @@ Explicitly out of scope for v1 (no existing precedent handles these for #363 eit
 - `ActivityPubOutboxBackfillTests` — injected `Transport`, asserts oldest-first ordering and ledger-skip behavior on a repeat run, mirroring `WebSubPublishPingTests`.
 - No `Resources/Template/worker/worker.ts` changes are needed for this piece — the outbox behavior change lives entirely upstream in `@dwk/activitypub`; this app only ever calls the existing `/outbox` route, so there's no new Worker route to test at the template level.
 
+## 8. New posts go to followers (#2810, 2026-12-26)
+
+Until #2810 every entry went in quietly, so a post written in the app reached no follower. Now a new post is sent without `?skipDelivery=1`. Other servers can keep a post that was sent to them, so an entry is new only when Anglesite is certain. Rule by DWK, 2026-12-26: only posts dated on or after the last publish go out, on a site whose outbox was already filled.
+
+- **The ledger decides, one time for each entry.** It holds the actor and the time of the last publish, and the entries that a publish found but that aren't in the outbox yet, each with the decision. It is saved before the first request. So a first publish that stops halfway doesn't make its other posts new at the next one.
+- **The day counts, not the hour**, because many dates have no time. It is the earlier of the day in UTC and the owner's own day.
+- **These stay quiet:** the first publish, a new actor, a ledger from before #2810 or a lost one, the publish after a time with the Fediverse turned off, a post whose address changed, and an event, because its date is the day of the event. A post made through Micropub stays quiet too, because the Worker sends it.
+- **A file whose `visibility` isn't `public` stays out of the outbox**, as in the Worker.
+- **Two checks come before a send.** The post must not be in the outbox already, for example after a lost answer, and its page must be on the site. When a check fails, the post waits for the next publish.
+- **The sent object is like a Micropub post's.** It has no `published`, so the outbox gives it the time of sending: Mastodon puts a post that is more than six hours old in nobody's timeline ([`REAL_TIME_WINDOW`](https://github.com/mastodon/mastodon/blob/main/app/models/status.rb)). Its text is HTML with paragraphs and links only (`FediverseText`), because servers read `content` as HTML. A note has all its text, and an article the start of it.
+
+Not covered: a change or a removal of a post after it is sent. The followers keep it as it was.
+
 ## Target architecture invariants
 
-- A follower who follows an established site today never receives a notification storm from that site's *historical* content — quiet insert is a hard prerequisite, not an optimization.
+- A follower who follows an established site today never receives a notification storm from that site's *historical* content (§8 says which posts are new) — quiet insert is a hard prerequisite, not an optimization.
 - Backfill is idempotent and crash-safe: interrupting a deploy mid-backfill never re-posts an already-synced entry on the next run.
 - Backfill never blocks or fails a deploy — errors are logged and skipped per-entry.
 - CMS-mode sites are a documented, silent no-op for this feature, not a crash or a partial/incorrect backfill.

@@ -62,6 +62,10 @@ struct WebsiteCommands: Commands {
                 .keyboardShortcut("p", modifiers: [.command, .shift])
                 .disabled(model?.canRunDeploy != true)
 
+            // #2781: enabled for every site. The sheet says why when a site can't have drafts.
+            Button("Share a Draft…") { model?.showShareDraft() }
+                .disabled(model?.canShareDraft != true)
+
             // #2213: hold background publishing, per site, across relaunches. One item that
             // names what it will do, the way Mac menus toggle a state.
             if model?.isPublishingPaused == true {

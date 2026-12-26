@@ -7,8 +7,10 @@
 // reached page by page through EmDash's keyset cursor (`?cursor=`), linked as `rel="next"`.
 import { getEmDashCollection } from "emdash";
 import BaseLayout from "../../layouts/BaseLayout.astro";
+import MainImage from "../../lib/MainImage.astro";
 import { articleCacheOptions } from "../../lib/worker-cache.ts";
 import { articleView, ARTICLES_PER_PAGE, type EmDashArticleData } from "../../lib/emdash-articles.ts";
+import { withCurrentImageSizes } from "../../lib/main-image-sizes.ts";
 import { typesetArticle } from "../../../scripts/typeset-portable-text.ts";
 
 export const prerender = false;
@@ -20,10 +22,9 @@ const { entries, nextCursor, cacheHint } = await getEmDashCollection("articles",
   cursor,
 });
 if (Astro.cache?.enabled) Astro.cache.set(articleCacheOptions(cacheHint));
-const items = entries
-  // Titles and summaries typeset for the site's language (#2557); the list shows no bodies.
-  .map((e) => articleView(typesetArticle(e.data as unknown as EmDashArticleData, { body: false })))
-  .filter((v) => v !== null);
+// Titles and summaries typeset for the site's language (#2557); the list shows no bodies.
+const articles = entries.map((e) => typesetArticle(e.data as unknown as EmDashArticleData, { body: false }));
+const items = (await withCurrentImageSizes(articles)).map(articleView).filter((v) => v !== null);
 const day = (d: Date) =>
   d.toLocaleDateString("en-US", { year: "numeric", month: "long", day: "numeric", timeZone: "UTC" });
 ---
@@ -42,7 +43,7 @@ const day = (d: Date) =>
               {item.publishDate && (
                 <time class="dt-published" datetime={item.publishDate.toISOString()}>{day(item.publishDate)}</time>
               )}
-              {item.image && <img class="u-photo" src={item.image} alt={item.imageAlt} />}
+              <MainImage article={item} />
               {item.summary && <p class="p-summary">{item.summary}</p>}
             </li>
           ))}
