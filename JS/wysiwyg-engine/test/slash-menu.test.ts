@@ -191,7 +191,7 @@ describe("SlashMenu (#2831)", () => {
     type(" /para");
     key("Enter");
     await vi.advanceTimersByTimeAsync(DEBOUNCE_MS);
-    expect(document.querySelector("p.lead")?.textContent).toBe("One ");
+    expect(document.querySelector("p.lead")?.textContent).toBe("One\u00a0"); // a space that the page shows
     expect(host.sent).toEqual([]);
   });
 

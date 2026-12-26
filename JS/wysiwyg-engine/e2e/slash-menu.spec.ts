@@ -52,6 +52,10 @@ test("the arrow keys choose, and a list takes over the text that is there", asyn
   await page.keyboard.press("Enter");
   await page.keyboard.type("Bread");
   await expect(page.locator("#canvas > ul > li")).toHaveText(["Milk and eggs", "Bread"]);
+  // With a plain space in the page's source, not a non-breaking one.
+  await expect.poll(() => page.evaluate(() =>
+    Object.values(window.__engine.modelSync.current.blocks).filter((b) => b.componentName === "li").map((b) => b.richText))).toEqual(
+    [[{ kind: "text", text: "Milk and eggs" }], [{ kind: "text", text: "Bread" }]]);
 });
 
 test("Escape closes the menu and keeps the text and the edit", async ({ page }) => {

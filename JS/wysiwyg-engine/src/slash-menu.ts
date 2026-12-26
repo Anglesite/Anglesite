@@ -76,7 +76,17 @@ export class SlashMenu {
     const command = this.#command();
     if (!item || !command) return;
     this.close();
+    const { startContainer: text, startOffset: at } = command.range;
     command.range.deleteContents();
+    // A page doesn't show a space at the end of a block, and a browser drops it when the owner types
+    // on. The browser itself puts a non-breaking one there, and makes it plain again.
+    const el = this.#richText.activeElement as HTMLElement;
+    const rest = this.#doc.createRange();
+    rest.setStart(text, at);
+    rest.setEnd(el, el.childNodes.length);
+    if (rest.toString() === "" && (text as Text).data[at - 1] === " ") (text as Text).replaceData(at - 1, 1, "\u00a0");
+    command.range.setStart(text, at);
+    command.range.collapse(true);
     const selection = this.#doc.getSelection();
     selection?.removeAllRanges();
     selection?.addRange(command.range);
