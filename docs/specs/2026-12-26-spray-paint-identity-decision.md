@@ -44,7 +44,9 @@ The owner chose this on 2026-12-26, in three rounds of drawings:
 
 - **App icon**, the Safari extension's icon and the Help Book's icon.
 - **About window** (`AboutView`). It replaces the standard About panel and keeps its facts: version,
-  build, phase, macOS version and copyright. It adds a button for the acknowledgments.
+  build, phase, macOS version and copyright. It adds a button for the acknowledgments and a link to
+  the app's website. The name is a hidden link to the Wikipedia article about the mineral: it looks
+  like plain text, but VoiceOver says that it is a link.
 - **Loading screen** (`StartupProgressView`). The three panels start as chalk outlines and fill with
   paint. The yellow comes on only in the last panel, when the site is ready. That panel is a punk
   concert: a crowd with raised fists stands below the lit mark, and no hand covers the mark. The

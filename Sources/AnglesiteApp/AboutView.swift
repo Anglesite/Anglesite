@@ -4,6 +4,10 @@ import AnglesiteCore
 
 /// What the About window says about this copy of the app.
 struct AboutInfo: Equatable {
+    /// The mineral that the app is named after.
+    static let mineralURL = URL(string: "https://en.wikipedia.org/wiki/Anglesite")!
+    static let websiteURL = URL(string: "https://anglesite.dwk.io")!
+
     var name = BuildInfo.appName
     var version: String
     var build: String
@@ -41,9 +45,22 @@ struct AboutView: View {
 
     var body: some View {
         VStack(spacing: 6) {
-            Text(verbatim: info.name)
-                .font(.system(size: 30, weight: .bold))
-                .accessibilityAddTraits(.isHeader)
+            // An Easter egg: it looks like plain text, but VoiceOver says that it is a link.
+            Link(destination: AboutInfo.mineralURL) {
+                Text(verbatim: info.name)
+                    .font(.system(size: 30, weight: .bold))
+                    .foregroundStyle(.white)
+            }
+            .buttonStyle(.plain)
+            .pointerStyle(.default)
+            .textSelection(.disabled)   // selectable text would take the click
+            .accessibilityAddTraits(.isHeader)
+            .accessibilityHint("Opens the Wikipedia article about the mineral")
+            Link(destination: AboutInfo.websiteURL) {
+                Text(verbatim: AboutInfo.websiteURL.host() ?? "")
+                    .foregroundStyle(SprayPaint.litBlue)
+            }
+            .textSelection(.disabled)
             Text("Version \(info.version) (\(info.build))")
                 .font(.body.weight(.medium))
             Text("Phase \(info.phase) · macOS \(info.system)")
