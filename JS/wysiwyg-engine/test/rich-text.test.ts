@@ -23,27 +23,40 @@ function setBody(html: string): Element {
 
 describe("runsFromElement", () => {
   it.each([
-    ["Open daily.<br>Closed Mondays.", "Open daily. Closed Mondays."],
-    ["Open daily.<div>Closed Mondays.</div>", "Open daily. Closed Mondays."],
-    ["<div>One</div><div><br></div><div>Two</div>", "One Two"],
-    ["<ul><li>One</li><li>Two</li></ul>", "One Two"],
-    ["One <br>Two", "One Two"],
-    ["One<br> Two", "One Two"],
-    ["One<br>", "One"],
-    ["<br>One", "One"],
-  ])("reads the line break in %s as one space (#2831)", (html, text) => {
+    ["Open daily.<br>Closed Mondays.", ["Open daily.", "Closed Mondays."]],
+    ["Open daily.<div>Closed Mondays.</div>", ["Open daily.", "Closed Mondays."]],
+    ["<p>One</p><p>Two</p><p>Three</p>", ["One", "Two", "Three"]],
+    ["<div>One</div><div><br></div><div>Two</div>", ["One", "", "Two"]],
+    ["<ul><li>One</li><li>Two</li></ul>", ["One", "Two"]],
+    ["<div>One<br></div><div>Two</div>", ["One", "Two"]],
+    ["One<br><br>Two", ["One", "", "Two"]],
+    ["One<br>", ["One"]],
+    ["<br>One", ["", "One"]],
+    ["<br>", []],
+    ["<div><div>One</div></div>", ["One"]],
+  ])("reads the lines of %s (#2831)", (html, lines) => {
     const root = setBody(html);
     const before = root.innerHTML;
-    expect(runsFromElement(root)).toEqual([{ kind: "text", text }]);
+    const read = runsFromElement(root);
+    expect(read.every((run) => run.kind === "text" || run.kind === "break")).toBe(true);
+    expect(read.map((run) => run.text).join("")).toBe(lines.join("\n"));
+    expect(read.filter((run) => run.kind === "break")).toHaveLength(Math.max(0, lines.length - 1));
     expect(root.innerHTML).toBe(before);
   });
 
-  it("keeps formatting on each side of a line break (#2831)", () => {
-    expect(runsFromElement(setBody("Open <strong>daily.</strong><br>Closed <em>Mondays</em>"))).toEqual([
-      { kind: "text", text: "Open " },
-      { kind: "strong", text: "daily." },
-      { kind: "text", text: " Closed " },
-      { kind: "em", text: "Mondays" },
+  it("keeps formatting around and on each side of a line break (#2831)", () => {
+    expect(runsFromElement(setBody("<strong>1 Main St<br>Clara</strong><br><span><em>CA</em></span>"))).toEqual([
+      {
+        kind: "strong",
+        text: "1 Main St\nClara",
+        children: [
+          { kind: "text", text: "1 Main St" },
+          { kind: "break", text: "\n" },
+          { kind: "text", text: "Clara" },
+        ],
+      },
+      { kind: "break", text: "\n" },
+      { kind: "em", text: "CA" },
     ]);
   });
 
@@ -116,7 +129,11 @@ describe("runsFromElement", () => {
 
   it("flattens unrecognized markup to its text content — the honest-runs backstop", () => {
     const root = setBody('<div>block</div><span style="color:red">styled</span>');
-    expect(runsFromElement(root)).toEqual([{ kind: "text", text: "block styled" }]);
+    expect(runsFromElement(root)).toEqual([
+      { kind: "text", text: "block" },
+      { kind: "break", text: "\n" },
+      { kind: "text", text: "styled" },
+    ]);
   });
 
   it("merges adjacent text runs produced by flattening", () => {

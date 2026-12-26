@@ -1083,7 +1083,7 @@ extension WYSIWYGCanvasController: WYSIWYGBlockTextAccess {
     /// the block's entire content).
     func submitRewrite(blockId: String, newText: String) async -> Bool {
         guard let node = model.blocks[blockId] else { return false }
-        let runs = [RichTextRun(kind: .text, text: newText, href: nil, children: nil)]
+        let runs = RichTextRun.plain(newText)
         let result = await submit(.editText(blockId: blockId, runs: runs, previousRuns: node.richText ?? []))
         if case .applied = result { return true }
         return false

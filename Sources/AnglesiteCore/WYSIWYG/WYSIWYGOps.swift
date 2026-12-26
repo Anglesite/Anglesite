@@ -42,6 +42,9 @@ public indirect enum PropValue: Codable, Equatable, Sendable {
 public struct RichTextRun: Codable, Equatable, Sendable {
     public enum Kind: String, Codable, Sendable {
         case text, strong, em, link, code
+        /// A line break inside the block (`<br>`). Its `text` is a newline, so that joined text
+        /// keeps the words on each side apart (#2831). Matches TS `"break"`.
+        case lineBreak = "break"
     }
     public var kind: Kind
     public var text: String
@@ -53,6 +56,14 @@ public struct RichTextRun: Codable, Equatable, Sendable {
         self.text = text
         self.href = href
         self.children = children
+    }
+
+    public static let lineBreak = RichTextRun(kind: .lineBreak, text: "\n")
+
+    /// Plain text as runs, with a line break for each newline between two lines.
+    public static func plain(_ text: String) -> [RichTextRun] {
+        let lines = text.trimmingCharacters(in: .newlines).split(separator: "\n", omittingEmptySubsequences: false)
+        return Array(lines.map { $0.isEmpty ? [] : [RichTextRun(kind: .text, text: String($0))] }.joined(separator: [.lineBreak]))
     }
 }
 

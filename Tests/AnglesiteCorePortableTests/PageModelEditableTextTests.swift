@@ -113,6 +113,53 @@ struct PageModelEditableTextTests {
         #expect(PageModelBlockAdapter.richTextRun(.init(text: "z")) == RichTextRun(kind: .text, text: "z"))
     }
 
+    @Test("a line break is read from the page, and written back with the format around it (#2831)")
+    func lineBreakRoundTrips() throws {
+        let json = Data(#"[{"text":"1 Main St","marks":[]},{"text":"\n","marks":["strong"],"br":true},{"text":"Clara","marks":["strong"]}]"#.utf8)
+        let flat = try JSONDecoder().decode([PageModel.TextRun].self, from: json)
+        #expect(flat.map(\.br) == [false, true, false])
+        let runs = flat.map(PageModelBlockAdapter.richTextRun)
+        #expect(runs[1] == RichTextRun(kind: .strong, text: "\n", children: [.lineBreak]))
+        #expect(PageModelBlockAdapter.richTextRun(.init(text: "\n", br: true)) == .lineBreak)
+
+        let wire = runs.flatMap { ComponentStructureEditBuilder.wireRuns($0) }
+        #expect(wire == [
+            .object(["text": .string("1 Main St"), "marks": .array([])]),
+            .object(["text": .string("\n"), "marks": .array([.string("strong")]), "br": .bool(true)]),
+            .object(["text": .string("Clara"), "marks": .array([.string("strong")])]),
+        ])
+        // The page editor's own form: one bold run around the text and the break.
+        let fromEngine = Data(#"{"kind":"strong","text":"a\nb","children":[{"kind":"text","text":"a"},{"kind":"break","text":"\n"},{"kind":"text","text":"b"}]}"#.utf8)
+        let run = try JSONDecoder().decode(RichTextRun.self, from: fromEngine)
+        #expect(ComponentStructureEditBuilder.wireRuns(run).count == 3)
+    }
+
+    @Test("an empty paragraph is a text block, so it can be typed in (#2831)")
+    func emptyParagraphIsText() throws {
+        let model = PageModelBlockAdapter.adapt(page([node("n1", .element, tag: "p", runs: [])]))
+        #expect(model.blocks["n1"]?.kind == .text)
+        #expect(model.blocks["n1"]?.richText == [])
+    }
+
+    @Test("plain text becomes one run for each line")
+    func plainTextLines() {
+        #expect(RichTextRun.plain("One\n\nTwo\n") == [
+            RichTextRun(kind: .text, text: "One"), .lineBreak, .lineBreak, RichTextRun(kind: .text, text: "Two"),
+        ])
+        #expect(RichTextRun.plain("One") == [RichTextRun(kind: .text, text: "One")])
+    }
+
+    @Test("a copied block keeps its line breaks and nested formats")
+    func clipboardKeepsLineBreaks() {
+        let bold = RichTextRun(kind: .strong, text: "a\nb", children: [
+            RichTextRun(kind: .em, text: "a"), .lineBreak, RichTextRun(kind: .text, text: "b"),
+        ])
+        let block = BlockNode(id: "n1", kind: .text, componentName: "p", props: [:], slots: [:], sourceSpan: [0, 1], richText: [bold])
+        let copy = WYSIWYGBlockClipboardWriter.render(block)
+        #expect(copy.html == "<p><strong><em>a</em><br>b</strong></p>")
+        #expect(copy.plainText == "a\nb")
+    }
+
     @Test func nestedRunsRoundTripToTheSidecarsFlatRuns() {
         let flat: [PageModel.TextRun] = [
             .init(text: "See "),

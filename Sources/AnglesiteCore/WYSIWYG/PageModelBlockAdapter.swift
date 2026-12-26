@@ -66,6 +66,7 @@ public enum PageModelBlockAdapter {
         let order: [(String, RichTextRun.Kind)] = [("strong", .strong), ("em", .em), ("code", .code)]
         var kinds = order.filter { run.marks.contains($0.0) }.map(\.1)
         if run.href != nil { kinds.insert(.link, at: 0) }
+        if run.br { kinds.append(.lineBreak) }
         guard let innermost = kinds.popLast() else { return RichTextRun(kind: .text, text: run.text) }
         var nested = RichTextRun(kind: innermost, text: run.text, href: innermost == .link ? run.href : nil)
         while let outer = kinds.popLast() {

@@ -69,6 +69,8 @@ function renderRuns(runs: RichTextRun[]): string {
           return `<a href="${escapeHtml(run.href ?? "")}">${text}</a>`;
         case "code":
           return `<code>${text}</code>`;
+        case "break":
+          return "<br>";
         default:
           return text;
       }
