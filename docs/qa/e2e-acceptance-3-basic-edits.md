@@ -54,11 +54,13 @@ Expected:
 
 ### 3. In-preview block text editing
 
-The block canvas is on by default (#1957): in the Preview pane, hover the homepage headline (blue block outline), click to select it, click again into the text, type a change, click elsewhere (blur).
+The block canvas is on by default (#1957): in the Preview pane, hover the homepage headline (blue block outline), click once in its text, type a change, click elsewhere (blur).
 
 Expected:
 
 - The edit applies as an `editText` op: the source file under `Source/` changes; preview keeps the new text after HMR.
+- One click puts the caret at the place you clicked, a double click selects a word, and a drag selects text. A click on a picture or a component selects it.
+- **↓** on the last line of a text goes to the next text, and **↑** on the first line goes to the one before. **→** and **←** do the same at the end and the start of the text.
 - **⌘Z** (Edit ▸ Undo) reverts the edit through the block editor's own inverse op — file and preview both revert; **⇧⌘Z** re-applies it.
 - **Site ▸ Edit Page** turns the canvas off (a plain preview, no outline, no editing) and stays off across navigations until turned back on.
 

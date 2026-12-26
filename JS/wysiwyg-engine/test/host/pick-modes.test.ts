@@ -176,3 +176,21 @@ describe("goal-pick mode", () => {
     expect(typeof hooks._enterGoalPickMode).toBe("function");
   });
 });
+
+describe("a press during a pick (#2831)", () => {
+  it.each([["placement", installPlacementPickMode], ["goal", installGoalPickMode]] as const)(
+    "doesn't reach the block editor in %s mode, so no text edit starts", (_name, install) => {
+      const doc = freshDocument(`<p id="target">hi</p>`);
+      const controls = install(makeWin().win, doc);
+      const pressed = vi.fn();
+      doc.addEventListener("mousedown", pressed);
+      const press = () => doc.getElementById("target")!.dispatchEvent(
+        new MouseEvent("mousedown", { bubbles: true, cancelable: true }));
+      controls.enter();
+      press();
+      expect(pressed).not.toHaveBeenCalled();
+      controls.exit();
+      press();
+      expect(pressed).toHaveBeenCalledOnce();
+    });
+});

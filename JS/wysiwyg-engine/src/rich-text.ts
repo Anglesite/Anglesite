@@ -509,6 +509,11 @@ export class RichTextEditor {
     return this.#activeBlockId;
   }
 
+  /** The element whose text is being edited, or `null`. */
+  get activeElement(): HTMLElement | null {
+    return this.#activeElement;
+  }
+
   /** Test-only accessor for the currently-attached DOM node — lets a test prove reattachment
    *  (identity change) without reaching into private state. */
   get activeElementForTesting(): HTMLElement | null {
@@ -574,7 +579,7 @@ export class RichTextEditor {
     this.#baselineRuns = runs;
   }
 
-  enter(blockId: BlockId, root: ParentNode = document): void {
+  enter(blockId: BlockId, root: ParentNode = document, focusOptions?: FocusOptions): void {
     // `root` exists precisely so a caller can pass another frame's Document (BreakpointCanvas), and
     // an element from another realm is not `instanceof` *this* realm's HTMLElement — an
     // `instanceof` guard here silently no-ops every cross-document edit. Duck-type on the DOM
@@ -594,7 +599,7 @@ export class RichTextEditor {
     this.#activeElement = el;
     el.contentEditable = "true";
     this.#attach(el);
-    el.focus();
+    el.focus(focusOptions);
     this.#onEditingChange?.(true);
 
     // Design doc §7a's known limitation: any applied op makes the host re-render the whole block

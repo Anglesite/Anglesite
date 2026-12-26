@@ -253,6 +253,28 @@ describe("wysiwyg engine host mount entry point (#1225)", () => {
 
     expect(engine.selection.current).toBe("b1");
   });
+
+  it("keeps the text selected when a drag in it ends over another block, and doesn't scroll (#2831)", () => {
+    const block = (id: string, kind: "text" | "element"): BlockModel["blocks"][string] =>
+      ({ id, kind, componentName: "p", props: {}, slots: {}, sourceSpan: [0, 0], richText: [] });
+    document.body.innerHTML = `<p data-anglesite-block-id="t1">One</p><img data-anglesite-block-id="b1">`;
+    const [text, image] = Array.from(document.body.children) as [HTMLElement, HTMLElement];
+    text.scrollIntoView = vi.fn();
+    const engine = window.__anglesiteWysiwygMount!.mount(
+      { path: "src/pages/index.astro", version: "v0", rootIds: ["t1", "b1"], blocks: { t1: block("t1", "text"), b1: block("b1", "element") } }, {});
+
+    text.dispatchEvent(new MouseEvent("mousedown", { bubbles: true, cancelable: true }));
+    expect(engine.selection.current).toBe("t1");
+    expect(text.scrollIntoView).not.toHaveBeenCalled();
+    // A click goes to what holds both ends of the drag.
+    document.elementFromPoint = vi.fn().mockReturnValue(image);
+    document.body.dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true }));
+    expect(engine.selection.current).toBe("t1");
+
+    image.dispatchEvent(new MouseEvent("mousedown", { bubbles: true, cancelable: true }));
+    image.dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true }));
+    expect(engine.selection.current).toBe("b1");
+  });
 });
 
 describe("DOM exploder global (#1999)", () => {

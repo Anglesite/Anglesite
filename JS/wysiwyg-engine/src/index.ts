@@ -9,5 +9,6 @@ export * from "./selection.js";
 export * from "./op-queue.js";
 export * from "./engine.js";
 export * from "./rich-text.js";
+export * from "./text-navigation.js";
 export * from "./drag-drop.js";
 export * from "./breakpoints.js";
