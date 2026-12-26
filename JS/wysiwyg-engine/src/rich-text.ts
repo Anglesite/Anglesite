@@ -500,6 +500,7 @@ export class RichTextEditor {
   #committer: DebouncedCommitter;
   #activeBlockId: BlockId | null = null;
   #activeElement: HTMLElement | null = null;
+  #textAtStart = "";
   #baselineRuns: RichTextRun[] = [];
   #unsubscribeEngine: (() => void) | null = null;
   #blurExitDelayMs: number;
@@ -593,6 +594,11 @@ export class RichTextEditor {
     return this.#activeBlockId;
   }
 
+  /** What the block said when this edit of it started. */
+  get textAtStart(): string {
+    return this.#textAtStart;
+  }
+
   /** The element whose text is being edited, or `null`. */
   get activeElement(): HTMLElement | null {
     return this.#activeElement;
@@ -681,6 +687,7 @@ export class RichTextEditor {
     this.#baselineRuns = this.#engine.modelSync.getBlock(blockId)?.richText ?? [];
     this.#activeBlockId = blockId;
     this.#activeElement = el;
+    this.#textAtStart = el.textContent ?? "";
     el.contentEditable = "true";
     this.#attach(el);
     el.focus(focusOptions);

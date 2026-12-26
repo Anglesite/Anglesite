@@ -24,10 +24,10 @@ struct FormatCommands: Commands {
         return nil
     }
 
-    /// Whether the text selected on the page can become a heading (#2831).
-    private func canMakeHeading(_ level: Int) -> Bool {
+    /// Whether the text selected on the page can become `tag` (#2831).
+    private func canTurn(into tag: String) -> Bool {
         guard let wysiwygController, let block = wysiwygController.selectedBlockId else { return false }
-        return wysiwygController.canTurn(block, into: "h\(level)")
+        return wysiwygController.canTurn(block, into: tag)
     }
 
     var body: some Commands {
@@ -64,6 +64,17 @@ struct FormatCommands: Commands {
                 .disabled(markdownController == nil && wysiwygController == nil)
             }
 
+            // Canvas only: in the Markdown editor these are characters at the start of a line.
+            Menu("Turn Into") {
+                ForEach(WYSIWYGSlashMenuItems.turnIntoItems, id: \.id) { choice in
+                    Button(choice.title) {
+                        guard let wysiwygController, let block = wysiwygController.selectedBlockId else { return }
+                        wysiwygController.turnBlock(block, into: choice.id)
+                    }
+                    .disabled(!canTurn(into: choice.id))
+                }
+            }
+
             Menu("Heading") {
                 ForEach(1...6, id: \.self) { level in
                     Button("Heading \(level)") {
@@ -74,7 +85,7 @@ struct FormatCommands: Commands {
                         }
                     }
                     .keyboardShortcut(KeyEquivalent(Character("\(level)")), modifiers: [.command, .option])
-                    .disabled(markdownController == nil && !canMakeHeading(level))
+                    .disabled(markdownController == nil && !canTurn(into: "h\(level)"))
                 }
             }
 

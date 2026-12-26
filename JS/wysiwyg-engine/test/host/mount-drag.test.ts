@@ -43,7 +43,7 @@ describe("mount.ts drag chrome", () => {
     vi.stubGlobal("webkit", { messageHandlers: { wysiwyg: { postMessage } } });
     const press = (toX: number) => {
       handle.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true, clientX: 5, clientY: 5 }));
-      document.dispatchEvent(new PointerEvent("pointermove", { bubbles: true, clientX: toX, clientY: 5 }));
+      document.dispatchEvent(new PointerEvent("pointermove", { bubbles: true, buttons: 1, clientX: toX, clientY: 5 }));
       document.dispatchEvent(new PointerEvent("pointerup", { bubbles: true }));
       handle.dispatchEvent(new MouseEvent("click", { bubbles: true }));
     };
@@ -54,6 +54,17 @@ describe("mount.ts drag chrome", () => {
     press(20);
     expect(dragReorder.startDrag).toHaveBeenCalledExactlyOnceWith("b1");
     expect(postMessage).toHaveBeenCalledTimes(1);
+
+    // A Control-click opens the menu once, and starts no drag, also when the menu took the mouse-up.
+    const secondary = { bubbles: true, cancelable: true, ctrlKey: true };
+    handle.dispatchEvent(new PointerEvent("pointerdown", secondary));
+    handle.dispatchEvent(new MouseEvent("contextmenu", secondary));
+    handle.dispatchEvent(new MouseEvent("click", secondary));
+    expect(postMessage).toHaveBeenCalledTimes(2);
+    handle.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true, clientX: 5, clientY: 5 }));
+    document.dispatchEvent(new PointerEvent("pointermove", { bubbles: true, buttons: 0, clientX: 50, clientY: 50 }));
+    document.dispatchEvent(new PointerEvent("pointermove", { bubbles: true, buttons: 1, clientX: 60, clientY: 50 }));
+    expect(dragReorder.startDrag).toHaveBeenCalledTimes(1);
 
     // The press must not take the focus from the text being edited.
     const mousedown = new MouseEvent("mousedown", { bubbles: true, cancelable: true });
@@ -181,8 +192,8 @@ describe("mount.ts drag chrome", () => {
       engine.selection.select("b1");
       const handle = document.getElementById("__anglesite-wysiwyg-drag-handle")!;
       handle.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true }));
-      document.dispatchEvent(new PointerEvent("pointermove", { bubbles: true, clientX: 5, clientY: 11 }));
-      document.dispatchEvent(new PointerEvent("pointermove", { bubbles: true, clientX: 5, clientY: 12 }));
+      document.dispatchEvent(new PointerEvent("pointermove", { bubbles: true, buttons: 1, clientX: 5, clientY: 11 }));
+      document.dispatchEvent(new PointerEvent("pointermove", { bubbles: true, buttons: 1, clientX: 5, clientY: 12 }));
 
       const line = document.getElementById("__anglesite-wysiwyg-drop-indicator")!;
       expect(line.style.display).toBe("block");

@@ -241,7 +241,7 @@ window.__enableBlockTyping = (slashMenuItems = []) => {
   const typing = new BlockTyping(engine, richText);
   new SlashMenu(richText, typing, slashMenuItems, (state) => (window.__slashMenu = state));
   typing.listen();
-  new MarkdownTyping(richText, typing, () => engine.modelSync.current);
+  new MarkdownTyping(richText, typing);
 };
 window.__slashMenu = null;
 // The 3D DOM exploder (#1999) over this fixture, driving this page's engine the way mount.ts

@@ -289,19 +289,41 @@ describe("Return in an empty item (#2831)", () => {
 
 describe("Turn Into (#2831)", () => {
   it.each([
-    ["h2", "p", `<h2 class="x">One <em>two</em></h2>`],
-    ["p", "h2", `<p class="x">Head</p>`],
-    ["ul", "p", `<ul class="x"><li>One <em>two</em></li></ul>`],
-    ["blockquote", "p", `<blockquote class="x"><p>One <em>two</em></p></blockquote>`],
-  ])("%s, for a %s that isn't being edited", async (tag, selector, html) => {
-    const { host, engine, richText, typing } = setUp(`<p>One <em>two</em></p><h2>Head</h2>`);
-    const id = document.querySelector(selector)!.getAttribute(BLOCK_ID_ATTR)!;
-    engine.selection.select(id);
+    ["h2", `<h2 class="x" id="a">One <em>two</em></h2>`],
+    ["h4", `<h4 class="x" id="a">One <em>two</em></h4>`],
+    ["ul", `<ul id="a"><li>One <em>two</em></li></ul>`],
+    ["blockquote", `<blockquote id="a"><p>One <em>two</em></p></blockquote>`],
+  ])("makes a %s, and keeps what still fits", async (tag, html) => {
+    const { host, engine, richText, typing } = setUp(`<p id="a" class="x">One <em>two</em></p><p>End</p>`);
+    engine.selection.select(document.querySelector("p")!.getAttribute(BLOCK_ID_ATTR)!);
     expect(typing.turnInto(tag)).toBe(true);
-    expect(document.body.innerHTML.replace(/ (id|data-|content|tab|aria|class)[a-z-]*="[^"]*"/g, "")).toContain(html.replace(` class="x"`, ""));
-    expect(richText.activeElement?.textContent).toBe(selector === "p" ? "One two" : "Head");
+    expect(document.body.innerHTML.replace(/ (data-|content|tab|aria)[a-z-]*="[^"]*"/g, "")).toBe(`${html}<p>End</p>`);
+    expect(richText.activeElement?.textContent).toBe("One two");
     await settled();
     expect(host.sent).toHaveLength(1);
+    const op = host.sent[0]!.op;
+    const made = op.kind === "replaceBlocks" ? op.inserted[0]! : undefined;
+    expect(tag.startsWith("h") ? made?.attrsFrom : made?.props).toEqual(tag.startsWith("h") ? "n1" : { id: "a" });
+    if (tag !== "h4") expectInStep(host); // the helper doesn't know an h4
+  });
+
+  it("saves what was typed as an Undo step of its own first", async () => {
+    const { host, engine, richText, typing } = setUp(`<p>One</p>`);
+    caretIn(richText, "p", 1);
+    engine.selection.select(richText.activeBlockId);
+    type(richText, " more");
+    typing.turnInto("h2");
+    await settled();
+    expect(host.sent.map((e) => e.op.kind)).toEqual(["editText", "replaceBlocks"]);
+  });
+
+  it("takes a paragraph out of its quote, and doesn't put a quote in a quote", async () => {
+    const { host, typing } = setUp(`<blockquote><p>a</p><p>b</p></blockquote>`);
+    const id = document.querySelectorAll("p")[1]!.getAttribute(BLOCK_ID_ATTR)!;
+    expect(typing.turnInto("blockquote", id)).toBe(false);
+    expect(typing.turnInto("p", id)).toBe(true);
+    expect(document.querySelector("blockquote")!.textContent).toBe("a");
+    await settled();
     expectInStep(host);
   });
 

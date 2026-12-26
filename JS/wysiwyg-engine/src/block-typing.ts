@@ -127,7 +127,8 @@ export class BlockTyping {
 
   /**
    * Turn Into in the host's menus: makes the text block a paragraph, a heading, a list or a quote
-   * (`tag`), and the edit goes on in it. A list item can only leave its list, as a paragraph.
+   * (`tag`), and the edit goes on in it. A list item can only leave its list, as a paragraph, and a
+   * paragraph in a quote leaves the quote.
    * Without `blockId`, the selected block. Returns `false`, and changes nothing, where it can't.
    */
   turnInto(tag: string, blockId: BlockId | null = this.#engine.selection.current): boolean {
@@ -138,9 +139,11 @@ export class BlockTyping {
     this.#richText.enter(blockId, this.#doc);
     const active = this.#active();
     if (active?.block.id !== blockId) return false;
-    if (isItem) return this.#takeOut(active);
-    if (!this.canPut()) return false;
-    this.put(textBlock(tag));
+    this.#richText.flush(); // what was typed is an Undo step of its own
+    const inQuote = this.#engine.modelSync.current.blocks[active.place.parentId]?.componentName === "blockquote";
+    if (isItem || (inQuote && tag === "p" && block.componentName === "p")) return this.#takeOut(active);
+    if (!this.canPut() || (inQuote && tag === "blockquote")) return false;
+    this.put(textBlock(tag), { keepsAttributes: true });
     return true;
   }
 
@@ -153,7 +156,7 @@ export class BlockTyping {
     const { el, place } = active;
     if (/^h[1-6]$/i.test(el.tagName)) {
       if (!this.canPut()) return false;
-      this.put(PARAGRAPH);
+      this.put(PARAGRAPH, { keepsAttributes: true });
       return true;
     }
     return (el.tagName === "LI" || place.index === 0) && this.#takeOut(active);
@@ -192,7 +195,7 @@ export class BlockTyping {
     });
     const tailId = before.length > 0 ? generateBlockId() : outer.id;
     let paragraph: NewBlock;
-    if (isItem) paragraph = { ...PARAGRAPH, id: generateBlockId(), props: slotOnly(outer.props), richText: runs };
+    if (isItem) paragraph = { ...PARAGRAPH, id: generateBlockId(), props: { ...slotOnly(outer.props), ...idOnly(el, block) }, richText: runs };
     else if (sameRuns(runs, oldRuns)) paragraph = { ...block, existing: true };
     else paragraph = { ...block, richText: runs, attrsFrom: block.id };
 
@@ -209,6 +212,7 @@ export class BlockTyping {
     const target = isItem ? this.#emptyCopy(el, "p", false) : el;
     if (isItem) {
       target.setAttribute(BLOCK_ID_ATTR, paragraph.id);
+      if (paragraph.props.id) target.id = el.id;
       target.append(...Array.from(el.childNodes));
       el.remove();
     }
@@ -288,8 +292,11 @@ export class BlockTyping {
    * that is there, and the edit goes on in it. Any other block takes the place of an empty
    * paragraph, or goes after one with text, and is selected. After a line, the edit goes on in a new
    * paragraph.
+   *
+   * With `keepsAttributes`, it is the same text as another kind of block, so another paragraph or
+   * heading keeps its class and the rest, and a list or a quote its `id`, for the links to it.
    */
-  put(spec: BlockSpec): void {
+  put(spec: BlockSpec, { keepsAttributes = false } = {}): void {
     const active = this.#active();
     if (!active || !this.canPut()) return;
     const { el, block, place } = active;
@@ -303,10 +310,14 @@ export class BlockTyping {
       // Read now: a live range loses its place when its nodes move.
       const { startContainer: caretNode, startOffset: caretOffset } = this.#range(el) ?? { startContainer: el, startOffset: 0 };
       let leafEl: HTMLElement | null = null;
+      const keepsAll = keepsAttributes && leaf === spec;
       const build = (part: BlockSpec, partId: BlockId): { block: NewBlock; el: HTMLElement } => {
-        const partEl = this.#emptyCopy(el, part.componentName, false);
+        const partEl = this.#emptyCopy(el, part.componentName, keepsAll);
         partEl.setAttribute(BLOCK_ID_ATTR, partId);
-        const { children, ...own } = part === spec ? { ...part, props } : part;
+        if (part === spec && keepsAttributes && (keepsAll ? el.id : idOnly(el, block).id)) partEl.id = el.id;
+        const { children, ...own }: BlockSpec & { attrsFrom?: BlockId } = part !== spec ? part
+          : keepsAll ? { ...part, props: block.props, attrsFrom: block.id }
+          : { ...part, props: keepsAttributes ? { ...props, ...idOnly(el, block) } : props };
         if (part === leaf) {
           leafEl = partEl;
           return { block: { ...own, id: partId, richText: runs }, el: partEl };
@@ -454,6 +465,12 @@ function withoutId(props: BlockNode["props"]): BlockNode["props"] {
 }
 
 /** What a block of another kind keeps: the place that its component shows it in (`slot="title"`). */
+/** The block's `id`, for links to it. The model doesn't say when the source works one out
+ *  (`id={slug}`), but then the page has another one. */
+function idOnly(el: Element, { props }: BlockNode): BlockNode["props"] {
+  return el.id !== "" && props.id === el.id ? { id: el.id } : {};
+}
+
 function slotOnly(props: BlockNode["props"]): BlockNode["props"] {
   return typeof props.slot === "string" ? { slot: props.slot } : {};
 }
