@@ -46,7 +46,9 @@ public enum ActivityAssertion {
     /// screen locked mid-boot."
     public static func begin(reason: String) -> Lease {
         #if os(macOS)
-        let token = ProcessInfo.processInfo.beginActivity(
+        // `endActivity` is safe to call from any thread. The token is opaque, and only the one
+        // `onRelease` call uses it.
+        nonisolated(unsafe) let token = ProcessInfo.processInfo.beginActivity(
             options: [.userInitiated, .idleSystemSleepDisabled],
             reason: reason
         )

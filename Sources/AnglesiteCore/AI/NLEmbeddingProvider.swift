@@ -10,7 +10,9 @@ import NaturalLanguage
 /// strategy). Returns `nil` from init when no model is available, letting callers degrade to
 /// lexical-only ranking.
 public struct NLEmbeddingProvider: EmbeddingProvider {
-    private let embedding: NLEmbedding
+    /// `nonisolated(unsafe)`: Apple does not mark the class `Sendable`. This gets it in `init` and
+    /// only asks it for vectors afterwards.
+    private nonisolated(unsafe) let embedding: NLEmbedding
     /// The OS model's vector dimension, fixed at init — every vector `embed(_:)` returns has
     /// exactly this many components (the ``EmbeddingProvider`` contract).
     public let dimension: Int

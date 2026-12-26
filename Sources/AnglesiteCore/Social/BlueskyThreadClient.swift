@@ -64,18 +64,10 @@ public enum BlueskyThreadClient {
         let createdAt: Date?
     }
 
-    private static let iso8601 = ISO8601DateFormatter()
-    private static let iso8601Fractional: ISO8601DateFormatter = {
-        let formatter = ISO8601DateFormatter()
-        formatter.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
-        return formatter
-    }()
-
-    /// Bluesky timestamps are ISO 8601 with fractional seconds (`...000Z`); tries the fractional
-    /// formatter first and falls back to the plain one rather than assuming either shape.
+    /// Bluesky timestamps are ISO 8601 with fractional seconds (`...000Z`), but the plain form is
+    /// read too, rather than assuming either shape.
     private static func parseDate(_ raw: Any?) -> Date? {
-        guard let string = raw as? String else { return nil }
-        return iso8601Fractional.date(from: string) ?? iso8601.date(from: string)
+        (raw as? String).flatMap(ISO8601Timestamp.date(from:))
     }
 
     private static let adultLabels: Set<String> = ["porn", "sexual", "nudity", "graphic-media"]

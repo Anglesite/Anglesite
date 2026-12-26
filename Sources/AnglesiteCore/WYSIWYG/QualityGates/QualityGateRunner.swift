@@ -17,7 +17,7 @@ public enum QualityGateRunner {
         public let failedCategories: [FindingCategory]
     }
 
-    private static let gates: [(FindingCategory, (BlockModel, GateContext) throws -> [Finding])] = [
+    private static let gates: [(FindingCategory, @Sendable (BlockModel, GateContext) throws -> [Finding])] = [
         (.contrast, ContrastGate.analyze),
         (.altText, AltTextGate.analyze),
         (.headingOrder, HeadingOrderGate.analyze),

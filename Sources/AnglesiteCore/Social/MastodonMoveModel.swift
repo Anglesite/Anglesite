@@ -96,19 +96,19 @@ public final class MastodonMoveModel {
     public struct Actions {
         /// Shows the old server's sign-in page and returns the address it ends at, in the app's own
         /// callback scheme. `nil` when the owner closed the page.
-        public var signIn: @MainActor (_ page: URL) async throws -> URL?
+        public var signIn: @MainActor @Sendable (_ page: URL) async throws -> URL?
         /// Publishes the site.
-        public var publish: @MainActor () async -> PublishOutcome
+        public var publish: @MainActor @Sendable () async -> PublishOutcome
         /// Opens a page in the owner's browser.
-        public var openPage: @MainActor (URL) -> Void
+        public var openPage: @MainActor @Sendable (URL) -> Void
         /// Puts text on the clipboard.
-        public var copy: @MainActor (String) -> Void
+        public var copy: @MainActor @Sendable (String) -> Void
 
         public init(
-            signIn: @escaping @MainActor (_ page: URL) async throws -> URL?,
-            publish: @escaping @MainActor () async -> PublishOutcome,
-            openPage: @escaping @MainActor (URL) -> Void,
-            copy: @escaping @MainActor (String) -> Void
+            signIn: @escaping @MainActor @Sendable (_ page: URL) async throws -> URL?,
+            publish: @escaping @MainActor @Sendable () async -> PublishOutcome,
+            openPage: @escaping @MainActor @Sendable (URL) -> Void,
+            copy: @escaping @MainActor @Sendable (String) -> Void
         ) {
             self.signIn = signIn
             self.publish = publish

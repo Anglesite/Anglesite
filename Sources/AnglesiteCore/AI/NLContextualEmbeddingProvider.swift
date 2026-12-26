@@ -18,7 +18,9 @@ import os
 public struct NLContextualEmbeddingProvider: EmbeddingProvider {
     private static let log = Logger(subsystem: "io.dwk.anglesite", category: "NLContextualEmbeddingProvider")
 
-    private let model: NLContextualEmbedding
+    /// `nonisolated(unsafe)`: Apple does not mark the class `Sendable`. This loads it in `init` and
+    /// only asks it for vectors afterwards.
+    private nonisolated(unsafe) let model: NLContextualEmbedding
     private let defaultLanguage: NLLanguage
     /// The loaded model's vector dimension, fixed at init — every vector `embed(_:)` returns has
     /// exactly this many components (the ``EmbeddingProvider`` contract).

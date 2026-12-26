@@ -210,14 +210,8 @@ public enum TypedContentEditor {
 
     // MARK: Date/number formatting (mirror ContentScaffold)
 
-    private static let iso: ISO8601DateFormatter = {
-        let f = ISO8601DateFormatter()
-        f.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
-        return f
-    }()
-
     private static func format(_ date: Date, kind: ContentTypeField.Kind) -> String {
-        let full = iso.string(from: date)
+        let full = ISO8601Timestamp.string(from: date, includingFractionalSeconds: true)
         return kind == .date ? String(full.prefix(10)) : full
     }
 }
