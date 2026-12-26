@@ -2318,6 +2318,9 @@
     "Blocks" : {
 
     },
+    "Blocks to add" : {
+      "comment" : "VoiceOver: the block editor's list of blocks that opens when the owner types /."
+    },
     "Blog" : {
 
     },
@@ -2407,6 +2410,12 @@
     },
     "Built-in themes" : {
 
+    },
+    "Bulleted List" : {
+      "comment" : "Block editor / menu: a list with a dot before each item."
+    },
+    "bullets, points" : {
+      "comment" : "Block editor / menu: other words that find Bulleted List. Give the words an owner may type in your language, with commas."
     },
     "Bumps to %@" : {
 
@@ -3684,6 +3693,9 @@
     "Couldn't update your site's redirects. Check them in Website Settings, then try again." : {
 
     },
+    "Couldn't write a suggestion. Try again." : {
+      "comment" : "Block editor: a rewrite of the selected text didn't work."
+    },
     "Couldn’t make this change. Try again, or dismiss it." : {
 
     },
@@ -3755,6 +3767,9 @@
     },
     "Discard your changes to the design settings?" : {
 
+    },
+    "Divider" : {
+      "comment" : "Block editor / menu: a line across the page between two parts."
     },
     "DMARC reports go to this address so you'll hear about delivery problems." : {
 
@@ -3995,6 +4010,9 @@
     },
     "Drag a link from your browser onto the Sites window to start a link post." : {
 
+    },
+    "Drag to move, or click for more" : {
+      "comment" : "Block editor: tooltip of the small handle beside the selected part of the page. A click opens a menu."
     },
     "Drop an image, a sound or a video file instead." : {
 
@@ -4460,6 +4478,9 @@
     },
     "Free up some space, then click Try Again." : {
 
+    },
+    "Friendlier" : {
+      "comment" : "Block editor: suggests the selected text in a friendlier tone."
     },
     "From %@" : {
 
@@ -5237,6 +5258,9 @@
     "Likes" : {
 
     },
+    "line, separator" : {
+      "comment" : "Block editor / menu: other words that find Divider. Give the words an owner may type in your language, with commas."
+    },
     "Lining up the invisible spacer GIFs…" : {
       "comment" : "Joke: early web pages used invisible pictures for layout."
     },
@@ -5404,8 +5428,17 @@
     "Make New Password" : {
 
     },
+    "Make Shorter" : {
+      "comment" : "Block editor: suggests a shorter version of the selected text."
+    },
     "MCP port" : {
 
+    },
+    "More Formal" : {
+      "comment" : "Block editor: suggests the selected text in a more formal tone."
+    },
+    "More Confident" : {
+      "comment" : "Block editor: suggests the selected text in a more confident tone."
     },
     "MTA-STS" : {
 
@@ -6040,6 +6073,9 @@
     "Number ranges, such as 1–5" : {
 
     },
+    "Numbered List" : {
+      "comment" : "Block editor / menu: a list with a number before each item."
+    },
     "O RLY? YA RLY…" : {
       "comment" : "Joke: an owl picture that says “Oh, really?” and “Yeah, really.”"
     },
@@ -6313,6 +6349,9 @@
     "Ordered" : {
 
     },
+    "ordered, steps" : {
+      "comment" : "Block editor / menu: other words that find Numbered List. Give the words an owner may type in your language, with commas."
+    },
     "Other Analytics" : {
 
     },
@@ -6357,6 +6396,12 @@
     },
     "PDF (print)" : {
 
+    },
+    "picture, photo" : {
+      "comment" : "Block editor / menu: other words that find Image. Give the words an owner may type in your language, with commas."
+    },
+    "Pictures can't be pasted with text. To add one, drag its file onto the page." : {
+      "comment" : "Block editor notice, also read by VoiceOver: the owner pasted something with pictures in it. Its text is on the page now."
     },
     "PNG (image)" : {
 
@@ -6875,6 +6920,12 @@
     "Quarantined copies" : {
 
     },
+    "quotation, citation" : {
+      "comment" : "Block editor / menu: other words that find Quote. Give the words an owner may type in your language, with commas."
+    },
+    "Quote" : {
+      "comment" : "Block editor / menu: a block for words that someone else said or wrote."
+    },
     "Renew %@ automatically every year?" : {
 
     },
@@ -7342,6 +7393,9 @@
     "Small" : {
 
     },
+    "small heading, subtitle" : {
+      "comment" : "Block editor / menu: other words that find Subheading. Give the words an owner may type in your language, with commas."
+    },
     "Soft" : {
 
     },
@@ -7350,6 +7404,9 @@
     },
     "Standard" : {
 
+    },
+    "Subheading" : {
+      "comment" : "Block editor / menu: a smaller heading, under a Heading."
     },
     "SVG (web)" : {
 
@@ -8227,6 +8284,9 @@
     "Suggested social media plan" : {
 
     },
+    "Suggested text: %@" : {
+      "comment" : "VoiceOver: read when a suggested rewrite of the selected text is ready."
+    },
     "Suggested theme" : {
 
     },
@@ -8263,6 +8323,9 @@
     "Text size" : {
 
     },
+    "text, body" : {
+      "comment" : "Block editor / menu: other words that find Paragraph. Give the words an owner may type in your language, with commas."
+    },
     "Thanks to Our Beta Testers" : {
 
     },
@@ -8280,6 +8343,9 @@
     },
     "The log has no lines yet." : {
 
+    },
+    "The table was pasted as lines of text." : {
+      "comment" : "Block editor notice, also read by VoiceOver: the owner pasted a table, and each of its rows is a line of text now."
     },
     "The title is too long. This collection takes %lld characters at most." : {
 
@@ -8308,6 +8374,9 @@
     "This site's files changed after Anglesite asked, so it didn't add the server code." : {
 
     },
+    "title, section" : {
+      "comment" : "Block editor / menu: other words that find Heading. Give the words an owner may type in your language, with commas."
+    },
     "TLS report mailbox" : {
 
     },
@@ -8334,6 +8403,9 @@
     },
     "TTL" : {
 
+    },
+    "Turn Into" : {
+      "comment" : "Block editor menu: opens a list of what the text can become, such as a heading or a list."
     },
     "Turn Off Automatic Renewal" : {
 
@@ -9349,6 +9421,9 @@
     },
     "Video" : {
 
+    },
+    "Videos and players weren't pasted." : {
+      "comment" : "Block editor notice, also read by VoiceOver: the owner pasted something with a video, a sound or a map in it. Its text is on the page now."
     },
     "View" : {
 

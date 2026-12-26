@@ -1,0 +1,189 @@
+import AnglesiteCore
+import AppKit
+
+/// The `/` menu in the Markdown editor (#2831), with the same list and the same keys as on a page: the
+/// arrow keys move in it, Return or Tab chooses, and Escape closes it and leaves the text as it is.
+///
+/// The editor's text view belongs to the Markdown engine, so this only watches the text view that has
+/// the keyboard, and changes its text as typing does. The rules for the text are in
+/// `MarkdownSlashCommand`.
+@MainActor
+final class MarkdownSlashMenu: NSObject {
+    private struct State {
+        var command: MarkdownSlashCommand
+        var items: [WYSIWYGSlashMenuItem]
+        var selected = 0
+    }
+
+    /// Whether the text is a file with its frontmatter, and not only the body of one.
+    var isWholeFile = true
+    private let allItems: [WYSIWYGSlashMenuItem]
+    private let list = SlashMenuList()
+    private weak var textView: NSTextView?
+    private var state: State?
+    /// Where the `/` is that Escape was pressed on: the menu stays closed there.
+    private var dismissedAt: Int?
+    private var keyMonitor: Any?
+
+    init(items: [WYSIWYGSlashMenuItem] = WYSIWYGSlashMenuItems.textItems) {
+        allItems = items
+        super.init()
+        list.onChoose = { [weak self] id in self?.choose(id) }
+    }
+
+    var isOpen: Bool { state != nil }
+    var selectedID: String? { state.map { $0.items[$0.selected].id } }
+
+    /// Watches the text view that has the keyboard now, or none.
+    func attach(to newTextView: NSTextView?) {
+        guard newTextView !== textView else { return }
+        close()
+        dismissedAt = nil
+        let center = NotificationCenter.default
+        center.removeObserver(self)
+        textView = newTextView
+        guard let newTextView else { return }
+        center.addObserver(self, selector: #selector(textDidChange), name: NSText.didChangeNotification, object: newTextView)
+        center.addObserver(
+            self, selector: #selector(placeDidChange), name: NSTextView.didChangeSelectionNotification, object: newTextView)
+        // The editor scrolls, or the form around it does.
+        center.addObserver(self, selector: #selector(viewDidScroll), name: NSView.boundsDidChangeNotification, object: nil)
+        center.addObserver(self, selector: #selector(placeDidChange), name: NSView.frameDidChangeNotification, object: newTextView)
+    }
+
+    func close() {
+        guard state != nil else { return }
+        state = nil
+        list.close()
+        if let keyMonitor { NSEvent.removeMonitor(keyMonitor) }
+        keyMonitor = nil
+    }
+
+    // MARK: - What changes it
+
+    @objc private func textDidChange() {
+        update()
+    }
+
+    /// The menu goes with the caret's `/`, or closes. It doesn't open for a caret that only moves there.
+    @objc private func placeDidChange() {
+        if isOpen { update() }
+    }
+
+    @objc private func viewDidScroll(_ notification: Notification) {
+        guard isOpen, let clip = notification.object as? NSView, textView?.isDescendant(of: clip) == true else { return }
+        update()
+    }
+
+    private func update() {
+        guard let textView, let command = command(in: textView) else {
+            dismissedAt = nil
+            close()
+            return
+        }
+        if command.range.location != dismissedAt { dismissedAt = nil }
+        let items = dismissedAt == nil ? allItems.matching(command.query) : []
+        guard !items.isEmpty else {
+            close()
+            return
+        }
+        if state?.command != command { state = State(command: command, items: items) }
+        watchKeys()
+        show()
+    }
+
+    private func command(in textView: NSTextView) -> MarkdownSlashCommand? {
+        let selection = textView.selectedRange()
+        // The storage's own string: `NSTextView.string` copies all of the text at each key.
+        guard textView.isEditable, selection.length == 0, !textView.hasMarkedText(),
+              let text = textView.textStorage?.mutableString else { return nil }
+        return MarkdownSlashCommand(in: text, caret: selection.location, isWholeFile: isWholeFile)
+    }
+
+    private func show() {
+        guard let state, let textView, let window = textView.window else { return }
+        let onScreen = textView.firstRect(
+            forCharacterRange: NSRange(location: state.command.range.location, length: 1), actualRange: nil)
+        let slash = textView.convert(window.convertFromScreen(onScreen), from: nil)
+        list.show(state.items, selectedID: state.items[state.selected].id) { panel, size in
+            // Scrolled out of view, the panel hides, but the menu stays open and comes back.
+            if textView.visibleRect.intersects(slash) {
+                panel.show(size: size, .below, slash, in: textView)
+            } else {
+                panel.hide()
+            }
+        }
+    }
+
+    // MARK: - Keys
+
+    /// The text view would move the caret and add a line, so the menu gets its keys first, and only
+    /// while it is open.
+    private func watchKeys() {
+        guard keyMonitor == nil else { return }
+        keyMonitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] event in
+            self?.takes(event) == true ? nil : event
+        }
+    }
+
+    private func takes(_ event: NSEvent) -> Bool {
+        guard let textView, event.window === textView.window, textView.window?.firstResponder === textView,
+              !textView.hasMarkedText(), event.modifierFlags.isDisjoint(with: [.command, .control, .option, .shift])
+        else { return false }
+        return press(keyCode: event.keyCode)
+    }
+
+    /// Returns `true` for a key that is the menu's.
+    func press(keyCode: UInt16) -> Bool {
+        guard let state else { return false }
+        switch keyCode {
+        case 125, 126: // down, up
+            let step = keyCode == 125 ? 1 : -1
+            self.state?.selected = (state.selected + step + state.items.count) % state.items.count
+            show()
+        case 36, 76, 48: // Return, Enter, Tab
+            choose(state.items[state.selected].id)
+        case 53: // Escape
+            dismissedAt = state.command.range.location
+            close()
+        default:
+            return false
+        }
+        return true
+    }
+
+    // MARK: - The choice
+
+    func choose(_ id: String) {
+        guard let textView, let command = state?.command, let text = textView.textStorage?.mutableString,
+              let edit = command.edit(choosing: id, in: text) else { return }
+        close()
+        apply(edit, in: textView)
+    }
+
+    /// Format ▸ Turn Into: the lines of the selection become the block `id`.
+    func turnSelection(into id: String) {
+        guard let textView, textView.isEditable, let text = textView.textStorage?.mutableString else { return }
+        let selection = textView.selectedRange()
+        guard let edit = MarkdownSlashCommand.turn(selection, into: id, in: text, isWholeFile: isWholeFile) else {
+            NSSound.beep() // code, or the frontmatter
+            return
+        }
+        close()
+        apply(edit, in: textView)
+        if selection.length > 0 {
+            textView.setSelectedRange(NSRange(location: edit.range.location, length: edit.replacement.utf16.count))
+        }
+    }
+
+    private func apply(_ edit: MarkdownSlashCommand.Edit, in textView: NSTextView) {
+        // One Undo step of its own, that gives back what was typed.
+        textView.breakUndoCoalescing()
+        guard textView.shouldChangeText(in: edit.range, replacementString: edit.replacement) else { return }
+        textView.textStorage?.replaceCharacters(in: edit.range, with: edit.replacement)
+        textView.didChangeText()
+        textView.breakUndoCoalescing()
+        textView.setSelectedRange(NSRange(location: edit.caret, length: 0))
+        textView.scrollRangeToVisible(textView.selectedRange())
+    }
+}

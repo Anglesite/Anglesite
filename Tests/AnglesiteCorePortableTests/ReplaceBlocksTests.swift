@@ -72,6 +72,61 @@ struct ReplaceBlocksTests {
         ]))
     }
 
+    @Test("a list from the / menu brings its first item, in the engine's JSON and on the page")
+    func newBlockWithBlocksInside() async throws {
+        let json = """
+        {"kind":"replaceBlocks","parentId":"__root__","slot":"default",
+         "removed":[{"id":"a","kind":"text","componentName":"p","props":{},"slots":{},"sourceSpan":[0,0],"richText":[]}],
+         "inserted":[{"id":"u","kind":"element","componentName":"ul","props":{},"slots":{},"sourceSpan":[0,0],
+                      "children":[{"id":"l","kind":"text","componentName":"li","props":{},"slots":{},"sourceSpan":[0,0],"richText":[]}]}]}
+        """
+        let op = try JSONDecoder().decode(Op.self, from: Data(json.utf8))
+        #expect(try JSONDecoder().decode(Op.self, from: JSONEncoder().encode(op)) == op)
+        #expect(Self.component(op)["nodes"] == .array([
+            .object(["kind": .string("element"), "tag": .string("ul"), "children": .array([
+                .object(["kind": .string("element"), "tag": .string("li"), "runs": .array([])]),
+            ])]),
+        ]))
+        let page = BlockModel(path: "p", version: "v0", rootIds: ["a"], blocks: ["a": Self.text("a", "")])
+        guard case .applied(let model) = await StubWYSIWYGHostTransport(model: page)
+            .sendOp(OpEnvelope(id: "1", targetVersion: "v0", op: op)) else {
+            Issue.record("expected .applied"); return
+        }
+        #expect(model.rootIds == ["u"])
+        #expect(model.blocks["u"]?.slots == ["default": ["l"]])
+        #expect(model.blocks["l"]?.componentName == "li")
+    }
+
+    @Test("the items of a list go back as they are when one of them leaves it")
+    func existingBlocksInsideNewOnes() async throws {
+        func item(_ id: BlockId) -> BlockNode { Self.text(id, id, tag: "li") }
+        func list(_ id: BlockId, _ items: [BlockId]) -> BlockNode {
+            BlockNode(id: id, kind: .element, componentName: "ul", props: [:], slots: ["default": items], sourceSpan: [0, 0])
+        }
+        let page = BlockModel(
+            path: "p", version: "v0", rootIds: ["u"],
+            blocks: ["u": list("u", ["a", "b", "c"]), "a": item("a"), "b": item("b"), "c": item("c")])
+        let op = Op.replaceBlocks(
+            parentId: rootParentID, slot: "default", removed: [list("u", ["a", "b", "c"])],
+            inserted: [
+                NewBlock(list("u", []), attrsFrom: "u", children: [NewBlock(item("a"), existing: true)]),
+                NewBlock(Self.text("new", "b")),
+                NewBlock(list("tail", []), attrsFrom: "u", children: [NewBlock(item("c"), existing: true)]),
+            ])
+        guard case .array(let nodes)? = Self.component(op)["nodes"], case .object(let first)? = nodes.first else {
+            Issue.record("expected nodes"); return
+        }
+        #expect(first["children"] == .array([.object(["kind": .string("existing"), "nodeId": .string("a")])]))
+        guard case .applied(let model) = await StubWYSIWYGHostTransport(model: page)
+            .sendOp(OpEnvelope(id: "1", targetVersion: "v0", op: op)) else {
+            Issue.record("expected .applied"); return
+        }
+        #expect(model.rootIds == ["u", "new", "tail"])
+        #expect(model.blocks["u"]?.slots == ["default": ["a"]])
+        #expect(model.blocks["tail"]?.slots == ["default": ["c"]])
+        #expect(model.blocks["c"] == item("c"))
+    }
+
     @Test("finds the new id of a block that an op put on the page")
     func placedId() {
         func page(_ children: [BlockNode]) -> BlockModel {
@@ -88,6 +143,18 @@ struct ReplaceBlocksTests {
         #expect(after.placedId(of: "n3", by: op, on: before) == "n3")
         #expect(after.placedId(of: "n2", by: op, on: before) == nil)
         #expect(before.children(of: rootParentID, slot: "main") == ["n1"])
+
+        // A block in a new block: the first item of a new list.
+        func list(_ id: BlockId, _ item: BlockId) -> BlockNode {
+            BlockNode(id: id, kind: .element, componentName: "ul", props: [:], slots: ["default": [item]], sourceSpan: [0, 0])
+        }
+        var listed = page([Self.text("n2", "One"), list("n3", "n4"), Self.text("n5", "Last")])
+        listed.blocks["n4"] = Self.text("n4", "", tag: "li")
+        let toList = Op.replaceBlocks(
+            parentId: "n1", slot: "default", removed: [split],
+            inserted: [NewBlock(list("block-2", "block-3"), children: [NewBlock(Self.text("block-3", "", tag: "li"))])])
+        #expect(listed.placedId(of: "block-3", by: toList, on: before) == "n4")
+        #expect(listed.placedId(of: "block-2", by: toList, on: before) == "n3")
     }
 
     @Test("the inverse puts the old blocks back")

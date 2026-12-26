@@ -376,13 +376,15 @@ public enum ComponentStructureEditBuilder {
         /// One of the replaced blocks, or a node inside one, as it is in the source.
         case existing(nodeId: String)
         /// `attrsFrom` copies the attributes of a replaced node, and `attrs` go on top of them.
-        case new(Kind, attrs: [String: String] = [:], attrsFrom: String? = nil, runs: [RichTextRun]? = nil)
+        indirect case new(
+            Kind, attrs: [String: String] = [:], attrsFrom: String? = nil, runs: [RichTextRun]? = nil,
+            children: [ReplacementNode] = [])
 
         var jsonValue: JSONValue {
             switch self {
             case .existing(let nodeId):
                 return .object(["kind": .string("existing"), "nodeId": .string(nodeId)])
-            case .new(let kind, let attrs, let attrsFrom, let runs):
+            case .new(let kind, let attrs, let attrsFrom, let runs, let children):
                 var obj: [String: JSONValue] = switch kind {
                 case .element(let tag): ["kind": .string("element"), "tag": .string(tag)]
                 case .component(let tag, let path): ["kind": .string("component"), "tag": .string(tag), "componentPath": .string(path)]
@@ -391,6 +393,7 @@ public enum ComponentStructureEditBuilder {
                 if !attrs.isEmpty { obj["attrs"] = .object(attrs.mapValues(JSONValue.string)) }
                 if let attrsFrom { obj["attrsFrom"] = .string(attrsFrom) }
                 if let runs { obj["runs"] = .array(runs.flatMap { wireRuns($0) }) }
+                if !children.isEmpty { obj["children"] = .array(children.map(\.jsonValue)) }
                 return .object(obj)
             }
         }

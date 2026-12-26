@@ -9,8 +9,8 @@ import AnglesiteCore
 /// it) since both need the same "which editor currently owns keyboard focus" answer.
 ///
 /// The plain ⌘V "Paste" (not Match Style) is deliberately **not** added here — the standard system
-/// Edit ▸ Paste item already exists and today routes into whatever `RichTextEditor`'s
-/// contentEditable paste handling does; this only adds the new ⇧⌥⌘V command, which has no system
+/// Edit ▸ Paste item already exists and routes into the page, where the engine's `PasteHandler` makes
+/// blocks of it (#2831); this only adds the new ⇧⌥⌘V command, which has no system
 /// default to conflict with. This is genuinely "paste onto the canvas, inserting new blocks," not
 /// paste-into-an-actively-edited-text-run.
 ///
@@ -43,6 +43,11 @@ struct WYSIWYGPasteCommands: Commands {
     private func pasteMatchingStyle() {
         guard let controller = wysiwygController else { return }
         let pasteboard = NSPasteboard.general
+        // With the caret in a text, it goes there (#2831). Else it goes at the end of the page.
+        if controller.isEditingText, let text = pasteboard.string(forType: .string) {
+            controller.pasteText(text)
+            return
+        }
         let attributed: NSAttributedString?
         if let rtfData = pasteboard.data(forType: .rtf) {
             attributed = try? NSAttributedString(data: rtfData, options: [.documentType: NSAttributedString.DocumentType.rtf], documentAttributes: nil)

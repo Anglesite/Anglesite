@@ -102,20 +102,85 @@ struct WYSIWYGOpsDispatcherTests {
         #expect(blockId == nil)
     }
 
-    @Test("dispatch decodes a text-editing-changed message, and rejects one without a Bool (#2316)")
+    @Test("dispatch decodes what the / menu shows, and that it closes (#2831)")
+    func decodesSlashMenu() async {
+        let state: [String: Any] = [
+            "items": ["p", "h2"], "selected": "h2", "rect": ["x": 12, "y": 34.5, "width": 0, "height": 18],
+        ]
+        let open = await WYSIWYGOpsDispatcher.dispatch(body: ["type": "slash-menu", "revision": 7, "state": state], via: nil)
+        guard case .slashMenu(let update) = open else { Issue.record("expected .slashMenu, got \(open)"); return }
+        #expect(update == WYSIWYGSlashMenu.Update(revision: 7, state: .init(
+            itemIDs: ["p", "h2"], selectedID: "h2", rect: .init(x: 12, y: 34.5, width: 0, height: 18))))
+
+        let closed = await WYSIWYGOpsDispatcher.dispatch(body: ["type": "slash-menu", "revision": 8, "state": NSNull()], via: nil)
+        guard case .slashMenu(let update) = closed else { Issue.record("expected .slashMenu, got \(closed)"); return }
+        #expect(update == WYSIWYGSlashMenu.Update(revision: 8, state: nil))
+    }
+
+    @Test("dispatch rejects a slash-menu message it can't read (#2831)", arguments: ["revision", "items", "selected", "rect"])
+    func rejectsBadSlashMenu(missing: String) async {
+        var state: [String: Any] = ["items": ["p"], "selected": "p", "rect": ["x": 0, "y": 0, "width": 0, "height": 0]]
+        state[missing] = nil
+        var body: [String: Any] = ["type": "slash-menu", "revision": 1, "state": state]
+        if missing == "revision" { body["revision"] = nil }
+        let result = await WYSIWYGOpsDispatcher.dispatch(body: body, via: nil)
+        guard case .rejected = result else { Issue.record("expected .rejected, got \(result)"); return }
+    }
+
+    @Test("dispatch decodes what the bar over selected text shows, and that it closes (#2831)", arguments: [
+        (["kind": "buttons"], .buttons),
+        (["kind": "rewriting"], .rewriting),
+        (["kind": "preview", "text": "New", "notice": "Smaller model"], .preview(text: "New", notice: "Smaller model")),
+        (["kind": "preview", "text": "New"], .preview(text: "New", notice: nil)),
+        (["kind": "failed"], .failed(message: nil)),
+    ] as [([String: String], WYSIWYGTextBar.Phase)])
+    func decodesTextBar(phase: [String: String], expected: WYSIWYGTextBar.Phase) async {
+        let state: [String: Any] = [
+            "rect": ["x": 12, "y": 34.5, "width": 80, "height": 18], "formats": ["strong", "link", "new-one"], "phase": phase,
+        ]
+        let open = await WYSIWYGOpsDispatcher.dispatch(body: ["type": "text-bar", "revision": 7, "state": state], via: nil)
+        guard case .textBar(let update) = open else { Issue.record("expected .textBar, got \(open)"); return }
+        #expect(update == WYSIWYGTextBar.Update(revision: 7, state: .init(
+            rect: .init(x: 12, y: 34.5, width: 80, height: 18), formats: [.strong, .link], phase: expected)))
+
+        let closed = await WYSIWYGOpsDispatcher.dispatch(body: ["type": "text-bar", "revision": 8, "state": NSNull()], via: nil)
+        guard case .textBar(let update) = closed else { Issue.record("expected .textBar, got \(closed)"); return }
+        #expect(update == WYSIWYGTextBar.Update(revision: 8, state: nil))
+    }
+
+    @Test("dispatch rejects a text-bar message it can't read (#2831)", arguments: ["revision", "rect", "formats", "phase"])
+    func rejectsBadTextBar(missing: String) async {
+        var state: [String: Any] = [
+            "rect": ["x": 0, "y": 0, "width": 0, "height": 0], "formats": [String](), "phase": ["kind": "buttons"],
+        ]
+        state[missing] = nil
+        var body: [String: Any] = ["type": "text-bar", "revision": 1, "state": state]
+        if missing == "revision" { body["revision"] = nil }
+        let result = await WYSIWYGOpsDispatcher.dispatch(body: body, via: nil)
+        guard case .rejected = result else { Issue.record("expected .rejected, got \(result)"); return }
+    }
+
+    @Test("dispatch decodes a text-editing-changed message, and rejects one without a Bool or a revision (#2316)")
     func decodesTextEditingChanged() async {
         for editing in [true, false] {
-            let result = await WYSIWYGOpsDispatcher.dispatch(body: ["type": "text-editing-changed", "editing": editing], via: nil)
-            guard case .textEditingChanged(let decoded) = result else {
+            let result = await WYSIWYGOpsDispatcher.dispatch(body: ["type": "text-editing-changed", "editing": editing, "revision": 7], via: nil)
+            guard case .textEditingChanged(let decoded, let revision) = result else {
                 Issue.record("expected .textEditingChanged, got \(result)")
                 return
             }
             #expect(decoded == editing)
+            #expect(revision == 7)
         }
-        let bad = await WYSIWYGOpsDispatcher.dispatch(body: ["type": "text-editing-changed", "editing": "yes"], via: nil)
-        guard case .rejected = bad else {
-            Issue.record("expected .rejected, got \(bad)")
-            return
+        let badBodies: [[String: Any]] = [
+            ["type": "text-editing-changed", "editing": "yes", "revision": 7],
+            ["type": "text-editing-changed", "editing": true],
+        ]
+        for body in badBodies {
+            let bad = await WYSIWYGOpsDispatcher.dispatch(body: body, via: nil)
+            guard case .rejected = bad else {
+                Issue.record("expected .rejected, got \(bad)")
+                return
+            }
         }
     }
 

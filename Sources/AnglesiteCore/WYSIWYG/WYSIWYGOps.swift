@@ -137,8 +137,15 @@ public struct BlockNode: Codable, Equatable, Sendable {
     /// false` (#2393). The engine shows the owner why in place of starting an edit. `nil`
     /// (absent on the wire) everywhere else.
     public var textLocked: Bool?
+    /// `true` when the source has an HTML comment between this block and the one before it
+    /// (`PageModel.Node.commentBefore`, #2831), so the engine doesn't join the two. `nil` everywhere
+    /// else.
+    public var commentBefore: Bool?
+    /// `true` when the source has an HTML comment beside this block's children
+    /// (`PageModel.Node.commentInside`, #2831), so the engine doesn't take the last item out of the list.
+    public var commentInside: Bool?
 
-    public init(id: BlockId, kind: BlockKind, componentName: String, props: [String: PropValue], slots: [String: [BlockId]], sourceSpan: [Int], richText: [RichTextRun]? = nil, manifestName: String? = nil, sourceLoc: PageModel.Loc? = nil, componentPath: String? = nil, textLocked: Bool? = nil) {
+    public init(id: BlockId, kind: BlockKind, componentName: String, props: [String: PropValue], slots: [String: [BlockId]], sourceSpan: [Int], richText: [RichTextRun]? = nil, manifestName: String? = nil, sourceLoc: PageModel.Loc? = nil, componentPath: String? = nil, textLocked: Bool? = nil, commentBefore: Bool? = nil, commentInside: Bool? = nil) {
         self.id = id
         self.kind = kind
         self.componentName = componentName
@@ -150,12 +157,14 @@ public struct BlockNode: Codable, Equatable, Sendable {
         self.sourceLoc = sourceLoc
         self.componentPath = componentPath
         self.textLocked = textLocked
+        self.commentBefore = commentBefore
+        self.commentInside = commentInside
     }
 }
 
 
 /// A block that `Op.replaceBlocks` puts on the page (#2831) — matches TS `NewBlock`, which is a
-/// `BlockNode` with two more fields.
+/// `BlockNode` with three more fields.
 public struct NewBlock: Codable, Equatable, Sendable {
     public var node: BlockNode
     /// Copies the attributes of this replaced block, so that both halves of a split paragraph keep
@@ -163,20 +172,32 @@ public struct NewBlock: Codable, Equatable, Sendable {
     public var attrsFrom: BlockId?
     /// This is one of the replaced blocks (`node.id`), put back as it is, with everything inside it.
     public var existing: Bool
+    /// New blocks inside this one, such as the first item of a list.
+    public var children: [NewBlock]
 
-    public init(_ node: BlockNode, attrsFrom: BlockId? = nil, existing: Bool = false) {
+    public init(_ node: BlockNode, attrsFrom: BlockId? = nil, existing: Bool = false, children: [NewBlock] = []) {
         self.node = node
         self.attrsFrom = attrsFrom
         self.existing = existing
+        self.children = children
     }
 
-    private enum CodingKeys: String, CodingKey { case attrsFrom, existing }
+    /// `node` with its new children in place.
+    var placedNode: BlockNode {
+        guard !children.isEmpty else { return node }
+        var placed = node
+        placed.slots = ["default": children.map(\.node.id)]
+        return placed
+    }
+
+    private enum CodingKeys: String, CodingKey { case attrsFrom, existing, children }
 
     public init(from decoder: Decoder) throws {
         let container = try decoder.container(keyedBy: CodingKeys.self)
         node = try BlockNode(from: decoder)
         attrsFrom = try container.decodeIfPresent(BlockId.self, forKey: .attrsFrom)
         existing = try container.decodeIfPresent(Bool.self, forKey: .existing) ?? false
+        children = try container.decodeIfPresent([NewBlock].self, forKey: .children) ?? []
     }
 
     public func encode(to encoder: Encoder) throws {
@@ -184,6 +205,7 @@ public struct NewBlock: Codable, Equatable, Sendable {
         var container = encoder.container(keyedBy: CodingKeys.self)
         try container.encodeIfPresent(attrsFrom, forKey: .attrsFrom)
         if existing { try container.encode(true, forKey: .existing) }
+        if !children.isEmpty { try container.encode(children, forKey: .children) }
     }
 }
 
@@ -264,12 +286,20 @@ public struct BlockModel: Codable, Equatable, Sendable {
     /// parent comes before the change, so it keeps its id. `nil` when `op` placed no block `id`.
     public func placedId(of id: BlockId, by op: Op, on before: BlockModel) -> BlockId? {
         guard case .replaceBlocks(let parentId, let slot, let removed, let inserted) = op,
-              let offset = inserted.firstIndex(where: { $0.node.id == id }),
               let first = removed.first,
               let index = before.children(of: parentId, slot: slot).firstIndex(of: first.id)
         else { return nil }
-        let siblings = children(of: parentId, slot: slot)
-        return siblings.indices.contains(index + offset) ? siblings[index + offset] : nil
+        return Self.find(id, in: inserted, at: children(of: parentId, slot: slot).dropFirst(index), of: self)
+    }
+
+    /// The id at the place of the new block `id`, where `ids` are the model's ids for `new`.
+    private static func find(_ id: BlockId, in new: [NewBlock], at ids: ArraySlice<BlockId>, of model: BlockModel) -> BlockId? {
+        for (block, placed) in zip(new, ids) {
+            if block.node.id == id { return placed }
+            let inside = model.children(of: placed, slot: "default")
+            if let found = find(id, in: block.children, at: inside[...], of: model) { return found }
+        }
+        return nil
     }
 }
 

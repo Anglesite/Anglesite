@@ -1,0 +1,111 @@
+import AnglesiteCore
+import AppKit
+import Testing
+@testable import AnglesiteAppCore
+
+/// #2831: the `/` menu in the Markdown editor, on a plain text view. The rules for the text are in
+/// `MarkdownSlashCommandTests`.
+@MainActor
+struct MarkdownSlashMenuTests {
+    private static let down: UInt16 = 125, up: UInt16 = 126, returnKey: UInt16 = 36, tab: UInt16 = 48, escape: UInt16 = 53
+
+    private func setUp(_ text: String = "") -> (NSTextView, MarkdownSlashMenu) {
+        let textView = NSTextView(frame: NSRect(x: 0, y: 0, width: 400, height: 400))
+        textView.string = text
+        textView.setSelectedRange(NSRange(location: (text as NSString).length, length: 0))
+        let menu = MarkdownSlashMenu()
+        menu.attach(to: textView)
+        return (textView, menu)
+    }
+
+    private func type(_ text: String, in textView: NSTextView) {
+        for character in text { textView.insertText(String(character), replacementRange: textView.selectedRange()) }
+    }
+
+    @Test("typing narrows the list, and Return makes the block")
+    func typesAndChooses() {
+        let (textView, menu) = setUp()
+        type("/", in: textView)
+        #expect(menu.selectedID == "p")
+        type("bul", in: textView)
+        #expect(menu.selectedID == "ul")
+        #expect(menu.press(keyCode: Self.returnKey))
+        #expect(!menu.isOpen)
+        #expect(textView.string == "- ")
+        #expect(textView.selectedRange() == NSRange(location: 2, length: 0))
+        #expect(!menu.press(keyCode: Self.returnKey))
+    }
+
+    @Test("the arrow keys go round, and Tab chooses too")
+    func arrows() {
+        let (textView, menu) = setUp("Hello ")
+        type("/", in: textView)
+        #expect(menu.press(keyCode: Self.up))
+        #expect(menu.selectedID == "hr")
+        #expect(menu.press(keyCode: Self.down))
+        #expect(menu.press(keyCode: Self.down))
+        #expect(menu.selectedID == "h2")
+        #expect(menu.press(keyCode: Self.tab))
+        #expect(textView.string == "## Hello")
+    }
+
+    @Test("Escape keeps the text, and the menu stays closed for that /")
+    func escapes() {
+        let (textView, menu) = setUp()
+        type("/h", in: textView)
+        #expect(menu.press(keyCode: Self.escape))
+        type("e", in: textView)
+        #expect(!menu.isOpen)
+        #expect(textView.string == "/he")
+        type(" /", in: textView)
+        #expect(menu.isOpen)
+    }
+
+    @Test("it closes when nothing matches, when the caret leaves the /, and when the text loses the keyboard")
+    func closes() {
+        let (textView, menu) = setUp("One\n")
+        type("/zzz", in: textView)
+        #expect(!menu.isOpen)
+        type(" /", in: textView)
+        #expect(menu.isOpen)
+        textView.setSelectedRange(NSRange(location: 0, length: 0))
+        #expect(!menu.isOpen)
+        textView.setSelectedRange(NSRange(location: (textView.string as NSString).length, length: 0))
+        #expect(!menu.isOpen, "a caret that only moves doesn't open it")
+        type("h", in: textView)
+        #expect(menu.isOpen)
+        menu.attach(to: nil)
+        #expect(!menu.isOpen)
+        type("e", in: textView)
+        #expect(!menu.isOpen)
+    }
+
+    @Test("a body can start with a divider, and a file can't")
+    func bodyAndFile() {
+        for (isWholeFile, opens) in [(false, true), (true, false)] {
+            let (textView, menu) = setUp("---\n\n")
+            menu.isWholeFile = isWholeFile
+            type("/", in: textView)
+            #expect(menu.isOpen == opens)
+        }
+    }
+
+    @Test("Turn Into changes the selected lines, and keeps them selected")
+    func turnsSelection() {
+        let (textView, menu) = setUp("Milk\nEggs")
+        textView.setSelectedRange(NSRange(location: 1, length: 5))
+        menu.turnSelection(into: "ol")
+        #expect(textView.string == "1. Milk\n2. Eggs")
+        #expect(textView.selectedRange() == NSRange(location: 0, length: 15))
+        menu.turnSelection(into: "p")
+        #expect(textView.string == "Milk\n\nEggs")
+    }
+
+    @Test("a post has each text block of the page's menu, and each has a mark in Markdown")
+    func hasEveryTextBlock() throws {
+        let command = try #require(MarkdownSlashCommand(in: "/", caret: 1, isWholeFile: false))
+        for item in WYSIWYGSlashMenuItems.textItems {
+            #expect(command.edit(choosing: item.id, in: "/") != nil, "\(item.title)")
+        }
+    }
+}
