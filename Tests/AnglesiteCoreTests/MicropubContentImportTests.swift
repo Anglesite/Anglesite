@@ -1,5 +1,6 @@
 import Testing
 import Foundation
+import AnglesiteTestSupport
 @testable import AnglesiteCore
 
 @Suite(.serialized)
@@ -568,5 +569,34 @@ struct MicropubContentImportTests {
         #expect(imported == 1)
         let logged = await LogCenter.shared.snapshot().filter { $0.text.contains(marker) }
         #expect(logged.isEmpty)
+    }
+
+    @Test("a draft is imported as a draft, however its line is written (#2811)", arguments: [
+        "draft: true", "\"draft\": true", "draft : true", "draft: true # wip", "draft:\n  true", "draft:\n  true # wip",
+    ])
+    func importsDraftAsDraft(line: String) async throws {
+        let root = try writeSiteTree(prefix: "micropub-draft", [
+            "Source/src/content/articles/later.md": "---\ntitle: Later\npublishDate: 2026-01-01\n\(line)\n---\nBody.\n",
+            "Config/.keep": "",
+        ])
+        defer { try? FileManager.default.removeItem(at: root) }
+
+        nonisolated(unsafe) var capturedRequest: URLRequest?
+        let client = MicropubClient(
+            endpoint: URL(string: "https://owner.example/micropub")!,
+            accessToken: "tok", dpopKeyPair: DPoPKeyPair(),
+            transport: { request in
+                capturedRequest = request
+                let response = HTTPURLResponse(
+                    url: request.url!, statusCode: 201, httpVersion: nil,
+                    headerFields: ["Location": "https://owner.example/articles/later"])!
+                return (Data(), response)
+            })
+        let imported = await MicropubContentImport.importIfNeeded(
+            siteDirectory: root.appending(path: "Source"), configDirectory: root.appending(path: "Config"), client: client)
+
+        #expect(imported == 1)
+        let properties = try decodeProperties(from: try #require(capturedRequest))
+        #expect(properties["post-status"] == [.string("draft")])
     }
 }
