@@ -82,6 +82,13 @@ struct SprayPaintIdentityTests {
         #expect(info.copyright == "Copyright © 2026 Example.")
     }
 
+    @Test("The About window links to the mineral and to the app's website")
+    func aboutLinks() {
+        #expect(AboutInfo.mineralURL.absoluteString == "https://en.wikipedia.org/wiki/Anglesite")
+        #expect(AboutInfo.websiteURL.absoluteString == "https://anglesite.dwk.io")
+        #expect(AboutInfo.websiteURL.host() == "anglesite.dwk.io")
+    }
+
     @Test("The macOS version is only its number")
     func systemVersion() {
         #expect(AboutInfo.number(of: OperatingSystemVersion(majorVersion: 27, minorVersion: 2, patchVersion: 0)) == "27.2")
