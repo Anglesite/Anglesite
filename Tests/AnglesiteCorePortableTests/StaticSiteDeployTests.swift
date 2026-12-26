@@ -133,9 +133,9 @@ struct StaticSiteDeployTests {
 
             """)
         // Its `cloudflare.config.ts` imports `cf/config`, which must come from the app's copy too.
+        // The site's packages have no such file here. (`ln -s` makes a copy in the shell on Windows.)
         let modules = package.sourceURL.appendingPathComponent(CloudflareConfigFile.staticSiteDirectory + "/node_modules")
-        #expect(modules.resolvingSymlinksInPath().path
-            == Self.home(for: package.sourceURL).appendingPathComponent("publish-tool/node_modules").resolvingSymlinksInPath().path)
+        #expect(try String(contentsOf: modules.appendingPathComponent("cf/bin/cf"), encoding: .utf8).contains("app's cf"))
     }
 
     @Test("a Worker that doesn't build is never deployed")
@@ -200,12 +200,14 @@ struct StaticSiteDeployTests {
             secrets:none token:tok stdin:
 
             """)
-        // The migrations are in the site.
+        // The migrations are in the site, by the shell's own name for its directory.
+        let site = try await Self.run(["sh", "-c", #"printf %s "$PWD""#], in: package.sourceURL).output
         let migrations = ContainerDeployExecutor.guestArgv(
             for: .cfSubcommand(args: ["d1", "migrations", "apply", "db", "--dir", "worker/migrations"]),
             siteDirectory: package.sourceURL, configDirectory: package.configURL)
         #expect(try await Self.run(migrations, in: package.sourceURL).output.contains(
-            "app's cf d1 migrations apply db --dir \(package.sourceURL.resolvingSymlinksInPath().path)/worker/migrations\n"))
+            "app's cf d1 migrations apply db --dir \(site)/worker/migrations\n"))
+        #expect(site.hasSuffix("/Source"))
     }
 
     @Test("an EmDash build is deployed with the app's own cf, from a directory with nothing else of the site",
