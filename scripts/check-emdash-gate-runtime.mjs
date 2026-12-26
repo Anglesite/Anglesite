@@ -408,7 +408,7 @@ function createAdminToken() {
 function mainPictureTag(html, page) {
   const tags = html.match(/<img\b[^>]*\bclass="u-photo"[^>]*>/g) ?? [];
   check(tags.length === 1, `${page} shows one main picture`);
-  return tags[0].replaceAll("&amp;", "&").replaceAll("&#38;", "&");
+  return tags[0].replace(/&(?:amp|#38);/g, "&");
 }
 
 /** The addresses in a tag's `srcset`, by width. */
