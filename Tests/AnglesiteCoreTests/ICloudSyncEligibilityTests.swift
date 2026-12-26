@@ -25,7 +25,8 @@ struct ICloudSyncEligibilityTests {
     /// `Source/` or `Config/sync/`).
     private final class StubUbiquityFileManager: FileManager, @unchecked Sendable {
         let ubiquitous: Bool
-        private(set) var queriedURLs: [URL] = []
+        private let queries = LockedValue<[URL]>([])
+        var queriedURLs: [URL] { queries.value }
 
         init(ubiquitous: Bool) {
             self.ubiquitous = ubiquitous
@@ -33,7 +34,7 @@ struct ICloudSyncEligibilityTests {
         }
 
         override func isUbiquitousItem(at url: URL) -> Bool {
-            queriedURLs.append(url)
+            queries.value.append(url)
             return ubiquitous
         }
     }

@@ -1,6 +1,7 @@
 import Foundation
 import Testing
 
+import AnglesiteTestSupport
 @testable import AnglesiteCore
 
 @Suite struct SiteImportTransformTests {
@@ -22,11 +23,11 @@ import Testing
         try FileManager.default.createDirectory(at: config, withIntermediateDirectories: true)
         try "[]\n".write(to: source.appendingPathComponent("redirects.json"), atomically: true, encoding: .utf8)
 
-        var steps: [ImportStep] = []
+        let steps = LockedValue<[ImportStep]>([])
         let report = try ImportTransform.run(
             snapshot: snapshot, snapshotDirectory: fixtures,
             sourceDirectory: source, configDirectory: config,
-            now: Date(timeIntervalSince1970: 1_700_000_000), onStep: { steps.append($0) })
+            now: Date(timeIntervalSince1970: 1_700_000_000), onStep: { steps.value.append($0) })
 
         let expectedRoot = fixtures.appendingPathComponent("expected")
         let enumerator = FileManager.default.enumerator(at: expectedRoot, includingPropertiesForKeys: [.isRegularFileKey])!
@@ -37,7 +38,7 @@ import Testing
                     "mismatch at \(relative)")
         }
         #expect(report.writeProblems.isEmpty)
-        #expect(steps.first == .resolvingContent)
+        #expect(steps.value.first == .resolvingContent)
         #expect(try ImportReport.load(from: config) == report)
 
         // Processing order is `ResolvedContent.items` order: publish date descending.
@@ -75,14 +76,14 @@ import Testing
         try Self.pngBytes.write(to: assetsDirectory.appendingPathComponent("cat.png"))
         let assets = [CapturedAsset(sourceURL: "https://example.com/cat.jpg", relativePath: "cat.png")]
 
-        var steps: [ImportStep] = []
+        let steps = LockedValue<[ImportStep]>([])
         let report = try ImportTransform.run(
             resolved: resolved, assets: assets, assetsDirectory: assetsDirectory,
             sourceDirectory: source, configDirectory: config,
-            now: Date(timeIntervalSince1970: 1_700_000_000), onStep: { steps.append($0) })
+            now: Date(timeIntervalSince1970: 1_700_000_000), onStep: { steps.value.append($0) })
 
         // No `.resolvingContent` step — there's nothing to resolve, this content already is.
-        #expect(steps.first == .classifying(itemCount: 1))
+        #expect(steps.value.first == .classifying(itemCount: 1))
         #expect(report.writeProblems.isEmpty)
         #expect(report.writtenPaths == ["src/content/blog/hello.md"])
         // `LinkImageAsset.fileName` always prepends `link-` to the slug (see the `wpSiteGoldenRun`

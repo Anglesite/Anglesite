@@ -35,8 +35,8 @@ struct SafariMCPBridgeE2ETests {
         defer { Task { await supervisor.terminate(handle, timeout: 2) } }
 
         let endpoint = URL(string: "http://127.0.0.1:\(port)/mcp")!
-        var connectedInfo: SafariMCPBridgeClient.ServerInfo?
-        var client: SafariMCPBridgeClient?
+        let connectedInfo = LockedValue<SafariMCPBridgeClient.ServerInfo?>(nil)
+        let client = LockedValue<SafariMCPBridgeClient?>(nil)
 
         // mcp-proxy fetched fresh via `npx -y` can take a while to install on first run, so the
         // budget here is generous like the sibling plugin e2e test's own 60s readyBudget.
@@ -46,8 +46,8 @@ struct SafariMCPBridgeE2ETests {
             while true {
                 let c = SafariMCPBridgeClient(endpoint: endpoint)
                 do {
-                    connectedInfo = try await c.connect(timeout: 2)
-                    client = c
+                    connectedInfo.value = try await c.connect(timeout: 2)
+                    client.value = c
                     return
                 } catch {
                     await c.close()
@@ -56,11 +56,11 @@ struct SafariMCPBridgeE2ETests {
                 }
             }
         }
-        defer { Task { await client?.close() } }
+        defer { Task { await client.value?.close() } }
 
-        let info = try #require(connectedInfo)
+        let info = try #require(connectedInfo.value)
         #expect(info.name.lowercased().contains("safari"))
-        let tools = try await #require(client).listTools()
+        let tools = try await #require(client.value).listTools()
         #expect(!tools.isEmpty)
     }
 

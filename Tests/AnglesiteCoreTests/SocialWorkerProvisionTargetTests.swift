@@ -101,9 +101,10 @@ struct SocialWorkerProvisionTargetPublishTests {
         private var seenSteps: [String] = []
 
         func run(step: DeployStep, siteDirectory: URL, environment: [String: String], source: String) async -> DeployStepResult {
-            lock.lock(); defer { lock.unlock() }
-            seenSteps.append(key(step))
-            return byStep[key(step)] ?? DeployStepResult(exitCode: 0, output: "")
+            lock.withLock {
+                seenSteps.append(key(step))
+                return byStep[key(step)] ?? DeployStepResult(exitCode: 0, output: "")
+            }
         }
 
         /// Whether `step` was actually run through `run(step:...)` — as opposed to merely stubbed

@@ -1055,7 +1055,7 @@ private struct SocialWorkerFactory: CommandFactory {
             workerScriptNamesSource: { _ in [] },
             // The recorder needs an account; no test here should ask Cloudflare for one.
             accountIDSource: publishHistoryRecorder == nil
-                ? SocialWorkerProvisionCommand.defaultAccountIDSource : { _ in "account" },
+                ? SocialWorkerProvisionCommand.defaultAccountIDSource : { @Sendable _ in "account" },
             publishHistoryRecorder: publishHistoryRecorder
         )
     }

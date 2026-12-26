@@ -1,5 +1,6 @@
 import Testing
 import Foundation
+import AnglesiteTestSupport
 @testable import AnglesiteCore
 
 @Suite("SidecarWYSIWYGHostTransport")
@@ -11,7 +12,7 @@ struct SidecarWYSIWYGHostTransportTests {
 
     struct RecordingEditRouter: EditRouter {
         let reply: EditReply
-        let onApply: (EditMessage) -> Void
+        let onApply: @Sendable (EditMessage) -> Void
         func apply(_ message: EditMessage) async -> EditReply {
             onApply(message)
             return reply
@@ -397,19 +398,19 @@ struct SidecarWYSIWYGHostTransportTests {
             let data = try! JSONEncoder().encode(emptyPageModel(version: "sha256:afterundo111"))
             return MCPClient.ToolCallResult(content: [.init(type: "text", text: String(data: data, encoding: .utf8))], isError: false)
         })
-        var capturedMessage: EditMessage?
+        let capturedMessage = LockedValue<EditMessage?>(nil)
         let editRouter = RecordingEditRouter(reply: EditReply(
             id: "undo-1", status: .applied, message: nil,
-            inverseOp: "insertBlock", inverseComponent: .object(["parentId": .string("n2")]))) { capturedMessage = $0 }
+            inverseOp: "insertBlock", inverseComponent: .object(["parentId": .string("n2")]))) { capturedMessage.value = $0 }
         let transport = SidecarWYSIWYGHostTransport(path: "src/pages/index.astro", pageModelClient: pageModelClient, editRouter: editRouter, rootId: "n0")
 
         let inverse = WireInverse(op: "deleteBlock", component: .object(["nodeId": .string("n7"), "baseVersion": .string("sha256:beforeundo")]))
         let (result, freshInverse) = await transport.applyServerInverse(inverse, requestId: "undo-1")
 
         guard case .applied = result else { Issue.record("expected .applied, got \(result)"); return }
-        #expect(capturedMessage?.op == "deleteBlock")
-        #expect(capturedMessage?.component == .object(["nodeId": .string("n7"), "baseVersion": .string("sha256:beforeundo")]))
-        #expect(capturedMessage?.id == "undo-1")
+        #expect(capturedMessage.value?.op == "deleteBlock")
+        #expect(capturedMessage.value?.component == .object(["nodeId": .string("n7"), "baseVersion": .string("sha256:beforeundo")]))
+        #expect(capturedMessage.value?.id == "undo-1")
         #expect(freshInverse?.op == "insertBlock")
     }
 
@@ -419,8 +420,8 @@ struct SidecarWYSIWYGHostTransportTests {
             let data = try! JSONEncoder().encode(emptyPageModel(version: "sha256:unused"))
             return MCPClient.ToolCallResult(content: [.init(type: "text", text: String(data: data, encoding: .utf8))], isError: false)
         })
-        var applyWasCalled = false
-        let editRouter = RecordingEditRouter(reply: EditReply(id: "undo-1", status: .applied, message: nil)) { _ in applyWasCalled = true }
+        let applyWasCalled = LockedValue(false)
+        let editRouter = RecordingEditRouter(reply: EditReply(id: "undo-1", status: .applied, message: nil)) { _ in applyWasCalled.value = true }
         let transport = SidecarWYSIWYGHostTransport(path: "src/pages/index.astro", pageModelClient: pageModelClient, editRouter: editRouter, rootId: "n0")
 
         // `component.path` names a different file than this transport's own `path` — the sidecar's
@@ -436,7 +437,7 @@ struct SidecarWYSIWYGHostTransportTests {
         #expect(reason == .hostError)
         #expect(freshModel == nil)
         #expect(freshInverse == nil)
-        #expect(applyWasCalled == false)
+        #expect(applyWasCalled.value == false)
     }
 
     @Test func applyServerInverseAllowsAComponentWithNoPathKey() async {

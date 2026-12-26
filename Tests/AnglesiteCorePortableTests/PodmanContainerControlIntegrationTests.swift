@@ -23,6 +23,7 @@ import Synchronization
 #if canImport(FoundationNetworking)
 import FoundationNetworking
 #endif
+import AnglesiteTestSupport
 @testable import AnglesiteCore
 
 @Suite("PodmanContainerControl (real podman)")
@@ -68,9 +69,9 @@ struct PodmanContainerControlIntegrationTests {
 
         let control = makeControl()
         let siteID = "integration-\(UUID().uuidString)"
-        var lines: [String] = []
+        let lines = LockedValue<[String]>([])
         let session = try await control.start(siteID: siteID, sourceRepo: repo, ref: "HEAD") { line, _ in
-            lines.append(line)
+            lines.value.append(line)
         }
         defer { Task { try? await control.stop(siteID: siteID) } }
 
@@ -90,7 +91,7 @@ struct PodmanContainerControlIntegrationTests {
         let (_, mcpResponse) = try await URLSession.shared.data(from: mcpRoot)
         #expect((mcpResponse as? HTTPURLResponse)?.statusCode == 200)
 
-        #expect(lines.contains { $0.contains("clone") || $0.lowercased().contains("cloning") })
+        #expect(lines.value.contains { $0.contains("clone") || $0.lowercased().contains("cloning") })
 
         try await control.stop(siteID: siteID)
 

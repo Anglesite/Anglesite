@@ -12,7 +12,7 @@ import FoundationModels
 struct DesignChangesPublishTests {
     typealias Repo = PublishCheckoutTests.Fixture
 
-    private static let cssPath = "src/styles/global.css"
+    private nonisolated static let cssPath = "src/styles/global.css"
     private static let teal = Theme(
         id: "teal", name: "Teal", blurb: "Cool and calm.", swatch: [], cssVars: ["color-primary": "#0f766e"])
 

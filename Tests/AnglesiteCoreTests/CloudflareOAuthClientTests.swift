@@ -1,5 +1,6 @@
 import Testing
 import Foundation
+import AnglesiteTestSupport
 @testable import AnglesiteCore
 
 /// Tests `CloudflareOAuthClient`'s pure logic — PKCE generation, discovery parsing, authorize-URL
@@ -155,15 +156,15 @@ struct CloudflareOAuthClientTests {
     @Test("exchange posts the PKCE verifier and decodes the token, without re-fetching discovery")
     func exchangeParsesToken() async throws {
         let request = makeRequest()
-        var capturedBody: String?
-        var transportCallCount = 0
+        let capturedBody = LockedValue<String?>(nil)
+        let transportCallCount = LockedValue(0)
         let client = CloudflareOAuthClient(
             redirectURI: redirectURI, scope: "user.read", discoveryURL: discoveryURL,
             transport: { req in
-                transportCallCount += 1
+                transportCallCount.withLock { $0 += 1 }
                 #expect(req.url == request.tokenEndpoint)
                 #expect(req.httpMethod == "POST")
-                capturedBody = req.httpBody.flatMap { String(data: $0, encoding: .utf8) }
+                capturedBody.value = req.httpBody.flatMap { String(data: $0, encoding: .utf8) }
                 let body = #"{"access_token":"tok-123","token_type":"bearer","expires_in":3600}"#
                 return (Data(body.utf8), self.response(200))
             })
@@ -172,10 +173,10 @@ struct CloudflareOAuthClientTests {
         #expect(token.accessToken == "tok-123")
         #expect(token.tokenType == "bearer")
         #expect(token.expiresIn == 3600)
-        #expect(capturedBody?.contains("code_verifier=verifier") == true)
-        #expect(capturedBody?.contains("code=auth-code") == true)
-        #expect(capturedBody?.contains("grant_type=authorization_code") == true)
-        #expect(transportCallCount == 1) // no second discovery round trip
+        #expect(capturedBody.value?.contains("code_verifier=verifier") == true)
+        #expect(capturedBody.value?.contains("code=auth-code") == true)
+        #expect(capturedBody.value?.contains("grant_type=authorization_code") == true)
+        #expect(transportCallCount.value == 1) // no second discovery round trip
     }
 
     @Test("a non-2xx token response throws .tokenExchangeFailed")
@@ -204,11 +205,11 @@ struct CloudflareOAuthClientTests {
 
     @Test("refresh posts grant_type=refresh_token and decodes the new token")
     func refreshPostsGrantType() async throws {
-        var capturedBody: String?
+        let capturedBody = LockedValue<String?>(nil)
         let client = CloudflareOAuthClient(
             redirectURI: redirectURI, scope: "user.read", discoveryURL: discoveryURL,
             transport: { req in
-                capturedBody = req.httpBody.flatMap { String(data: $0, encoding: .utf8) }
+                capturedBody.value = req.httpBody.flatMap { String(data: $0, encoding: .utf8) }
                 let body = #"{"access_token":"new-tok","token_type":"bearer","expires_in":3600,"refresh_token":"new-refresh"}"#
                 return (Data(body.utf8), self.response(200))
             })
@@ -218,8 +219,8 @@ struct CloudflareOAuthClientTests {
 
         #expect(token.accessToken == "new-tok")
         #expect(token.refreshToken == "new-refresh")
-        #expect(capturedBody?.contains("grant_type=refresh_token") == true)
-        #expect(capturedBody?.contains("refresh_token=old-refresh") == true)
+        #expect(capturedBody.value?.contains("grant_type=refresh_token") == true)
+        #expect(capturedBody.value?.contains("refresh_token=old-refresh") == true)
     }
 
     @Test("a non-2xx refresh response throws .tokenExchangeFailed")
