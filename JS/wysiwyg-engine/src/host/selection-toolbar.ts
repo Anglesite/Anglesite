@@ -1,6 +1,6 @@
-import type { RichTextEditor } from "../rich-text.js";
+import { findAncestorTag, toTopLevelViewport } from "../rich-text.js";
+import type { FormatKind, RichTextEditor, ViewportRect } from "../rich-text.js";
 import type { HostTransport, WritingHelpReply } from "../types.js";
-import { t } from "../strings.js";
 
 /** Extends `HostTransport` with the writing-help round trip (#1227 PR 2, Task 3) —
  *  `NativeHostTransport` implements this alongside `HostTransport`/`QualityGateTransport`, the
@@ -9,197 +9,159 @@ export interface WritingHelpTransport extends HostTransport {
   requestWritingHelp(text: string, instruction: string): Promise<WritingHelpReply>;
 }
 
-export type ToolbarAction = "rewrite" | "tighten" | "tone";
-export type TonePreset = "friendlier" | "more formal" | "more confident";
-
-/** Canned instruction text per toolbar action (plan Global Constraints: one instruction-taking
+/** The instruction text for each kind of rewrite (plan Global Constraints: one instruction-taking
  *  API, no action enum on the host side — the action→instruction mapping lives entirely here). */
-export function instructionForAction(action: ToolbarAction, tone?: TonePreset): string {
-  switch (action) {
-    case "rewrite":
-      return "Rewrite this to be clearer and more engaging, keeping roughly the same length and meaning.";
-    case "tighten":
-      return "Make this noticeably shorter while keeping the essential meaning.";
-    case "tone":
-      return `Rewrite this in a ${tone ?? "friendlier"} tone, keeping the same meaning and roughly the same length.`;
-  }
+const tone = (words: string) => `Rewrite this in a ${words} tone, keeping the same meaning and roughly the same length.`;
+export const REWRITE_INSTRUCTIONS = {
+  rewrite: "Rewrite this to be clearer and more engaging, keeping roughly the same length and meaning.",
+  tighten: "Make this noticeably shorter while keeping the essential meaning.",
+  friendlier: tone("friendlier"),
+  formal: tone("more formal"),
+  confident: tone("more confident"),
+};
+
+/** What a control in the host's bar does. The host adds a link itself, with its own address field. */
+export type TextBarAction = FormatKind | keyof typeof REWRITE_INSTRUCTIONS | "accept" | "discard";
+
+export type TextBarPhase =
+  | { kind: "buttons" }
+  | { kind: "rewriting" }
+  /** `notice` says that the rewrite came from a smaller model than it was made for (#1965). */
+  | { kind: "preview"; text: string; notice?: string }
+  /** Without a message, the host says that the rewrite didn't work. */
+  | { kind: "failed"; message?: string };
+
+/** What the host's bar shows. */
+export interface TextBarState {
+  /** Where the selected text is, in the page's viewport. */
+  rect: ViewportRect;
+  /** The formats that all of the selected text has. */
+  formats: (FormatKind | "link")[];
+  phase: TextBarPhase;
 }
 
-const TOOLBAR_Z_INDEX = "2147483000";
-
 /**
- * Floating selection toolbar (#1227 PR 2, design doc §4): appears on a non-collapsed text
- * selection inside the block currently being edited, offers Rewrite/Tighten/Tone(preset) buttons,
- * and shows a before/after preview with Accept/Discard after a request round-trips. Positioning
- * and inline-style conventions follow `QualityGateChips` (this package's existing chip precedent)
- * even though the trigger direction is the opposite: this is JS-locally `selectionchange`-driven,
- * not a host push.
+ * The bar over selected text (#1227 PR 2, native since #2831): bold, italic, code and link, and the
+ * rewrites, whose suggestion the owner accepts or discards.
+ *
+ * The host draws it as native controls. The page keeps the keyboard and the selection, so this class
+ * says what the bar shows, and the host calls `perform` for a click in it.
  */
 export class SelectionToolbar {
-  #richTextEditor: RichTextEditor;
+  #richText: RichTextEditor;
   #transport: WritingHelpTransport;
+  #show: (state: TextBarState | null) => void;
   #doc: Document;
-  #el: HTMLElement | null = null;
-  #pendingRange: Range | null = null;
-  #onSelectionChange = () => this.#handleSelectionChange();
+  #open: { range: Range; phase: TextBarPhase } | null = null;
+  /** While the owner still drags over the text, a bar would be in the way. */
+  #isPressed = false;
 
-  constructor(richTextEditor: RichTextEditor, transport: WritingHelpTransport, doc: Document = document) {
-    this.#richTextEditor = richTextEditor;
+  constructor(
+    richText: RichTextEditor,
+    transport: WritingHelpTransport,
+    show: (state: TextBarState | null) => void,
+    doc: Document = document,
+  ) {
+    this.#richText = richText;
     this.#transport = transport;
+    this.#show = show;
     this.#doc = doc;
-    doc.addEventListener("selectionchange", this.#onSelectionChange);
+    doc.addEventListener("selectionchange", this.refresh);
+    doc.addEventListener("pointerdown", this.#onPress, true);
+    doc.addEventListener("pointerup", this.#onRelease, true);
+    doc.addEventListener("pointercancel", this.#onRelease, true);
+    doc.defaultView?.addEventListener("scroll", this.refresh, true);
+    doc.defaultView?.addEventListener("resize", this.refresh);
   }
 
   dispose(): void {
-    this.#doc.removeEventListener("selectionchange", this.#onSelectionChange);
-    this.#el?.remove();
-    this.#el = null;
+    this.#close();
+    this.#doc.removeEventListener("selectionchange", this.refresh);
+    this.#doc.removeEventListener("pointerdown", this.#onPress, true);
+    this.#doc.removeEventListener("pointerup", this.#onRelease, true);
+    this.#doc.removeEventListener("pointercancel", this.#onRelease, true);
+    this.#doc.defaultView?.removeEventListener("scroll", this.refresh, true);
+    this.#doc.defaultView?.removeEventListener("resize", this.refresh);
   }
 
-  #handleSelectionChange(): void {
-    const context = this.#richTextEditor.currentSelectionContext(this.#doc);
+  #onPress = (): void => {
+    this.#isPressed = true;
+  };
+
+  #onRelease = (): void => {
+    this.#isPressed = false;
+    this.refresh();
+  };
+
+  /** Shows the bar for the text that is selected now, or closes it. */
+  refresh = (): void => {
+    const context = this.#isPressed || this.#richText.isHoldingForLinkEdit
+      ? null : this.#richText.currentSelectionContext(this.#doc);
     if (!context) {
-      this.#hide();
+      this.#close();
       return;
     }
-    this.#showButtons(context.range);
+    // A suggestion is for the text it was made from: another selection starts again.
+    const isSame = this.#open !== null && sameRange(this.#open.range, context.range);
+    this.#update(isSame ? this.#open!.phase : { kind: "buttons" }, context.range);
+  };
+
+  perform(action: TextBarAction): void {
+    const open = this.#open;
+    if (!open) return;
+    if (action === "accept") {
+      if (open.phase.kind !== "preview") return;
+      const { text } = open.phase;
+      this.#close();
+      this.#richText.applyTextReplacement(open.range, text);
+    } else if (action === "discard") {
+      this.#update({ kind: "buttons" }, open.range);
+    } else if (action === "strong" || action === "em" || action === "code") {
+      this.#richText.toggleFormat(action);
+      this.refresh();
+    } else {
+      void this.#rewrite(open.range, REWRITE_INSTRUCTIONS[action]);
+    }
   }
 
-  #hide(): void {
-    this.#el?.remove();
-    this.#el = null;
-    this.#pendingRange = null;
-  }
-
-  #showButtons(range: Range): void {
-    // Invalidates any earlier in-flight request unconditionally, not just the ones `#hide()`
-    // already covers. Without this, reselecting to a *different* non-collapsed range B while a
-    // request for range A is still in flight leaves `#pendingRange` pointing at A — so when A's
-    // reply lands, `#request`'s `this.#pendingRange !== range` guard compares `rangeA !== rangeA`
-    // and wrongly treats it as fresh, overwriting the just-rendered button bar for B with a preview
-    // of A's rewritten text (Accept still bound to A's range, not what the owner is looking at).
-    // Once the visible selection has moved on, any earlier request is moot regardless of whether
-    // the new selection happens to overlap the old range.
-    this.#pendingRange = null;
-    this.#el?.remove();
-    const el = this.#doc.createElement("div");
-    el.setAttribute("data-selection-toolbar", "");
-    el.style.cssText = `position:fixed;z-index:${TOOLBAR_Z_INDEX};display:flex;gap:4px;padding:4px;background:#1f2937;border-radius:6px;box-shadow:0 2px 8px rgba(0,0,0,0.3);`;
-    const rect = range.getBoundingClientRect();
-    el.style.left = `${Math.max(0, rect.left)}px`;
-    el.style.top = `${Math.max(0, rect.top - 40)}px`;
-
-    const addButton = (label: string, action: ToolbarAction, tone?: TonePreset) => {
-      const button = this.#doc.createElement("button");
-      button.textContent = label;
-      button.style.cssText = "font-size:12px;padding:2px 8px;border-radius:4px;border:none;cursor:pointer;";
-      this.#preventFocusSteal(button);
-      button.addEventListener("click", () => void this.#request(range, action, tone));
-      el.appendChild(button);
-    };
-    addButton("Rewrite", "rewrite");
-    addButton("Tighten", "tighten");
-    addButton("Friendlier", "tone", "friendlier");
-    addButton("More Formal", "tone", "more formal");
-    addButton("More Confident", "tone", "more confident");
-
-    this.#doc.body.appendChild(el);
-    this.#el = el;
-  }
-
-  /**
-   * Toolbar buttons live outside the block being edited, so a click on one steals DOM focus from
-   * `RichTextEditor`'s `contenteditable` element — which fires its `blur` listener and calls
-   * `exit()`, clearing `#activeElement`/`#activeBlockId` before `#request`/Accept ever run
-   * (`applyTextReplacement` then silently no-ops on the cleared state; confirmed live in the
-   * Playwright golden, not reachable from the jsdom-only unit tests). `mousedown` fires — and can
-   * be prevented — before the browser moves focus on `click`, so `preventDefault()` here keeps
-   * focus (and the live selection/edit) on the block — the standard technique for a UI control
-   * that must not steal focus from an active edit (not an existing pattern elsewhere in this
-   * package — `mount.ts`'s drag-handle `onPointerDown`/`preventDefault()` solves a different
-   * problem, suppressing compatibility mouse events for drag start).
-   */
-  #preventFocusSteal(button: HTMLButtonElement): void {
-    button.addEventListener("mousedown", (event) => event.preventDefault());
-  }
-
-  async #request(range: Range, action: ToolbarAction, tone?: TonePreset): Promise<void> {
-    this.#pendingRange = range;
-    const text = range.toString();
-    this.#renderLoading();
-    let reply: WritingHelpReply;
+  async #rewrite(range: Range, instruction: string): Promise<void> {
+    const phase: TextBarPhase = { kind: "rewriting" };
+    const text = this.#richText.currentSelectionContext(this.#doc)?.text;
+    if (text === undefined) return;
+    this.#update(phase, range);
+    let next: TextBarPhase;
     try {
-      reply = await this.#transport.requestWritingHelp(text, instructionForAction(action, tone));
+      const reply = await this.#transport.requestWritingHelp(text, instruction);
+      next = reply.status === "unavailable"
+        ? { kind: "failed", message: reply.message }
+        : { kind: "preview", text: reply.text, ...(reply.notice ? { notice: reply.notice } : {}) };
     } catch {
-      // A rejected promise (transport-level failure, not a `{status:"unavailable"}` reply) must
-      // not leave the toolbar stuck on "Rewriting…" forever with an unhandled rejection — surface
-      // the same user-visible error state the `.unavailable` reply path already renders below.
-      if (this.#pendingRange === range) this.#renderError("Couldn't generate a rewrite — try again.");
-      return;
+      next = { kind: "failed" };
     }
-    // The selection (and thus the active edit) may have moved on during the round trip — discard
-    // a stale reply rather than force-applying it to whatever is selected now.
-    if (this.#pendingRange !== range) return;
-    if (reply.status === "unavailable") {
-      this.#renderError(reply.message);
-      return;
-    }
-    this.#renderPreview(reply.text, range, reply.notice);
+    // The owner went on to another text, or asked again: this answer is for nothing on the screen.
+    if (this.#open?.phase === phase) this.#update(next, this.#open.range);
   }
 
-  #renderLoading(): void {
-    if (!this.#el) return;
-    this.#el.innerHTML = "";
-    const label = this.#doc.createElement("span");
-    label.textContent = t("selectionToolbar.rewriting");
-    label.style.cssText = "font-size:12px;color:#e5e7eb;padding:2px 4px;";
-    this.#el.appendChild(label);
+  #update(phase: TextBarPhase, range: Range): void {
+    this.#open = { range: range.cloneRange(), phase };
+    this.#show({ rect: toTopLevelViewport(range.getBoundingClientRect(), this.#doc), formats: this.#formats(range), phase });
   }
 
-  #renderError(message: string): void {
-    if (!this.#el) return;
-    this.#el.innerHTML = "";
-    const label = this.#doc.createElement("span");
-    label.textContent = message;
-    label.style.cssText = "font-size:12px;color:#fca5a5;padding:2px 4px;max-width:240px;";
-    this.#el.appendChild(label);
+  #formats(range: Range): TextBarState["formats"] {
+    const root = this.#richText.activeElement;
+    if (!root) return [];
+    return (["strong", "em", "code", "link"] as const).filter(
+      (format) => findAncestorTag(range.commonAncestorContainer, format === "link" ? "a" : format, root) !== null);
   }
 
-  #renderPreview(rewritten: string, range: Range, notice?: string): void {
-    if (!this.#el) return;
-    this.#el.innerHTML = "";
-    const preview = this.#doc.createElement("div");
-    preview.style.cssText = "font-size:12px;color:#e5e7eb;max-width:280px;";
-    preview.textContent = rewritten;
-    this.#el.appendChild(preview);
-
-    // Model-tier badge (#1965): the host says when the rewrite came from a smaller model than
-    // writing help was designed for. Rendered as a separate, dimmer line so it can't be mistaken
-    // for part of the suggested text (and never lands in the block on Accept).
-    if (notice) {
-      const badge = this.#doc.createElement("div");
-      badge.setAttribute("data-model-tier-notice", "");
-      badge.style.cssText = "font-size:11px;color:#9ca3af;max-width:280px;";
-      badge.textContent = notice;
-      this.#el.appendChild(badge);
-    }
-
-    const accept = this.#doc.createElement("button");
-    accept.textContent = t("selectionToolbar.accept");
-    accept.style.cssText = "font-size:12px;padding:2px 8px;border-radius:4px;border:none;cursor:pointer;background:#16a34a;color:white;";
-    this.#preventFocusSteal(accept);
-    accept.addEventListener("click", () => {
-      this.#richTextEditor.applyTextReplacement(range, rewritten);
-      this.#hide();
-    });
-
-    const discard = this.#doc.createElement("button");
-    discard.textContent = t("selectionToolbar.discard");
-    discard.style.cssText = "font-size:12px;padding:2px 8px;border-radius:4px;border:none;cursor:pointer;";
-    this.#preventFocusSteal(discard);
-    discard.addEventListener("click", () => this.#hide());
-
-    this.#el.appendChild(accept);
-    this.#el.appendChild(discard);
+  #close(): void {
+    if (!this.#open) return;
+    this.#open = null;
+    this.#show(null);
   }
+}
+
+function sameRange(a: Range, b: Range): boolean {
+  return a.startContainer === b.startContainer && a.startOffset === b.startOffset &&
+    a.endContainer === b.endContainer && a.endOffset === b.endOffset;
 }

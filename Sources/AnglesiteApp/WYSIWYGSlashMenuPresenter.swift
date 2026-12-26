@@ -17,9 +17,8 @@ final class WYSIWYGSlashMenuPresenter: NSObject, NSTableViewDataSource, NSTableV
     private static let rowHeight: CGFloat = 26
     private static let width: CGFloat = 240
     private static let mostRows = 8
-    private static let gap: CGFloat = 4
 
-    private var panel: NSPanel?
+    private var panel: WYSIWYGFloatingPanel?
     private let table = SlashMenuTableView()
     private var items: [WYSIWYGSlashMenuItem] = []
     private var selectedID: String?
@@ -30,7 +29,7 @@ final class WYSIWYGSlashMenuPresenter: NSObject, NSTableViewDataSource, NSTableV
     func update(_ update: WYSIWYGSlashMenu.Update, allItems: [WYSIWYGSlashMenuItem], in webView: WKWebView) {
         guard update.revision > lastRevision else { return }
         lastRevision = update.revision
-        guard let state = update.state, let window = webView.window else {
+        guard let state = update.state else {
             close()
             return
         }
@@ -51,47 +50,25 @@ final class WYSIWYGSlashMenuPresenter: NSObject, NSTableViewDataSource, NSTableV
         table.scrollRowToVisible(row)
         announce(shown[row])
 
-        let anchor = WYSIWYGLinkEdit.anchorRect(
-            for: state.rect, zoom: Double(webView.pageZoom * webView.magnification),
-            viewHeight: Double(webView.bounds.height), isFlipped: webView.isFlipped)
-        // Scrolled out of view: the menu stays open in the page, and comes back with its text.
-        guard webView.bounds.intersects(anchor) else {
-            hide()
-            return
-        }
-        let line = window.convertToScreen(webView.convert(anchor, to: nil))
-        panel.setFrame(frame(beside: line, on: window.screen), display: true)
-        if panel.parent == nil { window.addChildWindow(panel, ordered: .above) }
+        // Scrolled out of view, the panel hides, but the menu stays open in the page and comes back.
+        panel.show(size: size, .below, state.rect, in: webView)
     }
 
     func close() {
-        hide()
+        panel?.hide()
         items = []
         selectedID = nil
         table.reloadData()
     }
 
-    private func hide() {
-        guard let panel else { return }
-        panel.parent?.removeChildWindow(panel)
-        panel.orderOut(nil)
-    }
-
-    /// Under the line with the `/`, or above it where there is no room, and always on the screen.
-    private func frame(beside line: CGRect, on screen: NSScreen?) -> CGRect {
+    private var size: CGSize {
         let rows = CGFloat(min(items.count, Self.mostRows))
-        let size = CGSize(
+        return CGSize(
             width: Self.width,
             height: rows * (Self.rowHeight + table.intercellSpacing.height) + SlashMenuTableView.edge * 2)
-        var origin = CGPoint(x: line.minX, y: line.minY - Self.gap - size.height)
-        if let visible = screen?.visibleFrame {
-            if origin.y < visible.minY { origin.y = line.maxY + Self.gap }
-            origin.x = max(visible.minX, min(origin.x, visible.maxX - size.width))
-        }
-        return CGRect(origin: origin, size: size)
     }
 
-    private func makePanel() -> NSPanel {
+    private func makePanel() -> WYSIWYGFloatingPanel {
         let column = NSTableColumn(identifier: SlashMenuTableView.cellIdentifier)
         column.resizingMask = .autoresizingMask
         table.addTableColumn(column)
@@ -116,25 +93,7 @@ final class WYSIWYGSlashMenuPresenter: NSObject, NSTableViewDataSource, NSTableV
         scroll.contentInsets = NSEdgeInsets(
             top: SlashMenuTableView.edge, left: 0, bottom: SlashMenuTableView.edge, right: 0)
 
-        let background = NSVisualEffectView()
-        background.material = .menu
-        background.state = .active
-        background.wantsLayer = true
-        background.layer?.cornerRadius = 10
-        background.layer?.masksToBounds = true
-        scroll.autoresizingMask = [.width, .height]
-        scroll.frame = background.bounds
-        background.addSubview(scroll)
-
-        let panel = SlashMenuPanel(
-            contentRect: CGRect(x: 0, y: 0, width: Self.width, height: Self.rowHeight),
-            styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: true)
-        panel.isReleasedWhenClosed = false
-        panel.isOpaque = false
-        panel.backgroundColor = .clear
-        panel.hasShadow = true
-        panel.contentView = background
-        return panel
+        return WYSIWYGFloatingPanel(content: scroll)
     }
 
     @objc private func chooseClickedRow() {
@@ -176,12 +135,6 @@ final class WYSIWYGSlashMenuPresenter: NSObject, NSTableViewDataSource, NSTableV
     func tableView(_ tableView: NSTableView, rowViewForRow row: Int) -> NSTableRowView? {
         SlashMenuRowView()
     }
-}
-
-/// Stays out of the way of the keyboard: the page keeps it.
-private final class SlashMenuPanel: NSPanel {
-    override var canBecomeKey: Bool { false }
-    override var canBecomeMain: Bool { false }
 }
 
 private final class SlashMenuTableView: NSTableView {

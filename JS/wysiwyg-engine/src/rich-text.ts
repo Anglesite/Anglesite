@@ -453,7 +453,7 @@ export type LinkCommitResult = "applied" | "removed" | "invalid" | "stale";
  * enclosing iframe's offset — BreakpointCanvas renders blocks into same-origin frames, and the
  * native host only knows the top-level web view's coordinate space.
  */
-function toTopLevelViewport(rect: DOMRect, doc: Document): ViewportRect {
+export function toTopLevelViewport(rect: DOMRect, doc: Document): ViewportRect {
   let x = rect.left;
   let y = rect.top;
   let view: Window | null = doc.defaultView;
@@ -747,8 +747,17 @@ export class RichTextEditor {
   // `wrapRange` — belong to that frame's document, not this module's.
 
   toggleFormat(kind: FormatKind): void {
-    if (!this.#activeElement) return;
-    toggleInlineFormat(this.#activeElement, kind, this.#activeElement.ownerDocument);
+    const el = this.#activeElement;
+    if (!el) return;
+    const selection = el.ownerDocument.getSelection();
+    const range = selection?.rangeCount ? selection.getRangeAt(0) : null;
+    const isInText = range !== null && el.contains(range.commonAncestorContainer);
+    const [start, end] = isInText
+      ? [textOffset(el, range.startContainer, range.startOffset), textOffset(el, range.endContainer, range.endOffset)] : [0, 0];
+    toggleInlineFormat(el, kind, el.ownerDocument);
+    // Taking a format off moves its text, which loses the selection. Keep it, for the next format.
+    const kept = end > start ? rangeFromTextOffsets(el, start, end) : null;
+    if (kept) this.#restoreSelection(el, kept);
     this.#committer.notifyChange();
     this.#committer.flush();
   }
@@ -858,9 +867,8 @@ export class RichTextEditor {
    * Selection support); `link` reuses `setLink`. `href` defaults to `""` when omitted, matching
    * `MarkdownEditorController.perform(.link)`'s empty-URL convention — the selection gets wrapped
    * in an empty-href link for the user to fill in, rather than being treated as "clear".
-   * `⌘K` (inline `code`) is explicitly out of scope for this task.
    */
-  applyFormat(command: "strong" | "em" | "link" | "unlink", href?: string): void {
+  applyFormat(command: FormatKind | "link" | "unlink", href?: string): void {
     if (command === "link") {
       this.setLink(href ?? "");
     } else if (command === "unlink") {

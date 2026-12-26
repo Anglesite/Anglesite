@@ -9,6 +9,7 @@ import { MarkdownTyping } from "../markdown-typing.js";
 import type { SlashMenuItem, SlashMenuState } from "../slash-menu.js";
 import { AccessibilityAnnotator } from "../accessibility.js";
 import { SelectionToolbar } from "./selection-toolbar.js";
+import type { TextBarState } from "./selection-toolbar.js";
 import { NativeHostTransport } from "./native-host-transport.js";
 import { SelfWriteAnnouncingTransport, postToDevServer } from "./self-write-transport.js";
 import { clearBlockIds, countMarkable, renameBlockIds, snapshotSourceAnnotations, stampBlockIds } from "./block-stamping.js";
@@ -39,6 +40,7 @@ declare global {
     __anglesiteWysiwygEngine?: WysiwygEngine;
     __anglesiteWysiwygRichTextEditor?: RichTextEditor;
     __anglesiteWysiwygQualityGates?: QualityGateChips;
+    /** The host calls its `perform` for a click in the native bar. */
     __anglesiteWysiwygSelectionToolbar?: SelectionToolbar;
     __anglesiteWysiwygKeyboardNav?: KeyboardNavigation;
     /** The host calls its `choose` when the owner clicks an item in the native list. */
@@ -325,6 +327,8 @@ function disposeMounted(): void {
   // While the text editor is still there, because it holds the menu's text back.
   window.__anglesiteWysiwygSlashMenu?.dispose();
   window.__anglesiteWysiwygSlashMenu = undefined;
+  window.__anglesiteWysiwygSelectionToolbar?.dispose();
+  window.__anglesiteWysiwygSelectionToolbar = undefined;
   textNavigation?.dispose();
   textNavigation = null;
   window.__anglesiteWysiwygBlockTyping?.dispose();
@@ -354,13 +358,11 @@ function disposeMounted(): void {
   dropIndicator = null;
   window.__anglesiteWysiwygRichTextEditor?.dispose();
   window.__anglesiteWysiwygQualityGates?.dispose();
-  window.__anglesiteWysiwygSelectionToolbar?.dispose();
   window.__anglesiteWysiwygKeyboardNav?.dispose();
   window.__anglesiteWysiwygAccessibility?.dispose();
   window.__anglesiteWysiwygEngine?.dispose();
   window.__anglesiteWysiwygRichTextEditor = undefined;
   window.__anglesiteWysiwygQualityGates = undefined;
-  window.__anglesiteWysiwygSelectionToolbar = undefined;
   window.__anglesiteWysiwygKeyboardNav = undefined;
   window.__anglesiteWysiwygAccessibility = undefined;
   window.__anglesiteWysiwygEngine = undefined;
@@ -385,12 +387,12 @@ function postContextMenu(blockId: BlockId, point: { x: number; y: number }): voi
   window.webkit?.messageHandlers?.wysiwyg?.postMessage({ type: "context-menu", blockId, ...point });
 }
 
-let slashMenuRevision = 0;
-/** The host handles messages in no fixed order, so each one says how new it is. The clock keeps the
- *  numbers rising when the page loads again. */
-function postSlashMenu(state: SlashMenuState | null): void {
-  slashMenuRevision = Math.max(slashMenuRevision + 1, Date.now());
-  window.webkit?.messageHandlers?.wysiwyg?.postMessage({ type: "slash-menu", revision: slashMenuRevision, state });
+let nativeRevision = 0;
+/** Says what a native control over the page shows. The host handles messages in no fixed order, so
+ *  each one says how new it is. The clock keeps the numbers rising when the page loads again. */
+function postNative(type: "slash-menu" | "text-bar", state: SlashMenuState | TextBarState | null): void {
+  nativeRevision = Math.max(nativeRevision + 1, Date.now());
+  window.webkit?.messageHandlers?.wysiwyg?.postMessage({ type, revision: nativeRevision, state });
 }
 
 const SET_ASIDE_NOTICE_KEY = "anglesite-wysiwyg-set-aside-notice";
@@ -540,6 +542,7 @@ window.__anglesiteWysiwygMount = {
       onEditingChange: (editing) => {
         window.webkit?.messageHandlers?.wysiwyg?.postMessage({ type: "text-editing-changed", editing });
         window.__anglesiteWysiwygSlashMenu?.refresh();
+        window.__anglesiteWysiwygSelectionToolbar?.refresh();
       },
     });
     // Same `transport` instance passed to both — `NativeHostTransport` implements both
@@ -549,7 +552,7 @@ window.__anglesiteWysiwygMount = {
     // Same `transport` instance again — `NativeHostTransport` also implements
     // `WritingHelpTransport` (#1227 PR 2, Task 3's `requestWritingHelp`).
     window.__anglesiteWysiwygSelectionToolbar = new SelectionToolbar(
-      window.__anglesiteWysiwygRichTextEditor, transport, document);
+      window.__anglesiteWysiwygRichTextEditor, transport, (state) => postNative("text-bar", state), document);
     window.__anglesiteWysiwygKeyboardNav = new KeyboardNavigation(
       engine,
       window.__anglesiteWysiwygRichTextEditor,
@@ -573,7 +576,7 @@ window.__anglesiteWysiwygMount = {
     // a host that has a native list to show it in.
     if (slashMenuItems.length > 0) {
       window.__anglesiteWysiwygSlashMenu = new SlashMenu(
-        window.__anglesiteWysiwygRichTextEditor, typing, slashMenuItems, postSlashMenu);
+        window.__anglesiteWysiwygRichTextEditor, typing, slashMenuItems, (state) => postNative("slash-menu", state));
     }
     typing.listen();
     window.__anglesiteWysiwygBlockTyping = typing;

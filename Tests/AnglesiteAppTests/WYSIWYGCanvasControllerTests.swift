@@ -302,6 +302,19 @@ struct WYSIWYGCanvasControllerTests {
         #expect(script.contains("\"componentName\":\"hr\""))
     }
 
+    @Test("a panel beside a text goes to the other side, or along, where the screen ends (#2831)")
+    func floatingPanelStaysOnScreen() {
+        let screen = CGRect(x: 0, y: 0, width: 1000, height: 800)
+        let size = CGSize(width: 240, height: 200)
+        func origin(_ side: WYSIWYGFloatingPanel.Side, x: CGFloat, y: CGFloat) -> CGPoint {
+            WYSIWYGFloatingPanel.frame(size: size, side, text: CGRect(x: x, y: y, width: 40, height: 20), visible: screen).origin
+        }
+        #expect(origin(.below, x: 100, y: 400) == CGPoint(x: 100, y: 196))
+        #expect(origin(.below, x: 100, y: 100) == CGPoint(x: 100, y: 124))
+        #expect(origin(.above, x: 100, y: 400) == CGPoint(x: 100, y: 424))
+        #expect(origin(.above, x: 900, y: 700) == CGPoint(x: 760, y: 496))
+    }
+
     @Test("the / menu has the text blocks, then every component of the palette (#2831)")
     func slashMenuItems() throws {
         let items = WYSIWYGSlashMenuItems.all(palette: WYSIWYGCanvasController.stubBlockPalette)

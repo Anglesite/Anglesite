@@ -11,7 +11,7 @@ import type { SlashMenuItem, SlashMenuState } from "../src/slash-menu.js";
 import { DragReorderController, wireExternalDrop, submitDrop } from "../src/drag-drop.js";
 import { QualityGateChips } from "../src/quality-gates.js";
 import { SelectionToolbar } from "../src/host/selection-toolbar.js";
-import type { WritingHelpTransport } from "../src/host/selection-toolbar.js";
+import type { TextBarState, WritingHelpTransport } from "../src/host/selection-toolbar.js";
 import type { HandleRect } from "../src/selection.js";
 import type { BlockModel, OpResult, RichTextRun, BlockNode, OpEnvelope, WritingHelpReply } from "../src/types.js";
 import type { DropTarget } from "../src/drag-drop.js";
@@ -178,7 +178,8 @@ class FixtureWritingHelpTransport implements WritingHelpTransport {
 }
 
 const writingHelpTransport = new FixtureWritingHelpTransport(host);
-const selectionToolbar = new SelectionToolbar(richText, writingHelpTransport, document);
+const selectionToolbar = new SelectionToolbar(richText, writingHelpTransport, (state) => (window.__textBar = state), document);
+window.__textBar = null;
 
 engine.onEvent((event) => {
   // A `rejected` event that carries a model carries the host's *fresh* one — the engine has already
@@ -216,6 +217,7 @@ declare global {
     __qualityGateChips: QualityGateChips;
     __pushQualityFindings: (findings: Finding[]) => void;
     __selectionToolbar: SelectionToolbar;
+    __textBar: TextBarState | null;
     __resolveWritingHelp: (reply: WritingHelpReply) => void;
     __domExploder: DomExploder;
     __createDomExploder: (cap?: number) => DomExploder;

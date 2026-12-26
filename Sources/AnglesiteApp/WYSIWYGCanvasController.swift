@@ -812,13 +812,25 @@ final class WYSIWYGCanvasController {
 
     /// Shows, updates or closes the native `/` list. Called by `PreviewView` for each message.
     func updateSlashMenu(_ update: WYSIWYGSlashMenu.Update) {
-        guard let webView else { return closeSlashMenu() }
+        guard let webView else { return slashMenu.close() }
         slashMenu.update(update, allItems: slashMenuItems, in: webView)
     }
 
-    /// For when the page goes away with the list open, because then it can't say that it closed.
-    func closeSlashMenu() {
+    /// The bar over selected text (#2831).
+    @ObservationIgnored
+    private lazy var textBar = WYSIWYGTextBarPresenter { [weak self] in self?.presentLinkEditor() }
+
+    /// Shows, updates or closes the bar. Called by `PreviewView` for each message.
+    func updateTextBar(_ update: WYSIWYGTextBar.Update) {
+        guard let webView else { return textBar.close() }
+        textBar.update(update, in: webView)
+    }
+
+    /// For when the page goes away with the list or the bar open, because then it can't say that it
+    /// closed.
+    func closeFloatingPanels() {
         slashMenu.close()
+        textBar.close()
     }
 
     /// Presents Format ▸ Add Link…'s address popover (#2216). See `WYSIWYGLinkPopoverPresenter`.
@@ -829,6 +841,8 @@ final class WYSIWYGCanvasController {
     /// there's no text selected in a block being edited (#2216).
     func presentLinkEditor() {
         guard let webView else { return }
+        // The page opens it again when the address field closes.
+        textBar.close()
         Task { await linkPopover.present(in: webView) }
     }
 
@@ -852,7 +866,7 @@ final class WYSIWYGCanvasController {
     /// Edit Page menu item against an already-`.ready` preview) always has a loaded page.
     func mountEngine() {
         guard let webView else { return }
-        closeSlashMenu()
+        closeFloatingPanels()
         mountCount += 1
         // A new block has a temporary id until its op is answered.
         let selected = selectedBlockId.flatMap { model.blocks[$0]?.id }
@@ -869,7 +883,7 @@ final class WYSIWYGCanvasController {
     /// `updateNSView` when it observes the mounted controller change out from under an
     /// already-loaded page (Finding 6's teardown gap — see that method's doc comment).
     func unmountEngine() {
-        closeSlashMenu()
+        closeFloatingPanels()
         guard let webView else { return }
         webView.evaluateJavaScript(Self.unmountScript)
     }

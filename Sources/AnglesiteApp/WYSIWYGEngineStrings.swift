@@ -9,8 +9,8 @@ import Foundation
 /// `JS/wysiwyg-engine/test/strings.test.ts` reads this file and fails on any difference.
 ///
 /// Most entries use their English text as the catalog key, so the catalog's owner-vocabulary lint
-/// reads them. A word that other screens already use with another meaning (`Accept`, `Discard`,
-/// `Apply`) gets its own `wysiwyg.` key with a `defaultValue:`, because a catalog key has one
+/// reads them. A word that other screens already use with another meaning (`Apply`)
+/// gets its own `wysiwyg.` key with a `defaultValue:`, because a catalog key has one
 /// translation, and those words need different translations here.
 enum WYSIWYGEngineStrings {
     static var table: [String: String] {
@@ -25,9 +25,6 @@ enum WYSIWYGEngineStrings {
             "handle.hint": String(localized: "Drag to move, or click for more", comment: "Block editor: tooltip of the small handle beside the selected part of the page. A click opens a menu."),
             "keyboard.lockedText": String(localized: "This text includes a button or a value that fills in by itself, so it can't be edited here.", comment: "Block editor notice, also read by VoiceOver: the owner pressed Return on text that also holds a part the editor can't keep, such as a button or a value the site fills in."),
             "typing.reloaded": String(localized: "Something went wrong with that change, so the page was loaded again. Check the last thing you typed.", comment: "Block editor notice, also read by VoiceOver: a new paragraph, or two joined paragraphs, maybe didn't reach the site's files, and the page shows its saved version again."),
-            "selectionToolbar.rewriting": String(localized: "Rewriting…", comment: "Block editor: shown while a suggested rewrite of the selected text is being written."),
-            "selectionToolbar.accept": String(localized: "wysiwyg.selectionToolbar.accept", defaultValue: "Accept", comment: "Block editor button: replace the selected text with the suggested rewrite."),
-            "selectionToolbar.discard": String(localized: "wysiwyg.selectionToolbar.discard", defaultValue: "Discard", comment: "Block editor button: throw away the suggested rewrite and keep the text as it was."),
             "qualityGate.category.contrast": String(localized: "Contrast", comment: "Block editor, page-quality check category: text that is hard to read against its background."),
             "qualityGate.category.altText": String(localized: "Alt text", comment: "Block editor, page-quality check category: an image with no description for people who can't see it."),
             "qualityGate.category.headingOrder": String(localized: "Heading order", comment: "Block editor, page-quality check category: headings that skip a level."),

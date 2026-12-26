@@ -3648,6 +3648,9 @@
     "Couldn't update your site's redirects. Check them in Website Settings, then try again." : {
 
     },
+    "Couldn't write a suggestion. Try again." : {
+      "comment" : "Block editor: a rewrite of the selected text didn't work."
+    },
     "Couldn’t make this change. Try again, or dismiss it." : {
 
     },
@@ -4409,6 +4412,9 @@
     },
     "Free up some space, then click Try Again." : {
 
+    },
+    "Friendlier" : {
+      "comment" : "Block editor: suggests the selected text in a friendlier tone."
     },
     "From %@" : {
 
@@ -5347,8 +5353,17 @@
     "Make New Password" : {
 
     },
+    "Make Shorter" : {
+      "comment" : "Block editor: suggests a shorter version of the selected text."
+    },
     "MCP port" : {
 
+    },
+    "More Formal" : {
+      "comment" : "Block editor: suggests the selected text in a more formal tone."
+    },
+    "More Confident" : {
+      "comment" : "Block editor: suggests the selected text in a more confident tone."
     },
     "MTA-STS" : {
 
@@ -8166,6 +8181,9 @@
     },
     "Suggested social media plan" : {
 
+    },
+    "Suggested text: %@" : {
+      "comment" : "VoiceOver: read when a suggested rewrite of the selected text is ready."
     },
     "Suggested theme" : {
 

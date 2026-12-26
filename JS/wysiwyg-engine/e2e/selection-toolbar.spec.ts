@@ -1,4 +1,5 @@
 import { test, expect } from "@playwright/test";
+import type { TextBarAction } from "../src/host/selection-toolbar.js";
 
 /** Selects "Edit" (the first 4 characters of t1's leading text node — see fixture-page.ts's
  *  `initialModel`) the same way rich-text.spec.ts's bold-toggle test does, then waits a tick for
@@ -19,67 +20,64 @@ async function selectEditWord(page: import("@playwright/test").Page): Promise<vo
   });
 }
 
-const toolbar = (page: import("@playwright/test").Page) => page.locator("[data-selection-toolbar]");
+type Page = import("@playwright/test").Page;
+/** What the host's native bar shows. */
+const bar = (page: Page) => page.evaluate(() => window.__textBar);
+const phase = (page: Page) => page.evaluate(() => window.__textBar?.phase ?? null);
+const press = (page: Page, action: TextBarAction) =>
+  page.evaluate((name) => window.__selectionToolbar.perform(name as TextBarAction), action);
 
-test("selecting text inside an editable block shows Rewrite/Tighten/tone buttons", async ({ page }) => {
+test.beforeEach(async ({ page }) => {
   await page.goto("/fixture.html");
   await selectEditWord(page);
-
-  const bar = toolbar(page);
-  await expect(bar).toHaveCount(1);
-  await expect(bar.getByRole("button", { name: "Rewrite" })).toBeVisible();
-  await expect(bar.getByRole("button", { name: "Tighten" })).toBeVisible();
-  await expect(bar.getByRole("button", { name: "Friendlier" })).toBeVisible();
-  await expect(bar.getByRole("button", { name: "More Formal" })).toBeVisible();
-  await expect(bar.getByRole("button", { name: "More Confident" })).toBeVisible();
+  await expect.poll(() => phase(page)).toEqual({ kind: "buttons" });
 });
 
-test("clearing the selection hides the toolbar", async ({ page }) => {
-  await page.goto("/fixture.html");
-  await selectEditWord(page);
-  await expect(toolbar(page)).toHaveCount(1);
-
+test("the bar is where the selected text is, and closes with the selection", async ({ page }) => {
+  const { rect } = (await bar(page))!;
+  expect(rect.width).toBeGreaterThan(5);
+  expect(rect.height).toBeGreaterThan(5);
   await page.evaluate(() => window.getSelection()?.removeAllRanges());
-  await expect(toolbar(page)).toHaveCount(0);
+  await expect.poll(() => bar(page)).toBeNull();
 });
 
-test("clicking Rewrite shows a loading state, then a preview with Accept/Discard", async ({ page }) => {
-  await page.goto("/fixture.html");
-  await selectEditWord(page);
-
-  await toolbar(page).getByRole("button", { name: "Rewrite" }).click();
-  await expect(toolbar(page)).toContainText("Rewriting");
-
-  await page.evaluate(() => window.__resolveWritingHelp({ status: "rewritten", text: "Modify" }));
-
-  await expect(toolbar(page)).toContainText("Modify");
-  await expect(toolbar(page).getByRole("button", { name: "Accept" })).toBeVisible();
-  await expect(toolbar(page).getByRole("button", { name: "Discard" })).toBeVisible();
+test("it opens when a drag over the text ends", async ({ page }) => {
+  const box = (await page.locator('[data-anglesite-block-id="t1"]').boundingBox())!;
+  await page.mouse.move(box.x + 9, box.y + box.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(box.x + 60, box.y + box.height / 2, { steps: 4 });
+  await expect.poll(() => bar(page)).toBeNull();
+  await page.mouse.up();
+  await expect.poll(() => phase(page)).toEqual({ kind: "buttons" });
 });
 
-test("clicking Accept replaces the selected text in the DOM and hides the toolbar", async ({ page }) => {
-  await page.goto("/fixture.html");
-  await selectEditWord(page);
-
-  await toolbar(page).getByRole("button", { name: "Rewrite" }).click();
-  await page.evaluate(() => window.__resolveWritingHelp({ status: "rewritten", text: "Modify" }));
-  await toolbar(page).getByRole("button", { name: "Accept" }).click();
-
-  await expect(toolbar(page)).toHaveCount(0);
+test("a format goes on and off, and the text stays selected", async ({ page }) => {
   const block = page.locator('[data-anglesite-block-id="t1"]');
-  await expect(block).toContainText("Modify me");
-  await expect(block).not.toContainText("Edit me");
+  await press(page, "em");
+  await expect(block.locator("em")).toHaveText("Edit");
+  await expect.poll(async () => (await bar(page))?.formats).toEqual(["em"]);
+  await press(page, "em");
+  await expect(block.locator("em")).toHaveCount(0);
+  expect(await page.evaluate(() => window.getSelection()!.toString())).toBe("Edit");
 });
 
-test("clicking Discard leaves the original text untouched and hides the toolbar", async ({ page }) => {
-  await page.goto("/fixture.html");
-  await selectEditWord(page);
-
-  await toolbar(page).getByRole("button", { name: "Tighten" }).click();
-  await page.evaluate(() => window.__resolveWritingHelp({ status: "rewritten", text: "Modify" }));
-  await toolbar(page).getByRole("button", { name: "Discard" }).click();
-
-  await expect(toolbar(page)).toHaveCount(0);
+test("a rewrite is shown first, and Accept puts it in the text", async ({ page }) => {
   const block = page.locator('[data-anglesite-block-id="t1"]');
+  await press(page, "rewrite");
+  expect(await phase(page)).toEqual({ kind: "rewriting" });
+  await page.evaluate(() => window.__resolveWritingHelp({ status: "rewritten", text: "Modify" }));
+  await expect.poll(() => phase(page)).toEqual({ kind: "preview", text: "Modify" });
   await expect(block).toContainText("Edit me");
+  await press(page, "accept");
+  await expect.poll(() => bar(page)).toBeNull();
+  await expect(block).toContainText("Modify me");
+});
+
+test("Discard leaves the text as it is", async ({ page }) => {
+  await press(page, "tighten");
+  await page.evaluate(() => window.__resolveWritingHelp({ status: "rewritten", text: "Modify" }));
+  await expect.poll(() => phase(page)).toMatchObject({ kind: "preview" });
+  await press(page, "discard");
+  await expect.poll(() => phase(page)).toEqual({ kind: "buttons" });
+  await expect(page.locator('[data-anglesite-block-id="t1"]')).toContainText("Edit me");
 });
