@@ -18,6 +18,7 @@ Architecture decision records (ADRs): specs named `…-decision.md` / `…-decis
 
 | Date | Title | Issue | Status |
 |---|---|---|---|
+| 2026-12-26 | [The Anglesite mark: blue spray paint over a yellow gem](2026-12-26-spray-paint-identity-decision.md) | — | current |
 | 2026-12-22 | [All sites use `cf`: Anglesite drops Wrangler](2026-12-22-plain-site-cf-migration-decision.md) | [#2081](https://github.com/Anglesite/Anglesite/issues/2081) | current |
 | 2026-12-22 | [Cloudflare first: the order of providers for every service](2026-12-22-cloudflare-first-providers-decision.md) | [#1015](https://github.com/Anglesite/Anglesite/issues/1015), [#1266](https://github.com/Anglesite/Anglesite/issues/1266), [#1249](https://github.com/Anglesite/Anglesite/issues/1249), [#2081](https://github.com/Anglesite/Anglesite/issues/2081) | current |
 | 2026-12-16 | [EmDash Worker configuration with `@astrojs/cloudflare` 15 and `cf`](2026-12-16-emdash-cloudflare-config-decision.md) | [#2081](https://github.com/Anglesite/Anglesite/issues/2081) | current |
@@ -42,7 +43,7 @@ Architecture decision records (ADRs): specs named `…-decision.md` / `…-decis
 | 2026-08-04 | [Software factory — design proposal](2026-08-04-software-factory-design.md) | [#1256](https://github.com/Anglesite/Anglesite/issues/1256) | draft |
 | 2026-07-10 | [PCC escalation feasibility spike — findings (2026-07-10)](2026-07-10-pcc-escalation-spike-notes.md) | [#464](https://github.com/Anglesite/Anglesite/issues/464) | — |
 | 2026-07-09 | [LAN-reachable local runtime — design note](2026-07-09-lan-site-runtime-design.md) | [#589](https://github.com/Anglesite/Anglesite/issues/589) | draft |
-| 2026-07-09 | [App icon & identity brainstorm — the anglesite crystal](2026-07-09-app-icon-identity-brainstorm.md) | — | — |
+| 2026-07-09 | [App icon & identity brainstorm — the anglesite crystal](2026-07-09-app-icon-identity-brainstorm.md) | — | superseded by [2026-12-26-spray-paint-identity-decision.md](2026-12-26-spray-paint-identity-decision.md) |
 | 2026-06-29 | [C.3: Received-Interaction Data Canonicality](2026-06-29-c3-received-interaction-canonicality.md) | [#340](https://github.com/Anglesite/Anglesite/issues/340), [#334](https://github.com/Anglesite/Anglesite/issues/334) | current |
 | 2026-06-29 | [C.2: `@dwk/workers` Integration Seam + Release Tracking](2026-06-29-c2-workers-integration-seam.md) | [#340](https://github.com/Anglesite/Anglesite/issues/340), [#334](https://github.com/Anglesite/Anglesite/issues/334) | current |
 | 2026-06-26 | [Pivoting Anglesite to a "Personal Publishing Operating System"](2026-06-26-personal-publishing-os-pivot-analysis.md) | — | _Analysis / strategy review (no…_ |
