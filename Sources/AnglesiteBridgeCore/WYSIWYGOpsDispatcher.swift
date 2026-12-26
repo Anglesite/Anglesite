@@ -127,8 +127,9 @@ public enum WYSIWYGOpsDispatcher {
         /// `text-editing-changed` reported that a text session in a block started (`true`) or
         /// ended (`false`) — `RichTextEditor`'s `onEditingChange` (#2316). While it is `true`,
         /// Edit ▸ Cut/Paste belong to the text, so the adapter turns off its block Cut/Paste. No
-        /// reply is sent back to the page.
-        case textEditingChanged(editing: Bool)
+        /// reply is sent back to the page. Messages can be handled out of order, so a host ignores one
+        /// whose `revision` is lower than one it has seen (#2831).
+        case textEditingChanged(editing: Bool, revision: Double)
         /// `slash-menu` says what the native `/` list shows, or that it closes (#2831). No reply is sent
         /// back to the page; a click in the list goes back as `WYSIWYGSlashMenu.chooseScript`.
         case slashMenu(WYSIWYGSlashMenu.Update)
@@ -247,10 +248,11 @@ public enum WYSIWYGOpsDispatcher {
             // required blockId, this isn't a decode failure.
             return .selectionChanged(blockId: dict["blockId"] as? String)
         case "text-editing-changed":
-            guard let editing = dict["editing"] as? Bool else {
+            guard let editing = dict["editing"] as? Bool,
+                  let revision = WYSIWYGLinkEdit.Context.number(dict["revision"]) else {
                 return .rejected(.envelopeDecode("could not decode text-editing-changed fields"))
             }
-            return .textEditingChanged(editing: editing)
+            return .textEditingChanged(editing: editing, revision: revision)
         case "slash-menu":
             guard let update = WYSIWYGSlashMenu.Update(body: dict) else {
                 return .rejected(.envelopeDecode("could not decode slash-menu fields"))

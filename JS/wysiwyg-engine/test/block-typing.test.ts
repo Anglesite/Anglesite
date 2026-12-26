@@ -402,6 +402,14 @@ describe("Backspace and Delete (#2831)", () => {
     expectInStep(host);
   });
 
+  it("lets the line wrap at the space between two joined texts", async () => {
+    const { host, richText } = setUp(`<p>one <strong>and\u00a0</strong></p><p>two</p>`);
+    caretIn(richText, "p", 0, 1);
+    key(richText, "Backspace");
+    await settled();
+    expect(host.model.blocks[host.model.rootIds[0]!]!.richText!.map((run) => run.text).join("")).toBe("one and two");
+  });
+
   it("makes a heading a paragraph first, and joins it the next time", async () => {
     const { host, richText } = setUp(`<p>One</p><h2 class="big">two</h2>`);
     caretIn(richText, "h2", 0);
