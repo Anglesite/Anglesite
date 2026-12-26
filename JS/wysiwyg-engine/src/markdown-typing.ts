@@ -1,6 +1,6 @@
 import type { BlockTyping } from "./block-typing.js";
 import type { RichTextEditor } from "./rich-text.js";
-import type { BlockModel, BlockSpec } from "./types.js";
+import type { BlockSpec } from "./types.js";
 
 const block = (componentName: string, inside?: string): BlockSpec => ({
   kind: inside ? "element" : "text", componentName, props: {}, slots: {}, sourceSpan: [0, 0],
@@ -10,6 +10,12 @@ const LINE: BlockSpec = { ...block("hr"), kind: "element" };
 
 /** The marks around text, longest first, because `**` starts with `*`. */
 const INLINE: [mark: string, tag: string][] = [["**", "strong"], ["*", "em"], ["`", "code"]];
+
+/** Keys that move the caret or change the block. Others only help to type, such as Option. */
+const LEAVES_FORMAT = new Set([
+  "ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown", "Home", "End", "PageUp", "PageDown",
+  "Backspace", "Delete", "Enter", "Tab", "Escape",
+]);
 
 /**
  * Markdown as the owner types it (#2831). At the start of a paragraph, `##` and a space make a
@@ -21,20 +27,21 @@ const INLINE: [mark: string, tag: string][] = [["**", "strong"], ["*", "em"], ["
 export class MarkdownTyping {
   #richText: RichTextEditor;
   #typing: BlockTyping;
-  #model: () => BlockModel;
   #doc: Document;
   /** The format that was just made. What is typed at its end goes after it, not in it. */
   #closed: HTMLElement | null = null;
+  /** The same while an input method composes a character: `length` is what the format had before. */
+  #composing: { format: HTMLElement; length: number } | null = null;
 
-  constructor(richText: RichTextEditor, typing: BlockTyping, model: () => BlockModel, doc: Document = document) {
+  constructor(richText: RichTextEditor, typing: BlockTyping, doc: Document = document) {
     this.#richText = richText;
     this.#typing = typing;
-    this.#model = model;
     this.#doc = doc;
     doc.addEventListener("input", this.#onInput);
     doc.addEventListener("beforeinput", this.#onBeforeInput, true);
     doc.addEventListener("keydown", this.#onKeydown, true);
     doc.addEventListener("mousedown", this.#forget, true);
+    doc.addEventListener("compositionend", this.#onCompositionEnd);
   }
 
   dispose(): void {
@@ -42,6 +49,7 @@ export class MarkdownTyping {
     this.#doc.removeEventListener("beforeinput", this.#onBeforeInput, true);
     this.#doc.removeEventListener("keydown", this.#onKeydown, true);
     this.#doc.removeEventListener("mousedown", this.#forget, true);
+    this.#doc.removeEventListener("compositionend", this.#onCompositionEnd);
   }
 
   #onInput = (event: Event): void => {
@@ -69,6 +77,9 @@ export class MarkdownTyping {
     toCaret.setStart(el, 0);
     toCaret.setEnd(text, offset);
     const typed = toCaret.toString();
+    const mark = typed.trimEnd();
+    // A mark that was there when the edit started, or that came back with Undo, stays text.
+    if (mark === "" || this.#richText.textAtStart.startsWith(mark)) return;
     const spec = this.#blockFor(typed, el);
     if (!spec) return;
     this.#richText.flush();
@@ -82,8 +93,8 @@ export class MarkdownTyping {
     const [, mark] = /^(\S{1,6})[ \u00a0]$/.exec(typed) ?? [];
     if (mark === undefined) return null;
     if (/^#+$/.test(mark)) {
-      // A page has one title. In a page that has it, `#` is the largest heading below it.
-      const hasTitle = Object.values(this.#model().blocks).some((b) => b.componentName === "h1");
+      // A page has one title, which can come from its layout. `#` is then the next heading.
+      const hasTitle = this.#doc.querySelector("h1") !== null;
       return block(mark.length === 1 && hasTitle ? "h2" : `h${mark.length}`);
     }
     if (["-", "*", "+"].includes(mark)) return block("ul", "li");
@@ -125,25 +136,47 @@ export class MarkdownTyping {
   #onBeforeInput = (event: InputEvent): void => {
     const closed = this.#closed;
     const el = this.#richText.activeElement;
-    if (!closed || event.inputType !== "insertText" || event.isComposing || !event.data) return;
+    if (!closed || !event.data || !["insertText", "insertCompositionText"].includes(event.inputType)) return;
     this.#closed = null;
     const selection = this.#doc.getSelection();
     if (!el?.contains(closed) || !selection?.isCollapsed || !this.#isAtEndOf(closed, selection.getRangeAt(0))) return;
+    if (event.isComposing || event.inputType === "insertCompositionText") {
+      // The page can't take over here without breaking the input method. It moves the text later.
+      this.#composing = { format: closed, length: closed.textContent?.length ?? 0 };
+      return;
+    }
     event.preventDefault();
-    const next = closed.nextSibling;
+    this.#typeAfter(closed, event.data, el);
+  };
+
+  #onCompositionEnd = (): void => {
+    const composing = this.#composing;
+    this.#composing = null;
+    const el = this.#richText.activeElement;
+    const last = composing?.format.lastChild;
+    if (!composing || !el?.contains(composing.format) || last?.nodeType !== 3 /* Node.TEXT_NODE */) return;
+    const typed = composing.format.textContent?.slice(composing.length) ?? "";
+    const text = last as Text;
+    if (typed === "" || !text.data.endsWith(typed)) return;
+    text.deleteData(text.length - typed.length, typed.length);
+    this.#typeAfter(composing.format, typed, el);
+  };
+
+  #typeAfter(format: HTMLElement, typed: string, el: HTMLElement): void {
+    const next = format.nextSibling;
     const isAtEnd = !next?.textContent;
     let text: Text;
     if (next?.nodeType === 3 /* Node.TEXT_NODE */) {
       text = next as Text;
-      text.insertData(0, event.data);
+      text.insertData(0, typed);
     } else {
-      text = this.#doc.createTextNode(event.data);
-      closed.after(text);
+      text = this.#doc.createTextNode(typed);
+      format.after(text);
     }
-    if (event.data === " " && isAtEnd) this.#richText.keepSpaceAtEnd(text, 0);
-    selection.collapse(text, event.data.length);
-    this.#changed(el, event.data);
-  };
+    if (typed === " " && isAtEnd) this.#richText.keepSpaceAtEnd(text, 0);
+    this.#doc.getSelection()?.collapse(text, typed.length);
+    this.#changed(el, typed);
+  }
 
   #isAtEndOf(format: HTMLElement, caret: Range): boolean {
     const end = this.#doc.createRange();
@@ -162,7 +195,7 @@ export class MarkdownTyping {
 
   /** An arrow key or a click can put the caret in the format on purpose. */
   #onKeydown = (event: KeyboardEvent): void => {
-    if (event.key.length > 1 && event.key !== "Shift") this.#closed = null;
+    if (LEAVES_FORMAT.has(event.key)) this.#closed = null;
   };
 
   #forget = (): void => {

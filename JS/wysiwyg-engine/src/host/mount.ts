@@ -537,8 +537,7 @@ window.__anglesiteWysiwygMount = {
     typing.listen();
     blockTyping = typing;
     // `##` and a space make a heading (#2831).
-    markdownTyping = new MarkdownTyping(
-      window.__anglesiteWysiwygRichTextEditor, typing, () => engine.modelSync.current);
+    markdownTyping = new MarkdownTyping(window.__anglesiteWysiwygRichTextEditor, typing);
     disposeTypingFailure = wireTypingFailure(
       engine, window.__anglesiteWysiwygRichTextEditor, () => window.location.reload());
     showEmptyText();

@@ -64,7 +64,7 @@ Expected:
 - **Return** in a paragraph, heading or list item starts a new one at the caret, and typing goes on with no reload. After a heading comes a paragraph. **⇧Return** adds a line break to the same text. In an empty list item, **Return** ends the list and starts a paragraph after it.
 - **⌫** at the start of a heading, a list item or the first paragraph of a quote makes it a plain paragraph. At the start of a paragraph it joins it to the one before; in an empty one, it removes it. **⌘Z** reverts each of these in one step.
 - **/** at the start of a line or after a space opens a native list of blocks at the caret. Typing narrows it (`/he` leaves Heading), **↑** and **↓** move in it, **Return** or a click chooses, and **Esc** closes it and keeps the text. The caret stays in the page all the time. A text block or a list appears with no reload; for a component or an image the page loads again and the new block is selected.
-- Markdown works as you type: `## `, `- `, `1. ` and `> ` at the start of a paragraph, `---` alone in one, and `**bold**`, `*italic*` and `` `code` `` in text. What you type next is not in the format. One **⌘Z** gives back the characters that you typed.
+- Markdown works as you type: `## `, `- `, `1. ` and `> ` at the start of a paragraph, `---` alone in one, and `**bold**`, `*italic*` and `` `code` `` in text. What you type next is not in the format. One **⌘Z** gives back the characters that you typed, and they stay characters when you type on.
 - **⌘Z** (Edit ▸ Undo) reverts the edit through the block editor's own inverse op — file and preview both revert; **⇧⌘Z** re-applies it.
 - **Site ▸ Edit Page** turns the canvas off (a plain preview, no outline, no editing) and stays off across navigations until turned back on.
 
