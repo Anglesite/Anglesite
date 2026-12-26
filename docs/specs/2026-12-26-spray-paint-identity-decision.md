@@ -70,8 +70,9 @@ no AOL artwork, logo or name is in the app.
 - **Cost.** Core Animation plays finished pictures (`NeonMotion.swift`), so the main thread does no
   work for them while a site starts. The motion stops when nobody can see the window.
 
-A loop is 32 pictures side by side on one sheet, 24 of them in a second. The two sheets of a person
-are the scene in motion and the still scene with moving gas.
+The still pictures are the first pictures of the loops, so nothing jumps when a loop fades in. A loop
+is 32 pictures side by side on one sheet, 24 of them in a second. The two sheets of a person are the
+scene in motion and the still scene with moving gas.
 
 ## Accessibility
 

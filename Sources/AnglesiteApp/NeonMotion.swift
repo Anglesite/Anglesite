@@ -34,7 +34,8 @@ struct NeonFlicker: Equatable {
         }
     }
 
-    /// The whole sign except its last stroke, which has a bad contact of its own.
+    /// The whole sign except its last stroke, which has a bad contact of its own. The picture for
+    /// `lastStroke` shows the complete sign, so while its light is full, nothing here can be seen.
     let sign: [Key]
     let lastStroke: [Key]
 
@@ -47,7 +48,7 @@ struct NeonFlicker: Equatable {
 
     /// Plays again and again after ``strike``.
     static let hum = NeonFlicker(
-        sign: [.init(0, 1), .init(5.9, 1), .init(5.94, 0.75), .init(6.05, 1), .init(7, 1)],
+        sign: [.init(0, 1), .init(7, 1)],
         lastStroke: [
             .init(0, 1), .init(1.6, 1), .init(1.63, 0.25), .init(1.7, 0.9), .init(1.76, 0.35), .init(1.86, 1),
             .init(4.3, 1), .init(4.33, 0.1), .init(4.62, 0.1), .init(4.65, 0.8), .init(4.7, 0.3), .init(4.8, 1), .init(7, 1),
@@ -106,7 +107,7 @@ class NeonView: NSView {
     /// The layers of the pictures, the lowest first.
     var pictureLayers: [CALayer] { layer?.sublayers ?? [] }
 
-    /// Adds the animations. A subclass overrides it; ``NeonView`` removes them again.
+    /// Adds the animations. A subclass overrides it; ``stop()`` removes them again.
     func play() {}
 
     override func layout() {
@@ -132,6 +133,11 @@ class NeonView: NSView {
         playWhileVisible()
     }
 
+    /// Takes the animations away. What stays is what the layers show before the next ``play()``.
+    func stop() {
+        pictureLayers.forEach { $0.removeAllAnimations() }
+    }
+
     /// Covers a window that is closed, minimized, on another Space or behind other windows.
     private func playWhileVisible() {
         let isVisible = window?.occlusionState.contains(.visible) ?? false
@@ -140,7 +146,7 @@ class NeonView: NSView {
         if isVisible {
             play()
         } else {
-            pictureLayers.forEach { $0.removeAllAnimations() }
+            stop()
         }
     }
 }
@@ -165,6 +171,16 @@ final class NeonLoopView: NeonView {
 /// The sign with its neon off, and over it the same picture with more and more of the neon on.
 /// The flicker is the opacity of the upper two.
 final class NeonSignView: NeonView {
+    /// The neon is off until ``play()`` runs. AppKit reports a visible window only after it is on
+    /// screen, and a sign that is lit until then would add a flash of the whole picture.
+    override func viewDidMoveToWindow() {
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        pictureLayers.dropFirst().forEach { $0.opacity = 0 }
+        CATransaction.commit()
+        super.viewDidMoveToWindow()
+    }
+
     override func play() {
         let layers = pictureLayers
         guard layers.count == 3 else { return }
@@ -172,6 +188,9 @@ final class NeonSignView: NeonView {
             let start = layer.convertTime(CACurrentMediaTime(), from: nil)
             let strike = Self.animation(of: .strike, track: track)
             strike.beginTime = start
+            // Holds its last value under `hum`, so that no dark frame can come between them.
+            strike.fillMode = .forwards
+            strike.isRemovedOnCompletion = false
             layer.add(strike, forKey: "strike")
             let hum = Self.animation(of: .hum, track: track)
             hum.beginTime = start + strike.duration

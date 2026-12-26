@@ -274,19 +274,6 @@ def cap(cv, pts, w):
     for a, b in zip(pts, pts[1:]): d = np.minimum(d, cv.seg(*a, *b)[0])
     return d-w
 def U(p): return [(112+x*8, 100+y*8.3) for x, y in p]
-def figure(cv, kind):
-    """original stencil people, built from capsules (100-unit box)"""
-    if kind == 'walk':
-        L = [([(50,29),(48,54)],5.4),([(51,31),(61,43),(71,38)],3.1),([(48,31),(39,43),(36,55)],3.1),([(48,54),(57,70),(58,88),(65,89)],3.7),([(47,54),(43,72),(31,85),(27,80)],3.7)]; hd=(53,14,7.4)
-    else:
-        L = [([(58,29),(49,52)],5.4),([(59,31),(70,43),(80,34)],3.1),([(57,30),(43,36),(37,49)],3.1),([(49,53),(67,59),(65,77),(73,79)],3.7),([(48,53),(43,70),(25,71),(21,63)],3.7)]; hd=(65,14,7.4)
-    d = 1e9
-    for p, w in L: d = np.minimum(d, cap(cv, U(p), w*8))
-    hx, hy = U([hd[:2]])[0]; d = np.minimum(d, np.hypot(cv.x-hx, cv.y-hy)-hd[2]*8)
-    if kind == 'walk':      # a spray can in the front hand, with a puff
-        x, y = U([(73, 31)])[0]
-        d = np.minimum(d, np.maximum(np.abs(cv.x-x)-25, np.abs(cv.y-y)-50)); d = np.minimum(d, np.maximum(np.abs(cv.x-x)-11, np.abs(cv.y-y+62)-12))
-    return d
 def fan(cv, x, y, r, hair, arms):
     """distance to one person in the crowd, seen from behind: head at (x, y) with radius r.
     arms: (side, elbow, hand, 'fist' or 'horns'), with the points in units of r from the head"""
@@ -322,52 +309,30 @@ def dance(i, x, y, r, hair, arms, t):
     ph = (i*.29) % .34; a = 3*t+ph; jump = abs(np.sin(np.pi*a))**.8*(.5 if i < 3 else .95)*r; pump = .42*np.sin(2*np.pi*a+.9+i)
     return x+.10*r*np.sin(2*np.pi*(t+i*.4)), y-jump, r, hair, [(s, (e[0], e[1]+pump*.5), (h[0]+.12*s*np.sin(2*np.pi*a), h[1]+pump), k) for s, e, h, k in arms]
 
-def panel(kind, lit, sign, px=448, t=None):
-    """one panel of the loading screen: painted when lit, a chalk outline when not. t: the time in the loop, for motion"""
+def crowd(t, sign, lit=True, px=448):
+    """one frame of the punk crowd below the sign"""
     cv = Canvas(px, 5); h, alb = wall(cv, hexc('#262b3c'), .5, [], pits=False)
     aa = 1/cv.k
-    if kind == 'group':
-        # The sign hangs high and small enough that no raised hand covers it.
-        n = round(px*.76); side = (px-n)//2; top = round(px*.375-n*517/C)
-        m = np.asarray(Image.fromarray((srgb(sign).clip(0, 1)*255).astype(np.uint8)).resize((n, n), Image.LANCZOS), np.float32)/255
-        m = np.pad(m, ((max(top, 0), max(px-n-top, 0)), (side, px-n-side), (0, 0)), mode='edge')[max(-top, 0):][:px]
-        rgb = lin(m)
-        if not lit: rgb = lin(np.repeat((m@np.array([.2,.3,.5]))[..., None], 3, 2)*np.array([.62,.68,.9]))*.22+alb*.10
-        if lit:     # stage smoke, lit by the sign
-            dark = np.clip(1-3*rgb.max(-1), 0, 1); clouds = cv.fbm(110, 4)
-            if t is not None:
-                clouds = (clouds+1.1*np.cos(2*np.pi*t)*cv.fbm(90, 3)+1.1*np.sin(2*np.pi*t)*cv.fbm(90, 3))/1.35
-                rgb = sign_gas(cv, rgb, n/px, t)
-            smoke = np.exp(-((cv.y-760)/150)**2)*np.clip(1+.30*clouds, .3, 2)*dark
-            rgb = rgb+smoke[..., None]*hexc('#1c55ff')*.85
-        for i, (x, y, r, hair, arms) in enumerate(CROWD):
-            if t is not None: x, y, r, hair, arms = dance(i, x, y, r, hair, arms, t)
-            d = fan(cv, x, y, r, hair, arms); a = np.clip(.5-d/aa, 0, 1)[..., None]; far = i < 3
-            rim = np.exp(-(np.maximum(-d, 0)/(3 if far else 4.5))**1.3)*np.clip(1.15-(cv.y-y)/(r*2.6), 0, 1.15)
-            inside = hexc('#0a1a66')*.6 if far and lit else hexc('#04060f')
-            body = inside+rim[..., None]*(hexc('#6db4ff')*(.40 if far else 1.1) if lit else hexc('#56618a')*(.22 if far else .5))
-            rgb = rgb*(1-a)+body*a
-        return tonemap(rgb)
-    d = figure(cv, kind)
-    if not lit:
-        ln = np.exp(-(d/6)**2)*np.clip(.75+.35*cv.noise(2.2), 0, 1)
-        return tonemap(alb*.30*(1-ln[..., None]*.8)+ln[..., None]*hexc('#6f7da8')*.62)
-    soft = 13
-    dens = smooth(soft*1.2, -soft*1.6, d+cv.noise(1.6)*soft*.4)
-    ex = 0
-    if kind == 'run':
-        for y, x0, x1 in [(33, 6, 34), (47, 0, 28), (60, 8, 34)]:
-            a, b = U([(x0, y), (x1, y)]); q, t = cv.seg(*a, *b); ex = np.maximum(ex, np.exp(-(q/15)**2)*t*.95*np.clip(1+.4*cv.noise(1.6), 0, 1))
-    else:
-        x, y = U([(77, 22)])[0]; q = np.hypot(cv.x-x-95, (cv.y-y)*1.0); ex = np.exp(-(q/88)**2)*np.clip(.85+.6*cv.noise(1.8), 0, 1)*.8
-    cov = np.maximum(dens, ex)
-    inner = smooth(4, -34, d)
-    val = .46+.50*inner
-    e = cov*(.4+.7*val); glow = .5*cv.blur(e, 18)+.4*cv.blur(e, 60)+.25*cv.blur(e, 160)
-    rgb = light(cv, h, alb, glow, hexc('#0b46ff')*1.15, .42)
-    p = ramp(np.clip(np.where(dens > ex, val, .45), 0, 1))
-    return tonemap(rgb*(1-cov[..., None])+p*cov[..., None]*1.15+glow[..., None]*hexc('#1a5bff')*.15)
-
+    # The sign hangs high and small enough that no raised hand covers it.
+    n = round(px*.76); side = (px-n)//2; top = round(px*.375-n*517/C)
+    m = np.asarray(Image.fromarray((srgb(sign).clip(0, 1)*255).astype(np.uint8)).resize((n, n), Image.LANCZOS), np.float32)/255
+    m = np.pad(m, ((max(top, 0), max(px-n-top, 0)), (side, px-n-side), (0, 0)), mode='edge')[max(-top, 0):][:px]
+    rgb = lin(m)
+    if not lit: rgb = lin(np.repeat((m@np.array([.2,.3,.5]))[..., None], 3, 2)*np.array([.62,.68,.9]))*.22+alb*.10
+    if lit:     # stage smoke, lit by the sign
+        dark = np.clip(1-3*rgb.max(-1), 0, 1)
+        clouds = (cv.fbm(110, 4)+1.1*np.cos(2*np.pi*t)*cv.fbm(90, 3)+1.1*np.sin(2*np.pi*t)*cv.fbm(90, 3))/1.35
+        rgb = sign_gas(cv, rgb, n/px, t)
+        smoke = np.exp(-((cv.y-760)/150)**2)*np.clip(1+.30*clouds, .3, 2)*dark
+        rgb = rgb+smoke[..., None]*hexc('#1c55ff')*.85
+    for i, fellow in enumerate(CROWD):
+        x, y, r, hair, arms = dance(i, *fellow, t)
+        d = fan(cv, x, y, r, hair, arms); a = np.clip(.5-d/aa, 0, 1)[..., None]; far = i < 3
+        rim = np.exp(-(np.maximum(-d, 0)/(3 if far else 4.5))**1.3)*np.clip(1.15-(cv.y-y)/(r*2.6), 0, 1.15)
+        inside = hexc('#0a1a66')*.6 if far and lit else hexc('#04060f')
+        body = inside+rim[..., None]*(hexc('#6db4ff')*(.40 if far else 1.1) if lit else hexc('#56618a')*(.22 if far else .5))
+        rgb = rgb*(1-a)+body*a
+    return tonemap(rgb)
 
 # ---------------------------------------------------------------- motion
 # Every scene is a loop of FRAMES pictures, side by side on one long sheet. `NeonSheet` in NeonMotion.swift
@@ -434,13 +399,16 @@ def stream(s, side, w, t):
     knots = (.5+.5*np.sin(2*np.pi*(s/128-2*t)))**3+.45*(.5+.5*np.sin(2*np.pi*(s/71-3*t)+2))**4
     return thread*(.30+.95*knots)
 
-def person(kind, t, gas_t, px=448):
-    """one frame of the walker or the runner"""
+def person(kind, t, gas_t, lit=True, px=448):
+    """one frame of the walker or the runner, or a chalk outline when not lit"""
     cv = Canvas(px, 5); h, alb = wall(cv, hexc('#262b3c'), .5, [], pits=False)
     L, head, can = stride(kind, t); d, gas = neon(cv, L, head, gas_t); soft = 11
     if can is not None:
         x, y = U([can])[0]; q = np.minimum(np.maximum(np.abs(cv.x-x)-25, np.abs(cv.y-y)-46), np.maximum(np.abs(cv.x-x)-11, np.abs(cv.y-y+58)-12))
         gas = np.where(q < d, .45, gas); d = np.minimum(d, q)
+    if not lit:
+        ln = np.exp(-(d/6)**2)*np.clip(.75+.35*cv.noise(2.2), 0, 1)
+        return tonemap(alb*.30*(1-ln[..., None]*.8)+ln[..., None]*hexc('#6f7da8')*.62)
     n1, n2 = cv.noise(1.6), cv.noise(1.8); dens = smooth(soft*1.2, -soft*1.6, d+n1*soft*.4)
     if can is None:       # lines of speed that run back past the runner
         ex = np.zeros_like(cv.x)
@@ -476,7 +444,7 @@ def motion():
     sign = tonemap(mark(896, 1)[1])
     sheet('PhaseWalkLoop', lambda t: person('walk', t, t)); sheet('PhaseWalkGas', lambda t: person('walk', 0, t))
     sheet('PhaseRunLoop', lambda t: person('run', t*2 % 1, t)); sheet('PhaseRunGas', lambda t: person('run', 0, t))
-    sheet('PhaseSignLoop', lambda t: panel('group', True, sign, t=t))
+    sheet('PhaseSignLoop', lambda t: crowd(t, sign))
 
 def sheet(name, frame):
     n = 224; im = Image.new('RGB', (FRAMES*n, n))
@@ -530,10 +498,11 @@ def about_art(on):
 def loading_wall(): image_set('SprayWall', picture(plain_wall(1600, 1000)))
 
 def panels():
+    """the still panels: the first frame of each loop, lit and as an outline, so that nothing jumps when a loop fades in"""
     sign = tonemap(mark(896, 1)[1])
-    for name, kind in (('Walk', 'walk'), ('Run', 'run'), ('Sign', 'group')):
-        for state, lit in (('Lit', True), ('Dim', False)):
-            image_set(f'Phase{name}{state}', picture(panel(kind, lit, sign)).resize((224, 224), Image.LANCZOS))
+    for state, lit in (('Lit', True), ('Dim', False)):
+        for name, frame in (('Walk', person('walk', 0, 0, lit)), ('Run', person('run', 0, 0, lit)), ('Sign', crowd(0, sign, lit))):
+            image_set(f'Phase{name}{state}', picture(frame).resize((224, 224), Image.LANCZOS))
 
 if __name__ == '__main__':
     parts = {'icon': icon, 'about': about, 'wall': loading_wall, 'panels': panels, 'motion': motion}
