@@ -3,6 +3,7 @@ import { FixtureHost } from "../src/testing/fixture-host.js";
 import { computeHandleRect } from "../src/selection.js";
 import { ROOT_PARENT_ID } from "../src/types.js";
 import { RichTextEditor } from "../src/rich-text.js";
+import { TextNavigation } from "../src/text-navigation.js";
 import { DragReorderController, wireExternalDrop, submitDrop } from "../src/drag-drop.js";
 import { QualityGateChips } from "../src/quality-gates.js";
 import { SelectionToolbar } from "../src/host/selection-toolbar.js";
@@ -195,6 +196,7 @@ declare global {
     __engine: WysiwygEngine;
     __host: FixtureHost;
     __richText: RichTextEditor;
+    __enableTextNavigation: (extraText: string[]) => Promise<void>;
     __dragReorder: DragReorderController;
     __dropIndicator: DropTarget | null;
     __moveBlock: (blockId: string, toIndex: number) => Promise<OpResult>;
@@ -227,6 +229,18 @@ window.__createDomExploder = (cap?: number) => {
 };
 window.__domExploder = window.__createDomExploder();
 window.__richText = richText;
+// For e2e/text-navigation.spec.ts. Off by default: this fixture starts a drag from anywhere on a
+// block, where the real host has a handle for it.
+window.__enableTextNavigation = async (extraText) => {
+  canvas().addEventListener("pointerdown", (event) => event.stopPropagation(), true);
+  new TextNavigation(engine, richText);
+  for (const [i, text] of extraText.entries()) {
+    const block: Omit<BlockNode, "id"> = {
+      kind: "text", componentName: "p", props: {}, slots: {}, sourceSpan: [0, 0], richText: [{ kind: "text", text }],
+    };
+    await submitDrop(engine, { parentId: ROOT_PARENT_ID, slot: "default", index: 3 + i }, block);
+  }
+};
 window.__dragReorder = dragReorder;
 window.__dropIndicator = null;
 // Bridged for e2e/geometry.spec.ts: jsdom's getBoundingClientRect() is all zeros, so the unit tests

@@ -2,6 +2,7 @@ import { WysiwygEngine } from "../engine.js";
 import { RichTextEditor } from "../rich-text.js";
 import { QualityGateChips } from "../quality-gates.js";
 import { KeyboardNavigation } from "../keyboard-nav.js";
+import { TextNavigation } from "../text-navigation.js";
 import { AccessibilityAnnotator } from "../accessibility.js";
 import { SelectionToolbar } from "./selection-toolbar.js";
 import { NativeHostTransport } from "./native-host-transport.js";
@@ -252,6 +253,7 @@ export const __testables = { wireSelection, wireScrollIntoView, renderSelectionH
 let disposeStamping: (() => void) | null = null;
 let disposeSetAside: (() => void) | null = null;
 let disposeSelection: (() => void) | null = null;
+let textNavigation: TextNavigation | null = null;
 let disposeScroll: (() => void) | null = null;
 let disposeHandle: (() => void) | null = null;
 let disposeHover: (() => void) | null = null;
@@ -270,6 +272,8 @@ function disposeMounted(): void {
   disposeSetAside = null;
   disposeSelection?.();
   disposeSelection = null;
+  textNavigation?.dispose();
+  textNavigation = null;
   disposeScroll?.();
   disposeScroll = null;
   disposeHandle?.();
@@ -453,6 +457,9 @@ window.__anglesiteWysiwygMount = {
       (direction, blockId) => window.webkit?.messageHandlers?.wysiwyg?.postMessage({ type: "focus-inspector", direction, blockId }),
       () => showToast(t("keyboard.lockedText")),
     );
+    // One click in a text block edits it, and the arrow keys go from block to block (#2831).
+    textNavigation = new TextNavigation(
+      engine, window.__anglesiteWysiwygRichTextEditor, document, () => showToast(t("keyboard.lockedText")));
     window.__anglesiteWysiwygAccessibility = new AccessibilityAnnotator(engine, displayNames);
     // `wireSelection` below posts every `"selection-changed"` engine event to native regardless of
     // cause — clicks (its own hit-test listener), keyboard nav (`KeyboardNavigation` calling
