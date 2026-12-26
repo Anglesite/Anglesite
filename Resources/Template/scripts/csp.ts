@@ -92,6 +92,10 @@ export function buildCSP(configContent: string): string {
  * writing the file. It's part of the `/*` block, not its own path rule: RFC 8288 `Link:` headers
  * are per-response metadata about the resource actually served, not a route the way `/sw.js` or a
  * noindex path is, so every response should carry the same site-wide license pointer.
+ *
+ * The `following.opml` rule (#2825) is there with or without the file: a rule for an address with no
+ * file does nothing. FollowSpec (https://followspec.org) asks for its `Access-Control-Allow-Origin`,
+ * so that a page on any other site can read the list.
  */
 export function buildHeaders(
   configContent: string,
@@ -150,6 +154,10 @@ export function buildHeaders(
 
 /.well-known/http-message-signatures-directory
   Content-Type: application/http-message-signatures-directory+json
+
+/.well-known/following.opml
+  Content-Type: text/x-opml; charset=utf-8
+  Access-Control-Allow-Origin: *
 `;
   // Sanitized: `_headers` is newline-delimited, so a path containing one would open an extra
   // header block for a route the site owner never chose.

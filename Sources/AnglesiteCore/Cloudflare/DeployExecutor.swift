@@ -104,6 +104,19 @@ public protocol DeployExecutor: Sendable {
     /// Cloudflare token and account of `environment` (#2693). `nil` when it can't. Defaults to `nil`.
     func publishOldPosts(argv: [String], environment: [String: String], source: String) async -> DeployStepResult?
 
+    /// Uploads the built `dist/` as a Worker Preview, which leaves the live site as it is
+    /// (``DraftSharing``, #2781). `nil` when this executor can't. Defaults to `nil`.
+    ///
+    /// - Parameters:
+    ///   - config: The preview's own `cloudflare.config.ts`.
+    ///   - previewName: The preview's name.
+    ///   - environment: Carries the Cloudflare token and account.
+    ///   - source: The log source for the output.
+    /// - Returns: What `cf` printed on stdout or, when it failed, why.
+    func uploadDraft(
+        config: String, previewName: String, environment: [String: String], source: String
+    ) async -> DeployStepResult?
+
     /// The commit this executor publishes, once its steps have run, or `nil` when it doesn't know
     /// (#2213 records it in the publish history). Defaults to `nil`.
     func publishedCommit() async -> String?
@@ -135,6 +148,11 @@ public extension DeployExecutor {
 
     /// Default: it can't.
     func publishOldPosts(argv: [String], environment: [String: String], source: String) async -> DeployStepResult? { nil }
+
+    /// Default: it can't.
+    func uploadDraft(
+        config: String, previewName: String, environment: [String: String], source: String
+    ) async -> DeployStepResult? { nil }
 
     /// Default: unknown.
     func publishedCommit() async -> String? { nil }
@@ -459,6 +477,26 @@ public struct ContainerDeployExecutor: DeployExecutor {
                 environment: CloudflareInvocation.guestEnvironment(from: environment),
                 workingDirectory: guestDirectory, logCenter: logCenter, source: source)
             return DeployStepResult(exitCode: result.exitCode, output: result.stdout)
+        } catch {
+            return DeployStepResult(exitCode: nil, output: "couldn't exec in the container: \(error)")
+        }
+    }
+
+    /// Runs `cf previews deploy` in the checkout that this executor built.
+    public func uploadDraft(
+        config: String, previewName: String, environment: [String: String], source: String
+    ) async -> DeployStepResult? {
+        if let reason = await ensureWorkTree(source: source) { return DeployStepResult(exitCode: nil, output: reason) }
+        do {
+            let result = try await CloudflareInvocation.exec(
+                control: control, siteID: siteID,
+                argv: CloudflareInvocation.draftUploadArgv(config: config, previewName: previewName),
+                environment: CloudflareInvocation.guestEnvironment(from: environment),
+                workingDirectory: guestDirectory, logCenter: logCenter, source: source)
+            if result.exitCode == 0 { return DeployStepResult(exitCode: 0, output: result.stdout) }
+            let reason = CloudflareInvocation.stopReason(exitCode: result.exitCode, output: result.stdout)
+                ?? CloudflareInvocation.cfFailureText(result.stderr)
+            return DeployStepResult(exitCode: result.exitCode, output: reason)
         } catch {
             return DeployStepResult(exitCode: nil, output: "couldn't exec in the container: \(error)")
         }

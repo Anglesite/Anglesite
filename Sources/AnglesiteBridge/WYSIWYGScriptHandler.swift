@@ -63,7 +63,9 @@ public final class WYSIWYGScriptHandler: NSObject, WKScriptMessageHandler {
 
     public func userContentController(_ userContentController: WKUserContentController, didReceive message: WKScriptMessage) {
         guard message.name == WYSIWYGOpsDispatcher.scriptMessageNamespace else { return }
-        let body = message.body
+        // `nonisolated(unsafe)`: `Any` can't be `Sendable`, but WebKit makes a new copy of the body
+        // for each message, and nothing here uses it after the dispatcher has it.
+        nonisolated(unsafe) let body = message.body
         let webView = message.webView
         let transport = self.transport
         let handlers = self.handlers
