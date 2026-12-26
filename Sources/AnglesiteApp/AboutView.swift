@@ -5,8 +5,11 @@ import AnglesiteCore
 /// What the About window says about this copy of the app.
 struct AboutInfo: Equatable {
     /// The mineral that the app is named after.
-    static let mineralURL = URL(string: "https://en.wikipedia.org/wiki/Anglesite")!
-    static let websiteURL = URL(string: "https://anglesite.dwk.io")!
+    static let mineralURL = URL(string: "https://en.wikipedia.org/wiki/Anglesite" + utmTags)!
+    static let websiteURL = URL(string: "https://anglesite.dwk.io/" + utmTags)!
+    /// Lets the visit statistics of a site show that a visit came from this window. The tags are the
+    /// same for everyone and say nothing about the owner or the Mac.
+    private static let utmTags = "?utm_source=anglesite&utm_medium=app&utm_campaign=about"
 
     var name = BuildInfo.appName
     var version: String

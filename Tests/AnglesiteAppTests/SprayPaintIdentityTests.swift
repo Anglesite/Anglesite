@@ -82,10 +82,11 @@ struct SprayPaintIdentityTests {
         #expect(info.copyright == "Copyright © 2026 Example.")
     }
 
-    @Test("The About window links to the mineral and to the app's website")
+    @Test("The About window's links carry UTM tags, and the website shows only its host")
     func aboutLinks() {
-        #expect(AboutInfo.mineralURL.absoluteString == "https://en.wikipedia.org/wiki/Anglesite")
-        #expect(AboutInfo.websiteURL.absoluteString == "https://anglesite.dwk.io")
+        let tags = "?utm_source=anglesite&utm_medium=app&utm_campaign=about"
+        #expect(AboutInfo.mineralURL.absoluteString == "https://en.wikipedia.org/wiki/Anglesite" + tags)
+        #expect(AboutInfo.websiteURL.absoluteString == "https://anglesite.dwk.io/" + tags)
         #expect(AboutInfo.websiteURL.host() == "anglesite.dwk.io")
     }
 
