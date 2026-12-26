@@ -473,8 +473,10 @@ struct NewPostsToFollowersTests {
         try site.write("notes/new", date: "2026-03-12")
         try FileManager.default.setAttributes([.posixPermissions: 0o500], ofItemAtPath: site.config.path)
         defer { try? FileManager.default.setAttributes([.posixPermissions: 0o700], ofItemAtPath: site.config.path) }
-        // Root can write everywhere, so this says nothing in a container that runs as root.
-        guard !FileManager.default.isWritableFile(atPath: site.config.path) else { return }
+        // The lock doesn't hold for root, nor on Windows, where a read-only folder still takes files.
+        // So try it: `isWritableFile` says "no" on Windows and the save then works.
+        let probe = site.config.appendingPathComponent("probe")
+        guard (try? Data().write(to: probe)) == nil else { return }
         try await site.publish(Self.secondPublish)
         #expect(site.server.delivered.isEmpty)
     }
