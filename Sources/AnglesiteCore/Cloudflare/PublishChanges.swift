@@ -24,9 +24,13 @@ public struct PublishChanges: Equatable, Sendable {
         case profile
         /// A theme, a layout or a component: one change, because it can be on all pages.
         case design
+        /// Replies, likes and mentions from other sites, which the app adds by itself.
+        case replies
+        /// The members and posts on the community page, which the app adds by itself too.
+        case community
         /// Pictures and other media that were replaced. A new one shows only on a page that changed too.
         case media
-        /// Settings, packages and the app's own files.
+        /// Settings, packages and the app's own files. Visitors may see no difference.
         case workings
     }
 
@@ -60,13 +64,17 @@ public struct PublishChanges: Equatable, Sendable {
         await SettingsCommitter.settled(in: sourceDirectory)
         let addresses = EntryAddresses(projectRoot: sourceDirectory)
         let isEntry: @Sendable (String) -> Bool = {
-            ContentScanner.isEntryFile($0) && addresses.collection(ofFile: $0) != nil
+            ContentScanner.isEntryFile($0) && !$0.hasPrefix(inboxFolder) && addresses.collection(ofFile: $0) != nil
         }
         guard let files = await SourceDiff.files(
             in: sourceDirectory, since: commit, readsText: { isEntry($0) || ContentScanner.isPageFile($0) })
         else { return nil }
         return PublishChanges(files: files, isEntry: isEntry)
     }
+
+    /// Where `InboxSubmissionCommitter` keeps the messages from the contact form. They are private, and
+    /// no page shows them, so the question must not name them.
+    private static let inboxFolder = "src/content/inbox/"
 
     /// Sorts changed files into what the owner calls them.
     ///
@@ -140,12 +148,14 @@ public struct PublishChanges: Equatable, Sendable {
 
     /// The part of a site that a changed file belongs to, when it is on more pages than one.
     private enum SharedPart: CaseIterable {
-        case profile, design, media, workings
+        case profile, design, replies, community, media, workings
 
         var change: Change {
             switch self {
             case .profile: .profile
             case .design: .design
+            case .replies: .replies
+            case .community: .community
             case .media: .media
             case .workings: .workings
             }
@@ -154,11 +164,16 @@ public struct PublishChanges: Equatable, Sendable {
         /// `nil` for a file whose change visitors can't see.
         init?(_ file: SourceDiff.File) {
             let parts = file.path.split(separator: "/").map(String.init)
-            guard let name = parts.last, !Self.isUnseen(parts: parts, name: name) else { return nil }
+            guard let name = parts.last, !file.path.hasPrefix(inboxFolder), !Self.isUnseen(parts: parts, name: name)
+            else { return nil }
             let isReplaced = file.before != nil && file.after != nil
             let fileExtension = name.split(separator: ".").dropFirst().last.map { $0.lowercased() } ?? ""
             if file.path == "src/data/profile.json" {
                 self = .profile
+            } else if file.path.hasPrefix("data/interactions/") {
+                self = .replies
+            } else if file.path.hasPrefix("data/community-") {
+                self = .community
             } else if Self.mediaExtensions.contains(fileExtension) {
                 guard isReplaced else { return nil }
                 self = .media
@@ -214,6 +229,9 @@ public struct PublishChanges: Equatable, Sendable {
             return "Publish \(siteName)? Visitors will see the site as it is now in Anglesite."
         }
         guard !changes.isEmpty else { return "\(siteName) is up to date. Publish it again?" }
+        guard changes != [.workings] else {
+            return "Publish \(siteName)? There is a change to how the site works. Visitors may not see a difference."
+        }
         let named = list(changes.prefix(namedLimit).map(\.words))
         let count = changes.count == 1 ? "1 change" : "\(changes.count) changes"
         let link = changes.count > namedLimit ? ", including " : ": "
@@ -249,6 +267,8 @@ private extension PublishChanges.Change {
         case .removedHomePage: "the removal of the home page"
         case .profile: "a change to your profile"
         case .design: "a change to the design"
+        case .replies: "a change to the replies on your posts"
+        case .community: "a change to your community page"
         case .media: "a change to your pictures and files"
         case .workings: "a change to how the site works"
         }

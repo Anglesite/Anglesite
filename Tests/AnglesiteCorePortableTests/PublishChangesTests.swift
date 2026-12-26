@@ -21,6 +21,8 @@ struct PublishChangesTests {
             == "Publish Harbor Bakery? Visitors will see 1 change: an edit to the home page.")
         #expect(question([.newPost("Rye"), .removed("Specials"), .design])
             == "Publish Harbor Bakery? Visitors will see 3 changes: the new post “Rye”, the removal of “Specials”, and a change to the design.")
+        #expect(question([.workings])
+            == "Publish Harbor Bakery? There is a change to how the site works. Visitors may not see a difference.")
         #expect(question([]) == "Harbor Bakery is up to date. Publish it again?")
         #expect(question(nil) == "Publish Harbor Bakery? Visitors will see the site as it is now in Anglesite.")
     }
@@ -73,6 +75,9 @@ struct PublishChangesTests {
     @Test("what is on many pages is one change, however many files it has")
     func sharedParts() {
         #expect(changes([
+            .init(path: "data/community-members/a.json", before: nil, after: ""),
+            .init(path: "data/interactions/wm-1.json", before: nil, after: ""),
+            .init(path: "data/interactions/wm-2.json", before: "", after: nil),
             .init(path: "package.json", before: "", after: ""),
             .init(path: "public/images/bread.jpg", before: "", after: ""),
             .init(path: "redirects.json", before: "", after: ""),
@@ -81,12 +86,12 @@ struct PublishChangesTests {
             .init(path: "src/layouts/BaseLayout.astro", before: "", after: ""),
             .init(path: "src/pages/blog/[slug].astro", before: "", after: ""),
             .init(path: "src/styles/global.css", before: "", after: ""),
-        ]) == [.profile, .design, .media, .workings])
+        ]) == [.profile, .design, .replies, .community, .media, .workings])
     }
 
     @Test("a file that visitors can't see isn't a change", arguments: [
         ".gitignore", ".env.schema", "README.md", "DESIGN.md", "docs/social-calendar.md", "tsconfig.json",
-        "src/lib/schema.test.ts", "integrations/docs/effects.md",
+        "src/lib/schema.test.ts", "integrations/docs/effects.md", "src/content/inbox/refund-1a2b3c4d.markdown",
     ])
     func unseenFiles(path: String) {
         #expect(changes([.init(path: path, before: "", after: "")]) == [])
@@ -142,6 +147,7 @@ struct PublishChangesTests {
         try Repo.write(post("Rye is back"), repo.host, "src/content/notes/rye.md")
         try Repo.write(post("Secret", draft: true), repo.host, "src/content/notes/secret.md")
         try FileManager.default.removeItem(at: repo.host.appendingPathComponent("src/content/notes/old-news.md"))
+        try Repo.write("---\nsubject: Refund\n---\n", repo.host, "src/content/inbox/refund-1a2b3c4d.md")
         try Repo.write("body {}\n", repo.host, "src/layouts/Base.astro")
         _ = try repo.commit("two pages")
         #expect(await read() == PublishChanges(changes: [
