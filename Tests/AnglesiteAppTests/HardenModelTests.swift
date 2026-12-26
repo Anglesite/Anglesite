@@ -199,7 +199,7 @@ struct HardenModelTests {
     func noTokenCopy() async throws {
         let failed = try await failedPhase(after: StubCloudflareReader(), tokenSet: false)
         #expect(failed?.title == "Couldn't Check Security Settings")
-        #expect(failed?.message == "You aren't signed in to Cloudflare. Nothing was changed. Choose Publish Site to sign in, then try again.")
+        #expect(failed?.message == "You aren't signed in to Cloudflare. Nothing was changed. Choose Publish Site to sign in and publish your site, then try again.")
         #expect(failed?.detail == nil)
     }
 
@@ -277,7 +277,7 @@ struct HardenModelTests {
             return
         }
         #expect(title == "Couldn't Apply Security Settings")
-        #expect(message == "You aren't signed in to Cloudflare. Nothing was changed on Cloudflare. Choose Publish Site to sign in, then try again.")
+        #expect(message == "You aren't signed in to Cloudflare. Nothing was changed on Cloudflare. Choose Publish Site to sign in and publish your site, then try again.")
         #expect(detail == nil)
     }
 }

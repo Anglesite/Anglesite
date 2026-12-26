@@ -2421,7 +2421,7 @@
     "Choose a Mailbox Service…" : {
 
     },
-    "Choose Publish Site to sign in, then try again." : {
+    "Choose Publish Site to sign in and publish your site, then try again." : {
 
     },
     "Click Save again to finish." : {
@@ -9404,7 +9404,7 @@
     "You aren't signed in to Cloudflare." : {
 
     },
-    "You aren't signed in to Cloudflare. Choose Publish Site to sign in." : {
+    "You aren't signed in to Cloudflare. Choose Publish Site to sign in and publish your site." : {
 
     },
     "You aren't signed in yet, and your feeds are unchanged." : {

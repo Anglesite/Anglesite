@@ -179,7 +179,7 @@ Expected:
 - The answer arrives in the chat, and Anglesite asks for no key.
 - The Cloudflare dashboard shows the use under Workers AI. It can take some minutes.
 
-Then sign out in **Settings ▸ Advanced ▸ Credentials** and send another message. Expected: the chat says "You aren't signed in to Cloudflare. Choose Publish Site to sign in.", and nothing crashes. Sign in again there.
+Then sign out in **Settings ▸ Advanced ▸ Credentials** and send another message. Expected: the chat says "You aren't signed in to Cloudflare. Choose Publish Site to sign in and publish your site.", and nothing crashes. Sign in again there.
 
 Set the model back to **Apple Intelligence (On-Device)**.
 

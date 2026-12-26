@@ -213,7 +213,7 @@ struct OnionRoutingModelTests {
 
         #expect(model.phase == .error(
             title: "Couldn't Turn On Onion Routing",
-            message: "You aren't signed in to Cloudflare. The setting is unchanged. Choose Publish Site to sign in, then try again."))
+            message: "You aren't signed in to Cloudflare. The setting is unchanged. Choose Publish Site to sign in and publish your site, then try again."))
     }
 
     @MainActor
