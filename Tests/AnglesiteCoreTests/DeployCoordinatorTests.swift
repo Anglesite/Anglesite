@@ -736,54 +736,70 @@ struct DeployCoordinatorTests {
         #expect(resolved.source == .configFallback(reason: .staleRelativeToConfig))
     }
 
-    // MARK: - syncWorkerActivationToAnglesiteJSON (#1172)
+    // MARK: - setWorkers (#1172)
 
-    @Test("writes Config/'s activeWorkerIDs into anglesite.json's workers.active and records the sync snapshot")
-    func syncWorkerActivationWritesDeclarationAndRecordsSnapshot() async throws {
-        let dir = try temporaryDirectory()
-        let configStore = SiteConfigStore(configDirectory: dir)
-        try await configStore.update { $0.activeWorkerIDs = ["websub", "indieauth"] }
-
-        let updated = await DeployCoordinator.syncWorkerActivationToAnglesiteJSON(
-            configStore: configStore, sourceDirectory: dir
-        )
-
-        #expect(updated?.activeWorkerIDsMigratedToAnglesiteJSON == ["websub", "indieauth"])
-        let declared = try DomainConfigStore(sourceDirectory: dir).load()
-        #expect(declared.workers?.active == ["websub", "indieauth"])
-        // The returned settings were also persisted to Config/, not just returned.
-        let saved = try await configStore.load()
-        #expect(saved.activeWorkerIDsMigratedToAnglesiteJSON == ["websub", "indieauth"])
-    }
-
-    @Test("syncing preserves an existing anglesite.json's other declared sections")
-    func syncWorkerActivationPreservesOtherSections() async throws {
+    @Test("turning workers on saves them, declares them in anglesite.json and records the snapshot")
+    func setWorkersWritesSettingsAndDeclaration() async throws {
         let dir = try temporaryDirectory()
         try DomainConfigStore(sourceDirectory: dir).save(DomainConfig(domain: .init(hostname: "example.com")))
-        let configStore = SiteConfigStore(configDirectory: dir)
-        try await configStore.update { $0.activeWorkerIDs = ["websub"] }
-
-        await DeployCoordinator.syncWorkerActivationToAnglesiteJSON(
-            configStore: configStore, sourceDirectory: dir
-        )
-
-        let declared = try DomainConfigStore(sourceDirectory: dir).load()
-        #expect(declared.domain?.hostname == "example.com")
-        #expect(declared.workers?.active == ["websub"])
-    }
-
-    @Test("syncing keeps a setting that was saved after the caller's own change")
-    func syncWorkerActivationKeepsLaterSettings() async throws {
-        let dir = try temporaryDirectory()
-        let configStore = SiteConfigStore(configDirectory: dir)
-        try await configStore.update { $0.activeWorkerIDs = ["websub"] }
         try await SiteConfigStore(configDirectory: dir).update { $0.workerDeployed = true }
 
-        await DeployCoordinator.syncWorkerActivationToAnglesiteJSON(
-            configStore: configStore, sourceDirectory: dir
-        )
+        let updated = try await DeployCoordinator.setWorkers(
+            ["websub", "indieauth"], isOn: true, configDirectory: dir, sourceDirectory: dir)
 
-        #expect(try await configStore.load().workerDeployed == true)
+        #expect(updated.activeWorkerIDs == ["indieauth", "websub"])
+        #expect(updated.activeWorkerIDsMigratedToAnglesiteJSON == ["indieauth", "websub"])
+        #expect(updated.workerDeployed == true)
+        #expect(try SiteConfigStore.read(from: dir) == updated)
+        let declared = try DomainConfigStore(sourceDirectory: dir).load()
+        #expect(declared.workers?.active == ["indieauth", "websub"])
+        #expect(declared.domain?.hostname == "example.com")
+    }
+
+    @Test("a worker that was declared by hand stays off when another switch follows")
+    func setWorkersKeepsHandDeclaredWorkerOff() async throws {
+        let dir = try temporaryDirectory()
+        try DomainConfigStore(sourceDirectory: dir).save(DomainConfig(workers: .init(active: ["a", "hand"])))
+        try await SiteConfigStore(configDirectory: dir).update {
+            $0.activeWorkerIDs = ["a"]
+            $0.activeWorkerIDsMigratedToAnglesiteJSON = ["a"]
+        }
+
+        async let off = DeployCoordinator.setWorkers(["hand"], isOn: false, configDirectory: dir, sourceDirectory: dir)
+        async let on = DeployCoordinator.setWorkers(["b"], isOn: true, configDirectory: dir, sourceDirectory: dir)
+        _ = try await (off, on)
+
+        let settings = try SiteConfigStore.read(from: dir)
+        #expect(settings.activeWorkerIDs == ["a", "b"])
+        #expect(DeployCoordinator.resolveActiveWorkerIDs(settings: settings, sourceDirectory: dir).ids == ["a", "b"])
+        #expect(try DomainConfigStore(sourceDirectory: dir).load().workers?.active == ["a", "b"])
+    }
+
+    @Test("when anglesite.json can't be written, the saved switch still decides")
+    func setWorkersWithoutDeclaration() async throws {
+        let dir = try temporaryDirectory()
+        // No `Source/` directory, so the declaration can't be written.
+        let missing = dir.appendingPathComponent("Source", isDirectory: true)
+        try await SiteConfigStore(configDirectory: dir).update {
+            $0.activeWorkerIDs = ["a"]
+            $0.activeWorkerIDsMigratedToAnglesiteJSON = ["a"]
+        }
+        let updated = try await DeployCoordinator.setWorkers(["a"], isOn: true, configDirectory: dir, sourceDirectory: missing)
+        #expect(updated.activeWorkerIDs == ["a"])
+        #expect(updated.activeWorkerIDsMigratedToAnglesiteJSON == nil)
+    }
+
+    @Test("when the settings can't be saved, the declaration goes back to what it was")
+    func setWorkersRestoresDeclaration() async throws {
+        let dir = try temporaryDirectory()
+        try DomainConfigStore(sourceDirectory: dir).save(DomainConfig(workers: .init(active: ["a"])))
+        // A file where `Config/` should be, so the settings can't be saved.
+        let blocked = dir.appendingPathComponent("Config")
+        try Data().write(to: blocked)
+        await #expect(throws: (any Error).self) {
+            try await DeployCoordinator.setWorkers(["b"], isOn: true, configDirectory: blocked, sourceDirectory: dir)
+        }
+        #expect(try DomainConfigStore(sourceDirectory: dir).load().workers?.active?.contains("b") != true)
     }
 
     // MARK: - toggledActiveWorkerIDs (#1172 review follow-up)

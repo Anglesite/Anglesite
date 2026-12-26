@@ -1937,19 +1937,9 @@ final class PlistEditorModel {
         }
     }
 
-    /// Persists a settings-activated worker toggle immediately (design doc §8): read-modify-write
-    /// of `Config/settings.plist` so concurrently written fields (e.g. a deploy updating
-    /// `lastDeployedWorkerIDs`) aren't clobbered, then notifies the runtime so a live local
-    /// `cf dev` session restarts with the new active set (§7).
-    ///
-    /// Also write-throughs the new `activeWorkerIDs` into `Source/anglesite.json`'s `workers.active`
-    /// declaration (#1172, `DeployCoordinator.syncWorkerActivationToAnglesiteJSON`) — best-effort,
-    /// like every other `anglesite.json` write-through: a git-tracked-file write failure must never
-    /// turn an already-succeeded `Config/` toggle into a reported failure.
-    ///
-    /// Toggles from `DeployCoordinator.toggledActiveWorkerIDs`'s resolved base, not `Config/`'s raw
-    /// `activeWorkerIDs` (#1172 review follow-up) — see that function's doc comment for why a plain
-    /// `Config/`-only toggle would silently drop a trusted hand edit to the declaration.
+    /// Persists a settings-activated worker toggle immediately (design doc §8), in the settings and
+    /// in the `anglesite.json` declaration (`DeployCoordinator.setWorkers`), then notifies the
+    /// runtime so a live local `cf dev` session restarts with the new active set (§7).
     func setWorkerActive(_ workerID: String, isOn: Bool) async {
         // Defense in depth (#1683): the gated tab body never renders this toggle, so reaching
         // here means something bypassed the view. Refuse and explain rather than writing an
@@ -1960,15 +1950,10 @@ final class PlistEditorModel {
             return
         }
         guard let configDirectory else { return }
-        let store = SiteConfigStore(configDirectory: configDirectory)
-        let sourceDirectory = sourceDirectory
-        var settings: SiteSettings
+        let settings: SiteSettings
         do {
-            settings = try await store.update {
-                $0.activeWorkerIDs = DeployCoordinator.toggledActiveWorkerIDs(
-                    workerID: workerID, isOn: isOn, settings: $0, sourceDirectory: sourceDirectory
-                )
-            }
+            settings = try await DeployCoordinator.setWorkers(
+                [workerID], isOn: isOn, configDirectory: configDirectory, sourceDirectory: sourceDirectory)
         } catch {
             workersFailure = OwnerFacingCopy.failure(
                 String(localized: "Anglesite couldn't save the Worker change."),
@@ -1977,9 +1962,6 @@ final class PlistEditorModel {
                 error: error)
             return
         }
-        settings = await DeployCoordinator.syncWorkerActivationToAnglesiteJSON(
-            configStore: store, sourceDirectory: sourceDirectory
-        ) ?? settings
         workerSettings = settings
         workersFailure = nil
         for groupIndex in workerGroups.indices {

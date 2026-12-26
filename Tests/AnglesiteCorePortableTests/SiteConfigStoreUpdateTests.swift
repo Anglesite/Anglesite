@@ -106,21 +106,55 @@ struct SiteConfigStoreUpdateTests {
         #expect(Set(try rawSettings(in: dir).keys) == ["inboxCaptureEnabled", "provisionedWorkerResources"])
     }
 
-    @Test("an update leaves a file that doesn't decode as it is", arguments: [
-        Data("not a plist".utf8),
-        // A known field that a newer version changed to another type.
-        Data("<plist version=\"1.0\"><dict><key>displayName</key><integer>3</integer></dict></plist>".utf8),
+    @Test("one field that this version can't read costs no other field, and stays in the file", arguments: [
+        // A field that a newer version stores as another type: at the top level, in a record, in a list.
+        (["displayName": 3] as [String: any Sendable], "displayName"),
+        (["provisionedWorkerResources": ["kvNamespaceID": ["a", "b"], "d1DatabaseID": "d1-id"] as [String: any Sendable]],
+         "provisionedWorkerResources"),
+        (["moderators": ["https://mod.example/actor", 7] as [any Sendable]], "moderators"),
     ])
-    func updateRefusesUndecodableFile(contents: Data) async throws {
+    func unreadableFieldIsKept(fields: [String: any Sendable], key: String) throws {
         let dir = try tempConfigDir()
         defer { try? FileManager.default.removeItem(at: dir.deletingLastPathComponent()) }
-        let file = dir.appendingPathComponent("settings.plist")
-        try contents.write(to: file)
+        let raw = fields.merging(["workerDeployed": true, "activeWorkerIDs": ["websub"]]) { $1 }
+        try writeRaw(raw, in: dir)
+        #expect(try SiteConfigStore.read(from: dir).workerDeployed == true)
 
-        await #expect(throws: SiteConfigStore.UpdateError.undecodable) {
-            try await SiteConfigStore(configDirectory: dir).update { $0.workerDeployed = true }
+        let saved = try SiteConfigStore.update(in: dir) { $0.workerProvisioned = true }
+
+        #expect(saved.workerDeployed == true)
+        #expect(saved.activeWorkerIDs == ["websub"])
+        let expected = raw.merging(["workerProvisioned": true]) { $1 }
+        #expect(NSDictionary(dictionary: try rawSettings(in: dir)).isEqual(NSDictionary(dictionary: expected)))
+        #expect(try FileManager.default.contentsOfDirectory(atPath: dir.path) == ["settings.plist"])
+        if key == "provisionedWorkerResources" {
+            #expect(saved.provisionedWorkerResources?.d1DatabaseID == "d1-id")
         }
-        #expect(try Data(contentsOf: file) == contents)
+    }
+
+    @Test("a value that this version sets replaces one that it can't read")
+    func setValueReplacesUnreadableField() throws {
+        let dir = try tempConfigDir()
+        defer { try? FileManager.default.removeItem(at: dir.deletingLastPathComponent()) }
+        try writeRaw(["displayName": 3, "fromTheFuture": 1], in: dir)
+        try SiteConfigStore.update(in: dir) { $0.displayName = "Acme" }
+        #expect(try SiteConfigStore.read(from: dir).displayName == "Acme")
+        #expect(try rawSettings(in: dir)["fromTheFuture"] as? Int == 1)
+    }
+
+    @Test("an update of a damaged file keeps the old one beside the new one")
+    func damagedFileIsKept() async throws {
+        let dir = try tempConfigDir()
+        defer { try? FileManager.default.removeItem(at: dir.deletingLastPathComponent()) }
+        let damaged = Data("not a plist".utf8)
+        try damaged.write(to: dir.appendingPathComponent("settings.plist"))
+
+        try await SiteConfigStore(configDirectory: dir).update { $0.workerDeployed = true }
+
+        #expect(try SiteConfigStore.read(from: dir) == SiteSettings(workerDeployed: true))
+        let kept = try FileManager.default.contentsOfDirectory(atPath: dir.path).filter { $0.hasPrefix("settings.damaged-") }
+        #expect(kept.count == 1)
+        #expect(try Data(contentsOf: dir.appendingPathComponent(try #require(kept.first))) == damaged)
     }
 
     @Test("an update whose change throws writes nothing")

@@ -86,7 +86,7 @@ public enum DeployCoordinator {
     /// a file-mtime one — `anglesite.json` also holds `domain`/`dns`/`edge`/`email` sections that
     /// change far more often than `workers.active`, so the whole-file mtime is a poor staleness
     /// proxy (see the investigation doc §5). This also self-heals: the next successful
-    /// `syncWorkerActivationToAnglesiteJSON` call brings the recorded snapshot back in sync.
+    /// `setWorkers` call brings the recorded snapshot back in sync.
     public static func resolveActiveWorkerIDs(
         settings: SiteSettings, sourceDirectory: URL
     ) -> (ids: [String]?, source: ActiveWorkerIDsSource) {
@@ -121,11 +121,11 @@ public enum DeployCoordinator {
     }
 
     /// The full active-worker-id set after applying one Settings-tab toggle (#1172 review
-    /// follow-up), for `syncWorkerActivationToAnglesiteJSON` to write through unconditionally.
+    /// follow-up), for `setWorkers` to write through unconditionally.
     ///
     /// Toggles from the *resolved* set (`resolveActiveWorkerIDs`), not `settings.activeWorkerIDs`
     /// directly: `resolveActiveWorkerIDs` trusts a hand-edited `anglesite.json` declaration
-    /// whenever `Config/` hasn't drifted since the last sync, and `syncWorkerActivationToAnglesiteJSON`
+    /// whenever `Config/` hasn't drifted since the last sync, and `setWorkers`
     /// overwrites `workers.active` wholesale with whatever it's given — so toggling from
     /// `Config/`'s raw (narrower) value would silently drop any hand-added id the declaration was
     /// trusted to deploy on the very next toggle. Deliberately NOT a union of the two sets: a
@@ -143,33 +143,52 @@ public enum DeployCoordinator {
         return ids.sorted()
     }
 
-    /// Write-through for the Workers Settings tab toggle (#1172): mirrors the saved `activeWorkerIDs`
-    /// into `Source/anglesite.json`'s `workers.active` declaration, then records the synced value
-    /// back into `Config/settings.plist` so `resolveActiveWorkerIDs` can tell a successful sync
-    /// apart from a `Config/`-only write. Best-effort, like every other write-through call site
-    /// (`CustomDomainAttachCommand`, `HardenExecutor`, `EmailSetupExecutor`): a git-tracked-file
-    /// write failure must never block the Settings tab toggle the caller already committed to
-    /// `Config/` — it just leaves `resolveActiveWorkerIDs` on the `Config/` fallback until the next
-    /// successful call.
+    /// Turns settings-activated workers on or off for a site (#1172): in `Config/settings.plist`'s
+    /// `activeWorkerIDs`, and in `Source/anglesite.json`'s `workers.active` declaration.
     ///
-    /// Both files are written inside one ``SiteConfigStore/update(_:)``, from the ids on disk at
-    /// that moment. So when two toggles overlap, the snapshot always describes the declaration that
-    /// was written with it.
+    /// All of it is one ``SiteConfigStore/update(in:fileManager:_:)``: the read of what is on now,
+    /// the declaration, and the snapshot that tells ``resolveActiveWorkerIDs(settings:sourceDirectory:)``
+    /// that the two agree. Another switch, or a publish that reads the settings, never sees one
+    /// without the others.
+    ///
+    /// The declaration is best-effort, like every other write to `anglesite.json`
+    /// (`CustomDomainAttachCommand`, `HardenExecutor`, `EmailSetupExecutor`). When it can't be
+    /// written, the snapshot is cleared, so `Config/` decides until the next call that works.
     ///
     /// - Parameters:
-    ///   - configStore: The site's settings, with the new `activeWorkerIDs` already saved.
+    ///   - workerIDs: The workers to change.
+    ///   - isOn: Whether to turn them on or off.
+    ///   - configDirectory: The site's `Config/` directory.
     ///   - sourceDirectory: The site's `Source/` directory.
-    /// - Returns: The settings as saved, or `nil` if `Config/settings.plist` couldn't be written.
+    /// - Returns: The settings as saved.
+    /// - Throws: What ``SiteConfigStore/update(in:fileManager:_:)`` throws when the settings can't be
+    ///   saved. The workers are then as they were before.
     @discardableResult
-    public static func syncWorkerActivationToAnglesiteJSON(
-        configStore: SiteConfigStore, sourceDirectory: URL
-    ) async -> SiteSettings? {
-        try? await configStore.update { settings in
-            let active = settings.activeWorkerIDs
-            let declared = DomainConfigStore.update(sourceDirectory: sourceDirectory) { config in
-                config.workers = DomainConfig.Workers(active: active)
+    public static func setWorkers(
+        _ workerIDs: [String], isOn: Bool, configDirectory: URL, sourceDirectory: URL
+    ) async throws -> SiteSettings {
+        func declare(_ ids: [String]) -> Bool {
+            DomainConfigStore.update(sourceDirectory: sourceDirectory) { $0.workers = .init(active: ids) }
+        }
+        var declaredBefore: [String]?
+        do {
+            return try SiteConfigStore.update(in: configDirectory) { settings in
+                let before = resolveActiveWorkerIDs(settings: settings, sourceDirectory: sourceDirectory).ids ?? []
+                for id in workerIDs {
+                    settings.activeWorkerIDs = toggledActiveWorkerIDs(
+                        workerID: id, isOn: isOn, settings: settings, sourceDirectory: sourceDirectory)
+                }
+                let active = settings.activeWorkerIDs ?? []
+                if declare(active) {
+                    declaredBefore = before
+                    settings.activeWorkerIDsMigratedToAnglesiteJSON = active
+                } else {
+                    settings.activeWorkerIDsMigratedToAnglesiteJSON = nil
+                }
             }
-            if declared { settings.activeWorkerIDsMigratedToAnglesiteJSON = active }
+        } catch {
+            if let declaredBefore { _ = declare(declaredBefore) }
+            throw error
         }
     }
 

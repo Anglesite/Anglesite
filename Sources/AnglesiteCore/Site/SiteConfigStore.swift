@@ -44,7 +44,7 @@ public struct SiteSettings: Sendable, Codable, Equatable {
     public var activeWorkerIDs: [String]?
 
     /// The `activeWorkerIDs` snapshot that was last successfully written into `Source/anglesite.json`'s
-    /// `workers.active` declaration by `DeployCoordinator.syncWorkerActivationToAnglesiteJSON` (#1172).
+    /// `workers.active` declaration by `DeployCoordinator.setWorkers` (#1172).
     /// `DeployCoordinator.resolveActiveWorkerIDs` compares this against the current `activeWorkerIDs`
     /// above to tell "the declaration is current" apart from "`Config/` has moved on since the last
     /// successful sync" (a failed write-through, or a write that bypassed it) — in the latter case it
@@ -343,22 +343,13 @@ public struct SiteSettings: Sendable, Codable, Equatable {
 /// by every store in the process, from the read to the write. It is the only way to change the file
 /// from outside this module.
 ///
-/// A write never loses what this version of the app can't read. A field that a newer version added
-/// stays in the file, and a file that doesn't decode is refused rather than replaced.
+/// A write never loses what this version of the app can't read. A field that a newer version added,
+/// or stores in another form, stays in the file. A file that isn't a settings file at all is moved
+/// aside under another name before a new one takes its place.
 ///
 /// The lock covers this process only. A change that iCloud Drive brings in from another Mac still
 /// lands as a whole file.
 public actor SiteConfigStore {
-    /// Why ``update(_:)`` changed nothing.
-    public enum UpdateError: Error, Equatable, LocalizedError {
-        /// `settings.plist` exists, but this version of the app can't decode it.
-        case undecodable
-
-        public var errorDescription: String? {
-            "Anglesite can't read this site's settings file, so it didn't replace the file."
-        }
-    }
-
     /// One lock per `settings.plist` path, shared by every store in the process. `NSLock` rather
     /// than an actor for the reason `DomainConfigStore` gives: the critical section is one small
     /// read and one small write, and synchronous callers need it too.
@@ -381,18 +372,17 @@ public actor SiteConfigStore {
         self.fileManager = fileManager
     }
 
-    /// Load settings, or a default (empty) `SiteSettings` when the file is absent or undecodable.
+    /// Load settings, or a default (empty) `SiteSettings` when the file is absent or damaged.
     ///
-    /// A decode failure falls back to defaults rather than throwing: every field is optional with
-    /// a sensible default, so a file from a newer build, or a corrupt one, must never block
-    /// opening a site. ``update(_:)`` does not use this fallback, so the defaults never reach the
-    /// disk. I/O errors reading an existing file still throw.
+    /// Every field is optional with a sensible default, so a file from a newer build, or a damaged
+    /// one, must never block opening a site. A field that doesn't decode reads as `nil`, and the
+    /// others keep their values. I/O errors reading an existing file still throw.
     public func load() throws -> SiteSettings {
         try Self.read(from: configDirectory, fileManager: fileManager)
     }
 
     /// Synchronous, actor-independent read of a package's `settings.plist`. Same contract as
-    /// `load()` — absent or undecodable file → default `SiteSettings`; an I/O error reading an
+    /// `load()` — absent or damaged file → default `SiteSettings`; an I/O error reading an
     /// existing file throws. Exists so synchronous call sites (e.g. `SiteStore.Site.make`, which
     /// resolves the `displayName` override at construction, #266) can read settings without
     /// hopping onto the actor.
@@ -405,11 +395,9 @@ public actor SiteConfigStore {
         from configDirectory: URL,
         fileManager: FileManager = .default
     ) throws -> SiteSettings {
-        do {
-            return try loadSettings(using: makeStore(configDirectory: configDirectory, fileManager: fileManager))
-        } catch UpdateError.undecodable {
-            return SiteSettings()
-        }
+        let store = makeStore(configDirectory: configDirectory, fileManager: fileManager)
+        guard store.exists() else { return SiteSettings() }
+        return decodeSettings(from: try Data(contentsOf: store.url)) ?? SiteSettings()
     }
 
     /// Changes the settings in one step: reads the file, applies `body` and writes the result,
@@ -421,8 +409,7 @@ public actor SiteConfigStore {
     /// - Parameter body: Changes the settings as they are on disk now. It runs while the file's
     ///   lock is held, so it must not call back into a `SiteConfigStore` for the same site.
     /// - Returns: The settings as saved.
-    /// - Throws: ``UpdateError/undecodable`` when the file exists and doesn't decode, a read or
-    ///   write error, or whatever `body` throws. The file is then unchanged.
+    /// - Throws: A read or write error, or whatever `body` throws. The settings are then unchanged.
     @discardableResult
     public func update(_ body: @Sendable (inout SiteSettings) throws -> Void) throws -> SiteSettings {
         try Self.update(in: configDirectory, fileManager: fileManager, body)
@@ -449,8 +436,15 @@ public actor SiteConfigStore {
         lock.lock()
         defer { lock.unlock() }
 
-        var settings = try loadSettings(using: store)
+        var isDamaged = false
+        var settings = SiteSettings()
+        if store.exists() {
+            let decoded = decodeSettings(from: try Data(contentsOf: store.url))
+            isDamaged = decoded == nil
+            settings = decoded ?? settings
+        }
         try body(&settings)
+        if isDamaged { try keepDamagedFile(store.url, fileManager: fileManager) }
         try store.save(settings)
         return settings
     }
@@ -477,18 +471,52 @@ public actor SiteConfigStore {
             merge: keepUnknownFields)
     }
 
-    /// The settings on disk, or empty settings when there is no file. Throws
-    /// ``UpdateError/undecodable`` for a file that doesn't decode, and the read's own error for one
-    /// that can't be read. Reads the file once and uses those same bytes for the decode and for the
-    /// legacy-field migration below.
-    private static func loadSettings(using store: CodableFileStore<SiteSettings>) throws -> SiteSettings {
-        guard store.exists() else { return SiteSettings() }
-        let data = try Data(contentsOf: store.url)
-        guard var settings = try? PropertyListDecoder().decode(SiteSettings.self, from: data) else {
-            throw UpdateError.undecodable
-        }
+    /// Moves a file that can't be read as settings to `settings.damaged-<time>.plist` beside it, so
+    /// that starting again doesn't destroy what may still be recovered from it.
+    private static func keepDamagedFile(_ url: URL, fileManager: FileManager) throws {
+        let time = ISO8601Timestamp.string(from: Date()).replacingOccurrences(of: ":", with: "-")
+        try fileManager.moveItem(
+            at: url, to: url.deletingLastPathComponent().appendingPathComponent("settings.damaged-\(time).plist"))
+    }
+
+    /// The settings in `data`, or `nil` when it isn't a property list with fields in it.
+    private static func decodeSettings(from data: Data) -> SiteSettings? {
+        guard var settings = decodeReadableFields(of: data) else { return nil }
         migrateLegacyInboxCaptureFields(into: &settings, from: data)
         return settings
+    }
+
+    /// Decodes every field that this version can read. A field that a newer version stores in
+    /// another form is left out, and with it nothing else: without that, one such field would make
+    /// a published site look like one that was never published.
+    private static func decodeReadableFields(of data: Data) -> SiteSettings? {
+        let decoder = PropertyListDecoder()
+        if let settings = try? decoder.decode(SiteSettings.self, from: data) { return settings }
+        guard var fields = try? propertyList(data) else { return nil }
+        while true {
+            do {
+                return try decoder.decode(
+                    SiteSettings.self,
+                    from: PropertyListSerialization.data(fromPropertyList: fields, format: .xml, options: 0))
+            } catch let error as DecodingError {
+                // Each pass takes one field out, so this ends.
+                guard let path = error.path, removeField(at: path[...], from: &fields) else { return nil }
+            } catch {
+                return nil
+            }
+        }
+    }
+
+    /// Removes the innermost record's field on `path`; a path into an array removes the whole array.
+    /// Returns whether there was one.
+    private static func removeField(at path: ArraySlice<any CodingKey>, from fields: inout [String: Any]) -> Bool {
+        guard let key = path.first?.stringValue, let value = fields[key] else { return false }
+        if var record = value as? [String: Any], removeField(at: path.dropFirst(), from: &record) {
+            fields[key] = record
+        } else {
+            fields[key] = nil
+        }
+        return true
     }
 
     /// The `CodableFileStore.Merge` hook that carries fields this version doesn't know over to the
@@ -500,7 +528,7 @@ public actor SiteConfigStore {
     @Sendable
     private static func keepUnknownFields(new: Data, existing: Data?) throws -> Data {
         guard let existing,
-              let settings = try? PropertyListDecoder().decode(SiteSettings.self, from: existing),
+              let settings = decodeReadableFields(of: existing),
               let old = try propertyList(existing),
               let known = try propertyList(PropertyListEncoder().encode(settings)),
               var merged = try propertyList(new),
@@ -520,6 +548,8 @@ public actor SiteConfigStore {
         var carried = false
         for (key, value) in old {
             if known[key] == nil {
+                // A field this version stores in another form gives way to a value it sets itself.
+                guard new[key] == nil else { continue }
                 new[key] = value
                 carried = true
             } else if let value = value as? [String: Any], let known = known[key] as? [String: Any],
@@ -557,5 +587,18 @@ public actor SiteConfigStore {
     private struct LegacyInboxCaptureFields: Decodable {
         var inboxCaptureAccountID: String?
         var inboxCaptureKVNamespaceID: String?
+    }
+}
+
+private extension DecodingError {
+    /// Where decoding stopped. For a missing field that is the record it belongs to.
+    var path: [any CodingKey]? {
+        switch self {
+        case .typeMismatch(_, let context), .valueNotFound(_, let context), .keyNotFound(_, let context),
+             .dataCorrupted(let context):
+            return context.codingPath
+        @unknown default:
+            return nil
+        }
     }
 }
