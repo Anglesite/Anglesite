@@ -43,15 +43,13 @@ extension AppIntentsTests {
             // and where to fix it.
             #expect(dialog == DomainDialogs.failed(.noToken, action: .list, domain: "example.com"))
             #expect(dialog.contains("signed in to Cloudflare"))
-            #expect(dialog.contains("Publish Site"))
+            #expect(dialog.contains("Settings ▸ Advanced"))
         }
 
-        @Test("a sign-in that Cloudflare refuses points at Sign Out and Publish Site")
+        @Test("a sign-in that Cloudflare refuses points at the sign-in in Settings")
         func refusedSignIn() {
-            // Settings can only sign out, and Publish Site asks only when no sign-in is stored.
             let dialog = DomainDialogs.failed(.cloudflare(.unauthorized), action: .add, domain: "example.com")
-            #expect(dialog.contains("Sign out of Cloudflare in Anglesite's Settings"))
-            #expect(dialog.contains("Publish Site"))
+            #expect(dialog.contains("Sign in again in Anglesite's Settings ▸ Advanced"))
         }
 
         @Test("AddDNSRecordIntent adds the record and reports success")

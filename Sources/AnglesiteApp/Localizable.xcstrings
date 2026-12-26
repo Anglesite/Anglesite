@@ -938,6 +938,9 @@
     "Anglesite couldn't confirm the renewal change for %@." : {
 
     },
+    "Anglesite couldn't find a Cloudflare account for this sign-in. Your EmDash sites are unchanged. In Settings ▸ Advanced, sign in with the account that has your EmDash site. Then click Try Again." : {
+
+    },
     "Anglesite couldn't finish forwarding for %@." : {
 
     },
@@ -947,13 +950,19 @@
     "Anglesite couldn't read what that site stores, so nothing was published. If it's this site, try again. With a new name, what it stores stays behind." : {
 
     },
-    "Anglesite couldn't read your Cloudflare sign-in. Your edits are saved. Sign out of Cloudflare in Settings, then choose Publish Site to sign in again." : {
+    "Anglesite couldn't read your Cloudflare sign-in. Your edits are saved. Sign in again in Settings ▸ Advanced." : {
+
+    },
+    "Anglesite couldn't read your EmDash sites with this Cloudflare sign-in. Your EmDash sites are unchanged. Sign in again in Settings ▸ Advanced, then click Try Again." : {
 
     },
     "Anglesite couldn't read your site's password." : {
 
     },
     "Anglesite couldn't save a new password for your site." : {
+
+    },
+    "Anglesite couldn't sign in to Cloudflare. Try again in a moment." : {
 
     },
     "Anglesite couldn't turn off connections from your devices." : {
@@ -1251,9 +1260,6 @@
     "Anglesite couldn't find %@ in your Cloudflare account." : {
 
     },
-    "Anglesite couldn't find a Cloudflare account for this sign-in. Your EmDash sites are unchanged. Sign out in Settings ▸ Advanced ▸ Credentials, then sign in again with the account that has your EmDash site." : {
-
-    },
     "Anglesite couldn't find a channel to follow this feed in. Click Try Again." : {
 
     },
@@ -1525,9 +1531,6 @@
 
     },
     "Anglesite couldn't read your Cloudflare sign-in." : {
-
-    },
-    "Anglesite couldn't read your EmDash sites with this Cloudflare sign-in. Your EmDash sites are unchanged. Sign out in Settings ▸ Advanced ▸ Credentials, then sign in again here." : {
 
     },
     "Anglesite couldn't read your GitHub sign-in." : {
@@ -2409,7 +2412,7 @@
     "Check that the Cloudflare account allows Artifacts, or use GitHub under Other Options." : {
 
     },
-    "Check the spelling. If the address is new, add it to Cloudflare first. If it's in another Cloudflare account, sign out of Cloudflare in Settings, then sign in to that account at the next Publish Site." : {
+    "Check the spelling. If the address is new, add it to Cloudflare first. If it's in another Cloudflare account, sign in to that account in Settings ▸ Advanced." : {
 
     },
     "Check your internet connection, then try again. If it stops again, your site may be too big: a free Cloudflare account has room for 32 MB for each site and 100 MB in total. GitHub, under Other Options, has more room." : {
@@ -2419,9 +2422,6 @@
 
     },
     "Choose a Mailbox Service…" : {
-
-    },
-    "Choose Publish Site to sign in and publish your site, then try again." : {
 
     },
     "Click Save again to finish." : {
@@ -2442,6 +2442,12 @@
     "Cloudflare charges the payment method of your Cloudflare account each year, up to 30 days before the domain expires. The price can change. You can turn this off at any time." : {
 
     },
+    "Cloudflare didn't accept the saved sign-in. Your EmDash sites are unchanged. Sign in again in Settings ▸ Advanced, then click Try Again." : {
+
+    },
+    "Cloudflare didn't accept the sign-in." : {
+
+    },
     "Cloudflare is still making this change. Open this sheet again in a few minutes to see the result." : {
 
     },
@@ -2457,7 +2463,10 @@
     "Cloudflare sent an email to %@." : {
 
     },
-    "Cloudflare's Bot Preference Sync manages named-bot blocking for this site, but Anglesite can't find this site's address in your Cloudflare account. Check the address. If it's in another Cloudflare account, sign out of Cloudflare in Settings, then sign in to that account at the next Publish Site." : {
+    "Cloudflare sign-in didn't open." : {
+
+    },
+    "Cloudflare's Bot Preference Sync manages named-bot blocking for this site, but Anglesite can't find this site's address in your Cloudflare account. Check the address. If it's in another Cloudflare account, sign in to that account in Settings ▸ Advanced." : {
 
     },
     "CMS Mode Not Available" : {
@@ -3054,9 +3063,6 @@
 
     },
     "Cloudflare couldn't register %@." : {
-
-    },
-    "Cloudflare didn't accept the saved sign-in. Your EmDash sites are unchanged. Sign out in Settings ▸ Advanced ▸ Credentials, then sign in again here." : {
 
     },
     "Cloudflare didn't accept the sign-in. Nothing was published, and your edits are saved. Try again, or paste a Cloudflare API token in Settings ▸ Advanced ▸ Credentials." : {
@@ -6052,6 +6058,9 @@
     "Open Reports" : {
 
     },
+    "Open Settings ▸ Advanced to sign in, then try again." : {
+
+    },
     "Open Settings…" : {
 
     },
@@ -7171,7 +7180,16 @@
     "Show" : {
 
     },
-    "Sign out of Cloudflare in Settings, sign in again at the next Publish Site, then try again." : {
+    "Sign in again in Settings ▸ Advanced, then try again." : {
+
+    },
+    "Sign In Again…" : {
+
+    },
+    "Sign in once for every part of Anglesite that uses Cloudflare. This doesn't publish anything." : {
+
+    },
+    "Signing in to Cloudflare here or from a Publish sheet stores this credential; it's what every Cloudflare-backed feature (publishing, Harden, Domain Config Audit, Onion Routing, Analytics, domain buy/transfer, inbound Webmention/Micropub sync, and copies of sites kept on Cloudflare) uses first. Refreshed automatically when it expires. Sign Out also removes the older API token below, so Anglesite keeps no Cloudflare access on this Mac." : {
 
     },
     "Site Owner Password" : {
@@ -7732,9 +7750,6 @@
     "Signing in to Cloudflare from a Publish sheet stores this credential; it's what every Cloudflare-backed feature (publishing, Harden, Domain Config Audit, Onion Routing, Analytics, domain buy/transfer, and inbound Webmention/Micropub sync) uses first. Refreshed automatically when it expires." : {
 
     },
-    "Signing in to Cloudflare from a Publish sheet stores this credential; it's what every Cloudflare-backed feature (publishing, Harden, Domain Config Audit, Onion Routing, Analytics, domain buy/transfer, inbound Webmention/Micropub sync, and copies of sites kept on Cloudflare) uses first. Refreshed automatically when it expires. Sign Out also removes the older API token below, so Anglesite keeps no Cloudflare access on this Mac." : {
-
-    },
     "Signing in…" : {
 
     },
@@ -8083,10 +8098,10 @@
     "Text size" : {
 
     },
-    "The address must be in your Cloudflare account. If Anglesite can't make a change, sign out of Cloudflare in Settings, then sign in again at the next Publish Site." : {
+    "The address must be in your Cloudflare account. If Anglesite can't make a change, sign in to Cloudflare again in Settings ▸ Advanced." : {
 
     },
-    "The address must be in your Cloudflare account. If Anglesite can't read it, sign out of Cloudflare in Settings, then sign in again at the next Publish Site." : {
+    "The address must be in your Cloudflare account. If Anglesite can't read it, sign in to Cloudflare again in Settings ▸ Advanced." : {
 
     },
     "The cost of AI Search depends on how many questions readers ask and how much content your site has." : {
@@ -8132,6 +8147,12 @@
 
     },
     "Try again in a few minutes, or use GitHub under Other Options. Show Details has Cloudflare's reason." : {
+
+    },
+    "Try again, or click Cancel and paste a Cloudflare API token under Credentials." : {
+
+    },
+    "Try again. If it fails again, click Cancel, then Sign Out, and paste a Cloudflare API token under Credentials." : {
 
     },
     "TTL" : {
@@ -9416,7 +9437,7 @@
     "You aren't signed in to Cloudflare." : {
 
     },
-    "You aren't signed in to Cloudflare. Choose Publish Site to sign in and publish your site." : {
+    "You aren't signed in to Cloudflare. Open Settings ▸ Advanced to sign in." : {
 
     },
     "You aren't signed in yet, and your feeds are unchanged." : {
@@ -9497,10 +9518,10 @@
     "Your Cloudflare sign-in can't store this site." : {
 
     },
-    "Your Cloudflare sign-in doesn't allow Anglesite to store messages. Sign out of Cloudflare in Settings, sign in again at the next Publish Site, then try again." : {
+    "Your Cloudflare sign-in doesn't allow Anglesite to store messages. Sign in again in Settings ▸ Advanced, then try again." : {
 
     },
-    "Your Cloudflare sign-in doesn't allow this. Sign out of Cloudflare in Settings, sign in again at the next Publish Site, then try again." : {
+    "Your Cloudflare sign-in doesn't allow this. Sign in again in Settings ▸ Advanced, then try again." : {
 
     },
     "Your Cloudflare sign-in doesn't let Anglesite keep copies of sites yet. Sign in again to allow it." : {

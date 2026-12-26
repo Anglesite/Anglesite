@@ -39,8 +39,8 @@
 
 This case matters most. It shows that Cloudflare accepts the full list of permissions, and that a real upload works.
 
-- **Settings ▸ Advanced ▸ Credentials ▸ Sign Out…**, and confirm.
-- Click **Publish Site**. In the **Connect to Cloudflare** sheet, click **Sign in with Cloudflare**. Cloudflare's page must list Artifacts. Approve it, and let the publish finish.
+- In **Settings ▸ Advanced ▸ Credentials**, click **Sign In Again…** next to "Cloudflare (OAuth)" (**Sign In to Cloudflare…** if you are signed out).
+- In the **Connect to Cloudflare** sheet, click **Sign in with Cloudflare**. Cloudflare's page must list Artifacts. Approve it. The sheet closes, the row says **Connected**, and no site is published.
 - Choose **Website ▸ Keep a Copy on Cloudflare…**.
 
 Expected:
@@ -78,7 +78,7 @@ Afterwards, delete the token in the Cloudflare dashboard.
 
 ### 5. Signed out, or no network
 
-- Sign out in Settings, then run **Backup** on the site from case 1, after an edit. The drawer says that Anglesite couldn't send the changes, that the site on this Mac is unchanged, and to check the sign-in. Sign in again at **Publish Site** and run Backup again: it succeeds and sends the edit.
+- Sign out in Settings, then run **Backup** on the site from case 1, after an edit. The drawer says that Anglesite couldn't send the changes, that the site on this Mac is unchanged, and to check the sign-in. Sign in with **Sign In to Cloudflare…** in Settings and run Backup again: it succeeds and sends the edit.
 - On a site with no copy, turn off the network and choose **Keep a Copy on Cloudflare…**. The sheet shows **"Couldn't keep a copy"** with a reason. It must not ask for a sign-in, because the sign-in is not the problem. No `origin` stays behind. Do this soon after a sign-in: when the saved sign-in needs a refresh and there is no network, the app reads it as signed out and shows the sign-in sheet. Record it if you see that.
 
 ### 6. A site that is too large
@@ -180,7 +180,7 @@ Expected:
 - The answer arrives in the chat, and Anglesite asks for no key.
 - The Cloudflare dashboard shows the use under Workers AI. It can take some minutes.
 
-Then sign out in **Settings ▸ Advanced ▸ Credentials** and send another message. Expected: the chat says "You aren't signed in to Cloudflare. Choose Publish Site to sign in and publish your site.", and nothing crashes. Sign in again there.
+Then sign out in **Settings ▸ Advanced ▸ Credentials** and send another message. Expected: the chat says "You aren't signed in to Cloudflare. Open Settings ▸ Advanced to sign in.", and nothing crashes. Sign in there, send the message again, and get an answer.
 
 Set the model back to **Apple Intelligence (On-Device)**.
 
@@ -192,7 +192,7 @@ Set the model back to **Apple Intelligence (On-Device)**.
 
 - A site that is published to its own domain. The domain is an active Cloudflare zone on the **Free** plan, and the site's address is the zone name itself (`example.com`, not `www.example.com`).
 - **Use a domain that is not important.** The cases change live settings, and Bot Fight Mode can challenge real API and app traffic.
-- A new Cloudflare sign-in. A sign-in from before Dec 23, 2026 has no Bot Management access. In **Settings ▸ Advanced ▸ Credentials**, click **Sign Out…** next to "Cloudflare (OAuth)". Then click **Publish Site** and **Sign in with Cloudflare**. Cloudflare's consent page must list Bot Management.
+- A new Cloudflare sign-in. A sign-in from before Dec 23, 2026 has no Bot Management access. In **Settings ▸ Advanced ▸ Credentials**, click **Sign In Again…** next to "Cloudflare (OAuth)", then **Sign in with Cloudflare**. Cloudflare's consent page must list Bot Management.
 - `CLOUDFLARE_API_TOKEN` is not set, except in case 14.
 - **Domain Config** and **Harden** in the toolbar. Domain Config is only there: add it with **View ▸ Customize Toolbar…**. Harden is also at **Website ▸ Harden…**.
 - For case 13, a Cloudflare API token with only **Zone ▸ Bot Management ▸ Read** for this zone, and the zone ID from the zone's Overview page.

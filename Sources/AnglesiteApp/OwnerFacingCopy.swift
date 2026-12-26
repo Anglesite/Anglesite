@@ -129,7 +129,7 @@ enum OwnerFacingCopy {
         case .safetyCheckUnavailable:
             return Failure(summary: String(localized: "Anglesite's safety check couldn't run, so nothing was published. Your edits are saved."), detail: detail)
         case .cloudflareSignInUnreadable:
-            return Failure(summary: String(localized: "Anglesite couldn't read your Cloudflare sign-in. Your edits are saved. Sign out of Cloudflare in Settings, then choose Publish Site to sign in again."), detail: detail)
+            return Failure(summary: String(localized: "Anglesite couldn't read your Cloudflare sign-in. Your edits are saved. Sign in again in Settings ▸ Advanced."), detail: detail)
         case .canceled:
             return Failure(summary: String(localized: "Canceled."), detail: nil)
         case .unknown:
@@ -394,7 +394,7 @@ enum OwnerFacingCopy {
             summary: OwnerPhrasing.compose(
                 happened: String(localized: "Anglesite can't find \(domain) in your Cloudflare account."),
                 safe: safe,
-                next: String(localized: "Check the spelling. If the address is new, add it to Cloudflare first. If it's in another Cloudflare account, sign out of Cloudflare in Settings, then sign in to that account at the next Publish Site.")),
+                next: String(localized: "Check the spelling. If the address is new, add it to Cloudflare first. If it's in another Cloudflare account, sign in to that account in Settings ▸ Advanced.")),
             detail: "No Cloudflare zone named \"\(domain)\" is visible to the stored API token (zone lookup returned nothing). The token needs Zone:Read on that zone.")
     }
 

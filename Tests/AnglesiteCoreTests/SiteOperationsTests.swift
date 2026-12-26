@@ -185,11 +185,11 @@ struct SiteOperationsTests {
         #expect(dialog == "Anglesite couldn't build this site. Nothing was published, and your edits are saved. Open the site in Anglesite and choose Publish Site to see why.")
     }
 
-    @Test("a sign-in that can't be read points at Sign Out and Publish Site")
+    @Test("a sign-in that can't be read points at the sign-in in Settings")
     func deployUnreadableSignInDialog() {
         let dialog = SiteOperations.dialog(
             forDeploy: .failed(reason: "couldn't read Cloudflare API token: keychain locked", exitCode: nil))
-        #expect(dialog.contains("Sign out of Cloudflare in Settings, then choose Publish Site"))
+        #expect(dialog.contains("Sign in again in Settings ▸ Advanced"))
     }
 
     @Test("an upload Cloudflare refused isn't reported in cf's words (#2616)")
