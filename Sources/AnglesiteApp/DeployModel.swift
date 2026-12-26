@@ -335,14 +335,24 @@ final class DeployModel {
         self.automaticWorkerRename = automaticWorkerRename
     }
 
-    var isRunning: Bool {
+    var isRunning: Bool { isPublishRunning || isGoingBack || isSharingDraft }
+
+    private var isPublishRunning: Bool {
         if case .running = phase { return true }
-        return isGoingBack
+        return false
     }
+
+    /// True while a publish or a go-back changes what visitors see. Sharing a draft doesn't, so the
+    /// publish status doesn't show it.
+    var isChangingLiveSite: Bool { isRunning && !isSharingDraft }
 
     /// True while the site goes back to an earlier published version (#2213). Counts as running,
     /// so a background or manual publish waits rather than racing it.
     private(set) var isGoingBack = false
+
+    /// True while a draft of the site is built and uploaded (#2781). Counts as running, because it
+    /// builds in the container that a publish uses.
+    private(set) var isSharingDraft = false
 
     /// True while a foreground sheet is presented and awaiting the user's response to a prior
     /// deploy's outcome — a worker-name-conflict rename or the no-override security-block modal.
@@ -713,7 +723,7 @@ final class DeployModel {
         // A background publish has no task to await (it runs inside the queue's own), so wait on
         // the phase, bounded well past any real publish.
         let deadline = ContinuousClock.now + .seconds(15 * 60)
-        while case .running = phase {
+        while isPublishRunning || isSharingDraft {
             guard ContinuousClock.now < deadline, !Task.isCancelled else {
                 await logCenter.append(source: source, stream: .stderr, text: "couldn't go back: the publish already running didn't finish")
                 return .failed
@@ -747,15 +757,8 @@ final class DeployModel {
         else { return failure }
         guard let container = await containerControlProvider(), !isOtherWorkRunning() else { return .rebuildNotReady }
         onRebuild()
-        let wellKnownClaims: [WorkerRouteClaims.OwnedClaim]
-        do {
-            wellKnownClaims = try DeployCoordinator.publishedWellKnownClaims(
-                settings: try await SiteConfigStore(configDirectory: configDirectory).load(),
-                catalog: await workerCatalog(), issuesEnabled: AppSettings.shared.tracksWorkerIssues)
-        } catch {
-            await logCenter.append(source: source, stream: .stderr, text: "couldn't read which routes the site's Worker serves: \(error)")
-            return .rebuildFailed
-        }
+        guard let wellKnownClaims = await publishedWellKnownClaims(configDirectory: configDirectory, source: source)
+        else { return .rebuildFailed }
         let lease = suddenTerminationController.acquire()
         defer { lease.release() }
         let executor = ContainerDeployExecutor(
@@ -765,6 +768,70 @@ final class DeployModel {
             .init(siteID: siteID, siteDirectory: siteDirectory, configDirectory: configDirectory, apiToken: token,
                   entry: entry, message: message, wellKnownClaims: wellKnownClaims),
             executor: executor)
+    }
+
+    /// The `/.well-known/` routes that the live Worker serves, or `nil`, with the reason in the log,
+    /// when they can't be read.
+    private func publishedWellKnownClaims(
+        configDirectory: URL, source: String
+    ) async -> [WorkerRouteClaims.OwnedClaim]? {
+        do {
+            return try DeployCoordinator.publishedWellKnownClaims(
+                settings: try await SiteConfigStore(configDirectory: configDirectory).load(),
+                catalog: await workerCatalog(), issuesEnabled: AppSettings.shared.tracksWorkerIssues)
+        } catch {
+            await logCenter.append(source: source, stream: .stderr, text: "couldn't read which routes the site's Worker serves: \(error)")
+            return nil
+        }
+    }
+
+    // MARK: - Share a Draft (#2781)
+
+    /// Lists and deletes the drafts of the site at `siteDirectory`. A site that publishes somewhere
+    /// else now can still have drafts from when it published to Cloudflare, and their links work until
+    /// the owner deletes them.
+    func draftSharing(for siteDirectory: URL) -> DraftSharing {
+        let target = command.target(for: siteDirectory) as? CloudflareDeployTarget
+        return DraftSharing(
+            tokenSource: target?.tokenSource ?? CloudflareDeployTarget.keychainTokenSource, logCenter: logCenter)
+    }
+
+    /// Why the site at `siteDirectory` can't have a new draft, or `nil` when it can.
+    func newDraftRefusal(for siteDirectory: URL) -> DraftSharing.Failure? {
+        command.target(for: siteDirectory) is CloudflareDeployTarget ? nil : .notOnCloudflare
+    }
+
+    /// Builds the site and uploads it as a draft. The live site, its history and its settings stay as
+    /// they are.
+    ///
+    /// It needs the site's container and nothing else building in it, as ``deployUnattended`` does.
+    /// A publish that waits for the owner's answer comes first: the answer would start it while the
+    /// draft builds.
+    ///
+    /// - Parameters:
+    ///   - site: The site to share.
+    ///   - containerControlProvider: The site's running container.
+    ///   - isOtherWorkRunning: Whether something else builds in the same container.
+    func shareDraft(
+        of site: DraftSharing.Site, containerControlProvider: ContainerControlProvider,
+        isOtherWorkRunning: @MainActor () -> Bool
+    ) async -> Result<SharedDraft, DraftSharing.Failure> {
+        if let refusal = newDraftRefusal(for: site.sourceDirectory) { return .failure(refusal) }
+        guard let container = await containerControlProvider(),
+              !isRunning, !awaitingUserAction, !isWaitingForAnswerToPublish, !isOtherWorkRunning()
+        else { return .failure(.notReady) }
+        isSharingDraft = true
+        defer { isSharingDraft = false }
+        guard let wellKnownClaims = await publishedWellKnownClaims(
+            configDirectory: site.configDirectory, source: "deploy:\(site.id)")
+        else { return .failure(.failed(detail: "couldn't read which routes the site's Worker serves")) }
+        let lease = suddenTerminationController.acquire()
+        defer { lease.release() }
+        return await draftSharing(for: site.sourceDirectory).share(
+            site, wellKnownClaims: wellKnownClaims,
+            executor: ContainerDeployExecutor(
+                control: container.control, siteID: container.siteID, configDirectory: site.configDirectory,
+                logCenter: logCenter, workTree: .committed))
     }
 
     /// The drawer's Cancel (#2315). Takes effect only while the site is being built or checked:
