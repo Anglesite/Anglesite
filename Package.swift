@@ -93,7 +93,7 @@ var packageTargets: [Target] = [
         name: "AnglesiteCore",
         dependencies: anglesiteCoreDependencies,
         path: "Sources/AnglesiteCore",
-        swiftSettings: strictConcurrency
+        swiftSettings: swift6Mode
     ),
     // Webview-agnostic message schema + engine-bundle lookup (cross-platform port design §6
     // "AnglesiteBridgeCore split") — no WebKit import, so it's portable off-Darwin. Each

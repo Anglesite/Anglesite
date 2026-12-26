@@ -118,7 +118,8 @@ public struct UbiquitousVersionStore: VersionStore {
     public func conflictVersions(of url: URL) async -> [ConflictVersionHandle] {
         guard let versions = NSFileVersion.unresolvedConflictVersionsOfItem(at: url) else { return [] }
         return versions.enumerated().map { index, version in
-            ConflictVersionHandle(id: "peer-\(index)", contentURL: version.url) {
+            nonisolated(unsafe) let version = version
+            return ConflictVersionHandle(id: "peer-\(index)", contentURL: version.url) {
                 version.isResolved = true
             }
         }

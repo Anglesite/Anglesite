@@ -1,3 +1,4 @@
+import AnglesiteSiteModel
 import Foundation
 import Observation
 
@@ -48,7 +49,7 @@ public final class NewSiteWizardModel {
     /// The site kinds the chooser offers (#2050), in menu order: an Anglesite site (the default)
     /// or an EmDash site, for a team of writers who work in the browser. Owner-facing copy lives
     /// in the app, not here.
-    public static let siteKindChoices: [AnglesitePackage.SiteKind] = [.anglesite, .emdash]
+    public nonisolated static let siteKindChoices: [AnglesitePackage.SiteKind] = [.anglesite, .emdash]
 
     /// For an EmDash site: connect an install the owner already has (#2106) rather than set up
     /// a new one. Ignored for an Anglesite site.
