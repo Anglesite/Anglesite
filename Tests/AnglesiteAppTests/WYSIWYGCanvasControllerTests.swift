@@ -562,7 +562,7 @@ private final class AnsweringTransport: WYSIWYGHostTransport {
     private let next: BlockModel
     init(next: BlockModel) { self.next = next }
     func sendOp(_ envelope: OpEnvelope) async -> OpResult { .applied(model: next) }
-    func onModelUpdate(_ listener: @escaping @Sendable (BlockModel) -> Void) async -> () -> Void { {} }
+    func onModelUpdate(_ listener: @escaping @Sendable (BlockModel) -> Void) async -> @Sendable () -> Void { {} }
 }
 
 private final class FakeInvertibleTransport: WYSIWYGServerInvertibleTransport, @unchecked Sendable {
