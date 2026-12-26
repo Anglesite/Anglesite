@@ -1,6 +1,6 @@
 import { textBlock } from "./block-typing.js";
 import type { BlockTyping } from "./block-typing.js";
-import { codeOf, fillCode, isPlainCode, visibleText } from "./rich-text.js";
+import { codeOf, fillCode, visibleText } from "./rich-text.js";
 import type { RichTextEditor } from "./rich-text.js";
 
 /**
@@ -47,7 +47,7 @@ export class CodeTyping {
     if (!pre || event.isComposing || event.keyCode === 229 || event.metaKey || event.ctrlKey || event.altKey) return;
     let handled = false;
     if (event.key === "Enter") handled = this.#newLine(pre, !event.shiftKey && !event.repeat);
-    else if (event.key === "Tab" && !event.shiftKey) handled = this.#add(pre, "  ");
+    else if (event.key === "Tab" && !event.shiftKey) handled = this.#indentLines(pre) || this.#add(pre, "  ");
     else if (event.key === "Backspace" && !event.shiftKey) handled = this.#typing.leaveEmptyCode();
     if (!handled) return;
     event.preventDefault();
@@ -69,15 +69,16 @@ export class CodeTyping {
       this.#caretAt(codeOf(pre) as HTMLElement, 0);
     }
     if (codeOf(pre)) this.#hadCode.add(pre);
+    else this.#hadCode.delete(pre);
   };
 
   /** A browser deletes `<code>` with the last character in it, or types beside it. */
   #onInput = (): void => {
     const pre = this.#pre;
-    if (!pre || !isPlainCode(pre)) return;
-    const code = codeOf(pre);
+    if (!pre || !this.#hadCode.has(pre) || !isPlain(pre)) return;
+    const code = pre.querySelector("code");
     const isOutside = Array.from(pre.childNodes).some((node) => node !== code);
-    if (code ? !isOutside : !this.#hadCode.has(pre)) return;
+    if (code && !isOutside) return;
     const range = this.#range(pre);
     const caret = range && { node: range.startContainer, offset: range.startOffset };
     const parts = Array.from(pre.childNodes).flatMap((node) => (node === code ? Array.from(node.childNodes) : [node]));
@@ -103,10 +104,10 @@ export class CodeTyping {
     const line = lines.at(-1) as string;
     const isLast = visibleText(after.cloneContents()).trim() === "";
     if (canLeave && range.collapsed && isLast && line.trim() === "" && lines.length > 1) {
-      const isPlain = isPlainCode(pre);
+      const wasPlain = isPlain(pre);
       if (this.#typing.insert(textBlock("p"))) {
         // The empty lines that led out of the code aren't saved, so they must not stay on the page.
-        if (isPlain && codeOf(pre)) fillCode(pre, lines.join("\n").trimEnd());
+        if (wasPlain && codeOf(pre)) fillCode(pre, lines.join("\n").trimEnd());
         return true;
       }
     }
@@ -116,13 +117,49 @@ export class CodeTyping {
   #add(pre: HTMLElement, text: string): boolean {
     if (!this.#range(pre)) return false;
     this.#richText.insert([this.#doc.createTextNode(text)]);
-    // A line at the end shows only with something after it.
-    const holder = codeOf(pre) ?? pre;
-    if (holder.lastChild?.nodeName !== "BR") holder.append(this.#doc.createElement("br"));
+    return true;
+  }
+
+  /** Two spaces before each selected line that has text. The lines stay selected. */
+  #indentLines(pre: HTMLElement): boolean {
+    const range = this.#range(pre);
+    if (!range || range.collapsed) return false;
+    const lineAt = (node: Node, offset: number): number => {
+      const before = this.#doc.createRange();
+      before.setStart(pre, 0);
+      before.setEnd(node, offset);
+      return visibleText(before.cloneContents()).split("\n").length - 1;
+    };
+    const first = lineAt(range.startContainer, range.startOffset);
+    let last = lineAt(range.endContainer, range.endOffset);
+    // A selection that ends before the first character of a line doesn't have that line in it.
+    if (last > first && visibleText(range.cloneContents()).endsWith("\n")) last--;
+    const starts: { text: Text; offset: number }[] = [];
+    const walker = this.#doc.createTreeWalker(pre, 5 /* NodeFilter.SHOW_ELEMENT | SHOW_TEXT */);
+    let line = 0;
+    let isAtStart = true;
+    while (walker.nextNode()) {
+      const node = walker.currentNode;
+      const data = node.nodeType === 3 /* Node.TEXT_NODE */ ? (node as Text).data : node.nodeName === "BR" ? "\n" : "";
+      for (let offset = 0; offset < data.length; offset++) {
+        const isEnd = data[offset] === "\n";
+        if (isAtStart && !isEnd && line >= first && line <= last) starts.push({ text: node as Text, offset });
+        isAtStart = isEnd;
+        if (isEnd) line++;
+      }
+    }
+    this.#richText.change(() => {
+      for (const { text, offset } of starts.reverse()) text.insertData(offset, "  ");
+    });
     return true;
   }
 
   #caretAt(node: Node, offset: number): void {
     this.#doc.getSelection()?.collapse(node, offset);
   }
+}
+
+/** Whether the code block holds only text, with no links or formats in it. */
+function isPlain(pre: Element): boolean {
+  return !pre.querySelector(":not(code, br)") && pre.querySelectorAll("code").length <= 1;
 }

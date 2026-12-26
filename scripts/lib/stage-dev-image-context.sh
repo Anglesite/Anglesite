@@ -49,9 +49,10 @@ _version_ge() {
 # (#2316); with an older sidecar, Copy can't give block Paste anything. v1.16.2 (sidecar #492)
 # refuses an insert that would put a component inside itself through another component
 # (#2625); with an older sidecar, Paste writes a component that never finishes rendering.
-# v1.17.0 (sidecar #494 to #497) adds the `replaceBlocks` op that Return, Backspace, lists and
+# v1.17.0 (sidecar #494 to #498) adds the `replaceBlocks` op that Return, Backspace, lists and
 # Markdown shortcuts in the block editor send (#2831); an older sidecar refuses it, and the page
-# loads again without the new paragraph.
+# loads again without the new paragraph. #498 also keeps the spaces at the start of a code block,
+# so the release must have it.
 # This is the oldest sidecar the app fully works with, not the CI sidecar pin in
 # .github/workflows/ci.yml: CI can pin a newer release without a change here. Raise it
 # only when an app feature stops working with an older sidecar.

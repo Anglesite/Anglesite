@@ -6,7 +6,7 @@ import { ROOT_PARENT_ID } from "./types.js";
 import { BLOCK_ID_ATTR } from "./hit-test.js";
 import { placeOf, showsInPlace } from "./model-ops.js";
 import { generateBlockId } from "./drag-drop.js";
-import { blockRuns, codeOf, codeRuns, endsWithBreak, fillCode, listsIn, plainSpaceBefore, plainText, sameRuns } from "./rich-text.js";
+import { blockRuns, codeLines, codeOf, codeRuns, endsWithBreak, fillCode, listsIn, plainSpaceBefore, plainText, sameRuns } from "./rich-text.js";
 import { findBlockElement } from "./selection.js";
 import { isAtEdge } from "./text-navigation.js";
 
@@ -521,7 +521,9 @@ export class BlockTyping {
     if (leaf.kind === "text" && !isComponent && spec.componentName !== "table") {
       // Read now: a live range loses its place when its nodes move.
       const { startContainer: caretNode, startOffset: caretOffset } = this.#range(el) ?? { startContainer: el, startOffset: 0 };
-      const code = leaf.componentName === "pre" ? plainText(runs) : null; // no formats in code
+      const code = leaf.componentName === "pre"
+        ? plainText(runs).replaceAll("\u00a0", " ") // a browser writes some typed spaces that way
+        : null;
       const newRuns = code === null ? runs : codeRuns(code);
       let leafEl: HTMLElement | null = null;
       const keepsAll = keepsAttributes && leaf === spec;
@@ -850,7 +852,7 @@ function itemsOf(pieces: HTMLElement[]): HTMLElement[] {
     if (piece.localName === "ul" || piece.localName === "ol") return Array.from(piece.children) as HTMLElement[];
     if (piece.localName === "blockquote") return itemsOf(Array.from(piece.children) as HTMLElement[]);
     const item = piece.ownerDocument.createElement("li");
-    item.append(...Array.from(piece.childNodes));
+    item.append(...(piece.localName === "pre" ? codeLines(piece.textContent ?? "", piece.ownerDocument) : Array.from(piece.childNodes)));
     return [item];
   });
 }

@@ -95,14 +95,26 @@ export function visibleText(part: DocumentFragment): string {
   return withNewlines(part).textContent ?? "";
 }
 
-/** The `<code>` that holds the text of a code block. */
+/** The `<code>` that holds all the text of a code block. `null` when there is none, or text beside it. */
 export function codeOf(pre: Element): HTMLElement | null {
-  return (Array.from(pre.children).find((child) => child.localName === "code") as HTMLElement | undefined) ?? null;
+  const code = Array.from(pre.children).find((child) => child.localName === "code") as HTMLElement | undefined;
+  if (!code) return null;
+  for (let node = pre.firstChild; node; node = node.nextSibling) {
+    if (node === code || node.nodeName === "BR" || node.nodeType === 8 /* Node.COMMENT_NODE */) continue;
+    // The empty lines at the end aren't text.
+    const isBefore = (node.compareDocumentPosition(code) & 4) /* Node.DOCUMENT_POSITION_FOLLOWING */ !== 0;
+    if (node.nodeType === 1 /* Node.ELEMENT_NODE */ || (isBefore ? node.textContent !== "" : node.textContent?.trim() !== "")) return null;
+  }
+  return code;
 }
 
-/** Whether the code block holds only text, with no links or formats in it. */
-export function isPlainCode(pre: Element): boolean {
-  return !pre.querySelector(":not(code, br)") && pre.querySelectorAll("code").length <= 1;
+/** Lines of code for a text such as a list item, where only a line break and these spaces show. */
+export function codeLines(text: string, doc: Document): Node[] {
+  return text.trimEnd().split("\n").flatMap((line, i) => {
+    const code = doc.createElement("code");
+    code.append(line.trimEnd().replace(/^[ \t]+/, (indent) => "\u00a0".repeat(indent.replaceAll("\t", "  ").length)));
+    return [...(i > 0 ? [doc.createElement("br")] : []), ...(code.textContent === "" ? [] : [code])];
+  });
 }
 
 /** Makes `text` all that is in the code block. An empty one keeps a line open for the caret. */
@@ -850,11 +862,14 @@ export class RichTextEditor {
     const range = selection?.rangeCount ? selection.getRangeAt(0) : null;
     if (!el || !selection || !range || !el.contains(range.commonAncestorContainer) || nodes.length === 0) return;
     this.endUndoStep();
-    range.deleteContents();
     const isCode = el.localName === "pre"; // where each space shows as it is
+    const isInCode = isCode && (codeOf(el) !== null || el.textContent === "");
+    range.deleteContents();
+    // All of it was selected, or a new block has nothing in it yet.
+    if (isInCode && !el.querySelector("code")) fillCode(el, el.textContent ?? "");
     const code = isCode ? codeOf(el) : null;
     if (code && !code.contains(range.startContainer)) {
-      // The caret beside `<code>` is the same place on the page.
+      // The caret beside a `<code>` with all the text in it is the same place on the page.
       if (range.comparePoint(code, 0) <= 0) range.setStart(code, code.childNodes.length);
       else range.setStart(code, 0);
       range.collapse(true);
@@ -863,16 +878,20 @@ export class RichTextEditor {
     before.setStart(el, 0);
     if (!isCode && nodes[0]!.textContent === " " && before.toString() === "") nodes = nodes.slice(1); // it wouldn't show
     if (nodes.length === 0) return;
-    const [first] = el.childNodes;
-    if (el.childNodes.length === 1 && first!.nodeName === "BR") first!.remove(); // it only kept the line open
+    const holder = code ?? el;
+    const [first] = holder.childNodes;
+    if (holder.childNodes.length === 1 && first!.nodeName === "BR") first!.remove(); // it only kept the line open
     for (const node of nodes) {
       range.insertNode(node);
       range.collapse(false);
     }
     // The `<br>` that kept an empty line open isn't a break in the text.
     const last = nodes.at(-1)!;
-    if (last.nextSibling?.nodeName === "BR" && last.nextSibling === el.lastChild) last.nextSibling.remove();
-    if (!isCode) {
+    if (last.nextSibling?.nodeName === "BR" && last.nextSibling === holder.lastChild) last.nextSibling.remove();
+    if (isCode) {
+      // A line at the end shows only with something after it.
+      if (holder.textContent?.endsWith("\n") && holder.lastChild?.nodeName !== "BR") holder.append(el.ownerDocument.createElement("br"));
+    } else {
       this.#plainSpace();
       plainSpaceBefore(el, nodes[0]);
     }
@@ -987,7 +1006,7 @@ export class RichTextEditor {
 
   toggleFormat(kind: FormatKind): void {
     const el = this.#activeElement;
-    if (!el) return;
+    if (!el || (kind === "code" && el.localName === "pre")) return; // all of it is code
     this.endUndoStep();
     const selection = el.ownerDocument.getSelection();
     const range = selection?.rangeCount ? selection.getRangeAt(0) : null;
@@ -998,6 +1017,14 @@ export class RichTextEditor {
     // Taking a format off moves its text, which loses the selection. Keep it, for the next format.
     const kept = end > start ? rangeFromTextOffsets(el, start, end) : null;
     if (kept) this.#restoreSelection(el, kept);
+    this.#committer.notifyChange();
+    this.endUndoStep();
+  }
+
+  /** Runs `change`, which changes the text being edited, as an Undo step of its own. */
+  change(change: () => void): void {
+    this.endUndoStep();
+    change();
     this.#committer.notifyChange();
     this.endUndoStep();
   }

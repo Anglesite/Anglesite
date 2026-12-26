@@ -8,6 +8,7 @@ import { renameBlockIds } from "../src/host/block-stamping.js";
 import { MarkdownTyping } from "../src/markdown-typing.js";
 import { RichTextEditor, blockRuns, plainText } from "../src/rich-text.js";
 import type { BlockModel, BlockNode } from "../src/types.js";
+import { PasteHandler } from "../src/paste.js";
 import { NumberingHost } from "./numbering-host.js";
 
 let cleanUp: (() => void)[] = [];
@@ -168,6 +169,20 @@ describe("code blocks (#2831)", () => {
     expect(runs[0]!.children).toHaveLength(2);
   });
 
+  it("a block with text beside its <code> changes only at the caret", async () => {
+    const html = "<pre><code>npm i</code> then run</pre>";
+    const { host, richText } = setUp(html);
+    key(richText, "Tab");
+    expect(page()).toBe("<pre><code>npm i</code> then run  </pre>");
+    type(richText, "it");
+    expect(page()).toBe("<pre><code>npm i</code> then run  it</pre>");
+    key(richText, "Enter");
+    type(richText, "x");
+    richText.exit();
+    await settled();
+    expect(saved(host)).toEqual(["pre:`npm i then run  it\nx"]);
+  });
+
   it("a block with no <code> of its own stays that way", () => {
     const { richText } = setUp("<pre>a</pre>");
     type(richText, "b");
@@ -196,5 +211,66 @@ describe("code blocks (#2831)", () => {
     richText.exit();
     await settled();
     expect(saved(host)).toEqual(["pre:`\na"]);
+  });
+
+  it("Tab with lines selected moves each of them in", async () => {
+    const { host, richText } = setUp("<pre><code>a\n\nb\nc</code></pre>");
+    const text = document.querySelector("code")!.firstChild!;
+    document.getSelection()!.setBaseAndExtent(text, 0, text, 5); // up to the start of the last line
+    key(richText, "Tab");
+    expect(page()).toBe("<pre><code>  a\n\n  b\nc</code></pre>");
+    expect(document.getSelection()!.toString()).toBe("  a\n\n  b\n");
+    richText.exit();
+    await settled();
+    expect(saved(host)).toEqual(["pre:`  a\n\n  b\nc"]);
+  });
+
+  it("Return, Tab and a paste over all of it keep the <code>", () => {
+    const { richText } = setUp("<pre><code>a\nb</code></pre>");
+    const pre = richText.activeElement!;
+    document.getSelection()!.setBaseAndExtent(pre, 0, pre, 1);
+    richText.insert([document.createTextNode("x\n")]);
+    expect(pre.innerHTML).toBe("<code>x\n<br></code>"); // the <br> shows the line at the end
+    type(richText, "y");
+    expect(page()).toBe("<pre><code>x\ny</code></pre>");
+  });
+
+  it("a block with nothing in it gets its <code> from a paste too", () => {
+    const { richText } = setUp("<pre></pre>");
+    richText.insert([document.createTextNode("npm i")]);
+    type(richText, "x");
+    expect(page()).toBe("<pre><code>npm ix</code></pre>");
+  });
+
+  it("a paragraph's non-breaking spaces are ordinary ones in code", async () => {
+    const { host, richText, typing } = setUp("<p>git&nbsp; log</p>");
+    typing.put(textBlock("pre"));
+    richText.exit();
+    await settled();
+    expect(document.querySelector("code")!.textContent).toBe("git  log");
+    expect(saved(host)).toEqual(["pre:`git  log"]);
+  });
+
+  it("the code format does nothing in it", () => {
+    const { richText } = setUp("<pre><code>a b</code></pre>");
+    const text = document.querySelector("code")!.firstChild!;
+    document.getSelection()!.setBaseAndExtent(text, 0, text, 1);
+    richText.applyFormat("code");
+    expect(page()).toBe("<pre><code>a b</code></pre>");
+  });
+
+  it("a paste goes in as it was copied", () => {
+    const { richText, typing } = setUp("<pre><code>a</code></pre>");
+    const paste = new PasteHandler(richText, typing, () => {});
+    cleanUp.push(() => paste.dispose());
+    const put = (text: string, html = ""): void => {
+      const clipboardData = { files: [], getData: (type: string) => (type === "text/html" ? html : text) };
+      richText.activeElement!.dispatchEvent(Object.assign(new Event("paste", { bubbles: true, cancelable: true }), { clipboardData }));
+    };
+    put("    ");
+    put("\t");
+    put("\r\n");
+    put("x\n", "<p><b>x</b></p>");
+    expect(document.querySelector("pre")!.innerHTML).toBe("<code>a    \t\nx\n<br></code>");
   });
 });

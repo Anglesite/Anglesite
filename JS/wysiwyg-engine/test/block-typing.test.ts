@@ -512,6 +512,16 @@ describe("paste (#2831)", () => {
     expectInStep(host);
   });
 
+  it("code keeps its lines and their spaces in a list item", async () => {
+    const { host, richText, paste } = pasting(`<ul><li>One</li></ul>`);
+    caretIn(richText, "li", 3);
+    paste(`<p>two</p><pre><code>a\n  b</code></pre>`);
+    richText.exit();
+    await settled();
+    expect(document.querySelectorAll("li")[1]!.innerHTML).toBe("<code>a</code><br><code>&nbsp;&nbsp;b</code>");
+    expect(saved(host.model)).toEqual(["li:Onetwo", "li:a\n\u00a0\u00a0b"]);
+  });
+
   it("several blocks split the text: the first goes on in it, and the rest of it goes on in the last", async () => {
     const { host, richText, paste } = pasting(`<section><p id="i" class="lead" data-astro-cid-a="">Before after</p></section>`);
     caretIn(richText, "p", 7);
