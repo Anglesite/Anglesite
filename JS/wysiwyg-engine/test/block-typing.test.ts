@@ -581,6 +581,18 @@ describe("paste (#2831)", () => {
     expect(saved(host.model)[0]!).toBe("p:a one two b c d");
   });
 
+  it("lets the line wrap at a space that was typed just before the paste", async () => {
+    const { host, richText, paste } = pasting(`<p>a and\u00a0</p><p><em>b\u00a0</em></p>`);
+    caretIn(richText, "p", 6);
+    paste("", "world");
+    richText.flush();
+    await settled();
+    caretIn(richText, "p", 2, 1);
+    paste(`<p>1</p><p>2</p>`);
+    await settled();
+    expect(saved(host.model)).toEqual(["p:a and world", "p:b 1", "p:2"]);
+  });
+
   it("makes items in a list, and the item's own list stays after its text", async () => {
     const { host, richText, paste } = pasting(`<ul><li>ab<ol><li>x</li></ol></li><li>c</li></ul>`);
     caretIn(richText, "li", 1);

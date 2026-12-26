@@ -598,19 +598,24 @@ const DEFAULT_BLUR_EXIT_DELAY_MS = 200;
  * reconstructing intermediate state.
  */
 /**
- * Makes the space before child `at` of `el` a plain one, now that there is text after it (#2831). A
+ * Makes the space before `next`, in `el`, a plain one, now that there is text after it (#2831). A
  * browser keeps a space at the end of a text as a non-breaking one, and only its own typing turns it
  * back. The line couldn't wrap between the two words.
  */
-export function plainSpaceBefore(el: HTMLElement, at: number): void {
-  const nodes = Array.from(el.childNodes);
-  const text = (part: ChildNode[]): string => part.map((node) => node.textContent ?? "").join("");
-  if (!/[^\s]\u00a0$/.test(text(nodes.slice(0, at))) || !/^\S/.test(text(nodes.slice(at)))) return;
-  let last: ChildNode | null | undefined = nodes.slice(0, at).reverse().find((node) => node.textContent);
-  while (last && last.nodeType !== 3 /* Node.TEXT_NODE */) {
-    last = Array.from(last.childNodes).reverse().find((node) => node.textContent);
-  }
-  if (last) (last as Text).replaceData((last as Text).length - 1, 1, " ");
+export function plainSpaceBefore(el: HTMLElement, next: Node | undefined): void {
+  if (!next) return;
+  const before = el.ownerDocument.createRange();
+  before.setStart(el, 0);
+  before.setEndBefore(next);
+  const after = el.ownerDocument.createRange();
+  after.setStartBefore(next);
+  after.setEnd(el, el.childNodes.length);
+  if (!/[^\s]\u00a0$/.test(before.toString()) || !/^\S/.test(after.toString())) return;
+  const walker = el.ownerDocument.createTreeWalker(el, 4 /* NodeFilter.SHOW_TEXT */);
+  walker.currentNode = next;
+  let text = walker.previousNode() as Text | null;
+  while (text?.data === "") text = walker.previousNode() as Text | null;
+  text?.replaceData(text.length - 1, 1, " ");
 }
 
 export class RichTextEditor {
@@ -819,6 +824,7 @@ export class RichTextEditor {
     const last = nodes.at(-1)!;
     if (last.nextSibling?.nodeName === "BR" && last.nextSibling === el.lastChild) last.nextSibling.remove();
     this.#plainSpace();
+    plainSpaceBefore(el, nodes[0]);
     const caret = el.ownerDocument.createRange();
     if (last.nodeType === 3 /* Node.TEXT_NODE */) caret.setStart(last, last.textContent?.length ?? 0);
     else caret.setStartAfter(last);

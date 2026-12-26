@@ -455,7 +455,7 @@ export class BlockTyping {
         const at = first.el.childNodes.length;
         if (lists.length > 0) this.#richText.exit(); // the edit goes on in the text next to them
         first.el.append(...Array.from(second.el.childNodes));
-        plainSpaceBefore(first.el, at);
+        plainSpaceBefore(first.el, first.el.childNodes[at]);
         const runs = blockRuns(first.el, { keepLastBreak: endsWithBreak(second.block.richText ?? []) });
         this.#richText.adoptRuns(back ? [] : runs);
         this.#replace(place, removed, [{
@@ -575,7 +575,11 @@ export class BlockTyping {
     // The first piece goes on in the text that is there, when it is of the same kind.
     const joins = isItem || (parts[0]!.localName === "p" && (!isEmpty || el.localName === "p"));
     if (isEmpty) el.replaceChildren();
-    if (joins) el.append(...Array.from(parts.shift()!.childNodes));
+    if (joins) {
+      const added = Array.from(parts.shift()!.childNodes);
+      el.append(...added);
+      plainSpaceBefore(el, added[0]);
+    }
     if (joins || !isEmpty) parts.unshift(el);
     const last = parts.at(-1)!;
     let copy: HTMLElement | null = null;
