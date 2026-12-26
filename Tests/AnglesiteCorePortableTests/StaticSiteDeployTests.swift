@@ -200,14 +200,14 @@ struct StaticSiteDeployTests {
             secrets:none token:tok stdin:
 
             """)
-        // The migrations are in the site, by the shell's own name for its directory.
-        let site = try await Self.run(["sh", "-c", #"printf %s "$PWD""#], in: package.sourceURL).output
+        // The migrations are in the site, so their directory gets its whole path. The shell on Windows
+        // has more than one way to write the start of it.
         let migrations = ContainerDeployExecutor.guestArgv(
             for: .cfSubcommand(args: ["d1", "migrations", "apply", "db", "--dir", "worker/migrations"]),
             siteDirectory: package.sourceURL, configDirectory: package.configURL)
-        #expect(try await Self.run(migrations, in: package.sourceURL).output.contains(
-            "app's cf d1 migrations apply db --dir \(site)/worker/migrations\n"))
-        #expect(site.hasSuffix("/Source"))
+        let applied = try await Self.run(migrations, in: package.sourceURL).output
+        #expect(applied.contains("app's cf d1 migrations apply db --dir "))
+        #expect(applied.contains("/\(package.url.lastPathComponent)/Source/worker/migrations\n"))
     }
 
     @Test("an EmDash build is deployed with the app's own cf, from a directory with nothing else of the site",
