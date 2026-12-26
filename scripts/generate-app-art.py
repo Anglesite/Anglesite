@@ -281,21 +281,55 @@ def figure(cv, kind):
         x, y = U([(73, 31)])[0]
         d = np.minimum(d, np.maximum(np.abs(cv.x-x)-25, np.abs(cv.y-y)-50)); d = np.minimum(d, np.maximum(np.abs(cv.x-x)-11, np.abs(cv.y-y+62)-12))
     return d
+def fan(cv, x, y, r, hair, arms):
+    """distance to one person in the crowd, seen from behind: head at (x, y) with radius r.
+    arms: (side, elbow, hand, 'fist' or 'horns'), with the points in units of r from the head"""
+    P = lambda px, py: (x+px*r, y+py*r)
+    spike = lambda p, q, w: (lambda dt: dt[0]-w*r*(1-dt[1]))(cv.seg(*P(*p), *P(*q)))
+    d = np.minimum(np.hypot((cv.x-x)/.92, cv.y-y)-r, cap(cv, [P(0, .8), P(0, 1.6)], r*.42))
+    d = np.minimum(d, cap(cv, [P(-1.05, 2.15), P(1.05, 2.15)], r*.62))
+    d = np.minimum(d, np.maximum(np.abs(cv.x-x)-1.55*r, np.abs(cv.y-y-4.6*r)-2.4*r))
+    # a mohawk stands in one narrow crest; the other cut is a crown of spikes
+    n, spread, tall, w = (5, 27, 2.3, .34) if hair == 'mohawk' else (7, 80, 1.8, .34)
+    for t in np.radians(np.linspace(-spread, spread, n)):
+        d = np.minimum(d, spike((.62*np.sin(t), -.62*np.cos(t)), (tall*np.sin(t), -tall*np.cos(t)), w))
+    for side, elbow, hand, kind in arms:
+        d = np.minimum(d, cap(cv, [P(side*1.25, 2.0), P(*elbow), P(*hand)], r*.40))
+        d = np.minimum(d, np.hypot(cv.x-P(*hand)[0], cv.y-P(*hand)[1])-r*.60)
+        if kind == 'horns':
+            for f in (-.40, .40): d = np.minimum(d, cap(cv, [P(hand[0]+f, hand[1]-.2), P(hand[0]+f*1.35, hand[1]-1.25)], r*.19))
+    return d
+
+# Back row first. Hands stay below the sign, or beside it.
+CROWD = [
+    (262, 792, 33, 'spikes', [(-1, (-2.0, .5), (-1.7, -2.3), 'fist'), (1, (2.0, .7), (1.9, -1.9), 'horns')]),
+    (520, 786, 33, 'mohawk', [(-1, (-2.1, .6), (-2.0, -2.2), 'fist'), (1, (2.1, .5), (2.3, -2.5), 'fist')]),
+    (772, 794, 33, 'spikes', [(-1, (-2.0, .7), (-1.8, -1.9), 'horns'), (1, (2.0, .5), (1.8, -2.4), 'fist')]),
+    (140, 858, 50, 'mohawk', [(-1, (-1.9, .6), (-1.5, -2.6), 'fist'), (1, (2.1, 1.0), (2.2, -1.5), 'fist')]),
+    (398, 872, 52, 'spikes', [(-1, (-2.1, .7), (-1.9, -2.1), 'horns'), (1, (2.0, 1.2), (1.9, -1.0), 'fist')]),
+    (648, 866, 51, 'mohawk', [(-1, (-1.9, 1.3), (-1.8, -.9), 'fist'), (1, (2.0, .6), (1.7, -2.2), 'fist')]),
+    (892, 862, 50, 'spikes', [(-1, (-2.0, .8), (-1.9, -1.7), 'fist'), (1, (1.7, .4), (1.4, -2.9), 'horns')]),
+]
+
 def panel(kind, lit, sign, px=448):
     """one panel of the loading screen: painted when lit, a chalk outline when not"""
     cv = Canvas(px, 5); h, alb = wall(cv, hexc('#262b3c'), .5, [], pits=False)
     aa = 1/cv.k
     if kind == 'group':
-        m = np.asarray(Image.fromarray((srgb(sign).clip(0,1)*255).astype(np.uint8)).resize((px, px), Image.LANCZOS), np.float32)/255
+        # The sign hangs high and small enough that no raised hand covers it.
+        n = round(px*.76); side = (px-n)//2; top = round(px*.375-n*517/C)
+        m = np.asarray(Image.fromarray((srgb(sign).clip(0, 1)*255).astype(np.uint8)).resize((n, n), Image.LANCZOS), np.float32)/255
+        m = np.pad(m, ((max(top, 0), max(px-n-top, 0)), (side, px-n-side), (0, 0)), mode='edge')[max(-top, 0):][:px]
         rgb = lin(m)
         if not lit: rgb = lin(np.repeat((m@np.array([.2,.3,.5]))[..., None], 3, 2)*np.array([.62,.68,.9]))*.22+alb*.10
-        ppl = []
-        for x, y, r in [(270, 812, 62), (512, 770, 70), (754, 818, 62)]:
-            d = np.minimum(np.hypot(cv.x-x, cv.y-y)-r, np.hypot((cv.x-x)/1.0, (cv.y-y-r*3.05)/1.1)-r*1.9); ppl.append((d, y))
-        for d, y in (ppl[0], ppl[2], ppl[1]):
-            a = np.clip(.5-d/aa, 0, 1)[..., None]
-            rim = np.exp(-(np.maximum(-d, 0)/13)**1.3)*np.clip(1.15-(cv.y-y)/220, .12, 1.1)
-            body = hexc('#04060f')+rim[..., None]*(hexc('#4d9dff')*1.1 if lit else hexc('#56618a')*.5)
+        if lit:     # stage smoke, lit by the sign
+            smoke = np.exp(-((cv.y-760)/150)**2)*np.clip(1+.30*cv.fbm(110, 4), .3, 2)*np.clip(1-3*rgb.max(-1), 0, 1)
+            rgb = rgb+smoke[..., None]*hexc('#1c55ff')*.85
+        for i, (x, y, r, hair, arms) in enumerate(CROWD):
+            d = fan(cv, x, y, r, hair, arms); a = np.clip(.5-d/aa, 0, 1)[..., None]; far = i < 3
+            rim = np.exp(-(np.maximum(-d, 0)/(3 if far else 4.5))**1.3)*np.clip(1.15-(cv.y-y)/(r*2.6), 0, 1.15)
+            inside = hexc('#0a1a66')*.6 if far and lit else hexc('#04060f')
+            body = inside+rim[..., None]*(hexc('#6db4ff')*(.40 if far else 1.1) if lit else hexc('#56618a')*(.22 if far else .5))
             rgb = rgb*(1-a)+body*a
         return tonemap(rgb)
     d = figure(cv, kind)

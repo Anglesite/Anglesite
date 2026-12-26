@@ -46,8 +46,9 @@ The owner chose this on 2026-12-26, in three rounds of drawings:
 - **About window** (`AboutView`). It replaces the standard About panel and keeps its facts: version,
   build, phase, macOS version and copyright. It adds a button for the acknowledgments.
 - **Loading screen** (`StartupProgressView`). The three panels start as chalk outlines and fill with
-  paint. The yellow comes on only in the last panel, when the site is ready. The messages, the tips,
-  Show Logs and the modem sound do not change.
+  paint. The yellow comes on only in the last panel, when the site is ready. That panel is a punk
+  concert: a crowd with raised fists stands below the lit mark, and no hand covers the mark. The
+  messages, the tips, Show Logs and the modem sound do not change.
 - **Publish drawer.** The 18-point strip there keeps its symbols, and its last cell shows the icon.
 
 The rest of the app keeps the system colors and materials. The July plan for a new accent color in
