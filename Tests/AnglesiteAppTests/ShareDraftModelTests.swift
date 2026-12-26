@@ -168,7 +168,7 @@ struct ShareDraftModelTests {
         let (package, _) = try AnglesitePackage.createSkeleton(
             at: directory.appendingPathExtension("anglesite"), displayName: "News", kind: .anglesite)
         try CloudflareConfigFile.write("    name: \"news\",\n", configDirectory: package.configURL)
-        try await SiteConfigStore(configDirectory: package.configURL).update { $0.workerDeployed = true }
+        try await SiteConfigStore(configDirectory: package.configURL).update { @Sendable in $0.workerDeployed = true }
         let model = DeployModel(
             command: DeployCommand(target: CloudflareDeployTarget(tokenSource: token)), logCenter: LogCenter(),
             tokenAvailabilityOverride: { true }, workerCatalog: { [] })
