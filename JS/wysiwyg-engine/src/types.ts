@@ -72,7 +72,12 @@ export interface NewBlock extends BlockNode {
   attrsFrom?: BlockId;
   /** This is one of the replaced blocks (`id`), put back as it is, with everything inside it. */
   existing?: boolean;
+  /** New blocks inside this one, such as the first item of a list. */
+  children?: NewBlock[];
 }
+
+/** A new block that has no id yet, as the host's list of blocks describes it. */
+export type BlockSpec = Omit<NewBlock, "id" | "attrsFrom" | "existing" | "children"> & { children?: BlockSpec[] };
 
 /** A 1-based line/column position in a source file. */
 export interface SourceLoc {

@@ -163,6 +163,8 @@ export class DebouncedCommitter {
   #commit: () => void;
   #delayMs: number;
   #timer: ReturnType<typeof setTimeout> | null = null;
+  #held = false;
+  #changedWhileHeld = false;
 
   constructor(commit: () => void, delayMs: number) {
     this.#commit = commit;
@@ -171,6 +173,10 @@ export class DebouncedCommitter {
 
   notifyChange(): void {
     this.cancel();
+    if (this.#held) {
+      this.#changedWhileHeld = true;
+      return;
+    }
     this.#timer = setTimeout(() => {
       this.#timer = null;
       this.#commit();
@@ -179,13 +185,21 @@ export class DebouncedCommitter {
 
   /** Commits now if a debounced commit is pending; otherwise does nothing. */
   flush(): void {
-    const pending = this.#timer !== null;
+    const pending = this.#timer !== null || this.#changedWhileHeld;
     this.cancel();
     if (pending) this.#commit();
   }
 
+  /** While held, changes wait for `flush` or for the end of the hold. */
+  hold(held: boolean): void {
+    if (held === this.#held) return;
+    this.#held = held;
+    if (held ? this.#timer !== null : this.#changedWhileHeld) this.notifyChange();
+  }
+
   /** Discards a pending commit without running it. */
   cancel(): void {
+    this.#changedWhileHeld = false;
     if (this.#timer !== null) {
       clearTimeout(this.#timer);
       this.#timer = null;
@@ -606,6 +620,12 @@ export class RichTextEditor {
     // `root`, since the active element can live in a specific breakpoint frame's document.
     this.#unsubscribeEngine?.();
     this.#unsubscribeEngine = this.#engine.onEvent((event) => this.#onEngineEvent(event, root));
+  }
+
+  /** While held, what is typed isn't sent on its own: a `/` command being typed isn't text for the
+   *  page (#2831). The end of the edit still sends it. */
+  holdCommits(held: boolean): void {
+    this.#committer.hold(held);
   }
 
   /** Sends what was typed so far, without the wait. */

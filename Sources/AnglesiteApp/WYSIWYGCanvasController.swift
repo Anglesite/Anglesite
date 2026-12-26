@@ -761,6 +761,18 @@ final class WYSIWYGCanvasController {
         webView?.evaluateJavaScript(script)
     }
 
+    /// The blocks that `/` offers (#2831), as sent to the engine when it is mounted.
+    @ObservationIgnored
+    private lazy var slashMenuItems = WYSIWYGSlashMenuItems.all(palette: blockPalette)
+    @ObservationIgnored
+    private lazy var slashMenu = WYSIWYGSlashMenuPresenter()
+
+    /// Shows, updates or closes the native `/` list. Called by `PreviewView` for each message.
+    func updateSlashMenu(_ update: WYSIWYGSlashMenu.Update) {
+        guard let webView else { return }
+        slashMenu.update(update, allItems: slashMenuItems, in: webView)
+    }
+
     /// Presents Format ▸ Add Link…'s address popover (#2216). See `WYSIWYGLinkPopoverPresenter`.
     @ObservationIgnored
     private lazy var linkPopover = WYSIWYGLinkPopoverPresenter()
@@ -792,7 +804,8 @@ final class WYSIWYGCanvasController {
     /// Edit Page menu item against an already-`.ready` preview) always has a loaded page.
     func mountEngine() {
         guard let webView else { return }
-        webView.evaluateJavaScript(Self.mountScript(for: model, displayNames: blockDisplayNames, selectedBlockId: selectedBlockId, strings: WYSIWYGEngineStrings.table))
+        slashMenu.close() // a page that loads again can't say that it closed
+        webView.evaluateJavaScript(Self.mountScript(for: model, displayNames: blockDisplayNames, selectedBlockId: selectedBlockId, strings: WYSIWYGEngineStrings.table, slashMenuItems: slashMenuItems))
     }
 
     /// The `unmount()` counterpart — disposes the mounted engine/rich-text-editor and clears their
@@ -801,6 +814,7 @@ final class WYSIWYGCanvasController {
     /// `updateNSView` when it observes the mounted controller change out from under an
     /// already-loaded page (Finding 6's teardown gap — see that method's doc comment).
     func unmountEngine() {
+        slashMenu.close()
         guard let webView else { return }
         webView.evaluateJavaScript(Self.unmountScript)
     }
@@ -833,17 +847,20 @@ final class WYSIWYGCanvasController {
     /// `displayNames` are plain `Codable`/`Encodable` values, and `selectedBlockId` is a plain
     /// `String?`).
     /// `strings` is the engine's translated text (`WYSIWYGEngineStrings.table`, #2408). Empty, it
-    /// is left out of the call, and the engine shows its English defaults.
-    static func mountScript(for model: BlockModel, displayNames: [String: String], selectedBlockId: BlockId? = nil, strings: [String: String] = [:]) -> String {
+    /// is left out of the call, and the engine shows its English defaults. `slashMenuItems` are the
+    /// blocks that `/` offers (#2831); with none, `/` is only a character.
+    static func mountScript(for model: BlockModel, displayNames: [String: String], selectedBlockId: BlockId? = nil, strings: [String: String] = [:], slashMenuItems: [WYSIWYGSlashMenuItem] = []) -> String {
         guard let modelData = try? JSONEncoder().encode(model), let modelJSON = String(data: modelData, encoding: .utf8),
               let namesData = try? JSONEncoder().encode(displayNames), let namesJSON = String(data: namesData, encoding: .utf8),
-              let stringsData = try? JSONEncoder().encode(strings), let stringsJSON = String(data: stringsData, encoding: .utf8)
+              let stringsData = try? JSONEncoder().encode(strings), let stringsJSON = String(data: stringsData, encoding: .utf8),
+              let itemsData = try? JSONEncoder().encode(slashMenuItems), let itemsJSON = String(data: itemsData, encoding: .utf8)
         else {
             return ""
         }
         let selectedJSON = selectedBlockId.map(jsStringLiteral) ?? "null"
-        let stringsArgument = strings.isEmpty ? "" : ", \(stringsJSON)"
-        return "window.__anglesiteWysiwygMount?.mount(\(modelJSON), \(namesJSON), \(selectedJSON)\(stringsArgument))"
+        let stringsArgument = strings.isEmpty && slashMenuItems.isEmpty ? "" : ", \(stringsJSON)"
+        let itemsArgument = slashMenuItems.isEmpty ? "" : ", \(itemsJSON)"
+        return "window.__anglesiteWysiwygMount?.mount(\(modelJSON), \(namesJSON), \(selectedJSON)\(stringsArgument)\(itemsArgument))"
     }
 
     /// `componentName -> displayName` built from `blockPalette` — the interim manifest stand-in

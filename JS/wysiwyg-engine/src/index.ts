@@ -12,5 +12,6 @@ export * from "./engine.js";
 export * from "./rich-text.js";
 export * from "./text-navigation.js";
 export * from "./block-typing.js";
+export * from "./slash-menu.js";
 export * from "./drag-drop.js";
 export * from "./breakpoints.js";

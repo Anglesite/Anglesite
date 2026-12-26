@@ -246,6 +246,12 @@ struct PreviewView: NSViewRepresentable {
                     controller?.isEditingText = editing
                 }
             },
+            // Each update carries a revision, so the presenter ignores one that comes late.
+            onSlashMenu: { [weak controller] update in
+                Task { @MainActor in
+                    controller?.updateSlashMenu(update)
+                }
+            },
             // `blockId` rides along with the request rather than trusting `controller
             // .selectedBlockId` to already have caught up: that's set by the separate
             // `selection-changed` message above, posted and dispatched independently (same

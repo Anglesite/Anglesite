@@ -30,6 +30,7 @@ public struct WYSIWYGPoint: Sendable, Equatable {
 /// native `contextmenu` DOM event (spec §8.1 — the host builds a real `NSMenu`, no reply);
 /// `selection-changed`, the engine's own selection state changing (no reply);
 /// `text-editing-changed`, a text session in a block starting or ending (#2316, no reply);
+/// `slash-menu`, what the native `/` list shows (#2831, no reply);
 /// `focus-inspector`, `KeyboardNavigation`'s Tab/Shift-Tab request to move real AppKit focus
 /// into the native inspector (#1616, no reply); `writing-help-request`, text + an instruction for
 /// the on-device rewrite assistant (#1227 PR 2 — the reply is the outcome keyed by `requestId`); and
@@ -127,6 +128,9 @@ public enum WYSIWYGOpsDispatcher {
         /// Edit ▸ Cut/Paste belong to the text, so the adapter turns off its block Cut/Paste. No
         /// reply is sent back to the page.
         case textEditingChanged(editing: Bool)
+        /// `slash-menu` says what the native `/` list shows, or that it closes (#2831). No reply is sent
+        /// back to the page; a click in the list goes back as `WYSIWYGSlashMenu.chooseScript`.
+        case slashMenu(WYSIWYGSlashMenu.Update)
         /// `focus-inspector` requested the native inspector take real AppKit keyboard focus
         /// (#1616) — the adapter should move focus to its first (`.forward`) or last
         /// (`.backward`) prop field. `blockId` is the block that was selected in JS at the
@@ -243,6 +247,11 @@ public enum WYSIWYGOpsDispatcher {
                 return .rejected(.envelopeDecode("could not decode text-editing-changed fields"))
             }
             return .textEditingChanged(editing: editing)
+        case "slash-menu":
+            guard let update = WYSIWYGSlashMenu.Update(body: dict) else {
+                return .rejected(.envelopeDecode("could not decode slash-menu fields"))
+            }
+            return .slashMenu(update)
         case "focus-inspector":
             guard let rawDirection = dict["direction"] as? String, let direction = FocusDirection(rawValue: rawDirection),
                   let blockId = dict["blockId"] as? String

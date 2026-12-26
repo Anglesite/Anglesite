@@ -290,6 +290,32 @@ struct WYSIWYGCanvasControllerTests {
         #expect(try JSONDecoder().decode([String: String].self, from: Data(stringsJSON.utf8)) == strings)
     }
 
+    @Test("mountScript passes the / menu's blocks as a fifth argument (#2831)")
+    func mountScriptPassesSlashMenuItems() {
+        let model = BlockModel(path: "src/pages/index.astro", version: "v0", rootIds: [], blocks: [:])
+        let item = WYSIWYGSlashMenuItem(id: "x", title: "X", symbolName: "minus", block: .init(kind: .element, componentName: "hr"))
+
+        let script = WYSIWYGCanvasController.mountScript(for: model, displayNames: [:], slashMenuItems: [item])
+
+        #expect(script.contains(", null, {}, [{"))
+        #expect(script.hasSuffix("}])"))
+        #expect(script.contains("\"componentName\":\"hr\""))
+    }
+
+    @Test("the / menu has the text blocks, then every component of the palette (#2831)")
+    func slashMenuItems() throws {
+        let items = WYSIWYGSlashMenuItems.all(palette: WYSIWYGCanvasController.stubBlockPalette)
+
+        #expect(items.prefix(7).map(\.id) == ["p", "h2", "h3", "ul", "ol", "blockquote", "hr"])
+        #expect(Set(items.map(\.id)).count == items.count)
+        #expect(items.allSatisfy { !$0.title.isEmpty && !$0.symbolName.isEmpty })
+        let callout = try #require(items.first { $0.id == "Callout" })
+        #expect(callout.block == .init(kind: .astro, componentName: "Callout", manifestName: "Callout"))
+        // The page model calls a plain tag an element, and the engine pairs blocks by their kind.
+        #expect(items.first { $0.id == "img" }?.block == .init(kind: .element, componentName: "img"))
+        #expect(items.first { $0.id == "p" }?.keywords.isEmpty == false)
+    }
+
     @Test("WYSIWYGEngineStrings has text for every entry (#2408)")
     func engineStringsTableIsComplete() {
         // The key set itself is checked against the engine by `strings.test.ts`; here, only that

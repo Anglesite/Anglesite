@@ -4,6 +4,8 @@ import { QualityGateChips } from "../quality-gates.js";
 import { KeyboardNavigation } from "../keyboard-nav.js";
 import { TextNavigation } from "../text-navigation.js";
 import { BlockTyping } from "../block-typing.js";
+import { SlashMenu } from "../slash-menu.js";
+import type { SlashMenuItem, SlashMenuState } from "../slash-menu.js";
 import { AccessibilityAnnotator } from "../accessibility.js";
 import { SelectionToolbar } from "./selection-toolbar.js";
 import { NativeHostTransport } from "./native-host-transport.js";
@@ -38,9 +40,11 @@ declare global {
     __anglesiteWysiwygQualityGates?: QualityGateChips;
     __anglesiteWysiwygSelectionToolbar?: SelectionToolbar;
     __anglesiteWysiwygKeyboardNav?: KeyboardNavigation;
+    /** The host calls its `choose` when the owner clicks an item in the native list. */
+    __anglesiteWysiwygSlashMenu?: SlashMenu;
     __anglesiteWysiwygAccessibility?: AccessibilityAnnotator;
     __anglesiteWysiwygMount?: {
-      mount: (initialModel: BlockModel, displayNames?: Record<string, string>, selectedBlockId?: BlockId | null, strings?: Record<string, string>) => WysiwygEngine;
+      mount: (initialModel: BlockModel, displayNames?: Record<string, string>, selectedBlockId?: BlockId | null, strings?: Record<string, string>, slashMenuItems?: SlashMenuItem[]) => WysiwygEngine;
       unmount: () => void;
       dropTargetAt: (x: number, y: number) => { parentId: string; slot: string; index: number };
     };
@@ -275,6 +279,9 @@ function disposeMounted(): void {
   disposeSetAside = null;
   disposeSelection?.();
   disposeSelection = null;
+  // While the text editor is still there, because it holds the menu's text back.
+  window.__anglesiteWysiwygSlashMenu?.dispose();
+  window.__anglesiteWysiwygSlashMenu = undefined;
   textNavigation?.dispose();
   textNavigation = null;
   blockTyping?.dispose();
@@ -326,6 +333,14 @@ function disposeMounted(): void {
 /** Sends a line to the app's debug pane (`WYSIWYGOpsDispatcher`'s `log` message). */
 function postLog(message: string, isWarning = false): void {
   window.webkit?.messageHandlers?.wysiwyg?.postMessage({ type: "log", level: isWarning ? "warning" : "info", message });
+}
+
+let slashMenuRevision = 0;
+/** The host handles messages in no fixed order, so each one says how new it is. The clock keeps the
+ *  numbers rising when the page loads again. */
+function postSlashMenu(state: SlashMenuState | null): void {
+  slashMenuRevision = Math.max(slashMenuRevision + 1, Date.now());
+  window.webkit?.messageHandlers?.wysiwyg?.postMessage({ type: "slash-menu", revision: slashMenuRevision, state });
 }
 
 const SET_ASIDE_NOTICE_KEY = "anglesite-wysiwyg-set-aside-notice";
@@ -440,6 +455,7 @@ window.__anglesiteWysiwygMount = {
     displayNames: Record<string, string> = {},
     selectedBlockId: BlockId | null = null,
     strings: Record<string, string> = {},
+    slashMenuItems: SlashMenuItem[] = [],
   ): WysiwygEngine {
     // The app's translations of the engine's own text (#2408), installed before anything below
     // can render a label or a notice.
@@ -469,8 +485,10 @@ window.__anglesiteWysiwygMount = {
     // The host gates its block Cut/Paste on this (#2316): while a text session is open, Edit ▸
     // Cut/Paste act on the text, as the owner expects, not on the whole block.
     window.__anglesiteWysiwygRichTextEditor = new RichTextEditor(engine, {
-      onEditingChange: (editing) =>
-        window.webkit?.messageHandlers?.wysiwyg?.postMessage({ type: "text-editing-changed", editing }),
+      onEditingChange: (editing) => {
+        window.webkit?.messageHandlers?.wysiwyg?.postMessage({ type: "text-editing-changed", editing });
+        window.__anglesiteWysiwygSlashMenu?.refresh();
+      },
     });
     // Same `transport` instance passed to both — `NativeHostTransport` implements both
     // `HostTransport` and `QualityGateTransport` (#1226 Task 12), so one object owns the whole
@@ -498,7 +516,15 @@ window.__anglesiteWysiwygMount = {
     textNavigation = new TextNavigation(
       engine, window.__anglesiteWysiwygRichTextEditor, document, () => showToast(t("keyboard.lockedText")));
     // Return starts a new paragraph, Backspace joins two (#2831).
-    blockTyping = new BlockTyping(engine, window.__anglesiteWysiwygRichTextEditor);
+    const typing = new BlockTyping(engine, window.__anglesiteWysiwygRichTextEditor);
+    // `/` opens a list of blocks (#2831), before `BlockTyping` so that its keys come first. Only for
+    // a host that has a native list to show it in.
+    if (slashMenuItems.length > 0) {
+      window.__anglesiteWysiwygSlashMenu = new SlashMenu(
+        window.__anglesiteWysiwygRichTextEditor, typing, slashMenuItems, postSlashMenu);
+    }
+    typing.listen();
+    blockTyping = typing;
     disposeTypingFailure = wireTypingFailure(
       engine, window.__anglesiteWysiwygRichTextEditor, () => window.location.reload());
     showEmptyText();

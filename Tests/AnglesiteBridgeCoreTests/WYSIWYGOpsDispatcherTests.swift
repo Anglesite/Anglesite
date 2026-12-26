@@ -102,6 +102,31 @@ struct WYSIWYGOpsDispatcherTests {
         #expect(blockId == nil)
     }
 
+    @Test("dispatch decodes what the / menu shows, and that it closes (#2831)")
+    func decodesSlashMenu() async {
+        let state: [String: Any] = [
+            "items": ["p", "h2"], "selected": "h2", "rect": ["x": 12, "y": 34.5, "width": 0, "height": 18],
+        ]
+        let open = await WYSIWYGOpsDispatcher.dispatch(body: ["type": "slash-menu", "revision": 7, "state": state], via: nil)
+        guard case .slashMenu(let update) = open else { Issue.record("expected .slashMenu, got \(open)"); return }
+        #expect(update == WYSIWYGSlashMenu.Update(revision: 7, state: .init(
+            itemIDs: ["p", "h2"], selectedID: "h2", rect: .init(x: 12, y: 34.5, width: 0, height: 18))))
+
+        let closed = await WYSIWYGOpsDispatcher.dispatch(body: ["type": "slash-menu", "revision": 8, "state": NSNull()], via: nil)
+        guard case .slashMenu(let update) = closed else { Issue.record("expected .slashMenu, got \(closed)"); return }
+        #expect(update == WYSIWYGSlashMenu.Update(revision: 8, state: nil))
+    }
+
+    @Test("dispatch rejects a slash-menu message it can't read (#2831)", arguments: ["revision", "items", "selected", "rect"])
+    func rejectsBadSlashMenu(missing: String) async {
+        var state: [String: Any] = ["items": ["p"], "selected": "p", "rect": ["x": 0, "y": 0, "width": 0, "height": 0]]
+        state[missing] = nil
+        var body: [String: Any] = ["type": "slash-menu", "revision": 1, "state": state]
+        if missing == "revision" { body["revision"] = nil }
+        let result = await WYSIWYGOpsDispatcher.dispatch(body: body, via: nil)
+        guard case .rejected = result else { Issue.record("expected .rejected, got \(result)"); return }
+    }
+
     @Test("dispatch decodes a text-editing-changed message, and rejects one without a Bool (#2316)")
     func decodesTextEditingChanged() async {
         for editing in [true, false] {

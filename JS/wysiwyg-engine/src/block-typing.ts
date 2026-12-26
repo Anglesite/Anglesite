@@ -1,7 +1,7 @@
 import type { WysiwygEngine } from "./engine.js";
 import type { RichTextEditor } from "./rich-text.js";
 import type { BlockPlace } from "./model-ops.js";
-import type { BlockId, BlockNode, NewBlock } from "./types.js";
+import type { BlockId, BlockNode, BlockSpec, NewBlock } from "./types.js";
 import { ROOT_PARENT_ID } from "./types.js";
 import { BLOCK_ID_ATTR } from "./hit-test.js";
 import { placeOf } from "./model-ops.js";
@@ -40,9 +40,14 @@ export class BlockTyping {
     this.#engine = engine;
     this.#richText = richText;
     this.#doc = doc;
-    // In the capture phase, so before `RichTextEditor`'s own listeners on the element.
-    doc.addEventListener("keydown", this.#onKeydown, true);
-    doc.addEventListener("beforeinput", this.#onBeforeInput, true);
+  }
+
+  /** Starts to take the keys. In the capture phase, so before `RichTextEditor`'s own listeners on the
+   *  element, and after any listener on the document from before this call (`SlashMenu`). */
+  listen(): this {
+    this.#doc.addEventListener("keydown", this.#onKeydown, true);
+    this.#doc.addEventListener("beforeinput", this.#onBeforeInput, true);
+    return this;
   }
 
   dispose(): void {
@@ -156,6 +161,66 @@ export class BlockTyping {
     return true;
   }
 
+  /**
+   * Puts the block the owner chose where the caret is. A text block or a list takes over the text
+   * that is there, and the edit goes on in it. Any other block takes the place of an empty
+   * paragraph, or goes after one with text, and is selected.
+   */
+  put(spec: BlockSpec): void {
+    const active = this.#active();
+    if (!active || !this.canPut()) return;
+    const { el, block, place } = active;
+    const runs = blockRuns(el);
+    const id = generateBlockId();
+    const leaf = firstLeaf(spec);
+    if (leaf === spec && spec.kind === "text" && spec.componentName === el.tagName.toLowerCase()) return;
+    if (leaf.kind === "text") {
+      // Read now: a live range loses its place when its nodes move.
+      const { startContainer: caretNode, startOffset: caretOffset } = this.#range(el) ?? { startContainer: el, startOffset: 0 };
+      let leafEl: HTMLElement | null = null;
+      const build = (part: BlockSpec, partId: BlockId): { block: NewBlock; el: HTMLElement } => {
+        const partEl = this.#emptyCopy(el, part.componentName, false);
+        partEl.setAttribute(BLOCK_ID_ATTR, partId);
+        const { children, ...own } = part;
+        if (part === leaf) {
+          leafEl = partEl;
+          return { block: { ...own, id: partId, richText: runs }, el: partEl };
+        }
+        const inside = (children ?? []).map((child) => build(child, generateBlockId()));
+        partEl.append(...inside.map((child) => child.el));
+        return { block: { ...own, id: partId, children: inside.map((child) => child.block) }, el: partEl };
+      };
+      const built = build(spec, id);
+      const target = leafEl as unknown as HTMLElement;
+      target.append(...Array.from(el.childNodes));
+      keepOpen(target, runs.length === 0);
+      this.#richText.adoptRuns(runs);
+      this.#replace(place, [block], [built.block]);
+      el.after(built.el);
+      this.#edit(target.getAttribute(BLOCK_ID_ATTR) as BlockId, target, 0);
+      if (runs.length > 0) {
+        const caret = this.#doc.createRange();
+        caret.setStart(caretNode === el ? target : caretNode, caretOffset);
+        caret.collapse(true);
+        this.#select(caret);
+      }
+      el.remove();
+      return;
+    }
+    const added: NewBlock = { ...spec, id, children: undefined };
+    delete added.children;
+    this.#richText.adoptRuns(runs);
+    this.#richText.exit();
+    this.#replace(place, [block], runs.length === 0 ? [added] : [{ ...block, richText: runs, attrsFrom: block.id }, added]);
+    this.#engine.selection.select(id);
+  }
+
+  /** Not in a list: a heading or a picture can't stand between list items. */
+  canPut(): boolean {
+    const active = this.#active();
+    return active !== null && /^(p|h[1-6])$/i.test(active.el.tagName);
+  }
+
   #replace(place: BlockPlace, removed: BlockNode[], inserted: NewBlock[]): void {
     void this.#engine.submit({ kind: "replaceBlocks", parentId: place.parentId, slot: place.slot, removed, inserted });
   }
@@ -193,9 +258,8 @@ export class BlockTyping {
 
   /** A new, empty `<tag>` next to `el`: with its look when it is the same tag, else only with what
    *  Astro needs for the page's own styles to reach it. */
-  #emptyCopy(el: Element, tag: string): HTMLElement {
+  #emptyCopy(el: Element, tag: string, same = tag === el.tagName.toLowerCase()): HTMLElement {
     const copy = this.#doc.createElement(tag);
-    const same = tag === el.tagName.toLowerCase();
     for (const { name, value } of Array.from(el.attributes)) {
       if (same ? !OWN_ATTRIBUTES.has(name) : name.startsWith("data-astro-cid-")) copy.setAttribute(name, value);
     }
@@ -211,6 +275,10 @@ export class BlockTyping {
     if (before?.nodeType === 3 /* Node.TEXT_NODE */) range.setStart(before, before.textContent?.length ?? 0);
     else range.setStart(el, offset);
     range.collapse(true);
+    this.#select(range);
+  }
+
+  #select(range: Range): void {
     const selection = this.#doc.getSelection();
     selection?.removeAllRanges();
     selection?.addRange(range);
@@ -219,6 +287,12 @@ export class BlockTyping {
   #view(): Window & typeof globalThis {
     return this.#doc.defaultView as Window & typeof globalThis;
   }
+}
+
+/** The first block inside `spec` that has nothing inside it. */
+function firstLeaf(spec: BlockSpec): BlockSpec {
+  const child = spec.children?.[0];
+  return child ? firstLeaf(child) : spec;
 }
 
 function withoutId(props: BlockNode["props"]): BlockNode["props"] {

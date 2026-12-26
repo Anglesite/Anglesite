@@ -129,7 +129,7 @@ public struct BlockNode: Codable, Equatable, Sendable {
 
 
 /// A block that `Op.replaceBlocks` puts on the page (#2831) — matches TS `NewBlock`, which is a
-/// `BlockNode` with two more fields.
+/// `BlockNode` with three more fields.
 public struct NewBlock: Codable, Equatable, Sendable {
     public var node: BlockNode
     /// Copies the attributes of this replaced block, so that both halves of a split paragraph keep
@@ -137,20 +137,32 @@ public struct NewBlock: Codable, Equatable, Sendable {
     public var attrsFrom: BlockId?
     /// This is one of the replaced blocks (`node.id`), put back as it is, with everything inside it.
     public var existing: Bool
+    /// New blocks inside this one, such as the first item of a list.
+    public var children: [NewBlock]
 
-    public init(_ node: BlockNode, attrsFrom: BlockId? = nil, existing: Bool = false) {
+    public init(_ node: BlockNode, attrsFrom: BlockId? = nil, existing: Bool = false, children: [NewBlock] = []) {
         self.node = node
         self.attrsFrom = attrsFrom
         self.existing = existing
+        self.children = children
     }
 
-    private enum CodingKeys: String, CodingKey { case attrsFrom, existing }
+    /// `node` with its new children in place.
+    var placedNode: BlockNode {
+        guard !children.isEmpty else { return node }
+        var placed = node
+        placed.slots = ["default": children.map(\.node.id)]
+        return placed
+    }
+
+    private enum CodingKeys: String, CodingKey { case attrsFrom, existing, children }
 
     public init(from decoder: Decoder) throws {
         let container = try decoder.container(keyedBy: CodingKeys.self)
         node = try BlockNode(from: decoder)
         attrsFrom = try container.decodeIfPresent(BlockId.self, forKey: .attrsFrom)
         existing = try container.decodeIfPresent(Bool.self, forKey: .existing) ?? false
+        children = try container.decodeIfPresent([NewBlock].self, forKey: .children) ?? []
     }
 
     public func encode(to encoder: Encoder) throws {
@@ -158,6 +170,7 @@ public struct NewBlock: Codable, Equatable, Sendable {
         var container = encoder.container(keyedBy: CodingKeys.self)
         try container.encodeIfPresent(attrsFrom, forKey: .attrsFrom)
         if existing { try container.encode(true, forKey: .existing) }
+        if !children.isEmpty { try container.encode(children, forKey: .children) }
     }
 }
 

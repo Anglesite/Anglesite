@@ -43,7 +43,7 @@ function setUp(html: string) {
     if (event.type === "applied" && event.renamed) renameBlockIds(document, event.renamed);
   });
   const richText = new RichTextEditor(engine);
-  const typing = new BlockTyping(engine, richText);
+  const typing = new BlockTyping(engine, richText).listen();
   cleanUp.push(() => typing.dispose(), () => richText.dispose());
   return { host, engine, richText };
 }

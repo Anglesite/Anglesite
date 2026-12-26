@@ -3,10 +3,18 @@ import { ROOT_PARENT_ID } from "./types.js";
 
 type BlockTree = Pick<BlockModel, "rootIds" | "blocks">;
 
-function toBlock({ attrsFrom, existing, ...block }: NewBlock): BlockNode {
+/** Adds a new block, and the new blocks inside it, to `blocks`. */
+function addNew(blocks: BlockTree["blocks"], { attrsFrom, existing, children, ...block }: NewBlock): void {
   void attrsFrom;
   void existing;
-  return block;
+  blocks[block.id] = children ? { ...block, slots: { default: children.map((child) => child.id) } } : block;
+  for (const child of children ?? []) addNew(blocks, child);
+}
+
+function remove(blocks: BlockTree["blocks"], id: BlockId): void {
+  const block = blocks[id];
+  delete blocks[id];
+  for (const child of Object.values(block?.slots ?? {}).flat()) remove(blocks, child);
 }
 
 /** The block tree that `op` makes of `model`, or `null` when `op` names a block that isn't there.
@@ -30,7 +38,7 @@ export function applyOp(model: BlockTree, op: Op): BlockTree | null {
       ids.splice(index, 0, id);
       return true;
     });
-  const remove = (parentId: ParentRef, slot: string, id: BlockId): boolean =>
+  const takeOut = (parentId: ParentRef, slot: string, id: BlockId): boolean =>
     editSlot(parentId, slot, (ids) => {
       const i = ids.indexOf(id);
       if (i !== -1) ids.splice(i, 1);
@@ -44,18 +52,18 @@ export function applyOp(model: BlockTree, op: Op): BlockTree | null {
       break;
     }
     case "deleteBlock": {
-      if (!remove(op.parentId, op.slot, op.blockId)) return null;
+      if (!takeOut(op.parentId, op.slot, op.blockId)) return null;
       delete blocks[op.blockId];
       break;
     }
     case "moveBlock": {
-      if (!remove(op.fromParentId, op.fromSlot, op.blockId)) return null;
+      if (!takeOut(op.fromParentId, op.fromSlot, op.blockId)) return null;
       if (!insert(op.toParentId, op.toSlot, op.toIndex, op.blockId)) return null;
       break;
     }
     case "replaceBlocks": {
       const { removed, inserted } = op;
-      const kept = new Map(inserted.filter((b) => b.existing).map((b) => [b.id, model.blocks[b.id]]));
+      const kept = new Set(inserted.filter((b) => b.existing).map((b) => b.id));
       const replaced = editSlot(op.parentId, op.slot, (ids) => {
         const first = ids.indexOf(removed[0]?.id ?? "");
         if (first === -1 || removed.some((b, i) => ids[first + i] !== b.id)) return false;
@@ -63,8 +71,8 @@ export function applyOp(model: BlockTree, op: Op): BlockTree | null {
         return true;
       });
       if (!replaced) return null;
-      for (const { id } of removed) delete blocks[id];
-      for (const block of inserted) blocks[block.id] = kept.get(block.id) ?? toBlock(block);
+      for (const { id } of removed) if (!kept.has(id)) remove(blocks, id);
+      for (const block of inserted) if (!block.existing) addNew(blocks, block);
       break;
     }
     case "setProp": {
@@ -116,6 +124,11 @@ export function renameOpIds(op: Op, ids: ReadonlyMap<BlockId, BlockId>): Op {
     id: id(block.id),
     slots: Object.fromEntries(Object.entries(block.slots).map(([slot, children]) => [slot, children.map(id)])),
   });
+  const newBlock = (block: NewBlock): NewBlock => ({
+    ...node(block),
+    ...(block.attrsFrom === undefined ? {} : { attrsFrom: id(block.attrsFrom) }),
+    ...(block.children === undefined ? {} : { children: block.children.map(newBlock) }),
+  });
   switch (op.kind) {
     case "insertBlock":
       return { ...op, parentId: id(op.parentId) };
@@ -128,10 +141,7 @@ export function renameOpIds(op: Op, ids: ReadonlyMap<BlockId, BlockId>): Op {
         ...op,
         parentId: id(op.parentId),
         removed: op.removed.map(node),
-        inserted: op.inserted.map((block) => {
-          const renamed = node(block);
-          return block.attrsFrom === undefined ? renamed : { ...renamed, attrsFrom: id(block.attrsFrom) };
-        }),
+        inserted: op.inserted.map(newBlock),
       };
     case "setProp":
     case "editText":
@@ -139,6 +149,15 @@ export function renameOpIds(op: Op, ids: ReadonlyMap<BlockId, BlockId>): Op {
     case "setDesignToken":
       return op;
   }
+}
+
+/** Whether the page itself can show what `op` makes: it holds only text that the owner typed, or
+ *  blocks that are on the page already. Only Astro can render a component or a picture. */
+export function showsInPlace(op: Op): boolean {
+  if (op.kind === "editText") return true;
+  const inPlace = (block: NewBlock): boolean =>
+    block.existing === true || (block.children ? block.children.every(inPlace) : block.kind === "text");
+  return op.kind === "replaceBlocks" && op.inserted.every(inPlace);
 }
 
 /** Where a block is: its parent, the parent's slot, and its place among its siblings. */

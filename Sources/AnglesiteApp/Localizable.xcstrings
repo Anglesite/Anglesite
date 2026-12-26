@@ -2273,6 +2273,9 @@
     "Blocks" : {
 
     },
+    "Blocks to add" : {
+      "comment" : "VoiceOver: the block editor's list of blocks that opens when the owner types /."
+    },
     "Blog" : {
 
     },
@@ -2356,6 +2359,12 @@
     },
     "Built-in themes" : {
 
+    },
+    "Bulleted List" : {
+      "comment" : "Block editor / menu: a list with a dot before each item."
+    },
+    "bullets, points" : {
+      "comment" : "Block editor / menu: other words that find Bulleted List. Give the words an owner may type in your language, with commas."
     },
     "Bumps to %@" : {
 
@@ -3683,6 +3692,9 @@
     },
     "Discard your changes to the design settings?" : {
 
+    },
+    "Divider" : {
+      "comment" : "Block editor / menu: a line across the page between two parts."
     },
     "DMARC reports go to this address so you'll hear about delivery problems." : {
 
@@ -5123,6 +5135,9 @@
     "Likes" : {
 
     },
+    "line, separator" : {
+      "comment" : "Block editor / menu: other words that find Divider. Give the words an owner may type in your language, with commas."
+    },
     "Link Post" : {
 
     },
@@ -5908,6 +5923,9 @@
     "Number ranges, such as 1–5" : {
 
     },
+    "Numbered List" : {
+      "comment" : "Block editor / menu: a list with a number before each item."
+    },
     "OK" : {
 
     },
@@ -6166,6 +6184,9 @@
     "Ordered" : {
 
     },
+    "ordered, steps" : {
+      "comment" : "Block editor / menu: other words that find Numbered List. Give the words an owner may type in your language, with commas."
+    },
     "Other Analytics" : {
 
     },
@@ -6210,6 +6231,9 @@
     },
     "PDF (print)" : {
 
+    },
+    "picture, photo" : {
+      "comment" : "Block editor / menu: other words that find Image. Give the words an owner may type in your language, with commas."
     },
     "PNG (image)" : {
 
@@ -6725,6 +6749,12 @@
     "Quarantined copies" : {
 
     },
+    "quotation, citation" : {
+      "comment" : "Block editor / menu: other words that find Quote. Give the words an owner may type in your language, with commas."
+    },
+    "Quote" : {
+      "comment" : "Block editor / menu: a block for words that someone else said or wrote."
+    },
     "Renew %@ automatically every year?" : {
 
     },
@@ -7174,11 +7204,17 @@
     "Small" : {
 
     },
+    "small heading, subtitle" : {
+      "comment" : "Block editor / menu: other words that find Subheading. Give the words an owner may type in your language, with commas."
+    },
     "Soft" : {
 
     },
     "Standard" : {
 
+    },
+    "Subheading" : {
+      "comment" : "Block editor / menu: a smaller heading, under a Heading."
     },
     "SVG (web)" : {
 
@@ -8077,6 +8113,9 @@
     "Text size" : {
 
     },
+    "text, body" : {
+      "comment" : "Block editor / menu: other words that find Paragraph. Give the words an owner may type in your language, with commas."
+    },
     "The address must be in your Cloudflare account. If Anglesite can't make a change, sign out of Cloudflare in Settings, then sign in again at the next Publish Site." : {
 
     },
@@ -8112,6 +8151,9 @@
     },
     "This site's files changed after Anglesite asked, so it didn't add the server code." : {
 
+    },
+    "title, section" : {
+      "comment" : "Block editor / menu: other words that find Heading. Give the words an owner may type in your language, with commas."
     },
     "TLS report mailbox" : {
 
