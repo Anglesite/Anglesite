@@ -24,6 +24,7 @@ struct EmDashWorkersPlanSheetView: View {
                     .font(.callout)
                     .foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
+                BudgetAlertNote()
                 if let error = model.workersPlanQuestionError {
                     StatusLabel(error.summary, tone: .danger)
                         .font(.callout)

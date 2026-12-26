@@ -170,6 +170,7 @@ private struct AgentsSettingsView: View {
                         .foregroundStyle(.secondary)
                     Link("See Workers AI Prices", destination: Self.workersAIPricingURL)
                         .font(.caption)
+                    BudgetAlertNote(font: .caption)
                     Text("While Workers AI is the active model, your chat messages, the recent conversation, and the text of the page you're editing leave this Mac and go to Cloudflare with every request.")
                         .font(.caption)
                         .foregroundStyle(.secondary)
