@@ -74,6 +74,16 @@ function post(message: PlacementPickMessage | GoalElementPickMessage, win: WebKi
   return true;
 }
 
+/** The block editor starts to edit text on mouse down (`text-navigation.ts`). During a pick the
+ *  press chooses an element instead. */
+function blockPressWhile(isActive: () => boolean, doc: Document): void {
+  doc.addEventListener("mousedown", (event) => {
+    if (!isActive() || event.button !== 0) return;
+    event.preventDefault();
+    event.stopPropagation();
+  }, { capture: true });
+}
+
 /** Placement-pick mode: while active, a click on ANY element reports its `ElementInfo` via
  *  `anglesite:pick-placement`. `active` is closure-local and resets to `false` whenever this
  *  script re-runs, which any real navigation (HMR reload, route change, ⌘R) causes. The native
@@ -99,6 +109,7 @@ export function installPlacementPickMode(
     );
   };
   doc.addEventListener("click", handler, { capture: true });
+  blockPressWhile(() => active, doc);
 
   const pickWin = win as unknown as PickModeWindow;
   pickWin.anglesite = pickWin.anglesite ?? {};
@@ -160,6 +171,7 @@ export function installGoalPickMode(
     );
   };
   doc.addEventListener("click", clickHandler, { capture: true });
+  blockPressWhile(() => active, doc);
 
   const pickWin = win as unknown as PickModeWindow;
   pickWin.anglesite = pickWin.anglesite ?? {};

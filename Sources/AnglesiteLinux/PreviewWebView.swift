@@ -129,7 +129,7 @@ struct PreviewWebView: AdwaitaWidget {
                     await reply("_handleWritingHelpReply", requestId: requestId, payload: outcome)
                 case .imageReplaceReply(let requestId, let editReply):
                     await reply("_handleImageReplaceReply", requestId: requestId, payload: editReply)
-                case .contextMenu, .selectionChanged, .textEditingChanged, .focusInspector:
+                case .contextMenu, .selectionChanged, .textEditingChanged, .slashMenu, .textBar, .focusInspector:
                     // Engine chrome messages — unreachable without a mounted engine, and the GTK
                     // shell has no block-editor host chrome to drive yet.
                     return

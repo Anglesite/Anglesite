@@ -33,6 +33,30 @@ test("a change is the editor's own only when the file is exactly the settled ver
   assert.equal(await ledger.isOwnWrite("src/pages/about.md", () => "new text"), false);
 });
 
+test("an undo that puts back an older version of the editor's own reloads the page (#2831)", async () => {
+  const ledger = new EditorWriteLedger();
+  const path = "src/pages/index.astro";
+  for (const content of ["text", "heading"]) {
+    ledger.expect(content, path);
+    ledger.settle(content, fileVersion(content));
+  }
+  assert.equal(await ledger.isOwnWrite(path, () => "heading"), true);
+  assert.equal(await ledger.isOwnWrite(path, () => "text"), false);
+  // The page now shows the older version, so a redo has to reload it too.
+  assert.equal(await ledger.isOwnWrite(path, () => "heading"), false);
+});
+
+test("a write announced while an older one is awaited is awaited too", async () => {
+  const ledger = new EditorWriteLedger();
+  const path = "src/pages/index.astro";
+  ledger.expect("op1", path);
+  const decision = ledger.isOwnWrite(path, () => "two");
+  ledger.expect("op2", path);
+  ledger.settle("op1", fileVersion("one"));
+  setTimeout(() => ledger.settle("op2", fileVersion("two")), 20);
+  assert.equal(await decision, true);
+});
+
 test("a change with no announced write reloads as before", async () => {
   const ledger = new EditorWriteLedger();
   assert.equal(await ledger.isOwnWrite("src/pages/index.astro", () => "anything"), false);

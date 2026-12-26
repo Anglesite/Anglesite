@@ -24,6 +24,23 @@ struct FormatCommands: Commands {
         return nil
     }
 
+    /// Whether the text selected on the page can become `tag` (#2831).
+    private func canTurn(into tag: String) -> Bool {
+        guard let wysiwygController, let block = wysiwygController.selectedBlockId else { return false }
+        return wysiwygController.canTurn(block, into: tag)
+    }
+
+    /// Whether the list item selected on the page can move one level in or out (#2831).
+    private func canIndent(outward: Bool) -> Bool {
+        guard let wysiwygController, let block = wysiwygController.selectedBlockId else { return false }
+        return wysiwygController.canIndent(block, outward: outward)
+    }
+
+    private func indent(outward: Bool) {
+        guard let wysiwygController, let block = wysiwygController.selectedBlockId else { return }
+        wysiwygController.indentBlock(block, outward: outward)
+    }
+
     var body: some Commands {
         CommandMenu("Format") {
             Menu("Font") {
@@ -48,15 +65,38 @@ struct FormatCommands: Commands {
                 PlannedItem("Underline", shortcut: "u")
                 Button("Strikethrough") { markdownController?.perform(.strikethrough) }
                     .disabled(markdownController == nil)
-                Button("Code") { markdownController?.perform(.inlineCode) }
-                    .disabled(markdownController == nil)
+                Button("Code") {
+                    if let wysiwygController {
+                        wysiwygController.applyFormat("code")
+                    } else {
+                        markdownController?.perform(.inlineCode)
+                    }
+                }
+                .disabled(markdownController == nil && wysiwygController == nil)
+            }
+
+            // Canvas only: in the Markdown editor these are characters at the start of a line.
+            Menu("Turn Into") {
+                ForEach(WYSIWYGSlashMenuItems.turnIntoItems, id: \.id) { choice in
+                    Button(choice.title) {
+                        guard let wysiwygController, let block = wysiwygController.selectedBlockId else { return }
+                        wysiwygController.turnBlock(block, into: choice.id)
+                    }
+                    .disabled(!canTurn(into: choice.id))
+                }
             }
 
             Menu("Heading") {
                 ForEach(1...6, id: \.self) { level in
-                    Button("Heading \(level)") { markdownController?.perform(.heading(level)) }
-                        .keyboardShortcut(KeyEquivalent(Character("\(level)")), modifiers: [.command, .option])
-                        .disabled(markdownController == nil)
+                    Button("Heading \(level)") {
+                        if let wysiwygController, let block = wysiwygController.selectedBlockId {
+                            wysiwygController.turnBlock(block, into: "h\(level)")
+                        } else {
+                            markdownController?.perform(.heading(level))
+                        }
+                    }
+                    .keyboardShortcut(KeyEquivalent(Character("\(level)")), modifiers: [.command, .option])
+                    .disabled(markdownController == nil && !canTurn(into: "h\(level)"))
                 }
             }
 
@@ -69,8 +109,13 @@ struct FormatCommands: Commands {
 
                 Divider()
 
-                PlannedItem("Increase Indent Level", shortcut: "]")
-                PlannedItem("Decrease Indent Level", shortcut: "[")
+                // List items on a page (#2831), as with Tab and Shift-Tab.
+                Button("Increase Indent Level") { indent(outward: false) }
+                    .keyboardShortcut("]")
+                    .disabled(!canIndent(outward: false))
+                Button("Decrease Indent Level") { indent(outward: true) }
+                    .keyboardShortcut("[")
+                    .disabled(!canIndent(outward: true))
 
                 Divider()
 

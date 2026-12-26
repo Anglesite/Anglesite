@@ -129,6 +129,18 @@ export function clearBlockIds(root: ParentNode): void {
   marked.delete(root);
 }
 
+/** Gives each marked element its block's new id, after an op that renumbered them (#2831). */
+export function renameBlockIds(root: ParentNode, ids: ReadonlyMap<BlockId, BlockId>): void {
+  let set = marked.get(root);
+  if (!set) marked.set(root, (set = new Set()));
+  for (const el of Array.from(root.querySelectorAll(`[${BLOCK_ID_ATTR}]`))) {
+    const id = ids.get(el.getAttribute(BLOCK_ID_ATTR) ?? "");
+    if (id === undefined) continue;
+    el.setAttribute(BLOCK_ID_ATTR, id);
+    set.add(el); // a new paragraph, which this module didn't mark, is cleared with the others
+  }
+}
+
 /**
  * Re-marks `root` for `model`: clears this module's old marks, then sets `BLOCK_ID_ATTR` on each
  * block's element as described above. An element that already carries a block id it didn't set
@@ -178,6 +190,33 @@ export function stampBlockIds(model: BlockModel, root: ParentNode): BlockId[] {
     });
   }
   return stamped;
+}
+
+/**
+ * Gives each marked element of the page its block's place in `model` as its source position. An edit
+ * that the page shows without a reload (#2831) moves what comes after it in the source, and the page
+ * still has the positions of its render. Without this, the next `stampBlockIds` on the same page (Edit
+ * Page off and on again) would mark a paragraph as the block of another one.
+ */
+export function refreshSourceLocs(model: BlockModel, root: ParentNode): void {
+  const located = locatedElements(root).filter((l) => sameSourceFile(l.file, model.path));
+  const file = located[0]?.file;
+  if (file === undefined) return;
+  const places = new Map<Element, string>();
+  for (const el of Array.from(root.querySelectorAll(`[${BLOCK_ID_ATTR}]`))) {
+    const block = model.blocks[el.getAttribute(BLOCK_ID_ATTR) ?? ""];
+    if (block && isPageElement(block)) places.set(el, `${block.sourceLoc!.line}:${block.sourceLoc!.column}`);
+  }
+  // Not a block, or one that isn't known: its old place could now be another block's.
+  for (const { el } of located) if (!places.has(el)) setAnnotations(el, null);
+  for (const [el, loc] of places) setAnnotations(el, { file, loc });
+}
+
+function setAnnotations(el: Element, annotations: { file: string; loc: string } | null): void {
+  el.removeAttribute(SOURCE_FILE_ATTR);
+  el.removeAttribute(SOURCE_LOC_ATTR);
+  if (annotations) snapshotMap().set(el, annotations);
+  else snapshotMap().delete(el);
 }
 
 /** The earliest start after `block`'s own that isn't inside `block`'s subtree, or `undefined` if

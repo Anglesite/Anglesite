@@ -23,6 +23,20 @@ struct WYSIWYGCanvasControllerTests {
         #expect(reported?.inverse == .op(WYSIWYGOpInverter.invert(op)))
     }
 
+    @Test("the older of two text-editing messages doesn't count when it comes last (#2831)")
+    func ignoresLateTextEditingMessage() {
+        let initial = BlockModel(path: "src/pages/index.astro", version: "v0", rootIds: [], blocks: [:])
+        let controller = WYSIWYGCanvasController(initialModel: initial, transport: StubWYSIWYGHostTransport(model: initial))
+        controller.updateTextEditing(true, revision: 1)
+        #expect(controller.isEditingText)
+        // An arrow key ends the session in one paragraph (2) and starts one in the next (3).
+        controller.updateTextEditing(true, revision: 3)
+        controller.updateTextEditing(false, revision: 2)
+        #expect(controller.isEditingText)
+        controller.updateTextEditing(false, revision: 4)
+        #expect(!controller.isEditingText)
+    }
+
     @Test("submit adopts the fresh model on a version-mismatch rejection without calling onOpApplied")
     func submitAdoptsFreshModelOnRejection() async {
         let initial = BlockModel(path: "src/pages/index.astro", version: "v0", rootIds: [], blocks: [:])
@@ -290,6 +304,49 @@ struct WYSIWYGCanvasControllerTests {
         #expect(try JSONDecoder().decode([String: String].self, from: Data(stringsJSON.utf8)) == strings)
     }
 
+    @Test("mountScript passes the / menu's blocks as a fifth argument (#2831)")
+    func mountScriptPassesSlashMenuItems() {
+        let model = BlockModel(path: "src/pages/index.astro", version: "v0", rootIds: [], blocks: [:])
+        let item = WYSIWYGSlashMenuItem(id: "x", title: "X", symbolName: "minus", block: .init(kind: .element, componentName: "hr"))
+
+        let script = WYSIWYGCanvasController.mountScript(for: model, displayNames: [:], slashMenuItems: [item])
+
+        #expect(script.contains(", null, {}, [{"))
+        #expect(script.hasSuffix("}])"))
+        #expect(script.contains("\"componentName\":\"hr\""))
+    }
+
+    @Test("a panel beside a text goes to the other side, or along, where the screen ends (#2831)")
+    func floatingPanelStaysOnScreen() {
+        let screen = CGRect(x: 0, y: 0, width: 1000, height: 800)
+        let size = CGSize(width: 240, height: 200)
+        func origin(_ side: WYSIWYGFloatingPanel.Side, x: CGFloat, y: CGFloat) -> CGPoint {
+            WYSIWYGFloatingPanel.frame(size: size, side, text: CGRect(x: x, y: y, width: 40, height: 20), visible: screen).origin
+        }
+        #expect(origin(.below, x: 100, y: 400) == CGPoint(x: 100, y: 196))
+        #expect(origin(.below, x: 100, y: 100) == CGPoint(x: 100, y: 124))
+        #expect(origin(.above, x: 100, y: 400) == CGPoint(x: 100, y: 424))
+        #expect(origin(.above, x: 900, y: 700) == CGPoint(x: 760, y: 496))
+        // No room on either side: over the text, but all of it on the screen.
+        let tall = WYSIWYGFloatingPanel.frame(
+            size: CGSize(width: 240, height: 700), .above, text: CGRect(x: 100, y: 400, width: 40, height: 20), visible: screen)
+        #expect(screen.contains(tall))
+    }
+
+    @Test("the / menu has the text blocks, then every component of the palette (#2831)")
+    func slashMenuItems() throws {
+        let items = WYSIWYGSlashMenuItems.all(palette: WYSIWYGCanvasController.stubBlockPalette)
+
+        #expect(items.prefix(7).map(\.id) == ["p", "h2", "h3", "ul", "ol", "blockquote", "hr"])
+        #expect(Set(items.map(\.id)).count == items.count)
+        #expect(items.allSatisfy { !$0.title.isEmpty && !$0.symbolName.isEmpty })
+        let callout = try #require(items.first { $0.id == "Callout" })
+        #expect(callout.block == .init(kind: .astro, componentName: "Callout", manifestName: "Callout"))
+        // The page model calls a plain tag an element, and the engine pairs blocks by their kind.
+        #expect(items.first { $0.id == "img" }?.block == .init(kind: .element, componentName: "img"))
+        #expect(items.first { $0.id == "p" }?.keywords.isEmpty == false)
+    }
+
     @Test("WYSIWYGEngineStrings has text for every entry (#2408)")
     func engineStringsTableIsComplete() {
         // The key set itself is checked against the engine by `strings.test.ts`; here, only that
@@ -406,16 +463,13 @@ struct WYSIWYGCanvasControllerTests {
         #expect(decoded == [finding])
     }
 
-    @Test("stubBlockPalette's Callout entry exposes text, color, and boolean prop descriptors")
-    func stubPaletteCalloutHasTypedProps() {
-        let callout = WYSIWYGCanvasController.stubBlockPalette.first { $0.componentName == "Callout" }
-        guard let callout else {
-            Issue.record("Callout entry not found in palette")
-            return
-        }
-        let kinds = callout.props.map(\.kind).sorted(by: { $0.rawValue < $1.rawValue })
-        let expected: [WYSIWYGPropEditorKind] = [.boolean, .color, .text].sorted(by: { $0.rawValue < $1.rawValue })
-        #expect(kinds == expected)
+    @Test("the palette's Callout offers the four kinds that Callout.astro has, and shows its default")
+    func stubPaletteCalloutKinds() throws {
+        let callout = try #require(WYSIWYGCanvasController.stubBlockPalette.first { $0.componentName == "Callout" })
+        let variant = try #require(callout.props.first { $0.name == "variant" })
+        #expect(variant.kind == .enumeration)
+        #expect(variant.enumOptions == ["note", "tip", "warning", "danger"])
+        #expect(variant.defaultValue == "note")
     }
 
     @Test("stubBlockPalette's Heading entry exposes an enum level prop")
@@ -425,8 +479,12 @@ struct WYSIWYGCanvasControllerTests {
         #expect(heading?.props.first?.enumOptions == ["1", "2", "3", "4"])
     }
 
-    @Test("the palette's Raised Sign has the fields blocks.manifest.json names, and inserts by that manifest entry")
-    func stubPaletteRaisedSignMatchesManifest() async throws {
+    /// #2831: with no manifest name, or one the manifest doesn't have, a block got an import of a
+    /// file that isn't there, and the page couldn't be built.
+    @Test(
+        "each component in the palette has only fields blocks.manifest.json names, and inserts by that manifest entry",
+        arguments: ["Callout", "AudioPlayer", "VideoPlayer", "RaisedSign"])
+    func stubPaletteComponentMatchesManifest(componentName: String) async throws {
         struct Manifest: Decodable {
             struct Module: Decodable {
                 struct Editor: Decodable { let prop: String }
@@ -439,9 +497,10 @@ struct WYSIWYGCanvasControllerTests {
         let root = URL(fileURLWithPath: #filePath)
             .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
         let data = try Data(contentsOf: root.appendingPathComponent("Resources/Template/blocks.manifest.json"))
-        let module = try #require(try JSONDecoder().decode(Manifest.self, from: data).modules.first { $0.export == "RaisedSign" })
-        let entry = try #require(WYSIWYGCanvasController.stubBlockPalette.first { $0.componentName == "RaisedSign" })
-        #expect(entry.props.map(\.name) == module.propEditors.map(\.prop))
+        let module = try #require(try JSONDecoder().decode(Manifest.self, from: data).modules.first { $0.export == componentName })
+        let entry = try #require(WYSIWYGCanvasController.stubBlockPalette.first { $0.componentName == componentName })
+        #expect(!entry.props.isEmpty)
+        #expect(Set(entry.props.map(\.name)).isSubset(of: module.propEditors.map(\.prop)))
         #expect(entry.manifestName == module.name)
 
         let initial = BlockModel(path: "src/pages/index.astro", version: "v0", rootIds: [], blocks: [:])
@@ -449,6 +508,14 @@ struct WYSIWYGCanvasControllerTests {
         await controller.insertBlock(entry)
         let inserted = try #require(controller.selectedBlockId.flatMap { controller.model.blocks[$0] })
         #expect(inserted.manifestName == module.name)
+    }
+
+    @Test("every palette entry is an HTML tag or has a manifest name")
+    func stubPaletteHasNoGuessedImports() {
+        let guessed = WYSIWYGCanvasController.stubBlockPalette.filter {
+            $0.componentName.first?.isUppercase == true && $0.manifestName == nil
+        }
+        #expect(guessed.map(\.displayName).isEmpty)
     }
 
     // MARK: WYSIWYGBlockTextAccess conformance (#1227 PR 2 final review)
@@ -547,6 +614,14 @@ private extension OpResult {
     var isApplied: Bool { if case .applied = self { true } else { false } }
 }
 
+/// Answers every op with `next`, as the sidecar does after it numbered the blocks again.
+private final class AnsweringTransport: WYSIWYGHostTransport {
+    private let next: BlockModel
+    init(next: BlockModel) { self.next = next }
+    func sendOp(_ envelope: OpEnvelope) async -> OpResult { .applied(model: next) }
+    func onModelUpdate(_ listener: @escaping @Sendable (BlockModel) -> Void) async -> () -> Void { {} }
+}
+
 private final class FakeInvertibleTransport: WYSIWYGServerInvertibleTransport, @unchecked Sendable {
     private var model: BlockModel
     var nextServerInverse: WireInverse?
@@ -581,6 +656,26 @@ private final class FakeInvertibleTransport: WYSIWYGServerInvertibleTransport, @
 }
 
 extension WYSIWYGCanvasControllerTests {
+    @Test("a new block stays selected under the id it gets from the host (#2831)")
+    func newBlockKeepsSelection() async {
+        func text(_ id: BlockId) -> BlockNode {
+            BlockNode(id: id, kind: .text, componentName: "p", props: [:], slots: [:], sourceSpan: [0, 0], richText: [])
+        }
+        func page(_ version: String, _ ids: [BlockId]) -> BlockModel {
+            BlockModel(path: "src/pages/index.astro", version: version, rootIds: ids, blocks: Dictionary(uniqueKeysWithValues: ids.map { ($0, text($0)) }))
+        }
+        let controller = WYSIWYGCanvasController(
+            initialModel: page("v0", ["n1", "n2"]), transport: AnsweringTransport(next: page("v1", ["n1", "n2", "n3"])))
+        controller.selectedBlockId = "block-1"
+        let op = Op.replaceBlocks(
+            parentId: rootParentID, slot: "main", removed: [text("n1")],
+            inserted: [NewBlock(text("n1"), attrsFrom: "n1"), NewBlock(text("block-1"), attrsFrom: "n1")])
+
+        _ = await controller.sendOp(OpEnvelope(id: "1", targetVersion: "v0", op: op))
+
+        #expect(controller.selectedBlockId == "n2")
+    }
+
     @Test("submit reports a WireInverse from a WYSIWYGServerInvertibleTransport instead of the local guess (#1602 item 2)")
     func submitPrefersServerComputedInverseWhenAvailable() async {
         let initial = BlockModel(path: "src/pages/index.astro", version: "v0", rootIds: [], blocks: [:])

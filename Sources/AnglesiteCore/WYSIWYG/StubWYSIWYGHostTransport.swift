@@ -88,6 +88,13 @@ public actor StubWYSIWYGHostTransport: WYSIWYGHostTransport {
             return copyId
         }
 
+        /// Adds a new block, and the new blocks inside it. The existing ones are still there.
+        func addNew(_ new: NewBlock) {
+            guard !new.existing else { return }
+            blocks[new.node.id] = new.placedNode
+            for child in new.children { addNew(child) }
+        }
+
         switch op {
         case .insertBlock(let parentId, let slot, let index, let newId, let content):
             var slots = content.slots
@@ -107,6 +114,24 @@ public actor StubWYSIWYGHostTransport: WYSIWYGHostTransport {
         case .moveBlock(let blockId, let fromParentId, let fromSlot, _, let toParentId, let toSlot, let toIndex):
             guard spliceOut(parentId: fromParentId, slot: fromSlot, blockId: blockId) else { return nil }
             guard spliceIn(parentId: toParentId, slot: toSlot, index: toIndex, blockId: blockId) else { return nil }
+
+        case .replaceBlocks(let parentId, let slot, let removed, let inserted):
+            let siblings = parentId == rootParentID ? rootIds : blocks[parentId]?.slots[slot] ?? []
+            guard let first = removed.first, let index = siblings.firstIndex(of: first.id),
+                  siblings[index...].prefix(removed.count).elementsEqual(removed.map(\.id)) else { return nil }
+            let before = blocks
+            for block in removed {
+                guard spliceOut(parentId: parentId, slot: slot, blockId: block.id) else { return nil }
+                blocks.removeValue(forKey: block.id)
+            }
+            for (offset, new) in inserted.enumerated() {
+                if new.existing {
+                    blocks[new.node.id] = before[new.node.id] ?? new.node
+                } else {
+                    addNew(new)
+                }
+                guard spliceIn(parentId: parentId, slot: slot, index: index + offset, blockId: new.node.id) else { return nil }
+            }
 
         case .setProp(let blockId, let propName, let value, _):
             guard var node = blocks[blockId] else { return nil }

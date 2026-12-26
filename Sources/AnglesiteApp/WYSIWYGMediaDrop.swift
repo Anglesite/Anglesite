@@ -54,7 +54,8 @@ func insertDroppedMedia(
     }
     canvas.trackMedia([path])
     let content = BlockNodeContent(
-        kind: entry.kind, componentName: entry.componentName, props: [srcProp: .string(path)], slots: [:], sourceSpan: [0, 0])
+        kind: entry.kind, componentName: entry.componentName, props: [srcProp: .string(path)], slots: [:], sourceSpan: [0, 0],
+        manifestName: entry.manifestName)
     let actionName = kind == .audio ? String(localized: "Add Sound") : String(localized: "Add Video")
     let result = await canvas.insertBlockAndSelect(
         parentId: target.parentId, slot: target.slot, index: target.index, newId: UUID().uuidString,

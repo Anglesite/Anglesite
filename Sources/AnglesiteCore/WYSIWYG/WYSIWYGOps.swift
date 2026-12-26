@@ -42,6 +42,9 @@ public indirect enum PropValue: Codable, Equatable, Sendable {
 public struct RichTextRun: Codable, Equatable, Sendable {
     public enum Kind: String, Codable, Sendable {
         case text, strong, em, link, code
+        /// A line break inside the block (`<br>`). Its `text` is a newline, so that joined text
+        /// keeps the words on each side apart (#2831). Matches TS `"break"`.
+        case lineBreak = "break"
     }
     public var kind: Kind
     public var text: String
@@ -53,6 +56,40 @@ public struct RichTextRun: Codable, Equatable, Sendable {
         self.text = text
         self.href = href
         self.children = children
+    }
+
+    public static let lineBreak = RichTextRun(kind: .lineBreak, text: "\n")
+
+    /// The runs' text as the reader sees it: a newline for each line break and nowhere else. A line
+    /// wrap in the page's source is only a space there, so `plain(_:)` must not get it as a newline.
+    public static func plainText(_ runs: [RichTextRun]) -> String {
+        var text = ""
+        func dropSpace() { if text.last == " " { text.removeLast() } }
+        func read(_ run: RichTextRun) {
+            if run.kind == .lineBreak {
+                dropSpace()
+                text.unicodeScalars.append("\n")
+            } else if let children = run.children, !children.isEmpty {
+                children.forEach(read)
+            } else {
+                for scalar in run.text.unicodeScalars {
+                    if !" \t\n\r\u{c}".unicodeScalars.contains(scalar) {
+                        text.unicodeScalars.append(scalar)
+                    } else if let last = text.last, last != " ", last != "\n" {
+                        text.append(" ")
+                    }
+                }
+            }
+        }
+        runs.forEach(read)
+        dropSpace()
+        return text
+    }
+
+    /// Plain text as runs, with a line break for each newline between two lines.
+    public static func plain(_ text: String) -> [RichTextRun] {
+        let lines = text.trimmingCharacters(in: .newlines).split(separator: "\n", omittingEmptySubsequences: false)
+        return Array(lines.map { $0.isEmpty ? [] : [RichTextRun(kind: .text, text: String($0))] }.joined(separator: [.lineBreak]))
     }
 }
 
@@ -100,8 +137,15 @@ public struct BlockNode: Codable, Equatable, Sendable {
     /// false` (#2393). The engine shows the owner why in place of starting an edit. `nil`
     /// (absent on the wire) everywhere else.
     public var textLocked: Bool?
+    /// `true` when the source has an HTML comment between this block and the one before it
+    /// (`PageModel.Node.commentBefore`, #2831), so the engine doesn't join the two. `nil` everywhere
+    /// else.
+    public var commentBefore: Bool?
+    /// `true` when the source has an HTML comment beside this block's children
+    /// (`PageModel.Node.commentInside`, #2831), so the engine doesn't take the last item out of the list.
+    public var commentInside: Bool?
 
-    public init(id: BlockId, kind: BlockKind, componentName: String, props: [String: PropValue], slots: [String: [BlockId]], sourceSpan: [Int], richText: [RichTextRun]? = nil, manifestName: String? = nil, sourceLoc: PageModel.Loc? = nil, componentPath: String? = nil, textLocked: Bool? = nil) {
+    public init(id: BlockId, kind: BlockKind, componentName: String, props: [String: PropValue], slots: [String: [BlockId]], sourceSpan: [Int], richText: [RichTextRun]? = nil, manifestName: String? = nil, sourceLoc: PageModel.Loc? = nil, componentPath: String? = nil, textLocked: Bool? = nil, commentBefore: Bool? = nil, commentInside: Bool? = nil) {
         self.id = id
         self.kind = kind
         self.componentName = componentName
@@ -113,9 +157,57 @@ public struct BlockNode: Codable, Equatable, Sendable {
         self.sourceLoc = sourceLoc
         self.componentPath = componentPath
         self.textLocked = textLocked
+        self.commentBefore = commentBefore
+        self.commentInside = commentInside
     }
 }
 
+
+/// A block that `Op.replaceBlocks` puts on the page (#2831) — matches TS `NewBlock`, which is a
+/// `BlockNode` with three more fields.
+public struct NewBlock: Codable, Equatable, Sendable {
+    public var node: BlockNode
+    /// Copies the attributes of this replaced block, so that both halves of a split paragraph keep
+    /// its class. `nil` gives the new block `node.props`.
+    public var attrsFrom: BlockId?
+    /// This is one of the replaced blocks (`node.id`), put back as it is, with everything inside it.
+    public var existing: Bool
+    /// New blocks inside this one, such as the first item of a list.
+    public var children: [NewBlock]
+
+    public init(_ node: BlockNode, attrsFrom: BlockId? = nil, existing: Bool = false, children: [NewBlock] = []) {
+        self.node = node
+        self.attrsFrom = attrsFrom
+        self.existing = existing
+        self.children = children
+    }
+
+    /// `node` with its new children in place.
+    var placedNode: BlockNode {
+        guard !children.isEmpty else { return node }
+        var placed = node
+        placed.slots = ["default": children.map(\.node.id)]
+        return placed
+    }
+
+    private enum CodingKeys: String, CodingKey { case attrsFrom, existing, children }
+
+    public init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        node = try BlockNode(from: decoder)
+        attrsFrom = try container.decodeIfPresent(BlockId.self, forKey: .attrsFrom)
+        existing = try container.decodeIfPresent(Bool.self, forKey: .existing) ?? false
+        children = try container.decodeIfPresent([NewBlock].self, forKey: .children) ?? []
+    }
+
+    public func encode(to encoder: Encoder) throws {
+        try node.encode(to: encoder)
+        var container = encoder.container(keyedBy: CodingKeys.self)
+        try container.encodeIfPresent(attrsFrom, forKey: .attrsFrom)
+        if existing { try container.encode(true, forKey: .existing) }
+        if !children.isEmpty { try container.encode(children, forKey: .children) }
+    }
+}
 
 /// `BlockNode` without `id` — matches TS's `Omit<BlockNode, "id">`, used by `insertBlock`'s payload
 /// (the id travels separately as `newId`).
@@ -183,6 +275,32 @@ public struct BlockModel: Codable, Equatable, Sendable {
         self.rootIds = rootIds
         self.blocks = blocks
     }
+
+    /// The blocks in one slot of `parentId`, or the page's top blocks for ``rootParentID``.
+    public func children(of parentId: ParentRef, slot: String) -> [BlockId] {
+        parentId == rootParentID ? rootIds : blocks[parentId]?.slots[slot] ?? []
+    }
+
+    /// The id that this model has for a block that `op` put on the page `before` (#2831). The engine
+    /// makes up an id for a new block, and the sidecar then numbers the blocks in page order. The
+    /// parent comes before the change, so it keeps its id. `nil` when `op` placed no block `id`.
+    public func placedId(of id: BlockId, by op: Op, on before: BlockModel) -> BlockId? {
+        guard case .replaceBlocks(let parentId, let slot, let removed, let inserted) = op,
+              let first = removed.first,
+              let index = before.children(of: parentId, slot: slot).firstIndex(of: first.id)
+        else { return nil }
+        return Self.find(id, in: inserted, at: children(of: parentId, slot: slot).dropFirst(index), of: self)
+    }
+
+    /// The id at the place of the new block `id`, where `ids` are the model's ids for `new`.
+    private static func find(_ id: BlockId, in new: [NewBlock], at ids: ArraySlice<BlockId>, of model: BlockModel) -> BlockId? {
+        for (block, placed) in zip(new, ids) {
+            if block.node.id == id { return placed }
+            let inside = model.children(of: placed, slot: "default")
+            if let found = find(id, in: block.children, at: inside[...], of: model) { return found }
+        }
+        return nil
+    }
 }
 
 /// Engine -> host semantic ops (spec §3.2). Every case here MUST have a matching case in
@@ -191,6 +309,10 @@ public enum Op: Equatable, Sendable {
     case insertBlock(parentId: ParentRef, slot: String, index: Int, newId: BlockId, block: BlockNodeContent)
     case deleteBlock(parentId: ParentRef, slot: String, index: Int, blockId: BlockId, block: BlockNode)
     case moveBlock(blockId: BlockId, fromParentId: ParentRef, fromSlot: String, fromIndex: Int, toParentId: ParentRef, toSlot: String, toIndex: Int)
+    /// Replaces siblings that follow each other with other blocks, in one edit (#2831). Each list
+    /// has at least one block. An id in both lists is the same block, changed; an id the engine
+    /// made up for a new block lasts until the answer comes.
+    case replaceBlocks(parentId: ParentRef, slot: String, removed: [BlockNode], inserted: [NewBlock])
     case setProp(blockId: BlockId, propName: String, value: PropValue, previousValue: PropValue)
     case editText(blockId: BlockId, runs: [RichTextRun], previousRuns: [RichTextRun])
     case setDesignToken(tokenName: String, value: String, previousValue: String)
@@ -200,6 +322,7 @@ extension Op: Codable {
     private enum CodingKeys: String, CodingKey {
         case kind, parentId, slot, index, newId, block
         case blockId, fromParentId, fromSlot, fromIndex, toParentId, toSlot, toIndex
+        case removed, inserted
         case propName, value, previousValue
         case runs, previousRuns
         case tokenName
@@ -232,6 +355,12 @@ extension Op: Codable {
                 toParentId: try container.decode(ParentRef.self, forKey: .toParentId),
                 toSlot: try container.decode(String.self, forKey: .toSlot),
                 toIndex: try container.decode(Int.self, forKey: .toIndex))
+        case "replaceBlocks":
+            self = .replaceBlocks(
+                parentId: try container.decode(ParentRef.self, forKey: .parentId),
+                slot: try container.decode(String.self, forKey: .slot),
+                removed: try container.decode([BlockNode].self, forKey: .removed),
+                inserted: try container.decode([NewBlock].self, forKey: .inserted))
         case "setProp":
             self = .setProp(
                 blockId: try container.decode(BlockId.self, forKey: .blockId),
@@ -279,6 +408,12 @@ extension Op: Codable {
             try container.encode(toParentId, forKey: .toParentId)
             try container.encode(toSlot, forKey: .toSlot)
             try container.encode(toIndex, forKey: .toIndex)
+        case .replaceBlocks(let parentId, let slot, let removed, let inserted):
+            try container.encode("replaceBlocks", forKey: .kind)
+            try container.encode(parentId, forKey: .parentId)
+            try container.encode(slot, forKey: .slot)
+            try container.encode(removed, forKey: .removed)
+            try container.encode(inserted, forKey: .inserted)
         case .setProp(let blockId, let propName, let value, let previousValue):
             try container.encode("setProp", forKey: .kind)
             try container.encode(blockId, forKey: .blockId)

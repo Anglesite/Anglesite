@@ -33,19 +33,22 @@ public actor SidecarWYSIWYGHostTransport: WYSIWYGServerInvertibleTransport {
         let message = WYSIWYGOpTranslator.translate(
             envelope.op, requestId: envelope.id, path: path, baseVersion: envelope.targetVersion, rootId: rootId)
         var insertBlockContent: BlockNodeContent?
-        var isDuplicate = false
+        var noInverseMessage: String?
+        if case .replaceBlocks = envelope.op {
+            noInverseMessage = "The paragraph was changed, but this change can't be undone."
+        }
         if case .insertBlock(_, _, _, _, let block) = envelope.op {
             // A duplicate (#2351) is a copy of the original's source markup, and a pasted block's
             // markup (#2316) is the block's whole source: both already carry their props and text,
             // so neither gets `applyInsertFollowUp` calls.
             if block.duplicateOf != nil {
-                isDuplicate = true
+                noInverseMessage = "The block was duplicated, but this change can't be undone."
             } else if block.markup == nil {
                 insertBlockContent = block
             }
         }
         return await applyMessageAndAdapt(
-            message, insertBlockContent: insertBlockContent, requiresServerInverse: isDuplicate, requestId: envelope.id)
+            message, insertBlockContent: insertBlockContent, noInverseMessage: noInverseMessage, requestId: envelope.id)
     }
 
     public func applyServerInverse(_ inverse: WireInverse, requestId: String) async -> (result: OpResult, serverInverse: WireInverse?) {
@@ -64,7 +67,7 @@ public actor SidecarWYSIWYGHostTransport: WYSIWYGServerInvertibleTransport {
         // already-serialized markup — so unlike a fresh `insertBlock` translated from an `Op`,
         // replaying one never needs the props/richText follow-up dance below.
         let message = EditMessage(id: requestId, path: path, selector: nil, op: inverse.op, component: inverse.component, value: nil)
-        return await applyMessageAndAdapt(message, insertBlockContent: nil, requiresServerInverse: false, requestId: requestId)
+        return await applyMessageAndAdapt(message, insertBlockContent: nil, noInverseMessage: nil, requestId: requestId)
     }
 
     /// Shared apply+re-fetch+adapt core for `sendOpReportingServerInverse`/`applyServerInverse` —
@@ -73,13 +76,12 @@ public actor SidecarWYSIWYGHostTransport: WYSIWYGServerInvertibleTransport {
     /// `insertBlockContent` is non-nil only for a translated `Op.insertBlock` (never for a
     /// replayed `WireInverse` — see `applyServerInverse`'s doc comment above).
     ///
-    /// `requiresServerInverse` is true for a duplicate (#2351). Its only correct undo is the
-    /// sidecar's `deleteBlock` of the copy: the client-side fallback
-    /// (`WYSIWYGOpInverter.invert`) names the app-side `newId`, which the sidecar has never seen.
-    /// So an applied reply with no inverse is reported as a rejection that still carries the
+    /// `noInverseMessage` is set for a duplicate (#2351) and for `replaceBlocks` (#2831). Their only
+    /// correct undo is the sidecar's own: the client-side fallback (`WYSIWYGOpInverter.invert`)
+    /// names app-side ids, which the sidecar has never seen. So an applied reply with no inverse is reported as a rejection that still carries the
     /// fresh model: the canvas shows the copy, and no wrong undo step is registered.
     private func applyMessageAndAdapt(
-        _ message: EditMessage, insertBlockContent: BlockNodeContent?, requiresServerInverse: Bool, requestId: String
+        _ message: EditMessage, insertBlockContent: BlockNodeContent?, noInverseMessage: String?, requestId: String
     ) async -> (result: OpResult, serverInverse: WireInverse?) {
         let reply = await editRouter.apply(message)
         switch reply.status {
@@ -99,13 +101,13 @@ public actor SidecarWYSIWYGHostTransport: WYSIWYGServerInvertibleTransport {
                     serverInverse = nil
                 }
                 let freshModel = PageModelBlockAdapter.adapt(fresh)
-                if requiresServerInverse, serverInverse == nil {
+                if let noInverseMessage, serverInverse == nil {
                     await LogCenter.shared.append(
                         source: "wysiwyg", stream: .stderr,
                         text: "\(message.op) applied to \(path) but the reply had no inverse; no undo step registered")
                     return (.rejected(
                         reason: .hostError,
-                        message: "The block was duplicated, but this change can't be undone.",
+                        message: noInverseMessage,
                         freshModel: freshModel), nil)
                 }
                 return (.applied(model: freshModel), serverInverse)

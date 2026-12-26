@@ -2,11 +2,18 @@ import { WysiwygEngine } from "../engine.js";
 import { RichTextEditor } from "../rich-text.js";
 import { QualityGateChips } from "../quality-gates.js";
 import { KeyboardNavigation } from "../keyboard-nav.js";
+import { TextNavigation } from "../text-navigation.js";
+import { BlockTyping } from "../block-typing.js";
+import { SlashMenu } from "../slash-menu.js";
+import { MarkdownTyping } from "../markdown-typing.js";
+import { PasteHandler } from "../paste.js";
+import type { SlashMenuItem, SlashMenuState } from "../slash-menu.js";
 import { AccessibilityAnnotator } from "../accessibility.js";
 import { SelectionToolbar } from "./selection-toolbar.js";
+import type { TextBarState } from "./selection-toolbar.js";
 import { NativeHostTransport } from "./native-host-transport.js";
 import { SelfWriteAnnouncingTransport, postToDevServer } from "./self-write-transport.js";
-import { clearBlockIds, countMarkable, snapshotSourceAnnotations, stampBlockIds } from "./block-stamping.js";
+import { clearBlockIds, countMarkable, refreshSourceLocs, renameBlockIds, snapshotSourceAnnotations, stampBlockIds } from "./block-stamping.js";
 import { DragReorderController, computeDropTarget } from "../drag-drop.js";
 import { renderHoverOutline } from "./hover-outline.js";
 import { wireImageDrop } from "./image-drop.js";
@@ -34,11 +41,19 @@ declare global {
     __anglesiteWysiwygEngine?: WysiwygEngine;
     __anglesiteWysiwygRichTextEditor?: RichTextEditor;
     __anglesiteWysiwygQualityGates?: QualityGateChips;
+    /** The host calls its `perform` for a click in the native bar. */
     __anglesiteWysiwygSelectionToolbar?: SelectionToolbar;
     __anglesiteWysiwygKeyboardNav?: KeyboardNavigation;
+    /** The host calls its `choose` when the owner clicks an item in the native list. */
+    __anglesiteWysiwygSlashMenu?: SlashMenu;
+    /** The host calls its `turnInto` for Turn Into and Format ▸ Heading, and its `indent` for
+     *  Format ▸ Text ▸ Increase and Decrease Indent Level. */
+    __anglesiteWysiwygBlockTyping?: BlockTyping;
+    /** The host calls its `pasteText` for Paste and Match Style. */
+    __anglesiteWysiwygPaste?: PasteHandler;
     __anglesiteWysiwygAccessibility?: AccessibilityAnnotator;
     __anglesiteWysiwygMount?: {
-      mount: (initialModel: BlockModel, displayNames?: Record<string, string>, selectedBlockId?: BlockId | null, strings?: Record<string, string>) => WysiwygEngine;
+      mount: (initialModel: BlockModel, displayNames?: Record<string, string>, selectedBlockId?: BlockId | null, strings?: Record<string, string>, slashMenuItems?: SlashMenuItem[]) => WysiwygEngine;
       unmount: () => void;
       dropTargetAt: (x: number, y: number) => { parentId: string; slot: string; index: number };
     };
@@ -58,6 +73,8 @@ declare global {
  */
 function wireSelection(engine: WysiwygEngine): () => void {
   const onClick = (event: MouseEvent) => {
+    // The press put the caret in a text and selected it. A drag in that text can end anywhere.
+    if (textNavigation?.pressIsInText) return;
     const blockId = engine.hitTest({ x: event.clientX, y: event.clientY });
     engine.selection.select(blockId);
   };
@@ -88,6 +105,9 @@ function wireSelection(engine: WysiwygEngine): () => void {
 function wireScrollIntoView(engine: WysiwygEngine): () => void {
   return engine.onEvent((event) => {
     if (event.type !== "selection-changed" || !event.blockId) return;
+    // Focus already scrolled to a text being edited. If a press started the edit, nothing may move
+    // under the pointer.
+    if (event.blockId === window.__anglesiteWysiwygRichTextEditor?.activeBlockId) return;
     // `?.` on the method itself, not just the element: jsdom (this file's own test environment)
     // has no layout engine and doesn't implement `Element.scrollIntoView` at all, unlike every
     // real browser engine (including WebKit/WKWebView, this code's actual runtime) — see
@@ -96,9 +116,13 @@ function wireScrollIntoView(engine: WysiwygEngine): () => void {
   });
 }
 
+/** A press on the handle that moves less than this is a click. */
+const DRAG_DISTANCE = 4;
+
 /**
- * A small drag-handle element positioned over the selected block (via `computeHandleRect`),
- * dragging which starts an in-canvas reorder through `DragReorderController` (design doc §4/§5,
+ * A small drag-handle element positioned over the selected block (via `computeHandleRect`). A click
+ * on it opens the block's menu, the same one as a right-click on the block (#2831).
+ * Dragging it starts an in-canvas reorder through `DragReorderController` (design doc §4/§5,
  * fixing "DragReorderController is currently one-per-document" for the single-document case this
  * slice mounts — see the plan's Global Constraints for why multi-frame support stays deferred).
  * A dedicated handle, not a raw pointerdown-anywhere-on-the-block listener, so dragging doesn't
@@ -134,6 +158,7 @@ function renderSelectionHandle(engine: WysiwygEngine, dragReorder: Pick<DragReor
     ].join("; "),
   );
   handle.textContent = "⠿";
+  handle.title = t("handle.hint");
   handle.setAttribute("aria-hidden", "true");
   document.body.appendChild(handle);
 
@@ -154,11 +179,34 @@ function renderSelectionHandle(engine: WysiwygEngine, dragReorder: Pick<DragReor
 
   const onPointerDown = (event: PointerEvent) => {
     const blockId = engine.selection.current;
-    if (!blockId) return;
+    dragged = false;
+    if (!blockId || event.button !== 0 || event.ctrlKey) return; // a Control-click opens the menu
     event.preventDefault();
-    dragReorder.startDrag(blockId);
+    pressedAt = { x: event.clientX, y: event.clientY };
+    document.addEventListener("pointermove", onPointerMove);
+    document.addEventListener("pointerup", endPress);
+    document.addEventListener("pointercancel", endPress);
+  };
+  let pressedAt = { x: 0, y: 0 };
+  let dragged = false;
+  const onPointerMove = (event: PointerEvent) => {
+    if (event.buttons === 0) return endPress(); // it was let go where the page couldn't see it
+    if (Math.hypot(event.clientX - pressedAt.x, event.clientY - pressedAt.y) < DRAG_DISTANCE) return;
+    endPress();
+    dragged = true;
+    // Read now: an edit that was saved since the press can have renamed the block.
+    const blockId = engine.selection.current;
+    if (blockId) dragReorder.startDrag(blockId);
+  };
+  const endPress = () => {
+    document.removeEventListener("pointermove", onPointerMove);
+    document.removeEventListener("pointerup", endPress);
+    document.removeEventListener("pointercancel", endPress);
   };
   handle.addEventListener("pointerdown", onPointerDown);
+  // The press must not take the focus from the text being edited: Turn Into goes on in it.
+  const onMouseDown = (event: MouseEvent) => event.preventDefault();
+  handle.addEventListener("mousedown", onMouseDown);
 
   // `preventDefault()` on `pointerdown` suppresses the compatibility *mouse* events but not
   // `click` (Pointer Events spec), so without this a click or a completed drag on the handle
@@ -166,8 +214,26 @@ function renderSelectionHandle(engine: WysiwygEngine, dragReorder: Pick<DragReor
   // to `document.body`, finds no block id, and clears the selection — hiding the very handle that
   // was just grabbed. Harmless while the handle was an invisible hit target nobody aimed at;
   // load-bearing now that it's a real affordance.
-  const onClick = (event: MouseEvent) => event.stopPropagation();
+  const openMenu = () => {
+    const blockId = engine.selection.current;
+    if (!blockId) return;
+    const { left, bottom } = handle.getBoundingClientRect();
+    postContextMenu(blockId, { x: left, y: bottom });
+  };
+  const onClick = (event: MouseEvent) => {
+    event.stopPropagation();
+    if (!dragged && !event.ctrlKey) openMenu();
+  };
   handle.addEventListener("click", onClick);
+  // A right-click too. The document's own listener looks for a block under the pointer, and there is
+  // none under the handle.
+  const onContextMenu = (event: MouseEvent) => {
+    event.preventDefault();
+    event.stopPropagation();
+    endPress();
+    openMenu();
+  };
+  handle.addEventListener("contextmenu", onContextMenu);
 
   const unsubscribe = engine.onEvent((event) => {
     if (event.type === "selection-changed") reposition(event.blockId);
@@ -185,8 +251,11 @@ function renderSelectionHandle(engine: WysiwygEngine, dragReorder: Pick<DragReor
   reposition(engine.selection.current);
 
   return () => {
+    endPress();
     handle.removeEventListener("pointerdown", onPointerDown);
+    handle.removeEventListener("mousedown", onMouseDown);
     handle.removeEventListener("click", onClick);
+    handle.removeEventListener("contextmenu", onContextMenu);
     window.removeEventListener("scroll", onViewportChange, true);
     window.removeEventListener("resize", onViewportChange);
     unsubscribe();
@@ -247,11 +316,14 @@ function renderDropIndicator(): { update: (target: DropTarget | null) => void; d
 // window globals mount() sets) — mirrors no existing precedent in this file because mount.ts had
 // no internal functions worth unit-testing before this task; kept to the functions that need it
 // rather than exporting everything.
-export const __testables = { wireSelection, wireScrollIntoView, renderSelectionHandle, renderDropIndicator };
+export const __testables = { wireSelection, wireScrollIntoView, renderSelectionHandle, renderDropIndicator, wireTypingFailure };
 
 let disposeStamping: (() => void) | null = null;
 let disposeSetAside: (() => void) | null = null;
 let disposeSelection: (() => void) | null = null;
+let textNavigation: TextNavigation | null = null;
+let markdownTyping: MarkdownTyping | null = null;
+let disposeTypingFailure: (() => void) | null = null;
 let disposeScroll: (() => void) | null = null;
 let disposeHandle: (() => void) | null = null;
 let disposeHover: (() => void) | null = null;
@@ -263,6 +335,10 @@ let dragReorder: DragReorderController | null = null;
 // of `unmount()` below, factored out so `mount()` can call it too (#1225 final-review round 2,
 // Finding B) rather than only being reachable from the native `unmountEngine()` call. Safe to call
 // when nothing is mounted: all globals are `undefined` and the optional-chained calls no-op.
+/** Whether an edit was still on its way when Edit Page went off. Its answer never comes to this page,
+ *  so the page can't be paired with its blocks again, and the next mount loads it again (#2831). */
+let isPageOutOfStep = false;
+
 function disposeMounted(): void {
   disposeStamping?.();
   disposeStamping = null;
@@ -270,6 +346,21 @@ function disposeMounted(): void {
   disposeSetAside = null;
   disposeSelection?.();
   disposeSelection = null;
+  // While the text editor is still there, because it holds the menu's text back.
+  window.__anglesiteWysiwygSlashMenu?.dispose();
+  window.__anglesiteWysiwygSlashMenu = undefined;
+  window.__anglesiteWysiwygSelectionToolbar?.dispose();
+  window.__anglesiteWysiwygSelectionToolbar = undefined;
+  textNavigation?.dispose();
+  textNavigation = null;
+  window.__anglesiteWysiwygBlockTyping?.dispose();
+  window.__anglesiteWysiwygBlockTyping = undefined;
+  markdownTyping?.dispose();
+  markdownTyping = null;
+  window.__anglesiteWysiwygPaste?.dispose();
+  window.__anglesiteWysiwygPaste = undefined;
+  disposeTypingFailure?.();
+  disposeTypingFailure = null;
   disposeScroll?.();
   disposeScroll = null;
   disposeHandle?.();
@@ -291,13 +382,12 @@ function disposeMounted(): void {
   dropIndicator = null;
   window.__anglesiteWysiwygRichTextEditor?.dispose();
   window.__anglesiteWysiwygQualityGates?.dispose();
-  window.__anglesiteWysiwygSelectionToolbar?.dispose();
   window.__anglesiteWysiwygKeyboardNav?.dispose();
   window.__anglesiteWysiwygAccessibility?.dispose();
+  if (window.__anglesiteWysiwygEngine?.opQueue.isWaiting) isPageOutOfStep = true;
   window.__anglesiteWysiwygEngine?.dispose();
   window.__anglesiteWysiwygRichTextEditor = undefined;
   window.__anglesiteWysiwygQualityGates = undefined;
-  window.__anglesiteWysiwygSelectionToolbar = undefined;
   window.__anglesiteWysiwygKeyboardNav = undefined;
   window.__anglesiteWysiwygAccessibility = undefined;
   window.__anglesiteWysiwygEngine = undefined;
@@ -305,10 +395,9 @@ function disposeMounted(): void {
 
 /**
  * Marks the page's elements with block ids now and after each host model push (`model-updated`,
- * e.g. #2215's refresh after an outside edit). Not after `applied`: the only ops that skip the
- * reload are text edits that keep the block tree's shape (`SelfWriteAnnouncingTransport` reloads
- * any that don't), and the sidecar numbers nodes in tree order, so every id still names the same
- * element. Anything else reloads the page and mounts afresh.
+ * e.g. #2215's refresh after an outside edit). After an applied op the elements are the same ones,
+ * so they only get their blocks' new ids: the sidecar numbers nodes in tree order. When those can't
+ * be worked out, `SelfWriteAnnouncingTransport` lets the page reload and mount afresh.
  *
  * Each pass is logged to the debug pane, as a warning when a page with blocks gets none marked,
  * the failure mode #2239 was.
@@ -318,8 +407,27 @@ function postLog(message: string, isWarning = false): void {
   window.webkit?.messageHandlers?.wysiwyg?.postMessage({ type: "log", level: isWarning ? "warning" : "info", message });
 }
 
+/** Has the host open the block's menu at `point`, in the page's viewport. */
+function postContextMenu(blockId: BlockId, point: { x: number; y: number }): void {
+  window.webkit?.messageHandlers?.wysiwyg?.postMessage({ type: "context-menu", blockId, ...point });
+}
+
+let lastRevision = 0;
+/** The host handles messages in no fixed order, so each one says how new it is. The clock keeps the
+ *  numbers rising when the page loads again. */
+function nextRevision(): number {
+  return (lastRevision = Math.max(lastRevision + 1, Date.now()));
+}
+
+/** Says what a native control over the page shows. */
+function postNative(type: "slash-menu" | "text-bar", state: SlashMenuState | TextBarState | null): void {
+  window.webkit?.messageHandlers?.wysiwyg?.postMessage({ type, revision: nextRevision(), state });
+}
+
 const SET_ASIDE_NOTICE_KEY = "anglesite-wysiwyg-set-aside-notice";
 const SET_ASIDE_NOTICE_MS = 10_000;
+/** Longer than most: the owner is looking at what was pasted, not at the corner. */
+const PASTE_NOTICE_MS = 8000;
 
 /**
  * Tells the owner when an edit couldn't be saved because the same file also changed in another
@@ -332,14 +440,51 @@ function wireSetAsideNotice(engine: WysiwygEngine): () => void {
   if (pending) showToast(pending, SET_ASIDE_NOTICE_MS);
   return engine.onEvent((event) => {
     if (event.type !== "rejected" || event.reason !== "set-aside" || !event.message) return;
-    showToast(event.message, SET_ASIDE_NOTICE_MS);
-    try {
-      sessionStorage.setItem(SET_ASIDE_NOTICE_KEY,
-        JSON.stringify({ message: event.message, until: Date.now() + SET_ASIDE_NOTICE_MS }));
-    } catch {
-      // Storage unavailable: the toast above is all the owner gets, until the reload.
-    }
+    showLastingNotice(event.message);
   });
+}
+
+/** Shows `message` now, and again after the reload that is about to happen. */
+function showLastingNotice(message: string): void {
+  showToast(message, SET_ASIDE_NOTICE_MS);
+  try {
+    sessionStorage.setItem(SET_ASIDE_NOTICE_KEY,
+      JSON.stringify({ message, until: Date.now() + SET_ASIDE_NOTICE_MS }));
+  } catch {
+    // Storage unavailable: the toast above is all the owner gets, until the reload.
+  }
+}
+
+/** Typing splits and joins blocks on the page before the write is confirmed (`BlockTyping`). When
+ *  the host doesn't confirm it, the page may show something that isn't saved, so it loads again. So it
+ *  does when the host has other blocks than the page, or the next edit could go to the wrong one. The
+ *  notice doesn't say which: a write can land and still fail afterwards (#2831). */
+function wireTypingFailure(engine: WysiwygEngine, richText: RichTextEditor, reload: () => void): () => void {
+  let reloading = false;
+  return engine.onEvent((event) => {
+    const isRefused = event.type === "rejected" && event.op.kind === "replaceBlocks";
+    const isOutOfStep = event.type === "applied" && event.outOfStep === true;
+    if ((!isRefused && !isOutOfStep) || reloading) return;
+    reloading = true;
+    postLog(isRefused
+      ? `a new or joined paragraph was not saved (${event.reason}): ${event.message ?? "no detail"}`
+      : "the page and its source have other blocks after an edit", true);
+    richText.abandon();
+    engine.selection.clear(); // it can name the new block, which the page won't have
+    if (!isRefused || event.reason !== "set-aside") showLastingNotice(t("typing.reloaded"));
+    reload();
+  });
+}
+
+/** An empty paragraph has no height, so the owner couldn't click it. Only the editor shows it. */
+function showEmptyText(): void {
+  const id = "__anglesite-wysiwyg-empty-text";
+  if (document.getElementById(id)) return;
+  const style = document.createElement("style");
+  style.id = id;
+  style.textContent =
+    `[${BLOCK_ID_ATTR}]:is(p, h1, h2, h3, h4, h5, h6, li, dt, dd):empty::before { content: "\\200b"; }`;
+  document.head.appendChild(style);
 }
 
 /** The set-aside notice left by the page before a reload, if still fresh; cleared once read. */
@@ -367,6 +512,10 @@ function wireBlockStamping(engine: WysiwygEngine): () => void {
   stamp(engine.modelSync.current);
   const unsubscribe = engine.onEvent((event) => {
     if (event.type === "model-updated") stamp(event.model);
+    if (event.type !== "applied") return;
+    if (event.renamed) renameBlockIds(document, event.renamed);
+    // With an edit still on its way, the page is ahead of what the host answered.
+    if (!engine.opQueue.isWaiting) refreshSourceLocs(event.model, document);
   });
   return () => {
     unsubscribe();
@@ -399,6 +548,7 @@ window.__anglesiteWysiwygMount = {
     displayNames: Record<string, string> = {},
     selectedBlockId: BlockId | null = null,
     strings: Record<string, string> = {},
+    slashMenuItems: SlashMenuItem[] = [],
   ): WysiwygEngine {
     // The app's translations of the engine's own text (#2408), installed before anything below
     // can render a label or a notice.
@@ -411,12 +561,12 @@ window.__anglesiteWysiwygMount = {
     const transport = new NativeHostTransport();
     // Only the ops path is wrapped: it tells the dev server which writes are the editor's own, so
     // a text edit no longer reloads the page and replaces this engine (#2214).
-    // `currentModel` lets the wrapper see the tree an edit started from, so a formatting edit
-    // (which adds nodes and renumbers later blocks) still reloads.
+    // `currentModel` lets the wrapper see the tree an edit started from, to check that the page
+    // shows what was written.
     let mounted: WysiwygEngine | null = null;
     const engine = new WysiwygEngine(
       initialModel,
-      new SelfWriteAnnouncingTransport(transport, initialModel.path, postToDevServer, () => mounted?.modelSync.current ?? initialModel),
+      new SelfWriteAnnouncingTransport(transport, initialModel.path, postToDevServer, () => mounted?.modelSync.confirmed ?? initialModel),
     );
     mounted = engine;
     // First, before anything below looks an element up by block id: on a real site nothing else
@@ -428,8 +578,12 @@ window.__anglesiteWysiwygMount = {
     // The host gates its block Cut/Paste on this (#2316): while a text session is open, Edit ▸
     // Cut/Paste act on the text, as the owner expects, not on the whole block.
     window.__anglesiteWysiwygRichTextEditor = new RichTextEditor(engine, {
-      onEditingChange: (editing) =>
-        window.webkit?.messageHandlers?.wysiwyg?.postMessage({ type: "text-editing-changed", editing }),
+      onEditingChange: (editing) => {
+        window.webkit?.messageHandlers?.wysiwyg?.postMessage(
+          { type: "text-editing-changed", revision: nextRevision(), editing });
+        window.__anglesiteWysiwygSlashMenu?.refresh();
+        window.__anglesiteWysiwygSelectionToolbar?.refresh();
+      },
     });
     // Same `transport` instance passed to both — `NativeHostTransport` implements both
     // `HostTransport` and `QualityGateTransport` (#1226 Task 12), so one object owns the whole
@@ -438,7 +592,7 @@ window.__anglesiteWysiwygMount = {
     // Same `transport` instance again — `NativeHostTransport` also implements
     // `WritingHelpTransport` (#1227 PR 2, Task 3's `requestWritingHelp`).
     window.__anglesiteWysiwygSelectionToolbar = new SelectionToolbar(
-      window.__anglesiteWysiwygRichTextEditor, transport, document);
+      window.__anglesiteWysiwygRichTextEditor, transport, (state) => postNative("text-bar", state), document);
     window.__anglesiteWysiwygKeyboardNav = new KeyboardNavigation(
       engine,
       window.__anglesiteWysiwygRichTextEditor,
@@ -453,6 +607,30 @@ window.__anglesiteWysiwygMount = {
       (direction, blockId) => window.webkit?.messageHandlers?.wysiwyg?.postMessage({ type: "focus-inspector", direction, blockId }),
       () => showToast(t("keyboard.lockedText")),
     );
+    // One click in a text block edits it, and the arrow keys go from block to block (#2831).
+    textNavigation = new TextNavigation(
+      engine, window.__anglesiteWysiwygRichTextEditor, document, () => showToast(t("keyboard.lockedText")));
+    // Return starts a new paragraph, Backspace joins two (#2831).
+    const typing = new BlockTyping(engine, window.__anglesiteWysiwygRichTextEditor);
+    // `/` opens a list of blocks (#2831), before `BlockTyping` so that its keys come first. Only for
+    // a host that has a native list to show it in.
+    if (slashMenuItems.length > 0) {
+      window.__anglesiteWysiwygSlashMenu = new SlashMenu(
+        window.__anglesiteWysiwygRichTextEditor, typing, slashMenuItems, (state) => postNative("slash-menu", state));
+    }
+    typing.listen();
+    window.__anglesiteWysiwygBlockTyping = typing;
+    // `##` and a space make a heading (#2831).
+    markdownTyping = new MarkdownTyping(window.__anglesiteWysiwygRichTextEditor, typing);
+    window.__anglesiteWysiwygPaste = new PasteHandler(window.__anglesiteWysiwygRichTextEditor, typing, (lost) =>
+      showToast(Array.from(lost, (kind) => t(`paste.${kind}`)).join(" "), PASTE_NOTICE_MS));
+    disposeTypingFailure = wireTypingFailure(
+      engine, window.__anglesiteWysiwygRichTextEditor, () => window.location.reload());
+    showEmptyText();
+    if (isPageOutOfStep) {
+      postLog("an edit was on its way when Edit Page went off, so the page loads again", true);
+      window.location.reload(); // the host mounts again on the new page
+    }
     window.__anglesiteWysiwygAccessibility = new AccessibilityAnnotator(engine, displayNames);
     // `wireSelection` below posts every `"selection-changed"` engine event to native regardless of
     // cause — clicks (its own hit-test listener), keyboard nav (`KeyboardNavigation` calling
@@ -529,5 +707,5 @@ document.addEventListener("contextmenu", (event) => {
   // never learned was selected, so a subsequent arrow press could silently relocate the user's
   // selection instead of moving from the block they just right-clicked.
   engine.selection.select(blockId);
-  window.webkit?.messageHandlers?.wysiwyg?.postMessage({ type: "context-menu", blockId, x: event.clientX, y: event.clientY });
+  postContextMenu(blockId, { x: event.clientX, y: event.clientY });
 });

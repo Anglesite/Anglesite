@@ -178,6 +178,24 @@ describe("wysiwyg engine host mount entry point (#1225)", () => {
     delete (window as any).webkit;
   });
 
+  it("mount() loads the page again when an edit was on its way as Edit Page went off (#2831)", async () => {
+    const postMessage = vi.fn();
+    window.webkit = { messageHandlers: { wysiwyg: { postMessage } } };
+    const reloads = () => postMessage.mock.calls.filter(([body]) => /loads again/.test(body?.message)).length;
+    vi.resetModules();
+    await import("../../src/host/mount.js"); // with a flag of its own, as on a page just loaded
+    const mount = window.__anglesiteWysiwygMount!;
+    mount.mount(model);
+    mount.mount(model);
+    expect(reloads()).toBe(0);
+
+    void window.__anglesiteWysiwygEngine!.submit({ kind: "setDesignToken", tokenName: "t", value: "a", previousValue: "b" });
+    mount.unmount();
+    mount.mount(model);
+    expect(reloads()).toBe(1);
+    delete (window as any).webkit;
+  });
+
   it("mount() posts a focus-inspector message when Tab/Shift-Tab is pressed with a block selected (#1616)", () => {
     const postMessage = vi.fn();
     window.webkit = { messageHandlers: { wysiwyg: { postMessage } } };
@@ -251,6 +269,28 @@ describe("wysiwyg engine host mount entry point (#1225)", () => {
 
     el.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true, clientX: 5, clientY: 5 }));
 
+    expect(engine.selection.current).toBe("b1");
+  });
+
+  it("keeps the text selected when a drag in it ends over another block, and doesn't scroll (#2831)", () => {
+    const block = (id: string, kind: "text" | "element"): BlockModel["blocks"][string] =>
+      ({ id, kind, componentName: "p", props: {}, slots: {}, sourceSpan: [0, 0], richText: [] });
+    document.body.innerHTML = `<p data-anglesite-block-id="t1">One</p><img data-anglesite-block-id="b1">`;
+    const [text, image] = Array.from(document.body.children) as [HTMLElement, HTMLElement];
+    text.scrollIntoView = vi.fn();
+    const engine = window.__anglesiteWysiwygMount!.mount(
+      { path: "src/pages/index.astro", version: "v0", rootIds: ["t1", "b1"], blocks: { t1: block("t1", "text"), b1: block("b1", "element") } }, {});
+
+    text.dispatchEvent(new MouseEvent("mousedown", { bubbles: true, cancelable: true }));
+    expect(engine.selection.current).toBe("t1");
+    expect(text.scrollIntoView).not.toHaveBeenCalled();
+    // A click goes to what holds both ends of the drag.
+    document.elementFromPoint = vi.fn().mockReturnValue(image);
+    document.body.dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true }));
+    expect(engine.selection.current).toBe("t1");
+
+    image.dispatchEvent(new MouseEvent("mousedown", { bubbles: true, cancelable: true }));
+    image.dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true }));
     expect(engine.selection.current).toBe("b1");
   });
 });

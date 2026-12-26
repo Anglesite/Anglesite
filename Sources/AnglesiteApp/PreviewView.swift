@@ -238,12 +238,21 @@ struct PreviewView: NSViewRepresentable {
                     controller?.selectedBlockId = blockId
                 }
             },
-            // Same no-ordering caveat as `onSelectionChanged` above; a stale value lasts only until
-            // the next start/end message, and the worst case is a block Cut/Paste that's briefly
-            // unavailable or briefly available (#2316).
-            onTextEditingChanged: { [weak controller] editing in
+            // Each message carries a revision, so the controller ignores one that comes late.
+            onTextEditingChanged: { [weak controller] editing, revision in
                 Task { @MainActor in
-                    controller?.isEditingText = editing
+                    controller?.updateTextEditing(editing, revision: revision)
+                }
+            },
+            // Each update carries a revision, so the presenter ignores one that comes late.
+            onSlashMenu: { [weak controller] update in
+                Task { @MainActor in
+                    controller?.updateSlashMenu(update)
+                }
+            },
+            onTextBar: { [weak controller] update in
+                Task { @MainActor in
+                    controller?.updateTextBar(update)
                 }
             },
             // `blockId` rides along with the request rather than trusting `controller
@@ -488,7 +497,9 @@ func performWYSIWYGPaletteDrop(
         return
     }
     let newId = UUID().uuidString
-    let content = BlockNodeContent(kind: payload.kind, componentName: payload.componentName, props: [:], slots: [:], sourceSpan: [0, 0])
+    let content = BlockNodeContent(
+        kind: payload.kind, componentName: payload.componentName, props: [:], slots: [:], sourceSpan: [0, 0],
+        manifestName: payload.manifestName)
     let result = await controller.submit(.insertBlock(parentId: target.parentId, slot: target.slot, index: target.index, newId: newId, block: content))
     switch result {
     case .applied:
