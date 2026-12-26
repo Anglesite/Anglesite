@@ -91,7 +91,7 @@ struct PreviewView: NSViewRepresentable {
     /// `domExploder` handler is registered for the web view's whole life, unlike edit mode's, and
     /// is built once in `makeNSView` — the closure should capture only things that outlive the
     /// web view (the owning `PreviewModel`). Defaults to a no-op.
-    var onDomExploderStateChanged: @MainActor (Bool) -> Void = { _ in }
+    var onDomExploderStateChanged: @MainActor @Sendable (Bool) -> Void = { _ in }
 
     /// Called with the `WKWebView` once it's created, so the owning `PreviewModel` can hold a weak
     /// reference and drive the View-menu preview commands (reload/history/zoom).

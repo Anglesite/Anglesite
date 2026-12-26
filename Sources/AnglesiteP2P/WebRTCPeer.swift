@@ -240,8 +240,8 @@ public actor WebRTCPeer: P2PConnection {
             // guarantees the offer is always seq 1, ahead of any candidate for this role.
             let offerSeq = reserveNextSeq()
             let offer = try await createOffer()
-            try await setLocalDescription(offer)
-            try await sendEnvelope(seq: offerSeq, kind: .offer, payload: offer.sdp)
+            try await setLocalDescription(RTCSessionDescription(type: .offer, sdp: offer))
+            try await sendEnvelope(seq: offerSeq, kind: .offer, payload: offer)
         }
         try await waitUntilAllChannelsOpen()
     }
@@ -278,8 +278,8 @@ public actor WebRTCPeer: P2PConnection {
             // triggers this side's own ICE gathering.
             let answerSeq = reserveNextSeq()
             let answer = try await createAnswer()
-            try await setLocalDescription(answer)
-            try await sendEnvelope(seq: answerSeq, kind: .answer, payload: answer.sdp)
+            try await setLocalDescription(RTCSessionDescription(type: .answer, sdp: answer))
+            try await sendEnvelope(seq: answerSeq, kind: .answer, payload: answer)
         } catch {
             Self.logger.error("failed to handle remote offer: \(String(describing: error), privacy: .public)")
         }
@@ -376,9 +376,10 @@ public actor WebRTCPeer: P2PConnection {
     }
 
     /// Invoked (via `DataChannelDelegateBridge`) on every state change of one of this peer's
-    /// data channels.
-    fileprivate func handleDataChannelStateChange(_ id: P2PChannelID, dataChannel: RTCDataChannel) {
-        if dataChannel.readyState == .open {
+    /// data channels. Reads the channel that `registerDataChannel` stored: the bridge becomes a
+    /// channel's delegate only there, so the two are always the same object.
+    fileprivate func handleDataChannelStateChange(_ id: P2PChannelID) {
+        if dataChannels[id]?.readyState == .open {
             markChannelOpen(id)
         }
     }
@@ -489,12 +490,9 @@ public actor WebRTCPeer: P2PConnection {
 
     /// Invoked (via `PeerConnectionDelegateBridge`) for every locally gathered ICE candidate;
     /// trickles it to the peer as a `.candidate` envelope.
-    fileprivate func handleLocalCandidate(_ candidate: RTCIceCandidate) async {
+    fileprivate func handleLocalCandidate(_ candidate: ICECandidatePayload) async {
         do {
-            let payload = try Self.encodeCandidatePayload(
-                ICECandidatePayload(sdp: candidate.sdp, sdpMLineIndex: candidate.sdpMLineIndex, sdpMid: candidate.sdpMid)
-            )
-            try await sendEnvelope(kind: .candidate, payload: payload)
+            try await sendEnvelope(kind: .candidate, payload: Self.encodeCandidatePayload(candidate))
         } catch {
             Self.logger.error("failed to send local ice candidate: \(String(describing: error), privacy: .public)")
         }
@@ -522,7 +520,7 @@ public actor WebRTCPeer: P2PConnection {
         try await signaling.send(SignalingEnvelope(seq: seq, sender: sender, kind: kind, payload: payload))
     }
 
-    private struct ICECandidatePayload: Codable {
+    fileprivate struct ICECandidatePayload: Codable, Sendable {
         let sdp: String
         let sdpMLineIndex: Int32
         let sdpMid: String?
@@ -545,14 +543,16 @@ public actor WebRTCPeer: P2PConnection {
 
     // MARK: - RTCPeerConnection completion-handler bridging
 
-    private func createOffer() async throws -> RTCSessionDescription {
+    /// The SDP text of a new offer. Only the text leaves the callback: `RTCSessionDescription` isn't
+    /// `Sendable`, and libwebrtc makes the callback on its own thread.
+    private func createOffer() async throws -> String {
         let constraints = RTCMediaConstraints(mandatoryConstraints: nil, optionalConstraints: nil)
         return try await withCheckedThrowingContinuation { continuation in
             peerConnection.offer(for: constraints) { sdp, error in
                 if let error {
                     continuation.resume(throwing: error)
                 } else if let sdp {
-                    continuation.resume(returning: sdp)
+                    continuation.resume(returning: sdp.sdp)
                 } else {
                     continuation.resume(throwing: WebRTCPeerError.missingSessionDescription)
                 }
@@ -560,14 +560,15 @@ public actor WebRTCPeer: P2PConnection {
         }
     }
 
-    private func createAnswer() async throws -> RTCSessionDescription {
+    /// The SDP text of a new answer; see `createOffer()` for why it is text.
+    private func createAnswer() async throws -> String {
         let constraints = RTCMediaConstraints(mandatoryConstraints: nil, optionalConstraints: nil)
         return try await withCheckedThrowingContinuation { continuation in
             peerConnection.answer(for: constraints) { sdp, error in
                 if let error {
                     continuation.resume(throwing: error)
                 } else if let sdp {
-                    continuation.resume(returning: sdp)
+                    continuation.resume(returning: sdp.sdp)
                 } else {
                     continuation.resume(throwing: WebRTCPeerError.missingSessionDescription)
                 }
@@ -647,13 +648,19 @@ private final class PeerConnectionDelegateBridge: NSObject, RTCPeerConnectionDel
 
     func peerConnection(_ peerConnection: RTCPeerConnection, didGenerate candidate: RTCIceCandidate) {
         guard let peer else { return }
-        Task { await peer.handleLocalCandidate(candidate) }
+        let payload = WebRTCPeer.ICECandidatePayload(
+            sdp: candidate.sdp, sdpMLineIndex: candidate.sdpMLineIndex, sdpMid: candidate.sdpMid)
+        Task { await peer.handleLocalCandidate(payload) }
     }
 
     func peerConnection(_ peerConnection: RTCPeerConnection, didRemove candidates: [RTCIceCandidate]) {}
 
     func peerConnection(_ peerConnection: RTCPeerConnection, didOpen dataChannel: RTCDataChannel) {
         guard let peer else { return }
+        // `nonisolated(unsafe)`: `RTCDataChannel` isn't `Sendable` (it's an un-audited Objective-C
+        // type), but it is a proxy that sends each call to libwebrtc's own threads, so any thread
+        // may use it. After this callback only the peer actor does.
+        nonisolated(unsafe) let dataChannel = dataChannel
         Task { await peer.handleRemoteDataChannel(dataChannel) }
     }
 }
@@ -680,7 +687,7 @@ private final class DataChannelDelegateBridge: NSObject, RTCDataChannelDelegate,
     func dataChannelDidChangeState(_ dataChannel: RTCDataChannel) {
         guard let peer else { return }
         let id = channelID
-        Task { await peer.handleDataChannelStateChange(id, dataChannel: dataChannel) }
+        Task { await peer.handleDataChannelStateChange(id) }
     }
 
     func dataChannel(_ dataChannel: RTCDataChannel, didReceiveMessageWith buffer: RTCDataBuffer) {
