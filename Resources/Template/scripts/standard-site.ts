@@ -68,17 +68,22 @@ function undatedRkey(seed: string): string {
   return stableRkey(new Date(Number(BigInt(`0x${fnv1a(seed)}`) & 0xffffffffffn)), seed);
 }
 
-/** The publication record's key. */
+/**
+ * The publication record's key. `siteID` is the value of `ATPROTO_SITE_ID`: the site's UUID, or the
+ * key itself, for a site that had a publication record before it came to Anglesite.
+ */
 export function standardSitePublicationRkey(siteID: string): string {
-  return undatedRkey(siteID);
+  return /^[234567a-j][234567a-z]{12}$/.test(siteID) ? siteID : undatedRkey(siteID);
 }
 
 /**
  * The key of the document record for the page at `path`. `publishedAt` is the entry's date in its
- * frontmatter; leave it out only for an entry that has none, such as an event.
+ * frontmatter; leave it out only for an entry that has none, such as an event. The publication's key
+ * is a part of it, so that two sites on one account can't replace each other's records.
  */
 export function standardSiteDocumentRkey(siteID: string, path: string, publishedAt?: Date): string {
-  return publishedAt ? stableRkey(publishedAt, path) : undatedRkey(`${siteID}\n${path}`);
+  const seed = `${standardSitePublicationRkey(siteID)}\n${path}`;
+  return publishedAt ? stableRkey(publishedAt, seed) : undatedRkey(seed);
 }
 
 /** The publication record's at-URI, matching what `AtprotoPutRecordClient.putRecord` returns. */

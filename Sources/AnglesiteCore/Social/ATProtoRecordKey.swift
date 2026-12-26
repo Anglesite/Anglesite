@@ -43,6 +43,11 @@ enum ATProtoRecordKey {
         return make(date: Date(timeIntervalSince1970: TimeInterval(milliseconds) / 1000), seed: seed)
     }
 
+    /// Whether `key` has the format of these keys.
+    static func isValid(_ key: String) -> Bool {
+        key.wholeMatch(of: #/[234567a-j][234567a-z]{12}/#) != nil
+    }
+
     private static let characters = Array("234567abcdefghijklmnopqrstuvwxyz".utf8)
     /// A TID has 53 bits for the microseconds, which end in the year 2255.
     private static let latestMilliseconds: Double = 9_007_199_254_739

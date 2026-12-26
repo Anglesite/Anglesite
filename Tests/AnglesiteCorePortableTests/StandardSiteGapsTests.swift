@@ -325,7 +325,8 @@ struct StandardSiteRecordKeyTests {
     private static let note = "src/content/notes/hello.md"
 
     private static func key(_ date: String, _ path: String = "/notes/hello/") throws -> String {
-        ATProtoRecordKey.make(date: try #require(ISO8601DateFormatter().date(from: date)), seed: path)
+        ATProtoRecordKey.make(
+            date: try #require(ISO8601DateFormatter().date(from: date)), seed: "\(publicationKey)\n\(path)")
     }
 
     private static func text(date: String) -> String { "---\ntitle: Hello\npublishDate: \(date)\n---\nBody.\n" }
@@ -462,6 +463,25 @@ struct StandardSiteRecordKeyTests {
         #expect(await site.stub.paths().count == 2)
     }
 
+    @Test("a site that had a publication before Anglesite keeps it, and its documents' keys come from it")
+    func earlierPublication() async throws {
+        let site = try Site(
+            kind: .anglesite,
+            siteConfig: "SITE_NAME=News\nSITE_URL=https://news.example\nATPROTO_SITE_ID=3lwafzkjqm25s\n")
+        defer { try? FileManager.default.removeItem(at: site.root) }
+        try site.write(Self.text(date: "2026-01-01"), to: Self.note)
+        let command = try site.command()
+        await site.prepare(command)
+        await site.publish(command)
+        // The template's tests have the same value.
+        #expect(await site.stub.writes() == ["put publication/3lwafzkjqm25s", "put document/3mbd3542knjsl"])
+        #expect(try site.siteConfigValue("ATPROTO_SITE_ID") == "3lwafzkjqm25s")
+        #expect(try site.siteConfigValue("ATPROTO_DID") == "did:plc:owner")
+
+        await site.prepare(command)
+        #expect(await site.stub.count("com.atproto.server.createSession") == 2)
+    }
+
     @Test("an entry with no publish date keeps its key when its file changes")
     func undatedEntry() async throws {
         let site = try Site(kind: .anglesite)
@@ -479,7 +499,7 @@ struct StandardSiteRecordKeyTests {
             writes.append(await site.stub.writes())
         }
         #expect(writes[0] == [
-            "put publication/\(Self.publicationKey)", "put document/\(ATProtoRecordKey.make(seed: "site-1\n/events/fair/"))",
+            "put publication/\(Self.publicationKey)", "put document/\(ATProtoRecordKey.make(seed: "\(Self.publicationKey)\n/events/fair/"))",
         ])
         #expect(writes[1] == writes[0])
     }
@@ -493,7 +513,7 @@ struct StandardSiteRecordKeyTests {
         let entry = try #require(StandardSiteDocumentPlan.build(projectRoot: root).entries.first)
         #expect(entry.path == "/notes/café/")
         #expect(entry.addressPath == "/notes/caf%C3%A9/")
-        #expect(try StandardSitePublishCommand.documentKey(siteID: "site-1", entry: entry)
+        #expect(try StandardSitePublishCommand.documentKey(publicationKey: Self.publicationKey, entry: entry)
             == Self.key("2026-01-01T00:00:00Z", "/notes/caf%C3%A9/"))
         #expect(entry.title == "café")
     }

@@ -34,6 +34,9 @@ public actor StandardSitePublishCommand {
     /// generators make the same rkeys at build time with no network — the publication's comes from
     /// the site UUID (`siteID`), so both must be on disk before the template can reconstruct a
     /// document's or the publication's at-URI.
+    ///
+    /// A site that had a publication record before it came to Anglesite can have that record's key
+    /// here in place of the UUID. It stays, and ``publicationKey(siteID:config:)`` returns it.
     static let siteIDConfigKey = "ATPROTO_SITE_ID"
     /// Optional `.site-config` escape hatch for a site description; nothing writes it yet (no
     /// Settings field exists for it), but the app already treats `.site-config` as hand-editable
@@ -105,7 +108,7 @@ public actor StandardSitePublishCommand {
         var ledger = StandardSitePublishLog.load(from: configDirectory) ?? StandardSitePublishLog()
         let account = StandardSitePublishLog.accountKey(for: bluesky)
         let isKnown = nonBlank(SiteConfigFile.value(forKey: Self.didConfigKey, in: config)) != nil
-            && SiteConfigFile.value(forKey: Self.siteIDConfigKey, in: config) == siteID
+            && Self.namesPublication(config, siteID: siteID)
             && ledger.account == account
         guard !isKnown else { return }
 
@@ -160,18 +163,31 @@ public actor StandardSitePublishCommand {
         return POSSEStableKey.make(String(decoding: data, as: UTF8.self))
     }
 
-    /// The key of the site's publication record. The template makes the same one
+    /// The key of the site's publication record: the one that `config` (the site's `.site-config`)
+    /// has under ``siteIDConfigKey``, or else one from the site's ID. The template makes the same one
     /// (`standardSitePublicationRkey` in `scripts/standard-site.ts`).
-    static func publicationKey(siteID: String) -> String {
-        ATProtoRecordKey.make(seed: siteID)
+    static func publicationKey(siteID: String, config: String = "") -> String {
+        if let key = SiteConfigFile.value(forKey: siteIDConfigKey, in: config), ATProtoRecordKey.isValid(key) {
+            return key
+        }
+        return ATProtoRecordKey.make(seed: siteID)
+    }
+
+    /// Whether `config` has all that the template needs to make the publication's key.
+    private static func namesPublication(_ config: String, siteID: String) -> Bool {
+        guard let value = SiteConfigFile.value(forKey: siteIDConfigKey, in: config) else { return false }
+        return value == siteID || ATProtoRecordKey.isValid(value)
     }
 
     /// The key of an entry's document record. The template makes the same one from the page's own
     /// address and date (`standardSiteDocumentRkey` in `scripts/standard-site.ts`).
-    static func documentKey(siteID: String, entry: StandardSiteDocumentPlan.Entry) -> String {
-        entry.isDated
-            ? ATProtoRecordKey.make(date: entry.publishedAt, seed: entry.addressPath)
-            : ATProtoRecordKey.make(seed: "\(siteID)\n\(entry.addressPath)")
+    ///
+    /// The publication's key is a part of it, so that two sites on one account can't replace each
+    /// other's records.
+    static func documentKey(publicationKey: String, entry: StandardSiteDocumentPlan.Entry) -> String {
+        let seed = "\(publicationKey)\n\(entry.addressPath)"
+        return entry.isDated
+            ? ATProtoRecordKey.make(date: entry.publishedAt, seed: seed) : ATProtoRecordKey.make(seed: seed)
     }
 
     private func perform(siteID: String, siteDirectory: URL, configDirectory: URL) async {
@@ -221,10 +237,11 @@ public actor StandardSitePublishCommand {
             basicTheme: StandardSiteBasicTheme.theme(siteDirectory: siteDirectory)
         )
 
+        let publicationKey = Self.publicationKey(siteID: siteID, config: config)
         let publicationResult: AtprotoPutRecordClient.Result
         do {
             publicationResult = try await AtprotoPutRecordClient.putRecord(
-                collection: "site.standard.publication", rkey: Self.publicationKey(siteID: siteID), record: publication,
+                collection: "site.standard.publication", rkey: publicationKey, record: publication,
                 pdsURL: bluesky.pdsURL, session: session, transport: transport
             )
         } catch {
@@ -277,7 +294,7 @@ public actor StandardSitePublishCommand {
         let posseLedger = POSSESyndicationLog.load(from: configDirectory)
 
         for entry in entries {
-            let documentRkey = Self.documentKey(siteID: siteID, entry: entry)
+            let documentRkey = Self.documentKey(publicationKey: publicationKey, entry: entry)
             let documentURI = "at://\(session.did)/site.standard.document/\(documentRkey)"
             let isLedgered = ledger.entries.contains { $0.path == entry.path }
             let bskyPostRef = await resolveBskyPostRef(
@@ -564,7 +581,7 @@ public actor StandardSitePublishCommand {
         if SiteConfigFile.value(forKey: Self.didConfigKey, in: config) != did {
             updates.append((Self.didConfigKey, did))
         }
-        if SiteConfigFile.value(forKey: Self.siteIDConfigKey, in: config) != siteID {
+        if !Self.namesPublication(config, siteID: siteID) {
             updates.append((Self.siteIDConfigKey, siteID))
         }
         guard !updates.isEmpty else { return }

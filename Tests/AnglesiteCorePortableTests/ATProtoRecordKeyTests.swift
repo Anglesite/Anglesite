@@ -17,22 +17,35 @@ struct ATProtoRecordKeyTests {
     // make the other side the same again, and don't change the values. A key that changes gives every
     // published post a second record.
 
-    @Test("a dated key is the one that @dwk/standard-site makes")
+    @Test("the rule for a date and a seed is the one of @dwk/standard-site")
     func dated() {
-        // The first value is the package's own fixture.
         #expect(Self.key(milliseconds: 1_798_279_200_000, "/posts/hello") == "3n5ku2ismwgze") // 2026-12-26T10:00Z
         #expect(Self.key(milliseconds: 1_767_225_600_000, "/notes/hello/") == "3mbd3542kc24t") // 2026-01-01
         #expect(Self.key(milliseconds: 1_657_274_400_250, "/blog/caf%C3%A9/") == "3j5d33ysb5iyq") // 2022-07-08T10:00:00.250Z
         #expect(Self.key(milliseconds: -14_182_980_000, "/moon/") == "2222222223jzg") // 1969-07-20T20:17Z
     }
 
-    @Test("the publication, and an entry with no date, have a fixed key")
-    func undated() {
-        #expect(StandardSitePublishCommand.publicationKey(siteID: Self.site) == "2xewzdeb5bjyt")
-        let event = StandardSiteDocumentPlan.Entry(
-            sourceFile: "src/content/events/hello-event.md", path: "/events/hello-event/", title: "Hello", description: nil,
-            tags: [], publishedAt: Date(), isDated: false, updatedAt: nil, textContent: "")
-        #expect(StandardSitePublishCommand.documentKey(siteID: Self.site, entry: event) == "2ratv7qi2vg2i")
+    @Test("the publication's key is a part of each document's key")
+    func records() {
+        func entry(_ path: String, milliseconds: Double?) -> StandardSiteDocumentPlan.Entry {
+            .init(
+                sourceFile: "src/content/entry.md", path: path, title: "Hello", description: nil, tags: [],
+                publishedAt: milliseconds.map { Date(timeIntervalSince1970: $0 / 1000) } ?? Date(),
+                isDated: milliseconds != nil, updatedAt: nil, textContent: "")
+        }
+        let note = entry("/notes/hello/", milliseconds: 1_767_225_600_000) // 2026-01-01
+        let event = entry("/events/hello-event/", milliseconds: nil)
+
+        let own = StandardSitePublishCommand.publicationKey(siteID: Self.site, config: "ATPROTO_SITE_ID=\(Self.site)\n")
+        #expect(own == "2xewzdeb5bjyt")
+        #expect(StandardSitePublishCommand.documentKey(publicationKey: own, entry: note) == "3mbd3542kroes")
+        #expect(StandardSitePublishCommand.documentKey(publicationKey: own, entry: event) == "2uukhox2e2spp")
+
+        // The key of a record that the site had before it came to Anglesite.
+        let earlier = StandardSitePublishCommand.publicationKey(siteID: Self.site, config: "ATPROTO_SITE_ID=3lwafzkjqm25s\n")
+        #expect(earlier == "3lwafzkjqm25s")
+        #expect(StandardSitePublishCommand.documentKey(publicationKey: earlier, entry: note) == "3mbd3542knjsl")
+        #expect(StandardSitePublishCommand.documentKey(publicationKey: earlier, entry: event) == "236l3dlo7c7fm")
     }
 
     @Test("every key is a TID, and no two are equal")

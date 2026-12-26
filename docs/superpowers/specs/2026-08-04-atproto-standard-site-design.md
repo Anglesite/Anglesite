@@ -182,11 +182,17 @@ for each lexicon it knows, so it refused every `anglesite-<hash>` key of section
 
 - **A document** has the key that `stableRkey` of
   [`@dwk/standard-site`](https://github.com/davidwkeith/workers/pull/766) makes: a TID with the time of
-  its publish date, and with the rest from its path. So an article keeps its record when its site
-  changes between that package and Anglesite.
+  its publish date, and with the rest from the seed `<publication's key>\n<path>`. So an article keeps
+  its record when its site changes between that package and Anglesite, and two sites on one account
+  can't replace each other's records.
+- **A site that had a publication record before Anglesite** keeps it: put that record's key in
+  `.site-config` as `ATPROTO_SITE_ID`, in place of the site's UUID. The app leaves a TID there alone.
+  Do this before the first publish. The pages must keep their paths and dates too, because the app
+  doesn't know the earlier records and can't delete one that it doesn't replace.
 - **The publication, a subscription, a Bluesky cross-post, and a document with no publish date** (an
   event) have a key with a date from the seed too, so it never changes. The seed is the one of
-  section 2. A file's modification date is never part of a key.
+  section 2, but a document's has the publication's key and not the site's UUID. A file's
+  modification date is never part of a key.
 - `ATProtoRecordKey` (app) and `scripts/standard-site.ts` (site build) are the same code twice. Their
   tests share the expected values. `StandardSiteLayoutMigration` makes an older site's layouts give the
   date to the link.
@@ -195,9 +201,6 @@ for each lexicon it knows, so it refused every `anglesite-<hash>` key of section
   publish. The same step replaces records with a key of section 2, on a server that took them. The
   publication's earlier record goes last, when every document names the new one.
 - A cross-post that is in the ledger is not posted again.
-
-The path and the date alone make a document's key. So two sites that publish to one account need
-different paths or dates for their posts, as the package's rule says.
 
 ## Alternatives considered
 

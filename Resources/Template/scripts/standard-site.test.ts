@@ -24,17 +24,23 @@ test("fnv1a matches the Swift POSSEStableKey.make fixture", () => {
   assert.equal(fnv1a(`${SITE}\n/blog/hello-world/`), "2da1b8cd0c953401");
 });
 
-test("a dated key is the one that @dwk/standard-site makes", () => {
-  // The first value is the package's own fixture.
+test("the rule for a date and a seed is the one of @dwk/standard-site", () => {
   assert.equal(stableRkey(new Date("2026-12-26T10:00:00.000Z"), "/posts/hello"), "3n5ku2ismwgze");
   assert.equal(stableRkey(new Date("2026-01-01T00:00:00Z"), "/notes/hello/"), "3mbd3542kc24t");
   assert.equal(stableRkey(new Date("2022-07-08T10:00:00.250Z"), "/blog/caf%C3%A9/"), "3j5d33ysb5iyq");
   assert.equal(stableRkey(new Date("1969-07-20T20:17:00Z"), "/moon/"), "2222222223jzg");
 });
 
-test("the publication, and an entry with no date, have a fixed key", () => {
+test("the publication's key is a part of each document's key", () => {
+  const date = new Date("2026-01-01T00:00:00Z");
   assert.equal(standardSitePublicationRkey(SITE), "2xewzdeb5bjyt");
-  assert.equal(standardSiteDocumentRkey(SITE, "/events/hello-event/"), "2ratv7qi2vg2i");
+  assert.equal(standardSiteDocumentRkey(SITE, "/notes/hello/", date), "3mbd3542kroes");
+  assert.equal(standardSiteDocumentRkey(SITE, "/events/hello-event/"), "2uukhox2e2spp");
+  // The key of a record that the site had before it came to Anglesite.
+  const earlier = "3lwafzkjqm25s";
+  assert.equal(standardSitePublicationRkey(earlier), earlier);
+  assert.equal(standardSiteDocumentRkey(earlier, "/notes/hello/", date), "3mbd3542knjsl");
+  assert.equal(standardSiteDocumentRkey(earlier, "/events/hello-event/"), "236l3dlo7c7fm");
 });
 
 test("every key is a TID, and differs across paths, dates and sites", () => {
@@ -45,6 +51,7 @@ test("every key is a TID, and differs across paths, dates and sites", () => {
     standardSiteDocumentRkey("site-1", "/notes/hello/"),
     standardSiteDocumentRkey("site-2", "/notes/hello/"),
     standardSiteDocumentRkey("site-1", "/notes/hello/", date),
+    standardSiteDocumentRkey("site-2", "/notes/hello/", date),
     standardSiteDocumentRkey("site-1", "/notes/other/", date),
     standardSiteDocumentRkey("site-1", "/notes/hello/", new Date(date.getTime() + 1)),
     ...Array.from({ length: 2000 }, (_, i) => standardSiteDocumentRkey("site-1", `/events/${i}/`)),
@@ -62,7 +69,7 @@ test("the at-URIs carry the keys", () => {
   );
   assert.equal(
     standardSiteDocumentURI(did, "site-1", "/notes/hello/", date),
-    `at://${did}/site.standard.document/${stableRkey(date, "/notes/hello/")}`,
+    `at://${did}/site.standard.document/${standardSiteDocumentRkey("site-1", "/notes/hello/", date)}`,
   );
 });
 
