@@ -38,6 +38,7 @@ import emdash from "emdash/astro";
 import { d1, r2, sandbox } from "@emdash-cms/cloudflare";
 import anglesiteBuildManifest from "./scripts/anglesite-build-manifest.ts";
 import templateConfig from "./astro.anglesite.config.ts";
+import { sendsOriginalOnFailure } from "./src/lib/main-image.ts";
 import { cloudflareConfigCacheEnabled } from "./src/lib/worker-cache.ts";
 
 const anglesite: AstroUserConfig = templateConfig;
@@ -165,6 +166,16 @@ function bundledSiteFiles(): Record<string, string> {
   );
 }
 
+/**
+ * Whether the article pages may offer WebP copies of an article's main picture (#2754), as the
+ * expression Vite puts in place of `__ANGLESITE_IMAGE_COPIES__` (`src/components/MainImage.astro`).
+ */
+function imageCopiesDefine(): Record<string, string> {
+  const manifest = siteFile("node_modules/@emdash-cms/cloudflare/package.json");
+  const version = manifest === undefined ? undefined : (JSON.parse(manifest) as { version?: string }).version;
+  return { __ANGLESITE_IMAGE_COPIES__: String(sendsOriginalOnFailure(version)) };
+}
+
 /** The template's own integrations, flattened, minus the git-backed content editor. */
 const templateIntegrations = [anglesite.integrations ?? []]
   .flat(2)
@@ -177,7 +188,7 @@ const config: AstroUserConfig = {
   adapter: cloudflare(),
   vite: {
     ...anglesite.vite,
-    define: { ...anglesite.vite?.define, ...bundledSiteFiles() },
+    define: { ...anglesite.vite?.define, ...bundledSiteFiles(), ...imageCopiesDefine() },
     resolve: { ...anglesite.vite?.resolve, alias: [...templateAliases(), ...polytypoAlias()] },
   },
   ...(stagedWorkerCacheEnabled() ? { cache: { provider: cacheCloudflare() } } : {}),

@@ -7,6 +7,7 @@
 // reached page by page through EmDash's keyset cursor (`?cursor=`), linked as `rel="next"`.
 import { getEmDashCollection } from "emdash";
 import BaseLayout from "../../layouts/BaseLayout.astro";
+import MainImage from "../../components/MainImage.astro";
 import { articleCacheOptions } from "../../lib/worker-cache.ts";
 import { articleView, ARTICLES_PER_PAGE, type EmDashArticleData } from "../../lib/emdash-articles.ts";
 import { typesetArticle } from "../../../scripts/typeset-portable-text.ts";
@@ -42,7 +43,7 @@ const day = (d: Date) =>
               {item.publishDate && (
                 <time class="dt-published" datetime={item.publishDate.toISOString()}>{day(item.publishDate)}</time>
               )}
-              {item.image && <img class="u-photo" src={item.image} alt={item.imageAlt} />}
+              <MainImage article={item} />
               {item.summary && <p class="p-summary">{item.summary}</p>}
             </li>
           ))}

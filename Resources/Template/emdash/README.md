@@ -24,7 +24,11 @@ and 4):
   `scripts/build-output.ts`) to confirm the Worker was built with the gate (#2055 slice 2).
 - `src/live.config.ts`: EmDash's live content collection.
 - `src/pages/articles/`: the article index and article pages, rendered on request from the
-  EmDash `articles` collection with the template's h-entry markup.
+  EmDash `articles` collection with the template's h-entry markup. An article's main picture
+  (`src/components/MainImage.astro`, #2754) keeps the original's address in `src` and offers
+  smaller WebP copies beside it. EmDash's image endpoint makes them when a visitor asks for one,
+  with the Worker's `IMAGES` binding (Cloudflare Images), as it does for the pictures in the text.
+  Cloudflare's free plan converts 5,000 a month, and after that the endpoint sends the original.
 - The routes that list articles render on request from EmDash too (#2133), with the template's
   renderers and markup: the site and article feeds (`rss.xml`, `atom.xml`, `feed.json`, each also
   under `articles/`), the article sitemap (`sitemap-articles.xml`) and the tag pages (`tags/`).

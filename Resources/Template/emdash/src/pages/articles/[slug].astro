@@ -11,6 +11,7 @@ import { Schema } from "astro-seo-schema";
 import BaseLayout from "../../layouts/BaseLayout.astro";
 import LicenseLink from "../../components/LicenseLink.astro";
 import Interactions from "../../components/Interactions.astro";
+import MainImage from "../../components/MainImage.astro";
 import { articleCacheOptions } from "../../lib/worker-cache.ts";
 import { articlePermalink, articleView, unmappedFields, type EmDashArticleData } from "../../lib/emdash-articles.ts";
 import { hasStandardSiteRecord } from "../../lib/standard-site-articles.ts";
@@ -88,7 +89,7 @@ const newerLayoutProps = {
     {view.authors.length > 0 && (
       <p class="byline">By {view.authors.map((name, i) => <>{i > 0 && ", "}<span class="p-author h-card">{name}</span></>)}</p>
     )}
-    {view.image && <img class="u-photo" src={view.image} alt={view.imageAlt} />}
+    <MainImage article={view} />
     {view.summary && <p class="p-summary">{view.summary}</p>}
     <div class="e-content"><PortableText value={(data as { content?: PortableTextValue }).content ?? []} /></div>
     <a class="u-url" href={permalink}>

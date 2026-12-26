@@ -1,0 +1,47 @@
+---
+// An article's main picture, on its page and in the article list (#2754). The original's address
+// stays in `src`, for `u-photo` and for a browser that can't choose; the WebP copies are in `srcset`.
+// EmDash's own `Image` component isn't used here, because it puts a copy's address in `src`.
+import { getImage } from "astro:assets";
+import type { ArticleView } from "../lib/emdash-articles.ts";
+import { imageSizes } from "../lib/main-image.ts";
+
+interface Props {
+  article: Pick<ArticleView, "image" | "imageAlt" | "imageCopies">;
+}
+
+/** Whether the installed EmDash sends the original when a conversion fails (`astro.config.ts`). */
+declare const __ANGLESITE_IMAGE_COPIES__: boolean | undefined;
+
+const { image, imageAlt, imageCopies } = Astro.props.article;
+
+/** The `srcset` and `sizes` of the copies, or nothing when this build can't make them. */
+async function copyAttributes(): Promise<{ srcset?: string; sizes?: string }> {
+  if (!image || !imageCopies) return {};
+  if (typeof __ANGLESITE_IMAGE_COPIES__ !== "boolean" || !__ANGLESITE_IMAGE_COPIES__) return {};
+  // Astro converts only pictures with a full address. The endpoint reads the file from storage by
+  // the address's path, and never fetches it.
+  const original = new URL(image, Astro.url.origin).href;
+  try {
+    const { src, srcSet } = await getImage({ src: original, format: "webp", ...imageCopies });
+    // An image service that doesn't convert gives the address back unchanged.
+    return src !== original && srcSet.attribute ? { srcset: srcSet.attribute, sizes: imageSizes(imageCopies.width) } : {};
+  } catch (error) {
+    console.warn(`[anglesite] no WebP copies for ${image}:`, error);
+    return {};
+  }
+}
+const copies = await copyAttributes();
+---
+
+{image && (
+  <img class="u-photo" {...copies} src={image} alt={imageAlt} width={imageCopies?.width} height={imageCopies?.height} />
+)}
+
+{/* The width and height above are the original's, for its shape. `:where()` lets any rule of the site win. */}
+<style is:global>
+  :where(.h-entry > img.u-photo) {
+    max-width: 100%;
+    height: auto;
+  }
+</style>
