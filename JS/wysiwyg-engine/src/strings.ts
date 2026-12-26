@@ -19,6 +19,7 @@ export const DEFAULT_STRINGS = {
   "imageDrop.timedOut": "Image edit timed out",
   "imageDrop.failed": "Image edit failed",
   "keyboard.lockedText": "This text includes a button or a value that fills in by itself, so it can't be edited here.",
+  "typing.reloaded": "Something went wrong with that change, so the page was loaded again. Check the last thing you typed.",
   "selectionToolbar.rewriting": "Rewriting…",
   "selectionToolbar.accept": "Accept",
   "selectionToolbar.discard": "Discard",

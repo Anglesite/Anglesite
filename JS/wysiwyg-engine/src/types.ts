@@ -65,6 +65,15 @@ export interface BlockNode {
   textLocked?: boolean;
 }
 
+/** A block that `replaceBlocks` puts on the page (#2831). */
+export interface NewBlock extends BlockNode {
+  /** Copies the attributes of this replaced block, so that both halves of a split paragraph keep
+   *  its class. Without it the new block gets `props`. */
+  attrsFrom?: BlockId;
+  /** This is one of the replaced blocks (`id`), put back as it is, with everything inside it. */
+  existing?: boolean;
+}
+
 /** A 1-based line/column position in a source file. */
 export interface SourceLoc {
   line: number;
@@ -114,6 +123,16 @@ export type Op =
       /** Interpreted against the destination slot AFTER `blockId` has been removed from `fromIndex`
        *  — a same-slot move whose pre-removal target index is `n` submits `n - 1` when moving down. */
       toIndex: number;
+    }
+  | {
+      /** Replaces siblings that follow each other with other blocks, in one edit (#2831). Each list
+       *  has at least one block. An id in both lists is the same block, changed; an id the engine
+       *  made up for a new block lasts until the host answers. */
+      kind: "replaceBlocks";
+      parentId: ParentRef;
+      slot: string;
+      removed: BlockNode[];
+      inserted: NewBlock[];
     }
   | {
       kind: "setProp";

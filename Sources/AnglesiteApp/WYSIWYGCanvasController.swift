@@ -340,11 +340,31 @@ final class WYSIWYGCanvasController {
     private func sendAndApply(_ envelope: OpEnvelope) async -> (result: OpResult, freshInverse: WYSIWYGReversal?) {
         inFlightOps += 1
         defer { inFlightOps -= 1 }
+        let before = model
+        let mountsBefore = mountCount
+        let result: OpResult
+        var serverInverse: WireInverse?
         if let invertible = transport as? any WYSIWYGServerInvertibleTransport {
-            let (result, serverInverse) = await invertible.sendOpReportingServerInverse(envelope)
-            return (await absorb(result), serverInverse.map(WYSIWYGReversal.wire))
+            (result, serverInverse) = await invertible.sendOpReportingServerInverse(envelope)
+        } else {
+            result = await transport.sendOp(envelope)
         }
-        return (await absorb(transport.sendOp(envelope)), nil)
+        if case .applied(let newModel) = result {
+            // The page's engine renames its own selection when it gets the answer, but the dev server
+            // can reload the page before that (#2831).
+            if let selected = selectedBlockId, let placed = newModel.placedId(of: selected, by: envelope.op, on: before) {
+                selectedBlockId = placed
+            }
+            if mountCount != mountsBefore { catchUpEngine(with: newModel) }
+        }
+        return (await absorb(result), serverInverse.map(WYSIWYGReversal.wire))
+    }
+
+    /// Gives `newModel` to an engine that was mounted while the op that made it was in flight. That
+    /// engine started from the model before the op, and it never gets the op's answer.
+    private func catchUpEngine(with newModel: BlockModel) {
+        webView?.evaluateJavaScript(Self.modelUpdateScript(for: newModel), completionHandler: nil)
+        if let selectedBlockId, newModel.blocks[selectedBlockId] != nil { pushSelectionToEngine(selectedBlockId) }
     }
 
     /// The `WireInverse` counterpart to `sendAndApply(_:)` — replays a server-computed reversal
@@ -792,8 +812,15 @@ final class WYSIWYGCanvasController {
     /// Edit Page menu item against an already-`.ready` preview) always has a loaded page.
     func mountEngine() {
         guard let webView else { return }
-        webView.evaluateJavaScript(Self.mountScript(for: model, displayNames: blockDisplayNames, selectedBlockId: selectedBlockId, strings: WYSIWYGEngineStrings.table))
+        mountCount += 1
+        // A new block has a temporary id until its op is answered.
+        let selected = selectedBlockId.flatMap { model.blocks[$0]?.id }
+        webView.evaluateJavaScript(Self.mountScript(for: model, displayNames: blockDisplayNames, selectedBlockId: selected, strings: WYSIWYGEngineStrings.table))
     }
+
+    /// Lets an op see that the page was loaded again while it was in flight.
+    @ObservationIgnored
+    private var mountCount = 0
 
     /// The `unmount()` counterpart — disposes the mounted engine/rich-text-editor and clears their
     /// globals so a stale reference can't answer a hit-test or accept an op after the native side

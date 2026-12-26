@@ -7345,6 +7345,9 @@
     "Soft" : {
 
     },
+    "Something went wrong with that change, so the page was loaded again. Check the last thing you typed." : {
+      "comment" : "Block editor notice, also read by VoiceOver: a new paragraph, or two joined paragraphs, maybe didn't reach the site's files, and the page shows its saved version again."
+    },
     "Standard" : {
 
     },

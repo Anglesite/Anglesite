@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import { describe, it, expect, vi } from "vitest";
 import {
+  blockRuns,
   runsFromElement,
   plainText,
   DebouncedCommitter,
@@ -686,6 +687,18 @@ describe("RichTextEditor", () => {
     expect(el.contentEditable).toBe("false");
   });
 
+  it("blockRuns leaves out the spaces at the ends of a block, inside formats too", () => {
+    const runs = (html: string) => {
+      document.body.innerHTML = html;
+      return blockRuns(document.body.firstElementChild as Element);
+    };
+    expect(runs("<p>\n  <strong> a <em>b&nbsp;</em></strong> </p>")).toEqual([
+      { kind: "strong", text: "a b", children: [{ kind: "text", text: "a " }, { kind: "em", text: "b" }] },
+    ]);
+    expect(runs("<p> </p>")).toEqual([]);
+    expect(runs("<pre> a\n</pre>")).toEqual([{ kind: "text", text: " a\n" }]);
+  });
+
   describe("Return in a text edit (#2831)", () => {
     function edit(): { editor: RichTextEditor; engine: WysiwygEngine; el: HTMLElement } {
       document.body.innerHTML = `<p ${BLOCK_ID_ATTR}="t1">Hello</p>`;
@@ -696,14 +709,14 @@ describe("RichTextEditor", () => {
       return { editor, engine, el: document.querySelector(`[${BLOCK_ID_ATTR}="t1"]`) as HTMLElement };
     }
 
-    it.each([false, true])("saves the text and ends the edit, with no line break (Shift: %s)", async (shiftKey) => {
+    it("saves the text and ends the edit, with no line break", async () => {
       const { editor, engine, el } = edit();
       const documentListener = vi.fn();
       document.addEventListener("keydown", documentListener);
       el.textContent = "Hello world";
       el.dispatchEvent(new Event("input", { bubbles: true }));
 
-      const event = new KeyboardEvent("keydown", { key: "Enter", shiftKey, bubbles: true, cancelable: true });
+      const event = new KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true });
       el.dispatchEvent(event);
       document.removeEventListener("keydown", documentListener);
 
@@ -724,9 +737,19 @@ describe("RichTextEditor", () => {
       expect(editor.activeBlockId).toBe("t1");
     });
 
-    it.each(["insertParagraph", "insertLineBreak"])("stops %s from any other source", (inputType) => {
+    it("leaves Shift-Return to the browser, which adds a line break", () => {
       const { editor, el } = edit();
-      const event = new InputEvent("beforeinput", { inputType, bubbles: true, cancelable: true });
+      const event = new KeyboardEvent("keydown", { key: "Enter", shiftKey: true, bubbles: true, cancelable: true });
+      el.dispatchEvent(event);
+      const input = new InputEvent("beforeinput", { inputType: "insertLineBreak", bubbles: true, cancelable: true });
+      el.dispatchEvent(input);
+      expect([event.defaultPrevented, input.defaultPrevented]).toEqual([false, false]);
+      expect(editor.activeBlockId).toBe("t1");
+    });
+
+    it("stops a new paragraph from any other source", () => {
+      const { editor, el } = edit();
+      const event = new InputEvent("beforeinput", { inputType: "insertParagraph", bubbles: true, cancelable: true });
       el.dispatchEvent(event);
       expect(event.defaultPrevented).toBe(true);
       const typing = new InputEvent("beforeinput", { inputType: "insertText", bubbles: true, cancelable: true });

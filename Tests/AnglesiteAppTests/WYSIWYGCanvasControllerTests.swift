@@ -557,6 +557,14 @@ private extension OpResult {
     var isApplied: Bool { if case .applied = self { true } else { false } }
 }
 
+/// Answers every op with `next`, as the sidecar does after it numbered the blocks again.
+private final class AnsweringTransport: WYSIWYGHostTransport {
+    private let next: BlockModel
+    init(next: BlockModel) { self.next = next }
+    func sendOp(_ envelope: OpEnvelope) async -> OpResult { .applied(model: next) }
+    func onModelUpdate(_ listener: @escaping @Sendable (BlockModel) -> Void) async -> () -> Void { {} }
+}
+
 private final class FakeInvertibleTransport: WYSIWYGServerInvertibleTransport, @unchecked Sendable {
     private var model: BlockModel
     var nextServerInverse: WireInverse?
@@ -591,6 +599,26 @@ private final class FakeInvertibleTransport: WYSIWYGServerInvertibleTransport, @
 }
 
 extension WYSIWYGCanvasControllerTests {
+    @Test("a new block stays selected under the id it gets from the host (#2831)")
+    func newBlockKeepsSelection() async {
+        func text(_ id: BlockId) -> BlockNode {
+            BlockNode(id: id, kind: .text, componentName: "p", props: [:], slots: [:], sourceSpan: [0, 0], richText: [])
+        }
+        func page(_ version: String, _ ids: [BlockId]) -> BlockModel {
+            BlockModel(path: "src/pages/index.astro", version: version, rootIds: ids, blocks: Dictionary(uniqueKeysWithValues: ids.map { ($0, text($0)) }))
+        }
+        let controller = WYSIWYGCanvasController(
+            initialModel: page("v0", ["n1", "n2"]), transport: AnsweringTransport(next: page("v1", ["n1", "n2", "n3"])))
+        controller.selectedBlockId = "block-1"
+        let op = Op.replaceBlocks(
+            parentId: rootParentID, slot: "main", removed: [text("n1")],
+            inserted: [NewBlock(text("n1"), attrsFrom: "n1"), NewBlock(text("block-1"), attrsFrom: "n1")])
+
+        _ = await controller.sendOp(OpEnvelope(id: "1", targetVersion: "v0", op: op))
+
+        #expect(controller.selectedBlockId == "n2")
+    }
+
     @Test("submit reports a WireInverse from a WYSIWYGServerInvertibleTransport instead of the local guess (#1602 item 2)")
     func submitPrefersServerComputedInverseWhenAvailable() async {
         let initial = BlockModel(path: "src/pages/index.astro", version: "v0", rootIds: [], blocks: [:])

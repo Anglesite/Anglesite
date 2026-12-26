@@ -171,7 +171,7 @@ function toEdge(el: Element, caret: Range, back: boolean): Range {
 
 /** Whether nothing that the reader sees is between `caret` and the start (`back`) or the end of
  *  `el`. The page's source often has a line wrap there, which the page doesn't show. */
-function isAtEdge(el: Element, caret: Range, back: boolean): boolean {
+export function isAtEdge(el: Element, caret: Range, back: boolean): boolean {
   const rest = toEdge(el, caret, back);
   if (rest.cloneContents().querySelector("br") !== null) return false;
   const text = rest.toString();

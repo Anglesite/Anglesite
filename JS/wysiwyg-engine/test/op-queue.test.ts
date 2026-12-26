@@ -1,9 +1,10 @@
-import { describe, it, expect } from "vitest";
+import { describe, it, expect, vi } from "vitest";
 import { OpQueue } from "../src/op-queue.js";
 import type { OpQueueEvent } from "../src/op-queue.js";
+import { WysiwygEngine } from "../src/engine.js";
 import { ModelSync } from "../src/model-sync.js";
 import { FixtureHost } from "../src/testing/fixture-host.js";
-import type { BlockModel, Op } from "../src/types.js";
+import type { BlockModel, Op, OpResult } from "../src/types.js";
 
 function makeModel(): BlockModel {
   return {
@@ -108,5 +109,68 @@ describe("OpQueue", () => {
 
     const retryResult = await queue.retry(op);
     expect(retryResult.status).toBe("applied");
+  });
+});
+
+describe("OpQueue with more than one op (#2831)", () => {
+  const setTitle = (value: string): Op => ({ kind: "setProp", blockId: "b1", propName: "title", value, previousValue: "" });
+
+  it("sends the next op after the first is answered, with the new version", async () => {
+    const model = makeModel();
+    const host = new FixtureHost(model);
+    const queue = new OpQueue(host, new ModelSync(model));
+    const results = await Promise.all([queue.submit(setTitle("One")), queue.submit(setTitle("Two"))]);
+    expect(results.map((r) => r.status)).toEqual(["applied", "applied"]);
+    expect(host.model.blocks.b1?.props.title).toBe("Two");
+  });
+
+  it("doesn't send a waiting op with the new version after a change outside the editor", async () => {
+    const text = (id: string, words: string): BlockModel["blocks"][string] =>
+      ({ id, kind: "text", componentName: "p", props: {}, slots: {}, sourceSpan: [0, 0], richText: [{ kind: "text", text: words }] });
+    const page = (version: string, ...words: string[]): BlockModel => {
+      const blocks = words.map((w, i) => text(`n${i + 1}`, w));
+      return { path: "p", version, rootIds: blocks.map((b) => b.id), blocks: Object.fromEntries(blocks.map((b) => [b.id, b])) };
+    };
+    const sent: string[] = [];
+    let push: (model: BlockModel) => void = () => {};
+    let answer: (result: OpResult) => void = () => {};
+    const engine = new WysiwygEngine(page("v1", "One", "Two"), {
+      sendOp: (envelope) => {
+        sent.push(envelope.targetVersion);
+        return new Promise((resolve) => (answer = resolve));
+      },
+      onModelUpdate: (listener) => {
+        push = listener;
+        return () => {};
+      },
+    });
+    const edit = (blockId: string, words: string): Op =>
+      ({ kind: "editText", blockId, runs: [{ kind: "text", text: words }], previousRuns: [] });
+    void engine.submit(edit("n1", "One!"));
+    void engine.submit(edit("n2", "Two!"));
+    push(page("v9", "New", "One", "Two"));
+    // `n2` is another paragraph now, so what was typed doesn't show in it.
+    expect(engine.modelSync.getBlock("n2")?.richText).toEqual([{ kind: "text", text: "One" }]);
+    answer({ status: "rejected", reason: "version-mismatch", freshModel: page("v9", "New", "One", "Two") });
+    await vi.waitFor(() => expect(sent).toHaveLength(2));
+    expect(sent).toEqual(["v1", "v1"]); // so the host refuses it
+    answer({ status: "rejected", reason: "version-mismatch", freshModel: page("v9", "New", "One", "Two") });
+    await vi.waitFor(() => expect(engine.modelSync.current).toBe(engine.modelSync.confirmed));
+    void engine.submit(edit("n3", "Two!"));
+    expect(sent[2]).toBe("v9");
+  });
+
+  it("goes on after the host or a listener throws", async () => {
+    const model = makeModel();
+    const host = new FixtureHost(model);
+    const queue = new OpQueue(host, new ModelSync(model));
+    vi.spyOn(host, "sendOp").mockRejectedValueOnce(new Error("no answer"));
+    const stop = queue.onEvent(() => {
+      stop();
+      throw new Error("listener");
+    });
+    const results = await Promise.allSettled(["One", "Two", "Three"].map((t) => queue.submit(setTitle(t))));
+    expect(results.map((r) => r.status)).toEqual(["rejected", "rejected", "fulfilled"]);
+    expect(host.model.blocks.b1?.props.title).toBe("Three");
   });
 });

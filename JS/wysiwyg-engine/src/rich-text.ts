@@ -55,6 +55,35 @@ export function plainText(runs: RichTextRun[]): string {
     .join("\n");
 }
 
+/**
+ * The runs of a whole block, as an op sends them: `runsFromElement` without the spaces at the two
+ * ends, which the page doesn't show. The host trims them too, and Undo needs each edit to put back
+ * exactly what the source held (#2831). A space the owner just typed stays on the page, and goes
+ * out with the next word.
+ */
+export function blockRuns(el: Element, options: { keepLastBreak?: boolean } = {}): RichTextRun[] {
+  const runs = runsFromElement(el, options);
+  if (el.tagName.toLowerCase() === "pre") return runs;
+  return trimEnd(trimEnd(runs, "start"), "end");
+}
+
+function trimEnd(runs: RichTextRun[], end: "start" | "end"): RichTextRun[] {
+  const at = end === "start" ? 0 : runs.length - 1;
+  const run = runs[at];
+  if (!run || run.kind === "break") return runs;
+  let trimmed: RichTextRun;
+  if (run.children) {
+    const children = trimEnd(run.children, end);
+    trimmed = { ...run, text: children.map((child) => child.text).join(""), children };
+  } else {
+    // Also a non-breaking space, which is what a browser puts in for a space typed at the end.
+    trimmed = { ...run, text: end === "start" ? run.text.trimStart() : run.text.trimEnd() };
+  }
+  const rest = runs.filter((_, i) => i !== at);
+  if (trimmed.text === "") return trimEnd(rest, end);
+  return end === "start" ? [trimmed, ...rest] : [...rest, trimmed];
+}
+
 const BLOCK_SELECTOR =
   "address, article, aside, blockquote, dd, div, dl, dt, figcaption, figure, footer, h1, h2, h3, h4, h5, h6, " +
   "header, hr, li, main, nav, ol, p, pre, section, table, td, th, tr, ul";
@@ -478,19 +507,24 @@ export class RichTextEditor {
       event.stopPropagation();
       return;
     }
-    // Return ends the edit and leaves the block selected (#2831). One block can't hold two
-    // paragraphs yet, so there is nowhere for the new one to go. While an input method
+    // Return ends the edit and leaves the block selected (#2831), in a block where it can't start a
+    // new paragraph; `BlockTyping` takes the key first in the others. While an input method
     // is composing, Return accepts its text; WebKit reports that key with code 229.
     if (event.key === "Enter" && !event.isComposing && event.keyCode !== 229) {
+      if (event.shiftKey) {
+        event.stopPropagation(); // the browser adds the line break
+        return;
+      }
       event.preventDefault();
       event.stopPropagation(); // else `KeyboardNavigation` starts the edit again
       // A held key repeats: the Return that started this edit must not also end it.
       if (!event.repeat) this.exit();
     }
   };
-  /** Stops a line break that doesn't come from the Return key: Control-O, or a dictated "new line". */
+  /** Stops a new paragraph that doesn't come from the Return key, such as a dictated one: the
+   *  browser would put a second block inside this one. */
   #onBeforeInput = (event: InputEvent) => {
-    if (event.inputType === "insertParagraph" || event.inputType === "insertLineBreak") event.preventDefault();
+    if (event.inputType === "insertParagraph") event.preventDefault();
   };
 
   constructor(engine: WysiwygEngine, options: RichTextEditorOptions = {}) {
@@ -609,6 +643,24 @@ export class RichTextEditor {
     // `root`, since the active element can live in a specific breakpoint frame's document.
     this.#unsubscribeEngine?.();
     this.#unsubscribeEngine = this.#engine.onEvent((event) => this.#onEngineEvent(event, root));
+  }
+
+  /** Sends what was typed so far, without the wait. */
+  flush(): void {
+    this.#committer.flush();
+  }
+
+  /** The caller submits an op that carries this block's text, `runs`: typing up to now is in it, so
+   *  there is nothing left to commit. */
+  adoptRuns(runs: RichTextRun[]): void {
+    this.#committer.cancel();
+    this.#baselineRuns = runs;
+  }
+
+  /** Ends the edit and drops what wasn't sent yet. */
+  abandon(): void {
+    this.#committer.cancel();
+    this.exit();
   }
 
   /** Flushes any pending debounced commit and deactivates — called explicitly, or automatically on
@@ -798,6 +850,7 @@ export class RichTextEditor {
   #onEngineEvent(event: EngineEvent, root: ParentNode): void {
     if (!("model" in event) || !event.model) return;
     if (this.#activeBlockId === null) return;
+    if (event.type === "applied") this.#activeBlockId = event.renamed?.get(this.#activeBlockId) ?? this.#activeBlockId;
 
     const current = findBlockElement(this.#activeBlockId, root) as HTMLElement | null;
     if (current && current !== this.#activeElement) {
@@ -829,7 +882,7 @@ export class RichTextEditor {
   }
 
   #readRuns(el: HTMLElement): RichTextRun[] {
-    return runsFromElement(el, { keepLastBreak: endsWithBreak(this.#baselineRuns) });
+    return blockRuns(el, { keepLastBreak: endsWithBreak(this.#baselineRuns) });
   }
 
   #commit(): void {

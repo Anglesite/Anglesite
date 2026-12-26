@@ -16,6 +16,11 @@ public enum WYSIWYGOpInverter {
                 block: BlockNodeContent(kind: block.kind, componentName: block.componentName, props: block.props, slots: block.slots, sourceSpan: block.sourceSpan, richText: block.richText, manifestName: block.manifestName))
         case .moveBlock(let blockId, let fromParentId, let fromSlot, let fromIndex, let toParentId, let toSlot, let toIndex):
             return .moveBlock(blockId: blockId, fromParentId: toParentId, fromSlot: toSlot, fromIndex: toIndex, toParentId: fromParentId, toSlot: fromSlot, toIndex: fromIndex)
+        case .replaceBlocks(let parentId, let slot, let removed, let inserted):
+            return .replaceBlocks(
+                parentId: parentId, slot: slot,
+                removed: inserted.map { new in new.existing ? removed.first { $0.id == new.node.id } ?? new.node : new.node },
+                inserted: removed.map { NewBlock($0) })
         case .setProp(let blockId, let propName, let value, let previousValue):
             return .setProp(blockId: blockId, propName: propName, value: previousValue, previousValue: value)
         case .editText(let blockId, let runs, let previousRuns):
