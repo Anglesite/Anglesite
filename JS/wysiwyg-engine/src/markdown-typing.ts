@@ -16,7 +16,8 @@ const LEAVES_FORMAT = new Set([
 
 /**
  * Markdown as the owner types it (#2831). At the start of a paragraph, `##` and a space make a
- * heading, `-` or `1.` a list, and `>` a quote; `---` makes a line. In text, `**bold**`, `*italic*`
+ * heading, `-` or `1.` a list, and `>` a quote; `---` makes a line, and
+ * three backticks a code block. In text, `**bold**`, `*italic*`
  * and `` `code` `` lose their marks and get the format.
  *
  * What was typed is saved first, so that one Undo gives the characters back.
@@ -54,8 +55,8 @@ export class MarkdownTyping {
     if (inputType !== "insertText" || isComposing || !data) return;
     const caret = this.#caret();
     if (!caret) return;
-    if (data === " " || data === "-") this.#makeBlock(caret);
-    else if (data === "*" || data === "`") this.#makeFormat(caret);
+    if ((data === " " || data === "-" || data === "`") && this.#makeBlock(caret)) return;
+    if (data === "*" || data === "`") this.#makeFormat(caret);
   };
 
   /** The caret in a text node of the block being edited. */
@@ -68,25 +69,27 @@ export class MarkdownTyping {
     return { el, text: startContainer as Text, offset: startOffset };
   }
 
-  #makeBlock({ el, text, offset }: { el: HTMLElement; text: Text; offset: number }): void {
-    if (el.tagName !== "P" || !this.#typing.canPut()) return;
+  #makeBlock({ el, text, offset }: { el: HTMLElement; text: Text; offset: number }): boolean {
+    if (el.tagName !== "P" || !this.#typing.canPut()) return false;
     const toCaret = this.#doc.createRange();
     toCaret.setStart(el, 0);
     toCaret.setEnd(text, offset);
     const typed = toCaret.toString();
     const mark = typed.trimEnd();
     // A mark that was there when the edit started, or that came back with Undo, stays text.
-    if (mark === "" || this.#richText.textAtStart.startsWith(mark)) return;
+    if (mark === "" || this.#richText.textAtStart.startsWith(mark)) return false;
     const spec = this.#blockFor(typed, el);
-    if (!spec) return;
+    if (!spec) return false;
     this.#richText.flush();
     toCaret.deleteContents();
     this.#typing.put(spec);
+    return true;
   }
 
   #blockFor(typed: string, el: HTMLElement): BlockSpec | null {
     // macOS can make a dash of the first two hyphens.
     if (/^(--|[–—])-$/.test(typed)) return el.textContent === typed ? LINE : null;
+    if (typed === "```") return el.textContent === typed ? textBlock("pre") : null;
     const [, mark] = /^(\S{1,6})[ \u00a0]$/.exec(typed) ?? [];
     if (mark === undefined) return null;
     if (/^#+$/.test(mark)) {

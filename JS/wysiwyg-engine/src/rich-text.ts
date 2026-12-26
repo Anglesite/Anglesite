@@ -72,11 +72,50 @@ export function plainText(runs: RichTextRun[]): string {
  * out with the next word.
  *
  * Lists in a list item are blocks of their own, so they aren't in its runs.
+ *
+ * In code, spaces and lines count. Only the empty lines at its end go.
  */
 export function blockRuns(el: Element, options: { keepLastBreak?: boolean } = {}): RichTextRun[] {
+  if (el.localName === "pre") return trimEnd(readRuns(withNewlines(el)), "end");
   const runs = runsFromElement(withoutLists(el), options);
-  if (el.tagName.toLowerCase() === "pre") return runs;
   return trimEnd(trimEnd(runs, "start"), "end");
+}
+
+/** `el`, with a newline for each `<br>`. A copy, unless there is none. */
+function withNewlines<T extends Element | DocumentFragment>(el: T): T {
+  if (!el.querySelector("br")) return el;
+  const copy = el.cloneNode(true) as T;
+  for (const lineBreak of Array.from(copy.querySelectorAll("br"))) lineBreak.replaceWith("\n");
+  copy.normalize();
+  return copy;
+}
+
+/** The text of a part of a code block, with a newline for each line break. */
+export function visibleText(part: DocumentFragment): string {
+  return withNewlines(part).textContent ?? "";
+}
+
+/** The `<code>` that holds the text of a code block. */
+export function codeOf(pre: Element): HTMLElement | null {
+  return (Array.from(pre.children).find((child) => child.localName === "code") as HTMLElement | undefined) ?? null;
+}
+
+/** Whether the code block holds only text, with no links or formats in it. */
+export function isPlainCode(pre: Element): boolean {
+  return !pre.querySelector(":not(code, br)") && pre.querySelectorAll("code").length <= 1;
+}
+
+/** Makes `text` all that is in the code block. An empty one keeps a line open for the caret. */
+export function fillCode(pre: HTMLElement, text: string): void {
+  const code = pre.ownerDocument.createElement("code");
+  code.append(text === "" ? pre.ownerDocument.createElement("br") : text);
+  pre.replaceChildren(code);
+}
+
+/** The runs of a code block that has only `text` in it. */
+export function codeRuns(text: string): RichTextRun[] {
+  const code = text.trimEnd();
+  return code === "" ? [] : [{ kind: "code", text: code }];
 }
 
 /** The lists in a list item. They come after its text. */
@@ -812,10 +851,20 @@ export class RichTextEditor {
     if (!el || !selection || !range || !el.contains(range.commonAncestorContainer) || nodes.length === 0) return;
     this.endUndoStep();
     range.deleteContents();
+    const isCode = el.localName === "pre"; // where each space shows as it is
+    const code = isCode ? codeOf(el) : null;
+    if (code && !code.contains(range.startContainer)) {
+      // The caret beside `<code>` is the same place on the page.
+      if (range.comparePoint(code, 0) <= 0) range.setStart(code, code.childNodes.length);
+      else range.setStart(code, 0);
+      range.collapse(true);
+    }
     const before = range.cloneRange();
     before.setStart(el, 0);
-    if (nodes[0]!.textContent === " " && before.toString() === "") nodes = nodes.slice(1); // it wouldn't show
+    if (!isCode && nodes[0]!.textContent === " " && before.toString() === "") nodes = nodes.slice(1); // it wouldn't show
     if (nodes.length === 0) return;
+    const [first] = el.childNodes;
+    if (el.childNodes.length === 1 && first!.nodeName === "BR") first!.remove(); // it only kept the line open
     for (const node of nodes) {
       range.insertNode(node);
       range.collapse(false);
@@ -823,8 +872,10 @@ export class RichTextEditor {
     // The `<br>` that kept an empty line open isn't a break in the text.
     const last = nodes.at(-1)!;
     if (last.nextSibling?.nodeName === "BR" && last.nextSibling === el.lastChild) last.nextSibling.remove();
-    this.#plainSpace();
-    plainSpaceBefore(el, nodes[0]);
+    if (!isCode) {
+      this.#plainSpace();
+      plainSpaceBefore(el, nodes[0]);
+    }
     const caret = el.ownerDocument.createRange();
     if (last.nodeType === 3 /* Node.TEXT_NODE */) caret.setStart(last, last.textContent?.length ?? 0);
     else caret.setStartAfter(last);
@@ -833,7 +884,7 @@ export class RichTextEditor {
     const text = last.nodeType === 3 /* Node.TEXT_NODE */ ? (last as Text) : null;
     const after = caret.cloneRange();
     after.setEnd(el, el.childNodes.length);
-    if (text?.data.endsWith(" ") && after.toString() === "") {
+    if (!isCode && text?.data.endsWith(" ") && after.toString() === "") {
       this.keepSpaceAtEnd(text, text.length - 1);
       selection.collapse(text, text.length);
     }
