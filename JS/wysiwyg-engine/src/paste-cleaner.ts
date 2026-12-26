@@ -1,5 +1,3 @@
-import { normalizeHref } from "./rich-text.js";
-
 /** What a paste can bring that a page's text can't hold. The note after the paste names it. */
 export type Lost = "pictures" | "media" | "tables";
 
@@ -51,7 +49,8 @@ class PasteCleaner {
   }
 
   read(html: string): void {
-    const source = new DOMParser().parseFromString(html, "text/html");
+    const source = this.#doc.implementation.createHTMLDocument("");
+    source.body.innerHTML = html;
     const place: Place = { holder: this.root, text: null };
     this.#children(source.body, { strong: false, em: false, code: false, href: null }, place);
     this.#end(place);
@@ -76,15 +75,13 @@ class PasteCleaner {
       return;
     }
     if (el.localName === "br") return this.#lineBreak(place);
-    if (!el.matches(BLOCKS)) return this.#children(el, marksOf(el, marks), place);
+    if (!el.matches(BLOCKS)) return this.#children(el, this.#marksOf(el, marks), place);
 
     const tag = el.localName;
     if (tag === "table") return this.#table(el, marks, place);
     if ((tag === "ul" || tag === "ol") && this.#list(el, marks, place)) return;
-    const wordList = wordListItem(el);
-    if (tag === "li" || wordList) {
-      if (this.#looseItem(el, wordList ?? "ul", marks, place)) return;
-    }
+    const loose: LooseItem | null = tag === "li" ? { tag: "ul", level: 1 } : wordListItem(el);
+    if (loose && this.#looseItem(el, loose, marks, place)) return;
     const { holder } = place;
     this.#endLine(place);
     if (!holder) {
@@ -110,7 +107,7 @@ class PasteCleaner {
       for (const bold of Array.from(heading.querySelectorAll("strong"))) bold.replaceWith(...Array.from(bold.childNodes));
       this.#end(inside);
     } else {
-      this.#children(el, marksOf(el, marks), place);
+      this.#children(el, this.#marksOf(el, marks), place);
     }
     this.#endLine(place);
   }
@@ -174,7 +171,7 @@ class PasteCleaner {
     if (!place.holder && !item) return false;
     this.#endLine(place);
     if (item) finish(item);
-    const list = this.#doc.createElement(el.localName);
+    const list = this.#doc.createElement(el.localName === "ol" ? "ol" : "ul");
     (place.holder ?? item)!.append(list);
     this.#items(el, list, marks);
     if (!list.hasChildNodes()) list.remove();
@@ -183,6 +180,7 @@ class PasteCleaner {
 
   #items(el: HTMLElement, list: HTMLElement, marks: Marks): void {
     for (const child of Array.from(el.childNodes)) {
+      if (child.nodeType === 8 /* Node.COMMENT_NODE */) continue;
       const name = child.nodeName.toLowerCase();
       if (name === "ul" || name === "ol") {
         // Some programs put a list in a list next to its item, and not in it.
@@ -192,31 +190,38 @@ class PasteCleaner {
         const item = this.#doc.createElement("li");
         list.append(item);
         const inside: Place = { holder: null, text: item };
-        if (name === "li") this.#children(child, marksOf(child as HTMLElement, marks), inside);
+        if (name === "li") this.#children(child, this.#marksOf(child as HTMLElement, marks), inside);
         else if (child.nodeType === 1) this.#element(child as HTMLElement, marks, inside);
         else this.#text(child.textContent ?? "", marks, inside);
-        for (const inner of Array.from(item.children).filter((part) => part.matches("ul, ol"))) {
-          if (inner.nextSibling) inner.replaceWith(this.#doc.createElement("br"));
-          item.append(inner); // after the text, as the page's own items have them
-        }
+        const inner = Array.from(item.children).filter((part) => part.matches("ul, ol"));
+        for (const part of inner) part.replaceWith(this.#doc.createElement("br"));
+        finish(item);
+        item.append(...inner); // after the text, as the page's own items have them
         this.#end(inside);
         if (item.textContent === "" && !item.querySelector("li")) item.remove();
       }
     }
   }
 
-  /** An item with no list around it goes in the list just before it, or in a new one. */
-  #looseItem(el: HTMLElement, tag: string, marks: Marks, place: Place): boolean {
+  /** An item with no list around it goes in the list just before it, or in a new one: at `level` 2, in
+   *  the last item of that list, and so on. */
+  #looseItem(el: HTMLElement, { tag, level }: LooseItem, marks: Marks, place: Place): boolean {
     if (!place.holder) return false;
     this.#end(place);
-    const last = (place.holder as ParentNode & { lastElementChild: Element | null }).lastElementChild;
+    const listAtEnd = (parent: ParentNode): Element | null => {
+      const last = parent.lastElementChild;
+      return last?.matches("ul, ol") ? last : null;
+    };
+    let holder: ParentNode = place.holder;
+    for (let i = 1; i < level && listAtEnd(holder)?.lastElementChild; i++) holder = listAtEnd(holder)!.lastElementChild!;
+    const last = listAtEnd(holder);
     const list = last?.localName === tag ? (last as HTMLElement) : this.#doc.createElement(tag);
     const around = el.ownerDocument.createElement(tag);
     const item = el.ownerDocument.createElement("li");
     item.append(...Array.from(el.cloneNode(true).childNodes));
     around.append(item);
     this.#items(around, list, marks);
-    if (list !== last && list.hasChildNodes()) place.holder.append(list);
+    if (list !== last && list.hasChildNodes()) holder.append(list);
     return true;
   }
 
@@ -234,36 +239,61 @@ class PasteCleaner {
       if (el.querySelector(PICTURES)) this.lost.add("pictures");
       for (const row of rows) {
         this.#endLine(place);
-        const cells = Array.from(row.children, (cell) => (cell.textContent ?? "").replace(/\s+/g, " ").trim());
+        const cells = Array.from(row.children, (cell) => {
+          for (const part of Array.from(cell.querySelectorAll(`br, ${BLOCKS}`))) {
+            part.before(" ");
+            part.after(" ");
+          }
+          return (cell.textContent ?? "").replace(/\s+/g, " ").trim();
+        });
         this.#text(cells.filter((cell) => cell !== "").join(" | "), marks, place);
       }
     }
     this.#endLine(place);
   }
+
+  /** The formats of `el` added to `marks`. A style counts for more than the tag: Google Docs puts all
+   *  that it copies in a `<b>` that isn't bold. */
+  #marksOf(el: HTMLElement, marks: Marks): Marks {
+    const { fontWeight = "", fontStyle = "" } = el.style ?? {};
+    const isBold = /^(bold|bolder|[6-9]\d\d)$/.test(fontWeight) || (!/^(normal|lighter|[1-5]\d\d)$/.test(fontWeight) && (marks.strong || el.matches("b, strong")));
+    const isItalic = /^(italic|oblique)/.test(fontStyle) || (fontStyle !== "normal" && (marks.em || el.matches("i, em")));
+    return {
+      strong: isBold,
+      em: isItalic,
+      code: marks.code || el.matches("code, kbd, samp, tt"),
+      href: (el.localName === "a" && this.#address(el.getAttribute("href") ?? "")) || marks.href,
+    };
+  }
+
+  /** The address of a pasted link, or `null` for one that isn't safe, or that says nothing without the
+   *  page that it was on. A link copied from this site has the address of the preview, so it becomes
+   *  one that also works when the site is published. */
+  #address(href: string): string | null {
+    if (!/^(https?|mailto|tel|sms):/i.test(href.trim())) return null;
+    const { origin } = this.#doc.location ?? {};
+    try {
+      const url = new URL(href);
+      return url.origin === origin && url.protocol.startsWith("http") ? url.pathname + url.search + url.hash : href.trim();
+    } catch {
+      return null;
+    }
+  }
 }
 
-/** The formats of `el` added to `marks`. A style counts for more than the tag: Google Docs puts all that
- *  it copies in a `<b>` that isn't bold. */
-function marksOf(el: HTMLElement, marks: Marks): Marks {
-  const { fontWeight, fontStyle } = el.style ?? {};
-  const isBoldTag = el.matches("b, strong") || marks.strong;
-  const isBold = fontWeight ? fontWeight === "bold" || fontWeight === "bolder" || Number(fontWeight) >= 600 : isBoldTag;
-  const href = el.localName === "a" ? el.getAttribute("href") : null;
-  return {
-    strong: isBold,
-    em: fontStyle ? fontStyle !== "normal" : marks.em || el.matches("i, em"),
-    code: marks.code || el.matches("code, kbd, samp, tt"),
-    href: (href && !href.startsWith("#") && normalizeHref(href)) || marks.href,
-  };
+interface LooseItem {
+  tag: "ul" | "ol";
+  level: number;
 }
 
 /** The kind of list that a paragraph from Word is an item of. Word writes the bullet as text. */
-function wordListItem(el: HTMLElement): "ul" | "ol" | null {
-  if (el.localName !== "p" || !/mso-list:(?!\s*Ignore)/i.test(el.getAttribute("style") ?? "")) return null;
+function wordListItem(el: HTMLElement): LooseItem | null {
+  const [, name] = /mso-list:(?!\s*Ignore)([^;]*)/i.exec(el.getAttribute("style") ?? "") ?? [];
+  if (el.localName !== "p" || name === undefined) return null;
   const mark = Array.from(el.querySelectorAll<HTMLElement>("[style]")).find((part) => /mso-list:\s*Ignore/i.test(part.getAttribute("style")!));
   const isNumber = /^\s*\(?\w{1,3}[.)]/.test(mark?.textContent ?? "");
   mark?.remove();
-  return isNumber ? "ol" : "ul";
+  return { tag: isNumber ? "ol" : "ul", level: Number(/level(\d)/i.exec(name)?.[1] ?? 1) };
 }
 
 const endsLine = (el: HTMLElement): boolean => !el.lastChild || el.lastChild.nodeName === "BR";

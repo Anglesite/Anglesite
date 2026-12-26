@@ -3,14 +3,14 @@ import type { Page } from "@playwright/test";
 
 /** Waits until the page shows these paragraphs, and the engine's model has the same ones: typed text
  *  gets there after a short pause. */
-async function expectParagraphs(page: Page, expected: string[]): Promise<void> {
-  await expect.poll(() => page.evaluate(() => ({
+async function expectParagraphs(page: Page, expected: string[], tag?: string): Promise<void> {
+  await expect.poll(() => page.evaluate((only) => ({
     shown: Array.from(document.querySelectorAll<HTMLElement>("#canvas > p"), (p) => p.innerText.replace(/\n$/, "")),
     model: window.__engine.modelSync.current.rootIds
       .map((id) => window.__engine.modelSync.getBlock(id)!)
-      .filter((block) => block.kind === "text")
+      .filter((block) => block.kind === "text" && (!only || block.componentName !== "h2"))
       .map((block) => (block.richText ?? []).map((run) => run.text).join("")),
-  }))).toEqual({ shown: expected, model: expected });
+  }), tag)).toEqual({ shown: expected, model: expected });
 }
 
 test.beforeEach(async ({ page }) => {
@@ -58,7 +58,7 @@ test("copied paragraphs, a heading and a list are blocks of the page, and typing
     document.activeElement!.dispatchEvent(new ClipboardEvent("paste", { clipboardData, bubbles: true, cancelable: true }));
   });
   await page.keyboard.type("!");
-  await expectParagraphs(page, ["Edit my big", "Last!e"]);
+  await expectParagraphs(page, ["Edit my big", "Last!e"], "p");
   await expect(page.locator("#canvas > h2")).toHaveText("Head");
   await expect(page.locator("#canvas > ul > li")).toHaveText(["One"]);
   expect(await page.locator("#canvas [style*=red]").count()).toBe(0);

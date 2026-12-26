@@ -631,7 +631,13 @@ export class RichTextEditor {
   #plainSpace(): void {
     if (!this.#spaceAtEnd) return;
     const { text, at } = this.#spaceAtEnd;
-    const next = text.data[at + 1];
+    let next: string | undefined = text.data[at + 1];
+    if (next === undefined && this.#activeElement?.contains(text)) {
+      const after = text.ownerDocument.createRange(); // a paste puts its text in nodes of its own
+      after.setStart(text, text.length);
+      after.setEnd(this.#activeElement, this.#activeElement.childNodes.length);
+      next = after.toString()[0];
+    }
     if (text.data[at] === "\u00a0" && next === undefined && text.isConnected) return; // still at the end
     this.#spaceAtEnd = null;
     if (text.data[at] === "\u00a0" && next !== undefined && next.trim() !== "") text.replaceData(at, 1, " ");
@@ -785,6 +791,10 @@ export class RichTextEditor {
     if (!el || !selection || !range || !el.contains(range.commonAncestorContainer) || nodes.length === 0) return;
     this.endUndoStep();
     range.deleteContents();
+    const before = range.cloneRange();
+    before.setStart(el, 0);
+    if (nodes[0]!.textContent === " " && before.toString() === "") nodes = nodes.slice(1); // it wouldn't show
+    if (nodes.length === 0) return;
     for (const node of nodes) {
       range.insertNode(node);
       range.collapse(false);
@@ -792,11 +802,19 @@ export class RichTextEditor {
     // The `<br>` that kept an empty line open isn't a break in the text.
     const last = nodes.at(-1)!;
     if (last.nextSibling?.nodeName === "BR" && last.nextSibling === el.lastChild) last.nextSibling.remove();
+    this.#plainSpace();
     const caret = el.ownerDocument.createRange();
     if (last.nodeType === 3 /* Node.TEXT_NODE */) caret.setStart(last, last.textContent?.length ?? 0);
     else caret.setStartAfter(last);
     selection.removeAllRanges();
     selection.addRange(caret);
+    const text = last.nodeType === 3 /* Node.TEXT_NODE */ ? (last as Text) : null;
+    const after = caret.cloneRange();
+    after.setEnd(el, el.childNodes.length);
+    if (text?.data.endsWith(" ") && after.toString() === "") {
+      this.keepSpaceAtEnd(text, text.length - 1);
+      selection.collapse(text, text.length);
+    }
     this.#committer.notifyChange();
     this.endUndoStep();
   }

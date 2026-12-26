@@ -32,9 +32,16 @@ describe("cleanHtml (#2831)", () => {
     )).toBe(`<p>One <strong><em>two</em></strong></p><h1>Head</h1><ul><li>a<ul><li>b</li></ul></li></ul>`);
   });
 
+  it("goes on with the format around it when a style says so", () => {
+    expect(html(`<p><span style="font-style:inherit">a</span> <strong><span style="font-weight:inherit">b</span></strong> <em style="font-style:unset">c</em></p>`)).toBe(
+      `<p>a <strong>b</strong> <em>c</em></p>`);
+  });
+
   it("makes lists of Word's paragraphs", () => {
     const item = (level: string, mark: string, text: string) =>
       `<p class="MsoListParagraph" style="text-indent:-.25in;mso-list:l0 ${level} lfo1"><!--[if !supportLists]--><span style="mso-list:Ignore">${mark}<span>&nbsp;&nbsp; </span></span><!--[endif]-->${text}</p>`;
+    expect(html(item("level1", "1.", "a") + item("level2", "o", "b") + item("level3", "§", "c") + item("level2", "o", "d") + item("level1", "2.", "e"))).toBe(
+      `<ol><li>a<ul><li>b<ul><li>c</li></ul></li><li>d</li></ul></li><li>e</li></ol>`);
     expect(html(`<p class="MsoNormal">Hi<o:p></o:p></p>${item("level1", "·", "a")}${item("level1", "·", "b")}${item("level1", "1.", "c")}<p class="MsoNormal"><o:p>&nbsp;</o:p></p>`)).toBe(
       `<p>Hi</p><ul><li>a</li><li>b</li></ul><ol><li>c</li></ol>`);
   });
@@ -48,6 +55,7 @@ describe("cleanHtml (#2831)", () => {
   it("keeps the links that are safe", () => {
     expect(html(`<p><a href="https://a.test/x" target="_blank" onclick="x()">a</a> <a href="javascript:x()">b</a> <a href="#top">c</a> <a href="mailto:a@b.test"><b>d</b></a></p>`)).toBe(
       `<p><a href="https://a.test/x">a</a> b c <a href="mailto:a@b.test"><strong>d</strong></a></p>`);
+    expect(html(`<p><a href="about.html">a</a> <a href="${location.origin}/shop/?a=1#b">b</a></p>`)).toBe(`<p>a <a href="/shop/?a=1#b">b</a></p>`);
   });
 
   it("joins the parts of one format, and puts single spaces where the reader sees one", () => {
@@ -58,6 +66,7 @@ describe("cleanHtml (#2831)", () => {
     const table = `<table><tr><th>Day</th><th>Hours</th></tr><tr><td>Mon</td><td>9 to 5</td></tr></table>`;
     expect(html(`<p>a</p>${table}`)).toBe(`<p>a</p><p>Day | Hours</p><p>Mon | 9 to 5</p>`);
     expect(lost(table)).toEqual(["tables"]);
+    expect(html(`<table><tr><td>Mon<br>Tue</td><td><p>b</p><p>c</p></td></tr></table>`)).toBe(`<p>Mon Tue | b c</p>`);
     const layout = `<table><tr><td><h2>News</h2><p>One</p></td></tr></table>`;
     expect(html(layout)).toBe(`<h2>News</h2><p>One</p>`);
     expect(lost(layout)).toEqual([]);
@@ -72,6 +81,8 @@ describe("cleanHtml (#2831)", () => {
   it("puts the text of an item before the lists in it", () => {
     expect(html(`<ul><li><p>a</p><p>b</p><ul><li>c</li></ul>d</li><li></li></ul><li>e</li>`)).toBe(
       `<ul><li>a<br>b<br>d<ul><li>c</li></ul></li><li>e</li></ul>`);
+    expect(html(`<ul><li><div>Text</div><div><ul><li>x</li></ul></div></li></ul>`)).toBe(`<ul><li>Text<ul><li>x</li></ul></li></ul>`);
+    expect(html(`<ul><!-- wp:list-item --><li>One</li><!-- /wp:list-item --></ul>`)).toBe(`<ul><li>One</li></ul>`);
   });
 });
 

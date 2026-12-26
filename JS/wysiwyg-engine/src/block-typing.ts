@@ -577,9 +577,15 @@ export class BlockTyping {
     if (joins) el.append(...Array.from(parts.shift()!.childNodes));
     if (joins || !isEmpty) parts.unshift(el);
     const last = parts.at(-1)!;
-    // There is no place for a caret after a line, and the text after the caret isn't part of a quote.
-    if (last.localName === "hr" || (hasTail && last !== el && !["p", "li"].includes(last.localName))) {
-      parts.push(this.#emptyCopy(el, hasTail ? el.localName : "p"));
+    let copy: HTMLElement | null = null;
+    if (hasTail && !parts.includes(el)) {
+      // All of the text is after the caret, so its block is the last one, with all that it has.
+      if (last.localName === "p" && el.localName === "p") el.append(...Array.from(parts.pop()!.childNodes));
+      parts.push(el);
+    } else if (last.localName === "hr" || (hasTail && last !== el && !["p", "li"].includes(last.localName))) {
+      // There is no place for a caret after a line, and the text after the caret isn't part of a quote.
+      copy = this.#emptyCopy(el, hasTail ? el.localName : "p");
+      parts.push(copy);
     }
     const target = lastText(parts.at(-1)!);
     const at = target.childNodes.length;
@@ -591,12 +597,14 @@ export class BlockTyping {
       const { props, children, ...shown } = this.#fromPage(part, el);
       const inside = children ? { children } : {};
       if (part === el) return { ...saved, slots: {}, richText: shown.richText ?? [], attrsFrom: saved.id, ...inside };
+      if (part === copy && hasTail) return { ...shown, props: withoutId(saved.props), attrsFrom: saved.id, ...inside };
       return { ...shown, props: { ...props, ...slotOnly(saved.props) }, ...inside };
     });
     this.#replace(place, [saved], inserted);
-    const added = parts.filter((part) => part !== el);
-    el.after(...added);
-    if (added.length === parts.length) el.remove();
+    const own = parts.indexOf(el);
+    el.after(...parts.slice(own + 1));
+    if (own === -1) el.remove();
+    else el.before(...parts.slice(0, own));
     this.#edit(target.getAttribute(BLOCK_ID_ATTR) as BlockId, target, at);
     return true;
   }

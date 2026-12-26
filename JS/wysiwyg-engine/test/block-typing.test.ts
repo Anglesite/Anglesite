@@ -542,8 +542,43 @@ describe("paste (#2831)", () => {
     paste(`<p>1</p><h2>2</h2>`);
     await settled();
     expect(outline()).toBe(`<p class="lead">a1</p><h2>2</h2><p class="lead">b</p>`);
+    const op = host.sent[0]!.op;
+    expect(op.kind === "replaceBlocks" && op.inserted.map((b) => b.attrsFrom)).toEqual(["n1", undefined, "n1"]);
     expect(document.getSelection()!.anchorNode!.textContent).toBe("b");
     expectInStep(host);
+  });
+
+  it("keeps the block of the text, with all that it has, when the paste goes before it", async () => {
+    const { host, richText, paste } = pasting(`<p id="i" class="lead">a</p><h3 id="j">b</h3>`);
+    caretIn(richText, "p", 0);
+    paste(`<h2>1</h2><p>2</p>`);
+    await settled();
+    caretIn(richText, "h3", 0);
+    paste(`<ul><li>3</li></ul><p>4</p>`);
+    await settled();
+    expect(outline()).toBe(`<h2>1</h2><p id="i" class="lead">2a</p><ul><li>3</li></ul><p>4</p><h3 id="j">b</h3>`);
+    expectInStep(host);
+  });
+
+  it("keeps a space at the ends of words that go in a text", async () => {
+    const { host, richText, paste } = pasting(`<p>ab</p>`);
+    caretIn(richText, "p", 1);
+    paste(`<span>&nbsp;one&nbsp;</span>`, " one ");
+    caretIn(richText, "p", 0);
+    paste("", " ");
+    paste("", " \n");
+    caretIn(richText, "p", 6);
+    paste("", "two ");
+    await settled();
+    expect(saved(host.model)).toEqual(["p:a one two b"]);
+    caretIn(richText, "p", 11);
+    paste("", "\u00a0");
+    type(richText, "c");
+    richText.flush();
+    paste("", " ");
+    paste("", "d");
+    await settled();
+    expect(saved(host.model)[0]!).toBe("p:a one two b c d");
   });
 
   it("makes items in a list, and the item's own list stays after its text", async () => {

@@ -48,12 +48,28 @@ export class PasteHandler {
 
   #put({ blocks, lost }: CleanPaste, text: string): void {
     const el = this.#richText.activeElement;
+    // A page shows no space at the ends of a block, but one between two words that a paste joins.
+    const space = (isThere: boolean): Text[] => (isThere ? [this.#doc.createTextNode(" ")] : []);
+    if (blocks.length === 0 && /^[ \u00a0]+$/.test(text)) this.#richText.insert(space(true));
     if (blocks.length > 0 && el) {
       const [only] = blocks;
       const isInText = blocks.length === 1 && (only!.localName === "p" || (/^h[1-6]$/.test(only!.localName) && el.textContent?.trim() !== ""));
       // Lines and spaces count in code.
       if (el.closest("pre")) this.#richText.insert([this.#doc.createTextNode(text.replace(/\r\n?/g, "\n"))]);
-      else if (isInText) this.#richText.insert(Array.from(only!.childNodes));
+      else if (isInText) {
+        const walker = this.#doc.createTreeWalker(only!, 4 /* NodeFilter.SHOW_TEXT */);
+        const texts: Text[] = [];
+        while (walker.nextNode()) texts.push(walker.currentNode as Text);
+        // The clipboard has a non-breaking space where the copied text had an ordinary one at its end.
+        if (texts[0]) texts[0].data = texts[0].data.replace(/^\s+/, "");
+        const last = texts.at(-1);
+        if (last) last.data = last.data.replace(/\s+$/, "");
+        this.#richText.insert([
+          ...space(/^[ \u00a0]/.test(text)),
+          ...Array.from(only!.childNodes),
+          ...space(/[ \u00a0]$/.test(text)),
+        ]);
+      }
       else if (!this.#typing.paste(blocks)) this.#richText.insert(this.#asLines(blocks));
     }
     if (lost.size > 0) this.#onLost(lost);
