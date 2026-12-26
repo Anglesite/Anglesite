@@ -70,11 +70,43 @@ export function plainText(runs: RichTextRun[]): string {
  * ends, which the page doesn't show. The host trims them too, and Undo needs each edit to put back
  * exactly what the source held (#2831). A space the owner just typed stays on the page, and goes
  * out with the next word.
+ *
+ * Lists in a list item are blocks of their own, so they aren't in its runs.
  */
 export function blockRuns(el: Element, options: { keepLastBreak?: boolean } = {}): RichTextRun[] {
-  const runs = runsFromElement(el, options);
+  const runs = runsFromElement(withoutLists(el), options);
   if (el.tagName.toLowerCase() === "pre") return runs;
   return trimEnd(trimEnd(runs, "start"), "end");
+}
+
+/** The lists in a list item. They come after its text. */
+export function listsIn(el: Element): HTMLElement[] {
+  return el.localName === "li" ? (Array.from(el.children).filter((child) => child.matches("ul, ol")) as HTMLElement[]) : [];
+}
+
+function withoutLists(el: Element): Element {
+  if (listsIn(el).length === 0) return el;
+  const copy = el.cloneNode(true) as Element;
+  for (const list of listsIn(copy)) list.remove();
+  return copy;
+}
+
+/** Around the text of a list item with lists in it, while that text is edited: the lists must not be
+ *  editable with it, or Select All and a key would delete them. No style of the page names it. */
+const TEXT_TAG = "anglesite-text";
+
+/** The element to edit the text of `block` in. */
+function openText(block: HTMLElement): HTMLElement {
+  const [list] = listsIn(block);
+  if (!list) return block;
+  const text = block.ownerDocument.createElement(TEXT_TAG);
+  while (block.firstChild && block.firstChild !== list) text.append(block.firstChild);
+  block.prepend(text);
+  return text;
+}
+
+function closeText(el: HTMLElement): void {
+  if (el.localName === TEXT_TAG) el.replaceWith(...Array.from(el.childNodes));
 }
 
 function trimEnd(runs: RichTextRun[], end: "start" | "end"): RichTextRun[] {
@@ -674,6 +706,12 @@ export class RichTextEditor {
     return this.#activeElement;
   }
 
+  /** The element of the block being edited: `activeElement`, or the list item around it. */
+  get activeBlockElement(): HTMLElement | null {
+    const el = this.#activeElement;
+    return el?.localName === TEXT_TAG ? el.parentElement : el;
+  }
+
   /** Test-only accessor for the currently-attached DOM node — lets a test prove reattachment
    *  (identity change) without reaching into private state. */
   get activeElementForTesting(): HTMLElement | null {
@@ -744,15 +782,16 @@ export class RichTextEditor {
     // an element from another realm is not `instanceof` *this* realm's HTMLElement — an
     // `instanceof` guard here silently no-ops every cross-document edit. Duck-type on the DOM
     // interface instead, the way hit-test.ts already does.
-    const el = findBlockElement(blockId, root) as HTMLElement | null;
-    if (el === null || el.nodeType !== 1 /* Node.ELEMENT_NODE */) return;
+    const blockEl = findBlockElement(blockId, root) as HTMLElement | null;
+    if (blockEl === null || blockEl.nodeType !== 1 /* Node.ELEMENT_NODE */) return;
 
     // Compare by element identity, not just blockId: BreakpointCanvas renders the same blockId into
     // every frame simultaneously, so re-entering "the same block" can still mean switching to a
     // different frame's element. Only a redundant call for the exact element already being edited
     // is a true no-op.
-    if (this.#activeElement === el) return;
+    if (this.activeBlockElement === blockEl) return;
     if (this.#activeBlockId !== null) this.exit();
+    const el = openText(blockEl);
 
     this.#baselineRuns = this.#engine.modelSync.getBlock(blockId)?.richText ?? [];
     this.#activeBlockId = blockId;
@@ -818,6 +857,7 @@ export class RichTextEditor {
       this.#activeElement.removeEventListener("keydown", this.#onKeydown);
       this.#activeElement.removeEventListener("beforeinput", this.#onBeforeInput);
       this.#activeElement.contentEditable = "false";
+      closeText(this.#activeElement);
     }
     this.#activeBlockId = null;
     this.#activeElement = null;
@@ -1003,8 +1043,9 @@ export class RichTextEditor {
     if (this.#activeBlockId === null) return;
     if (event.type === "applied") this.#activeBlockId = event.renamed?.get(this.#activeBlockId) ?? this.#activeBlockId;
 
-    const current = findBlockElement(this.#activeBlockId, root) as HTMLElement | null;
-    if (current && current !== this.#activeElement) {
+    const currentBlock = findBlockElement(this.#activeBlockId, root) as HTMLElement | null;
+    if (currentBlock && currentBlock !== this.activeBlockElement) {
+      const current = openText(currentBlock);
       this.#activeElement?.removeEventListener("input", this.#onInput);
       this.#activeElement?.removeEventListener("blur", this.#onBlur);
       this.#activeElement?.removeEventListener("keydown", this.#onKeydown);

@@ -5,7 +5,7 @@ import { WysiwygEngine } from "../src/engine.js";
 import { BLOCK_ID_ATTR } from "../src/hit-test.js";
 import { renameBlockIds } from "../src/host/block-stamping.js";
 import { __testables } from "../src/host/mount.js";
-import { RichTextEditor, runsFromElement } from "../src/rich-text.js";
+import { RichTextEditor, blockRuns, listsIn, runsFromElement } from "../src/rich-text.js";
 import type { BlockModel, BlockNode } from "../src/types.js";
 import { NumberingHost, numbered } from "./numbering-host.js";
 
@@ -29,10 +29,11 @@ function setUp(html: string) {
       id, kind: isText ? "text" : "element", componentName: el.matches("x-value") ? "" : el.tagName.toLowerCase(),
       props: Object.fromEntries(Array.from(el.attributes).filter((a) => a.name !== BLOCK_ID_ATTR).map((a) => [a.name, a.value])),
       slots: {}, sourceSpan: [0, 0],
-      ...(isText ? { richText: runsFromElement(el, { keepLastBreak: true }) } : {}),
+      ...(isText ? { richText: (listsIn(el).length > 0 ? blockRuns : runsFromElement)(el, { keepLastBreak: true }) } : {}),
     };
     blocks[id] = block;
-    if (!isText && el.children.length > 0) block.slots.default = Array.from(el.children).map(read);
+    const inside = isText ? listsIn(el) : Array.from(el.children);
+    if (inside.length > 0) block.slots.default = inside.map(read);
     return id;
   };
   const rootIds = Array.from(document.body.children).map(read);
@@ -52,7 +53,7 @@ function setUp(html: string) {
 function caretIn(richText: RichTextEditor, selector: string, offset: number, index = 0): HTMLElement {
   const el = document.querySelectorAll<HTMLElement>(selector)[index]!;
   richText.enter(el.getAttribute(BLOCK_ID_ATTR)!);
-  const walker = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
+  const walker = document.createTreeWalker(richText.activeElement!, NodeFilter.SHOW_TEXT);
   let left = offset;
   for (let text = walker.nextNode(); text; text = walker.nextNode()) {
     const length = text.textContent!.length;
@@ -62,7 +63,7 @@ function caretIn(richText: RichTextEditor, selector: string, offset: number, ind
     }
     left -= length;
   }
-  document.getSelection()!.collapse(el, 0);
+  document.getSelection()!.collapse(richText.activeElement, 0);
   return el;
 }
 
@@ -82,15 +83,28 @@ function type(richText: RichTextEditor, text: string): void {
 
 /** The page's text blocks, as the reader sees them: `tag:text`. */
 const shown = (): string[] =>
-  Array.from(document.querySelectorAll(TEXT)).map((el) => `${el.tagName.toLowerCase()}:${el.textContent}`);
+  Array.from(document.querySelectorAll(TEXT)).map((el) => `${el.tagName.toLowerCase()}:${ownText(el)}`);
+/** An element's text, without that of the lists in it. */
+const ownText = (el: Element): string => {
+  const copy = el.cloneNode(true) as Element;
+  for (const list of copy.querySelectorAll("ul, ol")) list.remove();
+  return copy.textContent ?? "";
+};
 /** The same, as the host has them. */
 const saved = (model: BlockModel): string[] => {
   const list = (ids: string[]): string[] => ids.flatMap((id) => {
     const block = model.blocks[id]!;
     if (block.kind !== "text") return Object.values(block.slots).flatMap(list);
-    return [`${block.componentName}:${(block.richText ?? []).map((r) => r.text).join("")}`];
+    return [`${block.componentName}:${(block.richText ?? []).map((r) => r.text).join("")}`, ...Object.values(block.slots).flatMap(list)];
   });
   return list(model.rootIds);
+};
+/** The page's markup, without what the editor adds. */
+const outline = (): string => {
+  const copy = document.body.cloneNode(true) as HTMLElement;
+  for (const el of copy.querySelectorAll("anglesite-text")) el.replaceWith(...el.childNodes);
+  for (const el of copy.querySelectorAll("br")) el.remove();
+  return copy.innerHTML.replace(/ (data|content|tab|aria)[a-z-]*="[^"]*"/g, "");
 };
 const settled = () => new Promise((resolve) => setTimeout(resolve, 0));
 
@@ -312,6 +326,151 @@ describe("a comment in a list (#2831)", () => {
   });
 });
 
+describe("lists in lists (#2831)", () => {
+  const LIST = `<ul class="x"><li>a</li><li>b</li><li>c</li></ul>`;
+
+  it("Tab puts an item in a list in the item before it, then in that list, with the caret where it was", async () => {
+    const { host, richText } = setUp(LIST);
+    caretIn(richText, "li", 1, 1);
+    expect(key(richText, "Tab").defaultPrevented).toBe(true);
+    type(richText, "!");
+    richText.flush();
+    expect(outline()).toBe(`<ul class="x"><li>a<ul><li>b!</li></ul></li><li>c</li></ul>`);
+    await settled();
+    expectInStep(host);
+    caretIn(richText, "li", 0, 2);
+    key(richText, "Tab");
+    await settled();
+    expect(outline()).toBe(`<ul class="x"><li>a<ul><li>b!</li><li>c</li></ul></li></ul>`);
+    expectInStep(host);
+    expect(host.sent.filter((e) => e.op.kind === "replaceBlocks")).toHaveLength(2);
+  });
+
+  it("Tab on the first item does nothing, and doesn't leave the text", async () => {
+    const { host, richText } = setUp(LIST);
+    const el = caretIn(richText, "li", 0);
+    expect(key(richText, "Tab").defaultPrevented).toBe(true);
+    expect(key(richText, "Tab", { shiftKey: true }).defaultPrevented).toBe(true);
+    expect(richText.activeElement).toBe(el);
+    await settled();
+    expect(host.sent).toEqual([]);
+  });
+
+  it("the menu's indent commands do the same for the selected item", async () => {
+    const { host, engine, typing } = setUp(`${LIST}<p>d</p>`);
+    engine.selection.select("n3");
+    expect(typing.indent("in")).toBe(true);
+    expect(outline()).toBe(`<ul class="x"><li>a<ul><li>b</li></ul></li><li>c</li></ul><p>d</p>`);
+    expect(typing.indent("in")).toBe(false);
+    await settled();
+    expect(typing.indent("out")).toBe(true);
+    await settled();
+    expect(outline()).toBe(`${LIST}<p>d</p>`);
+    expectInStep(host);
+    expect(typing.indent("in", "n5")).toBe(false);
+  });
+
+  it("Tab in a paragraph is left to the browser", () => {
+    const { richText } = setUp(`<p>a</p>`);
+    caretIn(richText, "p", 0);
+    expect(key(richText, "Tab").defaultPrevented).toBe(false);
+  });
+
+  it("Shift-Tab moves an item out, and the items after it go with it", async () => {
+    const { host, richText } = setUp(`<ol><li>a<ul id="u" class="y"><li>b</li><li>c</li><li>d</li></ul></li><li>e</li></ol>`);
+    caretIn(richText, "li", 1, 2);
+    key(richText, "Tab", { shiftKey: true });
+    type(richText, "!");
+    richText.flush();
+    await settled();
+    expect(outline()).toBe(`<ol><li>a<ul id="u" class="y"><li>b</li></ul></li><li>c!<ul class="y"><li>d</li></ul></li><li>e</li></ol>`);
+    expectInStep(host);
+    caretIn(richText, "li", 0, 1);
+    key(richText, "Tab", { shiftKey: true });
+    await settled();
+    expect(outline()).toBe(`<ol><li>a</li><li>b</li><li>c!<ul class="y"><li>d</li></ul></li><li>e</li></ol>`);
+    expectInStep(host);
+  });
+
+  it("Shift-Tab puts the items after it at the end of the list that the item has", async () => {
+    const { host, richText } = setUp(`<ul><li>a<ul><li>b<ol><li>c</li></ol></li><li>d</li></ul></li></ul>`);
+    caretIn(richText, "li", 0, 1);
+    key(richText, "Tab", { shiftKey: true });
+    await settled();
+    expect(outline()).toBe(`<ul><li>a</li><li>b<ol><li>c</li><li>d</li></ol></li></ul>`);
+    expectInStep(host);
+  });
+
+  it("Return in an empty item moves it out one level, then ends the list", async () => {
+    const { host, richText } = setUp(`<ul><li>a<ul><li>b</li><li></li></ul></li></ul>`);
+    caretIn(richText, "li", 0, 2);
+    key(richText, "Enter");
+    expect(outline()).toBe(`<ul><li>a<ul><li>b</li></ul></li><li></li></ul>`);
+    key(richText, "Enter");
+    await settled();
+    expect(outline()).toBe(`<ul><li>a<ul><li>b</li></ul></li></ul><p></p>`);
+    expectInStep(host);
+  });
+
+  it("Return in an item with a list splits its text, and the list stays after it", async () => {
+    const { host, richText } = setUp(`<ul><li>ab<ul><li>c</li></ul></li></ul>`);
+    caretIn(richText, "li", 1);
+    key(richText, "Enter");
+    await settled();
+    expect(outline()).toBe(`<ul><li>a</li><li>b<ul><li>c</li></ul></li></ul>`);
+    expectInStep(host);
+  });
+
+  it("Backspace takes an item with a list out as a paragraph, with its list after it", async () => {
+    const { host, richText } = setUp(`<ul class="x"><li>a</li><li>b<ol><li>c</li></ol></li><li>d</li></ul>`);
+    caretIn(richText, "li", 0, 1);
+    key(richText, "Backspace");
+    await settled();
+    expect(outline()).toBe(`<ul class="x"><li>a</li></ul><p>b</p><ol><li>c</li></ol><ul class="x"><li>d</li></ul>`);
+    expectInStep(host);
+  });
+
+  it("Delete joins the next item with its list, and does nothing before the item's own list", async () => {
+    const { host, richText } = setUp(`<ul><li>a</li><li>b<ul><li>c</li></ul></li></ul>`);
+    caretIn(richText, "li", 1);
+    key(richText, "Delete");
+    type(richText, "!");
+    richText.flush();
+    await settled();
+    expect(outline()).toBe(`<ul><li>a!b<ul><li>c</li></ul></li></ul>`);
+    expectInStep(host);
+    caretIn(richText, "li", 3);
+    expect(key(richText, "Delete").defaultPrevented).toBe(true);
+    expect(outline()).toBe(`<ul><li>a!b<ul><li>c</li></ul></li></ul>`);
+  });
+
+  it("only the item's own text is editable, and the page has nothing more in it after", async () => {
+    const { host, richText } = setUp(`<ul><li>One <b>two</b><ul><li>c</li></ul></li></ul>`);
+    caretIn(richText, "li", 1);
+    expect(richText.activeElement!.textContent).toBe("One two");
+    expect(document.querySelector("ul ul")!.closest("[contenteditable=true]")).toBeNull();
+    type(richText, "!");
+    richText.exit();
+    await settled();
+    expect(document.querySelector("li")!.innerHTML).not.toContain("anglesite-text");
+    expect(saved(host.model)).toEqual(["li:O!ne two", "li:c"]);
+    expect(host.sent.map((e) => e.op.kind)).toEqual(["editText"]);
+  });
+
+  it.each([
+    ["a comment before the item", (blocks: BlockNode[]) => { blocks[2]!.commentBefore = true; }],
+    ["a live value in the item before it", (blocks: BlockNode[]) => { blocks[1]!.textLocked = true; }],
+  ])("Tab changes nothing with %s", async (_, change) => {
+    const { host, engine, richText } = setUp(LIST);
+    change(["n1", "n2", "n3"].map((id) => engine.modelSync.getBlock(id)!));
+    caretIn(richText, "li", 0, 1);
+    expect(key(richText, "Tab").defaultPrevented).toBe(true);
+    await settled();
+    expect(outline()).toBe(LIST);
+    expect(host.sent).toEqual([]);
+  });
+});
+
 describe("Turn Into (#2831)", () => {
   it.each([
     ["h2", `<h2 class="x" id="a">One <em>two</em></h2>`],
@@ -445,12 +604,16 @@ describe("Backspace and Delete (#2831)", () => {
     ]);
   });
 
-  it("leaves an item of a list in a list alone", async () => {
+  it("takes an item of a list in a list out of that list first", async () => {
     const { host, richText } = setUp(`<ul><li><img><ul><li>a</li></ul></li></ul>`);
     caretIn(richText, "li li", 0);
-    expect(key(richText, "Backspace").defaultPrevented).toBe(false);
+    expect(key(richText, "Backspace").defaultPrevented).toBe(true);
     await settled();
-    expect(host.sent).toEqual([]);
+    expect(outline()).toBe("<ul><li><img></li><li>a</li></ul>");
+    key(richText, "Backspace");
+    await settled();
+    expect(outline()).toBe("<ul><li><img></li></ul><p>a</p>");
+    expect(saved(host.model)).toEqual(["p:a"]);
   });
 
   it("an empty paragraph after a picture goes away and selects the picture", async () => {
@@ -510,7 +673,7 @@ it("a refused change loads the page again and sends nothing that was typed after
 
 it("a long run of random typing keeps the page and the host the same", async () => {
   const { host, engine, richText } = setUp(
-    `<h2>Title</h2><section><p>One two</p><p>Three</p></section><ul><li>a</li><li>b</li><li>c</li></ul>` +
+    `<h2>Title</h2><section><p>One two</p><p>Three</p></section><ul><li>a</li><li>b<ol><li>x</li><li>y</li></ol></li><li>c</li></ul>` +
     `<blockquote><p>q</p><p>r</p></blockquote><p>Four <em>five</em></p>`);
   let seed = 7;
   const random = (below: number): number => {
@@ -520,13 +683,14 @@ it("a long run of random typing keeps the page and the host the same", async () 
   for (let i = 0; i < 300; i++) {
     const els = document.querySelectorAll(TEXT);
     const index = random(els.length);
-    const length = els[index]!.textContent!.length;
+    const length = ownText(els[index]!).length;
     const offset = [0, length, random(length + 1)][random(3)]!;
     caretIn(richText, TEXT, offset, index);
-    const action = random(5);
+    const action = random(7);
     if (action === 0) type(richText, String.fromCharCode(97 + random(26)));
     else if (action <= 2) key(richText, "Enter");
-    else key(richText, action === 3 ? "Backspace" : "Delete");
+    else if (action <= 4) key(richText, action === 3 ? "Backspace" : "Delete");
+    else key(richText, "Tab", { shiftKey: action === 5 });
     if (random(4) === 0) await settled();
   }
   richText.exit();

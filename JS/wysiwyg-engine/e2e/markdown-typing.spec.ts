@@ -15,9 +15,10 @@ const saved = (page: Page) =>
   page.evaluate(() => {
     const list = (ids: string[]): unknown[] => ids.flatMap((id) => {
       const block = window.__engine.modelSync.getBlock(id)!;
+      const inside = list(Object.values(block.slots).flat());
       return block.kind === "text"
-        ? [[block.componentName, ...(block.richText ?? []).map((run) => `${run.kind}:${run.text}`)]]
-        : list(Object.values(block.slots).flat());
+        ? [[block.componentName, ...(block.richText ?? []).map((run) => `${run.kind}:${run.text}`)], ...inside]
+        : inside;
     });
     return list(window.__engine.modelSync.current.rootIds).slice(1);
   });
@@ -32,6 +33,31 @@ test("a list from a dash, and Return in an empty item ends it", async ({ page })
   await expect(page.locator("#canvas > ul > li")).toHaveText(["Milk", "Eggs"]);
   await expect(page.locator("#canvas > ul + p")).toHaveText("Thanks");
   await expect.poll(() => saved(page)).toEqual([["li", "text:Milk"], ["li", "text:Eggs"], ["p", "text:Thanks"]]);
+});
+
+test("Tab puts an item under the one before it, and the text of both goes on being editable", async ({ page }) => {
+  await page.keyboard.type("- Milk");
+  await page.keyboard.press("Enter");
+  await page.keyboard.type("Oat");
+  await page.keyboard.press("Tab");
+  await page.keyboard.type(" milk");
+  await page.keyboard.press("Enter");
+  await page.keyboard.type("Eggs");
+  await page.keyboard.press("Shift+Tab");
+  await expect(page.locator("#canvas > ul > li > ul > li")).toHaveText(["Oat milk"]);
+  await expect(page.locator("#canvas > ul > li").nth(1)).toHaveText("Eggs");
+
+  // In the text of an item that has a list, Select All takes that text only.
+  await page.keyboard.press("ArrowUp");
+  await page.keyboard.press("ArrowUp");
+  await page.keyboard.press("ControlOrMeta+a");
+  await page.keyboard.type("Drinks");
+  await page.keyboard.press("Enter");
+  await page.keyboard.type("Soy");
+  await expect.poll(() => saved(page)).toEqual([
+    ["li", "text:Drinks"], ["li", "text:Soy"], ["li", "text:Oat milk"], ["li", "text:Eggs"],
+  ]);
+  await expect(page.locator("#canvas > ul > li").nth(1).locator("ul > li")).toHaveText(["Oat milk"]);
 });
 
 test("a heading, a line, and Backspace that makes a paragraph again", async ({ page }) => {

@@ -29,7 +29,7 @@ struct WYSIWYGBlockContextMenuTests {
         let blocks = [
             block("b1", "h2"), block("b2", "img", kind: .element), block("b3", "p", locked: true),
             block("list", "ul", kind: .element, holds: ["b4", "b5"]), block("b4", "li"),
-            block("b5", "li", kind: .element, holds: ["inner"]), block("inner", "ul", kind: .element, holds: ["b6"]), block("b6", "li"),
+            block("b5", "li", kind: .element, holds: ["inner"]), block("inner", "ul", kind: .element, holds: ["b6", "b9"]), block("b6", "li"), block("b9", "li"),
             block("quote", "blockquote", kind: .element, holds: ["b7", "b8"]), block("b7", "p"), block("b8", "h3"),
         ]
         let initial = BlockModel(
@@ -51,6 +51,10 @@ struct WYSIWYGBlockContextMenuTests {
         #expect(choices("b7")?.filter { $0.state == .on }.map(\.title) == ["Quote"])
         #expect(choices("b7")?.allSatisfy(\.isEnabled) == true)
         #expect(choices("b8")?.filter { !$0.isEnabled }.map(\.title) == ["Quote"])
+
+        // Format ▸ Text ▸ Increase and Decrease Indent Level.
+        #expect(["b1", "b4", "b6", "b7", "b9"].filter { controller.canIndent($0, outward: false) } == ["b9"])
+        #expect(["b1", "b4", "b6", "b7", "b9"].filter { controller.canIndent($0, outward: true) } == ["b6", "b9"])
     }
 
     @Test("selecting Duplicate sets the controller's selection to the target block first")

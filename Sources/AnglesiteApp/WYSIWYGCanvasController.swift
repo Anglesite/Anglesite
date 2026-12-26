@@ -804,6 +804,25 @@ final class WYSIWYGCanvasController {
         return tag != "blockquote" || parent(of: blockId)?.componentName != "blockquote" || current == "blockquote"
     }
 
+    /// Whether the list item can go in a list in the item before it, or out of the list that it is in
+    /// (`BlockTyping.nest` and `unnest`, #2831).
+    func canIndent(_ blockId: BlockId, outward: Bool) -> Bool {
+        guard turnIntoTag(of: blockId) == "li", let list = parent(of: blockId) else { return false }
+        return outward ? parent(of: list.id)?.componentName == "li" : list.slots.values.contains { $0.contains(blockId) && $0.first != blockId }
+    }
+
+    /// Increase and Decrease Indent Level: what Tab and Shift-Tab do in the page. Beeps when it can't.
+    func indentBlock(_ blockId: BlockId, outward: Bool) {
+        guard let webView else { return }
+        focusCanvas()
+        Task {
+            let reply = try? await webView.callAsyncJavaScript(
+                "return window.__anglesiteWysiwygBlockTyping?.indent(direction, id) ?? false",
+                arguments: ["direction": outward ? "out" : "in", "id": blockId], in: nil, contentWorld: .page)
+            if reply as? Bool != true { NSSound.beep() }
+        }
+    }
+
     private func parent(of blockId: BlockId) -> BlockNode? {
         locate(blockId).flatMap { model.blocks[$0.parentId] }
     }

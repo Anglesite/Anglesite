@@ -45,7 +45,8 @@ declare global {
     __anglesiteWysiwygKeyboardNav?: KeyboardNavigation;
     /** The host calls its `choose` when the owner clicks an item in the native list. */
     __anglesiteWysiwygSlashMenu?: SlashMenu;
-    /** The host calls its `turnInto` for Turn Into and Format ▸ Heading. */
+    /** The host calls its `turnInto` for Turn Into and Format ▸ Heading, and its `indent` for
+     *  Format ▸ Text ▸ Increase and Decrease Indent Level. */
     __anglesiteWysiwygBlockTyping?: BlockTyping;
     __anglesiteWysiwygAccessibility?: AccessibilityAnnotator;
     __anglesiteWysiwygMount?: {

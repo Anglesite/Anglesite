@@ -35,6 +35,9 @@ public struct PageModel: Sendable, Equatable, Codable {
         /// is text with bold, italic, code and links (#2393). Unlike `text`, never cut short.
         /// `nil` from a sidecar that predates the field, and on every other node.
         public let runs: [TextRun]?
+        /// The text of a list item before the lists in it (#2831), which `editText` can rewrite without
+        /// touching them. `nil` on every other node.
+        public let ownRuns: [TextRun]?
         /// `false` when the node has its own text but also content `editText` would refuse to
         /// rewrite (a component, a live value, a line break, …), so the canvas must not offer to
         /// edit it (#2393). `nil` otherwise.
@@ -45,7 +48,7 @@ public struct PageModel: Sendable, Equatable, Codable {
         /// `true` when the source has an HTML comment beside this node's children (#2831).
         public let commentInside: Bool?
 
-        public init(id: String, kind: Kind, tag: String?, attrs: [Attr], span: Span, loc: Loc?, text: String?, children: [Node], block: BlockInfo?, runs: [TextRun]? = nil, textEditable: Bool? = nil, commentBefore: Bool? = nil, commentInside: Bool? = nil) {
+        public init(id: String, kind: Kind, tag: String?, attrs: [Attr], span: Span, loc: Loc?, text: String?, children: [Node], block: BlockInfo?, runs: [TextRun]? = nil, ownRuns: [TextRun]? = nil, textEditable: Bool? = nil, commentBefore: Bool? = nil, commentInside: Bool? = nil) {
             self.id = id
             self.kind = kind
             self.tag = tag
@@ -56,6 +59,7 @@ public struct PageModel: Sendable, Equatable, Codable {
             self.children = children
             self.block = block
             self.runs = runs
+            self.ownRuns = ownRuns
             self.textEditable = textEditable
             self.commentBefore = commentBefore
             self.commentInside = commentInside
@@ -73,13 +77,14 @@ public struct PageModel: Sendable, Equatable, Codable {
             children = try c.decodeIfPresent([Node].self, forKey: .children) ?? []
             block = try c.decodeIfPresent(BlockInfo.self, forKey: .block)
             runs = try c.decodeIfPresent([TextRun].self, forKey: .runs)
+            ownRuns = try c.decodeIfPresent([TextRun].self, forKey: .ownRuns)
             textEditable = try c.decodeIfPresent(Bool.self, forKey: .textEditable)
             commentBefore = try c.decodeIfPresent(Bool.self, forKey: .commentBefore)
             commentInside = try c.decodeIfPresent(Bool.self, forKey: .commentInside)
         }
 
         enum CodingKeys: String, CodingKey {
-            case id, kind, tag, attrs, span, loc, text, children, block, runs, textEditable, commentBefore, commentInside
+            case id, kind, tag, attrs, span, loc, text, children, block, runs, ownRuns, textEditable, commentBefore, commentInside
         }
 
         public enum Kind: String, Sendable, Codable {

@@ -30,6 +30,17 @@ struct FormatCommands: Commands {
         return wysiwygController.canTurn(block, into: tag)
     }
 
+    /// Whether the list item selected on the page can move one level in or out (#2831).
+    private func canIndent(outward: Bool) -> Bool {
+        guard let wysiwygController, let block = wysiwygController.selectedBlockId else { return false }
+        return wysiwygController.canIndent(block, outward: outward)
+    }
+
+    private func indent(outward: Bool) {
+        guard let wysiwygController, let block = wysiwygController.selectedBlockId else { return }
+        wysiwygController.indentBlock(block, outward: outward)
+    }
+
     var body: some Commands {
         CommandMenu("Format") {
             Menu("Font") {
@@ -98,8 +109,13 @@ struct FormatCommands: Commands {
 
                 Divider()
 
-                PlannedItem("Increase Indent Level", shortcut: "]")
-                PlannedItem("Decrease Indent Level", shortcut: "[")
+                // List items on a page (#2831), as with Tab and Shift-Tab.
+                Button("Increase Indent Level") { indent(outward: false) }
+                    .keyboardShortcut("]")
+                    .disabled(!canIndent(outward: false))
+                Button("Decrease Indent Level") { indent(outward: true) }
+                    .keyboardShortcut("[")
+                    .disabled(!canIndent(outward: true))
 
                 Divider()
 
