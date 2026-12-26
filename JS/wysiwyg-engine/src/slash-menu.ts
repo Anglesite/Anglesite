@@ -21,7 +21,7 @@ export interface SlashMenuState {
 }
 
 /**
- * The `/` menu (#2831): `/` at the start of a text or after a space opens a list of blocks at the
+ * The `/` menu (#2831): `/` at the start of a line or after a space opens a list of blocks at the
  * caret, and what is typed after it narrows the list. The arrow keys move in it, Return or Tab
  * chooses, and Escape closes it and leaves the text as it is.
  *
@@ -163,10 +163,13 @@ export class SlashMenu {
     if (!el || !selection?.isCollapsed || selection.rangeCount === 0 || !this.#typing.canPut()) return null;
     const caret = selection.getRangeAt(0);
     if (!el.contains(caret.startContainer) || caret.startContainer.nodeType !== 3 /* Node.TEXT_NODE */) return null;
-    const text = this.#doc.createRange();
-    text.setStart(el, 0);
-    text.setEnd(caret.startContainer, caret.startOffset);
-    const match = /(?:^|\s)\/([^\s/]*)$/.exec(text.toString());
+    const toCaret = this.#doc.createRange();
+    toCaret.setStart(el, 0);
+    toCaret.setEnd(caret.startContainer, caret.startOffset);
+    const copy = toCaret.cloneContents();
+    for (const lineBreak of Array.from(copy.querySelectorAll("br"))) lineBreak.replaceWith("\n");
+    const text = copy.textContent ?? "";
+    const match = /(?:^|\s)\/([^\s/]*)$/.exec(text);
     if (!match) return null;
     const query = match[1] as string;
     const start = caret.startOffset - query.length - 1;
@@ -174,7 +177,7 @@ export class SlashMenu {
     const range = this.#doc.createRange();
     range.setStart(caret.startContainer, start);
     range.setEnd(caret.startContainer, caret.startOffset);
-    return { query, before: text.toString().slice(0, -(query.length + 1)), range };
+    return { query, before: text.slice(0, -(query.length + 1)), range };
   }
 
   /** Titles that start with the query first, then titles and keywords with a word that does. */

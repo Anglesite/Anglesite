@@ -29,7 +29,7 @@ function setUp(html: string) {
       id, kind: isText ? "text" : "element", componentName: el.matches("x-value") ? "" : el.tagName.toLowerCase(),
       props: Object.fromEntries(Array.from(el.attributes).filter((a) => a.name !== BLOCK_ID_ATTR).map((a) => [a.name, a.value])),
       slots: {}, sourceSpan: [0, 0],
-      ...(isText ? { richText: runsFromElement(el) } : {}),
+      ...(isText ? { richText: runsFromElement(el, { keepLastBreak: true }) } : {}),
     };
     blocks[id] = block;
     if (!isText && el.children.length > 0) block.slots.default = Array.from(el.children).map(read);
@@ -136,6 +136,27 @@ describe("Return (#2831)", () => {
     await settled();
     expect(saved(host.model)).toEqual([`${tag}:Hello`, `${next}:More`]);
     expectInStep(host);
+  });
+
+  it("keeps the paragraph after a heading in the heading's named slot, and nothing else of it", async () => {
+    const { host, richText } = setUp(`<h2 slot="title" class="big">Hello</h2>`);
+    caretIn(richText, "h2", 5);
+    key(richText, "Enter");
+    await settled();
+    const op = host.sent[0]!.op;
+    expect(op.kind === "replaceBlocks" && op.inserted[1]!.props).toEqual({ slot: "title" });
+  });
+
+  it("keeps a line break that the page had at the end of the text", async () => {
+    const { host, richText } = setUp(`<p>Hello<br></p>`);
+    caretIn(richText, "p", 2);
+    key(richText, "Enter");
+    await settled();
+    expect(saved(host.model)).toEqual(["p:He", "p:llo\n"]);
+    caretIn(richText, "p", 0, 1);
+    key(richText, "Backspace");
+    await settled();
+    expect(saved(host.model)).toEqual(["p:Hello\n"]);
   });
 
   it("in the middle of a heading makes two headings, and at its start an empty one before it", async () => {
@@ -314,7 +335,8 @@ it("a refused change loads the page again and sends nothing that was typed after
   expect(host.sent).toHaveLength(1);
   expect(richText.activeBlockId).toBeNull();
   expect(saved(engine.modelSync.current)).toEqual(["p:Hello"]);
-  expect(document.body.textContent).toContain("That change couldn't be saved");
+  expect(document.body.textContent).toContain("the page was loaded again");
+  expect(engine.selection.current).toBeNull();
   sessionStorage.clear();
 });
 

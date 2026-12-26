@@ -7210,6 +7210,9 @@
     "Soft" : {
 
     },
+    "Something went wrong with that change, so the page was loaded again. Check the last thing you typed." : {
+      "comment" : "Block editor notice, also read by VoiceOver: a new paragraph, or two joined paragraphs, maybe didn't reach the site's files, and the page shows its saved version again."
+    },
     "Standard" : {
 
     },
@@ -8223,9 +8226,6 @@
     },
     "That address can’t be used as a link." : {
 
-    },
-    "That change couldn't be saved, so the page is back to how it was." : {
-      "comment" : "Block editor notice, also read by VoiceOver: a new paragraph, or two joined paragraphs, couldn't be written to the site, and the page shows its saved version again."
     },
     "That destination would send visitors back to the page they started from." : {
 

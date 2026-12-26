@@ -73,6 +73,18 @@ export class OpQueue {
     return () => this.#listeners.delete(listener);
   }
 
+  /**
+   * Takes a model that the host sent on its own, after a change outside the editor. The ops not
+   * answered yet were made against the model before it, and their ids may name other blocks now, so
+   * the host must refuse them.
+   */
+  adoptHostModel(model: BlockModel): void {
+    const before = this.#modelSync.confirmed.version;
+    if (model.version !== before) for (const op of this.#waiting) op.staleVersion ??= before;
+    this.#modelSync.applyModel(model);
+    this.#previewWaiting();
+  }
+
   submit(op: Op): Promise<OpResult> {
     return new Promise((resolve, reject) => {
       this.#waiting.push({ op, resolve, reject });
@@ -153,8 +165,9 @@ export class OpQueue {
     if (tree) this.#modelSync.preview(tree);
   }
 
+  /** Not the ones that the host will refuse: they would show in the wrong block. */
   #previewWaiting(): void {
-    for (const { op } of this.#waiting) this.#preview(op);
+    for (const { op, staleVersion } of this.#waiting) if (staleVersion === undefined) this.#preview(op);
   }
 
   /** Re-submits `op` against the current model version — the "replay" outcome of spec §9's

@@ -78,3 +78,20 @@ test("arrow keys go to the next and the previous text at its edges only", async 
     await block(page, 4).getAttribute("data-anglesite-block-id"),
   );
 });
+
+test("arrow keys go past text in a closed disclosure, and past a line wrap in the source", async ({ page }) => {
+  await open(page, ["One", "Hidden", "Last"]);
+  await page.evaluate(() => {
+    const blocks = document.querySelectorAll("#canvas > div");
+    const details = document.createElement("details");
+    blocks[4]!.before(details);
+    details.append(document.createElement("summary"), blocks[4]!);
+    blocks[3]!.textContent = "\n  One\n  ";
+  });
+  await page.locator("#canvas > div", { hasText: "One" }).click({ position: { x: 12, y: 18 } });
+  await page.keyboard.press("End");
+  await page.keyboard.press("ArrowRight");
+  expect(await page.evaluate(() => window.__richText.activeElement?.textContent)).toBe("Last");
+  await page.keyboard.press("ArrowLeft");
+  expect(await page.evaluate(() => window.__richText.activeElement?.textContent)).toContain("One");
+});

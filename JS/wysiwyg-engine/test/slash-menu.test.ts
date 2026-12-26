@@ -63,11 +63,13 @@ function edit(index = 0): void {
   document.getSelection()!.collapse(el.lastChild, el.lastChild!.textContent!.length);
 }
 
+const el0 = (): Element => document.body.children[0]!;
+
 function type(text: string): void {
   for (const letter of text) {
     const { startContainer, startOffset } = document.getSelection()!.getRangeAt(0);
     richText.activeElement!.querySelector("br")?.remove(); // a browser takes the empty line's <br> out
-    const node = startContainer.nodeType === 3 ? (startContainer as Text) : startContainer.appendChild(new Text(""));
+    const node = startContainer.nodeType === 3 ? (startContainer as Text) : startContainer.appendChild(document.createTextNode(""));
     const at = startContainer.nodeType === 3 ? startOffset : 0;
     node.insertData(at, letter);
     document.getSelection()!.collapse(node, at + 1);
@@ -97,6 +99,17 @@ describe("SlashMenu (#2831)", () => {
       type(typed);
       expect(menu.isOpen).toBe(opens);
     });
+
+  it("opens after a line break", () => {
+    setUp(`<p>One<br></p>`);
+    edit();
+    const line = el0().appendChild(document.createTextNode(""));
+    document.getSelection()!.collapse(line, 0);
+    line.data = "/call";
+    document.getSelection()!.collapse(line, 5);
+    richText.activeElement!.dispatchEvent(new InputEvent("input", { bubbles: true }));
+    expect(shown?.items).toEqual(["callout"]);
+  });
 
   it("narrows by the start of a word in the title or the keywords, without accents, best first", () => {
     setUp(`<p></p>`);
@@ -183,6 +196,32 @@ describe("SlashMenu (#2831)", () => {
     expect(document.getSelection()!.anchorOffset).toBe(4);
     await vi.advanceTimersByTimeAsync(1);
     expect(host.model.blocks.n1).toMatchObject({ componentName: "h2", richText: [{ kind: "text", text: "One two" }] });
+  });
+
+  it.each([["/head", false], ["/bul", true], ["/call", false]])(
+    "%s keeps the place in a component's named slot", async (typed, isList) => {
+      setUp(`<p>Hi </p>`);
+      engine.modelSync.current.blocks.n1!.props = { slot: "title", class: "big" };
+      edit();
+      type(typed);
+      key("Enter");
+      await vi.runAllTimersAsync();
+      const op = host.sent[0]!.op;
+      if (op.kind !== "replaceBlocks") throw new Error(op.kind);
+      const added = op.inserted.at(-1)!;
+      expect(added.props).toEqual({ slot: "title" });
+      expect(added.children?.[0]?.props).toEqual(isList ? {} : undefined);
+    });
+
+  it("leaves a paragraph as it is in the source when a component goes after it", async () => {
+    setUp(`<p>One</p>`);
+    engine.modelSync.current.blocks.n1!.richText = [{ text: "One", kind: "text" }]; // the host's order
+    edit();
+    type(" /call");
+    key("Enter");
+    await vi.runAllTimersAsync();
+    const op = host.sent[0]!.op;
+    expect(op.kind === "replaceBlocks" && op.inserted.map((b) => [b.id === "n1", b.existing])).toEqual([[true, true], [false, undefined]]);
   });
 
   it("the block it already is only loses the command", async () => {

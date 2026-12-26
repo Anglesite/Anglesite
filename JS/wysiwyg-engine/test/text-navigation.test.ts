@@ -117,13 +117,59 @@ describe("TextNavigation (#2831)", () => {
     expect(document.getSelection()!.isCollapsed).toBe(true);
   });
 
+  it("ignores a line wrap in the page's source at the edge of a text, but not in preformatted text", () => {
+    const a = el(`[data-anglesite-block-id="a"]`) as HTMLElement;
+    a.textContent = "\n  One\n";
+    press(`[data-anglesite-block-id="a"]`);
+    caretIn(`[data-anglesite-block-id="a"]`, 5);
+    expect(arrow("ArrowRight").defaultPrevented).toBe(false);
+    caretIn(`[data-anglesite-block-id="a"]`, 6);
+    a.style.whiteSpace = "pre-wrap";
+    expect(arrow("ArrowRight").defaultPrevented).toBe(false);
+    a.style.whiteSpace = "";
+    expect(arrow("ArrowRight").defaultPrevented).toBe(true);
+    expect(richText.activeBlockId).toBe("b");
+  });
+
+  it("goes back with Right, and on with Left, in right-to-left text", () => {
+    const [a, b] = ["a", "b"].map((id) => el(`[data-anglesite-block-id="${id}"]`) as HTMLElement);
+    a!.style.direction = b!.style.direction = "rtl";
+    press(`[data-anglesite-block-id="a"]`);
+    caretIn(`[data-anglesite-block-id="a"]`, 3);
+    expect(arrow("ArrowRight").defaultPrevented).toBe(false);
+    expect(arrow("ArrowLeft").defaultPrevented).toBe(true);
+    expect(richText.activeBlockId).toBe("b");
+    expect(arrow("ArrowRight").defaultPrevented).toBe(true);
+    expect(richText.activeBlockId).toBe("a");
+  });
+
+  it("goes past a text that doesn't show", () => {
+    const hidden = Object.assign(el(`[data-anglesite-block-id="b"]`), { checkVisibility: (): boolean => false });
+    press(`[data-anglesite-block-id="a"]`);
+    caretIn(`[data-anglesite-block-id="a"]`, 3);
+    expect(arrow("ArrowRight").defaultPrevented).toBe(false);
+    hidden.checkVisibility = () => true;
+    expect(arrow("ArrowRight").defaultPrevented).toBe(true);
+  });
+
+  it("selects the text it edits, and says that the press was in it", () => {
+    press(`[data-anglesite-block-id="a"]`);
+    expect(engine.selection.current).toBe("a");
+    expect(navigation.pressIsInText).toBe(true);
+    engine.selection.select("img");
+    press(`[data-anglesite-block-id="a"]`, { shiftKey: true });
+    expect(engine.selection.current).toBe("a");
+    press("img");
+    expect(navigation.pressIsInText).toBe(false);
+  });
+
   it("stays put before the first text and after the last", () => {
     press(`[data-anglesite-block-id="a"]`);
     caretIn(`[data-anglesite-block-id="a"]`, 0);
     expect(arrow("ArrowUp").defaultPrevented).toBe(false);
     expect(arrow("ArrowLeft").defaultPrevented).toBe(false);
     expect(richText.activeBlockId).toBe("a");
-    expect(engine.selection.current).toBeNull(); // and the block selection doesn't move either
+    expect(engine.selection.current).toBe("a"); // and the block selection doesn't move either
   });
 
   it("does nothing after dispose", () => {

@@ -715,6 +715,7 @@ final class PreviewModel {
         webView = nil
         observeNavigationState()
         isDomExploderOpen = false
+        wysiwygCanvas?.closeSlashMenu()
     }
 
     /// Reload the current preview page (View ▸ Reload Preview, ⌘R). No-ops when the web view

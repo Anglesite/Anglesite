@@ -6,7 +6,7 @@ import { ROOT_PARENT_ID } from "./types.js";
 import { BLOCK_ID_ATTR } from "./hit-test.js";
 import { placeOf } from "./model-ops.js";
 import { generateBlockId } from "./drag-drop.js";
-import { blockRuns } from "./rich-text.js";
+import { blockRuns, endsWithBreak, sameRuns } from "./rich-text.js";
 import { findBlockElement } from "./selection.js";
 import { isAtEdge } from "./text-navigation.js";
 
@@ -87,14 +87,14 @@ export class BlockTyping {
     const tag = el.tagName.toLowerCase();
     let newEl = this.#emptyCopy(el, tag);
     newEl.append(rest.extractContents());
-    const runs = blockRuns(newEl);
-    const atEnd = runs.length === 0;
+    const atEnd = blockRuns(newEl).length === 0;
+    const runs = atEnd ? [] : blockRuns(newEl, { keepLastBreak: endsWithBreak(block.richText ?? []) });
     const nextTag = atEnd ? (NEXT_TAG[tag] as string) : tag;
     if (nextTag !== tag) newEl = this.#emptyCopy(el, nextTag);
 
     const next: NewBlock = {
       id: generateBlockId(), kind: "text", componentName: nextTag, slots: {}, sourceSpan: [0, 0], richText: runs,
-      ...(nextTag === tag ? { props: withoutId(block.props), attrsFrom: block.id } : { props: {} }),
+      ...(nextTag === tag ? { props: withoutId(block.props), attrsFrom: block.id } : { props: slotOnly(block.props) }),
     };
     newEl.setAttribute(BLOCK_ID_ATTR, next.id);
     const kept = blockRuns(el);
@@ -151,7 +151,7 @@ export class BlockTyping {
         if (last instanceof this.#view().HTMLBRElement) last.remove(); // it only kept the line open
         const at = first.el.childNodes.length;
         first.el.append(...Array.from(second.el.childNodes));
-        const runs = blockRuns(first.el);
+        const runs = blockRuns(first.el, { keepLastBreak: endsWithBreak(second.block.richText ?? []) });
         this.#richText.adoptRuns(back ? [] : runs);
         this.#replace(place, removed, [{ ...first.block, richText: runs, attrsFrom: first.block.id }]);
         this.#edit(first.block.id, first.el, at);
@@ -170,7 +170,9 @@ export class BlockTyping {
     const active = this.#active();
     if (!active || !this.canPut()) return;
     const { el, block, place } = active;
-    const runs = blockRuns(el);
+    const oldRuns = block.richText ?? [];
+    const runs = blockRuns(el, { keepLastBreak: endsWithBreak(oldRuns) });
+    const props = { ...spec.props, ...slotOnly(block.props) };
     const id = generateBlockId();
     const leaf = firstLeaf(spec);
     if (leaf === spec && spec.kind === "text" && spec.componentName === el.tagName.toLowerCase()) return;
@@ -181,7 +183,7 @@ export class BlockTyping {
       const build = (part: BlockSpec, partId: BlockId): { block: NewBlock; el: HTMLElement } => {
         const partEl = this.#emptyCopy(el, part.componentName, false);
         partEl.setAttribute(BLOCK_ID_ATTR, partId);
-        const { children, ...own } = part;
+        const { children, ...own } = part === spec ? { ...part, props } : part;
         if (part === leaf) {
           leafEl = partEl;
           return { block: { ...own, id: partId, richText: runs }, el: partEl };
@@ -207,11 +209,13 @@ export class BlockTyping {
       el.remove();
       return;
     }
-    const added: NewBlock = { ...spec, id, children: undefined };
+    const added: NewBlock = { ...spec, props, id, children: undefined };
     delete added.children;
     this.#richText.adoptRuns(runs);
     this.#richText.exit();
-    this.#replace(place, [block], runs.length === 0 ? [added] : [{ ...block, richText: runs, attrsFrom: block.id }, added]);
+    // Text that is already saved stays byte for byte what it is in the source.
+    const kept: NewBlock = sameRuns(runs, oldRuns) ? { ...block, existing: true } : { ...block, richText: runs, attrsFrom: block.id };
+    this.#replace(place, [block], runs.length === 0 ? [added] : [kept, added]);
     this.#engine.selection.select(id);
   }
 
@@ -299,6 +303,11 @@ function withoutId(props: BlockNode["props"]): BlockNode["props"] {
   const { id, ...rest } = props;
   void id;
   return rest;
+}
+
+/** What a block of another kind keeps: the place that its component shows it in (`slot="title"`). */
+function slotOnly(props: BlockNode["props"]): BlockNode["props"] {
+  return typeof props.slot === "string" ? { slot: props.slot } : {};
 }
 
 /** Gives an empty block the `<br>` that keeps its line open, so the caret has a place to be. */
