@@ -199,7 +199,7 @@ struct HardenModelTests {
     func noTokenCopy() async throws {
         let failed = try await failedPhase(after: StubCloudflareReader(), tokenSet: false)
         #expect(failed?.title == "Couldn't Check Security Settings")
-        #expect(failed?.message == "You aren't signed in to Cloudflare. Nothing was changed. Sign in to Cloudflare in Settings, then try again.")
+        #expect(failed?.message == "You aren't signed in to Cloudflare. Nothing was changed. Choose Publish Site to sign in, then try again.")
         #expect(failed?.detail == nil)
     }
 
@@ -207,7 +207,7 @@ struct HardenModelTests {
     @Test("a domain missing from Cloudflare asks to check the spelling; the zone hint is under Show Details")
     func zoneNotFoundCopy() async throws {
         let failed = try await failedPhase(after: StubCloudflareReader(zoneID: nil))
-        #expect(failed?.message == "Anglesite can't find example.com in your Cloudflare account. Nothing was changed. Check the spelling. If the address is new, add it to Cloudflare first, or sign in again in Settings.")
+        #expect(failed?.message == "Anglesite can't find example.com in your Cloudflare account. Nothing was changed. Check the spelling. If the address is new, add it to Cloudflare first. If it's in another Cloudflare account, sign out of Cloudflare in Settings, then sign in to that account at the next Publish Site.")
         #expect(failed?.detail == OwnerFacingCopy.addressNotOnAccount("example.com").detail)
     }
 
@@ -217,7 +217,7 @@ struct HardenModelTests {
         let reader = StubCloudflareReader(zoneID: "z1")
         reader.resolveZoneIDError = CloudflareError.unauthorized
         let failed = try await failedPhase(after: reader)
-        #expect(failed?.message == "Anglesite couldn't read the settings for example.com from Cloudflare. Nothing was changed. Your Cloudflare sign-in doesn't allow this. Sign in again in Settings, then try again.")
+        #expect(failed?.message == "Anglesite couldn't read the settings for example.com from Cloudflare. Nothing was changed. Your Cloudflare sign-in doesn't allow this. Sign out of Cloudflare in Settings, sign in again at the next Publish Site, then try again.")
         #expect(failed?.detail?.isEmpty == false)
     }
 
@@ -277,7 +277,7 @@ struct HardenModelTests {
             return
         }
         #expect(title == "Couldn't Apply Security Settings")
-        #expect(message == "You aren't signed in to Cloudflare. Nothing was changed on Cloudflare. Sign in to Cloudflare in Settings, then try again.")
+        #expect(message == "You aren't signed in to Cloudflare. Nothing was changed on Cloudflare. Choose Publish Site to sign in, then try again.")
         #expect(detail == nil)
     }
 }

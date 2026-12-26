@@ -62,7 +62,7 @@ struct OnionRoutingModelTests {
         }
         // Three-part owner copy; the token-permission hint stays under Show Details (#2292).
         #expect(title == "Couldn't Check Onion Routing")
-        #expect(message == "Anglesite can't find missing.com in your Cloudflare account. Nothing was changed. Check the spelling. If the address is new, add it to Cloudflare first, or sign in again in Settings.")
+        #expect(message == "Anglesite can't find missing.com in your Cloudflare account. Nothing was changed. Check the spelling. If the address is new, add it to Cloudflare first. If it's in another Cloudflare account, sign out of Cloudflare in Settings, then sign in to that account at the next Publish Site.")
         #expect(detail == OwnerFacingCopy.addressNotOnAccount("missing.com").detail)
     }
 
@@ -86,7 +86,7 @@ struct OnionRoutingModelTests {
             return
         }
         #expect(title == "Couldn't Turn On Onion Routing")
-        #expect(message == "Anglesite couldn't turn on Onion Routing for example.com. The setting is unchanged. Your Cloudflare sign-in doesn't allow this. Sign in again in Settings, then try again.")
+        #expect(message == "Anglesite couldn't turn on Onion Routing for example.com. The setting is unchanged. Your Cloudflare sign-in doesn't allow this. Sign out of Cloudflare in Settings, sign in again at the next Publish Site, then try again.")
         #expect(detail?.contains("unauthorized") == true)
     }
 
@@ -213,7 +213,7 @@ struct OnionRoutingModelTests {
 
         #expect(model.phase == .error(
             title: "Couldn't Turn On Onion Routing",
-            message: "You aren't signed in to Cloudflare. The setting is unchanged. Open Settings to sign in, then try again."))
+            message: "You aren't signed in to Cloudflare. The setting is unchanged. Choose Publish Site to sign in, then try again."))
     }
 
     @MainActor

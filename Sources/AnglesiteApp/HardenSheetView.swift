@@ -134,7 +134,7 @@ struct HardenSheetView: View {
                 .foregroundStyle(.secondary)
             Text("Enter the address to protect")
                 .font(.headline)
-            Text("The address must be in your Cloudflare account. If Anglesite can't make a change, sign in to Cloudflare again in Settings.")
+            Text("The address must be in your Cloudflare account. If Anglesite can't make a change, sign out of Cloudflare in Settings, then sign in again at the next Publish Site.")
                 .font(.callout).foregroundStyle(.secondary)
                 .multilineTextAlignment(.center)
                 .frame(maxWidth: 400)

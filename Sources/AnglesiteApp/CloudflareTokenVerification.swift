@@ -10,7 +10,7 @@ enum CloudflareTokenMessage {
     /// No further context available (e.g. the caller doesn't know if Settings can help right now).
     static let notFound = String(localized: "You aren't signed in to Cloudflare.")
     /// Points the user at where to fix it.
-    static let notFoundWithHint = String(localized: "You aren't signed in to Cloudflare. Open Settings to sign in.")
+    static let notFoundWithHint = String(localized: "You aren't signed in to Cloudflare. Choose Publish Site to sign in.")
 }
 
 /// Progress of a Cloudflare sign-in, consumed by `CloudflareOAuthSignInView`'s status line and

@@ -356,7 +356,7 @@ struct ContentLicensingTab: View {
                     if let zoneID = model.botPreferenceSyncZoneID {
                         Link("Manage in Cloudflare Dashboard →", destination: BotPreferenceSyncDashboardLinks.settingsURL(zoneID: zoneID))
                     } else {
-                        Text("Cloudflare's Bot Preference Sync manages named-bot blocking for this site, but Anglesite can't find this site's address in your Cloudflare account. Check the address, or sign in to Cloudflare again in Settings.")
+                        Text("Cloudflare's Bot Preference Sync manages named-bot blocking for this site, but Anglesite can't find this site's address in your Cloudflare account. Check the address. If it's in another Cloudflare account, sign out of Cloudflare in Settings, then sign in to that account at the next Publish Site.")
                             .font(.callout)
                     }
                     // Dashboard names and behavior per Cloudflare's docs (#1627):
