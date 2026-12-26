@@ -29,6 +29,23 @@ public struct ActivityPubOutboxLedger: Codable, Equatable, Sendable {
         }
     }
 
+    /// A publish that brought the outbox up to date with the site (#2810).
+    struct Publish: Codable, Equatable, Sendable {
+        /// The actor's address. Another actor has other followers and an outbox of its own.
+        let actor: String
+        let date: Date
+    }
+
+    /// An entry that a publish found, and that the outbox doesn't have yet.
+    struct Waiting: Codable, Equatable, Sendable {
+        let canonicalURL: String
+        /// When a publish found the entry first.
+        let seenAt: Date
+        /// Whether followers get the entry. Only the publish that finds an entry decides this, because
+        /// a later one can't tell a new post from an old one that it failed to add.
+        var isNew: Bool
+    }
+
     /// The ledger's filename inside the site's `Config/` directory — app-owned state beside the
     /// repo, never inside it (see the type doc).
     public static let filename = "activitypub-outbox.json"
@@ -40,6 +57,12 @@ public struct ActivityPubOutboxLedger: Codable, Equatable, Sendable {
     /// The actor whose outbox holds the entries, by the last part of its address
     /// (`ActivityPubActor.slug`, #2684). Another actor's outbox has none of them.
     public let actorSlug: String
+
+    /// The last publish, or `nil` when that isn't known. Then no post can be told to be new.
+    private(set) var lastPublish: Publish?
+
+    /// The entries that no request has put in the outbox yet, as far as the app knows.
+    private(set) var waiting: [Waiting] = []
 
     /// Starts a ledger, empty by default — "brand-new site" and `load(from:)` returning `nil`
     /// deliberately collapse to the same starting state.
@@ -59,12 +82,89 @@ public struct ActivityPubOutboxLedger: Codable, Equatable, Sendable {
     public mutating func record(_ entry: Entry) {
         guard !contains(canonicalURL: entry.canonicalURL) else { return }
         entries.append(entry)
+        waiting.removeAll { $0.canonicalURL == entry.canonicalURL }
+    }
+
+    /// The canonical URLs of the entries that followers get when they go in the outbox (#2810).
+    var newPosts: Set<String> { Set(waiting.filter(\.isNew).map(\.canonicalURL)) }
+
+    /// Records a publish, and decides for each entry that no earlier publish saw whether it is new.
+    ///
+    /// Other servers can keep a post that was sent to them, so an entry is new only when all of this
+    /// is certain: an earlier publish put the site's entries in the outbox of this same actor, the
+    /// entry's date is on or after the day of the last publish, and the entry isn't one that the
+    /// outbox can have under another address. Save the ledger before the first request: a publish
+    /// that stops halfway must not decide again.
+    ///
+    /// - Parameters:
+    ///   - planned: All the entries that the site shows now.
+    ///   - actor: The address of the site's actor.
+    ///   - date: The time of this publish.
+    ///   - timeZone: The owner's time zone, for the day of the last publish.
+    ///   - staysQuiet: Whether an entry is never new, whatever its date.
+    mutating func beginPublish(
+        of planned: [OutboxBackfillPlan.Entry], by actor: URL, at date: Date, timeZone: TimeZone,
+        staysQuiet: (OutboxBackfillPlan.Entry) -> Bool
+    ) {
+        let actor = actor.absoluteString.lowercased()
+        if lastPublish?.actor != actor { forgetLastPublish() }
+        let firstNewDate = lastPublish.map { Self.start(ofDayOf: $0.date, in: timeZone) }
+
+        // The page of a post that was renamed is gone, and the same post is at another address. So an
+        // entry that went out on or after the new one's date can be the same post.
+        let pages = Set(planned.map { SiteAddress.pagePath($0.canonicalURL) })
+        let goneSince = (entries.map { ($0.canonicalURL, $0.syncedAt) } + waiting.map { ($0.canonicalURL, $0.seenAt) })
+            .filter { address, _ in !pages.contains(URL(string: address).map(SiteAddress.pagePath) ?? address) }
+            .map(\.1).max()
+
+        let known = Set(entries.map(\.canonicalURL) + waiting.map(\.canonicalURL))
+        for entry in planned where !known.contains(entry.canonicalURL.absoluteString) {
+            var isNew = false
+            if let firstNewDate, entry.publishedAt >= firstNewDate, !staysQuiet(entry) {
+                isNew = goneSince.map { $0 < Self.start(ofDayOf: entry.publishedAt, in: timeZone) } ?? true
+            }
+            waiting.append(.init(canonicalURL: entry.canonicalURL.absoluteString, seenAt: date, isNew: isNew))
+        }
+        lastPublish = Publish(actor: actor, date: date)
+    }
+
+    /// After this, the next publish sends nothing to followers. For a publish that leaves the outbox
+    /// alone, such as one with the Fediverse turned off: the posts of that time aren't new later.
+    private mutating func forgetLastPublish() {
+        lastPublish = nil
+        for index in waiting.indices { waiting[index].isNew = false }
+    }
+
+    /// Records in `configDirectory` that a publish left the outbox alone (see `forgetLastPublish()`).
+    /// A site without a ledger stays without one.
+    ///
+    /// - Parameter configDirectory: The site's `Config/`.
+    public static func recordPublishWithoutOutbox(in configDirectory: URL) {
+        guard var ledger = load(from: configDirectory), ledger.lastPublish != nil else { return }
+        ledger.forgetLastPublish()
+        try? ledger.save(to: configDirectory)
+    }
+
+    /// The start of the day of `date`, as `PostDate` reads a post's date: without a time, it is
+    /// midnight in UTC. The app writes the day in UTC and an owner writes their own, so the earlier
+    /// of the two counts.
+    private static func start(ofDayOf date: Date, in timeZone: TimeZone) -> Date {
+        var utc = Calendar(identifier: .gregorian)
+        utc.timeZone = .gmt
+        var own = utc
+        own.timeZone = timeZone
+        let ownDay = utc.date(from: own.dateComponents([.year, .month, .day], from: date))
+        return min(utc.startOfDay(for: date), ownDay ?? date)
     }
 
     private struct Envelope: Codable, Sendable {
         let entries: [Entry]
         /// `nil` for the default actor, so the file of a site that has it stays as it always was.
         let actorSlug: String?
+        /// `nil` in a file from before #2810.
+        let lastPublish: Publish?
+        /// `nil` when nothing waits.
+        let waiting: [Waiting]?
     }
 
     /// The ledger's file in `configDirectory`, with `CodableFileStore.json`'s defaults
@@ -77,11 +177,14 @@ public struct ActivityPubOutboxLedger: Codable, Equatable, Sendable {
     /// Reads the ledger from `configDirectory` — `nil` for a missing *or* undecodable file.
     /// Both collapse to "start fresh" on purpose: the worst consequence is re-posting entries
     /// the outbox already accepted, which is preferable to a corrupt ledger blocking the whole
-    /// backfill.
+    /// backfill. No follower gets those, because a fresh ledger knows no earlier publish.
     public static func load(from configDirectory: URL) -> ActivityPubOutboxLedger? {
         guard let envelope = try? fileStore(in: configDirectory).load() else { return nil }
-        return ActivityPubOutboxLedger(
+        var ledger = ActivityPubOutboxLedger(
             entries: envelope.entries, actorSlug: envelope.actorSlug ?? ActivityPubActor.defaultSlug)
+        ledger.lastPublish = envelope.lastPublish
+        ledger.waiting = envelope.waiting ?? []
+        return ledger
     }
 
     /// Writes the ledger atomically (a crash mid-write leaves the previous file intact, per the
@@ -89,6 +192,7 @@ public struct ActivityPubOutboxLedger: Codable, Equatable, Sendable {
     /// pretty-printed with sorted keys so successive writes diff cleanly.
     public func save(to configDirectory: URL) throws {
         try Self.fileStore(in: configDirectory).save(Envelope(
-            entries: entries, actorSlug: actorSlug == ActivityPubActor.defaultSlug ? nil : actorSlug))
+            entries: entries, actorSlug: actorSlug == ActivityPubActor.defaultSlug ? nil : actorSlug,
+            lastPublish: lastPublish, waiting: waiting.isEmpty ? nil : waiting))
     }
 }

@@ -1870,7 +1870,11 @@ final class DeployModel {
                     )
                 },
                 backfillActivityPubOutbox: { [weak self] in
-                    guard let self, activitypubProvisioned else { return }
+                    guard let self else { return }
+                    guard activitypubProvisioned else {
+                        ActivityPubOutboxLedger.recordPublishWithoutOutbox(in: configDirectory)
+                        return
+                    }
                     _ = await self.activityPubOutboxBackfill.backfill(
                         siteID: siteID,
                         siteDirectory: siteDirectory,
