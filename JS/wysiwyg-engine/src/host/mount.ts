@@ -59,6 +59,8 @@ declare global {
  */
 function wireSelection(engine: WysiwygEngine): () => void {
   const onClick = (event: MouseEvent) => {
+    // The press put the caret in a text and selected it. A drag in that text can end anywhere.
+    if (textNavigation?.pressIsInText) return;
     const blockId = engine.hitTest({ x: event.clientX, y: event.clientY });
     engine.selection.select(blockId);
   };
@@ -89,6 +91,9 @@ function wireSelection(engine: WysiwygEngine): () => void {
 function wireScrollIntoView(engine: WysiwygEngine): () => void {
   return engine.onEvent((event) => {
     if (event.type !== "selection-changed" || !event.blockId) return;
+    // Focus already scrolled to a text being edited. If a press started the edit, nothing may move
+    // under the pointer.
+    if (event.blockId === window.__anglesiteWysiwygRichTextEditor?.activeBlockId) return;
     // `?.` on the method itself, not just the element: jsdom (this file's own test environment)
     // has no layout engine and doesn't implement `Element.scrollIntoView` at all, unlike every
     // real browser engine (including WebKit/WKWebView, this code's actual runtime) — see

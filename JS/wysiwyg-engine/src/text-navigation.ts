@@ -20,6 +20,7 @@ export class TextNavigation {
   #richText: RichTextEditor;
   #doc: Document;
   #onLockedText: () => void;
+  #pressIsInText = false;
 
   constructor(
     engine: WysiwygEngine,
@@ -45,20 +46,34 @@ export class TextNavigation {
     this.#doc.removeEventListener("keydown", this.#onKeydown);
   }
 
+  /** Whether the last press was in the text being edited. The click that ends it, maybe over some
+   *  other block after a drag, is about that text and selects no block. */
+  get pressIsInText(): boolean {
+    return this.#pressIsInText && this.#richText.activeElement !== null;
+  }
+
   #onMouseDown = (event: MouseEvent): void => {
     if (event.button !== 0) return;
+    this.#pressIsInText = false;
     const active = this.#richText.activeElement;
     // Command-click follows a link. A browser doesn't follow one in editable text, so end the edit.
     if (event.metaKey && active && this.#linkIn(active, event)) this.#richText.exit();
-    // Control-click is the context menu.
-    if (event.metaKey || event.ctrlKey || event.altKey || event.shiftKey) return;
     const target = event.target as Element | null;
     const id = blockIdForElement(target);
-    if (id === null || id === this.#richText.activeBlockId || !this.#isText(id)) return;
+    if (id !== null && id === this.#richText.activeBlockId) return this.#selectPressed(id);
+    // Control-click is the context menu.
+    if (event.metaKey || event.ctrlKey || event.altKey || event.shiftKey) return;
+    if (id === null || !this.#isText(id)) return;
     if (target && CONTROL_TAGS.has(target.closest(`[${BLOCK_ID_ATTR}]`)?.tagName.toLowerCase() ?? "")) return;
     // No scroll: the owner sees the place they clicked, and it must not move under the pointer.
     this.#richText.enter(id, this.#doc, { preventScroll: true });
+    if (this.#richText.activeBlockId === id) this.#selectPressed(id);
   };
+
+  #selectPressed(id: BlockId): void {
+    this.#pressIsInText = true;
+    this.#engine.selection.select(id);
+  }
 
   /** A click on a link in the text being edited puts the caret in it, and doesn't follow it. */
   #onClick = (event: MouseEvent): void => {
@@ -81,9 +96,11 @@ export class TextNavigation {
     const active = this.#richText.activeElement;
     if (!active || event.defaultPrevented || event.isComposing) return;
     if (event.metaKey || event.ctrlKey || event.altKey || event.shiftKey) return;
-    const back = event.key === "ArrowUp" || event.key === "ArrowLeft";
-    if (!back && event.key !== "ArrowDown" && event.key !== "ArrowRight") return;
+    if (!["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight"].includes(event.key)) return;
     const byLine = event.key === "ArrowUp" || event.key === "ArrowDown";
+    // In Arabic or Hebrew, Left goes on in the text and Right goes back.
+    const isRightToLeft = this.#doc.defaultView?.getComputedStyle(active).direction === "rtl";
+    const back = event.key === "ArrowUp" || event.key === (isRightToLeft ? "ArrowRight" : "ArrowLeft");
     const caret = this.#caret(active);
     if (!caret || !(byLine ? isOnEdgeLine(active, caret, back) : isAtEdge(active, caret, back))) return;
 
@@ -109,12 +126,16 @@ export class TextNavigation {
     return block?.kind === "text" && !block.textLocked;
   }
 
-  /** The closest text block before or after `active` on the page. */
+  /** The closest text block before or after `active` that shows on the page: not one in a closed
+   *  `<details>`, a hidden tab or a collapsed menu. */
   #neighbor(active: Element, back: boolean): HTMLElement | null {
     const texts = Array.from(this.#doc.querySelectorAll<HTMLElement>(`[${BLOCK_ID_ATTR}]`)).filter(
       (el) =>
         el === active ||
-        (this.#isText(el.getAttribute(BLOCK_ID_ATTR) ?? "") && !CONTROL_TAGS.has(el.tagName.toLowerCase())),
+        (this.#isText(el.getAttribute(BLOCK_ID_ATTR) ?? "") &&
+          !CONTROL_TAGS.has(el.tagName.toLowerCase()) &&
+          // jsdom has no layout, and no `checkVisibility`.
+          (el.checkVisibility?.({ visibilityProperty: true }) ?? true)),
     );
     return texts[texts.indexOf(active as HTMLElement) + (back ? -1 : 1)] ?? null;
   }
@@ -148,9 +169,15 @@ function toEdge(el: Element, caret: Range, back: boolean): Range {
   return range;
 }
 
+/** Whether nothing that the reader sees is between `caret` and the start (`back`) or the end of
+ *  `el`. The page's source often has a line wrap there, which the page doesn't show. */
 function isAtEdge(el: Element, caret: Range, back: boolean): boolean {
   const rest = toEdge(el, caret, back);
-  return rest.toString() === "" && rest.cloneContents().querySelector("br") === null;
+  if (rest.cloneContents().querySelector("br") !== null) return false;
+  const text = rest.toString();
+  if (text === "") return true;
+  const keepsSpaces = /^(pre|break)/.test(el.ownerDocument.defaultView?.getComputedStyle(el).whiteSpace ?? "");
+  return !keepsSpaces && /^[ \t\n\r\f]+$/.test(text) && !clientRects(rest).some((rect) => rect.width > 0);
 }
 
 /** The box of the line the caret is on. A caret often has no box of its own (in an empty block,

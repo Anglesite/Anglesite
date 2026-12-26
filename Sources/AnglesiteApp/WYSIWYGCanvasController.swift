@@ -574,8 +574,8 @@ final class WYSIWYGCanvasController {
     var siteID: String?
 
     /// True while the owner edits text inside a block — mirrored from the engine's
-    /// `text-editing-changed` bridge message (#2316). Then Edit ▸ Cut/Paste act on the text, so
-    /// `SiteWindow` does not attach the block Cut/Paste below to the Edit menu. The block context
+    /// `text-editing-changed` bridge message (#2316). Then Edit ▸ Cut, Copy, Paste and
+    /// Delete act on the text, so `SiteWindow` does not attach the block ones to the Edit menu. The block context
     /// menu still offers them, as it offers Delete: a right-click on a block asks about the block.
     var isEditingText = false
 
