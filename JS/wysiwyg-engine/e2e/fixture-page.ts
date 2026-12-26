@@ -7,6 +7,7 @@ import { TextNavigation } from "../src/text-navigation.js";
 import { BlockTyping } from "../src/block-typing.js";
 import { SlashMenu } from "../src/slash-menu.js";
 import { MarkdownTyping } from "../src/markdown-typing.js";
+import { PasteHandler } from "../src/paste.js";
 import type { SlashMenuItem, SlashMenuState } from "../src/slash-menu.js";
 import { DragReorderController, wireExternalDrop, submitDrop } from "../src/drag-drop.js";
 import { QualityGateChips } from "../src/quality-gates.js";
@@ -242,6 +243,7 @@ window.__enableBlockTyping = (slashMenuItems = []) => {
   new SlashMenu(richText, typing, slashMenuItems, (state) => (window.__slashMenu = state));
   typing.listen();
   new MarkdownTyping(richText, typing);
+  new PasteHandler(richText, typing, () => {});
 };
 window.__slashMenu = null;
 // The 3D DOM exploder (#1999) over this fixture, driving this page's engine the way mount.ts

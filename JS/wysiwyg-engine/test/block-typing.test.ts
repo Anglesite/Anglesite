@@ -5,6 +5,7 @@ import { WysiwygEngine } from "../src/engine.js";
 import { BLOCK_ID_ATTR } from "../src/hit-test.js";
 import { renameBlockIds } from "../src/host/block-stamping.js";
 import { __testables } from "../src/host/mount.js";
+import { PasteHandler } from "../src/paste.js";
 import { RichTextEditor, blockRuns, listsIn, runsFromElement } from "../src/rich-text.js";
 import type { BlockModel, BlockNode } from "../src/types.js";
 import { NumberingHost, numbered } from "./numbering-host.js";
@@ -468,6 +469,118 @@ describe("lists in lists (#2831)", () => {
     await settled();
     expect(outline()).toBe(LIST);
     expect(host.sent).toEqual([]);
+  });
+});
+
+describe("paste (#2831)", () => {
+  function pasting(html: string) {
+    const page = setUp(html);
+    const lost: string[] = [];
+    const handler = new PasteHandler(page.richText, page.typing, (kinds) => lost.push(...kinds));
+    cleanUp.push(() => handler.dispose());
+    const paste = (source: string, text = "", files: { type: string }[] = []) => {
+      const event = Object.assign(new Event("paste", { bubbles: true, cancelable: true }), {
+        clipboardData: { files, getData: (type: string) => (type === "text/html" ? source : text) },
+      });
+      page.richText.activeElement!.dispatchEvent(event);
+      return event;
+    };
+    return { ...page, handler, paste, lost };
+  }
+
+  it("one paragraph goes in the text at the caret, over the selection, as one step", async () => {
+    const { host, richText, paste } = pasting(`<p>One two</p>`);
+    caretIn(richText, "p", 3);
+    document.getSelection()!.extend(document.querySelector("p")!.firstChild!, 7);
+    expect(paste(`<p style="color:red">, <b>big</b></p>`).defaultPrevented).toBe(true);
+    type(richText, "!");
+    richText.exit();
+    await settled();
+    expect(outline()).toBe(`<p>One, <strong>big</strong>!</p>`);
+    expect(host.sent.map((e) => e.op.kind)).toEqual(["editText", "editText"]);
+    expectInStep(host);
+  });
+
+  it("several blocks split the text: the first goes on in it, and the rest of it goes on in the last", async () => {
+    const { host, richText, paste } = pasting(`<section><p id="i" class="lead" data-astro-cid-a="">Before after</p></section>`);
+    caretIn(richText, "p", 7);
+    paste(`<p>A</p><h2>B</h2><ul><li>c</li></ul><p>D </p>`);
+    type(richText, "!");
+    richText.flush();
+    await settled();
+    expect(document.querySelector("h2")!.hasAttribute("data-astro-cid-a")).toBe(true); // the page's styles reach it
+    expect(outline().replaceAll(' data-astro-cid-a=""', "")).toBe(
+      `<section><p id="i" class="lead">Before A</p><h2>B</h2><ul><li>c</li></ul><p>D!after</p></section>`);
+    expect(host.sent.map((e) => e.op.kind)).toEqual(["replaceBlocks", "editText"]);
+    expectInStep(host);
+  });
+
+  it("takes the place of an empty paragraph, and a line gets a paragraph after it", async () => {
+    const { host, richText, paste } = pasting(`<p>x</p><p></p>`);
+    caretIn(richText, "p", 0, 1);
+    paste(`<h2>B</h2><blockquote>q</blockquote><hr>`);
+    type(richText, "z");
+    richText.flush();
+    await settled();
+    expect(outline()).toBe(`<p>x</p><h2>B</h2><blockquote><p>q</p></blockquote><hr><p>z</p>`);
+    expectInStep(host);
+  });
+
+  it("keeps the text after the caret out of a pasted heading", async () => {
+    const { host, richText, paste } = pasting(`<p class="lead">ab</p>`);
+    caretIn(richText, "p", 1);
+    paste(`<p>1</p><h2>2</h2>`);
+    await settled();
+    expect(outline()).toBe(`<p class="lead">a1</p><h2>2</h2><p class="lead">b</p>`);
+    expect(document.getSelection()!.anchorNode!.textContent).toBe("b");
+    expectInStep(host);
+  });
+
+  it("makes items in a list, and the item's own list stays after its text", async () => {
+    const { host, richText, paste } = pasting(`<ul><li>ab<ol><li>x</li></ol></li><li>c</li></ul>`);
+    caretIn(richText, "li", 1);
+    paste(`<p>1</p><ul><li>2<ul><li>3</li></ul></li><li>4</li></ul>`);
+    await settled();
+    expect(outline()).toBe(`<ul><li>a1</li><li>2<ul><li>3</li></ul></li><li>4b<ol><li>x</li></ol></li><li>c</li></ul>`);
+    expectInStep(host);
+    paste(`<li>5<ul><li>6</li></ul></li>`);
+    await settled();
+    expect(outline()).toBe(
+      `<ul><li>a1</li><li>2<ul><li>3</li></ul></li><li>45<ul><li>6b<ol><li>x</li></ol></li></ul></li><li>c</li></ul>`);
+    expectInStep(host);
+  });
+
+  it("is lines in a text that has no place for a block beside it", async () => {
+    const { host, richText, paste } = pasting(`<figure><figcaption>a</figcaption></figure>`);
+    caretIn(richText, "figcaption", 1);
+    paste(`<h2>1</h2><ul><li>2</li></ul>`);
+    await settled();
+    expect(document.querySelector("figcaption")!.innerHTML).toBe("a1<br>2");
+    expect(saved(host.model)).toEqual(["figcaption:a1\n2"]);
+  });
+
+  it("uses the plain text when there is nothing else, and for Paste and Match Style", async () => {
+    const { host, richText, paste, handler } = pasting(`<p></p>`);
+    caretIn(richText, "p", 0);
+    paste("", "One\nTwo");
+    handler.pasteText("!\n\n<b>");
+    await settled();
+    expect(outline()).toBe(`<p>One</p><p>Two!</p><p>&lt;b&gt;</p>`);
+    expectInStep(host);
+  });
+
+  it("says what it leaves out, and leaves other pastes alone", async () => {
+    const { host, richText, paste, lost } = pasting(`<p>a</p>`);
+    caretIn(richText, "p", 1);
+    paste("", "", [{ type: "image/png" }]);
+    paste(`<p>b<img src="x"></p>`);
+    expect(lost).toEqual(["pictures", "pictures"]);
+    const outside = new Event("paste", { bubbles: true, cancelable: true });
+    document.body.dispatchEvent(outside);
+    expect(outside.defaultPrevented).toBe(false);
+    await settled();
+    expect(outline()).toBe("<p>ab</p>");
+    expectInStep(host);
   });
 });
 

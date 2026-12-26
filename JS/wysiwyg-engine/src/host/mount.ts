@@ -6,6 +6,7 @@ import { TextNavigation } from "../text-navigation.js";
 import { BlockTyping } from "../block-typing.js";
 import { SlashMenu } from "../slash-menu.js";
 import { MarkdownTyping } from "../markdown-typing.js";
+import { PasteHandler } from "../paste.js";
 import type { SlashMenuItem, SlashMenuState } from "../slash-menu.js";
 import { AccessibilityAnnotator } from "../accessibility.js";
 import { SelectionToolbar } from "./selection-toolbar.js";
@@ -48,6 +49,8 @@ declare global {
     /** The host calls its `turnInto` for Turn Into and Format ▸ Heading, and its `indent` for
      *  Format ▸ Text ▸ Increase and Decrease Indent Level. */
     __anglesiteWysiwygBlockTyping?: BlockTyping;
+    /** The host calls its `pasteText` for Paste and Match Style. */
+    __anglesiteWysiwygPaste?: PasteHandler;
     __anglesiteWysiwygAccessibility?: AccessibilityAnnotator;
     __anglesiteWysiwygMount?: {
       mount: (initialModel: BlockModel, displayNames?: Record<string, string>, selectedBlockId?: BlockId | null, strings?: Record<string, string>, slashMenuItems?: SlashMenuItem[]) => WysiwygEngine;
@@ -350,6 +353,8 @@ function disposeMounted(): void {
   window.__anglesiteWysiwygBlockTyping = undefined;
   markdownTyping?.dispose();
   markdownTyping = null;
+  window.__anglesiteWysiwygPaste?.dispose();
+  window.__anglesiteWysiwygPaste = undefined;
   disposeTypingFailure?.();
   disposeTypingFailure = null;
   disposeScroll?.();
@@ -412,6 +417,8 @@ function postNative(type: "slash-menu" | "text-bar", state: SlashMenuState | Tex
 
 const SET_ASIDE_NOTICE_KEY = "anglesite-wysiwyg-set-aside-notice";
 const SET_ASIDE_NOTICE_MS = 10_000;
+/** Longer than most: the owner is looking at what was pasted, not at the corner. */
+const PASTE_NOTICE_MS = 8000;
 
 /**
  * Tells the owner when an edit couldn't be saved because the same file also changed in another
@@ -597,6 +604,8 @@ window.__anglesiteWysiwygMount = {
     window.__anglesiteWysiwygBlockTyping = typing;
     // `##` and a space make a heading (#2831).
     markdownTyping = new MarkdownTyping(window.__anglesiteWysiwygRichTextEditor, typing);
+    window.__anglesiteWysiwygPaste = new PasteHandler(window.__anglesiteWysiwygRichTextEditor, typing, (lost) =>
+      showToast(Array.from(lost, (kind) => t(`paste.${kind}`)).join(" "), PASTE_NOTICE_MS));
     disposeTypingFailure = wireTypingFailure(
       engine, window.__anglesiteWysiwygRichTextEditor, () => window.location.reload());
     showEmptyText();

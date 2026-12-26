@@ -777,6 +777,30 @@ export class RichTextEditor {
     this.#baselineRuns = runs;
   }
 
+  /** Puts `nodes` at the caret, over the selected text, as an Undo step of its own (#2831). */
+  insert(nodes: Node[]): void {
+    const el = this.#activeElement;
+    const selection = el?.ownerDocument.getSelection();
+    const range = selection?.rangeCount ? selection.getRangeAt(0) : null;
+    if (!el || !selection || !range || !el.contains(range.commonAncestorContainer) || nodes.length === 0) return;
+    this.endUndoStep();
+    range.deleteContents();
+    for (const node of nodes) {
+      range.insertNode(node);
+      range.collapse(false);
+    }
+    // The `<br>` that kept an empty line open isn't a break in the text.
+    const last = nodes.at(-1)!;
+    if (last.nextSibling?.nodeName === "BR" && last.nextSibling === el.lastChild) last.nextSibling.remove();
+    const caret = el.ownerDocument.createRange();
+    if (last.nodeType === 3 /* Node.TEXT_NODE */) caret.setStart(last, last.textContent?.length ?? 0);
+    else caret.setStartAfter(last);
+    selection.removeAllRanges();
+    selection.addRange(caret);
+    this.#committer.notifyChange();
+    this.endUndoStep();
+  }
+
   enter(blockId: BlockId, root: ParentNode = document, focusOptions?: FocusOptions): void {
     // `root` exists precisely so a caller can pass another frame's Document (BreakpointCanvas), and
     // an element from another realm is not `instanceof` *this* realm's HTMLElement — an

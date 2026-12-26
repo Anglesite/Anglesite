@@ -6319,6 +6319,9 @@
     "picture, photo" : {
       "comment" : "Block editor / menu: other words that find Image. Give the words an owner may type in your language, with commas."
     },
+    "Pictures can't be pasted with text. To add one, drag its file onto the page." : {
+      "comment" : "Block editor notice, also read by VoiceOver: the owner pasted something with pictures in it. Its text is on the page now."
+    },
     "PNG (image)" : {
 
     },
@@ -8239,6 +8242,9 @@
     "The log has no lines yet." : {
 
     },
+    "The table was pasted as lines of text." : {
+      "comment" : "Block editor notice, also read by VoiceOver: the owner pasted a table, and each of its rows is a line of text now."
+    },
     "The title is too long. This collection takes %lld characters at most." : {
 
     },
@@ -9307,6 +9313,9 @@
     },
     "Video" : {
 
+    },
+    "Videos and players weren't pasted." : {
+      "comment" : "Block editor notice, also read by VoiceOver: the owner pasted something with a video, a sound or a map in it. Its text is on the page now."
     },
     "View" : {
 

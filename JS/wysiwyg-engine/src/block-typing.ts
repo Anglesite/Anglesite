@@ -543,6 +543,83 @@ export class BlockTyping {
     this.#edit(next.id, nextEl, 0);
   }
 
+  /**
+   * Puts `pieces` at the caret, over the selected text: clean blocks from a paste, which are not on the
+   * page yet. The text before the caret stays in its block, and the text after it goes on after the last
+   * piece. In a list, the pieces become items. Returns `false`, and changes nothing, in a text that
+   * can't have a block next to it.
+   */
+  paste(pieces: HTMLElement[]): boolean {
+    const active = this.#active();
+    const range = active && this.#range(active.text);
+    if (!active || !range || pieces.length === 0) return false;
+    const { el, text, block, place } = active;
+    const isItem = el.localName === "li";
+    if (!isItem && !this.canPut()) return false;
+    const parts = isItem ? itemsOf(pieces) : [...pieces];
+    if (parts.length === 0) return false;
+    this.#richText.endUndoStep();
+    const saved = this.#block(block.id) ?? block; // with what was typed
+    range.deleteContents();
+    const rest = this.#doc.createRange();
+    rest.setStart(range.startContainer, range.startOffset);
+    rest.setEnd(text, text.childNodes.length);
+    const tail = rest.extractContents();
+    const hasTail = tail.textContent?.trim() !== "";
+    const isEmpty = blockRuns(text).length === 0;
+    this.#richText.exit();
+    const lists = listsIn(el); // they go on after the text that they came after
+    for (const list of lists) list.remove();
+
+    // The first piece goes on in the text that is there, when it is of the same kind.
+    const joins = isItem || (parts[0]!.localName === "p" && (!isEmpty || el.localName === "p"));
+    if (isEmpty) el.replaceChildren();
+    if (joins) el.append(...Array.from(parts.shift()!.childNodes));
+    if (joins || !isEmpty) parts.unshift(el);
+    const last = parts.at(-1)!;
+    // There is no place for a caret after a line, and the text after the caret isn't part of a quote.
+    if (last.localName === "hr" || (hasTail && last !== el && !["p", "li"].includes(last.localName))) {
+      parts.push(this.#emptyCopy(el, hasTail ? el.localName : "p"));
+    }
+    const target = lastText(parts.at(-1)!);
+    const at = target.childNodes.length;
+    target.append(tail);
+    if (blockRuns(target).length === 0) keepOpen(target, true);
+    target.append(...lists);
+
+    const inserted = parts.map((part): NewBlock => {
+      const { props, children, ...shown } = this.#fromPage(part, el);
+      const inside = children ? { children } : {};
+      if (part === el) return { ...saved, slots: {}, richText: shown.richText ?? [], attrsFrom: saved.id, ...inside };
+      return { ...shown, props: { ...props, ...slotOnly(saved.props) }, ...inside };
+    });
+    this.#replace(place, [saved], inserted);
+    const added = parts.filter((part) => part !== el);
+    el.after(...added);
+    if (added.length === parts.length) el.remove();
+    this.#edit(target.getAttribute(BLOCK_ID_ATTR) as BlockId, target, at);
+    return true;
+  }
+
+  /** The block that `el` shows, as it is when the page has it already. Gives a new `el`, and all that is
+   *  new in it, their ids, and what the page's styles need to reach them. */
+  #fromPage(el: HTMLElement, neighbor: Element): NewBlock {
+    const known = this.#block(el.getAttribute(BLOCK_ID_ATTR) ?? undefined);
+    if (known && el !== neighbor) return { ...known, existing: true };
+    const id = known?.id ?? generateBlockId();
+    if (!known) {
+      el.setAttribute(BLOCK_ID_ATTR, id);
+      for (const { name, value } of Array.from(neighbor.attributes)) if (name.startsWith("data-astro-cid-")) el.setAttribute(name, value);
+    }
+    const isText = !["ul", "ol", "blockquote", "hr"].includes(el.localName);
+    const children = (isText ? listsIn(el) : (Array.from(el.children) as HTMLElement[])).map((child) => this.#fromPage(child, neighbor));
+    return {
+      id, kind: isText ? "text" : "element", componentName: el.localName, props: {}, slots: {}, sourceSpan: [0, 0],
+      ...(isText ? { richText: blockRuns(el) } : {}),
+      ...(children.length > 0 ? { children } : {}),
+    };
+  }
+
   /** Not in a list: a heading or a picture can't stand between list items. */
   canPut(): boolean {
     const active = this.#active();
@@ -627,6 +704,24 @@ export class BlockTyping {
   #view(): Window & typeof globalThis {
     return this.#doc.defaultView as Window & typeof globalThis;
   }
+}
+
+/** The text at the end of `el`: itself, or the last item or paragraph in it. */
+function lastText(el: HTMLElement): HTMLElement {
+  const inside = ["ul", "ol", "blockquote"].includes(el.localName) ? el.lastElementChild : listsIn(el).at(-1);
+  return inside ? lastText(inside as HTMLElement) : el;
+}
+
+/** Pasted blocks as items of a list: a list gives its items, and each other text is one. */
+function itemsOf(pieces: HTMLElement[]): HTMLElement[] {
+  return pieces.flatMap((piece) => {
+    if (piece.localName === "hr") return [];
+    if (piece.localName === "ul" || piece.localName === "ol") return Array.from(piece.children) as HTMLElement[];
+    if (piece.localName === "blockquote") return itemsOf(Array.from(piece.children) as HTMLElement[]);
+    const item = piece.ownerDocument.createElement("li");
+    item.append(...Array.from(piece.childNodes));
+    return [item];
+  });
 }
 
 /** The first block inside `spec` that has nothing inside it. */

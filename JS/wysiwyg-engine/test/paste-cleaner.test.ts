@@ -1,0 +1,85 @@
+// @vitest-environment jsdom
+import { beforeEach, describe, expect, it } from "vitest";
+import { cleanHtml, cleanText } from "../src/paste-cleaner.js";
+
+const html = (source: string): string => cleanHtml(source).blocks.map((block) => block.outerHTML).join("");
+const lost = (source: string): string[] => [...cleanHtml(source).lost];
+
+describe("cleanHtml (#2831)", () => {
+  beforeEach(() => {
+    document.body.innerHTML = "";
+  });
+
+  it("keeps paragraphs, headings, lists, quotes, code and lines, and none of their look", () => {
+    expect(html(
+      `<meta charset="utf-8"><style>p{color:red}</style><h2 class="x" style="color:red" id="y">Title</h2>\n<p style="margin:0">One <b>bold</b>, <i>italic</i> and <code>code</code>.</p>` +
+      `<ul class="z"><li>a</li><li>b<ol><li>c</li></ol></li></ul><blockquote><p>q</p><p>r</p></blockquote><hr><pre><code>x  = 1\n  y</code></pre>`,
+    )).toBe(
+      `<h2>Title</h2><p>One <strong>bold</strong>, <em>italic</em> and <code>code</code>.</p>` +
+      `<ul><li>a</li><li>b<ol><li>c</li></ol></li></ul><blockquote><p>q</p><p>r</p></blockquote><hr><pre><code>x  = 1\n  y</code></pre>`,
+    );
+  });
+
+  it("makes a paragraph of each division and each empty line", () => {
+    expect(html(`<div>One</div><div><br></div><div>Two<br>three</div>four<br><br>five<section><div>six</div></section>`)).toBe(
+      `<p>One</p><p>Two<br>three</p><p>four</p><p>five</p><p>six</p>`);
+  });
+
+  it("reads formats from styles, and doesn't believe the tag around a Google Docs copy", () => {
+    expect(html(
+      `<b style="font-weight:normal;" id="docs-internal-guid-1"><p><span style="font-weight:400">One </span><span style="font-weight:700;font-style:italic">two</span></p>` +
+      `<br><h1><span style="font-weight:700">Head</span></h1><ul><li><p><span>a</span></p></li><ul><li><p>b</p></li></ul></ul></b>`,
+    )).toBe(`<p>One <strong><em>two</em></strong></p><h1>Head</h1><ul><li>a<ul><li>b</li></ul></li></ul>`);
+  });
+
+  it("makes lists of Word's paragraphs", () => {
+    const item = (level: string, mark: string, text: string) =>
+      `<p class="MsoListParagraph" style="text-indent:-.25in;mso-list:l0 ${level} lfo1"><!--[if !supportLists]--><span style="mso-list:Ignore">${mark}<span>&nbsp;&nbsp; </span></span><!--[endif]-->${text}</p>`;
+    expect(html(`<p class="MsoNormal">Hi<o:p></o:p></p>${item("level1", "·", "a")}${item("level1", "·", "b")}${item("level1", "1.", "c")}<p class="MsoNormal"><o:p>&nbsp;</o:p></p>`)).toBe(
+      `<p>Hi</p><ul><li>a</li><li>b</li></ul><ol><li>c</li></ol>`);
+  });
+
+  it("gives a page only one title", () => {
+    expect(html(`<h1>A</h1><h1>B</h1>`)).toBe(`<h1>A</h1><h2>B</h2>`);
+    document.body.innerHTML = "<h1>Shop</h1>";
+    expect(html(`<h1>A</h1>`)).toBe(`<h2>A</h2>`);
+  });
+
+  it("keeps the links that are safe", () => {
+    expect(html(`<p><a href="https://a.test/x" target="_blank" onclick="x()">a</a> <a href="javascript:x()">b</a> <a href="#top">c</a> <a href="mailto:a@b.test"><b>d</b></a></p>`)).toBe(
+      `<p><a href="https://a.test/x">a</a> b c <a href="mailto:a@b.test"><strong>d</strong></a></p>`);
+  });
+
+  it("joins the parts of one format, and puts single spaces where the reader sees one", () => {
+    expect(html(`<p>  One\n  <b>two</b><b> three</b> <span> four</span>&nbsp; </p>`)).toBe(`<p>One <strong>two three</strong> four</p>`);
+  });
+
+  it("keeps the text of a table and says so, but not of one that is only layout", () => {
+    const table = `<table><tr><th>Day</th><th>Hours</th></tr><tr><td>Mon</td><td>9 to 5</td></tr></table>`;
+    expect(html(`<p>a</p>${table}`)).toBe(`<p>a</p><p>Day | Hours</p><p>Mon | 9 to 5</p>`);
+    expect(lost(table)).toEqual(["tables"]);
+    const layout = `<table><tr><td><h2>News</h2><p>One</p></td></tr></table>`;
+    expect(html(layout)).toBe(`<h2>News</h2><p>One</p>`);
+    expect(lost(layout)).toEqual([]);
+  });
+
+  it("says which pictures and players it leaves out, but not the picture that counts readers", () => {
+    expect(lost(`<p>a<img src="x.png"></p><video></video>`)).toEqual(["pictures", "media"]);
+    expect(lost(`<img width="1" height="1" src="x.gif">`)).toEqual([]);
+    expect(html(`<p><img src="x.png"></p><p>a</p><script>x()</script><p hidden>b</p><p style="display:none">c</p>`)).toBe(`<p>a</p>`);
+  });
+
+  it("puts the text of an item before the lists in it", () => {
+    expect(html(`<ul><li><p>a</p><p>b</p><ul><li>c</li></ul>d</li><li></li></ul><li>e</li>`)).toBe(
+      `<ul><li>a<br>b<br>d<ul><li>c</li></ul></li><li>e</li></ul>`);
+  });
+});
+
+describe("cleanText (#2831)", () => {
+  it("makes a paragraph of each line, or of the lines between empty ones", () => {
+    const text = (source: string): string[] => cleanText(source).blocks.map((block) => block.outerHTML);
+    expect(text("One\r\nTwo\n")).toEqual(["<p>One</p>", "<p>Two</p>"]);
+    expect(text("One\ntwo\n\n \nThree <b>")).toEqual(["<p>One<br>two</p>", "<p>Three &lt;b&gt;</p>"]);
+    expect(text(" \n")).toEqual([]);
+  });
+});

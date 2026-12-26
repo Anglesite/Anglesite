@@ -50,6 +50,20 @@ test("an empty new paragraph has a line of its own, and Return in the middle spl
   expect(await page.locator("#canvas > p").nth(1).locator("strong").count()).toBe(1);
 });
 
+test("copied paragraphs, a heading and a list are blocks of the page, and typing goes on after them", async ({ page }) => {
+  await page.keyboard.press("ArrowLeft"); // before the last letter
+  await page.evaluate(() => {
+    const clipboardData = new DataTransfer();
+    clipboardData.setData("text/html", `<p style="color:red">y <b>big</b></p><h2>Head</h2><ul><li>One</li></ul><p>Last</p>`);
+    document.activeElement!.dispatchEvent(new ClipboardEvent("paste", { clipboardData, bubbles: true, cancelable: true }));
+  });
+  await page.keyboard.type("!");
+  await expectParagraphs(page, ["Edit my big", "Last!e"]);
+  await expect(page.locator("#canvas > h2")).toHaveText("Head");
+  await expect(page.locator("#canvas > ul > li")).toHaveText(["One"]);
+  expect(await page.locator("#canvas [style*=red]").count()).toBe(0);
+});
+
 test("Shift-Return adds a line break to the same paragraph", async ({ page }) => {
   await page.keyboard.press("Shift+Enter");
   await page.keyboard.type("Next line");

@@ -783,6 +783,15 @@ final class WYSIWYGCanvasController {
         webView?.evaluateJavaScript(script)
     }
 
+    /// Puts plain text at the caret in the page, for Paste and Match Style (`PasteHandler.pasteText`).
+    func pasteText(_ text: String) {
+        guard let webView else { return }
+        Task {
+            _ = try? await webView.callAsyncJavaScript(
+                "window.__anglesiteWysiwygPaste?.pasteText(text)", arguments: ["text": text], in: nil, contentWorld: .page)
+        }
+    }
+
     private static let turnableTags: Set = ["p", "h1", "h2", "h3", "h4", "h5", "h6", "li"]
 
     /// What `blockId` is now, as a choice of Turn Into (#2831): its tag, or its quote's. `nil` for all
