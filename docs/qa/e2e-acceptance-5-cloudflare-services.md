@@ -176,7 +176,7 @@ Expected:
 
 - The list has **Apple Intelligence (On-Device)** first, then **Cloudflare Workers AI**. Custom endpoints and agents show only under **Other Models**.
 - With Workers AI selected, the tab shows the free daily amount, the price above it, a **See Workers AI Prices** link, and what leaves the Mac. Compare the price with [Cloudflare's page](https://developers.cloudflare.com/workers-ai/platform/pricing/); a difference is a FAIL.
-- Below the prices, the tab says that Cloudflare can email you about usage charges (#2782). **Set a Budget Alert in Billable Usage** opens the Billing page of your account, and that page has a **Billable Usage** tab where you can make a budget alert. Don't set a spending limit under **Spend Management**: it stops every site on the account.
+- Below the prices, the tab says that Cloudflare can email you about usage charges (#2782). **Set a Budget Alert in Billable Usage** opens the Billing page of your account, and that page has a **Billable Usage** tab where you can make a budget alert (on a free account the tab can be missing; note it). Don't set a spending limit under **Spend Management**: when it is reached, it stops the Worker of every site on the account.
 - The answer arrives in the chat, and Anglesite asks for no key.
 - The Cloudflare dashboard shows the use under Workers AI. It can take some minutes.
 
