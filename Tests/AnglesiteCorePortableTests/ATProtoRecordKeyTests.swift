@@ -85,7 +85,7 @@ struct StandardSiteLayoutMigrationTests {
         return files
     }
 
-    private static let layouts = [Migration.baseLayoutPath] + Migration.entryLayoutEdits.map(\.path)
+    private static let layouts = [Migration.baseLayoutPath] + Migration.entryLayoutEdits.map { $0.path }
 
     @Test("the edits give the template's own layouts, byte for byte, with every theme pack",
           arguments: ["", "packs/astropaper/", "packs/astroplate/", "packs/astrowind/", "packs/cactus/", "packs/starfolio/"])
