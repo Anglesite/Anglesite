@@ -16,6 +16,15 @@ struct WYSIWYGPaletteDragPayload: Codable, Transferable {
     let kind: BlockKind
     let componentName: String
     let displayName: String
+    /// See `WYSIWYGBlockPaletteEntry.manifestName`. Without it a dropped component gets a guessed import.
+    let manifestName: String?
+
+    init(_ entry: WYSIWYGBlockPaletteEntry) {
+        kind = entry.kind
+        componentName = entry.componentName
+        displayName = entry.displayName
+        manifestName = entry.manifestName
+    }
 
     static var transferRepresentation: some TransferRepresentation {
         CodableRepresentation(contentType: .wysiwygBlockPaletteEntry)
@@ -36,7 +45,7 @@ struct WYSIWYGPaletteView: View {
     var body: some View {
         List(entries, selection: $selection) { entry in
             Label(entry.displayName, systemImage: Self.icon(for: entry.kind))
-                .draggable(WYSIWYGPaletteDragPayload(kind: entry.kind, componentName: entry.componentName, displayName: entry.displayName))
+                .draggable(WYSIWYGPaletteDragPayload(entry))
                 .accessibilityAddTraits(.isButton)
                 .accessibilityHint(Text("Inserts this block at the end of the page"))
                 .accessibilityAction { onInsert(entry) }

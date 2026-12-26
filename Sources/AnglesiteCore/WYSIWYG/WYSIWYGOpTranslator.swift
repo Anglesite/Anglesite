@@ -144,9 +144,9 @@ public enum WYSIWYGOpTranslator {
     private static func nodeSpec(for block: BlockNodeContent) -> ComponentStructureEditBuilder.NodeSpec {
         switch block.kind {
         case .astro, .customElement:
-            return .component(tag: block.componentName, componentPath: block.componentName)
+            return componentSpec(for: block.componentName)
         case .element:
-            return .element(tag: block.componentName)
+            return tagSpec(for: block.componentName)
         case .text:
             // `componentName` IS the real tag name for a `.text`-kind block (see
             // JS/wysiwyg-engine/src/types.ts's `BlockNode.componentName` doc comment) — the
@@ -161,5 +161,28 @@ public enum WYSIWYGOpTranslator {
             // if it's ever hit.
             return .element(tag: "div")
         }
+    }
+
+    /// The HTML elements that have no content and no end tag. `<img></img>` isn't valid HTML, so
+    /// these go in as written markup rather than as an `.element`, which always gets an end tag.
+    private static let voidTags: Set<String> = [
+        "area", "base", "br", "col", "embed", "hr", "img", "input", "link", "meta", "source", "track", "wbr",
+    ]
+
+    /// A block with no manifest name (#2831). Astro reads a capital first letter as a component and
+    /// anything else as an HTML tag, so only a capitalized name gets an import. A picture (`img`) or
+    /// a custom element (`my-widget`) must never get one: `import img from "../../img"` names a file
+    /// that doesn't exist, and the page then can't be built.
+    private static func componentSpec(for name: String) -> ComponentStructureEditBuilder.NodeSpec {
+        if name.first?.isUppercase == true {
+            // The sidecar wants a path from the project root, and `src/components/` is where the
+            // template keeps its components.
+            return .component(tag: name, componentPath: "src/components/\(name).astro")
+        }
+        return tagSpec(for: name)
+    }
+
+    private static func tagSpec(for tag: String) -> ComponentStructureEditBuilder.NodeSpec {
+        voidTags.contains(tag) ? .raw(markup: "<\(tag) />") : .element(tag: tag)
     }
 }

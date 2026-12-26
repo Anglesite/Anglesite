@@ -674,12 +674,25 @@ final class WYSIWYGCanvasController {
     /// the current selection. Routes through `insertBlockAndSelect` so the new block is selected
     /// and pushed to the engine on success — without this, a block inserted below the visible
     /// viewport landed with no visible feedback at all (#714 v2 slice 4 final review).
-    func insertBlock(_ entry: WYSIWYGBlockPaletteEntry) async {
+    ///
+    /// A refused insert shows the same message on the canvas as a refused drop, and is logged. It
+    /// can be a site whose `blocks.manifest.json` has no block with this name (#2831).
+    func insertBlock(_ entry: WYSIWYGBlockPaletteEntry, logCenter: LogCenter = .shared) async {
         let newId = UUID().uuidString
         let content = BlockNodeContent(
             kind: entry.kind, componentName: entry.componentName, props: [:], slots: [:], sourceSpan: [0, 0],
             manifestName: entry.manifestName)
-        await insertBlockAndSelect(parentId: rootParentID, slot: "main", index: model.rootIds.count, newId: newId, block: content)
+        let result = await insertBlockAndSelect(
+            parentId: rootParentID, slot: "main", index: model.rootIds.count, newId: newId, block: content)
+        switch result {
+        case .applied:
+            dismissDropFailure()
+        case .rejected(let reason, let message, _):
+            await logCenter.append(
+                source: WYSIWYGImageAssetIngestor.logSource, stream: .stderr,
+                text: "insert of \(entry.componentName) was refused: \(reason.rawValue) — \(message ?? "no detail")")
+            reportDropFailure(WYSIWYGDropFailure.refused(reason: reason, message: message, subject: .block))
+        }
     }
 
     /// Submits an `insertBlock` op and selects the newly-inserted block on success — originally
@@ -929,8 +942,8 @@ struct WYSIWYGBlockPaletteEntry: Identifiable, Sendable {
     let displayName: String
     let kind: BlockKind
     let componentName: String
-    /// The block's name in `blocks.manifest.json`. Set it for a component that isn't directly in
-    /// `src/components/`: the import is then taken from the manifest, not guessed from `componentName`.
+    /// The block's name in `blocks.manifest.json`. Every component entry has one: the sidecar then
+    /// takes the import from the manifest. Without one, the import is guessed from `componentName`.
     let manifestName: String?
     let props: [WYSIWYGPropDescriptor]
 
@@ -957,11 +970,12 @@ extension WYSIWYGCanvasController {
             id: UUID(), displayName: "Heading", kind: .text, componentName: "h2",
             props: [WYSIWYGPropDescriptor(name: "level", label: "Level", kind: .enumeration, enumOptions: ["1", "2", "3", "4"])]),
         WYSIWYGBlockPaletteEntry(
-            id: UUID(), displayName: "Callout", kind: .astro, componentName: "Callout",
+            id: UUID(), displayName: "Callout", kind: .astro, componentName: "Callout", manifestName: "Callout",
             props: [
+                WYSIWYGPropDescriptor(
+                    name: "variant", label: "Kind", kind: .enumeration, enumOptions: ["note", "tip", "warning", "danger"],
+                    defaultValue: "note"),
                 WYSIWYGPropDescriptor(name: "title", label: "Title", kind: .text),
-                WYSIWYGPropDescriptor(name: "accentColor", label: "Accent Color", kind: .color),
-                WYSIWYGPropDescriptor(name: "emphasis", label: "Emphasis", kind: .boolean),
             ]),
         WYSIWYGBlockPaletteEntry(
             id: UUID(), displayName: "Image", kind: .astro, componentName: "img",
@@ -973,14 +987,14 @@ extension WYSIWYGCanvasController {
         // Their files are chosen, not typed: the app copies each into the site and sets the prop.
         // Prop names match the components' `Props`, and the manifest's `propEditors`.
         WYSIWYGBlockPaletteEntry(
-            id: UUID(), displayName: "Audio Player", kind: .astro, componentName: "AudioPlayer",
+            id: UUID(), displayName: "Audio Player", kind: .astro, componentName: "AudioPlayer", manifestName: "Audio Player",
             props: [
                 .file(name: "src", label: "Sound File", fileKind: .audio),
                 WYSIWYGPropDescriptor(name: "title", label: "Title", kind: .text),
                 WYSIWYGPropDescriptor(name: "download", label: "Show Download Link", kind: .boolean),
             ]),
         WYSIWYGBlockPaletteEntry(
-            id: UUID(), displayName: "Video Player", kind: .astro, componentName: "VideoPlayer",
+            id: UUID(), displayName: "Video Player", kind: .astro, componentName: "VideoPlayer", manifestName: "Video Player",
             props: [
                 .file(name: "src", label: "Video File", fileKind: .video),
                 WYSIWYGPropDescriptor(name: "title", label: "Title", kind: .text),
