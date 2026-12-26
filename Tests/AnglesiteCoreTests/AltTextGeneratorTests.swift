@@ -1,5 +1,6 @@
 import Testing
 import Foundation
+import AnglesiteTestSupport
 @testable import AnglesiteCore
 
 // Gated like the type under test — `AltTextGenerator` references `GeneratedAltText` (`@Generable`,
@@ -84,13 +85,13 @@ struct AltTextGeneratorTests {
     @Test("resolves the site-relative src to a file under public/")
     func resolvesImagePath() async {
         let recorder = Recorder()
-        var seenURL: URL?
+        let seenURL = LockedValue<URL?>(nil)
         let gen = makeGenerator(recorder: recorder) { url, _ in
-            seenURL = url
+            seenURL.value = url
             return GeneratedAltText(altText: "x", isDecorative: false)
         }
         await gen.postProcess(reply: imageDropReply(src: "/images/hero.webp"), message: imageDropMessage())
-        #expect(seenURL?.path == "/tmp/my-site/public/images/hero.webp")
+        #expect(seenURL.value?.path == "/tmp/my-site/public/images/hero.webp")
     }
 
     @Test("does nothing when disabled") func disabledNoOp() async {

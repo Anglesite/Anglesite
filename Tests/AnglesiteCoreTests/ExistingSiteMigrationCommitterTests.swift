@@ -1,5 +1,6 @@
 import Testing
 import Foundation
+import AnglesiteTestSupport
 @testable import AnglesiteCore
 
 @Suite struct ExistingSiteMigrationCommitterTests {
@@ -14,13 +15,13 @@ import Foundation
 
     @Test func emptyTouchedPathsIsANoOpThatReturnsTrue() async throws {
         let (source, config) = tmpDirs()
-        var callCount = 0
+        let callCount = LockedValue(0)
         let result = await ExistingSiteMigrationCommitter.commit(
             touchedPaths: [], sourceDirectory: source, configDirectory: config, message: "test",
-            gitCommitBatch: { _, _, _ in callCount += 1; return "deadbeef" }
+            gitCommitBatch: { _, _, _ in callCount.withLock { $0 += 1 }; return "deadbeef" }
         )
         #expect(result == true)
-        #expect(callCount == 0)
+        #expect(callCount.value == 0)
     }
 
     @Test func successfulCommitClearsThePendingRecord() async throws {
@@ -55,41 +56,41 @@ import Foundation
         let (source, config) = tmpDirs()
         try "content".write(to: source.appendingPathComponent("real.txt"), atomically: true, encoding: .utf8)
 
-        var committedPaths: [String] = []
+        let committedPaths = LockedValue<[String]>([])
         let result = await ExistingSiteMigrationCommitter.commit(
             touchedPaths: ["real.txt", "retired.ts", "never-tracked.txt"],
             sourceDirectory: source, configDirectory: config, message: "test",
-            gitCommitBatch: { _, paths, _ in committedPaths = paths; return "deadbeef" },
+            gitCommitBatch: { _, paths, _ in committedPaths.value = paths; return "deadbeef" },
             isTracked: { _, path in path == "retired.ts" }
         )
 
         #expect(result == true)
-        #expect(committedPaths == ["real.txt", "retired.ts"])
+        #expect(committedPaths.value == ["real.txt", "retired.ts"])
     }
 
     @Test func pathsThatDoNotExistOnDiskAreExcludedFromTheCommit() async throws {
         let (source, config) = tmpDirs()
         try "content".write(to: source.appendingPathComponent("real.txt"), atomically: true, encoding: .utf8)
 
-        var committedPaths: [String] = []
+        let committedPaths = LockedValue<[String]>([])
         let result = await ExistingSiteMigrationCommitter.commit(
             touchedPaths: ["real.txt", "never-written.txt"], sourceDirectory: source, configDirectory: config, message: "test",
-            gitCommitBatch: { _, paths, _ in committedPaths = paths; return "deadbeef" }
+            gitCommitBatch: { _, paths, _ in committedPaths.value = paths; return "deadbeef" }
         )
 
         #expect(result == true)
-        #expect(committedPaths == ["real.txt"])
+        #expect(committedPaths.value == ["real.txt"])
     }
 
     @Test func retryPendingCommitIsANoOpWhenNothingIsPending() async throws {
         let (source, config) = tmpDirs()
-        var callCount = 0
+        let callCount = LockedValue(0)
         let result = await ExistingSiteMigrationCommitter.retryPendingCommit(
             sourceDirectory: source, configDirectory: config, message: "test",
-            gitCommitBatch: { _, _, _ in callCount += 1; return "deadbeef" }
+            gitCommitBatch: { _, _, _ in callCount.withLock { $0 += 1 }; return "deadbeef" }
         )
         #expect(result == true)
-        #expect(callCount == 0)
+        #expect(callCount.value == 0)
     }
 
     @Test func retryPendingCommitRetriesAndClearsAPriorFailure() async throws {
@@ -120,15 +121,15 @@ import Foundation
         try ExistingSiteMigrationPendingCommit(pendingPaths: ["foo.ts"]).save(to: config)
 
         // Flow B (e.g. the deploy-time gate) restores an unrelated bar.ts and commits it.
-        var committedPaths: [String] = []
+        let committedPaths = LockedValue<[String]>([])
         let result = await ExistingSiteMigrationCommitter.commit(
             touchedPaths: ["bar.ts"], sourceDirectory: source, configDirectory: config, message: "test",
-            gitCommitBatch: { _, paths, _ in committedPaths = paths; return "deadbeef" }
+            gitCommitBatch: { _, paths, _ in committedPaths.value = paths; return "deadbeef" }
         )
 
         #expect(result == true)
         // foo.ts rides along in the same commit rather than being dropped from the record...
-        #expect(committedPaths == ["bar.ts", "foo.ts"])
+        #expect(committedPaths.value == ["bar.ts", "foo.ts"])
         // ...so it's genuinely committed now, and the pending record correctly clears entirely.
         #expect(ExistingSiteMigrationPendingCommit.load(from: config).pendingPaths.isEmpty)
     }

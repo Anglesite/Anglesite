@@ -166,7 +166,7 @@ var packageTargets: [Target] = [
         // and byte-for-byte file contents in the test bundle, matching the convention other
         // targets in this file use for their own `Fixtures/` (see AnglesiteBridgeCoreTests below).
         resources: [.copy("Fixtures")],
-        swiftSettings: strictConcurrency
+        swiftSettings: swift6Mode
     ),
     // Glibc-safe subset of what used to live in AnglesiteCoreTests (#1284): rather than
     // purity-sweep the whole ~300-file AnglesiteCoreTests target (most of it touches Darwin-only
@@ -183,7 +183,7 @@ var packageTargets: [Target] = [
         // fixtures (#2059), generated from the released checkpoint by scripts/kev/. `.copy` keeps
         // them byte-for-byte, as the other targets' `Fixtures/` do.
         resources: [.copy("Fixtures")],
-        swiftSettings: strictConcurrency
+        swiftSettings: swift6Mode
     ),
     .testTarget(
         name: "AnglesiteBridgeCoreTests",

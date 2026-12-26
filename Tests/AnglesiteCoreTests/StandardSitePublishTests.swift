@@ -246,9 +246,10 @@ struct StandardSitePublishCommandTests {
 
         func count(path: String) -> Int { requests.count { $0.url?.path == path } }
         func requests(path: String) -> [URLRequest] { requests.filter { $0.url?.path == path } }
-        func bodies(path: String) -> [[String: Any]] {
+        /// `nonisolated`, because `[String: Any]` is not `Sendable` and so can't leave the actor.
+        nonisolated func bodies(path: String) async -> [[String: Any]] {
             var results: [[String: Any]] = []
-            for request in requests where request.url?.path == path {
+            for request in await requests where request.url?.path == path {
                 guard let data = request.httpBody else { continue }
                 guard let parsed = try? JSONSerialization.jsonObject(with: data) else { continue }
                 guard let dict = parsed as? [String: Any] else { continue }

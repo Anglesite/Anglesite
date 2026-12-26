@@ -5,6 +5,7 @@ import Foundation
 #if canImport(FoundationNetworking)
 import FoundationNetworking
 #endif
+import AnglesiteTestSupport
 @testable import AnglesiteCore
 
 /// Tests `MicropubClient` against an injected `Transport` — request shaping (method, DPoP/
@@ -84,23 +85,23 @@ struct MicropubClientTests {
 
     @Test("create posts the mf2 JSON body with DPoP auth and returns the Location URL")
     func createPostsAndReturnsLocation() async throws {
-        var captured: URLRequest?
+        let captured = LockedValue<URLRequest?>(nil)
         let client = MicropubClient(
             endpoint: endpoint, accessToken: "tok-123", dpopKeyPair: DPoPKeyPair(),
             transport: { request in
-                captured = request
+                captured.value = request
                 return (Data(), self.response(201, headers: ["Location": "https://owner.example/articles/hello-world"]))
             }
         )
         let url = try await client.create(.entry(title: "Hello World", content: "Body", status: .draft))
 
         #expect(url == URL(string: "https://owner.example/articles/hello-world")!)
-        #expect(captured?.httpMethod == "POST")
-        #expect(captured?.url == endpoint)
-        #expect(captured?.value(forHTTPHeaderField: "Content-Type") == "application/json")
-        #expect(captured?.value(forHTTPHeaderField: "Authorization") == "DPoP tok-123")
-        #expect(captured?.value(forHTTPHeaderField: "DPoP")?.split(separator: ".").count == 3)
-        let body = try JSONSerialization.jsonObject(with: captured!.httpBody!) as! [String: Any]
+        #expect(captured.value?.httpMethod == "POST")
+        #expect(captured.value?.url == endpoint)
+        #expect(captured.value?.value(forHTTPHeaderField: "Content-Type") == "application/json")
+        #expect(captured.value?.value(forHTTPHeaderField: "Authorization") == "DPoP tok-123")
+        #expect(captured.value?.value(forHTTPHeaderField: "DPoP")?.split(separator: ".").count == 3)
+        let body = try JSONSerialization.jsonObject(with: captured.value!.httpBody!) as! [String: Any]
         #expect(body["type"] as? [String] == ["h-entry"])
         let properties = body["properties"] as! [String: [Any]]
         #expect(properties["content"] as? [String] == ["Body"])
@@ -123,11 +124,11 @@ struct MicropubClientTests {
 
     @Test("update sends action=update with replace/add/delete and returns nil on 204")
     func updateSendsOperations() async throws {
-        var captured: URLRequest?
+        let captured = LockedValue<URLRequest?>(nil)
         let client = MicropubClient(
             endpoint: endpoint, accessToken: "tok", dpopKeyPair: DPoPKeyPair(),
             transport: { request in
-                captured = request
+                captured.value = request
                 return (Data(), self.response(204))
             }
         )
@@ -140,7 +141,7 @@ struct MicropubClientTests {
         )
 
         #expect(moved == nil)
-        let body = try JSONSerialization.jsonObject(with: captured!.httpBody!) as! [String: Any]
+        let body = try JSONSerialization.jsonObject(with: captured.value!.httpBody!) as! [String: Any]
         #expect(body["action"] as? String == "update")
         #expect(body["url"] as? String == "https://owner.example/notes/abc")
         #expect((body["replace"] as? [String: [String]])?["content"] == ["Edited"])
@@ -165,11 +166,11 @@ struct MicropubClientTests {
 
     @Test("update's value-scoped delete sends the object form")
     func updateDeleteValuesSendsObject() async throws {
-        var captured: URLRequest?
+        let captured = LockedValue<URLRequest?>(nil)
         let client = MicropubClient(
             endpoint: endpoint, accessToken: "tok", dpopKeyPair: DPoPKeyPair(),
             transport: { request in
-                captured = request
+                captured.value = request
                 return (Data(), self.response(204))
             }
         )
@@ -177,23 +178,23 @@ struct MicropubClientTests {
             url: URL(string: "https://owner.example/notes/abc")!,
             delete: .values(["category": [.string("drafts")]])
         )
-        let body = try JSONSerialization.jsonObject(with: captured!.httpBody!) as! [String: Any]
+        let body = try JSONSerialization.jsonObject(with: captured.value!.httpBody!) as! [String: Any]
         #expect((body["delete"] as? [String: [String]])?["category"] == ["drafts"])
     }
 
     @Test("setStatus publishes via a replace of post-status alone")
     func setStatusReplacesPostStatus() async throws {
-        var captured: URLRequest?
+        let captured = LockedValue<URLRequest?>(nil)
         let client = MicropubClient(
             endpoint: endpoint, accessToken: "tok", dpopKeyPair: DPoPKeyPair(),
             transport: { request in
-                captured = request
+                captured.value = request
                 return (Data(), self.response(204))
             }
         )
         try await client.setStatus(url: URL(string: "https://owner.example/notes/abc")!, .published)
 
-        let body = try JSONSerialization.jsonObject(with: captured!.httpBody!) as! [String: Any]
+        let body = try JSONSerialization.jsonObject(with: captured.value!.httpBody!) as! [String: Any]
         #expect(body["action"] as? String == "update")
         #expect(body["replace"] as? [String: [String]] == ["post-status": ["published"]])
         #expect(body["add"] == nil)
@@ -202,17 +203,17 @@ struct MicropubClientTests {
 
     @Test("delete sends action=delete with the post URL")
     func deleteSendsAction() async throws {
-        var captured: URLRequest?
+        let captured = LockedValue<URLRequest?>(nil)
         let client = MicropubClient(
             endpoint: endpoint, accessToken: "tok", dpopKeyPair: DPoPKeyPair(),
             transport: { request in
-                captured = request
+                captured.value = request
                 return (Data(), self.response(204))
             }
         )
         try await client.delete(url: URL(string: "https://owner.example/notes/abc")!)
 
-        let body = try JSONSerialization.jsonObject(with: captured!.httpBody!) as! [String: String]
+        let body = try JSONSerialization.jsonObject(with: captured.value!.httpBody!) as! [String: String]
         #expect(body == ["action": "delete", "url": "https://owner.example/notes/abc"])
     }
 
@@ -220,19 +221,19 @@ struct MicropubClientTests {
 
     @Test("source sends q=source&url and decodes the stored post")
     func sourceReadsSinglePost() async throws {
-        var captured: URLRequest?
+        let captured = LockedValue<URLRequest?>(nil)
         let client = MicropubClient(
             endpoint: endpoint, accessToken: "tok", dpopKeyPair: DPoPKeyPair(),
             transport: { request in
-                captured = request
+                captured.value = request
                 let body = #"{"type":["h-entry"],"properties":{"content":["Body"],"post-status":["draft"]}}"#
                 return (Data(body.utf8), self.response(200))
             }
         )
         let post = try await client.source(url: URL(string: "https://owner.example/notes/abc")!)
 
-        #expect(captured?.httpMethod == "GET")
-        let items = URLComponents(url: captured!.url!, resolvingAgainstBaseURL: false)!.queryItems!
+        #expect(captured.value?.httpMethod == "GET")
+        let items = URLComponents(url: captured.value!.url!, resolvingAgainstBaseURL: false)!.queryItems!
         #expect(items.contains(URLQueryItem(name: "q", value: "source")))
         #expect(items.contains(URLQueryItem(name: "url", value: "https://owner.example/notes/abc")))
         #expect(post.type == ["h-entry"])
@@ -242,11 +243,11 @@ struct MicropubClientTests {
 
     @Test("listPosts sends q=source with no url and decodes the items envelope")
     func listPostsDecodesItems() async throws {
-        var captured: URLRequest?
+        let captured = LockedValue<URLRequest?>(nil)
         let client = MicropubClient(
             endpoint: endpoint, accessToken: "tok", dpopKeyPair: DPoPKeyPair(),
             transport: { request in
-                captured = request
+                captured.value = request
                 let body = """
                 {"items":[
                   {"type":["h-entry"],"properties":{"name":["Post A"],"url":["https://owner.example/articles/post-a"]}},
@@ -258,7 +259,7 @@ struct MicropubClientTests {
         )
         let posts = try await client.listPosts(limit: 20, offset: 40)
 
-        let items = URLComponents(url: captured!.url!, resolvingAgainstBaseURL: false)!.queryItems!
+        let items = URLComponents(url: captured.value!.url!, resolvingAgainstBaseURL: false)!.queryItems!
         #expect(items.contains(URLQueryItem(name: "q", value: "source")))
         #expect(!items.contains { $0.name == "url" })
         #expect(items.contains(URLQueryItem(name: "limit", value: "20")))
@@ -301,45 +302,45 @@ struct MicropubClientTests {
 
     @Test("uploadMedia posts multipart form-data to the media endpoint and returns the Location")
     func uploadMediaPostsMultipart() async throws {
-        var captured: URLRequest?
+        let captured = LockedValue<URLRequest?>(nil)
         let client = MicropubClient(
             endpoint: endpoint, mediaEndpoint: mediaEndpoint, accessToken: "tok", dpopKeyPair: DPoPKeyPair(),
             transport: { request in
-                captured = request
+                captured.value = request
                 return (Data(), self.response(201, headers: ["Location": "https://owner.example/media/abc123.jpg"]))
             }
         )
         let url = try await client.uploadMedia(Data("jpeg-bytes".utf8), filename: "photo.jpg", mimeType: "image/jpeg")
 
         #expect(url == URL(string: "https://owner.example/media/abc123.jpg")!)
-        #expect(captured?.url == mediaEndpoint)
-        #expect(captured?.httpMethod == "POST")
-        let contentType = captured?.value(forHTTPHeaderField: "Content-Type") ?? ""
+        #expect(captured.value?.url == mediaEndpoint)
+        #expect(captured.value?.httpMethod == "POST")
+        let contentType = captured.value?.value(forHTTPHeaderField: "Content-Type") ?? ""
         #expect(contentType.hasPrefix("multipart/form-data; boundary="))
-        let bodyText = String(data: captured!.httpBody!, encoding: .utf8)!
+        let bodyText = String(data: captured.value!.httpBody!, encoding: .utf8)!
         #expect(bodyText.contains(#"Content-Disposition: form-data; name="file"; filename="photo.jpg""#))
         #expect(bodyText.contains("Content-Type: image/jpeg"))
         #expect(bodyText.contains("jpeg-bytes"))
         // The DPoP proof's htu must be the media endpoint, not the micropub endpoint — the
         // server verifies the proof against the URL that actually received the request.
-        let proofPayload = try proofClaims(of: captured!)
+        let proofPayload = try proofClaims(of: captured.value!)
         #expect(proofPayload["htu"] as? String == mediaEndpoint.absoluteString)
     }
 
     @Test("uploadMedia without a configured media endpoint throws before any request")
     func uploadMediaRequiresEndpoint() async {
-        var transportCalled = false
+        let transportCalled = LockedValue(false)
         let client = MicropubClient(
             endpoint: endpoint, accessToken: "tok", dpopKeyPair: DPoPKeyPair(),
             transport: { _ in
-                transportCalled = true
+                transportCalled.value = true
                 return (Data(), self.response(201))
             }
         )
         await #expect(throws: MicropubError.mediaEndpointNotConfigured) {
             _ = try await client.uploadMedia(Data(), filename: "x.jpg", mimeType: "image/jpeg")
         }
-        #expect(!transportCalled)
+        #expect(!transportCalled.value)
     }
 
     // MARK: - Error taxonomy (#867's re-auth and retryable signals)
@@ -411,16 +412,16 @@ struct MicropubClientTests {
 
     @Test("create retries once with the echoed nonce, resending the same body")
     func createRetriesOnNonceChallenge() async throws {
-        var transportCallCount = 0
-        var capturedBodies: [Data] = []
-        var capturedProofs: [URLRequest] = []
+        let transportCallCount = LockedValue(0)
+        let capturedBodies = LockedValue<[Data]>([])
+        let capturedProofs = LockedValue<[URLRequest]>([])
         let client = MicropubClient(
             endpoint: endpoint, accessToken: "tok", dpopKeyPair: DPoPKeyPair(),
             transport: { request in
-                transportCallCount += 1
-                capturedBodies.append(request.httpBody ?? Data())
-                capturedProofs.append(request)
-                if transportCallCount == 1 {
+                transportCallCount.withLock { $0 += 1 }
+                capturedBodies.value.append(request.httpBody ?? Data())
+                capturedProofs.value.append(request)
+                if transportCallCount.value == 1 {
                     let challenge = Data(#"{"error":"use_dpop_nonce"}"#.utf8)
                     let http = HTTPURLResponse(
                         url: self.endpoint, statusCode: 401, httpVersion: nil,
@@ -434,23 +435,23 @@ struct MicropubClientTests {
         let url = try await client.create(.entry(content: "note"))
 
         #expect(url == URL(string: "https://owner.example/notes/n1")!)
-        #expect(transportCallCount == 2)
-        #expect(capturedBodies[0] == capturedBodies[1])
-        let retryClaims = try proofClaims(of: capturedProofs[1])
+        #expect(transportCallCount.value == 2)
+        #expect(capturedBodies.value[0] == capturedBodies.value[1])
+        let retryClaims = try proofClaims(of: capturedProofs.value[1])
         #expect(retryClaims["nonce"] as? String == "server-nonce-1")
     }
 
     @Test("a repeated nonce challenge caps at one retry and maps the 401 to .unauthorized")
     func repeatedChallengeCapsAtOneRetry() async {
-        var transportCallCount = 0
+        let transportCallCount = LockedValue(0)
         let client = MicropubClient(
             endpoint: endpoint, accessToken: "tok", dpopKeyPair: DPoPKeyPair(),
             transport: { _ in
-                transportCallCount += 1
+                transportCallCount.withLock { $0 += 1 }
                 let challenge = Data(#"{"error":"use_dpop_nonce"}"#.utf8)
                 let http = HTTPURLResponse(
                     url: self.endpoint, statusCode: 401, httpVersion: nil,
-                    headerFields: ["DPoP-Nonce": "server-nonce-\(transportCallCount)"]
+                    headerFields: ["DPoP-Nonce": "server-nonce-\(transportCallCount.value)"]
                 )!
                 return (challenge, http)
             }
@@ -458,7 +459,7 @@ struct MicropubClientTests {
         await #expect(throws: MicropubError.unauthorized) {
             _ = try await client.create(.entry(content: "note"))
         }
-        #expect(transportCallCount == 2)
+        #expect(transportCallCount.value == 2)
     }
 
     /// Decodes the request's DPoP proof JWT payload for claim assertions.

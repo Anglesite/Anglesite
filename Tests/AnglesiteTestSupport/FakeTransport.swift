@@ -27,7 +27,7 @@ public actor FakeTransport {
 
     public private(set) var requestedURLs: [URL] = []
     public private(set) var requestedHeaders: [[String: String]] = []
-    public private(set) var requestedBodies: [[String: Any]] = []
+    private var requestedJSONBodies: [Data] = []
     public private(set) var requestedTimeouts: [TimeInterval] = []
 
     /// URLs whose response is held back until `release(_:)` is called — lets a test hold one
@@ -62,6 +62,15 @@ public actor FakeTransport {
         self.error = error
     }
 
+    /// The first JSON object body sent, or `nil` when no request had one.
+    ///
+    /// `nonisolated`, and parsed here rather than when the request arrives, because `[String: Any]`
+    /// is not `Sendable` and so can't leave the actor.
+    public nonisolated func firstRequestedBody() async -> [String: Any]? {
+        guard let body = await requestedJSONBodies.first else { return nil }
+        return (try? JSONSerialization.jsonObject(with: body)) as? [String: Any]
+    }
+
     public func gate(_ url: String) { gatedURLs.insert(url) }
 
     /// Releases a gated URL, letting its held-open request return.
@@ -93,8 +102,8 @@ public actor FakeTransport {
         requestedHeaders.append(request.allHTTPHeaderFields ?? [:])
         requestedTimeouts.append(request.timeoutInterval)
         if let bodyData = request.httpBody,
-           let json = try? JSONSerialization.jsonObject(with: bodyData) as? [String: Any] {
-            requestedBodies.append(json)
+           (try? JSONSerialization.jsonObject(with: bodyData)) is [String: Any] {
+            requestedJSONBodies.append(bodyData)
         }
         arrivedURLs.insert(url.absoluteString)
         arrivalContinuations.removeValue(forKey: url.absoluteString)?.resume()

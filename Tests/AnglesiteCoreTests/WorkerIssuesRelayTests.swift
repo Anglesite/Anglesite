@@ -20,10 +20,10 @@ import AnglesiteTestSupport
 
         var transport: WorkerIssuesRelayClient.Transport {
             { [self] request in
-                lock.lock()
-                requests.append(request)
-                let respond = self.respond
-                lock.unlock()
+                let respond = lock.withLock {
+                    requests.append(request)
+                    return self.respond
+                }
                 let (status, body) = respond(request)
                 return (Data(body.utf8), HTTPURLResponse(url: request.url!, statusCode: status, httpVersion: nil, headerFields: nil)!)
             }
