@@ -3,14 +3,14 @@ import type { Page } from "@playwright/test";
 
 /** Waits until the page shows these paragraphs, and the engine's model has the same ones: typed text
  *  gets there after a short pause. */
-async function expectParagraphs(page: Page, expected: string[]): Promise<void> {
-  await expect.poll(() => page.evaluate(() => ({
+async function expectParagraphs(page: Page, expected: string[], tag?: string): Promise<void> {
+  await expect.poll(() => page.evaluate((only) => ({
     shown: Array.from(document.querySelectorAll<HTMLElement>("#canvas > p"), (p) => p.innerText.replace(/\n$/, "")),
     model: window.__engine.modelSync.current.rootIds
       .map((id) => window.__engine.modelSync.getBlock(id)!)
-      .filter((block) => block.kind === "text")
+      .filter((block) => block.kind === "text" && (!only || block.componentName !== "h2"))
       .map((block) => (block.richText ?? []).map((run) => run.text).join("")),
-  }))).toEqual({ shown: expected, model: expected });
+  }), tag)).toEqual({ shown: expected, model: expected });
 }
 
 test.beforeEach(async ({ page }) => {
@@ -48,6 +48,20 @@ test("an empty new paragraph has a line of its own, and Return in the middle spl
   await page.keyboard.type("h");
   await expectParagraphs(page, ["Edit m", "he", ""]);
   expect(await page.locator("#canvas > p").nth(1).locator("strong").count()).toBe(1);
+});
+
+test("copied paragraphs, a heading and a list are blocks of the page, and typing goes on after them", async ({ page }) => {
+  await page.keyboard.press("ArrowLeft"); // before the last letter
+  await page.evaluate(() => {
+    const clipboardData = new DataTransfer();
+    clipboardData.setData("text/html", `<p style="color:red">y <b>big</b></p><h2>Head</h2><ul><li>One</li></ul><p>Last</p>`);
+    document.activeElement!.dispatchEvent(new ClipboardEvent("paste", { clipboardData, bubbles: true, cancelable: true }));
+  });
+  await page.keyboard.type("!");
+  await expectParagraphs(page, ["Edit my big", "Last!e"], "p");
+  await expect(page.locator("#canvas > h2")).toHaveText("Head");
+  await expect(page.locator("#canvas > ul > li")).toHaveText(["One"]);
+  expect(await page.locator("#canvas [style*=red]").count()).toBe(0);
 });
 
 test("Shift-Return adds a line break to the same paragraph", async ({ page }) => {

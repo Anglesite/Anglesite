@@ -11,8 +11,8 @@ import type { Plugin } from "vite";
  * the text being typed, the scroll position) only to show text the page already shows. The
  * editor announces each write here before sending it, then settles it with the version the write
  * produced. A reload that change would trigger is held until the write settles, and dropped only
- * when the file on disk is exactly that version — so a hand edit, a sync, or any other change
- * still reloads as before.
+ * when the file on disk is exactly the newest version that the editor wrote — so a hand edit, a sync,
+ * an undo, or any other change still reloads as before.
  *
  * The page talks to this over {@link EDITOR_WRITE_ENDPOINT}; see
  * `JS/wysiwyg-engine/src/host/self-write-transport.ts` for the other side.
@@ -87,16 +87,29 @@ export class EditorWriteLedger {
   }
 
   /**
-   * Whether the change to `path`, now holding `readContent()`, is exactly what one of the editor's
-   * writes produced. Waits for any unsettled write to `path`, up to the settle timeout.
+   * Whether the change to `path`, now holding `readContent()`, is exactly what the editor's newest
+   * write produced. Waits for any unsettled write to `path`, up to the settle timeout.
+   *
+   * An older version doesn't count: an undo puts one back, and the page still shows the newer one
+   * (#2831). After a change from elsewhere the page loads again, so no write before it counts either.
    */
   async isOwnWrite(path: string, readContent: () => string | Promise<string>): Promise<boolean> {
     this.#prune();
-    const writes = [...this.#writes.values()].filter((write) => write.path === path);
+    let writes = this.#writesTo(path);
     if (writes.length === 0) return false;
-    await Promise.all(writes.map((write) => this.#settledOrTimeout(write)));
+    for (let count = 0; writes.length > count; writes = this.#writesTo(path)) {
+      count = writes.length;
+      await Promise.all(writes.map(([, write]) => this.#settledOrTimeout(write)));
+    }
     const current = fileVersion(await readContent());
-    return writes.some((write) => write.version === current);
+    if (writes.at(-1)?.[1].version === current) return true;
+    for (const [id] of writes) this.#writes.delete(id);
+    return false;
+  }
+
+  /** The announced writes to `path`, newest last. */
+  #writesTo(path: string): [string, Write][] {
+    return [...this.#writes].filter(([, write]) => write.path === path);
   }
 
   /** Number of writes being tracked — for tests. */
@@ -171,7 +184,7 @@ export function editorWriteReloadGuard(): Plugin {
   const ledger = new EditorWriteLedger();
   let root = process.cwd();
   let log: (message: string) => void = () => {};
-  // Decided once per changed file, shared by every environment's hotUpdate for that change.
+  // Decided once per change of a file, shared by every environment's hotUpdate for that change.
   const decisions = new Map<string, Promise<boolean>>();
   // While set, a `full-reload` is the one an own write would have caused.
   let skipReloadUntil = 0;
@@ -206,14 +219,15 @@ export function editorWriteReloadGuard(): Plugin {
       }) as typeof channel.send;
     },
 
-    async hotUpdate({ file, read }) {
+    async hotUpdate({ file, read, timestamp }) {
       const path = siteRelativePath(relative(root, file));
       if (path === null) return;
-      let decision = decisions.get(file);
+      const change = `${timestamp} ${file}`;
+      let decision = decisions.get(change);
       if (!decision) {
         decision = ledger.isOwnWrite(path, read);
-        decisions.set(file, decision);
-        void decision.finally(() => setTimeout(() => decisions.delete(file), 1_000));
+        decisions.set(change, decision);
+        void decision.finally(() => setTimeout(() => decisions.delete(change), 1_000));
       }
       const own = await decision;
       skipReloadUntil = own ? Date.now() + 1_000 : 0;
