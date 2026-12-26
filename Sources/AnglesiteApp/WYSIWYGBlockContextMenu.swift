@@ -19,6 +19,15 @@ enum WYSIWYGBlockContextMenu {
         }
     }
 
+    private final class TurnInto {
+        let context: Context
+        let tag: String
+        init(context: Context, tag: String) {
+            self.context = context
+            self.tag = tag
+        }
+    }
+
     static func build(for blockId: BlockId, controller: WYSIWYGCanvasController) -> NSMenu {
         let menu = NSMenu()
         menu.autoenablesItems = false
@@ -39,6 +48,25 @@ enum WYSIWYGBlockContextMenu {
             menu.addItem(item)
         }
         menu.addItem(.separator())
+
+        // Turn Into (#2831), for text only: the rest of the page has nothing to turn into.
+        if let current = controller.turnIntoTag(of: blockId) {
+            let submenu = NSMenu()
+            submenu.autoenablesItems = false
+            for choice in WYSIWYGSlashMenuItems.turnIntoItems {
+                let item = NSMenuItem(title: choice.title, action: #selector(Target.turnInto(_:)), keyEquivalent: "")
+                item.target = target
+                item.representedObject = TurnInto(context: context, tag: choice.id)
+                item.image = NSImage(systemSymbolName: choice.symbolName, accessibilityDescription: nil)
+                item.state = choice.id == current ? .on : .off
+                item.isEnabled = controller.canTurn(blockId, into: choice.id)
+                submenu.addItem(item)
+            }
+            let turnInto = NSMenuItem(title: String(localized: "Turn Into", comment: "Block editor menu: opens a list of what the text can become, such as a heading or a list."), action: nil, keyEquivalent: "")
+            turnInto.submenu = submenu
+            menu.addItem(turnInto)
+            menu.addItem(.separator())
+        }
 
         let duplicate = NSMenuItem(title: "Duplicate", action: #selector(Target.duplicate(_:)), keyEquivalent: "")
         duplicate.target = target
@@ -73,6 +101,11 @@ enum WYSIWYGBlockContextMenu {
 
     @MainActor
     private final class Target: NSObject {
+        @objc func turnInto(_ sender: NSMenuItem) {
+            guard let choice = sender.representedObject as? TurnInto else { return }
+            choice.context.controller.turnBlock(choice.context.blockId, into: choice.tag)
+        }
+
         @objc func duplicate(_ sender: NSMenuItem) {
             guard let context = sender.representedObject as? Context else { return }
             context.controller.selectedBlockId = context.blockId

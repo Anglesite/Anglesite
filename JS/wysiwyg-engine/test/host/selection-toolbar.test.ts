@@ -1,29 +1,14 @@
 // @vitest-environment jsdom
-import { describe, it, expect, vi, afterEach } from "vitest";
-import { instructionForAction, SelectionToolbar } from "../../src/host/selection-toolbar.js";
-import type { WritingHelpTransport } from "../../src/host/selection-toolbar.js";
+import { describe, it, expect, vi, afterEach, beforeEach } from "vitest";
+import { REWRITE_INSTRUCTIONS, SelectionToolbar } from "../../src/host/selection-toolbar.js";
+import type { TextBarState, WritingHelpTransport } from "../../src/host/selection-toolbar.js";
 import { RichTextEditor } from "../../src/rich-text.js";
 import { WysiwygEngine } from "../../src/engine.js";
 import { FixtureHost } from "../../src/testing/fixture-host.js";
 import type { BlockModel, OpResult, WritingHelpReply } from "../../src/types.js";
 
-describe("instructionForAction", () => {
-  it("builds a canned instruction for rewrite", () => {
-    expect(instructionForAction("rewrite")).toContain("clearer");
-  });
-
-  it("builds a canned instruction for tighten", () => {
-    expect(instructionForAction("tighten")).toMatch(/shorter/i);
-  });
-
-  it("builds a canned instruction for a tone preset", () => {
-    const friendlier = instructionForAction("tone", "friendlier");
-    const formal = instructionForAction("tone", "more formal");
-    expect(friendlier).toContain("friendlier");
-    expect(formal).toContain("more formal");
-    expect(friendlier).not.toBe(formal);
-  });
-});
+// jsdom has no layout: it leaves this one out for a Range.
+Range.prototype.getBoundingClientRect ??= () => ({ left: 0, top: 0, width: 0, height: 0 }) as DOMRect;
 
 function makeModel(): BlockModel {
   return {
@@ -53,20 +38,12 @@ function makeRichTextEditor(): RichTextEditor {
 /** Detached from any block element on purpose: these tests drive `SelectionToolbar` entirely
  *  through a `currentSelectionContext()` spy (real `RichTextEditor.currentSelectionContext`'s own
  *  DOM/Selection wiring is already covered in `test/rich-text.test.ts`), so the range's content
- *  only needs to be distinguishable text, not a real editable block.
- *
- *  Unlike `Element.prototype.getBoundingClientRect` (which jsdom implements, always returning
- *  zeros — see e.g. test/selection.test.ts), jsdom's `Range` doesn't implement
- *  `getBoundingClientRect` at all, so `#showButtons`'s positioning call throws without this stub —
- *  same per-object-stub technique test/host/mount-drag.test.ts already uses for elements. */
+ *  only needs to be distinguishable text, not a real editable block. */
 function makeRange(text: string): Range {
   const node = document.createTextNode(text);
   document.body.appendChild(node);
   const range = document.createRange();
   range.selectNodeContents(node);
-  Object.defineProperty(range, "getBoundingClientRect", {
-    value: () => ({ x: 0, y: 0, width: 0, height: 0, top: 0, left: 0, right: 0, bottom: 0 }),
-  });
   return range;
 }
 
@@ -84,7 +61,10 @@ class FakeWritingHelpTransport implements WritingHelpTransport {
     return () => {};
   }
 
-  requestWritingHelp(): Promise<WritingHelpReply> {
+  readonly asked: string[][] = [];
+
+  requestWritingHelp(text: string, instruction: string): Promise<WritingHelpReply> {
+    this.asked.push([text, instruction]);
     return new Promise((resolve, reject) => {
       this.#pending.push({ resolve, reject });
     });
@@ -104,123 +84,198 @@ class FakeWritingHelpTransport implements WritingHelpTransport {
 }
 
 describe("SelectionToolbar", () => {
+  let shown: (TextBarState | null)[];
+  let editor: RichTextEditor;
+  let transport: FakeWritingHelpTransport;
+  let toolbar: SelectionToolbar;
+  let selected: Range | null;
+  const latest = () => shown.at(-1);
+  const answered = async () => {
+    await Promise.resolve();
+    await Promise.resolve();
+  };
+  const select = (range: Range | null) => {
+    selected = range;
+    document.dispatchEvent(new Event("selectionchange"));
+  };
+
+  beforeEach(() => {
+    shown = [];
+    selected = null;
+    editor = makeRichTextEditor();
+    vi.spyOn(editor, "currentSelectionContext").mockImplementation(
+      () => selected && { blockId: "t1", range: selected, text: selected.toString() });
+    transport = new FakeWritingHelpTransport();
+    toolbar = new SelectionToolbar(editor, transport, (state) => shown.push(state), document);
+  });
+
   afterEach(() => {
+    toolbar.dispose();
     document.body.innerHTML = "";
   });
 
-  // Reviewer finding (task-6 fix round 1): `#pendingRange` was only ever set in `#request()` and
-  // cleared in `#hide()` — `#showButtons()` never touched it. So reselecting to a different,
-  // still-non-collapsed range while an earlier request was in flight left `#pendingRange` pointing
-  // at the *old* range, and the old request's eventual reply would pass the staleness guard
-  // (`pendingRange !== range` compared the old range to itself) and overwrite the fresh button bar
-  // with a preview bound to the old, no-longer-visible selection.
-  it("a stale reply for an earlier selection does not clobber the button bar rendered for a newer selection", async () => {
-    const rangeA = makeRange("Range A");
-    const rangeB = makeRange("Range B");
-    const editor = makeRichTextEditor();
-    const contextSpy = vi.spyOn(editor, "currentSelectionContext");
-    contextSpy.mockReturnValue({ blockId: "t1", range: rangeA, text: "Range A" });
-
-    const transport = new FakeWritingHelpTransport();
-    const toolbar = new SelectionToolbar(editor, transport, document);
-
-    document.dispatchEvent(new Event("selectionchange")); // renders the button bar for A
-    const rewriteButton = document.querySelector("[data-selection-toolbar] button") as HTMLButtonElement;
-    expect(rewriteButton.textContent).toBe("Rewrite");
-    rewriteButton.click(); // in-flight request for A
-
-    // The visible selection moves on to a different, still non-collapsed range before A's reply
-    // arrives — this must re-render the button bar for B and invalidate A's pending request.
-    contextSpy.mockReturnValue({ blockId: "t1", range: rangeB, text: "Range B" });
-    document.dispatchEvent(new Event("selectionchange"));
-
-    transport.resolveOldest({ status: "rewritten", text: "Stale rewrite of A" });
-    await Promise.resolve();
-    await Promise.resolve();
-
-    const toolbarEl = document.querySelector("[data-selection-toolbar]");
-    expect(toolbarEl?.textContent).not.toContain("Stale rewrite of A");
-    // Still showing B's (unchanged) button bar, not a preview bound to A's now-stale range.
-    expect(toolbarEl?.querySelector("button")?.textContent).toBe("Rewrite");
-
-    toolbar.dispose();
+  it("shows the buttons where the selected text is, and closes with the selection", () => {
+    select(null);
+    expect(shown).toEqual([]);
+    select(makeRange("Range A"));
+    expect(shown).toEqual([{ rect: { x: 0, y: 0, width: 0, height: 0 }, formats: [], phase: { kind: "buttons" } }]);
+    select(null);
+    expect(latest()).toBeNull();
+    toolbar.perform("rewrite");
+    expect(transport.asked).toEqual([]);
   });
 
-  it("a reply's model-tier notice renders under the preview, separate from the suggested text (#1965)", async () => {
-    const range = makeRange("Range A");
-    const editor = makeRichTextEditor();
-    vi.spyOn(editor, "currentSelectionContext").mockReturnValue({ blockId: "t1", range, text: "Range A" });
+  it("waits until the owner stops dragging over the text", () => {
+    document.dispatchEvent(new PointerEvent("pointerdown", { button: 0 }));
+    select(makeRange("Range A"));
+    expect(shown).toEqual([]);
+    document.dispatchEvent(new Event("pointerup"));
+    expect(shown).toHaveLength(1);
+  });
+
+  it("doesn't wait for the end of a press that a native menu takes", () => {
+    document.dispatchEvent(new PointerEvent("pointerdown", { button: 2 }));
+    select(makeRange("Range A"));
+    document.dispatchEvent(new PointerEvent("pointerdown", { button: 0, ctrlKey: true }));
+    toolbar.refresh();
+    expect(shown).toHaveLength(2);
+    expect(shown).not.toContain(null);
+  });
+
+  it("closes while the host's link field is open", () => {
+    select(makeRange("Range A"));
+    vi.spyOn(editor, "isHoldingForLinkEdit", "get").mockReturnValue(true);
+    toolbar.refresh();
+    expect(latest()).toBeNull();
+  });
+
+  it("asks for a rewrite, shows it, and applies only the text of it", async () => {
     const applied = vi.spyOn(editor, "applyTextReplacement").mockImplementation(() => {});
-
-    const transport = new FakeWritingHelpTransport();
-    const toolbar = new SelectionToolbar(editor, transport, document);
-
-    document.dispatchEvent(new Event("selectionchange"));
-    (document.querySelector("[data-selection-toolbar] button") as HTMLButtonElement).click();
-
-    const notice = "Runs on the on-device model; results may be shorter.";
-    transport.resolveOldest({ status: "rewritten", text: "Rewrite of A", notice });
-    await Promise.resolve();
-    await Promise.resolve();
-
-    const toolbarEl = document.querySelector("[data-selection-toolbar]")!;
-    expect(toolbarEl.textContent).toContain("Rewrite of A");
-    const badge = toolbarEl.querySelector("[data-model-tier-notice]");
-    expect(badge?.textContent).toBe(notice);
-
-    // The badge is its own node, so Accept applies only the rewrite — never the notice text.
-    const accept = [...toolbarEl.querySelectorAll("button")].find((b) => b.textContent === "Accept");
-    accept?.click();
-    expect(applied).toHaveBeenCalledWith(range, "Rewrite of A");
-
-    toolbar.dispose();
-  });
-
-  it("a reply without a notice renders no badge", async () => {
     const range = makeRange("Range A");
-    const editor = makeRichTextEditor();
-    vi.spyOn(editor, "currentSelectionContext").mockReturnValue({ blockId: "t1", range, text: "Range A" });
-
-    const transport = new FakeWritingHelpTransport();
-    const toolbar = new SelectionToolbar(editor, transport, document);
-
-    document.dispatchEvent(new Event("selectionchange"));
-    (document.querySelector("[data-selection-toolbar] button") as HTMLButtonElement).click();
-
-    transport.resolveOldest({ status: "rewritten", text: "Rewrite of A" });
-    await Promise.resolve();
-    await Promise.resolve();
-
-    expect(document.querySelector("[data-selection-toolbar]")?.textContent).toContain("Rewrite of A");
-    expect(document.querySelector("[data-model-tier-notice]")).toBeNull();
-
-    toolbar.dispose();
+    select(range);
+    toolbar.perform("tighten");
+    expect(transport.asked).toEqual([["Range A", REWRITE_INSTRUCTIONS.tighten]]);
+    expect(latest()?.phase).toEqual({ kind: "rewriting" });
+    document.dispatchEvent(new Event("selectionchange")); // the same text: nothing starts again
+    transport.resolveOldest({ status: "rewritten", text: "A", notice: "May be shorter." });
+    await answered();
+    expect(latest()?.phase).toEqual({ kind: "preview", text: "A", notice: "May be shorter." });
+    toolbar.perform("accept");
+    expect(applied.mock.calls.map(([where, text]) => [where.toString(), text])).toEqual([["Range A", "A"]]);
+    expect(latest()).toBeNull();
   });
 
-  // Reviewer finding (task-6 fix round 1): `#request()` had no try/catch around the
-  // `requestWritingHelp()` await, so a rejected promise (as opposed to a `{status:"unavailable"}`
-  // reply) left the toolbar stuck on "Rewriting…" forever with an unhandled rejection.
-  it("a rejected requestWritingHelp() shows an error instead of hanging on Rewriting… forever", async () => {
-    const range = makeRange("Some text");
-    const editor = makeRichTextEditor();
-    vi.spyOn(editor, "currentSelectionContext").mockReturnValue({ blockId: "t1", range, text: "Some text" });
+  it("goes back to the buttons when a rewrite is discarded", async () => {
+    select(makeRange("Range A"));
+    toolbar.perform("formal");
+    transport.resolveOldest({ status: "rewritten", text: "A" });
+    await answered();
+    toolbar.perform("discard");
+    expect(latest()?.phase).toEqual({ kind: "buttons" });
+    toolbar.perform("accept");
+    expect(latest()?.phase).toEqual({ kind: "buttons" });
+  });
 
-    const transport = new FakeWritingHelpTransport();
-    const toolbar = new SelectionToolbar(editor, transport, document);
+  it("drops an answer for a text that is no longer the selected one", async () => {
+    select(makeRange("Range A"));
+    toolbar.perform("rewrite");
+    select(makeRange("Range B"));
+    transport.resolveOldest({ status: "rewritten", text: "Stale rewrite of A" });
+    await answered();
+    expect(latest()?.phase).toEqual({ kind: "buttons" });
+  });
 
-    document.dispatchEvent(new Event("selectionchange"));
-    const rewriteButton = document.querySelector("[data-selection-toolbar] button") as HTMLButtonElement;
-    rewriteButton.click();
-    expect(document.querySelector("[data-selection-toolbar]")?.textContent).toContain("Rewriting");
-
+  it("says that a rewrite failed, with the host's words where it has some", async () => {
+    select(makeRange("Range A"));
+    toolbar.perform("rewrite");
     transport.rejectOldest(new Error("network fell over"));
-    await Promise.resolve();
-    await Promise.resolve();
+    await answered();
+    expect(latest()?.phase).toEqual({ kind: "failed" });
+    toolbar.perform("rewrite");
+    transport.resolveOldest({ status: "unavailable", message: "Turn on Apple Intelligence." });
+    await answered();
+    expect(latest()?.phase).toEqual({ kind: "failed", message: "Turn on Apple Intelligence." });
+  });
+});
 
-    const toolbarEl = document.querySelector("[data-selection-toolbar]");
-    expect(toolbarEl?.textContent).not.toContain("Rewriting");
-    expect(toolbarEl?.textContent).toContain("try again");
-
+describe("the formats in the bar (#2831)", () => {
+  it("shows which ones the text has, and keeps the text selected when one goes on or off", () => {
+    document.body.innerHTML = `<p data-anglesite-block-id="t1">Range A Range B</p>`;
+    const editor = makeRichTextEditor();
+    editor.enter("t1");
+    let state: TextBarState | null = null;
+    const toolbar = new SelectionToolbar(editor, new FakeWritingHelpTransport(), (next) => (state = next));
+    const text = document.querySelector("p")!.firstChild!;
+    document.getSelection()!.setBaseAndExtent(text, 6, text, 13);
+    toolbar.refresh();
+    const step = (format: "strong" | "em") => {
+      toolbar.perform(format);
+      return [document.querySelector("p")!.innerHTML, state?.formats, document.getSelection()!.toString()];
+    };
+    expect(step("strong")).toEqual(["Range <strong>A Range</strong> B", ["strong"], "A Range"]);
+    expect(step("em")).toEqual(["Range <strong><em>A Range</em></strong> B", ["strong", "em"], "A Range"]);
+    expect(step("strong")).toEqual(["Range <em>A Range</em> B", ["em"], "A Range"]);
+    expect(step("em")).toEqual(["Range A Range B", [], "A Range"]);
     toolbar.dispose();
+    editor.dispose();
+    document.body.innerHTML = "";
+  });
+
+  it.each([
+    // The selection starts at the end of the text before the bold word, as after a drag.
+    [`One <strong>two</strong> three`, "", "two", "One two three"],
+    [`One <b>two</b> three`, "", "two", "One two three"],
+    // Only the selected part of a format goes.
+    [`<strong>One two three</strong>`, "One ", "two", "<strong>One </strong>two<strong> three</strong>"],
+    [`<strong>One <em>two three</em></strong>`, "One ", "two", "<strong>One </strong><em>two</em><strong><em> three</em></strong>"],
+    // Text that is bold in part is all bold after a click, in one piece.
+    [`One <strong>two</strong> three`, "One ", "two three", "One <strong>two three</strong>"],
+    [`<b>One</b> two`, "", "One two", "<strong>One two</strong>"],
+  ])("bold on %s, selected from after '%s'", (html, before, words, expected) => {
+    document.body.innerHTML = `<p data-anglesite-block-id="t1">${html}</p>`;
+    const editor = makeRichTextEditor();
+    editor.enter("t1");
+    const p = document.querySelector("p")!;
+    const texts: Text[] = [];
+    const walker = document.createTreeWalker(p, NodeFilter.SHOW_TEXT);
+    while (walker.nextNode()) texts.push(walker.currentNode as Text);
+    // The latest place for the start, and the earliest for the end, that still has the words.
+    const place = (offset: number): [Text, number] => {
+      let left = offset;
+      for (const text of texts) {
+        if (left <= text.length) return [text, left];
+        left -= text.length;
+      }
+      throw new Error("outside of the text");
+    };
+    const from = before === "" ? p.textContent!.indexOf(words) : before.length;
+    document.getSelection()!.setBaseAndExtent(...place(from), ...place(from + words.length));
+    editor.toggleFormat("strong");
+    expect(p.innerHTML).toBe(expected);
+    expect(document.getSelection()!.toString()).toBe(words);
+    editor.dispose();
+    document.body.innerHTML = "";
+  });
+
+  it("saves bold that goes on and off again, each as an Undo step of its own", async () => {
+    document.body.innerHTML = `<p data-anglesite-block-id="t1">Range A Range B</p>`;
+    const model = makeModel();
+    const engine = new WysiwygEngine(model, new FixtureHost(model));
+    const saved: unknown[] = [];
+    engine.onEvent((event) => {
+      if (event.type === "applied" && event.op.kind === "editText") saved.push([event.op.previousRuns, event.op.runs]);
+    });
+    const editor = new RichTextEditor(engine);
+    editor.enter("t1");
+    const text = document.querySelector("p")!.firstChild!;
+    document.getSelection()!.setBaseAndExtent(text, 0, text, 15);
+    editor.toggleFormat("strong");
+    editor.toggleFormat("strong");
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    const plain = [{ kind: "text", text: "Range A Range B" }];
+    const bold = [{ kind: "strong", text: "Range A Range B" }];
+    expect(saved).toEqual([[plain, bold], [bold, plain]]);
+    editor.dispose();
+    document.body.innerHTML = "";
   });
 });

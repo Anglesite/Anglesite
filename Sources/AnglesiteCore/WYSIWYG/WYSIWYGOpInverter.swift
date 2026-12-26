@@ -19,7 +19,7 @@ public enum WYSIWYGOpInverter {
         case .replaceBlocks(let parentId, let slot, let removed, let inserted):
             return .replaceBlocks(
                 parentId: parentId, slot: slot,
-                removed: inserted.map { new in new.existing ? removed.first { $0.id == new.node.id } ?? new.node : new.node },
+                removed: inserted.map { new in new.existing ? removed.first { $0.id == new.node.id } ?? new.node : new.placedNode },
                 inserted: removed.map { NewBlock($0) })
         case .setProp(let blockId, let propName, let value, let previousValue):
             return .setProp(blockId: blockId, propName: propName, value: previousValue, previousValue: value)

@@ -5,10 +5,14 @@ import { ROOT_PARENT_ID } from "../src/types.js";
 import { RichTextEditor } from "../src/rich-text.js";
 import { TextNavigation } from "../src/text-navigation.js";
 import { BlockTyping } from "../src/block-typing.js";
+import { SlashMenu } from "../src/slash-menu.js";
+import { MarkdownTyping } from "../src/markdown-typing.js";
+import { PasteHandler } from "../src/paste.js";
+import type { SlashMenuItem, SlashMenuState } from "../src/slash-menu.js";
 import { DragReorderController, wireExternalDrop, submitDrop } from "../src/drag-drop.js";
 import { QualityGateChips } from "../src/quality-gates.js";
 import { SelectionToolbar } from "../src/host/selection-toolbar.js";
-import type { WritingHelpTransport } from "../src/host/selection-toolbar.js";
+import type { TextBarState, WritingHelpTransport } from "../src/host/selection-toolbar.js";
 import type { HandleRect } from "../src/selection.js";
 import type { BlockModel, OpResult, RichTextRun, BlockNode, OpEnvelope, WritingHelpReply } from "../src/types.js";
 import type { DropTarget } from "../src/drag-drop.js";
@@ -175,7 +179,8 @@ class FixtureWritingHelpTransport implements WritingHelpTransport {
 }
 
 const writingHelpTransport = new FixtureWritingHelpTransport(host);
-const selectionToolbar = new SelectionToolbar(richText, writingHelpTransport, document);
+const selectionToolbar = new SelectionToolbar(richText, writingHelpTransport, (state) => (window.__textBar = state), document);
+window.__textBar = null;
 
 engine.onEvent((event) => {
   // A `rejected` event that carries a model carries the host's *fresh* one — the engine has already
@@ -201,7 +206,8 @@ declare global {
     __host: FixtureHost;
     __richText: RichTextEditor;
     __enableTextNavigation: (extraText: string[]) => Promise<void>;
-    __enableBlockTyping: () => void;
+    __enableBlockTyping: (slashMenuItems?: SlashMenuItem[]) => void;
+    __slashMenu: SlashMenuState | null;
     __dragReorder: DragReorderController;
     __dropIndicator: DropTarget | null;
     __moveBlock: (blockId: string, toIndex: number) => Promise<OpResult>;
@@ -212,6 +218,7 @@ declare global {
     __qualityGateChips: QualityGateChips;
     __pushQualityFindings: (findings: Finding[]) => void;
     __selectionToolbar: SelectionToolbar;
+    __textBar: TextBarState | null;
     __resolveWritingHelp: (reply: WritingHelpReply) => void;
     __domExploder: DomExploder;
     __createDomExploder: (cap?: number) => DomExploder;
@@ -222,7 +229,7 @@ declare global {
 window.__engine = engine;
 window.__host = host;
 // For e2e/block-typing.spec.ts.
-window.__enableBlockTyping = () => {
+window.__enableBlockTyping = (slashMenuItems = []) => {
   // A <p>, not the fixture's <div>, holds the text block, as on a real page.
   for (const el of Array.from(canvas().children)) {
     if (engine.modelSync.getBlock(el.getAttribute("data-anglesite-block-id") ?? "")?.kind !== "text") continue;
@@ -232,8 +239,13 @@ window.__enableBlockTyping = () => {
     el.replaceWith(p);
   }
   keepsPage = true;
-  new BlockTyping(engine, richText);
+  const typing = new BlockTyping(engine, richText);
+  new SlashMenu(richText, typing, slashMenuItems, (state) => (window.__slashMenu = state));
+  typing.listen();
+  new MarkdownTyping(richText, typing);
+  new PasteHandler(richText, typing, () => {});
 };
+window.__slashMenu = null;
 // The 3D DOM exploder (#1999) over this fixture, driving this page's engine the way mount.ts
 // wires it to the real one; its native messages are collected for e2e/dom-exploder.spec.ts.
 window.__exploderMessages = [];

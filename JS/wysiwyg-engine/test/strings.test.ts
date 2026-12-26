@@ -47,15 +47,15 @@ describe("engine strings (#2408)", () => {
   });
 
   it("uses the English default until the host sends a translation", () => {
-    expect(t("selectionToolbar.accept")).toBe("Accept");
-    setStrings({ "selectionToolbar.accept": "Accepter" });
-    expect(t("selectionToolbar.accept")).toBe("Accepter");
-    expect(t("selectionToolbar.discard")).toBe("Discard");
+    expect(t("qualityGate.apply")).toBe("Apply");
+    setStrings({ "qualityGate.apply": "Appliquer" });
+    expect(t("qualityGate.apply")).toBe("Appliquer");
+    expect(t("imageDrop.failed")).toBe("Image edit failed");
   });
 
   it("falls back to the default for an empty translation", () => {
-    setStrings({ "selectionToolbar.accept": "" });
-    expect(t("selectionToolbar.accept")).toBe("Accept");
+    setStrings({ "qualityGate.apply": "" });
+    expect(t("qualityGate.apply")).toBe("Apply");
   });
 
   it("fills in placeholders, in a translation's own order", () => {
@@ -69,8 +69,8 @@ describe("engine strings (#2408)", () => {
   });
 
   it("a new mount replaces the table instead of adding to it", () => {
-    setStrings({ "selectionToolbar.accept": "Accepter" });
-    setStrings({ "selectionToolbar.discard": "Annuler" });
-    expect(t("selectionToolbar.accept")).toBe("Accept");
+    setStrings({ "qualityGate.apply": "Appliquer" });
+    setStrings({ "imageDrop.failed": "Échec" });
+    expect(t("qualityGate.apply")).toBe("Apply");
   });
 });

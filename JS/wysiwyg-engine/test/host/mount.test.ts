@@ -178,6 +178,24 @@ describe("wysiwyg engine host mount entry point (#1225)", () => {
     delete (window as any).webkit;
   });
 
+  it("mount() loads the page again when an edit was on its way as Edit Page went off (#2831)", async () => {
+    const postMessage = vi.fn();
+    window.webkit = { messageHandlers: { wysiwyg: { postMessage } } };
+    const reloads = () => postMessage.mock.calls.filter(([body]) => /loads again/.test(body?.message)).length;
+    vi.resetModules();
+    await import("../../src/host/mount.js"); // with a flag of its own, as on a page just loaded
+    const mount = window.__anglesiteWysiwygMount!;
+    mount.mount(model);
+    mount.mount(model);
+    expect(reloads()).toBe(0);
+
+    void window.__anglesiteWysiwygEngine!.submit({ kind: "setDesignToken", tokenName: "t", value: "a", previousValue: "b" });
+    mount.unmount();
+    mount.mount(model);
+    expect(reloads()).toBe(1);
+    delete (window as any).webkit;
+  });
+
   it("mount() posts a focus-inspector message when Tab/Shift-Tab is pressed with a block selected (#1616)", () => {
     const postMessage = vi.fn();
     window.webkit = { messageHandlers: { wysiwyg: { postMessage } } };

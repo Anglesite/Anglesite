@@ -23,6 +23,20 @@ struct WYSIWYGCanvasControllerTests {
         #expect(reported?.inverse == .op(WYSIWYGOpInverter.invert(op)))
     }
 
+    @Test("the older of two text-editing messages doesn't count when it comes last (#2831)")
+    func ignoresLateTextEditingMessage() {
+        let initial = BlockModel(path: "src/pages/index.astro", version: "v0", rootIds: [], blocks: [:])
+        let controller = WYSIWYGCanvasController(initialModel: initial, transport: StubWYSIWYGHostTransport(model: initial))
+        controller.updateTextEditing(true, revision: 1)
+        #expect(controller.isEditingText)
+        // An arrow key ends the session in one paragraph (2) and starts one in the next (3).
+        controller.updateTextEditing(true, revision: 3)
+        controller.updateTextEditing(false, revision: 2)
+        #expect(controller.isEditingText)
+        controller.updateTextEditing(false, revision: 4)
+        #expect(!controller.isEditingText)
+    }
+
     @Test("submit adopts the fresh model on a version-mismatch rejection without calling onOpApplied")
     func submitAdoptsFreshModelOnRejection() async {
         let initial = BlockModel(path: "src/pages/index.astro", version: "v0", rootIds: [], blocks: [:])
@@ -288,6 +302,49 @@ struct WYSIWYGCanvasControllerTests {
         let range = try #require(script.range(of: marker))
         let stringsJSON = String(script[range.upperBound...].dropLast())
         #expect(try JSONDecoder().decode([String: String].self, from: Data(stringsJSON.utf8)) == strings)
+    }
+
+    @Test("mountScript passes the / menu's blocks as a fifth argument (#2831)")
+    func mountScriptPassesSlashMenuItems() {
+        let model = BlockModel(path: "src/pages/index.astro", version: "v0", rootIds: [], blocks: [:])
+        let item = WYSIWYGSlashMenuItem(id: "x", title: "X", symbolName: "minus", block: .init(kind: .element, componentName: "hr"))
+
+        let script = WYSIWYGCanvasController.mountScript(for: model, displayNames: [:], slashMenuItems: [item])
+
+        #expect(script.contains(", null, {}, [{"))
+        #expect(script.hasSuffix("}])"))
+        #expect(script.contains("\"componentName\":\"hr\""))
+    }
+
+    @Test("a panel beside a text goes to the other side, or along, where the screen ends (#2831)")
+    func floatingPanelStaysOnScreen() {
+        let screen = CGRect(x: 0, y: 0, width: 1000, height: 800)
+        let size = CGSize(width: 240, height: 200)
+        func origin(_ side: WYSIWYGFloatingPanel.Side, x: CGFloat, y: CGFloat) -> CGPoint {
+            WYSIWYGFloatingPanel.frame(size: size, side, text: CGRect(x: x, y: y, width: 40, height: 20), visible: screen).origin
+        }
+        #expect(origin(.below, x: 100, y: 400) == CGPoint(x: 100, y: 196))
+        #expect(origin(.below, x: 100, y: 100) == CGPoint(x: 100, y: 124))
+        #expect(origin(.above, x: 100, y: 400) == CGPoint(x: 100, y: 424))
+        #expect(origin(.above, x: 900, y: 700) == CGPoint(x: 760, y: 496))
+        // No room on either side: over the text, but all of it on the screen.
+        let tall = WYSIWYGFloatingPanel.frame(
+            size: CGSize(width: 240, height: 700), .above, text: CGRect(x: 100, y: 400, width: 40, height: 20), visible: screen)
+        #expect(screen.contains(tall))
+    }
+
+    @Test("the / menu has the text blocks, then every component of the palette (#2831)")
+    func slashMenuItems() throws {
+        let items = WYSIWYGSlashMenuItems.all(palette: WYSIWYGCanvasController.stubBlockPalette)
+
+        #expect(items.prefix(7).map(\.id) == ["p", "h2", "h3", "ul", "ol", "blockquote", "hr"])
+        #expect(Set(items.map(\.id)).count == items.count)
+        #expect(items.allSatisfy { !$0.title.isEmpty && !$0.symbolName.isEmpty })
+        let callout = try #require(items.first { $0.id == "Callout" })
+        #expect(callout.block == .init(kind: .astro, componentName: "Callout", manifestName: "Callout"))
+        // The page model calls a plain tag an element, and the engine pairs blocks by their kind.
+        #expect(items.first { $0.id == "img" }?.block == .init(kind: .element, componentName: "img"))
+        #expect(items.first { $0.id == "p" }?.keywords.isEmpty == false)
     }
 
     @Test("WYSIWYGEngineStrings has text for every entry (#2408)")

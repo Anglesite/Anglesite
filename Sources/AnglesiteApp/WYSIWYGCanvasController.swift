@@ -379,7 +379,9 @@ final class WYSIWYGCanvasController {
         }
         inFlightOps += 1
         defer { inFlightOps -= 1 }
+        let mountsBefore = mountCount
         let (result, serverInverse) = await invertible.applyServerInverse(inverse, requestId: UUID().uuidString)
+        if case .applied(let newModel) = result, mountCount != mountsBefore { catchUpEngine(with: newModel) }
         if case .rejected(let reason, let message, _) = result {
             await LogCenter.shared.append(
                 source: "wysiwyg", stream: .stderr,
@@ -599,6 +601,17 @@ final class WYSIWYGCanvasController {
     /// menu still offers them, as it offers Delete: a right-click on a block asks about the block.
     var isEditingText = false
 
+    @ObservationIgnored private var textEditingRevision = -Double.infinity
+
+    /// Takes one `text-editing-changed` message. An arrow key that goes from one paragraph to the next
+    /// ends one text session and starts another, and the two messages can be handled in either order
+    /// (#2831): with the older one last, ⌘X in the text would cut the whole block.
+    func updateTextEditing(_ editing: Bool, revision: Double) {
+        guard revision > textEditingRevision else { return }
+        textEditingRevision = revision
+        isEditingText = editing
+    }
+
     /// True while a block Cut or Paste op is in flight. A second Cut or Paste (key repeat) is
     /// dropped: its op would be computed from the old model, and it would be rejected as a
     /// version mismatch.
@@ -781,6 +794,101 @@ final class WYSIWYGCanvasController {
         webView?.evaluateJavaScript(script)
     }
 
+    /// Puts plain text at the caret in the page, for Paste and Match Style (`PasteHandler.pasteText`).
+    func pasteText(_ text: String) {
+        guard let webView else { return }
+        Task {
+            _ = try? await webView.callAsyncJavaScript(
+                "window.__anglesiteWysiwygPaste?.pasteText(text)", arguments: ["text": text], in: nil, contentWorld: .page)
+        }
+    }
+
+    private static let turnableTags: Set = ["p", "h1", "h2", "h3", "h4", "h5", "h6", "li"]
+
+    /// What `blockId` is now, as a choice of Turn Into (#2831): its tag, or its quote's. `nil` for all
+    /// that isn't a text, or that can't be edited here.
+    func turnIntoTag(of blockId: BlockId) -> String? {
+        guard let block = model.blocks[blockId], block.kind == .text, block.textLocked != true,
+              Self.turnableTags.contains(block.componentName) else { return nil }
+        return block.componentName == "p" && parent(of: blockId)?.componentName == "blockquote" ? "blockquote" : block.componentName
+    }
+
+    /// Whether Turn Into can make `tag` of the block. A list item can only leave its list, and not when
+    /// that list is in another one. The engine has the same rules (`BlockTyping.turnInto`).
+    func canTurn(_ blockId: BlockId, into tag: String) -> Bool {
+        guard let current = turnIntoTag(of: blockId) else { return false }
+        if current == "li" {
+            guard let list = parent(of: blockId) else { return false }
+            return tag == "p" && parent(of: list.id)?.componentName != "li"
+        }
+        return tag != "blockquote" || parent(of: blockId)?.componentName != "blockquote" || current == "blockquote"
+    }
+
+    /// Whether the list item can go in a list in the item before it, or out of the list that it is in
+    /// (`BlockTyping.nest` and `unnest`, #2831).
+    func canIndent(_ blockId: BlockId, outward: Bool) -> Bool {
+        guard turnIntoTag(of: blockId) == "li", let list = parent(of: blockId), ["ul", "ol"].contains(list.componentName) else { return false }
+        return outward ? parent(of: list.id)?.componentName == "li" : list.slots.values.contains { $0.contains(blockId) && $0.first != blockId }
+    }
+
+    /// Increase and Decrease Indent Level: what Tab and Shift-Tab do in the page. Beeps when it can't.
+    func indentBlock(_ blockId: BlockId, outward: Bool) {
+        guard let webView else { return }
+        focusCanvas()
+        Task {
+            let reply = try? await webView.callAsyncJavaScript(
+                "return window.__anglesiteWysiwygBlockTyping?.indent(direction, id) ?? false",
+                arguments: ["direction": outward ? "out" : "in", "id": blockId], in: nil, contentWorld: .page)
+            if reply as? Bool != true { NSSound.beep() }
+        }
+    }
+
+    private func parent(of blockId: BlockId) -> BlockNode? {
+        locate(blockId).flatMap { model.blocks[$0.parentId] }
+    }
+
+    /// Makes `tag` of the text, in the page, where the owner can go on typing in it. The change comes
+    /// back as an op of the engine, so it is one ⌘Z step like any other. Beeps when the page can't.
+    func turnBlock(_ blockId: BlockId, into tag: String) {
+        guard let webView, turnIntoTag(of: blockId) != tag else { return }
+        focusCanvas()
+        Task {
+            let reply = try? await webView.callAsyncJavaScript(
+                "return window.__anglesiteWysiwygBlockTyping?.turnInto(tag, id) ?? false",
+                arguments: ["tag": tag, "id": blockId], in: nil, contentWorld: .page)
+            if reply as? Bool != true { NSSound.beep() }
+        }
+    }
+
+    /// The blocks that `/` offers (#2831), as sent to the engine when it is mounted.
+    @ObservationIgnored
+    private lazy var slashMenuItems = WYSIWYGSlashMenuItems.all(palette: blockPalette)
+    @ObservationIgnored
+    private lazy var slashMenu = WYSIWYGSlashMenuPresenter()
+
+    /// Shows, updates or closes the native `/` list. Called by `PreviewView` for each message.
+    func updateSlashMenu(_ update: WYSIWYGSlashMenu.Update) {
+        guard let webView else { return slashMenu.close() }
+        slashMenu.update(update, allItems: slashMenuItems, in: webView)
+    }
+
+    /// The bar over selected text (#2831).
+    @ObservationIgnored
+    private lazy var textBar = WYSIWYGTextBarPresenter { [weak self] in self?.presentLinkEditor() }
+
+    /// Shows, updates or closes the bar. Called by `PreviewView` for each message.
+    func updateTextBar(_ update: WYSIWYGTextBar.Update) {
+        guard let webView else { return textBar.close() }
+        textBar.update(update, in: webView)
+    }
+
+    /// For when the page goes away with the list or the bar open, because then it can't say that it
+    /// closed.
+    func closeFloatingPanels() {
+        slashMenu.close()
+        textBar.close()
+    }
+
     /// Presents Format ▸ Add Link…'s address popover (#2216). See `WYSIWYGLinkPopoverPresenter`.
     @ObservationIgnored
     private lazy var linkPopover = WYSIWYGLinkPopoverPresenter()
@@ -789,6 +897,8 @@ final class WYSIWYGCanvasController {
     /// there's no text selected in a block being edited (#2216).
     func presentLinkEditor() {
         guard let webView else { return }
+        // The page opens it again when the address field closes.
+        textBar.close()
         Task { await linkPopover.present(in: webView) }
     }
 
@@ -812,10 +922,12 @@ final class WYSIWYGCanvasController {
     /// Edit Page menu item against an already-`.ready` preview) always has a loaded page.
     func mountEngine() {
         guard let webView else { return }
+        closeFloatingPanels()
+        isEditingText = false // the page that was edited can't say so any more
         mountCount += 1
         // A new block has a temporary id until its op is answered.
         let selected = selectedBlockId.flatMap { model.blocks[$0]?.id }
-        webView.evaluateJavaScript(Self.mountScript(for: model, displayNames: blockDisplayNames, selectedBlockId: selected, strings: WYSIWYGEngineStrings.table))
+        webView.evaluateJavaScript(Self.mountScript(for: model, displayNames: blockDisplayNames, selectedBlockId: selected, strings: WYSIWYGEngineStrings.table, slashMenuItems: slashMenuItems))
     }
 
     /// Lets an op see that the page was loaded again while it was in flight.
@@ -828,6 +940,8 @@ final class WYSIWYGCanvasController {
     /// `updateNSView` when it observes the mounted controller change out from under an
     /// already-loaded page (Finding 6's teardown gap — see that method's doc comment).
     func unmountEngine() {
+        closeFloatingPanels()
+        isEditingText = false // the page that was edited can't say so any more
         guard let webView else { return }
         webView.evaluateJavaScript(Self.unmountScript)
     }
@@ -860,17 +974,20 @@ final class WYSIWYGCanvasController {
     /// `displayNames` are plain `Codable`/`Encodable` values, and `selectedBlockId` is a plain
     /// `String?`).
     /// `strings` is the engine's translated text (`WYSIWYGEngineStrings.table`, #2408). Empty, it
-    /// is left out of the call, and the engine shows its English defaults.
-    static func mountScript(for model: BlockModel, displayNames: [String: String], selectedBlockId: BlockId? = nil, strings: [String: String] = [:]) -> String {
+    /// is left out of the call, and the engine shows its English defaults. `slashMenuItems` are the
+    /// blocks that `/` offers (#2831); with none, `/` is only a character.
+    static func mountScript(for model: BlockModel, displayNames: [String: String], selectedBlockId: BlockId? = nil, strings: [String: String] = [:], slashMenuItems: [WYSIWYGSlashMenuItem] = []) -> String {
         guard let modelData = try? JSONEncoder().encode(model), let modelJSON = String(data: modelData, encoding: .utf8),
               let namesData = try? JSONEncoder().encode(displayNames), let namesJSON = String(data: namesData, encoding: .utf8),
-              let stringsData = try? JSONEncoder().encode(strings), let stringsJSON = String(data: stringsData, encoding: .utf8)
+              let stringsData = try? JSONEncoder().encode(strings), let stringsJSON = String(data: stringsData, encoding: .utf8),
+              let itemsData = try? JSONEncoder().encode(slashMenuItems), let itemsJSON = String(data: itemsData, encoding: .utf8)
         else {
             return ""
         }
         let selectedJSON = selectedBlockId.map(jsStringLiteral) ?? "null"
-        let stringsArgument = strings.isEmpty ? "" : ", \(stringsJSON)"
-        return "window.__anglesiteWysiwygMount?.mount(\(modelJSON), \(namesJSON), \(selectedJSON)\(stringsArgument))"
+        let stringsArgument = strings.isEmpty && slashMenuItems.isEmpty ? "" : ", \(stringsJSON)"
+        let itemsArgument = slashMenuItems.isEmpty ? "" : ", \(itemsJSON)"
+        return "window.__anglesiteWysiwygMount?.mount(\(modelJSON), \(namesJSON), \(selectedJSON)\(stringsArgument)\(itemsArgument))"
     }
 
     /// `componentName -> displayName` built from `blockPalette` — the interim manifest stand-in

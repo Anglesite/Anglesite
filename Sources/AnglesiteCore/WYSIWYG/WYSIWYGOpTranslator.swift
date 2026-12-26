@@ -148,8 +148,7 @@ public enum WYSIWYGOpTranslator {
     }
 
     /// A block with everything it needs in one go: unlike `insertBlock`, `replaceBlocks` carries the
-    /// attributes and the text. A new container comes out empty; only an `existing` block brings
-    /// what is inside it.
+    /// attributes, the text and the new blocks inside it.
     private static func replacement(for new: NewBlock) -> ComponentStructureEditBuilder.ReplacementNode {
         let node = new.node
         if new.existing { return .existing(nodeId: node.id) }
@@ -163,7 +162,8 @@ public enum WYSIWYGOpTranslator {
         }
         // A valueless attribute (`.null`) has no wire form, the same as in an insert.
         let attrs = new.attrsFrom == nil ? node.props.compactMapValues(stringValue) : [:]
-        return .new(kind, attrs: attrs, attrsFrom: new.attrsFrom, runs: node.richText)
+        return .new(
+            kind, attrs: attrs, attrsFrom: new.attrsFrom, runs: node.richText, children: new.children.map(replacement(for:)))
     }
 
     private static func nodeSpec(for block: BlockNodeContent) -> ComponentStructureEditBuilder.NodeSpec {

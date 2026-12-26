@@ -63,6 +63,12 @@ export interface BlockNode {
    *  text edit would lose (a component, a live value, …). Return on it explains why, in place of
    *  starting an edit (#2393). Mirrors Swift's `BlockNode.textLocked`. */
   textLocked?: boolean;
+  /** `true` when the source has an HTML comment between this block and the one before it, which
+   *  joining the two would delete (#2831). Mirrors Swift's `BlockNode.commentBefore`. */
+  commentBefore?: boolean;
+  /** `true` when the source has an HTML comment beside this block's children. A list that has one
+   *  can't go with its last item. Mirrors Swift's `BlockNode.commentInside`. */
+  commentInside?: boolean;
 }
 
 /** A block that `replaceBlocks` puts on the page (#2831). */
@@ -72,7 +78,12 @@ export interface NewBlock extends BlockNode {
   attrsFrom?: BlockId;
   /** This is one of the replaced blocks (`id`), put back as it is, with everything inside it. */
   existing?: boolean;
+  /** New blocks inside this one, such as the first item of a list. */
+  children?: NewBlock[];
 }
+
+/** A new block that has no id yet, as the host's list of blocks describes it. */
+export type BlockSpec = Omit<NewBlock, "id" | "attrsFrom" | "existing" | "children"> & { children?: BlockSpec[] };
 
 /** A 1-based line/column position in a source file. */
 export interface SourceLoc {

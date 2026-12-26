@@ -19,6 +19,15 @@ public enum WYSIWYGLinkEdit {
             self.width = width
             self.height = height
         }
+
+        /// Reads the plain `{x, y, width, height}` object a JS bridge hands over.
+        init?(jsObject: Any?) {
+            guard let rect = jsObject as? [String: Any],
+                  let x = Context.number(rect["x"]), let y = Context.number(rect["y"]),
+                  let width = Context.number(rect["width"]), let height = Context.number(rect["height"])
+            else { return nil }
+            self.init(x: x, y: y, width: width, height: height)
+        }
     }
 
     /// `beginLinkEdit()`'s reply: what the popover pre-fills, labels and anchors to.
@@ -41,15 +50,13 @@ public enum WYSIWYGLinkEdit {
         public init?(jsReply: Any?) {
             guard let object = jsReply as? [String: Any],
                   let text = object["text"] as? String,
-                  let rect = object["rect"] as? [String: Any],
-                  let x = Self.number(rect["x"]), let y = Self.number(rect["y"]),
-                  let width = Self.number(rect["width"]), let height = Self.number(rect["height"])
+                  let rect = ViewportRect(jsObject: object["rect"])
             else { return nil }
-            self.init(href: object["href"] as? String, text: text, rect: ViewportRect(x: x, y: y, width: width, height: height))
+            self.init(href: object["href"] as? String, text: text, rect: rect)
         }
 
         /// JS numbers arrive as `NSNumber` through WebKit, as `Double`/`Int` from a test.
-        private static func number(_ value: Any?) -> Double? {
+        static func number(_ value: Any?) -> Double? {
             switch value {
             case let value as Double: value
             case let value as Int: Double(value)

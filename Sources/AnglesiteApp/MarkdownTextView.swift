@@ -49,7 +49,7 @@ struct MarkdownTextView: View {
                 configuration: Self.configuration(names: busNames, fitsContent: fitsContent),
                 documentId: documentId
             )
-            .background(EditorFocusSentinel(controller: controller, busNames: busNames))
+            .background(EditorFocusSentinel(controller: controller, busNames: busNames, isWholeFile: !fitsContent))
             .onAppear { controller.adoptBusNames(busNames) }
         }
     }
@@ -96,9 +96,12 @@ struct MarkdownTextView: View {
 private struct EditorFocusSentinel: NSViewRepresentable {
     let controller: MarkdownEditorController
     let busNames: MarkdownEditorController.BusNames
+    /// `false` in a form, whose editor has the body only.
+    let isWholeFile: Bool
 
     func makeNSView(context: Context) -> SentinelView {
         let view = SentinelView()
+        view.slashMenu.isWholeFile = isWholeFile
         view.onFocusChange = { [weak controller, busNames] focused in
             guard let controller else { return }
             if focused {
@@ -110,6 +113,9 @@ private struct EditorFocusSentinel: NSViewRepresentable {
         }
         controller.focusEditor = { [weak view] in
             view?.focusEditorTextView()
+        }
+        controller.turnSelection = { [weak view] id in
+            view?.slashMenu.turnSelection(into: id)
         }
         return view
     }
@@ -126,6 +132,7 @@ final class SentinelView: NSView {
     var onFocusChange: ((Bool) -> Void)?
     private var observation: NSKeyValueObservation?
     private var isFocused = false
+    private(set) lazy var slashMenu = MarkdownSlashMenu()
 
     override var isOpaque: Bool { false }
     override func hitTest(_ point: NSPoint) -> NSView? { nil }   // never intercept clicks
@@ -136,6 +143,7 @@ final class SentinelView: NSView {
         observation = nil
         guard let window else {
             update(focused: false)
+            slashMenu.attach(to: nil)
             return
         }
         observation = window.observe(\.firstResponder, options: [.initial, .new]) { [weak self] _, _ in
@@ -156,6 +164,7 @@ final class SentinelView: NSView {
 
     func prepareForRemoval() {
         update(focused: false)
+        slashMenu.attach(to: nil)
         onFocusChange = nil
         observation?.invalidate()
         observation = nil
@@ -164,6 +173,7 @@ final class SentinelView: NSView {
     private func refreshFocus() {
         guard let window else {
             update(focused: false)
+            slashMenu.attach(to: nil)
             return
         }
         var responderView = window.firstResponder as? NSView
@@ -171,6 +181,7 @@ final class SentinelView: NSView {
             responderView = text.delegate as? NSView
         }
         update(focused: responderView.map(contains(responder:)) ?? false)
+        slashMenu.attach(to: isFocused ? responderView as? NSTextView : nil)
     }
 
     /// The sentinel shares the editor's exact frame (`.background`), so a responder belongs to

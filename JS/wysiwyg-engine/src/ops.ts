@@ -5,10 +5,10 @@ function stripId({ id, ...rest }: BlockNode): Omit<BlockNode, "id"> {
   return rest;
 }
 
-function plain({ attrsFrom, existing, ...block }: NewBlock): BlockNode {
+function plain({ attrsFrom, existing, children, ...block }: NewBlock): BlockNode {
   void attrsFrom;
   void existing;
-  return block;
+  return children ? { ...block, slots: { default: children.map((child) => child.id) } } : block;
 }
 
 /**

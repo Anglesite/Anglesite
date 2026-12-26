@@ -93,6 +93,37 @@ struct PageModelEditableTextTests {
         #expect(model.blocks["n2"]?.textLocked == nil)
     }
 
+    /// The text of a list item is a block that holds its lists (#2831).
+    @Test func ownRunsMakeATextBlockWithItsListsInIt() throws {
+        let json = """
+        {"id":"n1","kind":"element","tag":"li","textEditable":false,"ownRuns":[{"text":"One","marks":["em"]}],"children":[
+          {"id":"n2","kind":"element","tag":"em","children":[{"id":"n3","kind":"text","text":"One"}]},
+          {"id":"n4","kind":"element","tag":"ul","children":[{"id":"n5","kind":"element","tag":"li","runs":[{"text":"Two","marks":[]}]}]}]}
+        """
+        let node = try JSONDecoder().decode(PageModel.Node.self, from: Data(json.utf8))
+        let model = PageModelBlockAdapter.adapt(page([node]))
+        let item = try #require(model.blocks["n1"])
+        #expect(item.kind == .text)
+        #expect(item.textLocked == nil)
+        #expect(item.richText == [RichTextRun(kind: .em, text: "One")])
+        #expect(item.slots == ["default": ["n4"]])
+        #expect(model.blocks["n2"] == nil)
+        #expect(model.blocks["n5"]?.kind == .text)
+    }
+
+    /// The engine doesn't join two blocks with a comment between them (#2831).
+    @Test func commentBeforeReachesTheEngine() throws {
+        let json = """
+        {"id":"n1","kind":"element","tag":"p","runs":[{"text":"Hi","marks":[]}],"commentBefore":true}
+        """
+        let node = try JSONDecoder().decode(PageModel.Node.self, from: Data(json.utf8))
+        let block = try #require(PageModelBlockAdapter.adapt(page([node])).blocks["n1"])
+        #expect(block.commentBefore == true)
+        let list = try JSONDecoder().decode(PageModel.Node.self, from: Data(#"{"id":"n2","kind":"element","tag":"ul","commentInside":true}"#.utf8))
+        #expect(PageModelBlockAdapter.adapt(page([list])).blocks["n2"]?.commentInside == true)
+        #expect(String(decoding: try JSONEncoder().encode(block), as: UTF8.self).contains("\"commentBefore\":true"))
+    }
+
     @Test func textLockedReachesTheEngineOnlyWhenSet() throws {
         let locked = BlockNode(id: "n1", kind: .element, componentName: "p", props: [:], slots: [:], sourceSpan: [0, 1], textLocked: true)
         let plain = BlockNode(id: "n2", kind: .element, componentName: "p", props: [:], slots: [:], sourceSpan: [0, 1])

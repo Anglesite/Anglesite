@@ -104,14 +104,14 @@ export class TextNavigation {
     const caret = this.#caret(active);
     if (!caret || !(byLine ? isOnEdgeLine(active, caret, back) : isAtEdge(active, caret, back))) return;
 
-    const next = this.#neighbor(active, back);
+    const next = this.#neighbor(this.#richText.activeBlockElement ?? active, back);
     if (!next) return;
     event.preventDefault();
     const x = byLine ? (lineRect(active, caret, back)?.left ?? null) : null;
     const id = next.getAttribute(BLOCK_ID_ATTR) as BlockId;
     this.#richText.enter(id, this.#doc);
     this.#engine.selection.select(id);
-    this.#placeCaret(next, back, x);
+    this.#placeCaret(this.#richText.activeElement ?? next, back, x);
   };
 
   #caret(active: Element): Range | null {

@@ -59,6 +59,9 @@ final class MarkdownEditorController {
     /// Installed by `MarkdownTextView`; returns keyboard focus to the engine text view
     /// (used when the find bar dismisses).
     var focusEditor: (() -> Void)?
+    /// Installed by `MarkdownTextView`; makes the selected lines a block of the `/` menu, such as `ul`
+    /// (#2831). The engine has no command for this.
+    var turnSelection: ((String) -> Void)?
 
     /// Stable per-instance identity used as the `EditorFocusRegistry` activation token (#517) — an
     /// enum case can't be `weak`, so the registry can't use `===` identity the way the pre-#517
