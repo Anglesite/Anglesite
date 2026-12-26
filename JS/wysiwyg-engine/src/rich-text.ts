@@ -25,10 +25,28 @@ const INLINE_TAG_TO_RUN_KIND: Record<string, RichTextRun["kind"]> = {
  * gets a reasonable plain-text fallback rather than nothing.
  *
  * A line break is a run of its own: `{ kind: "break", text: "\n" }`. A `<br>` is one, and so is the
- * start of a new block, such as a `<div>` or `<p>` that a paste brought (#2831).
+ * start of a new block, such as a `<div>` or `<p>` that a paste brought (#2831). A `<br>` at the very
+ * end is dropped, because browsers add one there. `keepLastBreak` keeps it: the page had its own.
  */
-export function runsFromElement(el: Element): RichTextRun[] {
-  return readRuns(withPlainBreaks(el));
+export function runsFromElement(el: Element, { keepLastBreak = false } = {}): RichTextRun[] {
+  return readRuns(withPlainBreaks(el, keepLastBreak));
+}
+
+/** Whether the last thing in `runs` is a line break, inside a format or not. */
+export function endsWithBreak(runs: RichTextRun[]): boolean {
+  const last = runs[runs.length - 1];
+  if (last === undefined) return false;
+  return last.kind === "break" || endsWithBreak(last.children ?? []);
+}
+
+/**
+ * The text of `runs` as the reader sees it: a newline for each line break and nowhere else. A line
+ * wrap in the page's source is only a space there.
+ */
+export function plainText(runs: RichTextRun[]): string {
+  const raw = (run: RichTextRun): string =>
+    run.kind === "break" ? "\n" : run.children ? run.children.map(raw).join("") : run.text.replace(/[ \t\n\r\f]+/g, " ");
+  return runs.map(raw).join("").replace(/ *\n */g, "\n").replace(/ {2,}/g, " ");
 }
 
 const BLOCK_SELECTOR =
@@ -39,9 +57,9 @@ const BLOCK_SELECTOR =
  * `el` itself when it holds no line break. Otherwise a copy in which each `<br>` is a break the
  * reader sees, and each place where a block starts or ends between two lines has a `<br>` too. A
  * `<br>` at the end of a block shows nothing (browsers put one in an empty line to keep it open),
- * so the last one goes. The live page isn't touched: that would move the caret.
+ * so the last one goes, unless `keepLastBreak`. The live page isn't touched: that would move the caret.
  */
-function withPlainBreaks(el: Element): Element {
+function withPlainBreaks(el: Element, keepLastBreak: boolean): Element {
   if (el.querySelector(`br, ${BLOCK_SELECTOR}`) === null) return el;
   const copy = el.cloneNode(true) as Element;
   let lineHasText = false;
@@ -58,7 +76,8 @@ function withPlainBreaks(el: Element): Element {
   const visit = (node: Node): void => {
     for (const child of Array.from(node.childNodes)) {
       if (child.nodeType === Node.TEXT_NODE) {
-        if ((child.textContent ?? "").trim() === "") continue;
+        // Not `trim()`: a line with only a non-breaking space in it is an empty line that shows.
+        if (/^[ \t\n\r\f]*$/.test(child.textContent ?? "")) continue;
         startLineBefore(child);
         lineHasText = true;
         lastBreak = null;
@@ -78,7 +97,7 @@ function withPlainBreaks(el: Element): Element {
     }
   };
   visit(copy);
-  (lastBreak as Element | null)?.remove();
+  if (!keepLastBreak) (lastBreak as Element | null)?.remove();
   return copy;
 }
 
@@ -503,13 +522,17 @@ export class RichTextEditor {
     if (!selection || selection.rangeCount === 0 || selection.isCollapsed) return null;
     const range = selection.getRangeAt(0);
     if (!this.#activeElement.contains(range.commonAncestorContainer)) return null;
-    const text = range.toString();
+    const selected = doc.createElement("div");
+    selected.append(range.cloneContents());
+    // In preformatted text a newline in the source is a line the reader sees.
+    const isPreformatted = doc.defaultView?.getComputedStyle(this.#activeElement).whiteSpace.startsWith("pre");
+    const text = isPreformatted ? range.toString() : plainText(runsFromElement(selected));
     if (text.length === 0) return null;
     return { blockId: this.#activeBlockId, range, text };
   }
 
   /**
-   * Replaces `range`'s live DOM content with `newText`, then re-serializes and submits an
+   * Replaces `range`'s live DOM content with `newText`, each newline in it as a line break, then re-serializes and submits an
    * `editText` op through the same commit path typing already uses — no positional run-splicing
    * (see plan Global Constraints): the DOM mutation plus `runsFromElement` re-serialization is
    * the "diff." `previousRuns` is this editor's `enter()`-time baseline, same invariant `#commit()`
@@ -521,13 +544,19 @@ export class RichTextEditor {
     if (this.#activeBlockId === null || this.#activeElement === null) return;
     const doc = this.#activeElement.ownerDocument;
     range.deleteContents();
-    range.insertNode(doc.createTextNode(newText));
+    const lines = newText.replace(/^[\r\n]+|[\r\n]+$/g, "").split(/\r?\n/);
+    const replacement = doc.createDocumentFragment();
+    lines.forEach((line, index) => {
+      if (index > 0) replacement.append(doc.createElement("br"));
+      if (line !== "") replacement.append(doc.createTextNode(line));
+    });
+    range.insertNode(replacement);
     // Collapse and clear the live selection so a stray leftover Range doesn't confuse the next
     // selectionchange listener (the toolbar's own trigger, added in Task 6) into reopening itself
     // immediately after Accept.
     const selection = doc.getSelection();
     selection?.removeAllRanges();
-    const runs = runsFromElement(this.#activeElement);
+    const runs = this.#readRuns(this.#activeElement);
     void this.#engine.submit({
       kind: "editText",
       blockId: this.#activeBlockId,
@@ -786,9 +815,13 @@ export class RichTextEditor {
     }
   }
 
+  #readRuns(el: HTMLElement): RichTextRun[] {
+    return runsFromElement(el, { keepLastBreak: endsWithBreak(this.#baselineRuns) });
+  }
+
   #commit(): void {
     if (!this.#activeBlockId || !this.#activeElement) return;
-    const runs = runsFromElement(this.#activeElement);
+    const runs = this.#readRuns(this.#activeElement);
     // A touch-and-revert (type, then delete back to the exact original text before the debounce or
     // a blur/Escape flush fires) would otherwise still submit a spurious no-op editText, reaching
     // the host/undo pipeline for an edit that never actually happened.

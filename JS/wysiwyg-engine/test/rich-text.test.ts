@@ -2,6 +2,7 @@
 import { describe, it, expect, vi } from "vitest";
 import {
   runsFromElement,
+  plainText,
   DebouncedCommitter,
   findAncestorTag,
   wrapRange,
@@ -34,6 +35,8 @@ describe("runsFromElement", () => {
     ["<br>One", ["", "One"]],
     ["<br>", []],
     ["<div><div>One</div></div>", ["One"]],
+    ["<div>One</div><div>\u00a0</div><div>Two</div>", ["One", "\u00a0", "Two"]],
+    ["One<br>\u00a0", ["One", "\u00a0"]],
   ])("reads the lines of %s (#2831)", (html, lines) => {
     const root = setBody(html);
     const before = root.innerHTML;
@@ -42,6 +45,13 @@ describe("runsFromElement", () => {
     expect(read.map((run) => run.text).join("")).toBe(lines.join("\n"));
     expect(read.filter((run) => run.kind === "break")).toHaveLength(Math.max(0, lines.length - 1));
     expect(root.innerHTML).toBe(before);
+  });
+
+  it("reads the words of a selection with a newline for each line that the reader sees (#2831)", () => {
+    const text = (html: string) => plainText(runsFromElement(setBody(html)));
+    expect(text("\n  We are open daily and\n  closed on <em>Mondays</em>.\n")).toBe(" We are open daily and closed on Mondays. ");
+    expect(text("<strong>1 Main St<br>\n  Clara</strong>")).toBe("1 Main St\nClara");
+    expect(text("One <b> two</b>")).toBe("One two");
   });
 
   it("keeps formatting around and on each side of a line break (#2831)", () => {
@@ -814,6 +824,40 @@ describe("RichTextEditor", () => {
       ]);
       expect(engine.modelSync.getBlock("t1")?.richText).toEqual([{ kind: "text", text: "replaced text" }]);
     });
+
+    it("reads a line break as a newline, and writes a newline as a line break (#2831)", async () => {
+      document.body.innerHTML = `<div ${BLOCK_ID_ATTR}="t1">1 Main St<br>Clara</div>`;
+      const model = makeTextModel();
+      const engine = new WysiwygEngine(model, new FixtureHost(model));
+      const editor = new RichTextEditor(engine);
+      editor.enter("t1");
+      const el = editor.activeElementForTesting!;
+      document.getSelection()!.selectAllChildren(el);
+      const context = editor.currentSelectionContext(document)!;
+      expect(context.text).toBe("1 Main St\nClara");
+
+      editor.applyTextReplacement(context.range, "2 Main St\nSanta Clara\n");
+      expect(el.innerHTML).toBe("2 Main St<br>Santa Clara");
+      await vi.waitFor(() => expect(engine.modelSync.getBlock("t1")?.richText).toHaveLength(3));
+    });
+  });
+
+  it.each([
+    ["Hi<br>", "Hi there<br>", [{ kind: "text", text: "Hi there" }, { kind: "break", text: "\n" }]],
+    ["Hi", "Hi there<br>", [{ kind: "text", text: "Hi there" }]],
+    ["<em>Hi<br></em>", "<em>Hey<br></em>", [{ kind: "em", text: "Hey\n", children: [{ kind: "text", text: "Hey" }, { kind: "break", text: "\n" }] }]],
+  ])("keeps a line break at the end only when the page had it: %s (#2831)", async (before, after, expected) => {
+    document.body.innerHTML = `<div ${BLOCK_ID_ATTR}="t1">${before}</div>`;
+    const el = document.querySelector(`[${BLOCK_ID_ATTR}="t1"]`) as HTMLElement;
+    const model = makeTextModel();
+    model.blocks["t1"]!.richText = runsFromElement(el, { keepLastBreak: true });
+    const engine = new WysiwygEngine(model, new FixtureHost(model));
+    const editor = new RichTextEditor(engine);
+    editor.enter("t1");
+    el.innerHTML = after;
+    el.dispatchEvent(new Event("input", { bubbles: true }));
+    editor.exit();
+    await vi.waitFor(() => expect(engine.modelSync.getBlock("t1")?.richText).toEqual(expected));
   });
 });
 
