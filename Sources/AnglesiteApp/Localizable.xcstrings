@@ -3942,6 +3942,9 @@
     "Drag a link from your browser onto the Sites window to start a link post." : {
 
     },
+    "Drag to move, or click for more" : {
+      "comment" : "Block editor: tooltip of the small handle beside the selected part of the page. A click opens a menu."
+    },
     "Drop an image, a sound or a video file instead." : {
 
     },
@@ -8274,6 +8277,9 @@
     },
     "TTL" : {
 
+    },
+    "Turn Into" : {
+      "comment" : "Block editor menu: opens a list of what the text can become, such as a heading or a list."
     },
     "Turn Off Automatic Renewal" : {
 

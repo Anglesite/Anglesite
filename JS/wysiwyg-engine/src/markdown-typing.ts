@@ -1,12 +1,9 @@
+import { textBlock } from "./block-typing.js";
 import type { BlockTyping } from "./block-typing.js";
 import type { RichTextEditor } from "./rich-text.js";
 import type { BlockModel, BlockSpec } from "./types.js";
 
-const block = (componentName: string, inside?: string): BlockSpec => ({
-  kind: inside ? "element" : "text", componentName, props: {}, slots: {}, sourceSpan: [0, 0],
-  ...(inside ? { children: [block(inside)] } : {}),
-});
-const LINE: BlockSpec = { ...block("hr"), kind: "element" };
+const LINE: BlockSpec = { kind: "element", componentName: "hr", props: {}, slots: {}, sourceSpan: [0, 0] };
 
 /** The marks around text, longest first, because `**` starts with `*`. */
 const INLINE: [mark: string, tag: string][] = [["**", "strong"], ["*", "em"], ["`", "code"]];
@@ -84,11 +81,11 @@ export class MarkdownTyping {
     if (/^#+$/.test(mark)) {
       // A page has one title. In a page that has it, `#` is the largest heading below it.
       const hasTitle = Object.values(this.#model().blocks).some((b) => b.componentName === "h1");
-      return block(mark.length === 1 && hasTitle ? "h2" : `h${mark.length}`);
+      return textBlock(mark.length === 1 && hasTitle ? "h2" : `h${mark.length}`);
     }
-    if (["-", "*", "+"].includes(mark)) return block("ul", "li");
-    if (mark === "1." || mark === "1)") return block("ol", "li");
-    return mark === ">" ? block("blockquote", "p") : null;
+    if (["-", "*", "+"].includes(mark)) return textBlock("ul");
+    if (mark === "1." || mark === "1)") return textBlock("ol");
+    return mark === ">" ? textBlock("blockquote") : null;
   }
 
   #makeFormat({ el, text, offset }: { el: HTMLElement; text: Text; offset: number }): void {

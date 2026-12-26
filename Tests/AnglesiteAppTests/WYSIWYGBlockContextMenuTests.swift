@@ -19,6 +19,31 @@ struct WYSIWYGBlockContextMenuTests {
         #expect(titles.contains("Delete"))
     }
 
+    @Test("Turn Into lists the text blocks, marks the current one, and is only for text")
+    func turnInto() throws {
+        func block(_ id: BlockId, _ tag: String, kind: BlockKind = .text, locked: Bool? = nil) -> BlockNode {
+            BlockNode(id: id, kind: kind, componentName: tag, props: [:], slots: [:], sourceSpan: [0, 0], textLocked: locked)
+        }
+        let blocks = [
+            block("b1", "h2"), block("b2", "img", kind: .element), block("b3", "p", locked: true), block("b4", "li"),
+        ]
+        let initial = BlockModel(
+            path: "src/pages/index.astro", version: "v0", rootIds: blocks.map(\.id),
+            blocks: Dictionary(uniqueKeysWithValues: blocks.map { ($0.id, $0) }))
+        let controller = WYSIWYGCanvasController(initialModel: initial, transport: StubWYSIWYGHostTransport(model: initial))
+        func choices(_ id: BlockId) -> [NSMenuItem]? {
+            WYSIWYGBlockContextMenu.build(for: id, controller: controller).items.first { $0.title == "Turn Into" }?.submenu?.items
+        }
+
+        let heading = try #require(choices("b1"))
+        #expect(heading.map(\.title) == ["Paragraph", "Heading", "Subheading", "Bulleted List", "Numbered List", "Quote"])
+        #expect(heading.filter { $0.state == .on }.map(\.title) == ["Heading"])
+        #expect(heading.allSatisfy(\.isEnabled))
+        #expect(choices("b2") == nil)
+        #expect(choices("b3") == nil)
+        #expect(choices("b4")?.filter(\.isEnabled).map(\.title) == ["Paragraph"])
+    }
+
     @Test("selecting Duplicate sets the controller's selection to the target block first")
     func duplicateSelectsTargetFirst() {
         let node = BlockNode(id: "b1", kind: .text, componentName: "p", props: [:], slots: [:], sourceSpan: [0, 0])

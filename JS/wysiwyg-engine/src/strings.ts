@@ -18,6 +18,7 @@ export const DEFAULT_STRINGS = {
   "imageDrop.notImage": "Choose an image file to replace this image",
   "imageDrop.timedOut": "Image edit timed out",
   "imageDrop.failed": "Image edit failed",
+  "handle.hint": "Drag to move, or click for more",
   "keyboard.lockedText": "This text includes a button or a value that fills in by itself, so it can't be edited here.",
   "typing.reloaded": "Something went wrong with that change, so the page was loaded again. Check the last thing you typed.",
   "selectionToolbar.rewriting": "Rewriting…",

@@ -8,6 +8,11 @@ enum WYSIWYGSlashMenuItems {
         textItems + palette.filter { $0.kind != .text }.map(item(for:))
     }
 
+    /// What a text can become: the text blocks, without the line.
+    static var turnIntoItems: [WYSIWYGSlashMenuItem] {
+        textItems.filter { $0.id != "hr" }
+    }
+
     private static var textItems: [WYSIWYGSlashMenuItem] {
         [
             WYSIWYGSlashMenuItem(

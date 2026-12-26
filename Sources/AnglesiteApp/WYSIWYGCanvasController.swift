@@ -781,6 +781,29 @@ final class WYSIWYGCanvasController {
         webView?.evaluateJavaScript(script)
     }
 
+    private static let turnableTags: Set = ["p", "h1", "h2", "h3", "h4", "h5", "h6", "li"]
+
+    /// The tag of `blockId` if it is a text that can become another kind of text (#2831), or `nil`.
+    func turnableTag(of blockId: BlockId) -> String? {
+        guard let block = model.blocks[blockId], block.kind == .text, block.textLocked != true,
+              Self.turnableTags.contains(block.componentName) else { return nil }
+        return block.componentName
+    }
+
+    /// Whether Turn Into can make `tag` of the block. A list item can only leave its list.
+    func canTurn(_ blockId: BlockId, into tag: String) -> Bool {
+        guard let current = turnableTag(of: blockId) else { return false }
+        return current != "li" || tag == "p"
+    }
+
+    /// Makes `tag` of the text, in the page, where the owner can go on typing in it. The change comes
+    /// back as an op of the engine, so it is one ⌘Z step like any other.
+    func turnBlock(_ blockId: BlockId, into tag: String) {
+        focusCanvas()
+        webView?.evaluateJavaScript(
+            "window.__anglesiteWysiwygBlockTyping?.turnInto(\(Self.jsStringLiteral(tag)), \(Self.jsStringLiteral(blockId)))")
+    }
+
     /// The blocks that `/` offers (#2831), as sent to the engine when it is mounted.
     @ObservationIgnored
     private lazy var slashMenuItems = WYSIWYGSlashMenuItems.all(palette: blockPalette)

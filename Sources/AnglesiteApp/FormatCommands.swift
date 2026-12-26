@@ -24,6 +24,12 @@ struct FormatCommands: Commands {
         return nil
     }
 
+    /// Whether the text selected on the page can become a heading (#2831).
+    private func canMakeHeading(_ level: Int) -> Bool {
+        guard let wysiwygController, let block = wysiwygController.selectedBlockId else { return false }
+        return wysiwygController.canTurn(block, into: "h\(level)")
+    }
+
     var body: some Commands {
         CommandMenu("Format") {
             Menu("Font") {
@@ -48,15 +54,27 @@ struct FormatCommands: Commands {
                 PlannedItem("Underline", shortcut: "u")
                 Button("Strikethrough") { markdownController?.perform(.strikethrough) }
                     .disabled(markdownController == nil)
-                Button("Code") { markdownController?.perform(.inlineCode) }
-                    .disabled(markdownController == nil)
+                Button("Code") {
+                    if let wysiwygController {
+                        wysiwygController.applyFormat("code")
+                    } else {
+                        markdownController?.perform(.inlineCode)
+                    }
+                }
+                .disabled(markdownController == nil && wysiwygController == nil)
             }
 
             Menu("Heading") {
                 ForEach(1...6, id: \.self) { level in
-                    Button("Heading \(level)") { markdownController?.perform(.heading(level)) }
-                        .keyboardShortcut(KeyEquivalent(Character("\(level)")), modifiers: [.command, .option])
-                        .disabled(markdownController == nil)
+                    Button("Heading \(level)") {
+                        if let wysiwygController, let block = wysiwygController.selectedBlockId {
+                            wysiwygController.turnBlock(block, into: "h\(level)")
+                        } else {
+                            markdownController?.perform(.heading(level))
+                        }
+                    }
+                    .keyboardShortcut(KeyEquivalent(Character("\(level)")), modifiers: [.command, .option])
+                    .disabled(markdownController == nil && !canMakeHeading(level))
                 }
             }
 

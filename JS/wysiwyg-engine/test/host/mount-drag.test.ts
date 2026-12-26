@@ -27,7 +27,7 @@ describe("mount.ts drag chrome", () => {
     dispose();
   });
 
-  it("pointerdown on the handle starts a drag of the currently selected block", () => {
+  it("a drag of the handle moves the selected block, and a click opens its menu", () => {
     const el = document.createElement("div");
     el.setAttribute("data-anglesite-block-id", "b1");
     document.body.appendChild(el);
@@ -39,8 +39,27 @@ describe("mount.ts drag chrome", () => {
     const dispose = __testables.renderSelectionHandle(engine, dragReorder);
 
     const handle = document.getElementById("__anglesite-wysiwyg-drag-handle")!;
-    handle.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true }));
-    expect(dragReorder.startDrag).toHaveBeenCalledWith("b1");
+    const postMessage = vi.fn();
+    vi.stubGlobal("webkit", { messageHandlers: { wysiwyg: { postMessage } } });
+    const press = (toX: number) => {
+      handle.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true, clientX: 5, clientY: 5 }));
+      document.dispatchEvent(new PointerEvent("pointermove", { bubbles: true, clientX: toX, clientY: 5 }));
+      document.dispatchEvent(new PointerEvent("pointerup", { bubbles: true }));
+      handle.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+    };
+    press(7); // a hand that shakes a little
+    expect(dragReorder.startDrag).not.toHaveBeenCalled();
+    expect(postMessage.mock.calls).toEqual([[{ type: "context-menu", blockId: "b1", x: 0, y: 0 }]]);
+
+    press(20);
+    expect(dragReorder.startDrag).toHaveBeenCalledExactlyOnceWith("b1");
+    expect(postMessage).toHaveBeenCalledTimes(1);
+
+    // The press must not take the focus from the text being edited.
+    const mousedown = new MouseEvent("mousedown", { bubbles: true, cancelable: true });
+    handle.dispatchEvent(mousedown);
+    expect(mousedown.defaultPrevented).toBe(true);
+    vi.unstubAllGlobals();
     dispose();
   });
 
@@ -162,6 +181,7 @@ describe("mount.ts drag chrome", () => {
       engine.selection.select("b1");
       const handle = document.getElementById("__anglesite-wysiwyg-drag-handle")!;
       handle.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true }));
+      document.dispatchEvent(new PointerEvent("pointermove", { bubbles: true, clientX: 5, clientY: 11 }));
       document.dispatchEvent(new PointerEvent("pointermove", { bubbles: true, clientX: 5, clientY: 12 }));
 
       const line = document.getElementById("__anglesite-wysiwyg-drop-indicator")!;

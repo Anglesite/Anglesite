@@ -43,6 +43,8 @@ declare global {
     __anglesiteWysiwygKeyboardNav?: KeyboardNavigation;
     /** The host calls its `choose` when the owner clicks an item in the native list. */
     __anglesiteWysiwygSlashMenu?: SlashMenu;
+    /** The host calls its `turnInto` for Turn Into and Format ▸ Heading. */
+    __anglesiteWysiwygBlockTyping?: BlockTyping;
     __anglesiteWysiwygAccessibility?: AccessibilityAnnotator;
     __anglesiteWysiwygMount?: {
       mount: (initialModel: BlockModel, displayNames?: Record<string, string>, selectedBlockId?: BlockId | null, strings?: Record<string, string>, slashMenuItems?: SlashMenuItem[]) => WysiwygEngine;
@@ -108,9 +110,13 @@ function wireScrollIntoView(engine: WysiwygEngine): () => void {
   });
 }
 
+/** A press on the handle that moves less than this is a click. */
+const DRAG_DISTANCE = 4;
+
 /**
- * A small drag-handle element positioned over the selected block (via `computeHandleRect`),
- * dragging which starts an in-canvas reorder through `DragReorderController` (design doc §4/§5,
+ * A small drag-handle element positioned over the selected block (via `computeHandleRect`). A click
+ * on it opens the block's menu, the same one as a right-click on the block (#2831).
+ * Dragging it starts an in-canvas reorder through `DragReorderController` (design doc §4/§5,
  * fixing "DragReorderController is currently one-per-document" for the single-document case this
  * slice mounts — see the plan's Global Constraints for why multi-frame support stays deferred).
  * A dedicated handle, not a raw pointerdown-anywhere-on-the-block listener, so dragging doesn't
@@ -146,6 +152,7 @@ function renderSelectionHandle(engine: WysiwygEngine, dragReorder: Pick<DragReor
     ].join("; "),
   );
   handle.textContent = "⠿";
+  handle.title = t("handle.hint");
   handle.setAttribute("aria-hidden", "true");
   document.body.appendChild(handle);
 
@@ -166,11 +173,33 @@ function renderSelectionHandle(engine: WysiwygEngine, dragReorder: Pick<DragReor
 
   const onPointerDown = (event: PointerEvent) => {
     const blockId = engine.selection.current;
-    if (!blockId) return;
+    dragged = false;
+    if (!blockId || event.button !== 0) return;
     event.preventDefault();
-    dragReorder.startDrag(blockId);
+    pressedAt = { x: event.clientX, y: event.clientY };
+    document.addEventListener("pointermove", onPointerMove);
+    document.addEventListener("pointerup", endPress);
+    document.addEventListener("pointercancel", endPress);
+  };
+  let pressedAt = { x: 0, y: 0 };
+  let dragged = false;
+  const onPointerMove = (event: PointerEvent) => {
+    if (Math.hypot(event.clientX - pressedAt.x, event.clientY - pressedAt.y) < DRAG_DISTANCE) return;
+    endPress();
+    dragged = true;
+    // Read now: an edit that was saved since the press can have renamed the block.
+    const blockId = engine.selection.current;
+    if (blockId) dragReorder.startDrag(blockId);
+  };
+  const endPress = () => {
+    document.removeEventListener("pointermove", onPointerMove);
+    document.removeEventListener("pointerup", endPress);
+    document.removeEventListener("pointercancel", endPress);
   };
   handle.addEventListener("pointerdown", onPointerDown);
+  // The press must not take the focus from the text being edited: Turn Into goes on in it.
+  const onMouseDown = (event: MouseEvent) => event.preventDefault();
+  handle.addEventListener("mousedown", onMouseDown);
 
   // `preventDefault()` on `pointerdown` suppresses the compatibility *mouse* events but not
   // `click` (Pointer Events spec), so without this a click or a completed drag on the handle
@@ -178,7 +207,13 @@ function renderSelectionHandle(engine: WysiwygEngine, dragReorder: Pick<DragReor
   // to `document.body`, finds no block id, and clears the selection — hiding the very handle that
   // was just grabbed. Harmless while the handle was an invisible hit target nobody aimed at;
   // load-bearing now that it's a real affordance.
-  const onClick = (event: MouseEvent) => event.stopPropagation();
+  const onClick = (event: MouseEvent) => {
+    event.stopPropagation();
+    const blockId = engine.selection.current;
+    if (dragged || !blockId) return;
+    const { left, bottom } = handle.getBoundingClientRect();
+    postContextMenu(blockId, { x: left, y: bottom });
+  };
   handle.addEventListener("click", onClick);
 
   const unsubscribe = engine.onEvent((event) => {
@@ -197,7 +232,9 @@ function renderSelectionHandle(engine: WysiwygEngine, dragReorder: Pick<DragReor
   reposition(engine.selection.current);
 
   return () => {
+    endPress();
     handle.removeEventListener("pointerdown", onPointerDown);
+    handle.removeEventListener("mousedown", onMouseDown);
     handle.removeEventListener("click", onClick);
     window.removeEventListener("scroll", onViewportChange, true);
     window.removeEventListener("resize", onViewportChange);
@@ -265,7 +302,6 @@ let disposeStamping: (() => void) | null = null;
 let disposeSetAside: (() => void) | null = null;
 let disposeSelection: (() => void) | null = null;
 let textNavigation: TextNavigation | null = null;
-let blockTyping: BlockTyping | null = null;
 let markdownTyping: MarkdownTyping | null = null;
 let disposeTypingFailure: (() => void) | null = null;
 let disposeScroll: (() => void) | null = null;
@@ -291,8 +327,8 @@ function disposeMounted(): void {
   window.__anglesiteWysiwygSlashMenu = undefined;
   textNavigation?.dispose();
   textNavigation = null;
-  blockTyping?.dispose();
-  blockTyping = null;
+  window.__anglesiteWysiwygBlockTyping?.dispose();
+  window.__anglesiteWysiwygBlockTyping = undefined;
   markdownTyping?.dispose();
   markdownTyping = null;
   disposeTypingFailure?.();
@@ -342,6 +378,11 @@ function disposeMounted(): void {
 /** Sends a line to the app's debug pane (`WYSIWYGOpsDispatcher`'s `log` message). */
 function postLog(message: string, isWarning = false): void {
   window.webkit?.messageHandlers?.wysiwyg?.postMessage({ type: "log", level: isWarning ? "warning" : "info", message });
+}
+
+/** Has the host open the block's menu at `point`, in the page's viewport. */
+function postContextMenu(blockId: BlockId, point: { x: number; y: number }): void {
+  window.webkit?.messageHandlers?.wysiwyg?.postMessage({ type: "context-menu", blockId, ...point });
 }
 
 let slashMenuRevision = 0;
@@ -535,7 +576,7 @@ window.__anglesiteWysiwygMount = {
         window.__anglesiteWysiwygRichTextEditor, typing, slashMenuItems, postSlashMenu);
     }
     typing.listen();
-    blockTyping = typing;
+    window.__anglesiteWysiwygBlockTyping = typing;
     // `##` and a space make a heading (#2831).
     markdownTyping = new MarkdownTyping(
       window.__anglesiteWysiwygRichTextEditor, typing, () => engine.modelSync.current);
@@ -618,5 +659,5 @@ document.addEventListener("contextmenu", (event) => {
   // never learned was selected, so a subsequent arrow press could silently relocate the user's
   // selection instead of moving from the block they just right-clicked.
   engine.selection.select(blockId);
-  window.webkit?.messageHandlers?.wysiwyg?.postMessage({ type: "context-menu", blockId, x: event.clientX, y: event.clientY });
+  postContextMenu(blockId, { x: event.clientX, y: event.clientY });
 });

@@ -45,7 +45,7 @@ function setUp(html: string) {
   const richText = new RichTextEditor(engine);
   const typing = new BlockTyping(engine, richText).listen();
   cleanUp.push(() => typing.dispose(), () => richText.dispose());
-  return { host, engine, richText };
+  return { host, engine, richText, typing };
 }
 
 /** Starts the edit in the `index`-th element matching `selector`, `offset` characters in. */
@@ -284,6 +284,44 @@ describe("Return in an empty item (#2831)", () => {
     await settled();
     expect(document.querySelectorAll("blockquote p")).toHaveLength(4);
     expectInStep(host);
+  });
+});
+
+describe("Turn Into (#2831)", () => {
+  it.each([
+    ["h2", "p", `<h2 class="x">One <em>two</em></h2>`],
+    ["p", "h2", `<p class="x">Head</p>`],
+    ["ul", "p", `<ul class="x"><li>One <em>two</em></li></ul>`],
+    ["blockquote", "p", `<blockquote class="x"><p>One <em>two</em></p></blockquote>`],
+  ])("%s, for a %s that isn't being edited", async (tag, selector, html) => {
+    const { host, engine, richText, typing } = setUp(`<p>One <em>two</em></p><h2>Head</h2>`);
+    const id = document.querySelector(selector)!.getAttribute(BLOCK_ID_ATTR)!;
+    engine.selection.select(id);
+    expect(typing.turnInto(tag)).toBe(true);
+    expect(document.body.innerHTML.replace(/ (id|data-|content|tab|aria|class)[a-z-]*="[^"]*"/g, "")).toContain(html.replace(` class="x"`, ""));
+    expect(richText.activeElement?.textContent).toBe(selector === "p" ? "One two" : "Head");
+    await settled();
+    expect(host.sent).toHaveLength(1);
+    expectInStep(host);
+  });
+
+  it("takes a list item out of its list, and does nothing else with it", async () => {
+    const { host, typing } = setUp(`<ul><li>a</li><li>b</li></ul>`);
+    const id = document.querySelectorAll("li")[1]!.getAttribute(BLOCK_ID_ATTR)!;
+    expect(typing.turnInto("h2", id)).toBe(false);
+    expect(typing.turnInto("p", id)).toBe(true);
+    expect(shown()).toEqual(["li:a", "p:b"]);
+    await settled();
+    expectInStep(host);
+  });
+
+  it("leaves a picture, and a page with nothing selected, alone", async () => {
+    const { host, engine, typing } = setUp(`<img><p>a</p>`);
+    expect(typing.turnInto("h2")).toBe(false);
+    engine.selection.select(document.querySelector("img")!.getAttribute(BLOCK_ID_ATTR));
+    expect(typing.turnInto("h2")).toBe(false);
+    await settled();
+    expect(host.sent).toEqual([]);
   });
 });
 

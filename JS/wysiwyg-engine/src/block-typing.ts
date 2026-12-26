@@ -23,6 +23,18 @@ const OWN_ATTRIBUTES = new Set([
   "data-astro-source-file", "data-astro-source-loc",
 ]);
 
+/** What a block that isn't a text itself holds first. */
+const FIRST_CHILD: Partial<Record<string, string>> = { ul: "li", ol: "li", blockquote: "p" };
+
+/** A new, empty text block: a paragraph, a heading, or a list or quote with its first text. */
+export function textBlock(tag: string): BlockSpec {
+  const inside = FIRST_CHILD[tag];
+  return {
+    kind: inside ? "element" : "text", componentName: tag, props: {}, slots: {}, sourceSpan: [0, 0],
+    ...(inside ? { children: [textBlock(inside)] } : {}),
+  };
+}
+
 const PARAGRAPH: Omit<BlockSpec, "children"> = { kind: "text", componentName: "p", props: {}, slots: {}, sourceSpan: [0, 0] };
 
 /**
@@ -110,6 +122,25 @@ export class BlockTyping {
     this.#richText.adoptRuns(kept);
     this.#replace(place, [block], [{ ...block, richText: kept, attrsFrom: block.id }, next]);
     this.#edit(next.id, newEl, 0);
+    return true;
+  }
+
+  /**
+   * Turn Into in the host's menus: makes the text block a paragraph, a heading, a list or a quote
+   * (`tag`), and the edit goes on in it. A list item can only leave its list, as a paragraph.
+   * Without `blockId`, the selected block. Returns `false`, and changes nothing, where it can't.
+   */
+  turnInto(tag: string, blockId: BlockId | null = this.#engine.selection.current): boolean {
+    const block = blockId === null ? undefined : this.#engine.modelSync.getBlock(blockId);
+    if (blockId === null || block?.kind !== "text" || block.textLocked) return false;
+    const isItem = block.componentName === "li";
+    if (isItem && tag !== "p") return false;
+    this.#richText.enter(blockId, this.#doc);
+    const active = this.#active();
+    if (active?.block.id !== blockId) return false;
+    if (isItem) return this.#takeOut(active);
+    if (!this.canPut()) return false;
+    this.put(textBlock(tag));
     return true;
   }
 
