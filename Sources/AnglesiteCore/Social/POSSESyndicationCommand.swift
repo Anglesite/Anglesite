@@ -84,7 +84,10 @@ public actor POSSESyndicationCommand {
         }
         var ledger = POSSESyndicationLog.load(from: configDirectory) ?? POSSESyndicationLog()
         for entry in plan.heldEntries where entry.posseTargets.contains(where: { target in
-            normalizedPlatform(target).map { ledger.entry(sourceFile: entry.sourceFile, platform: $0) == nil } ?? false
+            normalizedPlatform(target).map {
+                !ledger.contains(canonicalURL: entry.canonicalURL, platform: $0)
+                    && ledger.entry(sourceFile: entry.sourceFile, platform: $0) == nil
+            } ?? false
         }) {
             await logError(
                 "\(entry.sourceFile) waits, because its date can't be read. Write the date like 2026-07-08",
