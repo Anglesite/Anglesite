@@ -430,7 +430,7 @@ public struct SiteOperations: Sendable {
         case .safetyCheckUnavailable:
             return "Anglesite's safety check couldn't run, so nothing was published. Your edits are saved."
         case .cloudflareSignInUnreadable:
-            return "Anglesite couldn't read your Cloudflare sign-in. Your edits are saved. Sign out of Cloudflare in Settings, then choose Publish Site to sign in again."
+            return "Anglesite couldn't read your Cloudflare sign-in. Your edits are saved. Sign in again in Settings ▸ Advanced."
         case .canceled:
             return "Publishing was canceled."
         case .unknown:

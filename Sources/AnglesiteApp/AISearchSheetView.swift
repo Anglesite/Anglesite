@@ -16,7 +16,7 @@ struct AISearchSheetView: View {
             Divider()
             footer
         }
-        .frame(minWidth: 540, idealWidth: 620, minHeight: 380, idealHeight: 520)
+        .frame(minWidth: 540, idealWidth: 620, minHeight: 440, idealHeight: 520)
     }
 
     // MARK: - Header
@@ -88,6 +88,7 @@ struct AISearchSheetView: View {
                     .font(.callout).foregroundStyle(.secondary)
                 Link("See Cloudflare's current prices", destination: Self.pricingURL)
                     .font(.callout)
+                BudgetAlertNote()
                 Text("Your site's existing search (Pagefind) keeps working for free either way — AI Search's conversational answers are an opt-in upgrade above it, not a replacement.")
                     .font(.callout).foregroundStyle(.secondary)
             }

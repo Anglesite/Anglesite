@@ -129,14 +129,20 @@ struct FrontmatterTests {
         #expect(Frontmatter.body(src) == src)
     }
 
+    @Test("body: with CRLF lines, the first character of the text stays")
+    func bodyCRLF() {
+        #expect(Frontmatter.body("---\r\ntitle: x\r\n---\r\nHi.\r\n") == "Hi.\r\n")
+    }
+
     // MARK: - Shared line-based helpers (frontmatter-parsing unification)
 
-    @Test("closingFenceIndex: exact `---` lines only, index into the original array")
+    @Test("closingFenceIndex: `---` lines, index into the original array")
     func closingFence() {
         #expect(Frontmatter.closingFenceIndex(of: ["---", "title: x", "---", "body"]) == 2)
         #expect(Frontmatter.closingFenceIndex(of: ["---", "---"]) == 1)
         #expect(Frontmatter.closingFenceIndex(of: ["---", "title: x"]) == nil)     // unterminated
-        #expect(Frontmatter.closingFenceIndex(of: ["--- ", "x", "---"]) == nil)    // trailing space
+        #expect(Frontmatter.closingFenceIndex(of: ["", "--- ", "x", "---\t"]) == 3) // blank space, as in Astro (#2811)
+        #expect(Frontmatter.closingFenceIndex(of: ["---x", "x", "---"]) == nil)    // text on the fence
         #expect(Frontmatter.closingFenceIndex(of: ["---"]) == nil)                 // lone fence
         #expect(Frontmatter.closingFenceIndex(of: ["body"]) == nil)                // no fence
         #expect(Frontmatter.closingFenceIndex(of: []) == nil)

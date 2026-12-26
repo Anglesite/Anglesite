@@ -121,8 +121,8 @@ public enum BlueskyPOSSEClient {
     /// - Parameters:
     ///   - post: The source-derived copy to publish.
     ///   - credentials: The PDS origin and the account, by app password or Bluesky sign-in.
-    ///   - recordKey: Deterministic record key (see ``POSSEStableKey``); the same input must
-    ///     always yield the same key or the 409-dedupe guarantee breaks.
+    ///   - recordKey: Deterministic record key, a TID (see `ATProtoRecordKey`); the same input
+    ///     must always yield the same key or the 409-dedupe guarantee breaks.
     ///   - now: The record's `createdAt`; injected for test determinism.
     ///   - thumb: The post's cover image, already uploaded to the same PDS (see
     ///     ``AtprotoPutRecordClient/uploadBlob(data:mimeType:pdsURL:session:transport:)``), or
@@ -188,7 +188,7 @@ public enum BlueskyPOSSEClient {
 /// Writes arbitrary records to a Bluesky-compatible PDS over `com.atproto.repo.putRecord` —
 /// create-or-update, unlike `BlueskyPOSSEClient`'s `createRecord`. Used by
 /// `StandardSitePublishCommand` for `site.standard.publication`/`site.standard.document`: with a
-/// caller-supplied deterministic `rkey` (see ``POSSEStableKey``), re-publishing after any crash or
+/// caller-supplied deterministic `rkey` (see `ATProtoRecordKey`), re-publishing after any crash or
 /// content edit converges on the same record instead of erroring or duplicating, so there's no
 /// 409-conflict special case to handle the way `BlueskyPOSSEClient.post` does.
 public enum AtprotoPutRecordClient {
@@ -494,16 +494,22 @@ public enum AtprotoPutRecordClient {
 }
 
 /// Derives the deterministic identifiers both clients use for duplicate protection
-/// (Mastodon's `Idempotency-Key`, Bluesky's `rkey`): the same site + canonical URL + platform
-/// must always map to the same key so a crash-retry is recognized as the same post.
+/// (Mastodon's `Idempotency-Key`, and with `ATProtoRecordKey` Bluesky's `rkey`): the same site +
+/// canonical URL + platform must always map to the same key so a crash-retry is recognized as the
+/// same post.
 public enum POSSEStableKey {
     /// Portable FNV-1a hash used only for deterministic idempotency identifiers, not security.
     public static func make(_ value: String) -> String {
+        String(hash(value), radix: 16)
+    }
+
+    /// The hash that ``make(_:)`` writes in hex.
+    static func hash(_ value: String) -> UInt64 {
         var hash: UInt64 = 14_695_981_039_346_656_037
         for byte in value.utf8 {
             hash ^= UInt64(byte)
             hash &*= 1_099_511_628_211
         }
-        return String(hash, radix: 16)
+        return hash
     }
 }

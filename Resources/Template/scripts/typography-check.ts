@@ -84,11 +84,12 @@ export interface TypographyFileReport {
  * fields that change how it is typeset. A deliberately small reader, so the check needs no YAML
  * package: one `key: value` per line, quotes and a trailing comment removed, `true`/`false` as
  * booleans. Anything it can't read is left out, and the entry is then typeset by the site's
- * settings, as the build would for a missing field.
+ * settings, as the build would for a missing field. As in Astro, blank lines can come before the
+ * first `---`, and the next line that starts with `---` ends the fields.
  */
 export function frontmatterFields(text: string): { lang?: string; typography?: unknown } {
-  const match = /^\uFEFF?---[ \t]*\r?\n([\s\S]*?)\r?\n---[ \t]*(\r?\n|$)/.exec(text);
-  if (match === null) return {};
+  const match = /^(?:\uFEFF?|\s*\n)---[ \t]*\r?\n(?:([\s\S]*?)\r?\n)??---/.exec(text);
+  if (match?.[1] === undefined) return {};
   const fields: { lang?: string; typography?: unknown } = {};
   for (const line of match[1].split(/\r?\n/)) {
     const field = /^(lang|typography)[ \t]*:[ \t]*(.*)$/.exec(line);
@@ -131,6 +132,14 @@ function utf16Index(text: string, offset: number): number {
 }
 
 /**
+ * The length of the blank lines above the first `---`. polytypo takes the fields below them for
+ * text, so it gets the file without them.
+ */
+function blankStart(text: string): number {
+  return /^\s*\n(?=---)/.exec(text)?.[0].length ?? 0;
+}
+
+/**
  * What polytypo would change in one file's text, or `null` when nothing would change (or the
  * build leaves the file alone). `file` is the site-relative path, used for the dialect.
  */
@@ -142,11 +151,12 @@ export function analyzeTypography(
   const settings = settingsFor(options);
   const resolved = resolvedFor(text, settings);
   if (resolved === null) return null;
-  const changes = analyze(text, { locale: resolved.locale, dialect: dialectOf(file), rules: resolved.rules });
+  const blank = blankStart(text);
+  const changes = analyze(text.slice(blank), { locale: resolved.locale, dialect: dialectOf(file), rules: resolved.rules });
   if (changes.length === 0) return null;
   const first = changes[0];
-  const start = utf16Index(text, first.start);
-  const end = utf16Index(text, first.end);
+  const start = utf16Index(text, blank + first.start);
+  const end = utf16Index(text, blank + first.end);
   const location = locateMatch(text, start, end - start, () => `${first.before} → ${first.after}`);
   return { file, changes: changes.length, location };
 }
@@ -309,8 +319,10 @@ export function fixTypography(
     if (resolved !== null) {
       const opts = { locale: resolved.locale, dialect: dialectOf(valid.file), rules: resolved.rules };
       try {
-        changes = analyze(text, opts).length;
-        if (changes > 0) next = transform(text, opts);
+        const blank = blankStart(text);
+        const source = text.slice(blank);
+        changes = analyze(source, opts).length;
+        if (changes > 0) next = text.slice(0, blank) + transform(source, opts);
       } catch (err) {
         return { file: valid.file, error: `polytypo couldn't read the file: ${err instanceof Error ? err.message : String(err)}` };
       }

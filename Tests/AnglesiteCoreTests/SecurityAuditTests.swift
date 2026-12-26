@@ -91,7 +91,7 @@ struct SecurityAuditTests {
         let f = SecurityAudit.evaluate(s, expectsMail: false)
         let unchecked = f.first { $0.title == "Bot Fight Mode couldn't be checked" }
         #expect(unchecked?.severity == .info)
-        #expect(unchecked?.remediation?.contains("sign in again") == true)
+        #expect(unchecked?.remediation?.contains("Sign in to Cloudflare again in Settings ▸ Advanced") == true)
         #expect(!f.contains { $0.title == "Bot Fight Mode is off" })
     }
 

@@ -20,7 +20,8 @@ public enum AppOwnedFileDescription {
         case "src/pages/tags/index.astro", "src/pages/tags/[tag]/index.astro": return "Tag pages"
         case "src/lib/syndication-plugin.ts": return "Sharing new articles with followers"
         case "astro.config.ts", "tsconfig.json": return "Site build settings"
-        case ProfileLinksLayoutMigration.layoutPath: return "Page layout"
+        case ProfileLinksLayoutMigration.layoutPath, "src/layouts/BlogPost.astro", "src/layouts/Hentry.astro",
+             "src/layouts/Hreview.astro": return "Page layout"
         case EntrySettingsMigration.configPath: return "Settings for your entries"
         default:
             if relativePath.hasPrefix("worker/") { return "Server code" }

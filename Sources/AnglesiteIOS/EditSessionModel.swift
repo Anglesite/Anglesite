@@ -62,9 +62,9 @@ public final class EditSessionModel {
     public var isSessionActive: Bool { runtime != nil }
 
     private let pairedMacs: () throws -> [PairedDevice]
-    private let makeRuntime: @MainActor () -> any SiteRuntime
+    private let makeRuntime: @MainActor @Sendable () -> any SiteRuntime
     private let lastMacContact: @Sendable () async -> Date?
-    private let onPhaseChange: @MainActor (Phase) -> Void
+    private let onPhaseChange: @MainActor @Sendable (Phase) -> Void
 
     private var runtime: (any SiteRuntime)?
     private var observationTask: Task<Void, Never>?
@@ -85,9 +85,9 @@ public final class EditSessionModel {
         siteID: UUID,
         siteDisplayName: String,
         pairedMacs: @escaping () throws -> [PairedDevice],
-        makeRuntime: @escaping @MainActor () -> any SiteRuntime,
+        makeRuntime: @escaping @MainActor @Sendable () -> any SiteRuntime,
         lastMacContact: @escaping @Sendable () async -> Date? = { nil },
-        onPhaseChange: @escaping @MainActor (Phase) -> Void = { _ in }
+        onPhaseChange: @escaping @MainActor @Sendable (Phase) -> Void = { _ in }
     ) {
         self.siteID = siteID
         self.siteDisplayName = siteDisplayName

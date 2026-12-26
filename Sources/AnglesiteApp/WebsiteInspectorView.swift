@@ -77,6 +77,9 @@ struct WebsiteInspectorView: View {
                             .font(.caption)
                             .foregroundStyle(.secondary)
                     }
+                    if paid {
+                        BudgetAlertNote(font: .caption)
+                    }
                 }
                 ForEach(Array(model.saveFailures.enumerated()), id: \.offset) { _, failure in
                     FailureNote(failure: failure, font: .callout)

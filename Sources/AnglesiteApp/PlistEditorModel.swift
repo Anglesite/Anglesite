@@ -2031,7 +2031,7 @@ final class PlistEditorModel {
             inboxCaptureFailure = OwnerFacingCopy.failure(
                 String(localized: "Anglesite couldn't read your Cloudflare sign-in."),
                 safe: String(localized: "Nothing was changed."),
-                next: String(localized: "Sign out of Cloudflare in Settings, sign in again at the next Publish Site, then try again."),
+                next: String(localized: "Sign in again in Settings ▸ Advanced, then try again."),
                 error: error)
             return
         }
@@ -2042,7 +2042,7 @@ final class PlistEditorModel {
             inboxCaptureFailure = OwnerFacingCopy.failure(CloudflareTokenMessage.notFoundWithHint)
             return
         case .notAllowed, .unknown:
-            inboxCaptureFailure = OwnerFacingCopy.failure(String(localized: "Your Cloudflare sign-in doesn't allow Anglesite to store messages. Sign out of Cloudflare in Settings, sign in again at the next Publish Site, then try again."))
+            inboxCaptureFailure = OwnerFacingCopy.failure(String(localized: "Your Cloudflare sign-in doesn't allow Anglesite to store messages. Sign in again in Settings ▸ Advanced, then try again."))
             return
         }
         var settings = (try? await store.load()) ?? workerSettings

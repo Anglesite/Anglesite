@@ -107,13 +107,14 @@ struct StandardSiteGraphPublishLogTests {
         #expect(loaded.entries.first?.sourceFile == "src/content/blogroll/friend.md")
     }
 
-    @Test("record(_:) replaces an existing entry with the same sourceFile")
-    func recordDedupsBySourceFile() {
+    @Test("record(_:) replaces an existing entry with the same uri, and keeps a file's earlier record")
+    func recordDedupsByURI() {
         var log = StandardSiteGraphPublishLog()
-        log.record(.init(sourceFile: "a.md", uri: "at://one", lastPublishedAt: Date()))
-        log.record(.init(sourceFile: "a.md", uri: "at://two", lastPublishedAt: Date()))
-        #expect(log.entries.count == 1)
-        #expect(log.entries.first?.uri == "at://two")
+        log.record(.init(sourceFile: "a.md", uri: "at://one", lastPublishedAt: Date(timeIntervalSince1970: 1)))
+        log.record(.init(sourceFile: "a.md", uri: "at://one", lastPublishedAt: Date(timeIntervalSince1970: 2)))
+        #expect(log.entries.map(\.lastPublishedAt) == [Date(timeIntervalSince1970: 2)])
+        log.record(.init(sourceFile: "a.md", uri: "at://two", lastPublishedAt: Date(timeIntervalSince1970: 3)))
+        #expect(log.entries.map(\.uri) == ["at://one", "at://two"])
     }
 
     @Test("load returns nil when no file exists yet")
@@ -218,6 +219,33 @@ struct StandardSiteGraphPublishCommandTests {
 
         let log = try #require(StandardSiteGraphPublishLog.load(from: site.config))
         #expect(log.entries.count == 1)
+    }
+
+    @Test("the record has a TID, and replaces one that an earlier version wrote under another key (#2819)")
+    func replacesEarlierKey() async throws {
+        let file = "src/content/blogroll/friend.md"
+        let site = try makeSite(blogroll: ["friend.md": "---\nname: Friend\nurl: https://friend.example\naddedDate: 2026-08-01\n---\n"])
+        defer { try? FileManager.default.removeItem(at: site.root) }
+        let earlier = "at://did:plc:owner/site.standard.graph.subscription/anglesite-a92ace6d4a9412bb"
+        try StandardSiteGraphPublishLog(entries: [.init(sourceFile: file, uri: earlier, lastPublishedAt: Date())])
+            .save(to: site.config)
+        let stub = APIStub()
+        let command = StandardSiteGraphPublishCommand(credentials: { _, _ in credentials }, transport: { try await stub.respond($0) }, thirdPartyTransport: { try await stub.respond($0) })
+
+        // The friend's site doesn't answer: nothing replaces the record, so it stays.
+        await command.publish(siteID: "site-1", siteDirectory: site.source, configDirectory: site.config)
+        #expect(await stub.count(path: "/xrpc/com.atproto.repo.deleteRecord") == 0)
+
+        await stub.set(wellKnown: "friend.example", status: 200, body: "at://did:plc:friend/site.standard.publication/3abc\n")
+        await command.publish(siteID: "site-1", siteDirectory: site.source, configDirectory: site.config)
+        await command.publish(siteID: "site-1", siteDirectory: site.source, configDirectory: site.config)
+
+        let key = ATProtoRecordKey.make(seed: "site-1\n\(file)")
+        #expect(await stub.bodies(path: "/xrpc/com.atproto.repo.putRecord").map { $0["rkey"] as? String } == [key, key])
+        #expect(await stub.bodies(path: "/xrpc/com.atproto.repo.deleteRecord").map { $0["rkey"] as? String }
+            == ["anglesite-a92ace6d4a9412bb"])
+        #expect(StandardSiteGraphPublishLog.load(from: site.config)?.entries.map(\.uri)
+            == ["at://did:plc:owner/site.standard.graph.subscription/\(key)"])
     }
 
     @Test("skips, without failing the pass, when the target has no standard.site well-known file")

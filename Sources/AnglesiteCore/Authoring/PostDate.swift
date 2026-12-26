@@ -48,12 +48,8 @@ enum PostDate: Equatable, Sendable {
     /// - Parameter text: The value from the frontmatter.
     /// - Returns: The date, or `nil` for any other form.
     static func date(from text: String) -> Date? {
-        var text = text[...]
-        // `Frontmatter` leaves a comment after the value, and then the value's quotes too.
-        if let comment = text.firstRange(of: " #") {
-            text = Frontmatter.unquote(text[..<comment.lowerBound].trimmingCharacters(in: .whitespaces))[...]
-        }
-        text = text.trimmingCharacters(in: .whitespaces)[...]
+        // The editor's text can have a comment after the value, and then the value's quotes too.
+        var text = Frontmatter.unquote(Frontmatter.withoutComment(text)).trimmingCharacters(in: .whitespaces)[...]
         // `(Pacific Daylight Time)`, which JavaScript writes after a time.
         if text.hasSuffix(")"), let note = text.firstIndex(of: "(") {
             text = text[..<note].trimmingCharacters(in: .whitespaces)[...]

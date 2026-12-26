@@ -11,6 +11,7 @@ import { tmpdir } from "node:os";
 import { join, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
 import { execFileSync } from "node:child_process";
+import { standardSiteDocumentURI } from "../../scripts/standard-site.ts";
 
 // Resources/Template/ — two `..` up from src/layouts/
 const TEMPLATE_ROOT = join(dirname(fileURLToPath(import.meta.url)), "..", "..");
@@ -125,7 +126,7 @@ test("BaseLayout emits Open Graph and Twitter Card tags", async (t) => {
     await mkdir(join(fixtureDir, "public/images"), { recursive: true });
     await writeFile(join(fixtureDir, "public/images/small.gif"), gif(800, 600));
     await writeFile(join(fixtureDir, "public/images/shop.gif"), gif(1600, 900));
-    await writeFile(join(fixtureDir, ".site-config"), "SITE_NAME=Fixture Bakery\nLANG=en-US\n", "utf8");
+    await writeFile(join(fixtureDir, ".site-config"), "SITE_NAME=Fixture Bakery\nLANG=en-US\nATPROTO_DID=did:plc:bakery\nATPROTO_SITE_ID=site-1\n", "utf8");
     // Typed without the final slash (#2667).
     const profile = { name: "Fixture Bakery", url: "https://bakery.example" };
     await writeFile(join(fixtureDir, "src/data/profile.json"), JSON.stringify(profile), "utf8");
@@ -196,6 +197,18 @@ test("BaseLayout emits Open Graph and Twitter Card tags", async (t) => {
       assert.equal(meta(article, "article:modified_time"), "2026-06-08T00:00:00.000Z");
       const neverUpdated = await page(fixtureDir, "blog/welcome-to-your-blog");
       assert.equal(meta(neverUpdated, "article:modified_time"), undefined);
+    });
+
+    await t.test("a page names the Standard.site record that the app writes for its entry (#2819)", async () => {
+      const record = async (path: string) =>
+        (await page(fixtureDir, path)).match(/<link\b[^>]*\brel="site\.standard\.document"[^>]*\bhref="([^"]*)"/)?.[1];
+      const uri = (path: string, date?: Date) => standardSiteDocumentURI("did:plc:bakery", "site-1", path, date);
+      // One for each layout: BlogPost, Hentry, Hreview and Hevent.
+      assert.equal(await record("blog/updated-post"), uri("/blog/updated-post/", new Date("2026-01-02")));
+      assert.equal(await record("articles/updated-article"), uri("/articles/updated-article/", new Date("2026-01-03")));
+      assert.equal(await record("reviews/hello-review"), uri("/reviews/hello-review/", new Date("2026-01-01")));
+      assert.equal(await record("events/hello-event"), uri("/events/hello-event/"));
+      assert.equal(await record("."), undefined);
     });
 
     await t.test("the footer links the owner's address as the Fediverse profile has it (#2667)", async () => {

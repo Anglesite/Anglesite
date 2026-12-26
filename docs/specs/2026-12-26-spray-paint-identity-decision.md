@@ -52,7 +52,7 @@ The owner chose this on 2026-12-26, in three rounds of drawings:
 - **Loading screen** (`StartupProgressView`). The three panels start as chalk outlines and fill with
   paint. The yellow comes on only in the last panel, when the site is ready. That panel is a punk
   concert: a crowd with raised fists stands below the lit mark, and no hand covers the mark. The
-  messages, the tips, Show Logs and the modem sound do not change.
+  tips and the modem sound do not change. The status line and Show Logs have a section below.
 - **Publish drawer.** The 18-point strip there keeps its symbols, and its last cell shows the icon.
   Nothing in it moves.
 
@@ -78,6 +78,19 @@ The still pictures are the first pictures of the loops, so nothing jumps when a 
 is 32 pictures side by side on one sheet, 24 of them in a second. The two sheets of a person are the
 scene in motion and the still scene with moving gas.
 
+## Status line and log
+
+- **Status line** (`StartupTerminalLine`). A terminal of one line, with blue text in Syne Mono. It
+  shows text memes of the early internet, in the spirit of the loading messages of city-building
+  games. `StartupQuips` has a list for each phase, and says which jokes to leave out.
+- **The hidden part.** Under the pointer, or after a click, the log of this start rushes through the
+  same line. There is no hint of it on the screen, on purpose.
+- **Show Logs** (`StartupLogReader`). A disclosure under the tip opens the log of this start, and a
+  button there opens the Debug pane. Both show the same lines as the Debug pane, with nothing hidden.
+- **Font.** Syne Mono has the SIL Open Font License 1.1. The file is in `Resources/Fonts`, unchanged,
+  with its license beside it, and Acknowledgments lists it. The system's monospaced font draws the
+  characters that it lacks, such as box lines.
+
 ## Accessibility
 
 - All text on the wall is white, or white at 80 percent for text that ranks lower. The table gives the
@@ -92,6 +105,9 @@ scene in motion and the still scene with moving gas.
   borders stronger.
 - Reduce Motion removes the fade of the panels and all the motion above. Dim Flashing Lights keeps the
   neon sign steady.
+- VoiceOver reads the plain name of the phase in place of the joke. The hidden part is silent there,
+  because the log reader shows the same log. With Reduce Motion, the line shows only the newest log
+  line, and its cursor doesn't blink. Its text has a contrast of 8.8:1.
 - The pictures are decorative. VoiceOver reads "Progress: 2 of 3 steps complete" for the panels, as
   before.
 

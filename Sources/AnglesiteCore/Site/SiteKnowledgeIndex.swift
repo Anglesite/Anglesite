@@ -455,14 +455,7 @@ public actor SiteKnowledgeIndex {
     private static func bodyText(from source: String) -> String {
         let normalized = source.replacingOccurrences(of: "\r\n", with: "\n")
         var lines = normalized.components(separatedBy: "\n")
-        guard lines.first?.trimmingCharacters(in: .whitespacesAndNewlines) == "---" else {
-            return normalized
-        }
-        guard let closing = lines.dropFirst().firstIndex(where: {
-            $0.trimmingCharacters(in: .whitespacesAndNewlines) == "---"
-        }) else {
-            return normalized
-        }
+        guard let closing = Frontmatter.closingFenceIndex(of: lines) else { return normalized }
         for index in 0...closing {
             lines[index] = ""
         }

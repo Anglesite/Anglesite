@@ -20,6 +20,10 @@ final class StartupProgressModel {
     /// `phase`/`fraction`/`message`, which still report `.ready` immediately — only the view's
     /// swap decision is delayed.
     private(set) var isShowingCompletionHold = false
+    /// The log of this start, oldest line first: the site's lines from both of its streams. The Debug
+    /// pane has every source, and the lines from before.
+    private(set) var log: [LogCenter.LogLine] = []
+    static let logCapacity = 500
 
     private let timingStore: StartupTimingStore
     private let logCenter: LogCenter
@@ -94,6 +98,7 @@ final class StartupProgressModel {
         self.siteID = siteID
         estimator = StartupProgressEstimator(profile: timingStore.profile(for: siteID))
         estimator.ingest(runtimeState: .starting(siteID: siteID), at: clock())
+        log = []
         soundEffect.play()
         publish()
         subscribeToLogs(siteID: siteID)
@@ -113,13 +118,21 @@ final class StartupProgressModel {
             for await line in subscription.stream {
                 guard let self else { break }
                 if Task.isCancelled { break }
-                guard line.source == source, line.stream == .stdout else { continue }
+                guard line.source == source else { continue }
                 guard self.estimator.isActive else { break }
+                self.record(line)
+                guard line.stream == .stdout else { continue }
                 self.estimator.ingest(logText: line.text, at: self.clock())
                 self.publish()
             }
             subscription.cancel()
         }
+    }
+
+    private func record(_ line: LogCenter.LogLine) {
+        guard !line.plainText.isEmpty else { return }
+        log.append(line)
+        if log.count > Self.logCapacity { log.removeFirst(log.count - Self.logCapacity) }
     }
 
     /// Keeps `isShowingCompletionHold` true for ~0.5s after `.ready`, then clears it. `stop()`
