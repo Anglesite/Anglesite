@@ -859,7 +859,9 @@ jobs:
     # two more macOS runner slots — see those steps).
     # Headroom for the test lock: on the self-hosted Mac, build-test can wait for another
     # runner's test step or the nightly's before its own starts.
-    timeout-minutes: 40
+    # 60, not 40, since #128: a cold hosted run on `xcode-27` needs 34 minutes before the release
+    # build, and that build was not complete 10 minutes later.
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
