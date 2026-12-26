@@ -8,11 +8,11 @@ import WebKit
 /// (it needs a WebSocket), so the owner reloads the preview to see a change.
 @MainActor
 public final class RemotePreviewSchemeHandler: NSObject, WKURLSchemeHandler {
-    private let loader: @MainActor () async -> (any RemotePreviewLoading)?
+    private let loader: @MainActor @Sendable () async -> (any RemotePreviewLoading)?
     private var loads: [ObjectIdentifier: Task<Void, Never>] = [:]
 
     /// - Parameter loader: The current connection's loader, or `nil` when there is none.
-    public init(loader: @escaping @MainActor () async -> (any RemotePreviewLoading)?) {
+    public init(loader: @escaping @MainActor @Sendable () async -> (any RemotePreviewLoading)?) {
         self.loader = loader
     }
 
