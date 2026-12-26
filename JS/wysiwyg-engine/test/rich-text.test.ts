@@ -22,6 +22,31 @@ function setBody(html: string): Element {
 }
 
 describe("runsFromElement", () => {
+  it.each([
+    ["Open daily.<br>Closed Mondays.", "Open daily. Closed Mondays."],
+    ["Open daily.<div>Closed Mondays.</div>", "Open daily. Closed Mondays."],
+    ["<div>One</div><div><br></div><div>Two</div>", "One Two"],
+    ["<ul><li>One</li><li>Two</li></ul>", "One Two"],
+    ["One <br>Two", "One Two"],
+    ["One<br> Two", "One Two"],
+    ["One<br>", "One"],
+    ["<br>One", "One"],
+  ])("reads the line break in %s as one space (#2831)", (html, text) => {
+    const root = setBody(html);
+    const before = root.innerHTML;
+    expect(runsFromElement(root)).toEqual([{ kind: "text", text }]);
+    expect(root.innerHTML).toBe(before);
+  });
+
+  it("keeps formatting on each side of a line break (#2831)", () => {
+    expect(runsFromElement(setBody("Open <strong>daily.</strong><br>Closed <em>Mondays</em>"))).toEqual([
+      { kind: "text", text: "Open " },
+      { kind: "strong", text: "daily." },
+      { kind: "text", text: " Closed " },
+      { kind: "em", text: "Mondays" },
+    ]);
+  });
+
   it("reads plain text as a single text run", () => {
     expect(runsFromElement(setBody("Hello world"))).toEqual([{ kind: "text", text: "Hello world" }]);
   });
@@ -91,7 +116,7 @@ describe("runsFromElement", () => {
 
   it("flattens unrecognized markup to its text content — the honest-runs backstop", () => {
     const root = setBody('<div>block</div><span style="color:red">styled</span>');
-    expect(runsFromElement(root)).toEqual([{ kind: "text", text: "blockstyled" }]);
+    expect(runsFromElement(root)).toEqual([{ kind: "text", text: "block styled" }]);
   });
 
   it("merges adjacent text runs produced by flattening", () => {
@@ -632,6 +657,56 @@ describe("RichTextEditor", () => {
 
     expect(editor.activeBlockId).toBeNull();
     expect(el.contentEditable).toBe("false");
+  });
+
+  describe("Return in a text edit (#2831)", () => {
+    function edit(): { editor: RichTextEditor; engine: WysiwygEngine; el: HTMLElement } {
+      document.body.innerHTML = `<p ${BLOCK_ID_ATTR}="t1">Hello</p>`;
+      const model = makeTextModel();
+      const engine = new WysiwygEngine(model, new FixtureHost(model));
+      const editor = new RichTextEditor(engine);
+      editor.enter("t1");
+      return { editor, engine, el: document.querySelector(`[${BLOCK_ID_ATTR}="t1"]`) as HTMLElement };
+    }
+
+    it.each([false, true])("saves the text and ends the edit, with no line break (Shift: %s)", async (shiftKey) => {
+      const { editor, engine, el } = edit();
+      const documentListener = vi.fn();
+      document.addEventListener("keydown", documentListener);
+      el.textContent = "Hello world";
+      el.dispatchEvent(new Event("input", { bubbles: true }));
+
+      const event = new KeyboardEvent("keydown", { key: "Enter", shiftKey, bubbles: true, cancelable: true });
+      el.dispatchEvent(event);
+      document.removeEventListener("keydown", documentListener);
+
+      expect(event.defaultPrevented).toBe(true);
+      expect(editor.activeBlockId).toBeNull();
+      // `KeyboardNavigation` listens there, and Return on a selected block starts an edit.
+      expect(documentListener).not.toHaveBeenCalled();
+      await vi.waitFor(() =>
+        expect(engine.modelSync.getBlock("t1")?.richText).toEqual([{ kind: "text", text: "Hello world" }]),
+      );
+    });
+
+    it.each([{ isComposing: true }, { keyCode: 229 }])("leaves Return to an input method (%o)", (init) => {
+      const { editor, el } = edit();
+      const event = new KeyboardEvent("keydown", { key: "Enter", ...init, bubbles: true, cancelable: true });
+      el.dispatchEvent(event);
+      expect(event.defaultPrevented).toBe(false);
+      expect(editor.activeBlockId).toBe("t1");
+    });
+
+    it.each(["insertParagraph", "insertLineBreak"])("stops %s from any other source", (inputType) => {
+      const { editor, el } = edit();
+      const event = new InputEvent("beforeinput", { inputType, bubbles: true, cancelable: true });
+      el.dispatchEvent(event);
+      expect(event.defaultPrevented).toBe(true);
+      const typing = new InputEvent("beforeinput", { inputType: "insertText", bubbles: true, cancelable: true });
+      el.dispatchEvent(typing);
+      expect(typing.defaultPrevented).toBe(false);
+      expect(editor.activeBlockId).toBe("t1");
+    });
   });
 
   it("exiting via Escape stops the event from reaching a document-level listener", () => {

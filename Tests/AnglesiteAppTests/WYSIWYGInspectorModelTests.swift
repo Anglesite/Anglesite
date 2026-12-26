@@ -44,7 +44,7 @@ struct WYSIWYGInspectorModelTests {
         let (controller, blockId) = Self.makeController(componentName: "Callout")
         let model = WYSIWYGInspectorModel(controller: controller, blockId: blockId)
 
-        #expect(model.descriptors.map(\.name).sorted() == ["accentColor", "emphasis", "title"])
+        #expect(model.descriptors.map(\.name).sorted() == ["title", "variant"])
     }
 
     @Test("descriptors is empty for a component with no palette match")
@@ -97,10 +97,10 @@ struct WYSIWYGInspectorModelTests {
 
     @Test("boolValue defaults to false for a prop not yet set on the block")
     func boolValueDefaultsFalse() {
-        let (controller, blockId) = Self.makeController(componentName: "Callout")
+        let (controller, blockId) = Self.makeController(componentName: "AudioPlayer")
         let model = WYSIWYGInspectorModel(controller: controller, blockId: blockId)
 
-        #expect(model.boolValue(for: "emphasis") == false)
+        #expect(model.boolValue(for: "download") == false)
     }
 
     @Test("licenseSectionState is nil for a non-img block")

@@ -488,7 +488,9 @@ func performWYSIWYGPaletteDrop(
         return
     }
     let newId = UUID().uuidString
-    let content = BlockNodeContent(kind: payload.kind, componentName: payload.componentName, props: [:], slots: [:], sourceSpan: [0, 0])
+    let content = BlockNodeContent(
+        kind: payload.kind, componentName: payload.componentName, props: [:], slots: [:], sourceSpan: [0, 0],
+        manifestName: payload.manifestName)
     let result = await controller.submit(.insertBlock(parentId: target.parentId, slot: target.slot, index: target.index, newId: newId, block: content))
     switch result {
     case .applied:
