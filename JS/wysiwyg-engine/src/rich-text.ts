@@ -77,7 +77,7 @@ function trimEnd(runs: RichTextRun[], end: "start" | "end"): RichTextRun[] {
     trimmed = { ...run, text: children.map((child) => child.text).join(""), children };
   } else {
     // Also a non-breaking space, which is what a browser puts in for a space typed at the end.
-    trimmed = { ...run, text: run.text.replace(end === "start" ? /^\s+/ : /\s+$/, "") };
+    trimmed = { ...run, text: end === "start" ? run.text.trimStart() : run.text.trimEnd() };
   }
   const rest = runs.filter((_, i) => i !== at);
   if (trimmed.text === "") return trimEnd(rest, end);
