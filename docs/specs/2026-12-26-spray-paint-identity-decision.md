@@ -58,8 +58,14 @@ no AOL artwork, logo or name is in the app.
 
 ## Accessibility
 
-- All text on the wall is white or a white opacity. White on the lightest part of the wall has a
-  contrast of at least 13:1.
+- All text on the wall is white, or white at 80 percent for text that ranks lower. The table gives the
+  contrast on the lightest part of each picture, with single-pixel grain smoothed out:
+
+  | Text | About window | Loading screen, no light | Loading screen, full light |
+  |---|---|---|---|
+  | White | 14.7:1 | 12.9:1 | 11.3:1 |
+  | White at 80 percent | 9.9:1 | 8.9:1 | 7.8:1 |
+
 - Increase Contrast removes the texture and the light from the loading screen and makes the panel
   borders stronger.
 - Reduce Motion removes the fade of the panels.

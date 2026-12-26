@@ -288,7 +288,6 @@ def panel(kind, lit, sign, px=448):
     if kind == 'group':
         m = np.asarray(Image.fromarray((srgb(sign).clip(0,1)*255).astype(np.uint8)).resize((px, px), Image.LANCZOS), np.float32)/255
         rgb = lin(m)
-        g = rgb.mean(-1)
         if not lit: rgb = lin(np.repeat((m@np.array([.2,.3,.5]))[..., None], 3, 2)*np.array([.62,.68,.9]))*.22+alb*.10
         ppl = []
         for x, y, r in [(270, 812, 62), (512, 770, 70), (754, 818, 62)]:
@@ -299,7 +298,7 @@ def panel(kind, lit, sign, px=448):
             body = hexc('#04060f')+rim[..., None]*(hexc('#4d9dff')*1.1 if lit else hexc('#56618a')*.5)
             rgb = rgb*(1-a)+body*a
         return tonemap(rgb)
-    d = figure(cv, kind); m = np.clip(.5-d/aa, 0, 1)
+    d = figure(cv, kind)
     if not lit:
         ln = np.exp(-(d/6)**2)*np.clip(.75+.35*cv.noise(2.2), 0, 1)
         return tonemap(alb*.30*(1-ln[..., None]*.8)+ln[..., None]*hexc('#6f7da8')*.62)

@@ -133,6 +133,6 @@ private struct PaintedPanel: View {
             .clipShape(shape)
             .overlay(shape.stroke(isLit ? SprayPaint.litBlue : unlitBorder, lineWidth: isLit ? 1.5 : 1))
             .shadow(color: isLit ? SprayPaint.electricBlue.opacity(0.8) : .clear, radius: 9)
-            .animation(reduceMotion ? nil : .easeInOut(duration: 0.35), value: isLit)
+            .animation(reduceMotion ? nil : SprayPaint.lightUp, value: isLit)
     }
 }

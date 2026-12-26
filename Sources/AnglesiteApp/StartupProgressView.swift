@@ -45,6 +45,8 @@ struct StartupProgressView: View {
         .frame(maxWidth: 360)
         .animation(.easeInOut(duration: 0.2), value: model.fraction)
         .padding(20)
+        // Sets what `.secondary` means for everything on the wall, the tip card included.
+        .foregroundStyle(.white, SprayPaint.quietText)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background(SprayWallBackground(glow: Double(model.phase.panelFillCount) / 3))
         .environment(\.colorScheme, .dark)

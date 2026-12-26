@@ -42,12 +42,18 @@ struct SprayPaintIdentityTests {
                 "CFBundleVersion": "45",
                 "NSHumanReadableCopyright": "Copyright © 2026 Example.",
             ],
-            system: "Version 27.0")
+            system: "27.2")
         #expect(info.name == BuildInfo.appName)
         #expect(info.version == "1.2.3")
         #expect(info.build == "45")
         #expect(info.phase == BuildInfo.phase)
-        #expect(info.system == "Version 27.0")
+        #expect(info.system == "27.2")
         #expect(info.copyright == "Copyright © 2026 Example.")
+    }
+
+    @Test("The macOS version is only its number")
+    func systemVersion() {
+        #expect(AboutInfo.number(of: OperatingSystemVersion(majorVersion: 27, minorVersion: 2, patchVersion: 0)) == "27.2")
+        #expect(AboutInfo.number(of: OperatingSystemVersion(majorVersion: 27, minorVersion: 2, patchVersion: 1)) == "27.2.1")
     }
 }

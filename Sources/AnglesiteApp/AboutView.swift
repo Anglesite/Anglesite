@@ -21,7 +21,14 @@ struct AboutInfo: Equatable {
     static var current: AboutInfo {
         AboutInfo(
             infoDictionary: Bundle.main.infoDictionary ?? [:],
-            system: ProcessInfo.processInfo.operatingSystemVersionString)
+            system: number(of: ProcessInfo.processInfo.operatingSystemVersion))
+    }
+
+    /// "27.2", or "27.2.1" when there is a patch. `operatingSystemVersionString` starts with a word
+    /// for "Version" in the owner's language, which doesn't fit after "macOS".
+    static func number(of version: OperatingSystemVersion) -> String {
+        let number = "\(version.majorVersion).\(version.minorVersion)"
+        return version.patchVersion == 0 ? number : "\(number).\(version.patchVersion)"
     }
 }
 
@@ -41,12 +48,12 @@ struct AboutView: View {
                 .font(.body.weight(.medium))
             Text("Phase \(info.phase) · macOS \(info.system)")
                 .font(.system(size: NSFont.smallSystemFontSize, design: .monospaced))
-                .foregroundStyle(.white.opacity(0.8))
+                .foregroundStyle(SprayPaint.quietText)
             Button("Acknowledgments", action: showAcknowledgments)
                 .padding(.vertical, 8)
             Text(verbatim: info.copyright)
                 .font(.caption)
-                .foregroundStyle(.white.opacity(0.8))
+                .foregroundStyle(SprayPaint.quietText)
         }
         .multilineTextAlignment(.center)
         .foregroundStyle(.white)

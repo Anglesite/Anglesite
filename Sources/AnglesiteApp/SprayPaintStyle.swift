@@ -9,6 +9,11 @@ enum SprayPaint {
     static let electricBlue = Color(red: 0.04, green: 0.23, blue: 1)
     /// The lit core of the paint: light enough for thin lines and small shapes on the wall.
     static let litBlue = Color(red: 0.47, green: 0.78, blue: 1)
+    /// How paint and its light come on. One curve, so that a panel and the wall round it light up together.
+    static let lightUp = Animation.easeInOut(duration: 0.35)
+    /// Text on the wall that ranks below the main text. The system's secondary color has too little
+    /// contrast left where the light is brightest.
+    static let quietText = Color.white.opacity(0.8)
     /// The wall with no texture and no light. Every text on the wall is white or a white opacity.
     static let wall = Color(red: 0.11, green: 0.13, blue: 0.17)
 }
@@ -21,6 +26,7 @@ struct SprayWallBackground: View {
     /// How much light falls on the wall, from 0 to 1.
     var glow: Double
     @Environment(\.colorSchemeContrast) private var contrast
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
         SprayPaint.wall
@@ -30,8 +36,10 @@ struct SprayWallBackground: View {
                         .resizable()
                         .scaledToFill()
                     RadialGradient(
-                        colors: [SprayPaint.electricBlue.opacity(0.32 * glow), .clear],
+                        colors: [SprayPaint.electricBlue.opacity(0.32), .clear],
                         center: .center, startRadius: 0, endRadius: 520)
+                        .opacity(glow)
+                        .animation(reduceMotion ? nil : SprayPaint.lightUp, value: glow)
                 }
             }
             .clipped()
