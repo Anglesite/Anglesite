@@ -123,7 +123,7 @@ public struct PageEntityQuery: EntityStringQuery {
     public func defaultResult() async -> PageEntity? { nil }
 }
 
-#if os(macOS) && compiler(>=6.4)
+#if os(macOS)
 /// Lets Spotlight ask for pages again when its index has a problem.
 extension PageEntityQuery: IndexedEntityQuery {
     /// Writes these pages again, and removes the ones that no longer exist.
@@ -297,7 +297,7 @@ public struct PostEntityQuery: EntityStringQuery {
     public func defaultResult() async -> PostEntity? { nil }
 }
 
-#if os(macOS) && compiler(>=6.4)
+#if os(macOS)
 /// Lets Spotlight ask for posts again when its index has a problem.
 extension PostEntityQuery: IndexedEntityQuery {
     /// Writes these posts again, and removes the ones that no longer exist.
@@ -433,7 +433,7 @@ public struct ImageEntityQuery: EntityStringQuery {
     public func defaultResult() async -> ImageEntity? { nil }
 }
 
-#if os(macOS) && compiler(>=6.4)
+#if os(macOS)
 /// Lets Spotlight ask for images again when its index has a problem.
 extension ImageEntityQuery: IndexedEntityQuery {
     /// Writes these images again, and removes the ones that no longer exist.

@@ -3,8 +3,8 @@ name: macOS self-hosted nightly
 # The suites ci.yml does not run (#1822, owner decision 2026-09-04): the container suites gated
 # on ANGLESITE_CONTAINER_TESTS, which no ci.yml lane sets. It runs the whole package's tests with
 # them, in one `swift test`, on the owner's self-hosted Apple-silicon Mac, against `main`, once a
-# night. (ci.yml's xcode27-compile lane runs the Swift 6.4-only targets, AnglesiteAppTests and
-# AnglesiteIntentsTests, on every Swift PR.)
+# night. (ci.yml's xcode27-compile lane runs AnglesiteAppTests and AnglesiteIntentsTests on every
+# Swift PR.)
 #
 # Non-blocking by design: it is not part of ci.yml, so it can never be in the `ci` job's
 # `needs`, and a failure opens or updates one tracking issue instead of failing a PR — the same
@@ -85,7 +85,7 @@ jobs:
           xcode-select -p
           swift --version
           if ! swift --version 2>&1 | grep -Eq 'Swift version (6\.([4-9]|[1-9][0-9])|[7-9]\.|[1-9][0-9]+\.)'; then
-            echo "::error title=Wrong toolchain::This lane exists to run the Swift 6.4-only targets. Select Xcode 27 or later on the runner (xcode-select -s)."
+            echo "::error title=Wrong toolchain::The package needs Swift 6.4 to compile. Select Xcode 27 or later on the runner (xcode-select -s)."
             exit 1
           fi
 

@@ -2,8 +2,8 @@ import Foundation
 import Testing
 @testable import AnglesiteCore
 
-// FoundationModels is absent on the CI runner; these only compile/run under Xcode 27.
-#if compiler(>=6.4) && canImport(FoundationModels)
+// Gated like the type under test: FoundationModels exists only on Apple platforms.
+#if canImport(FoundationModels)
 @Suite struct FoundationModelDeploySummarizerTests {
     @Test func promptIncludesTheLog() {
         let prompt = FoundationModelDeploySummarizer.prompt(for: "✘ [ERROR] Could not resolve \"./x\"")
@@ -41,8 +41,8 @@ import Testing
 #endif
 
 @Suite struct DeploySummarizerFactoryTests {
-    // A whitespace-only log returns nil on both toolchains, for different reasons: under Xcode 27
-    // the real conformer short-circuits before any model call; on CI the Noop returns nil for any
+    // A whitespace-only log returns nil on every platform, for different reasons: on Apple's the
+    // real conformer short-circuits before any model call; elsewhere the Noop returns nil for any
     // input. Either way the assertion holds everywhere and never invokes Apple Intelligence.
     @Test func makeDefaultProductReturnsNilForEmptyLog() async {
         let result = await DeploySummarizerFactory.makeDefault().summarize(

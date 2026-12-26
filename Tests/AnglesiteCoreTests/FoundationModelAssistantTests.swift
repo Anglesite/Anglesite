@@ -6,11 +6,11 @@ import UniformTypeIdentifiers
 @testable import AnglesiteCore
 import AnglesiteSiteModel
 
-// Gated like the type under test (#128). Capability/tier assertions run on any toolchain≥6.4;
+// Gated like the type under test. Capability/tier assertions need no model;
 // the generate/generateStructured tests are live-model by design (Apple's FoundationModels
 // exposes no fake/mock session to substitute) and skip when unavailable. Registered in
 // scripts/lib/live-model-tests.sh so local full runs serialize on the on-device model (#1594).
-#if compiler(>=6.4) && canImport(FoundationModels)
+#if canImport(FoundationModels)
 import FoundationModels
 
 /// `.serialized` because the live tests share the single on-device model: run concurrently

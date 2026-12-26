@@ -77,9 +77,9 @@ public struct EffectClosestMatcher: Sendable {
     }
 }
 
-// Gated to the Xcode-27 toolchain (FoundationModels absent at runtime on CI, #128) and to
-// canImport for genuine off-Darwin portability (cross-platform port design §5).
-#if compiler(>=6.4) && canImport(FoundationModels)
+// Gated on canImport: FoundationModels exists only on Apple platforms (cross-platform port
+// design §5).
+#if canImport(FoundationModels)
 import FoundationModels
 
 extension EffectClosestMatcher {
@@ -110,7 +110,7 @@ extension EffectClosestMatcher {
 }
 #else
 extension EffectClosestMatcher {
-    /// Always `nil`: this toolchain or platform has no on-device model.
+    /// Always `nil`: this platform has no on-device model.
     ///
     /// - Parameters:
     ///   - siteID: Unused.

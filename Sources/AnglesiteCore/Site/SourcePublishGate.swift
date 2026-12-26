@@ -91,7 +91,7 @@ public struct SourcePublishGate: Sendable {
         self.runtime = runtime
         self.logCenter = logCenter
         // #1990: an async closure parameter must not default to a function reference — Swift 6.3.3
-        // (CI's Xcode 26.6) re-emits the synthesized default-argument closure in every client
+        // (Xcode 26.6) re-emits the synthesized default-argument closure in every client
         // module with a different context size and the linker mixes the copies, so the task
         // allocator aborts. Optional parameter, resolved here, is the safe shape.
         self.gitCommitBatch = gitCommitBatch ?? InboxSubmissionCommitter.processGitCommitBatch

@@ -33,7 +33,7 @@ struct RewriteBlockReplyTests {
 // Gated like the type under test — `RewriteBlockTool` is a FoundationModels `Tool`. The reply
 // logic above is model-free and always tested; the tool itself is exercised through a fake
 // `WYSIWYGBlockTextAccess` + `WritingHelpAssisting`.
-#if compiler(>=6.4) && canImport(FoundationModels)
+#if canImport(FoundationModels)
 
 @Suite("RewriteBlockTool")
 struct RewriteBlockToolTests {

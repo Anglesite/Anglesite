@@ -3,7 +3,7 @@ import Foundation
 @testable import AnglesiteCore
 @testable import AnglesiteSiteModel
 
-#if compiler(>=6.4)
+#if canImport(FoundationModels)
 import FoundationModels
 #endif
 

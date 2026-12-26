@@ -1,4 +1,4 @@
-#if compiler(>=6.4) && canImport(FoundationModels)
+#if canImport(FoundationModels)
 import Testing
 @testable import AnglesiteCore
 

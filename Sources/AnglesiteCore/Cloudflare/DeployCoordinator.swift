@@ -2,7 +2,7 @@ import Foundation
 
 /// The deploy-orchestration business logic that used to live inside `DeployModel.runDeploy` — an
 /// app-target `@MainActor` view model that can't be exercised by `swift test` on CI (only hosted
-/// `xcodebuild test` can run it, and that doesn't work on CI's older runners; see this repo's
+/// `xcodebuild test` can run it, and no CI lane does that; see this repo's
 /// CLAUDE.md build notes). #825 pulls the pieces that are pure orchestration — no SwiftUI, no
 /// observable state — out into this plain `AnglesiteCore` namespace so they get real
 /// `AnglesiteCoreTests` coverage, mirroring how `TokenOnboarding` was extracted for the same reason.

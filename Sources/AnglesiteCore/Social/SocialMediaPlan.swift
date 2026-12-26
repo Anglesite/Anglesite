@@ -9,7 +9,7 @@ public struct SocialPillar: Sendable, Equatable {
     /// One-sentence description of what the pillar covers, used to brief week generation.
     public let detail: String
     /// Memberwise initializer — the FM-generated pillar is converted to this plain value at the
-    /// planner boundary so the plan model stays toolchain-ungated.
+    /// planner boundary so the plan model needs no gate.
     public init(name: String, detail: String) {
         self.name = name
         self.detail = detail

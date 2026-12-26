@@ -2,7 +2,7 @@ import Testing
 import Foundation
 import AnglesiteTestSupport
 @testable import AnglesiteCore
-#if compiler(>=6.4) && canImport(FoundationModels)
+#if canImport(FoundationModels)
 import FoundationModels
 #endif
 
@@ -663,7 +663,7 @@ struct ExternalLLMBackendConversationTests {
         #expect(text == "Hello")
     }
 
-#if compiler(>=6.4) && canImport(FoundationModels)
+#if canImport(FoundationModels)
     @Test("generateStructured always throws unsupported")
     func generateStructuredThrows() async throws {
         let backend = makeBackend()

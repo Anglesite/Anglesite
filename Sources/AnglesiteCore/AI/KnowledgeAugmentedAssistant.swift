@@ -1,8 +1,8 @@
 import Foundation
 
-// Gated to the Xcode-27 toolchain (FoundationModels absent at runtime on CI, #128) and to
-// canImport for genuine off-Darwin portability (cross-platform port design §5).
-#if compiler(>=6.4) && canImport(FoundationModels)
+// Gated on canImport: FoundationModels exists only on Apple platforms (cross-platform port
+// design §5).
+#if canImport(FoundationModels)
 import FoundationModels
 #endif
 
@@ -57,10 +57,10 @@ public actor KnowledgeAugmentedAssistant: ConversationalAssistant {
         return try await base.generate(prompt: enriched, context: context)
     }
 
-    #if compiler(>=6.4) && canImport(FoundationModels)
+    #if canImport(FoundationModels)
     /// Guided generation with the same retrieval enrichment as the other entry points.
-    /// Gated with the rest of the FoundationModels surface (the `Generable` constraint only
-    /// exists on the Xcode-27 toolchain), matching the gate on the `ContentAssistant`
+    /// Gated with the rest of the FoundationModels surface (the `Generable` constraint
+    /// exists only on Apple platforms), matching the gate on the `ContentAssistant`
     /// requirement it satisfies.
     public func generateStructured<T: Generable & Sendable>(
         prompt: String,

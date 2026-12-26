@@ -1,7 +1,7 @@
 import Foundation
 
 /// The kind of change a natural-language instruction resolves to. Plain (no FoundationModels
-/// dependency) so the op-mapping compiles + tests on the CI toolchain.
+/// dependency) so the op-mapping compiles + tests on every platform.
 public enum InterpretedEditKind: String, Sendable, Equatable {
     /// Replace the element's text content.
     case text
@@ -12,7 +12,7 @@ public enum InterpretedEditKind: String, Sendable, Equatable {
 }
 
 /// A model-independent representation of an interpreted edit. The FM-backed interpreter (gated
-/// behind `#if compiler(>=6.4)`) produces this; the op-mapping below is pure and CI-tested.
+/// on `canImport(FoundationModels)`) produces this; the op-mapping below is pure and CI-tested.
 public struct InterpretedEdit: Sendable, Equatable {
     /// Which of the optional payload fields below are meaningful; `resolveOp()` enforces the
     /// per-kind requirements.
@@ -95,7 +95,7 @@ public struct InterpretedElementContext: Sendable, Equatable {
 }
 
 /// Seam between the intent and the on-device model. The live implementation is FM-backed and
-/// `#if compiler(>=6.4)`-gated; tests inject a fake returning a canned `InterpretedEdit`.
+/// `canImport(FoundationModels)`-gated; tests inject a fake returning a canned `InterpretedEdit`.
 public protocol EditInterpreting: Sendable {
     /// Interprets a natural-language `instruction` against `element` into a structured
     /// ``InterpretedEdit``. Throws ``EditInterpretationError`` when interpretation can't run

@@ -1,12 +1,8 @@
 import Foundation
 
-// `FoundationModels` ships in the macOS 26 SDK but is absent from GitHub's `macos-15`
-// runner at *runtime* — linking it into the package makes the whole test bundle fail to
-// `dlopen`. Gate it behind the Xcode-27 toolchain (Swift 6.4) so CI on Xcode 26.3 builds
-// and loads the reduced surface, while production (always Xcode 27) gets the full protocol.
-// Also gate on canImport for genuine off-Darwin portability (cross-platform port design §5).
-// Same pattern + tracking as the long-running-intent guards — see #128.
-#if compiler(>=6.4) && canImport(FoundationModels)
+// Gated on canImport: FoundationModels exists only on Apple platforms (cross-platform port
+// design §5).
+#if canImport(FoundationModels)
 import FoundationModels
 #endif
 
@@ -30,13 +26,13 @@ public protocol ContentAssistant: Sendable {
     /// Produces a guided-generation result conforming to `Generable` — the structured-output
     /// path used for edit commands, page metadata, alt text, summaries, and classification.
     ///
-    /// - Note: Requires `FoundationModels`, so it's gated to the Xcode-27 toolchain (#128).
-    ///   Production builds always have it; CI on Xcode 26.3 sees the streaming surface only.
+    /// - Note: Requires `FoundationModels`, so it exists only on Apple platforms. Linux and Windows
+    ///   builds have the streaming surface only.
     /// - Note: `T` is constrained to `Sendable` so actor-isolated conformers can return it across this
     ///   `nonisolated` boundary without a data-race warning. Tightening a `public` requirement is
     ///   technically source-breaking for out-of-module conformers, but every conformer is internal
     ///   to this app, and all `@Generable` result types already conform to `Sendable`.
-    #if compiler(>=6.4) && canImport(FoundationModels)
+    #if canImport(FoundationModels)
     func generateStructured<T: Generable & Sendable>(
         prompt: String,
         context: AssistantContext,

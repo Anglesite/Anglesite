@@ -5,7 +5,7 @@ import Foundation
 // `ConversationTranscript` is the provider-agnostic event-accumulation reducer extracted from
 // `ChatModel` (App target) so it can be unit-tested without the App's SwiftUI/persistence shell
 // (#161 items 5 & 7). It depends only on `AssistantEvent`/`JSONValue`/`FoundationModelTier`, none
-// of which are behind the `compiler(>=6.4)` FoundationModels gate, so the suite runs on CI.
+// of which are behind the `canImport(FoundationModels)` gate.
 
 @Suite("ConversationTranscript: turn lifecycle")
 struct ConversationTranscriptLifecycleTests {

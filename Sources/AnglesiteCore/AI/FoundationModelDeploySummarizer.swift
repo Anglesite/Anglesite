@@ -1,15 +1,15 @@
 import Foundation
 
-/// Chooses the deploy-failure summarizer for the current toolchain. Non-gated so `DeployModel`
+/// Chooses the deploy-failure summarizer for the current platform. Non-gated so `DeployModel`
 /// can default its dependency without importing FoundationModels.
 public enum DeploySummarizerFactory {
-    /// Returns the best summarizer the current toolchain can build: the on-device
-    /// `FoundationModelDeploySummarizer` on Xcode 27+/Darwin, else a no-op that always
+    /// Returns the best summarizer the current platform can build: the on-device
+    /// `FoundationModelDeploySummarizer` on Apple platforms, else a no-op that always
     /// yields `nil` so callers degrade to showing the raw log. The branch is compile-time,
-    /// mirroring the `#if compiler(>=6.4)` gate below, which is why the return type is the
+    /// mirroring the `canImport` gate below, which is why the return type is the
     /// non-gated `any DeployFailureSummarizing` rather than a concrete type.
     public static func makeDefault() -> any DeployFailureSummarizing {
-        #if compiler(>=6.4) && canImport(FoundationModels)
+        #if canImport(FoundationModels)
         return FoundationModelDeploySummarizer()
         #else
         return NoopDeploySummarizer()
@@ -17,9 +17,9 @@ public enum DeploySummarizerFactory {
     }
 }
 
-// Gated to the Xcode-27 toolchain (FoundationModels absent at runtime on CI, #128) and to
-// canImport for genuine off-Darwin portability (cross-platform port design §5).
-#if compiler(>=6.4) && canImport(FoundationModels)
+// Gated on canImport: FoundationModels exists only on Apple platforms (cross-platform port
+// design §5).
+#if canImport(FoundationModels)
 import FoundationModels
 import os
 

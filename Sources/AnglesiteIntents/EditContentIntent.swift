@@ -177,18 +177,7 @@ public struct EditContentIntent: AppIntent {
 
 // `LongRunningIntent` + `CancellableIntent` gate the MCP-spawn-on-first-edit budget the way
 // `AddPageIntent` / `AddPostIntent` do (see `ContentIntents.swift`).
-//
-// **Why the `#if compiler(>=6.4)` guard is load-bearing.** `Package.swift` only includes the
-// `AnglesiteIntentsTests` test target when `compiler(>=6.4)`. The `AnglesiteIntents` library
-// target itself, however, compiles on whatever toolchain `swift build` is using -- including
-// the Xcode 26.3 / Swift 6.3 CI runner that GH's `macos-15` provides today (the runner that
-// runs `swift test` against `AnglesiteCoreTests` and `AnglesiteBridgeTests`). `LongRunningIntent`
-// and `CancellableIntent` are macOS 26+ symbols not present on that toolchain, so an
-// unconditional conformance would fail to compile in CI. Same gate as the create intents.
-// Tracking removal in #128 once GH's runner ships Xcode 27.
-#if compiler(>=6.4)
 extension EditContentIntent: LongRunningIntent, CancellableIntent {}
-#endif
 
 // MARK: - Dialog formatting (pure, unit-testable)
 

@@ -89,7 +89,7 @@ struct VsockTCPProxyTests {
         if n == 0 { return .eof }
         // __error().pointee, NOT `errno`: Swift's `errno` accessor is an overlay symbol that lives
         // in libswift_DarwinFoundation1.dylib on current SDKs, which CI's Xcode 26.2 runner image
-        // does not ship — referencing it makes the whole test bundle fail to dlopen (same class of
+        // did not ship — referencing it made the whole test bundle fail to dlopen (same class of
         // breakage as #69's raw-POSIX pump). __error() is the plain C call behind the macro.
         let err = __error().pointee
         switch err {

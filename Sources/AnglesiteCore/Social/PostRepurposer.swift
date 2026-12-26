@@ -57,7 +57,7 @@ public enum RepurposePrompt {
 }
 
 /// Seam between the repurpose UI and the model backend, so the UI compiles and tests without
-/// FoundationModels (which is toolchain- and platform-gated below).
+/// FoundationModels (which is platform-gated below).
 public protocol PostRepurposing: Sendable {
     /// Generates one variant per spec, in order. Non-throwing by contract: a failed platform
     /// comes back as a ``PlatformPostVariant`` with ``PlatformPostVariant/failure`` set, so one
@@ -67,14 +67,14 @@ public protocol PostRepurposing: Sendable {
                   siteID: String, siteDirectory: URL) async -> [PlatformPostVariant]
 }
 
-/// Builds the production ``PostRepurposing`` backend, hiding the compiler/platform gate from
+/// Builds the production ``PostRepurposing`` backend, hiding the platform gate from
 /// callers.
 public enum PostRepurposerFactory {
-    /// The FoundationModels-backed `FoundationModelPostRepurposer` on an Xcode-27+ toolchain
-    /// where the framework imports, else `nil` — callers treat `nil` as "repurposing
+    /// The FoundationModels-backed `FoundationModelPostRepurposer` where the framework
+    /// exists, else `nil` — callers treat `nil` as "repurposing
     /// unavailable" rather than compiling their own gate.
     public static func makeDefault() -> (any PostRepurposing)? {
-        #if compiler(>=6.4) && canImport(FoundationModels)
+        #if canImport(FoundationModels)
         return FoundationModelPostRepurposer()
         #else
         return nil
@@ -82,9 +82,9 @@ public enum PostRepurposerFactory {
     }
 }
 
-// Gated to the Xcode-27 toolchain (FoundationModels absent at runtime on CI, #128) and to
-// canImport for genuine off-Darwin portability (cross-platform port design §5).
-#if compiler(>=6.4) && canImport(FoundationModels)
+// Gated on canImport: FoundationModels exists only on Apple platforms (cross-platform port
+// design §5).
+#if canImport(FoundationModels)
 import FoundationModels
 
 /// The production `PostRepurposing` backend: on-device/PCC generation via `ContentAssistant`,

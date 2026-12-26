@@ -20,8 +20,7 @@
 # same-named files in different subdirs (e.g. Views/Settings.swift vs Overlays/Settings.swift) are
 # distinguished.
 #
-# It deliberately does NOT run a full `xcodebuild` of the app: the app target needs the
-# macOS 27 SDK (Xcode 27), which CI runners don't yet ship (see #128). XcodeGen only needs
+# It deliberately does NOT run a full `xcodebuild` of the app, which is slow. XcodeGen only needs
 # the spec + sources, so this guard runs anywhere xcodegen + python3 + plutil are installed.
 # `plutil` (used below to convert the pbxproj plist to JSON) is macOS-only, so in practice
 # this script requires macOS.

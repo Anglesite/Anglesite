@@ -2,7 +2,7 @@
 # Rejects an `async` closure parameter whose default value is a function or value reference
 # (#1990): `gitCommitBatch: @Sendable (URL, [String], String) async -> String? = Inbox.processGitCommitBatch`.
 #
-# Swift 6.3.3 (Xcode 26.6, the toolchain CI's build-test lane runs) compiles that default into a
+# Swift 6.3.3 (Xcode 26.6, the toolchain CI's build-test lane ran at the time) compiles that default into a
 # `shared` implicit closure that is re-emitted in every client module omitting the argument, and
 # the two copies do not agree on the async context size (defining module: 168 B of code needing a
 # 64-byte context; client copy: 132 B needing 32). ld coalesces the function symbol and its async

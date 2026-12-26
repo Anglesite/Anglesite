@@ -2394,13 +2394,6 @@ struct SiteWindow: View {
                     let newId = dropped.blockId
                     let assetPath = dropped.assetPath
 
-                    // Gated on `#if compiler(>=6.4) && canImport(FoundationModels)`, matching
-                    // `WYSIWYGAltTextProposer`'s own gate in AnglesiteCore: that type,
-                    // `FoundationModelAssistant`, and `GeneratedAltText` only exist under it.
-                    // `project.yml` lists this file for the app target unconditionally, so without
-                    // the gate a local build on an older Xcode would fail here instead of simply
-                    // offering no suggestion.
-                    #if compiler(>=6.4) && canImport(FoundationModels)
                     // The model right after the insert is the suggestion's baseline: if the owner
                     // writes their own description while the model works, `offerSuggestion` sees
                     // the change and drops the suggestion instead of offering to overwrite it.
@@ -2436,9 +2429,6 @@ struct SiteWindow: View {
                         AccessibilityNotification.Announcement(
                             String(localized: "Suggested image description ready in the inspector.")).post()
                     }
-                    #else
-                    _ = (newId, assetPath, siteID)
-                    #endif
                 }
                 return true
             }

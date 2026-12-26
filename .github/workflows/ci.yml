@@ -138,17 +138,12 @@ jobs:
           # Under scripts/lib/, the macOS jobs read only timing-sensitive-tests.sh (build-test) and
           # live-model-tests.sh (whatever runs scripts/swift-test.sh, which sources it).
           #
-          # swiftMacTsan and swiftMacTest also ignore `app_only` files. Those belong to the three
-          # targets Package.swift gates on `#if compiler(>=6.4)` (AnglesiteAppCore,
-          # AnglesiteAppTests, AnglesiteIntentsTests). build-test and concurrency-tsan run on the
-          # macos-26 image, whose newest Xcode is 26.x (Swift 6.3), so those targets are not in
-          # their package graph at all: a PR that changes nothing else used to spend ~30
-          # runner-minutes rebuilding and retesting code it had not touched (23 of the last 100
-          # PRs). xcode27-compile, which runs those two test targets (#1822), and ios-build still
-          # run for them. THIS IS ONLY TRUE WHILE THAT
-          # IMAGE HAS NO XCODE 27: once it does, both jobs compile and run those targets, and
-          # this exclusion would skip them. build-test's last step turns `main` red the day that
-          # happens; the fix is to empty `app_only` below.
+          # swiftMacTsan and swiftMacTest also ignore `app_only` files: AnglesiteAppCore and its test
+          # target, and AnglesiteIntentsTests. No other target depends on them, and xcode27-compile,
+          # which still runs, builds them and runs both test targets (#1822). Without this, a PR that
+          # changes nothing else spends ~30 runner-minutes retesting code it has not touched (23 of
+          # the last 100 PRs). xcode27-compile also does the DocC check of
+          # AnglesiteAppCore, and ios-build still runs too.
           app_only=('Sources/AnglesiteApp/**' 'Tests/AnglesiteAppTests/**' 'Tests/AnglesiteIntentsTests/**')
           matches_outside_app() {
             local f pattern app
@@ -332,7 +327,7 @@ jobs:
           python3 scripts/test-check-upstream-versions.py
 
       # The website-template and emdash-site attributions manifest checks live in build-test
-      # (macos-26), not here (ubuntu-latest) — see that job's "Check website-template
+      # (macOS arm64), not here (ubuntu-latest) — see that job's "Check website-template
       # attributions manifest" step for why: the committed manifests are arm64-only and can
       # never match a linux-x64 npm ci install.
       # The template's node:test suites had no CI lane at all — the `.well-known` design doc
@@ -838,8 +833,11 @@ jobs:
   # The variable is the off switch: a job sent to a runner that is offline waits up to 24 h,
   # so empty it (`gh variable delete SELFHOSTED_MAC_JOBS`) before the Mac goes away. Unset, as
   # it is by default, nothing here changes anything. Each runner on the Mac takes one job at a
-  # time, and the Mac has Xcode 27, so a job moved there compiles and tests the Swift 6.4-only
-  # targets too. See docs/ci-troubleshooting.md ▸ "Self-hosted Mac runner".
+  # time. See docs/ci-troubleshooting.md ▸ "Self-hosted Mac runner".
+  #
+  # The hosted fallback is GitHub's `xcode-27` image, for all four. The package needs Xcode 27 to
+  # compile (#128), and its test bundles, built for macOS 27, load only on a macOS 27 host. That
+  # image has both; `macos-26` has neither.
   #
   # The three SwiftPM jobs neither restore nor save the `.build` cache on that Mac. Its runners
   # check out to different directories and precompiled modules embed that path, so a cache saved
@@ -849,15 +847,9 @@ jobs:
   # manual) can start cold. Their `timeout-minutes` allow for that. A manual run on
   # `main` is hosted, so it saves all three caches: that is how to warm them.
   build-test:
-    # macos-26, not macos-15: the macos-15 image's OS libswift_Concurrency (Swift 6.2.3-era,
-    # no assertions) carries a task-allocator bug (swiftlang/swift#86204 class) that crashed
-    # PR #644's test run 5/5 with "freed pointer was not the last allocation" — the trigger is
-    # an allocation pattern in the compiled binary, not any specific test, so any PR can trip
-    # it. macOS 26.4's runtime (Swift 6.3+) has the fix; verified by running #644's exact head
-    # green on macos-26 (PR #646) while it failed 5/5 on macos-15.
     needs: changes
     if: needs.changes.outputs.swiftMacTest == 'true'
-    runs-on: ${{ (github.event_name == 'push' && github.ref == 'refs/heads/main' || github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository) && contains(format(',{0},', vars.SELFHOSTED_MAC_JOBS), ',build-test,') && fromJSON('["self-hosted","macOS","ARM64","anglesite-ci"]') || 'macos-26' }}
+    runs-on: ${{ (github.event_name == 'push' && github.ref == 'refs/heads/main' || github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository) && contains(format(',{0},', vars.SELFHOSTED_MAC_JOBS), ',build-test,') && fromJSON('["self-hosted","macOS","ARM64","anglesite-ci"]') || 'xcode-27' }}
     # Bumped from 15: the debug build + full test suite + release build now routinely runs
     # 13-14m on its own, leaving no margin for the post-job SwiftPM cache save — several PRs
     # (including an unrelated one on the same day as #966) hit "exceeded the maximum execution
@@ -867,7 +859,9 @@ jobs:
     # two more macOS runner slots — see those steps).
     # Headroom for the test lock: on the self-hosted Mac, build-test can wait for another
     # runner's test step or the nightly's before its own starts.
-    timeout-minutes: 40
+    # 60, not 40, since #128: a cold hosted run on `xcode-27` needs 34 minutes before the release
+    # build, and that build was not complete 10 minutes later.
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
@@ -945,7 +939,7 @@ jobs:
 
       # Committed Resources/Attributions/website-template.json was generated on macOS-arm64
       # (npm ci pulls darwin-arm64-only optional native packages, e.g. @esbuild/darwin-arm64),
-      # so this check must run on the same platform — hence build-test (macos-26), not
+      # so this check must run on the same platform — hence build-test (macOS arm64), not
       # template-worker (ubuntu-latest), where npm ci would resolve linux-x64 packages instead
       # and the manifest could never match.
       #
@@ -975,22 +969,13 @@ jobs:
           diff -u Resources/Attributions/emdash-site.json "$RUNNER_TEMP/emdash-site.json"
 
       - name: Select latest available Xcode
-        # CLAUDE.md mandates Xcode 27+ (macOS 27 SDK — LongRunningIntent / CancellableIntent /
-        # SwiftUI 27 @State macro semantics). The previous hardcoded Xcode 16 worked only
-        # because `swift build` didn't compile the macOS-27-API code path (it was in the app
-        # target). #104 moves the App Intents into a SwiftPM library and surfaces the gap.
-        # Pick the newest Xcode pre-installed on the runner; the runner image determines what's
-        # available (macos-15 typically ships Xcode 16/26 betas).
+        # The package needs Xcode 27 (Swift 6.4, macOS 27 SDK). Pick the newest one on the runner, and
+        # stop here with a clear message if that is older.
         id: xcode
         run: |
           set -euo pipefail
           ls -d /Applications/Xcode*.app 2>/dev/null | sort -V
-          # Skip Xcode 26.3 on the current runner image: its toolchain builds test targets that
-          # link /usr/lib/swift/libswift_DarwinFoundation3.dylib, which the image does not ship, so
-          # `swift test` fails to load AnglesitePackageTests.xctest ("Library not loaded"). Prefer the
-          # newest *working* Xcode — 26.3 is excluded, so 27 is still auto-selected once it lands.
-          # Remove the grep once the 26.3 image is repaired (or Xcode 27 is available).
-          LATEST=$(ls -d /Applications/Xcode*.app 2>/dev/null | sort -V | grep -vE '/Xcode_26\.3(\.app|\.[0-9]+\.app)$' | tail -1)
+          LATEST=$(ls -d /Applications/Xcode*.app 2>/dev/null | sort -V | tail -1)
           echo "Selecting: $LATEST"
           if [ "${RUNNER_ENVIRONMENT:-}" = self-hosted ]; then
             # The self-hosted Mac's CI account has no sudo. Use the Xcode its owner selected.
@@ -999,18 +984,14 @@ jobs:
           else
             sudo xcode-select -s "$LATEST"
           fi
+          MAJOR=$(xcodebuild -version | sed -n 's/^Xcode \([0-9]*\).*/\1/p')
+          if [ "${MAJOR:-0}" -lt 27 ]; then
+            echo "::error title=No Xcode 27 on this runner::Selected Xcode is ${MAJOR:-unknown}, and the package needs 27 or later. Check the runner image contents."
+            exit 1
+          fi
           # Cache-key input: a runner-image bump that changes which Xcode is "latest" must not
           # reuse a build cache from a different toolchain.
           echo "version=$(basename "$LATEST")" >> "$GITHUB_OUTPUT"
-          # The DocC step for AnglesiteAppCore/AnglesiteP2P below is ARMED but skips gracefully
-          # until the runner ships Xcode 27 (see that step).
-          MAJOR=$(xcodebuild -version | sed -n 's/^Xcode \([0-9]*\).*/\1/p')
-          if [ "${MAJOR:-0}" -ge 27 ]; then
-            echo "has27=true" >> "$GITHUB_OUTPUT"
-          else
-            echo "has27=false" >> "$GITHUB_OUTPUT"
-            echo "::warning title=AnglesiteAppCore docs skipped::Needs Xcode 27+, runner has ${MAJOR:-unknown}. The AnglesiteAppCore/AnglesiteP2P DocC step auto-activates once a runner provides Xcode 27."
-          fi
 
       - name: Show toolchain versions
         run: |
@@ -1032,6 +1013,13 @@ jobs:
           restore-keys: |
             swiftpm-macos-v2-${{ steps.xcode.outputs.version }}-${{ hashFiles('Package.resolved') }}-
             swiftpm-macos-v2-${{ steps.xcode.outputs.version }}-
+
+      # See xcode27-compile's step of the same name (#2220).
+      - name: Drop stale precompiled modules after a fallback cache restore
+        if: >-
+          steps.cache.outputs.cache-matched-key != '' &&
+          !startsWith(steps.cache.outputs.cache-matched-key, format('swiftpm-macos-v2-{0}-{1}-', steps.xcode.outputs.version, hashFiles('Package.resolved')))
+        run: rm -rf .build/out/Intermediates.noindex/SwiftExplicitPrecompiledModules
 
       - name: Build (debug)
         run: swift build -c debug
@@ -1102,7 +1090,7 @@ jobs:
       # assertions cannot observe what cfprefsd does at process exit, which is the mechanism
       # that produced the original ~/Library/Preferences leak.
       # The timing-sensitive suites, in their own `swift test` process (#1344's isolation:
-      # no scheduler contention from the ~4,700 other tests). They were a separate macos-26 job
+      # no scheduler contention from the ~4,700 other tests). They were a separate macOS job
       # (`timing-sensitive-tests`) until #1865 — one that spent ~250s rebuilding the package
       # this job had just built, ran its suites in under 4s, and waited up to an hour in the
       # macOS runner queue to do it. As a step here it keeps its own process, reuses this job's
@@ -1130,7 +1118,7 @@ jobs:
         run: scripts/check-test-userdefaults-leak.sh
 
       # DocC comment/doc-comment health check — fails on any DocC error or warning. Was its own
-      # macos-26 job (`docs-docc`) until #1865: with no cache it built the package cold for ~7
+      # macOS job (`docs-docc`) until #1865: with no cache it built the package cold for ~7
       # minutes to spend ~20 seconds extracting symbol graphs, and queued behind every other
       # macOS job first. Here it reuses this job's warm debug build (measured locally: ~50s, no
       # recompilation). No xcodegen/xcodebuild involved — this is `swift package
@@ -1140,7 +1128,8 @@ jobs:
       # don't own; and AnglesiteLANHost (an executableTarget) fails symbol-graph extraction
       # with an unrelated tooling issue ("AnglesiteLANHost.symbolgraphs doesn't exist").
       # AnglesiteContainer/AnglesiteContainerProbe are already dropped from the manifest by the
-      # workflow-level ANGLESITE_SKIP_CONTAINER=1.
+      # workflow-level ANGLESITE_SKIP_CONTAINER=1. AnglesiteAppCore is checked in xcode27-compile,
+      # which also runs for a PR that changes only the app.
       - name: Build documentation (DocC, warnings as errors)
         run: |
           swift package generate-documentation \
@@ -1152,21 +1141,6 @@ jobs:
             --target AnglesiteIOS \
             --target AnglesiteIntents \
             --target AnglesiteTestSupport \
-            --warnings-as-errors
-
-      # AnglesiteAppCore is `#if compiler(>=6.4) && canImport(Darwin)`-gated in Package.swift,
-      # so on a runner whose active Xcode predates 27 the target simply doesn't exist in the
-      # manifest — and `--target AnglesiteAppCore` doesn't skip gracefully then, it hard-errors
-      # ("no target named …"). AnglesiteP2P rides along for an unrelated reason: it isn't
-      # compiler-gated, but on Xcode 26.6 `swift-symbolgraph-extract` fails to load WebRTC's
-      # binary xcframework module ("missing required module 'WebRTC'") — confirmed clean under
-      # Xcode 27. So both are ARMED but skip gracefully (green, with the ::warning:: emitted by
-      # the Xcode-selection step) until a runner ships Xcode 27, then auto-activate.
-      - name: Build documentation for AnglesiteAppCore and AnglesiteP2P (Xcode 27+ only)
-        if: steps.xcode.outputs.has27 == 'true'
-        run: |
-          swift package generate-documentation \
-            --target AnglesiteAppCore \
             --target AnglesiteP2P \
             --warnings-as-errors
 
@@ -1193,39 +1167,21 @@ jobs:
         if: github.event_name != 'pull_request'
         run: swift build -c release
 
-      # The `changes` job skips this job and concurrency-tsan for PRs that only touch the
-      # Swift-6.4-gated app targets, on the grounds that this image's Xcode cannot compile them
-      # (see `app_only` there). That stops being true the day the image ships Xcode 27. Last on
-      # purpose, after the cache save: it reports on every run but fails only on `main`, so a
-      # runner-image update is noticed without blocking open PRs.
-      - name: Guard the app-only path skip (needs an edit once this image has Xcode 27)
-        # Hosted image only: the self-hosted Mac has Xcode 27 by design.
-        if: steps.xcode.outputs.has27 == 'true' && runner.environment == 'github-hosted'
-        run: |
-          echo "::error title=app-only path skip is now wrong::This runner has Xcode 27, so build-test and concurrency-tsan now compile AnglesiteAppCore, AnglesiteAppTests and AnglesiteIntentsTests. Empty the app_only list in the changes job of .github/workflows/ci.yml so PRs touching only those targets run these jobs again, then delete this step."
-          if [ "$GITHUB_REF" = "refs/heads/main" ]; then exit 1; fi
-
   xcode27-compile:
     name: App and intents tests (Swift 6.4, Xcode 27)
-    # build-test's macos-26 image tops out at Xcode 26.x / Swift 6.3, so the
-    # `#if compiler(>=6.4) && canImport(Darwin)`-gated targets (AnglesiteAppCore,
-    # AnglesiteAppTests, AnglesiteIntentsTests) are silently absent from its package graph (#855).
-    # This lane builds the whole package with Xcode 27 and runs those two test targets.
+    # Builds the whole package, runs AnglesiteAppTests and AnglesiteIntentsTests, and checks the
+    # doc comments of AnglesiteAppCore. For a PR that changes only the app this is the lane that
+    # covers them (build-test is skipped for those, see `app_only` in the `changes` job).
     #
-    # It only compiled them until #1822: GitHub's `xcode-27` preview image paired the Xcode 27
-    # SDK with a macOS 26 host, where a test bundle built for macOS 27 cannot be loaded. The
-    # image has run on macOS 27 since 2026-09-10 and has been generally available since
-    # 2026-10-15, so the lane now runs the tests and is required (it is in the `ci` job's
-    # `needs`), per the owner decisions on #855 and #1822.
-    #
-    # Only the two gated targets, not the whole suite: build-test runs every other one, and on the
+    # Only these two targets, not the whole suite: build-test runs every other one, and on the
     # self-hosted Mac a second full run would queue for the machine-wide test lock
     # (scripts/swift-test.sh). The two targets make no live on-device model calls, so they take
-    # no lock. On that Mac build-test has Xcode 27 as well and runs them again, which costs
-    # seconds; this lane is what covers them for a PR that changes only the app (build-test
-    # is skipped for those, see `app_only` in the `changes` job) and on hosted runners.
+    # no lock. build-test runs them again when it isn't skipped, which costs seconds.
     #
-    # The job id predates the change. It stays because the SELFHOSTED_MAC_JOBS repository
+    # It only compiled them until #1822, when GitHub's `xcode-27` image still had a macOS 26 host.
+    # It is required (it is in the `ci` job's `needs`), per the owner decisions on #855 and #1822.
+    #
+    # The job id dates from then. It stays because the SELFHOSTED_MAC_JOBS repository
     # variable refers to it: renaming it would send the lane back to hosted runners.
     #
     # No sibling-plugin checkout here (same as concurrency-tsan): these targets have no
@@ -1250,11 +1206,7 @@ jobs:
         run: scripts/ci-stable-source-mtimes.sh
 
       - name: Select latest available Xcode
-        # Pins the newest install explicitly (matching every other macOS lane) and emits the
-        # version for the cache key. The guard below makes the lane fail loudly if the newest
-        # Xcode ever predates 27: on a <6.4 toolchain the gated targets vanish from the package
-        # graph and the lane would "pass" without them, recreating the exact gap it exists to
-        # close.
+        # See build-test's step of the same name.
         id: xcode
         run: |
           set -euo pipefail
@@ -1270,7 +1222,7 @@ jobs:
           fi
           MAJOR=$(xcodebuild -version | sed -n 's/^Xcode \([0-9]*\).*/\1/p')
           if [ "${MAJOR:-0}" -lt 27 ]; then
-            echo "::error title=xcode-27 lane has no Xcode 27::Selected Xcode is ${MAJOR:-unknown} (<27), so the compiler(>=6.4)-gated suites would silently drop out of the package graph. Check the xcode-27 runner image contents."
+            echo "::error title=No Xcode 27 on this runner::Selected Xcode is ${MAJOR:-unknown}, and the package needs 27 or later. Check the runner image contents."
             exit 1
           fi
           echo "version=$(basename "$LATEST")" >> "$GITHUB_OUTPUT"
@@ -1283,9 +1235,8 @@ jobs:
           swift --version
           xcodebuild -version
 
-      # Distinct key namespace from build-test's `swiftpm-macos-...`: this lane's Swift 6.4
-      # toolchain compiles a larger target set (the gated targets join the graph), so
-      # sharing a cache would just churn. See linux-build-test's cache step for the general
+      # Distinct key namespace from build-test's `swiftpm-macos-...`, so that each lane's cache
+      # holds what that lane builds. See linux-build-test's cache step for the general
       # key-scheme rationale and the restore-on-PR / save-on-main split.
       - name: Restore SwiftPM build cache
         if: runner.environment == 'github-hosted'
@@ -1348,6 +1299,11 @@ jobs:
         if: failure() && steps.swift-test.outcome == 'failure'
         run: scripts/annotate-swift-log.sh "$RUNNER_TEMP/swift-test-xcode27.log" "App and intents tests (Xcode 27) ▸ Test"
 
+      # Here, not with the other targets in build-test: that job is skipped for a PR that changes
+      # only the app (`app_only` in the `changes` job), and such a PR can break a doc link too.
+      - name: Build documentation for AnglesiteAppCore (DocC, warnings as errors)
+        run: swift package generate-documentation --target AnglesiteAppCore --warnings-as-errors
+
       # Same check, for the same reason, as build-test's step of this name (#1727, #1745).
       - name: Check no test UserDefaults suites leaked
         run: scripts/check-test-userdefaults-leak.sh
@@ -1378,23 +1334,20 @@ jobs:
     #      change to AnglesiteCore/AnglesiteBridge/AnglesiteIOS — and, since #1968, the shell's
     #      own AnglesiteMobileCore library — fail CI instead of surfacing only on a
     #      contributor's local build. The iOS app's *tests* (AnglesiteMobileCoreTests, D2) do
-    #      not run in this lane: the target's deployment target is iOS 27 and the hosted
-    #      macos-26 image ships no iOS 27 simulator runtime, so an on-simulator `xcodebuild
-    #      test` can't install the bundle there. They're a plain SwiftPM test target instead,
-    #      so `build-test`'s `swift test` runs them on the macOS host on every Swift PR; this
-    #      lane's contribution is compiling the same library for the iOS SDK. Revisit (move to
-    #      `xcodebuild test -destination 'platform=iOS Simulator,…'` here) once a runner image
-    #      carries an iOS 27 runtime.
+    #      not run in this lane. They're a plain SwiftPM test target instead, so `build-test`'s
+    #      `swift test` runs them on the macOS host on every Swift PR; this lane's contribution is
+    #      compiling the same library for the iOS SDK.
     #   3. AppIntents schema conformance (was `appintents-schema`): see that step.
     #
-    # macos-26, matching build-test's rationale: the newest available Xcode carries the most
-    # complete iOS 27 SDK. No SwiftPM `.build` cache here: xcodebuild resolves and builds
-    # packages under DerivedData, never `.build`, so the cache this lane used to declare saved
-    # nothing (it logged "Cache not found" on every run and had no cache entries to its name).
+    # No SwiftPM `.build` cache here: xcodebuild resolves and builds packages under DerivedData,
+    # never `.build`, so the cache this lane used to declare saved nothing (it logged "Cache not
+    # found" on every run and had no cache entries to its name).
     needs: changes
     if: needs.changes.outputs.swiftMac == 'true'
-    runs-on: ${{ (github.event_name == 'push' && github.ref == 'refs/heads/main' || github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository) && contains(format(',{0},', vars.SELFHOSTED_MAC_JOBS), ',ios-build,') && fromJSON('["self-hosted","macOS","ARM64","anglesite-ci"]') || 'macos-26' }}
-    timeout-minutes: 15
+    runs-on: ${{ (github.event_name == 'push' && github.ref == 'refs/heads/main' || github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository) && contains(format(',{0},', vars.SELFHOSTED_MAC_JOBS), ',ios-build,') && fromJSON('["self-hosted","macOS","ARM64","anglesite-ci"]') || 'xcode-27' }}
+    # Raised from 15 with #128: the AppIntents step runs on hosted runners too since then, and a
+    # hosted run took 13.5 minutes (9 for the iOS build, 4 for that step).
+    timeout-minutes: 25
     env:
       # Pinned so a future XcodeGen release can't silently change what the sync guard accepts.
       # Bump deliberately; keep in sync with MIN_XCODEGEN in scripts/check-xcodeproj-sync.sh.
@@ -1406,13 +1359,11 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       - name: Select latest available Xcode
-        # Same toolchain rationale as build-test: CLAUDE.md mandates Xcode 27+, and this
-        # target's iOS deploymentTarget (project.yml) is "27.0".
-        id: xcode
+        # See build-test's step of the same name. No version output: this lane has no cache.
         run: |
           set -euo pipefail
           ls -d /Applications/Xcode*.app 2>/dev/null | sort -V
-          LATEST=$(ls -d /Applications/Xcode*.app 2>/dev/null | sort -V | grep -vE '/Xcode_26\.3(\.app|\.[0-9]+\.app)$' | tail -1)
+          LATEST=$(ls -d /Applications/Xcode*.app 2>/dev/null | sort -V | tail -1)
           echo "Selecting: $LATEST"
           if [ "${RUNNER_ENVIRONMENT:-}" = self-hosted ]; then
             # The self-hosted Mac's CI account has no sudo. Use the Xcode its owner selected.
@@ -1421,15 +1372,10 @@ jobs:
           else
             sudo xcode-select -s "$LATEST"
           fi
-          echo "version=$(basename "$LATEST")" >> "$GITHUB_OUTPUT"
-          # The AppIntents schema step below is ARMED but skips gracefully until the runner
-          # ships Xcode 27 (see that step).
           MAJOR=$(xcodebuild -version | sed -n 's/^Xcode \([0-9]*\).*/\1/p')
-          if [ "${MAJOR:-0}" -ge 27 ]; then
-            echo "has27=true" >> "$GITHUB_OUTPUT"
-          else
-            echo "has27=false" >> "$GITHUB_OUTPUT"
-            echo "::warning title=AppIntents schema validation skipped::Needs Xcode 27+, runner has ${MAJOR:-unknown}. The step auto-activates once a runner provides Xcode 27."
+          if [ "${MAJOR:-0}" -lt 27 ]; then
+            echo "::error title=No Xcode 27 on this runner::Selected Xcode is ${MAJOR:-unknown}, and the package needs 27 or later. Check the runner image contents."
+            exit 1
           fi
 
       - name: Show toolchain versions
@@ -1468,16 +1414,9 @@ jobs:
       # contributor's local `xcodebuild`. Building just the `AnglesiteIntents` library target runs
       # the processor with `--validate-assistant-intents` to gate that; a missing required schema
       # member (verified locally) fails the build with a "Missing required property … from
-      # AppSchemaEntity …" halting error. Validation is build-time, so it needs no app launch
-      # (sidestepping the LaunchServices block on running a macOS-27 .app on an older host), no
-      # vendored Node, no sibling plugin, and no signing.
-      #
-      # The AppSchema.WordProcessor surface and its validator are macOS-27 symbols, and the
-      # hosted macos-26 image tops out at Xcode 26.x — so this step is ARMED but skips gracefully
-      # (green, with the ::warning:: from the Xcode-selection step) until a runner provides
-      # Xcode 27, then auto-activates and enforces with no edit needed.
-      - name: Validate AppIntents schema conformance (Xcode 27+ only)
-        if: steps.xcode.outputs.has27 == 'true'
+      # AppSchemaEntity …" halting error. Validation is build-time, so it needs no app launch,
+      # no vendored Node, no sibling plugin, and no signing.
+      - name: Validate AppIntents schema conformance
         env:
           # Override the workflow-level skip: CLI xcodebuild (unlike GUI Xcode) passes this env
           # into Package.swift manifest evaluation, which would drop the AnglesiteContainer
@@ -1488,12 +1427,9 @@ jobs:
 
   concurrency-tsan:
     name: Concurrency suites (ThreadSanitizer)
-    # macos-26 for the same OS-runtime reason as build-test: this lane runs Swift concurrency
-    # suites against the host's libswift_Concurrency, so it has the same exposure to the
-    # macos-15 image's Swift 6.2.x task-allocator bug.
     needs: changes
     if: needs.changes.outputs.swiftMacTsan == 'true'
-    runs-on: ${{ (github.event_name == 'push' && github.ref == 'refs/heads/main' || github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository) && contains(format(',{0},', vars.SELFHOSTED_MAC_JOBS), ',concurrency-tsan,') && fromJSON('["self-hosted","macOS","ARM64","anglesite-ci"]') || 'macos-26' }}
+    runs-on: ${{ (github.event_name == 'push' && github.ref == 'refs/heads/main' || github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository) && contains(format(',{0},', vars.SELFHOSTED_MAC_JOBS), ',concurrency-tsan,') && fromJSON('["self-hosted","macOS","ARM64","anglesite-ci"]') || 'xcode-27' }}
     # A hosted run takes about 12 minutes with a warm cache, and may not have one (see
     # "Self-hosted Mac routing" above).
     timeout-minutes: 30
@@ -1516,16 +1452,12 @@ jobs:
         run: scripts/ci-stable-source-mtimes.sh
 
       - name: Select latest available Xcode
-        # Same toolchain rationale as build-test: CLAUDE.md mandates Xcode 27+.
+        # See build-test's step of the same name.
         id: xcode
         run: |
           set -euo pipefail
-          # Skip Xcode 26.3 on the current runner image: its toolchain builds test targets that
-          # link /usr/lib/swift/libswift_DarwinFoundation3.dylib, which the image does not ship, so
-          # `swift test` fails to load AnglesitePackageTests.xctest ("Library not loaded"). Prefer the
-          # newest *working* Xcode — 26.3 is excluded, so 27 is still auto-selected once it lands.
-          # Remove the grep once the 26.3 image is repaired (or Xcode 27 is available).
-          LATEST=$(ls -d /Applications/Xcode*.app 2>/dev/null | sort -V | grep -vE '/Xcode_26\.3(\.app|\.[0-9]+\.app)$' | tail -1)
+          ls -d /Applications/Xcode*.app 2>/dev/null | sort -V
+          LATEST=$(ls -d /Applications/Xcode*.app 2>/dev/null | sort -V | tail -1)
           echo "Selecting: $LATEST"
           if [ "${RUNNER_ENVIRONMENT:-}" = self-hosted ]; then
             # The self-hosted Mac's CI account has no sudo. Use the Xcode its owner selected.
@@ -1533,6 +1465,11 @@ jobs:
             echo "Self-hosted runner: using the already selected $LATEST"
           else
             sudo xcode-select -s "$LATEST"
+          fi
+          MAJOR=$(xcodebuild -version | sed -n 's/^Xcode \([0-9]*\).*/\1/p')
+          if [ "${MAJOR:-0}" -lt 27 ]; then
+            echo "::error title=No Xcode 27 on this runner::Selected Xcode is ${MAJOR:-unknown}, and the package needs 27 or later. Check the runner image contents."
+            exit 1
           fi
           echo "version=$(basename "$LATEST")" >> "$GITHUB_OUTPUT"
 
@@ -1554,6 +1491,13 @@ jobs:
           restore-keys: |
             swiftpm-tsan-macos-v2-${{ steps.xcode.outputs.version }}-${{ hashFiles('Package.resolved') }}-
             swiftpm-tsan-macos-v2-${{ steps.xcode.outputs.version }}-
+
+      # See xcode27-compile's step of the same name (#2220).
+      - name: Drop stale precompiled modules after a fallback cache restore
+        if: >-
+          steps.cache.outputs.cache-matched-key != '' &&
+          !startsWith(steps.cache.outputs.cache-matched-key, format('swiftpm-tsan-macos-v2-{0}-{1}-', steps.xcode.outputs.version, hashFiles('Package.resolved')))
+        run: rm -rf .build/out/Intermediates.noindex/SwiftExplicitPrecompiledModules
 
       # tee + pipefail + annotate step: same compile-error-burying fix as build-test's
       # Test step (#1335) — this lane compiles the same AnglesiteCoreTests target and
@@ -1627,7 +1571,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - run: scripts/check-test-userdefaults-suite-literal.sh
       # Pure `git grep` over Tests/*.swift (#1810). Lived in build-test until that job stopped
-      # running for PRs that only touch the Swift-6.4-gated app targets (see `app_only` in the
+      # running for PRs that only touch the app targets (see `app_only` in the
       # `changes` job): it has to see Tests/AnglesiteAppTests too, and here it needs no macOS
       # runner and reports in seconds.
       - name: Check no unjustified Task.sleep/usleep in tests
@@ -1650,10 +1594,8 @@ jobs:
     # the org's Actions policy only allows GitHub-owned/Verified-Creator actions. pipx is
     # preinstalled on the ubuntu runner images.
     #
-    # Same ARMED-but-skips-gracefully idiom as build-test's AnglesiteAppCore DocC step and
-    # ios-build's AppIntents schema step: green with a ::warning:: until #1467 lands
-    # REUSE.toml + LICENSES/, then it auto-activates and enforces with no edit here — #1467's
-    # own PR is the first this lane lint-checks for real.
+    # Green with a ::warning:: until #1467 lands REUSE.toml + LICENSES/, then it auto-activates
+    # and enforces with no edit here — #1467's own PR is the first this lane lint-checks for real.
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:

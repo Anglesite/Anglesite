@@ -22,15 +22,10 @@ import AnglesiteCore
         #expect(finding.level == .ok)
     }
 
-    @Test func viewAnnotations_compiled_isOk() async {
-        let finding = await ViewAnnotationsProbe(compiled: true).check()
+    @Test func viewAnnotations_isOk() async {
+        let finding = await ViewAnnotationsProbe().check()
         #expect(finding.id == "view.annotations")
         #expect(finding.level == .ok)
-    }
-
-    @Test func viewAnnotations_notCompiled_isUnsupported() async {
-        let finding = await ViewAnnotationsProbe(compiled: false).check()
-        #expect(finding.level == .unsupported)
     }
 
     @Test func mcpBridge_unregistered_isUnsupported() async {
