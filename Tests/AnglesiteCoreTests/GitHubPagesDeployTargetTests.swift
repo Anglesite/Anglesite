@@ -33,11 +33,10 @@ struct GitHubPagesDeployTargetTests {
         }
 
         func run(step: DeployStep, siteDirectory: URL, environment: [String: String], source: String) async -> DeployStepResult {
-            lock.lock()
-            calls.append(Call(step: step, environment: environment))
-            let toReturn = result
-            lock.unlock()
-            return toReturn
+            lock.withLock {
+                calls.append(Call(step: step, environment: environment))
+                return result
+            }
         }
     }
 
@@ -51,9 +50,7 @@ struct GitHubPagesDeployTargetTests {
 
         func transport() -> GitHubAPITokenVerifier.Transport {
             { [self] request in
-                lock.lock()
-                requestedPaths.append((request.httpMethod ?? "", request.url?.path ?? ""))
-                lock.unlock()
+                lock.withLock { requestedPaths.append((request.httpMethod ?? "", request.url?.path ?? "")) }
                 let path = request.url?.path ?? ""
                 if path == "/user/repos" {
                     let json = #"{"name":"\#(createRepoName)","html_url":"https://github.com/\#(createRepoOwner)/\#(createRepoName)","owner":{"login":"\#(createRepoOwner)"}}"#

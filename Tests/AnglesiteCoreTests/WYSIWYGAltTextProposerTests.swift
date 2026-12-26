@@ -1,5 +1,6 @@
 import Testing
 import Foundation
+import AnglesiteTestSupport
 @testable import AnglesiteCore
 
 // Gated like the type under test — `WYSIWYGAltTextProposer` references `GeneratedAltText`
@@ -30,16 +31,16 @@ struct WYSIWYGAltTextProposerTests {
 
     @Test("passes the image URL and context straight through to produce")
     func passesArgumentsThrough() async {
-        var seenURL: URL?
-        var seenSiteID: String?
+        let seenURL = LockedValue<URL?>(nil)
+        let seenSiteID = LockedValue<String?>(nil)
         let proposer = WYSIWYGAltTextProposer(produce: { url, ctx in
-            seenURL = url
-            seenSiteID = ctx.siteID
+            seenURL.value = url
+            seenSiteID.value = ctx.siteID
             return GeneratedAltText(altText: "x", isDecorative: false)
         })
         _ = await proposer.propose(imageURL: imageURL, context: context)
-        #expect(seenURL == imageURL)
-        #expect(seenSiteID == "site-1")
+        #expect(seenURL.value == imageURL)
+        #expect(seenSiteID.value == "site-1")
     }
 
     @Test("returns nil and logs when the vision call throws")

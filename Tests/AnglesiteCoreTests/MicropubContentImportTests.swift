@@ -37,12 +37,12 @@ struct MicropubContentImportTests {
             try? FileManager.default.removeItem(at: configDir)
         }
 
-        var createdCount = 0
+        let createdCount = LockedValue(0)
         let client = MicropubClient(
             endpoint: URL(string: "https://owner.example/micropub")!,
             accessToken: "tok", dpopKeyPair: DPoPKeyPair(),
             transport: { request in
-                createdCount += 1
+                createdCount.withLock { $0 += 1 }
                 let response = HTTPURLResponse(
                     url: request.url!, statusCode: 201, httpVersion: nil,
                     headerFields: ["Location": "https://owner.example/articles/hello-world"])!
@@ -53,7 +53,7 @@ struct MicropubContentImportTests {
             siteDirectory: siteDir, configDirectory: configDir, client: client)
 
         #expect(imported == 1)
-        #expect(createdCount == 1)
+        #expect(createdCount.value == 1)
         let state = MicropubContentCommitter.readSyncState(from: configDir)
         #expect(state["https://owner.example/articles/hello-world"] == "src/content/articles/hello-world.md")
     }
@@ -174,12 +174,12 @@ struct MicropubContentImportTests {
             ["https://owner.example/articles/hello-world": "src/content/articles/hello-world.md"],
             to: configDir)
 
-        var createdCount = 0
+        let createdCount = LockedValue(0)
         let client = MicropubClient(
             endpoint: URL(string: "https://owner.example/micropub")!,
             accessToken: "tok", dpopKeyPair: DPoPKeyPair(),
             transport: { request in
-                createdCount += 1
+                createdCount.withLock { $0 += 1 }
                 let response = HTTPURLResponse(
                     url: request.url!, statusCode: 201, httpVersion: nil,
                     headerFields: ["Location": "https://owner.example/articles/hello-world-2"])!
@@ -190,7 +190,7 @@ struct MicropubContentImportTests {
             siteDirectory: siteDir, configDirectory: configDir, client: client)
 
         #expect(imported == 0)
-        #expect(createdCount == 0)
+        #expect(createdCount.value == 0)
     }
 
     /// Decodes a Micropub create body's `properties` object (`{type, properties}`, the same

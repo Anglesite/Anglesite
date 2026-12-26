@@ -197,7 +197,7 @@ private final class CancellingExecutor: DeployExecutor, @unchecked Sendable {
     init(cancelDuring: String?) { self.cancelDuring = cancelDuring }
 
     func run(step: DeployStep, siteDirectory: URL, environment: [String: String], source: String) async -> DeployStepResult {
-        lock.lock(); ran.append("\(step)"); lock.unlock()
+        lock.withLock { ran.append("\(step)") }
         if "\(step)" == cancelDuring {
             recordCancelAttempt(PublishCancellation.current?.requestCancel() ?? false)
         }
@@ -229,7 +229,7 @@ private final class RecordingTarget: DeployTarget, @unchecked Sendable {
     }
 
     func publish(context: DeployTargetContext) async -> DeployCommand.Result {
-        lock.lock(); publishes += 1; lock.unlock()
+        lock.withLock { publishes += 1 }
         onPublish()
         return Self.success
     }

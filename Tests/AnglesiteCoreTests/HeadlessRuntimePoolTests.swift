@@ -1,5 +1,6 @@
 import Testing
 import Foundation
+import AnglesiteTestSupport
 @testable import AnglesiteCore
 
 /// Lifecycle tests for `HeadlessRuntimePool` (A.4, #138): spawn on miss, cache hit (no respawn,
@@ -58,8 +59,8 @@ struct HeadlessRuntimePoolTests {
     @Test("cache hit returns the same instance without respawning and refreshes the TTL")
     func cacheHitRefreshesTTL() async {
         let clock = Clock(t0)
-        var built = 0
-        let pool = HeadlessRuntimePool(ttl: 60, now: { clock.now }, makeRuntime: { built += 1; return FakeRuntime() })
+        let built = LockedValue(0)
+        let pool = HeadlessRuntimePool(ttl: 60, now: { clock.now }, makeRuntime: { built.withLock { $0 += 1 }; return FakeRuntime() })
 
         let first = await pool.runtime(siteID: "s1", siteDirectory: dir) as? FakeRuntime
         clock.advance(30)                                   // within TTL; this hit pushes expiry to t0+90
@@ -69,7 +70,7 @@ struct HeadlessRuntimePoolTests {
 
         #expect(first === second)
         #expect(second === third)
-        #expect(built == 1)
+        #expect(built.value == 1)
         #expect(await first?.startCount == 1)
     }
 
@@ -97,9 +98,9 @@ struct HeadlessRuntimePoolTests {
     @Test("an expired runtime is torn down and a fresh one spawned on the next request")
     func ttlExpiryTearsDownAndRespawns() async {
         let clock = Clock(t0)
-        var runtimes: [FakeRuntime] = []
+        let runtimes = LockedValue<[FakeRuntime]>([])
         let pool = HeadlessRuntimePool(ttl: 60, now: { clock.now }, makeRuntime: {
-            let r = FakeRuntime(); runtimes.append(r); return r
+            let r = FakeRuntime(); runtimes.value.append(r); return r
         })
 
         let first = await pool.runtime(siteID: "s1", siteDirectory: dir) as? FakeRuntime
@@ -107,7 +108,7 @@ struct HeadlessRuntimePoolTests {
         let second = await pool.runtime(siteID: "s1", siteDirectory: dir) as? FakeRuntime
 
         #expect(first !== second)
-        #expect(runtimes.count == 2)
+        #expect(runtimes.value.count == 2)
         #expect(await first?.stopCount == 1)               // evicted + torn down
         #expect(await second?.stopCount == 0)
     }
@@ -116,8 +117,8 @@ struct HeadlessRuntimePoolTests {
     func concurrentMissCoalesces() async {
         let clock = Clock(t0)
         let made = FakeRuntime(gated: true)
-        var built = 0
-        let pool = HeadlessRuntimePool(ttl: 60, now: { clock.now }, makeRuntime: { built += 1; return made })
+        let built = LockedValue(0)
+        let pool = HeadlessRuntimePool(ttl: 60, now: { clock.now }, makeRuntime: { built.withLock { $0 += 1 }; return made })
 
         // First request starts the (gated) spawn; second joins it while it's in flight.
         async let first = pool.runtime(siteID: "s1", siteDirectory: dir)
@@ -132,7 +133,7 @@ struct HeadlessRuntimePoolTests {
 
         #expect(r1 === made)
         #expect(r2 === made)
-        #expect(built == 1)                       // only one runtime ever constructed
+        #expect(built.value == 1)                       // only one runtime ever constructed
         #expect(await made.startCount == 1)       // and started once
         #expect(await pool.cachedSiteIDs == ["s1"])
     }
@@ -140,9 +141,9 @@ struct HeadlessRuntimePoolTests {
     @Test("shutdown stops every cached runtime and empties the pool")
     func shutdownStopsAll() async {
         let clock = Clock(t0)
-        var made: [FakeRuntime] = []
+        let made = LockedValue<[FakeRuntime]>([])
         let pool = HeadlessRuntimePool(ttl: 60, now: { clock.now }, makeRuntime: {
-            let r = FakeRuntime(); made.append(r); return r
+            let r = FakeRuntime(); made.value.append(r); return r
         })
         _ = await pool.runtime(siteID: "s1", siteDirectory: dir)
         _ = await pool.runtime(siteID: "s2", siteDirectory: dir)
@@ -150,6 +151,6 @@ struct HeadlessRuntimePoolTests {
         await pool.shutdown()
 
         #expect(await pool.cachedSiteIDs.isEmpty)
-        for r in made { #expect(await r.stopCount == 1) }
+        for r in made.value { #expect(await r.stopCount == 1) }
     }
 }

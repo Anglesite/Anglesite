@@ -1,5 +1,6 @@
 import Testing
 import Foundation
+import AnglesiteTestSupport
 @testable import AnglesiteCore
 
 // Serialized for the same reason as AnnouncedPostSyncTests: real `git` subprocesses via raw
@@ -237,16 +238,16 @@ struct CommunityMembersSyncTests {
         let configDirectory = try Self.makeTempDir()
         defer { try? FileManager.default.removeItem(at: configDirectory) }
 
-        var requestedURL: String?
+        let requestedURL = LockedValue<String?>(nil)
         _ = await CommunityMembersSync.pullAndCommit(
             actorURL: URL(string: "https://community.example/users/birding")!,
             siteDirectory: siteDirectory,
             configDirectory: configDirectory,
             transport: { request in
-                if requestedURL == nil { requestedURL = request.url!.absoluteString }
+                if requestedURL.value == nil { requestedURL.value = request.url!.absoluteString }
                 return (Data(), Self.response(500))
             })
-        #expect(requestedURL == "https://community.example/users/birding/followers")
+        #expect(requestedURL.value == "https://community.example/users/birding/followers")
     }
 
     @Test("returns 0 without touching git when the first-page fetch fails")

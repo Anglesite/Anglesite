@@ -1,5 +1,6 @@
 import Testing
 import Foundation
+import AnglesiteTestSupport
 @testable import AnglesiteCore
 
 @Suite struct ContainerEditExportTests {
@@ -41,24 +42,24 @@ import Foundation
         let bundleBytes = Data("bundle-bytes".utf8)
         let stdout = "abcdef0123456789abcdef0123456789abcdef01\n" + bundleBytes.base64EncodedString()
         let control = ScriptedControl(result: .success(ContainerExecResult(exitCode: 0, stdout: stdout, stderr: "")))
-        var imported: (bundle: URL, commit: String, source: URL)?
-        var loggedLines: [(String, LogCenter.Stream)] = []
+        let imported = LockedValue<(bundle: URL, commit: String, source: URL)?>(nil)
+        let loggedLines = LockedValue<[(String, LogCenter.Stream)]>([])
 
         try await ContainerEditExport.exportAndImport(
             commit: "abcdef0",
             siteID: "site-1",
             control: control,
             sourceDirectory: source,
-            onLog: { line, stream in loggedLines.append((line, stream)) },
+            onLog: { line, stream in loggedLines.value.append((line, stream)) },
             importBundle: { (bundle: URL, commit: String, source: URL) async throws -> Void in
-                imported = (bundle, commit, source)
+                imported.value = (bundle, commit, source)
                 #expect(try Data(contentsOf: bundle) == bundleBytes)
             }
         )
 
-        #expect(imported?.commit == "abcdef0123456789abcdef0123456789abcdef01")
-        #expect(imported?.source == source)
-        #expect(loggedLines.contains { $0.0.contains("persisted") && $0.1 == .stdout })
+        #expect(imported.value?.commit == "abcdef0123456789abcdef0123456789abcdef01")
+        #expect(imported.value?.source == source)
+        #expect(loggedLines.value.contains { $0.0.contains("persisted") && $0.1 == .stdout })
         #expect(await control.lastArgv?.contains("abcdef0") == true)
     }
 
@@ -88,14 +89,14 @@ import Foundation
     @Test func exportAndImportRethrowsWithoutLoggingWhenImportBundleFails() async {
         let stdout = "abcdef0123456789abcdef0123456789abcdef01\n" + Data("x".utf8).base64EncodedString()
         let control = ScriptedControl(result: .success(ContainerExecResult(exitCode: 0, stdout: stdout, stderr: "")))
-        var loggedLines: [(String, LogCenter.Stream)] = []
+        let loggedLines = LockedValue<[(String, LogCenter.Stream)]>([])
         await #expect(throws: SiteRuntimePersistenceError.self) {
             try await ContainerEditExport.exportAndImport(
                 commit: "abcdef0", siteID: "site-1", control: control,
                 sourceDirectory: source,
-                onLog: { line, stream in loggedLines.append((line, stream)) },
+                onLog: { line, stream in loggedLines.value.append((line, stream)) },
                 importBundle: { _, _, _ in throw SiteRuntimePersistenceError.syncFailed("nope") })
         }
-        #expect(loggedLines.isEmpty)
+        #expect(loggedLines.value.isEmpty)
     }
 }

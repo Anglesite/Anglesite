@@ -68,10 +68,11 @@ private actor AtmosphereStub {
 
     func count(_ method: String) -> Int { requests.count { $0.url?.lastPathComponent == method } }
 
-    /// The records written to `collection`, in order.
-    func records(_ collection: String) -> [[String: Any]] {
+    /// The records written to `collection`, in order. `nonisolated`, because `[String: Any]` is not
+    /// `Sendable` and so can't leave the actor.
+    nonisolated func records(_ collection: String) async -> [[String: Any]] {
         var records: [[String: Any]] = []
-        for request in requests where request.url?.lastPathComponent == "com.atproto.repo.putRecord" {
+        for request in await requests where request.url?.lastPathComponent == "com.atproto.repo.putRecord" {
             guard let data = request.httpBody else { continue }
             guard let body = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any] else { continue }
             guard body["collection"] as? String == collection else { continue }
@@ -94,7 +95,7 @@ private actor AtmosphereStub {
     }
     func forgetRequests() { requests = [] }
 
-    func paths() -> [String] { records("site.standard.document").compactMap { $0["path"] as? String } }
+    nonisolated func paths() async -> [String] { await records("site.standard.document").compactMap { $0["path"] as? String } }
 }
 
 private func article(_ slug: String, title: String = "Council vote", text: String = "They voted.") -> String {

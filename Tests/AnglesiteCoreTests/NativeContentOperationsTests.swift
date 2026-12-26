@@ -875,11 +875,11 @@ struct NativeContentOperationsDeleteTests {
         try FileManager.default.createDirectory(at: abs.deletingLastPathComponent(), withIntermediateDirectories: true)
         try Data("stub".utf8).write(to: abs)
 
-        var deletedArgs: (URL, String, String)?
+        let deletedArgs = LockedValue<(URL, String, String)?>(nil)
         let ops = NativeContentOperations(
             siteDirectory: { _ in root },
             gitDelete: { projectRoot, path, message in
-                deletedArgs = (projectRoot, path, message)
+                deletedArgs.value = (projectRoot, path, message)
                 return "deadbeef"
             }
         )
@@ -887,8 +887,8 @@ struct NativeContentOperationsDeleteTests {
         let result = await ops.deleteContent(siteID: "site-1", relativePath: relPath)
 
         #expect(result == .deleted(filePath: relPath))
-        #expect(deletedArgs?.0 == root)
-        #expect(deletedArgs?.1 == relPath)
+        #expect(deletedArgs.value?.0 == root)
+        #expect(deletedArgs.value?.1 == relPath)
     }
 
     @Test("fails when the file does not exist")
@@ -941,11 +941,11 @@ struct NativeContentOperationsDeleteTests {
         defer { try? FileManager.default.removeItem(at: root) }
         let relPath = "src/pages/about.astro"
 
-        var committedArgs: (URL, String, String)?
+        let committedArgs = LockedValue<(URL, String, String)?>(nil)
         let ops = NativeContentOperations(
             siteDirectory: { _ in root },
             gitCommit: { projectRoot, path, message in
-                committedArgs = (projectRoot, path, message)
+                committedArgs.value = (projectRoot, path, message)
                 return "deadbeef"
             }
         )
@@ -955,7 +955,7 @@ struct NativeContentOperationsDeleteTests {
         #expect(result == .created(filePath: relPath, identifier: relPath))
         let written = try String(contentsOf: root.appendingPathComponent(relPath), encoding: .utf8)
         #expect(written == "restored body")
-        #expect(committedArgs?.1 == relPath)
+        #expect(committedArgs.value?.1 == relPath)
     }
 
     @Test("restoreContent reports .failed when the recommit fails, even though the write itself landed")
