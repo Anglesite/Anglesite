@@ -45,6 +45,10 @@ targets:
       - path: Resources/Attributions
         type: folder
         buildPhase: resources
+      # Fonts for the app only, found through ATSApplicationFontsPath in Info.plist.
+      - path: Resources/Fonts
+        type: folder
+        buildPhase: resources
       - path: Resources/wysiwyg-engine
         type: folder
         buildPhase: resources

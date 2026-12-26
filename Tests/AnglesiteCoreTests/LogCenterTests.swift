@@ -116,4 +116,15 @@ struct LogCenterTests {
         let next = await iterator.next()
         #expect(next == nil)
     }
+
+    @Test("Plain text has no terminal codes and no space at its ends", arguments: [
+        ("\u{1B}[32mready\u{1B}[0m", "ready"),
+        ("  \u{1B}[1;36mLocal\u{1B}[0m http://localhost:\u{1B}[1m4321\u{1B}[22m/ ", "Local http://localhost:4321/"),
+        ("\u{1B}[?25l", ""),
+        ("array[0] stays", "array[0] stays"),
+    ])
+    func plainText(text: String, plain: String) {
+        let line = LogCenter.LogLine(id: 0, timestamp: Date(), source: "astro", stream: .stdout, text: text)
+        #expect(line.plainText == plain)
+    }
 }

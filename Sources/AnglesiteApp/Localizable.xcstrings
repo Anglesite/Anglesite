@@ -321,6 +321,9 @@
     "%lld effects found" : {
 
     },
+    "404: No problems found…" : {
+      "comment" : "Joke: the web’s “404 Not Found” error."
+    },
     "^[%lld file](inflect: true) can't be added. It's missing from the archive, larger than 25 MB, or of a kind that browsers don't show." : {
 
     },
@@ -574,6 +577,9 @@
     },
     "ACP Agents" : {
 
+    },
+    "Adding a hit counter. You are visitor 000001…" : {
+      "comment" : "Joke: visitor counters on early home pages."
     },
     "Address or handle of its Fediverse account" : {
 
@@ -871,6 +877,9 @@
     },
     "All types" : {
 
+    },
+    "All your base are belong to you…" : {
+      "comment" : "Joke: a badly translated video game line, with “us” changed to “you”."
     },
     "All your changes are saved." : {
 
@@ -2252,6 +2261,9 @@
     "Before your first publish, pick what license covers your content. \"All rights reserved\" is a valid choice — Anglesite just never picks it for you silently." : {
 
     },
+    "Best viewed in any browser…" : {
+      "comment" : "Joke: “Best viewed in…” badges on early web pages."
+    },
     "Block AI Training Crawlers" : {
 
     },
@@ -2314,6 +2326,9 @@
     },
     "Brand terms (exact capitalization)" : {
 
+    },
+    "BRB, looking for more RAM…" : {
+      "comment" : "Joke: BRB is chat shorthand for “be right back”."
     },
     "Bridge port" : {
 
@@ -3690,6 +3705,9 @@
     "Design" : {
 
     },
+    "Dialing the information superhighway…" : {
+      "comment" : "Joke: a name for the internet in the 1990s."
+    },
     "Discard your changes to the design settings?" : {
 
     },
@@ -3849,6 +3867,9 @@
     "Do you use Apple devices (iPhone, Mac) for this business?" : {
 
     },
+    "Doing a barrel roll…" : {
+      "comment" : "Joke: advice from a video game."
+    },
     "Domain" : {
 
     },
@@ -3926,6 +3947,9 @@
     },
     "Duplicate & Modify" : {
 
+    },
+    "Enthusiasm level: over 9000…" : {
+      "comment" : "Joke: a power level in an animated series."
     },
     "ESI Fragments" : {
 
@@ -4356,6 +4380,9 @@
     "Forwarding is free with your Cloudflare account. Cloudflare emails this mailbox once, to confirm that it's yours." : {
 
     },
+    "Forwarding this to 10 friends for good luck…" : {
+      "comment" : "Joke: chain e-mails."
+    },
     "Found something worth sharing? Press ⇧⌘L to save it as a link post." : {
 
     },
@@ -4621,6 +4648,9 @@
     "I already own a domain" : {
 
     },
+    "I can has website? Soon…" : {
+      "comment" : "Joke: the bad grammar of cat pictures."
+    },
     "I want a separate mailbox" : {
 
     },
@@ -4665,6 +4695,9 @@
     },
     "Ignore" : {
 
+    },
+    "Im in ur Mac, buildin ur website…" : {
+      "comment" : "Joke: the misspelled captions of early picture memes."
     },
     "Image" : {
 
@@ -4924,6 +4957,9 @@
     "Join" : {
 
     },
+    "Joining a webring: previous, random, next…" : {
+      "comment" : "Joke: rings of linked home pages."
+    },
     "Just Me" : {
 
     },
@@ -5131,6 +5167,9 @@
     },
     "Likes" : {
 
+    },
+    "Lining up the invisible spacer GIFs…" : {
+      "comment" : "Joke: early web pages used invisible pictures for layout."
     },
     "Link Post" : {
 
@@ -5800,6 +5839,9 @@
     "No-break spaces" : {
 
     },
+    "Nobody pick up the phone…" : {
+      "comment" : "Joke: a phone call used to cut a dial-up connection."
+    },
     "Non-commercial use, with credit" : {
 
     },
@@ -5917,6 +5959,9 @@
     "Number ranges, such as 1–5" : {
 
     },
+    "O RLY? YA RLY…" : {
+      "comment" : "Joke: an owl picture that says “Oh, really?” and “Yeah, really.”"
+    },
     "OK" : {
 
     },
@@ -5934,6 +5979,9 @@
     },
     "On icloud.com, open Custom Email Domain, choose your domain, then View. Copy the TXT value." : {
 
+    },
+    "On the web, nobody knows you’re a dog…" : {
+      "comment" : "Joke: nobody can see who you are on the internet."
     },
     "On the Workers Paid plan, Anglesite keeps a ready copy of each article, so pages load faster and your site uses less of its computing time. Each change you publish replaces the copy right away." : {
 
@@ -6029,6 +6077,9 @@
 
     },
     "Open Dashboard" : {
+
+    },
+    "Open Debugger" : {
 
     },
     "Open EmDash" : {
@@ -6161,6 +6212,9 @@
 
     },
     "Opens the sync conflict resolution sheet" : {
+
+    },
+    "Opens the Wikipedia article about the mineral" : {
 
     },
     "Optional" : {
@@ -6746,6 +6800,9 @@
     "Renews automatically each year. Cloudflare charges your account up to 30 days before the domain expires." : {
 
     },
+    "Reticulating angle brackets…" : {
+      "comment" : "Joke: nonsense progress messages in city-building games."
+    },
     "RSL" : {
 
     },
@@ -7191,6 +7248,9 @@
     },
     "Signing in to Cloudflare here or from a Publish sheet stores this credential; it's what every Cloudflare-backed feature (publishing, Harden, Domain Config Audit, Onion Routing, Analytics, domain buy/transfer, inbound Webmention/Micropub sync, and copies of sites kept on Cloudflare) uses first. Refreshed automatically when it expires. Sign Out also removes the older API token below, so Anglesite keeps no Cloudflare access on this Mac." : {
 
+    },
+    "Signing your own guestbook…" : {
+      "comment" : "Joke: guestbooks on early home pages."
     },
     "Site Owner Password" : {
 
@@ -8095,6 +8155,9 @@
     "Syndication recorded" : {
 
     },
+    "Teaching the baby to dance…" : {
+      "comment" : "Joke: an animation of a dancing baby, 1996."
+    },
     "Text size" : {
 
     },
@@ -8104,7 +8167,13 @@
     "The address must be in your Cloudflare account. If Anglesite can't read it, sign in to Cloudflare again in Settings ▸ Advanced." : {
 
     },
+    "The cake is not a lie…" : {
+      "comment" : "Joke: a warning on a wall in a video game, turned round."
+    },
     "The cost of AI Search depends on how many questions readers ask and how much content your site has." : {
+
+    },
+    "The log has no lines yet." : {
 
     },
     "The title is too long. This collection takes %lld characters at most." : {
@@ -8146,6 +8215,9 @@
     "To move from Mastodon, publish this site on Cloudflare." : {
 
     },
+    "Translating to 1337 5p34k…" : {
+      "comment" : "Joke: “leet speak”, which writes letters as digits."
+    },
     "Try again in a few minutes, or use GitHub under Other Options. Show Details has Cloudflare's reason." : {
 
     },
@@ -8166,6 +8238,9 @@
     },
     "Turn On Automatic Renewal…" : {
 
+    },
+    "Turning <blink> on. Turning <blink> off…" : {
+      "comment" : "Joke: the HTML tag that made text blink. Don’t translate the tag."
     },
     "TXT %@" : {
 
@@ -8948,6 +9023,12 @@
     "Typography" : {
 
     },
+    "Unclogging the series of tubes…" : {
+      "comment" : "Joke: a famous wrong description of the internet, 2006."
+    },
+    "Under construction. Mind the digging guy…" : {
+      "comment" : "Joke: the road-work pictures on unfinished web pages."
+    },
     "URL" : {
 
     },
@@ -9209,6 +9290,9 @@
     "Vulnerability reports" : {
 
     },
+    "w00t!!!1!eleven" : {
+      "comment" : "Joke: a misspelled cheer with too many exclamation marks."
+    },
     "Wait a few minutes, then click Try Again." : {
 
     },
@@ -9245,6 +9329,9 @@
     "Waiting for sign-in…" : {
 
     },
+    "Waking up the dancing hamsters…" : {
+      "comment" : "Joke: a web page of dancing hamsters, 1998."
+    },
     "Warning: %@" : {
 
     },
@@ -9253,6 +9340,9 @@
     },
     "Warnings (%lld)" : {
 
+    },
+    "Waxing the surfboard to surf the web…" : {
+      "comment" : "Joke: “surfing the web”."
     },
     "We'll connect %@ on your next Publish." : {
 
