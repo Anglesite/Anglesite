@@ -21,7 +21,7 @@ enum FediverseText {
             if !lines.isEmpty { paragraphs.append("<p>\(lines.joined(separator: "<br>"))</p>") }
             lines = []
         }
-        for line in markdown.components(separatedBy: .newlines) {
+        for line in withoutHiddenParts(markdown).components(separatedBy: .newlines) {
             if line.contains(#/^\s*(?:```|~~~)/#) {
                 isCode.toggle()
                 continue
@@ -40,6 +40,25 @@ enum FediverseText {
         return paragraphs.joined()
     }
 
+    /// The text without what the site doesn't show as text: comments, scripts, HTML tags, the tags of
+    /// MDX and Markdoc, and pictures, which are attachments or only on the page.
+    ///
+    /// This reads the whole text and not each line, because a comment over several lines can be the
+    /// owner's private note. Code is the exception, because the site shows all of it.
+    private static func withoutHiddenParts(_ markdown: String) -> String {
+        markdown.replacing(hiddenParts) { match in
+            if match.output.shown != nil { return String(match.output.0) }
+            return match.output.lineEnd != nil ? "\n" : ""
+        }
+    }
+
+    /// `shown` is an escaped character, a block of code or a piece of code. They come first, so a
+    /// comment in code stays, and a comment goes with the code in it. A comment without an end goes to
+    /// the end of the text, as in a browser.
+    private static var hiddenParts: Regex<(Substring, shown: Substring?, fence: Substring?, ticks: Substring?, lineEnd: Substring?, script: Substring?)> {
+        #/(?<shown>\\[\s\S]|(?m:^)[\ \t]*(?<fence>`{3,}|~{3,})[\s\S]*?(?:\n[\ \t]*\k<fence>[^\n]*|\z)|(?<ticks>`+)(?:(?!\n\s*\n)[^`])+\k<ticks>)|<!--(?:[\s\S]*?-->|[\s\S]*)|\{/\*(?:[\s\S]*?\*/\}|[\s\S]*)|\{%\s*comment\s*%\}(?:[\s\S]*?\{%\s*/comment\s*%\}|[\s\S]*)|\{%[\s\S]*?%\}|(?<lineEnd><br\s*/?>|</(?:p|div|li)\s*>)|<(?<script>script|style)\b(?:[\s\S]*?</\k<script>\s*>|[\s\S]*)|</?[A-Za-z][\w.:\-]*(?:\s(?:"[^"]*"|'[^']*'|[^>"'])*|\s[^>]*)?/?>|<![A-Za-z][^>]*>|!\[(?:[^\[\]]|\[[^\[\]]*\])*\](?:\((?:[^()]|\([^()]*\))*\)|\[[^\]]*\])?/#
+    }
+
     /// A line without the mark of a heading or a quote, and with `•` for the mark of a list.
     private static func withoutBlockMark(_ line: String) -> String {
         line.trimmingCharacters(in: .whitespaces)
@@ -50,21 +69,25 @@ enum FediverseText {
 
     /// One line, with its links.
     private static func inline(_ line: String, page: URL) -> String {
-        // In order: code, an image (an attachment, or on the page), an address in `<>`, an HTML tag,
-        // a link, and an address by itself.
-        let mark = #/`(?<code>[^`]+)`|!\[[^\]]*\]\([^)]*\)|<(?<bracketed>https?://[^>\s]+)>|</?[A-Za-z!][^>]*>|\[(?<label>[^\]]+)\]\(\s*<?(?<target>[^)\s>]+)>?(?:\s+[^)]*)?\)|(?<bare>https?://[^\s<>"]*[^\s<>".,;:!?')\]*_])/#
+        // In order: an escaped character, code, an address in `<>`, a link, and an address by itself. As
+        // in Markdown, an address can have pairs of parentheses.
+        let mark = #/\\(?<character>[\\`*_{}\[\]()#+\-.!<>~|])|`(?<code>[^`]+)`|<(?<bracketed>https?://[^>\s]+)>|\[(?<label>(?:[^\[\]]|\[[^\[\]]*\])*)\]\(\s*<?(?<target>(?:[^()\s<>]|\([^()\s<>]*\))+)>?(?:\s+(?:"[^"]*"|'[^']*'|\([^()]*\)))?\s*\)|(?<bare>https?://(?:[^\s<>"()]|\([^\s<>"()]*\))*(?:[^\s<>"().,;:!?'\]*_]|\([^\s<>"()]*\)))/#
         var html = ""
         var rest = line[...]
         while let match = rest.firstMatch(of: mark) {
             html += text(rest[..<match.range.lowerBound])
-            if let code = match.output.code {
+            if let character = match.output.character {
+                html += escaped(String(character))
+            } else if let code = match.output.code {
                 html += escaped(String(code))
             } else if let address = match.output.bracketed ?? match.output.bare {
                 html += anchor(String(address), text: escaped(String(address)))
             } else if let label = match.output.label, let target = match.output.target {
+                // Empty when the link was around a picture.
+                let label = text(label.replacing("`", with: "")).trimmingCharacters(in: .whitespaces)
                 let address = URL(string: String(target), relativeTo: page)?.absoluteURL
                 let isWeb = address?.scheme == "https" || address?.scheme == "http"
-                html += isWeb ? anchor(address?.absoluteString ?? "", text: text(label)) : text(label)
+                html += isWeb && !label.isEmpty ? anchor(address?.absoluteString ?? "", text: label) : label
             }
             rest = rest[match.range.upperBound...]
         }

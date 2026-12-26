@@ -97,13 +97,22 @@ public struct ActivityPubOutboxBackfill: Sendable {
         let micropubPages = micropubState.reduce(into: [String: String]()) { pages, post in
             pages[post.value] = URL(string: post.key).map(Self.pageKey)
         }
-        // The owner may have renamed the file of a post that its followers already have.
-        let lacksMicropubFile = micropubState.values.contains {
-            !FileManager.default.fileExists(atPath: siteDirectory.appendingPathComponent($0).path)
-        }
+        // A Micropub post whose file is gone may have a new name, and its followers already have it. The
+        // ledger sees this itself for a post that it knows, so this is about the others only.
+        let renamedInFolders = Set(micropubPages.filter { file, page in
+            !FileManager.default.fileExists(atPath: siteDirectory.appendingPathComponent(file).path)
+                && !ledger.knows(path: page)
+        }.map { Self.folder(of: $0.key) })
         // Also when nothing is pending or nothing can be sent: the next publish compares with this one.
-        ledger.beginPublish(of: plan.entries, by: actor, at: referenceDate, timeZone: timeZone) { entry in
-            !entry.isDatedByPublishing || micropubPages[entry.sourceFile] != nil || lacksMicropubFile
+        let possiblyMoved = ledger.beginPublish(
+            of: plan.entries, by: actor, at: referenceDate, timeZone: timeZone,
+            staysQuiet: { !$0.isDatedByPublishing || micropubPages[$0.sourceFile] != nil },
+            mayBeMoved: { renamedInFolders.contains(Self.folder(of: $0.sourceFile)) })
+        for entry in possiblyMoved {
+            await LogCenter.shared.append(
+                source: "activitypub-backfill:\(siteID)", stream: .stderr,
+                text: "\(entry.sourceFile) isn't sent to followers, because it can be an earlier post with a new name: the file of a post from around its date is gone"
+            )
         }
         var canSendToFollowers = true
         do {
@@ -307,10 +316,13 @@ public struct ActivityPubOutboxBackfill: Sendable {
 
     /// A page's path with no slash at its end: Micropub gives a post an address without one, and the
     /// site's pages have one. The query is left out too, because the Worker adds a campaign's codes.
-    private static func pageKey(_ page: URL) -> String {
+    static func pageKey(_ page: URL) -> String {
         let path = SiteAddress.pagePath(page)
         return path.hasSuffix("/") ? String(path.dropLast()) : path
     }
+
+    /// The folder of a file in `Source/`.
+    private static func folder(of file: String) -> Substring { file[..<(file.lastIndex(of: "/") ?? file.startIndex)] }
 
     /// The AS2 object of an entry. A new one, which followers get, is like the Worker's own Micropub
     /// posts: its text is HTML, and the outbox gives it the time of sending. Mastodon puts a post that

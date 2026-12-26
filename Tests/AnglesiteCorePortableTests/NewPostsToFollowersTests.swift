@@ -393,8 +393,24 @@ struct NewPostsToFollowersTests {
         try MicropubContentCommitter.writeSyncState(
             ["https://example.com/notes/phone/": "src/content/notes/phone.md"], to: site.config)
         try site.write("notes/better-name", date: "2026-03-11")
+        // It can't be the note: another collection.
+        try site.write("articles/new", date: "2026-03-11")
         try await site.publish(Self.secondPublish)
-        #expect(site.server.delivered.isEmpty)
+        #expect(site.server.delivered == ["/articles/new"])
+    }
+
+    @Test("a new post goes out while the file of an old Micropub post is gone")
+    func deletedMicropubPost() async throws {
+        let site = try await publishedSite()
+        defer { site.remove() }
+        // As after the import of all the site's posts.
+        try MicropubContentCommitter.writeSyncState(Dictionary(uniqueKeysWithValues: (1...10).map {
+            ("https://example.com/notes/old-\($0)", "src/content/notes/old-\($0).md")
+        }), to: site.config)
+        try FileManager.default.removeItem(at: site.file("notes/old-3"))
+        try site.write("notes/new", date: "2026-03-12")
+        try await site.publish(Self.secondPublish)
+        #expect(site.server.delivered == ["/notes/new"])
     }
 
     @Test("a new post whose answer was lost isn't sent again")
@@ -474,7 +490,22 @@ struct NewPostsToFollowersTests {
         ("1 < 2 & snake_case_name, 2*3*4 \\*as is\\*", "<p>1 &lt; 2 &amp; snake_case_name, 2*3*4 *as is*</p>"),
         ("Use `<b>` and <em>this</em> ![photo](/a.jpg)", "<p>Use &lt;b&gt; and this</p>"),
         ("```html\n<p>**x**</p>\n\nend\n```\nafter", "<p>&lt;p&gt;**x**&lt;/p&gt;<br>end<br>after</p>"),
-        ("[bad](javascript:alert(1))<script>x</script>", "<p>bad)x</p>"),
+        ("[bad](javascript:alert(1))<script>x\n\ny</script>", "<p>bad</p>"),
+        // Parentheses in an address.
+        ("[Foo](https://w.example/Foo_(bar)), (https://w.example/Foo_(bar)) (https://w.example/a).",
+         #"<p><a href="https://w.example/Foo_(bar)">Foo</a>, (<a href="https://w.example/Foo_(bar)">https://w.example/Foo_(bar)</a>) (<a href="https://w.example/a">https://w.example/a</a>).</p>"#),
+        (#"[a](/a "Title (1)") [`b` [c]](<https://b.example/>)"#,
+         #"<p><a href="https://example.com/a">a</a> <a href="https://b.example/">b [c]</a></p>"#),
+        // A picture that is a link.
+        ("[![A cat](/cat.jpg)](https://x.example/) Hi [![b](/b_(1).jpg) more](/c)", #"<p>Hi <a href="https://example.com/c">more</a></p>"#),
+        // What the site doesn't show.
+        ("a\n<!-- TODO: ask\nAnna\n\n```\nsecret\n```\n-->\nb <!-- c", "<p>a</p><p>b</p>"),
+        ("a <Figure\n  title=\"x > y\"\n  data={1}\n/> b<br>c", "<p>a  b<br>c</p>"),
+        ("a {/* secret\nnote */}{% callout %}b{% /callout %}{% comment %}x\ny{% /comment %}", "<p>a b</p>"),
+        ("\\`<!-- secret --> `", "<p>` `</p>"),
+        // What it shows, because it is code.
+        ("Use `<!-- a -->`\n~~~\n<!-- b -->\n~~~", "<p>Use &lt;!-- a --&gt;<br>&lt;!-- b --&gt;</p>"),
+        ("Mail <a@example.com> or 1 <2> 3", "<p>Mail &lt;a@example.com&gt; or 1 &lt;2&gt; 3</p>"),
         ("![only a photo](/a.jpg)", ""),
     ])
     func html(markdown: String, html: String) throws {

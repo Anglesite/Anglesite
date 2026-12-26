@@ -85,6 +85,13 @@ public struct ActivityPubOutboxLedger: Codable, Equatable, Sendable {
         waiting.removeAll { $0.canonicalURL == entry.canonicalURL }
     }
 
+    /// Whether a publish has seen the page at `path`, on any address of the site.
+    func knows(path: String) -> Bool {
+        (entries.map(\.canonicalURL) + waiting.map(\.canonicalURL)).contains {
+            URL(string: $0).map(ActivityPubOutboxBackfill.pageKey) == path
+        }
+    }
+
     /// The canonical URLs of the entries that followers get when they go in the outbox (#2810).
     var newPosts: Set<String> { Set(waiting.filter(\.isNew).map(\.canonicalURL)) }
 
@@ -102,10 +109,14 @@ public struct ActivityPubOutboxLedger: Codable, Equatable, Sendable {
     ///   - date: The time of this publish.
     ///   - timeZone: The owner's time zone, for the day of the last publish.
     ///   - staysQuiet: Whether an entry is never new, whatever its date.
+    ///   - mayBeMoved: Whether something else than the ledger says that an entry can be an earlier post
+    ///     at another address. Only asked for an entry that is new otherwise.
+    /// - Returns: The entries that would be new, but that can be an earlier post at another address.
     mutating func beginPublish(
         of planned: [OutboxBackfillPlan.Entry], by actor: URL, at date: Date, timeZone: TimeZone,
-        staysQuiet: (OutboxBackfillPlan.Entry) -> Bool
-    ) {
+        staysQuiet: (OutboxBackfillPlan.Entry) -> Bool = { _ in false },
+        mayBeMoved: (OutboxBackfillPlan.Entry) -> Bool = { _ in false }
+    ) -> [OutboxBackfillPlan.Entry] {
         let actor = actor.absoluteString.lowercased()
         if lastPublish?.actor != actor { forgetLastPublish() }
         let firstNewDate = lastPublish.map { Self.start(ofDayOf: $0.date, in: timeZone) }
@@ -117,15 +128,19 @@ public struct ActivityPubOutboxLedger: Codable, Equatable, Sendable {
             .filter { address, _ in !pages.contains(URL(string: address).map(SiteAddress.pagePath) ?? address) }
             .map(\.1).max()
 
+        var possiblyMoved: [OutboxBackfillPlan.Entry] = []
         let known = Set(entries.map(\.canonicalURL) + waiting.map(\.canonicalURL))
         for entry in planned where !known.contains(entry.canonicalURL.absoluteString) {
             var isNew = false
             if let firstNewDate, entry.publishedAt >= firstNewDate, !staysQuiet(entry) {
-                isNew = goneSince.map { $0 < Self.start(ofDayOf: entry.publishedAt, in: timeZone) } ?? true
+                let isAfterGone = goneSince.map { $0 < Self.start(ofDayOf: entry.publishedAt, in: timeZone) } ?? true
+                isNew = isAfterGone && !mayBeMoved(entry)
+                if !isNew { possiblyMoved.append(entry) }
             }
             waiting.append(.init(canonicalURL: entry.canonicalURL.absoluteString, seenAt: date, isNew: isNew))
         }
         lastPublish = Publish(actor: actor, date: date)
+        return possiblyMoved
     }
 
     /// After this, the next publish sends nothing to followers. For a publish that leaves the outbox
