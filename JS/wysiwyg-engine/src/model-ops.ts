@@ -164,6 +164,7 @@ export function showsInPlace(op: Op): boolean {
   if (op.kind === "editText") return true;
   const inPlace = (block: NewBlock): boolean =>
     block.existing === true ||
+    (block.kind !== "astro" && block.kind !== "custom-element") &&
     (block.children ? block.children.every(inPlace) : block.kind === "text" || block.componentName === "hr");
   return op.kind === "replaceBlocks" && op.inserted.every(inPlace);
 }

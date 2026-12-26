@@ -4915,7 +4915,7 @@
     "Insert %@ after the selection" : {
 
     },
-    "Inserts this block at the end of the page" : {
+    "Inserts this block after the selected one, or at the end of the page" : {
 
     },
     "Inspector" : {
@@ -7323,6 +7323,9 @@
     },
     "Routine upkeep is overdue" : {
 
+    },
+    "rows, columns" : {
+      "comment" : "Block editor / menu: other words that find Table. Give the words an owner may type in your language, with commas."
     },
     "Rules" : {
 

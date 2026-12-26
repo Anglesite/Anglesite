@@ -4,7 +4,7 @@ import type { BlockPlace } from "./model-ops.js";
 import type { BlockId, BlockModel, BlockNode, BlockSpec, NewBlock, ParentRef } from "./types.js";
 import { ROOT_PARENT_ID } from "./types.js";
 import { BLOCK_ID_ATTR } from "./hit-test.js";
-import { placeOf } from "./model-ops.js";
+import { placeOf, showsInPlace } from "./model-ops.js";
 import { generateBlockId } from "./drag-drop.js";
 import { blockRuns, endsWithBreak, listsIn, plainSpaceBefore, sameRuns } from "./rich-text.js";
 import { findBlockElement } from "./selection.js";
@@ -34,6 +34,12 @@ export function textBlock(tag: string): BlockSpec {
     ...(inside ? { children: [textBlock(inside)] } : {}),
   };
 }
+
+/** Only its own kind of block can be in it. */
+const HOLDS_OWN_KIND = new Set(["ul", "ol", "li", "dl", "table", "thead", "tbody", "tfoot", "tr"]);
+
+/** A part of a list or a table. A component can be the list: the template's `Steps` holds `<li>`. */
+const LIST_PARTS = new Set(["li", "dt", "dd", "caption", "thead", "tbody", "tfoot", "tr", "th", "td"]);
 
 const PARAGRAPH: Omit<BlockSpec, "children"> = { kind: "text", componentName: "p", props: {}, slots: {}, sourceSpan: [0, 0] };
 
@@ -470,9 +476,9 @@ export class BlockTyping {
 
   /**
    * Puts the block the owner chose where the caret is. A text block or a list takes over the text
-   * that is there, and the edit goes on in it. Any other block takes the place of an empty
-   * paragraph, or goes after one with text, and is selected. After a line, the edit goes on in a new
-   * paragraph.
+   * that is there, and the edit goes on in it. Any other block, such as a component or a table, takes
+   * the place of an empty paragraph, or goes after one with text. The edit goes on in a new table, any
+   * other block is selected, and after a line the edit goes on in a new paragraph.
    *
    * The block that takes over the text keeps its `id`, for the links to it. With `keepsAttributes`,
    * another paragraph or heading also keeps the class and the rest.
@@ -487,7 +493,8 @@ export class BlockTyping {
     const props = { ...spec.props, ...slotOnly(block.props), ...(leaf.kind === "text" ? idOnly(el, block) : {}) };
     const id = generateBlockId();
     if (leaf === spec && spec.kind === "text" && spec.componentName === el.tagName.toLowerCase()) return;
-    if (leaf.kind === "text") {
+    const isComponent = spec.kind === "astro" || spec.kind === "custom-element";
+    if (leaf.kind === "text" && !isComponent && spec.componentName !== "table") {
       // Read now: a live range loses its place when its nodes move.
       const { startContainer: caretNode, startOffset: caretOffset } = this.#range(el) ?? { startContainer: el, startOffset: 0 };
       let leafEl: HTMLElement | null = null;
@@ -519,8 +526,8 @@ export class BlockTyping {
       el.remove();
       return;
     }
-    const added: NewBlock = { ...spec, props, id, children: undefined };
-    delete added.children;
+    const built = this.#build(spec, id, el);
+    const added: NewBlock = { ...built.block, props };
     this.#richText.adoptRuns(runs);
     this.#richText.exit();
     // Text that is already saved stays byte for byte what it is in the source.
@@ -528,7 +535,11 @@ export class BlockTyping {
     const inserted = runs.length === 0 ? [added] : [kept, added];
     if (spec.componentName !== "hr") {
       this.#replace(place, [block], inserted);
-      this.#engine.selection.select(id);
+      if (this.#showsInPlace(added)) {
+        el.after(built.el);
+        if (runs.length === 0) el.remove();
+      }
+      this.#goTo(built);
       return;
     }
     const next: NewBlock = { ...PARAGRAPH, id: generateBlockId(), props: slotOnly(block.props), richText: [] };
@@ -542,6 +553,81 @@ export class BlockTyping {
     el.after(line, nextEl);
     if (runs.length === 0) el.remove();
     this.#edit(next.id, nextEl, 0);
+  }
+
+  /**
+   * Adds the block that the owner chose in a menu of the app. It takes the place of an empty text, and
+   * goes after one with words. A list and a table can't hold every block, so there it goes after them.
+   * Returns `false`, and changes nothing, where no block can go.
+   */
+  insert(spec: BlockSpec): boolean {
+    const active = this.#active();
+    if (!active) return false;
+    // Only the choice of `/` makes something else of the words that are there.
+    if (this.canPut() && (blockRuns(active.el).length === 0 || firstLeaf(spec).kind !== "text")) {
+      this.put(spec);
+      return true;
+    }
+    const model = this.#engine.modelSync.current;
+    let { block, place } = active;
+    for (;;) {
+      const parent = model.blocks[place.parentId];
+      if (!parent || !(HOLDS_OWN_KIND.has(parent.componentName) || LIST_PARTS.has(block.componentName))) break;
+      const outer = placeOf(model, parent.id);
+      if (!outer) return false;
+      [block, place] = [parent, outer];
+    }
+    const near = findBlockElement(block.id, this.#doc);
+    if (!near || !takesBlocks(model, place.parentId)) return false;
+    this.#richText.exit();
+    const built = this.#build({ ...spec, props: { ...spec.props, ...slotOnly(block.props) } }, generateBlockId(), near);
+    this.#replace(place, [this.#block(block.id) ?? block], [{ ...block, existing: true }, built.block]);
+    if (this.#showsInPlace(built.block)) near.after(built.el);
+    this.#goTo(built);
+    return true;
+  }
+
+  /**
+   * `insert` for the host, which adds the block itself where this can't. That change is made to the
+   * model that the host has, so what was typed is saved first.
+   */
+  async insertOrSave(spec: BlockSpec): Promise<boolean> {
+    if (this.insert(spec)) return true;
+    this.#richText.exit();
+    for (let waits = 0; this.#engine.opQueue.isWaiting && waits < 150; waits++) await new Promise((done) => setTimeout(done, 20));
+    return false;
+  }
+
+  /** The edit goes on in the first text of a new block. One that isn't on the page yet is selected. */
+  #goTo({ block, el }: { block: NewBlock; el: HTMLElement }): void {
+    let leaf: { block: NewBlock; el: Element } = { block, el };
+    while (leaf.block.children?.[0] && leaf.el.firstElementChild) leaf = { block: leaf.block.children[0], el: leaf.el.firstElementChild };
+    if (el.isConnected && leaf.block.kind === "text") {
+      keepOpen(leaf.el as HTMLElement, true);
+      this.#edit(leaf.block.id, leaf.el as HTMLElement, 0);
+    } else {
+      this.#engine.selection.select(block.id);
+    }
+  }
+
+  /** A new block with the new blocks inside it, and the element that shows it, when the page can. */
+  #build(spec: BlockSpec, id: BlockId, near: Element): { block: NewBlock; el: HTMLElement } {
+    const { children, ...own } = spec;
+    const el = this.#emptyCopy(near, spec.componentName, false);
+    el.setAttribute(BLOCK_ID_ATTR, id);
+    const inside = (children ?? []).map((child) => this.#build(child, generateBlockId(), near));
+    el.append(...inside.map((child) => child.el));
+    return {
+      block: {
+        ...own, id, ...(own.kind === "text" ? { richText: own.richText ?? [] } : {}),
+        ...(inside.length > 0 ? { children: inside.map((child) => child.block) } : {}),
+      },
+      el,
+    };
+  }
+
+  #showsInPlace(block: NewBlock): boolean {
+    return showsInPlace({ kind: "replaceBlocks", parentId: ROOT_PARENT_ID, slot: "", removed: [], inserted: [block] });
   }
 
   /**

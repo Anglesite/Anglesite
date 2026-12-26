@@ -49,11 +49,10 @@ final class WYSIWYGInspectorModel {
 
     private var node: BlockNode? { controller.model.blocks[blockId] }
 
-    /// The editable props for this block's kind, resolved from the interim palette (Task 5) by
-    /// matching `componentName` — real prop schemas arrive with #1222's CEM manifest.
+    /// The editable props for this block's kind, from the site's list of blocks.
     var descriptors: [WYSIWYGPropDescriptor] {
         guard let node else { return [] }
-        return WYSIWYGCanvasController.stubBlockPalette.first { $0.componentName == node.componentName }?.props ?? []
+        return WYSIWYGBlockPalette.props(of: node.componentName, in: controller.blockPalette)
     }
 
     func stringValue(for name: String) -> String {
