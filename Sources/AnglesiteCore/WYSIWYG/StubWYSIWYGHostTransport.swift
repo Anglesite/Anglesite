@@ -88,8 +88,9 @@ public actor StubWYSIWYGHostTransport: WYSIWYGHostTransport {
             return copyId
         }
 
-        /// Adds a new block, and the new blocks inside it.
+        /// Adds a new block, and the new blocks inside it. The existing ones are still there.
         func addNew(_ new: NewBlock) {
+            guard !new.existing else { return }
             blocks[new.node.id] = new.placedNode
             for child in new.children { addNew(child) }
         }

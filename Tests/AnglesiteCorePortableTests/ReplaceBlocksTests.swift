@@ -97,6 +97,36 @@ struct ReplaceBlocksTests {
         #expect(model.blocks["l"]?.componentName == "li")
     }
 
+    @Test("the items of a list go back as they are when one of them leaves it")
+    func existingBlocksInsideNewOnes() async throws {
+        func item(_ id: BlockId) -> BlockNode { Self.text(id, id, tag: "li") }
+        func list(_ id: BlockId, _ items: [BlockId]) -> BlockNode {
+            BlockNode(id: id, kind: .element, componentName: "ul", props: [:], slots: ["default": items], sourceSpan: [0, 0])
+        }
+        let page = BlockModel(
+            path: "p", version: "v0", rootIds: ["u"],
+            blocks: ["u": list("u", ["a", "b", "c"]), "a": item("a"), "b": item("b"), "c": item("c")])
+        let op = Op.replaceBlocks(
+            parentId: rootParentID, slot: "default", removed: [list("u", ["a", "b", "c"])],
+            inserted: [
+                NewBlock(list("u", []), attrsFrom: "u", children: [NewBlock(item("a"), existing: true)]),
+                NewBlock(Self.text("new", "b")),
+                NewBlock(list("tail", []), attrsFrom: "u", children: [NewBlock(item("c"), existing: true)]),
+            ])
+        guard case .array(let nodes)? = Self.component(op)["nodes"], case .object(let first)? = nodes.first else {
+            Issue.record("expected nodes"); return
+        }
+        #expect(first["children"] == .array([.object(["kind": .string("existing"), "nodeId": .string("a")])]))
+        guard case .applied(let model) = await StubWYSIWYGHostTransport(model: page)
+            .sendOp(OpEnvelope(id: "1", targetVersion: "v0", op: op)) else {
+            Issue.record("expected .applied"); return
+        }
+        #expect(model.rootIds == ["u", "new", "tail"])
+        #expect(model.blocks["u"]?.slots == ["default": ["a"]])
+        #expect(model.blocks["tail"]?.slots == ["default": ["c"]])
+        #expect(model.blocks["c"] == item("c"))
+    }
+
     @Test("finds the new id of a block that an op put on the page")
     func placedId() {
         func page(_ children: [BlockNode]) -> BlockModel {

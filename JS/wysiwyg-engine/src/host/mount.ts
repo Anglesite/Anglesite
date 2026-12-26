@@ -5,6 +5,7 @@ import { KeyboardNavigation } from "../keyboard-nav.js";
 import { TextNavigation } from "../text-navigation.js";
 import { BlockTyping } from "../block-typing.js";
 import { SlashMenu } from "../slash-menu.js";
+import { MarkdownTyping } from "../markdown-typing.js";
 import type { SlashMenuItem, SlashMenuState } from "../slash-menu.js";
 import { AccessibilityAnnotator } from "../accessibility.js";
 import { SelectionToolbar } from "./selection-toolbar.js";
@@ -265,6 +266,7 @@ let disposeSetAside: (() => void) | null = null;
 let disposeSelection: (() => void) | null = null;
 let textNavigation: TextNavigation | null = null;
 let blockTyping: BlockTyping | null = null;
+let markdownTyping: MarkdownTyping | null = null;
 let disposeTypingFailure: (() => void) | null = null;
 let disposeScroll: (() => void) | null = null;
 let disposeHandle: (() => void) | null = null;
@@ -291,6 +293,8 @@ function disposeMounted(): void {
   textNavigation = null;
   blockTyping?.dispose();
   blockTyping = null;
+  markdownTyping?.dispose();
+  markdownTyping = null;
   disposeTypingFailure?.();
   disposeTypingFailure = null;
   disposeScroll?.();
@@ -532,6 +536,9 @@ window.__anglesiteWysiwygMount = {
     }
     typing.listen();
     blockTyping = typing;
+    // `##` and a space make a heading (#2831).
+    markdownTyping = new MarkdownTyping(
+      window.__anglesiteWysiwygRichTextEditor, typing, () => engine.modelSync.current);
     disposeTypingFailure = wireTypingFailure(
       engine, window.__anglesiteWysiwygRichTextEditor, () => window.location.reload());
     showEmptyText();

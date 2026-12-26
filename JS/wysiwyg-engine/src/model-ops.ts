@@ -3,18 +3,25 @@ import { ROOT_PARENT_ID } from "./types.js";
 
 type BlockTree = Pick<BlockModel, "rootIds" | "blocks">;
 
-/** Adds a new block, and the new blocks inside it, to `blocks`. */
+/** Adds a new block, and the new blocks inside it, to `blocks`. The existing ones are there. */
 function addNew(blocks: BlockTree["blocks"], { attrsFrom, existing, children, ...block }: NewBlock): void {
   void attrsFrom;
-  void existing;
+  if (existing) return;
   blocks[block.id] = children ? { ...block, slots: { default: children.map((child) => child.id) } } : block;
   for (const child of children ?? []) addNew(blocks, child);
 }
 
-function remove(blocks: BlockTree["blocks"], id: BlockId): void {
+/** Removes a block and what is in it, but not the blocks in `kept` or anything in those. */
+function remove(blocks: BlockTree["blocks"], id: BlockId, kept: ReadonlySet<BlockId>): void {
+  if (kept.has(id)) return;
   const block = blocks[id];
   delete blocks[id];
-  for (const child of Object.values(block?.slots ?? {}).flat()) remove(blocks, child);
+  for (const child of Object.values(block?.slots ?? {}).flat()) remove(blocks, child, kept);
+}
+
+/** The blocks that `inserted` puts back as they are, at any depth. */
+function existingIds(inserted: NewBlock[]): BlockId[] {
+  return inserted.flatMap((block) => (block.existing ? [block.id] : existingIds(block.children ?? [])));
 }
 
 /** The block tree that `op` makes of `model`, or `null` when `op` names a block that isn't there.
@@ -63,7 +70,7 @@ export function applyOp(model: BlockTree, op: Op): BlockTree | null {
     }
     case "replaceBlocks": {
       const { removed, inserted } = op;
-      const kept = new Set(inserted.filter((b) => b.existing).map((b) => b.id));
+      const kept = new Set(existingIds(inserted));
       const replaced = editSlot(op.parentId, op.slot, (ids) => {
         const first = ids.indexOf(removed[0]?.id ?? "");
         if (first === -1 || removed.some((b, i) => ids[first + i] !== b.id)) return false;
@@ -71,8 +78,8 @@ export function applyOp(model: BlockTree, op: Op): BlockTree | null {
         return true;
       });
       if (!replaced) return null;
-      for (const { id } of removed) if (!kept.has(id)) remove(blocks, id);
-      for (const block of inserted) if (!block.existing) addNew(blocks, block);
+      for (const { id } of removed) remove(blocks, id, kept);
+      for (const block of inserted) addNew(blocks, block);
       break;
     }
     case "setProp": {
@@ -152,11 +159,12 @@ export function renameOpIds(op: Op, ids: ReadonlyMap<BlockId, BlockId>): Op {
 }
 
 /** Whether the page itself can show what `op` makes: it holds only text that the owner typed, or
- *  blocks that are on the page already. Only Astro can render a component or a picture. */
+ *  blocks that are on the page already, or a line. Only Astro can render a component or a picture. */
 export function showsInPlace(op: Op): boolean {
   if (op.kind === "editText") return true;
   const inPlace = (block: NewBlock): boolean =>
-    block.existing === true || (block.children ? block.children.every(inPlace) : block.kind === "text");
+    block.existing === true ||
+    (block.children ? block.children.every(inPlace) : block.kind === "text" || block.componentName === "hr");
   return op.kind === "replaceBlocks" && op.inserted.every(inPlace);
 }
 

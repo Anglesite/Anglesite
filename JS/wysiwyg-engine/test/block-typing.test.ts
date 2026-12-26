@@ -96,7 +96,8 @@ const settled = () => new Promise((resolve) => setTimeout(resolve, 0));
 
 /** Every block of the host's model has its element on the page, under the host's id. */
 function expectInStep(host: NumberingHost): void {
-  expect(shown()).toEqual(saved(host.model));
+  const trimmed = (texts: string[]): string[] => texts.map((text) => text.trimEnd());
+  expect(trimmed(shown())).toEqual(trimmed(saved(host.model))); // the source has no space at the end
   const onPage = Array.from(document.querySelectorAll(`[${BLOCK_ID_ATTR}]`)).map((el) => el.getAttribute(BLOCK_ID_ATTR));
   expect(onPage).toEqual(onPage.map((_, i) => `n${i + 1}`));
 }
@@ -256,6 +257,36 @@ describe("Return (#2831)", () => {
   });
 });
 
+describe("Return in an empty item (#2831)", () => {
+  it("ends the list, and the paragraph goes between what is before and after it", async () => {
+    const { host, richText } = setUp(`<ol><li>a</li><li>b</li></ol>`);
+    caretIn(richText, "li", 1);
+    key(richText, "Enter");
+    expect(shown()).toEqual(["li:a", "li:", "li:b"]);
+    key(richText, "Enter");
+    type(richText, "New");
+    richText.exit();
+    await settled();
+    expect(shown()).toEqual(["li:a", "p:New", "li:b"]);
+    expect(document.querySelectorAll("ol")).toHaveLength(2);
+    expectInStep(host);
+  });
+
+  it("ends a quote at its last paragraph only", async () => {
+    const { host, richText } = setUp(`<blockquote><p>a</p><p>b</p></blockquote>`);
+    caretIn(richText, "p", 1, 1);
+    key(richText, "Enter");
+    key(richText, "Enter");
+    expect(document.body.lastElementChild).toBe(richText.activeElement);
+    caretIn(richText, "p", 1, 0);
+    key(richText, "Enter");
+    key(richText, "Enter");
+    await settled();
+    expect(document.querySelectorAll("blockquote p")).toHaveLength(4);
+    expectInStep(host);
+  });
+});
+
 describe("Backspace and Delete (#2831)", () => {
   it.each([["Backspace", 1, 0], ["Delete", 0, 3]])("%s joins two blocks, with the caret between their texts", async (name, index, offset) => {
     const { host, engine, richText } = setUp(`<h2>One</h2><p><em>two</em> three</p><p>End</p>`);
@@ -272,17 +303,69 @@ describe("Backspace and Delete (#2831)", () => {
 
   it("an empty paragraph goes away, and the other block stays what it is", async () => {
     const { host, richText } = setUp(`<p>One</p><p></p><h2>Two</h2>`);
-    caretIn(richText, "h2", 0);
-    key(richText, "Backspace");
+    caretIn(richText, "p", 0, 1);
+    key(richText, "Delete");
     expect(shown()).toEqual(["p:One", "h2:Two"]);
     expect(richText.activeElement?.tagName).toBe("H2");
     await settled();
     expectInStep(host);
     key(richText, "Enter");
-    key(richText, "Backspace");
+    caretIn(richText, "h2", 0, 0);
+    key(richText, "Delete");
     await settled();
     expect(shown()).toEqual(["p:One", "h2:Two"]);
     expectInStep(host);
+  });
+
+  it("makes a heading a paragraph first, and joins it the next time", async () => {
+    const { host, richText } = setUp(`<p>One</p><h2 class="big">two</h2>`);
+    caretIn(richText, "h2", 0);
+    key(richText, "Backspace");
+    expect(shown()).toEqual(["p:One", "p:two"]);
+    key(richText, "Backspace");
+    expect(shown()).toEqual(["p:Onetwo"]);
+    await settled();
+    expectInStep(host);
+  });
+
+  it.each([
+    [0, `<p>a</p><ul class="x"><li>b</li><li>c</li></ul>`],
+    [1, `<ul class="x"><li>a</li></ul><p>b</p><ul class="x"><li>c</li></ul>`],
+    [2, `<ul class="x"><li>a</li><li>b</li></ul><p>c</p>`],
+  ])("takes list item %i out of its list", async (index, html) => {
+    const { host, engine, richText } = setUp(`<ul id="l" class="x"><li>a</li><li>b</li><li>c</li></ul><p>End</p>`);
+    caretIn(richText, "li", 0, index);
+    expect(key(richText, "Backspace").defaultPrevented).toBe(true);
+    expect(document.body.innerHTML.replace(/ (id|data-|content|tab|aria)[a-z-]*="[^"]*"/g, "")).toBe(`${html}<p>End</p>`);
+    expect(document.querySelectorAll("#l")).toHaveLength(1);
+    type(richText, "-");
+    richText.exit();
+    await settled();
+    expect(saved(host.model)).toEqual(["a", "b", "c"].map((t, i) => (i === index ? `p:-${t}` : `li:${t}`)).concat("p:End"));
+    expectInStep(host);
+    expect(engine.modelSync.current).toEqual(host.model);
+  });
+
+  it("takes the first paragraph out of a quote, byte for byte, and leaves the others in it", async () => {
+    const { host, richText } = setUp(`<blockquote><p class="x">One</p><h2>Two</h2></blockquote>`);
+    caretIn(richText, "p", 0);
+    key(richText, "Backspace");
+    expect(document.querySelector("blockquote")!.textContent).toBe("Two");
+    expect(document.body.firstElementChild).toBe(richText.activeElement);
+    await settled();
+    expectInStep(host);
+    const op = host.sent[0]!.op;
+    expect(op.kind === "replaceBlocks" && op.inserted.map((b) => [b.componentName, b.existing, b.children?.[0]?.existing])).toEqual([
+      ["p", true, undefined], ["blockquote", undefined, true],
+    ]);
+  });
+
+  it("leaves an item of a list in a list alone", async () => {
+    const { host, richText } = setUp(`<ul><li><img><ul><li>a</li></ul></li></ul>`);
+    caretIn(richText, "li li", 0);
+    expect(key(richText, "Backspace").defaultPrevented).toBe(false);
+    await settled();
+    expect(host.sent).toEqual([]);
   });
 
   it("an empty paragraph after a picture goes away and selects the picture", async () => {
@@ -341,7 +424,9 @@ it("a refused change loads the page again and sends nothing that was typed after
 });
 
 it("a long run of random typing keeps the page and the host the same", async () => {
-  const { host, engine, richText } = setUp(`<h2>Title</h2><section><p>One two</p><p>Three</p></section><p>Four <em>five</em></p>`);
+  const { host, engine, richText } = setUp(
+    `<h2>Title</h2><section><p>One two</p><p>Three</p></section><ul><li>a</li><li>b</li><li>c</li></ul>` +
+    `<blockquote><p>q</p><p>r</p></blockquote><p>Four <em>five</em></p>`);
   let seed = 7;
   const random = (below: number): number => {
     seed = (seed * 1103515245 + 12345) % 2147483648;

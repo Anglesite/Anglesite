@@ -1,7 +1,7 @@
 import type { WysiwygEngine } from "./engine.js";
 import type { RichTextEditor } from "./rich-text.js";
 import type { BlockPlace } from "./model-ops.js";
-import type { BlockId, BlockNode, BlockSpec, NewBlock } from "./types.js";
+import type { BlockId, BlockModel, BlockNode, BlockSpec, NewBlock, ParentRef } from "./types.js";
 import { ROOT_PARENT_ID } from "./types.js";
 import { BLOCK_ID_ATTR } from "./hit-test.js";
 import { placeOf } from "./model-ops.js";
@@ -23,9 +23,13 @@ const OWN_ATTRIBUTES = new Set([
   "data-astro-source-file", "data-astro-source-loc",
 ]);
 
+const PARAGRAPH: Omit<BlockSpec, "children"> = { kind: "text", componentName: "p", props: {}, slots: {}, sourceSpan: [0, 0] };
+
 /**
- * Return and Backspace in a page's text (#2831): Return starts a new paragraph, Backspace at the
- * start of a block joins it to the one before, and Delete at the end joins the one after.
+ * Return and Backspace in a page's text (#2831): Return starts a new paragraph, and in an empty
+ * list item it ends the list. Backspace at the start of a heading, a list item or a quote makes it
+ * a paragraph; at the start of a paragraph it joins it to the block before. Delete at the end joins
+ * the block after.
  *
  * Each gesture changes the page's own elements first and moves the caret, then sends one
  * `replaceBlocks` op, so typing goes on without a wait and without a reload. When a gesture doesn't
@@ -61,7 +65,7 @@ export class BlockTyping {
     let handled = false;
     // A held Return doesn't fill the page with empty paragraphs.
     if (event.key === "Enter") handled = event.repeat ? this.#canSplit() : this.split();
-    else if (event.key === "Backspace") handled = this.join("previous");
+    else if (event.key === "Backspace") handled = this.toParagraph() || this.join("previous");
     else if (event.key === "Delete") handled = this.join("next");
     if (!handled) return;
     event.preventDefault();
@@ -79,6 +83,7 @@ export class BlockTyping {
     const range = active && this.#range(active.el);
     if (!active || !range || !this.#canSplit()) return false;
     const { el, block, place } = active;
+    if (blockRuns(el).length === 0 && this.#leavesOnReturn(active) && this.#takeOut(active)) return true;
 
     range.deleteContents();
     const rest = this.#doc.createRange();
@@ -105,6 +110,92 @@ export class BlockTyping {
     this.#richText.adoptRuns(kept);
     this.#replace(place, [block], [{ ...block, richText: kept, attrsFrom: block.id }, next]);
     this.#edit(next.id, newEl, 0);
+    return true;
+  }
+
+  /** Makes a paragraph of the heading, the list item or the first paragraph of a quote that the caret
+   *  is at the start of. Returns `false`, and changes nothing, anywhere else. */
+  toParagraph(): boolean {
+    const active = this.#active();
+    const range = active && this.#range(active.el);
+    if (!active || !range?.collapsed || !isAtEdge(active.el, range, true)) return false;
+    const { el, place } = active;
+    if (/^h[1-6]$/i.test(el.tagName)) {
+      if (!this.canPut()) return false;
+      this.put(PARAGRAPH);
+      return true;
+    }
+    return (el.tagName === "LI" || place.index === 0) && this.#takeOut(active);
+  }
+
+  /** An empty list item, or an empty last paragraph of a quote. */
+  #leavesOnReturn({ el, place }: ActiveBlock): boolean {
+    return el.tagName === "LI" || place.index === place.siblings.length - 1;
+  }
+
+  /**
+   * Takes a list item out of its list, or a paragraph out of its quote, as a paragraph between the
+   * part before it and the part after it. Returns `false`, and changes nothing, where it can't.
+   */
+  #takeOut({ el, block, place }: ActiveBlock): boolean {
+    const model = this.#engine.modelSync.current;
+    const isItem = el.tagName === "LI";
+    const outer = model.blocks[place.parentId];
+    const outerEl = el.parentElement;
+    const outerPlace = outer && placeOf(model, outer.id);
+    if (!outer || !outerEl || !outerPlace || outerEl.getAttribute(BLOCK_ID_ATTR) !== outer.id) return false;
+    if (!(isItem ? ["ul", "ol"] : ["blockquote"]).includes(outer.componentName) || !takesBlocks(model, outerPlace.parentId)) return false;
+    // A list in a list item: a paragraph can't stand next to it without the item's text around it.
+    if (model.blocks[outerPlace.parentId]?.componentName === "li") return false;
+    // A quote's own place in a component can't go to a paragraph that keeps its own attributes.
+    if (!isItem && "slot" in outer.props) return false;
+
+    const oldRuns = block.richText ?? [];
+    const runs = blockRuns(el, { keepLastBreak: endsWithBreak(oldRuns) });
+    const { startContainer: caretNode, startOffset: caretOffset } = this.#range(el) ?? { startContainer: el, startOffset: 0 };
+    const before = place.siblings.slice(0, place.index);
+    const after = place.siblings.slice(place.index + 1);
+    const part = (ids: BlockId[], id: BlockId): NewBlock => ({
+      ...outer, id, attrsFrom: outer.id, slots: {}, ...(id === outer.id ? {} : { props: withoutId(outer.props) }),
+      children: ids.map((child) => ({ ...(model.blocks[child] as BlockNode), existing: true })),
+    });
+    const tailId = before.length > 0 ? generateBlockId() : outer.id;
+    let paragraph: NewBlock;
+    if (isItem) paragraph = { ...PARAGRAPH, id: generateBlockId(), props: slotOnly(outer.props), richText: runs };
+    else if (sameRuns(runs, oldRuns)) paragraph = { ...block, existing: true };
+    else paragraph = { ...block, richText: runs, attrsFrom: block.id };
+
+    this.#richText.adoptRuns(runs);
+    this.#richText.exit(); // moving the element would take the focus from it
+    this.#replace(outerPlace, [outer], [
+      ...(before.length > 0 ? [part(before, outer.id)] : []),
+      paragraph,
+      ...(after.length > 0 ? [part(after, tailId)] : []),
+    ]);
+
+    const following: ChildNode[] = [];
+    for (let node = el.nextSibling; node; node = node.nextSibling) following.push(node);
+    const target = isItem ? this.#emptyCopy(el, "p", false) : el;
+    if (isItem) {
+      target.setAttribute(BLOCK_ID_ATTR, paragraph.id);
+      target.append(...Array.from(el.childNodes));
+      el.remove();
+    }
+    keepOpen(target, runs.length === 0);
+    if (before.length === 0) {
+      outerEl.before(target);
+      if (after.length === 0) outerEl.remove();
+    } else {
+      outerEl.after(target);
+      if (after.length > 0) {
+        const tail = this.#emptyCopy(outerEl, outer.componentName);
+        tail.setAttribute(BLOCK_ID_ATTR, tailId);
+        tail.append(...following);
+        target.after(tail);
+      }
+    }
+    this.#edit(paragraph.id, target, 0);
+    if (runs.length > 0) this.#caretAt(caretNode === el ? target : caretNode, caretOffset);
     return true;
   }
 
@@ -164,7 +255,8 @@ export class BlockTyping {
   /**
    * Puts the block the owner chose where the caret is. A text block or a list takes over the text
    * that is there, and the edit goes on in it. Any other block takes the place of an empty
-   * paragraph, or goes after one with text, and is selected.
+   * paragraph, or goes after one with text, and is selected. After a line, the edit goes on in a new
+   * paragraph.
    */
   put(spec: BlockSpec): void {
     const active = this.#active();
@@ -200,12 +292,7 @@ export class BlockTyping {
       this.#replace(place, [block], [built.block]);
       el.after(built.el);
       this.#edit(target.getAttribute(BLOCK_ID_ATTR) as BlockId, target, 0);
-      if (runs.length > 0) {
-        const caret = this.#doc.createRange();
-        caret.setStart(caretNode === el ? target : caretNode, caretOffset);
-        caret.collapse(true);
-        this.#select(caret);
-      }
+      if (runs.length > 0) this.#caretAt(caretNode === el ? target : caretNode, caretOffset);
       el.remove();
       return;
     }
@@ -215,8 +302,23 @@ export class BlockTyping {
     this.#richText.exit();
     // Text that is already saved stays byte for byte what it is in the source.
     const kept: NewBlock = sameRuns(runs, oldRuns) ? { ...block, existing: true } : { ...block, richText: runs, attrsFrom: block.id };
-    this.#replace(place, [block], runs.length === 0 ? [added] : [kept, added]);
-    this.#engine.selection.select(id);
+    const inserted = runs.length === 0 ? [added] : [kept, added];
+    if (spec.componentName !== "hr") {
+      this.#replace(place, [block], inserted);
+      this.#engine.selection.select(id);
+      return;
+    }
+    const next: NewBlock = { ...PARAGRAPH, id: generateBlockId(), props: slotOnly(block.props), richText: [] };
+    this.#replace(place, [block], [...inserted, next]);
+    const [line, nextEl] = [added, next].map((part) => {
+      const partEl = this.#emptyCopy(el, part.componentName, false);
+      partEl.setAttribute(BLOCK_ID_ATTR, part.id);
+      return partEl;
+    }) as [HTMLElement, HTMLElement];
+    keepOpen(nextEl, true);
+    el.after(line, nextEl);
+    if (runs.length === 0) el.remove();
+    this.#edit(next.id, nextEl, 0);
   }
 
   /** Not in a list: a heading or a picture can't stand between list items. */
@@ -229,19 +331,14 @@ export class BlockTyping {
     void this.#engine.submit({ kind: "replaceBlocks", parentId: place.parentId, slot: place.slot, removed, inserted });
   }
 
-  #active(): { el: HTMLElement; block: BlockNode; place: BlockPlace } | null {
+  #active(): ActiveBlock | null {
     const el = this.#richText.activeElement;
     const id = this.#richText.activeBlockId;
     if (!el || id === null || el.ownerDocument !== this.#doc || this.#richText.isHoldingForLinkEdit) return null;
     const model = this.#engine.modelSync.current;
     const block = model.blocks[id];
     const place = placeOf(model, id);
-    if (!block || !place) return null;
-    // Two blocks can't stand where a value is worked out (`{open && <p>…</p>}`), and such a parent
-    // has no tag of its own.
-    const parent = place.parentId === ROOT_PARENT_ID ? undefined : model.blocks[place.parentId];
-    if (parent && parent.kind !== "fragment" && parent.componentName === "") return null;
-    return { el, block, place };
+    return block && place && takesBlocks(model, place.parentId) ? { el, block, place } : null;
   }
 
   #canSplit(): boolean {
@@ -282,6 +379,13 @@ export class BlockTyping {
     this.#select(range);
   }
 
+  #caretAt(node: Node, offset: number): void {
+    const range = this.#doc.createRange();
+    range.setStart(node, offset);
+    range.collapse(true);
+    this.#select(range);
+  }
+
   #select(range: Range): void {
     const selection = this.#doc.getSelection();
     selection?.removeAllRanges();
@@ -297,6 +401,19 @@ export class BlockTyping {
 function firstLeaf(spec: BlockSpec): BlockSpec {
   const child = spec.children?.[0];
   return child ? firstLeaf(child) : spec;
+}
+
+interface ActiveBlock {
+  el: HTMLElement;
+  block: BlockNode;
+  place: BlockPlace;
+}
+
+/** Two blocks can't stand where a value is worked out (`{open && <p>…</p>}`), and such a parent has
+ *  no tag of its own. */
+function takesBlocks(model: BlockModel, parentId: ParentRef): boolean {
+  const parent = parentId === ROOT_PARENT_ID ? undefined : model.blocks[parentId];
+  return !parent || parent.kind === "fragment" || parent.componentName !== "";
 }
 
 function withoutId(props: BlockNode["props"]): BlockNode["props"] {

@@ -61,9 +61,10 @@ Expected:
 - The edit applies as an `editText` op: the source file under `Source/` changes; preview keeps the new text after HMR.
 - One click puts the caret at the place you clicked, a double click selects a word, and a drag selects text. A click on a picture or a component selects it.
 - **↓** on the last line of a text goes to the next text, and **↑** on the first line goes to the one before. **→** and **←** do the same at the end and the start of the text.
-- **Return** in a paragraph, heading or list item starts a new one at the caret, and typing goes on with no reload. After a heading comes a paragraph. **⇧Return** adds a line break to the same text.
-- **⌫** at the start of a text joins it to the one before; in an empty one, it removes it. **⌘Z** reverts each of these in one step.
+- **Return** in a paragraph, heading or list item starts a new one at the caret, and typing goes on with no reload. After a heading comes a paragraph. **⇧Return** adds a line break to the same text. In an empty list item, **Return** ends the list and starts a paragraph after it.
+- **⌫** at the start of a heading, a list item or the first paragraph of a quote makes it a plain paragraph. At the start of a paragraph it joins it to the one before; in an empty one, it removes it. **⌘Z** reverts each of these in one step.
 - **/** at the start of a line or after a space opens a native list of blocks at the caret. Typing narrows it (`/he` leaves Heading), **↑** and **↓** move in it, **Return** or a click chooses, and **Esc** closes it and keeps the text. The caret stays in the page all the time. A text block or a list appears with no reload; for a component or an image the page loads again and the new block is selected.
+- Markdown works as you type: `## `, `- `, `1. ` and `> ` at the start of a paragraph, `---` alone in one, and `**bold**`, `*italic*` and `` `code` `` in text. What you type next is not in the format. One **⌘Z** gives back the characters that you typed.
 - **⌘Z** (Edit ▸ Undo) reverts the edit through the block editor's own inverse op — file and preview both revert; **⇧⌘Z** re-applies it.
 - **Site ▸ Edit Page** turns the canvas off (a plain preview, no outline, no editing) and stays off across navigations until turned back on.
 
