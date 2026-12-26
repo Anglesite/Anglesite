@@ -43,13 +43,13 @@ struct WYSIWYGBlockContextMenuTests {
         let heading = try #require(choices("b1"))
         #expect(heading.map(\.title) == ["Paragraph", "Heading", "Subheading", "Bulleted List", "Numbered List", "Quote"])
         #expect(heading.filter { $0.state == .on }.map(\.title) == ["Heading"])
-        #expect(heading.allSatisfy(\.isEnabled))
+        #expect(heading.allSatisfy { $0.isEnabled })
         #expect(choices("b2") == nil)
         #expect(choices("b3") == nil)
-        #expect(choices("b4")?.filter(\.isEnabled).map(\.title) == ["Paragraph"])
-        #expect(choices("b6")?.contains(where: \.isEnabled) == false) // in a list in a list
+        #expect(choices("b4")?.filter { $0.isEnabled }.map(\.title) == ["Paragraph"])
+        #expect(choices("b6")?.contains { $0.isEnabled } == false) // in a list in a list
         #expect(choices("b7")?.filter { $0.state == .on }.map(\.title) == ["Quote"])
-        #expect(choices("b7")?.allSatisfy(\.isEnabled) == true)
+        #expect(choices("b7")?.allSatisfy { $0.isEnabled } == true)
         #expect(choices("b8")?.filter { !$0.isEnabled }.map(\.title) == ["Quote"])
     }
 
