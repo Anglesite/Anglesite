@@ -542,13 +542,16 @@ public actor WebRTCPeer: P2PConnection {
     }
 
     // MARK: - RTCPeerConnection completion-handler bridging
+    //
+    // Each handler is `@Sendable`, so it doesn't belong to this actor: libwebrtc calls it on its own
+    // thread, where Swift 6 stops the process if an actor's closure runs.
 
     /// The SDP text of a new offer. Only the text leaves the callback: `RTCSessionDescription` isn't
     /// `Sendable`, and libwebrtc makes the callback on its own thread.
     private func createOffer() async throws -> String {
         let constraints = RTCMediaConstraints(mandatoryConstraints: nil, optionalConstraints: nil)
         return try await withCheckedThrowingContinuation { continuation in
-            peerConnection.offer(for: constraints) { sdp, error in
+            peerConnection.offer(for: constraints) { @Sendable sdp, error in
                 if let error {
                     continuation.resume(throwing: error)
                 } else if let sdp {
@@ -564,7 +567,7 @@ public actor WebRTCPeer: P2PConnection {
     private func createAnswer() async throws -> String {
         let constraints = RTCMediaConstraints(mandatoryConstraints: nil, optionalConstraints: nil)
         return try await withCheckedThrowingContinuation { continuation in
-            peerConnection.answer(for: constraints) { sdp, error in
+            peerConnection.answer(for: constraints) { @Sendable sdp, error in
                 if let error {
                     continuation.resume(throwing: error)
                 } else if let sdp {
@@ -578,7 +581,7 @@ public actor WebRTCPeer: P2PConnection {
 
     private func setLocalDescription(_ sdp: RTCSessionDescription) async throws {
         try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Void, Error>) in
-            peerConnection.setLocalDescription(sdp) { error in
+            peerConnection.setLocalDescription(sdp) { @Sendable error in
                 if let error { continuation.resume(throwing: error) } else { continuation.resume() }
             }
         }
@@ -586,7 +589,7 @@ public actor WebRTCPeer: P2PConnection {
 
     private func setRemoteDescription(_ sdp: RTCSessionDescription) async throws {
         try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Void, Error>) in
-            peerConnection.setRemoteDescription(sdp) { error in
+            peerConnection.setRemoteDescription(sdp) { @Sendable error in
                 if let error { continuation.resume(throwing: error) } else { continuation.resume() }
             }
         }
@@ -594,7 +597,7 @@ public actor WebRTCPeer: P2PConnection {
 
     private func addIceCandidate(_ candidate: RTCIceCandidate) async throws {
         try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Void, Error>) in
-            peerConnection.add(candidate) { error in
+            peerConnection.add(candidate) { @Sendable error in
                 if let error { continuation.resume(throwing: error) } else { continuation.resume() }
             }
         }
