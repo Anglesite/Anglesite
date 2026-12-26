@@ -70,8 +70,8 @@ extension HTTPCloudflareClient: AISearchProvisioning {
     }
 
     /// The instances of the `default` namespace. Cloudflare makes that namespace for every
-    /// account, doesn't let anyone delete it, and puts each instance made without a namespace in
-    /// it (https://developers.cloudflare.com/ai-search/concepts/namespaces/).
+    /// account (https://developers.cloudflare.com/ai-search/concepts/namespaces/), and puts each
+    /// instance made without a namespace in it.
     private static func aiSearchInstancesPath(accountID: String) -> String {
         "/accounts/\(accountID)/ai-search/namespaces/default/instances"
     }

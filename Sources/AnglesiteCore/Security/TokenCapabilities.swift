@@ -3,8 +3,9 @@
 /// at least read that product's API; absence (401/403 on the probe) means a wizard needing it must
 /// route the user through token re-onboarding (`AnglesiteTokenTemplate`) instead of failing mid-flow.
 public enum TokenCapability: String, CaseIterable, Codable, Sendable {
-    /// The account itself: Cloudflare answered with at least one account. A sign-in with this and
-    /// nothing else was refused everywhere, which is different from no answer at all.
+    /// The account itself: Cloudflare named an account and answered every check of it. With this,
+    /// a missing Workers, Turnstile or KV capability was refused. Without it, the check may only
+    /// have had no answer, for example because the connection dropped.
     case account
     /// Workers scripts (deploy).
     case workers

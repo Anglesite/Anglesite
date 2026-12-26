@@ -202,6 +202,15 @@ import Foundation
                              httpVersion: nil, headerFields: nil)!)
         })
         #expect(await InboxCaptureAccess.check(token: "t", prober: refusedEverywhere) == .notAllowed)
+        // The connection drops after Cloudflare names the account, or just before the storage check.
+        for dropped in ["/accounts/a1/", "/namespaces"] {
+            let dropsPartway = CloudflareCapabilityProber(transport: { request in
+                if request.url!.path.contains(dropped) { throw URLError(.networkConnectionLost) }
+                return (Data(#"{"success":true,"result":[{"id":"a1"}]}"#.utf8),
+                        HTTPURLResponse(url: request.url!, statusCode: 200, httpVersion: nil, headerFields: nil)!)
+            })
+            #expect(await InboxCaptureAccess.check(token: "t", prober: dropsPartway) == .unknown)
+        }
         let offline = CloudflareCapabilityProber(transport: { _ in throw URLError(.notConnectedToInternet) })
         #expect(await InboxCaptureAccess.check(token: "t", prober: offline) == .unknown)
     }
