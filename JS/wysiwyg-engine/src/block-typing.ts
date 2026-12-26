@@ -4,9 +4,9 @@ import type { BlockPlace } from "./model-ops.js";
 import type { BlockId, BlockModel, BlockNode, BlockSpec, NewBlock, ParentRef } from "./types.js";
 import { ROOT_PARENT_ID } from "./types.js";
 import { BLOCK_ID_ATTR } from "./hit-test.js";
-import { placeOf } from "./model-ops.js";
+import { placeOf, showsInPlace } from "./model-ops.js";
 import { generateBlockId } from "./drag-drop.js";
-import { blockRuns, endsWithBreak, listsIn, plainSpaceBefore, sameRuns } from "./rich-text.js";
+import { blockRuns, codeLines, codeOf, codeRuns, endsWithBreak, fillCode, listsIn, plainSpaceBefore, plainText, sameRuns } from "./rich-text.js";
 import { findBlockElement } from "./selection.js";
 import { isAtEdge } from "./text-navigation.js";
 
@@ -34,6 +34,12 @@ export function textBlock(tag: string): BlockSpec {
     ...(inside ? { children: [textBlock(inside)] } : {}),
   };
 }
+
+/** Only its own kind of block can be in it. */
+const HOLDS_OWN_KIND = new Set(["ul", "ol", "li", "dl", "table", "thead", "tbody", "tfoot", "tr"]);
+
+/** A part of a list or a table. A component can be the list: the template's `Steps` holds `<li>`. */
+const LIST_PARTS = new Set(["li", "dt", "dd", "caption", "thead", "tbody", "tfoot", "tr", "th", "td"]);
 
 const PARAGRAPH: Omit<BlockSpec, "children"> = { kind: "text", componentName: "p", props: {}, slots: {}, sourceSpan: [0, 0] };
 
@@ -171,6 +177,23 @@ export class BlockTyping {
       return true;
     }
     return (el.tagName === "LI" || place.index === 0) && this.#leave(active);
+  }
+
+  /** Backspace in an empty code block makes it a paragraph. Returns `false` in any other text. */
+  leaveEmptyCode(): boolean {
+    const active = this.#active();
+    if (!active || active.el.localName !== "pre" || (active.text.textContent ?? "") !== "") return false;
+    const { el, block, place } = active;
+    const next: NewBlock = { ...PARAGRAPH, id: generateBlockId(), props: slotOnly(block.props), richText: [] };
+    const nextEl = this.#emptyCopy(el, "p");
+    nextEl.setAttribute(BLOCK_ID_ATTR, next.id);
+    keepOpen(nextEl, true);
+    this.#richText.endUndoStep();
+    this.#replace(place, [this.#block(block.id) ?? block], [next]);
+    el.after(nextEl);
+    this.#edit(next.id, nextEl, 0);
+    el.remove();
+    return true;
   }
 
   /** A list item in a list item moves out one level. Any other leaves its list. */
@@ -424,13 +447,20 @@ export class BlockTyping {
       }
       return true;
     }
+    const toCode = other.kind === "text" && !other.textLocked && otherEl.localName === "pre";
     if (other.kind !== "text" || other.textLocked || !this.#isTypable(otherEl)) {
-      if (!isEmpty) return false;
+      const goOn = (): void => this.#edit(other.id, otherEl, back ? (codeOf(otherEl) ?? otherEl).childNodes.length : 0);
+      if (!isEmpty) {
+        // Code and other text aren't joined, so the caret only goes there.
+        if (toCode) goOn();
+        return toCode;
+      }
       // Nothing to join, so only the empty block goes, and the owner is at what was next to it.
       this.#richText.abandon();
       this.#replace(place, back ? [other, active.block] : [active.block, other], [{ ...other, existing: true }]);
       active.el.remove();
-      this.#engine.selection.select(other.id);
+      if (toCode) goOn();
+      else this.#engine.selection.select(other.id);
       return true;
     }
 
@@ -470,9 +500,9 @@ export class BlockTyping {
 
   /**
    * Puts the block the owner chose where the caret is. A text block or a list takes over the text
-   * that is there, and the edit goes on in it. Any other block takes the place of an empty
-   * paragraph, or goes after one with text, and is selected. After a line, the edit goes on in a new
-   * paragraph.
+   * that is there, and the edit goes on in it. Any other block, such as a component or a table, takes
+   * the place of an empty paragraph, or goes after one with text. The edit goes on in a new table, any
+   * other block is selected, and after a line the edit goes on in a new paragraph.
    *
    * The block that takes over the text keeps its `id`, for the links to it. With `keepsAttributes`,
    * another paragraph or heading also keeps the class and the rest.
@@ -487,9 +517,14 @@ export class BlockTyping {
     const props = { ...spec.props, ...slotOnly(block.props), ...(leaf.kind === "text" ? idOnly(el, block) : {}) };
     const id = generateBlockId();
     if (leaf === spec && spec.kind === "text" && spec.componentName === el.tagName.toLowerCase()) return;
-    if (leaf.kind === "text") {
+    const isComponent = spec.kind === "astro" || spec.kind === "custom-element";
+    if (leaf.kind === "text" && !isComponent && spec.componentName !== "table") {
       // Read now: a live range loses its place when its nodes move.
       const { startContainer: caretNode, startOffset: caretOffset } = this.#range(el) ?? { startContainer: el, startOffset: 0 };
+      const code = leaf.componentName === "pre"
+        ? plainText(runs).replaceAll("\u00a0", " ") // a browser writes some typed spaces that way
+        : null;
+      const newRuns = code === null ? runs : codeRuns(code);
       let leafEl: HTMLElement | null = null;
       const keepsAll = keepsAttributes && leaf === spec;
       const build = (part: BlockSpec, partId: BlockId): { block: NewBlock; el: HTMLElement } => {
@@ -501,7 +536,7 @@ export class BlockTyping {
           : { ...part, props };
         if (part === leaf) {
           leafEl = partEl;
-          return { block: { ...own, id: partId, richText: runs }, el: partEl };
+          return { block: { ...own, id: partId, richText: newRuns }, el: partEl };
         }
         const inside = (children ?? []).map((child) => build(child, generateBlockId()));
         partEl.append(...inside.map((child) => child.el));
@@ -509,18 +544,23 @@ export class BlockTyping {
       };
       const built = build(spec, id);
       const target = leafEl as unknown as HTMLElement;
-      target.append(...Array.from(el.childNodes));
-      keepOpen(target, runs.length === 0);
-      this.#richText.adoptRuns(runs);
+      if (code === null) {
+        target.append(...Array.from(el.childNodes));
+        keepOpen(target, runs.length === 0);
+      } else {
+        fillCode(target, code);
+      }
+      this.#richText.adoptRuns(newRuns);
       this.#replace(place, [block], [built.block]);
       el.after(built.el);
       this.#edit(target.getAttribute(BLOCK_ID_ATTR) as BlockId, target, 0);
-      if (runs.length > 0) this.#caretAt(caretNode === el ? target : caretNode, caretOffset);
+      if (code) this.#caretAt(codeOf(target)!, 1);
+      else if (runs.length > 0) this.#caretAt(caretNode === el ? target : caretNode, caretOffset);
       el.remove();
       return;
     }
-    const added: NewBlock = { ...spec, props, id, children: undefined };
-    delete added.children;
+    const built = this.#build(spec, id, el);
+    const added: NewBlock = { ...built.block, props };
     this.#richText.adoptRuns(runs);
     this.#richText.exit();
     // Text that is already saved stays byte for byte what it is in the source.
@@ -528,7 +568,11 @@ export class BlockTyping {
     const inserted = runs.length === 0 ? [added] : [kept, added];
     if (spec.componentName !== "hr") {
       this.#replace(place, [block], inserted);
-      this.#engine.selection.select(id);
+      if (this.#showsInPlace(added)) {
+        el.after(built.el);
+        if (runs.length === 0) el.remove();
+      }
+      this.#goTo(built);
       return;
     }
     const next: NewBlock = { ...PARAGRAPH, id: generateBlockId(), props: slotOnly(block.props), richText: [] };
@@ -542,6 +586,81 @@ export class BlockTyping {
     el.after(line, nextEl);
     if (runs.length === 0) el.remove();
     this.#edit(next.id, nextEl, 0);
+  }
+
+  /**
+   * Adds the block that the owner chose in a menu of the app. It takes the place of an empty text, and
+   * goes after one with words. A list and a table can't hold every block, so there it goes after them.
+   * Returns `false`, and changes nothing, where no block can go.
+   */
+  insert(spec: BlockSpec): boolean {
+    const active = this.#active();
+    if (!active) return false;
+    // Only the choice of `/` makes something else of the words that are there.
+    if (this.canPut() && (blockRuns(active.el).length === 0 || firstLeaf(spec).kind !== "text")) {
+      this.put(spec);
+      return true;
+    }
+    const model = this.#engine.modelSync.current;
+    let { block, place } = active;
+    for (;;) {
+      const parent = model.blocks[place.parentId];
+      if (!parent || !(HOLDS_OWN_KIND.has(parent.componentName) || LIST_PARTS.has(block.componentName))) break;
+      const outer = placeOf(model, parent.id);
+      if (!outer) return false;
+      [block, place] = [parent, outer];
+    }
+    const near = findBlockElement(block.id, this.#doc);
+    if (!near || !takesBlocks(model, place.parentId)) return false;
+    this.#richText.exit();
+    const built = this.#build({ ...spec, props: { ...spec.props, ...slotOnly(block.props) } }, generateBlockId(), near);
+    this.#replace(place, [this.#block(block.id) ?? block], [{ ...block, existing: true }, built.block]);
+    if (this.#showsInPlace(built.block)) near.after(built.el);
+    this.#goTo(built);
+    return true;
+  }
+
+  /**
+   * `insert` for the host, which adds the block itself where this can't. That change is made to the
+   * model that the host has, so what was typed is saved first.
+   */
+  async insertOrSave(spec: BlockSpec): Promise<boolean> {
+    if (this.insert(spec)) return true;
+    this.#richText.exit();
+    for (let waits = 0; this.#engine.opQueue.isWaiting && waits < 150; waits++) await new Promise((done) => setTimeout(done, 20));
+    return false;
+  }
+
+  /** The edit goes on in the first text of a new block. One that isn't on the page yet is selected. */
+  #goTo({ block, el }: { block: NewBlock; el: HTMLElement }): void {
+    let leaf: { block: NewBlock; el: Element } = { block, el };
+    while (leaf.block.children?.[0] && leaf.el.firstElementChild) leaf = { block: leaf.block.children[0], el: leaf.el.firstElementChild };
+    if (el.isConnected && leaf.block.kind === "text") {
+      keepOpen(leaf.el as HTMLElement, true);
+      this.#edit(leaf.block.id, leaf.el as HTMLElement, 0);
+    } else {
+      this.#engine.selection.select(block.id);
+    }
+  }
+
+  /** A new block with the new blocks inside it, and the element that shows it, when the page can. */
+  #build(spec: BlockSpec, id: BlockId, near: Element): { block: NewBlock; el: HTMLElement } {
+    const { children, ...own } = spec;
+    const el = this.#emptyCopy(near, spec.componentName, false);
+    el.setAttribute(BLOCK_ID_ATTR, id);
+    const inside = (children ?? []).map((child) => this.#build(child, generateBlockId(), near));
+    el.append(...inside.map((child) => child.el));
+    return {
+      block: {
+        ...own, id, ...(own.kind === "text" ? { richText: own.richText ?? [] } : {}),
+        ...(inside.length > 0 ? { children: inside.map((child) => child.block) } : {}),
+      },
+      el,
+    };
+  }
+
+  #showsInPlace(block: NewBlock): boolean {
+    return showsInPlace({ kind: "replaceBlocks", parentId: ROOT_PARENT_ID, slot: "", removed: [], inserted: [block] });
   }
 
   /**
@@ -691,7 +810,8 @@ export class BlockTyping {
   #edit(id: BlockId, el: HTMLElement, offset: number): void {
     this.#richText.enter(id, this.#doc);
     this.#engine.selection.select(id);
-    const text = this.#richText.activeElement ?? el;
+    const active = this.#richText.activeElement ?? el;
+    const text = active.localName === "pre" ? codeOf(active) ?? active : active;
     const before = text.childNodes[offset - 1];
     const range = this.#doc.createRange();
     if (before?.nodeType === 3 /* Node.TEXT_NODE */) range.setStart(before, before.textContent?.length ?? 0);
@@ -732,7 +852,7 @@ function itemsOf(pieces: HTMLElement[]): HTMLElement[] {
     if (piece.localName === "ul" || piece.localName === "ol") return Array.from(piece.children) as HTMLElement[];
     if (piece.localName === "blockquote") return itemsOf(Array.from(piece.children) as HTMLElement[]);
     const item = piece.ownerDocument.createElement("li");
-    item.append(...Array.from(piece.childNodes));
+    item.append(...(piece.localName === "pre" ? codeLines(piece.textContent ?? "", piece.ownerDocument) : Array.from(piece.childNodes)));
     return [item];
   });
 }
@@ -781,5 +901,7 @@ function slotOnly(props: BlockNode["props"]): BlockNode["props"] {
 
 /** Gives an empty block the `<br>` that keeps its line open, so the caret has a place to be. */
 function keepOpen(el: HTMLElement, isEmpty: boolean): void {
-  if (isEmpty) el.replaceChildren(el.ownerDocument.createElement("br"));
+  if (!isEmpty) return;
+  if (el.localName === "pre") fillCode(el, "");
+  else el.replaceChildren(el.ownerDocument.createElement("br"));
 }

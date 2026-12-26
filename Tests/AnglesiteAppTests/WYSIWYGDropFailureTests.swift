@@ -18,12 +18,17 @@ struct WYSIWYGDropFailureTests {
 
     static func makeController() -> WYSIWYGCanvasController {
         let initial = BlockModel(path: "src/pages/index.astro", version: "v0", rootIds: [], blocks: [:])
-        return WYSIWYGCanvasController(initialModel: initial, transport: StubWYSIWYGHostTransport(model: initial))
+        let manifest = BlockManifest(blocks: [
+            .init(path: "src/components/Callout.astro", componentName: "Callout", name: "Callout"),
+            .init(path: "src/components/effects/RaisedSign.astro", componentName: "RaisedSign", name: "Raised Sign"),
+        ])
+        return WYSIWYGCanvasController(
+            initialModel: initial, transport: StubWYSIWYGHostTransport(model: initial), manifest: manifest)
     }
 
     static func palettePayload(_ componentName: String) throws -> WYSIWYGPaletteDragPayload {
         WYSIWYGPaletteDragPayload(
-            try #require(WYSIWYGCanvasController.stubBlockPalette.first { $0.componentName == componentName }))
+            try #require(makeController().blockPalette.first { $0.componentName == componentName }))
     }
 
     static func makeSite() throws -> URL {
@@ -138,7 +143,7 @@ struct WYSIWYGDropFailureTests {
     func paletteInsertRefusedThenWorks() async throws {
         let controller = Self.makeController()
         let logCenter = LogCenter()
-        let entry = try #require(WYSIWYGCanvasController.stubBlockPalette.first { $0.componentName == "Callout" })
+        let entry = try #require(controller.blockPalette.first { $0.componentName == "Callout" }).item
         controller.forceTargetVersion = "stale"
 
         await controller.insertBlock(entry, logCenter: logCenter)

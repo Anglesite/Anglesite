@@ -86,6 +86,13 @@ describe("cleanHtml (#2831)", () => {
   });
 });
 
+describe("code in a list item (#2831)", () => {
+  it("keeps its lines and their spaces", () => {
+    expect(html(`<ul><li>do<pre><code>a\n  b\n\n\tc</code></pre>then</li></ul>`)).toBe(
+      "<ul><li>do<br><code>a</code><br><code>&nbsp;&nbsp;b</code><br><br><code>&nbsp;&nbsp;c</code><br>then</li></ul>");
+  });
+});
+
 describe("cleanText (#2831)", () => {
   it("makes a paragraph of each line, or of the lines between empty ones", () => {
     const text = (source: string): string[] => cleanText(source).blocks.map((block) => block.outerHTML);

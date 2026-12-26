@@ -199,6 +199,19 @@ describe("SelectionToolbar", () => {
 });
 
 describe("the formats in the bar (#2831)", () => {
+  it("doesn't open in a code block", () => {
+    document.body.innerHTML = `<pre data-anglesite-block-id="t1"><code>Range A</code></pre>`;
+    const editor = makeRichTextEditor();
+    editor.enter("t1");
+    let state: TextBarState | null = null;
+    const toolbar = new SelectionToolbar(editor, new FakeWritingHelpTransport(), (next) => (state = next));
+    const text = document.querySelector("code")!.firstChild!;
+    document.getSelection()!.setBaseAndExtent(text, 0, text, 5);
+    toolbar.refresh();
+    expect(state).toBeNull();
+    toolbar.dispose();
+  });
+
   it("shows which ones the text has, and keeps the text selected when one goes on or off", () => {
     document.body.innerHTML = `<p data-anglesite-block-id="t1">Range A Range B</p>`;
     const editor = makeRichTextEditor();

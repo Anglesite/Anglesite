@@ -30,10 +30,8 @@ export class AccessibilityAnnotator {
     this.#unsubscribeSelection = engine.selection.onChange((id) => this.#onSelectionChange(id));
   }
 
-  /** The name VoiceOver announces for `componentName` — the interim palette's display name if
-   *  known, otherwise the raw component name (documented interim limitation, same as
-   *  `WYSIWYGCanvasController.stubBlockPalette`'s own doc comment: a real CEM-aligned manifest
-   *  replaces this once #1222's model service supplies one). */
+  /** The name VoiceOver announces for `componentName` — the name that the app's menus have for
+   *  it (`WYSIWYGBlockPalette`), or the raw component name for one that isn't in them. */
   displayName(componentName: string): string {
     return this.#displayNames[componentName] ?? componentName;
   }

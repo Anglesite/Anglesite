@@ -696,7 +696,7 @@ describe("RichTextEditor", () => {
       { kind: "strong", text: "a b", children: [{ kind: "text", text: "a " }, { kind: "em", text: "b" }] },
     ]);
     expect(runs("<p> </p>")).toEqual([]);
-    expect(runs("<pre> a\n</pre>")).toEqual([{ kind: "text", text: " a\n" }]);
+    expect(runs("<pre> a\n</pre>")).toEqual([{ kind: "text", text: " a" }]); // the first spaces are code
   });
 
   describe("Return in a text edit (#2831)", () => {
