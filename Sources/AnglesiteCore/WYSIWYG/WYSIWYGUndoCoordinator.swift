@@ -30,7 +30,7 @@ public final class WYSIWYGUndoCoordinator {
     /// `WYSIWYGPerformOutcome` for what the return value drives: an optimistic
     /// opposite-direction registration is corrected on `.applied(freshInverse:)` and rolled back
     /// entirely on `.rejected`.
-    public typealias Performer = @MainActor (WYSIWYGReversal) async -> WYSIWYGPerformOutcome
+    public typealias Performer = @MainActor @Sendable (WYSIWYGReversal) async -> WYSIWYGPerformOutcome
 
     /// The focused window's undo manager. Weak: the window owns it.
     public weak var undoManager: UndoManager? {

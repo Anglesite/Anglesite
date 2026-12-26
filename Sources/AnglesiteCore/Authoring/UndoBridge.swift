@@ -77,7 +77,7 @@ final class UndoBridge<Op: Sendable> {
 
     /// Runs the real effect for a popped entry and reports what happened. Called on the main
     /// actor from a `Task` spawned the instant `op` fires.
-    typealias Perform = @MainActor (Op) async -> Outcome
+    typealias Perform = @MainActor @Sendable (Op) async -> Outcome
 
     /// Per-registration target. `UndoManager` does not retain targets, so each token is kept
     /// alive by its own handler capturing it strongly — its lifetime is exactly the lifetime of
