@@ -97,8 +97,9 @@ other site can read it. Without the file, that address answers 404.
 - the address of each paid or private feed, because it can contain a key that is yours alone;
 - your email address, which some feed readers put in `<ownerEmail>`.
 
-The check that runs before each publish doesn't read this file, so it can't find these for you. A list
-of more than 64 KB is published too, with a warning.
+The check that runs before each publish stops a list with a key that it knows by its shape, such as
+`api_key=…`. It can't know every private address, and it doesn't look for your email address here, so
+look yourself too. A list of more than 64 KB is published, with a warning.
 
 `scripts/csp.ts` writes the headers for this address into `public/_headers` at each build. Don't add
 them there by hand, because the build replaces that file.

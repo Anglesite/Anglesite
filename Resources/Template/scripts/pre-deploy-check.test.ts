@@ -1201,6 +1201,8 @@ test("scanSourceTree flags dotenv files and secrets in content, and skips depend
     await mkdir(join(root, "scripts"), { recursive: true });
     await writeFile(join(root, "src", "content", "posts", "hello.md"), `# hi\n\n${FAKE_AWS_KEY}\n`);
     await writeFile(join(root, "src", "content", "posts", "clean.md"), "# clean\n");
+    await mkdir(join(root, "public", ".well-known"), { recursive: true });
+    await writeFile(join(root, "public", ".well-known", "following.opml"), `<outline xmlUrl="https://paid.example/${FAKE_AWS_KEY}"/>`);
     await writeFile(join(root, "config", ".env.local"), "SECRET=1\n");
     await writeFile(join(root, "node_modules", "dep", "index.js"), FAKE_AWS_KEY);
     await writeFile(join(root, "dist", "index.html"), FAKE_AWS_KEY);
@@ -1216,7 +1218,7 @@ test("scanSourceTree flags dotenv files and secrets in content, and skips depend
 
     const issues = await scanSourceTree(root);
     const files = issues.map((i) => i.file).sort();
-    assert.deepEqual(files, ["config/.env.local", "src/content/posts/hello.md"]);
+    assert.deepEqual(files, ["config/.env.local", "public/.well-known/following.opml", "src/content/posts/hello.md"]);
     assert.ok(issues.every((i) => i.severity === "error" && i.category === "exposed-token"));
     const dotenv = issues.find((i) => i.file === "config/.env.local");
     assert.match(dotenv?.message ?? "", /would be published/);
@@ -1429,7 +1431,8 @@ test("static build: a site's own /server/ and /client/ pages don't make it a ser
   }
 });
 
-test("static build: the list of followed feeds passes, folders included (#2825)", async () => {
+/** The report on a static site that publishes a list of followed feeds with this feed in a folder. */
+async function followingReport(xmlUrl: string): Promise<{ failures: Array<{ category: string; file?: string }>; warnings: Array<{ file?: string }> }> {
   const site = await mkdtemp(join(tmpdir(), "pdc-following-"));
   try {
     const files: Record<string, string> = {
@@ -1442,7 +1445,7 @@ test("static build: the list of followed feeds passes, folders included (#2825)"
   <head><title>Following</title><ownerEmail>jo@example.com</ownerEmail></head>
   <body>
     <outline text="News">
-      <outline text="A blog" type="rss" xmlUrl="https://blog.example/feeds/4085551234.xml" htmlUrl="http://blog.example/"/>
+      <outline text="A blog" type="rss" xmlUrl="${xmlUrl}" htmlUrl="http://blog.example/"/>
     </outline>
   </body>
 </opml>
@@ -1454,12 +1457,21 @@ test("static build: the list of followed feeds passes, folders included (#2825)"
     }
     const run = await execFileAsync(TSX, [SCRIPT, "--json"], { cwd: site }).catch((e) => e);
     assert.ok(run.stdout, `no report; stderr: ${run.stderr}`);
-    const report = JSON.parse(run.stdout);
-    assert.deepEqual(report.failures, []);
-    assert.deepEqual(report.warnings.filter((w: { file?: string }) => w.file?.includes("following")), []);
+    return JSON.parse(run.stdout);
   } finally {
     await rm(site, { recursive: true, force: true });
   }
+}
+
+test("static build: the list of followed feeds passes, folders included (#2825)", async () => {
+  const report = await followingReport("https://blog.example/feeds/4085551234.xml");
+  assert.deepEqual(report.failures, []);
+  assert.deepEqual(report.warnings.filter((w) => w.file?.includes("following")), []);
+});
+
+test("static build: a feed address with a key in it stops the publish (#2825)", async () => {
+  const report = await followingReport(`https://paid.example/feed?api_key=${"a1b2c3d4".repeat(3)}`);
+  assert.deepEqual(report.failures.map((f) => [f.category, f.file]), [["exposed-token", "dist/.well-known/following.opml"]]);
 });
 
 test("profileContacts: the profile's email and phone number, and nothing from a bad file (#2676)", () => {
