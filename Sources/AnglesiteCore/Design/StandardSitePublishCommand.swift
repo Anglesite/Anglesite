@@ -9,12 +9,12 @@ import Foundation
 /// deployed `SITE_URL` yet, and the pass silently no-ops, matching how the POSSE pass skips
 /// unconfigured platforms.
 ///
-/// Because rkeys are deterministic (``POSSEStableKey``) and writes go through
+/// Because rkeys are deterministic (`ATProtoRecordKey`) and writes go through
 /// ``AtprotoPutRecordClient/put(collection:rkey:record:credentials:transport:)`` (create-or-update),
 /// there is no ledger-gated skip: every
 /// eligible post's record is re-put on every run, so a content edit's next deploy always converges
 /// the record to match — "Updates are free" per the design doc. The ledger exists for debug-pane
-/// history and a future unpublish pass (v1.1), not as a dedup gate.
+/// history and to find the records to delete, not as a dedup gate.
 ///
 /// An EmDash site is the exception to both. Its articles are read from the site after the deploy
 /// (``EmDashArticleListing``), and one whose record would come out the same is not written again:
@@ -31,9 +31,9 @@ public actor StandardSitePublishCommand {
     /// writes it before the build. `ContainerDeployExecutor` stages both keys into that build.
     static let didConfigKey = "ATPROTO_DID"
     /// `.site-config` key `siteID` is persisted under alongside the DID. Increment 2's template
-    /// generators re-derive `POSSEStableKey`-style rkeys at build time with no network — that
-    /// derivation is keyed on the site UUID (`siteID`), not just the DID, so both must be on disk
-    /// before the template can reconstruct a document's or the publication's at-URI.
+    /// generators make the same rkeys at build time with no network — the publication's comes from
+    /// the site UUID (`siteID`), so both must be on disk before the template can reconstruct a
+    /// document's or the publication's at-URI.
     static let siteIDConfigKey = "ATPROTO_SITE_ID"
     /// Optional `.site-config` escape hatch for a site description; nothing writes it yet (no
     /// Settings field exists for it), but the app already treats `.site-config` as hand-editable
@@ -160,6 +160,20 @@ public actor StandardSitePublishCommand {
         return POSSEStableKey.make(String(decoding: data, as: UTF8.self))
     }
 
+    /// The key of the site's publication record. The template makes the same one
+    /// (`standardSitePublicationRkey` in `scripts/standard-site.ts`).
+    static func publicationKey(siteID: String) -> String {
+        ATProtoRecordKey.make(seed: siteID)
+    }
+
+    /// The key of an entry's document record. The template makes the same one from the page's own
+    /// address and date (`standardSiteDocumentRkey` in `scripts/standard-site.ts`).
+    static func documentKey(siteID: String, entry: StandardSiteDocumentPlan.Entry) -> String {
+        entry.isDated
+            ? ATProtoRecordKey.make(date: entry.publishedAt, seed: entry.path)
+            : ATProtoRecordKey.make(seed: "\(siteID)\n\(entry.path)")
+    }
+
     private func perform(siteID: String, siteDirectory: URL, configDirectory: URL) async {
         let source = "standardsite:\(siteID)"
         guard let bluesky = credentials(siteID, configDirectory).bluesky else { return }
@@ -188,8 +202,6 @@ public actor StandardSitePublishCommand {
             .appendingPathComponent(WebsiteIconAsset.publicDirectoryRelativePath, isDirectory: true)
             .appendingPathComponent(WebsiteIconAsset.icon512Name)
 
-        let publicationRkey = "anglesite-\(POSSEStableKey.make(siteID))"
-
         // One login for the whole run: every record write below reuses this session instead of
         // creating a fresh one per `putRecord` call, which would otherwise be N+1 separate
         // app-password logins against the PDS for N posts in a single deploy.
@@ -212,7 +224,7 @@ public actor StandardSitePublishCommand {
         let publicationResult: AtprotoPutRecordClient.Result
         do {
             publicationResult = try await AtprotoPutRecordClient.putRecord(
-                collection: "site.standard.publication", rkey: publicationRkey, record: publication,
+                collection: "site.standard.publication", rkey: Self.publicationKey(siteID: siteID), record: publication,
                 pdsURL: bluesky.pdsURL, session: session, transport: transport
             )
         } catch {
@@ -220,7 +232,12 @@ public actor StandardSitePublishCommand {
             return
         }
         persistIdentity(did: publicationResult.did, siteID: siteID, siteDirectory: siteDirectory)
-        ledger.publicationURI = publicationResult.uri
+        // A publication under an earlier key (#2819) stays until every document names the new one, and
+        // in the ledger until then, so that a later pass can finish this.
+        let replacedPublication = ledger.publicationURI.flatMap { uri in
+            uri == publicationResult.uri ? nil : ATProtoRecordAddress(uri)
+        }.flatMap { $0.account == session.did ? $0 : nil }
+        if replacedPublication == nil { ledger.publicationURI = publicationResult.uri }
         ledger.account = StandardSitePublishLog.accountKey(for: bluesky)
         try? ledger.save(to: configDirectory)
 
@@ -242,6 +259,10 @@ public actor StandardSitePublishCommand {
                 "couldn't read the date of \(file), so \(outcome). Write the date like 2026-07-08", source: source)
         }
 
+        // The address of each document's record, by path, for the records that this pass wrote or
+        // found up to date.
+        var currentURIs: [String: String] = [:]
+
         // Debug-pane visibility into the pass as a whole (#1233), not just each record — "logs
         // are sacred, no silent drops" extends to the shape of a successful run, not only its
         // failures.
@@ -256,8 +277,9 @@ public actor StandardSitePublishCommand {
         let posseLedger = POSSESyndicationLog.load(from: configDirectory)
 
         for entry in entries {
-            let ledgered = ledger.entries.first { $0.path == entry.path }
-            let documentRkey = "anglesite-\(POSSEStableKey.make("\(siteID)\n\(entry.path)"))"
+            let documentRkey = Self.documentKey(siteID: siteID, entry: entry)
+            let documentURI = "at://\(session.did)/site.standard.document/\(documentRkey)"
+            let isLedgered = ledger.entries.contains { $0.path == entry.path }
             let bskyPostRef = await resolveBskyPostRef(
                 entry: entry, siteID: siteID, posseLedger: posseLedger,
                 bluesky: bluesky, session: session
@@ -278,7 +300,9 @@ public actor StandardSitePublishCommand {
                 coverImage: coverImage
             )
             let documentFingerprint = skipsUnchanged ? fingerprint(of: document) : nil
-            if let documentFingerprint, ledgered?.fingerprint == documentFingerprint {
+            if let documentFingerprint,
+               ledger.entries.first(where: { $0.uri == documentURI })?.fingerprint == documentFingerprint {
+                currentURIs[entry.path] = documentURI
                 unchangedCount += 1
                 continue
             }
@@ -297,6 +321,7 @@ public actor StandardSitePublishCommand {
                 }
                 continue
             }
+            currentURIs[entry.path] = documentResult.uri
             // The record write above already succeeded — a failure past this point is a local
             // ledger/logging problem, not a publish failure, so it gets its own message rather
             // than falling into a shared catch that would misreport a live record as unpublished.
@@ -314,7 +339,7 @@ public actor StandardSitePublishCommand {
                 )
                 continue
             }
-            if ledgered != nil {
+            if isLedgered {
                 updatedCount += 1
                 await logCenter.append(
                     source: source, stream: .stdout,
@@ -345,26 +370,35 @@ public actor StandardSitePublishCommand {
         // Unpublish (v1.1, #1234): a ledgered document whose path no longer appears in the
         // current plan means its source post was deleted, or renamed — deterministic rkeys are
         // keyed on path, so a rename orphans the old record the same way a deletion does (see the
-        // design doc's open questions). Diff first, delete after, so a `deleteRecord` failure
-        // leaves the ledger entry in place for the next pass to retry rather than losing track of
-        // a record that's still live.
+        // design doc's open questions). A new publish date gives a new key too (#2819), so the
+        // record that this pass wrote replaced an earlier one with the same path. Diff first,
+        // delete after, so a `deleteRecord` failure leaves the ledger entry in place for the next
+        // pass to retry rather than losing track of a record that's still live. A post whose new
+        // record couldn't be written keeps its earlier one.
         // A post whose date can't be read is still there, so its record stays (#2811).
         let currentPaths = Set(entries.map(\.path)).union(plan.heldPaths.values)
-        let staleEntries = isRateLimited ? [] : ledger.entries.filter { !currentPaths.contains($0.path) }
+        let staleEntries = isRateLimited ? [] : ledger.entries.filter { entry in
+            if let currentURI = currentURIs[entry.path] { return entry.uri != currentURI }
+            return !currentPaths.contains(entry.path)
+        }
         var unpublishedCount = 0
         for staleEntry in staleEntries {
-            guard let rkey = staleEntry.uri.split(separator: "/").last else { continue }
+            guard let address = ATProtoRecordAddress(staleEntry.uri) else { continue }
             do {
-                try await AtprotoPutRecordClient.deleteRecord(
-                    collection: "site.standard.document", rkey: String(rkey),
-                    pdsURL: bluesky.pdsURL, session: session, transport: transport
-                )
+                // A record in another account can't be deleted from here, and this account can have
+                // one with the same key.
+                if address.account == session.did {
+                    try await AtprotoPutRecordClient.deleteRecord(
+                        collection: "site.standard.document", rkey: address.key,
+                        pdsURL: bluesky.pdsURL, session: session, transport: transport
+                    )
+                }
             } catch {
                 failedCount += 1
                 await logError("couldn't unpublish \(staleEntry.path): \(error.localizedDescription)", source: source)
                 continue
             }
-            ledger.entries.removeAll { $0.path == staleEntry.path }
+            ledger.entries.removeAll { $0.uri == staleEntry.uri }
             do {
                 try ledger.save(to: configDirectory)
             } catch {
@@ -374,10 +408,36 @@ public actor StandardSitePublishCommand {
                 )
                 continue
             }
+            if let currentURI = currentURIs[staleEntry.path] {
+                await logCenter.append(
+                    source: source, stream: .stdout,
+                    text: "standardsite: replaced \(staleEntry.uri) with \(currentURI)"
+                )
+                continue
+            }
             unpublishedCount += 1
             await logCenter.append(
                 source: source, stream: .stdout, text: "standardsite: unpublished \(staleEntry.path)"
             )
+        }
+
+        if let replacedPublication, !isRateLimited, failedCount == 0 {
+            do {
+                try await AtprotoPutRecordClient.deleteRecord(
+                    collection: "site.standard.publication", rkey: replacedPublication.key,
+                    pdsURL: bluesky.pdsURL, session: session, transport: transport
+                )
+                ledger.publicationURI = publicationResult.uri
+                try ledger.save(to: configDirectory)
+                await logCenter.append(
+                    source: source, stream: .stdout,
+                    text: "standardsite: replaced the site's earlier publication record with \(publicationResult.uri)"
+                )
+            } catch {
+                failedCount += 1
+                await logError(
+                    "couldn't remove the site's earlier publication record: \(error.localizedDescription)", source: source)
+            }
         }
 
         // A site whose articles are files has no "unchanged" count on purpose: deterministic rkeys
@@ -490,8 +550,7 @@ public actor StandardSitePublishCommand {
 
     /// Persists the session DID and site UUID into `.site-config` (`ATPROTO_DID`/`ATPROTO_SITE_ID`),
     /// before the build and again on a successful publish — needed by increment 2's build-time
-    /// well-known/link-tag emission, which must reconstruct `POSSEStableKey`-style rkeys with no
-    /// network. Best-effort,
+    /// well-known/link-tag emission, which must reconstruct the same rkeys with no network. Best-effort,
     /// like every other write-through call site — a write failure must never turn a successful
     /// publish pass into a failed one. Each key is skipped once its recorded value already
     /// matches, mirroring `DeployCommand.persistWorkerDeployed`'s idempotent-write shape.

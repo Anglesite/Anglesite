@@ -15,6 +15,8 @@ private actor AtmosphereStub {
     var signInStatus = 200
     /// The status for each document `putRecord`, in order; 200 once they run out.
     var documentStatuses: [Int] = []
+    /// The status for each `deleteRecord`, in order; 200 once they run out.
+    var deleteStatuses: [Int] = []
     /// The listing's pages by cursor (`""` is the first), and the status they answer with.
     var pages: [String: String] = [:]
     var listingStatus = 200
@@ -24,6 +26,7 @@ private actor AtmosphereStub {
     func set(did: String) { self.did = did }
     func set(signInStatus: Int) { self.signInStatus = signInStatus }
     func set(documentStatuses: [Int]) { self.documentStatuses = documentStatuses }
+    func set(deleteStatuses: [Int]) { self.deleteStatuses = deleteStatuses }
     func set(pages: [String: String]) { self.pages = pages }
     func set(listingStatus: Int) { self.listingStatus = listingStatus }
     func set(listingHost: String?) { self.listingHost = listingHost }
@@ -41,6 +44,8 @@ private actor AtmosphereStub {
             let isDocument = collection == "site.standard.document"
             let status = isDocument && !documentStatuses.isEmpty ? documentStatuses.removeFirst() : 200
             return try answer(#"{"uri":"at://\#(did)/\#(collection)/\#(rkey)","cid":"bafycid"}"#, url: url, status: status)
+        case "/xrpc/com.atproto.repo.deleteRecord":
+            return try answer("{}", url: url, status: deleteStatuses.isEmpty ? 200 : deleteStatuses.removeFirst())
         default:
             return try answer("{}", url: url)
         }
@@ -75,6 +80,19 @@ private actor AtmosphereStub {
         }
         return records
     }
+
+    /// Every record that was written or deleted, in order: `put publication/<key>`.
+    func writes() -> [String] {
+        requests.compactMap { request in
+            guard let method = request.url?.lastPathComponent, method.hasSuffix("putRecord") || method.hasSuffix("deleteRecord"),
+                  let data = request.httpBody,
+                  let body = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any],
+                  let collection = body["collection"] as? String, let key = body["rkey"] as? String else { return nil }
+            let verb = method.hasSuffix("putRecord") ? "put" : "delete"
+            return "\(verb) \(collection.replacing("site.standard.", with: ""))/\(key)"
+        }
+    }
+    func forgetRequests() { requests = [] }
 
     func paths() -> [String] { records("site.standard.document").compactMap { $0["path"] as? String } }
 }
@@ -298,6 +316,164 @@ struct StandardSiteEmDashArticleTests {
         let shapes = try String(
             contentsOf: overlay.appendingPathComponent("src/lib/standard-site-articles.ts"), encoding: .utf8)
         #expect(shapes.contains("STANDARD_SITE_LISTING_VERSION = \(EmDashArticleListing.version);"))
+    }
+}
+
+@Suite("Standard.site record keys (#2819)")
+struct StandardSiteRecordKeyTests {
+    private static let publicationKey = StandardSitePublishCommand.publicationKey(siteID: "site-1")
+    private static let note = "src/content/notes/hello.md"
+
+    private static func key(_ date: String, _ path: String = "/notes/hello/") throws -> String {
+        ATProtoRecordKey.make(date: try #require(ISO8601DateFormatter().date(from: date)), seed: path)
+    }
+
+    private static func text(date: String) -> String { "---\ntitle: Hello\npublishDate: \(date)\n---\nBody.\n" }
+
+    /// A site with one note, whose records an earlier version wrote under its own keys.
+    private static func siteWithEarlierRecords(account: String = "did:plc:owner") throws -> Site {
+        let site = try Site(kind: .anglesite)
+        try site.write(text(date: "2026-01-01"), to: note)
+        let date = Date(timeIntervalSince1970: 1_767_225_600)
+        try StandardSitePublishLog(
+            publicationURI: "at://\(account)/site.standard.publication/anglesite-1",
+            entries: [.init(
+                path: "/notes/hello/", uri: "at://\(account)/site.standard.document/anglesite-2",
+                publishedAt: date, lastPublishedAt: date)]
+        ).save(to: site.config)
+        return site
+    }
+
+    @Test("a record with an earlier key is deleted once the new one is written, and the publication last")
+    func replacesEarlierKeys() async throws {
+        let site = try Self.siteWithEarlierRecords()
+        defer { try? FileManager.default.removeItem(at: site.root) }
+        let command = try site.command()
+        let key = try Self.key("2026-01-01T00:00:00Z")
+        await site.publish(command)
+        #expect(await site.stub.writes() == [
+            "put publication/\(Self.publicationKey)", "put document/\(key)",
+            "delete document/anglesite-2", "delete publication/anglesite-1",
+        ])
+        #expect(await site.logged("done — published 0, updated 1, unpublished 0, failed 0"))
+        let ledger = try #require(StandardSitePublishLog.load(from: site.config))
+        #expect(ledger.publicationURI == "at://did:plc:owner/site.standard.publication/\(Self.publicationKey)")
+        #expect(ledger.entries.map(\.uri) == ["at://did:plc:owner/site.standard.document/\(key)"])
+
+        await site.stub.forgetRequests()
+        await site.publish(command)
+        #expect(await site.stub.writes() == ["put publication/\(Self.publicationKey)", "put document/\(key)"])
+    }
+
+    @Test("nothing is deleted while a new record can't be written")
+    func keepsEarlierRecordUntilReplaced() async throws {
+        let site = try Self.siteWithEarlierRecords()
+        defer { try? FileManager.default.removeItem(at: site.root) }
+        let command = try site.command()
+        await site.stub.set(documentStatuses: [400])
+        await site.publish(command)
+        #expect(await site.stub.count("com.atproto.repo.deleteRecord") == 0)
+
+        await site.publish(command)
+        #expect(await site.stub.writes().suffix(2) == ["delete document/anglesite-2", "delete publication/anglesite-1"])
+    }
+
+    @Test("an earlier record that couldn't be deleted is deleted later, even when the post is gone by then")
+    func retriesDeletion() async throws {
+        let site = try Self.siteWithEarlierRecords()
+        defer { try? FileManager.default.removeItem(at: site.root) }
+        let command = try site.command()
+        let key = try Self.key("2026-01-01T00:00:00Z")
+        await site.stub.set(deleteStatuses: [500])
+        await site.publish(command)
+        #expect(StandardSitePublishLog.load(from: site.config)?.entries.map(\.path) == ["/notes/hello/", "/notes/hello/"])
+
+        await site.stub.forgetRequests()
+        try FileManager.default.removeItem(at: site.source.appendingPathComponent(Self.note))
+        await site.publish(command)
+        #expect(await site.stub.writes() == [
+            "put publication/\(Self.publicationKey)", "delete document/anglesite-2", "delete document/\(key)",
+            "delete publication/anglesite-1",
+        ])
+        #expect(StandardSitePublishLog.load(from: site.config)?.entries.isEmpty == true)
+    }
+
+    @Test("records in another account stay there, and the new account's own aren't deleted")
+    func anotherAccount() async throws {
+        let site = try Self.siteWithEarlierRecords(account: "did:plc:earlier")
+        defer { try? FileManager.default.removeItem(at: site.root) }
+        await site.publish(try site.command())
+        #expect(await site.stub.count("com.atproto.repo.deleteRecord") == 0)
+        let ledger = try #require(StandardSitePublishLog.load(from: site.config))
+        #expect(ledger.entries.count == 1)
+        #expect(ledger.entries.first?.uri.hasPrefix("at://did:plc:owner/") == true)
+        #expect(ledger.publicationURI?.hasPrefix("at://did:plc:owner/") == true)
+    }
+
+    @Test("a new publish date gives a new record, and the earlier one is deleted after it")
+    func newDate() async throws {
+        let site = try Site(kind: .anglesite)
+        defer { try? FileManager.default.removeItem(at: site.root) }
+        let command = try site.command()
+        try site.write(Self.text(date: "2026-01-01"), to: Self.note)
+        await site.publish(command)
+        try site.write(Self.text(date: "Jan 02 2026"), to: Self.note)
+        await site.stub.forgetRequests()
+        await site.publish(command)
+        let (earlier, later) = (try Self.key("2026-01-01T00:00:00Z"), try Self.key("2026-01-02T00:00:00Z"))
+        #expect(await site.stub.writes() == [
+            "put publication/\(Self.publicationKey)", "put document/\(later)", "delete document/\(earlier)",
+        ])
+    }
+
+    @Test("an EmDash article gets a new record for a change of its date that the record itself doesn't show")
+    func newDateInEmDash() async throws {
+        let site = try Site(kind: .emdash)
+        defer { try? FileManager.default.removeItem(at: site.root) }
+        let command = try site.command()
+        await site.stub.set(pages: ["": listing([article("one")])])
+        await site.publish(command)
+        let first = try Self.key("2026-10-01T09:00:00Z", "/articles/one/")
+        #expect(await site.stub.writes().last == "put document/\(first)")
+
+        let later = article("one").replacing("09:00:00.000Z", with: "09:00:00.500Z")
+        await site.stub.set(pages: ["": listing([later])])
+        await site.publish(command)
+        #expect(await site.stub.writes().last == "delete document/\(first)")
+        #expect(await site.stub.paths().count == 2)
+    }
+
+    @Test("an entry with no publish date keeps its key when its file changes")
+    func undatedEntry() async throws {
+        let site = try Site(kind: .anglesite)
+        defer { try? FileManager.default.removeItem(at: site.root) }
+        let file = "src/content/events/fair.md"
+        try site.write("---\nname: Fair\nstart: 2026-09-01\n---\nCome.\n", to: file)
+        let command = try site.command()
+        var writes: [[String]] = []
+        for time in [1_780_000_000, 1_790_000_000] {
+            try FileManager.default.setAttributes(
+                [.modificationDate: Date(timeIntervalSince1970: TimeInterval(time))],
+                ofItemAtPath: site.source.appendingPathComponent(file).path)
+            await site.stub.forgetRequests()
+            await site.publish(command)
+            writes.append(await site.stub.writes())
+        }
+        #expect(writes[0] == [
+            "put publication/\(Self.publicationKey)", "put document/\(ATProtoRecordKey.make(seed: "site-1\n/events/fair/"))",
+        ])
+        #expect(writes[1] == writes[0])
+    }
+
+    @Test("the path is the one in the page's address, so that both make the same key")
+    func encodedPath() throws {
+        let root = try writeSiteTree(prefix: "standard-site-path", [
+            "src/content/notes/café.md": Self.text(date: "2026-01-01").replacing("title: Hello\n", with: ""),
+        ])
+        defer { try? FileManager.default.removeItem(at: root) }
+        let entry = try #require(StandardSiteDocumentPlan.build(projectRoot: root).entries.first)
+        #expect(entry.path == "/notes/caf%C3%A9/")
+        #expect(entry.title == "café")
     }
 }
 

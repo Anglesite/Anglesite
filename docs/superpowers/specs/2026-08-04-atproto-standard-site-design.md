@@ -73,6 +73,8 @@ matching how the POSSE pass skips unconfigured platforms. Per #1004, any UI copy
 
 ### 2. Deterministic rkeys → stateless idempotent publishing
 
+> The form of the keys below is replaced by section 9 (#2819). They are still deterministic.
+
 Sequoia and the Astro integration track record at-URIs in state files (`.sequoia-state.json`)
 because they mint random/TID rkeys. We instead derive rkeys the way `BlueskyPOSSEClient`
 already does:
@@ -170,6 +172,32 @@ stale record degrades to a dead canonical link, not a broken site.
   `src/styles/global.css`. The lexicon's `accent` is `--color-primary`, which draws the links and
   buttons, and not the template's decorative `--color-accent`. With a missing or non-hex color
   there is no `basicTheme`, because the lexicon requires all four.
+
+### 9. Record keys are TIDs (2026-12-26, #2819)
+
+The lexicons of the publication, the document, the subscription and `app.bsky.feed.post` all say
+`"key": "tid"`. Bluesky's server
+[checks that](https://github.com/bluesky-social/atproto/blob/6470e09/packages/pds/src/repo/prepare.ts)
+for each lexicon it knows, so it refused every `anglesite-<hash>` key of section 2.
+
+- **A document** has the key that `stableRkey` of
+  [`@dwk/standard-site`](https://github.com/davidwkeith/workers/pull/766) makes: a TID with the time of
+  its publish date, and with the rest from its path. So an article keeps its record when its site
+  changes between that package and Anglesite.
+- **The publication, a subscription, a Bluesky cross-post, and a document with no publish date** (an
+  event) have a key with a date from the seed too, so it never changes. The seed is the one of
+  section 2. A file's modification date is never part of a key.
+- `ATProtoRecordKey` (app) and `scripts/standard-site.ts` (site build) are the same code twice. Their
+  tests share the expected values. `StandardSiteLayoutMigration` makes an older site's layouts give the
+  date to the link.
+- **A changed publish date gives a new record.** The pass writes the new one first, and then deletes the
+  earlier one, which it knows from the ledger. A failed write or deletion is tried again at the next
+  publish. The same step replaces records with a key of section 2, on a server that took them. The
+  publication's earlier record goes last, when every document names the new one.
+- A cross-post that is in the ledger is not posted again.
+
+The path and the date alone make a document's key. So two sites that publish to one account need
+different paths or dates for their posts, as the package's rule says.
 
 ## Alternatives considered
 

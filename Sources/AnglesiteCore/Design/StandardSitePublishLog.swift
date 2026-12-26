@@ -1,14 +1,16 @@
 import Foundation
 
-/// Durable per-site Standard.site publish ledger. Records are content-addressed by deterministic
-/// rkey, so re-publishing is always safe without this ledger — it exists for debug-pane history
-/// and to give a future unpublish pass (v1.1) something to diff removed content against.
+/// Durable per-site Standard.site publish ledger. Records have deterministic keys, so re-publishing
+/// is always safe without this ledger — it exists for debug-pane history, and to find the records
+/// to delete: those of removed posts, and those that a record with another key replaced.
 public struct StandardSitePublishLog: Equatable, Sendable {
     /// One successfully published `site.standard.document` record.
     public struct Entry: Codable, Equatable, Sendable {
-        /// The document's URL path, e.g. `/blog/hello-world/` — identity for dedup purposes.
+        /// The document's URL path, e.g. `/blog/hello-world/`. Two entries can have the same one,
+        /// until the record that the newer one replaced is deleted.
         public let path: String
-        /// The record's resulting at-URI (`at://<did>/site.standard.document/<rkey>`).
+        /// The record's resulting at-URI (`at://<did>/site.standard.document/<rkey>`), which
+        /// identifies the entry.
         public let uri: String
         /// The record's `publishedAt` value.
         public let publishedAt: Date
@@ -35,7 +37,8 @@ public struct StandardSitePublishLog: Equatable, Sendable {
     /// The ledger's file name inside the package's `Config/` directory — app-owned state, so it
     /// lives beside `settings.plist`, never in the site's git repo.
     public static let filename = "standard-site-publish.json"
-    /// The site's `site.standard.publication` record's at-URI, once first published.
+    /// The site's `site.standard.publication` record's at-URI, once first published. When its key
+    /// changes, this stays the earlier record's until that one is deleted.
     public var publicationURI: String?
     /// All recorded documents, in the order they were first published.
     public var entries: [Entry]
@@ -86,10 +89,11 @@ public struct StandardSitePublishLog: Equatable, Sendable {
             Envelope(publicationURI: publicationURI, entries: entries, account: account))
     }
 
-    /// Records or replaces the ledgered entry for `entry.path` — a re-publish overwrites the
-    /// prior entry's `uri`/`lastPublishedAt` in place rather than accumulating duplicates.
+    /// Records or replaces the ledgered entry for `entry.uri` — a re-publish overwrites the
+    /// prior entry in place rather than accumulating duplicates. An entry for the same page with
+    /// another `uri` stays, because its record is still in the account.
     public mutating func record(_ entry: Entry) {
-        if let index = entries.firstIndex(where: { $0.path == entry.path }) {
+        if let index = entries.firstIndex(where: { $0.uri == entry.uri }) {
             entries[index] = entry
         } else {
             entries.append(entry)

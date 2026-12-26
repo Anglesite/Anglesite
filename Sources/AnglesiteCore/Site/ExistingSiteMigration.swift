@@ -8,6 +8,7 @@ import Foundation
 /// `MarkdownTypographyMigration` (#2605: a Markdown site's Astro config runs the typography plugin),
 /// `EntrySettingsMigration` (#2741, #2766: every entry of a Markdown site can set its typography and language),
 /// `ProfileLinksLayoutMigration` (#2695: the home page links to the owner's profiles),
+/// `StandardSiteLayoutMigration` (#2819: each page names the right Standard.site record),
 /// `EffectComponentsRefresh` (#2753: the site's unchanged copies of the effects get the template's repairs),
 /// and `SecurityTxtMigrationChecker`/`Applier` — for both the windowed site-open path
 /// (`SiteWindowModel.loadAndStart()`) and the headless App Intents/Shortcuts/Siri path
@@ -291,6 +292,27 @@ public enum ExistingSiteMigration {
                 source: source, stream: .stderr,
                 text: "Existing-site migration couldn't add the profile links to \(ProfileLinksLayoutMigration.layoutPath) (\(error)) — it will be retried on the next open."
             )
+        }
+
+        // #2819: after the template sync too, which brings the script that the changed line calls.
+        if SiteEditingSurfaces.forSourceDirectory(sourceDirectory).staticDeploy {
+            let layouts = StandardSiteLayoutMigration.apply(
+                sourceDirectory: sourceDirectory, templateDirectory: templateDirectory)
+            let alreadyTouched = report.otherTouchedPaths
+            report.otherTouchedPaths += layouts.changed.filter { !alreadyTouched.contains($0) }
+            report.failedPaths += layouts.failed
+            if !layouts.left.isEmpty {
+                await logCenter.append(
+                    source: source, stream: .stdout,
+                    text: "Existing-site migration left \(layouts.left.joined(separator: ", ")) as written, because it isn't laid out as the template's. The site.standard.document link of these pages names the wrong record until the layout gives BaseLayout the entry's date as documentDate."
+                )
+            }
+            if !layouts.failed.isEmpty {
+                await logCenter.append(
+                    source: source, stream: .stderr,
+                    text: "Existing-site migration couldn't add the entry's date to \(layouts.failed.joined(separator: ", ")) — it will be retried on the next open."
+                )
+            }
         }
 
         // #2753: after the template sync too, which brings the script that the new copies load.

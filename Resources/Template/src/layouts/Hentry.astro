@@ -92,6 +92,7 @@ const repostCite = cited(d.repostOf);
   lang={d.lang || undefined}
   typography={d.typography}
   documentPath={Astro.url.pathname}
+  documentDate={d.publishDate}
   image={d.image ?? images[0] ?? shareImageIn(entry.body)}
   ogType={isArticle ? "article" : undefined}
   publishedTime={isArticle ? d.publishDate : undefined}

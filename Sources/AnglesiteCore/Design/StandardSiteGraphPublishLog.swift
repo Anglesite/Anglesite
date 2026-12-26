@@ -1,8 +1,8 @@
 import Foundation
 
 /// Ledger for ``StandardSiteGraphPublishCommand``, mirroring ``StandardSitePublishLog``'s shape.
-/// Lives in the site's `Config/` directory (app-owned state, not the site's git repo). Keyed on
-/// `sourceFile` (a blogroll entry's content-file path), not `path`, since blogroll entries have
+/// Lives in the site's `Config/` directory (app-owned state, not the site's git repo). Names a
+/// blogroll entry by `sourceFile` (its content-file path), not `path`, since blogroll entries have
 /// no routed canonical page the way a post's `path` does.
 public struct StandardSiteGraphPublishLog: Equatable, Sendable {
     public struct Entry: Codable, Equatable, Sendable {
@@ -42,8 +42,10 @@ public struct StandardSiteGraphPublishLog: Equatable, Sendable {
         try Self.fileStore(in: configDirectory).save(Envelope(entries: entries))
     }
 
+    /// Records or replaces the ledgered entry for `entry.uri`. An entry for the same file with
+    /// another `uri` stays, because its record is still in the account.
     public mutating func record(_ entry: Entry) {
-        if let index = entries.firstIndex(where: { $0.sourceFile == entry.sourceFile }) {
+        if let index = entries.firstIndex(where: { $0.uri == entry.uri }) {
             entries[index] = entry
         } else {
             entries.append(entry)

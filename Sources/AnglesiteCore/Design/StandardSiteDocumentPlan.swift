@@ -13,7 +13,8 @@ public enum StandardSiteDocumentPlan {
         /// Project-relative POSIX path of the source markdown file.
         public let sourceFile: String
         /// URL path (leading and trailing slash, no host) joined with the publication's `url`
-        /// to form the document's canonical URL, e.g. `/blog/hello-world/`.
+        /// to form the document's canonical URL, e.g. `/blog/hello-world/`. Percent-encoded for an
+        /// entry in a file, as the page itself has it: the record's key comes from it.
         public let path: String
         public let title: String
         public let description: String?
@@ -22,6 +23,9 @@ public enum StandardSiteDocumentPlan {
         /// the frontmatter has none — the record's `publishedAt` is required by the lexicon, so
         /// there must always be a value.
         public let publishedAt: Date
+        /// Whether `publishedAt` is the entry's own date. When it is the file's, it changes with each
+        /// edit and each clone, so the record's key can't come from it (#2819).
+        public let isDated: Bool
         /// The source file's modification date, when it's after `publishedAt` — signals the post
         /// was edited since it was first published. `nil` otherwise (nothing to report).
         ///
@@ -47,7 +51,8 @@ public enum StandardSiteDocumentPlan {
         /// Memberwise initializer, public for tests.
         public init(
             sourceFile: String, path: String, title: String, description: String?, tags: [String],
-            publishedAt: Date, updatedAt: Date?, textContent: String, coverImageSourcePath: String? = nil
+            publishedAt: Date, isDated: Bool = true, updatedAt: Date?, textContent: String,
+            coverImageSourcePath: String? = nil
         ) {
             self.sourceFile = sourceFile
             self.path = path
@@ -55,6 +60,7 @@ public enum StandardSiteDocumentPlan {
             self.description = description
             self.tags = tags
             self.publishedAt = publishedAt
+            self.isDated = isDated
             self.updatedAt = updatedAt
             self.textContent = textContent
             self.coverImageSourcePath = coverImageSourcePath
@@ -90,8 +96,10 @@ public enum StandardSiteDocumentPlan {
             guard !SocialPublishPlan.isDraft(frontmatter["draft"]) else { return nil }
 
             let relPath = SocialPublishPlan.relativePosix(file, from: projectRoot)
-            guard let path = SocialPublishPlan.entryPath(
+            guard let plainPath = SocialPublishPlan.entryPath(
                 for: relPath, frontmatter: frontmatter, addresses: addresses) else { return nil }
+            // The build reads its files from git, which has precomposed names. A Mac can give others.
+            let path = EntryAddresses.encoded(plainPath.precomposedStringWithCanonicalMapping)
 
             let mtime = mtime(file)
             let publishDate = PostDate(in: frontmatter, keys: ["publishDate", "pubDate", "date"])
@@ -103,7 +111,7 @@ public enum StandardSiteDocumentPlan {
             guard publishedAt <= referenceDate else { return nil }
             let updatedAt = mtime > publishedAt ? mtime : nil
 
-            let title = SocialPublishPlan.string(frontmatter["title"]) ?? fallbackTitle(path)
+            let title = SocialPublishPlan.string(frontmatter["title"]) ?? fallbackTitle(plainPath)
             let description = SocialPublishPlan.string(frontmatter["description"])
             let tags: [String]
             if case let .array(values)? = frontmatter["tags"] { tags = values } else { tags = [] }
@@ -112,7 +120,7 @@ public enum StandardSiteDocumentPlan {
 
             return Entry(
                 sourceFile: relPath, path: path, title: title, description: description, tags: tags,
-                publishedAt: publishedAt, updatedAt: updatedAt, textContent: textContent,
+                publishedAt: publishedAt, isDated: publishDate.date != nil, updatedAt: updatedAt, textContent: textContent,
                 coverImageSourcePath: coverImageSourcePath
             )
         }

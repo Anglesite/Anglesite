@@ -42,6 +42,9 @@ interface Props {
    * Omit for pages with no document — the index, tag pages, admin-ish routes, etc.
    */
   documentPath?: string;
+  /** The date of the entry on this page, as its record's key needs it (#2819). Omit it for an
+   * entry that has no publish date, such as an event. */
+  documentDate?: Date;
   /** Root-relative path to this page's social preview image (e.g. `/images/photo.jpg`) — renders
    * `og:image`. Omit it to share the first large picture written in the page's own file (#1995);
    * a page with neither has no `og:image`. */
@@ -66,7 +69,7 @@ interface Props {
   canonicalPath?: string;
 }
 
-const { title, description, lang, documentPath, image, ogType = "website", publishedTime, modifiedTime } = Astro.props;
+const { title, description, lang, documentPath, documentDate, image, ogType = "website", publishedTime, modifiedTime } = Astro.props;
 // Standard.site (Atmosphere) verification links (#1232, increment 2 of #1230): both at-URIs are
 // computable at build time with no network call — see standard-site.ts's doc comment. Gated on
 // both `.site-config` keys `StandardSitePublishCommand` persists on first successful publish
@@ -194,7 +197,7 @@ const siteName = readConfig("SITE_NAME");
     {standardSiteIdentity && documentPath && (
       <link
         rel="site.standard.document"
-        href={standardSiteDocumentURI(standardSiteIdentity.did, standardSiteIdentity.siteID, documentPath)}
+        href={standardSiteDocumentURI(standardSiteIdentity.did, standardSiteIdentity.siteID, documentPath, documentDate)}
       />
     )}
     {relMeLinks(Astro.url.pathname).map((href) => <link rel="me" href={href} />)}

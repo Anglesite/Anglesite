@@ -88,23 +88,6 @@ struct StandardSiteRecordsTests {
             POSSEStableKey.make("11111111-2222-3333-4444-555555555555\n/blog/hello-world/") == "2da1b8cd0c953401"
         )
     }
-
-    @Test("rkeys are deterministic for the same site/path and differ across sites/paths")
-    func rkeyDeterminism() {
-        let publicationRkeyA = "anglesite-\(POSSEStableKey.make("site-1"))"
-        let publicationRkeyB = "anglesite-\(POSSEStableKey.make("site-1"))"
-        #expect(publicationRkeyA == publicationRkeyB)
-
-        let documentRkeyA = "anglesite-\(POSSEStableKey.make("site-1\n/notes/hello/"))"
-        let documentRkeyB = "anglesite-\(POSSEStableKey.make("site-1\n/notes/hello/"))"
-        #expect(documentRkeyA == documentRkeyB)
-
-        let documentOtherPath = "anglesite-\(POSSEStableKey.make("site-1\n/notes/other/"))"
-        #expect(documentRkeyA != documentOtherPath)
-
-        let documentOtherSite = "anglesite-\(POSSEStableKey.make("site-2\n/notes/hello/"))"
-        #expect(documentRkeyA != documentOtherSite)
-    }
 }
 
 @Suite("Standard.site document plan")
@@ -379,12 +362,13 @@ struct StandardSitePublishCommandTests {
         #expect(await stub.count(path: "/xrpc/com.atproto.repo.putRecord") == 2)
         let publicationBody = try #require(await stub.bodies(path: "/xrpc/com.atproto.repo.putRecord").first)
         #expect(publicationBody["collection"] as? String == "site.standard.publication")
-        #expect(publicationBody["rkey"] as? String == "anglesite-\(POSSEStableKey.make("site-1"))")
+        let publicationKey = StandardSitePublishCommand.publicationKey(siteID: "site-1")
+        #expect(publicationBody["rkey"] as? String == publicationKey)
 
         let ledger = try #require(StandardSitePublishLog.load(from: site.config))
         #expect(ledger.entries.count == 1)
         #expect(ledger.entries.first?.path == "/notes/hello/")
-        #expect(ledger.publicationURI == "at://did:plc:owner/site.standard.publication/anglesite-\(POSSEStableKey.make("site-1"))")
+        #expect(ledger.publicationURI == "at://did:plc:owner/site.standard.publication/\(publicationKey)")
 
         let config = try String(contentsOf: site.source.appendingPathComponent(".site-config"), encoding: .utf8)
         #expect(SiteConfigFile.value(forKey: "ATPROTO_DID", in: config) == "did:plc:owner")
