@@ -183,15 +183,14 @@ final class ArtifactsAPIStub: @unchecked Sendable {
         #expect(secret == ArtifactsGitSecret(remote: site, result: .success("art_v2_x_abc123")))
     }
 
-    /// Settings can only sign out of Cloudflare; the sign-in itself is at Publish Site.
-    @Test("a missing or refused sign-in points to Publish Site, and never mentions GitHub")
+    @Test("a missing or refused sign-in points to Settings, and never mentions GitHub")
     func refusedSecret() async throws {
         let refused = await access(ArtifactsAPIStub(status: 403, json: "{}")).secret(for: site, scope: .write)
         let signedOut = await access(ArtifactsAPIStub(status: 201, json: ArtifactsAPIStub.token), token: nil).secret(for: site, scope: .write)
-        for (secret, needsSignOut) in [(refused, true), (signedOut, false)] {
+        for (secret, again) in [(refused, true), (signedOut, false)] {
             guard case .failure(let failure) = secret.result else { Issue.record("expected a failure"); continue }
-            #expect(failure.text.contains("at the next Publish Site"))
-            #expect(failure.text.contains("sign out of Cloudflare in Settings") == needsSignOut)
+            #expect(failure.text.contains(again
+                ? "sign in to Cloudflare again in Settings ▸ Advanced" : "sign in to Cloudflare in Settings ▸ Advanced"))
             #expect(!failure.text.contains("GitHub"))
         }
     }

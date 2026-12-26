@@ -155,6 +155,53 @@ struct PostDateTests {
             == "---\n\(expected)\n---\nHi.\n")
     }
 
+    // MARK: - The start of the file
+
+    @Test("a line above the first --- that isn't blank, or a space before it, means no fields, as in Astro", arguments: [
+        "Hi.\n---\n", " ---\n", "\n ---\n", "\u{FEFF} ---\n", "\n\u{FEFF}---\n", "\n----\n",
+    ])
+    func noFields(start: String) {
+        let file = start + "title: One\n---\nHi.\n"
+        #expect(Frontmatter.parse(file).isEmpty)
+        #expect(Frontmatter.closingFenceIndex(of: file.components(separatedBy: "\n")) == nil)
+    }
+
+    @Test("an empty block has no fields, and the text below it stays text", arguments: ["\n", "\r\n"])
+    func emptyBlock(newline: String) {
+        for text in ["Hi.\n", "Hello\ndraft: true\n\n---\nmore\n"] {
+            let file = ("---\n---\n" + text).replacingOccurrences(of: "\n", with: newline)
+            #expect(Frontmatter.parse(file).isEmpty)
+            #expect(Frontmatter.body(file) == text.replacingOccurrences(of: "\n", with: newline))
+            #expect(FrontmatterDocument.parse(file).keys.isEmpty)
+            #expect(FrontmatterDocument.parse(file).serialized() == file)
+        }
+    }
+
+    @Test("an edit keeps the blank lines above the first ---, and doesn't add a second block", arguments: starts)
+    func editorsKeepTheStart(start: String) throws {
+        let newline = start.contains("\r\n") ? "\r\n" : "\n"
+        func file(_ fields: String, end: String = "---") -> String {
+            start + (fields + "\(end)\nHi.\n").replacingOccurrences(of: "\n", with: newline)
+        }
+        let source = file("title: One\n", end: "--- ")
+        #expect(Frontmatter.parse(source) == ["title": .string("One")])
+        #expect(Frontmatter.body(file("title: One\n")) == "Hi.\(newline)")
+
+        var document = FrontmatterDocument.parse(source)
+        #expect(document.serialized() == source)
+        document.set(.string("Two"), for: "title")
+        #expect(document.serialized() == file("title: \"Two\"\n", end: "--- "))
+
+        #expect(PageTitleEditor.rewrite(contents: source, fileExtension: "md", newTitle: "Two")
+            == .success(file("title: \"Two\"\n", end: "--- ")))
+        #expect(PageTitleEditor.rewrite(contents: file("a: b\n"), fileExtension: "md", newTitle: "Two")
+            == .success(file("title: \"Two\"\na: b\n")))
+        #expect(SyndicationFrontmatter.adding(urls: ["https://b.example/"], to: source)
+            == file("title: One\nsyndication:\n  - https://b.example/\n", end: "--- "))
+        #expect(BlogrollFeedFrontmatter.setting(feedURL: "https://b.example/feed", in: source)
+            == file("title: One\nfeedURL: \"https://b.example/feed\"\n", end: "--- "))
+    }
+
     // MARK: - What goes out
 
     private static func note(_ date: String?, target: String) -> String {
@@ -179,7 +226,21 @@ struct PostDateTests {
         "draft:\n  true # not yet", "draft: True",
     ])
     func draftIsKeptBack(line: String) throws {
-        let note = Self.note("2026-01-01", target: "one").replacingOccurrences(of: "posse:", with: "\(line)\nposse:")
+        try Self.expectKeptBack(
+            Self.note("2026-01-01", target: "one").replacingOccurrences(of: "posse:", with: "\(line)\nposse:"))
+    }
+
+    @Test("a draft is never sent, whatever blank space Astro accepts around its first ---", arguments: starts)
+    func draftUnderBlankLines(start: String) throws {
+        try Self.expectKeptBack(start + "draft: true\n" + Self.note("2026-01-01", target: "one").dropFirst("---\n".count))
+    }
+
+    /// Astro reads the fields after each of these.
+    static let starts = [
+        "\n---\n", "\n\n---\n", "  \n\t\n---\n", "\r\n---\r\n", "\u{FEFF}---\n", "\u{FEFF}\n---\n", "\u{A0}\n---\n", "--- \n",
+    ]
+
+    private static func expectKeptBack(_ note: String) throws {
         let root = try writeSiteTree(prefix: "post-date", ["src/content/notes/draft.md": note])
         defer { try? FileManager.default.removeItem(at: root) }
 

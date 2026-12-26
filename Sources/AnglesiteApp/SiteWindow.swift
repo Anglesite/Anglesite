@@ -2503,7 +2503,7 @@ struct SiteWindow: View {
                     model: model.startup,
                     // Deliberately ungated (unlike the ⌥⌘D menu item): the point of #560 is
                     // letting non-developers look under the hood while they wait.
-                    onShowLogs: { openWindow(id: "debug") }
+                    onOpenDebugger: { openWindow(id: "debug") }
                 )
             }
         case .failed(_, let message):

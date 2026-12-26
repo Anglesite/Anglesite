@@ -9,6 +9,10 @@ enum SprayPaint {
     static let electricBlue = Color(red: 0.04, green: 0.23, blue: 1)
     /// The lit core of the paint: light enough for thin lines and small shapes on the wall.
     static let litBlue = Color(red: 0.47, green: 0.78, blue: 1)
+    /// Text in the one-line terminal, 8.8:1 on ``terminal``.
+    static let terminalBlue = Color(red: 0.35, green: 0.70, blue: 1)
+    /// The nearly black ground of the terminal and the log reader.
+    static let terminal = Color(red: 0.02, green: 0.03, blue: 0.08)
     /// How paint and its light come on. One curve, so that a panel and the wall round it light up together.
     static let lightUp = Animation.easeInOut(duration: 0.35)
     /// Text on the wall that ranks below the main text. The system's secondary color has too little

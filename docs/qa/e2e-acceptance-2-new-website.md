@@ -115,7 +115,7 @@ Expected:
 
 Expected without any user action after the chooser:
 
-- The "Untitled" window opens (launcher dismisses) and the preview pane enters `.starting`: **"Starting dev server for Untitled…"** with a determinate progress bar walking "Starting dev server…" → "Building site…" → "Connecting to preview…", plus an ungated **"Show Logs"** affordance that opens the Debug window.
+- The "Untitled" window opens (launcher dismisses) and the preview pane enters `.starting`: **"Starting dev server for Untitled…"** with a determinate progress bar walking through its three steps (VoiceOver reads "Starting dev server…" → "Building site…" → "Connecting to preview…"; the one-line terminal under the bar shows a joke for each), plus an ungated **"Show Logs"** disclosure with the log of this start and an **"Open Debugger"** button that opens the Debug window.
 - Debug logs show the container path: image import, VM boot, guest `git clone` of `Source/`, `npm install`, `astro dev`, MCP sidecar, vsock proxies. Record cold-start wall-clock time (first boot includes `npm install` — minutes is normal; a silent stall in "Building site…" beyond ~10 min is a fail).
 - The preview URL is loopback (`http://127.0.0.1:<os-assigned port>`) — never a guest IP.
 

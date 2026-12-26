@@ -57,6 +57,21 @@ test("leaves code, links, raw HTML and the frontmatter alone", () => {
   assert.equal(analyzeTypography(text, "src/content/blog/a.md", { siteLang: "en", config: undefined }), null);
 });
 
+test("with blank lines above the first ---, the fields stay as they are too", () => {
+  const text = "\uFEFF\n \n" + POST;
+  const report = analyzeTypography(text, "src/content/blog/a.md", { siteLang: "en", config: undefined });
+  assert.equal(report?.location.line, 7);
+  assert.equal(report?.location.column, 10);
+  assert.equal(report?.changes, analyzeTypography(POST, "src/content/blog/a.md", { siteLang: "en", config: undefined })?.changes);
+  const root = site({ "src/content/blog/a.md": text });
+  try {
+    const [result] = fixTypography(["src/content/blog/a.md"], { root, print: true });
+    assert.equal(result.content, '\uFEFF\n \n---\ntitle: "A post"\n---\n\nShe said “hello” and left…\n');
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
 test("an entry that opts out, a language polytypo doesn't know, or a site with typography off gets nothing", () => {
   const optedOut = '---\ntypography: false\n---\n\nShe said "hello".\n';
   const japanese = '---\nlang: ja\n---\n\nShe said "hello".\n';
@@ -85,6 +100,9 @@ test("reads lang and typography from the frontmatter only", () => {
   assert.deepEqual(frontmatterFields("---\nlang: 'de-CH'\ntypography: \"false\"\n---\n"), { lang: "de-CH", typography: "false" });
   assert.deepEqual(frontmatterFields("No frontmatter.\nlang: fr\n"), {});
   assert.deepEqual(frontmatterFields("---\r\nlang: es\r\n---\r\nText"), { lang: "es" });
+  assert.deepEqual(frontmatterFields("\uFEFF\n \t\n--- \nlang: es\n---\nText"), { lang: "es" });
+  assert.deepEqual(frontmatterFields("---\n---\nText\nlang: fr\n\n---\nmore\n"), {});
+  assert.deepEqual(frontmatterFields("Text\n---\nlang: fr\n---\n"), {});
 });
 
 test("checks the Markdown under src/content and src/pages, in a stable order", () => {

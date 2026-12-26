@@ -13,8 +13,12 @@ public enum StandardSiteDocumentPlan {
         /// Project-relative POSIX path of the source markdown file.
         public let sourceFile: String
         /// URL path (leading and trailing slash, no host) joined with the publication's `url`
-        /// to form the document's canonical URL, e.g. `/blog/hello-world/`.
+        /// to form the document's canonical URL, e.g. `/blog/hello-world/`. The ledger knows the
+        /// entry by it.
         public let path: String
+        /// `path` as the page itself has it: percent-encoded for an entry in a file, as `/caf%C3%A9/`.
+        /// The record has this one, and its key comes from it (#2819).
+        public let addressPath: String
         public let title: String
         public let description: String?
         public let tags: [String]
@@ -22,6 +26,9 @@ public enum StandardSiteDocumentPlan {
         /// the frontmatter has none — the record's `publishedAt` is required by the lexicon, so
         /// there must always be a value.
         public let publishedAt: Date
+        /// Whether `publishedAt` is the entry's own date. When it is the file's, it changes with each
+        /// edit and each clone, so the record's key can't come from it (#2819).
+        public let isDated: Bool
         /// The source file's modification date, when it's after `publishedAt` — signals the post
         /// was edited since it was first published. `nil` otherwise (nothing to report).
         ///
@@ -46,15 +53,18 @@ public enum StandardSiteDocumentPlan {
 
         /// Memberwise initializer, public for tests.
         public init(
-            sourceFile: String, path: String, title: String, description: String?, tags: [String],
-            publishedAt: Date, updatedAt: Date?, textContent: String, coverImageSourcePath: String? = nil
+            sourceFile: String, path: String, addressPath: String? = nil, title: String, description: String?, tags: [String],
+            publishedAt: Date, isDated: Bool = true, updatedAt: Date?, textContent: String,
+            coverImageSourcePath: String? = nil
         ) {
             self.sourceFile = sourceFile
             self.path = path
+            self.addressPath = addressPath ?? path
             self.title = title
             self.description = description
             self.tags = tags
             self.publishedAt = publishedAt
+            self.isDated = isDated
             self.updatedAt = updatedAt
             self.textContent = textContent
             self.coverImageSourcePath = coverImageSourcePath
@@ -110,9 +120,12 @@ public enum StandardSiteDocumentPlan {
             let textContent = SiteContentChunker.plainText(markdown: Frontmatter.body(source))
             let coverImageSourcePath = SocialPublishPlan.string(frontmatter["image"])
 
+            // The build reads its files from git, which has precomposed names. A Mac can give others.
+            let addressPath = EntryAddresses.encoded(path.precomposedStringWithCanonicalMapping)
+
             return Entry(
-                sourceFile: relPath, path: path, title: title, description: description, tags: tags,
-                publishedAt: publishedAt, updatedAt: updatedAt, textContent: textContent,
+                sourceFile: relPath, path: path, addressPath: addressPath, title: title, description: description, tags: tags,
+                publishedAt: publishedAt, isDated: publishDate.date != nil, updatedAt: updatedAt, textContent: textContent,
                 coverImageSourcePath: coverImageSourcePath
             )
         }

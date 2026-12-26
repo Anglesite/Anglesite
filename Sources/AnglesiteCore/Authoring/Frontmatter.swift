@@ -62,7 +62,7 @@ public struct FrontmatterRecordField: Equatable, Sendable {
 /// recognize out of the returned map rather than guessing.
 public enum Frontmatter {
     /// Parse the leading `---` frontmatter block of `source`. Returns an empty map when there is
-    /// no frontmatter at the very start of the file.
+    /// no frontmatter at the start of the file. As in Astro, blank lines can come before it (#2811).
     public static func parse(_ source: String) -> [String: FrontmatterValue] {
         guard let block = frontmatterBlock(source) else { return [:] }
 
@@ -115,18 +115,15 @@ public enum Frontmatter {
     }
 
     /// Everything after the closing `---` fence — the raw markdown/astro body with the
-    /// frontmatter block removed. Returns the whole input when there is no fence at the very
+    /// frontmatter block removed. Returns the whole input when there is no fence at the
     /// start or the fence is unterminated (malformed file — don't eat content). Companion to
     /// `parse`, added for the content-help chunker (Slice 6, #465).
     public static func body(_ source: String) -> String {
         guard let match = source.firstMatch(of: frontmatterPattern) else { return source }
         var rest = source[match.range.upperBound...]
         // Drop the closing fence's own line ending so the body starts on the next line.
-        if rest.hasPrefix("\r\n") {
-            rest = rest.dropFirst(2)
-        } else if rest.hasPrefix("\n") {
-            rest = rest.dropFirst()
-        }
+        // "\r\n" is one `Character`.
+        if rest.hasPrefix("\r\n") || rest.hasPrefix("\n") { rest = rest.dropFirst() }
         return String(rest)
     }
 
@@ -141,15 +138,16 @@ public enum Frontmatter {
     /// behavior: Swift's default grapheme-cluster mode treats a `\r\n` sequence as a single
     /// `Character`, so `\r?` and `\n` — matched as separate quantified items — can never match a
     /// real CRLF fence without it.
-    private static var frontmatterPattern: Regex<(Substring, Substring)> {
-        #/^---\r?\n([\s\S]*?)\r?\n---/#.matchingSemantics(.unicodeScalar)
+    private static var frontmatterPattern: Regex<(Substring, Substring?)> {
+        #/^(?:\u{FEFF}?|[\s\u{FEFF}]*\n)---[ \t]*\r?\n(?:([\s\S]*?)\r?\n)??---/#.matchingSemantics(.unicodeScalar)
     }
 
     /// Extract the text between the opening `---<newline>` and the first following `<newline>---`,
-    /// anchored at the very start of `source`. `nil` if there is no such block.
+    /// with nothing but a byte order mark or blank lines before it. `nil` if there is no such block.
     private static func frontmatterBlock(_ source: String) -> String? {
         guard let match = source.firstMatch(of: frontmatterPattern) else { return nil }
-        return String(match.output.1)
+        // An empty block has no line of its own: `---`, then `---`.
+        return String(match.output.1 ?? "")
     }
 
     /// Split `key: value` where key is `[A-Za-z0-9_-]+`. Value is right-trimmed of surrounding
@@ -379,16 +377,28 @@ public enum Frontmatter {
         return s
     }
 
-    /// The index of the closing `---` fence line in an LF-normalized `lines` array whose first
-    /// element is the opening fence — or `nil` when the content doesn't start with a fence or the
+    /// The index of the opening `---` fence line in an LF-normalized `lines` array, or `nil` when the
+    /// content doesn't start with a fence. Astro accepts a byte order mark or blank lines before it,
+    /// and spaces after it, so an editor must find that block too and not write a second one (#2811).
+    static func openingFenceIndex(of lines: [String]) -> Int? {
+        func isBlank(_ line: String) -> Bool {
+            line.unicodeScalars.allSatisfy { $0.properties.isWhitespace || $0 == "\u{FEFF}" }
+        }
+        guard let index = lines.firstIndex(where: { !isBlank($0) }) else { return nil }
+        let line = index == 0 && lines[0].hasPrefix("\u{FEFF}") ? String(lines[0].dropFirst()) : lines[index]
+        return line.hasPrefix("---") && line.dropFirst(3).allSatisfy { $0 == " " || $0 == "\t" } ? index : nil
+    }
+
+    /// The index of the closing `---` fence line in an LF-normalized `lines` array — or `nil` when
+    /// the content doesn't start with a fence (see ``openingFenceIndex(of:)``) or the
     /// fence is unterminated. Line-based companion to `parse`'s regex for the in-place editors
     /// (`FrontmatterDocument`, `PageTitleEditor`, `SyndicationFrontmatter`) that need *line
-    /// indices*, not just the block text. Fences are exact `---` lines; normalize CRLF away
-    /// before splitting.
+    /// indices*, not just the block text. Normalize CRLF away before splitting.
     static func closingFenceIndex(of lines: [String]) -> Int? {
-        guard lines.first == "---" else { return nil }
+        guard let opening = openingFenceIndex(of: lines) else { return nil }
         // `dropFirst()` yields an `ArraySlice`, so the returned index is valid in `lines`.
-        return lines.dropFirst().firstIndex(of: "---")
+        // As for `parse` and Astro, the first line that starts with `---` ends the block.
+        return lines.dropFirst(opening + 1).firstIndex { $0.hasPrefix("---") }
     }
 
     /// Render a scalar as a double-quoted YAML value that `parse`/`unquote` reads back verbatim.

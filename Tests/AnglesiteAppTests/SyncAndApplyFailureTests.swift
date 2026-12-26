@@ -36,7 +36,7 @@ struct SyncAndApplyFailureTests {
         #expect(refused.detail?.contains("Zone is not active") == true)
 
         #expect(CloudflareApplyFailure.item(error: "unauthorized", cause: .unauthorized).summary
-            == "Cloudflare didn't make this change. Your Cloudflare sign-in doesn't allow this. Sign out of Cloudflare in Settings, sign in again at the next Publish Site, then try again.")
+            == "Cloudflare didn't make this change. Your Cloudflare sign-in doesn't allow this. Sign in again in Settings ▸ Advanced, then try again.")
         #expect(CloudflareApplyFailure.item(error: "offline", cause: nil).summary
             == "Cloudflare didn't make this change. Check your internet connection, then try again.")
         // A replacement that removed the old record and then failed to add (#2447 review).
