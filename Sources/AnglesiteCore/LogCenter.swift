@@ -133,6 +133,19 @@ public actor LogCenter {
     }
 }
 
+public extension LogCenter.LogLine {
+    /// The text without the color codes of a terminal, for views that show plain text.
+    var plainText: String { text.removingTerminalCodes.trimmingCharacters(in: .whitespacesAndNewlines) }
+}
+
+extension String {
+    /// Without ANSI control sequences. The `?` in the pattern matters: private-mode sequences (e.g.
+    /// `ESC[?25l`, which hides the cursor) wouldn't be removed without it.
+    var removingTerminalCodes: String {
+        replacingOccurrences(of: #"\u{001B}\[[0-9;?]*[A-Za-z]"#, with: "", options: .regularExpression)
+    }
+}
+
 public extension Sequence where Element == LogCenter.LogLine {
     /// Filters log lines for the Debug pane:
     /// - `source`: `nil` keeps every source; otherwise an exact match.
