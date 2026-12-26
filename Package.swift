@@ -127,7 +127,7 @@ var packageTargets: [Target] = [
         // `swift test` can never reach (#1394).
         dependencies: ["AnglesiteCore", "AnglesiteIOS"],
         path: "Sources/AnglesiteIntents",
-        swiftSettings: strictConcurrency
+        swiftSettings: swift6Mode
     ),
     .executableTarget(
         name: "AnglesiteLANHost",
