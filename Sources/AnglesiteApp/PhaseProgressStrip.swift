@@ -4,8 +4,12 @@ import AppKit
 /// Three-panel cumulative-fill progress indicator inspired by AOL's classic sign-on animation
 /// (see docs/superpowers/specs/2026-07-28-phase-progress-panels-design.md): three fixed cells
 /// that light up left-to-right as named phases complete and *stay* lit — never a single badge
-/// that swaps in place. The third cell shows the app's own icon behind a "group" symbol, echoing
-/// the reference animation's people-gathered-at-the-logo composition.
+/// that swaps in place. The third cell shows people in front of the app's own mark, echoing the
+/// reference animation's people-gathered-at-the-logo composition.
+///
+/// The full size is three painted panels (``PhasePanel``), for the loading screen's dark wall. The
+/// compact size sits in a system-colored drawer at 18 points, where paint would only be noise, so
+/// it keeps the symbols.
 struct PhaseProgressStrip: View {
     /// 0...3. Cells at index `< filledCount` render filled/tinted; the rest render dimmed.
     let filledCount: Int
@@ -16,28 +20,14 @@ struct PhaseProgressStrip: View {
 
         var cellDimension: CGFloat {
             switch self {
-            case .full: return 56
+            case .full: return 112
             case .compact: return 18
-            }
-        }
-
-        var glyphFontSize: CGFloat {
-            switch self {
-            case .full: return 28
-            case .compact: return 10
-            }
-        }
-
-        var cornerRadius: CGFloat {
-            switch self {
-            case .full: return 10
-            case .compact: return 4
             }
         }
 
         var spacing: CGFloat {
             switch self {
-            case .full: return 8
+            case .full: return 12
             case .compact: return 3
             }
         }
@@ -45,19 +35,29 @@ struct PhaseProgressStrip: View {
 
     var body: some View {
         HStack(spacing: size.spacing) {
-            cell(symbol: "figure.walk", filled: filledCount >= 1)
-            cell(symbol: "figure.run", filled: filledCount >= 2)
-            groupCell(filled: filledCount >= 3)
+            switch size {
+            case .full:
+                ForEach(PhasePanel.allCases, id: \.self) { panel in
+                    PaintedPanel(panel: panel, isLit: panel.isLit(filledCount: filledCount), maxDimension: size.cellDimension)
+                }
+            case .compact:
+                cell(symbol: "figure.walk", filled: filledCount >= 1)
+                cell(symbol: "figure.run", filled: filledCount >= 2)
+                iconCell(filled: filledCount >= 3)
+            }
         }
         .accessibilityElement(children: .ignore)
         .accessibilityLabel("Progress: \(filledCount) of 3 steps complete")
     }
 
+    private static let glyphFontSize: CGFloat = 10
+    private static let cornerRadius: CGFloat = 4
+
     // SF Symbols, not emoji (#2296). The cells are a fixed size, so the symbols are too; the
     // strip is decorative — its accessibility label above carries the progress.
     private func cell(symbol: String, filled: Bool) -> some View {
         Image(systemName: symbol)
-            .font(.system(size: size.glyphFontSize))
+            .font(.system(size: Self.glyphFontSize))
             .foregroundStyle(filled ? Color.accentColor : Color.secondary)
             .opacity(filled ? 1 : 0.35)
             .frame(width: size.cellDimension, height: size.cellDimension)
@@ -66,31 +66,73 @@ struct PhaseProgressStrip: View {
             .animation(.easeInOut(duration: 0.2), value: filled)
     }
 
-    private func groupCell(filled: Bool) -> some View {
-        ZStack {
-            Image(nsImage: NSApp.applicationIconImage)
-                .resizable()
-                .aspectRatio(contentMode: .fit)
-                .frame(width: size.cellDimension * 0.7, height: size.cellDimension * 0.7)
-                .opacity(filled ? 1 : 0.35)
-            Image(systemName: "person.3.fill")
-                .font(.system(size: size.glyphFontSize * 0.7))
-                .foregroundStyle(filled ? Color.accentColor : Color.secondary)
-                .opacity(filled ? 1 : 0.35)
-        }
-        .frame(width: size.cellDimension, height: size.cellDimension)
-        .background(cellBackground(filled: filled))
-        .overlay(cellBorder(filled: filled))
-        .animation(.easeInOut(duration: 0.2), value: filled)
+    /// The app's own icon, with no people on it: at this size they would hide the mark.
+    private func iconCell(filled: Bool) -> some View {
+        Image(nsImage: NSApp.applicationIconImage)
+            .resizable()
+            .aspectRatio(contentMode: .fit)
+            .frame(width: size.cellDimension * 0.9, height: size.cellDimension * 0.9)
+            .opacity(filled ? 1 : 0.35)
+            .frame(width: size.cellDimension, height: size.cellDimension)
+            .background(cellBackground(filled: filled))
+            .overlay(cellBorder(filled: filled))
+            .animation(.easeInOut(duration: 0.2), value: filled)
     }
 
     private func cellBackground(filled: Bool) -> some View {
-        RoundedRectangle(cornerRadius: size.cornerRadius)
+        RoundedRectangle(cornerRadius: Self.cornerRadius)
             .fill(filled ? Color.accentColor.opacity(0.18) : Color(nsColor: .quaternaryLabelColor).opacity(0.12))
     }
 
     private func cellBorder(filled: Bool) -> some View {
-        RoundedRectangle(cornerRadius: size.cornerRadius)
+        RoundedRectangle(cornerRadius: Self.cornerRadius)
             .strokeBorder(filled ? Color.accentColor.opacity(0.5) : Color.secondary.opacity(0.25))
+    }
+}
+
+/// The three panels of the loading screen, first to last. Each has two pictures in
+/// `Resources/Assets.xcassets`, drawn by `scripts/generate-app-art.py`: a chalk outline, and the
+/// same picture in glowing paint.
+enum PhasePanel: Int, CaseIterable {
+    case walk, run, sign
+
+    private var imageName: String {
+        switch self {
+        case .walk: return "PhaseWalk"
+        case .run: return "PhaseRun"
+        case .sign: return "PhaseSign"
+        }
+    }
+
+    var litImageName: String { imageName + "Lit" }
+    var dimImageName: String { imageName + "Dim" }
+
+    func isLit(filledCount: Int) -> Bool { rawValue < filledCount }
+}
+
+/// One panel: the outline, with the paint fading in over it when its phase completes.
+private struct PaintedPanel: View {
+    let panel: PhasePanel
+    let isLit: Bool
+    let maxDimension: CGFloat
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.colorSchemeContrast) private var contrast
+
+    var body: some View {
+        let shape = CutCornerRectangle(cut: 13)
+        let unlitBorder = Color.white.opacity(contrast == .increased ? 0.8 : 0.35)
+        Color.clear
+            .aspectRatio(1, contentMode: .fit)
+            .frame(maxWidth: maxDimension)
+            .overlay {
+                ZStack {
+                    Image(decorative: panel.dimImageName).resizable()
+                    Image(decorative: panel.litImageName).resizable().opacity(isLit ? 1 : 0)
+                }
+            }
+            .clipShape(shape)
+            .overlay(shape.stroke(isLit ? SprayPaint.litBlue : unlitBorder, lineWidth: isLit ? 1.5 : 1))
+            .shadow(color: isLit ? SprayPaint.electricBlue.opacity(0.8) : .clear, radius: 9)
+            .animation(reduceMotion ? nil : .easeInOut(duration: 0.35), value: isLit)
     }
 }

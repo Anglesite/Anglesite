@@ -6323,6 +6323,9 @@
     "Personal access token" : {
 
     },
+    "Phase %@ · macOS %@" : {
+
+    },
     "Photos" : {
 
     },
@@ -9114,6 +9117,9 @@
 
     },
     "Verify with Safari?" : {
+
+    },
+    "Version %@ (%@)" : {
 
     },
     "Versions appear here each time your site is published." : {

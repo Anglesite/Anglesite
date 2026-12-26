@@ -1,0 +1,83 @@
+# The Anglesite mark: blue spray paint over a yellow gem
+
+**Date:** 2026-12-26
+**Status:** current
+**Issue:** — (owner decision)
+
+This record sets the mark of the app and where it goes. It replaces the direction of the
+[July brainstorm](2026-07-09-app-icon-identity-brainstorm.md), a champagne crystal with hidden
+brackets, which was never built into the app. The gem stays as a reference: *anglesite* is a mineral.
+
+## Decision
+
+The owner chose this on 2026-12-26, in three rounds of drawings:
+
+- The mark is a spray-painted, cyberpunk `</>` in an electric, glowing blue. The About window and the
+  AOL-inspired loading screen use the same design.
+- References to the gem are a callback to the rock that the app is named after. A realistic anglesite
+  crystal is not photogenic, so the gem has an iconic diamond cut, in anglesite's yellow.
+- The paint is loose and freehand, and the gem is seen from the top. Drawings with a stencil, with a
+  full crystal and with a diamond seen from the side were turned down.
+
+![Drawings of the About window, the loading screen and its three steps](assets/spray-paint-identity/screens.jpg)
+
+*Drawings, not screenshots of the app.*
+
+## The mark
+
+| Part | Rule |
+|---|---|
+| `</>` | Freehand strokes with overspray and drips. White-blue core, electric blue edge, blue glow. It always leads. |
+| Gem | A round brilliant cut seen from the top, in the yellow of anglesite. It stands behind the strokes and between the brackets. |
+| Wall | Dark painted concrete. The paint is the only light. |
+| Small sizes | 64, 32 and 16 px are drawings of their own, with fewer and larger facets and no spray grain. A reduced copy of the large drawing turns the gem into a gold ball. |
+
+| Color | Hex |
+|---|---|
+| Electric blue | `#0A3BFF` |
+| Lit blue | `#78C7FF` |
+| Anglesite yellow | `#ECC931` |
+| Yellow highlight | `#FFF7C8` |
+| Wall | `#1C212B` |
+
+## Where it goes
+
+- **App icon**, the Safari extension's icon and the Help Book's icon.
+- **About window** (`AboutView`). It replaces the standard About panel and keeps its facts: version,
+  build, phase, macOS version and copyright. It adds a button for the acknowledgments.
+- **Loading screen** (`StartupProgressView`). The three panels start as chalk outlines and fill with
+  paint. The yellow comes on only in the last panel, when the site is ready. The messages, the tips,
+  Show Logs and the modem sound do not change.
+- **Publish drawer.** The 18-point strip there keeps its symbols, and its last cell shows the icon.
+
+The rest of the app keeps the system colors and materials. The July plan for a new accent color in
+the app is dropped.
+
+AOL's sign-on screen gave the idea of three panels that light up. The figures are new drawings, and
+no AOL artwork, logo or name is in the app.
+
+## Accessibility
+
+- All text on the wall is white or a white opacity. White on the lightest part of the wall has a
+  contrast of at least 13:1.
+- Increase Contrast removes the texture and the light from the loading screen and makes the panel
+  borders stronger.
+- Reduce Motion removes the fade of the panels.
+- The pictures are decorative. VoiceOver reads "Progress: 2 of 3 steps complete" for the panels, as
+  before.
+
+## How the art is made
+
+`scripts/generate-app-art.py` draws all of it from code, with fixed random seeds. It needs NumPy and
+Pillow. The build and CI do not run it, because the pictures are committed. It replaces
+`scripts/generate-app-icon.swift`, which drew the earlier mark.
+
+## Not done yet
+
+- **An Icon Composer file.** Apple's
+  [current guide](https://developer.apple.com/documentation/xcode/creating-your-app-icon-using-icon-composer)
+  recommends one layered file, which also gives dark, clear and tinted versions. The app still uses
+  PNG files in an asset catalog. Xcode uses an Icon Composer file in place of the catalog when both
+  are there.
+- **The iPhone and iPad app** has no icon.
+- **The Linux package** has a placeholder icon (`packaging/flatpak/icons`).
