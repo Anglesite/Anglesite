@@ -36,7 +36,7 @@ function setUp(html: string): void {
   });
   richText = new RichTextEditor(engine);
   typing = new BlockTyping(engine, richText).listen();
-  markdown = new MarkdownTyping(richText, typing, () => engine.modelSync.current);
+  markdown = new MarkdownTyping(richText, typing);
 }
 
 /** Puts the caret at the start or the end of the last block. */
@@ -125,6 +125,23 @@ describe("Markdown at the start of a paragraph (#2831)", () => {
       expect(page().replaceAll("&nbsp;", " ")).toBe(`${html}</p>`);
     });
 
+  it.each(["##", "-", "1.", ">"])("%s that was there when the edit started stays text", (mark) => {
+    // After Undo, or on purpose: the owner wants the characters.
+    setUp(`<p>${mark.replace(">", "&gt;")}</p>`);
+    edit(true);
+    type(" a");
+    expect(document.body.children).toHaveLength(1);
+    expect(document.body.firstElementChild!.tagName).toBe("P");
+  });
+
+  it("sees a page title that comes from the layout", () => {
+    document.body.insertAdjacentHTML("afterbegin", "<header><h1>Shop</h1></header>");
+    edit();
+    type("# ");
+    expect(document.querySelectorAll("h1, h2")).toHaveLength(2);
+    expect(richText.activeElement!.tagName).toBe("H2");
+  });
+
   it("stays out of a heading and a list", () => {
     setUp(`<h2></h2><li></li>`);
     edit();
@@ -167,6 +184,20 @@ describe("Markdown in text (#2831)", () => {
     type("**a**");
     await settled();
     expect(host.sent.map((e) => (e.op.kind === "editText" ? e.op.runs : null))[0]).toEqual([{ kind: "text", text: "**a**" }]);
+  });
+
+  it("types after the format with Option, a dead key, or an input method too", () => {
+    edit();
+    type("**b**");
+    const el = richText.activeElement!;
+    for (const key of ["Alt", "Dead", "CapsLock"]) el.dispatchEvent(new KeyboardEvent("keydown", { key, bubbles: true }));
+    const composed = { bubbles: true, inputType: "insertCompositionText", data: "é", isComposing: true };
+    el.dispatchEvent(new InputEvent("beforeinput", composed));
+    (el.querySelector("strong")!.firstChild as Text).appendData("é");
+    el.dispatchEvent(new InputEvent("input", composed));
+    el.dispatchEvent(new CompositionEvent("compositionend", { bubbles: true, data: "é" }));
+    type("t");
+    expect(page()).toBe("<p><strong>b</strong>ét</p>");
   });
 
   it("types in the format again when an arrow key goes back in it", () => {
