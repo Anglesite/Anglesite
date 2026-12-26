@@ -178,7 +178,7 @@ jobs:
           $FAILURE_LINES
           \`\`\`
 
-          **To reproduce:** on a Mac with Xcode 27, \`ANGLESITE_CONTAINER_TESTS=1 scripts/swift-test.sh\`, or \`ANGLESITE_CONTAINER_TESTS=1 scripts/test-timing-sensitive.sh\` for the timing-sensitive suites. If the run never reached the tests, the runner itself needs attention: see \`docs/ci-troubleshooting.md\` ▸ "Self-hosted Mac runner".
+          **To reproduce:** on a Mac with Xcode 27, \`source scripts/lib/timing-sensitive-tests.sh && ANGLESITE_CONTAINER_TESTS=1 scripts/swift-test.sh --skip "\$TIMING_SENSITIVE_TEST_FILTER"\`, or \`ANGLESITE_CONTAINER_TESTS=1 scripts/test-timing-sensitive.sh\` for the timing-sensitive suites. If the run never reached the tests, the runner itself needs attention: see \`docs/ci-troubleshooting.md\` ▸ "Self-hosted Mac runner".
 
           This issue is filed and updated automatically. Close it once the nightly is green again; a later regression opens a new one.
           BODY_EOF
