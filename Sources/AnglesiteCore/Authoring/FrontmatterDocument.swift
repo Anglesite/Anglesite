@@ -42,6 +42,10 @@ public struct FrontmatterDocument: Equatable, Sendable {
     public var body: String
     private let newline: String
     private let hadFrontmatter: Bool
+    /// The lines up to and with the opening `---`, and the closing one, verbatim: blank lines can come
+    /// before the block, and spaces after a fence.
+    private var opening = ["---"]
+    private var closing = "---"
     /// Whether the source had anything (a body, or just a terminal newline) after the closing
     /// `---` fence. Distinguishes `"---\n…\n---"` (no trailing newline) from `"---\n…\n---\n"`, so
     /// `serialized()` doesn't inject a newline the source never had.
@@ -100,7 +104,7 @@ public struct FrontmatterDocument: Equatable, Sendable {
     /// ended flush against its closing `---` fence.
     public func serialized() -> String {
         guard hadFrontmatter else { return body.replacingOccurrences(of: "\n", with: newline) }
-        var lines: [String] = ["---"]
+        var lines = opening
         for seg in segments {
             if let verbatim = seg.verbatim {
                 lines.append(contentsOf: verbatim)
@@ -110,7 +114,7 @@ public struct FrontmatterDocument: Equatable, Sendable {
                 lines += rendered.dropFirst().map(String.init)
             }
         }
-        lines.append("---")
+        lines.append(closing)
         var out = lines.joined(separator: "\n")
         if hasBodySection { out += "\n" + body }
         return out.replacingOccurrences(of: "\n", with: newline)
@@ -129,14 +133,14 @@ public struct FrontmatterDocument: Equatable, Sendable {
 
         let all = normalized.components(separatedBy: "\n")
         // No leading fence, or an unterminated one — treat the whole source as body.
-        guard let close = Frontmatter.closingFenceIndex(of: all) else {
+        guard let open = Frontmatter.openingFenceIndex(of: all), let close = Frontmatter.closingFenceIndex(of: all) else {
             return FrontmatterDocument(segments: [], indexByKey: [:], body: normalized,
                                        newline: newline, hadFrontmatter: false, hasBodySection: false)
         }
         // Anything after the closing fence (even just a terminal newline → one trailing "") means
         // the source had a body section to reproduce.
         let hasBodySection = (close + 1) < all.count
-        let block = Array(all[1..<close])
+        let block = Array(all[(open + 1)..<close])
         // body = everything after the closing fence, rejoined (the leading separator after `---`
         // is represented by the first element being "").
         let body = Array(all[(close + 1)...]).joined(separator: "\n")
@@ -267,7 +271,8 @@ public struct FrontmatterDocument: Equatable, Sendable {
             segments.append(Segment(key: key, value: value, verbatim: verbatim, hasMore: hasMore, comment: comment))
         }
         return FrontmatterDocument(segments: segments, indexByKey: indexByKey, body: body,
-                                   newline: newline, hadFrontmatter: true, hasBodySection: hasBodySection)
+                                   newline: newline, hadFrontmatter: true, opening: Array(all[...open]),
+                                   closing: all[close], hasBodySection: hasBodySection)
     }
 
     /// The lines that go on with a list after the items `parse` read: up to the next key, without
