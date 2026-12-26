@@ -255,8 +255,8 @@ struct OwnerFacingCopyTests {
     func addressNotOnAccountWithSafe() {
         let plain = OwnerFacingCopy.addressNotOnAccount("example.com")
         let withSafe = OwnerFacingCopy.addressNotOnAccount("example.com", safe: "Nothing was changed.")
-        #expect(plain.summary == "Anglesite can't find example.com in your Cloudflare account. Check the spelling. If the address is new, add it to Cloudflare first, or sign in again in Settings.")
-        #expect(withSafe.summary == "Anglesite can't find example.com in your Cloudflare account. Nothing was changed. Check the spelling. If the address is new, add it to Cloudflare first, or sign in again in Settings.")
+        #expect(plain.summary == "Anglesite can't find example.com in your Cloudflare account. Check the spelling. If the address is new, add it to Cloudflare first. If it's in another Cloudflare account, sign out of Cloudflare in Settings, then sign in to that account at the next Publish Site.")
+        #expect(withSafe.summary == "Anglesite can't find example.com in your Cloudflare account. Nothing was changed. Check the spelling. If the address is new, add it to Cloudflare first. If it's in another Cloudflare account, sign out of Cloudflare in Settings, then sign in to that account at the next Publish Site.")
         #expect(withSafe.detail == plain.detail)
     }
 

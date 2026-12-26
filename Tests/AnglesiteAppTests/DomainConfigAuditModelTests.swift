@@ -180,7 +180,7 @@ struct DomainConfigAuditModelTests {
             return
         }
         #expect(title == "Couldn't Check Domain Settings")
-        #expect(message == "Anglesite couldn't read the settings for example.com from Cloudflare. Nothing was changed. Your Cloudflare sign-in doesn't allow this. Sign in again in Settings, then try again.")
+        #expect(message == "Anglesite couldn't read the settings for example.com from Cloudflare. Nothing was changed. Your Cloudflare sign-in doesn't allow this. Sign out of Cloudflare in Settings, sign in again at the next Publish Site, then try again.")
         #expect(detail?.isEmpty == false)
     }
 
