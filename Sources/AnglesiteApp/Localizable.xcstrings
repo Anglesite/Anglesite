@@ -493,6 +493,12 @@
     "A destination must start with / for a page on your site, or with https:// for another site." : {
 
     },
+    "A draft gets the same safety check as your live site, and the check found a problem. Nothing was shared. Fix it, then try again." : {
+
+    },
+    "A draft shows your pages as they are now. Later changes aren't in it, and posts that you marked as drafts aren't in it either." : {
+
+    },
     "A few questions so copy suggestions sound like you. Leave anything blank to skip it." : {
 
     },
@@ -941,6 +947,9 @@
     "Anglesite can't read this sign-in" : {
 
     },
+    "Anglesite can't share a draft of a site that uses EmDash yet. EmDash adds the articles when someone opens a page, so a copy of the site doesn't have them." : {
+
+    },
     "Anglesite couldn't check whether %@ renews automatically." : {
 
     },
@@ -963,6 +972,9 @@
 
     },
     "Anglesite couldn't read your EmDash sites with this Cloudflare sign-in. Your EmDash sites are unchanged. Sign in again in Settings ▸ Advanced, then click Try Again." : {
+
+    },
+    "Anglesite couldn't read your other drafts." : {
 
     },
     "Anglesite couldn't read your site's password." : {
@@ -1059,6 +1071,9 @@
     "Anglesite can't look in your articles in EmDash. Search for your old account there." : {
 
     },
+    "Anglesite can't make a draft right now. Wait until your site's preview is showing and any publish, backup or site check has finished, then try again." : {
+
+    },
     "Anglesite can't move this part into its own component because it uses values from the rest of the component." : {
 
     },
@@ -1147,6 +1162,9 @@
 
     },
     "Anglesite couldn't build this site. Nothing was published, and your edits are saved." : {
+
+    },
+    "Anglesite couldn't build this site. Nothing was shared, and your live site is unchanged." : {
 
     },
     "Anglesite couldn't buy %@." : {
@@ -1716,6 +1734,9 @@
     "Anglesite couldn't save your old accounts." : {
 
     },
+    "Anglesite couldn't save your open changes, so the draft wouldn't have them. Close this, save your changes, then try again." : {
+
+    },
     "Anglesite couldn't save your redirects." : {
 
     },
@@ -1878,6 +1899,9 @@
     "Anglesite manages named-bot blocking below. This site is also on Cloudflare — switch to Cloudflare if you'd rather its dashboard-managed Bot Preference Sync keep the blocklist current for you." : {
 
     },
+    "Anglesite needs your Cloudflare sign-in. Sign in to Cloudflare in Settings ▸ Advanced, then try again." : {
+
+    },
     "Anglesite opened the page, but couldn't find the exact place on it. The item may be in a link or in hidden page data." : {
 
     },
@@ -1891,6 +1915,9 @@
 
     },
     "Anglesite saved your choices but couldn't update this site's files to match." : {
+
+    },
+    "Anglesite shares drafts through Cloudflare, and this site is published somewhere else." : {
 
     },
     "Anglesite stopped before it finished this change." : {
@@ -2002,6 +2029,9 @@
 
     },
     "Anyone who found it could use it to get into your accounts." : {
+
+    },
+    "Anyone who has the link can open the draft. Your live site doesn't change." : {
 
     },
     "Anything else that its current code does stops." : {
@@ -2357,6 +2387,9 @@
     "Build this site and check every page for problems" : {
 
     },
+    "Building and checking your draft. This can take a few minutes." : {
+
+    },
     "Build, scan, and publish this site to Cloudflare" : {
 
     },
@@ -2473,6 +2506,9 @@
 
     },
     "Cloudflare is still making this change. Open this sheet again in a few minutes to see the result." : {
+
+    },
+    "Cloudflare keeps 100 drafts on its free plan, then deletes the oldest." : {
 
     },
     "Cloudflare no longer had this version, so Anglesite built it again. Its pages can look a little different from before." : {
@@ -3083,6 +3119,9 @@
         }
       }
     },
+    "Cloudflare gave the draft no link, so Anglesite deleted it. Publish your site one time, which turns on links for drafts. Then try again." : {
+
+    },
     "Cloudflare adds its rules above Anglesite's in robots.txt, and only when at least one of those actions blocks or disallows bots. If AI Training is set to Disallow above, choose Disallow for Training there too." : {
 
     },
@@ -3311,6 +3350,9 @@
     "Connections" : {
 
     },
+    "Contact forms, comments and sign-in from Anglesite don't work in a draft. A form from another service still sends what people type." : {
+
+    },
     "Contacts" : {
 
     },
@@ -3381,6 +3423,9 @@
 
     },
     "Copy Details" : {
+
+    },
+    "Copy Link" : {
 
     },
     "Copy Log" : {
@@ -3750,13 +3795,22 @@
     "Delete" : {
 
     },
+    "Delete…" : {
+
+    },
     "Delete %@" : {
 
     },
     "Delete UTM code" : {
 
     },
+    "Deleting" : {
+
+    },
     "Delete a DNS record from ${domain}" : {
+
+    },
+    "Delete Draft" : {
 
     },
     "Delete failed" : {
@@ -3934,6 +3988,18 @@
 
     },
     "Downloading…" : {
+
+    },
+    "Draft deleted" : {
+
+    },
+    "Draft shared %@" : {
+
+    },
+    "Drafts" : {
+
+    },
+    "Drafts need an internet connection. Your live site is unchanged." : {
 
     },
     "Drafts platform-sized posts for this article. Anglesite never posts for you — copy each one out, then record the published URLs below." : {
@@ -4969,6 +5035,9 @@
     "Its image stays in your website at %@, so pages that show it keep working." : {
 
     },
+    "Its link stops working for everyone. Your live site doesn't change." : {
+
+    },
     "Join" : {
 
     },
@@ -5195,6 +5264,9 @@
     "Link address for “%@”" : {
 
     },
+    "Link copied" : {
+
+    },
     "Link to" : {
 
     },
@@ -5286,6 +5358,9 @@
 
     },
     "Logs and analytics become available after the first publish that includes a worker." : {
+
+    },
+    "Look Again" : {
 
     },
     "Logs…" : {
@@ -5674,6 +5749,9 @@
     "No DNS records found." : {
 
     },
+    "No drafts for this site" : {
+
+    },
     "No EmDash sites were found in your Cloudflare account." : {
 
     },
@@ -5849,6 +5927,9 @@
 
     },
     "No website details" : {
+
+    },
+    "Nobody can open this draft, because it has no link." : {
 
     },
     "No, mixed or other devices" : {
@@ -6665,6 +6746,9 @@
     "Publish this site at least once before connecting it for CMS mode." : {
 
     },
+    "Publish this site one time first. A draft is a copy beside your live site, and this site isn't on your Cloudflare account yet." : {
+
+    },
     "Publish to GitHub" : {
 
     },
@@ -7432,6 +7516,9 @@
     "Search Again" : {
 
     },
+    "Search engines are told to leave drafts out." : {
+
+    },
     "Search Site" : {
 
     },
@@ -7528,6 +7615,9 @@
     "Send Backward" : {
 
     },
+    "Send people a link to a copy of your site." : {
+
+    },
     "Send Worker errors to their authors?" : {
 
     },
@@ -7612,10 +7702,19 @@
     "Share the published site's URL" : {
 
     },
+    "Shared %@" : {
+
+    },
     "Shared as" : {
 
     },
     "Share…" : {
+
+    },
+    "Share a Draft…" : {
+
+    },
+    "Share a Draft" : {
 
     },
     "Short description (optional)" : {
@@ -8206,6 +8305,9 @@
     "text, body" : {
       "comment" : "Block editor / menu: other words that find Paragraph. Give the words an owner may type in your language, with commas."
     },
+    "Thanks to Our Beta Testers" : {
+
+    },
     "The address must be in your Cloudflare account. If Anglesite can't make a change, sign in to Cloudflare again in Settings ▸ Advanced." : {
 
     },
@@ -8336,6 +8438,9 @@
 
     },
     "That destination would send visitors back to the page they started from." : {
+
+    },
+    "That didn't work. Your live site is unchanged. Try again in a few minutes." : {
 
     },
     "That doesn't look like a web address. Copy the whole address from your browser's address bar, then paste it again." : {
@@ -9200,6 +9305,9 @@
     "Upload Logo…" : {
 
     },
+    "Uploading your draft." : {
+
+    },
     "Use %lld%% scrolled" : {
 
     },
@@ -9608,6 +9716,9 @@
     "You closed the sign-in page before finishing. Sign in when you're ready." : {
 
     },
+    "You haven't shared any drafts." : {
+
+    },
     "You joined %@, but Anglesite couldn't save it in its list on this Mac." : {
 
     },
@@ -9686,6 +9797,9 @@
     "Your articles stay as they are; this changes the design and pages only." : {
 
     },
+    "Your changes also go live by themselves. To show them only in a draft, pause automatic publishing first." : {
+
+    },
     "Your changes are being saved." : {
 
     },
@@ -9723,6 +9837,9 @@
 
     },
     "Your domain already has every record this provider needs." : {
+
+    },
+    "Your draft is ready." : {
 
     },
     "Your editing pages" : {

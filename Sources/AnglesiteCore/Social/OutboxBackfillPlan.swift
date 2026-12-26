@@ -61,6 +61,12 @@ public enum OutboxBackfillPlan {
         public let inReplyTo: String?
         /// Image attachments (photos: one; albums: many); empty for all other collections.
         public let attachments: [Attachment]
+        /// The whole text in Markdown, with the same summary before it as `content`. What followers
+        /// get is made from it (`FediverseText`).
+        public let markdown: String
+        /// Whether `publishedAt` says when the entry was published. An event's date is the day of the
+        /// event, which doesn't tell when the owner wrote about it.
+        public let isDatedByPublishing: Bool
 
         /// Memberwise initializer; `inReplyTo` and `attachments` default to absent since most
         /// collections have neither.
@@ -72,7 +78,9 @@ public enum OutboxBackfillPlan {
             content: String,
             publishedAt: Date,
             inReplyTo: String? = nil,
-            attachments: [Attachment] = []
+            attachments: [Attachment] = [],
+            markdown: String? = nil,
+            isDatedByPublishing: Bool = true
         ) {
             self.sourceFile = sourceFile
             self.canonicalURL = canonicalURL
@@ -82,6 +90,8 @@ public enum OutboxBackfillPlan {
             self.publishedAt = publishedAt
             self.inReplyTo = inReplyTo
             self.attachments = attachments
+            self.markdown = markdown ?? content
+            self.isDatedByPublishing = isDatedByPublishing
         }
     }
 
@@ -128,6 +138,8 @@ public enum OutboxBackfillPlan {
         let imageKey: String?
         /// Whether `imageKey`'s value is a `.array` (albums) rather than a `.string` (photos).
         let imageIsArray: Bool
+        /// See `Entry.isDatedByPublishing`.
+        var isDatedByPublishing: Bool { name != "events" }
 
         init(
             _ name: String, kind: AS2Kind, titleKey: String? = nil, dateKeys: [String],
@@ -168,7 +180,7 @@ public enum OutboxBackfillPlan {
     /// against silently dropping one.
     public static var collectionNames: Set<String> { Set(collections.map(\.name)) }
 
-    private static let excerptMaxLength = 500
+    static let excerptMaxLength = 500
 
     static func excerpt(_ body: String) -> String {
         let trimmed = body.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -178,7 +190,8 @@ public enum OutboxBackfillPlan {
 
     /// Builds the backfill plan by walking each in-scope collection directory under
     /// `<projectRoot>/src/content/`, parsing frontmatter, filtering drafts/future-dated entries
-    /// (same rule as `SocialPublishPlan`), and mapping each surviving file to an `Entry`.
+    /// (same rule as `SocialPublishPlan`) and the ones that aren't public, and mapping each surviving
+    /// file to an `Entry`.
     public static func build(
         projectRoot: URL,
         siteBase: URL,
@@ -204,6 +217,7 @@ public enum OutboxBackfillPlan {
                 let frontmatter = Frontmatter.parse(source)
 
                 if SocialPublishPlan.isDraft(frontmatter["draft"]) { continue }
+                if !isForEveryone(frontmatter["visibility"]) { continue }
                 let publishDate = PostDate(in: frontmatter, keys: spec.dateKeys)
 
                 let relPath = SocialPublishPlan.relativePosix(file, from: projectRoot)
@@ -215,7 +229,7 @@ public enum OutboxBackfillPlan {
                 let body = Frontmatter.body(source)
                 let name = spec.titleKey.flatMap { SocialPublishPlan.string(frontmatter[$0]) }
 
-                var content = excerpt(body)
+                var summary: String?
                 var inReplyTo: String?
                 switch spec.target {
                 case .none:
@@ -224,7 +238,7 @@ public enum OutboxBackfillPlan {
                     inReplyTo = SocialPublishPlan.string(frontmatter[key])
                 case .asContentPrefix(let key, let label):
                     if let target = SocialPublishPlan.string(frontmatter[key]) {
-                        content = content.isEmpty ? "\(label): \(target)" : "\(label): \(target)\n\n\(content)"
+                        summary = "\(label): \(target)"
                     }
                 case .asReviewSummary(let itemKey, let ratingKey):
                     let item = SocialPublishPlan.string(frontmatter[itemKey])
@@ -244,10 +258,10 @@ public enum OutboxBackfillPlan {
                         item.map { "Reviewed: \($0)" },
                         rating.map { "Rating: \(Self.formatRating($0))/5" },
                     ].compactMap { $0 }
-                    if !parts.isEmpty {
-                        let summary = parts.joined(separator: " — ")
-                        content = content.isEmpty ? summary : "\(summary)\n\n\(content)"
-                    }
+                    if !parts.isEmpty { summary = parts.joined(separator: " — ") }
+                }
+                func withSummary(_ text: String) -> String {
+                    [summary, text].compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: "\n\n")
                 }
 
                 var attachments: [Attachment] = []
@@ -261,7 +275,10 @@ public enum OutboxBackfillPlan {
 
                 entries.append(Entry(
                     sourceFile: relPath, canonicalURL: canonical, kind: spec.kind, name: name,
-                    content: content, publishedAt: publishedAt, inReplyTo: inReplyTo, attachments: attachments
+                    content: withSummary(excerpt(body)), publishedAt: publishedAt, inReplyTo: inReplyTo,
+                    attachments: attachments,
+                    markdown: withSummary(body.trimmingCharacters(in: .whitespacesAndNewlines)),
+                    isDatedByPublishing: spec.isDatedByPublishing
                 ))
             }
         }
@@ -269,6 +286,18 @@ public enum OutboxBackfillPlan {
         return Plan(
             entries: entries.sorted { $0.sourceFile < $1.sourceFile },
             filesWithUnreadableDate: filesWithUnreadableDate.sorted())
+    }
+
+    /// Whether a file with this `visibility` may go in the outbox, which everyone can read. A post for
+    /// contacts never becomes a file, and the pre-deploy check stops one that does. This also leaves
+    /// out a file whose owner wrote `private` or `unlisted` by hand. As in the Worker's
+    /// `resolveFanOutAddressing`, a value that Anglesite doesn't know counts as not public.
+    private static func isForEveryone(_ visibility: FrontmatterValue?) -> Bool {
+        switch visibility {
+        case nil: true
+        case .string(let value)?: ["", "public"].contains(value.trimmingCharacters(in: .whitespaces).lowercased())
+        default: false
+        }
     }
 
     private static func attachmentURL(_ raw: String, siteBase: URL) -> Attachment? {

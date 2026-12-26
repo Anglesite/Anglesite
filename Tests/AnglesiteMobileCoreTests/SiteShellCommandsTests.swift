@@ -89,7 +89,7 @@ struct SiteShellCommandsTests {
 
     /// Runs `test` with a shell whose site is selected and signed in.
     private func withSignedInShell(
-        _ test: (SiteShellModel, FakeEndpoint) async throws -> Void
+        _ test: @MainActor (SiteShellModel, FakeEndpoint) async throws -> Void
     ) async throws {
         let scratch = FileManager.default.temporaryDirectory
             .appendingPathComponent("shell-commands-tests-\(UUID().uuidString)", isDirectory: true)

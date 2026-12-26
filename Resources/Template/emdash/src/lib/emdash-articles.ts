@@ -8,6 +8,7 @@
  *
  * Dependency-free on purpose: the template's `npm test` runs this with no EmDash install.
  */
+import { imageCopies, type ImageCopies, type StoredImage } from "./main-image.ts";
 
 /** The EmDash fields of an `articles` entry this template renders (see `seed/seed.json`). */
 export const ARTICLE_FIELDS = ["title", "summary", "content", "image"] as const;
@@ -19,11 +20,9 @@ const SYSTEM_FIELDS = new Set([
 ]);
 
 /** An EmDash image field value: a URL for external media, or a storage key for R2 media. */
-export interface EmDashImage {
+export interface EmDashImage extends StoredImage {
   id?: string;
-  src?: string;
   alt?: string;
-  meta?: Record<string, unknown>;
 }
 
 /** The subset of an EmDash entry's `data` this module reads. */
@@ -50,6 +49,8 @@ export interface ArticleView {
   /** Absolute URL, or a site-relative path to EmDash's media route. Media stays in R2. */
   image?: string;
   imageAlt: string;
+  /** The WebP copies to offer beside `image`, when it is a picture that gets them (#2754). */
+  imageCopies?: ImageCopies;
   tags: string[];
   authors: string[];
 }
@@ -88,6 +89,7 @@ export function articleView(data: EmDashArticleData): ArticleView | null {
     updated: data.updatedAt,
     image: imageURL(data.image),
     imageAlt: data.image?.alt ?? "",
+    imageCopies: imageCopies(data.image),
     tags: (data.terms?.tag ?? []).map((t) => t.label ?? "").filter((t) => t !== ""),
     authors: (data.bylines ?? []).map((b) => b.byline?.displayName ?? "").filter((n) => n !== ""),
   };
