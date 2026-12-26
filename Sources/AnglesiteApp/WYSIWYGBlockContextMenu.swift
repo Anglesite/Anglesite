@@ -50,7 +50,7 @@ enum WYSIWYGBlockContextMenu {
         menu.addItem(.separator())
 
         // Turn Into (#2831), for text only: the rest of the page has nothing to turn into.
-        if let current = controller.turnableTag(of: blockId) {
+        if let current = controller.turnIntoTag(of: blockId) {
             let submenu = NSMenu()
             submenu.autoenablesItems = false
             for choice in WYSIWYGSlashMenuItems.turnIntoItems {

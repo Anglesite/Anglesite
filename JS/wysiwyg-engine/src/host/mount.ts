@@ -174,7 +174,7 @@ function renderSelectionHandle(engine: WysiwygEngine, dragReorder: Pick<DragReor
   const onPointerDown = (event: PointerEvent) => {
     const blockId = engine.selection.current;
     dragged = false;
-    if (!blockId || event.button !== 0) return;
+    if (!blockId || event.button !== 0 || event.ctrlKey) return; // a Control-click opens the menu
     event.preventDefault();
     pressedAt = { x: event.clientX, y: event.clientY };
     document.addEventListener("pointermove", onPointerMove);
@@ -184,6 +184,7 @@ function renderSelectionHandle(engine: WysiwygEngine, dragReorder: Pick<DragReor
   let pressedAt = { x: 0, y: 0 };
   let dragged = false;
   const onPointerMove = (event: PointerEvent) => {
+    if (event.buttons === 0) return endPress(); // it was let go where the page couldn't see it
     if (Math.hypot(event.clientX - pressedAt.x, event.clientY - pressedAt.y) < DRAG_DISTANCE) return;
     endPress();
     dragged = true;
@@ -207,14 +208,26 @@ function renderSelectionHandle(engine: WysiwygEngine, dragReorder: Pick<DragReor
   // to `document.body`, finds no block id, and clears the selection — hiding the very handle that
   // was just grabbed. Harmless while the handle was an invisible hit target nobody aimed at;
   // load-bearing now that it's a real affordance.
-  const onClick = (event: MouseEvent) => {
-    event.stopPropagation();
+  const openMenu = () => {
     const blockId = engine.selection.current;
-    if (dragged || !blockId) return;
+    if (!blockId) return;
     const { left, bottom } = handle.getBoundingClientRect();
     postContextMenu(blockId, { x: left, y: bottom });
   };
+  const onClick = (event: MouseEvent) => {
+    event.stopPropagation();
+    if (!dragged && !event.ctrlKey) openMenu();
+  };
   handle.addEventListener("click", onClick);
+  // A right-click too. The document's own listener looks for a block under the pointer, and there is
+  // none under the handle.
+  const onContextMenu = (event: MouseEvent) => {
+    event.preventDefault();
+    event.stopPropagation();
+    endPress();
+    openMenu();
+  };
+  handle.addEventListener("contextmenu", onContextMenu);
 
   const unsubscribe = engine.onEvent((event) => {
     if (event.type === "selection-changed") reposition(event.blockId);
@@ -236,6 +249,7 @@ function renderSelectionHandle(engine: WysiwygEngine, dragReorder: Pick<DragReor
     handle.removeEventListener("pointerdown", onPointerDown);
     handle.removeEventListener("mousedown", onMouseDown);
     handle.removeEventListener("click", onClick);
+    handle.removeEventListener("contextmenu", onContextMenu);
     window.removeEventListener("scroll", onViewportChange, true);
     window.removeEventListener("resize", onViewportChange);
     unsubscribe();

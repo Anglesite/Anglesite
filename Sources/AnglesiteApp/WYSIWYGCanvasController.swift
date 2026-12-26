@@ -783,25 +783,40 @@ final class WYSIWYGCanvasController {
 
     private static let turnableTags: Set = ["p", "h1", "h2", "h3", "h4", "h5", "h6", "li"]
 
-    /// The tag of `blockId` if it is a text that can become another kind of text (#2831), or `nil`.
-    func turnableTag(of blockId: BlockId) -> String? {
+    /// What `blockId` is now, as a choice of Turn Into (#2831): its tag, or its quote's. `nil` for all
+    /// that isn't a text, or that can't be edited here.
+    func turnIntoTag(of blockId: BlockId) -> String? {
         guard let block = model.blocks[blockId], block.kind == .text, block.textLocked != true,
               Self.turnableTags.contains(block.componentName) else { return nil }
-        return block.componentName
+        return block.componentName == "p" && parent(of: blockId)?.componentName == "blockquote" ? "blockquote" : block.componentName
     }
 
-    /// Whether Turn Into can make `tag` of the block. A list item can only leave its list.
+    /// Whether Turn Into can make `tag` of the block. A list item can only leave its list, and not when
+    /// that list is in another one. The engine has the same rules (`BlockTyping.turnInto`).
     func canTurn(_ blockId: BlockId, into tag: String) -> Bool {
-        guard let current = turnableTag(of: blockId) else { return false }
-        return current != "li" || tag == "p"
+        guard let current = turnIntoTag(of: blockId) else { return false }
+        if current == "li" {
+            guard let list = parent(of: blockId) else { return false }
+            return tag == "p" && parent(of: list.id)?.componentName != "li"
+        }
+        return tag != "blockquote" || parent(of: blockId)?.componentName != "blockquote" || current == "blockquote"
+    }
+
+    private func parent(of blockId: BlockId) -> BlockNode? {
+        locate(blockId).flatMap { model.blocks[$0.parentId] }
     }
 
     /// Makes `tag` of the text, in the page, where the owner can go on typing in it. The change comes
-    /// back as an op of the engine, so it is one ⌘Z step like any other.
+    /// back as an op of the engine, so it is one ⌘Z step like any other. Beeps when the page can't.
     func turnBlock(_ blockId: BlockId, into tag: String) {
+        guard let webView, turnIntoTag(of: blockId) != tag else { return }
         focusCanvas()
-        webView?.evaluateJavaScript(
-            "window.__anglesiteWysiwygBlockTyping?.turnInto(\(Self.jsStringLiteral(tag)), \(Self.jsStringLiteral(blockId)))")
+        Task {
+            let reply = try? await webView.callAsyncJavaScript(
+                "return window.__anglesiteWysiwygBlockTyping?.turnInto(tag, id) ?? false",
+                arguments: ["tag": tag, "id": blockId], in: nil, contentWorld: .page)
+            if reply as? Bool != true { NSSound.beep() }
+        }
     }
 
     /// The blocks that `/` offers (#2831), as sent to the engine when it is mounted.

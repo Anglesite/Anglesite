@@ -21,14 +21,19 @@ struct WYSIWYGBlockContextMenuTests {
 
     @Test("Turn Into lists the text blocks, marks the current one, and is only for text")
     func turnInto() throws {
-        func block(_ id: BlockId, _ tag: String, kind: BlockKind = .text, locked: Bool? = nil) -> BlockNode {
-            BlockNode(id: id, kind: kind, componentName: tag, props: [:], slots: [:], sourceSpan: [0, 0], textLocked: locked)
+        func block(_ id: BlockId, _ tag: String, kind: BlockKind = .text, holds: [BlockId] = [], locked: Bool? = nil) -> BlockNode {
+            BlockNode(
+                id: id, kind: kind, componentName: tag, props: [:], slots: holds.isEmpty ? [:] : ["default": holds],
+                sourceSpan: [0, 0], textLocked: locked)
         }
         let blocks = [
-            block("b1", "h2"), block("b2", "img", kind: .element), block("b3", "p", locked: true), block("b4", "li"),
+            block("b1", "h2"), block("b2", "img", kind: .element), block("b3", "p", locked: true),
+            block("list", "ul", kind: .element, holds: ["b4", "b5"]), block("b4", "li"),
+            block("b5", "li", kind: .element, holds: ["inner"]), block("inner", "ul", kind: .element, holds: ["b6"]), block("b6", "li"),
+            block("quote", "blockquote", kind: .element, holds: ["b7", "b8"]), block("b7", "p"), block("b8", "h3"),
         ]
         let initial = BlockModel(
-            path: "src/pages/index.astro", version: "v0", rootIds: blocks.map(\.id),
+            path: "src/pages/index.astro", version: "v0", rootIds: ["b1", "b2", "b3", "list", "quote"],
             blocks: Dictionary(uniqueKeysWithValues: blocks.map { ($0.id, $0) }))
         let controller = WYSIWYGCanvasController(initialModel: initial, transport: StubWYSIWYGHostTransport(model: initial))
         func choices(_ id: BlockId) -> [NSMenuItem]? {
@@ -42,6 +47,10 @@ struct WYSIWYGBlockContextMenuTests {
         #expect(choices("b2") == nil)
         #expect(choices("b3") == nil)
         #expect(choices("b4")?.filter(\.isEnabled).map(\.title) == ["Paragraph"])
+        #expect(choices("b6")?.contains(where: \.isEnabled) == false) // in a list in a list
+        #expect(choices("b7")?.filter { $0.state == .on }.map(\.title) == ["Quote"])
+        #expect(choices("b7")?.allSatisfy(\.isEnabled) == true)
+        #expect(choices("b8")?.filter { !$0.isEnabled }.map(\.title) == ["Quote"])
     }
 
     @Test("selecting Duplicate sets the controller's selection to the target block first")
