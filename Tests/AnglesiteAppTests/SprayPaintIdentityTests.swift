@@ -90,6 +90,14 @@ struct SprayPaintIdentityTests {
         #expect(AboutInfo.websiteURL.host() == "anglesite.dwk.io")
     }
 
+    @Test("The first beta tester is thanked with a tagged link")
+    func betaTesters() {
+        #expect(BetaTester.all.first?.credit == "my mother")
+        #expect(BetaTester.all.first?.website?.absoluteString
+            == "https://pairadocs.farm/?utm_source=anglesite&utm_medium=app&utm_campaign=about")
+        #expect(Set(BetaTester.all.map(\.id)).count == BetaTester.all.count)
+    }
+
     @Test("The macOS version is only its number")
     func systemVersion() {
         #expect(AboutInfo.number(of: OperatingSystemVersion(majorVersion: 27, minorVersion: 2, patchVersion: 0)) == "27.2")
