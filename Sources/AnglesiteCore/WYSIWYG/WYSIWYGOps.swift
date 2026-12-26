@@ -60,6 +60,32 @@ public struct RichTextRun: Codable, Equatable, Sendable {
 
     public static let lineBreak = RichTextRun(kind: .lineBreak, text: "\n")
 
+    /// The runs' text as the reader sees it: a newline for each line break and nowhere else. A line
+    /// wrap in the page's source is only a space there, so `plain(_:)` must not get it as a newline.
+    public static func plainText(_ runs: [RichTextRun]) -> String {
+        var text = ""
+        func dropSpace() { if text.last == " " { text.removeLast() } }
+        func read(_ run: RichTextRun) {
+            if run.kind == .lineBreak {
+                dropSpace()
+                text.unicodeScalars.append("\n")
+            } else if let children = run.children, !children.isEmpty {
+                children.forEach(read)
+            } else {
+                for scalar in run.text.unicodeScalars {
+                    if !" \t\n\r\u{c}".unicodeScalars.contains(scalar) {
+                        text.unicodeScalars.append(scalar)
+                    } else if let last = text.last, last != " ", last != "\n" {
+                        text.append(" ")
+                    }
+                }
+            }
+        }
+        runs.forEach(read)
+        dropSpace()
+        return text
+    }
+
     /// Plain text as runs, with a line break for each newline between two lines.
     public static func plain(_ text: String) -> [RichTextRun] {
         let lines = text.trimmingCharacters(in: .newlines).split(separator: "\n", omittingEmptySubsequences: false)

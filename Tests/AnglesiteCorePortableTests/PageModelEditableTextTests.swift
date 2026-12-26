@@ -149,6 +149,17 @@ struct PageModelEditableTextTests {
         #expect(RichTextRun.plain("One") == [RichTextRun(kind: .text, text: "One")])
     }
 
+    @Test("plain text has a newline for a line break, and a space for a line wrap in the source")
+    func plainTextOfRuns() {
+        let address = RichTextRun(kind: .strong, text: "", children: [
+            RichTextRun(kind: .text, text: "1 Main St "), .lineBreak, RichTextRun(kind: .text, text: "\n  Clara"),
+        ])
+        let runs = [RichTextRun(kind: .text, text: "\n  We are open daily and\r\n  closed on "), RichTextRun(kind: .em, text: " Mondays"),
+                    RichTextRun(kind: .text, text: ".\u{a0}\n"), .lineBreak, .lineBreak, address, RichTextRun(kind: .text, text: "\n")]
+        #expect(RichTextRun.plainText(runs) == "We are open daily and closed on Mondays.\u{a0}\n\n1 Main St\nClara")
+        #expect(RichTextRun.plainText([]) == "")
+    }
+
     @Test("a copied block keeps its line breaks and nested formats")
     func clipboardKeepsLineBreaks() {
         let bold = RichTextRun(kind: .strong, text: "a\nb", children: [
