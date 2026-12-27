@@ -1,0 +1,205 @@
+// The one publish sequence: what stops it, what it saves, and what it sends out afterward.
+import AnglesiteTestSupport
+import Foundation
+import Synchronization
+import Testing
+#if canImport(FoundationNetworking)
+import FoundationNetworking
+#endif
+@testable import AnglesiteCore
+
+@Suite("The publish sequence")
+struct PublishSequenceTests {
+    private struct Offline: Error {}
+
+    /// A site on disk, and everything a publish of it would reach outside this process.
+    private struct Fixture {
+        let directory: URL
+        let executor: EmDashDeployTargetTests.FakeExecutor
+        /// The addresses that the hub was told about.
+        let pinged = Requests()
+        let secrets = InMemorySecretStore()
+        var workers: [WorkerDescriptor]
+
+        var source: URL { directory.appendingPathComponent("Source") }
+        var config: URL { directory.appendingPathComponent("Config") }
+        var settings: SiteConfigStore { SiteConfigStore(configDirectory: config) }
+
+        init(
+            siteConfig: String = "", settings: SiteSettings, workers: [WorkerDescriptor],
+            outputs: [String: DeployStepResult] = [:]
+        ) async throws {
+            directory = try writeSiteTree(prefix: "publish-sequence", ["Source/.site-config": siteConfig])
+            executor = EmDashDeployTargetTests.FakeExecutor([
+                "cf workers secrets list --worker news": .init(exitCode: 0, output: "[]"),
+                "cf d1 create --name news-social": .init(exitCode: 0, output: #"{"uuid":"d1-id"}"#),
+                "preflight": .init(exitCode: 0, output: #"{"version":1,"ok":true,"failures":[],"warnings":[]}"#),
+                "deploy": .init(exitCode: 0, output: "Published news (0.1 sec)\n  https://news.example.workers.dev"),
+            ].merging(outputs) { $1 })
+            self.workers = workers
+            // Linux can't make the key, so this Mac has one from an earlier publish.
+            try secrets.write("push-key", account: SecretAccounts.webPushKey(siteID: "s"))
+            try await self.settings.save(settings)
+        }
+
+        var sequence: PublishSequence {
+            let workers = workers, pinged = pinged
+            return PublishSequence(
+                webmentions: WebmentionSendCommand(transport: { _ in throw Offline() }),
+                standardSite: StandardSitePublishCommand(
+                    credentials: { _, _ in .init() }, transport: { _ in throw Offline() },
+                    articleTransport: { _ in throw Offline() }),
+                standardSiteGraph: StandardSiteGraphPublishCommand(
+                    credentials: { _, _ in .init() }, transport: { _ in throw Offline() }),
+                posse: POSSESyndicationCommand(credentials: { _, _ in .init() }, transport: { _ in throw Offline() }),
+                websubPing: WebSubPublishPing { request in
+                    pinged.add(request.httpMethod == "POST" ? request.url?.absoluteString : nil)
+                    return (Data(), HTTPURLResponse(url: request.url!, statusCode: 202, httpVersion: nil, headerFields: nil)!)
+                },
+                outboxBackfill: ActivityPubOutboxBackfill { _ in throw Offline() },
+                secrets: secrets, contentGraph: SiteContentGraph(), workerCatalog: { workers },
+                conformance: { .init(packages: [:]) })
+        }
+
+        func publish(name: String = "News") async -> PublishSequence.Outcome {
+            await sequence.publish(
+                .init(id: "s", name: name, sourceDirectory: source, configDirectory: config, ownerIsPresent: false),
+                to: CloudflareDeployTarget(tokenSource: { "tok" }, workerScriptNamesSource: { _ in [] }), with: executor)
+        }
+
+        func remove() { try? FileManager.default.removeItem(at: directory) }
+    }
+
+    private final class Requests: Sendable {
+        private let urls = Mutex<[String]>([])
+        var all: [String] { urls.withLock { $0 } }
+        func add(_ url: String?) { if let url { urls.withLock { $0.append(url) } } }
+    }
+
+    private static func worker(_ id: String, kv: Bool = false, routes: [WorkerRouteClaim]? = nil) -> WorkerDescriptor {
+        WorkerDescriptor(
+            id: id, displayName: id, description: "", group: "social", binding: .settingsActivated,
+            resources: .init(needsD1: true, needsKV: kv, needsR2: false), routes: routes)
+    }
+
+    // MARK: What stops a publish before it builds
+
+    @Test("two Workers that claim the same route stop the publish before the build")
+    func overlappingRoutes() async throws {
+        let claim = WorkerRouteClaim(path: "/inbox", match: .exact, methods: ["POST"], handler: "handler")
+        let site = try await Fixture(
+            settings: SiteSettings(activeWorkerIDs: ["one", "two"]),
+            workers: [Self.worker("one", routes: [claim]), Self.worker("two", routes: [claim])])
+        defer { site.remove() }
+
+        guard case .refused(let reason) = await site.publish() else {
+            Issue.record("expected the publish to stop")
+            return
+        }
+        #expect(reason.hasPrefix("worker route claims are invalid"))
+        #expect(site.executor.steps.isEmpty)
+    }
+
+    @Test("a handle change that would disconnect followers waits for the owner, then goes ahead (#1239)")
+    func handleChange() async throws {
+        let site = try await Fixture(
+            siteConfig: "CF_PROJECT_NAME=news\nAP_USERNAME=bob\n",
+            settings: SiteSettings(
+                activeWorkerIDs: ["activitypub"], provisionedWorkerResources: .init(d1DatabaseID: "d1-id", kvNamespaceID: "kv-id"),
+                lastDeployedAPUsername: "alice"),
+            workers: [Self.worker("activitypub")])
+        defer { site.remove() }
+        // A synced post means the actor has federated, with no network lookup.
+        try ActivityPubOutboxLedger(entries: [
+            .init(canonicalURL: "https://cafe.example/hello/", activityID: "a1", syncedAt: Date(timeIntervalSince1970: 0)),
+        ]).save(to: site.config)
+
+        guard case .handleChangeUnconfirmed("alice", "bob") = await site.publish() else {
+            Issue.record("expected the publish to wait for an answer")
+            return
+        }
+        #expect(site.executor.steps.isEmpty)
+    }
+
+    @Test("a change of the actor's address stops the publish, with no question (#2684)")
+    func actorAddressChange() async throws {
+        // With no known site address the followers can't be looked up, so it stops without a network.
+        let site = try await Fixture(
+            siteConfig: "AP_USERNAME=alice\n",
+            settings: SiteSettings(
+                activeWorkerIDs: ["activitypub"], lastDeployedAPUsername: "alice", lastDeployedAPActorSlug: "alice"),
+            workers: [Self.worker("activitypub")])
+        defer { site.remove() }
+
+        guard case .refused(let reason) = await site.publish() else {
+            Issue.record("expected the publish to stop")
+            return
+        }
+        #expect(reason.contains("from /users/alice to /users/site"))
+        #expect(site.executor.steps.isEmpty)
+    }
+
+    // MARK: What a publish saves
+
+    @Test("a publish saves its Workers and what it made for them")
+    func saves() async throws {
+        let site = try await Fixture(
+            siteConfig: "CF_PROJECT_NAME=news\n", settings: SiteSettings(activeWorkerIDs: ["guestbook"]),
+            workers: [Self.worker("guestbook")])
+        defer { site.remove() }
+
+        guard case .finished(let published) = await site.publish(name: "Another Name"),
+              case .succeeded(let url, _) = published.result
+        else {
+            Issue.record("expected success")
+            return
+        }
+        #expect(url.absoluteString == "https://news.example.workers.dev")
+        #expect(published.activeWorkerIDs == ["guestbook"])
+        let saved = try await site.settings.load()
+        #expect(saved.lastDeployedWorkerIDs == ["guestbook"])
+        #expect(saved.provisionedWorkerResources?.d1DatabaseID == "d1-id")
+    }
+
+    @Test("a publish that stops halfway saves what it made, so the next one doesn't make it again (#1821)")
+    func partialFailure() async throws {
+        let site = try await Fixture(
+            siteConfig: "CF_PROJECT_NAME=news\n", settings: SiteSettings(activeWorkerIDs: ["guestbook"]),
+            workers: [Self.worker("guestbook", kv: true)],
+            outputs: ["cf kv namespaces create --title news-social": .init(exitCode: 1, output: "network error")])
+        defer { site.remove() }
+
+        for _ in 1...2 {
+            guard case .finished(let published) = await site.publish(), case .failed = published.result else {
+                Issue.record("expected the publish to fail: \(site.executor.steps)")
+                return
+            }
+        }
+        let saved = try await site.settings.load()
+        #expect(saved.provisionedWorkerResources?.d1DatabaseID == "d1-id")
+        #expect(saved.lastDeployedWorkerIDs == nil)
+        #expect(site.executor.steps.filter { $0.hasPrefix("cf d1 create") }.count == 1)
+    }
+
+    // MARK: What goes out afterward
+
+    @Test("only a site with a live hub tells it about the new version", arguments: [true, false])
+    func hub(hasQueue: Bool) async throws {
+        let site = try await Fixture(
+            siteConfig: "CF_PROJECT_NAME=news\nSITE_URL=https://news.example\n",
+            settings: SiteSettings(activeWorkerIDs: [hasQueue ? "websub" : "guestbook"]),
+            workers: [Self.worker("websub"), Self.worker("guestbook")])
+        defer { site.remove() }
+        guard case .finished(let published) = await site.publish(), case .succeeded(let url, _) = published.result else {
+            Issue.record("expected success: \(site.executor.steps)")
+            return
+        }
+
+        var phases: [String] = []
+        await site.sequence.sendOut(published, deployedAt: url) { phases.append($0.phase) }
+
+        #expect(phases.first == "webmentions")
+        #expect(phases.count == 8)
+        #expect(site.pinged.all.contains("https://news.example/websub") == hasQueue)
+    }
+}

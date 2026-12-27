@@ -13,6 +13,7 @@ import Foundation
 /// from #823 (`ContainerControlProvider`, resolved lazily at the moment a deploy actually runs)
 /// also stays exactly where it is: this type has no opinion about how a deploy step gets executed,
 /// only about the worker-composition inputs and the deploy-adjacent effects around it.
+/// ``PublishSequence`` has the order of the steps, and uses the pieces here.
 public enum DeployCoordinator {
     /// The effective active worker set for a deploy, plus the diff against the last-deployed
     /// baseline and the resolved `[WorkerDescriptor]`s `SocialWorkerProvisionCommand.provision`

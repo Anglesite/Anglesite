@@ -110,7 +110,7 @@ public actor SocialWorkerProvisionCommand {
         durableObjectClassesSource: @escaping CloudflareDeployTarget.DurableObjectClassesSource = { _, _, _ in [] },
         /// Exposed like `workerScriptNamesSource`/`accountIDSource` (#1821 final review finding 2)
         /// so a caller building a parallel `CloudflareDeployTarget` alongside a resolved one
-        /// (`DeployModel.runDeploy`) forwards the exact same seam into `provision()`'s internal
+        /// (``PublishSequence``) forwards the exact same seam into `provision()`'s internal
         /// target instead of silently defaulting to production and diverging from a test's
         /// injected fake — see `CloudflareDeployTarget.customDomainAttachCommand`'s own doc.
         customDomainAttachCommand: CustomDomainAttachCommand = CustomDomainAttachCommand(),
@@ -217,7 +217,7 @@ public actor SocialWorkerProvisionCommand {
         apPublished: String? = nil,
         /// Effective active dynamic `/.well-known/` route claims (#746), with owner attribution —
         /// forwarded verbatim to `DeployCommand.deploy`'s pre-build #744 collision check, the same
-        /// way `DeployModel.runDeploy` threads `WorkerRouteClaims.wellKnownClaims(routeClaims)`
+        /// way ``PublishSequence`` threads `WorkerRouteClaims.wellKnownClaims(routeClaims)`
         /// for the GUI path (#934). Distinct from `routeClaims` above (`[WorkerRouteClaim]`, used
         /// only to compose `cloudflare.config.ts`) because the collision check needs the `OwnedClaim`
         /// wrapper's owner attribution.
@@ -482,7 +482,7 @@ extension SocialWorkerProvisionCommand.Result {
     }
 
     /// Maps this result onto `DeployCommand.Result`'s shape, dropping the `resources` payload
-    /// (no caller surfaces it through this seam). `DeployModel.runDeploy` needs it, because
+    /// (no caller surfaces it through this seam). ``PublishSequence`` needs it, because
     /// every publish goes through `SocialWorkerProvisionCommand.provision`.
     public var asDeployCommandResult: DeployCommand.Result {
         switch self {

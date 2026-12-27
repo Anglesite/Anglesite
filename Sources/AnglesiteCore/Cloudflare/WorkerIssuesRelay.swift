@@ -225,7 +225,7 @@ public enum WorkerIssuesReconciler {
         }
     }
 
-    /// The entry point after a publish (`DeployModel.runDeploy`): reads what the publish actually deployed from
+    /// The entry point after a publish (``PublishSequence``): reads what the publish actually deployed from
     /// `Config/cloudflare.config.ts`, reconciles, records the result in `Config/settings.plist`, and writes
     /// one line to the Debug pane. Secrets never reach the log.
     @discardableResult

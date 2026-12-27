@@ -51,21 +51,21 @@ public struct CloudflareDeployTarget: DeployTarget {
         _ workerName: String, _ apiToken: String
     ) async throws -> ExistingWorker?
 
-    /// The token seam this target was constructed with. Exposed so `DeployModel.runDeploy` can
+    /// The token seam this target was constructed with. Exposed so ``PublishSequence`` can
     /// forward the exact same seam into companion commands (e.g. `SocialWorkerProvisionCommand`)
     /// instead of letting them silently default to the production implementation and diverge
     /// from a test's injected fake — see `workerScriptNamesSource` below for the full rationale.
     public let tokenSource: TokenSource
     /// Exposed (like `tokenSource`) so callers that build a parallel `SocialWorkerProvisionCommand`
-    /// alongside this target — `DeployModel.runDeploy` — can forward the exact same seam into its
+    /// alongside this target — ``PublishSequence`` — can forward the exact same seam into its
     /// own pre-provisioning conflict check (#1075) instead of silently defaulting to the real
     /// network implementation and diverging from whatever this target was built with (production
     /// default or a test's injected fake).
     public let workerScriptNamesSource: WorkerScriptNamesSource
-    /// Exposed like `tokenSource`/`workerScriptNamesSource` so `DeployModel.runDeploy` can forward
+    /// Exposed like `tokenSource`/`workerScriptNamesSource` so ``PublishSequence`` can forward
     /// the exact same seam into a container-path target it constructs on the fly (#1077).
     public let customDomainAttachCommand: CustomDomainAttachCommand
-    /// Exposed like `customDomainAttachCommand` so `DeployModel.runDeploy` can forward the exact
+    /// Exposed like `customDomainAttachCommand` so ``PublishSequence`` can forward the exact
     /// same seam into a container-path target it constructs on the fly (#1247).
     public let markdownForAgentsCommand: MarkdownForAgentsCommand
     /// Exposed like the other seams above so callers building a parallel target (e.g.
