@@ -819,6 +819,63 @@ option passes there and fails here.
 top of the file). For a second runner, run it again with
 `ANGLESITE_CI_RUNNER_INDEX=2` and a new registration token.
 
+## Dependabot nightly
+
+`.github/workflows/dependabot-nightly.yml` merges the Dependabot PRs that are
+ready, once a night. It is planned for 08:23 UTC, about midnight in California,
+but GitHub can start it hours late. The code is `scripts/merge-dependabot-prs.py`.
+
+**It merges a PR when all of these are true:**
+
+- Every commit is Dependabot's own, with GitHub's signature. The one exception
+  is the commit in which `dependabot-attributions.yml` regenerates the
+  attribution manifests.
+- The update is a minor or a patch version. A new major version waits for the
+  owner. To let it merge too, set `MERGE_MAJOR_VERSIONS` to `'true'` in the
+  workflow.
+- "CI required checks" passed on the newest commit, and CodeQL is complete and
+  found nothing. No other check failed, such as Windows. The Flatpak lane is the
+  exception, because it is non-blocking by design. After regenerated manifests,
+  GitHub holds back CodeQL and Windows until a person approves them. Then their
+  results on Dependabot's own commit count.
+- There is no conflict, no open review thread, and no label "🚫 Blocked". Add
+  that label to hold a PR.
+- CI on `main` did not fail in its last complete run.
+
+No person reads these updates before they are on `main`, and the license
+overrides that `dependabot-attributions.yml` carries forward are merged in the
+same way.
+
+**What it cannot merge it lists** in one issue, "Dependabot and security reports:
+these need a person". The issue gets a comment when the list changes, and it
+closes when the list is empty. Two entries need an explanation:
+
+- **"Comment `@dependabot recreate` on it."** Dependabot stops its own rebases
+  after another account commits to its branch, and it does not obey the
+  workflow's account. The command makes the PR again from `main`, and discards
+  every other commit on the branch.
+- **"It changes a workflow file."** These are the updates of GitHub's actions. A
+  workflow's own token can never change `.github/workflows/`.
+
+**CI on `main` after a merge.** GitHub starts no `push` workflow for a merge
+that a workflow made. So the nightly starts `ci.yml` on `main` by hand. Its
+input `base` is the last commit on `main` that passed, so the run tests all that
+came after it. If one night cannot start that run, the next night does. It does
+not start `windows.yml`: a PR with a red Windows check is not merged, and the
+next push that matches its paths runs it. That run of `ci.yml` uses hosted
+runners, as every manual run does. If no hosted Mac was free, it fails with
+nothing wrong in the code. Start it again, because the next night merges nothing
+until `main` has a green run.
+
+**Security reports.** The issue also gives the number of open Dependabot alerts
+and code scanning alerts, with links to GitHub's private pages. This repository is
+public, so the workflow must never print more than the number. A workflow's token
+cannot read secret scanning alerts or privately reported problems, so these are
+not counted.
+
+To see what it would do without a change, run it by hand with "Only say what it
+would do" (Actions ▸ Dependabot nightly ▸ Run workflow).
+
 ## Cache-key troubleshooting (all lanes)
 
 Every SwiftPM-caching lane (`linux-build-test`, `build-test`,
