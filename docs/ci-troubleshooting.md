@@ -828,7 +828,11 @@ but GitHub can start it hours late. The code is `scripts/merge-dependabot-prs.py
 - The update is a minor or a patch version. A new major version waits for the
   owner. To let it merge too, set `MERGE_MAJOR_VERSIONS` to `'true'` in the
   workflow.
-- "CI required checks" passed on the newest commit, and CodeQL found nothing.
+- "CI required checks" passed on the newest commit, and CodeQL is complete and
+  found nothing. No other check failed, such as Windows. The Flatpak lane is the
+  exception, because it is non-blocking by design. After regenerated manifests,
+  GitHub holds back CodeQL and Windows until a person approves them. Then their
+  results on Dependabot's own commit count.
 - There is no conflict, no open review thread, and no label "🚫 Blocked". Add
   that label to hold a PR.
 - CI on `main` did not fail in its last complete run.
@@ -848,10 +852,13 @@ closes when the list is empty. Two entries need an explanation:
 - **"It changes a workflow file."** These are the updates of GitHub's actions. A
   workflow's own token can never change `.github/workflows/`.
 
-**CI on `main` after a merge.** GitHub starts no `push` workflow for a merge that
-a workflow made. So the nightly starts `ci.yml` on `main` by hand, with the commit
-that `main` was on before its first merge as the input `base`. That run uses
-hosted runners, as every manual run does. If no hosted Mac was free, it fails with
+**CI on `main` after a merge.** GitHub starts no `push` workflow for a merge
+that a workflow made. So the nightly starts `ci.yml` on `main` by hand. Its
+input `base` is the last commit on `main` that passed, so the run tests all that
+came after it. If one night cannot start that run, the next night does. It does
+not start `windows.yml`: a PR with a red Windows check is not merged, and the
+next push that matches its paths runs it. That run of `ci.yml` uses hosted
+runners, as every manual run does. If no hosted Mac was free, it fails with
 nothing wrong in the code. Start it again, because the next night merges nothing
 until `main` has a green run.
 

@@ -22,7 +22,8 @@ from datetime import datetime, timedelta, timezone
 
 ISSUE_TITLE = "Dependabot and security reports: these need a person"
 REQUIRED_CHECK = "CI required checks"  # the `Main` ruleset's required check
-MUST_NOT_FAIL = "CodeQL"  # not required by the ruleset, but its red is a new security finding
+CODE_SCAN = "CodeQL"  # in a workflow of its own, so the required check does not wait for it
+IGNORED_CHECK = "Linux (Flatpak manifest + AnglesiteLinux)"  # non-blocking by design, see ci.yml
 HOLD_LABEL = "🚫 Blocked"
 DEPENDABOT = "dependabot[bot]"
 # What dependabot-attributions.yml may commit to a Dependabot branch, and nothing else.
@@ -52,7 +53,8 @@ def assess(pr, commits, files, checks, now, merge_majors=False):
     """What to do with one open Dependabot PR: (MERGE | WAIT | PERSON, reason).
 
     pr: number, title, draft, labels, mergeable. commits: author, verified, message, date, files,
-    oldest first. files: paths the PR changes. checks: name, status, conclusion, started_at.
+    oldest first. files: paths the PR changes. checks: name, status, conclusion, started_at, and
+    head, false for a check of Dependabot's commit when regenerated manifests came after it.
     """
     if HOLD_LABEL in pr["labels"]:
         return PERSON, f"it has the label {HOLD_LABEL}"
@@ -94,14 +96,20 @@ def _state(pr, checks, regenerated):
 
     latest = {}
     for check in sorted(checks, key=lambda c: c["started_at"] or ""):
-        latest[check["name"]] = check
-    required = latest.get(REQUIRED_CHECK)
-    if not required or required["status"] != "completed":
-        return WAIT, "its checks are not complete"
-    if required["conclusion"] != "success":
+        if check["head"] or check["name"] != REQUIRED_CHECK:
+            latest[check["name"]] = check
+    required, scan = latest.get(REQUIRED_CHECK), latest.get(CODE_SCAN)
+    if required and required["status"] == "completed" and required["conclusion"] != "success":
         return PERSON, "its checks failed"
-    if latest.get(MUST_NOT_FAIL, {}).get("conclusion") == "failure":
-        return PERSON, "the code scan found a problem in it"
+    if not required or not scan or any(c["status"] != "completed" for c in latest.values()):
+        return WAIT, "its checks are not complete"
+    if scan["conclusion"] not in ("success", "neutral"):
+        return PERSON, "the code scan did not pass"
+    # Checks that the ruleset does not require, such as Windows: red there needs a person's look.
+    red = [name for name, c in latest.items()
+           if name != IGNORED_CHECK and c["conclusion"] in ("failure", "timed_out", "startup_failure")]
+    if red:
+        return PERSON, f"a check that is not required did not pass ({', '.join(sorted(red))})"
     return MERGE, "ready"
 
 
@@ -163,6 +171,7 @@ def look(repo, number, merge_majors):
         time.sleep(5)
     head = pr["head"]["sha"]
     commits = [{
+        "sha": c["sha"],
         "author": (c["author"] or {}).get("login"),
         "verified": c["commit"]["verification"]["verified"],
         "message": c["commit"]["message"],
@@ -172,7 +181,14 @@ def look(repo, number, merge_majors):
     facts = {"number": number, "title": pr["title"], "draft": pr["draft"],
              "labels": [label["name"] for label in pr["labels"]], "mergeable": pr["mergeable"]}
     files = [f["filename"] for f in pages(f"repos/{repo}/pulls/{number}/files")]
-    checks = pages(f"repos/{repo}/commits/{head}/check-runs", "check_runs")
+    checks = [{**c, "head": True} for c in pages(f"repos/{repo}/commits/{head}/check-runs", "check_runs")]
+    # GitHub holds back CodeQL and Windows on a commit that a workflow pushed, until a person
+    # approves them. The regenerated manifests hold nothing that they test, so their results on
+    # Dependabot's own commit count.
+    own = [c["sha"] for c in commits if c["author"] == DEPENDABOT]
+    if own and own[-1] != head:
+        checks += [{**c, "head": False}
+                   for c in pages(f"repos/{repo}/commits/{own[-1]}/check-runs", "check_runs")]
     return *assess(facts, commits, files, checks, datetime.now(timezone.utc), merge_majors), head
 
 
@@ -214,38 +230,49 @@ def main():
     repo, dry_run = sys.argv[1], "--dry-run" in sys.argv[2:]
     merge_majors = os.environ.get("MERGE_MAJOR_VERSIONS") == "true"
 
-    runs = api(f"repos/{repo}/actions/workflows/ci.yml/runs?branch=main&status=completed&per_page=30")
-    # A run that a newer merge replaced is "cancelled" and says nothing about main.
-    last = next((r for r in runs["workflow_runs"] if r["conclusion"] != "cancelled"), None)
+    main_head = api(f"repos/{repo}/commits/main")["sha"]
+    # A fork's own `main` has the same branch name, so leave out the runs of pull requests. A run
+    # that a newer merge replaced is "cancelled" and says nothing about main.
+    runs = [r for r in api(f"repos/{repo}/actions/workflows/ci.yml/runs?branch=main&per_page=100")["workflow_runs"]
+            if r["event"] != "pull_request" and r["conclusion"] != "cancelled"]
+    last = next((r for r in runs if r["status"] == "completed"), None)
     main_red = last["html_url"] if last and last["conclusion"] != "success" else None
     if main_red:
         print(f"CI on main failed, so nothing is merged: {main_red}")
 
-    before = api(f"repos/{repo}/commits/main")["sha"]
-    held, merged = [], []
-    for pr in pages(f"repos/{repo}/pulls?state=open&base=main&sort=created&direction=asc"):
-        same_repo = pr["head"]["repo"] and pr["head"]["repo"]["id"] == pr["base"]["repo"]["id"]
-        if pr["user"]["login"] != DEPENDABOT or not same_repo:
-            continue
-        number = pr["number"]
-        verdict, reason, head = look(repo, number, merge_majors)
-        if verdict == MERGE and not dry_run and not main_red:
+    held, merged, unread = [], [], False
+    try:
+        for pr in pages(f"repos/{repo}/pulls?state=open&base=main&sort=created&direction=asc"):
+            same_repo = pr["head"]["repo"] and pr["head"]["repo"]["id"] == pr["base"]["repo"]["id"]
+            if pr["user"]["login"] != DEPENDABOT or not same_repo:
+                continue
+            number = pr["number"]
             try:
-                # `sha` makes GitHub refuse if the branch moved after the look above. The ruleset
-                # still applies: GitHub also refuses while a review thread is open, for example.
-                api(f"repos/{repo}/pulls/{number}/merge", "-X", "PUT", "-f", "merge_method=squash", "-f", f"sha={head}")
-                merged.append(number)
-                verdict = "merged"
+                verdict, reason, head = look(repo, number, merge_majors)
             except APIError as error:
-                verdict, reason = PERSON, f"GitHub refused the merge ({str(error).rstrip('.')})"
-        print(f"#{number}: {verdict} ({reason})")
-        if verdict == PERSON:
-            held.append((number, reason))
-
-    if merged:
-        # GitHub starts no push workflow for a merge made with a workflow's own token, so `main`
-        # would get no CI run. Start one for everything that this run merged.
-        api(f"repos/{repo}/actions/workflows/ci.yml/dispatches", "-f", "ref=main", "-f", f"inputs[base]={before}")
+                print(f"::error::#{number} could not be read: {error}")
+                held.append((number, "it could not be read"))
+                unread = True
+                continue
+            if verdict == MERGE and not dry_run and not main_red:
+                try:
+                    # `sha` makes GitHub refuse if the branch moved after the look above. The ruleset
+                    # still applies: GitHub also refuses while a review thread is open, for example.
+                    api(f"repos/{repo}/pulls/{number}/merge", "-X", "PUT", "-f", "merge_method=squash", "-f", f"sha={head}")
+                    merged.append(number)
+                    verdict = "merged"
+                except APIError as error:
+                    verdict, reason = PERSON, f"GitHub refused the merge ({str(error).rstrip('.')})"
+            print(f"#{number}: {verdict} ({reason})")
+            if verdict == PERSON:
+                held.append((number, reason))
+    finally:
+        # GitHub starts no push workflow for a merge made with a workflow's own token, so start CI
+        # on `main`: for this run's merges, or when an earlier night could not start it. Compare
+        # with the last commit that passed, because this run can replace a waiting one.
+        if not dry_run and (merged or not any(r["head_sha"] == main_head for r in runs)):
+            base = next((r["head_sha"] for r in runs if r["conclusion"] == "success"), main_head)
+            api(f"repos/{repo}/actions/workflows/ci.yml/dispatches", "-f", "ref=main", "-f", f"inputs[base]={base}")
 
     reports = count_reports(repo)
     body = issue_body(repo, held, reports, main_red)
@@ -253,7 +280,7 @@ def main():
         print(f"\nThe issue would say:\n\n{body}")
     else:
         update_issue(repo, body)
-    if any(count is None for _, _, count in reports):
+    if unread or any(count is None for _, _, count in reports):
         sys.exit(1)
 
 
