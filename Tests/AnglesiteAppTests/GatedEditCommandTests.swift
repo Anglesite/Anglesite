@@ -3,6 +3,7 @@ import AppKit
 import SwiftUI
 import Testing
 import UniformTypeIdentifiers
+import WebKit
 @testable import AnglesiteAppCore
 
 /// The `active:` edit commands (`PreviewView.swift`) sit on the page preview, and a click in the
@@ -95,5 +96,46 @@ struct GatedEditCommandTests {
         let record = Record()
         try await show(record) { BranchingPane(isActive: $0, record: record) }
         #expect(record.made == 4)
+    }
+
+    /// The commands are off while text is edited, but they are still on the web view. AppKit sends
+    /// Edit ▸ Cut, Copy, Paste and Delete to the first responder that takes them. That must be the
+    /// web view, which acts on the text, and not SwiftUI, which has no action for them then.
+    @Test("a command that is off leaves the text to the web view", arguments: ["cut:", "copy:", "paste:", "delete:"])
+    func webViewTakesItsOwnCommands(selector: String) async throws {
+        let webView = WKWebView(frame: .zero)
+        let hosting = NSHostingView(rootView: CanvasWithCommandsOff(webView: webView))
+        let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 200, height: 100), styleMask: [.titled], backing: .buffered, defer: true)
+        window.isReleasedWhenClosed = false
+        window.contentView = hosting
+        try await waitUntil("the web view to be in the window") {
+            hosting.layoutSubtreeIfNeeded()
+            return webView.window === window
+        }
+        #expect(window.makeFirstResponder(webView))
+
+        let action = Selector(selector)
+        var responder = window.firstResponder
+        while let next = responder, !next.responds(to: action) { responder = next.nextResponder }
+        #expect(responder === webView)
+    }
+
+    private struct CanvasWithCommandsOff: View {
+        let webView: WKWebView
+
+        var body: some View {
+            WebPage(webView: webView)
+                .onDeleteCommand(active: false) {}
+                .onCopyCommand(active: false) { [] }
+                .onCutCommand(active: false) { [] }
+                .onPasteCommand(active: false, of: [.json], validator: { true }) {}
+        }
+    }
+
+    private struct WebPage: NSViewRepresentable {
+        let webView: WKWebView
+
+        func makeNSView(context: Context) -> WKWebView { webView }
+        func updateNSView(_ nsView: WKWebView, context: Context) {}
     }
 }
