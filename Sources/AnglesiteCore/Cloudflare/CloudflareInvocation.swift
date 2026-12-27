@@ -275,7 +275,7 @@ public enum CloudflareInvocation {
         \(runDeploy)
         """
 
-    /// The guest shell script a `.cfSubcommand` step runs: ``prepareTool``'s `cf` with the step's
+    /// The guest shell script a `.cfSubcommand` step runs: `prepareTool`'s `cf` with the step's
     /// arguments as `"$@"`. Its input is empty, so `cf` never waits on a prompt. It doesn't run in
     /// the site's directory, so a `--dir` there is passed on as an absolute path.
     public static let cfSubcommandScript = prepareTool + """
