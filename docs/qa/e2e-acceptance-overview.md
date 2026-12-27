@@ -49,6 +49,7 @@ For each part: commit SHA + build config, macOS/Xcode versions, PASS/FAIL per ma
 - **#491** — Component Editor slice-1 manual GUI smoke → Part 3, case 10.
 - **#656** — MAS-sandboxed GUI smoke of SwiftGit2 content ops (#649) → Part 3 run on a sandboxed build (this target is sandboxed, so the same pass counts; record git evidence).
 - **#1266** — site copies on Cloudflare → Part 5, cases 1–7. The issue has other open parts, so a PASS does not close it.
+- **#1237** — Bluesky sign-in for contacts → Part 5, cases 18 and 19.
 - **#1627** — Bot Preference Sync against a live zone → Part 5, case 12. On PASS, the option can be on by default.
 
 ### Open issues adjacent, not required

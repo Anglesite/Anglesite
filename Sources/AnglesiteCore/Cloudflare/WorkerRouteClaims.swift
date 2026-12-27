@@ -38,7 +38,7 @@ public enum WorkerRouteClaims {
         case undeclaredPrefix(owner: String, path: String)
         /// Two or more active claims with the same path *and* match kind — identical coverage.
         case duplicateClaim(path: String, owners: [String])
-        /// An active claim falls inside another active prefix claim's coverage — no delegation or
+        /// An active claim falls inside another worker's active prefix claim — no delegation or
         /// precedence exists to resolve it.
         case overlappingClaims(path: String, owner: String, otherPath: String, otherOwner: String)
 
@@ -170,9 +170,10 @@ public enum WorkerRouteClaims {
     /// owner. Throws the first validation or overlap error, naming every owner involved.
     ///
     /// Overlap semantics: an exact claim covers its path; a prefix claim covers its path *and*
-    /// all descendants. Any two active claims whose coverage intersects are rejected — there is
-    /// no delegation or precedence here (matching the #690 design's "no collision precedence"),
-    /// regardless of whether both claims come from the same worker.
+    /// all descendants. Claims of two workers whose coverage intersects are rejected — there is
+    /// no delegation or precedence here (matching the #690 design's "no collision precedence").
+    /// One worker's claims may nest, because its handler does its own sub-routing: the catalog
+    /// allows it (`spec/catalog.md`'s overlap rule), and `@dwk/mastodon-api` does it.
     public static func activeClaims(
         catalog: [WorkerDescriptor],
         activeIDs: Set<String>
@@ -216,7 +217,8 @@ public enum WorkerRouteClaims {
         for (index, entry) in sorted.enumerated() {
             guard entry.claim.match == .prefix else { continue }
             let prefix = entry.claim.path + "/"
-            for other in sorted[(index + 1)...] where other.claim.path.hasPrefix(prefix) {
+            for other in sorted[(index + 1)...]
+            where other.owner != entry.owner && other.claim.path.hasPrefix(prefix) {
                 throw ValidationError.overlappingClaims(
                     path: other.claim.path, owner: other.owner,
                     otherPath: entry.claim.path, otherOwner: entry.owner)
@@ -234,11 +236,13 @@ public enum WorkerRouteClaims {
 
     /// Deterministic `[assets].run_worker_first` patterns for a set of route claims: exact
     /// claims contribute their path, prefix claims their path plus a `path/*` glob (Cloudflare's
-    /// glob does not match the bare prefix path itself). Sorted and deduplicated so regenerated
+    /// glob does not match the bare prefix path itself). A claim inside another prefix claim adds
+    /// nothing, so it is left out: Cloudflare limits how many patterns there can be. Sorted and deduplicated so regenerated
     /// configuration diffs are stable.
     public static func runWorkerFirstPatterns(_ claims: [WorkerRouteClaim]) -> [String] {
         var patterns = Set<String>()
-        for claim in claims {
+        let globs = claims.filter { $0.match == .prefix }.map { $0.path + "/" }
+        for claim in claims where !globs.contains(where: { claim.path.hasPrefix($0) }) {
             patterns.insert(claim.path)
             if claim.match == .prefix {
                 patterns.insert(claim.path + "/*")

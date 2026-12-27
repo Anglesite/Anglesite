@@ -28,11 +28,21 @@ struct ContactsFailureTests {
             == "Anglesite couldn't search your Contacts. Your contacts list is unchanged. Click Find in Contacts… to try again.")
     }
 
-    @Test("a contact with no name is named by its web address")
+    @Test("a contact with no name is named by its web address or account")
     func label() {
         let me = URL(string: "https://alice.example/")!
-        #expect(ContactsFailure.label(displayName: "  ", me: me) == "alice.example")
-        #expect(ContactsFailure.label(displayName: "Alice", me: me) == "Alice")
+        let account = ContactAccount(did: "did:plc:ewvi7nxzyoun6zhxrhs64oiz", handle: "alice.example.com")
+        #expect(ContactsFailure.label(Contact(me: me, account: account, displayName: "  ")) == "alice.example")
+        #expect(ContactsFailure.label(Contact(me: nil, account: account, displayName: "")) == "@alice.example.com")
+        #expect(ContactsFailure.label(Contact(me: me, displayName: "Alice")) == "Alice")
+    }
+
+    @Test("a Bluesky account that isn't found reads differently from one that can't be looked up (#1237)")
+    func accountCopy() {
+        #expect(ContactsFailure.account("alice.example.com", ATProtoOAuthError.identityResolutionFailed("none")).summary
+            == "Anglesite couldn't find the Bluesky account “alice.example.com”. The contact isn't saved yet. Check the handle, then try again.")
+        #expect(ContactsFailure.account("alice.example.com", ATProtoOAuthError.network("offline")).summary
+            == "Anglesite couldn't look up the Bluesky account “alice.example.com”. The contact isn't saved yet. Check your internet connection, then try again.")
     }
 
     @Test("screening model failures say what is safe only when it is known")

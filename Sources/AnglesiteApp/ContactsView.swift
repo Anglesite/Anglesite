@@ -29,18 +29,16 @@ struct ContactsView: View {
         .task { if contacts.loadState == .idle { await contacts.reload() } }
         .task { await contacts.loadPrivateFeedAddress() }
         .sheet(isPresented: $isPresentingAddSheet) {
-            ContactEditSheet(title: "Add Contact", meText: "", displayName: "") { me, displayName in
-                await contacts.add(me: me, displayName: displayName)
+            ContactEditSheet(title: "Add Contact", contacts: contacts) { edit, account in
+                await contacts.add(me: edit.me, account: account, displayName: edit.displayName)
             }
         }
         .sheet(item: $editingContact) { contact in
-            ContactEditSheet(
-                title: "Edit Contact", meText: contact.me.absoluteString,
-                displayName: contact.displayName
-            ) { me, displayName in
+            ContactEditSheet(title: "Edit Contact", contacts: contacts, contact: contact) { edit, account in
                 var updated = contact
-                updated.me = me
-                updated.displayName = displayName
+                updated.me = edit.me
+                updated.account = account
+                updated.displayName = edit.displayName
                 await contacts.update(updated)
             }
         }
@@ -189,7 +187,7 @@ struct ContactsView: View {
         VStack(alignment: .leading, spacing: 8) {
             Text("No contacts yet").font(.title2)
             Text(
-                "Add people you know by their website address, or scan Contacts to find people you already follow."
+                "Add people you know by their website address or Bluesky handle, or scan Contacts to find people you already follow."
             )
             .foregroundStyle(.secondary)
         }
@@ -215,7 +213,12 @@ struct ContactsView: View {
         HStack(spacing: 6) {
             VStack(alignment: .leading, spacing: 2) {
                 Text(contact.displayName).font(.headline)
-                Text(contact.me.absoluteString).font(.caption).foregroundStyle(.secondary)
+                if let me = contact.me {
+                    Text(verbatim: me.absoluteString).font(.caption).foregroundStyle(.secondary)
+                }
+                if let account = contact.account {
+                    Text(verbatim: account.displayName).font(.caption).foregroundStyle(.secondary)
+                }
             }
             Spacer()
             linkageBadges(for: contact)
@@ -252,54 +255,115 @@ struct ContactsView: View {
 /// Add/edit sheet shared by both flows in `ContactsView` — `title` and the initial field values
 /// are the only difference between "Add Contact" and "Edit Contact".
 private struct ContactEditSheet: View {
-    let title: String
-    @State var meText: String
-    @State var displayName: String
-    let onSave: (URL, String) async -> Void
+    let title: LocalizedStringKey
+    let contacts: ContactsModel
+    /// The account that the contact has before the edit.
+    let currentAccount: ContactAccount?
+    let onSave: (ContactEdit, ContactAccount?) async -> Void
+
+    @State private var meText: String
+    @State private var accountText: String
+    @State private var displayName: String
 
     @Environment(\.dismiss) private var dismiss
     @State private var validationError: String?
+    @State private var accountFailure: OwnerFacingCopy.Failure?
+    /// Runs while the account is looked up and the contact is saved.
+    @State private var saveTask: Task<Void, Never>?
+
+    init(
+        title: LocalizedStringKey, contacts: ContactsModel, contact: Contact? = nil,
+        onSave: @escaping (ContactEdit, ContactAccount?) async -> Void
+    ) {
+        self.title = title
+        self.contacts = contacts
+        self.currentAccount = contact?.account
+        self.onSave = onSave
+        _meText = State(initialValue: contact?.me?.absoluteString ?? "")
+        _accountText = State(initialValue: contact?.account.map { $0.handle ?? $0.did } ?? "")
+        _displayName = State(initialValue: contact?.displayName ?? "")
+    }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
             Text(title).font(.headline)
-            TextField("Name", text: $displayName)
-            TextField("Website (e.g. https://example.com)", text: $meText)
+            Group {
+                TextField("Name", text: $displayName)
+                TextField("Website (e.g. https://example.com)", text: $meText)
+                TextField("Bluesky handle (e.g. alice.bsky.social)", text: $accountText)
+                    .accessibilityIdentifier(AXID.contactsAccountField)
+            }
+            .disabled(saveTask != nil)
+            Text("Enter a website, a Bluesky handle, or both. A handle opens your restricted posts when Atmosphere sign-in is on in Site Settings ▸ Workers.")
+                .font(.caption)
+                .foregroundStyle(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
             if let validationError {
                 StatusLabel(validationError, tone: .danger).font(.caption)
             }
+            if let accountFailure {
+                FailureNote(failure: accountFailure)
+            }
             HStack {
+                if saveTask != nil {
+                    ProgressView().controlSize(.small)
+                }
                 Spacer()
                 Button("Cancel") { dismiss() }
+                    .keyboardShortcut(.cancelAction)
                 Button("Save") { save() }
                     .keyboardShortcut(.defaultAction)
+                    .disabled(saveTask != nil)
             }
         }
         .padding()
         .frame(width: 360)
+        .onDisappear { saveTask?.cancel() }
     }
 
     private func save() {
-        switch ContactEditValidation.validate(displayName: displayName, meText: meText) {
+        accountFailure = nil
+        switch ContactEditValidation.validate(displayName: displayName, meText: meText, accountText: accountText) {
         case .failure(let message):
             validationError = message
-        case .success(let url, let validatedDisplayName):
-            Task {
-                await onSave(url, validatedDisplayName)
+        case .success(let edit):
+            validationError = nil
+            saveTask = Task {
+                defer { saveTask = nil }
+                var account: ContactAccount?
+                if let identifier = edit.accountIdentifier {
+                    do {
+                        account = try await contacts.account(for: identifier, current: currentAccount)
+                    } catch {
+                        if !Task.isCancelled { accountFailure = ContactsFailure.account(identifier, error) }
+                        return
+                    }
+                }
+                // Cancel closed the sheet while the account was looked up.
+                guard !Task.isCancelled else { return }
+                await onSave(edit, account)
                 dismiss()
             }
         }
     }
 }
 
-/// Result of `ContactEditValidation.validate(displayName:meText:)`. A dedicated type rather than
-/// `Result<_, String>` — `Result`'s `Failure` generic parameter requires `Error` conformance, and
-/// the validation failure message is plain UI text (never thrown), so reusing `Result` would
-/// require conforming `String` to `Error` module-wide, which is a footgun far outside this file's
-/// scope (silently accepting bare strings at any `catch`/`throw`/`<E: Error>` call site).
+/// What the owner typed in `ContactEditSheet`, checked and trimmed.
+struct ContactEdit: Equatable {
+    var displayName: String
+    var me: URL?
+    /// A handle or a DID, still to be looked up.
+    var accountIdentifier: String?
+}
+
+/// Result of `ContactEditValidation.validate(displayName:meText:accountText:)`. A dedicated type
+/// rather than `Result<_, String>` — `Result`'s `Failure` generic parameter requires `Error`
+/// conformance, and the validation failure message is plain UI text (never thrown), so reusing
+/// `Result` would require conforming `String` to `Error` module-wide, which is a footgun far
+/// outside this file's scope (silently accepting bare strings at any `catch`/`throw`/`<E: Error>`
+/// call site).
 enum ContactEditValidationResult: Equatable {
-    /// The trimmed name and parsed URL, ready to hand to `onSave`.
-    case success(url: URL, displayName: String)
+    case success(ContactEdit)
     /// The message `ContactEditSheet` shows under the fields.
     case failure(String)
 }
@@ -308,21 +372,30 @@ enum ContactEditValidationResult: Equatable {
 /// unit-tested directly — see this task's test strategy note above. Not `private`, for the same
 /// testability reason `FollowerAvatar.dimensionsWithinBound(_:)` isn't.
 enum ContactEditValidation {
-    /// `.success` carries the trimmed name and parsed URL ready to hand to `onSave`; `.failure`
-    /// carries the message `ContactEditSheet` shows under the fields.
     static func validate(
-        displayName: String, meText: String
+        displayName: String, meText: String, accountText: String = ""
     ) -> ContactEditValidationResult {
-        let trimmedName = displayName.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !trimmedName.isEmpty else {
-            return .failure("Enter a name.")
+        var edit = ContactEdit(displayName: displayName.trimmingCharacters(in: .whitespacesAndNewlines))
+        guard !edit.displayName.isEmpty else {
+            return .failure(String(localized: "Enter a name."))
         }
-        let trimmedURLText = meText.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard let url = URL(string: trimmedURLText),
-            url.scheme == "http" || url.scheme == "https"
-        else {
-            return .failure("Enter a valid http(s) website address.")
+        let website = meText.trimmingCharacters(in: .whitespacesAndNewlines)
+        let account = accountText.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !website.isEmpty || !account.isEmpty else {
+            return .failure(String(localized: "Enter a website or a Bluesky handle."))
         }
-        return .success(url: url, displayName: trimmedName)
+        if !website.isEmpty {
+            guard let url = URL(string: website), url.scheme == "http" || url.scheme == "https" else {
+                return .failure(String(localized: "Enter a valid http(s) website address."))
+            }
+            edit.me = url
+        }
+        if !account.isEmpty {
+            guard let identifier = ATProtoIdentityResolver.normalizedIdentifier(account) else {
+                return .failure(String(localized: "Enter a Bluesky handle like alice.bsky.social or example.com."))
+            }
+            edit.accountIdentifier = identifier
+        }
+        return .success(edit)
     }
 }

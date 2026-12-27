@@ -51,15 +51,15 @@ public enum ContactsMatcher {
         var suggestions: [MatchSuggestion] = []
 
         for contact in existingContacts {
-            guard let match = firstMatch(for: contact.me, in: matchableContacts) else { continue }
+            guard let me = contact.me, let match = firstMatch(for: me, in: matchableContacts) else { continue }
             guard match.displayName != contact.displayName else { continue }
             suggestions.append(
                 MatchSuggestion(
-                    candidateURL: contact.me, systemContactName: match.displayName,
+                    candidateURL: me, systemContactName: match.displayName,
                     kind: .enrichExisting(contact)))
         }
 
-        let existingKeys = Set(existingContacts.map { normalizedIdentityKey(for: $0.me) })
+        let existingKeys = Set(existingContacts.flatMap(\.identityKeys))
         // `candidateFollowerURLs` can contain duplicates (a plausible shape from
         // `FollowersModel`'s paged, non-deduped remote data) — track keys already processed in
         // this loop so a repeated URL doesn't produce two identical `MatchSuggestion`s, which

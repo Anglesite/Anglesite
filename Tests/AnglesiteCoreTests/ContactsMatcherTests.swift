@@ -106,4 +106,12 @@ struct ContactsMatcherTests {
             matchableContacts: [], existingContacts: [], candidateFollowerURLs: [Self.bobActor])
         #expect(suggestions.isEmpty)
     }
+
+    @Test("a contact with only a Bluesky account gives no suggestion (#1237)")
+    func skipsAccountOnly() {
+        let existing = Contact(me: nil, account: ContactAccount(did: "did:plc:ewvi7nxzyoun6zhxrhs64oiz"), displayName: "Alice")
+        #expect(ContactsMatcher.suggestions(
+            matchableContacts: [MatchableContact(displayName: "Alice Smith", urlAddresses: [Self.aliceMe], socialProfileURLs: [])],
+            existingContacts: [existing], candidateFollowerURLs: []).isEmpty)
+    }
 }
