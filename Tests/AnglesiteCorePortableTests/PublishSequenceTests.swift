@@ -61,10 +61,22 @@ struct PublishSequenceTests {
                 conformance: { .init(packages: [:]) })
         }
 
-        func publish(name: String = "News") async -> PublishSequence.Outcome {
-            await sequence.publish(
+        /// - Parameter whileRunning: Called after the publish has read the site's settings, and before
+        ///   it uploads.
+        func publish(
+            name: String = "News", whileRunning: @escaping @Sendable () throws -> Void = {}
+        ) async -> PublishSequence.Outcome {
+            var sequence = sequence
+            sequence.activityPubKeys = { _ in .init(privateKeyPem: "private", publicKeyPem: "public", publishToken: "token") }
+            return await sequence.publish(
                 .init(id: "s", name: name, sourceDirectory: source, configDirectory: config, ownerIsPresent: false),
-                to: CloudflareDeployTarget(tokenSource: { "tok" }, workerScriptNamesSource: { _ in [] }), with: executor)
+                to: CloudflareDeployTarget(
+                    tokenSource: { "tok" },
+                    workerScriptNamesSource: { _ in
+                        try whileRunning()
+                        return []
+                    }),
+                with: executor)
         }
 
         func remove() { try? FileManager.default.removeItem(at: directory) }
@@ -119,6 +131,14 @@ struct PublishSequenceTests {
             return
         }
         #expect(site.executor.steps.isEmpty)
+
+        // The owner's yes, as the sheet saves it.
+        try await site.settings.update { $0.activityPubHandleRenameAcknowledged = "bob" }
+        guard case .finished = await site.publish() else {
+            Issue.record("expected the publish to go ahead")
+            return
+        }
+        #expect(!site.executor.steps.isEmpty)
     }
 
     @Test("a change of the actor's address stops the publish, with no question (#2684)")
@@ -159,6 +179,30 @@ struct PublishSequenceTests {
         let saved = try await site.settings.load()
         #expect(saved.lastDeployedWorkerIDs == ["guestbook"])
         #expect(saved.provisionedWorkerResources?.d1DatabaseID == "d1-id")
+    }
+
+    @Test("a handle and an address that change during a publish aren't saved as the ones it served (#1239, #2684)")
+    func servedActor() async throws {
+        let site = try await Fixture(
+            siteConfig: "CF_PROJECT_NAME=news\nAP_USERNAME=alice\nAP_ACTOR_SLUG=alice\n",
+            settings: SiteSettings(activeWorkerIDs: ["activitypub"]), workers: [Self.worker("activitypub")])
+        defer { site.remove() }
+        let source = site.source
+
+        let outcome = await site.publish(whileRunning: {
+            try SiteConfigFile.upsert(
+                [("AP_USERNAME", "bob"), ("AP_ACTOR_SLUG", "bob")],
+                into: WebsiteAnalyticsAsset.loadConfig(siteDirectory: source)
+            ).write(to: source.appendingPathComponent(".site-config"), atomically: true, encoding: .utf8)
+        })
+
+        guard case .finished(let published) = outcome, case .succeeded = published.result else {
+            Issue.record("expected success: \(outcome) \(site.executor.steps)")
+            return
+        }
+        let saved = try await site.settings.load()
+        #expect(saved.lastDeployedAPUsername == "alice")
+        #expect(saved.lastDeployedAPActorSlug == "alice")
     }
 
     @Test("a publish that stops halfway saves what it made, so the next one doesn't make it again (#1821)")

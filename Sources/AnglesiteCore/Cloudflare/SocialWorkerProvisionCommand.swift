@@ -92,7 +92,7 @@ public actor SocialWorkerProvisionCommand {
     private let oldAddressPublisher: OldAddressPublisher?
 
     /// Creates a provisioner. Every dependency defaults to its production conformer; tests (and
-    /// `DeployModel`, which threads its own executor) override only the seams they need.
+    /// `PublishSequence`, which passes on the caller's executor) override only the seams they need.
     public init(
         tokenSource: @escaping TokenSource = CloudflareDeployTarget.keychainTokenSource,
         executor: any DeployExecutor = HostDeployExecutor(),
@@ -106,7 +106,7 @@ public actor SocialWorkerProvisionCommand {
         /// (#764) to persist the owning account id.
         accountIDSource: @escaping AccountIDSource = SocialWorkerProvisionCommand.defaultAccountIDSource,
         /// Mirrors `CloudflareDeployTarget.durableObjectClassesSource` (#2081): none unless a caller
-        /// passes one, as `DeployModel` does.
+        /// passes one, as `PublishSequence` does.
         durableObjectClassesSource: @escaping CloudflareDeployTarget.DurableObjectClassesSource = { _, _, _ in [] },
         /// Exposed like `workerScriptNamesSource`/`accountIDSource` (#1821 final review finding 2)
         /// so a caller building a parallel `CloudflareDeployTarget` alongside a resolved one
@@ -125,7 +125,7 @@ public actor SocialWorkerProvisionCommand {
         /// An EmDash site's `EMDASH_ENCRYPTION_KEY` (#2103), for `EmDashDeployTarget`.
         emdashEncryptionKeySource: @escaping EmDashDeployTarget.EncryptionKeySource = EmDashDeployTarget.defaultEncryptionKeySource,
         /// Mirrors `CloudflareDeployTarget.publishHistoryRecorder` (#2213): `nil` (no publish
-        /// history, no network) unless a caller passes one, as `DeployModel` does.
+        /// history, no network) unless a caller passes one, as `PublishSequence` does.
         publishHistoryRecorder: PublishHistoryRecorder? = nil,
         /// Mirrors `CloudflareDeployTarget.oldAddressPublisher` (#2693), with the same caller.
         oldAddressPublisher: OldAddressPublisher? = nil

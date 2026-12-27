@@ -75,14 +75,14 @@ public struct CloudflareDeployTarget: DeployTarget {
     /// The account-id seam this target was constructed with — see ``AccountIDSource``'s doc for
     /// why its default is inert `nil` rather than a production closure.
     public let accountIDSource: AccountIDSource
-    /// See ``DurableObjectClassesSource``. Exposed like the other seams, for `DeployModel` to forward.
+    /// See ``DurableObjectClassesSource``. Exposed like the other seams, for `PublishSequence` to forward.
     public let durableObjectClassesSource: DurableObjectClassesSource
     /// See ``ExistingWorkerSource``.
     public let existingWorkerSource: ExistingWorkerSource
     /// Records each successful publish in the site's publish history (#2213), or `nil` to record
     /// nothing. Like `accountIDSource` it defaults to inert, so a test never reaches Cloudflare
     /// through it; the production call sites (`DeployTargetSelection.target(forID:)`, and
-    /// `DeployModel` forwarding it into `SocialWorkerProvisionCommand`) pass `.live`.
+    /// `PublishSequence` forwarding it into `SocialWorkerProvisionCommand`) pass `.live`.
     public let publishHistoryRecorder: PublishHistoryRecorder?
     /// Publishes the owner's old posts at the host of their old server (#2693), or `nil` to leave
     /// them out. It defaults to inert like ``publishHistoryRecorder``, and the same call sites pass

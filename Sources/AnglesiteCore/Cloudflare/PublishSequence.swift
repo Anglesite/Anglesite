@@ -86,6 +86,20 @@ public struct PublishSequence: Sendable {
         fileprivate let activitypubProvisioned: Bool
     }
 
+    /// The Fediverse handle and address that a publish serves.
+    private struct ServedActor {
+        /// The owner's own handle, or the one from the site's address.
+        let username: String?
+        let slug: String
+
+        init(siteDirectory: URL) {
+            username = DeployCoordinator.resolveEffectiveActivityPubUsername(siteDirectory: siteDirectory)
+            slug = ActivityPubActor.slug(siteDirectory: siteDirectory)
+        }
+    }
+
+    /// Makes the site's Fediverse keys. A test on Linux replaces it, since only a Mac can make them.
+    var activityPubKeys: SocialWorkerProvisionCommand.KeyPairSource = SocialWorkerProvisionCommand.defaultKeyPairSource
     private let webmentions: WebmentionSendCommand
     private let standardSite: StandardSitePublishCommand
     private let standardSiteGraph: StandardSiteGraphPublishCommand
@@ -190,6 +204,9 @@ public struct PublishSequence: Sendable {
 
         // Every per-site setting the Worker is composed with (#2606).
         let details = SitePublishDetails(settings: settings, siteDirectory: site.sourceDirectory)
+        // Read with them, before the upload: the owner can change either while this publish runs, and
+        // the next publish must compare with what this one serves (#1239, #2684).
+        let actor = hasActivityPub ? ServedActor(siteDirectory: site.sourceDirectory) : nil
         // Before the build, so a first publish already carries the Standard.site verification
         // links. The records themselves are written in `sendOut`.
         await standardSite.prepareIdentity(
@@ -227,7 +244,7 @@ public struct PublishSequence: Sendable {
         if case .succeeded(let deployedURL, let resources, _) = provisioned {
             await save(
                 resources: resources, deployedURL: deployedURL, site: site, details: details, plan: plan,
-                hasActivityPub: hasActivityPub, configStore: configStore, secrets: siteSecrets)
+                actor: actor, configStore: configStore, secrets: siteSecrets)
             websubProvisioned = plan.workers.contains { $0.id == WorkerComposition.websubWorkerID }
                 && resources.websubQueueName != nil
         } else {
@@ -284,6 +301,7 @@ public struct PublishSequence: Sendable {
                 return try await target.tokenSource()
             },
             executor: executor,
+            keyPairSource: activityPubKeys,
             signInSecretStore: secrets,
             workerScriptNamesSource: { token in
                 guard let target else { return [] }
@@ -310,7 +328,7 @@ public struct PublishSequence: Sendable {
     /// Saves what a finished publish made and served, and tells the Workers Issues relay.
     private func save(
         resources: WorkerComposition.ProvisionedResources, deployedURL: URL, site: Site, details: SitePublishDetails,
-        plan: DeployCoordinator.WorkerActivationPlan, hasActivityPub: Bool, configStore: SiteConfigStore,
+        plan: DeployCoordinator.WorkerActivationPlan, actor: ServedActor?, configStore: SiteConfigStore,
         secrets: any SecretStore
     ) async {
         // The address on the site's own domain, as `ModerationModel.ownActorURL` has it, and not the
@@ -326,10 +344,9 @@ public struct PublishSequence: Sendable {
                 serverRenderedDeploy: SiteEditingSurfaces.forSourceDirectory(site.sourceDirectory).serverRenderedDeploy),
             resources: resources,
             // The handle and address this publish serves, which the next one is compared with.
-            apUsername: hasActivityPub
-                ? DeployCoordinator.resolveEffectiveActivityPubUsername(siteDirectory: site.sourceDirectory) : nil,
-            apActorSlug: hasActivityPub ? ActivityPubActor.slug(siteDirectory: site.sourceDirectory) : nil,
-            communityActorURL: details.isHostedCommunity && hasActivityPub
+            apUsername: actor?.username,
+            apActorSlug: actor?.slug,
+            communityActorURL: details.isHostedCommunity && actor != nil
                 ? ActivityPubActor.actorURL(siteURL: siteURL, siteDirectory: site.sourceDirectory) : nil)
         // Best-effort (#2095): the outcome goes to the Debug pane and the settings.
         await WorkerIssuesReconciler.reconcileAfterPublish(
