@@ -1863,7 +1863,7 @@ struct SiteWindow: View {
         .confirmationDialog(
             contentDeleteTitle,
             isPresented: Binding(
-                get: { bindableModel.contentActions.deleteConfirmation != nil },
+                get: { model.contentActions.deleteConfirmation != nil },
                 set: { _ in }),
             titleVisibility: .visible
         ) {
@@ -1933,7 +1933,7 @@ struct SiteWindow: View {
                 }
             }
         }
-        .sheet(isPresented: $bindableModel.contentActions.newPagePresented) {
+        .sheet(isPresented: Bindable(model.contentActions).newPagePresented) {
             NewPageSheet(site: site) { title, route, template in
                 await model.contentActions.createPage(title: title, route: route, template: template)
             }
@@ -1946,7 +1946,7 @@ struct SiteWindow: View {
         } message: {
             Text("Anglesite can check new comments on this Mac before they appear on your site and hold anything that looks like spam for you to review. The screening model stays on your Mac and never sends your comments anywhere. Progress shows in Settings › General, where you can also download or remove it later.")
         }
-        .sheet(isPresented: $bindableModel.contentActions.newCollectionPresented) {
+        .sheet(isPresented: Bindable(model.contentActions).newCollectionPresented) {
             NewCollectionEntrySheet(
                 descriptors: model.contentActions.newEntryTypes
             ) { title, slug, descriptor, fieldValues in
@@ -1954,7 +1954,7 @@ struct SiteWindow: View {
                     title: title, slug: slug, descriptor: descriptor, fieldValues: fieldValues)
             }
         }
-        .sheet(isPresented: $bindableModel.contentActions.newPostPresented) {
+        .sheet(isPresented: Bindable(model.contentActions).newPostPresented) {
             NewPostSheet(
                 checkRestrictedAvailability: { await model.contentActions.canPublishRestrictedPosts() }
             ) { title, visibility, body in
@@ -1971,12 +1971,12 @@ struct SiteWindow: View {
                 }
             }
         }
-        .sheet(isPresented: $bindableModel.contentActions.newComponentPresented) {
+        .sheet(isPresented: Bindable(model.contentActions).newComponentPresented) {
             NewComponentSheet { name in
                 await model.contentActions.createComponent(name: name)
             }
         }
-        .sheet(isPresented: $bindableModel.contentActions.quickCapturePresented) {
+        .sheet(isPresented: Bindable(model.contentActions).quickCapturePresented) {
             QuickCaptureSheet(
                 pickerSites: nil,
                 defaultSiteID: nil,
