@@ -27,8 +27,8 @@ name: Dependabot attributions
 # Then commit the manifests to the Dependabot branch and start CI on that commit. The `pull_request`
 # run of a push made with GITHUB_TOKEN waits for approval, so CI is also dispatched explicitly
 # (workflow_dispatch needs no approval); its check runs land on the new head, where branch
-# protection reads them. The dispatched run uses hosted runners. Approving the waiting run sends
-# its Mac jobs to the self-hosted Mac (docs/ci-troubleshooting.md ▸ "Self-hosted Mac runner").
+# protection reads them. Its Mac jobs go to the self-hosted Mac, as those of the PR's first run do
+# (docs/ci-troubleshooting.md ▸ "Self-hosted Mac runner"), so nobody has to approve the waiting run.
 #
 # Dependency code runs here (npm with --ignore-scripts; Swift dependency manifests, which SwiftPM
 # evaluates in the macOS sandbox), so the checkout keeps no token in .git/config and only the
