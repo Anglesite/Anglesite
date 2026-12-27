@@ -757,21 +757,21 @@ struct SiteWindow: View {
 
         case .integration:
             Button {
-                model.openIntegrationWizard()
+                model.assistants.openIntegrationWizard()
             } label: {
                 Label("Add Integration…", systemImage: "puzzlepiece.extension")
             }
-            .disabled(!model.canOpenIntegrationWizard)
+            .disabled(!model.assistants.hasSite)
             .help("Set up a third-party integration for this site")
             .accessibilityIdentifier(AXID.toolbar(.integration))
 
         case .siriReadiness:
             Button {
-                model.openSiriReadiness()
+                model.assistants.openSiriReadiness()
             } label: {
                 Label("Siri AI Readiness", systemImage: "waveform")
             }
-            .disabled(!model.canOpenSiriReadiness)
+            .disabled(!model.assistants.canOpenSiriReadiness)
             .help("Check whether Siri workflows are ready for this site")
             .accessibilityIdentifier(AXID.toolbar(.siriReadiness))
 
@@ -787,7 +787,7 @@ struct SiteWindow: View {
 
         case .styleGuide:
             Button {
-                model.openStyleGuide()
+                model.assistants.openStyleGuide()
             } label: {
                 Label("Style Guide", systemImage: "textformat.abc")
             }
@@ -999,7 +999,7 @@ struct SiteWindow: View {
                     Task { await model.duplicate(id: item.id) }
                 },
                 onRepurposeRequested: { item in
-                    Task { await model.presentRepurpose(postRowID: item.id) }
+                    Task { await model.assistants.presentRepurpose(postRowID: item.id) }
                 },
                 onPublishRequested: { item in
                     Task { await model.publish(id: item.id) }
@@ -1546,10 +1546,10 @@ struct SiteWindow: View {
             )
         }
         .sheet(isPresented: Binding(
-            get: { bindableModel.styleGuide?.sheetPresented ?? false },
-            set: { bindableModel.styleGuide?.sheetPresented = $0 }
+            get: { model.assistants.styleGuide?.sheetPresented ?? false },
+            set: { model.assistants.styleGuide?.sheetPresented = $0 }
         )) {
-            if let styleGuide = model.styleGuide {
+            if let styleGuide = model.assistants.styleGuide {
                 ProjectStyleGuideView(model: styleGuide, siteName: site.name)
             }
         }
@@ -1635,7 +1635,7 @@ struct SiteWindow: View {
                 }
             }
         }
-        .sheet(item: $bindableModel.siriReadinessModel) { readinessModel in
+        .sheet(item: Bindable(model.assistants).siriReadinessModel) { readinessModel in
             NavigationStack {
                 ScrollView {
                     VStack(alignment: .leading, spacing: 12) {
@@ -1649,7 +1649,7 @@ struct SiteWindow: View {
                 .navigationTitle("Siri AI Readiness")
                 .toolbar {
                     ToolbarItem(placement: .confirmationAction) {
-                        Button("Done") { model.siriReadinessModel = nil }
+                        Button("Done") { model.assistants.siriReadinessModel = nil }
                     }
                 }
             }
@@ -1749,19 +1749,19 @@ struct SiteWindow: View {
             // dismissal so those two buttons are structurally the only way out.
             .interactiveDismissDisabled()
         }
-        .sheet(item: $bindableModel.copyEditModel) { reportModel in
+        .sheet(item: Bindable(model.assistants).copyEditModel) { reportModel in
             CopyEditReportView(model: reportModel)
         }
-        .sheet(item: $bindableModel.socialPlanModel) { planModel in
+        .sheet(item: Bindable(model.assistants).socialPlanModel) { planModel in
             SocialPlanView(model: planModel)
         }
-        .sheet(item: $bindableModel.repurposeModel) { repurposeModel in
+        .sheet(item: Bindable(model.assistants).repurposeModel) { repurposeModel in
             RepurposeView(model: repurposeModel)
         }
         .sheet(item: Bindable(model.domainTools).emailSetupModel) { setupModel in
             EmailSetupSheetView(model: setupModel, onDone: { model.domainTools.emailSetupModel = nil })
         }
-        .sheet(item: $bindableModel.experimentStatsModel) { statsModel in
+        .sheet(item: Bindable(model.assistants).experimentStatsModel) { statsModel in
             ExperimentStatsSheetView(
                 model: statsModel,
                 deployModel: model.deploy,
@@ -1769,7 +1769,7 @@ struct SiteWindow: View {
                 deployUnavailableReason: {
                     model.publishing.experimentPublishUnavailableReason(sourceDirectory: statsModel.sourceDirectory)
                 },
-                onDone: { model.experimentStatsModel = nil },
+                onDone: { model.assistants.experimentStatsModel = nil },
                 enterGoalPickMode: {
                     model.preview.webView?.evaluateJavaScript("window.anglesite?._enterGoalPickMode?.()")
                 },
@@ -1778,42 +1778,42 @@ struct SiteWindow: View {
                 }
             )
         }
-        .sheet(item: $bindableModel.designInterviewModel) { interviewModel in
+        .sheet(item: Bindable(model.assistants).designInterviewModel) { interviewModel in
             NavigationStack {
                 DesignInterviewPanel(model: interviewModel)
                     .navigationTitle("Design Interview")
                     .toolbar {
                         ToolbarItem(placement: .confirmationAction) {
-                            Button("Done") { model.designInterviewModel = nil }
+                            Button("Done") { model.assistants.designInterviewModel = nil }
                         }
                     }
             }
             .frame(minWidth: 640, minHeight: 420)
         }
-        .sheet(item: $bindableModel.integrationWizardModel) { wizardModel in
+        .sheet(item: Bindable(model.assistants).integrationWizardModel) { wizardModel in
             NavigationStack {
-                IntegrationWizard(model: wizardModel, onClose: { model.integrationWizardModel = nil })
+                IntegrationWizard(model: wizardModel, onClose: { model.assistants.integrationWizardModel = nil })
                     .navigationTitle("Add Integration")
                     .toolbar {
                         ToolbarItem(placement: .cancellationAction) {
-                            Button("Cancel") { model.integrationWizardModel = nil }
+                            Button("Cancel") { model.assistants.integrationWizardModel = nil }
                         }
                     }
             }
         }
-        .sheet(item: $bindableModel.themeApplyWizardModel) { wizardModel in
+        .sheet(item: Bindable(model.assistants).themeApplyWizardModel) { wizardModel in
             NavigationStack {
-                ThemeApplyWizard(model: wizardModel, onDone: { model.themeApplyWizardModel = nil })
+                ThemeApplyWizard(model: wizardModel, onDone: { model.assistants.themeApplyWizardModel = nil })
                     .navigationTitle("Apply a Theme")
                     .toolbar {
                         ToolbarItem(placement: .cancellationAction) {
-                            Button("Cancel") { model.themeApplyWizardModel = nil }
+                            Button("Cancel") { model.assistants.themeApplyWizardModel = nil }
                         }
                     }
             }
         }
-        .sheet(item: $bindableModel.designSettingsModel) { settingsModel in
-            DesignSettingsSheet(model: settingsModel, onClose: { model.designSettingsModel = nil })
+        .sheet(item: Bindable(model.assistants).designSettingsModel) { settingsModel in
+            DesignSettingsSheet(model: settingsModel, onClose: { model.assistants.designSettingsModel = nil })
         }
         // Leaving an editor whose save failed (#2289). Unlike Revert below, Keep Editing is the
         // Return-key default: the owner didn't ask to discard anything, and the lost edits have no
@@ -2270,7 +2270,7 @@ struct SiteWindow: View {
                     await model.effectPlacementController.handlePick(message)
                 },
                 onGoalElementPick: { message in
-                    await model.experimentStatsModel?.goalPickController.handlePick(message)
+                    await model.assistants.experimentStatsModel?.goalPickController.handlePick(message)
                 },
                 // A finished navigation means the page's injected JS — including the overlay's
                 // placement-pick listener — was just thrown away and came back inactive. Cancel

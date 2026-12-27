@@ -138,8 +138,8 @@ struct WebsiteCommands: Commands {
             Button("Safari Verification…") { model?.safariVerification.openSheet() }
                 .disabled(model?.canRunSafariVerification != true)
 
-            Button("Siri AI Readiness…") { model?.openSiriReadiness() }
-                .disabled(model?.canOpenSiriReadiness != true)
+            Button("Siri AI Readiness…") { model?.assistants.openSiriReadiness() }
+                .disabled(model?.assistants.canOpenSiriReadiness != true)
 
             Divider()
 
@@ -152,8 +152,8 @@ struct WebsiteCommands: Commands {
             Button("Email Setup…") { model?.domainTools.presentEmailSetup() }
                 .disabled(model?.domainTools.canOpenEmailSetup != true)
 
-            Button("Add Integration…") { model?.openIntegrationWizard() }
-                .disabled(model?.canOpenIntegrationWizard != true)
+            Button("Add Integration…") { model?.assistants.openIntegrationWizard() }
+                .disabled(model?.assistants.hasSite != true)
 
             Button("Connect for CMS Mode…") { model?.presentMicropubConnect() }
                 .disabled(model?.canOpenMicropubConnect != true)
@@ -161,24 +161,24 @@ struct WebsiteCommands: Commands {
             Button("Effects…") { model?.presentEffects() }
                 .disabled(model?.canOpenEffects != true)
 
-            Button("Apply a Theme…") { model?.openThemeApplyWizard() }
-                .disabled(model?.canOpenThemeApplyWizard != true)
+            Button("Apply a Theme…") { model?.assistants.openThemeApplyWizard() }
+                .disabled(model?.assistants.canOpenThemeApplyWizard != true)
 
-            Button("Design Settings…") { model?.presentDesignSettings() }
-                .disabled(model?.canOpenDesignSettings != true)
+            Button("Design Settings…") { model?.assistants.presentDesignSettings() }
+                .disabled(model?.assistants.hasSite != true)
 
             Menu("Assistant") {
-                Button("Review Copy…") { model?.presentCopyEdit() }
-                    .disabled(model?.canOpenCopyEdit != true)
+                Button("Review Copy…") { model?.assistants.presentCopyEdit() }
+                    .disabled(model?.assistants.hasSite != true)
 
-                Button("Social Media Plan…") { model?.presentSocialPlan() }
-                    .disabled(model?.canOpenSocialPlan != true)
+                Button("Social Media Plan…") { model?.assistants.presentSocialPlan() }
+                    .disabled(model?.assistants.hasSite != true)
 
-                Button("Design Interview…") { model?.presentDesignInterview() }
-                    .disabled(model?.canOpenDesignInterview != true)
+                Button("Design Interview…") { model?.assistants.presentDesignInterview() }
+                    .disabled(model?.assistants.hasSite != true)
 
-                Button("Experiment Results…") { model?.presentExperimentStats() }
-                    .disabled(model?.canOpenExperimentStats != true)
+                Button("Experiment Results…") { model?.assistants.presentExperimentStats() }
+                    .disabled(model?.assistants.hasSite != true)
             }
 
             // The site's private copy (#1266). `origin` decides for a site that has one, so a site on

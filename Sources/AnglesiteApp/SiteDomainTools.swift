@@ -20,7 +20,7 @@ final class SiteDomainTools {
     var connectDomain = ConnectDomainModel()
     var buyDomain = BuyDomainModel()
     /// Non-nil ⟺ the Email Setup wizard is presented (`.sheet(item:)`), same fresh-construction-
-    /// from-the-site pattern as `SiteWindowModel.copyEditModel` (#769). Reachable both from
+    /// from-the-site pattern as `SiteAssistants.copyEditModel` (#769). Reachable both from
     /// Website ▸ Email Setup… (grouped with Domain/Connect a Domain — it writes DNS records,
     /// same as those two, not a content-assistant tool) and from the "Set up email" button in
     /// the Domain sheet.
@@ -60,7 +60,7 @@ final class SiteDomainTools {
     // MARK: - Email Setup
 
     /// Presents the Email Setup wizard (#769), same fresh-construction pattern as
-    /// `SiteWindowModel.presentCopyEdit()`. Prefills the domain field from `anglesite.json`'s
+    /// `SiteAssistants.presentCopyEdit()`. Prefills the domain field from `anglesite.json`'s
     /// declared hostname when the owner has already gone through Domain/Connect a Domain; leaves
     /// it blank otherwise (the wizard itself doesn't require the site to be attached to a domain
     /// yet).

@@ -92,8 +92,6 @@ final class SiteWindowModel {
         guard let siteID = site?.id else { return nil }
         return await conventionsEngine.conventions(siteID: siteID)
     }
-    private let contentIndexerStore: ContentIndexerStore
-    private let integrationOps = IntegrationOperations.live()
     private let restrictedPostPublisher = RestrictedPostPublisher()
     private let contentCreation: ContentCreationWorkflow
     /// Keeps `global.css` following edits to the site's `DESIGN.md` made outside Anglesite's
@@ -179,35 +177,8 @@ final class SiteWindowModel {
         chatPresented = true
         chat?.requestInputFocus()
     }
-    /// Created once the site resolves in `loadAndStart` (needs `siteDirectory`/`configDirectory`),
-    /// same lifecycle as `chat`. Its own `sheetPresented` drives the `.sheet(isPresented:)` in
-    /// `SiteWindow`, following `AuditModel`'s pattern rather than the item-based sheets.
-    var styleGuide: ProjectConventionsModel?
-    /// Non-nil ⟺ the Review Copy sheet is presented (`.sheet(item:)`), following the same
-    /// coupling-presentation-to-the-model pattern as `siriReadinessModel`/`integrationWizardModel`.
-    /// Built fresh each time (`presentCopyEdit`) with a new `ProjectConventionsStore` scoped to
-    /// this site's `configDirectory` — the store is a stateless, file-backed actor (Task 10, #465).
-    var copyEditModel: CopyEditReportModel?
-    /// Non-nil ⟺ the Social Media Plan sheet is presented (`.sheet(item:)`), same coupling and
-    /// fresh-`ProjectConventionsStore` pattern as `copyEditModel` (Task 13, #465).
-    var socialPlanModel: SocialPlanModel?
-    /// Non-nil ⟺ the Repurpose Post sheet is presented (`.sheet(item:)`), same coupling and
-    /// fresh-`ProjectConventionsStore` pattern as `copyEditModel`/`socialPlanModel` (Task 16, #465).
-    var repurposeModel: RepurposeModel?
-    /// Non-nil ⟺ the Design Interview sheet is presented (`.sheet(item:)`), same fresh-
-    /// construction-from-`site` pattern as `copyEditModel`/`socialPlanModel`/`repurposeModel` (#631).
-    var designInterviewModel: DesignInterviewModel?
-    /// Non-nil ⟺ the Experiment Results sheet is presented (`.sheet(item:)`), same fresh-
-    /// construction-from-`site` pattern as `copyEditModel` (#769).
-    var experimentStatsModel: ExperimentStatsModel?
-    /// Non-nil ⟺ the Apply a Theme wizard is presented (`.sheet(item:)`), same coupling as
-    /// `integrationWizardModel` (#1181). Fresh-construction-from-`site` like `designInterviewModel`,
-    /// loading the same bundled `ThemeCatalog` `AssistantSessionAssembler` resolves for
-    /// `SetupThemeTool`.
-    var themeApplyWizardModel: ThemeApplyWizardModel?
-    /// Website ▸ Design Settings… (#2555): the form over the site's `DESIGN.md`, built fresh from
-    /// the site on each open, like `themeApplyWizardModel`.
-    var designSettingsModel: DesignSettingsModel?
+    /// The sheets that help with the site: Style Guide, Review Copy, Apply a Theme and the rest.
+    let assistants: SiteAssistants
     /// The window's `UndoManager`, published down from `SiteWindow`'s
     /// `@Environment(\.undoManager)` so structural content operations (#675) and block-canvas
     /// ops (#1225, Task 9) register for Edit ▸ Undo. Weak + `@ObservationIgnored`: the window
@@ -271,7 +242,7 @@ final class SiteWindowModel {
                             [weak self] side, expected in
                             let landed = await BrandVoiceUndo.restore(
                                 side, expecting: expected, fields: change.fields, engine: engine, store: conventionsStore, siteID: siteID)
-                            await self?.styleGuide?.refresh()
+                            await self?.assistants.styleGuide?.refresh()
                             return landed
                         }
                         await MainActor.run { [weak self] in
@@ -358,12 +329,6 @@ final class SiteWindowModel {
     var startup = StartupProgressModel()
     /// Observed so an already-open window reacts to a `PreviewSiteIntent` navigation request.
     var router = WindowRouter.shared
-    /// Non-nil ⟺ the Siri AI Readiness sheet is presented (`.sheet(item:)`); coupling presentation
-    /// to the model rather than a separate Bool makes an empty, undismissable sheet impossible.
-    var siriReadinessModel: SiriReadinessModel?
-    /// Non-nil ⟺ the Add Integration wizard is presented. Coupling presentation to the model
-    /// (`.sheet(item:)`) prevents an empty sheet if construction somehow lags.
-    var integrationWizardModel: IntegrationWizardModel?
     /// Non-nil ⟺ the single-package dependency fix sheet is presented (`.sheet(item:)`) — the
     /// Security Reports tab's "Update available" action (#975). Since #1962 the site-open
     /// dependency check no longer presents this sheet; it applies its offers directly and reports
@@ -636,7 +601,8 @@ final class SiteWindowModel {
         self.knowledgeIndex = knowledgeIndex
         self.semanticRanker = semanticRanker
         self.conventionsEngine = conventionsEngine
-        self.contentIndexerStore = contentIndexerStore
+        self.assistants = SiteAssistants(
+            contentGraph: contentGraph, conventionsEngine: conventionsEngine, contentIndexerStore: contentIndexerStore)
         self.preview = PreviewModel(
             contentGraph: contentGraph,
             knowledgeIndex: knowledgeIndex,
@@ -658,6 +624,9 @@ final class SiteWindowModel {
         // and receive the run's site id from the model, so there is nothing to rebind on
         // window replay — see CompletionNotificationHub's own doc comment.
         CompletionNotificationHub.wire(deploy: deploy, backup: backup, audit: audit, followers: social.followers)
+        assistants.openSite = { [weak self] in self?.site }
+        assistants.activeRoute = { [weak self] in self?.preview.activeRoute }
+        assistants.registerUndo = { [weak self] mutation in self?.contentUndoCoordinator.register(mutation) }
         domainTools.openSite = { [weak self] in self?.site }
         social.openSite = { [weak self] in self?.site }
         social.publishSite = { [weak self] siteID in
@@ -1001,55 +970,6 @@ final class SiteWindowModel {
         return true
     }
 
-    func openSiriReadiness() {
-        guard siriReadinessModel == nil, let indexer = contentIndexerStore.indexer, let site else { return }
-        siriReadinessModel = SiriReadinessModel(
-            probes: SiriReadinessProbes.site(siteID: site.id, graph: contentGraph, indexer: indexer)
-        )
-    }
-
-    var canOpenSiriReadiness: Bool {
-        contentIndexerStore.indexer != nil && site != nil
-    }
-
-    func openIntegrationWizard() {
-        guard integrationWizardModel == nil, let site else { return }
-        integrationWizardModel = IntegrationWizardModel(service: integrationOps, siteID: site.id)
-    }
-
-    /// Mirrors `canOpenSiriReadiness`/`openSiriReadiness`: the enablement check reuses the exact
-    /// same catalog resolution `openThemeApplyWizard` guards on, so the menu item can never be
-    /// enabled for a click that silently does nothing (#1181 review).
-    var canOpenThemeApplyWizard: Bool { site != nil && resolvedThemeCatalog() != nil }
-
-    /// Presents the Apply a Theme wizard (Website ▸ Apply a Theme…, #1181), same fresh-
-    /// construction-from-`site` pattern as `presentDesignInterview`.
-    func openThemeApplyWizard(settings: AppSettings = .shared, bundle: Bundle = .main) {
-        guard themeApplyWizardModel == nil, let site,
-              let catalog = resolvedThemeCatalog(settings: settings, bundle: bundle) else { return }
-        themeApplyWizardModel = ThemeApplyWizardModel(
-            catalog: catalog,
-            businessType: SiteBusinessType.read(sourceDirectory: site.sourceDirectory) ?? "",
-            package: AnglesitePackage(url: site.packageURL)
-        )
-    }
-
-    /// Best-effort load of the bundled `ThemeCatalog` — same tolerance `AssistantSessionAssembler`
-    /// uses for `SetupThemeTool`, so a missing/unreadable template resolves to `nil` rather than
-    /// crashing. `settings`/`bundle` mirror `TemplateRuntime.resolve(settings:bundle:)`'s own test
-    /// seam (defaulting to the live app values) so tests can point at a fixture template.
-    private func resolvedThemeCatalog(settings: AppSettings = .shared, bundle: Bundle = .main) -> ThemeCatalog? {
-        guard let templateURL = TemplateRuntime.resolve(settings: settings, bundle: bundle).url else { return nil }
-        return try? ThemeCatalog.load(templateURL: templateURL)
-    }
-
-    func openStyleGuide() {
-        guard let styleGuide else { return }
-        Task { await styleGuide.presentSheet() }
-    }
-
-    var canOpenCopyEdit: Bool { site != nil }
-
     /// Website ▸ Open EmDash (#2050): shown on an EmDash site, enabled once its admin URL is known.
     var showsOpenEmDash: Bool { editingSurfaces.externalContentEditor == .emdash }
     var canOpenEmDash: Bool { emdashAdminURL != nil }
@@ -1060,37 +980,8 @@ final class SiteWindowModel {
         NSWorkspace.shared.open(emdashAdminURL)
     }
 
-    /// Presents the Review Copy sheet (#465). Reconstructs a `ProjectConventionsStore` from the
-    /// site's `configDirectory` — the same expression `ProjectConventionsModel.init` uses for
-    /// `styleGuide` at `loadAndStart` (~line 1068) — rather than reaching into that model's
-    /// private store, since the store is a stateless file-backed actor keyed off the directory.
-    func presentCopyEdit() {
-        guard copyEditModel == nil, let site else { return }
-        copyEditModel = CopyEditReportModel(
-            siteID: site.id,
-            sourceDirectory: site.sourceDirectory,
-            conventionsStore: ProjectConventionsStore(configDirectory: site.configDirectory),
-            registerUndo: { [weak self] mutation in self?.contentUndoCoordinator.register(mutation) }
-        )
-    }
-
-    var canOpenSocialPlan: Bool { site != nil }
-
-    var canOpenDesignInterview: Bool { site != nil }
-
-    /// Website ▸ Design Settings… (#2555) needs only a focused site: the form reads the site's
-    /// own `DESIGN.md` and `global.css`.
-    var canOpenDesignSettings: Bool { site != nil }
-
-    /// Presents the design settings form for the focused site.
-    func presentDesignSettings() {
-        guard designSettingsModel == nil, let site else { return }
-        designSettingsModel = DesignSettingsModel(package: AnglesitePackage(url: site.packageURL))
-    }
-
-    /// Website ▸ Effects… (#768, formerly Animations #1007), same shape as `canOpenSocialPlan` —
-    /// gated on a site window being focused, even though the gallery itself only reads the
-    /// bundled template.
+    /// Website ▸ Effects… (#768, formerly Animations #1007): gated on a site window
+    /// being focused, even though the gallery itself only reads the bundled template.
     var canOpenEffects: Bool { site != nil }
 
     /// Presents the Effects gallery sheet (Website ▸ Effects…, #768). Mirrors `presentReader()`'s
@@ -1110,30 +1001,6 @@ final class SiteWindowModel {
         micropubConnectPresented = true
     }
 
-    /// Presents the Social Media Plan sheet (#465), same pattern as `presentCopyEdit`.
-    func presentSocialPlan() {
-        guard socialPlanModel == nil, let site else { return }
-        socialPlanModel = SocialPlanModel(
-            siteID: site.id,
-            sourceDirectory: site.sourceDirectory,
-            conventionsStore: ProjectConventionsStore(configDirectory: site.configDirectory)
-        )
-    }
-
-    /// Presents the Design Interview sheet (#631), same fresh-construction-from-`site` pattern as
-    /// `presentCopyEdit`/`presentSocialPlan`. Builds a standalone `FoundationModelAssistant`
-    /// rather than reusing the site's shared `chat` assistant — the interview is its own
-    /// independent conversation, not a turn appended to the main chat's session/transcript.
-    func presentDesignInterview() {
-        guard designInterviewModel == nil, let site else { return }
-        designInterviewModel = DesignInterviewModel(
-            businessType: SiteBusinessType.read(sourceDirectory: site.sourceDirectory) ?? "",
-            assistant: FoundationModelAssistant(tier: .onDevice),
-            package: AnglesitePackage(url: site.packageURL),
-            siteID: site.id
-        )
-    }
-
     var canOpenWebsiteSettings: Bool { site != nil }
 
     /// Website ▸ Website Settings… (#959): a menu shortcut into the same package `Info.plist`
@@ -1146,38 +1013,6 @@ final class SiteWindowModel {
         let layout = SiteFileTree.layout(for: site.packageURL)
         guard let infoPlist = layout.infoPlist else { return }
         openFile(FileRef(url: infoPlist, group: .metadata, name: "Info.plist"))
-    }
-
-    var canOpenExperimentStats: Bool { site != nil }
-
-    /// Presents the Experiment Results sheet (#769), same fresh-construction pattern as
-    /// `presentCopyEdit`. Kicks off the live-prefill fetch (#1270 §4/§10 slice 4) right after
-    /// presentation — fire-and-forget, since a no-op/failed prefill just leaves the sheet's
-    /// manual-entry fields at their defaults.
-    func presentExperimentStats() {
-        guard experimentStatsModel == nil, let site else { return }
-        let model = ExperimentStatsModel(
-            siteID: site.id, sourceDirectory: site.sourceDirectory, configDirectory: site.configDirectory,
-            currentRoute: preview.activeRoute ?? "/")
-        experimentStatsModel = model
-        Task { await model.loadLivePrefillIfAvailable() }
-    }
-
-    /// Presents the Repurpose Post sheet (#465), same pattern as `presentCopyEdit`/`presentSocialPlan`.
-    func presentRepurpose(slug: String) {
-        guard repurposeModel == nil, let site else { return }
-        repurposeModel = RepurposeModel(
-            siteID: site.id, sourceDirectory: site.sourceDirectory, slug: slug,
-            conventionsStore: ProjectConventionsStore(configDirectory: site.configDirectory)
-        )
-    }
-
-    /// Resolves a Navigator row id to its post's slug, then presents — mirrors `duplicate(id:)`'s
-    /// id→Post resolution pattern for reaching the actor-isolated `SiteContentGraph` from the
-    /// Navigator's context menu, which only carries a `NavigatorItem.id` (Task 16, #465).
-    func presentRepurpose(postRowID id: String) async {
-        guard let post = await contentGraph.post(id: id) else { return }
-        presentRepurpose(slug: post.slug)
     }
 
     /// The `.failed`-state pane's Retry button — same recovery as Site ▸ Start Dev Server (#515),
@@ -1206,7 +1041,7 @@ final class SiteWindowModel {
     func handleSiteChanged() {
         stopFollowingSource()
         pageWeight.open(siteID: site?.id)
-        siriReadinessModel = nil
+        assistants.siteDidChange()
         // Undo records are site-relative paths plus captured contents — replaying a different
         // site into this window makes every pending one meaningless, and applying one would write
         // into the new site (#675).
@@ -1292,12 +1127,8 @@ final class SiteWindowModel {
         sourcePublishGateGeneration = nil
         stopAnsweringRequests()
         chat = nil
-        styleGuide = nil
-        copyEditModel = nil
-        socialPlanModel = nil
-        repurposeModel = nil
+        assistants.windowIsClosing()
         domainTools.emailSetupModel = nil
-        experimentStatsModel = nil
         navigator?.stop()
         navigator = nil
         graphExplorer.stop()
@@ -1386,7 +1217,6 @@ final class SiteWindowModel {
     /// surfaces a clear failure in the sheet rather than disabling the menu item outright.
     var canRunSafariVerification: Bool { site?.isValid == true && !safariVerification.isRunning }
     var canRecheckHealth: Bool { site != nil }
-    var canOpenIntegrationWizard: Bool { site != nil }
     var canOpenPreviewInBrowser: Bool { preview.readyURL != nil }
     var canShowGraph: Bool { site != nil }
     /// Whether "Keep a Copy on Cloudflare" or "Publish to GitHub" can start (#1266).
@@ -1852,7 +1682,7 @@ final class SiteWindowModel {
     @MainActor
     func applyPendingDesignInterviewRequest(for siteID: String) {
         guard router.consumeDesignInterviewRequest(for: siteID) else { return }
-        presentDesignInterview()
+        assistants.presentDesignInterview()
     }
 
     /// Apply (and clear) a pending blocked-publish request for `siteID` (#2288): the owner clicked
@@ -3412,17 +3242,8 @@ final class SiteWindowModel {
             // this pass began (design doc "Runtime refresh").
             preview.restartDevServer()
         }
-        styleGuide = ProjectConventionsModel(
-            engine: conventionsEngine,
-            siteID: resolved.id,
-            siteDirectory: resolved.sourceDirectory,
-            configDirectory: resolved.configDirectory
-        )
-        // Seed the shared engine from any persisted override BEFORE preview.open() below
-        // triggers the runtime's own boot-time rebuild — engine.seed(...) is a no-op once a
-        // value is present, so seeding order matters: seed first, or a restored override is
-        // silently discarded by the runtime's fresh scan (#313).
-        await styleGuide?.seedFromDisk()
+        // Before preview.open() below: see `SiteAssistants.start(for:)` for why the order matters (#313).
+        await assistants.start(for: currentSite)
         preview.open(site: currentSite)
         // #1959: publish this window's runtime as where the source push gate verifies and scans
         // this site — `BackupModel`/`PublishModel` (and a Siri backup of an open site) route
@@ -3504,7 +3325,7 @@ final class SiteWindowModel {
             knowledgeIndex: knowledgeIndex,
             semanticRanker: semanticRanker,
             conventionsEngine: conventionsEngine,
-            integrationService: integrationOps,
+            integrationService: assistants.integrationService,
             proposals: assistantProposals,
             editReviewer: makeEditReviewer(
                 sourceDirectory: currentSite.sourceDirectory, configDirectory: currentSite.configDirectory,
