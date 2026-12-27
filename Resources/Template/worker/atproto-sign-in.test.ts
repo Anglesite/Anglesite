@@ -245,8 +245,21 @@ it("signs a contact in, from the private post back to the private post", async (
   expect((await get(POST, session)).status).toBe(200);
 });
 
+it("lets the form send the site's own origin, which the sign-in checks", async () => {
+  // With `no-referrer`, a browser sends `Origin: null`.
+  expect((await get("/contacts/signin")).headers.get("referrer-policy")).toBe("same-origin");
+});
+
 it("refuses a sign-in that another site starts", async () => {
   expect((await login({ handle: "alice.example.net" }, { origin: "https://evil.example" })).status).toBe(403);
+});
+
+it("doesn't let another site's forms use up a visitor's sign-ins", async () => {
+  const headers = { "CF-Connecting-IP": "2001:db8:1237::3" };
+  for (let i = 0; i < 21; i += 1) {
+    expect((await login({ handle: "x" }, { ...headers, origin: "https://evil.example" })).status).toBe(403);
+  }
+  expect((await login({ handle: "not a handle" }, headers)).status).toBe(303);
 });
 
 it("limits the sign-ins from one address, and starts none when it can't count them", async () => {

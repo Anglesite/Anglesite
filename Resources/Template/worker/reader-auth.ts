@@ -43,9 +43,13 @@ const CALLBACK_PATH = "/contacts/callback";
 /** On the sign-in page's address when the visitor comes back from their account's server. */
 const RETURNED_PARAM = "returned";
 
-/** A site-relative path (starts with `/`, never `//` or a backslash) — an open-redirect guard. */
+/**
+ * A site-relative path — an open-redirect guard. It starts with `/`, never `//`, and has no
+ * backslash, which browsers read as `/`, and no tab or line break, which browsers leave out: they
+ * would read `/<tab>/evil.example` as `//evil.example`.
+ */
 function safeRedirectPath(candidate: string | null): string {
-  if (candidate && candidate.startsWith("/") && !candidate.startsWith("//") && !candidate.includes("\\")) {
+  if (candidate && candidate.startsWith("/") && !candidate.startsWith("//") && !/[\\\t\r\n]/.test(candidate)) {
     return candidate;
   }
   return "/";
@@ -58,7 +62,9 @@ function pageResponse(body: string, status = 200, formAction = "'none'"): Respon
       "content-type": "text/html; charset=utf-8",
       "cache-control": "no-store",
       "content-security-policy": `default-src 'none'; style-src 'unsafe-inline'; form-action ${formAction}; base-uri 'none'; frame-ancestors 'none'`,
-      "referrer-policy": "no-referrer",
+      // Not `no-referrer`: with that, a form here posts with `Origin: null`, and the account
+      // sign-in then refuses it from Safari before 16.4, which sends no `Sec-Fetch-Site` either.
+      "referrer-policy": "same-origin",
       "x-content-type-options": "nosniff",
     },
   });

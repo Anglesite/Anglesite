@@ -88,6 +88,7 @@ import {
   mf2ContentHTML,
   type ExtractedPhoto,
 } from "./render-utils.ts";
+import { isSameOriginRequest } from "@dwk/atproto-oauth";
 import { ATPROTO_LOGIN_PATH, handleAtprotoSignIn, offersAtprotoSignIn } from "./atproto-sign-in.ts";
 import { handleReaderCallback, handleReaderSignin } from "./reader-auth.ts";
 import {
@@ -2337,9 +2338,13 @@ ${hidden}
 
 /** Sign-in for a contact with a Bluesky handle (#1237). A plain 404 while the owner has it off. */
 async function handleAccountSignIn(request: Request, env: WorkerEnv, ctx: ExecutionContext): Promise<Response> {
+  const { origin, pathname } = new URL(request.url);
   if (
     offersAtprotoSignIn(request, env)
-    && new URL(request.url).pathname === ATPROTO_LOGIN_PATH
+    && pathname === ATPROTO_LOGIN_PATH
+    // The package refuses a form of another website. Not counted, or that website could use up the
+    // visitor's attempts.
+    && isSameOriginRequest(request, origin)
     && await isSignInRateLimited(request, env, "atproto-sign-in", ACCOUNT_SIGN_IN_MAX_PER_WINDOW)
   ) {
     return new Response("Too Many Requests", { status: 429 });
