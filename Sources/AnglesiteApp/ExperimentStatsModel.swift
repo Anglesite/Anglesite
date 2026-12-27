@@ -483,7 +483,7 @@ final class ExperimentStatsModel: Identifiable {
 
     /// The conclude action awaiting owner confirmation, or `nil` when none is pending — drives
     /// `ExperimentRunningStatusView`'s `.confirmationDialog`, same optional-state-driven shape as
-    /// `SiteWindowModel.deleteConfirmation`.
+    /// `SiteContentActions.deleteConfirmation`.
     var pendingConclude: ExperimentHistoryStore.Outcome.Decision?
 
     /// Set while `confirmConclude()`'s async work is in flight — gates the sheet's Done button and
