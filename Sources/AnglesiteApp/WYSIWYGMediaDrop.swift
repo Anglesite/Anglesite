@@ -18,7 +18,7 @@ func insertDroppedMedia(
     logCenter: LogCenter = .shared,
     resolveTarget: () async -> Result<WYSIWYGDropTargetPayload, WYSIWYGDropTargetFailure>
 ) async {
-    guard let entry = WYSIWYGCanvasController.mediaPlayerEntry(for: kind),
+    guard let entry = WYSIWYGBlockPalette.mediaPlayer(for: kind),
           let srcProp = entry.props.first(where: { $0.fileKind == kind })?.name
     else {
         await logCenter.append(
@@ -54,8 +54,8 @@ func insertDroppedMedia(
     }
     canvas.trackMedia([path])
     let content = BlockNodeContent(
-        kind: entry.kind, componentName: entry.componentName, props: [srcProp: .string(path)], slots: [:], sourceSpan: [0, 0],
-        manifestName: entry.manifestName)
+        kind: entry.item.block.kind, componentName: entry.componentName, props: [srcProp: .string(path)], slots: [:], sourceSpan: [0, 0],
+        manifestName: entry.item.block.manifestName)
     let actionName = kind == .audio ? String(localized: "Add Sound") : String(localized: "Add Video")
     let result = await canvas.insertBlockAndSelect(
         parentId: target.parentId, slot: target.slot, index: target.index, newId: UUID().uuidString,

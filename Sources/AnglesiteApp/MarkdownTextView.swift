@@ -117,6 +117,9 @@ private struct EditorFocusSentinel: NSViewRepresentable {
         controller.turnSelection = { [weak view] id in
             view?.slashMenu.turnSelection(into: id)
         }
+        controller.insertBlock = { [weak view] id in
+            view?.slashMenu.insert(id)
+        }
         return view
     }
 

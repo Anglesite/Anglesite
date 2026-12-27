@@ -5,6 +5,7 @@ import { KeyboardNavigation } from "../keyboard-nav.js";
 import { TextNavigation } from "../text-navigation.js";
 import { BlockTyping } from "../block-typing.js";
 import { SlashMenu } from "../slash-menu.js";
+import { CodeTyping } from "../code-typing.js";
 import { MarkdownTyping } from "../markdown-typing.js";
 import { PasteHandler } from "../paste.js";
 import type { SlashMenuItem, SlashMenuState } from "../slash-menu.js";
@@ -322,6 +323,7 @@ let disposeStamping: (() => void) | null = null;
 let disposeSetAside: (() => void) | null = null;
 let disposeSelection: (() => void) | null = null;
 let textNavigation: TextNavigation | null = null;
+let codeTyping: CodeTyping | null = null;
 let markdownTyping: MarkdownTyping | null = null;
 let disposeTypingFailure: (() => void) | null = null;
 let disposeScroll: (() => void) | null = null;
@@ -355,6 +357,8 @@ function disposeMounted(): void {
   textNavigation = null;
   window.__anglesiteWysiwygBlockTyping?.dispose();
   window.__anglesiteWysiwygBlockTyping = undefined;
+  codeTyping?.dispose();
+  codeTyping = null;
   markdownTyping?.dispose();
   markdownTyping = null;
   window.__anglesiteWysiwygPaste?.dispose();
@@ -483,7 +487,8 @@ function showEmptyText(): void {
   const style = document.createElement("style");
   style.id = id;
   style.textContent =
-    `[${BLOCK_ID_ATTR}]:is(p, h1, h2, h3, h4, h5, h6, li, dt, dd):empty::before { content: "\\200b"; }`;
+    `[${BLOCK_ID_ATTR}]:is(p, h1, h2, h3, h4, h5, h6, li, dt, dd, th, td, pre):empty::before,
+    [${BLOCK_ID_ATTR}]:is(pre) > code:only-child:empty::before { content: "\\200b"; }`;
   document.head.appendChild(style);
 }
 
@@ -612,6 +617,8 @@ window.__anglesiteWysiwygMount = {
       engine, window.__anglesiteWysiwygRichTextEditor, document, () => showToast(t("keyboard.lockedText")));
     // Return starts a new paragraph, Backspace joins two (#2831).
     const typing = new BlockTyping(engine, window.__anglesiteWysiwygRichTextEditor);
+    // Return and Tab have another meaning in code, so its keys come first (#2831).
+    codeTyping = new CodeTyping(window.__anglesiteWysiwygRichTextEditor, typing);
     // `/` opens a list of blocks (#2831), before `BlockTyping` so that its keys come first. Only for
     // a host that has a native list to show it in.
     if (slashMenuItems.length > 0) {

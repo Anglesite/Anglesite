@@ -98,7 +98,9 @@ export class SelectionToolbar {
 
   /** Shows the bar for the text that is selected now, or closes it. */
   refresh = (): void => {
-    const context = this.#isPressed || this.#richText.isHoldingForLinkEdit
+    // Code has no formats, and a rewrite would break it.
+    const isInCode = this.#richText.activeElement?.localName === "pre";
+    const context = this.#isPressed || isInCode || this.#richText.isHoldingForLinkEdit
       ? null : this.#richText.currentSelectionContext(this.#doc);
     if (!context) {
       this.#close();

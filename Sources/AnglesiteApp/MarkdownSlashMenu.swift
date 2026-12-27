@@ -176,6 +176,19 @@ final class MarkdownSlashMenu: NSObject {
         }
     }
 
+    /// Insert menu: the new block `id` at the caret, by the rules of `MarkdownSlashCommand.insert`.
+    func insert(_ id: String) {
+        guard let textView, textView.isEditable, let text = textView.textStorage?.mutableString else { return }
+        guard let edit = MarkdownSlashCommand.insert(
+            id, at: NSMaxRange(textView.selectedRange()), in: text, isWholeFile: isWholeFile)
+        else {
+            NSSound.beep() // code, or the frontmatter
+            return
+        }
+        close()
+        apply(edit, in: textView)
+    }
+
     private func apply(_ edit: MarkdownSlashCommand.Edit, in textView: NSTextView) {
         // One Undo step of its own, that gives back what was typed.
         textView.breakUndoCoalescing()
