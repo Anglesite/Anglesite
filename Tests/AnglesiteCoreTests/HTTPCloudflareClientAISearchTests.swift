@@ -10,7 +10,7 @@ struct HTTPCloudflareClientAISearchTests {
         let createJSON = #"{"success":true,"errors":[],"result":{"id":"example-com"}}"#
         let client = HTTPCloudflareClient(transport: spyTransport([
             "/accounts?per_page=1": (200, accountsJSON),
-            "/ai-search/instances": (200, createJSON),
+            "/ai-search/namespaces/default/instances": (200, createJSON),
         ], spy: spy))
 
         let instance = try await client.createAISearchInstance(
@@ -19,7 +19,7 @@ struct HTTPCloudflareClientAISearchTests {
         #expect(instance.id == "example-com")
         #expect(instance.name == "example-com")
         let postReq = try #require(spy.requests.first { $0.httpMethod == "POST" })
-        #expect(postReq.url?.path.hasSuffix("/accounts/acct1/ai-search/instances") == true)
+        #expect(postReq.url?.path.hasSuffix("/accounts/acct1/ai-search/namespaces/default/instances") == true)
         let body = try #require(postReq.httpBody.flatMap { try? JSONSerialization.jsonObject(with: $0) as? [String: Any] })
         #expect(body["id"] as? String == "example-com")
         #expect(body["type"] as? String == "web-crawler")
@@ -32,7 +32,7 @@ struct HTTPCloudflareClientAISearchTests {
         let errorJSON = #"{"success":false,"errors":[{"code":7028,"message":"missing_sitemap: no sitemap found for source"}],"result":null}"#
         let client = HTTPCloudflareClient(transport: fakeTransport([
             "/accounts?per_page=1": (200, accountsJSON),
-            "/ai-search/instances": (400, errorJSON),
+            "/ai-search/namespaces/default/instances": (400, errorJSON),
         ]))
         await #expect(throws: AISearchProvisionError.missingSitemap) {
             try await client.createAISearchInstance(domain: "example.com", instanceID: "example-com", apiToken: "t")
@@ -45,7 +45,7 @@ struct HTTPCloudflareClientAISearchTests {
         let errorJSON = #"{"success":false,"errors":[{"code":7022,"message":"An instance with this name already exists in the namespace."}],"result":null}"#
         let client = HTTPCloudflareClient(transport: fakeTransport([
             "/accounts?per_page=1": (200, accountsJSON),
-            "/ai-search/instances": (400, errorJSON),
+            "/ai-search/namespaces/default/instances": (400, errorJSON),
         ]))
         await #expect(throws: AISearchProvisionError.instanceAlreadyExists) {
             try await client.createAISearchInstance(domain: "example.com", instanceID: "example-com", apiToken: "t")
@@ -58,7 +58,7 @@ struct HTTPCloudflareClientAISearchTests {
         let errorJSON = #"{"success":false,"errors":[{"code":7003,"message":"instance already exists"}],"result":null}"#
         let client = HTTPCloudflareClient(transport: fakeTransport([
             "/accounts?per_page=1": (200, accountsJSON),
-            "/ai-search/instances": (400, errorJSON),
+            "/ai-search/namespaces/default/instances": (400, errorJSON),
         ]))
         await #expect(throws: CloudflareError.api(message: "instance already exists")) {
             try await client.createAISearchInstance(domain: "example.com", instanceID: "example-com", apiToken: "t")
@@ -70,7 +70,7 @@ struct HTTPCloudflareClientAISearchTests {
         let accountsJSON = #"{"success":true,"errors":[],"result":[{"id":"acct1"}]}"#
         let client = HTTPCloudflareClient(transport: fakeTransport([
             "/accounts?per_page=1": (200, accountsJSON),
-            "/ai-search/instances": (400, "<html>Bad Request</html>"),
+            "/ai-search/namespaces/default/instances": (400, "<html>Bad Request</html>"),
         ]))
         await #expect(throws: CloudflareError.http(status: 400)) {
             try await client.createAISearchInstance(domain: "example.com", instanceID: "example-com", apiToken: "t")
@@ -82,7 +82,7 @@ struct HTTPCloudflareClientAISearchTests {
         let accountsJSON = #"{"success":true,"errors":[],"result":[{"id":"acct1"}]}"#
         let client = HTTPCloudflareClient(transport: fakeTransport([
             "/accounts?per_page=1": (200, accountsJSON),
-            "/ai-search/instances": (403, #"{"success":false,"errors":[{"message":"missing scope"}]}"#),
+            "/ai-search/namespaces/default/instances": (403, #"{"success":false,"errors":[{"message":"missing scope"}]}"#),
         ]))
         await #expect(throws: CloudflareError.unauthorized) {
             try await client.createAISearchInstance(domain: "example.com", instanceID: "example-com", apiToken: "t")
@@ -96,13 +96,13 @@ struct HTTPCloudflareClientAISearchTests {
         let getJSON = #"{"success":true,"errors":[],"result":{"source":"example.com"}}"#
         let client = HTTPCloudflareClient(transport: spyTransport([
             "/accounts?per_page=1": (200, accountsJSON),
-            "/ai-search/instances/example-com": (200, getJSON),
+            "/ai-search/namespaces/default/instances/example-com": (200, getJSON),
         ], spy: spy))
 
         let source = try await client.aiSearchInstanceSource(instanceID: "example-com", apiToken: "test-token")
 
         #expect(source == "example.com")
         let getReq = try #require(spy.requests.first { $0.httpMethod == "GET" && $0.url?.path.contains("ai-search") == true })
-        #expect(getReq.url?.path.hasSuffix("/accounts/acct1/ai-search/instances/example-com") == true)
+        #expect(getReq.url?.path.hasSuffix("/accounts/acct1/ai-search/namespaces/default/instances/example-com") == true)
     }
 }
