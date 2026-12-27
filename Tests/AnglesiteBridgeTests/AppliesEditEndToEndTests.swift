@@ -247,4 +247,83 @@ final class AppliesEditEndToEndTests {
 
         await mcp.stop()
     }
+
+    @Test(
+        "replaceBlocks end to end splits a paragraph, and its inverse gives back the same bytes",
+        .enabled(
+            if: E2EPrerequisites.prerequisitesMet,
+            "requires the sibling Anglesite plugin checkout with a complete install (ANGLESITE_PLUGIN_PATH, or ../anglesite-skills — run `npm install` in the plugin so sharp is present) and a Node ≥22 binary"
+        )
+    )
+    func replaceBlocksRoundTrip() async throws {
+        let pluginRoot = try #require(E2EPrerequisites.locateSiblingPlugin())
+        let node = try #require(E2EPrerequisites.locateNode())
+        let serverPath = pluginRoot.appendingPathComponent("server/index.mjs")
+
+        // The attribute, the comment and the uneven spaces are there to show that only the split
+        // paragraph changes.
+        let original = """
+        <h1>\(Self.editableHeading)</h1>
+        <!-- keep me -->
+        <p class="lead">One<br>two   three</p>
+          <p>Stable paragraph for context.</p>
+
+        """
+        let path = "src/pages/index.astro"
+        let pagePath = tmpSite.appendingPathComponent(path)
+        try original.write(to: pagePath, atomically: true, encoding: .utf8)
+
+        let supervisor = ProcessSupervisor()
+        let mcp = MCPClient(supervisor: supervisor, logCenter: LogCenter())
+        try await mcp.start(
+            executable: node,
+            arguments: [serverPath.path],
+            environment: ["ANGLESITE_PROJECT_ROOT": tmpSite.path],
+            source: "mcp:e2e-replace-blocks",
+            readyTimeout: 120  // loaded CI runners can take most of a minute to boot Node
+        )
+        defer { Task { await mcp.stop() } }
+
+        let pageModelClient = PageModelClient(mcpClient: { mcp })
+        let page = try await pageModelClient.fetch(path: path)
+        let model = PageModelBlockAdapter.adapt(page)
+        let transport = SidecarWYSIWYGHostTransport(
+            path: path, pageModelClient: pageModelClient,
+            editRouter: MCPApplyEditRouter(mcpClient: { mcp }), rootId: page.tree.id)
+
+        // Return after "two", as the editor sends it: both halves keep the paragraph's attributes.
+        let paragraph = try #require(model.rootIds.compactMap { model.blocks[$0] }.first { $0.props["class"] != nil })
+        #expect(paragraph.richText?.contains(.lineBreak) == true)
+        func text(_ id: BlockId, _ runs: [RichTextRun]) -> BlockNode {
+            BlockNode(id: id, kind: .text, componentName: "p", props: [:], slots: [:], sourceSpan: [0, 0], richText: runs)
+        }
+        let op = Op.replaceBlocks(
+            parentId: rootParentID, slot: "default", removed: [paragraph],
+            inserted: [
+                NewBlock(
+                    text(paragraph.id, [RichTextRun(kind: .text, text: "One"), .lineBreak, RichTextRun(kind: .text, text: "two")]),
+                    attrsFrom: paragraph.id),
+                NewBlock(text("new", [RichTextRun(kind: .text, text: "three")]), attrsFrom: paragraph.id),
+            ])
+        let (result, serverInverse) = await transport.sendOpReportingServerInverse(
+            OpEnvelope(id: "e2e-replace-blocks-1", targetVersion: model.version, op: op))
+        guard case .applied(let split) = result else {
+            Issue.record("expected the split to be applied, got \(result)"); return
+        }
+        #expect(split.rootIds.count == model.rootIds.count + 1)
+        let after = try String(contentsOf: pagePath, encoding: .utf8)
+        #expect(after.contains(#"<p class="lead">One<br />two</p>"#), "page after the split: \(after)")
+        #expect(after.contains(#"<p class="lead">three</p>"#), "page after the split: \(after)")
+        #expect(after.contains("<!-- keep me -->"))
+
+        // Undo sends the sidecar's own inverse back.
+        let inverse = try #require(serverInverse, "the reply to replaceBlocks has no inverse, so Undo can't work")
+        let (undone, _) = await transport.applyServerInverse(inverse, requestId: "e2e-replace-blocks-2")
+        guard case .applied = undone else {
+            Issue.record("expected the inverse to be applied, got \(undone)"); return
+        }
+        #expect(try Data(contentsOf: pagePath) == Data(original.utf8), "Undo must give back the same bytes")
+
+        await mcp.stop()
+    }
 }

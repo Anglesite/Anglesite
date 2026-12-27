@@ -7,7 +7,7 @@
 # This folder is deployable by itself, so nothing here may COPY from outside of it.
 
 # Pinned by scripts/pin-cloudflare-canonical-image.sh.
-ARG CANONICAL_IMAGE=ghcr.io/anglesite/anglesite-devserver@sha256:136b6e8bbd74cfb426cccc10d49ddb24cd18f5e6a6acc97f40ef8da16095c24f
+ARG CANONICAL_IMAGE=ghcr.io/anglesite/anglesite-devserver@sha256:5c44df7b388643a2faefd019c031a23e805bb27061fa21ce22a8a31a5b1c381f
 FROM ${CANONICAL_IMAGE}
 
 # Node runs these TypeScript files as they are: they only use syntax that it can strip.
