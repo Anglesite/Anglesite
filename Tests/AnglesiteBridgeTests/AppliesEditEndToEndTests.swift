@@ -291,7 +291,7 @@ final class AppliesEditEndToEndTests {
             path: path, pageModelClient: pageModelClient,
             editRouter: MCPApplyEditRouter(mcpClient: { mcp }), rootId: page.tree.id)
 
-        // Return after "two", as the editor sends it: the first half keeps the paragraph's attributes.
+        // Return after "two", as the editor sends it: both halves keep the paragraph's attributes.
         let paragraph = try #require(model.rootIds.compactMap { model.blocks[$0] }.first { $0.props["class"] != nil })
         #expect(paragraph.richText?.contains(.lineBreak) == true)
         func text(_ id: BlockId, _ runs: [RichTextRun]) -> BlockNode {
@@ -303,7 +303,7 @@ final class AppliesEditEndToEndTests {
                 NewBlock(
                     text(paragraph.id, [RichTextRun(kind: .text, text: "One"), .lineBreak, RichTextRun(kind: .text, text: "two")]),
                     attrsFrom: paragraph.id),
-                NewBlock(text("new", [RichTextRun(kind: .text, text: "three")])),
+                NewBlock(text("new", [RichTextRun(kind: .text, text: "three")]), attrsFrom: paragraph.id),
             ])
         let (result, serverInverse) = await transport.sendOpReportingServerInverse(
             OpEnvelope(id: "e2e-replace-blocks-1", targetVersion: model.version, op: op))
@@ -313,7 +313,7 @@ final class AppliesEditEndToEndTests {
         #expect(split.rootIds.count == model.rootIds.count + 1)
         let after = try String(contentsOf: pagePath, encoding: .utf8)
         #expect(after.contains(#"<p class="lead">One<br />two</p>"#), "page after the split: \(after)")
-        #expect(after.contains("<p>three</p>"), "page after the split: \(after)")
+        #expect(after.contains(#"<p class="lead">three</p>"#), "page after the split: \(after)")
         #expect(after.contains("<!-- keep me -->"))
 
         // Undo sends the sidecar's own inverse back.
