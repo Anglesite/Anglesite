@@ -3592,11 +3592,9 @@ final class SiteWindowModel {
         // Available", "Site Scripts Customized") asked the owner to adjudicate semver ranges and
         // raw file paths; #1053 already says the app knows the answer for these.
         //
-        // One implementation for this windowed path and the headless App Intents path
-        // (`SiteOperations.deploy` → `ExistingSiteMigration.runNoninteractively`): app-owned files
-        // are created/refreshed/restored identically on both; only the one genuinely ambiguous
-        // item — a hand-authored `security.txt` the checker can't classify — is a question, and
-        // here it's asked through the Adopt/Preserve sheet (#745).
+        // App-owned files are created, refreshed or restored. Only the one genuinely ambiguous
+        // item, a hand-authored `security.txt` the checker can't classify, is a question: the
+        // Adopt/Preserve sheet (#745).
         let migration = await ExistingSiteMigration.run(
             sourceDirectory: resolved.sourceDirectory,
             configDirectory: resolved.configDirectory,

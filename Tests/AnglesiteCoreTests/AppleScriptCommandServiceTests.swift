@@ -261,9 +261,6 @@ private struct FakeSiteOperations: SiteOperationsService {
     func deploy(site: SiteStore.Site, onProgress: ProgressHandler?) async -> DeployCommand.Result { deployResult }
     func backup(site: SiteStore.Site, onProgress: ProgressHandler?) async -> BackupCommand.Result { backupResult }
     func audit(site: SiteStore.Site, onProgress: ProgressHandler?) async -> AuditCommand.Result { auditResult }
-    func provisionSocialWorker(site: SiteStore.Site) async -> SocialWorkerProvisionCommand.Result {
-        .failed(reason: "unstubbed social worker provisioning", exitCode: nil, resources: .init())
-    }
 }
 
 private struct FakeContentOperations: ContentOperationsService {

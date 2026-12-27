@@ -1554,14 +1554,10 @@ final class DeployModel {
             )
         }
         if let notice = DeployCoordinator.activeWorkerIDsFallbackNotice(source: activationPlan.activeWorkerIDsSource) {
-            // Mirrors SiteOperations.deployWithWorkerComposition's identical notice — shared text
-            // via DeployCoordinator so the two paths can't drift (#708 review feedback's idiom).
             await logCenter.append(source: "deploy:\(siteID)", stream: .stdout, text: notice)
         }
         let workers = activationPlan.workers
         if let warning = WorkerActivation.missingDescriptorWarning(unresolvedIDs: activationPlan.unresolvedIDs) {
-            // Mirrors SiteOperations.deployWithWorkerComposition's identical warning — shared
-            // text via WorkerActivation so the two paths can't drift (#708 review feedback).
             await logCenter.append(source: "deploy:\(siteID)", stream: .stderr, text: warning)
         }
 
@@ -1717,8 +1713,7 @@ final class DeployModel {
         let workerSiteName = DeployCoordinator.resolveWorkerSiteName(
             siteDirectory: siteDirectory, siteID: siteID, siteName: siteName
         )
-        // Every per-site setting the Worker is composed with (#2606), read the same way for a
-        // publish from Shortcuts, Siri or AppleScript.
+        // Every per-site setting the Worker is composed with (#2606).
         let details = SitePublishDetails(settings: settings, siteDirectory: siteDirectory)
         // The handle this deploy will actually serve (override-or-hostname-default, #1239) — used
         // below to advance the `lastDeployedAPUsername` baseline, distinct from

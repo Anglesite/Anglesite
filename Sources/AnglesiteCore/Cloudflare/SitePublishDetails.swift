@@ -3,11 +3,9 @@ import Foundation
 /// Everything a site's own settings add to the Worker that a publish composes, read in one place
 /// (#2606).
 ///
-/// `Config/cloudflare.config.ts` is written again on every publish, so a setting that a publish path
-/// forgets to pass is removed from the live site. The app's Publish Site (`DeployModel`) and the
-/// Shortcuts, Siri and AppleScript publish (``SiteOperations``) both build this value and hand it
-/// to the `provision(…details:…)` overload below, so neither can leave out a setting the other
-/// sends. Add a new per-site setting here, not at the two call sites.
+/// `Config/cloudflare.config.ts` is written again on every publish, so a setting that the publish
+/// forgets to pass is removed from the live site. `DeployModel` builds this value and hands it to
+/// the `provision(…details:…)` overload below. Add a new per-site setting here, not there.
 public struct SitePublishDetails: Sendable, Equatable {
     /// See ``DeployCoordinator/resolveSiteURL(siteDirectory:)``.
     public let siteURL: String?

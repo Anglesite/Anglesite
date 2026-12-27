@@ -120,8 +120,8 @@ public enum WorkerActivation {
     /// Active ids `activeDescriptors` couldn't resolve against the catalog — a fully-empty
     /// catalog (no fetch has ever succeeded) is the common case, but a *partial* catalog missing
     /// just one active id (a stale id, or an entry a newer `catalog.json` removed) hits this too.
-    /// Both deploy paths (`DeployModel.runDeploy`, `SiteOperations.deployWithWorkerComposition`)
-    /// check this — not just `catalog.isEmpty` — so a partial mismatch isn't silent either.
+    /// `DeployModel.runDeploy` checks this, not just `catalog.isEmpty`, so a partial mismatch isn't
+    /// silent either.
     public static func unresolvedActiveIDs(activeIDs: Set<String>, resolved: [WorkerDescriptor]) -> Set<String> {
         activeIDs.subtracting(Set(resolved.map(\.id)))
     }

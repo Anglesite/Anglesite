@@ -39,9 +39,6 @@ struct RemotePublishTests {
         func audit(site: SiteStore.Site, onProgress: ProgressHandler?) async -> AuditCommand.Result {
             .failed(reason: "not used", exitCode: nil, logTail: [])
         }
-        func provisionSocialWorker(site: SiteStore.Site) async -> SocialWorkerProvisionCommand.Result {
-            .failed(reason: "not used", exitCode: nil, resources: .init())
-        }
     }
 
     private final class Counter: Sendable {

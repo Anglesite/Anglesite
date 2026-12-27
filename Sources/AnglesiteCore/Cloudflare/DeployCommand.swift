@@ -240,7 +240,7 @@ public actor DeployCommand {
         // #2050/#2103: an EmDash site is server-rendered, so a static target (build `dist/`, scan,
         // publish) would replace the live site with one that has none of its articles, and an
         // Anglesite site has no EmDash to render from. The target must match the site's kind.
-        // Refused first, below every UI gate, so Shortcuts and headless deploys are covered too.
+        // Refused first, below every UI gate, so a publish from Shortcuts is covered too.
         if let reason = SiteEditingSurfaces.deployRefusal(
             sourceDirectory: siteDirectory, serverRendered: target.rendersOnServer) {
             return .failed(reason: reason, exitCode: nil)
@@ -254,8 +254,7 @@ public actor DeployCommand {
         // it imports) against the app's own copy, in the host repo and in whatever copy the
         // executor actually runs the scan from. A mismatch refuses this deploy, restores the
         // app's copy, commits it, and tells the owner in owner terms; there is no keep-mine and
-        // no override. This is the one implementation for every deploy path (GUI and headless
-        // App Intents both reach `deploy` through `SocialWorkerProvisionCommand.provision`).
+        // no override.
         let scriptsOutcome = await AppOwnedScriptsGate.enforce(
             sourceDirectory: siteDirectory, configDirectory: configDirectory,
             templateDirectory: templateDirectory(),

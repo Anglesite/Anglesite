@@ -32,7 +32,7 @@ public enum DeployCoordinator {
         public let workers: [WorkerDescriptor]
         /// Active ids `workers` couldn't resolve against the catalog — the caller decides whether
         /// to surface `WorkerActivation.missingDescriptorWarning` for this (`DeployModel` logs it
-        /// to the debug pane, mirroring `SiteOperations.deployWithWorkerComposition`).
+        /// to the debug pane).
         public let unresolvedIDs: Set<String>
         /// Where the settings-activated ids in `effectiveActiveIDs` were resolved from (#1172) —
         /// the caller decides whether to surface `activeWorkerIDsFallbackNotice` for this, the
@@ -463,9 +463,8 @@ public enum DeployCoordinator {
     /// The handle change this publish would make that the owner hasn't confirmed, or `nil` when it
     /// can go ahead — the disk and network half of
     /// ``DeployCoordinator/activityPubHandleRenameNeedsConfirmation(lastDeployedUsername:resolvedUsername:isLocked:acknowledgedUsername:)``.
-    /// `DeployModel` asks the owner; ``SiteOperations``, with no one to ask, stops the publish
-    /// (#2606). Call it only when the ActivityPub worker is active. Followers are looked up only
-    /// when the handle did change.
+    /// `DeployModel` asks the owner. Call it only when the ActivityPub worker is active. Followers are
+    /// looked up only when the handle did change.
     public static func unconfirmedActivityPubHandleRename(
         settings: SiteSettings, siteDirectory: URL, configDirectory: URL
     ) async -> (from: String, to: String)? {

@@ -1,6 +1,7 @@
 // The `typography` and `lang` settings for the entries of an older Markdown site (#2741, #2766).
 // Portable target: pure Foundation, run by the Linux CI leg. What the change does to a real build
 // is checked by scripts/check-older-sites.sh.
+import AnglesiteTestSupport
 import Foundation
 import Testing
 @testable import AnglesiteCore
