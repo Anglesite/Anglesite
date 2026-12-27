@@ -98,10 +98,10 @@ struct SetupTasksPanel: View {
         case (_, .cannotStart), (.hosting, .inProgress(.publishing)):
             EmptyView()
         case (.hosting, .done):
-            Button("Publish Again…") { model.deploySite() }
+            Button("Publish Again…") { model.publishing.deploySite() }
                 .disabled(!model.canRunDeploy)
         case (.hosting, _):
-            Button("Publish Site…") { model.deploySite() }
+            Button("Publish Site…") { model.publishing.deploySite() }
                 .disabled(!model.canRunDeploy)
         case (.address, .notStarted):
             Button("Connect a Domain…") { model.connectDomain.openSheet() }

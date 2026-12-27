@@ -29,7 +29,7 @@ struct WindowSheetBridge: NSViewRepresentable {
         /// Points the model at the window this view is in, and listens for that window's sheets.
         func connect() {
             NotificationCenter.default.removeObserver(self, name: NSWindow.didEndSheetNotification, object: nil)
-            model?.isSheetShowing = { [weak self] in self?.window?.attachedSheet != nil }
+            model?.publishing.isSheetShowing = { [weak self] in self?.window?.attachedSheet != nil }
             guard let window else { return }
             NotificationCenter.default.addObserver(
                 self, selector: #selector(sheetDidEnd(_:)), name: NSWindow.didEndSheetNotification, object: window)
@@ -37,7 +37,7 @@ struct WindowSheetBridge: NSViewRepresentable {
 
         @objc private func sheetDidEnd(_ notification: Notification) {
             // On the next turn, once the window has let go of the sheet.
-            Task { @MainActor [weak model] in model?.sheetDidClose() }
+            Task { @MainActor [weak model] in model?.publishing.sheetDidClose() }
         }
     }
 }

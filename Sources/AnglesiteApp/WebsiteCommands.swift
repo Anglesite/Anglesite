@@ -58,25 +58,25 @@ struct WebsiteCommands: Commands {
 
             // "Publish" is the user-facing verb (Personal Publishing OS, #334); the
             // pre-deploy check still gates it, no override (spec §2.9).
-            Button("Publish Site…") { model?.deploySite() }
+            Button("Publish Site…") { model?.publishing.deploySite() }
                 .keyboardShortcut("p", modifiers: [.command, .shift])
                 .disabled(model?.canRunDeploy != true)
 
             // #2781: enabled for every site. The sheet says why when a site can't have drafts.
-            Button("Share a Draft…") { model?.showShareDraft() }
-                .disabled(model?.canShareDraft != true)
+            Button("Share a Draft…") { model?.publishing.showShareDraft() }
+                .disabled(model?.publishing.canShareDraft != true)
 
             // #2213: hold background publishing, per site, across relaunches. One item that
             // names what it will do, the way Mac menus toggle a state.
-            if model?.isPublishingPaused == true {
-                Button("Resume Publishing") { model?.resumePublishing() }
-                    .disabled(model?.canResumePublishing != true)
+            if model?.publishing.isPublishingPaused == true {
+                Button("Resume Publishing") { model?.publishing.resumePublishing() }
+                    .disabled(model?.publishing.canResumePublishing != true)
             } else {
-                Button("Pause Automatic Publishing") { model?.pauseAutomaticPublishing() }
-                    .disabled(model?.canPauseAutomaticPublishing != true)
+                Button("Pause Automatic Publishing") { model?.publishing.pauseAutomaticPublishing() }
+                    .disabled(model?.publishing.canPauseAutomaticPublishing != true)
             }
-            Button("Earlier Versions…") { model?.showEarlierVersions() }
-                .disabled(model?.canShowEarlierVersions != true)
+            Button("Earlier Versions…") { model?.publishing.showEarlierVersions() }
+                .disabled(model?.publishing.canShowEarlierVersions != true)
 
             Button("Recheck Readiness") { model?.recheckHealth() }
                 .disabled(model?.canRecheckHealth != true)

@@ -338,11 +338,11 @@ final class ExperimentStatsModel: Identifiable {
     ///
     /// `deploy` takes **no arguments** on purpose (#1518 review, C2). An earlier shape handed it
     /// the site id, directories, and routes, which invited the call site to reconstruct arguments
-    /// only `SiteWindowModel.deploySite()` knows how to build correctly — and it got them wrong:
+    /// only `SitePublishing.deploySite()` knows how to build correctly — and it got them wrong:
     /// `Source/` passed as the config directory (app-owned state must never live in the git repo),
     /// and a two-element `currentRoutes` that would have overwritten the site's whole
     /// `DeployedRoutesSnapshot` with just the experiment's two pages. The closure now simply calls
-    /// `SiteWindowModel.deploySite()`, the one production deploy path.
+    /// `SitePublishing.deploySite()`, the one production deploy path.
     ///
     /// - Parameter unavailableReason: Non-`nil` when `deploy` would *not* actually run a deploy to
     ///   completion right now (no Cloudflare sign-in yet, no license choice yet, another publish in
