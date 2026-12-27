@@ -723,7 +723,8 @@ One Apple-silicon Mac, registered to this repository with the label
   ([#2840](https://github.com/Anglesite/Anglesite/issues/2840)). After the
   tests it makes a clean Debug build of the full Mac app with `xcodebuild`, and
   checks that the container folders are in the app and in its Anglesite Remote
-  helper. It is the only place the `ANGLESITE_CONTAINER_TESTS` suites execute
+  helper, and that the JavaScript bundles are in the app. It is the only place
+  the `ANGLESITE_CONTAINER_TESTS` suites execute
   ([#1822](https://github.com/Anglesite/Anglesite/issues/1822)) and the only
   place the full app is built
   ([#1825](https://github.com/Anglesite/Anglesite/issues/1825)). The

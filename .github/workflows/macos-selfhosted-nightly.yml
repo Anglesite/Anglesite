@@ -154,7 +154,8 @@ jobs:
       #
       # The container files are not in git and this account does not vendor them, so a marker file
       # in each folder stands in for them. The check after the build proves that the folders reach
-      # the app and the helper. (The "is unvendored" warnings in the log are expected.)
+      # the app and the helper, and that the app has its JavaScript bundles. (The "is unvendored"
+      # warnings in the log are expected.)
       - name: Build the full Mac app
         id: app-build
         if: ${{ !cancelled() && steps.xcodegen.outcome == 'success' }}
@@ -167,19 +168,26 @@ jobs:
           {
             scripts/build-app.sh -project Anglesite.xcodeproj -scheme Anglesite -configuration Debug \
               -destination 'platform=macOS' -derivedDataPath "$RUNNER_TEMP/app-build" build
-            app="$RUNNER_TEMP/app-build/Build/Products/Debug/Anglesite.app"
-            missing=0
-            for resources in "$app/Contents/Resources" \
-              "$app/Contents/Library/LoginItems/Anglesite Remote.app/Contents/Resources"; do
+            app="$RUNNER_TEMP/app-build/Build/Products/Debug/Anglesite.app/Contents"
+            expected=()
+            for resources in Resources "Library/LoginItems/Anglesite Remote.app/Contents/Resources"; do
               for part in image kernel initfs; do
-                file="$resources/Anglesite_AnglesiteContainer.bundle/Contents/Resources/container-$part/$marker"
-                if [ -f "$file" ]; then
-                  echo "found: ${file#"$RUNNER_TEMP"/}"
-                else
-                  echo "error: container-$part did not reach the built app: no ${file#"$RUNNER_TEMP"/}"
-                  missing=1
-                fi
+                expected+=("$resources/Anglesite_AnglesiteContainer.bundle/Contents/Resources/container-$part/$marker")
               done
+            done
+            # The scripts that make these only warn when npm fails, so the build passes without them.
+            expected+=(Resources/wysiwyg-engine/engine.js Resources/ImportEngine/import-engine.js)
+            for script in content-script background popup; do
+              expected+=("PlugIns/AnglesiteSafariExtension.appex/Contents/Resources/$script.js")
+            done
+            missing=0
+            for file in "${expected[@]}"; do
+              if [ -s "$app/$file" ]; then
+                echo "found: $file"
+              else
+                echo "error: not in the built app, or empty: $file"
+                missing=1
+              fi
             done
             [ "$missing" = 0 ]
           } 2>&1 | tee "$RUNNER_TEMP/nightly-app-build.log"
