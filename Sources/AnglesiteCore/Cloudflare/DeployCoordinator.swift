@@ -13,6 +13,7 @@ import Foundation
 /// from #823 (`ContainerControlProvider`, resolved lazily at the moment a deploy actually runs)
 /// also stays exactly where it is: this type has no opinion about how a deploy step gets executed,
 /// only about the worker-composition inputs and the deploy-adjacent effects around it.
+/// ``PublishSequence`` has the order of the steps, and uses the pieces here.
 public enum DeployCoordinator {
     /// The effective active worker set for a deploy, plus the diff against the last-deployed
     /// baseline and the resolved `[WorkerDescriptor]`s `SocialWorkerProvisionCommand.provision`
@@ -24,14 +25,14 @@ public enum DeployCoordinator {
         /// becomes the *next* deploy's `lastDeployedWorkerIDs` baseline on success.
         public let effectiveActiveIDs: Set<String>
         /// Ids present in the previous deploy's baseline but not in `effectiveActiveIDs` — the
-        /// caller decides whether/how to surface this (`DeployModel` logs it to the debug pane).
+        /// caller decides whether/how to surface this (`PublishSequence` logs it to the debug pane).
         public let removedIDs: Set<String>
         /// `effectiveActiveIDs` resolved against `catalog`, sorted by id — what
         /// `WorkerComposition.compose` and `SocialWorkerProvisionCommand.provision`
         /// need (#708).
         public let workers: [WorkerDescriptor]
         /// Active ids `workers` couldn't resolve against the catalog — the caller decides whether
-        /// to surface `WorkerActivation.missingDescriptorWarning` for this (`DeployModel` logs it
+        /// to surface `WorkerActivation.missingDescriptorWarning` for this (`PublishSequence` logs it
         /// to the debug pane).
         public let unresolvedIDs: Set<String>
         /// Where the settings-activated ids in `effectiveActiveIDs` were resolved from (#1172) —

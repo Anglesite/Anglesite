@@ -4,7 +4,7 @@ import Foundation
 /// (#2606).
 ///
 /// `Config/cloudflare.config.ts` is written again on every publish, so a setting that the publish
-/// forgets to pass is removed from the live site. `DeployModel` builds this value and hands it to
+/// forgets to pass is removed from the live site. `PublishSequence` builds this value and hands it to
 /// the `provision(…details:…)` overload below. Add a new per-site setting here, not there.
 public struct SitePublishDetails: Sendable, Equatable {
     /// See ``DeployCoordinator/resolveSiteURL(siteDirectory:)``.

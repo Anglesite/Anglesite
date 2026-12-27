@@ -126,7 +126,7 @@ public actor DeployCommand {
     /// Public (safe to read without `await`: `DeployExecutor` is `Sendable` and this is an
     /// immutable stored property, the same exception `pinning(target:)` below already relies on
     /// internally) so a caller building a companion command against the same site —
-    /// `DeployModel.runDeploy`'s `SocialWorkerProvisionCommand` wiring — can hand it the exact
+    /// `DeployModel`, which gives it to ``PublishSequence`` — can hand it the exact
     /// same executor instance this command publishes through, rather than constructing a second,
     /// separately-configured one that a test's injected fake executor wouldn't be reused by.
     /// `package` access looked sufficient (`AnglesiteApp`/`AnglesiteCore` share one SwiftPM
@@ -152,8 +152,7 @@ public actor DeployCommand {
     ///
     /// Public so a caller that needs the concrete conformer for a companion command can downcast
     /// to reach its own exposed seams (`CloudflareDeployTarget.tokenSource`,
-    /// `workerScriptNamesSource`, …) — see `DeployModel.runDeploy`'s
-    /// `SocialWorkerProvisionCommand` wiring.
+    /// `workerScriptNamesSource`, …) — see ``PublishSequence``.
     ///
     /// - Parameter siteDirectory: The site's `Source/` directory, the same value `deploy` takes.
     /// - Returns: The conformer this command would publish that site through — freshly built on
@@ -189,7 +188,7 @@ public actor DeployCommand {
     /// This command with its selection frozen to `target`, keeping its executor.
     ///
     /// For an orchestrator that needs the concrete conformer *before* calling
-    /// `deploy(siteID:siteDirectory:…)` — see `DeployModel.runDeploy`, which downcasts to
+    /// `deploy(siteID:siteDirectory:…)` — see ``PublishSequence``, which downcasts to
     /// `CloudflareDeployTarget` to build `SocialWorkerProvisionCommand`'s two Cloudflare-only
     /// closures. Resolving once and pinning the result is what makes that method's "read once, so
     /// authorization and the publish hand-off can't disagree" guarantee hold across the *outer*

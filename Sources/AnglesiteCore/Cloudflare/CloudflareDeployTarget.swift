@@ -51,21 +51,21 @@ public struct CloudflareDeployTarget: DeployTarget {
         _ workerName: String, _ apiToken: String
     ) async throws -> ExistingWorker?
 
-    /// The token seam this target was constructed with. Exposed so `DeployModel.runDeploy` can
+    /// The token seam this target was constructed with. Exposed so ``PublishSequence`` can
     /// forward the exact same seam into companion commands (e.g. `SocialWorkerProvisionCommand`)
     /// instead of letting them silently default to the production implementation and diverge
     /// from a test's injected fake — see `workerScriptNamesSource` below for the full rationale.
     public let tokenSource: TokenSource
     /// Exposed (like `tokenSource`) so callers that build a parallel `SocialWorkerProvisionCommand`
-    /// alongside this target — `DeployModel.runDeploy` — can forward the exact same seam into its
+    /// alongside this target — ``PublishSequence`` — can forward the exact same seam into its
     /// own pre-provisioning conflict check (#1075) instead of silently defaulting to the real
     /// network implementation and diverging from whatever this target was built with (production
     /// default or a test's injected fake).
     public let workerScriptNamesSource: WorkerScriptNamesSource
-    /// Exposed like `tokenSource`/`workerScriptNamesSource` so `DeployModel.runDeploy` can forward
+    /// Exposed like `tokenSource`/`workerScriptNamesSource` so ``PublishSequence`` can forward
     /// the exact same seam into a container-path target it constructs on the fly (#1077).
     public let customDomainAttachCommand: CustomDomainAttachCommand
-    /// Exposed like `customDomainAttachCommand` so `DeployModel.runDeploy` can forward the exact
+    /// Exposed like `customDomainAttachCommand` so ``PublishSequence`` can forward the exact
     /// same seam into a container-path target it constructs on the fly (#1247).
     public let markdownForAgentsCommand: MarkdownForAgentsCommand
     /// Exposed like the other seams above so callers building a parallel target (e.g.
@@ -75,14 +75,14 @@ public struct CloudflareDeployTarget: DeployTarget {
     /// The account-id seam this target was constructed with — see ``AccountIDSource``'s doc for
     /// why its default is inert `nil` rather than a production closure.
     public let accountIDSource: AccountIDSource
-    /// See ``DurableObjectClassesSource``. Exposed like the other seams, for `DeployModel` to forward.
+    /// See ``DurableObjectClassesSource``. Exposed like the other seams, for `PublishSequence` to forward.
     public let durableObjectClassesSource: DurableObjectClassesSource
     /// See ``ExistingWorkerSource``.
     public let existingWorkerSource: ExistingWorkerSource
     /// Records each successful publish in the site's publish history (#2213), or `nil` to record
     /// nothing. Like `accountIDSource` it defaults to inert, so a test never reaches Cloudflare
     /// through it; the production call sites (`DeployTargetSelection.target(forID:)`, and
-    /// `DeployModel` forwarding it into `SocialWorkerProvisionCommand`) pass `.live`.
+    /// `PublishSequence` forwarding it into `SocialWorkerProvisionCommand`) pass `.live`.
     public let publishHistoryRecorder: PublishHistoryRecorder?
     /// Publishes the owner's old posts at the host of their old server (#2693), or `nil` to leave
     /// them out. It defaults to inert like ``publishHistoryRecorder``, and the same call sites pass
