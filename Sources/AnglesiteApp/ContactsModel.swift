@@ -208,7 +208,7 @@ final class ContactsModel {
             await update(updated)
         case .promoteToContact:
             // The candidate URL IS the follower's actor IRI on this path (promotion candidates
-            // come from `SiteWindowModel.candidateFollowerURLsForContactsMatching()`, which maps
+            // come from `SiteSocial.candidateFollowerURLsForContactsMatching()`, which maps
             // `FollowersModel.rows.map(\.actor)`), so it doubles as both the best-available `me`
             // identity and the recorded `linkedActor`.
             await add(

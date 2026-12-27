@@ -32,7 +32,7 @@ final class ModerationModel {
     /// installed on this Mac (`KevModelLocator.installedAssets()`) *and* the site has a
     /// provisioned inbox (`SiteSettings.provisionedWorkerResources.d1DatabaseID`) — without the
     /// first nothing is ever held, without the second there is no inbox to hold from. The single
-    /// source for both the section in `ModerationView` and `SiteWindowModel.canOpenModeration`.
+    /// source for both the section in `ModerationView` and `SiteSocial.canOpenModeration`.
     /// Refreshed by ``refreshCanReviewComments()``: at ``configure(site:)`` and after every
     /// successful deploy (the one that provisions the inbox), alongside `isHostedCommunity`.
     private(set) var canReviewComments = false
@@ -242,7 +242,7 @@ final class ModerationModel {
     }
 
     /// Re-evaluates ``canReviewComments`` from disk. No-ops until ``configure(site:)`` has run.
-    /// Called by `SiteWindowModel.refreshIsHostedCommunity()` after every successful deploy, so
+    /// Called by `SiteSocial.refresh(settings:)` after every successful deploy, so
     /// the deploy that provisions the inbox enables the queue live.
     func refreshCanReviewComments() async {
         guard let configDirectory else { return }

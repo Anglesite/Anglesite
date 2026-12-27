@@ -8,7 +8,7 @@ struct ContactsView: View {
     @Bindable var contacts: ContactsModel
     /// Not-yet-added follower actor IRIs to check during a scan. Async because the caller
     /// (`SiteWindowModel`) may need to load Followers first — see
-    /// `SiteWindowModel.candidateFollowerURLsForContactsMatching()`.
+    /// `SiteSocial.candidateFollowerURLsForContactsMatching()`.
     let candidateFollowerURLs: () async -> [URL]
 
     @State private var isPresentingAddSheet = false

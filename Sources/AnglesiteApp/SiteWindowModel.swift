@@ -307,54 +307,28 @@ final class SiteWindowModel {
     /// `scan()` runs once automatically when `ProjectCleanupView` first appears; the manual
     /// Rescan button re-runs it on demand afterward.
     var cleanup: ProjectCleanupModel
-    /// Drives the main-pane Reader view (Website ▸ Reader…, V-4.3 #365): Microsub sign-in, follow,
-    /// and timeline.
-    var reader = MicrosubReaderModel()
-    /// Drives the main-pane Followers view (Website ▸ Followers…, V-4.2 #364): the site's public
-    /// ActivityPub followers collection, with lazily-enriched display identities.
-    var followers = FollowersModel()
-    /// Drives the main-pane Communities view (Website ▸ Communities…, V-5.1a #368): join/leave
-    /// fediverse Group actors and read a per-group timeline.
-    var communities = CommunitiesModel()
-    /// Drives the main-pane Moderation view (Website ▸ Moderation…, V-5.1b/V-5.3 #907/#370):
-    /// moderator display, and ban/remove actions over this site's members and posts.
-    var moderation = ModerationModel()
-    /// Drives the main-pane Contacts view (Website ▸ Contacts…, #966): the site's private list
-    /// of known people, plus an opt-in Contacts.framework matching scan.
-    var contacts = ContactsModel()
-    /// Drives the Move from Mastodon assistant (Website ▸ Move from Mastodon…, #2671), and goes on
-    /// with a move that has begun while the site is open.
-    var mastodonMove = MastodonMoveModel()
-    var oldPosts = OldPostsModel()
+    /// Followers, communities, the reader, comments, contacts and the move from Mastodon.
+    let social = SiteSocial()
     /// Set by ``close(suddenTerminationLease:)``, which can run while `loadAndStart()` still waits.
     @ObservationIgnored private var isClosed = false
-    /// Cached `SiteSettings.communityActorURL != nil`, refreshed once per site open in
-    /// `loadAndStart()` — the gate for Website ▸ Moderation… (#907/#370). A cached `Bool`
-    /// rather than a live synchronous read: `SiteConfigStore.read(from:fileManager:)` is
-    /// documented as unsafe to call from `@MainActor` (it blocks on disk I/O), and
-    /// `canOpenModeration` must be synchronous for `.disabled(...)` to read. Also re-read after
-    /// every successful deploy (the `deploy.onPhaseTransition` hook in `init` calls
-    /// ``refreshIsHostedCommunity()``, #1263 final review finding 4) — so creating a community
-    /// and deploying it in the same window session enables the menu item live, without requiring
-    /// the owner to close and reopen the site.
-    private(set) var isHostedCommunity = false
     /// Which editing surfaces this site offers (#2050): an EmDash site hides the typed-content
     /// editors (New Post / Link Post / collection entries, the typed inspector form, Publish and
     /// Move to Drafts) and offers Website ▸ Open EmDash instead. Read from the package marker in
     /// `loadAndStart()` *before* ``site`` is set, so `SiteWindow`'s `NewContentActions` are right
     /// from their first build; `SiteWindow` also rebuilds them on any later change.
     /// Cached rather than computed for the same synchronous-`.disabled(...)` reason as
-    /// ``isHostedCommunity``. `ContentCreationWorkflow` re-checks on every write, so this gate is
+    /// `SiteSocial.isHostedCommunity`. `ContentCreationWorkflow` re-checks on every write, so this gate is
     /// UX, not the enforcement point.
     private(set) var editingSurfaces = SiteEditingSurfaces(kind: .anglesite)
     /// The EmDash admin Website ▸ Open EmDash opens — `SiteSettings.emdashAdminURL`, accepted only
     /// as `https` on an EmDash site (``SiteEditingSurfaces/emdashAdminURL(settings:)``). `nil`
     /// until provisioning or connecting EmDash writes it. Refreshed alongside
-    /// ``isHostedCommunity``, so a deploy that provisions EmDash enables the item live.
+    /// `SiteSocial.isHostedCommunity`, so a deploy that provisions EmDash enables the item live.
     private(set) var emdashAdminURL: URL?
     /// Pages on an EmDash site the render backstop is holding back from readers (#2097), read
     /// from the site's D1 database. Empty on an Anglesite site, or when the site isn't set up to
-    /// be read (no database id or token yet). Refreshed alongside ``isHostedCommunity``.
+    /// be read (no database id or token yet). Refreshed alongside
+    /// `SiteSocial.isHostedCommunity`.
     private(set) var withheldPages: [WithheldPage] = []
     /// The owner hid the withheld-pages banner. It comes back when a page or a page's reasons
     /// change (``EmDashWithheldPages/noticeKey(_:)``).
@@ -683,8 +657,12 @@ final class SiteWindowModel {
         // Wired once here (not per-site in loadAndStart): the hooks capture nothing from self
         // and receive the run's site id from the model, so there is nothing to rebind on
         // window replay — see CompletionNotificationHub's own doc comment.
-        CompletionNotificationHub.wire(deploy: deploy, backup: backup, audit: audit, followers: followers)
+        CompletionNotificationHub.wire(deploy: deploy, backup: backup, audit: audit, followers: social.followers)
         domainTools.openSite = { [weak self] in self?.site }
+        social.openSite = { [weak self] in self?.site }
+        social.publishSite = { [weak self] siteID in
+            await self?.publishing.publishOnRequest(siteID: siteID, onProgress: nil)
+        }
         // Layered on top of (not inside) CompletionNotificationHub, which deliberately captures
         // nothing from this model: a successful backup or deploy is one of #881's three debounced
         // push triggers (design doc §2's "App wiring" paragraph). `[weak self]` mirrors the same
@@ -706,10 +684,10 @@ final class SiteWindowModel {
                 // window session must not stay stuck on the `loadAndStart()`-time `false` — the
                 // very deploy that provisions the Group actor and writes `communityActorURL` is
                 // exactly the one that should unlock Website ▸ Moderation… live.
-                Task { [weak self] in await self?.refreshIsHostedCommunity() }
+                Task { [weak self] in await self?.refreshSiteFeatures() }
                 // The publish may be the one that puts the private feed online (#2733).
                 if self?.mainPaneMode == .contacts {
-                    Task { [weak self] in await self?.contacts.loadPrivateFeedAddress() }
+                    Task { [weak self] in await self?.social.contacts.loadPrivateFeedAddress() }
                 }
             }
             if case .running = phase {
@@ -746,19 +724,15 @@ final class SiteWindowModel {
         if case .plist(let settings)? = activeEditor { settings.refreshOwnerPassword() }
     }
 
-    /// Re-reads `SiteSettings.communityActorURL != nil` from disk and updates the cached
-    /// ``isHostedCommunity`` gate. No-ops until `loadAndStart()` has set ``site``. Called once at
+    /// Re-reads from `settings.plist` which commands this site has: a hosted community's, the comment
+    /// queue's, the EmDash admin's. No-ops until `loadAndStart()` has set ``site``. Called once at
     /// site open (via `loadAndStart()`) and again after every successful deploy (the
-    /// `deploy.onPhaseTransition` hook above) — see ``isHostedCommunity``'s doc comment for why a
-    /// single load isn't enough.
-    private func refreshIsHostedCommunity() async {
+    /// `deploy.onPhaseTransition` hook above), because a deploy can add each of them.
+    private func refreshSiteFeatures() async {
         guard let site else { return }
         let settings = try? await SiteConfigStore(configDirectory: site.configDirectory).load()
-        isHostedCommunity = settings?.communityActorURL != nil
         emdashAdminURL = settings.flatMap { editingSurfaces.emdashAdminURL(settings: $0) }
-        // The second Moderation… gate (#2066) lives on the model that owns the queue, so the view
-        // and this menu item read one flag; the same deploy that provisions the inbox flips it.
-        await moderation.refreshCanReviewComments()
+        await social.refresh(settings: settings)
         await offerScreeningModelIfNeeded(hasInbox: !(settings?.provisionedWorkerResources?.d1DatabaseID ?? "").isEmpty)
         await refreshWithheldPages()
     }
@@ -895,7 +869,7 @@ final class SiteWindowModel {
 
     /// Switches the main pane to Moderation (Website ▸ Moderation…, V-5.1b/V-5.3 #907/#370).
     /// Mirrors `presentCommunities()`'s leave-current-surface-first guard. Unlike Communities,
-    /// this is gated (`canOpenModeration`) — see that property's doc comment.
+    /// this is gated (`SiteSocial.canOpenModeration`) — see that property's doc comment.
     ///
     /// Reloads `moderation`'s member/post snapshots and pending-follow-request list on every
     /// presentation, not just once at site open (`ModerationModel.configure(site:)`'s own doc
@@ -906,10 +880,10 @@ final class SiteWindowModel {
         Task {
             guard await leaveCurrentEditor(), await leaveCurrentInspector() else { return }
             activeEditor = nil
-            await moderation.reload()
+            await social.moderation.reload()
             // The held-comments queue is an inbox fetch (network), so it refreshes alongside the
             // pane rather than holding it back — `ModerationModel.reload()`'s doc has the detail.
-            Task { await moderation.reloadHeldComments() }
+            Task { await social.moderation.reloadHeldComments() }
             await clearInspectorThenSwitchPane(to: .moderation)
         }
     }
@@ -922,16 +896,6 @@ final class SiteWindowModel {
             activeEditor = nil
             await clearInspectorThenSwitchPane(to: .contacts)
         }
-    }
-
-    /// Ensures the Followers collection is loaded before a Contacts.framework matching scan
-    /// runs, so a promotion suggestion doesn't come up empty just because the owner never opened
-    /// Followers… this session (#966 design doc §5).
-    func candidateFollowerURLsForContactsMatching() async -> [URL] {
-        if followers.state == .idle {
-            await followers.load()
-        }
-        return followers.rows.map(\.actor)
     }
 
     /// Clears the inspector and swaps the main pane, giving the inspector's own
@@ -1085,29 +1049,6 @@ final class SiteWindowModel {
     }
 
     var canOpenCopyEdit: Bool { site != nil }
-
-    /// Website ▸ Moderation… (#907/#370) is only meaningful once this site is a *deployed*
-    /// hosted community — `communityActorURL` is set by `DeployCoordinator.persistProvisionedResources`
-    /// after a successful deploy with a Group actor (Phase 2), not at creation time. Unlike
-    /// Communities/Followers (always enabled once a site is focused), a personal site or an
-    /// undeployed community never enables this — there's nothing to moderate yet.
-    /// Since #2066 also enabled when the held-comments queue applies
-    /// (`ModerationModel.canReviewComments`: a decision model is installed *and* this site has a
-    /// provisioned inbox), so the queue is reachable on a personal site with an inbox — and a
-    /// site with neither never gets an item that opens an always-empty pane.
-    var canOpenModeration: Bool { isHostedCommunity || moderation.canReviewComments }
-
-    /// Website ▸ Move from Mastodon… (#2671). A hosted community's actor is a group, so it has no
-    /// owner's account to move to it.
-    var canMoveFromMastodon: Bool { site?.isValid == true && !isHostedCommunity && mastodonMove.isConfigured }
-    /// Website Settings' button for the assistant, or `nil` where there is nothing to move.
-    var moveFromMastodonAction: (() -> Void)? {
-        guard canMoveFromMastodon else { return nil }
-        return { [mastodonMove] in mastodonMove.open() }
-    }
-    /// Website ▸ Keep Old Mastodon Posts… (#2693). The pages are plain files, so every kind of site
-    /// can have them, wherever it publishes.
-    var canKeepOldPosts: Bool { site?.isValid == true && oldPosts.isConfigured }
 
     /// Website ▸ Open EmDash (#2050): shown on an EmDash site, enabled once its admin URL is known.
     var showsOpenEmDash: Bool { editingSurfaces.externalContentEditor == .emdash }
@@ -1314,9 +1255,7 @@ final class SiteWindowModel {
         stopFollowingSource()
         publishing.windowIsClosing()
         isClosed = true
-        mastodonMove.stop()
-        oldPosts.stop()
-        followers.stopPendingPolling()
+        social.stop()
         sync.stop()
         preview.close()
         startup.stop()
@@ -3350,9 +3289,8 @@ final class SiteWindowModel {
         self.dismissSiteWindow = dismissSiteWindow
         isClosed = false
         // The site that this window showed until now.
-        mastodonMove.stop()
+        social.stopAssistants()
         publishing.startWithoutDrafts()
-        oldPosts.stop()
         // SwiftUI's NSPersistentUIManager will happily restore a WindowGroup with a
         // nil payload, or one whose value no longer matches a known site (sites.json
         // edited externally, a previous-session site was removed, etc). Both cases
@@ -3380,7 +3318,7 @@ final class SiteWindowModel {
             SiteEditingSurfaces.publishRefusal(sourceDirectory: sourceDirectory)
         }.value
         site = resolved
-        await refreshIsHostedCommunity()
+        await refreshSiteFeatures()
         // Reset alongside `annotationProvider` below: a restored `WindowGroup` can replay a
         // different siteID into the same model instance, and a cached controller built against
         // the previous site's route would be exactly the kind of staleness
@@ -3549,18 +3487,8 @@ final class SiteWindowModel {
         navModel.start(site: currentSite)
         navigator = navModel
         graphExplorer.start(site: currentSite)
-        // Before the network waits below. A window that closed while the site loaded must not start
-        // follows that nothing can stop.
-        if !isClosed, !Task.isCancelled { configureMastodonMove(for: currentSite) }
-        oldPosts.configure(sourceDirectory: currentSite.sourceDirectory, configDirectory: currentSite.configDirectory)
         cleanup.configure(site: currentSite)
-        reader.configure(site: currentSite)
-        followers.configure(site: currentSite)
-        await followers.loadPending()
-        followers.startPendingPollingIfNeeded()
-        communities.configure(site: currentSite)
-        await moderation.configure(site: currentSite)
-        contacts.configure(site: currentSite)
+        await social.start(for: currentSite, windowIsOpen: !isClosed && !Task.isCancelled)
         domainTools.configure(site: currentSite)
         qrCodes.configure(site: currentSite)
         // Cold-open path for any `PreviewSiteIntent` (#139) navigation; the already-open window
@@ -3653,34 +3581,6 @@ final class SiteWindowModel {
         guard let (registry, registration) = openSiteRegistration else { return }
         openSiteRegistration = nil
         registry.unregister(registration)
-    }
-
-    // MARK: - Move from Mastodon (#2671)
-
-    private func configureMastodonMove(for site: CurrentSite) {
-        let siteID = site.id
-        mastodonMove.configure(
-            site: .init(id: siteID, sourceDirectory: site.sourceDirectory, configDirectory: site.configDirectory),
-            actions: .init(
-                signIn: { page in
-                    do {
-                        return try await SiteMicropubSignIn().authenticate(
-                            authorizeURL: page, callbackScheme: MastodonMoveModel.callbackScheme)
-                    } catch is SiteWebAuthenticationCancelled {
-                        return nil
-                    }
-                },
-                publish: { [weak self] in
-                    // Its own task: closing the window stops the assistant, but a publish that has
-                    // begun runs to its end, like any other (#526).
-                    let result = await Task { await self?.publishing.publishOnRequest(siteID: siteID, onProgress: nil) }.value
-                    return MastodonMoveFailure.outcome(of: result)
-                },
-                openPage: { NSWorkspace.shared.open($0) },
-                copy: {
-                    NSPasteboard.general.clearContents()
-                    NSPasteboard.general.setString($0, forType: .string)
-                }))
     }
 
     /// Checks the open site as Check Site does, without opening the sheet. `nil` when this window
