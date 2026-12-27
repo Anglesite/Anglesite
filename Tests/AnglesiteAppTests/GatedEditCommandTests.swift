@@ -1,3 +1,4 @@
+import AnglesiteTestSupport
 import AppKit
 import SwiftUI
 import Testing
@@ -14,29 +15,36 @@ struct GatedEditCommandTests {
         case delete, copy, cut, paste
     }
 
-    private final class Counter {
+    private final class Record {
+        /// How many views were made.
         var made = 0
+        /// The `isActive` that the page was last made or updated with.
+        var isActive: Bool?
     }
 
-    /// Stands in for the web view.
+    /// Stands in for the web view. It takes `isActive` only to report that a change arrived.
     private struct Page: NSViewRepresentable {
-        let counter: Counter
+        let isActive: Bool
+        let record: Record
 
         func makeNSView(context: Context) -> NSView {
-            counter.made += 1
+            record.made += 1
+            record.isActive = isActive
             return NSView()
         }
 
-        func updateNSView(_ nsView: NSView, context: Context) {}
+        func updateNSView(_ nsView: NSView, context: Context) {
+            record.isActive = isActive
+        }
     }
 
     private struct Pane: View {
         let command: Command
         let isActive: Bool
-        let counter: Counter
+        let record: Record
 
         var body: some View {
-            let page = Page(counter: counter)
+            let page = Page(isActive: isActive, record: record)
             switch command {
             case .delete: page.onDeleteCommand(active: isActive) {}
             case .copy: page.onCopyCommand(active: isActive) { [] }
@@ -46,36 +54,46 @@ struct GatedEditCommandTests {
         }
     }
 
-    /// How many times the view was made: when it first shows, and after `isActive` changed.
-    private func timesMade(_ pane: (_ isActive: Bool, Counter) -> some View) -> (atFirst: Int, afterChanges: Int) {
-        let counter = Counter()
-        let hosting = NSHostingView(rootView: pane(false, counter))
-        hosting.frame = NSRect(x: 0, y: 0, width: 200, height: 100)
-        hosting.layoutSubtreeIfNeeded()
-        let atFirst = counter.made
-        for isActive in [true, false, true] {
-            hosting.rootView = pane(isActive, counter)
-            hosting.layoutSubtreeIfNeeded()
+    /// What the commands did before: one branch with the command, one without it.
+    private struct BranchingPane: View {
+        let isActive: Bool
+        let record: Record
+
+        var body: some View {
+            let page = Page(isActive: isActive, record: record)
+            if isActive {
+                page.onDeleteCommand {}
+            } else {
+                page
+            }
         }
-        return (atFirst, counter.made)
+    }
+
+    /// Shows `pane`, then changes its `isActive` three times. Each change must arrive before the next.
+    private func show<Content: View>(_ record: Record, _ pane: (Bool) -> Content) async throws {
+        let hosting = NSHostingView(rootView: pane(false))
+        hosting.frame = NSRect(x: 0, y: 0, width: 200, height: 100)
+        for isActive in [false, true, false, true] {
+            hosting.rootView = pane(isActive)
+            try await waitUntil("the page to get isActive = \(isActive)") {
+                hosting.layoutSubtreeIfNeeded()
+                return record.isActive == isActive
+            }
+        }
     }
 
     @Test("turning a command on and off keeps the view it is on", arguments: Command.allCases)
-    func keepsTheView(command: Command) {
-        let made = timesMade { Pane(command: command, isActive: $0, counter: $1) }
-        #expect(made.atFirst == 1)
-        #expect(made.afterChanges == 1)
+    func keepsTheView(command: Command) async throws {
+        let record = Record()
+        try await show(record) { Pane(command: command, isActive: $0, record: record) }
+        #expect(record.made == 1)
     }
 
-    /// What the commands did before. It shows that the test above can see a view that is made again.
+    /// Shows that the test above can see the fault.
     @Test("a command that comes and goes makes the view again")
-    func comingAndGoingReplacesTheView() {
-        let made = timesMade { isActive, counter in
-            Group {
-                if isActive { Page(counter: counter).onDeleteCommand {} } else { Page(counter: counter) }
-            }
-        }
-        #expect(made.atFirst == 1)
-        #expect(made.afterChanges == 4)
+    func comingAndGoingReplacesTheView() async throws {
+        let record = Record()
+        try await show(record) { BranchingPane(isActive: $0, record: record) }
+        #expect(record.made == 4)
     }
 }
