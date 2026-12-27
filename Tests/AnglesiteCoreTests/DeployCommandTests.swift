@@ -1459,7 +1459,7 @@ struct DeployCommandTests {
         // interpolated into the script text — that's what makes it injection-safe (see the
         // adjoining injection test).
         #expect(argv.contains("my-site-source"))
-        #expect(argv.contains { $0.contains("cf r2 objects put") })
+        #expect(argv.contains { $0.contains(#""$cf" r2 objects put"#) })
     }
 
     @Test(
