@@ -74,7 +74,7 @@ final class MicrosubReaderModel {
 
     /// Records which site this reader talks to and restores an already-signed-in session from the
     /// Keychain, if any. No network I/O. Called once per site open from
-    /// `SiteWindowModel.loadAndStart()`, mirroring `ProjectCleanupModel.configure(site:)`.
+    /// `SiteSocial.start(for:windowIsOpen:)`, mirroring `ProjectCleanupModel.configure(site:)`.
     func configure(site: CurrentSite) {
         siteID = site.id
         siteURL = DeployCoordinator.resolveSiteURL(siteDirectory: site.sourceDirectory).flatMap { URL(string: $0) }

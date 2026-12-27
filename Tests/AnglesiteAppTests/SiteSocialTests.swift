@@ -22,6 +22,23 @@ private actor FollowersServer {
     }
 }
 
+/// Counts how often a site is asked for its new follow requests. It has none.
+private actor FollowRequestsServer {
+    private(set) var requests = 0
+
+    func respond(to request: URLRequest) -> (Data, HTTPURLResponse) {
+        requests += 1
+        let http = HTTPURLResponse(url: request.url!, statusCode: 200, httpVersion: nil, headerFields: nil)!
+        return (Data(#"{"items":[],"total":0}"#.utf8), http)
+    }
+}
+
+/// Whether the window is open, for a test that closes it.
+@MainActor
+private final class Window {
+    var isOpen = true
+}
+
 /// What `SiteSocial` decides about the surfaces it owns, with no window behind it. What each surface
 /// does is covered by the tests of its own model.
 @Suite("The social side of an open site", .timeLimit(.minutes(1)))
@@ -65,7 +82,7 @@ struct SiteSocialTests {
     @Test("an open site can move from Mastodon and keep its old posts, and one with missing files can't")
     func openSite() async throws {
         try await withSite { social, site in
-            await social.start(for: CurrentSite(site), windowIsOpen: true)
+            await social.start(for: CurrentSite(site), windowIsOpen: { true })
             #expect(social.canMoveFromMastodon)
             #expect(social.canKeepOldPosts)
 
@@ -74,7 +91,7 @@ struct SiteSocialTests {
             #expect(social.mastodonMove.isPresented)
         }
         try await withSite(isValid: false) { social, site in
-            await social.start(for: CurrentSite(site), windowIsOpen: true)
+            await social.start(for: CurrentSite(site), windowIsOpen: { true })
             #expect(!social.canMoveFromMastodon)
             #expect(!social.canKeepOldPosts)
         }
@@ -83,16 +100,65 @@ struct SiteSocialTests {
     @Test("a window that closed while its site loaded doesn't go on with a move from Mastodon")
     func closedWhileLoading() async throws {
         try await withSite { social, site in
-            await social.start(for: CurrentSite(site), windowIsOpen: false)
+            await social.start(for: CurrentSite(site), windowIsOpen: { false })
             #expect(!social.mastodonMove.isConfigured)
             #expect(!social.canMoveFromMastodon)
+        }
+    }
+
+    /// Followers that check for new requests every few milliseconds, instead of every five minutes.
+    private func quickFollowers(
+        siteID: String, membershipTransport: @escaping CommunityMembershipClient.Transport
+    ) throws -> FollowersModel {
+        let secrets = InMemorySecretStore()
+        try secrets.write("token", account: SecretAccounts.activityPubPublishToken(siteID: siteID))
+        return FollowersModel(
+            fetcher: ActorProfileFetcher(transport: { _ in throw ActorProfileError.requestFailed(status: 500) }),
+            avatarLoader: AvatarLoader(transport: { _ in throw AvatarLoadError.requestFailed(status: 500) }),
+            followersTransport: { _ in throw URLError(.notConnectedToInternet) },
+            secretStore: secrets,
+            membershipTransport: membershipTransport,
+            pendingPollInterval: .milliseconds(20))
+    }
+
+    @Test("new follow requests are looked for while the site is open, and not after its window closes")
+    func followRequests() async throws {
+        let server = FollowRequestsServer()
+        try await withSite(siteURL: "https://example.com") { social, site in
+            social.followers = try quickFollowers(siteID: site.id) { await server.respond(to: $0) }
+            await social.start(for: CurrentSite(site), windowIsOpen: { true })
+            try await waitUntil("the check to repeat") { await server.requests > 2 }
+
+            social.stop()
+
+            try await Task.sleep(for: .milliseconds(60))  // sleep-is-subject: lets a check that had begun end
+            let requests = await server.requests
+            try await Task.sleep(for: .milliseconds(120))  // sleep-is-subject: negative assertion, no event to wait for
+            #expect(await server.requests == requests)
+        }
+    }
+
+    @Test("a window that closes during the first check for follow requests doesn't start to repeat it")
+    func closedDuringFirstCheck() async throws {
+        let server = FollowRequestsServer()
+        let window = Window()
+        try await withSite(siteURL: "https://example.com") { social, site in
+            social.followers = try quickFollowers(siteID: site.id) { request in
+                await MainActor.run { window.isOpen = false }
+                return await server.respond(to: request)
+            }
+
+            await social.start(for: CurrentSite(site), windowIsOpen: { window.isOpen })
+
+            try await Task.sleep(for: .milliseconds(120))  // sleep-is-subject: negative assertion, no event to wait for
+            #expect(await server.requests == 1)
         }
     }
 
     @Test("a published community can be moderated, and has no account of its owner to move to it")
     func community() async throws {
         try await withSite { social, site in
-            await social.start(for: CurrentSite(site), windowIsOpen: true)
+            await social.start(for: CurrentSite(site), windowIsOpen: { true })
 
             var settings = SiteSettings()
             settings.communityActorURL = URL(string: "https://example.com/actor")

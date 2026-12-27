@@ -161,7 +161,7 @@ final class FollowersModel {
     var canLoadMore: Bool { nextPage != nil && state == .loaded }
 
     /// Records which site this pane reads and warms the profile cache from disk. No network I/O.
-    /// Called once per site open from `SiteWindowModel.loadAndStart()`, like `reader.configure`.
+    /// Called once per site open from `SiteSocial.start(for:windowIsOpen:)`, like `reader.configure`.
     func configure(site: CurrentSite) {
         configDirectory = site.configDirectory
         sourceDirectory = site.sourceDirectory
@@ -185,7 +185,7 @@ final class FollowersModel {
     /// Re-reads the site's public URL from its `.site-config` and rebuilds the client around it.
     ///
     /// Split out of ``configure(site:)`` — which runs once per site open, from
-    /// `SiteWindowModel.loadAndStart()` — so ``retry()`` can run it again without needing a
+    /// `SiteSocial.start(for:windowIsOpen:)` — so ``retry()`` can run it again without needing a
     /// `CurrentSite`. Without that, the `.noSiteURL` state is a dead end: it tells the owner to
     /// publish the site, and then can never notice that they did, because nothing re-resolves the
     /// URL until the window is closed and reopened. Still no network I/O — this reads one local
@@ -386,14 +386,14 @@ final class FollowersModel {
     /// `membershipClient`/`siteID` at call time, so the one running loop naturally picks up a
     /// replayed site's data on its next tick. Callers that want fresher data immediately after
     /// a replay should `await loadPending()` explicitly (this method only owns the recurring
-    /// timer, not an immediate fetch — see `SiteWindowModel.loadAndStart`).
+    /// timer, not an immediate fetch — see `SiteSocial.start(for:windowIsOpen:)`).
     func startPendingPollingIfNeeded() {
         // The design spec starts the recurring poll "once `pendingState` first resolves to
         // something other than `.unavailable`" — the upstream `follow_requests` route not being
         // deployed yet is the whole backward-compatibility scenario this feature exists for, and
         // without this guard every open site window would poll an authenticated request every
         // few minutes, forever, that can only ever 404. Called (as it already is) right after the
-        // initial `await loadPending()` in `SiteWindowModel.loadAndStart(...)`, so `pendingState`
+        // initial `await loadPending()` in `SiteSocial.start(for:windowIsOpen:)`, so `pendingState`
         // already reflects whether the route exists by the time this runs. A Worker that upgrades
         // mid-session won't be picked up until the window reopens — accepted in the design spec's
         // non-goals.
@@ -409,7 +409,7 @@ final class FollowersModel {
         }
     }
 
-    /// Stops the recurring recheck — called from `SiteWindowModel.close()`.
+    /// Stops the recurring recheck — called from `SiteSocial.stop()`.
     func stopPendingPolling() {
         pollTask?.cancel()
         pollTask = nil

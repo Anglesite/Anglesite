@@ -3488,7 +3488,7 @@ final class SiteWindowModel {
         navigator = navModel
         graphExplorer.start(site: currentSite)
         cleanup.configure(site: currentSite)
-        await social.start(for: currentSite, windowIsOpen: !isClosed && !Task.isCancelled)
+        await social.start(for: currentSite, windowIsOpen: { !isClosed && !Task.isCancelled })
         domainTools.configure(site: currentSite)
         qrCodes.configure(site: currentSite)
         // Cold-open path for any `PreviewSiteIntent` (#139) navigation; the already-open window

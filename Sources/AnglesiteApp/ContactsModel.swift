@@ -73,7 +73,7 @@ final class ContactsModel {
     /// `reload()` the same way `FollowersView`'s `.task` triggers `FollowersModel.load()`.
     ///
     /// Also resets every piece of per-site state: `ContactsModel` instances are reused across a
-    /// site-window replay (`SiteWindowModel`'s cold-open path calls `contacts.configure(site:)`
+    /// site-window replay (`SiteSocial.start(for:windowIsOpen:)` calls `contacts.configure(site:)`
     /// unconditionally), and without this reset the previous site's contacts/suggestions would
     /// stay visible — briefly showing one site's private contact list under another site's
     /// window — until `reload()` completed. Resetting `loadState` to `.idle` is sufficient to
@@ -175,7 +175,7 @@ final class ContactsModel {
 
     /// Runs one on-demand Contacts.framework scan (Website ▸ Contacts… ▸ "Find in Contacts…").
     /// `candidateFollowerURLs` are the not-yet-added follower actor IRIs to check for the
-    /// promote-to-contact direction — the caller (`SiteWindowModel`) is responsible for making
+    /// promote-to-contact direction — the caller (`SiteSocial`) is responsible for making
     /// sure Followers has loaded before supplying them.
     func scanForMatches(candidateFollowerURLs: [URL]) async {
         isScanning = true

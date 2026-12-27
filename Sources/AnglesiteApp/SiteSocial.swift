@@ -51,16 +51,17 @@ final class SiteSocial {
 
     /// Points every surface at `site` and starts what runs while it is open.
     ///
-    /// - Parameter windowIsOpen: Whether the window still shows the site. One that closed while the
-    ///   site loaded must not start follows that nothing can stop.
-    func start(for site: CurrentSite, windowIsOpen: Bool) async {
+    /// - Parameter windowIsOpen: Whether the window still shows the site. Asked again after each wait,
+    ///   because the window can close at any time while the site loads, and then nothing is left to
+    ///   stop what starts here.
+    func start(for site: CurrentSite, windowIsOpen: () -> Bool) async {
         // Before the network waits below.
-        if windowIsOpen { configureMastodonMove(for: site) }
+        if windowIsOpen() { configureMastodonMove(for: site) }
         oldPosts.configure(sourceDirectory: site.sourceDirectory, configDirectory: site.configDirectory)
         reader.configure(site: site)
         followers.configure(site: site)
         await followers.loadPending()
-        followers.startPendingPollingIfNeeded()
+        if windowIsOpen() { followers.startPendingPollingIfNeeded() }
         communities.configure(site: site)
         await moderation.configure(site: site)
         contacts.configure(site: site)
