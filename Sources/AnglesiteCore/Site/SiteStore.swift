@@ -391,12 +391,11 @@ public actor SiteStore {
         }
 
         let config = SiteConfigStore(configDirectory: package.configURL, fileManager: fileManager)
-        var settings = try await config.load()
+        let settings = try await config.load()
         // Renaming to the current value (or clearing an already-empty override) changes nothing —
         // skip the disk write, the re-make, and the change broadcast.
         guard settings.displayName != override else { return existing }
-        settings.displayName = override
-        try await config.save(settings)
+        try await config.update { $0.displayName = override }
 
         // Looked up after the awaits above, during which the list can change.
         guard let index = sites.firstIndex(where: { $0.id == id }) else { return nil }

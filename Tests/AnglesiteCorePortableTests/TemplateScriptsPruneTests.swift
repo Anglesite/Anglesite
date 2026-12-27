@@ -1,5 +1,6 @@
 // Portable target: site-open sync is Foundation-only, and this is the AnglesiteCore test target
 // the Linux CI leg runs.
+import AnglesiteTestSupport
 import AnglesiteSiteModel
 import Foundation
 import Testing

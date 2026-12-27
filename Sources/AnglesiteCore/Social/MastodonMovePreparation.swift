@@ -99,20 +99,13 @@ struct MastodonMovePreparation: Sendable {
     /// Switches on the Fediverse and the lookup that finds the site's handle. Returns whether
     /// anything changed.
     private func switchOnFediverse() async throws -> Bool {
-        let store = SiteConfigStore(configDirectory: configDirectory)
         do {
-            var settings = try await store.load()
             let active = DeployCoordinator.resolveActiveWorkerIDs(
-                settings: settings, sourceDirectory: sourceDirectory).ids ?? []
+                settings: try SiteConfigStore.read(from: configDirectory), sourceDirectory: sourceDirectory).ids ?? []
             let missing = Self.workerIDs.filter { !active.contains($0) }
             guard !missing.isEmpty else { return false }
-            for id in missing {
-                settings.activeWorkerIDs = DeployCoordinator.toggledActiveWorkerIDs(
-                    workerID: id, isOn: true, settings: settings, sourceDirectory: sourceDirectory)
-            }
-            try await store.save(settings)
-            _ = await DeployCoordinator.syncWorkerActivationToAnglesiteJSON(
-                configStore: store, sourceDirectory: sourceDirectory, settings: settings)
+            try await DeployCoordinator.setWorkers(
+                missing, isOn: true, configDirectory: configDirectory, sourceDirectory: sourceDirectory)
             return true
         } catch {
             throw Problem.notSaved("\(error)")

@@ -80,18 +80,16 @@ public actor SocialWorkerProvisionCommand {
     private let signInSecretStore: any SecretStore
     private let workerScriptNamesSource: CloudflareDeployTarget.WorkerScriptNamesSource
     private let accountIDSource: AccountIDSource
-    /// Forwarded into the internal `CloudflareDeployTarget` (#2081). Internal, like
-    /// `publishHistoryRecorder`, so a test can check that ``LiveCommandFactory`` passes the live one.
-    nonisolated let durableObjectClassesSource: CloudflareDeployTarget.DurableObjectClassesSource
+    /// Forwarded into the internal `CloudflareDeployTarget` (#2081).
+    private let durableObjectClassesSource: CloudflareDeployTarget.DurableObjectClassesSource
     private let customDomainAttachCommand: CustomDomainAttachCommand
     private let markdownForAgentsCommand: MarkdownForAgentsCommand
     private let domainConfigDriftSource: CloudflareDeployTarget.DomainConfigDriftSource
     private let emdashEncryptionKeySource: EmDashDeployTarget.EncryptionKeySource
-    /// Forwarded into the internal `CloudflareDeployTarget` (#2213). Internal so a test can check
-    /// that ``LiveCommandFactory`` passes one (#2604).
-    nonisolated let publishHistoryRecorder: PublishHistoryRecorder?
-    /// Forwarded into the internal `CloudflareDeployTarget` (#2693). Internal like the recorder.
-    nonisolated let oldAddressPublisher: OldAddressPublisher?
+    /// Forwarded into the internal `CloudflareDeployTarget` (#2213).
+    private let publishHistoryRecorder: PublishHistoryRecorder?
+    /// Forwarded into the internal `CloudflareDeployTarget` (#2693).
+    private let oldAddressPublisher: OldAddressPublisher?
 
     /// Creates a provisioner. Every dependency defaults to its production conformer; tests (and
     /// `DeployModel`, which threads its own executor) override only the seams they need.
@@ -108,7 +106,7 @@ public actor SocialWorkerProvisionCommand {
         /// (#764) to persist the owning account id.
         accountIDSource: @escaping AccountIDSource = SocialWorkerProvisionCommand.defaultAccountIDSource,
         /// Mirrors `CloudflareDeployTarget.durableObjectClassesSource` (#2081): none unless a caller
-        /// passes one, as `DeployModel` and `LiveCommandFactory` do.
+        /// passes one, as `DeployModel` does.
         durableObjectClassesSource: @escaping CloudflareDeployTarget.DurableObjectClassesSource = { _, _, _ in [] },
         /// Exposed like `workerScriptNamesSource`/`accountIDSource` (#1821 final review finding 2)
         /// so a caller building a parallel `CloudflareDeployTarget` alongside a resolved one
@@ -127,10 +125,9 @@ public actor SocialWorkerProvisionCommand {
         /// An EmDash site's `EMDASH_ENCRYPTION_KEY` (#2103), for `EmDashDeployTarget`.
         emdashEncryptionKeySource: @escaping EmDashDeployTarget.EncryptionKeySource = EmDashDeployTarget.defaultEncryptionKeySource,
         /// Mirrors `CloudflareDeployTarget.publishHistoryRecorder` (#2213): `nil` (no publish
-        /// history, no network) unless a caller passes one, as `DeployModel` and
-        /// `LiveCommandFactory` do.
+        /// history, no network) unless a caller passes one, as `DeployModel` does.
         publishHistoryRecorder: PublishHistoryRecorder? = nil,
-        /// Mirrors `CloudflareDeployTarget.oldAddressPublisher` (#2693), with the same callers.
+        /// Mirrors `CloudflareDeployTarget.oldAddressPublisher` (#2693), with the same caller.
         oldAddressPublisher: OldAddressPublisher? = nil
     ) {
         self.tokenSource = tokenSource
@@ -312,8 +309,7 @@ public actor SocialWorkerProvisionCommand {
             workerName: siteName)
 
         // #2103: an EmDash site is its EmDash Worker, provisioned and published by
-        // `EmDashDeployTarget`. Routed here so the app's Publish Site and the headless App Intents
-        // deploy (both reach `deploy` through this method) take the same path. Its social
+        // `EmDashDeployTarget`. Its social
         // endpoints run in that same Worker (#2162), less the features an EmDash site doesn't
         // offer; the log names those rather than dropping them silently.
         if publishesEmDash {
@@ -486,9 +482,8 @@ extension SocialWorkerProvisionCommand.Result {
     }
 
     /// Maps this result onto `DeployCommand.Result`'s shape, dropping the `resources` payload
-    /// (no caller surfaces it through this seam) — the shared mapping both `DeployModel.runDeploy`
-    /// and `SiteOperations.deployWithWorkerComposition` need after routing every deploy through
-    /// `SocialWorkerProvisionCommand.provision`.
+    /// (no caller surfaces it through this seam). `DeployModel.runDeploy` needs it, because
+    /// every publish goes through `SocialWorkerProvisionCommand.provision`.
     public var asDeployCommandResult: DeployCommand.Result {
         switch self {
         case .succeeded(let url, _, let duration):
