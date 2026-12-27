@@ -10,7 +10,7 @@ import AnglesiteCore
 /// (`ModerationModel.canReviewComments`: a decision model is installed and the site has an inbox).
 struct ModerationView: View {
     @Bindable var moderation: ModerationModel
-    /// Whether this site is a hosted community (`SiteWindowModel.isHostedCommunity`); a personal
+    /// Whether this site is a hosted community (`SiteSocial.isHostedCommunity`); a personal
     /// site with only the comments queue hides the moderators/requests/members/posts/reports
     /// sections rather than showing five community-flavoured empty states.
     var showsCommunitySections = true

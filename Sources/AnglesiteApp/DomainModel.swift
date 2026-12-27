@@ -62,8 +62,8 @@ final class DomainModel {
     private(set) var blueskyHandlePhase: BlueskyHandlePhase = .idle
     var sheetPresented: Bool = false
     var domainInput: String = ""
-    /// Set by `openEmailSetup()`, read by `SiteWindow`'s domain-sheet `onDismiss` to sequence
-    /// the Email Setup wizard's presentation after this sheet finishes dismissing — same
+    /// Set by `openEmailSetup()`, read and cleared by `SiteDomainTools.domainSheetDidClose()` to
+    /// sequence the Email Setup wizard's presentation after this sheet finishes dismissing — same
     /// handoff pattern as `ConnectDomainModel.pendingBuyDomain`.
     var pendingEmailSetup: Bool = false
 

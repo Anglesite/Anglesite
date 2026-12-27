@@ -74,9 +74,9 @@ final class ConnectDomainModel {
     /// Same role as `registrarLookupGeneration`: a result for an earlier lookup is dropped.
     @ObservationIgnored private var renewalGeneration = 0
 
-    /// Set by `chooseBuy()` right before it dismisses this sheet; consumed by `SiteWindow`'s
-    /// `onDismiss` on the `connectDomain` sheet registration to open `BuyDomainSheetView` only
-    /// *after* this sheet's own dismissal transaction finishes. Two sibling `.sheet` modifiers
+    /// Set by `chooseBuy()` right before it dismisses this sheet; consumed by
+    /// `SiteDomainTools.connectDomainSheetDidClose()`, which the sheet's `onDismiss` calls, to open
+    /// `BuyDomainSheetView` only *after* this sheet's own dismissal transaction finishes. Two sibling `.sheet` modifiers
     /// dismissing-and-presenting synchronously in the same SwiftUI transaction is a known-risky
     /// pattern (see the presentation-binding race behind #968/#969) — `onDismiss` is the
     /// idiomatic way to sequence "close this sheet, then open that one" instead.

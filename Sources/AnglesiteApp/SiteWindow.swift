@@ -1559,11 +1559,11 @@ struct SiteWindow: View {
         .sheet(isPresented: Bindable(model.domainTools).connectDomain.sheetPresented, onDismiss: { model.domainTools.connectDomainSheetDidClose() }) {
             ConnectDomainSheetView(model: model.domainTools.connectDomain)
         }
-        .sheet(isPresented: $bindableModel.mastodonMove.isPresented) {
-            MastodonMoveSheetView(model: model.mastodonMove)
+        .sheet(isPresented: Bindable(model.social).mastodonMove.isPresented) {
+            MastodonMoveSheetView(model: model.social.mastodonMove)
         }
-        .sheet(isPresented: $bindableModel.oldPosts.isPresented) {
-            OldPostsSheetView(model: model.oldPosts)
+        .sheet(isPresented: Bindable(model.social).oldPosts.isPresented) {
+            OldPostsSheetView(model: model.social.oldPosts)
         }
         .sheet(isPresented: Bindable(model.domainTools).buyDomain.sheetPresented) {
             BuyDomainSheetView(model: model.domainTools.buyDomain)
@@ -2199,7 +2199,7 @@ struct SiteWindow: View {
             } else if case .plist(let plistEditorModel) = model.activeEditor {
                 PlistEditorView(
                     model: plistEditorModel, onDone: { model.returnToCanvas() },
-                    onMoveFromMastodon: model.moveFromMastodonAction
+                    onMoveFromMastodon: model.social.moveFromMastodonAction
                 ) { title in
                     await model.saveWebsiteTitle(title)
                 }
@@ -2220,17 +2220,17 @@ struct SiteWindow: View {
                 onDone: { model.returnToCanvas() }
             )
         case .reader:
-            MicrosubReaderView(reader: model.reader)
+            MicrosubReaderView(reader: model.social.reader)
         case .followers:
-            FollowersView(followers: model.followers)
+            FollowersView(followers: model.social.followers)
         case .communities:
-            CommunitiesView(communities: model.communities)
+            CommunitiesView(communities: model.social.communities)
         case .moderation:
-            ModerationView(moderation: model.moderation, showsCommunitySections: model.isHostedCommunity)
+            ModerationView(moderation: model.social.moderation, showsCommunitySections: model.social.isHostedCommunity)
         case .contacts:
             ContactsView(
-                contacts: model.contacts,
-                candidateFollowerURLs: { await model.candidateFollowerURLsForContactsMatching() }
+                contacts: model.social.contacts,
+                candidateFollowerURLs: { await model.social.candidateFollowerURLsForContactsMatching() }
             )
         case .preview:
             previewPane(for: site)

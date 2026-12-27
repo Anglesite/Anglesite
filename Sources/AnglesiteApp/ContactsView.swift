@@ -6,9 +6,8 @@ import AnglesiteCore
 /// people, with an opt-in "Find in Contacts…" scan. Mirrors `FollowersView`'s wiring shape.
 struct ContactsView: View {
     @Bindable var contacts: ContactsModel
-    /// Not-yet-added follower actor IRIs to check during a scan. Async because the caller
-    /// (`SiteWindowModel`) may need to load Followers first — see
-    /// `SiteWindowModel.candidateFollowerURLsForContactsMatching()`.
+    /// Not-yet-added follower actor IRIs to check during a scan. Async because
+    /// `SiteSocial.candidateFollowerURLsForContactsMatching()` may need to load Followers first.
     let candidateFollowerURLs: () async -> [URL]
 
     @State private var isPresentingAddSheet = false

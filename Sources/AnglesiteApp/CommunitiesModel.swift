@@ -139,7 +139,7 @@ final class CommunitiesModel {
     }
 
     /// Records which site this pane talks to and loads the joined-communities ledger from disk.
-    /// No network I/O. Called once per site open from `SiteWindowModel.loadAndStart()`, mirroring
+    /// No network I/O. Called once per site open from `SiteSocial.start(for:windowIsOpen:)`, mirroring
     /// `FollowersModel.configure(site:)`.
     func configure(site: CurrentSite) {
         siteID = site.id
@@ -152,7 +152,7 @@ final class CommunitiesModel {
     /// Re-reads the site's public URL from its `.site-config`.
     ///
     /// Split out of ``configure(site:)`` — which runs once per site open, from
-    /// `SiteWindowModel.loadAndStart()` — so ``retry()`` can run it again without needing a
+    /// `SiteSocial.start(for:windowIsOpen:)` — so ``retry()`` can run it again without needing a
     /// `CurrentSite`. Without that, `.noSiteURL` would be a dead end: it tells the owner to
     /// publish the site, and the pane could never notice that they did, until the window is
     /// closed and reopened. Still no network I/O — this reads one local config file, exactly as

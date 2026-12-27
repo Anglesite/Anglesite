@@ -108,15 +108,15 @@ struct WebsiteCommands: Commands {
                 .disabled(model == nil)
 
             Button("Moderation…") { model?.presentModeration() }
-                .disabled(model?.canOpenModeration != true)
+                .disabled(model?.social.canOpenModeration != true)
 
             // #2671: moves the owner's followers from an old Mastodon account to this site.
-            Button("Move from Mastodon…") { model?.mastodonMove.open() }
-                .disabled(model?.canMoveFromMastodon != true)
+            Button("Move from Mastodon…") { model?.social.mastodonMove.open() }
+                .disabled(model?.social.canMoveFromMastodon != true)
 
             // #2693: makes pages for the public posts of an old account, from its archive.
-            Button("Keep Old Mastodon Posts…") { model?.oldPosts.open() }
-                .disabled(model?.canKeepOldPosts != true)
+            Button("Keep Old Mastodon Posts…") { model?.social.oldPosts.open() }
+                .disabled(model?.social.canKeepOldPosts != true)
 
             // #2556: branded QR codes that open the site's public pages.
             Button("QR Codes…") { model?.openQRCodes() }
