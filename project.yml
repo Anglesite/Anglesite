@@ -116,7 +116,7 @@ targets:
         # literals into Sources/AnglesiteApp/Localizable.xcstrings during Xcode builds.
         SWIFT_EMIT_LOC_STRINGS: YES
         LOCALIZATION_PREFERS_STRING_CATALOGS: YES
-        SWIFT_VERSION: "5.10"
+        SWIFT_VERSION: "6.0"
         CURRENT_PROJECT_VERSION: 1
         MARKETING_VERSION: "0.1.0"
         # The revision this build was made from, read by AppSourceCode for the Acknowledgments
@@ -226,7 +226,7 @@ targets:
         # the manual `xcstringstool sync` recipe from CONTRIBUTING.md.
         SWIFT_EMIT_LOC_STRINGS: YES
         LOCALIZATION_PREFERS_STRING_CATALOGS: YES
-        SWIFT_VERSION: "5.10"
+        SWIFT_VERSION: "6.0"
         CURRENT_PROJECT_VERSION: 1
         MARKETING_VERSION: "0.1.0"
       configs:
@@ -268,7 +268,7 @@ targets:
         CODE_SIGN_ENTITLEMENTS: Resources/QuickLookPreview/AnglesiteQuickLookPreview.entitlements
         ENABLE_HARDENED_RUNTIME: YES
         MACOSX_DEPLOYMENT_TARGET: "27.0"
-        SWIFT_VERSION: "5.10"
+        SWIFT_VERSION: "6.0"
         CURRENT_PROJECT_VERSION: 1
         MARKETING_VERSION: "0.1.0"
         SKIP_INSTALL: YES
@@ -299,7 +299,7 @@ targets:
         CODE_SIGN_ENTITLEMENTS: Resources/QuickLookThumbnail/AnglesiteQuickLookThumbnail.entitlements
         ENABLE_HARDENED_RUNTIME: YES
         MACOSX_DEPLOYMENT_TARGET: "27.0"
-        SWIFT_VERSION: "5.10"
+        SWIFT_VERSION: "6.0"
         CURRENT_PROJECT_VERSION: 1
         MARKETING_VERSION: "0.1.0"
         SKIP_INSTALL: YES
@@ -333,7 +333,7 @@ targets:
         CODE_SIGN_ENTITLEMENTS: Resources/ShareExtension/AnglesiteShareExtension.entitlements
         ENABLE_HARDENED_RUNTIME: YES
         MACOSX_DEPLOYMENT_TARGET: "27.0"
-        SWIFT_VERSION: "5.10"
+        SWIFT_VERSION: "6.0"
         CURRENT_PROJECT_VERSION: 1
         MARKETING_VERSION: "0.1.0"
         SKIP_INSTALL: YES
@@ -390,7 +390,7 @@ targets:
         CODE_SIGN_ENTITLEMENTS: Resources/SafariExtension/AnglesiteSafariExtension.entitlements
         ENABLE_HARDENED_RUNTIME: YES
         MACOSX_DEPLOYMENT_TARGET: "27.0"
-        SWIFT_VERSION: "5.10"
+        SWIFT_VERSION: "6.0"
         CURRENT_PROJECT_VERSION: 1
         MARKETING_VERSION: "0.1.0"
         SKIP_INSTALL: YES
@@ -437,7 +437,7 @@ targets:
         CODE_SIGN_ENTITLEMENTS: Resources/AnglesiteRemote.entitlements
         ENABLE_HARDENED_RUNTIME: YES
         MACOSX_DEPLOYMENT_TARGET: "27.0"
-        SWIFT_VERSION: "5.10"
+        SWIFT_VERSION: "6.0"
         CURRENT_PROJECT_VERSION: 1
         MARKETING_VERSION: "0.1.0"
         SWIFT_ACTIVE_COMPILATION_CONDITIONS: "$(inherited) ANGLESITE_MAS"
