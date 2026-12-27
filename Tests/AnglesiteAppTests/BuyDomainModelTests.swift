@@ -164,6 +164,37 @@ import AnglesiteTestSupport
         #expect(model.phase == .purchased(hostname: "example.dev", renews: true))
     }
 
+    /// The owner has paid, so this must neither look like a failed purchase, which offers to buy the
+    /// domain again, nor promise that the next publish connects it.
+    @Test func boughtDomainThatIsNotSavedSaysSo() async throws {
+        let ops = FakeRegistrarOps()
+        await ops.setSearchResult(.success(["example.dev"]))
+        await ops.setCheckResult(.success([
+            RegistrarDomainCheck(name: "example.dev", registrable: true, reason: nil, registrationCost: "10.11", renewalCost: "10.11", currency: "USD"),
+        ]))
+        await ops.setRegisterResult(.success(.succeeded))
+        let model = BuyDomainModel(ops: ops)
+        let (site, dir) = try makeSite()
+        defer { try? FileManager.default.removeItem(at: dir) }
+        // Not UTF-8, so the file can't be read.
+        try Data([0x53, 0xFF, 0xFE, 0x0A]).write(to: dir.appendingPathComponent(".site-config"))
+        model.configure(site: site)
+        model.openSheet()
+        model.queryInput = "example"
+        model.submitSearch()
+        repeat { await Task.yield() } while model.isRunning
+        guard case .results(_, let candidates) = model.phase else {
+            Issue.record("expected .results, got \(model.phase)"); return
+        }
+        model.selectCandidate(candidates[0])
+
+        model.confirmPurchase()
+        repeat { await Task.yield() } while model.isRunning
+
+        #expect(model.phase == .purchased(hostname: "example.dev", renews: true))
+        #expect(model.connectFailure?.summary.contains("You bought example.dev") == true)
+    }
+
     /// Covers the Fix 4/5 pairing: closing the sheet mid-purchase doesn't cancel the in-flight
     /// task (a `POST /registrar/registrations` may already be at Cloudflare), and reopening the
     /// sheet before that background purchase finishes shows the live `.purchasing` state rather

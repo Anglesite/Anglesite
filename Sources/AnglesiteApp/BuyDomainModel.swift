@@ -35,6 +35,8 @@ final class BuyDomainModel {
     }
 
     private(set) var phase: Phase = .searching(query: "")
+    /// Why the domain the owner just bought isn't connected to the site, in `.purchased`.
+    private(set) var connectFailure: OwnerFacingCopy.Failure?
     var sheetPresented: Bool = false
     var queryInput: String = ""
     /// Whether Cloudflare renews the domain by itself: the switch in the confirmation, on each time
@@ -183,6 +185,7 @@ final class BuyDomainModel {
         // the Buy button carries `.keyboardShortcut(.defaultAction)`) would pass the guard above
         // and could fire a second `POST /registrar/registrations` for a real charge.
         phase = .purchasing(candidate: candidate)
+        connectFailure = nil
         // Read here for the same reason: this is what the switch said when the owner clicked Buy.
         let autoRenew = renewsAutomatically
         inFlight?.cancel()
@@ -311,7 +314,12 @@ final class BuyDomainModel {
         case .failure(let error):
             phase = .failed(DomainFailureCopy.registrar(error, action: .purchase, hostname: candidate.name))
         case .success(.succeeded):
-            ConnectDomainCommand.recordTransfer(hostname: candidate.name, siteDirectory: site.sourceDirectory)
+            // The owner has paid, so this is never `.failed`: that would offer to buy it again.
+            do {
+                try ConnectDomainCommand.recordTransfer(hostname: candidate.name, siteDirectory: site.sourceDirectory)
+            } catch {
+                connectFailure = DomainFailureCopy.boughtAddressNotSaved(error, hostname: candidate.name)
+            }
             phase = .purchased(hostname: candidate.name, renews: autoRenew)
         case .success(.failed(let reason)):
             phase = .failed(DomainFailureCopy.registrationFailed(hostname: candidate.name, reason: reason))

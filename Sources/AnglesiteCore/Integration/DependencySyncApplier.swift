@@ -136,13 +136,10 @@ public enum DependencySyncApplier {
         try? DependencyBaseline.save(newBaseline, to: configDirectory)
 
         if let runningAppVersion, updatedText != originalText {
-            let siteConfigURL = sourceDirectory.appendingPathComponent(".site-config")
-            let existingConfig = (try? String(contentsOf: siteConfigURL, encoding: .utf8)) ?? ""
-            let updatedConfig = SiteConfigFile.upsert([("ANGLESITE_VERSION", runningAppVersion)], into: existingConfig)
-            if updatedConfig != existingConfig,
-               (try? updatedConfig.write(to: siteConfigURL, atomically: true, encoding: .utf8)) != nil {
-                changedPaths.append(".site-config")
+            let changed = try? SiteConfigFile.update(in: sourceDirectory) {
+                $0 = SiteConfigFile.upsert([("ANGLESITE_VERSION", runningAppVersion)], into: $0)
             }
+            if changed == true { changedPaths.append(".site-config") }
         }
         return Applied(
             offers: DependencySyncOffers(

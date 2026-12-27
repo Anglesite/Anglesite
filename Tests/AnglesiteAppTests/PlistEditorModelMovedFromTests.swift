@@ -51,6 +51,29 @@ struct PlistEditorModelMovedFromTests {
         #expect(try siteConfig(of: model) == "SITE_URL=https://example.com\n")
     }
 
+    @Test("a handle that can't be saved keeps what the owner typed, and says so (#1239)")
+    func handleNotSaved() throws {
+        let model = try makeModel(FakeTransport([:]))
+        defer { try? FileManager.default.removeItem(at: model.sourceDirectory) }
+        let config = model.sourceDirectory.appendingPathComponent(".site-config")
+        // Not UTF-8, so the file can't be read, and must not be replaced either.
+        let unreadable = Data([0x53, 0xFF, 0xFE, 0x0A])
+        try unreadable.write(to: config)
+
+        model.activityPubUsername = "Alice"
+        model.saveActivityPubUsername("Alice")
+
+        #expect(model.activityPubUsernameError != nil)
+        #expect(model.activityPubUsername == "Alice")
+        #expect(try Data(contentsOf: config) == unreadable)
+
+        try "SITE_URL=https://example.com\n".write(to: config, atomically: true, encoding: .utf8)
+        model.saveActivityPubUsername("Alice")
+        #expect(model.activityPubUsernameError == nil)
+        #expect(model.activityPubUsername == "alice")
+        #expect(try siteConfig(of: model) == "SITE_URL=https://example.com\nAP_USERNAME=alice\n")
+    }
+
     @Test("an account that can't be found keeps the field and the file as they were, and says why")
     func addUnknownAccount() async throws {
         let model = try makeModel(FakeTransport([:]))

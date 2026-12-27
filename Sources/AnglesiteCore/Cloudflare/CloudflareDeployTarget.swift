@@ -378,12 +378,10 @@ public struct CloudflareDeployTarget: DeployTarget {
     /// visible to the check. Best-effort — a write failure must never turn a successful deploy
     /// into a failed one.
     static func persistSiteURL(_ url: URL, siteDirectory: URL) {
-        let configURL = siteDirectory.appendingPathComponent(WebsiteAnalyticsAsset.configRelativePath)
-        let config = (try? String(contentsOf: configURL, encoding: .utf8)) ?? ""
-        let address = SiteAddress.onOwnDomain(in: config) ?? url.absoluteString
-        let updated = SiteConfigFile.upsert([("SITE_URL", address)], into: config)
-        guard updated != config else { return }
-        try? updated.write(to: configURL, atomically: true, encoding: .utf8)
+        _ = try? SiteConfigFile.update(in: siteDirectory) { config in
+            let address = SiteAddress.onOwnDomain(in: config) ?? url.absoluteString
+            config = SiteConfigFile.upsert([("SITE_URL", address)], into: config)
+        }
     }
 
     /// Keeps the published `_headers` file for the domain check (``PublishedHeaders``, #2601).

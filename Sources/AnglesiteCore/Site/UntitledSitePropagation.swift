@@ -25,15 +25,10 @@ public enum UntitledSitePropagation {
         fileManager: FileManager = .default
     ) -> Bool {
         let configURL = siteDirectory.appendingPathComponent(WebsiteAnalyticsAsset.configRelativePath)
-        guard fileManager.fileExists(atPath: configURL.path),
-              let config = try? String(contentsOf: configURL, encoding: .utf8) else { return false }
+        guard fileManager.fileExists(atPath: configURL.path) else { return false }
 
         let settings = (try? SiteConfigStore.read(from: configDirectory, fileManager: fileManager)) ?? SiteSettings()
         guard settings.workerDeployed != true, settings.workerProvisioned != true else { return false }
-
-        guard let currentSiteName = SiteConfigFile.value(forKey: "SITE_NAME", in: config),
-              let currentProjectName = SiteConfigFile.value(forKey: "CF_PROJECT_NAME", in: config),
-              currentProjectName == WorkerSiteName.derive(from: currentSiteName) else { return false }
 
         // .site-config only stores single-line `KEY=value` entries — take the first line only, so
         // an embedded newline in newDisplayName (e.g. from a hand-edited plist string) can't
@@ -46,11 +41,13 @@ public enum UntitledSitePropagation {
         guard WorkerComposition.isValidSiteName(newSlug) else { return false }
 
         // What DeployCoordinator.resolveWorkerSiteName reads at publish time.
-        let updatedConfig = SiteConfigFile.upsert(
-            [("SITE_NAME", sanitizedName), ("CF_PROJECT_NAME", newSlug)],
-            into: config
-        )
-        return updatedConfig != config
-            && (try? updatedConfig.write(to: configURL, atomically: true, encoding: .utf8)) != nil
+        let changed = try? SiteConfigFile.update(in: siteDirectory) { config in
+            guard let currentSiteName = SiteConfigFile.value(forKey: "SITE_NAME", in: config),
+                  let currentProjectName = SiteConfigFile.value(forKey: "CF_PROJECT_NAME", in: config),
+                  currentProjectName == WorkerSiteName.derive(from: currentSiteName) else { return }
+            config = SiteConfigFile.upsert(
+                [("SITE_NAME", sanitizedName), ("CF_PROJECT_NAME", newSlug)], into: config)
+        }
+        return changed == true
     }
 }

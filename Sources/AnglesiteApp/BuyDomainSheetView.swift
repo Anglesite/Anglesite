@@ -101,8 +101,12 @@ struct BuyDomainSheetView: View {
 
         case .purchased(let hostname, let renews):
             VStack(alignment: .leading, spacing: 8) {
-                Label("We'll connect \(hostname) on your next Publish.", systemImage: "checkmark.circle.fill")
-                    .labelStyle(.status(.success))
+                if let failure = model.connectFailure {
+                    FailureNote(failure: failure, font: .body)
+                } else {
+                    Label("We'll connect \(hostname) on your next Publish.", systemImage: "checkmark.circle.fill")
+                        .labelStyle(.status(.success))
+                }
                 Group {
                     if renews {
                         Text("It renews automatically each year. To change that, open Website ▸ Connect a Domain…")

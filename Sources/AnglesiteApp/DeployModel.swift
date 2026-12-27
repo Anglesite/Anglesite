@@ -1251,13 +1251,10 @@ final class DeployModel {
     func keepCurrentActivityPubHandleAndRetry() async {
         guard let pending = pendingDeploy, let change = activityPubHandleRenameChange else { return }
         let defaultUsername = DeployCoordinator.defaultActivityPubUsername(siteDirectory: pending.siteDirectory)
-        let configURL = pending.siteDirectory.appendingPathComponent(".site-config")
-        let existing = (try? String(contentsOf: configURL, encoding: .utf8)) ?? ""
-        let updated = change.from == defaultUsername
-            ? SiteConfigFile.remove(["AP_USERNAME"], from: existing)
-            : SiteConfigFile.upsert([("AP_USERNAME", change.from)], into: existing)
-        if updated != existing {
-            try? updated.write(to: configURL, atomically: true, encoding: .utf8)
+        _ = try? SiteConfigFile.update(in: pending.siteDirectory) {
+            $0 = change.from == defaultUsername
+                ? SiteConfigFile.remove(["AP_USERNAME"], from: $0)
+                : SiteConfigFile.upsert([("AP_USERNAME", change.from)], into: $0)
         }
         pendingDeploy = nil
         activityPubHandleRenameChange = nil

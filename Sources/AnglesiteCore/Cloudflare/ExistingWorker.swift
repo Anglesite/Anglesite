@@ -344,19 +344,17 @@ public struct WorkerTakeoverOffer: Sendable, Equatable {
     /// publish, so that a later change to either is stopped or asked about, as on any published site.
     /// The Worker's name goes in when the site has none, so that a new display name can't change it.
     public func record(siteDirectory: URL, configDirectory: URL) async throws {
-        let configURL = siteDirectory.appendingPathComponent(WebsiteAnalyticsAsset.configRelativePath)
-        let existing = (try? String(contentsOf: configURL, encoding: .utf8)) ?? ""
-        var config = existing
-        if let domainToRecord { config = Self.recording(domain: domainToRecord, in: config) }
-        if case .found(let actor) = fediverseAccount {
-            if actor.slug != ActivityPubActor.slug(siteDirectory: siteDirectory) {
-                config = SiteConfigFile.upsert([(ActivityPubActor.slugKey, actor.slug)], into: config)
-            }
-            if actor.hasSharedInbox {
-                config = SiteConfigFile.upsert([(ActivityPubActor.sharedInboxKey, "true")], into: config)
+        try SiteConfigFile.update(in: siteDirectory) { config in
+            if let domainToRecord { config = Self.recording(domain: domainToRecord, in: config) }
+            if case .found(let actor) = fediverseAccount {
+                if actor.slug != ActivityPubActor.slug(siteDirectory: siteDirectory) {
+                    config = SiteConfigFile.upsert([(ActivityPubActor.slugKey, actor.slug)], into: config)
+                }
+                if actor.hasSharedInbox {
+                    config = SiteConfigFile.upsert([(ActivityPubActor.sharedInboxKey, "true")], into: config)
+                }
             }
         }
-        if config != existing { try config.write(to: configURL, atomically: true, encoding: .utf8) }
         try WorkerNameRename.recordIfMissing(worker.name, siteDirectory: siteDirectory)
 
         try await SiteConfigStore(configDirectory: configDirectory).update { settings in

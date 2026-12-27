@@ -558,18 +558,17 @@ public actor StandardSitePublishCommand {
     /// publish pass into a failed one. Each key is skipped once its recorded value already
     /// matches, mirroring `DeployCommand.persistWorkerDeployed`'s idempotent-write shape.
     private func persistIdentity(did: String, siteID: String, siteDirectory: URL) {
-        let configURL = siteDirectory.appendingPathComponent(WebsiteAnalyticsAsset.configRelativePath)
-        let config = (try? String(contentsOf: configURL, encoding: .utf8)) ?? ""
-        var updates: [(String, String)] = []
-        if SiteConfigFile.value(forKey: Self.didConfigKey, in: config) != did {
-            updates.append((Self.didConfigKey, did))
+        _ = try? SiteConfigFile.update(in: siteDirectory) { config in
+            var updates: [(String, String)] = []
+            if SiteConfigFile.value(forKey: Self.didConfigKey, in: config) != did {
+                updates.append((Self.didConfigKey, did))
+            }
+            if !Self.namesPublication(config, siteID: siteID) {
+                updates.append((Self.siteIDConfigKey, siteID))
+            }
+            guard !updates.isEmpty else { return }
+            config = SiteConfigFile.upsert(updates, into: config)
         }
-        if !Self.namesPublication(config, siteID: siteID) {
-            updates.append((Self.siteIDConfigKey, siteID))
-        }
-        guard !updates.isEmpty else { return }
-        let updated = SiteConfigFile.upsert(updates, into: config)
-        try? updated.write(to: configURL, atomically: true, encoding: .utf8)
     }
 
     private func iso8601(_ date: Date) -> String {

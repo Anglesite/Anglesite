@@ -47,6 +47,8 @@ final class ConnectDomainModel {
     }
 
     private(set) var phase: Phase = .choosing
+    /// Why the last domain the owner entered isn't saved. The sheet stays on `.enteringHostname`.
+    private(set) var saveFailure: OwnerFacingCopy.Failure?
     var sheetPresented: Bool = false
     var hostnameInput: String = ""
     private(set) var registrarInfo: RegistrarInfoState = .idle
@@ -121,6 +123,7 @@ final class ConnectDomainModel {
     /// at `.choosing`, unchanged from #1180.
     func openSheet() {
         hostnameInput = ""
+        saveFailure = nil
         pendingBuyDomain = false
         registrarLookupTask?.cancel()
         registrarLookupTask = nil
@@ -161,7 +164,9 @@ final class ConnectDomainModel {
     /// `BuyDomainSheetView` presentation happens on dismiss rather than synchronously here.
     func chooseBuy() {
         guard let site = currentSite else { return }
-        ConnectDomainCommand.recordBuy(siteDirectory: site.sourceDirectory)
+        // Only a note of the choice, so a failure doesn't stop the owner: the domain itself is saved
+        // once it's bought (`BuyDomainModel`).
+        try? ConnectDomainCommand.recordBuy(siteDirectory: site.sourceDirectory)
         pendingBuyDomain = true
         dismissSheet()
     }
@@ -190,7 +195,13 @@ final class ConnectDomainModel {
         guard case .enteringHostname = phase, let site = currentSite else { return }
         let hostname = hostnameInput.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
         guard !hostname.isEmpty else { return }
-        ConnectDomainCommand.recordTransfer(hostname: hostname, siteDirectory: site.sourceDirectory)
+        do {
+            try ConnectDomainCommand.recordTransfer(hostname: hostname, siteDirectory: site.sourceDirectory)
+        } catch {
+            saveFailure = DomainFailureCopy.addressNotSaved(error, hostname: hostname)
+            return
+        }
+        saveFailure = nil
         phase = .connected(hostname: hostname)
         loadRegistrarInfo(hostname: hostname, sourceDirectory: site.sourceDirectory)
         loadRenewal(hostname: hostname)

@@ -1674,18 +1674,18 @@ final class PlistEditorModel {
         activityPubUsernameError = nil
         let normalized = trimmed.lowercased()
         let defaultUsername = DeployCoordinator.defaultActivityPubUsername(siteDirectory: sourceDirectory)
-        let configURL = sourceDirectory.appendingPathComponent(".site-config")
-        let existing = (try? String(contentsOf: configURL, encoding: .utf8)) ?? ""
-        let updated: String
-        if normalized.isEmpty || normalized == defaultUsername {
-            updated = SiteConfigFile.remove(["AP_USERNAME"], from: existing)
-            activityPubUsername = defaultUsername ?? ""
-        } else {
-            updated = SiteConfigFile.upsert([("AP_USERNAME", normalized)], into: existing)
-            activityPubUsername = normalized
+        let usesDefault = normalized.isEmpty || normalized == defaultUsername
+        do {
+            try SiteConfigFile.update(in: sourceDirectory) {
+                $0 = usesDefault
+                    ? SiteConfigFile.remove(["AP_USERNAME"], from: $0)
+                    : SiteConfigFile.upsert([("AP_USERNAME", normalized)], into: $0)
+            }
+            activityPubUsername = usesDefault ? defaultUsername ?? "" : normalized
+        } catch {
+            // The field keeps what the owner typed, so they can try again.
+            activityPubUsernameError = String(localized: "Anglesite couldn't save your handle. Try again.")
         }
-        guard updated != existing else { return }
-        try? updated.write(to: configURL, atomically: true, encoding: .utf8)
     }
 
     /// Looks up the account typed in the Moved From field and adds its actor IRI to `.site-config`
@@ -1717,11 +1717,10 @@ final class PlistEditorModel {
     @discardableResult
     private func updateMovedFromAccounts(_ edit: (String) -> String) -> Bool {
         do {
-            let existing = try WebsiteAnalyticsAsset.loadConfig(siteDirectory: sourceDirectory)
-            let updated = edit(existing)
-            if updated != existing {
-                try updated.write(
-                    to: sourceDirectory.appendingPathComponent(".site-config"), atomically: true, encoding: .utf8)
+            var updated = ""
+            try SiteConfigFile.update(in: sourceDirectory) {
+                $0 = edit($0)
+                updated = $0
             }
             movedFromAccounts = MovedFromAccounts.entries(in: updated)
             movedFromFailure = nil
@@ -1736,14 +1735,9 @@ final class PlistEditorModel {
         }
     }
 
-    /// Edits `.site-config` for a setting that takes effect at the next publish. An unreadable file
-    /// fails here rather than being replaced by one that holds only that setting's line.
+    /// Edits `.site-config` for a setting that takes effect at the next publish.
     private func updateSiteConfig(_ edit: (String) -> String) throws {
-        let existing = try WebsiteAnalyticsAsset.loadConfig(siteDirectory: sourceDirectory)
-        let updated = edit(existing)
-        guard updated != existing else { return }
-        try updated.write(
-            to: sourceDirectory.appendingPathComponent(".site-config"), atomically: true, encoding: .utf8)
+        try SiteConfigFile.update(in: sourceDirectory) { $0 = edit($0) }
     }
 
     /// Lets Mastodon apps make changes, or only read the account.

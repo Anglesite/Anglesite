@@ -311,12 +311,10 @@ public enum ImportTransform {
         _ seeds: SiteConfigSeeds, sourceDirectory: URL,
         writeProblems: inout [ImportProblem], onStep: @Sendable (ImportStep) -> Void
     ) {
-        let configURL = sourceDirectory.appendingPathComponent(".site-config")
-        let existingText = (try? String(contentsOf: configURL, encoding: .utf8)) ?? ""
-        let updatedText = ImportSiteConfig.apply(seeds, toConfigText: existingText)
         do {
-            try updatedText.write(to: configURL, atomically: true, encoding: .utf8)
+            try SiteConfigFile.update(in: sourceDirectory) { $0 = ImportSiteConfig.apply(seeds, toConfigText: $0) }
         } catch {
+            let configURL = sourceDirectory.appendingPathComponent(".site-config")
             let message = "Could not write .site-config: \(error.localizedDescription)"
             writeProblems.append(ImportProblem(sourceURL: configURL.path, message: message, kind: .settingsNotSaved))
             onStep(.warning(message))

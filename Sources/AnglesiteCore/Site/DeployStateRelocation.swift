@@ -54,9 +54,10 @@ public enum DeployStateRelocation {
         var touched: [String] = []
 
         if !plan.legacyMarkerKeys.isEmpty {
-            let siteConfigURL = sourceDirectory.appendingPathComponent(WebsiteAnalyticsAsset.configRelativePath)
-            if let config = try? String(contentsOf: siteConfigURL, encoding: .utf8) {
-                let moved = try? SiteConfigStore.update(in: configDirectory, fileManager: fileManager) { settings in
+            // The markers leave `.site-config` only after `settings.plist` has them.
+            let moved = try? SiteConfigFile.update(in: sourceDirectory) { contents in
+                let config = contents
+                try SiteConfigStore.update(in: configDirectory, fileManager: fileManager) { settings in
                     if SiteConfigFile.value(forKey: "CF_WORKER_DEPLOYED", in: config) != nil { settings.workerDeployed = true }
                     if SiteConfigFile.value(forKey: "CF_WORKER_PROVISIONED", in: config) != nil { settings.workerProvisioned = true }
                     if let bucket = SiteConfigFile.value(forKey: "CF_SOURCE_BUCKET", in: config)?
@@ -64,13 +65,9 @@ public enum DeployStateRelocation {
                         settings.sourceBundleBucket = bucket
                     }
                 }
-                if moved != nil {
-                    let stripped = SiteConfigFile.remove(plan.legacyMarkerKeys, from: config)
-                    if (try? stripped.write(to: siteConfigURL, atomically: true, encoding: .utf8)) != nil {
-                        touched.append(WebsiteAnalyticsAsset.configRelativePath)
-                    }
-                }
+                contents = SiteConfigFile.remove(plan.legacyMarkerKeys, from: config)
             }
+            if moved == true { touched.append(WebsiteAnalyticsAsset.configRelativePath) }
         }
 
         return touched

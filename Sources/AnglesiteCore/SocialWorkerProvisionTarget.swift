@@ -540,11 +540,9 @@ public actor SocialWorkerProvisionTarget: DeployTarget {
               let heldDurableObjectClasses, !heldDurableObjectClasses.contains("ActivityPubObject")
         else { return }
         let now = ISO8601Timestamp.string(from: Date())
-        let configURL = siteDirectory.appendingPathComponent(WebsiteAnalyticsAsset.configRelativePath)
-        // Throws for a file that can't be read, rather than replace it.
-        let existing = try WebsiteAnalyticsAsset.loadConfig(siteDirectory: siteDirectory)
-        try SiteConfigFile.upsert([(ActivityPubActor.publishedKey, now)], into: existing)
-            .write(to: configURL, atomically: true, encoding: .utf8)
+        try SiteConfigFile.update(in: siteDirectory) {
+            $0 = SiteConfigFile.upsert([(ActivityPubActor.publishedKey, now)], into: $0)
+        }
         apPublished = now
     }
 
@@ -576,24 +574,17 @@ public actor SocialWorkerProvisionTarget: DeployTarget {
     /// Turns every flag off, for a site whose Worker has no social endpoints at all. Changes only
     /// flags that are on, so a site that never had an endpoint isn't touched.
     static func clearEndpointFlags(siteDirectory: URL) throws {
-        let configURL = siteDirectory.appendingPathComponent(WebsiteAnalyticsAsset.configRelativePath)
-        guard let existing = try? String(contentsOf: configURL, encoding: .utf8) else { return }
-        let on = liveEndpointFlags.filter { SiteConfigFile.value(forKey: $0, in: existing) == "true" }
-        guard !on.isEmpty else { return }
-        try SiteConfigFile.upsert(on.map { ($0, "false") }, into: existing)
-            .write(to: configURL, atomically: true, encoding: .utf8)
+        try SiteConfigFile.update(in: siteDirectory) { config in
+            let on = liveEndpointFlags.filter { SiteConfigFile.value(forKey: $0, in: config) == "true" }
+            guard !on.isEmpty else { return }
+            config = SiteConfigFile.upsert(on.map { ($0, "false") }, into: config)
+        }
     }
 
     /// Writes every flag, also the ones that are off, so a publish always reconciles them: a site
     /// that turns webmention off must stop advertising an endpoint its Worker no longer serves.
     private func writeEndpointFlags(siteDirectory: URL, afterProvisioning: Bool) throws {
-        let configURL = siteDirectory.appendingPathComponent(WebsiteAnalyticsAsset.configRelativePath)
-        let existing = (try? String(contentsOf: configURL, encoding: .utf8)) ?? ""
-        let updated = SiteConfigFile.upsert(
-            endpointFlags(afterProvisioning: afterProvisioning).map { ($0.key, $0.live ? "true" : "false") },
-            into: existing)
-        if updated != existing {
-            try updated.write(to: configURL, atomically: true, encoding: .utf8)
-        }
+        let flags = endpointFlags(afterProvisioning: afterProvisioning).map { ($0.key, $0.live ? "true" : "false") }
+        try SiteConfigFile.update(in: siteDirectory) { $0 = SiteConfigFile.upsert(flags, into: $0) }
     }
 }

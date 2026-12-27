@@ -187,6 +187,34 @@ private actor FakeRegistrations: RegistrarOperationsService {
         #expect(!FileManager.default.fileExists(atPath: dir.appendingPathComponent(".site-config").path))
     }
 
+    /// The file isn't UTF-8, so it can't be read, and must not be replaced either.
+    @Test func submitTransferSaysWhenTheDomainIsNotSaved() throws {
+        let model = ConnectDomainModel(rdap: FakeRDAPLookupService(result: nil), registrar: FakeRegistrations())
+        let (site, dir) = try makeSite()
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let config = dir.appendingPathComponent(".site-config")
+        let unreadable = Data([0x53, 0xFF, 0xFE, 0x0A])
+        try unreadable.write(to: config)
+        model.configure(site: site)
+        model.openSheet()
+        model.beginTransfer()
+        model.hostnameInput = "example.com"
+
+        model.submitTransfer()
+
+        #expect(model.phase == .enteringHostname)
+        #expect(model.hostnameInput == "example.com")
+        #expect(model.saveFailure?.summary.contains("example.com") == true)
+        #expect(try Data(contentsOf: config) == unreadable)
+        #expect(!FileManager.default.fileExists(atPath: dir.appendingPathComponent("anglesite.json").path))
+
+        // The same button works once the file does.
+        try FileManager.default.removeItem(at: config)
+        model.submitTransfer()
+        #expect(model.phase == .connected(hostname: "example.com"))
+        #expect(model.saveFailure == nil)
+    }
+
     @Test func openSheetJumpsToConnectedWhenTransferAlreadyDeclared() throws {
         let model = ConnectDomainModel(rdap: FakeRDAPLookupService(result: nil), registrar: FakeRegistrations())
         let (site, dir) = try makeSite()
