@@ -12,15 +12,15 @@ public enum WorkerCatalogPin {
     /// GitHub `owner/name` of the monorepo that publishes the manifests.
     public static let repository = "davidwkeith/workers"
     /// The pinned 40-hex commit. Manifests are fetched at this commit, never at a branch.
-    public static let commit = "bd0ad3facc5b745ff0bf153f91e70026ace3dfb1"
+    public static let commit = "f3cf566d9f9003c4a23839ee00036a0d523bc6c5"
     /// ISO-8601 date the pin was last bumped (informational; from the lock).
-    public static let pinnedAt = "2026-09-09"
+    public static let pinnedAt = "2026-12-27"
     /// Repo-relative path of the worker catalog manifest.
     public static let catalogPath = "catalog.json"
     /// Lowercase-hex SHA-256 of the catalog manifest bytes at ``commit``.
-    public static let catalogSHA256 = "84fcd9821391bbc47d991cec67d3ef762b780317d19f191dde2ecb80335fc38f"
+    public static let catalogSHA256 = "dd1c74cfda1a2546b5b9f3f146da80c62ef9b1896cf8683e7131bc767a712734"
     /// Repo-relative path of the conformance status manifest.
     public static let conformanceStatusPath = "conformance/status.json"
     /// Lowercase-hex SHA-256 of the conformance status manifest bytes at ``commit``.
-    public static let conformanceStatusSHA256 = "6e1fec25ddc32182130a3640eb9c666a12fc461041df4f3bb82813c71863ad28"
+    public static let conformanceStatusSHA256 = "c6aad740beab72c6e5e2c51601843c1add5e33085e8c1f88c8ca295556be610e"
 }

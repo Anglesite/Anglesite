@@ -121,6 +121,11 @@ public enum WorkerComposition {
     /// `@dwk/webfinger`'s catalog id. Its handler has no binding of its own.
     public static let webfingerWorkerID = "webfinger"
 
+    /// `@dwk/atproto-oauth`'s catalog id (#1237): a contact signs in with a Bluesky handle to read
+    /// the owner's private posts. It keeps its sessions in `AUTH_DB` and the contact list is in
+    /// `SOCIAL_KV`, so composition only adds the `ATPROTO_SIGN_IN` var that turns it on.
+    public static let atprotoSignInWorkerID = "atproto-oauth"
+
     /// The catalog workers that the template's Worker has code for (#2687). The catalog lists every
     /// published package, and an owner could turn on one that then answered nothing, so
     /// `WorkerCatalogFetcher` leaves the others out. Add an id here in the change that adds its
@@ -128,13 +133,16 @@ public enum WorkerComposition {
     public static let templateWorkerIDs: Set<String> = [
         indieauthWorkerID, webmentionWorkerID, micropubWorkerID, activitypubWorkerID, mastodonApiWorkerID,
         websubWorkerID, microsubWorkerID, solidOidcWorkerID, solidPodWorkerID, webdavWorkerID, webfingerWorkerID,
+        atprotoSignInWorkerID,
     ]
 
     /// Workers that one needs because of how the template composes it, beyond the `requires` of its
     /// catalog entry. `@dwk/mastodon-api` leaves the owner's sign-in to its host, and the template
-    /// uses IndieAuth's: the owner password, the signing key and `AUTH_DB`.
+    /// uses IndieAuth's: the owner password, the signing key and `AUTH_DB`. The Bluesky sign-in is
+    /// for private posts, which Micropub keeps, and Micropub brings IndieAuth's bindings with it.
     static let templateRequirements: [String: [String]] = [
         mastodonApiWorkerID: [indieauthWorkerID],
+        atprotoSignInWorkerID: [micropubWorkerID, indieauthWorkerID],
     ]
 
     /// Whether the composed Worker needs `SOCIAL_KV`. Provisioning creates the namespace on this and
@@ -820,6 +828,10 @@ public enum WorkerComposition {
             if let mastodonWritesSince, isSafeVarValue(mastodonWritesSince) {
                 bindingSet.add(MastodonAppAccess.configKey, .text(mastodonWritesSince))
             }
+        }
+        // ATPROTO_SIGN_IN (#1237): on only with the private posts that it opens.
+        if hasMicropub, hasIndieauth, workers.contains(where: { $0.id == atprotoSignInWorkerID }) {
+            bindingSet.add("ATPROTO_SIGN_IN", .text("true"))
         }
         if hasActivityPub, let apPublished, !apPublished.isEmpty, isSafeVarValue(apPublished) {
             bindingSet.add(ActivityPubActor.publishedKey, .text(apPublished))

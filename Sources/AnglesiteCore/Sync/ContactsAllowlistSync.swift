@@ -1,18 +1,17 @@
 import Foundation
 
-/// Pushes the site's contact allowlist (`ContactStore.knownMeURLs()`) to the Worker's
+/// Pushes the site's contact allowlist (`ContactStore.allowlist()`) to the Worker's
 /// `SOCIAL_KV` store (#1567) — both on a contact add/remove and, as the consistency backstop, on
 /// every deploy. Both triggers call the same whole-set-replace `push`, so `Config/contacts.json`
 /// is always the authoritative source: there's no diffing, only an unconditional overwrite.
 public enum ContactsAllowlistSync {
-    /// Reads `store`'s current me-URL set and replaces `client`'s `contacts:allowlist` value with
+    /// Reads `store`'s current contacts and replaces `client`'s `contacts:allowlist` value with
     /// it. Never throws — a failure (network, auth, provisioning) is logged and otherwise
     /// invisible; the next successful call (the next contact change, or the next deploy) retries
     /// with the current state, so a missed push self-heals rather than needing a retry queue.
     public static func push(store: ContactStore, client: ContactsAllowlistKVClient) async {
         do {
-            let meURLs = try await store.knownMeURLs()
-            try await client.putAllowlist(meURLs)
+            try await client.putAllowlist(try await store.allowlist())
         } catch {
             await LogCenter.shared.append(
                 source: "ContactsAllowlistSync", stream: .stderr,

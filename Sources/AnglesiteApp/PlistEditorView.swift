@@ -1373,6 +1373,12 @@ struct PlistEditorView: View {
                             Link("Learn more about The Fediverse", destination: Self.fediverseLearnMoreURL)
                                 .font(.caption)
                         }
+                        if group.rows.contains(where: { $0.id == WorkerComposition.atprotoSignInWorkerID }) {
+                            Text("Atmosphere sign-in lets the people in Website ▸ Contacts read your restricted posts with their Bluesky handle. It also turns on Micropub, which keeps those posts. Publish your site to apply a change.")
+                                .font(.caption)
+                                .foregroundStyle(.secondary)
+                                .fixedSize(horizontal: false, vertical: true)
+                        }
                     }
                 }
             }

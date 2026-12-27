@@ -279,6 +279,19 @@ struct WorkerRouteClaimsTests {
         #expect(claims.map(\.claim.match) == [.exact, .prefix])
     }
 
+    @Test("a worker's own claims may nest, and the inner one adds no pattern (mastodon-api-shaped)")
+    func sameOwnerClaimsNest() throws {
+        let claims = try WorkerRouteClaims.activeClaims(
+            catalog: [descriptor(id: "mastodon-api", routes: [
+                claim("/api/v1/", match: .prefix, specificationURL: spec),
+                claim("/api/v1/media/files/", match: .prefix, specificationURL: spec),
+                claim("/api/v1x"),
+            ])],
+            activeIDs: ["mastodon-api"])
+        #expect(claims.map(\.claim.path) == ["/api/v1", "/api/v1/media/files", "/api/v1x"])
+        #expect(WorkerRouteClaims.runWorkerFirstPatterns(claims.map(\.claim)) == ["/api/v1", "/api/v1/*", "/api/v1x"])
+    }
+
     @Test("rejects two prefix claims for the same path, naming both owners")
     func rejectsDuplicatePrefix() {
         #expect(throws: WorkerRouteClaims.ValidationError.duplicateClaim(

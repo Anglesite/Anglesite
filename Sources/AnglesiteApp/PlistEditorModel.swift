@@ -2334,7 +2334,7 @@ final class PlistEditorModel {
     /// Whether apps can sign in to post to the site or to read with it, so the setting for them
     /// (`allowsMorePostingApps`) does something.
     var postingAppsActive: Bool {
-        isWorkerOn(WorkerComposition.micropubWorkerID) || isWorkerOn(WorkerComposition.microsubWorkerID)
+        !effectiveWorkerIDs.isDisjoint(with: [WorkerComposition.micropubWorkerID, WorkerComposition.microsubWorkerID])
     }
 
     /// Whether Mastodon apps can sign in, so the setting for them (`allowsMastodonAppChanges`) does
@@ -2346,11 +2346,15 @@ final class PlistEditorModel {
     /// Whether the site has a sign-in for its owner, by itself or because another feature needs it,
     /// so there is a password for it (`ownerPassword`).
     var ownerSignInActive: Bool {
+        effectiveWorkerIDs.contains(WorkerComposition.indieauthWorkerID)
+    }
+
+    /// The workers that the owner turned on, and those that they bring with them.
+    private var effectiveWorkerIDs: Set<String> {
         let rows = workerGroups.flatMap(\.rows)
         let settings = SiteSettings(
             activeWorkerIDs: rows.filter { $0.status == .settingsActivated(isOn: true) }.map(\.id))
         return WorkerActivation.effectiveActiveIDs(settings: settings, catalog: rows.map(\.descriptor), graph: nil)
-            .contains(WorkerComposition.indieauthWorkerID)
     }
 
     /// Reads the site's password again, if the Workers tab shows its box.

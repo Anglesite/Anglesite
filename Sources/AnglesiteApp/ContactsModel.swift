@@ -49,6 +49,7 @@ final class ContactsModel {
     /// is the real Cloudflare push.
     private let pushAllowlist: @Sendable (URL) async -> Void
     private let isPrivateFeedOffered: @Sendable (URL) async -> Bool
+    private let resolveAccount: @Sendable (String) async throws -> ContactAccount
     private var configDirectory: URL?
     private var sourceDirectory: URL?
     /// Chains each fired push behind the previous one so pushes execute in the order they were
@@ -60,12 +61,17 @@ final class ContactsModel {
         pushAllowlist: @escaping @Sendable (URL) async -> Void = { dir in
             await ContactsAllowlistSync.pushIfConfigured(configDirectory: dir)
         },
-        isPrivateFeedOffered: (@Sendable (URL) async -> Bool)? = nil
+        isPrivateFeedOffered: (@Sendable (URL) async -> Bool)? = nil,
+        resolveAccount: (@Sendable (String) async throws -> ContactAccount)? = nil
     ) {
         self.contactsProvider = contactsProvider
         self.pushAllowlist = pushAllowlist
-        // Resolved here, not as the parameter's default: see check-async-closure-default-args.sh.
+        // Resolved here, not as the parameters' defaults: see check-async-closure-default-args.sh.
         self.isPrivateFeedOffered = isPrivateFeedOffered ?? { await PrivateFeedSignIn.isOffered(at: $0) }
+        self.resolveAccount = resolveAccount ?? {
+            let identity = try await ATProtoIdentityResolver().resolve($0)
+            return ContactAccount(did: identity.did, handle: identity.handle)
+        }
     }
 
     /// Records which site this pane reads. Called once per site open, like
@@ -128,18 +134,26 @@ final class ContactsModel {
         privateFeedAddress = isOffered ? feedURL : nil
     }
 
+    /// The account of a contact whose handle or DID the owner typed: `identifier`, cleaned up by
+    /// `ATProtoIdentityResolver.normalizedIdentifier(_:)`. `current` is the account that the contact
+    /// has already. It is kept when it is the one that was typed, so an edit of the name needs no
+    /// connection, and a handle that has moved to another person since doesn't move the access.
+    func account(for identifier: String, current: ContactAccount?) async throws -> ContactAccount {
+        if let current, identifier == current.handle || identifier == current.did { return current }
+        return try await resolveAccount(identifier)
+    }
+
     /// `linkedActor` records the ActivityPub actor IRI when `me` came from a follower promotion
     /// (see `accept(_:)`'s `.promoteToContact` case) — `nil` for a manually-added contact, which
     /// is why the "Add Contact…" sheet's call site relies on this parameter's default.
-    func add(me: URL, displayName: String, linkedActor: URL? = nil) async {
+    func add(me: URL?, account: ContactAccount? = nil, displayName: String, linkedActor: URL? = nil) async {
         guard let store else { return }
-        let contact = Contact(me: me, displayName: displayName, linkedActor: linkedActor)
+        let contact = Contact(me: me, account: account, displayName: displayName, linkedActor: linkedActor)
         do {
             try await store.add(contact)
             writeFailure = nil
         } catch {
-            writeFailure = ContactsFailure.add(
-                ContactsFailure.label(displayName: displayName, me: me), error)
+            writeFailure = ContactsFailure.add(ContactsFailure.label(contact), error)
         }
         await reload()
         firePushAllowlist()
@@ -153,8 +167,7 @@ final class ContactsModel {
         } catch {
             // Name it as the list still shows it, not by the unsaved new name (#2443 review).
             let current = contacts.first { $0.id == contact.id } ?? contact
-            writeFailure = ContactsFailure.update(
-                ContactsFailure.label(displayName: current.displayName, me: current.me), error)
+            writeFailure = ContactsFailure.update(ContactsFailure.label(current), error)
         }
         await reload()
         firePushAllowlist()
@@ -166,8 +179,7 @@ final class ContactsModel {
             try await store.remove(id: contact.id)
             writeFailure = nil
         } catch {
-            writeFailure = ContactsFailure.remove(
-                ContactsFailure.label(displayName: contact.displayName, me: contact.me), error)
+            writeFailure = ContactsFailure.remove(ContactsFailure.label(contact), error)
         }
         await reload()
         firePushAllowlist()
@@ -225,7 +237,7 @@ final class ContactsModel {
     /// Fires the allowlist push as an unstructured `Task` so `add`/`update`/`remove` return as
     /// soon as the local write (and reload) finish — the push is best-effort and must never block
     /// a UI action on a network round trip (#1567 design §3/§4). A failed local write still fires
-    /// this: `knownMeURLs()` is re-read fresh inside the push, so it always reflects whatever's
+    /// this: `ContactStore.allowlist()` is re-read fresh inside the push, so it always reflects whatever's
     /// actually on disk regardless of whether this particular call succeeded.
     ///
     /// Chained behind any push already in flight so pushes execute in the order they were fired

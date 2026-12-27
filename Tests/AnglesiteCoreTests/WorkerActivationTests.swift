@@ -334,6 +334,20 @@ struct WorkerActivationTests {
         #expect(active == ["mastodon-api", "activitypub", "indieauth"])
     }
 
+    @Test("the Bluesky sign-in of contacts also activates Micropub, which keeps the posts that it opens (#1237)")
+    func atprotoSignInActivatesMicropub() {
+        func worker(_ id: String) -> WorkerDescriptor {
+            WorkerDescriptor(
+                id: id, displayName: id, description: "test fixture", group: "identity",
+                binding: .settingsActivated, resources: .init(needsD1: false, needsKV: false, needsR2: false))
+        }
+        var settings = SiteSettings()
+        settings.activeWorkerIDs = ["atproto-oauth"]
+        #expect(WorkerActivation.effectiveActiveIDs(
+            settings: settings, catalog: [worker("indieauth"), worker("micropub"), worker("atproto-oauth"), worker("websub")],
+            graph: nil) == ["atproto-oauth", "micropub", "indieauth"])
+    }
+
     @Test("a required id not present in the catalog is silently dropped, not invented")
     func requiresIgnoresUnknownID() {
         let micropub = WorkerDescriptor(

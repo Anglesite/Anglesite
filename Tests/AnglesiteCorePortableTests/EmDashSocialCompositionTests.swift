@@ -247,10 +247,11 @@ struct EmDashSocialCompositionTests {
         #expect(executor.steps.contains { $0.hasPrefix("cf queues create") })
     }
 
-    @Test("the deployed-set record omits Micropub on an EmDash site only (#2165)")
+    @Test("the deployed-set record omits Micropub, and the sign-in to its private posts, on an EmDash site only (#2165)")
     func recordedDeployedIDsOmitLeftOffWorkers() {
         let active: Set<String> = [
             WorkerComposition.webmentionWorkerID, WorkerComposition.micropubWorkerID, WorkerComposition.activitypubWorkerID,
+            WorkerComposition.atprotoSignInWorkerID,
         ]
         #expect(EmDashSocialComposition.deployedIDs(effectiveActiveIDs: active, serverRenderedDeploy: true)
             == [WorkerComposition.webmentionWorkerID, WorkerComposition.activitypubWorkerID])
@@ -260,7 +261,9 @@ struct EmDashSocialCompositionTests {
 
     @Test("features an EmDash site doesn't offer are left out, and named")
     func leavesOutGitFeatures() throws {
-        #expect(EmDashSocialComposition.composableWorkers([Self.webmention, Self.micropub, Self.activitypub]).map(\.id)
+        let accountSignIn = Self.worker(WorkerComposition.atprotoSignInWorkerID)
+        #expect(EmDashSocialComposition.composableWorkers(
+            [Self.webmention, Self.micropub, Self.activitypub, accountSignIn]).map(\.id)
             == [WorkerComposition.webmentionWorkerID, WorkerComposition.activitypubWorkerID])
         let running = DomainConfig.Experiments.Experiment(
             id: "hero", name: "Hero", page: "/", variant: .init(id: "b", name: "B", page: "/b/"), split: 0.5,

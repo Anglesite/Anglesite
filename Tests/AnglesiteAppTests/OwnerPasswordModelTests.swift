@@ -75,6 +75,18 @@ struct OwnerPasswordModelTests {
         #expect(model.ownerSignInActive == isShown)
     }
 
+    @Test("the setting for posting apps shows while they can sign in, also when only another feature brings Micropub (#1237)", arguments: [
+        ([], false),
+        ([WorkerComposition.micropubWorkerID], true),
+        ([WorkerComposition.atprotoSignInWorkerID], true),
+        ([WorkerComposition.webmentionWorkerID], false),
+    ] as [([String], Bool)])
+    func postingAppsVisibility(active: [String], isShown: Bool) async throws {
+        let (model, directory) = try await makeSettings(active: active, store: InMemorySecretStore())
+        defer { try? FileManager.default.removeItem(at: directory) }
+        #expect(model.postingAppsActive == isShown)
+    }
+
     @Test("the box has this Mac's password when the owner turns on a feature that needs it")
     func turnedOnWithTheTabOpen() async throws {
         let store = InMemorySecretStore()
@@ -128,6 +140,7 @@ struct OwnerPasswordModelTests {
             worker(WorkerComposition.indieauthWorkerID, []),
             worker(WorkerComposition.micropubWorkerID, [WorkerComposition.indieauthWorkerID]),
             worker(WorkerComposition.webmentionWorkerID, []),
+            worker(WorkerComposition.atprotoSignInWorkerID, []),
         ]
         let model = PlistEditorModel(
             file: FileRef(url: directory.appendingPathComponent("Info.plist"), group: .metadata, name: "Info.plist"),

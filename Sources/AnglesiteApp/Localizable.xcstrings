@@ -716,6 +716,9 @@
     "Add Link…" : {
 
     },
+    "Add people you know by their website address or Bluesky handle, or scan Contacts to find people you already follow." : {
+
+    },
     "Add Prop" : {
 
     },
@@ -786,9 +789,6 @@
 
     },
     "Add page ${name} to ${site}" : {
-
-    },
-    "Add people you know by their website address, or scan Contacts to find people you already follow." : {
 
     },
     "Add post ${title2} to ${site}" : {
@@ -963,6 +963,9 @@
 
     },
     "Anglesite couldn't let your devices connect." : {
+
+    },
+    "Anglesite couldn't look up the Bluesky account “%@”." : {
 
     },
     "Anglesite couldn't read what that site stores, so nothing was published. If it's this site, try again. With a new name, what it stores stays behind." : {
@@ -2197,6 +2200,9 @@
     "Atmosphere" : {
 
     },
+    "Atmosphere sign-in lets the people in Website ▸ Contacts read your restricted posts with their Bluesky handle. It also turns on Micropub, which keeps those posts. Publish your site to apply a change." : {
+
+    },
     "Attributes" : {
 
     },
@@ -2337,6 +2343,9 @@
 
     },
     "Bluesky handle" : {
+
+    },
+    "Bluesky handle (e.g. alice.bsky.social)" : {
 
     },
     "Bluesky was skipped. Sign in there again, and your next publish sends what was skipped." : {
@@ -4164,7 +4173,13 @@
     "Enforce" : {
 
     },
+    "Enter a Bluesky handle like alice.bsky.social or example.com." : {
+
+    },
     "Enter a different destination, then click Save." : {
+
+    },
+    "Enter a name." : {
 
     },
     "Enter a valid actor URL, e.g. https://example.social/users/alice." : {
@@ -4173,7 +4188,16 @@
     "Enter a valid email address." : {
 
     },
+    "Enter a valid http(s) website address." : {
+
+    },
     "Enter a valid mail domain and at least one MX host to prepare the DNS records." : {
+
+    },
+    "Enter a website, a Bluesky handle, or both. A handle opens your restricted posts when Atmosphere sign-in is on in Site Settings ▸ Workers." : {
+
+    },
+    "Enter a website or a Bluesky handle." : {
 
     },
     "Enter an absolute URL, e.g. https://example.com/article" : {
@@ -6169,7 +6193,7 @@
     "Only you can moderate this community." : {
 
     },
-    "Only your contacts can read this post. On your site, they sign in with their own website first. Your public pages don't show it." : {
+    "Only your contacts can read this post. On your site, they sign in first. Your public pages don't show it." : {
 
     },
     "Open" : {
@@ -8355,6 +8379,9 @@
     },
     "The cake is not a lie…" : {
       "comment" : "Joke: a warning on a wall in a video game, turned round."
+    },
+    "The contact isn't saved yet." : {
+
     },
     "The cost of AI Search depends on how many questions readers ask and how much content your site has." : {
 

@@ -140,3 +140,10 @@ transport injected at init):
 - A user-facing retry affordance or drift-confirmation UI (unlike
   `DomainConfigDriftSheetView`) — the correct state here is never ambiguous,
   so no owner decision is needed.
+
+## Addition: Bluesky accounts (#1237)
+
+A contact can have a Bluesky account in place of a website, or both. The pushed array then also has
+the account's DID (`did:plc:…`), found from the handle that the owner typed. `ContactStore.allowlist()`
+gives both kinds; it replaces `knownMeURLs()`. A website can't look like a DID, because a normalized
+website starts with a host, which has no colon.

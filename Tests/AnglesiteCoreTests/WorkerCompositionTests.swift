@@ -697,6 +697,23 @@ struct WorkerCompositionTests {
         #expect(script.contains("ACTOR: bindings.durableObject("))
     }
 
+    @Test("contacts can sign in with Bluesky only while that is on, with the private posts it opens (#1237)", arguments: [
+        (["indieauth", "micropub", "atproto-oauth"], true),
+        (["indieauth", "micropub"], false),
+        (["atproto-oauth"], false),
+    ])
+    func atprotoSignInVar(workers: [String], isOn: Bool) throws {
+        let script = try WorkerComposition.compose(
+            siteName: "my-site", workers: workers.map { worker($0, d1: true, kv: false, r2: false) }).script()
+        #expect(script.contains("ATPROTO_SIGN_IN: bindings.text(\"true\")") == isOn)
+        #expect(script.contains("ATPROTO_SIGN_IN") == isOn)
+        if isOn {
+            // Its sessions, and the contact list and the limit on sign-ins.
+            #expect(script.contains(" AUTH_DB: bindings.d1("))
+            #expect(script.contains("SOCIAL_KV: bindings.kv("))
+        }
+    }
+
     // AP_ICON (#1771): the actor's avatar, threaded the same way as AP_USERNAME.
 
     @Test("activitypub with a known icon emits an AP_ICON var")

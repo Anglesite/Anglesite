@@ -36,3 +36,12 @@ export async function isAllowedReader(env: ReaderIdentityEnv, me: string): Promi
   const allowlist = await readStringSetFromKV(env, ALLOWLIST_KEY);
   return allowlist.has(normalizeReaderIdentity(me));
 }
+
+/**
+ * Whether the Atmosphere account `did` belongs to a known contact (#1237). The list holds a DID
+ * as it is, next to the websites. The two can't be confused: a website's entry starts with a host
+ * name, which has no colon.
+ */
+export async function isAllowedAccount(env: ReaderIdentityEnv, did: string): Promise<boolean> {
+  return (await readStringSetFromKV(env, ALLOWLIST_KEY)).has(did);
+}
