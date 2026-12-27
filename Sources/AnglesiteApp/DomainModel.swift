@@ -86,7 +86,7 @@ final class DomainModel {
 
     /// Threaded from `SiteWindowModel.loadAndStart` (#822 pattern) so add/delete can write
     /// through to `Source/anglesite.json` (#1170). Not passed to `init` because `harden`/`domain`
-    /// are constructed before the site resolves (`SiteWindowModel`'s `var domain = DomainModel()`).
+    /// are constructed before the site resolves (`SiteDomainTools`' `var domain = DomainModel()`).
     func configure(site: CurrentSite) {
         currentSite = site
     }

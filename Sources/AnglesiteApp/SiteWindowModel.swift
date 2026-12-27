@@ -197,14 +197,8 @@ final class SiteWindowModel {
     /// Non-nil ⟺ the Design Interview sheet is presented (`.sheet(item:)`), same fresh-
     /// construction-from-`site` pattern as `copyEditModel`/`socialPlanModel`/`repurposeModel` (#631).
     var designInterviewModel: DesignInterviewModel?
-    /// Non-nil ⟺ the Email Setup wizard is presented (`.sheet(item:)`), same fresh-construction-
-    /// from-`site` pattern as `copyEditModel`/`socialPlanModel` (#769). Reachable both from
-    /// Website ▸ Email Setup… (grouped with Domain/Connect a Domain — it writes DNS records,
-    /// same as those two, not a content-assistant tool) and from the "Set up email" button in
-    /// the Domain sheet.
-    var emailSetupModel: EmailSetupModel?
     /// Non-nil ⟺ the Experiment Results sheet is presented (`.sheet(item:)`), same fresh-
-    /// construction-from-`site` pattern as `copyEditModel`/`emailSetupModel` (#769).
+    /// construction-from-`site` pattern as `copyEditModel` (#769).
     var experimentStatsModel: ExperimentStatsModel?
     /// Non-nil ⟺ the Apply a Theme wizard is presented (`.sheet(item:)`), same coupling as
     /// `integrationWizardModel` (#1181). Fresh-construction-from-`site` like `designInterviewModel`,
@@ -374,20 +368,13 @@ final class SiteWindowModel {
     /// EmDash Worker; only a site whose kind can't be confirmed is refused, as `DeployCommand`
     /// refuses it too.
     private(set) var publishRefusal: String?
-    var harden = HardenModel()
+    /// The site's address and email, and the Cloudflare services that work on that address.
+    let domainTools = SiteDomainTools()
     /// Branded QR codes for the site's pages (#2556).
     var qrCodes = QRCodeModel()
-    var aiSearch = AISearchModel()
-    var domainConfigAudit = DomainConfigAuditModel()
-    /// Cloudflare Agent Readiness score for the deployed site (#1248).
-    var agentReadiness = AgentReadinessModel()
-    var onionRouting = OnionRoutingModel()
     /// One on-demand Safari-backed verification pass against the live preview, over the
     /// already-connected Safari MCP bridge from #1910 (#1911).
     var safariVerification = SafariVerificationModel()
-    var domain = DomainModel()
-    var connectDomain = ConnectDomainModel()
-    var buyDomain = BuyDomainModel()
     var health = HealthModel(runner: DefaultHealthCheckRunner())
     /// Open GitHub security advisories and Dependabot alerts for this site's repo (#975, the
     /// inbound half of #843). Drives `SecurityReportsBadgeView` in the toolbar and the "Open
@@ -697,6 +684,7 @@ final class SiteWindowModel {
         // and receive the run's site id from the model, so there is nothing to rebind on
         // window replay — see CompletionNotificationHub's own doc comment.
         CompletionNotificationHub.wire(deploy: deploy, backup: backup, audit: audit, followers: followers)
+        domainTools.openSite = { [weak self] in self?.site }
         // Layered on top of (not inside) CompletionNotificationHub, which deliberately captures
         // nothing from this model: a successful backup or deploy is one of #881's three debounced
         // push triggers (design doc §2's "App wiring" paragraph). `[weak self]` mirrors the same
@@ -1219,20 +1207,6 @@ final class SiteWindowModel {
         openFile(FileRef(url: infoPlist, group: .metadata, name: "Info.plist"))
     }
 
-    var canOpenEmailSetup: Bool { site != nil }
-
-    /// Presents the Email Setup wizard (#769), same fresh-construction pattern as
-    /// `presentCopyEdit`. Prefills the domain field from `anglesite.json`'s declared hostname
-    /// when the owner has already gone through Domain/Connect a Domain; leaves it blank
-    /// otherwise (the wizard itself doesn't require the site to be attached to a domain yet).
-    func presentEmailSetup() {
-        guard emailSetupModel == nil, let site else { return }
-        let config = try? DomainConfigStore(sourceDirectory: site.sourceDirectory).load()
-        emailSetupModel = EmailSetupModel(
-            siteID: site.id, sourceDirectory: site.sourceDirectory, configDirectory: site.configDirectory,
-            domain: config?.domain?.hostname ?? "", currentProvider: config?.email?.provider)
-    }
-
     var canOpenExperimentStats: Bool { site != nil }
 
     /// Presents the Experiment Results sheet (#769), same fresh-construction pattern as
@@ -1383,7 +1357,7 @@ final class SiteWindowModel {
         copyEditModel = nil
         socialPlanModel = nil
         repurposeModel = nil
-        emailSetupModel = nil
+        domainTools.emailSetupModel = nil
         experimentStatsModel = nil
         navigator?.stop()
         navigator = nil
@@ -1455,7 +1429,6 @@ final class SiteWindowModel {
         guard case .succeeded(let report, _) = audit.phase, let finding = pageWeight.page?.finding else { return false }
         return report.findings.contains(finding)
     }
-    var canRunHarden: Bool { site?.isValid == true && !harden.isRunning }
     /// QR codes need an open, valid site; the sheet itself explains when it isn't published yet.
     var canMakeQRCode: Bool { site?.isValid == true && qrCodes.canOpen }
 
@@ -1468,17 +1441,12 @@ final class SiteWindowModel {
     func openQRCodes() {
         qrCodes.open(route: nil)
     }
-    var canRunAISearch: Bool { site?.isValid == true && !aiSearch.isRunning }
-    var canRunDomainConfigAudit: Bool { site?.isValid == true && !domainConfigAudit.isRunning }
-    var canRunAgentReadiness: Bool { site?.isValid == true && !agentReadiness.isRunning }
-    var canRunOnionRouting: Bool { site?.isValid == true && !onionRouting.isRunning }
     /// Always enabled while a valid site is open and no pass is already running — mirrors
-    /// `canRunAgentReadiness`'s shape. Whether a live preview URL actually exists is checked
-    /// inside `runSafariVerification()`/`SafariVerificationModel.run(previewURL:)`, which
+    /// `SiteDomainTools.canRunAgentReadiness`'s shape. Whether a live preview URL actually exists is
+    /// checked inside `runSafariVerification()`/`SafariVerificationModel.run(previewURL:)`, which
     /// surfaces a clear failure in the sheet rather than disabling the menu item outright.
     var canRunSafariVerification: Bool { site?.isValid == true && !safariVerification.isRunning }
     var canRecheckHealth: Bool { site != nil }
-    var canOpenDomain: Bool { site != nil && !domain.isRunning }
     var canOpenIntegrationWizard: Bool { site != nil }
     var canOpenPreviewInBrowser: Bool { preview.readyURL != nil }
     var canShowGraph: Bool { site != nil }
@@ -3593,13 +3561,8 @@ final class SiteWindowModel {
         communities.configure(site: currentSite)
         await moderation.configure(site: currentSite)
         contacts.configure(site: currentSite)
-        domain.configure(site: currentSite)
-        connectDomain.configure(site: currentSite)
-        buyDomain.configure(site: currentSite)
-        harden.configure(site: currentSite)
+        domainTools.configure(site: currentSite)
         qrCodes.configure(site: currentSite)
-        domainConfigAudit.configure(site: currentSite)
-        agentReadiness.configure(site: currentSite)
         // Cold-open path for any `PreviewSiteIntent` (#139) navigation; the already-open window
         // is handled reactively by `.onChange(of: router.pendingNavigation)` in `body`.
         applyPendingNavigation(for: resolved.id)

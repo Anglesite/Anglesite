@@ -20,7 +20,7 @@ import AnglesiteCore
 struct DeployDrawerView: View {
     @Bindable var model: DeployModel
     let siteName: String
-    /// Opens the Connect a Domain sheet (#1180) — wired to `SiteWindowModel.connectDomain.openSheet()`
+    /// Opens the Connect a Domain sheet (#1180) — wired to `SiteDomainTools.connectDomain.openSheet()`
     /// by `SiteWindow`. Threaded as a closure (matching `AuditSheetView`'s `onRunAgain`) rather than
     /// reaching into `SiteWindowModel` directly, since this view is only ever handed `DeployModel`.
     let onConnectDomain: () -> Void

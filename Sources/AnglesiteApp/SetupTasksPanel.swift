@@ -20,10 +20,10 @@ struct SetupTasksPanel: View {
     private var reloadKey: [Bool] {
         [
             model.deploy.isChangingLiveSite,
-            model.domain.isRunning,
-            model.domain.sheetPresented,
-            model.connectDomain.sheetPresented,
-            model.emailSetupModel == nil,
+            model.domainTools.domain.isRunning,
+            model.domainTools.domain.sheetPresented,
+            model.domainTools.connectDomain.sheetPresented,
+            model.domainTools.emailSetupModel == nil,
         ]
     }
 
@@ -104,23 +104,23 @@ struct SetupTasksPanel: View {
             Button("Publish Site…") { model.publishing.deploySite() }
                 .disabled(!model.canRunDeploy)
         case (.address, .notStarted):
-            Button("Connect a Domain…") { model.connectDomain.openSheet() }
+            Button("Connect a Domain…") { model.domainTools.connectDomain.openSheet() }
                 .disabled(model.site == nil)
         case (.address, .done):
-            Button("Change Address…") { model.domain.openSheet() }
-                .disabled(!model.canOpenDomain)
+            Button("Change Address…") { model.domainTools.domain.openSheet() }
+                .disabled(!model.domainTools.canOpenDomain)
         case (.address, _):
-            Button("Finish Address Setup…") { model.domain.openSheet() }
-                .disabled(!model.canOpenDomain)
+            Button("Finish Address Setup…") { model.domainTools.domain.openSheet() }
+                .disabled(!model.domainTools.canOpenDomain)
         case (.email, .notStarted):
-            Button("Set Up Email…") { model.presentEmailSetup() }
-                .disabled(!model.canOpenEmailSetup)
+            Button("Set Up Email…") { model.domainTools.presentEmailSetup() }
+                .disabled(!model.domainTools.canOpenEmailSetup)
         case (.email, .done):
-            Button("Change Email…") { model.presentEmailSetup() }
-                .disabled(!model.canOpenEmailSetup)
+            Button("Change Email…") { model.domainTools.presentEmailSetup() }
+                .disabled(!model.domainTools.canOpenEmailSetup)
         case (.email, _):
-            Button("Finish Email Setup…") { model.presentEmailSetup() }
-                .disabled(!model.canOpenEmailSetup)
+            Button("Finish Email Setup…") { model.domainTools.presentEmailSetup() }
+                .disabled(!model.domainTools.canOpenEmailSetup)
         }
     }
 

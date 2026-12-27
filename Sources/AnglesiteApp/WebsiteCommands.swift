@@ -123,17 +123,17 @@ struct WebsiteCommands: Commands {
                 .disabled(model?.canMakeQRCode != true)
 
             // Ellipsis items open a sheet for further input, per the HIG.
-            Button("Harden…") { model?.harden.openSheet() }
-                .disabled(model?.canRunHarden != true)
+            Button("Harden…") { model?.domainTools.harden.openSheet() }
+                .disabled(model?.domainTools.canRunHarden != true)
 
-            Button("AI Search…") { model?.aiSearch.openSheet() }
-                .disabled(model?.canRunAISearch != true)
+            Button("AI Search…") { model?.domainTools.aiSearch.openSheet() }
+                .disabled(model?.domainTools.canRunAISearch != true)
 
-            Button("Agent Readiness…") { model?.agentReadiness.openSheet() }
-                .disabled(model?.canRunAgentReadiness != true)
+            Button("Agent Readiness…") { model?.domainTools.agentReadiness.openSheet() }
+                .disabled(model?.domainTools.canRunAgentReadiness != true)
 
-            Button("Onion Routing…") { model?.onionRouting.openSheet() }
-                .disabled(model?.canRunOnionRouting != true)
+            Button("Onion Routing…") { model?.domainTools.onionRouting.openSheet() }
+                .disabled(model?.domainTools.canRunOnionRouting != true)
 
             Button("Safari Verification…") { model?.safariVerification.openSheet() }
                 .disabled(model?.canRunSafariVerification != true)
@@ -143,14 +143,14 @@ struct WebsiteCommands: Commands {
 
             Divider()
 
-            Button("Domain…") { model?.domain.openSheet() }
-                .disabled(model?.canOpenDomain != true)
+            Button("Domain…") { model?.domainTools.domain.openSheet() }
+                .disabled(model?.domainTools.canOpenDomain != true)
 
-            Button("Connect a Domain…") { model?.connectDomain.openSheet() }
+            Button("Connect a Domain…") { model?.domainTools.connectDomain.openSheet() }
                 .disabled(model?.site == nil)
 
-            Button("Email Setup…") { model?.presentEmailSetup() }
-                .disabled(model?.canOpenEmailSetup != true)
+            Button("Email Setup…") { model?.domainTools.presentEmailSetup() }
+                .disabled(model?.domainTools.canOpenEmailSetup != true)
 
             Button("Add Integration…") { model?.openIntegrationWizard() }
                 .disabled(model?.canOpenIntegrationWizard != true)
