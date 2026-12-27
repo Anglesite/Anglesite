@@ -12,12 +12,12 @@
   },
   "devDependencies": {
     "@cloudflare/vite-plugin": "^2.2.0",
-    "@cloudflare/workers-types": "^5.20261217.1",
+    "@cloudflare/workers-types": "^5.20261223.1",
     "@types/node": "^26",
     "@vitest/coverage-v8": "^5.1.2",
     "cf": "^1.2.0",
     "typescript": "^7.1.2",
-    "vite": "^8.4.5",
+    "vite": "^8.4.6",
     "vitest": "^5"
   },
   "overrides": {
