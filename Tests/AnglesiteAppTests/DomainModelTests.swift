@@ -119,7 +119,7 @@ private actor ControllableATProtoDIDTransport {
 
     // MARK: - useAsBlueskyHandle (#1235)
 
-    private static let did = "did:plc:z72i7hdynmk6r22z27h6tvur"
+    private nonisolated static let did = "did:plc:z72i7hdynmk6r22z27h6tvur"
 
     private func makeConfiguredSite(siteConfig: String) throws -> (site: CurrentSite, url: URL) {
         let tmp = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)

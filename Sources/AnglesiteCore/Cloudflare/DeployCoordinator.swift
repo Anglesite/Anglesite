@@ -587,15 +587,18 @@ public enum DeployCoordinator {
     /// webmention targets). All eight passes are awaited sequentially, never concurrently, matching
     /// the historical behavior; none of the eight closures is expected to throw (the real commands
     /// they wrap are documented best-effort and never throw).
-    public static func runPostDeploySequencing(
+    ///
+    /// Runs on the caller's actor, and so do the closures: `DeployModel` changes its progress state
+    /// in `onMilestone`, which must happen on the main actor.
+    public nonisolated(nonsending) static func runPostDeploySequencing(
         onMilestone: (OperationProgress) -> Void,
-        sendWebmentions: () async -> Void,
+        sendWebmentions: nonisolated(nonsending) () async -> Void,
         /// Standard.site record publish pass (#1231, see ``StandardSitePublishCommand``). Ordered
         /// after webmentions, before POSSE: the site's `site.standard.publication`/
         /// `site.standard.document` records should exist by the time the POSSE cross-post lands
         /// so Bluesky's preview enhancement sees them. Best-effort and never throws, like every
         /// other step here. Callers without a Standard.site pass configured pass a no-op.
-        publishStandardSite: () async -> Void = {},
+        publishStandardSite: nonisolated(nonsending) () async -> Void = {},
         /// Blogroll graph-record publish pass (#1483, see ``StandardSiteGraphPublishCommand``).
         /// Ordered immediately after the Standard.site document pass — both publish into the
         /// same PDS repo under the same session lifecycle family, and neither depends on the
@@ -603,31 +606,31 @@ public enum DeployCoordinator {
         /// itself gates on credentials/`SITE_URL`/Settings the same way ``StandardSitePublishCommand``
         /// does, but always checks for stale ledger entries to unpublish even when the current
         /// blogroll is empty (deleting the *last* entry must still clean up its record).
-        publishStandardSiteGraph: () async -> Void = {},
-        syndicate: () async -> Void,
+        publishStandardSiteGraph: nonisolated(nonsending) () async -> Void = {},
+        syndicate: nonisolated(nonsending) () async -> Void,
         /// WebSub publish pings (#361): tells the site's own hub the feeds changed so it fans
         /// the update out to subscribers. Ordered before the ActivityPub backfill below — the
         /// deployed feeds must exist before the hub fetches them, and (like the other passes)
         /// it's best-effort and never throws. Callers without the hub provisioned pass a no-op.
-        notifySubscribers: () async -> Void = {},
+        notifySubscribers: nonisolated(nonsending) () async -> Void = {},
         /// ActivityPub outbox backfill (#926): syncs existing content into the site's actor's
         /// outbox. Ordered after `syndicate()`, before the final contacts-allowlist push — since
         /// POSSE write-back can change post frontmatter a backfill pass might otherwise read
         /// stale. Best-effort and never throws, like every other step here. Callers without
         /// ActivityPub provisioned pass a no-op.
-        backfillActivityPubOutbox: () async -> Void = {},
+        backfillActivityPubOutbox: nonisolated(nonsending) () async -> Void = {},
         /// Contacts allowlist push (#1567): pushes the site's current known me-URLs to the site's
         /// remote store. Ordered last — unrelated to every other pass here, and (unlike the
         /// others) it's a reconcile that only needs to run once per deploy, not depend on
         /// anything the earlier passes produced. Best-effort and never throws, like every other
         /// step here. Callers without contacts configured pass a no-op.
-        pushContactsAllowlist: () async -> Void = {},
+        pushContactsAllowlist: nonisolated(nonsending) () async -> Void = {},
         /// Vouch trust-list push (#1597): pushes the site's current blogroll domains to the
         /// site's remote store. Ordered last, alongside contacts-allowlist push — unrelated to
         /// every other pass here, and (like contacts) a reconcile that only needs to run once
         /// per deploy. Best-effort and never throws, like every other step here. Callers
         /// without a blogroll/SOCIAL_KV configured pass a no-op.
-        pushVouchTrustList: () async -> Void = {}
+        pushVouchTrustList: nonisolated(nonsending) () async -> Void = {}
     ) async {
         onMilestone(.deployWebmentions)
         await sendWebmentions()

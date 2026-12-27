@@ -195,7 +195,7 @@ var packageTargets: [Target] = [
         // has at least one real declared resource, so Fixtures/placeholder.txt exists purely
         // to trigger it (Tests/AnglesiteBridgeCoreTests/Fixtures/placeholder.txt).
         resources: [.copy("Fixtures")],
-        swiftSettings: strictConcurrency
+        swiftSettings: swift6Mode
     ),
     .testTarget(
         name: "AnglesiteBridgeTests",
@@ -348,7 +348,7 @@ packageTargets.append(
         ],
         path: "Sources/AnglesiteApp",
         exclude: ["AnglesiteApp.swift", "LiveSiteRuntimeFactory.swift"],
-        swiftSettings: strictConcurrency + [.define("ANGLESITE_MAS")]
+        swiftSettings: swift6Mode + [.define("ANGLESITE_MAS")]
     )
 )
 packageTargets.append(
@@ -356,7 +356,7 @@ packageTargets.append(
         name: "AnglesiteAppTests",
         dependencies: ["AnglesiteAppCore", "AnglesiteTestSupport"],
         path: "Tests/AnglesiteAppTests",
-        swiftSettings: strictConcurrency
+        swiftSettings: swift6Mode
     )
 )
 packageTargets.append(

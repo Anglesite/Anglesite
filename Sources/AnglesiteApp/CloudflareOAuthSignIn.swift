@@ -38,13 +38,13 @@ extension CloudflareOAuthSignIn {
     ///
     /// `@unchecked Sendable`: neither object is `Sendable`. `lock` guards the references, because
     /// the completion handler can release them while the main actor cancels the session.
-    private final class LiveSession: @unchecked Sendable {
+    final class LiveSession: @unchecked Sendable {
         private let lock = NSLock()
-        private var held: (session: ASWebAuthenticationSession, context: CloudflareOAuthPresentationContext)?
+        private var held: (session: ASWebAuthenticationSession, context: any ASWebAuthenticationPresentationContextProviding)?
 
         var session: ASWebAuthenticationSession? { lock.withLock { held?.session } }
 
-        func hold(_ session: ASWebAuthenticationSession, context: CloudflareOAuthPresentationContext) {
+        func hold(_ session: ASWebAuthenticationSession, context: any ASWebAuthenticationPresentationContextProviding) {
             lock.withLock { held = (session, context) }
         }
 
@@ -105,7 +105,9 @@ extension CloudflareOAuthSignIn {
                 let session = ASWebAuthenticationSession(
                     url: authorizeURL,
                     callback: .https(host: callback.host ?? "", path: callback.path)
-                ) { callbackURL, error in
+                ) { @Sendable callbackURL, error in
+                    // `@Sendable`: without it the closure belongs to the main actor, and Swift 6
+                    // stops the app if the system calls it on another thread.
                     // Release the strong references only once the session has reported back.
                     live.release()
                     // `session.start()` returning `false` and the completion handler firing are

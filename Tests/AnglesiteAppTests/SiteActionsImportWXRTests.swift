@@ -2,6 +2,7 @@ import Testing
 import Foundation
 import AnglesiteCore
 import AnglesiteSiteModel
+import AnglesiteTestSupport
 @testable import AnglesiteAppCore
 
 @Suite("SiteActions importWXR")
@@ -100,8 +101,8 @@ struct SiteActionsImportWXRTests {
         let root = try tempSitesRoot()
         defer { try? FileManager.default.removeItem(at: root) }
         let store = SiteStore(persistenceURL: root.appendingPathComponent("recents.json"))
-        var registeredPackage: AnglesitePackage?
-        let scaffolder = try makeScaffolder(sitesRoot: root, store: store) { registeredPackage = $0 }
+        let registeredPackage = LockedValue<AnglesitePackage?>(nil)
+        let scaffolder = try makeScaffolder(sitesRoot: root, store: store) { registeredPackage.value = $0 }
         let catalog = try ThemeCatalog.load(templateURL: Self.realTemplateURL())
         let context = SiteActions.ScaffoldingContext(
             catalog: catalog, scaffolder: scaffolder, templateURL: Self.realTemplateURL(),
@@ -110,15 +111,15 @@ struct SiteActionsImportWXRTests {
         let converter = StubConverter()
         converter.responses["<p>Hi there.</p>"] = ("Hi there.", [])
 
-        var committed: URL?
+        let committed = LockedValue<URL?>(nil)
         let (site, report) = try await SiteActions.importWXR(
             data: Data(Self.sampleWXR.utf8), fileName: "export.xml", context: context, converter: converter,
-            commitGit: { sourceDirectory in committed = sourceDirectory },
+            commitGit: { sourceDirectory in committed.value = sourceDirectory },
             now: Date(timeIntervalSince1970: 1_700_000_000), siteStore: store)
 
         #expect(site.name == "My Old Blog")
-        #expect(registeredPackage != nil)
-        #expect(committed == site.sourceDirectory)
+        #expect(registeredPackage.value != nil)
+        #expect(committed.value == site.sourceDirectory)
         let written = try String(
             contentsOf: site.sourceDirectory.appendingPathComponent("src/content/blog/hello.md"), encoding: .utf8)
         #expect(written.contains("Hi there."))

@@ -84,8 +84,8 @@ final class CompletionNotifier: NSObject, UNUserNotificationCenterDelegate {
 
     // MARK: UNUserNotificationCenterDelegate
 
-    static let siteIDKey = "anglesite.siteID"
-    static let opensBlockedDetailsKey = "anglesite.opensBlockedDetails"
+    nonisolated static let siteIDKey = "anglesite.siteID"
+    nonisolated static let opensBlockedDetailsKey = "anglesite.opensBlockedDetails"
 
     /// The user clicked the notification: activate the app and focus the site window it came
     /// from. Routing via `WindowRouter.requestFocus` (not `requestOpen`) deliberately skips the
@@ -99,6 +99,9 @@ final class CompletionNotifier: NSObject, UNUserNotificationCenterDelegate {
         let userInfo = response.notification.request.content.userInfo
         let siteID = userInfo[Self.siteIDKey] as? String
         let opensBlockedDetails = userInfo[Self.opensBlockedDetailsKey] as? Bool ?? false
+        // `nonisolated(unsafe)`: the protocol's handler isn't `@Sendable`, but the system lets any
+        // thread call it, and only this task does, once.
+        nonisolated(unsafe) let completionHandler = completionHandler
         Task { @MainActor in
             if let siteID {
                 if opensBlockedDetails {
@@ -123,6 +126,8 @@ final class CompletionNotifier: NSObject, UNUserNotificationCenterDelegate {
         willPresent notification: UNNotification,
         withCompletionHandler completionHandler: @escaping (UNNotificationPresentationOptions) -> Void
     ) {
+        // `nonisolated(unsafe)`: as in `didReceive` above.
+        nonisolated(unsafe) let completionHandler = completionHandler
         Task { @MainActor in
             completionHandler(NSApp.isActive ? [] : [.banner, .sound, .list])
         }

@@ -75,7 +75,7 @@ final class GitHubSignInModel {
         let store = store
         task = Task { [weak self] in
             do {
-                let result = try await signIn.run(store: store) { authorization in
+                let result = try await signIn.run(store: store) { [weak self] authorization in
                     await self?.show(authorization, for: mine)
                 }
                 self?.finish(result.account, access: result.access, for: mine)

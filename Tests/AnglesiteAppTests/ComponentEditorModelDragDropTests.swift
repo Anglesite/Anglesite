@@ -11,7 +11,7 @@ import AnglesiteCore
 @Suite("ComponentEditorModel drag & drop (#824)")
 @MainActor
 struct ComponentEditorModelDragDropTests {
-    final class RecordingRouter: EditRouter {
+    @MainActor final class RecordingRouter: EditRouter {
         var lastMessage: EditMessage?
         var reply: EditReply
         init(reply: EditReply = EditReply(id: "x", status: .applied, message: nil)) { self.reply = reply }

@@ -22,8 +22,9 @@ struct ModerationModelTests {
     /// `banRemovesMember()` and `approveAcceptsAndRemovesFromPendingList()` — hoisted out of both
     /// to a single definition instead of each declaring its own local copy.
     private actor Recorder {
-        private(set) var bodies: [[String: Any]] = []
-        func record(_ body: [String: Any]) { bodies.append(body) }
+        /// The string fields only: the tests read `type` and `object`.
+        private(set) var bodies: [[String: String]] = []
+        func record(_ body: [String: Any]) { bodies.append(body.compactMapValues { $0 as? String }) }
     }
 
     private static func site(configDirectory: URL, sourceDirectory: URL) -> CurrentSite {
@@ -73,8 +74,8 @@ struct ModerationModelTests {
         try await model.ban(model.members[0])
 
         let body = await recorder.bodies.first
-        #expect(body?["type"] as? String == "Remove")
-        #expect(body?["object"] as? String == "https://lemmy.ml/u/spammer")
+        #expect(body?["type"] == "Remove")
+        #expect(body?["object"] == "https://lemmy.ml/u/spammer")
         #expect(model.members.isEmpty)
         #expect(model.bannedMembers.map(\.id) == ["abc123"])
     }
@@ -105,8 +106,8 @@ struct ModerationModelTests {
         await model.unban(member)
 
         let body = await recorder.bodies.last
-        #expect(body?["type"] as? String == "Add")
-        #expect(body?["object"] as? String == "https://lemmy.ml/u/spammer")
+        #expect(body?["type"] == "Add")
+        #expect(body?["object"] == "https://lemmy.ml/u/spammer")
         #expect(model.bannedMembers.isEmpty)
         #expect(model.members.map(\.id) == ["abc123"])
     }
@@ -339,8 +340,8 @@ struct ModerationModelTests {
         await model.approve(model.pendingFollowers[0])
 
         let body = await recorder.bodies.first
-        #expect(body?["type"] as? String == "Accept")
-        #expect(body?["object"] as? String == "https://lemmy.ml/u/newmember")
+        #expect(body?["type"] == "Accept")
+        #expect(body?["object"] == "https://lemmy.ml/u/newmember")
         #expect(model.pendingFollowers.isEmpty)
     }
 
@@ -494,8 +495,8 @@ struct ModerationModelTests {
         await model.dismissReport(model.reports[0])
 
         let body = await recorder.bodies.first
-        #expect(body?["type"] as? String == "Ignore")
-        #expect(body?["object"] as? String == "https://my-community.example/users/site/outbox/flag1")
+        #expect(body?["type"] == "Ignore")
+        #expect(body?["object"] == "https://my-community.example/users/site/outbox/flag1")
         #expect(model.reports.isEmpty)
     }
 
@@ -549,8 +550,8 @@ struct ModerationModelTests {
         try await model.removeReportTarget(model.reports[0])
 
         let body = await recorder.bodies.first
-        #expect(body?["type"] as? String == "Remove")
-        #expect(body?["object"] as? String == "https://lemmy.ml/u/spammer")
+        #expect(body?["type"] == "Remove")
+        #expect(body?["object"] == "https://lemmy.ml/u/spammer")
         // Removing the target is independent of dismissing the report (design's resolve/act
         // split) — the report stays visible until the owner separately dismisses it.
         #expect(model.reports.count == 1)

@@ -28,7 +28,7 @@ public actor StubWYSIWYGHostTransport: WYSIWYGHostTransport {
     /// the listener is actor-isolated state; the returned unsubscribe closure still hops onto a
     /// detached `Task` to reach that state later, mirroring `LogCenter.subscribe()`'s `[weak self]`
     /// + `Task { await self.removeSubscriber(id) }` pattern elsewhere in this target.
-    public func onModelUpdate(_ listener: @escaping @Sendable (BlockModel) -> Void) async -> () -> Void {
+    public func onModelUpdate(_ listener: @escaping @Sendable (BlockModel) -> Void) async -> @Sendable () -> Void {
         let token = UUID()
         listeners[token] = listener
         return { [weak self] in

@@ -172,7 +172,7 @@ struct PreviewView: NSViewRepresentable {
         }
         let handlers = WYSIWYGOpsDispatcher.Handlers(
             writingHelp: writingHelpSiteContext.map { context in
-                { (text: String, instruction: String) async -> WritingHelpOutcome in
+                { @Sendable (text: String, instruction: String) async -> WritingHelpOutcome in
                     guard let assistant = WritingHelpAssistantFactory.makeDefault() else {
                         return .unavailable(ContentHelpDialogs.assistantUnavailable(feature: "Writing help"))
                     }

@@ -164,7 +164,7 @@ struct BlockCutPasteTests {
             }
             return await inner.sendOp(envelope)
         }
-        func onModelUpdate(_ listener: @escaping @Sendable (BlockModel) -> Void) async -> () -> Void {
+        func onModelUpdate(_ listener: @escaping @Sendable (BlockModel) -> Void) async -> @Sendable () -> Void {
             await inner.onModelUpdate(listener)
         }
     }

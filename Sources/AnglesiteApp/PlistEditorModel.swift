@@ -2429,7 +2429,7 @@ final class PlistEditorModel {
     /// The owner finished the dashboard step.
     func confirmWorkerIssuesAutomation() async {
         guard let configDirectory else { return }
-        let saved = try? await SiteConfigStore(configDirectory: configDirectory).update {
+        let saved = try? await SiteConfigStore(configDirectory: configDirectory).update { @Sendable in
             $0.workerIssuesRelay?.automationConfirmed = true
         }
         if let saved { workerIssuesRelay = saved.workerIssuesRelay }
