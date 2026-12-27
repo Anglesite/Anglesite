@@ -53,8 +53,7 @@ struct SocialWorkerProvisionCommandTests {
         }
 
         func reportOwnedPathClaims() async -> [RuntimeOwnedPathClaim] {
-            lock.lock(); defer { lock.unlock() }
-            return runtimeClaims
+            lock.withLock { runtimeClaims }
         }
 
         private func key(_ step: DeployStep) -> String {
@@ -103,11 +102,10 @@ struct SocialWorkerProvisionCommandTests {
         }
 
         func run(step: DeployStep, siteDirectory: URL, environment: [String: String], source: String) async -> DeployStepResult {
-            lock.lock()
-            calls.append(Call(step: step, environment: environment, source: source))
-            let result = byStep[key(step)] ?? DeployStepResult(exitCode: 0, output: "")
-            lock.unlock()
-            return result
+            lock.withLock {
+                calls.append(Call(step: step, environment: environment, source: source))
+                return byStep[key(step)] ?? DeployStepResult(exitCode: 0, output: "")
+            }
         }
     }
 
@@ -490,13 +488,13 @@ struct SocialWorkerProvisionCommandTests {
         // not skippable by toggling that feature off. So this counts calls instead of asserting
         // zero: exactly one (the deploy-stage resolution) proves the inbox-specific block below it
         // (gated on `inboxCaptureEnabled`) never separately consulted the same seam.
-        var accountIDSourceCallCount = 0
+        let accountIDSourceCallCount = LockedValue(0)
         let command = SocialWorkerProvisionCommand(
             tokenSource: { "token" },
             executor: executor,
             workerScriptNamesSource: { _ in [] },
             accountIDSource: { _ in
-                accountIDSourceCallCount += 1
+                accountIDSourceCallCount.withLock { $0 += 1 }
                 return "acct-1"
             }
         )
@@ -509,7 +507,7 @@ struct SocialWorkerProvisionCommandTests {
         }
         #expect(resources.inboxKVNamespaceID == nil)
         #expect(executor.cfSubcommandArguments.isEmpty)
-        #expect(accountIDSourceCallCount == 2, "must not additionally resolve an account id for disabled inbox capture")
+        #expect(accountIDSourceCallCount.value == 2, "must not additionally resolve an account id for disabled inbox capture")
     }
 
     @Test("toggling inbox capture off after provisioning drops the route/binding but keeps the namespace id")
@@ -523,13 +521,13 @@ struct SocialWorkerProvisionCommandTests {
         let executor = successExecutor()
         // See `inboxCaptureDisabledNeverCreatesNamespace`'s comment: this counts calls (expecting
         // exactly two) instead of asserting zero.
-        var accountIDSourceCallCount = 0
+        let accountIDSourceCallCount = LockedValue(0)
         let command = SocialWorkerProvisionCommand(
             tokenSource: { "token" },
             executor: executor,
             workerScriptNamesSource: { _ in [] },
             accountIDSource: { _ in
-                accountIDSourceCallCount += 1
+                accountIDSourceCallCount.withLock { $0 += 1 }
                 return "acct-1"
             }
         )
@@ -550,7 +548,7 @@ struct SocialWorkerProvisionCommandTests {
         #expect(resources.inboxKVNamespaceID == "existing-ns")
         #expect(resources.inboxAccountID == "existing-acct")
         #expect(executor.cfSubcommandArguments.isEmpty, "must not create or delete a namespace when toggling off")
-        #expect(accountIDSourceCallCount == 2, "must not additionally resolve an account id for disabled inbox capture")
+        #expect(accountIDSourceCallCount.value == 2, "must not additionally resolve an account id for disabled inbox capture")
 
         let script = try String(contentsOf: CloudflareConfigFile.url(configDirectory: TestSiteLayout.configDirectory(for: site)), encoding: .utf8)
         #expect(!script.contains("INBOX_KV"), "the KV binding must drop once inbox capture is off")
@@ -563,13 +561,13 @@ struct SocialWorkerProvisionCommandTests {
         let executor = successExecutor()
         // See `inboxCaptureDisabledNeverCreatesNamespace`'s comment: this counts calls (expecting
         // exactly two) instead of asserting zero.
-        var accountIDSourceCallCount = 0
+        let accountIDSourceCallCount = LockedValue(0)
         let command = SocialWorkerProvisionCommand(
             tokenSource: { "token" },
             executor: executor,
             workerScriptNamesSource: { _ in [] },
             accountIDSource: { _ in
-                accountIDSourceCallCount += 1
+                accountIDSourceCallCount.withLock { $0 += 1 }
                 return "acct-1"
             }
         )
@@ -587,7 +585,7 @@ struct SocialWorkerProvisionCommandTests {
         #expect(resources.inboxKVNamespaceID == "existing-ns")
         #expect(resources.inboxAccountID == "existing-acct")
         #expect(executor.cfSubcommandArguments.isEmpty)
-        #expect(accountIDSourceCallCount == 2, "must not additionally resolve an account id when it's already known")
+        #expect(accountIDSourceCallCount.value == 2, "must not additionally resolve an account id when it's already known")
     }
 
     @Test("a known namespace with a still-nil account id retries account resolution without re-creating the namespace")
@@ -731,12 +729,12 @@ struct SocialWorkerProvisionCommandTests {
     func noActivitypubSkipsKeyGeneration() async throws {
         let site = try temporaryDirectory()
         let executor = successExecutor()
-        var keyPairSourceCalled = false
+        let keyPairSourceCalled = LockedValue(false)
         let command = SocialWorkerProvisionCommand(
             tokenSource: { "token" },
             executor: executor,
             keyPairSource: { _ in
-                keyPairSourceCalled = true
+                keyPairSourceCalled.value = true
                 return .init(privateKeyPem: "x", publicKeyPem: "y", publishToken: "z")
             },
             workerScriptNamesSource: { _ in [] }
@@ -744,7 +742,7 @@ struct SocialWorkerProvisionCommandTests {
 
         _ = await command.provision(siteID: "site-1", siteDirectory: site, configDirectory: TestSiteLayout.configDirectory(for: site), siteName: "my-site", workers: [])
 
-        #expect(!keyPairSourceCalled)
+        #expect(!keyPairSourceCalled.value)
         #expect(sentSecrets(executor).isEmpty)
     }
 
@@ -1455,17 +1453,17 @@ struct SocialWorkerProvisionCommandTests {
     func noSolidOidcOrWebdavMeansNoSecretPush() async throws {
         let site = try temporaryDirectory()
         let executor = successExecutor()
-        var solidOidcSourceCalled = false
-        var webdavSourceCalled = false
+        let solidOidcSourceCalled = LockedValue(false)
+        let webdavSourceCalled = LockedValue(false)
         let command = SocialWorkerProvisionCommand(
             tokenSource: { "token" },
             executor: executor,
             solidOidcSigningKeySource: { _ in
-                solidOidcSourceCalled = true
+                solidOidcSourceCalled.value = true
                 return "unused"
             },
             webdavPepperSource: { _ in
-                webdavSourceCalled = true
+                webdavSourceCalled.value = true
                 return "unused"
             },
             workerScriptNamesSource: { _ in [] }
@@ -1473,8 +1471,8 @@ struct SocialWorkerProvisionCommandTests {
 
         _ = await command.provision(siteID: "site-1", siteDirectory: site, configDirectory: TestSiteLayout.configDirectory(for: site), siteName: "my-site", workers: [])
 
-        #expect(!solidOidcSourceCalled)
-        #expect(!webdavSourceCalled)
+        #expect(!solidOidcSourceCalled.value)
+        #expect(!webdavSourceCalled.value)
     }
 
     private func temporaryDirectory() throws -> URL {

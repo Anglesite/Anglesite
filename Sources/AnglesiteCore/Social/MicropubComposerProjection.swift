@@ -99,7 +99,7 @@ public enum MicropubComposerProjection {
             return [.bool(b)]
         case .date(let d):
             guard let d else { return nil }
-            let full = MicropubContentSync.isoWithFractionalSeconds.string(from: d)
+            let full = ISO8601Timestamp.string(from: d, includingFractionalSeconds: true)
             return [.string(kind == .date ? String(full.prefix(10)) : full)]
         case .number(let n):
             guard let n else { return nil }

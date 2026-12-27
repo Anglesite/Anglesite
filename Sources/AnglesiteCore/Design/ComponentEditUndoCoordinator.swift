@@ -23,7 +23,7 @@ public enum ComponentEditReplayOutcome: Sendable {
 public final class ComponentEditUndoCoordinator {
     /// Replays one reversal against the component file and reports the outcome. Typically
     /// `ComponentEditorModel`'s replay, which also adopts the fresh model.
-    public typealias Performer = @MainActor (WireInverse) async -> ComponentEditReplayOutcome
+    public typealias Performer = @MainActor @Sendable (WireInverse) async -> ComponentEditReplayOutcome
 
     /// The focused window's undo manager. Weak: the window owns it.
     public weak var undoManager: UndoManager? {

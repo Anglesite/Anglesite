@@ -51,7 +51,7 @@ final class ExternalLLMStubURLProtocol: URLProtocol, @unchecked Sendable {
         }
         Self.capturedRequests.append(captured)
         let r = Self.queue.isEmpty ? Response(status: 500, headers: [:], body: Data()) : Self.queue.removeFirst()
-        let deliver = { [self] in
+        let deliver: @Sendable () -> Void = { [self] in
             let http = HTTPURLResponse(url: request.url!, statusCode: r.status, httpVersion: "HTTP/1.1", headerFields: r.headers)!
             client?.urlProtocol(self, didReceive: http, cacheStoragePolicy: .notAllowed)
             if !r.body.isEmpty { client?.urlProtocol(self, didLoad: r.body) }

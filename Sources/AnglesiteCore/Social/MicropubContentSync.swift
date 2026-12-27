@@ -88,17 +88,8 @@ public enum MicropubContentSync {
         slug.split(separator: "-").map { $0.capitalized }.joined(separator: " ")
     }
 
-    /// Internal (not file-private) so `MicropubComposerProjection` shares this instance rather
-    /// than declaring an identically-configured duplicate (#1370 review).
-    static let isoWithFractionalSeconds: ISO8601DateFormatter = {
-        let f = ISO8601DateFormatter()
-        f.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
-        return f
-    }()
-
     private static func parseDate(_ raw: String) -> Date? {
-        if let d = isoWithFractionalSeconds.date(from: raw) { return d }
-        if let d = ISO8601DateFormatter().date(from: raw) { return d }
+        if let d = ISO8601Timestamp.date(from: raw) { return d }
         let df = DateFormatter()
         df.calendar = Calendar(identifier: .iso8601)
         df.timeZone = TimeZone(identifier: "UTC")

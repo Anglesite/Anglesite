@@ -124,7 +124,7 @@ struct IncrementalReindexTests {
         private var _calls = 0
         var calls: Int { lock.lock(); defer { lock.unlock() }; return _calls }
         func embed(_ text: String) async throws -> [Float] {
-            lock.lock(); _calls += 1; lock.unlock()
+            lock.withLock { _calls += 1 }
             return try await FakeEmbeddingProvider(dimension: 8).embed(text)
         }
     }

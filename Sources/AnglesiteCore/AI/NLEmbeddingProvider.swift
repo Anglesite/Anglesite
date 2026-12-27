@@ -10,7 +10,7 @@ import NaturalLanguage
 /// strategy). Returns `nil` from init when no model is available, letting callers degrade to
 /// lexical-only ranking.
 public struct NLEmbeddingProvider: EmbeddingProvider {
-    private let embedding: NLEmbedding
+    private let embedding: LockedModel<NLEmbedding>
     /// The OS model's vector dimension, fixed at init — every vector `embed(_:)` returns has
     /// exactly this many components (the ``EmbeddingProvider`` contract).
     public let dimension: Int
@@ -20,8 +20,8 @@ public struct NLEmbeddingProvider: EmbeddingProvider {
     /// treating a missing model as an error.
     public init?(language: NLLanguage = .english) {
         guard let embedding = NLEmbedding.sentenceEmbedding(for: language) else { return nil }
-        self.embedding = embedding
         self.dimension = embedding.dimension
+        self.embedding = LockedModel(embedding)
     }
 
     /// Embeds `text` as a unit-normalized sentence vector. Normalization happens here because
@@ -34,7 +34,7 @@ public struct NLEmbeddingProvider: EmbeddingProvider {
     public func embed(_ text: String) async throws -> [Float] {
         let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty else { throw EmbeddingError.emptyText }
-        guard let raw = embedding.vector(for: trimmed) else { throw EmbeddingError.modelUnavailable }
+        guard let raw = embedding.withLock({ $0.vector(for: trimmed) }) else { throw EmbeddingError.modelUnavailable }
         // Despite the documented contract, `sentenceEmbedding.vector(for:)` does NOT return a unit
         // vector here (verified: magnitudes ≠ 1) — so normalize to honor the EmbeddingProvider
         // contract. (Ranking via `VectorMath.cosine` is scale-invariant regardless, but other

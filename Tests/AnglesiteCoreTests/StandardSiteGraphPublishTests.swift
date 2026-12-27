@@ -168,8 +168,9 @@ struct StandardSiteGraphPublishCommandTests {
         func set(homepage: String, body: String) { homepageResponses[homepage] = body }
         func set(deleteRecordStatus status: Int) { deleteRecordStatus = status }
         func count(path: String) -> Int { requests.count { $0.url?.path == path } }
-        func bodies(path: String) -> [[String: Any]] {
-            requests.filter { $0.url?.path == path }.compactMap {
+        /// `nonisolated`, because `[String: Any]` is not `Sendable` and so can't leave the actor.
+        nonisolated func bodies(path: String) async -> [[String: Any]] {
+            await requests.filter { $0.url?.path == path }.compactMap {
                 guard let data = $0.httpBody else { return nil }
                 return (try? JSONSerialization.jsonObject(with: data)) as? [String: Any]
             }

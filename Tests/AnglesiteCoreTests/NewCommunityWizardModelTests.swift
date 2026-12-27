@@ -1,5 +1,6 @@
 import Testing
 import Foundation
+import AnglesiteTestSupport
 @testable import AnglesiteCore
 
 @MainActor
@@ -82,10 +83,10 @@ struct NewCommunityWizardModelTests {
     @Test("build activates the ActivityPub worker after scaffolding")
     func buildActivatesActivityPubWorkerAfterScaffold() async throws {
         let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
-        var registeredConfigDirectory: URL?
+        let registeredConfigDirectory = LockedValue<URL?>(nil)
         let m = NewCommunityWizardModel(
             isNameTaken: { _ in false },
-            resolveConfigDirectory: { _ in registeredConfigDirectory }
+            resolveConfigDirectory: { _ in registeredConfigDirectory.value }
         )
         m.communityName = "Birding Club"
 
@@ -108,7 +109,7 @@ struct NewCommunityWizardModelTests {
             gitInit: { _ in },
             gitCommit: { _ in },
             register: { pkg in
-                registeredConfigDirectory = pkg.configURL
+                registeredConfigDirectory.value = pkg.configURL
                 return SiteStore.Site(id: pkg.url.path, name: pkg.url.lastPathComponent, packageURL: pkg.url, isValid: true, missingSentinels: [])
             },
             attributionsLoader: { _ in [] }
@@ -116,7 +117,7 @@ struct NewCommunityWizardModelTests {
 
         _ = await m.build(using: scaffolder)
 
-        let configDirectory = try #require(registeredConfigDirectory)
+        let configDirectory = try #require(registeredConfigDirectory.value)
         let settings = try await SiteConfigStore(configDirectory: configDirectory).load()
         #expect(settings.activeWorkerIDs == [WorkerComposition.activitypubWorkerID])
     }
