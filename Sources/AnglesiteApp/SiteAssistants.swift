@@ -83,12 +83,16 @@ final class SiteAssistants {
         await guide.seedFromDisk()
     }
 
-    /// The window shows another site: closes the sheet whose checks belong to the old one.
+    /// The window shows another site: closes Siri AI Readiness, whose checks belong to the old one.
+    ///
+    /// Every other sheet that is open stays open, on the site it was opened for. This also runs when
+    /// a window gets its first site, after ``start(for:)`` may have made the Style Guide.
     func siteDidChange() {
         siriReadinessModel = nil
     }
 
-    /// The window closes: lets go of the sheets that work on the site's files.
+    /// The window closes: lets go of the Style Guide, Review Copy, Social Media Plan, Repurpose Post
+    /// and Experiment Results. The other sheets go with the window itself.
     func windowIsClosing() {
         styleGuide = nil
         copyEditModel = nil

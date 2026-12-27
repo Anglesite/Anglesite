@@ -339,6 +339,23 @@ extension SiteWindowModelTests {
         #expect(!undoManager.canUndo)
     }
 
+    @Test("the assistant sheets register ⌘Z in this window, and start on the page it shows")
+    func assistantsReachTheWindow() {
+        let model = makeModel()
+        let undoManager = UndoManager()
+        undoManager.groupsByEvent = false
+        model.windowUndoManager = undoManager
+
+        model.assistants.registerUndo(ContentUndoCoordinator.Mutation(
+            relativePath: "src/pages/about.astro", before: "old", after: "new",
+            actionName: "Review Copy"))
+        #expect(undoManager.canUndo)
+
+        #expect(model.assistants.activeRoute() == nil)
+        model.preview.navigate(toRoute: "/about/")
+        #expect(model.assistants.activeRoute() == "/about/")
+    }
+
     @Test("a failed delete reopens the editor it closed")
     func failedDeleteReopensEditor() async throws {
         let root = FileManager.default.temporaryDirectory
