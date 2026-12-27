@@ -1675,11 +1675,16 @@ final class PlistEditorModel {
         let normalized = trimmed.lowercased()
         let defaultUsername = DeployCoordinator.defaultActivityPubUsername(siteDirectory: sourceDirectory)
         let usesDefault = normalized.isEmpty || normalized == defaultUsername
-        activityPubUsername = usesDefault ? defaultUsername ?? "" : normalized
-        _ = try? SiteConfigFile.update(in: sourceDirectory) {
-            $0 = usesDefault
-                ? SiteConfigFile.remove(["AP_USERNAME"], from: $0)
-                : SiteConfigFile.upsert([("AP_USERNAME", normalized)], into: $0)
+        do {
+            try SiteConfigFile.update(in: sourceDirectory) {
+                $0 = usesDefault
+                    ? SiteConfigFile.remove(["AP_USERNAME"], from: $0)
+                    : SiteConfigFile.upsert([("AP_USERNAME", normalized)], into: $0)
+            }
+            activityPubUsername = usesDefault ? defaultUsername ?? "" : normalized
+        } catch {
+            // The field keeps what the owner typed, so they can try again.
+            activityPubUsernameError = String(localized: "Anglesite couldn't save your handle. Try again.")
         }
     }
 

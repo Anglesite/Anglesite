@@ -202,7 +202,7 @@ struct CustomDomainAttachCommandTests {
     func connectDomainCommandRecordTransferIsPickedUpByAttach() async throws {
         let dir = try makeSiteDir(config: "CF_PROJECT_NAME=my-site\n")
         defer { try? FileManager.default.removeItem(at: dir) }
-        ConnectDomainCommand.recordTransfer(hostname: "example.com", siteDirectory: dir)
+        try ConnectDomainCommand.recordTransfer(hostname: "example.com", siteDirectory: dir)
 
         let writer = FakeCloudflareWriting()
         let command = CustomDomainAttachCommand(client: writer)

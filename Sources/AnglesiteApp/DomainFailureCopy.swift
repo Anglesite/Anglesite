@@ -170,4 +170,24 @@ enum DomainFailureCopy {
                 next: String(localized: "Open your Cloudflare dashboard to see why, or choose a different domain.")),
             detail: reason)
     }
+
+    // MARK: Saving the site's address
+
+    /// The owner entered a domain, and it couldn't be saved with the site.
+    static func addressNotSaved(_ error: any Error, hostname: String) -> OwnerFacingCopy.Failure {
+        OwnerFacingCopy.failure(
+            String(localized: "Anglesite couldn't save \(hostname) as this site's address."),
+            safe: String(localized: "Your published site is unchanged."),
+            next: String(localized: "Try again."),
+            error: error)
+    }
+
+    /// The owner bought a domain, and it couldn't be saved with the site. The next step connects it
+    /// as a domain they own, never buys it again.
+    static func boughtAddressNotSaved(_ error: any Error, hostname: String) -> OwnerFacingCopy.Failure {
+        OwnerFacingCopy.failure(
+            String(localized: "You bought \(hostname), but Anglesite couldn't save it as this site's address."),
+            next: String(localized: "Open Website ▸ Connect a Domain…, choose “I already own a domain”, and enter it there."),
+            error: error)
+    }
 }

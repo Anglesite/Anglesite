@@ -68,6 +68,7 @@ struct ConnectDomainSheetView: View {
                     .accessibilityLabel("Domain")
                     .textFieldStyle(.roundedBorder)
                     .onSubmit { model.submitTransfer() }
+                if let failure = model.saveFailure { FailureNote(failure: failure) }
                 Text("Keep it with the company you bought it from. You'll change one setting there so the address points to Cloudflare. Anglesite connects it to your site the next time you publish.")
                     .font(.caption)
                     .foregroundStyle(.secondary)

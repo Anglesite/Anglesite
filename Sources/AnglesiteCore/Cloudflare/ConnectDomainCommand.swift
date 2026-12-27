@@ -11,8 +11,10 @@ public enum ConnectDomainCommand {
     /// "Buy a domain" — no hostname exists yet. Writes `DOMAIN_CHOICE=buy` as an intent marker;
     /// nothing currently reads it back except as bookkeeping (the sheet itself opens the
     /// Cloudflare Domains link separately, in the view layer).
-    public static func recordBuy(siteDirectory: URL) {
-        writeSiteConfigChoice(.buy, hostname: nil, siteDirectory: siteDirectory)
+    ///
+    /// - Throws: When `.site-config` can't be read or written. Neither file is changed then.
+    public static func recordBuy(siteDirectory: URL) throws {
+        try writeSiteConfigChoice(.buy, hostname: nil, siteDirectory: siteDirectory)
         DomainIntentRecorder.recordBuyIntent(siteDirectory: siteDirectory)
     }
 
@@ -20,15 +22,18 @@ public enum ConnectDomainCommand {
     /// callers validate before calling this). Writes `DOMAIN_CHOICE=transfer` + `DOMAIN=hostname`
     /// so the existing `CustomDomainAttachCommand` step in the deploy pipeline attaches it on the
     /// owner's next Publish — this command performs no attach itself.
-    public static func recordTransfer(hostname: String, siteDirectory: URL) {
-        writeSiteConfigChoice(.transfer, hostname: hostname, siteDirectory: siteDirectory)
+    ///
+    /// - Throws: When `.site-config` can't be read or written. Neither file is changed then, and the
+    ///   next Publish doesn't connect the domain, so tell the owner.
+    public static func recordTransfer(hostname: String, siteDirectory: URL) throws {
+        try writeSiteConfigChoice(.transfer, hostname: hostname, siteDirectory: siteDirectory)
         DomainIntentRecorder.recordTransferIntent(hostname: hostname, siteDirectory: siteDirectory)
     }
 
     private static func writeSiteConfigChoice(
         _ choice: NewSiteDomainChoice, hostname: String?, siteDirectory: URL
-    ) {
-        _ = try? SiteConfigFile.update(in: siteDirectory) { config in
+    ) throws {
+        try SiteConfigFile.update(in: siteDirectory) { config in
             config = SiteConfigFile.upsert([("DOMAIN_CHOICE", choice.rawValue)], into: config)
             if let hostname {
                 config = SiteConfigFile.upsert([("DOMAIN", hostname)], into: config)

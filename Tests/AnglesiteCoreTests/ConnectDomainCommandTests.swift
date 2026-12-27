@@ -16,7 +16,7 @@ struct ConnectDomainCommandTests {
         let dir = try makeSiteDir()
         defer { try? FileManager.default.removeItem(at: dir) }
 
-        ConnectDomainCommand.recordBuy(siteDirectory: dir)
+        try ConnectDomainCommand.recordBuy(siteDirectory: dir)
 
         let config = try String(contentsOf: dir.appendingPathComponent(".site-config"), encoding: .utf8)
         #expect(config.contains("DOMAIN_CHOICE=buy"))
@@ -36,7 +36,7 @@ struct ConnectDomainCommandTests {
         let dir = try makeSiteDir()
         defer { try? FileManager.default.removeItem(at: dir) }
 
-        ConnectDomainCommand.recordTransfer(hostname: "example.com", siteDirectory: dir)
+        try ConnectDomainCommand.recordTransfer(hostname: "example.com", siteDirectory: dir)
 
         let config = try String(contentsOf: dir.appendingPathComponent(".site-config"), encoding: .utf8)
         #expect(config.contains("DOMAIN_CHOICE=transfer"))
@@ -52,8 +52,8 @@ struct ConnectDomainCommandTests {
         let dir = try makeSiteDir()
         defer { try? FileManager.default.removeItem(at: dir) }
 
-        ConnectDomainCommand.recordTransfer(hostname: "old.example.com", siteDirectory: dir)
-        ConnectDomainCommand.recordTransfer(hostname: "new.example.com", siteDirectory: dir)
+        try ConnectDomainCommand.recordTransfer(hostname: "old.example.com", siteDirectory: dir)
+        try ConnectDomainCommand.recordTransfer(hostname: "new.example.com", siteDirectory: dir)
 
         let config = try String(contentsOf: dir.appendingPathComponent(".site-config"), encoding: .utf8)
         #expect(config.contains("DOMAIN=new.example.com"))
@@ -68,7 +68,7 @@ struct ConnectDomainCommandTests {
         defer { try? FileManager.default.removeItem(at: dir) }
         try "SITE_NAME=My Site\n".write(to: dir.appendingPathComponent(".site-config"), atomically: true, encoding: .utf8)
 
-        ConnectDomainCommand.recordBuy(siteDirectory: dir)
+        try ConnectDomainCommand.recordBuy(siteDirectory: dir)
 
         let config = try String(contentsOf: dir.appendingPathComponent(".site-config"), encoding: .utf8)
         #expect(config.contains("SITE_NAME=My Site"))
@@ -80,8 +80,8 @@ struct ConnectDomainCommandTests {
         let dir = try makeSiteDir()
         defer { try? FileManager.default.removeItem(at: dir) }
 
-        ConnectDomainCommand.recordTransfer(hostname: "old.example.com", siteDirectory: dir)
-        ConnectDomainCommand.recordBuy(siteDirectory: dir)
+        try ConnectDomainCommand.recordTransfer(hostname: "old.example.com", siteDirectory: dir)
+        try ConnectDomainCommand.recordBuy(siteDirectory: dir)
 
         let config = try String(contentsOf: dir.appendingPathComponent(".site-config"), encoding: .utf8)
         #expect(config.contains("DOMAIN_CHOICE=buy"))

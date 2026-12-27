@@ -980,7 +980,13 @@
     "Anglesite couldn't read your site's password." : {
 
     },
+    "Anglesite couldn't save %@ as this site's address." : {
+
+    },
     "Anglesite couldn't save a new password for your site." : {
+
+    },
+    "Anglesite couldn't save your handle. Try again." : {
 
     },
     "Anglesite couldn't sign in to Cloudflare. Try again in a moment." : {
@@ -6301,6 +6307,9 @@
     "Open this site's GitHub repository" : {
 
     },
+    "Open Website ▸ Connect a Domain…, choose “I already own a domain”, and enter it there." : {
+
+    },
     "Open your Cloudflare dashboard to see why, or choose a different domain." : {
 
     },
@@ -9726,6 +9735,9 @@
 
     },
     "You aren't signed in yet, and your feeds are unchanged." : {
+
+    },
+    "You bought %@, but Anglesite couldn't save it as this site's address." : {
 
     },
     "You can go back to your last 100 publishes." : {
