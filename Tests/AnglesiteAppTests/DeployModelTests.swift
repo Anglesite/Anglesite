@@ -997,7 +997,7 @@ struct DeployModelTests {
         let configDir = dir.appendingPathComponent("Config", isDirectory: true)
         try FileManager.default.createDirectory(at: configDir, withIntermediateDirectories: true)
         let configStore = SiteConfigStore(configDirectory: configDir)
-        try await configStore.save(SiteSettings(activeWorkerIDs: ["indieauth"]))
+        try await configStore.update { $0.activeWorkerIDs = ["indieauth"] }
 
         model.deploy(siteID: "test-site", siteDirectory: dir, configDirectory: configDir, currentRoutes: [])
         try await executor.waitUntilBuildIsParked()
@@ -1031,7 +1031,7 @@ struct DeployModelTests {
         let configDir = dir.appendingPathComponent("Config", isDirectory: true)
         try FileManager.default.createDirectory(at: configDir, withIntermediateDirectories: true)
         let configStore = SiteConfigStore(configDirectory: configDir)
-        try await configStore.save(SiteSettings(activeWorkerIDs: ["indieauth"]))
+        try await configStore.update { $0.activeWorkerIDs = ["indieauth"] }
 
         // With no catalog entry to resolve "indieauth" against, `workers` ends up empty — same
         // D1/KV-free path as a genuinely static site, so this reaches the build step and
@@ -2033,8 +2033,10 @@ struct DeployModelTests {
         let control = ScriptedContainerControl()
         let model = modelWithWorker(WorkerComposition.activitypubWorkerID)
         let dir = try temporaryDirectory()
-        try await SiteConfigStore(configDirectory: dir).save(SiteSettings(
-            activeWorkerIDs: [WorkerComposition.activitypubWorkerID], lastDeployedAPUsername: "old"))
+        try await SiteConfigStore(configDirectory: dir).update {
+            $0.activeWorkerIDs = [WorkerComposition.activitypubWorkerID]
+            $0.lastDeployedAPUsername = "old"
+        }
         try "AP_USERNAME=new\n".write(
             to: dir.appendingPathComponent(".site-config"), atomically: true, encoding: .utf8)
         // Something already sent to followers is what makes the change worth asking about.

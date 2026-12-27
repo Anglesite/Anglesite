@@ -106,11 +106,11 @@ public final class NewCommunityWizardModel {
     private func activateActivityPubWorker(siteID: String) async {
         guard let configDirectory = await resolveConfigDirectory(siteID) else { return }
         let store = SiteConfigStore(configDirectory: configDirectory)
-        var settings = (try? await store.load()) ?? SiteSettings()
-        var activeIDs = settings.activeWorkerIDs ?? []
-        guard !activeIDs.contains(WorkerComposition.activitypubWorkerID) else { return }
-        activeIDs.append(WorkerComposition.activitypubWorkerID)
-        settings.activeWorkerIDs = activeIDs
-        try? await store.save(settings)
+        _ = try? await store.update { settings in
+            var activeIDs = settings.activeWorkerIDs ?? []
+            guard !activeIDs.contains(WorkerComposition.activitypubWorkerID) else { return }
+            activeIDs.append(WorkerComposition.activitypubWorkerID)
+            settings.activeWorkerIDs = activeIDs
+        }
     }
 }

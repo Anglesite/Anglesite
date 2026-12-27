@@ -36,7 +36,7 @@ struct WorkerToggleEndToEndTests {
         let configStore = SiteConfigStore(configDirectory: AnglesitePackage(url: package).configURL)
         // Empty active-worker set at boot time, matching #919 step 1 ("boots a site with an empty
         // active-worker set (no workersDevURL in the ready state)").
-        try await configStore.save(SiteSettings())
+        try await configStore.update { $0 = SiteSettings() }
 
         let control = ContainerizationControl()
         let runtime = LocalContainerSiteRuntime(
@@ -61,7 +61,7 @@ struct WorkerToggleEndToEndTests {
         // updateActiveWorkers (the Workers tab's own call path) — assert the state re-settles to
         // .ready with a non-nil workersDevURL and the local worker URL becomes reachable.
         let activated = SiteSettings(activeWorkerIDs: ["indieauth"])
-        try await configStore.save(activated)
+        try await configStore.update { $0 = activated }
         await runtime.updateActiveWorkers(activated)
 
         guard case .ready(_, _, let activeWorkersDevURL) = await runtime.state else {
@@ -75,7 +75,7 @@ struct WorkerToggleEndToEndTests {
 
         // Step 4: toggle back off and assert `cf dev` stops (workersDevURL returns to nil).
         let deactivated = SiteSettings()
-        try await configStore.save(deactivated)
+        try await configStore.update { $0 = deactivated }
         await runtime.updateActiveWorkers(deactivated)
 
         guard case .ready(_, _, let stoppedWorkersDevURL) = await runtime.state else {
