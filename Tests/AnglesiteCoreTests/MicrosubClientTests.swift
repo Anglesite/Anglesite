@@ -43,7 +43,7 @@ struct MicrosubClientTests {
             endpoint: endpoint, accessToken: "tok-123", dpopKeyPair: DPoPKeyPair(),
             transport: { request in
                 transportCallCount.withLock { $0 += 1 }
-                capturedDPoPHeaders.value.append(request.value(forHTTPHeaderField: "DPoP") ?? "")
+                capturedDPoPHeaders.withLock { $0.append(request.value(forHTTPHeaderField: "DPoP") ?? "") }
                 if transportCallCount.value == 1 {
                     let challenge = Data(#"{"error":"use_dpop_nonce"}"#.utf8)
                     let http = HTTPURLResponse(
@@ -81,7 +81,7 @@ struct MicrosubClientTests {
             endpoint: endpoint, accessToken: "tok-123", dpopKeyPair: DPoPKeyPair(),
             transport: { request in
                 transportCallCount.withLock { $0 += 1 }
-                capturedBodies.value.append(request.httpBody ?? Data())
+                capturedBodies.withLock { $0.append(request.httpBody ?? Data()) }
                 if transportCallCount.value == 1 {
                     let challenge = Data(#"{"error":"use_dpop_nonce"}"#.utf8)
                     let http = HTTPURLResponse(
@@ -279,7 +279,8 @@ struct MicrosubClientTests {
                 transport: { request in
                     #expect(request.httpMethod == "POST")
                     #expect(request.url?.absoluteString == "https://owner.example/microsub/private-feeds")
-                    bodies.value.append(try JSONDecoder().decode([String: String].self, from: request.httpBody ?? Data()))
+                    let sent = try JSONDecoder().decode([String: String].self, from: request.httpBody ?? Data())
+                    bodies.withLock { $0.append(sent) }
                     return (Data(body.utf8), self.response(status))
                 })
         }

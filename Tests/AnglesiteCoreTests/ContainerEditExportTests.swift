@@ -50,7 +50,7 @@ import AnglesiteTestSupport
             siteID: "site-1",
             control: control,
             sourceDirectory: source,
-            onLog: { line, stream in loggedLines.value.append((line, stream)) },
+            onLog: { line, stream in loggedLines.withLock { $0.append((line, stream)) } },
             importBundle: { (bundle: URL, commit: String, source: URL) async throws -> Void in
                 imported.value = (bundle, commit, source)
                 #expect(try Data(contentsOf: bundle) == bundleBytes)
@@ -94,7 +94,7 @@ import AnglesiteTestSupport
             try await ContainerEditExport.exportAndImport(
                 commit: "abcdef0", siteID: "site-1", control: control,
                 sourceDirectory: source,
-                onLog: { line, stream in loggedLines.value.append((line, stream)) },
+                onLog: { line, stream in loggedLines.withLock { $0.append((line, stream)) } },
                 importBundle: { _, _, _ in throw SiteRuntimePersistenceError.syncFailed("nope") })
         }
         #expect(loggedLines.value.isEmpty)

@@ -27,7 +27,7 @@ import AnglesiteTestSupport
         let report = try ImportTransform.run(
             snapshot: snapshot, snapshotDirectory: fixtures,
             sourceDirectory: source, configDirectory: config,
-            now: Date(timeIntervalSince1970: 1_700_000_000), onStep: { steps.value.append($0) })
+            now: Date(timeIntervalSince1970: 1_700_000_000), onStep: { step in steps.withLock { $0.append(step) } })
 
         let expectedRoot = fixtures.appendingPathComponent("expected")
         let enumerator = FileManager.default.enumerator(at: expectedRoot, includingPropertiesForKeys: [.isRegularFileKey])!
@@ -80,7 +80,7 @@ import AnglesiteTestSupport
         let report = try ImportTransform.run(
             resolved: resolved, assets: assets, assetsDirectory: assetsDirectory,
             sourceDirectory: source, configDirectory: config,
-            now: Date(timeIntervalSince1970: 1_700_000_000), onStep: { steps.value.append($0) })
+            now: Date(timeIntervalSince1970: 1_700_000_000), onStep: { step in steps.withLock { $0.append(step) } })
 
         // No `.resolvingContent` step — there's nothing to resolve, this content already is.
         #expect(steps.value.first == .classifying(itemCount: 1))

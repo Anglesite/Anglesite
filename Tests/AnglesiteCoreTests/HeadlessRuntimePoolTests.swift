@@ -100,7 +100,7 @@ struct HeadlessRuntimePoolTests {
         let clock = Clock(t0)
         let runtimes = LockedValue<[FakeRuntime]>([])
         let pool = HeadlessRuntimePool(ttl: 60, now: { clock.now }, makeRuntime: {
-            let r = FakeRuntime(); runtimes.value.append(r); return r
+            let r = FakeRuntime(); runtimes.withLock { $0.append(r) }; return r
         })
 
         let first = await pool.runtime(siteID: "s1", siteDirectory: dir) as? FakeRuntime
@@ -143,7 +143,7 @@ struct HeadlessRuntimePoolTests {
         let clock = Clock(t0)
         let made = LockedValue<[FakeRuntime]>([])
         let pool = HeadlessRuntimePool(ttl: 60, now: { clock.now }, makeRuntime: {
-            let r = FakeRuntime(); made.value.append(r); return r
+            let r = FakeRuntime(); made.withLock { $0.append(r) }; return r
         })
         _ = await pool.runtime(siteID: "s1", siteDirectory: dir)
         _ = await pool.runtime(siteID: "s2", siteDirectory: dir)

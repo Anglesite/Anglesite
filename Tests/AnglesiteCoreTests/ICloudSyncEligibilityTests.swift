@@ -34,7 +34,7 @@ struct ICloudSyncEligibilityTests {
         }
 
         override func isUbiquitousItem(at url: URL) -> Bool {
-            queries.value.append(url)
+            queries.withLock { $0.append(url) }
             return ubiquitous
         }
     }

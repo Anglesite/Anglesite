@@ -18,9 +18,7 @@ import os
 public struct NLContextualEmbeddingProvider: EmbeddingProvider {
     private static let log = Logger(subsystem: "io.dwk.anglesite", category: "NLContextualEmbeddingProvider")
 
-    /// `nonisolated(unsafe)`: Apple does not mark the class `Sendable`. This loads it in `init` and
-    /// only asks it for vectors afterwards.
-    private nonisolated(unsafe) let model: NLContextualEmbedding
+    private let model: LockedModel<NLContextualEmbedding>
     private let defaultLanguage: NLLanguage
     /// The loaded model's vector dimension, fixed at init — every vector `embed(_:)` returns has
     /// exactly this many components (the ``EmbeddingProvider`` contract).
@@ -40,9 +38,9 @@ public struct NLContextualEmbeddingProvider: EmbeddingProvider {
         } catch {
             return nil
         }
-        self.model = model
         self.defaultLanguage = language
         self.dimension = model.dimension
+        self.model = LockedModel(model)
     }
 
     /// Embeds `text` as a single unit-normalized passage vector by mean-pooling the model's
@@ -57,22 +55,25 @@ public struct NLContextualEmbeddingProvider: EmbeddingProvider {
         guard !trimmed.isEmpty else { throw EmbeddingError.emptyText }
 
         let language = Self.detectLanguage(trimmed) ?? defaultLanguage
-        let result = try model.embeddingResult(for: trimmed, language: language)
-
-        var sum = [Double](repeating: 0, count: dimension)
-        var count = 0
-        result.enumerateTokenVectors(in: trimmed.startIndex..<trimmed.endIndex) { vector, _ in
-            guard vector.count == dimension else {
-                // `model.dimension` and the result's token vectors disagree — a framework/programmer
-                // error, not recoverable data. Trap in debug; in release, skip with a diagnostic
-                // rather than silently distorting the mean-pool.
-                assertionFailure("NLContextualEmbedding dimension mismatch: expected \(dimension), got \(vector.count)")
-                Self.log.error("token vector dimension mismatch: expected \(dimension), got \(vector.count)")
+        // The result belongs to the model, so read its vectors before the lock ends.
+        let (sum, count) = try model.withLock { model -> ([Double], Int) in
+            let result = try model.embeddingResult(for: trimmed, language: language)
+            var sum = [Double](repeating: 0, count: dimension)
+            var count = 0
+            result.enumerateTokenVectors(in: trimmed.startIndex..<trimmed.endIndex) { vector, _ in
+                guard vector.count == dimension else {
+                    // `model.dimension` and the result's token vectors disagree — a framework/programmer
+                    // error, not recoverable data. Trap in debug; in release, skip with a diagnostic
+                    // rather than silently distorting the mean-pool.
+                    assertionFailure("NLContextualEmbedding dimension mismatch: expected \(dimension), got \(vector.count)")
+                    Self.log.error("token vector dimension mismatch: expected \(dimension), got \(vector.count)")
+                    return true
+                }
+                for i in 0..<dimension { sum[i] += vector[i] }
+                count += 1
                 return true
             }
-            for i in 0..<dimension { sum[i] += vector[i] }
-            count += 1
-            return true
+            return (sum, count)
         }
         guard count > 0 else { throw EmbeddingError.modelUnavailable }
 

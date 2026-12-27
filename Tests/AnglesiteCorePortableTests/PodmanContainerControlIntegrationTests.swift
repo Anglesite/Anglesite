@@ -71,7 +71,7 @@ struct PodmanContainerControlIntegrationTests {
         let siteID = "integration-\(UUID().uuidString)"
         let lines = LockedValue<[String]>([])
         let session = try await control.start(siteID: siteID, sourceRepo: repo, ref: "HEAD") { line, _ in
-            lines.value.append(line)
+            lines.withLock { $0.append(line) }
         }
         defer { Task { try? await control.stop(siteID: siteID) } }
 

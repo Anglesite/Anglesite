@@ -186,7 +186,7 @@ struct SiteIndieAuthClientTests {
         let transportCallCount = LockedValue(0)
         let client = SiteIndieAuthClient(transport: { req in
             transportCallCount.withLock { $0 += 1 }
-            capturedDPoPHeaders.value.append(req.value(forHTTPHeaderField: "DPoP") ?? "")
+            capturedDPoPHeaders.withLock { $0.append(req.value(forHTTPHeaderField: "DPoP") ?? "") }
             if transportCallCount.value == 1 {
                 let challenge = Data(#"{"error":"use_dpop_nonce"}"#.utf8)
                 let http = HTTPURLResponse(

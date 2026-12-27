@@ -419,8 +419,8 @@ struct MicropubClientTests {
             endpoint: endpoint, accessToken: "tok", dpopKeyPair: DPoPKeyPair(),
             transport: { request in
                 transportCallCount.withLock { $0 += 1 }
-                capturedBodies.value.append(request.httpBody ?? Data())
-                capturedProofs.value.append(request)
+                capturedBodies.withLock { $0.append(request.httpBody ?? Data()) }
+                capturedProofs.withLock { $0.append(request) }
                 if transportCallCount.value == 1 {
                     let challenge = Data(#"{"error":"use_dpop_nonce"}"#.utf8)
                     let http = HTTPURLResponse(
