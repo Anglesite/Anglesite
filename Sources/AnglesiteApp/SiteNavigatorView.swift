@@ -6,15 +6,15 @@ import AnglesiteCore
 struct SiteNavigatorView: View {
     @Bindable var model: SiteNavigatorModel
     /// True while the live preview's `WKWebView` holds real keyboard focus elsewhere in the window
-    /// (#1423, widened #1715) — while true, this view's `.onDeleteCommand` AND its
-    /// `.background`-attached ⌘⌫ Button are both withheld, so nothing here competes with the
+    /// (#1423, widened #1715) — while true, this view's `.onDeleteCommand` has no action AND its
+    /// `.background`-attached ⌘⌫ Button is withheld, so nothing here competes with the
     /// preview's own delete/text-editing handling for the keystroke. Covers the `wysiwygCanvas`
     /// block editor's text editing AND plain focus on a link or video while the canvas is off or
     /// being replaced on a navigation (#1957) — see `PreviewModel.hasKeyboardFocus`'s doc
     /// comment for why that needs one pane-level flag rather than a canvas-only check. See
     /// `SiteWindow.previewPane(for:)`'s matching canvas-side gate and
     /// `onDeleteCommand(active:perform:)`'s doc comment (`PreviewView.swift`) for why two
-    /// simultaneously-attached handlers made AppKit's Edit ▸ Delete menu unreliable.
+    /// handlers with an action at once made AppKit's Edit ▸ Delete menu unreliable.
     var previewHasKeyboardFocus: Bool = false
     var onDeleteRequested: (NavigatorItem) -> Void
     var onDuplicateRequested: (NavigatorItem) -> Void
@@ -79,14 +79,12 @@ struct SiteNavigatorView: View {
         // also the ONLY Commands-level wiring for content delete (#989): `.onDeleteCommand` is
         // what AppKit's standard Edit ▸ Delete menu item invokes too, so it doubles as that item's
         // handler — a separate Commands `Button("Delete")` alongside it just renders as a second,
-        // indistinguishable "Delete" row. The `active:` gate (#1423) keeps this the ONLY
-        // `.onDeleteCommand` attached while the preview has focus — see `previewHasKeyboardFocus`'s
-        // doc comment above. The action is `nil` while the selection isn't deletable (#1714) — a
-        // folder row, the home row, nothing selected, or inline-rename in progress — so AppKit
-        // validates Edit ▸ Delete as disabled, rather than enabling it for whatever row this list
-        // happens to hold focus on and leaving the item live as a silent no-op. Passing `nil`
-        // (instead of also dropping the modifier via `active:`) keeps the List's identity stable
-        // across selection changes; see `onDeleteCommand(active:perform:)`'s doc comment.
+        // indistinguishable "Delete" row. The `active:` gate (#1423) takes the action away while the
+        // preview has focus — see `previewHasKeyboardFocus`'s doc comment above. The action is also
+        // `nil` while the selection isn't deletable (#1714) — a folder row, the home row, nothing
+        // selected, or inline-rename in progress — so AppKit validates Edit ▸ Delete as disabled,
+        // rather than enabling it for whatever row this list happens to hold focus on and leaving
+        // the item live as a silent no-op.
         .onDeleteCommand(
             active: !previewHasKeyboardFocus,
             perform: model.deletableSelection() == nil ? nil : {
@@ -105,8 +103,8 @@ struct SiteNavigatorView: View {
             // window-scoped, so mounting the Button unconditionally let Return leak in from any
             // other focused view (e.g. the Site Graph explorer) and rename the navigator's
             // selection. Detaching rather than `.disabled`-ing is what frees the keystroke for
-            // the focused view — the same conditional-attachment shape as
-            // `onDeleteCommand(active:perform:)` (`PreviewView.swift`).
+            // the focused view. A Button in a `.background` can come and go, because no other view
+            // is lost with it.
             //
             // `listHasKeyboardFocus` stays true during inline rename: `.focused` on a container
             // reflects focus anywhere in its subtree, so while the rename `TextField` (a
@@ -148,8 +146,7 @@ struct SiteNavigatorView: View {
             // ⌘⌫ typed into the live preview (e.g. mid-edit in a contentEditable title) hijacked the
             // keystroke instead of letting it edit text. Not attaching the modifier at all (rather
             // than `.disabled`, which would still claim the shortcut and no-op) is what frees the
-            // keystroke for whichever view should actually receive it — the same
-            // conditional-attachment shape as `onDeleteCommand(active:perform:)` (`PreviewView.swift`).
+            // keystroke for whichever view should actually receive it.
             if listHasKeyboardFocus && !previewHasKeyboardFocus {
                 Button("") {
                     if let item = model.deletableSelection() {

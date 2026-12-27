@@ -2419,13 +2419,13 @@ struct SiteWindow: View {
                 }
                 return true
             }
-            // #1225 Task 11 / #1423: the canvas's own Delete target — attached only while the
+            // #1225 Task 11 / #1423: the canvas's own Delete target — it has an action only while the
             // sentinel above reports real keyboard focus on the canvas (menu-bar IA spec's "one
             // focus-scoped command" rule; no second Commands-level Delete button). The `active:`
-            // gate (not just a nil-selection guard inside the closure) is load-bearing: leaving
-            // this `.onDeleteCommand` attached unconditionally alongside `SiteNavigatorView`'s made
-            // AppKit's Edit ▸ Delete menu-bridging pick between the two non-deterministically — see
-            // `onDeleteCommand(active:perform:)`'s doc comment (`PreviewView.swift`).
+            // gate (not just a nil-selection guard inside the closure) is load-bearing: with an
+            // action here and in `SiteNavigatorView` at once, AppKit's Edit ▸ Delete picked between
+            // the two non-deterministically — see `onDeleteCommand(active:perform:)`
+            // (`PreviewView.swift`), and there also why these four never come and go.
             .onDeleteCommand(active: model.preview.wysiwygCanvas.map { $0.hasKeyboardFocus && !$0.isEditingText } == true) {
                 guard let canvas = model.preview.wysiwygCanvas else { return }
                 Task { await canvas.deleteSelectedBlock() }

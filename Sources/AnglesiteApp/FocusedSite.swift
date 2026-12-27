@@ -28,7 +28,7 @@ struct NewContentActions {
 /// Edit-menu items enable/disable correctly without the menu needing to know either surface's
 /// internals. Delete has no field here (#989) — it's driven entirely by `SiteNavigatorView`'s
 /// `.onDeleteCommand` / the canvas's own `.onDeleteCommand` (`SiteWindow.previewPane(for:)`), which
-/// are now mutually exclusive: each is attached only while the side that should be live currently
+/// are now mutually exclusive: each has an action only while the side that should be live currently
 /// is (#1423) — the Navigator side gates on the broader `PreviewModel.hasKeyboardFocus` (#1715:
 /// covers the canvas AND the overlay JS's non-canvas `contentEditable` quick-edit), while the
 /// canvas's own delete target (`SiteWindow.swift`) still reads `WYSIWYGCanvasController
