@@ -1352,7 +1352,8 @@ jobs:
     timeout-minutes: 25
     env:
       # Pinned so a future XcodeGen release can't silently change what the sync guard accepts.
-      # Bump deliberately; keep in sync with MIN_XCODEGEN in scripts/check-xcodeproj-sync.sh.
+      # Bump deliberately; keep in sync with MIN_XCODEGEN in scripts/check-xcodeproj-sync.sh, and
+      # with the same pin in macos-selfhosted-nightly.yml and ci_scripts/ci_post_clone.sh.
       XCODEGEN_VERSION: 2.45.4
       # SHA-256 of the pinned release's xcodegen.zip — verified after download so a compromised
       # release (or MITM) can't substitute a different binary. Re-fetch and update on every bump.
