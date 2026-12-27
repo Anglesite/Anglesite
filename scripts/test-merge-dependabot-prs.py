@@ -11,9 +11,9 @@ import sys
 
 sys.dont_write_bytecode = True  # keep scripts/__pycache__ out of the worktree
 import unittest
+import unittest.mock
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
-from unittest import mock
 
 HERE = Path(__file__).resolve().parent
 _spec = importlib.util.spec_from_file_location("mdp", HERE / "merge-dependabot-prs.py")
@@ -189,7 +189,7 @@ class NightTests(unittest.TestCase):
                 return []
             return prs[number] if number else {}
 
-        with mock.patch.object(mdp, "api", api), mock.patch.object(sys, "argv", ["x", "o/r"]), \
+        with unittest.mock.patch.object(mdp, "api", api), unittest.mock.patch.object(sys, "argv", ["x", "o/r"]), \
                 contextlib.redirect_stdout(io.StringIO()):
             try:
                 mdp.main()
