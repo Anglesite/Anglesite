@@ -412,7 +412,7 @@ struct NewPostSheet: View {
                         // Says who can read the post and how, since the label names only the people. The
                         // site's read gate (#1568) enforces it.
                         if visibility == .contacts {
-                            Text("Only your contacts can read this post. On your site, they sign in with their own website first. Your public pages don't show it.")
+                            Text("Only your contacts can read this post. On your site, they sign in first. Your public pages don't show it.")
                                 .font(.caption)
                                 .foregroundStyle(.secondary)
                         }
