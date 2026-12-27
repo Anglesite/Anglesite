@@ -174,10 +174,9 @@ public actor SiteScaffolder {
             emit(.warning(step: "copyingTemplate", problem: .updateTrackingOff, detail: "Dependency baseline not saved: \(humanize(error))"))
         }
         if let currentAppVersion = appVersion() {
-            let siteConfigURL = siteDir.appendingPathComponent(".site-config")
-            let existingConfig = (try? String(contentsOf: siteConfigURL, encoding: .utf8)) ?? ""
-            let updatedConfig = SiteConfigFile.upsert([("ANGLESITE_VERSION", currentAppVersion)], into: existingConfig)
-            try? updatedConfig.write(to: siteConfigURL, atomically: true, encoding: .utf8)
+            _ = try? SiteConfigFile.update(in: siteDir) {
+                $0 = SiteConfigFile.upsert([("ANGLESITE_VERSION", currentAppVersion)], into: $0)
+            }
         }
 
         // 2a. An EmDash site's articles live in EmDash (#2050, decision 2), so the template's
@@ -371,16 +370,13 @@ public actor SiteScaffolder {
     }
 
     private func appendSiteConfigValues(_ values: [(String, String)], siteDir: URL) throws {
-        let url = siteDir.appendingPathComponent(".site-config")
-        let contentsExists = fileManager.fileExists(atPath: url.path)
-        var contents = contentsExists ? try String(contentsOf: url, encoding: .utf8) : ""
-        func setKey(_ key: String, _ value: String) {
-            guard !contents.contains("\n\(key)=") && !contents.hasPrefix("\(key)=") else { return }
-            if !contents.isEmpty && !contents.hasSuffix("\n") { contents += "\n" }
-            contents += "\(key)=\(Self.safeConfigValue(value))\n"
+        try SiteConfigFile.update(in: siteDir) { contents in
+            for (key, value) in values {
+                guard !contents.contains("\n\(key)=") && !contents.hasPrefix("\(key)=") else { continue }
+                if !contents.isEmpty && !contents.hasSuffix("\n") { contents += "\n" }
+                contents += "\(key)=\(Self.safeConfigValue(value))\n"
+            }
         }
-        for (key, value) in values { setKey(key, value) }
-        try contents.write(to: url, atomically: true, encoding: .utf8)
     }
 
     /// The first line of `value`, trimmed: `.site-config` holds one `KEY=value` per line, so a line

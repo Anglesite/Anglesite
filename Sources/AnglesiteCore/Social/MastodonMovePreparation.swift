@@ -41,7 +41,6 @@ struct MastodonMovePreparation: Sendable {
         let picture = try await image(at: profile?.picture, name: "fediverse-picture")
         let banner = try await image(at: profile?.banner, name: "fediverse-banner")
 
-        let configURL = sourceDirectory.appendingPathComponent(Self.configPath)
         do {
             for image in [picture, banner].compactMap({ $0 }) {
                 let relative = "\(WebsiteIconAsset.publicDirectoryRelativePath)/\(image.name)"
@@ -51,10 +50,10 @@ struct MastodonMovePreparation: Sendable {
                 try image.data.write(to: file, options: .atomic)
                 changed.insert(relative)
             }
-            let existing = try WebsiteAnalyticsAsset.loadConfig(siteDirectory: sourceDirectory)
-            var updated = MovedFromAccounts.adding(oldActor, to: existing)
-            if let picture { updated = SiteConfigFile.upsert([("AP_ICON", "/\(picture.name)")], into: updated) }
-            if updated != existing { try updated.write(to: configURL, atomically: true, encoding: .utf8) }
+            try SiteConfigFile.update(in: sourceDirectory) { config in
+                config = MovedFromAccounts.adding(oldActor, to: config)
+                if let picture { config = SiteConfigFile.upsert([("AP_ICON", "/\(picture.name)")], into: config) }
+            }
         } catch {
             throw Problem.notSaved("\(error)")
         }

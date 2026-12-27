@@ -87,10 +87,9 @@ public actor MarkdownForAgentsCommand {
     }
 
     private func persist(marker: String, siteDirectory: URL) {
-        let configURL = siteDirectory.appendingPathComponent(WebsiteAnalyticsAsset.configRelativePath)
-        let config = (try? String(contentsOf: configURL, encoding: .utf8)) ?? ""
-        guard SiteConfigFile.value(forKey: Self.markerKey, in: config) != marker else { return }
-        let updated = SiteConfigFile.upsert([(Self.markerKey, marker)], into: config)
-        try? updated.write(to: configURL, atomically: true, encoding: .utf8)
+        _ = try? SiteConfigFile.update(in: siteDirectory) { config in
+            guard SiteConfigFile.value(forKey: Self.markerKey, in: config) != marker else { return }
+            config = SiteConfigFile.upsert([(Self.markerKey, marker)], into: config)
+        }
     }
 }

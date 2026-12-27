@@ -328,10 +328,11 @@ public enum EmDashConnection {
             throw ConnectError.alreadyPublished
         }
 
-        let configURL = sourceDirectory.appendingPathComponent(".site-config")
-        let original = try? String(contentsOf: configURL, encoding: .utf8)
-        let updated = SiteConfigFile.upsert([("CF_PROJECT_NAME", install.workerName)], into: original ?? "")
-        try updated.write(to: configURL, atomically: true, encoding: .utf8)
+        var scaffoldedName: String?
+        try SiteConfigFile.update(in: sourceDirectory) { config in
+            scaffoldedName = SiteConfigFile.value(forKey: "CF_PROJECT_NAME", in: config)
+            config = SiteConfigFile.upsert([("CF_PROJECT_NAME", install.workerName)], into: config)
+        }
         do {
             _ = try await store.update {
                 $0.emdashResources = install.resources
@@ -340,10 +341,12 @@ public enum EmDashConnection {
                 if install.hasWorkerLoader { $0.emdashWorkersPaidPlan = true }
             }
         } catch {
-            if let original {
-                try? original.write(to: configURL, atomically: true, encoding: .utf8)
-            } else {
-                try? FileManager.default.removeItem(at: configURL)
+            _ = try? SiteConfigFile.update(in: sourceDirectory) { config in
+                if let scaffoldedName {
+                    config = SiteConfigFile.upsert([("CF_PROJECT_NAME", scaffoldedName)], into: config)
+                } else {
+                    config = SiteConfigFile.remove(["CF_PROJECT_NAME"], from: config)
+                }
             }
             throw error
         }

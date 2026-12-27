@@ -125,23 +125,18 @@ public enum WebsiteAnalyticsAsset {
             try patched.write(to: layoutURL, atomically: true, encoding: .utf8)
         }
 
-        let configURL = siteDirectory.appendingPathComponent(configRelativePath)
-        let config = (try? String(contentsOf: configURL, encoding: .utf8)) ?? ""
         let cloudflareToken = settings.cloudflareToken.trimmingCharacters(in: .whitespacesAndNewlines)
-        var updatedConfig = SiteConfigFile.upsert([
-            ("CF_WEB_ANALYTICS_TOKEN", cloudflareToken)
-        ], into: config)
-        if cloudflareToken.isEmpty {
-            updatedConfig = SiteConfigFile.removeCSPDomains(cloudflareCSPDomains, from: updatedConfig)
-        } else {
-            updatedConfig = SiteConfigFile.addCSPDomains(cloudflareCSPDomains, into: updatedConfig)
-        }
         let customDomains = customScriptDomains(from: settings.customHeadTag)
-        if !customDomains.isEmpty {
-            updatedConfig = SiteConfigFile.addCSPDomains(customDomains, into: updatedConfig)
-        }
-        if updatedConfig != config {
-            try updatedConfig.write(to: configURL, atomically: true, encoding: .utf8)
+        try SiteConfigFile.update(in: siteDirectory) { config in
+            config = SiteConfigFile.upsert([("CF_WEB_ANALYTICS_TOKEN", cloudflareToken)], into: config)
+            if cloudflareToken.isEmpty {
+                config = SiteConfigFile.removeCSPDomains(cloudflareCSPDomains, from: config)
+            } else {
+                config = SiteConfigFile.addCSPDomains(cloudflareCSPDomains, into: config)
+            }
+            if !customDomains.isEmpty {
+                config = SiteConfigFile.addCSPDomains(customDomains, into: config)
+            }
         }
     }
 
