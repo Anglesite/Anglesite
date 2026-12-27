@@ -16,5 +16,5 @@ jobs:
           sw_vers; swiftc --version
           swiftc -swift-version 5 probe/main.swift -o "$RUNNER_TEMP/probe"
           "$RUNNER_TEMP/probe" & pid=$!
-          ( sleep 420; kill $pid ) & 
+          ( sleep 240; kill $pid ) & 
           wait $pid

@@ -151,7 +151,7 @@ struct Root: View {
     w.contentView = NSHostingView(rootView: Root(model: m, split: split))
     w.makeKeyAndOrderFront(nil)
     NSApp.activate(ignoringOtherApps: true)
-    await wait(1.2)
+    await wait(0.8)
     return w
 }
 /// The first responder in the chain that takes `sel`, as the Edit menu finds it.
@@ -180,9 +180,39 @@ struct Root: View {
         w.sendEvent(e)
     }
 }
+final class Counter { var made = 0 }
+struct Page: NSViewRepresentable {
+    let counter: Counter
+    func makeNSView(context: Context) -> NSView { counter.made += 1; return NSView() }
+    func updateNSView(_ v: NSView, context: Context) {}
+}
+struct Pane: View {
+    let mode: Mode, command: Int, on: Bool, counter: Counter
+    var body: some View {
+        let page = Page(counter: counter)
+        switch command {
+        case 0: page.del(mode, on) {}
+        case 1: page.cpy(mode, on) { [] }
+        case 2: page.cutt(mode, on) { [] }
+        default: page.pst(mode, on) {}
+        }
+    }
+}
+@MainActor func unitShape() {
+    for mode in Mode.allCases { for c in 0..<4 {
+        let k = Counter()
+        let h = NSHostingView(rootView: Pane(mode: mode, command: c, on: false, counter: k))
+        h.frame = NSRect(x: 0, y: 0, width: 200, height: 100); h.layoutSubtreeIfNeeded()
+        let first = k.made
+        for on in [true, false, true] { h.rootView = Pane(mode: mode, command: c, on: on, counter: k); h.layoutSubtreeIfNeeded() }
+        say("5. unit test shape \(mode.rawValue) command \(c): made \(first) then \(k.made)")
+    } }
+}
+
 let sels = ["copy:", "cut:", "paste:", "delete:"].map { Selector(($0)) }
 
 @MainActor func run() async {
+    unitShape()
     for split in [false, true] {
         for mode in Mode.allCases {
             let tag = "[\(split ? "split" : "hstack") \(mode.rawValue)]"
@@ -229,7 +259,7 @@ let sels = ["copy:", "cut:", "paste:", "delete:"].map { Selector(($0)) }
             // 4. the list has the focus: whose Delete is it?
             for gated in [true, false] {
                 var ok = 0, right = 0, disabledWhenNil = 0, last = ""
-                let n = 8
+                let n = 4
                 for i in 0..<n {
                     m = Model(mode); m.navGated = gated
                     w = await open(m, split: split)
