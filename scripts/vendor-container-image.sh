@@ -13,6 +13,8 @@ ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 source "$ROOT/scripts/lib/container-cli.sh"
 source "$ROOT/scripts/lib/stage-dev-image-context.sh"
 source "$ROOT/scripts/lib/mcp-protocol-version.sh"
+source "$ROOT/scripts/lib/artifact-lock.sh"
+source "$ROOT/scripts/lib/image-source.sh"
 # Fail fast, before staging work: no point copying the sidecar/template if the CLI is missing.
 ensure_container_cli
 # CLI 1.1.0 (builder shim 0.12.0) could send an empty build context from a checkout, so every COPY
@@ -58,12 +60,18 @@ ARM64_BASE="node:24-bookworm-slim@sha256:e9b5516b06baeaea9a8e65a7aec6a85fbb960a3
 # independently of container/Dockerfile's NODE_VERSION build-arg (which reads that file
 # directly), and nothing else would catch the two guest images landing on different majors.
 NODE_MAJOR="$(sed -E 's#^node:([0-9]+)-.*#\1#' <<< "$ARM64_BASE")"
+IMAGE_SOURCE="$(image_source "$SIDECAR_VERSION" "$CTX" "$ARM64_BASE")"
+# The name is fully qualified in both commands. The CLI stores a build under its qualified name, but
+# `image save anglesite-dev:latest` prefers an image stored under exactly that short name, which an
+# earlier CLI version can have left behind. The export then holds the old image.
+IMAGE_NAME="docker.io/library/anglesite-dev:latest"
 container build \
     --os linux --arch arm64 \
     --build-arg "BASE_IMAGE=$ARM64_BASE" \
-    --tag anglesite-dev:latest \
+    --label "$IMAGE_SOURCE_LABEL=$IMAGE_SOURCE" \
+    --tag "$IMAGE_NAME" \
     "$CTX"
-container image save --platform linux/arm64 --output "$ARCHIVE" anglesite-dev:latest
+container image save --platform linux/arm64 --output "$ARCHIVE" "$IMAGE_NAME"
 
 tar -xf "$ARCHIVE" -C "$OUT"
 rm -f "$ARCHIVE"
@@ -72,6 +80,19 @@ rm -f "$ARCHIVE"
 for f in oci-layout index.json blobs/sha256; do
     [[ -e "$OUT/$f" ]] || { echo "ERROR: OCI layout missing $f" >&2; exit 1; }
 done
+
+# The app looks the image up as anglesite-dev:latest (BundledImage.imageReference), so record that
+# name. Only index.json changes, which no digest covers. The CLI may write "/" as "\/".
+sed -E 's#docker\.io\\?/library\\?/anglesite-dev:latest#anglesite-dev:latest#g' "$OUT/index.json" > "$OUT/index.json.tmp"
+mv "$OUT/index.json.tmp" "$OUT/index.json"
+
+# Another checkout can also replace the shared name between the build and the export.
+if ! layout_has_image_source "$OUT" "$IMAGE_SOURCE"; then
+    find "$OUT" -mindepth 1 -not -name '.gitkeep' -delete
+    echo "ERROR: the exported image is not the one just built (no $IMAGE_SOURCE_LABEL=$IMAGE_SOURCE)." >&2
+    echo "       Another image build may have finished at the same time. Re-run this script." >&2
+    exit 1
+fi
 
 # Stamp the vendored image with the MCP protocol version this app build expects, the sidecar
 # version it was built from, and the Node base it was built on — scripts/check-container-resources.sh
@@ -84,6 +105,7 @@ cat > "$OUT/vendor-manifest.json" <<EOF
 {
   "mcpProtocolVersion": "$(mcp_protocol_version)",
   "sidecarVersion": "$SIDECAR_VERSION",
+  "imageSource": "$IMAGE_SOURCE",
   "nodeBaseImage": "$ARM64_BASE",
   "nodeMajorVersion": "$NODE_MAJOR",
   "vendoredAt": "$(date -u +%Y-%m-%dT%H:%M:%SZ)"
