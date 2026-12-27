@@ -1,0 +1,20 @@
+name: SwiftUI command probe (temporary)
+on:
+  push:
+    branches: ["claude/probe-edit-commands"]
+permissions:
+  contents: read
+jobs:
+  probe:
+    runs-on: xcode-27
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - run: |
+          set -eo pipefail
+          sudo xcode-select -s "$(ls -d /Applications/Xcode*.app | sort -V | tail -1)"
+          sw_vers; swiftc --version
+          swiftc -swift-version 5 probe/main.swift -o "$RUNNER_TEMP/probe"
+          "$RUNNER_TEMP/probe" & pid=$!
+          ( sleep 420; kill $pid ) & 
+          wait $pid
