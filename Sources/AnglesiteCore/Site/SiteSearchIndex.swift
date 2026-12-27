@@ -71,9 +71,10 @@ public enum SiteSearchIndex {
         /// The document's title, when it has one — `nil` for files with no frontmatter title,
         /// where the row falls back to showing the path.
         public let title: String?
-        /// The navigable route serving this document, if convention suggests one. Best-effort
-        /// (see `ContentRouteResolver`): non-nil does not guarantee the URL resolves, so
-        /// consumers should treat it as a candidate, not a promise.
+        /// The navigable route serving this document. For an entry in the content graph it is the
+        /// one that the Site Navigator has (`postAddress(for:)`), or `nil` when that isn't known.
+        /// For any other document it is best-effort (see `ContentRouteResolver`): non-nil does not
+        /// guarantee the URL resolves, so consumers should treat it as a candidate, not a promise.
         public let route: String?
         /// Path relative to the site's `Source/` — always present, so every hit has at least a
         /// file-open destination even when `route` is `nil`.
@@ -104,21 +105,26 @@ public enum SiteSearchIndex {
     ///   - limit: Maximum number of results to return. Clamped to a minimum of 1 by
     ///     the underlying `SiteKnowledgeIndex.SearchOptions`, so `limit: 0` still returns one hit.
     ///   - kinds: Restricts results to these document kinds, or all kinds when `nil`.
+    ///   - graph: The content graph, which knows where the site serves its entries (#2772).
     public static func search(
         _ index: SiteKnowledgeIndex,
         siteID: String,
         query: String,
         limit: Int = 8,
-        kinds: Set<SiteKnowledgeIndex.Document.Kind>? = nil
+        kinds: Set<SiteKnowledgeIndex.Document.Kind>? = nil,
+        graph: SiteContentGraph? = nil
     ) async -> [Hit] {
         let results = await index.search(
             siteID: siteID, query: query, options: .init(limit: limit, kinds: kinds))
+        var entries: [String: SiteContentGraph.Post] = [:]
+        for post in await graph?.posts(for: siteID) ?? [] { entries[post.filePath] = post }
         return results.map { result in
-            Hit(
+            let entry = entries[result.document.path]
+            return Hit(
                 id: result.id,
                 kind: result.document.kind,
                 title: result.document.title,
-                route: ContentRouteResolver.route(
+                route: entry.map(postAddress(for:)) ?? ContentRouteResolver.route(
                     kind: result.document.kind,
                     path: result.document.path,
                     frontmatter: result.document.frontmatter

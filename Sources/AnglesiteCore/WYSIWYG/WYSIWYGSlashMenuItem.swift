@@ -1,0 +1,54 @@
+import Foundation
+
+/// One block that the owner can add with `/` in a page's text (#2831). The app builds the list, in
+/// the owner's language; the engine (`JS/wysiwyg-engine/src/slash-menu.ts`) narrows it while the
+/// owner types and says which items to show.
+public struct WYSIWYGSlashMenuItem: Encodable, Equatable, Identifiable, Sendable {
+    /// The new block, as the engine's `BlockSpec`: a `BlockNode` with no id yet.
+    public struct Block: Encodable, Equatable, Sendable {
+        public var kind: BlockKind
+        public var componentName: String
+        public var manifestName: String?
+        /// New blocks inside this one, such as the first item of a list. The first one with nothing
+        /// inside it gets the text and the caret.
+        public var children: [Block]
+
+        public init(kind: BlockKind, componentName: String, manifestName: String? = nil, children: [Block] = []) {
+            self.kind = kind
+            self.componentName = componentName
+            self.manifestName = manifestName
+            self.children = children
+        }
+
+        private enum CodingKeys: String, CodingKey {
+            case kind, componentName, manifestName, children, props, slots, sourceSpan
+        }
+
+        public func encode(to encoder: Encoder) throws {
+            var container = encoder.container(keyedBy: CodingKeys.self)
+            try container.encode(kind, forKey: .kind)
+            try container.encode(componentName, forKey: .componentName)
+            try container.encodeIfPresent(manifestName, forKey: .manifestName)
+            if !children.isEmpty { try container.encode(children, forKey: .children) }
+            try container.encode([String: String](), forKey: .props)
+            try container.encode([String: String](), forKey: .slots)
+            try container.encode([0, 0], forKey: .sourceSpan)
+        }
+    }
+
+    public var id: String
+    public var title: String
+    /// Other words that find it.
+    public var keywords: [String]
+    /// The SF Symbol beside the title. The engine doesn't use it.
+    public var symbolName: String
+    public var block: Block
+
+    public init(id: String, title: String, keywords: [String] = [], symbolName: String, block: Block) {
+        self.id = id
+        self.title = title
+        self.keywords = keywords
+        self.symbolName = symbolName
+        self.block = block
+    }
+}

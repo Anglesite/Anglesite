@@ -130,7 +130,7 @@ struct IgnoreFileRepairTests {
     }
 
     @Test("in a real repository: the file stops being tracked, stays on disk, and is ignored",
-          .enabled(if: FileManager.default.isExecutableFile(atPath: "/usr/bin/git")))
+          .enabled(if: FileManager.default.isExecutableFile(atPath: HostTool.git)))
     func realRepository() async throws {
         let dir = try Self.tempDirectory()
         defer { try? FileManager.default.removeItem(at: dir) }
@@ -152,7 +152,7 @@ struct IgnoreFileRepairTests {
     }
 
     @Test("in a real repository: the file is in no commit yet, so only .gitignore is committed",
-          .enabled(if: FileManager.default.isExecutableFile(atPath: "/usr/bin/git")))
+          .enabled(if: FileManager.default.isExecutableFile(atPath: HostTool.git)))
     func realRepositoryUntracked() async throws {
         let dir = try Self.tempDirectory()
         defer { try? FileManager.default.removeItem(at: dir) }
@@ -187,7 +187,7 @@ struct IgnoreFileRepairTests {
     @discardableResult
     private static func git(_ dir: URL, _ args: String...) throws -> String {
         let process = Process()
-        process.executableURL = URL(fileURLWithPath: "/usr/bin/git")
+        process.executableURL = URL(fileURLWithPath: HostTool.git)
         process.arguments = args
         process.currentDirectoryURL = dir
         // The fixture must not depend on this machine's git setup: a global excludes file that

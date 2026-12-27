@@ -4,7 +4,7 @@ import { fileURLToPath } from "node:url";
 
 export type EffectCategory =
   | "text" | "cards" | "buttons" | "backgrounds" | "navigation"
-  | "canvasBackground" | "cursorReactive" | "scrollDriven" | "generativeArt";
+  | "canvasBackground" | "cursorReactive" | "scrollDriven" | "generativeArt" | "scenes3D";
 
 export interface EffectPlacement {
   kind: "inline" | "background";
@@ -43,7 +43,7 @@ export function legacyEntries(catalog: EffectsCatalog): EffectCatalogEntry[] {
   return catalog.components.filter((e) => !e.placement);
 }
 
-/** Entries with `placement` — the 12 new hand-authored effects, each with a real
+/** Entries with `placement` — the 13 hand-authored effects, each with a real
  *  `src/components/effects/<component>.astro` file. */
 export function placeableEntries(catalog: EffectsCatalog): EffectCatalogEntry[] {
   return catalog.components.filter((e) => !!e.placement);

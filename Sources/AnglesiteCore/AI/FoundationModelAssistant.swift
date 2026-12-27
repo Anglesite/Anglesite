@@ -2,8 +2,8 @@ import Foundation
 
 /// Which Apple model substrate a `FoundationModelAssistant` targets.
 ///
-/// Declared *outside* the `#if compiler(>=6.4)` gate because it has no `FoundationModels`
-/// dependency and can be referenced from package code compiled on older CI toolchains.
+/// Declared *outside* the `canImport(FoundationModels)` gate because it has no `FoundationModels`
+/// dependency, and package code that also builds on Linux and Windows refers to it.
 ///
 /// - Important: A 2026-07-10 feasibility spike
 ///   (`docs/specs/2026-07-10-pcc-escalation-spike-notes.md`) found that a real, public
@@ -52,9 +52,8 @@ public enum FoundationModelTier: String, Sendable, Equatable, CaseIterable {
 
 /// Deterministic context-budget helpers, usable without `FoundationModels`. Declared as a
 /// standalone type (not an extension on `FoundationModelAssistant`) because that actor is
-/// declared inside the `#if compiler(>=6.4)` gate below and is therefore unavailable at this
-/// point in the file on older toolchains — extending it here would break compilation on CI's
-/// pre-6.4 `swift test` runners (#128).
+/// declared inside the `canImport(FoundationModels)` gate below: extending it here would break the
+/// build on Linux and Windows.
 ///
 /// Per the 2026-07-10 spike (see ``FoundationModelTier``'s doc comment), real PCC escalation is
 /// not yet wired up, so "escalation" here means the caller (e.g. the design-interview
@@ -87,10 +86,9 @@ public enum FoundationModelContextBudget {
     }
 }
 
-// Gated to the Xcode-27 toolchain — FoundationModels is absent at runtime on CI (#128) — and to
-// canImport for genuine off-Darwin portability (cross-platform port design §5). See
-// ContentAssistant.swift for the same pattern.
-#if compiler(>=6.4) && canImport(FoundationModels)
+// Gated on canImport: FoundationModels exists only on Apple platforms (cross-platform port
+// design §5).
+#if canImport(FoundationModels)
 import FoundationModels
 import CoreSpotlight
 import OSLog

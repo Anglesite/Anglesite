@@ -4,7 +4,7 @@ import AnglesiteCore
 @testable import AnglesiteAppCore
 
 /// Regression coverage for a PR #1980 review finding: `ModelTierNoticeView` was gated only on
-/// `CopyEditReportModel.unavailable` (the pre-6.4-toolchain case), not on Apple Intelligence going
+/// `CopyEditReportModel.unavailable` (no auditor), not on Apple Intelligence going
 /// unavailable *at runtime* — which the model itself already surfaces via
 /// `report?.unavailableMessage`. `showsModelTierBadge` is the fix: it folds in both signals.
 @Suite struct CopyEditReportModelTests {
@@ -21,7 +21,7 @@ import AnglesiteCore
     }
 
     @MainActor
-    @Test("badge is hidden when the toolchain has no auditor at all")
+    @Test("badge is hidden when there is no auditor at all")
     func hiddenWhenCompileTimeUnavailable() {
         let model = CopyEditReportModel(
             siteID: "s", sourceDirectory: URL(fileURLWithPath: "/tmp"),
@@ -45,7 +45,7 @@ import AnglesiteCore
     @MainActor
     @Test("badge is hidden when Apple Intelligence is unavailable at runtime")
     func hiddenWhenRuntimeUnavailable() async {
-        // `auditor != nil` (a 6.4+ toolchain) but the audit stopped because Apple Intelligence
+        // `auditor != nil`, but the audit stopped because Apple Intelligence
         // itself was off — the exact case the review finding named.
         let report = CopyEditReport(
             findings: [], auditedCount: 0, skippedRoutes: [],

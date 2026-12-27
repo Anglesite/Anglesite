@@ -57,14 +57,12 @@ public enum SecurityReportingAsset {
     /// result is byte-identical, so re-saving an untouched settings sheet never dirties the
     /// site's git working tree.
     public static func install(_ settings: Settings, siteDirectory: URL) throws {
-        let configURL = siteDirectory.appendingPathComponent(WebsiteAnalyticsAsset.configRelativePath)
-        let config = (try? String(contentsOf: configURL, encoding: .utf8)) ?? ""
-        let updated = SiteConfigFile.upsert([
-            ("SECURITY_CONTACT", encodeStored(normalizedContacts(settings.contacts))),
-            ("SECURITY_TXT_MODE", settings.mode.rawValue),
-        ], into: config)
-        guard updated != config else { return }
-        try updated.write(to: configURL, atomically: true, encoding: .utf8)
+        try SiteConfigFile.update(in: siteDirectory) {
+            $0 = SiteConfigFile.upsert([
+                ("SECURITY_CONTACT", encodeStored(normalizedContacts(settings.contacts))),
+                ("SECURITY_TXT_MODE", settings.mode.rawValue),
+            ], into: $0)
+        }
     }
 
     /// Shape normalization of the UI's newline-separated text: trim, drop blanks, collapse

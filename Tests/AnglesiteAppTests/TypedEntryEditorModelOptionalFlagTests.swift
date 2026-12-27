@@ -5,8 +5,9 @@ import Foundation
 
 /// `TypedEntryEditorModel` shows an `.optionalBool` field's control (e.g. `typography`) only when
 /// the site's own content config declares the key (#2566): every registry collection schema is
-/// `.strict()`, and an existing site's `content.config.ts` is never rewritten by the app, so
-/// writing an undeclared key would break the site's next build.
+/// `.strict()`, and the app adds the key to an existing site's `content.config.ts` only where its
+/// collections still look like the template's (#2741), so writing an undeclared key would break the
+/// site's next build.
 @Suite("TypedEntryEditorModel optional-flag gating (#2566)")
 @MainActor
 struct TypedEntryEditorModelOptionalFlagTests {
@@ -82,6 +83,23 @@ struct TypedEntryEditorModelOptionalFlagTests {
         #expect(model.showsControl(for: ContentTypeField("publishDate", .datetime)))
     }
 
+    @Test("the language control is hidden only where the collection refuses the key (#2766)",
+          arguments: [("", false), ("    lang: z.string().optional(),\n", true), ("    ...ownFields,\n", true)])
+    func languageControl(field: String, shows: Bool) async throws {
+        let (model, dir) = try makeModel(typeID: "photo", collection: "photos", contentConfig: """
+            import { ownFields } from "own-fields";
+            const photos = defineCollection({
+              schema: z.object({
+            \(field)    image: z.string(),
+              }).strict(),
+            });
+            export const collections = { photos };
+            """)
+        defer { try? FileManager.default.removeItem(at: dir) }
+        await model.load()
+        #expect(model.showsControl(for: ContentTypeField("lang", .language)) == shows)
+    }
+
     @Test("a schema imported from a sibling module (the template's notes) is followed")
     func importedSchemaIsFollowed() async throws {
         let config = """
@@ -121,5 +139,6 @@ struct TypedEntryEditorModelOptionalFlagTests {
         defer { try? FileManager.default.removeItem(at: dir) }
         await model.load()
         #expect(!model.showsControl(for: Self.typography))
+        #expect(model.showsControl(for: ContentTypeField("lang", .language)))
     }
 }

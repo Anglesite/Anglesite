@@ -3,11 +3,9 @@ import Foundation
 /// Everything a site's own settings add to the Worker that a publish composes, read in one place
 /// (#2606).
 ///
-/// `Config/cloudflare.config.ts` is written again on every publish, so a setting that a publish path
-/// forgets to pass is removed from the live site. The app's Publish Site (`DeployModel`) and the
-/// Shortcuts, Siri and AppleScript publish (``SiteOperations``) both build this value and hand it
-/// to the `provision(…details:…)` overload below, so neither can leave out a setting the other
-/// sends. Add a new per-site setting here, not at the two call sites.
+/// `Config/cloudflare.config.ts` is written again on every publish, so a setting that the publish
+/// forgets to pass is removed from the live site. `PublishSequence` builds this value and hands it to
+/// the `provision(…details:…)` overload below. Add a new per-site setting here, not there.
 public struct SitePublishDetails: Sendable, Equatable {
     /// See ``DeployCoordinator/resolveSiteURL(siteDirectory:)``.
     public let siteURL: String?
@@ -32,6 +30,10 @@ public struct SitePublishDetails: Sendable, Equatable {
     public let apSharedInbox: Bool
     /// See ``PostingAppAccess/bearerTokensSince(siteDirectory:)``.
     public let bearerTokensSince: String?
+    /// See ``MastodonAppAccess/writesSince(siteDirectory:)``.
+    public let mastodonWritesSince: String?
+    /// See ``ActivityPubActor/published(siteDirectory:)``.
+    public let apPublished: String?
     /// `SiteSettings.inboxCaptureEnabled`.
     public let inboxCaptureEnabled: Bool
     /// See ``DeployCoordinator/resolveInboxForwardEmail(sourceDirectory:)``.
@@ -60,6 +62,8 @@ public struct SitePublishDetails: Sendable, Equatable {
         apActorSlug = ActivityPubActor.configuredSlug(siteDirectory: siteDirectory)
         apSharedInbox = ActivityPubActor.keepsSharedInbox(siteDirectory: siteDirectory)
         bearerTokensSince = PostingAppAccess.bearerTokensSince(siteDirectory: siteDirectory)
+        mastodonWritesSince = MastodonAppAccess.writesSince(siteDirectory: siteDirectory)
+        apPublished = ActivityPubActor.published(siteDirectory: siteDirectory)
         inboxCaptureEnabled = settings.inboxCaptureEnabled ?? false
         inboxForwardEmail = DeployCoordinator.resolveInboxForwardEmail(sourceDirectory: siteDirectory)
         isHostedCommunity = DeployCoordinator.resolveIsHostedCommunity(siteDirectory: siteDirectory)
@@ -124,6 +128,8 @@ extension SocialWorkerProvisionCommand {
             apActorSlug: details.apActorSlug,
             apSharedInbox: details.apSharedInbox,
             bearerTokensSince: details.bearerTokensSince,
+            mastodonWritesSince: details.mastodonWritesSince,
+            apPublished: details.apPublished,
             wellKnownDynamicClaims: wellKnownDynamicClaims,
             inboxCaptureEnabled: details.inboxCaptureEnabled,
             inboxForwardEmail: details.inboxForwardEmail,

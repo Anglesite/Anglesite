@@ -2,7 +2,7 @@
 #
 # Pin the canonical dev-server image by digest in the two places that consume it:
 #
-#   * container/Dockerfile.cloudflare — the `ARG CANONICAL_IMAGE` default (#1644)
+#   * Workers/ControlWorker/Dockerfile — the `ARG CANONICAL_IMAGE` default (#1644)
 #   * Sources/AnglesiteCore/Platform/LinuxDevImagePin.swift — the image the packaged Linux app
 #     downloads the first time it starts a preview (#1291)
 #
@@ -31,7 +31,7 @@ SCRIPT_DIR=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 REPO_ROOT=$(cd "$SCRIPT_DIR/.." && pwd)
 CONTAINER_DIR="$REPO_ROOT/container"
 DIGEST_FILE="$CONTAINER_DIR/CANONICAL_IMAGE_DIGEST"
-DOCKERFILE="$CONTAINER_DIR/Dockerfile.cloudflare"
+DOCKERFILE="$REPO_ROOT/Workers/ControlWorker/Dockerfile"
 PIN_SWIFT="$REPO_ROOT/Sources/AnglesiteCore/Platform/LinuxDevImagePin.swift"
 
 die() { echo "$*" >&2; exit 1; }
@@ -125,7 +125,7 @@ do_pin() {
     local current
     current=$(awk -F'=' '/^ARG CANONICAL_IMAGE=/{print $2; exit}' "$DOCKERFILE")
     if [[ "$current" == "$PINNED" ]]; then
-        echo "container/Dockerfile.cloudflare already pins CANONICAL_IMAGE to $PINNED"
+        echo "Workers/ControlWorker/Dockerfile already pins CANONICAL_IMAGE to $PINNED"
         return
     fi
     # BSD sed (macOS) requires an argument to -i; GNU sed (Linux) treats a bare -i.bak

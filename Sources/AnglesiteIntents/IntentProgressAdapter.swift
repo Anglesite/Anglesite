@@ -1,4 +1,3 @@
-#if compiler(>=6.4)
 import AppIntents
 import AnglesiteCore
 import Foundation
@@ -8,10 +7,6 @@ import Foundation
 /// values themselves are produced and tested in `AnglesiteCore`; this only forwards them onto
 /// the running intent's `Foundation.Progress` (`self.progress`, exposed by
 /// `ProgressReportingIntent`).
-///
-/// Gated on `compiler(>=6.4)` because `ProgressReportingIntent` / `LongRunningIntent` are macOS 27
-/// symbols absent on the Xcode 26.3 CI toolchain (same gate as the intents' `LongRunningIntent`
-/// conformances). On 26.3 the whole file — and the `onProgress:` wiring that uses it — compiles out.
 enum IntentProgressAdapter {
     /// Returns a `ProgressHandler` bound to `progress` that forwards each milestone's
     /// `label`/`fraction` onto the `Foundation.Progress`.
@@ -43,4 +38,3 @@ enum IntentProgressAdapter {
         }
     }
 }
-#endif

@@ -40,21 +40,22 @@ public enum GitIdentity {
     /// The fallback is logged rather than silent: it changes what lands in the user's git history,
     /// and it's the signal that tells them a repo-local identity would attribute these commits to
     /// them instead.
-    public static func signature(for repo: Repository) async -> Signature {
+    ///
+    /// `nonisolated(nonsending)`: `Repository` is not `Sendable`, so this runs where the caller does.
+    public nonisolated(nonsending) static func signature(for repo: Repository) async -> Signature {
         if case .success(let configured) = repo.defaultSignature() { return configured }
-        let fallback = appFallback
-        await logSubstitution(fallback)
-        return fallback
+        await logSubstitution()
+        return appFallback
     }
 
-    /// Records that `substitute` stood in for a configured identity.
+    /// Records that a fallback stood in for a configured identity.
     ///
     /// Separate from ``signature(for:)`` for the one caller that can't use it:
     /// `RepoBootstrap.ensureCommittable` takes its fallback as a parameter precisely so the
     /// GitHub-publish path can pass none and *refuse* instead of substituting (its own tests pin
     /// that refusal). It still needs the substitution it does make to be logged the same way, so
     /// the logging lives here rather than inside the resolver.
-    static func logSubstitution(_ substitute: Signature) async {
+    static func logSubstitution() async {
         await LogCenter.shared.append(
             source: "git:identity", stream: .stderr,
             text: "No git identity resolved for this site — a sandboxed app can't read ~/.gitconfig. "

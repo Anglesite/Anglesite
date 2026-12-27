@@ -117,7 +117,8 @@ because `bto` delivery ships (§2.4), a contact's restricted posts still reach
 us inbound via the fediverse inbox when they federate.
 
 > **Amended 2026-12-22 (owner decision of 2026-09-04 on #1571).** The deferral is lifted. #1571
-> does this in three slices. Slice 1 (token storage) is #1891, and slice 2 (the sign-in) is
+> does this in three slices. Slice 1 (token storage) is #1891. Slices 2 (the sign-in) and 3 (the
+> reader sends the token) are in
 > [`2026-12-22-private-feed-sign-in-design.md`](2026-12-22-private-feed-sign-in-design.md).
 
 ### 2.6 `/inbox` submissions: email the owner, keep the git capture

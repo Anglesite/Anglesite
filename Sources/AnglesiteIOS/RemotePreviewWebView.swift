@@ -23,6 +23,7 @@ public struct RemotePreviewWebView: UIViewRepresentable {
     private let makeConfiguration: (() -> WKWebViewConfiguration)?
     private let prepareBeforeLoad: ((WKWebView) async -> Void)?
     private let configureWebView: (WKWebView) -> Void
+    private let navigation: PreviewNavigationModel?
 
     /// Simple variant: the wrapper builds a default `WKWebViewConfiguration`, registering
     /// `scriptHandler` (if any) under `scriptMessageNamespace`. Use the `makeConfiguration:`
@@ -39,16 +40,19 @@ public struct RemotePreviewWebView: UIViewRepresentable {
         self.makeConfiguration = nil
         self.prepareBeforeLoad = nil
         self.configureWebView = configureWebView
+        self.navigation = nil
     }
 
     /// Caller-owned configuration variant: the session shell builds the full
     /// `WKWebViewConfiguration` itself (script handler, engine user script) and can await
     /// `prepareBeforeLoad` — e.g. injecting the session-token cookie so the auth-proxy sees it
-    /// on the very first request — before the preview URL is loaded.
+    /// on the very first request — before the preview URL is loaded. With `navigation`, the
+    /// session's Reload, Back, and Forward act on this web view while it is on screen (#1435).
     public init(
         url: URL,
         makeConfiguration: @escaping () -> WKWebViewConfiguration,
         prepareBeforeLoad: ((WKWebView) async -> Void)? = nil,
+        navigation: PreviewNavigationModel? = nil,
         configureWebView: @escaping (WKWebView) -> Void = { _ in }
     ) {
         self.url = url
@@ -57,6 +61,7 @@ public struct RemotePreviewWebView: UIViewRepresentable {
         self.makeConfiguration = makeConfiguration
         self.prepareBeforeLoad = prepareBeforeLoad
         self.configureWebView = configureWebView
+        self.navigation = navigation
     }
 
     /// Builds the web view and kicks off the first load. When `prepareBeforeLoad` is set, the
@@ -76,6 +81,12 @@ public struct RemotePreviewWebView: UIViewRepresentable {
         webView.isInspectable = true
         configureWebView(webView)
         context.coordinator.loadedURL = url
+        if let navigation {
+            // After this update pass: SwiftUI builds the view while it evaluates a body, and the
+            // model feeds other bodies.
+            let coordinator = context.coordinator
+            Task { @MainActor in coordinator.connect(webView, to: navigation) }
+        }
         if let prepareBeforeLoad {
             // Await the pre-load work (async cookie-store writes) before the first request;
             // `WKWebView` tolerates `load` arriving a beat after creation.
@@ -99,7 +110,13 @@ public struct RemotePreviewWebView: UIViewRepresentable {
         webView.load(URLRequest(url: url))
     }
 
-    /// `UIViewRepresentable` conformance; the coordinator only tracks the last-loaded URL.
+    /// Lets go of the session's navigation model, so Back and Forward don't stay enabled for a web
+    /// view that is gone. After the update pass, for the same reason as in `makeUIView`.
+    public static func dismantleUIView(_ webView: WKWebView, coordinator: RemotePreviewWebViewCoordinator) {
+        Task { @MainActor in coordinator.disconnect() }
+    }
+
+    /// `UIViewRepresentable` conformance; see ``RemotePreviewWebViewCoordinator``.
     public func makeCoordinator() -> RemotePreviewWebViewCoordinator {
         RemotePreviewWebViewCoordinator()
     }

@@ -51,6 +51,16 @@ enum SettingsFailure {
             error: error)
     }
 
+    /// The switch that lets devices connect couldn't be turned on or off.
+    static func deviceConnections(on: Bool, _ error: any Error) -> OwnerFacingCopy.Failure {
+        OwnerFacingCopy.failure(
+            on ? String(localized: "Anglesite couldn't let your devices connect.")
+                : String(localized: "Anglesite couldn't turn off connections from your devices."),
+            safe: String(localized: "Your devices are still paired."),
+            next: String(localized: "Click the switch to try again."),
+            error: error)
+    }
+
     static func revokeDevice(_ name: String, _ error: any Error) -> OwnerFacingCopy.Failure {
         OwnerFacingCopy.failure(
             String(localized: "Anglesite couldn't revoke “\(name)”."),

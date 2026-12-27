@@ -1,15 +1,15 @@
 import Foundation
 
-/// Chooses the page-copy generator for the current toolchain. Non-gated so `NativeContentOperations`
+/// Chooses the page-copy generator for the current platform. Non-gated so `NativeContentOperations`
 /// can default its dependency without importing FoundationModels.
 public enum PageCopyGeneratorFactory {
-    /// Returns the best generator the current toolchain can build: the on-device
-    /// `FoundationModelPageCopyGenerator` on Xcode 27+/Darwin, else a no-op that always
+    /// Returns the best generator the current platform can build: the on-device
+    /// `FoundationModelPageCopyGenerator` on Apple platforms, else a no-op that always
     /// yields `nil` so callers fall through to their deterministic title-derived default.
-    /// The branch is compile-time, mirroring the `#if compiler(>=6.4)` gate below, which is
+    /// The branch is compile-time, mirroring the `canImport` gate below, which is
     /// why the return type is the non-gated `any PageCopyGenerating`.
     public static func makeDefault() -> any PageCopyGenerating {
-        #if compiler(>=6.4) && canImport(FoundationModels)
+        #if canImport(FoundationModels)
         return FoundationModelPageCopyGenerator()
         #else
         return NoopPageCopyGenerator()
@@ -17,9 +17,9 @@ public enum PageCopyGeneratorFactory {
     }
 }
 
-// Gated to the Xcode-27 toolchain (FoundationModels absent at runtime on CI, #128) and to
-// canImport for genuine off-Darwin portability (cross-platform port design §5).
-#if compiler(>=6.4) && canImport(FoundationModels)
+// Gated on canImport: FoundationModels exists only on Apple platforms (cross-platform port
+// design §5).
+#if canImport(FoundationModels)
 import FoundationModels
 
 /// On-device short-copy generator: suggests an SEO meta description for a new page/post title

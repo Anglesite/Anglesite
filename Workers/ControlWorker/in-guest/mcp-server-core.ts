@@ -1,6 +1,6 @@
 import http from "node:http";
 import type net from "node:net";
-import { mcpAuthMiddleware, mcpAuthUpgradeGuard } from "./mcp-auth.js";
+import { mcpAuthMiddleware, mcpAuthUpgradeGuard } from "./mcp-auth.ts";
 
 export interface McpServerOptions {
   expectedToken: string;

@@ -1,5 +1,6 @@
 // An older Markdown site's Astro config, given the template's automatic typography (#2605).
 // Portable target: pure Foundation, run by the Linux CI leg.
+import AnglesiteTestSupport
 import AnglesiteSiteModel
 import Foundation
 import Testing

@@ -1,17 +1,10 @@
-// swift-tools-version: 5.10
+// swift-tools-version: 6.0
 import PackageDescription
 import Foundation
 
 // The macOS app target itself is owned by Anglesite.xcodeproj (generated from
 // project.yml via XcodeGen). This package exposes the supporting libraries
 // that the app target links against, and drives CI via `swift test`.
-
-// Step 1 of the Swift 6 migration: surface every data-race / isolation issue
-// as a warning under Swift 5 mode. Once the tree is clean, flip these targets
-// to the Swift 6 language mode (errors) by bumping swift-tools-version.
-let strictConcurrency: [SwiftSetting] = [
-    .enableUpcomingFeature("StrictConcurrency")
-]
 
 // Anywhere runtime (#1208): stasel/WebRTC vends a real dynamic .xcframework (unlike the
 // source packages above), and SwiftPM's build system places its resolved WebRTC.framework
@@ -33,7 +26,7 @@ let webRTCTestRPath: [LinkerSetting] = [
 // AnglesiteContainer imports apple/containerization — a Swift 6.2, macOS-15+ package that pulls in
 // the native NIO/gRPC/protobuf graph and only links on Apple-Silicon machines with the
 // virtualization entitlement. `swift build` / `swift test` compile ALL of a package's products, so
-// an *unconditional* AnglesiteContainer product would force CI's macos-15 runner to compile that
+// an *unconditional* AnglesiteContainer product would force CI's runners to compile that
 // whole graph (slow, and it can't run there anyway). The target/product/dependency are therefore
 // included BY DEFAULT — so the Xcode app build, which evaluates this manifest without being able to
 // inject env, gets the product to link — and dropped only when ANGLESITE_SKIP_CONTAINER=1, which
@@ -48,12 +41,6 @@ let includeContainer = ProcessInfo.processInfo.environment["ANGLESITE_SKIP_CONTA
 let includeContainer = false
 #endif
 
-// AnglesiteIntentsTests is conditionally included only on Swift 6.4+ (Xcode 27).
-// The test binary loads `AnglesiteIntents` whose AppIntent metadata references
-// `AppIntent.supportedModes` — a macOS 26+ symbol not present on the macOS 15
-// runtime of GH's `macos-15` runner (which currently caps at Xcode 26.3).
-// Locally on Xcode 27 the tests build + run normally; on the older toolchain
-// we drop them so `swift test` still passes. Tracking removal in #128.
 // SwiftGit2 (Anglesite's patched fork — see #640) is Darwin-only: it has no Linux platform
 // entry, and the App Sandbox problem it solves doesn't exist off-macOS in the first place.
 // GitInitRunner/NativeContentOperations keep the plain subprocess-git path as their
@@ -81,20 +68,17 @@ anglesiteCoreTestsDependencies.append(.product(name: "SwiftGit2", package: "Swif
 var packageTargets: [Target] = [
     .target(
         name: "AnglesiteSiteModel",
-        path: "Sources/AnglesiteSiteModel",
-        swiftSettings: strictConcurrency
+        path: "Sources/AnglesiteSiteModel"
     ),
     .target(
         name: "AnglesiteQuickLookSupport",
         dependencies: ["AnglesiteSiteModel"],
-        path: "Sources/AnglesiteQuickLookSupport",
-        swiftSettings: strictConcurrency
+        path: "Sources/AnglesiteQuickLookSupport"
     ),
     .target(
         name: "AnglesiteCore",
         dependencies: anglesiteCoreDependencies,
-        path: "Sources/AnglesiteCore",
-        swiftSettings: strictConcurrency
+        path: "Sources/AnglesiteCore"
     ),
     // Webview-agnostic message schema + engine-bundle lookup (cross-platform port design §6
     // "AnglesiteBridgeCore split") — no WebKit import, so it's portable off-Darwin. Each
@@ -103,20 +87,17 @@ var packageTargets: [Target] = [
     .target(
         name: "AnglesiteBridgeCore",
         dependencies: ["AnglesiteCore"],
-        path: "Sources/AnglesiteBridgeCore",
-        swiftSettings: strictConcurrency
+        path: "Sources/AnglesiteBridgeCore"
     ),
     .target(
         name: "AnglesiteBridge",
         dependencies: ["AnglesiteCore", "AnglesiteBridgeCore"],
-        path: "Sources/AnglesiteBridge",
-        swiftSettings: strictConcurrency
+        path: "Sources/AnglesiteBridge"
     ),
     .target(
         name: "AnglesiteIOS",
         dependencies: ["AnglesiteSiteModel", "AnglesiteCore"],
-        path: "Sources/AnglesiteIOS",
-        swiftSettings: strictConcurrency
+        path: "Sources/AnglesiteIOS"
     ),
     .target(
         name: "AnglesiteIntents",
@@ -127,14 +108,12 @@ var packageTargets: [Target] = [
         // `SiteEntityUbiquityDiscovery`'s orchestration behind an `#if os(iOS)` gate that
         // `swift test` can never reach (#1394).
         dependencies: ["AnglesiteCore", "AnglesiteIOS"],
-        path: "Sources/AnglesiteIntents",
-        swiftSettings: strictConcurrency
+        path: "Sources/AnglesiteIntents"
     ),
     .executableTarget(
         name: "AnglesiteLANHost",
         dependencies: ["AnglesiteCore"],
-        path: "Sources/AnglesiteLANHost",
-        swiftSettings: strictConcurrency
+        path: "Sources/AnglesiteLANHost"
     ),
     // Test-only support shared across the test targets (e.g. the e2e prerequisite probes used by
     // both AnglesiteCoreTests and AnglesiteBridgeTests). Not exposed as a `.library` product, so
@@ -142,20 +121,17 @@ var packageTargets: [Target] = [
     .target(
         name: "AnglesiteTestSupport",
         dependencies: ["AnglesiteCore"],
-        path: "Tests/AnglesiteTestSupport",
-        swiftSettings: strictConcurrency
+        path: "Tests/AnglesiteTestSupport"
     ),
     .testTarget(
         name: "AnglesiteSiteModelTests",
         dependencies: ["AnglesiteSiteModel"],
-        path: "Tests/AnglesiteSiteModelTests",
-        swiftSettings: strictConcurrency
+        path: "Tests/AnglesiteSiteModelTests"
     ),
     .testTarget(
         name: "AnglesiteQuickLookSupportTests",
         dependencies: ["AnglesiteQuickLookSupport"],
-        path: "Tests/AnglesiteQuickLookSupportTests",
-        swiftSettings: strictConcurrency
+        path: "Tests/AnglesiteQuickLookSupportTests"
     ),
     .testTarget(
         name: "AnglesiteCoreTests",
@@ -166,8 +142,7 @@ var packageTargets: [Target] = [
         // should produce. `.copy` (not `.process`) preserves the fixture's own directory layout
         // and byte-for-byte file contents in the test bundle, matching the convention other
         // targets in this file use for their own `Fixtures/` (see AnglesiteBridgeCoreTests below).
-        resources: [.copy("Fixtures")],
-        swiftSettings: strictConcurrency
+        resources: [.copy("Fixtures")]
     ),
     // Glibc-safe subset of what used to live in AnglesiteCoreTests (#1284): rather than
     // purity-sweep the whole ~300-file AnglesiteCoreTests target (most of it touches Darwin-only
@@ -183,8 +158,7 @@ var packageTargets: [Target] = [
         // Tests/AnglesiteCorePortableTests/Fixtures/Kev/ holds the Kev tokenizer/packer golden
         // fixtures (#2059), generated from the released checkpoint by scripts/kev/. `.copy` keeps
         // them byte-for-byte, as the other targets' `Fixtures/` do.
-        resources: [.copy("Fixtures")],
-        swiftSettings: strictConcurrency
+        resources: [.copy("Fixtures")]
     ),
     .testTarget(
         name: "AnglesiteBridgeCoreTests",
@@ -195,20 +169,17 @@ var packageTargets: [Target] = [
         // `Bundle.module` for this target — that accessor is only generated when the target
         // has at least one real declared resource, so Fixtures/placeholder.txt exists purely
         // to trigger it (Tests/AnglesiteBridgeCoreTests/Fixtures/placeholder.txt).
-        resources: [.copy("Fixtures")],
-        swiftSettings: strictConcurrency
+        resources: [.copy("Fixtures")]
     ),
     .testTarget(
         name: "AnglesiteBridgeTests",
         dependencies: ["AnglesiteBridge", "AnglesiteTestSupport"],
-        path: "Tests/AnglesiteBridgeTests",
-        swiftSettings: strictConcurrency
+        path: "Tests/AnglesiteBridgeTests"
     ),
     .testTarget(
         name: "AnglesiteIOSTests",
         dependencies: ["AnglesiteIOS", "AnglesiteSiteModel", "AnglesiteCore", "AnglesiteTestSupport"],
-        path: "Tests/AnglesiteIOSTests",
-        swiftSettings: strictConcurrency
+        path: "Tests/AnglesiteIOSTests"
     ),
     // #1968 (D2 of the 2026-09-08 product-direction decisions): the non-Mac app and extension
     // targets are real product code and need real test coverage, but every one of them is an
@@ -221,9 +192,7 @@ var packageTargets: [Target] = [
     //   - AnglesiteMobileCore: the iOS shell's orchestration (`SiteShellModel`), the composer
     //     loader, and the composer's presentation helpers. Foundation/Observation/Network only —
     //     no SwiftUI/UIKit — so the same tests run on the macOS host, and `ios-build`'s
-    //     AnglesiteMobile simulator build compiles it for iOS (the deployment target is iOS 27,
-    //     and the hosted macos-26 image has no iOS 27 simulator runtime, so an on-simulator
-    //     `xcodebuild test` can't run there yet).
+    //     AnglesiteMobile simulator build compiles it for iOS.
     //   - AnglesiteQuickLookUI: the Quick Look preview view and the thumbnail rendering, so the
     //     extensions can be smoke-rendered against a fixture package (the extensions themselves
     //     only wrap these in QLPreviewingController/QLThumbnailProvider entry points).
@@ -232,20 +201,17 @@ var packageTargets: [Target] = [
     .target(
         name: "AnglesiteMobileCore",
         dependencies: ["AnglesiteIOS", "AnglesiteCore"],
-        path: "Sources/AnglesiteMobileCore",
-        swiftSettings: strictConcurrency
+        path: "Sources/AnglesiteMobileCore"
     ),
     .testTarget(
         name: "AnglesiteMobileCoreTests",
         dependencies: ["AnglesiteMobileCore", "AnglesiteIOS", "AnglesiteCore", "AnglesiteTestSupport"],
-        path: "Tests/AnglesiteMobileCoreTests",
-        swiftSettings: strictConcurrency
+        path: "Tests/AnglesiteMobileCoreTests"
     ),
     .target(
         name: "AnglesiteQuickLookUI",
         dependencies: ["AnglesiteQuickLookSupport", "AnglesiteSiteModel"],
-        path: "Sources/AnglesiteQuickLookUI",
-        swiftSettings: strictConcurrency
+        path: "Sources/AnglesiteQuickLookUI"
     ),
     .testTarget(
         name: "AnglesiteQuickLookUITests",
@@ -255,20 +221,17 @@ var packageTargets: [Target] = [
         // package (marker + a small Source/ tree) the preview and thumbnail smoke tests render —
         // `.copy` keeps its directory layout intact in the test bundle, like the other Fixtures
         // resources in this file.
-        resources: [.copy("Fixtures")],
-        swiftSettings: strictConcurrency
+        resources: [.copy("Fixtures")]
     ),
     .target(
         name: "AnglesiteShareExtensionCore",
         dependencies: ["AnglesiteCore"],
-        path: "Sources/AnglesiteShareExtensionCore",
-        swiftSettings: strictConcurrency
+        path: "Sources/AnglesiteShareExtensionCore"
     ),
     .testTarget(
         name: "AnglesiteShareExtensionCoreTests",
         dependencies: ["AnglesiteShareExtensionCore", "AnglesiteCore"],
-        path: "Tests/AnglesiteShareExtensionCoreTests",
-        swiftSettings: strictConcurrency
+        path: "Tests/AnglesiteShareExtensionCoreTests"
     )
 ]
 
@@ -283,9 +246,9 @@ if includeContainer {
                 .product(name: "ContainerizationExtras", package: "containerization")
             ],
             path: "Sources/AnglesiteContainer",
-            // `swift-tools-version: 5.10` silently drops `.copy()` resources whose path
-            // escapes the target directory (no warning, no error — the resource bundle
-            // just never gets the content). `Resources/container-{image,kernel,initfs}/`
+            // Under `swift-tools-version: 5.10`, SwiftPM silently dropped `.copy()` resources whose
+            // path escapes the target directory (no warning, no error — the resource bundle
+            // just never got the content). `Resources/container-{image,kernel,initfs}/`
             // are symlinked in-target here so the copy stays within
             // Sources/AnglesiteContainer while the vendored artifacts still live at the
             // top-level Resources/ alongside the rest of the app's bundled resources.
@@ -293,8 +256,7 @@ if includeContainer {
                 .copy("Resources/container-image"),
                 .copy("Resources/container-kernel"),
                 .copy("Resources/container-initfs")
-            ],
-            swiftSettings: strictConcurrency
+            ]
         )
     )
     // Standalone, individually-codesignable CLI so the live vsock/boot gate can run entitled
@@ -310,8 +272,7 @@ if includeContainer {
                 "AnglesiteCore",
                 .product(name: "Containerization", package: "containerization")
             ],
-            path: "Sources/AnglesiteContainerProbe",
-            swiftSettings: strictConcurrency
+            path: "Sources/AnglesiteContainerProbe"
         )
     )
     // The actual Anywhere-runtime helper CLI (#1208 P1, Task 7): links AnglesiteContainer
@@ -330,16 +291,13 @@ if includeContainer {
         .executableTarget(
             name: "anglesite-remote-helper",
             dependencies: ["AnglesiteRemote", "AnglesiteCore", "AnglesiteContainer", "AnglesiteP2P"],
-            path: "Sources/anglesite-remote-helper",
-            swiftSettings: strictConcurrency
+            path: "Sources/anglesite-remote-helper"
         )
     )
 }
 
-// canImport(Darwin) joins the compiler gate: these targets depend on AnglesiteBridge /
-// AnglesiteIntents (WKWebView / AppIntents), so a future Swift 6.4 Linux toolchain must
-// not pull them in.
-#if compiler(>=6.4) && canImport(Darwin)
+// Darwin-only: these targets depend on AnglesiteBridge / AnglesiteIntents (WKWebView / AppIntents).
+#if canImport(Darwin)
 packageTargets.append(
     .target(
         name: "AnglesiteAppCore",
@@ -353,15 +311,14 @@ packageTargets.append(
         ],
         path: "Sources/AnglesiteApp",
         exclude: ["AnglesiteApp.swift", "LiveSiteRuntimeFactory.swift"],
-        swiftSettings: strictConcurrency + [.define("ANGLESITE_MAS")]
+        swiftSettings: [.define("ANGLESITE_MAS")]
     )
 )
 packageTargets.append(
     .testTarget(
         name: "AnglesiteAppTests",
         dependencies: ["AnglesiteAppCore", "AnglesiteTestSupport"],
-        path: "Tests/AnglesiteAppTests",
-        swiftSettings: strictConcurrency
+        path: "Tests/AnglesiteAppTests"
     )
 )
 packageTargets.append(
@@ -371,8 +328,7 @@ packageTargets.append(
         // is tested against; see the note on `AnglesiteIntents`' own dependency on it.
         // `AnglesiteTestSupport` for the shared `FakeUbiquityContainerResolver`.
         dependencies: ["AnglesiteIntents", "AnglesiteCore", "AnglesiteSiteModel", "AnglesiteIOS", "AnglesiteTestSupport"],
-        path: "Tests/AnglesiteIntentsTests",
-        swiftSettings: strictConcurrency
+        path: "Tests/AnglesiteIntentsTests"
     )
 )
 #endif
@@ -380,7 +336,7 @@ packageTargets.append(
 // AnglesiteContainerLocalTests depends on AnglesiteContainer, which pulls in the native
 // apple/containerization dependency and only links on Apple-Silicon dev machines with the
 // virtualization entitlement. A bare `swift test` (CI) must NEVER compile it — so, mirroring
-// the `#if compiler(>=6.4)` conditional-append above, the target is added only when
+// the `#if canImport(Darwin)` conditional-append above, the target is added only when
 // ANGLESITE_CONTAINER_TESTS=1 is set in the build environment. Its end-to-end suites
 // (ContainerizationControlTests, VsockEchoEndToEndTests, WorkerToggleEndToEndTests) are also
 // gated on ANGLESITE_CONTAINER_E2E at runtime, and need the virtualization entitlement, which
@@ -397,8 +353,7 @@ if includeContainer && ProcessInfo.processInfo.environment["ANGLESITE_CONTAINER_
                 .product(name: "Containerization", package: "containerization"),
                 .product(name: "ContainerizationExtras", package: "containerization")
             ],
-            path: "Tests/AnglesiteContainerLocalTests",
-            swiftSettings: strictConcurrency
+            path: "Tests/AnglesiteContainerLocalTests"
         )
     )
 }
@@ -417,20 +372,17 @@ packageTargets.append(contentsOf: [
             .product(name: "MCP", package: "swift-sdk"),
             .product(name: "Logging", package: "swift-log"),
         ],
-        path: "Sources/AnglesiteP2P",
-        swiftSettings: strictConcurrency
+        path: "Sources/AnglesiteP2P"
     ),
     .executableTarget(
         name: "anglesite-p2p-demo",
         dependencies: ["AnglesiteP2P", .product(name: "MCP", package: "swift-sdk")],
-        path: "Sources/anglesite-p2p-demo",
-        swiftSettings: strictConcurrency
+        path: "Sources/anglesite-p2p-demo"
     ),
     .testTarget(
         name: "AnglesiteP2PTests",
         dependencies: ["AnglesiteP2P", "AnglesiteTestSupport", .product(name: "MCP", package: "swift-sdk")],
         path: "Tests/AnglesiteP2PTests",
-        swiftSettings: strictConcurrency,
         linkerSettings: webRTCTestRPath
     ),
     // Anywhere runtime P1 (#1208): the Mac helper's implementation library —
@@ -450,14 +402,12 @@ packageTargets.append(contentsOf: [
         // LocalContainerControl/LocalContainerSession directly — see
         // Sources/AnglesiteCore/Container/LocalContainerControl.swift.
         dependencies: ["AnglesiteP2P", "AnglesiteCore"],
-        path: "Sources/AnglesiteRemote",
-        swiftSettings: strictConcurrency
+        path: "Sources/AnglesiteRemote"
     ),
     .testTarget(
         name: "AnglesiteRemoteTests",
         dependencies: ["AnglesiteRemote", "AnglesiteCore", "AnglesiteTestSupport", .product(name: "MCP", package: "swift-sdk")],
         path: "Tests/AnglesiteRemoteTests",
-        swiftSettings: strictConcurrency,
         linkerSettings: webRTCTestRPath
     ),
 ])
@@ -505,8 +455,17 @@ packageDependencies.append(
 // swift-crypto 4.x (from 3.x), Yams, and — on Linux, where containerization never enters the
 // graph — swift-nio/swift-log/swift-system. Pinned to tag 1.0.0's commit, matching the revision-pin
 // policy below (SwiftGit2 / STTextView): deliberate bumps only.
+#if os(Windows)
+// 1.0.0 does not compile on Windows. This is the commit on the SDK's main branch that fixes it
+// (modelcontextprotocol/swift-sdk#496), 53 commits after 1.0.0 and in no release yet. Use the pin
+// below here too once a release has it. Until then a Windows build changes the tracked
+// Package.resolved, which has the pins of macOS and Linux: don't commit that change.
+let mcpSDKRevision = "441ccb200078ac551529fd76fc3b53b3a05bd337"
+#else
+let mcpSDKRevision = "b91d1f08f156dafb5028e59f652b02a2ead029fa"
+#endif
 packageDependencies.append(
-    .package(url: "https://github.com/modelcontextprotocol/swift-sdk.git", revision: "b91d1f08f156dafb5028e59f652b02a2ead029fa")
+    .package(url: "https://github.com/modelcontextprotocol/swift-sdk.git", revision: mcpSDKRevision)
 )
 // swift-log, named directly because the SDK's `Transport` protocol requires a `Logging.Logger`
 // (#2548). Already in the graph through the SDK; pinned to the commit of tag 1.15.0, the version
@@ -651,6 +610,7 @@ packageTargets.removeAll { !portableTargets.contains($0.name) }
 // Darwin-only and already excluded via includeContainer.)
 packageProducts.removeAll { !portableTargets.contains($0.name) }
 
+#if os(Linux)
 // Linux shell core (#1968, D2 of the 2026-09-08 product-direction decisions): `ShellModel` —
 // the site lifecycle behind the GTK shell — is plain Foundation + AnglesiteCore, so it lives in
 // its own library that needs none of the GTK/libadwaita/WebKitGTK toolchain the executable
@@ -664,16 +624,14 @@ packageTargets.append(
     .target(
         name: "AnglesiteLinuxCore",
         dependencies: ["AnglesiteCore"],
-        path: "Sources/AnglesiteLinuxCore",
-        swiftSettings: strictConcurrency
+        path: "Sources/AnglesiteLinuxCore"
     )
 )
 packageTargets.append(
     .testTarget(
         name: "AnglesiteLinuxTests",
         dependencies: ["AnglesiteLinuxCore", "AnglesiteCore", "AnglesiteSiteModel"],
-        path: "Tests/AnglesiteLinuxTests",
-        swiftSettings: strictConcurrency
+        path: "Tests/AnglesiteLinuxTests"
     )
 )
 packageProducts.append(.library(name: "AnglesiteLinuxCore", targets: ["AnglesiteLinuxCore"]))
@@ -724,8 +682,7 @@ if ProcessInfo.processInfo.environment["ANGLESITE_LINUX_SHELL"] == "1" {
                 "CWebKitGTK",
                 .product(name: "Adwaita", package: "adwaita-swift")
             ],
-            path: "Sources/AnglesiteLinux",
-            swiftSettings: strictConcurrency
+            path: "Sources/AnglesiteLinux"
         )
     )
     packageProducts.append(.executable(name: "anglesite-linux", targets: ["AnglesiteLinux"]))
@@ -733,6 +690,41 @@ if ProcessInfo.processInfo.environment["ANGLESITE_LINUX_SHELL"] == "1" {
     // AnglesiteLinuxCore above, whose AnglesiteLinuxTests runs ungated. What remains here is the
     // GTK/WebKitGTK adapter code, which only a live GTK box exercises.
 }
+#endif
+
+#if os(Windows)
+// Cross-platform port phase 3 (#568): a test window, not a product yet. It shows that WinUI 3 and
+// WebView2 work from Swift and that a page can talk to AnglesiteBridgeCore; the Windows MVP (#569)
+// builds the real shell. Opt-in like the Linux shell above: swift-winui is large, and the portable
+// targets need none of it.
+if ProcessInfo.processInfo.environment["ANGLESITE_WINDOWS_SHELL"] == "1" {
+    // Generated Swift bindings for the Windows App SDK and WebView2 (dependency approved by the
+    // owner for this window, #568). Pinned to tag v0.2.2's commit, matching the revision-pin policy
+    // above. It targets Windows App SDK 1.5-preview1, whose runtime must be installed to run.
+    packageDependencies.append(
+        .package(url: "https://github.com/moreSwift/swift-winui.git", revision: "c4f1cb75c02f4a4fdefcef2e5c5c4388c7cf9389")
+    )
+    packageTargets.append(
+        .executableTarget(
+            name: "AnglesiteWindows",
+            dependencies: [
+                "AnglesiteCore",
+                "AnglesiteBridgeCore",
+                .product(name: "WinUI", package: "swift-winui"),
+                .product(name: "WebView2Core", package: "swift-winui"),
+                .product(name: "WinAppSDK", package: "swift-winui"),
+                .product(name: "UWP", package: "swift-winui"),
+            ],
+            path: "Sources/AnglesiteWindows",
+            // Still Swift 5: no CI lane compiles this window, so nothing can show that it is
+            // ready for Swift 6 (#1825). Move it when the Windows shell (#569) starts. Until then,
+            // the warnings of a local build list what is left to fix.
+            swiftSettings: [.swiftLanguageMode(.v5), .enableUpcomingFeature("StrictConcurrency")]
+        )
+    )
+    packageProducts.append(.executable(name: "anglesite-windows", targets: ["AnglesiteWindows"]))
+}
+#endif
 #endif
 
 let package = Package(
@@ -743,5 +735,6 @@ let package = Package(
     ],
     products: packageProducts,
     dependencies: packageDependencies,
-    targets: packageTargets
+    targets: packageTargets,
+    swiftLanguageModes: [.v6]
 )

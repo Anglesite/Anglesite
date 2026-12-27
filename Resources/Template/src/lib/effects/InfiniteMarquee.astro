@@ -1,0 +1,84 @@
+---
+/**
+ * `@astroanimate/core`'s InfiniteMarquee with a pause button. The package's own pauses only under a
+ * mouse, so a visitor with a finger or a keyboard could not stop it (WCAG 2.2.2, #2753).
+ *
+ * A page imports the package's name and gets this file (`scripts/calm-effects.ts`). The button is a
+ * checkbox, so it works with no script.
+ */
+import type { ComponentProps } from "astro/types";
+// @ts-ignore -- a site can be without the package, and then no page of it uses this file.
+import Marquee from "@astroanimate/core/InfiniteMarquee";
+
+type Props = ComponentProps<typeof Marquee>;
+
+const vertical = Astro.props.direction === "up" || Astro.props.direction === "down";
+---
+<div class:list={["calm-marquee", { "calm-marquee--vertical": vertical }]}>
+  <input type="checkbox" class="calm-marquee-pause" aria-label="Pause the moving content" />
+  <Marquee {...Astro.props}><slot /></Marquee>
+</div>
+
+<style is:global>
+  .calm-marquee {
+    position: relative;
+    width: 100%;
+    min-width: 0;
+  }
+  .calm-marquee--vertical {
+    width: fit-content;
+    max-width: 100%;
+  }
+  .calm-marquee > .calm-marquee-pause:checked ~ .marquee-container .marquee-content {
+    animation-play-state: paused;
+  }
+  .calm-marquee-pause {
+    appearance: none;
+    position: absolute;
+    inset-block-end: 4px;
+    inset-inline-end: 4px;
+    z-index: 1;
+    display: grid;
+    place-items: center;
+    box-sizing: border-box;
+    width: 32px;
+    height: 32px;
+    margin: 0;
+    border: 1px solid;
+    border-radius: 50%;
+    background: var(--color-background, Canvas);
+    color: var(--color-text, CanvasText);
+    cursor: pointer;
+  }
+  .calm-marquee-pause:focus-visible {
+    outline: 3px solid;
+    outline-offset: 2px;
+  }
+  .calm-marquee-pause::before {
+    content: "";
+    width: 12px;
+    height: 12px;
+    background: currentColor;
+    clip-path: polygon(0 0, 35% 0, 35% 100%, 65% 100%, 65% 0, 100% 0, 100% 100%, 0 100%);
+  }
+  .calm-marquee-pause:checked::before {
+    clip-path: polygon(15% 0, 100% 50%, 15% 100%);
+  }
+  /* A finger gets 44 pixels. No further out than the marquee, or the page would scroll sideways. */
+  .calm-marquee-pause::after {
+    content: "";
+    position: absolute;
+    inset-block: -8px -4px;
+    inset-inline: -8px -4px;
+  }
+  @media (forced-colors: active) {
+    .calm-marquee-pause::before {
+      background: CanvasText;
+    }
+  }
+  @media print, (prefers-reduced-motion: reduce) {
+    .calm-marquee-pause {
+      display: none;
+    }
+  }
+</style>

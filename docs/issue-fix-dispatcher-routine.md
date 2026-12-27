@@ -605,9 +605,20 @@ history and can be deleted at leisure.
 Owner decision for #1934: a CI outage does not count as a failed fix attempt. The owner gave
 it in chat on 2026-12-21, and this entry is its record.
 
-**The live task does not have this change yet.** The owner must copy the new Prompt block into
-the live `anglesite-fix-dispatcher` task after this change merges, then replace this paragraph
-with the date of the sync.
+**Applied to the live task on 2026-12-25.** The whole Prompt block above, at `main` f315c397,
+was copied into the live `anglesite-fix-dispatcher` task, so the live prompt and this doc are
+the same text. The sync also brought in a change the live task had missed: the Tier-1 scoping
+pre-check and the fix-session scope both named the removed `JS/edit-overlay/` (#1957) where
+this doc names `JS/wysiwyg-engine/`. A copy of the previous prompt is at
+`~/.claude/scheduled-tasks/anglesite-fix-dispatcher-SKILL.md.bak-2026-12-25`.
+
+The live `anglesite-factory-issue-splitter` prompt carries the same Tier-1 allowlist (see the
+first 2026-09-04 entry) and had the same fault: its step 3, "Re-judge first", named
+`JS/edit-overlay/` and not `JS/wysiwyg-engine/`, so its re-judge could disagree with the
+dispatcher about block-editor issues. On 2026-12-25 that one entry was changed to "the JS
+block editor (`JS/wysiwyg-engine/`)", the same words as step 4a above. Nothing else in the
+splitter prompt changed. A copy of its previous prompt is at
+`~/.claude/scheduled-tasks/anglesite-factory-issue-splitter-SKILL.md.bak-2026-12-25`.
 
 What changed in the Prompt above:
 
@@ -681,8 +692,8 @@ updated from this doc on the same day: the fix-session prompt, the launch comman
 runtime note now name the `/Users/dwk/Developer` copy, and the sidecar default reads
 `../anglesite-skills` (the live prompt still said `../anglesite`). A copy of the old prompt
 is at `~/.claude/scheduled-tasks/anglesite-fix-dispatcher-SKILL.md.bak-2026-12-23`.
-Only these path edits were applied. The 2026-12-22 change above (a CI outage is not a failed
-attempt) is not in the live task yet; its own paragraph tracks that sync.
+Only these path edits were applied on 2026-12-23. The 2026-12-22 change above followed on
+2026-12-25, in a full sync of the Prompt block.
 
 ## Creating the routine (retired Cloud instance)
 

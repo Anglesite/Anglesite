@@ -1,6 +1,7 @@
 import Testing
 import Foundation
 @testable import AnglesiteCore
+import AnglesiteTestSupport
 
 /// `ContainerEditExport.setAsideArgv` (#2251) run for real against a guest-like clone: the
 /// editor's commit sits on a side branch with its change in the working tree, as the sidecar
@@ -36,7 +37,7 @@ struct SetAsideScriptTests {
             .trimmingCharacters(in: .whitespacesAndNewlines)
     }
 
-    @Test("prints the editor's files and puts the working copy back to HEAD, literal paths and all")
+    @Test("prints the editor's files and puts the working copy back to HEAD, literal paths and all", .enabled(if: HostPlatform.isPOSIX, "runs the container's script"))
     func keepsAndRestores() throws {
         let repo = FileManager.default.temporaryDirectory.appendingPathComponent("set-aside-\(UUID().uuidString)")
         defer { try? FileManager.default.removeItem(at: repo) }

@@ -67,6 +67,8 @@ enum AXID {
     /// The Workers tab's one-time error-report setup guide (#2095 slice 3).
     static let settingsWorkersIssuesSetup = "settings.workers.issuesSetup"
     static let settingsWorkersAnalytics = "settings.workers.analytics"
+    /// The Workers tab's button for a site that has no server code (#2773).
+    static let settingsAddServerCode = "settings.workers.addServerCode"
     /// The Workers tab's Moved From field and its Add button (#2568).
     static let settingsMovedFromField = "settings.workers.movedFrom.field"
     static let settingsMovedFromAdd = "settings.workers.movedFrom.add"
@@ -74,6 +76,8 @@ enum AXID {
     static let settingsMoveFromMastodon = "settings.workers.movedFrom.assistant"
     /// The switch there that lets in posting apps without a bound sign-in (#2686).
     static let settingsPostingApps = "settings.workers.postingApps"
+    /// The switch there that lets Mastodon apps make changes.
+    static let settingsMastodonApps = "settings.workers.mastodonApps"
     /// The buttons there that copy the site owner password and make a new one (#2707).
     static let settingsOwnerPasswordCopy = "settings.workers.ownerPassword.copy"
     static let settingsOwnerPasswordNew = "settings.workers.ownerPassword.new"
@@ -90,6 +94,9 @@ enum AXID {
     /// renders. One id per row, so automation reads the row's state without knowing which shape it
     /// took.
     static func settingsWorkerStatus(_ workerID: String) -> String { "settings.workers.status.\(workerID)" }
+    /// The Website tab's Keep links to other sites working switch (#2807), and the sites it leaves out.
+    static let settingsLinkArchiveToggle = "settings.linkArchive.enabled"
+    static let settingsLinkArchiveExcludedSites = "settings.linkArchive.excludedSites"
     /// The Website tab's Typography switch (#2557): whether the site's build fixes punctuation.
     static let settingsTypographyToggle = "settings.typography.enabled"
     /// One Typography rule's checkbox, keyed by polytypo's rule id (`quotes`, `quote-punctuation`,
@@ -143,6 +150,10 @@ enum AXID {
     /// covers the reachability label and the "Check Again" button together.
     static let settingsSafariMCPBridgeStatus = "settings.safariMCPBridge.status"
 
+    // MARK: Contacts (#2733)
+
+    static let contactsCopyPrivateFeedAddress = "contacts.copyPrivateFeedAddress"
+
     // MARK: New Site (#2106)
 
     /// The New Site chooser's EmDash choice: set up a new one, or connect one the owner has.
@@ -168,6 +179,13 @@ enum AXID {
     static let mastodonMoveOpenPage = "mastodonMove.openPage"
     static let mastodonMoveCloseServer = "mastodonMove.closeServer"
 
+    // MARK: Keep Old Mastodon Posts (#2693)
+
+    static let oldPostsChoose = "oldPosts.choose"
+    static let oldPostsAdd = "oldPosts.add"
+    static let oldPostsRemove = "oldPosts.remove"
+    static let oldPostsKeepAddresses = "oldPosts.keepAddresses"
+
     /// Every hand-assigned identifier, for `AXIDTests`' uniqueness/format checks (the
     /// toolbar family is generated from `SiteToolbarItemID`, and the per-worker / per-site
     /// families above from their stable ids; each is frozen by its own formatting test).
@@ -179,12 +197,15 @@ enum AXID {
         withheldPagesBanner,
         mainPaneTakeoverHeader, mainPaneTakeoverDone,
         settingsTabs, settingsWorkersLogs, settingsWorkersAnalytics,
-        settingsWorkersIssues, settingsWorkersIssuesSetup, settingsTypographyToggle,
+        settingsWorkersIssues, settingsWorkersIssuesSetup, settingsAddServerCode, settingsTypographyToggle,
+        settingsLinkArchiveToggle, settingsLinkArchiveExcludedSites,
         settingsMovedFromField, settingsMovedFromAdd, settingsMoveFromMastodon, settingsPostingApps,
+        settingsMastodonApps,
         settingsOwnerPasswordCopy, settingsOwnerPasswordNew,
         settingsCopySiteAddress, settingsCopyGravatarAddress,
         mastodonMoveHandle, mastodonMoveSignIn, mastodonMoveCopyProfile, mastodonMoveFollowAgain,
         mastodonMoveConfirm, mastodonMoveOpenPage, mastodonMoveCloseServer,
+        oldPostsChoose, oldPostsAdd, oldPostsRemove, oldPostsKeepAddresses,
         settingsTypographySourceCheck,
         debugSourceFilter, debugStreamFilter, debugSearchField,
         debugPauseToggle, debugAutoScrollToggle,
@@ -192,6 +213,7 @@ enum AXID {
         debugServerHeader, debugLocalWorkersHeader,
         settingsDeveloperToolsToggle, settingsWorkerIssuesToggle,
         settingsSafariMCPBridgePort, settingsSafariMCPBridgeStatus,
+        contactsCopyPrivateFeedAddress,
         newSiteEmDashSetup, newSiteEmDashSite,
         deployWorkersPlanPaid, deployWorkersPlanFree, websiteInspectorWorkersPaidPlan,
     ]

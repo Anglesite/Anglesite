@@ -188,11 +188,10 @@ struct MicropubEntryForm: View {
                     Text("Public").tag(MicropubPostVisibility.public)
                     Text("Restricted to Contacts").tag(MicropubPostVisibility.contacts)
                 }
-                // Says plainly that picking "Restricted" doesn't yet gate who can read the post —
-                // the site's authenticated read gate is a later slice of #963, and an owner
-                // shouldn't infer enforcement from the label alone.
+                // Says who can read the post and how, since the label names only the people. The
+                // site's read gate (#1568) enforces it.
                 if model.visibility == .contacts {
-                    Text("Restricted posts are kept on your site, apart from its public pages. Only your contacts can read them once a future Anglesite update turns this on.")
+                    Text("Only your contacts can read this post. On your site, they sign in with their own website first. Your public pages don't show it.")
                         .font(.caption)
                         .foregroundStyle(.secondary)
                 }
@@ -288,13 +287,13 @@ private struct ImageFieldControl: View {
                     ProgressView()
                 } else {
                     PhotosPicker(selection: $pickerItem, matching: .images) {
-                        Image(systemName: "photo.badge.plus")
+                        Image(systemName: "photo.badge.plus").inputTarget()
                     }
                     .accessibilityLabel(Text("Choose Photo"))
                     Button {
                         importerPresented = true
                     } label: {
-                        Image(systemName: "folder")
+                        Image(systemName: "folder").inputTarget()
                     }
                     .accessibilityLabel(Text("Choose File"))
                 }
@@ -423,7 +422,7 @@ private struct StringListEditor: View {
                     Button(role: .destructive) {
                         rows.removeAll { $0.id == row.id }
                     } label: {
-                        Image(systemName: "minus.circle")
+                        Image(systemName: "minus.circle").inputTarget()
                     }
                     .accessibilityLabel(Text("Remove"))
                 }
@@ -432,11 +431,11 @@ private struct StringListEditor: View {
                 Button {
                     rows.append(Row(value: ""))
                 } label: {
-                    Label("Add", systemImage: "plus.circle")
+                    Label("Add", systemImage: "plus.circle").inputTarget()
                 }
                 if model != nil {
                     PhotosPicker(selection: $pickerItem, matching: .images) {
-                        Label("Add Photo", systemImage: "photo.badge.plus")
+                        Label("Add Photo", systemImage: "photo.badge.plus").inputTarget()
                     }
                 }
             }
@@ -520,7 +519,7 @@ private struct ObjectArrayEditor: View {
                         Button(role: .destructive) {
                             removeRow(row.id)
                         } label: {
-                            Image(systemName: "minus.circle")
+                            Image(systemName: "minus.circle").inputTarget()
                         }
                         .accessibilityLabel(Text("Remove"))
                     }
@@ -531,7 +530,7 @@ private struct ObjectArrayEditor: View {
             Button {
                 rows.append(Row(values: emptyRecord()))
             } label: {
-                Label("Add", systemImage: "plus.circle")
+                Label("Add", systemImage: "plus.circle").inputTarget()
             }
         }
         .buttonStyle(.borderless)

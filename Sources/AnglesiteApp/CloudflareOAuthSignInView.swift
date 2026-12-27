@@ -3,10 +3,10 @@ import SwiftUI
 /// Modal Cloudflare OAuth sign-in: say why the owner needs to sign in and what Anglesite will do
 /// with the access, then one button drives the whole flow. Shown by Publish Site's first deploy
 /// (`DeployModel`, #1204) and by Buy a Domain (`BuyDomainModel`, #2290) when no Cloudflare
-/// credential is usable. Replaces the old pasted-token prompt — no dashboard link, no paste field
+/// credential is usable, and by Settings (`CloudflareSettingsSignInModel`) at any time. Replaces the old pasted-token prompt — no dashboard link, no paste field
 /// (W3C COGA Objective 6: never make the owner carry a code between screens).
 ///
-/// The view is model-agnostic: each caller passes its own sign-in progress and actions, so the two
+/// The view is model-agnostic: each caller passes its own sign-in progress and actions, so the
 /// flows show the same words about access but resume different work once signed in.
 struct CloudflareOAuthSignInView: View {
     /// One sentence on why *this* flow needs Cloudflare (e.g. "Publishing needs…").

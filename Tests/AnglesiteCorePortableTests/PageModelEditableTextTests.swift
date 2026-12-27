@@ -93,6 +93,37 @@ struct PageModelEditableTextTests {
         #expect(model.blocks["n2"]?.textLocked == nil)
     }
 
+    /// The text of a list item is a block that holds its lists (#2831).
+    @Test func ownRunsMakeATextBlockWithItsListsInIt() throws {
+        let json = """
+        {"id":"n1","kind":"element","tag":"li","textEditable":false,"ownRuns":[{"text":"One","marks":["em"]}],"children":[
+          {"id":"n2","kind":"element","tag":"em","children":[{"id":"n3","kind":"text","text":"One"}]},
+          {"id":"n4","kind":"element","tag":"ul","children":[{"id":"n5","kind":"element","tag":"li","runs":[{"text":"Two","marks":[]}]}]}]}
+        """
+        let node = try JSONDecoder().decode(PageModel.Node.self, from: Data(json.utf8))
+        let model = PageModelBlockAdapter.adapt(page([node]))
+        let item = try #require(model.blocks["n1"])
+        #expect(item.kind == .text)
+        #expect(item.textLocked == nil)
+        #expect(item.richText == [RichTextRun(kind: .em, text: "One")])
+        #expect(item.slots == ["default": ["n4"]])
+        #expect(model.blocks["n2"] == nil)
+        #expect(model.blocks["n5"]?.kind == .text)
+    }
+
+    /// The engine doesn't join two blocks with a comment between them (#2831).
+    @Test func commentBeforeReachesTheEngine() throws {
+        let json = """
+        {"id":"n1","kind":"element","tag":"p","runs":[{"text":"Hi","marks":[]}],"commentBefore":true}
+        """
+        let node = try JSONDecoder().decode(PageModel.Node.self, from: Data(json.utf8))
+        let block = try #require(PageModelBlockAdapter.adapt(page([node])).blocks["n1"])
+        #expect(block.commentBefore == true)
+        let list = try JSONDecoder().decode(PageModel.Node.self, from: Data(#"{"id":"n2","kind":"element","tag":"ul","commentInside":true}"#.utf8))
+        #expect(PageModelBlockAdapter.adapt(page([list])).blocks["n2"]?.commentInside == true)
+        #expect(String(decoding: try JSONEncoder().encode(block), as: UTF8.self).contains("\"commentBefore\":true"))
+    }
+
     @Test func textLockedReachesTheEngineOnlyWhenSet() throws {
         let locked = BlockNode(id: "n1", kind: .element, componentName: "p", props: [:], slots: [:], sourceSpan: [0, 1], textLocked: true)
         let plain = BlockNode(id: "n2", kind: .element, componentName: "p", props: [:], slots: [:], sourceSpan: [0, 1])
@@ -111,6 +142,64 @@ struct PageModelEditableTextTests {
         ]))
         #expect(PageModelBlockAdapter.richTextRun(.init(text: "y", href: "/b")) == RichTextRun(kind: .link, text: "y", href: "/b"))
         #expect(PageModelBlockAdapter.richTextRun(.init(text: "z")) == RichTextRun(kind: .text, text: "z"))
+    }
+
+    @Test("a line break is read from the page, and written back with the format around it (#2831)")
+    func lineBreakRoundTrips() throws {
+        let json = Data(#"[{"text":"1 Main St","marks":[]},{"text":"\n","marks":["strong"],"br":true},{"text":"Clara","marks":["strong"]}]"#.utf8)
+        let flat = try JSONDecoder().decode([PageModel.TextRun].self, from: json)
+        #expect(flat.map(\.br) == [false, true, false])
+        let runs = flat.map(PageModelBlockAdapter.richTextRun)
+        #expect(runs[1] == RichTextRun(kind: .strong, text: "\n", children: [.lineBreak]))
+        #expect(PageModelBlockAdapter.richTextRun(.init(text: "\n", br: true)) == .lineBreak)
+
+        let wire = runs.flatMap { ComponentStructureEditBuilder.wireRuns($0) }
+        #expect(wire == [
+            .object(["text": .string("1 Main St"), "marks": .array([])]),
+            .object(["text": .string("\n"), "marks": .array([.string("strong")]), "br": .bool(true)]),
+            .object(["text": .string("Clara"), "marks": .array([.string("strong")])]),
+        ])
+        // The page editor's own form: one bold run around the text and the break.
+        let fromEngine = Data(#"{"kind":"strong","text":"a\nb","children":[{"kind":"text","text":"a"},{"kind":"break","text":"\n"},{"kind":"text","text":"b"}]}"#.utf8)
+        let run = try JSONDecoder().decode(RichTextRun.self, from: fromEngine)
+        #expect(ComponentStructureEditBuilder.wireRuns(run).count == 3)
+    }
+
+    @Test("an empty paragraph is a text block, so it can be typed in (#2831)")
+    func emptyParagraphIsText() throws {
+        let model = PageModelBlockAdapter.adapt(page([node("n1", .element, tag: "p", runs: [])]))
+        #expect(model.blocks["n1"]?.kind == .text)
+        #expect(model.blocks["n1"]?.richText == [])
+    }
+
+    @Test("plain text becomes one run for each line")
+    func plainTextLines() {
+        #expect(RichTextRun.plain("One\n\nTwo\n") == [
+            RichTextRun(kind: .text, text: "One"), .lineBreak, .lineBreak, RichTextRun(kind: .text, text: "Two"),
+        ])
+        #expect(RichTextRun.plain("One") == [RichTextRun(kind: .text, text: "One")])
+    }
+
+    @Test("plain text has a newline for a line break, and a space for a line wrap in the source")
+    func plainTextOfRuns() {
+        let address = RichTextRun(kind: .strong, text: "", children: [
+            RichTextRun(kind: .text, text: "1 Main St "), .lineBreak, RichTextRun(kind: .text, text: "\n  Clara"),
+        ])
+        let runs = [RichTextRun(kind: .text, text: "\n  We are open daily and\r\n  closed on "), RichTextRun(kind: .em, text: " Mondays"),
+                    RichTextRun(kind: .text, text: ".\u{a0}\n"), .lineBreak, .lineBreak, address, RichTextRun(kind: .text, text: "\n")]
+        #expect(RichTextRun.plainText(runs) == "We are open daily and closed on Mondays.\u{a0}\n\n1 Main St\nClara")
+        #expect(RichTextRun.plainText([]) == "")
+    }
+
+    @Test("a copied block keeps its line breaks and nested formats")
+    func clipboardKeepsLineBreaks() {
+        let bold = RichTextRun(kind: .strong, text: "a\nb", children: [
+            RichTextRun(kind: .em, text: "a"), .lineBreak, RichTextRun(kind: .text, text: "b"),
+        ])
+        let block = BlockNode(id: "n1", kind: .text, componentName: "p", props: [:], slots: [:], sourceSpan: [0, 1], richText: [bold])
+        let copy = WYSIWYGBlockClipboardWriter.render(block)
+        #expect(copy.html == "<p><strong><em>a</em><br>b</strong></p>")
+        #expect(copy.plainText == "a\nb")
     }
 
     @Test func nestedRunsRoundTripToTheSidecarsFlatRuns() {

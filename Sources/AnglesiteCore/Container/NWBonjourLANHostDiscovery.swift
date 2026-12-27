@@ -77,7 +77,9 @@ public final class NWBonjourLANHostDiscovery: LANHostDiscovering, @unchecked Sen
     /// then delivers the whole accumulated set at once — the coordinator (Task 5) only ever needs
     /// "what's visible right now," not incremental diffs.
     private func resolveAll(_ results: Set<NWBrowser.Result>, onUpdate: @escaping @Sendable ([DiscoveredLANHost]) -> Void) {
-        var hosts: [DiscoveredLANHost] = []
+        // `queue` is serial and runs every `resolve` completion and the `notify` block below, so
+        // nothing reads or writes this at the same time as something else.
+        nonisolated(unsafe) var hosts: [DiscoveredLANHost] = []
         let group = DispatchGroup()
         for result in results {
             guard case .service(let name, let type, let domain, _) = result.endpoint,
@@ -112,7 +114,7 @@ public final class NWBonjourLANHostDiscovery: LANHostDiscovering, @unchecked Sen
     /// forever, silently dropping the whole batch (see `resolveTimeout`'s doc comment).
     private func resolve(
         name: String, type: String, domain: String, txtRecord: NWTXTRecord,
-        completion: @escaping (DiscoveredLANHost?) -> Void
+        completion: @escaping @Sendable (DiscoveredLANHost?) -> Void
     ) {
         let endpoint = NWEndpoint.service(name: name, type: type, domain: domain, interface: nil)
         let connection = NWConnection(to: endpoint, using: .tcp)
@@ -127,8 +129,8 @@ public final class NWBonjourLANHostDiscovery: LANHostDiscovering, @unchecked Sen
         // SAME `stateUpdateHandler`, which would otherwise fall into `.failed, .cancelled` and
         // call `finish(nil)` a second time. Both the state-update handler and the timeout below
         // run on `queue` (a serial queue), so this plain `Bool` needs no separate lock.
-        var didComplete = false
-        let finish: (DiscoveredLANHost?) -> Void = { [weak self] host in
+        nonisolated(unsafe) var didComplete = false
+        let finish: @Sendable (DiscoveredLANHost?) -> Void = { [weak self] host in
             guard !didComplete else { return }
             didComplete = true
             if let self {

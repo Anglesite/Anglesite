@@ -1,8 +1,8 @@
 import Foundation
 
 /// On-device–suggested short copy (SEO meta description) for a newly created page or post.
-/// Non-gated so `NativeContentOperations` and CI-run tests can reference it regardless of
-/// toolchain; the `@Generable` counterpart (`GeneratedPageCopySuggestion`) lives behind the
+/// Non-gated so `NativeContentOperations` and CI-run tests can reference it on every
+/// platform; the `@Generable` counterpart (`GeneratedPageCopySuggestion`) lives behind the
 /// FoundationModels gate.
 public struct PageCopySuggestion: Equatable, Sendable {
     /// The suggested SEO meta description, ready to write into the page's `description:`
@@ -25,7 +25,7 @@ public protocol PageCopyGenerating: Sendable {
     func suggestDescription(title: String, siteID: String, siteDirectory: URL) async -> PageCopySuggestion?
 }
 
-/// Fallback conformer used when `FoundationModels` isn't compiled in (CI / pre-Xcode-27).
+/// Fallback conformer used when `FoundationModels` isn't compiled in (Linux and Windows).
 public struct NoopPageCopyGenerator: PageCopyGenerating {
     /// Creates the no-op generator. Stateless.
     public init() {}

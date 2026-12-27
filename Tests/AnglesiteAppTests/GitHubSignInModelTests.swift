@@ -74,7 +74,7 @@ import AnglesiteTestSupport
     /// instead of hanging it).
     static func settle(
         _ model: GitHubSignInModel,
-        while busy: (GitHubSignInModel.State) -> Bool = GitHubSignInModelTests.isWorking
+        while busy: @MainActor (GitHubSignInModel.State) -> Bool = GitHubSignInModelTests.isWorking
     ) async {
         for _ in 0..<1_000 where busy(model.state) { await Task.yield() }
     }

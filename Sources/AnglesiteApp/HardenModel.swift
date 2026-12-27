@@ -206,7 +206,7 @@ final class HardenModel {
             message: OwnerPhrasing.compose(
                 happened: CloudflareTokenMessage.notFound,
                 safe: step.safe,
-                next: String(localized: "Sign in to Cloudflare in Settings, then try again.")))
+                next: String(localized: "Open Settings ▸ Advanced to sign in, then try again.")))
     }
 
     /// No Cloudflare zone matched the typed address. Nothing was thrown, so the words and the

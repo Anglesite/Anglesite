@@ -27,6 +27,7 @@ struct ContactsView: View {
         }
         .navigationSubtitle("Contacts")
         .task { if contacts.loadState == .idle { await contacts.reload() } }
+        .task { await contacts.loadPrivateFeedAddress() }
         .sheet(isPresented: $isPresentingAddSheet) {
             ContactEditSheet(title: "Add Contact", meText: "", displayName: "") { me, displayName in
                 await contacts.add(me: me, displayName: displayName)
@@ -70,6 +71,10 @@ struct ContactsView: View {
                 writeFailureBanner(writeFailure)
             }
 
+            if let address = contacts.privateFeedAddress {
+                privateFeedSection(address.absoluteString)
+            }
+
             if !contacts.suggestions.isEmpty {
                 suggestionsSection
             }
@@ -84,6 +89,30 @@ struct ContactsView: View {
                 }
             }
         }
+    }
+
+    /// The one place that names the site's private feed (#2733): its public pages don't, so the
+    /// owner has to send the address to a contact.
+    private func privateFeedSection(_ address: String) -> some View {
+        VStack(alignment: .leading, spacing: 4) {
+            Text("Private Feed").font(.subheadline).foregroundStyle(.secondary)
+            HStack {
+                Text(verbatim: address)
+                    .textSelection(.enabled)
+                Spacer()
+                Button("Copy Address") {
+                    NSPasteboard.general.clearContents()
+                    NSPasteboard.general.setString(address, forType: .string)
+                }
+                .accessibilityIdentifier(AXID.contactsCopyPrivateFeedAddress)
+            }
+            Text("Send this address to a contact. In a feed reader that can sign in, such as Anglesite's Reader, it shows your restricted posts.")
+                .font(.caption)
+                .foregroundStyle(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+        .padding(.horizontal)
+        .padding(.bottom, 8)
     }
 
     @ViewBuilder

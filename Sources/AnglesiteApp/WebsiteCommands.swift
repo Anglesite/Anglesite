@@ -58,21 +58,25 @@ struct WebsiteCommands: Commands {
 
             // "Publish" is the user-facing verb (Personal Publishing OS, #334); the
             // pre-deploy check still gates it, no override (spec §2.9).
-            Button("Publish Site…") { model?.deploySite() }
+            Button("Publish Site…") { model?.publishing.deploySite() }
                 .keyboardShortcut("p", modifiers: [.command, .shift])
                 .disabled(model?.canRunDeploy != true)
 
+            // #2781: enabled for every site. The sheet says why when a site can't have drafts.
+            Button("Share a Draft…") { model?.publishing.showShareDraft() }
+                .disabled(model?.publishing.canShareDraft != true)
+
             // #2213: hold background publishing, per site, across relaunches. One item that
             // names what it will do, the way Mac menus toggle a state.
-            if model?.isPublishingPaused == true {
-                Button("Resume Publishing") { model?.resumePublishing() }
-                    .disabled(model?.canResumePublishing != true)
+            if model?.publishing.isPublishingPaused == true {
+                Button("Resume Publishing") { model?.publishing.resumePublishing() }
+                    .disabled(model?.publishing.canResumePublishing != true)
             } else {
-                Button("Pause Automatic Publishing") { model?.pauseAutomaticPublishing() }
-                    .disabled(model?.canPauseAutomaticPublishing != true)
+                Button("Pause Automatic Publishing") { model?.publishing.pauseAutomaticPublishing() }
+                    .disabled(model?.publishing.canPauseAutomaticPublishing != true)
             }
-            Button("Earlier Versions…") { model?.showEarlierVersions() }
-                .disabled(model?.canShowEarlierVersions != true)
+            Button("Earlier Versions…") { model?.publishing.showEarlierVersions() }
+                .disabled(model?.publishing.canShowEarlierVersions != true)
 
             Button("Recheck Readiness") { model?.recheckHealth() }
                 .disabled(model?.canRecheckHealth != true)
@@ -110,22 +114,26 @@ struct WebsiteCommands: Commands {
             Button("Move from Mastodon…") { model?.mastodonMove.open() }
                 .disabled(model?.canMoveFromMastodon != true)
 
+            // #2693: makes pages for the public posts of an old account, from its archive.
+            Button("Keep Old Mastodon Posts…") { model?.oldPosts.open() }
+                .disabled(model?.canKeepOldPosts != true)
+
             // #2556: branded QR codes that open the site's public pages.
             Button("QR Codes…") { model?.openQRCodes() }
                 .disabled(model?.canMakeQRCode != true)
 
             // Ellipsis items open a sheet for further input, per the HIG.
-            Button("Harden…") { model?.harden.openSheet() }
-                .disabled(model?.canRunHarden != true)
+            Button("Harden…") { model?.domainTools.harden.openSheet() }
+                .disabled(model?.domainTools.canRunHarden != true)
 
-            Button("AI Search…") { model?.aiSearch.openSheet() }
-                .disabled(model?.canRunAISearch != true)
+            Button("AI Search…") { model?.domainTools.aiSearch.openSheet() }
+                .disabled(model?.domainTools.canRunAISearch != true)
 
-            Button("Agent Readiness…") { model?.agentReadiness.openSheet() }
-                .disabled(model?.canRunAgentReadiness != true)
+            Button("Agent Readiness…") { model?.domainTools.agentReadiness.openSheet() }
+                .disabled(model?.domainTools.canRunAgentReadiness != true)
 
-            Button("Onion Routing…") { model?.onionRouting.openSheet() }
-                .disabled(model?.canRunOnionRouting != true)
+            Button("Onion Routing…") { model?.domainTools.onionRouting.openSheet() }
+                .disabled(model?.domainTools.canRunOnionRouting != true)
 
             Button("Safari Verification…") { model?.safariVerification.openSheet() }
                 .disabled(model?.canRunSafariVerification != true)
@@ -135,14 +143,14 @@ struct WebsiteCommands: Commands {
 
             Divider()
 
-            Button("Domain…") { model?.domain.openSheet() }
-                .disabled(model?.canOpenDomain != true)
+            Button("Domain…") { model?.domainTools.domain.openSheet() }
+                .disabled(model?.domainTools.canOpenDomain != true)
 
-            Button("Connect a Domain…") { model?.connectDomain.openSheet() }
+            Button("Connect a Domain…") { model?.domainTools.connectDomain.openSheet() }
                 .disabled(model?.site == nil)
 
-            Button("Email Setup…") { model?.presentEmailSetup() }
-                .disabled(model?.canOpenEmailSetup != true)
+            Button("Email Setup…") { model?.domainTools.presentEmailSetup() }
+                .disabled(model?.domainTools.canOpenEmailSetup != true)
 
             Button("Add Integration…") { model?.openIntegrationWizard() }
                 .disabled(model?.canOpenIntegrationWizard != true)

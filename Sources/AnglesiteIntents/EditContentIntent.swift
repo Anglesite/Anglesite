@@ -17,21 +17,25 @@ public struct EditContentIntent: AppIntent {
     public static let title: LocalizedStringResource = "Edit Content"
     /// Longer explanation shown under the action in the Shortcuts editor.
     public static let description = IntentDescription(
-        "Apply a natural-language edit to an onscreen element of a site."
+        "Change a part of the page that you see in Anglesite. Say the change in your own words."
     )
+    /// Runs only for someone who can unlock the device, because the change can reach visitors
+    /// (#2755). The system's default also runs an intent on a locked device.
+    public static let authenticationPolicy: IntentAuthenticationPolicy = .requiresAuthentication
 
     /// The target element, resolved by Siri from "this heading" / "that image" via
     /// `appEntityUIElementProvider` (B.4 / #148). Transient — only resolvable while the
     /// WKWebView is still showing the page that produced it (see ``ElementEntity``).
-    @Parameter(title: "Element") public var element: ElementEntity
+    @Parameter(title: "Element", description: "The part of the page to change.") public var element: ElementEntity
     /// The user's spoken change request, kept as raw natural language; the on-device
     /// interpreter (not Siri parameter resolution) turns it into a structured op.
     @Parameter(
         title: "Change",
-        description: "A natural-language description of the change to apply, e.g. make it bigger or change the color to teal."
+        description: "The change, in your own words, for example “make it bigger” or “change the color to teal”."
     ) public var instruction: String
     @Dependency private var bridge: IntentEditBridge
     @Dependency private var interpreter: any EditInterpreting
+    @Dependency private var graph: SiteContentGraph
 
     /// AppIntents requires a parameterless initializer; the framework populates `@Parameter`s
     /// after construction.
@@ -113,6 +117,14 @@ public struct EditContentIntent: AppIntent {
                 ContentDialogs.editReply(preview, displayName: element.displayName, wrote: false)))
         }
 
+        // The owner knows the page by its title, not by its file (#2756). A test that binds a bridge
+        // but no graph has no `@Dependency` to read, so the page is then named by its address.
+        let graph = ContentGraphOverride.scoped ?? (IntentEditBridgeOverride.scoped == nil ? self.graph : nil)
+        let page = ContentDialogs.pageName(
+            path: element.pagePath,
+            pages: await graph?.pages(for: element.siteID) ?? [],
+            posts: await graph?.posts(for: element.siteID) ?? [])
+
         // 3. Confirm (decline -> exit before apply; tree untouched).
         let decision = ConfirmationOverride.scoped
         if let decision {
@@ -125,7 +137,7 @@ public struct EditContentIntent: AppIntent {
             try await requestConfirmation(dialog: IntentDialog(stringLiteral:
                 ContentDialogs.editConfirmation(
                     edit: interpreted,
-                    pagePath: element.pagePath,
+                    page: page,
                     before: preview.before,
                     after: preview.after
                 )
@@ -152,7 +164,7 @@ public struct EditContentIntent: AppIntent {
             await EditIntentDialogs.logFailure("the edit to \(element.displayName) failed: \(detail)", siteID: element.siteID)
         }
         return .result(dialog: IntentDialog(stringLiteral:
-            ContentDialogs.editReply(reply, displayName: element.displayName)))
+            ContentDialogs.editReply(reply, displayName: element.displayName, page: page)))
     }
 
     /// Whether `reply` reports an interrupted edit rather than a real failure. `MCPApplyEditRouter`
@@ -165,30 +177,37 @@ public struct EditContentIntent: AppIntent {
 
 // `LongRunningIntent` + `CancellableIntent` gate the MCP-spawn-on-first-edit budget the way
 // `AddPageIntent` / `AddPostIntent` do (see `ContentIntents.swift`).
-//
-// **Why the `#if compiler(>=6.4)` guard is load-bearing.** `Package.swift` only includes the
-// `AnglesiteIntentsTests` test target when `compiler(>=6.4)`. The `AnglesiteIntents` library
-// target itself, however, compiles on whatever toolchain `swift build` is using -- including
-// the Xcode 26.3 / Swift 6.3 CI runner that GH's `macos-15` provides today (the runner that
-// runs `swift test` against `AnglesiteCoreTests` and `AnglesiteBridgeTests`). `LongRunningIntent`
-// and `CancellableIntent` are macOS 26+ symbols not present on that toolchain, so an
-// unconditional conformance would fail to compile in CI. Same gate as the create intents.
-// Tracking removal in #128 once GH's runner ships Xcode 27.
-#if compiler(>=6.4)
 extension EditContentIntent: LongRunningIntent, CancellableIntent {}
-#endif
 
 // MARK: - Dialog formatting (pure, unit-testable)
 
 extension ContentDialogs {
-    /// `.applied`-status dialog. Mentions the file the patch landed on when the plugin reports
-    /// one (so "edit this heading" -> "Edited h1 -- Welcome in src/pages/about.astro.") and falls
-    /// back to a shorter form otherwise.
-    public static func editApplied(displayName: String, file: String?) -> String {
-        if let file, !file.isEmpty {
-            return "Edited \(displayName) in \(file)."
+    /// What a question or a result calls the page that the owner looks at: its title, never its
+    /// file (#2756). `path` is an element's `pagePath`, which is the page's address or its file in
+    /// `Source/`.
+    public static func pageName(
+        path: String, pages: [SiteContentGraph.Page], posts: [SiteContentGraph.Post]
+    ) -> String {
+        // The preview reports `/about/`, and the graph holds `/about`.
+        func address(_ route: String) -> String {
+            route.count > 1 && route.hasSuffix("/") ? String(route.dropLast()) : route
         }
-        return "Edited \(displayName)."
+        let page = pages.first { $0.filePath == path || address($0.route) == address(path) }
+        let route = address(page?.route ?? path)
+        if route == "/" { return "the home page" }
+        if let title = page?.title, !title.isEmpty { return "the page “\(PublicChangeDialogs.clip(title))”" }
+        // The preview reports a post's address, not its file.
+        let post = posts.first { $0.filePath == path || postAddress(for: $0).map(address) == address(path) }
+        if let post {
+            return "the post “\(PublicChangeDialogs.clip(post.title))”"
+        }
+        return route.hasPrefix("/") ? "the page at \(route)" : "this page"
+    }
+
+    /// `.applied`-status dialog: "Edited h1 — Welcome on the page “About”." `page` comes from
+    /// ``pageName(path:pages:posts:)``.
+    public static func editApplied(displayName: String, page: String) -> String {
+        "Edited \(displayName) on \(page)."
     }
 
     /// `.failed`/`.preview`-status dialog (#2292): owner copy from `EditIntentDialogs`, which
@@ -218,37 +237,34 @@ extension ContentDialogs {
         "Lost track of \(displayName) \u{2014} try selecting it again."
     }
 
-    /// Confirmation summary shown before a Siri-driven edit mutates source files (#239).
-    /// Names the element, the page it lives on, and the requested change so the user can
-    /// review before confirming. App-only summary -- a structured diff is a deferred follow-up
-    /// gated on a plugin `apply_edit` dry-run.
-    public static func editConfirmation(displayName: String, pagePath: String, instruction: String) -> String {
-        let change = instruction.trimmingCharacters(in: .whitespacesAndNewlines)
-        return "Update \(displayName) on \(pagePath)? Change: \(change)."
-    }
-
     /// Before/after confirmation summary (#251). Spoken-friendly per kind; long fragments are
-    /// truncated so Siri doesn't read paragraphs. Sourced from the plugin dry-run preview.
-    public static func editConfirmation(edit: InterpretedEdit, pagePath: String, before: String?, after: String?) -> String {
-        func clip(_ s: String, _ n: Int = 60) -> String { s.count <= n ? s : String(s.prefix(n)) + "\u{2026}" }
+    /// truncated so Siri doesn't read paragraphs. Sourced from the plugin dry-run preview. `page`
+    /// comes from ``pageName(path:pages:posts:)``.
+    public static func editConfirmation(edit: InterpretedEdit, page: String, before: String?, after: String?) -> String {
+        func clip(_ s: String) -> String { PublicChangeDialogs.clip(s) }
+        let question: String
         switch edit.kind {
         case .text:
             if let b = before, let a = after {
-                return "Change the text from \"\(clip(b))\" to \"\(clip(a))\" on \(pagePath)?"
+                question = "Change the text from \"\(clip(b))\" to \"\(clip(a))\" on \(page)?"
+            } else {
+                question = "Change the text to \"\(clip(edit.newText ?? ""))\" on \(page)?"
             }
-            return "Change the text to \"\(clip(edit.newText ?? ""))\" on \(pagePath)?"
         case .attribute:
             let name = edit.attributeName ?? "attribute"
-            return "Change \(name) to \"\(clip(edit.attributeValue ?? ""))\" on \(pagePath)?"
+            question = "Change \(name) to \"\(clip(edit.attributeValue ?? ""))\" on \(page)?"
         case .style:
-            return "Set \(edit.styleProperty ?? "style") to \(clip(edit.styleValue ?? "")) on \(pagePath)?"
+            question = "Set \(edit.styleProperty ?? "style") to \(clip(edit.styleValue ?? "")) on \(page)?"
         }
+        return PublicChangeDialogs.ask(question)
     }
 
     /// Dispatch on the reply status. Single entry point the intent's `perform()` uses.
-    public static func editReply(_ reply: EditReply, displayName: String, wrote: Bool = true) -> String {
+    public static func editReply(
+        _ reply: EditReply, displayName: String, page: String = "this page", wrote: Bool = true
+    ) -> String {
         switch reply.status {
-        case .applied: return editApplied(displayName: displayName, file: reply.file)
+        case .applied: return editApplied(displayName: displayName, page: page)
         case .failed: return editFailed(reply, displayName: displayName, wrote: wrote)
         case .ambiguous: return editAmbiguous(displayName: displayName)
         case .preview:

@@ -161,6 +161,21 @@ final class PlistEditorModel {
     /// The owner summary of `externalLinkCheckFailure`; `externalLinkCheckErrorDetail` holds its Show Details text (#2292).
     var externalLinkCheckError: String? { externalLinkCheckFailure?.summary }
     var externalLinkCheckErrorDetail: String? { externalLinkCheckFailure?.detail }
+    /// Whether links to other sites are kept working with the Internet Archive's copies (#2807) —
+    /// `Config/`-backed (`SiteSettings.linkArchiveEnabled`), read by `LinkArchiveKeeper`. Off until
+    /// the owner turns it on, because it sends the links' addresses to another organization.
+    private(set) var linkArchiveEnabled = false
+    /// Whether this kind of site can have it: the copies go in when the site is built, and an EmDash
+    /// site renders its pages on request.
+    private(set) var isLinkArchiveAvailable = false
+    /// The sites it leaves out, as the owner types them, with commas between them.
+    var linkArchiveExcludedSites = ""
+    private(set) var savedLinkArchiveExcludedSites = ""
+    private(set) var isSavingLinkArchive = false
+    private(set) var linkArchiveFailure: OwnerFacingCopy.Failure?
+    /// The owner summary of `linkArchiveFailure`; `linkArchiveErrorDetail` holds its Show Details text (#2292).
+    var linkArchiveError: String? { linkArchiveFailure?.summary }
+    var linkArchiveErrorDetail: String? { linkArchiveFailure?.detail }
     var mtaStsSettings = MTAStsPolicyAsset.Settings()
     private(set) var savedMtaStsSettings = MTAStsPolicyAsset.Settings()
     private(set) var mtaStsFailure: OwnerFacingCopy.Failure?
@@ -275,6 +290,30 @@ final class PlistEditorModel {
     /// The most recently loaded `SiteSettings`, the base for toggle read-modify-write saves.
     private var workerSettings = SiteSettings()
 
+    /// A switch in the Workers tab, for a feature that runs in the site's Worker.
+    enum ServerFeature: Equatable {
+        case worker(id: String)
+        case inboxCapture
+    }
+
+    /// The question whether to add Anglesite's server code to a site that has none (#2773).
+    struct ServerCodeOffer: Equatable {
+        /// What a yes also turns on; `nil` when the owner asked for the code alone.
+        let feature: ServerFeature?
+        /// The site's own files that the code replaces, by path in the site.
+        let replacing: [String]
+    }
+
+    /// Whether the site has no server code yet, so that no feature in the tab can run.
+    private(set) var needsServerCode = false
+    /// The open question, `nil` when there is none.
+    private(set) var serverCodeOffer: ServerCodeOffer?
+    private(set) var isAddingServerCode = false
+    private let templateDirectory: URL?
+    /// Called once the server code is in the site's history, to bring it to the running preview.
+    /// ``onActiveWorkersChanged`` then starts it there.
+    private let onServerCodeAdded: () async -> Void
+
     /// The Inbox Capture section's "forward to email" text field (#1570) — pre-filled by
     /// `loadWorkers()` from `DeployCoordinator.resolveInboxForwardEmail` (`anglesite.json`'s
     /// `email.inboxForwardAddress`). Mutable, like `activityPubUsername`, so the Workers tab can
@@ -314,6 +353,10 @@ final class PlistEditorModel {
     /// `.site-config` — see `PostingAppAccess`. Loaded by `loadWorkers()`.
     private(set) var allowsMorePostingApps = false
     private(set) var postingAppsFailure: OwnerFacingCopy.Failure?
+    /// Whether Mastodon apps may also post, follow and change the profile, from `.site-config` — see
+    /// `MastodonAppAccess`. Loaded by `loadWorkers()`.
+    private(set) var allowsMastodonAppChanges = false
+    private(set) var mastodonAppsFailure: OwnerFacingCopy.Failure?
     /// The Workers tab's box with the password for signing in to the site (#2707).
     let ownerPassword: OwnerPasswordModel
 
@@ -356,6 +399,9 @@ final class PlistEditorModel {
     var isDirty: Bool { entries != savedEntries && loadError == nil && !isLoading }
     var isAnalyticsDirty: Bool { analyticsSettings != savedAnalyticsSettings && loadError == nil && !isLoading }
     var isLangDirty: Bool { langSettings != savedLangSettings && loadError == nil && !isLoading }
+    var isLinkArchiveDirty: Bool {
+        linkArchiveExcludedSites != savedLinkArchiveExcludedSites && loadError == nil && !isLoading
+    }
     var isRedirectsDirty: Bool { redirectEntries != savedRedirectEntries && loadError == nil && !isLoading }
     var isUTMCodesDirty: Bool { utmCampaigns != savedUTMCampaigns && loadError == nil && !isLoading }
     var isLicensingDirty: Bool { licensingPolicy != savedLicensingPolicy && loadError == nil && !isLoading }
@@ -395,6 +441,8 @@ final class PlistEditorModel {
          workerCatalogProvider: (@Sendable () async -> [WorkerDescriptor])? = nil,
          graphSnapshotProvider: @escaping @MainActor () -> SiteGraphExplorerSnapshot? = { nil },
          onActiveWorkersChanged: @escaping (SiteSettings) async -> Void = { _ in },
+         templateDirectory: URL? = TemplateRuntime.resolve().url,
+         onServerCodeAdded: @escaping () async -> Void = {},
          analyticsProvider: any CloudflareWebAnalyticsProviding = CloudflareWebAnalyticsClient(),
          rumAnalyticsProvider: any CloudflareRUMAnalyticsProviding = CloudflareRUMAnalyticsClient(),
          customAnalyticsValidator: (any CustomAnalyticsHTMLValidating)? = nil,
@@ -433,6 +481,8 @@ final class PlistEditorModel {
         }
         self.graphSnapshotProvider = graphSnapshotProvider
         self.onActiveWorkersChanged = onActiveWorkersChanged
+        self.templateDirectory = templateDirectory
+        self.onServerCodeAdded = onServerCodeAdded
         self.analyticsProvider = analyticsProvider
         self.rumAnalyticsProvider = rumAnalyticsProvider
         // `customAnalyticsValidator` lets tests inject a fake directly; production leaves it nil
@@ -541,10 +591,17 @@ final class PlistEditorModel {
                 let settings = (try? await SiteConfigStore(configDirectory: configDirectory).load()) ?? SiteSettings()
                 markdownForAgentsEnabled = !(settings.markdownForAgentsDisabled ?? false)
                 externalLinkCheckEnabled = settings.externalLinkCheckEnabled ?? false
+                linkArchiveEnabled = settings.linkArchiveEnabled ?? false
+                linkArchiveExcludedSites = (settings.linkArchiveExcludedSites ?? []).joined(separator: ", ")
             } else {
                 markdownForAgentsEnabled = true
                 externalLinkCheckEnabled = false
+                linkArchiveEnabled = false
+                linkArchiveExcludedSites = ""
             }
+            savedLinkArchiveExcludedSites = linkArchiveExcludedSites
+            isLinkArchiveAvailable = SiteEditingSurfaces.forSourceDirectory(sourceDirectory).staticDeploy
+            linkArchiveFailure = nil
             markdownForAgentsFailure = nil
             externalLinkCheckFailure = nil
             let lang = SiteLanguageAsset.parseSettings(from: config)
@@ -616,6 +673,9 @@ final class PlistEditorModel {
         }
         if isLangDirty {
             guard await saveLang() else { return false }
+        }
+        if isLinkArchiveDirty {
+            guard await saveLinkArchiveExcludedSites() else { return false }
         }
         if isRedirectsDirty {
             guard await saveRedirects() else { return false }
@@ -1567,6 +1627,7 @@ final class PlistEditorModel {
         inboxForwardEmailError = nil
         workerLastDeployedIDs = settings.lastDeployedWorkerIDs ?? []
         workerIssuesRelay = settings.workerIssuesRelay
+        needsServerCode = serverCodeAddition != .notNeeded
         let catalog = await workerCatalogProvider()
         let snapshot = graphSnapshotProvider()
         workerGroups = Self.workerGroups(catalog: catalog, settings: settings, snapshot: snapshot)
@@ -1579,6 +1640,8 @@ final class PlistEditorModel {
         movedFromFailure = nil
         allowsMorePostingApps = PostingAppAccess.bearerTokensSince(siteDirectory: sourceDirectory) != nil
         postingAppsFailure = nil
+        allowsMastodonAppChanges = MastodonAppAccess.writesSince(siteDirectory: sourceDirectory) != nil
+        mastodonAppsFailure = nil
         refreshOwnerPassword()
         // `actorURL` is nilable here (an unresolvable/malformed site URL doesn't skip the check,
         // it just narrows it to the local outbox ledger) — see `isActivityPubHandleLocked`'s own
@@ -1611,18 +1674,18 @@ final class PlistEditorModel {
         activityPubUsernameError = nil
         let normalized = trimmed.lowercased()
         let defaultUsername = DeployCoordinator.defaultActivityPubUsername(siteDirectory: sourceDirectory)
-        let configURL = sourceDirectory.appendingPathComponent(".site-config")
-        let existing = (try? String(contentsOf: configURL, encoding: .utf8)) ?? ""
-        let updated: String
-        if normalized.isEmpty || normalized == defaultUsername {
-            updated = SiteConfigFile.remove(["AP_USERNAME"], from: existing)
-            activityPubUsername = defaultUsername ?? ""
-        } else {
-            updated = SiteConfigFile.upsert([("AP_USERNAME", normalized)], into: existing)
-            activityPubUsername = normalized
+        let usesDefault = normalized.isEmpty || normalized == defaultUsername
+        do {
+            try SiteConfigFile.update(in: sourceDirectory) {
+                $0 = usesDefault
+                    ? SiteConfigFile.remove(["AP_USERNAME"], from: $0)
+                    : SiteConfigFile.upsert([("AP_USERNAME", normalized)], into: $0)
+            }
+            activityPubUsername = usesDefault ? defaultUsername ?? "" : normalized
+        } catch {
+            // The field keeps what the owner typed, so they can try again.
+            activityPubUsernameError = String(localized: "Anglesite couldn't save your handle. Try again.")
         }
-        guard updated != existing else { return }
-        try? updated.write(to: configURL, atomically: true, encoding: .utf8)
     }
 
     /// Looks up the account typed in the Moved From field and adds its actor IRI to `.site-config`
@@ -1654,11 +1717,10 @@ final class PlistEditorModel {
     @discardableResult
     private func updateMovedFromAccounts(_ edit: (String) -> String) -> Bool {
         do {
-            let existing = try WebsiteAnalyticsAsset.loadConfig(siteDirectory: sourceDirectory)
-            let updated = edit(existing)
-            if updated != existing {
-                try updated.write(
-                    to: sourceDirectory.appendingPathComponent(".site-config"), atomically: true, encoding: .utf8)
+            var updated = ""
+            try SiteConfigFile.update(in: sourceDirectory) {
+                $0 = edit($0)
+                updated = $0
             }
             movedFromAccounts = MovedFromAccounts.entries(in: updated)
             movedFromFailure = nil
@@ -1673,17 +1735,30 @@ final class PlistEditorModel {
         }
     }
 
-    /// Lets in, or keeps out, posting apps that can't bind their sign-in to one device (#2686). It
-    /// takes effect at the next publish. An unreadable `.site-config` fails here rather than being
-    /// replaced by one that holds only this line.
+    /// Edits `.site-config` for a setting that takes effect at the next publish.
+    private func updateSiteConfig(_ edit: (String) -> String) throws {
+        try SiteConfigFile.update(in: sourceDirectory) { $0 = edit($0) }
+    }
+
+    /// Lets Mastodon apps make changes, or only read the account.
+    func setAllowsMastodonAppChanges(_ isAllowed: Bool) {
+        do {
+            try updateSiteConfig { MastodonAppAccess.setting(isAllowed, in: $0) }
+            allowsMastodonAppChanges = isAllowed
+            mastodonAppsFailure = nil
+        } catch {
+            mastodonAppsFailure = OwnerFacingCopy.failure(
+                String(localized: "Anglesite couldn't save the setting for Mastodon apps."),
+                safe: String(localized: "Your published site is unchanged."),
+                next: String(localized: "Try again."),
+                error: error)
+        }
+    }
+
+    /// Lets in, or keeps out, posting apps that can't bind their sign-in to one device (#2686).
     func setAllowsMorePostingApps(_ isAllowed: Bool) {
         do {
-            let existing = try WebsiteAnalyticsAsset.loadConfig(siteDirectory: sourceDirectory)
-            let updated = PostingAppAccess.setting(isAllowed, in: existing)
-            if updated != existing {
-                try updated.write(
-                    to: sourceDirectory.appendingPathComponent(".site-config"), atomically: true, encoding: .utf8)
-            }
+            try updateSiteConfig { PostingAppAccess.setting(isAllowed, in: $0) }
             allowsMorePostingApps = isAllowed
             postingAppsFailure = nil
         } catch {
@@ -1717,19 +1792,148 @@ final class PlistEditorModel {
         URL(string: account).flatMap(ActorHandle.derive(from:)) ?? DisplayString.safe(account)
     }
 
-    /// Persists a settings-activated worker toggle immediately (design doc §8): read-modify-write
-    /// of `Config/settings.plist` so concurrently written fields (e.g. a deploy updating
-    /// `lastDeployedWorkerIDs`) aren't clobbered, then notifies the runtime so a live local
-    /// `cf dev` session restarts with the new active set (§7).
-    ///
-    /// Also write-throughs the new `activeWorkerIDs` into `Source/anglesite.json`'s `workers.active`
-    /// declaration (#1172, `DeployCoordinator.syncWorkerActivationToAnglesiteJSON`) — best-effort,
-    /// like every other `anglesite.json` write-through: a git-tracked-file write failure must never
-    /// turn an already-succeeded `Config/` toggle into a reported failure.
-    ///
-    /// Toggles from `DeployCoordinator.toggledActiveWorkerIDs`'s resolved base, not `Config/`'s raw
-    /// `activeWorkerIDs` (#1172 review follow-up) — see that function's doc comment for why a plain
-    /// `Config/`-only toggle would silently drop a trusted hand edit to the declaration.
+    // MARK: Server code (#2773)
+
+    private var serverCodeAddition: StaticSiteWorker.Addition {
+        StaticSiteWorker.addition(sourceDirectory: sourceDirectory, templateDirectory: templateDirectory)
+    }
+
+    /// Turns a feature on or off. On a site without server code, turning one on asks the owner first
+    /// whether to add it, and the feature stays off until the answer is yes.
+    func setFeature(_ feature: ServerFeature, isOn: Bool) async {
+        if isOn, supportsWorkers, configDirectory != nil, !hasServerCode(orAskFor: feature) { return }
+        switch feature {
+        case .worker(let id): await setWorkerActive(id, isOn: isOn)
+        case .inboxCapture: await setInboxCaptureEnabled(isOn)
+        }
+    }
+
+    /// Asks the owner whether to add the server code, for a feature that is on already.
+    func offerServerCode() {
+        _ = hasServerCode(orAskFor: nil)
+    }
+
+    func dismissServerCodeOffer() {
+        serverCodeOffer = nil
+    }
+
+    /// The owner's yes to `offer`: adds the server code, then turns on the feature that needs it.
+    func addServerCode(_ offer: ServerCodeOffer) async {
+        serverCodeOffer = nil
+        guard !isAddingServerCode, let configDirectory, let templateDirectory else { return }
+        isAddingServerCode = true
+        defer { isAddingServerCode = false }
+        do {
+            try await StaticSiteWorker.add(
+                replacing: offer.replacing, sourceDirectory: sourceDirectory, configDirectory: configDirectory,
+                templateDirectory: templateDirectory)
+        } catch {
+            needsServerCode = serverCodeAddition != .notNeeded
+            showServerCodeFailure(Self.serverCodeFailure(error), for: offer.feature)
+            return
+        }
+        needsServerCode = false
+        showServerCodeFailure(nil, for: offer.feature)
+        await onServerCodeAdded()
+        if case .worker(let id)? = offer.feature {
+            await setWorkerActive(id, isOn: true)
+            return
+        }
+        // Features that are on already couldn't run in the preview without the code.
+        await onActiveWorkersChanged(workerSettings)
+        if offer.feature == .inboxCapture { await setInboxCaptureEnabled(true) }
+    }
+
+    /// `true` when the site has server code. If not, asks whether to add it, or says why the site
+    /// can't have it.
+    private func hasServerCode(orAskFor feature: ServerFeature?) -> Bool {
+        switch serverCodeAddition {
+        case .notNeeded:
+            needsServerCode = false
+            return true
+        case .available(let replacing):
+            showServerCodeFailure(nil, for: feature)
+            if !isAddingServerCode { serverCodeOffer = ServerCodeOffer(feature: feature, replacing: replacing) }
+        case .blocked(let blocker):
+            showServerCodeFailure(Self.serverCodeFailure(blocker), for: feature)
+        }
+        needsServerCode = true
+        return false
+    }
+
+    /// Beside the switch that the owner used.
+    private func showServerCodeFailure(_ failure: OwnerFacingCopy.Failure?, for feature: ServerFeature?) {
+        if feature == .inboxCapture { inboxCaptureFailure = failure } else { workersFailure = failure }
+    }
+
+    /// What the question says under its title.
+    static func serverCodeMessage(for offer: ServerCodeOffer) -> String {
+        var parts = [String(localized: "The features in Workers need it. Anglesite adjusts this site's build settings for it and keeps it up to date from now on. Visitors see no change until you publish.")]
+        if !offer.replacing.isEmpty {
+            let files = offer.replacing.map(DisplayString.safe).formatted(.list(type: .and))
+            parts.append(String(localized: "Anglesite replaces these files of this site: \(files). Your copies stay in the site's history."))
+        }
+        return parts.joined(separator: "\n\n")
+    }
+
+    private static func serverCodeFailure(_ blocker: StaticSiteWorker.Blocker) -> OwnerFacingCopy.Failure {
+        switch blocker {
+        case .packages([]):
+            OwnerFacingCopy.failure(
+                String(localized: "Anglesite couldn't read its own copy of the server code."),
+                safe: String(localized: "Nothing was changed."),
+                next: String(localized: "Install Anglesite again, then try again."))
+        case .packages(let names):
+            OwnerFacingCopy.failure(
+                String(localized: "This site can't have Anglesite's server code, because it doesn't have the version that Anglesite needs of: \(names.formatted(.list(type: .and)))."),
+                safe: String(localized: "Nothing was changed."))
+        case .typeScriptSettings, .buildScript:
+            OwnerFacingCopy.Failure(
+                summary: OwnerPhrasing.compose(
+                    happened: String(localized: "This site can't have Anglesite's server code, because Anglesite can't change its build settings."),
+                    safe: String(localized: "Nothing was changed.")),
+                detail: blocker == .buildScript
+                    ? "package.json: Anglesite can't add its commands to the prebuild script."
+                    : "tsconfig.json: Anglesite can't add the worker folder to the exclude list.")
+        }
+    }
+
+    private static func serverCodeFailure(_ error: any Error) -> OwnerFacingCopy.Failure {
+        switch error {
+        case StaticSiteWorker.AdditionError.siteChanged:
+            OwnerFacingCopy.failure(
+                String(localized: "This site's files changed after Anglesite asked, so it didn't add the server code."),
+                next: String(localized: "Try again."))
+        case StaticSiteWorker.AdditionError.ownFilesNotSaved:
+            OwnerFacingCopy.failure(
+                String(localized: "Anglesite couldn't save your files in the site's history, so it didn't replace them."),
+                safe: String(localized: "Nothing was changed."),
+                next: String(localized: "Try again."),
+                error: error)
+        case StaticSiteWorker.AdditionError.leftOutOfHistory(let paths):
+            OwnerFacingCopy.Failure(
+                summary: OwnerPhrasing.compose(
+                    happened: String(localized: "This site's settings keep Anglesite's server code out of its history, so it can't be published."),
+                    safe: String(localized: "Nothing was changed.")),
+                detail: ".gitignore: " + paths.joined(separator: ", "))
+        case StaticSiteWorker.AdditionError.notCommitted:
+            OwnerFacingCopy.failure(
+                String(localized: "Anglesite couldn't record the server code in the site's history, so the site doesn't use it yet."),
+                safe: String(localized: "Your published site is unchanged."),
+                next: String(localized: "Try again."),
+                error: error)
+        default:
+            OwnerFacingCopy.failure(
+                String(localized: "Anglesite couldn't add the server code to this site."),
+                safe: String(localized: "Your published site is unchanged."),
+                next: String(localized: "Try again."),
+                error: error)
+        }
+    }
+
+    /// Persists a settings-activated worker toggle immediately (design doc §8), in the settings and
+    /// in the `anglesite.json` declaration (`DeployCoordinator.setWorkers`), then notifies the
+    /// runtime so a live local `cf dev` session restarts with the new active set (§7).
     func setWorkerActive(_ workerID: String, isOn: Bool) async {
         // Defense in depth (#1683): the gated tab body never renders this toggle, so reaching
         // here means something bypassed the view. Refuse and explain rather than writing an
@@ -1740,13 +1944,10 @@ final class PlistEditorModel {
             return
         }
         guard let configDirectory else { return }
-        let store = SiteConfigStore(configDirectory: configDirectory)
-        var settings = (try? await store.load()) ?? workerSettings
-        settings.activeWorkerIDs = DeployCoordinator.toggledActiveWorkerIDs(
-            workerID: workerID, isOn: isOn, settings: settings, sourceDirectory: sourceDirectory
-        )
+        let settings: SiteSettings
         do {
-            try await store.save(settings)
+            settings = try await DeployCoordinator.setWorkers(
+                [workerID], isOn: isOn, configDirectory: configDirectory, sourceDirectory: sourceDirectory)
         } catch {
             workersFailure = OwnerFacingCopy.failure(
                 String(localized: "Anglesite couldn't save the Worker change."),
@@ -1755,9 +1956,6 @@ final class PlistEditorModel {
                 error: error)
             return
         }
-        settings = await DeployCoordinator.syncWorkerActivationToAnglesiteJSON(
-            configStore: store, sourceDirectory: sourceDirectory, settings: settings
-        )
         workerSettings = settings
         workersFailure = nil
         for groupIndex in workerGroups.indices {
@@ -1787,10 +1985,9 @@ final class PlistEditorModel {
         guard let configDirectory else { return }
         let store = SiteConfigStore(configDirectory: configDirectory)
         guard enabled else {
-            var settings = (try? await store.load()) ?? workerSettings
-            settings.inboxCaptureEnabled = false
+            let settings: SiteSettings
             do {
-                try await store.save(settings)
+                settings = try await store.update { $0.inboxCaptureEnabled = false }
             } catch {
                 inboxCaptureFailure = OwnerFacingCopy.failure(
                     String(localized: "Anglesite couldn't save the inbox capture setting."),
@@ -1811,7 +2008,7 @@ final class PlistEditorModel {
             inboxCaptureFailure = OwnerFacingCopy.failure(
                 String(localized: "Anglesite couldn't read your Cloudflare sign-in."),
                 safe: String(localized: "Nothing was changed."),
-                next: String(localized: "Sign in to Cloudflare in Settings, then try again."),
+                next: String(localized: "Sign in again in Settings ▸ Advanced, then try again."),
                 error: error)
             return
         }
@@ -1822,13 +2019,12 @@ final class PlistEditorModel {
             inboxCaptureFailure = OwnerFacingCopy.failure(CloudflareTokenMessage.notFoundWithHint)
             return
         case .notAllowed, .unknown:
-            inboxCaptureFailure = OwnerFacingCopy.failure(String(localized: "Your Cloudflare sign-in doesn't allow Anglesite to store messages. Sign in again in Settings, then try again."))
+            inboxCaptureFailure = OwnerFacingCopy.failure(String(localized: "Your Cloudflare sign-in doesn't allow Anglesite to store messages. Sign in again in Settings ▸ Advanced, then try again."))
             return
         }
-        var settings = (try? await store.load()) ?? workerSettings
-        settings.inboxCaptureEnabled = true
+        let settings: SiteSettings
         do {
-            try await store.save(settings)
+            settings = try await store.update { $0.inboxCaptureEnabled = true }
         } catch {
             inboxCaptureFailure = OwnerFacingCopy.failure(
                 String(localized: "Anglesite couldn't save the inbox capture setting."),
@@ -2021,11 +2217,8 @@ final class PlistEditorModel {
     func setPublishToAtmosphere(_ isOn: Bool) async {
         guard let configDirectory else { return }
         let store = SiteConfigStore(configDirectory: configDirectory)
-        var settings = (try? await store.load()) ?? socialSettings
-        settings.publishToAtmosphere = isOn
         do {
-            try await store.save(settings)
-            socialSettings = settings
+            socialSettings = try await store.update { $0.publishToAtmosphere = isOn }
             socialFailure = nil
         } catch {
             socialFailure = OwnerFacingCopy.failure(
@@ -2042,10 +2235,8 @@ final class PlistEditorModel {
     func setMarkdownForAgentsEnabled(_ enabled: Bool) async {
         guard let configDirectory else { return }
         let store = SiteConfigStore(configDirectory: configDirectory)
-        var settings = (try? await store.load()) ?? SiteSettings()
-        settings.markdownForAgentsDisabled = enabled ? nil : true
         do {
-            try await store.save(settings)
+            try await store.update { $0.markdownForAgentsDisabled = enabled ? nil : true }
             markdownForAgentsEnabled = enabled
             markdownForAgentsFailure = nil
         } catch {
@@ -2063,10 +2254,8 @@ final class PlistEditorModel {
     func setExternalLinkCheckEnabled(_ enabled: Bool) async {
         guard let configDirectory else { return }
         let store = SiteConfigStore(configDirectory: configDirectory)
-        var settings = (try? await store.load()) ?? SiteSettings()
-        settings.externalLinkCheckEnabled = enabled ? true : nil
         do {
-            try await store.save(settings)
+            try await store.update { $0.externalLinkCheckEnabled = enabled ? true : nil }
             externalLinkCheckEnabled = enabled
             externalLinkCheckFailure = nil
         } catch {
@@ -2075,6 +2264,59 @@ final class PlistEditorModel {
                 safe: String(localized: "Your published site is unchanged."),
                 next: String(localized: "Try again."),
                 error: error)
+        }
+    }
+
+    /// Turns keeping links to other sites working on or off (#2807), immediately, like
+    /// `setExternalLinkCheckEnabled`. Off also gives every dead link its own address back, with the
+    /// next publish.
+    func setLinkArchiveEnabled(_ enabled: Bool) async {
+        guard await saveLinkArchive({ $0.linkArchiveEnabled = enabled ? true : nil }) else { return }
+        linkArchiveEnabled = enabled
+        // After the setting is saved, so that the keeper can't write the file again.
+        guard !enabled else { return }
+        do {
+            guard try SavedLinksStore(sourceDirectory: sourceDirectory).save([]) else { return }
+            commitSettings([SavedLinksStore.relativePath], "anglesite: stop using saved copies of dead links")
+        } catch {
+            linkArchiveFailure = OwnerFacingCopy.failure(
+                String(localized: "Anglesite couldn't give the links their own addresses back."),
+                safe: String(localized: "Your published site is unchanged."),
+                next: String(localized: "Turn this on and off again."),
+                error: error)
+        }
+    }
+
+    /// Saves the sites that the owner wants left out, in the form in which they are kept.
+    /// `LinkArchiveKeeper` applies the list when it next works.
+    @discardableResult
+    func saveLinkArchiveExcludedSites() async -> Bool {
+        guard isLinkArchiveDirty else { return true }
+        guard !isSavingLinkArchive else { return false }
+        isSavingLinkArchive = true
+        defer { isSavingLinkArchive = false }
+        let typed = linkArchiveExcludedSites
+        let sites = LinkArchiveKeeper.siteNames(in: typed)
+        guard await saveLinkArchive({ $0.linkArchiveExcludedSites = sites.isEmpty ? nil : sites }) else { return false }
+        savedLinkArchiveExcludedSites = sites.joined(separator: ", ")
+        // What the owner typed during the save stays, and is saved next.
+        if linkArchiveExcludedSites == typed { linkArchiveExcludedSites = savedLinkArchiveExcludedSites }
+        return true
+    }
+
+    private func saveLinkArchive(_ change: @escaping @Sendable (inout SiteSettings) -> Void) async -> Bool {
+        guard let configDirectory else { return false }
+        do {
+            try await SiteConfigStore(configDirectory: configDirectory).update(change)
+            linkArchiveFailure = nil
+            return true
+        } catch {
+            linkArchiveFailure = OwnerFacingCopy.failure(
+                String(localized: "Anglesite couldn't save this change."),
+                safe: String(localized: "Your published site is unchanged."),
+                next: String(localized: "Try again."),
+                error: error)
+            return false
         }
     }
 
@@ -2093,6 +2335,12 @@ final class PlistEditorModel {
     /// (`allowsMorePostingApps`) does something.
     var postingAppsActive: Bool {
         isWorkerOn(WorkerComposition.micropubWorkerID) || isWorkerOn(WorkerComposition.microsubWorkerID)
+    }
+
+    /// Whether Mastodon apps can sign in, so the setting for them (`allowsMastodonAppChanges`) does
+    /// something.
+    var mastodonAppsActive: Bool {
+        activityPubActive && isWorkerOn(WorkerComposition.mastodonApiWorkerID)
     }
 
     /// Whether the site has a sign-in for its owner, by itself or because another feature needs it,
@@ -2150,7 +2398,7 @@ final class PlistEditorModel {
     /// The owner finished the dashboard step.
     func confirmWorkerIssuesAutomation() async {
         guard let configDirectory else { return }
-        let saved = try? await SiteConfigStore(configDirectory: configDirectory).update {
+        let saved = try? await SiteConfigStore(configDirectory: configDirectory).update { @Sendable in
             $0.workerIssuesRelay?.automationConfirmed = true
         }
         if let saved { workerIssuesRelay = saved.workerIssuesRelay }
@@ -2225,6 +2473,9 @@ final class PlistEditorModel {
             DirtyFacet(isDirty: isDirty, isSaving: isSaving) { await self.save() },
             DirtyFacet(isDirty: isAnalyticsDirty, isSaving: isSavingAnalytics) { await self.saveAnalytics() },
             DirtyFacet(isDirty: isLangDirty, isSaving: isSavingLang) { await self.saveLang() },
+            DirtyFacet(isDirty: isLinkArchiveDirty, isSaving: isSavingLinkArchive) {
+                await self.saveLinkArchiveExcludedSites()
+            },
             DirtyFacet(isDirty: isRedirectsDirty, isSaving: isSavingRedirects) { await self.saveRedirects() },
             DirtyFacet(isDirty: isUTMCodesDirty, isSaving: isSavingUTMCodes) { await self.saveUTMCodes() },
             DirtyFacet(isDirty: isLicensingDirty, isSaving: isSavingLicensing) { await self.saveLicensing() },

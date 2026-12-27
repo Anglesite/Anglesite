@@ -70,13 +70,15 @@ final class SiteShellSplitController<Sidebar: View, Content: View, Inspector: Vi
                 // NSSplitViewItem state changes land on the main thread; assumeIsolated
                 // documents that rather than hopping through a Task that could reorder
                 // against a subsequent programmatic mutation.
+                let isCollapsed = item.isCollapsed
                 MainActor.assumeIsolated {
-                    self?.onSidebarCollapseChange?(item.isCollapsed)
+                    self?.onSidebarCollapseChange?(isCollapsed)
                 }
             },
             inspectorItem.observe(\.isCollapsed, options: [.new]) { [weak self] item, _ in
+                let isCollapsed = item.isCollapsed
                 MainActor.assumeIsolated {
-                    self?.onInspectorCollapseChange?(item.isCollapsed)
+                    self?.onInspectorCollapseChange?(isCollapsed)
                 }
             },
         ]

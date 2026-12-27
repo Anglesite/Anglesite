@@ -43,17 +43,10 @@ Swift build reads.
 **`build-test` and `concurrency-tsan` skip app-only PRs.** A PR whose only
 Swift-relevant changes are under `Sources/AnglesiteApp`,
 `Tests/AnglesiteAppTests` or `Tests/AnglesiteIntentsTests` does not run
-those two jobs. Those three targets are gated on `#if compiler(>=6.4)` in
-`Package.swift`, and the `macos-26` image's newest Xcode is 26.x (Swift
-6.3), so neither job has them in its package graph: there is nothing in
-the PR for them to build or test. `xcode27-compile`, which runs those two
-test targets, and `ios-build` still run. This is why `build-test` shows as
-*skipped* on such a PR, and it is
-correct only while that image has no Xcode 27. When it gets one, both jobs
-start compiling and running those targets, and `build-test`'s last step
-("Guard the app-only path skip") reports an error on every run and fails
-on `main`. The fix is one line: empty the `app_only` list in the `changes`
-job, then delete the guard step.
+those two jobs (the `app_only` list in the `changes` job), so `build-test`
+shows as *skipped* on it. No other target depends on those three, and
+`xcode27-compile`, which still runs, builds them, runs both test targets and
+does the DocC check of `AnglesiteAppCore`. `ios-build` runs too.
 
 The `ci` job at the end is the single required-status-check. It passes only
 when `changes` succeeded and every other job in its `needs` list either
@@ -89,19 +82,30 @@ Every macOS job (`build-test`, `xcode27-compile`, `ios-build`,
 [#1865](https://github.com/Anglesite/Anglesite/issues/1865)) picks
 "newest installed Xcode" itself rather than relying on the runner's default,
 via a `ls -d /Applications/Xcode*.app | sort -V | tail -1` + `xcode-select -s`
-step. Most of these also `grep -vE` out `Xcode_26.3`: that toolchain builds
-test targets linking `libswift_DarwinFoundation3.dylib`, which the current
-runner image doesn't ship, so `swift test` fails to load
-`AnglesitePackageTests.xctest` with "Library not loaded". If a lane fails at
-the "Select latest available Xcode" step itself, or immediately after with a
-dyld/"Library not loaded" error, check whether a new Xcode version landed on
-the runner image that needs excluding the same way — the fix is almost never
-in this repo's Swift code.
+step. The step fails with "No Xcode 27 on this runner" when the newest one is
+older than 27, because the package needs Swift 6.4 and the macOS 27 SDK to
+compile ([#128](https://github.com/Anglesite/Anglesite/issues/128)). If a lane
+fails at that step, or immediately after it with a dyld/"Library not loaded"
+error, look at what changed on the runner image (a new Xcode version may need
+excluding there): the fix is almost never in this repo's Swift code.
 
-## `build-test` — main macOS build/test (macos-26)
+**Hosted runs use GitHub's `xcode-27` image**, for all four lanes and for
+`dependabot-attributions.yml`. It has Xcode 27 on a macOS 27 host. Both are
+necessary: a test bundle built for macOS 27 cannot be loaded on an older
+macOS. The `macos-26` image has neither.
+
+**The exception is the nightly CodeQL scan of the Swift code**
+(`codeql.yml`), which stays on `macos-26` with Xcode 26.
+[CodeQL supports neither Swift 6.4 nor Xcode 27](https://github.blog/changelog/2026-10-19-codeql-changes-for-macos-27-xcode-27-and-swift-6-4/).
+So the job scans only the targets that Xcode 26 can compile, without the
+FoundationModels code. If it fails on code that every other lane accepts, that
+code uses something newer than Swift 6.3 or the macOS 26 SDK outside a
+`canImport` gate: leave its target out in that job, or gate it.
+
+## `build-test` — main macOS build/test
 
 **What it runs:** checks out the sibling `anglesite-skills` plugin (pinned to
-a specific tag — see `ref: v1.16.2` in the job), installs its deps, verifies
+a specific tag — see `ref: v1.17.0` in the job), installs its deps, verifies
 the `container-image.json`, `website-template.json` and `emdash-site.json`
 attributions manifests, builds the package in debug, runs the full `swift test --parallel`
 (skipping the timing-sensitive filter), then runs the timing-sensitive
@@ -125,15 +129,6 @@ hour of runner queue. Add a new Swift check as a step in the lane that
 already has the build it needs (this one for SwiftPM, `ios-build` for the
 Xcode project), never as a new job.
 
-**Why macos-26, not macos-15:** the `macos-15` image's OS
-`libswift_Concurrency` (Swift 6.2.3-era, no assertions) carries a
-task-allocator bug (`swiftlang/swift#86204`-class) that crashed a test run
-5/5 with "freed pointer was not the last allocation" — the trigger is an
-allocation pattern in the compiled binary, not any specific test, so any PR
-can trip it on that image. macOS 26.4's runtime (Swift 6.3+) has the fix.
-See [#644](https://github.com/Anglesite/Anglesite/issues/644) /
-[#646](https://github.com/Anglesite/Anglesite/issues/646).
-
 **What a red usually means, and what to check first:**
 
 - **Fails at "Check container-image attributions manifest", "Check
@@ -148,7 +143,7 @@ See [#644](https://github.com/Anglesite/Anglesite/issues/644) /
   `scripts/generate-container-attributions.sh`), so it matches what the images
   ship and regenerates the same on any host. The website-template and
   emdash-site manifests are arm64-only (`npm ci` pulls `@esbuild/darwin-arm64`
-  and friends), which is why these checks live here (macos-26) and not in the
+  and friends), which is why these checks live here (macOS arm64) and not in the
   Linux `template-worker` lane; on another platform,
   `npm ci --os=darwin --cpu=arm64` installs the same tree.
 - **Fails at "Check app-binary attributions manifest":** same idea, but for
@@ -200,12 +195,9 @@ See [#644](https://github.com/Anglesite/Anglesite/issues/644) /
 ## `xcode27-compile` — app and intents tests (Swift 6.4, Xcode 27)
 
 **What it runs:** builds every target with Xcode 27 (`swift build
---build-tests`), then runs `AnglesiteAppTests` and `AnglesiteIntentsTests`.
-Those two test targets and `AnglesiteAppCore` are gated on
-`#if compiler(>=6.4) && canImport(Darwin)` in `Package.swift`, so
-`build-test` on the hosted `macos-26` image (Xcode 26.x, Swift 6.3) can't
-even see them in its package graph
-([#855](https://github.com/Anglesite/Anglesite/issues/855)). The lane is
+--build-tests`), runs `AnglesiteAppTests` and `AnglesiteIntentsTests`, then
+does the DocC check of `AnglesiteAppCore` (see "DocC build" below).
+The lane is
 required. For a PR that changes only the app it is the one lane that runs
 these tests, because `build-test` is skipped (see "How the workflow is
 gated").
@@ -218,16 +210,16 @@ because the `SELFHOSTED_MAC_JOBS` repository variable names it.
 
 **What a red usually means:**
 
-- **"Build all targets including tests":** a compile error in one of the
-  gated targets, or code that Swift 6.3 accepts and 6.4 does not.
+- **"Build all targets including tests":** a compile error in any target of
+  the package. `build-test` shows the same error when it runs.
 - **"Test (AnglesiteAppTests, AnglesiteIntentsTests)":** a failing test, or
   "No tests ran" when a target was renamed and the step's list was not. To
   reproduce: `scripts/swift-test.sh --filter '^AnglesiteAppTests\.'` on a Mac
   with Xcode 27.
-- **"Select latest available Xcode" with "has no Xcode 27":** the runner's
-  newest Xcode is too old. That is the runner, not the code.
+- **"Select latest available Xcode" with "No Xcode 27 on this runner":** the
+  runner's newest Xcode is too old. That is the runner, not the code.
 
-## Timing-sensitive suites — `build-test`'s isolated-process step (macos-26)
+## Timing-sensitive suites — `build-test`'s isolated-process step
 
 *Was the separate `timing-sensitive-tests` job until #1865.*
 
@@ -264,7 +256,7 @@ here, it's a candidate to add to `scripts/lib/timing-sensitive-tests.sh`
 `check-test-userdefaults-leak.sh` belt-and-suspenders check as `build-test` —
 see that section above for both.
 
-## `concurrency-tsan` — ThreadSanitizer suites (macos-26)
+## `concurrency-tsan` — ThreadSanitizer suites
 
 **What it runs:** `scripts/test-concurrency-tsan.sh`, `--sanitize thread`
 against a fixed suite filter (`TurnRelay|TextStreamRelay|ProcessSupervisor|
@@ -350,13 +342,13 @@ affects what ships.
    Flathub — the branch is pinned explicitly (`//25.08`) because an
    ambiguous multi-branch match fails `--noninteractive` installs outright.
 
-## `ios-build` — Xcode project lane: project.yml sync, AnglesiteMobile, AppIntents schema (macos-26)
+## `ios-build` — Xcode project lane: project.yml sync, AnglesiteMobile, AppIntents schema
 
 **What it runs:** installs the pinned XcodeGen, runs
 `scripts/check-xcodeproj-sync.sh` (which itself runs `xcodegen generate`
 and then the drift assertion — see below), builds `xcodebuild … -scheme
 AnglesiteMobile -destination 'generic/platform=iOS Simulator' build`, and
-finally the Xcode-27-gated AppIntents schema validation (see below). The
+finally the AppIntents schema validation (see below). The
 sync check and the AppIntents check were the separate `xcodeproj-sync` and
 `appintents-schema` jobs until #1865 — 12-second scripts that each queued
 up to 100 minutes for a macOS runner. This is the one lane that needs the
@@ -379,11 +371,8 @@ contributor's local build. See [#864](https://github.com/Anglesite/Anglesite/iss
 (#1968 — the shell's `SiteShellModel`, `ComposerLoader`, and the composer's
 presentation helpers, all UIKit-free) is a plain SwiftPM test target, so
 `build-test`'s `swift test` runs it on the macOS host on every Swift PR.
-An on-simulator `xcodebuild test` is not possible on the hosted `macos-26`
-image: the target's deployment target is iOS 27 and the image ships no
-iOS 27 simulator runtime, so the bundle can't be installed. This lane's
-contribution to that coverage is compiling `AnglesiteMobileCore` for the
-iOS SDK. Revisit once a runner image carries an iOS 27 runtime.
+This lane's contribution to that coverage is compiling
+`AnglesiteMobileCore` for the iOS SDK.
 
 **What a red usually means:** almost always a genuine iOS-incompatible
 change in a module `AnglesiteMobile` links — check the build log for the
@@ -393,32 +382,27 @@ first `error:` the way you would for `build-test`. If it fails at
 `MIN_XCODEGEN` in `scripts/check-xcodeproj-sync.sh`) needs updating in both
 places, not just here.
 
-## DocC build — `build-test`'s documentation steps (macos-26)
+## DocC build — `build-test`'s documentation step
 
 *Was the separate `docs-docc` job until #1865; it built the package cold for
-~7 minutes to spend ~20 seconds extracting symbol graphs. As two steps in
+~7 minutes to spend ~20 seconds extracting symbol graphs. As a step in
 `build-test` it reuses the warm debug build.*
 
 **What it runs:** `swift package generate-documentation --warnings-as-errors`
 against an explicit, deliberate target list (not "every target") via the
 SwiftPM library targets directly — no `xcodegen`/`xcodebuild` involved.
+`AnglesiteAppCore` has its own step in `xcode27-compile`, because `build-test`
+is skipped for a PR that changes only the app.
 
-**Why an explicit target list, and why two build steps:** a target-less run
+**Why an explicit target list:** a target-less run
 sweeps in dependency packages this repo doesn't own (e.g. MarkdownEngine's
 own doc comments) and `AnglesiteLANHost` fails symbol-graph extraction with
-an unrelated tooling issue. `AnglesiteAppCore` is `compiler(>=6.4)`-gated in
-`Package.swift`, so on a pre-Xcode-27 runner it's simply absent from the
-manifest — `build-test`'s Xcode-selection step detects that (`has27`
-output) and the job runs a *second*, gated documentation step for `AnglesiteAppCore` + `AnglesiteP2P` (the latter
-rides along because `swift-symbolgraph-extract` fails to load WebRTC's
-binary xcframework module on Xcode 26.6, confirmed clean under Xcode 27) —
-green with a `::warning::` until a runner ships Xcode 27, at which point it
-auto-activates with no edit needed.
+an unrelated tooling issue.
 
 **What a red usually means:** a broken DocC symbol link or malformed
 doc-comment markup in a public API you touched — see
 [`docs/comment-style-guide.md`](comment-style-guide.md) for the conventions
-this lane enforces via `--warnings-as-errors`. If the first (unconditional)
+this lane enforces via `--warnings-as-errors`. If the
 step fails on a target you didn't touch, check whether a dependency version
 bump changed that target's exported symbol surface.
 
@@ -523,11 +507,9 @@ owner. A red names each line. Fix it one of these ways:
 - An `os.Logger` line or a comparison that must keep `localizedDescription`:
   add the marker `owner-error-text: not shown` on the same line.
 
-## AppIntents schema conformance — `ios-build`'s last step (macos-26)
+## AppIntents schema conformance — `ios-build`'s last step
 
-*Was the separate `appintents-schema` job until #1865 — a 12-second no-op on
-macos-26 (its Xcode 27 gate never fires there) that still queued up to 100
-minutes for a macOS runner.*
+*Was the separate `appintents-schema` job until #1865.*
 
 **What it runs:** builds only the `AnglesiteIntents` target via `xcodebuild`
 (never `swift build`/`swift test`, since the AppIntents metadata processor
@@ -537,11 +519,7 @@ only runs during an actual Xcode *build* phase), which runs
 **Why this step exists:** an `AppSchema` conformance regression (e.g.
 `SiteEntity` dropping a required `.wordProcessor.document` property) passes
 every SwiftPM lane and would otherwise surface only on a contributor's
-local `xcodebuild`. The `AppSchema.WordProcessor` surface and its validator
-are macOS-27 symbols, so this needs the same `has27`-gated,
-skips-gracefully-until-Xcode-27 pattern as `build-test`'s `AnglesiteAppCore`
-DocC step — green with a `::warning::` on older runners, auto-activating once
-Xcode 27 is available.
+local `xcodebuild`.
 
 **What a red usually means:** a genuine required-property regression in an
 `AppSchemaEntity` conformance — the validator's own error message
@@ -629,20 +607,22 @@ coverage step itself goes red with "no lcov file", the test step before it
 ran without `--coverage` or the package's `coverage.reporter` lost `lcov`.
 
 `older-sites` checks that the app can update a site made with an older
-template (#2642). `linux-build-test` makes three such sites
+template (#2642). `linux-build-test` makes such sites, plain and EmDash,
 (`scripts/check-older-sites.sh make`) and opens them with the app's own code
 (`OlderSitesUpdateTests`), and `older-sites` then installs and builds them. A
 red there usually means that a template change needs something in a site's own
 files, which the app doesn't change: `tsconfig.json`, the npm scripts, a page
 or a root config file. Make that change at site open (`ExistingSiteMigration`,
-or `StaticSiteWorker` for what the Worker code needs). To reproduce it, run
+or `StaticSiteWorker` for what the Worker code needs). An EmDash site has the
+opposite case too: the app replaces its article pages but not its layouts, so
+such a page must also work with an older layout (#2768). To reproduce it, run
 `make`, the test with `ANGLESITE_OLDER_SITES` set to the folder, and `build`.
 
 The `template` job and `older-sites` also run `scripts/check-static-worker.sh`
 on the built site. It puts the config that the app writes for a static site
 (`Tests/AnglesiteCorePortableTests/Fixtures/StaticSite/`) into the site, as a
-publish does, bundles the Worker with `cf` and compares the files that `cf`
-would upload with `dist/`. It uploads nothing. A red there means that a publish
+publish does, bundles the Worker with the site's `cf` and compares the files
+that the app's own `cf` would upload with `dist/`. It uploads nothing. A red there means that a publish
 would fail or send other files than the pre-deploy check scanned: look at the
 template's `cf` and `@cloudflare/vite-plugin` versions first.
 
@@ -676,6 +656,44 @@ summary has the error digest. A failing *test* is annotated on its source
 line too, and listed in the summary above the log tail (#2405; see the
 `build-test` "failing test" bullet above).
 
+## `windows-build-test` — portable targets on Windows (non-required, own workflow)
+
+`.github/workflows/windows.yml` builds and tests the portable SwiftPM targets
+on a `windows-2022` runner with Swift 6.4.4 (#568). They are the same targets as
+in `linux-build-test`, without the Linux shell. It is not part of `ci.yml`, so
+the `ci` check does not include it: a red run shows on the pull request, but
+does not block the merge. There is no Windows app yet (#569), and the lane is
+there so that a change cannot break the shared code on Windows unseen.
+
+It runs for a change to the package, the sources, the tests or the template. It
+skips a change that is only in the Mac app and its two test targets. It has no
+build cache on purpose: a Windows cache would take space from the caches that
+the macOS lanes need, and a run from clean takes 10 to 15 minutes.
+
+What a red usually means:
+
+- **A compiler error such as "cannot find 'kill' in scope".** The code uses a
+  call that only Unix has. Look in `Sources/AnglesiteCore/Platform/` for the
+  shared version first (`WindowsProcess`, `HostTool`, `TreeEnumerator`), and
+  only then add an `#if os(Windows)` branch.
+- **A test fails here and passes on Linux.** The usual causes: a path made with
+  `/` and compared as text, a file mode (Windows has none), a file that is
+  replaced while it is open, or a program at a fixed path such as
+  `/usr/bin/git`. A test that is about Unix itself can have
+  `.enabled(if: HostPlatform.isPOSIX)`.
+- **"used by another process", or "did not end in … minutes", in the build.**
+  These are faults of Swift 6.4's build system on Windows: one of its steps
+  still holds a file that another step needs, or it stops for ever while it
+  plans the build. `scripts/windows-swift.ps1` starts `swift` for this lane. It
+  has a time limit, and it tries a build again when there is no compiler error.
+  A yellow warning on a green run says that a second try was necessary. If all
+  tries fail, run the job again.
+- **"Install Swift" fails.** The installer comes from swift.org, and the step
+  stops if Apple did not sign it. If swift.org is down, run the job again.
+
+The test window (`ANGLESITE_WINDOWS_SHELL=1`) is not built here. To run the
+tests on your own Windows PC, see "Developing on Windows" in the README.
+
 ## Release build (`main` and manual runs only)
 
 `build-test`'s `swift build -c release` step does not run on pull requests.
@@ -698,10 +716,12 @@ the workflow on it by hand (Actions ▸ CI ▸ Run workflow).
 One Apple-silicon Mac, registered to this repository with the label
 `anglesite-ci`, runs two things:
 
-- **`macos-selfhosted-nightly.yml`**: the full `scripts/swift-test.sh` run
-  under Xcode 27 with the container suites enabled, against `main`, every
-  night and on manual runs. It is the only place the
-  `ANGLESITE_CONTAINER_TESTS` suites execute
+- **`macos-selfhosted-nightly.yml`**: every suite under Xcode 27 with the
+  container suites enabled, against `main`, every night and on manual runs.
+  Like `build-test`, it runs the timing-sensitive suites in a second step, in
+  their own process
+  ([#2840](https://github.com/Anglesite/Anglesite/issues/2840)). It is the
+  only place the `ANGLESITE_CONTAINER_TESTS` suites execute
   ([#1822](https://github.com/Anglesite/Anglesite/issues/1822)). The
   `ANGLESITE_CONTAINER_E2E` cases are left off: `swift test`'s runner cannot
   carry the virtualization entitlement, so they run only through
@@ -731,10 +751,10 @@ it. A queued job waits up to 24 hours. Send the jobs back to hosted runners
 with `gh variable delete SELFHOSTED_MAC_JOBS`, then re-run them. Check the
 runner with `gh api repos/Anglesite/Anglesite/actions/runners`.
 
-**What differs from a hosted runner.** The Mac has Xcode 27, so a job moved
-there builds and tests the Swift 6.4-only targets that `macos-26` leaves
-out: a job can fail there on code hosted CI never ran. Each runner on it
-runs one job at a time. A second runner in the same account (see "Setup and
+**What differs from a hosted runner.** Its Xcode 27 and macOS 27 can be other
+versions than the `xcode-27` image has, so compare the "Show toolchain
+versions" steps when a job fails in one place only. Each runner on it runs one
+job at a time. A second runner in the same account (see "Setup and
 removal") lets two jobs run at once. Each runner sets its own
 `ANGLESITE_TEST_SCRATCH_DIR`, so one job's UserDefaults leak check does not
 see the other job's live test suites. The test steps still take turns:

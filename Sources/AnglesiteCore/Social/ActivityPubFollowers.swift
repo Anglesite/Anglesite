@@ -24,6 +24,11 @@ public enum ActivityPubActor {
     /// the Worker var it becomes.
     public static let sharedInboxKey = "AP_SHARED_INBOX"
 
+    /// The `.site-config` key for the actor's join date, and the name of the Worker var it becomes.
+    /// A publish writes it for a new actor (``SocialWorkerProvisionTarget``). The owner of an older
+    /// one can add the line by hand, because nothing on Cloudflare says how old it is.
+    public static let publishedKey = "AP_PUBLISHED"
+
     /// ``slugKey``'s value as written, `nil` when unset or blank. Not validated: the Worker serves
     /// no actor for an unusable value, which is safer than one at the wrong address.
     public static func configuredSlug(siteDirectory: URL) -> String? {
@@ -58,6 +63,12 @@ public enum ActivityPubActor {
         siteURL
             .appendingPathComponent("users")
             .appendingPathComponent(slug)
+    }
+
+    /// ``publishedKey``'s value as written, `nil` when unset or blank. The Worker shows no date for
+    /// one that it can't read.
+    public static func published(siteDirectory: URL) -> String? {
+        value(of: publishedKey, siteDirectory: siteDirectory)
     }
 
     private static func value(of key: String, siteDirectory: URL) -> String? {

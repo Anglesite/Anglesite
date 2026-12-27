@@ -1,6 +1,7 @@
 import Testing
 import Foundation
 import AnglesiteCore
+import AnglesiteTestSupport
 @testable import AnglesiteP2P
 
 @Suite
@@ -62,10 +63,10 @@ struct SignedSignalingChannelTests {
         let alice = DevicePairingKeyPair()
         let bob = DevicePairingKeyPair()
         let inner = ScriptedChannel()
-        var loggedReasons: [String] = []
+        let loggedReasons = LockedValue<[String]>([])
         let bobChannel = SignedSignalingChannel(
             wrapping: inner, signingKey: bob, peerPublicKey: alice.publicKeyData,
-            onLog: { reason in loggedReasons.append(reason) })
+            onLog: { reason in loggedReasons.withLock { $0.append(reason) } })
 
         // A legitimately-signed envelope from alice's key, over a DIFFERENT payload than what's
         // actually being delivered — simulates a tampered-in-transit SDP.
@@ -75,16 +76,19 @@ struct SignedSignalingChannelTests {
         ])
         await inner.inject(SignalingEnvelope(seq: 1, sender: "alice", kind: .offer, payload: String(decoding: wrapped, as: UTF8.self)))
 
-        var iterator = bobChannel.envelopes().makeAsyncIterator()
+        let envelopes = bobChannel.envelopes()
         let raceResult = await withTaskGroup(of: SignalingEnvelope?.self) { group in
-            group.addTask { await iterator.next() }
+            group.addTask {
+                var iterator = envelopes.makeAsyncIterator()
+                return await iterator.next()
+            }
             group.addTask { try? await Task.sleep(for: .milliseconds(300)); return nil }  // sleep-is-subject: negative assertion, no event to wait for
             let first = await group.next() ?? nil
             group.cancelAll()
             return first
         }
         #expect(raceResult == nil, "a tampered envelope must never be delivered")
-        #expect(!loggedReasons.isEmpty)
+        #expect(!loggedReasons.value.isEmpty)
     }
 
     @Test func envelopeFromUnpinnedKeyIsDroppedNotDelivered() async throws {
@@ -100,9 +104,12 @@ struct SignedSignalingChannelTests {
         ])
         await inner.inject(SignalingEnvelope(seq: 1, sender: "attacker", kind: .offer, payload: String(decoding: wrapped, as: UTF8.self)))
 
-        var iterator = bobChannel.envelopes().makeAsyncIterator()
+        let envelopes = bobChannel.envelopes()
         let raceResult = await withTaskGroup(of: SignalingEnvelope?.self) { group in
-            group.addTask { await iterator.next() }
+            group.addTask {
+                var iterator = envelopes.makeAsyncIterator()
+                return await iterator.next()
+            }
             group.addTask { try? await Task.sleep(for: .milliseconds(300)); return nil }  // sleep-is-subject: negative assertion, no event to wait for
             let first = await group.next() ?? nil
             group.cancelAll()
@@ -119,9 +126,12 @@ struct SignedSignalingChannelTests {
 
         await inner.inject(SignalingEnvelope(seq: 1, sender: "alice", kind: .offer, payload: "not-json-at-all"))
 
-        var iterator = bobChannel.envelopes().makeAsyncIterator()
+        let envelopes = bobChannel.envelopes()
         let raceResult = await withTaskGroup(of: SignalingEnvelope?.self) { group in
-            group.addTask { await iterator.next() }
+            group.addTask {
+                var iterator = envelopes.makeAsyncIterator()
+                return await iterator.next()
+            }
             group.addTask { try? await Task.sleep(for: .milliseconds(300)); return nil }  // sleep-is-subject: negative assertion, no event to wait for
             let first = await group.next() ?? nil
             group.cancelAll()

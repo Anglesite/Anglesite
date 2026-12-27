@@ -15,7 +15,7 @@ import AnglesiteCore
 enum WYSIWYGImageDropHandler {
     /// `LogCenter` source string for the whole Finder/Photos drop pipeline — matches
     /// `WYSIWYGScriptHandler`'s `"wysiwyg-bridge"` naming so the debug pane groups them together.
-    static let logSource = "wysiwyg-drop"
+    nonisolated static let logSource = "wysiwyg-drop"
 
     static func loadImageBytes(from providers: [NSItemProvider], logCenter: LogCenter = .shared) async -> Data? {
         guard let provider = providers.first else {

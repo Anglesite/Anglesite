@@ -55,6 +55,7 @@ struct PlistEditorView: View {
     @State private var isConfirmingEnablePVRForConfiguredRepo = false
     @FocusState private var titleFocused: Bool
     @FocusState private var languageFocused: Bool
+    @FocusState private var linkArchiveExcludedSitesFocused: Bool
     @FocusState private var activityPubUsernameFocused: Bool
     @FocusState private var inboxForwardEmailFocused: Bool
 
@@ -82,6 +83,11 @@ struct PlistEditorView: View {
         .onChange(of: languageFocused) { wasFocused, isFocused in
             if wasFocused && !isFocused {
                 Task { await model.saveLang() }
+            }
+        }
+        .onChange(of: linkArchiveExcludedSitesFocused) { wasFocused, isFocused in
+            if wasFocused && !isFocused {
+                Task { await model.saveLinkArchiveExcludedSites() }
             }
         }
         .onChange(of: activityPubUsernameFocused) { wasFocused, isFocused in
@@ -335,6 +341,7 @@ struct PlistEditorView: View {
             }
             publishingSection
             auditsSection
+            if model.isLinkArchiveAvailable { linkArchiveSection }
             typographySection
         }
     }
@@ -359,6 +366,47 @@ struct PlistEditorView: View {
                     StatusLabel(externalLinkCheckError, tone: .danger)
                         .font(.callout)
                     if let detail = model.externalLinkCheckErrorDetail { FailureDetailsView(detail: detail) }
+                }
+            }
+        }
+    }
+
+    /// Saved copies for dead links (#2807). The text says who gets the addresses and that the copies
+    /// are public, because the owner decides that here.
+    private var linkArchiveSection: some View {
+        SettingsBox(title: "Links to Other Sites") {
+            VStack(alignment: .leading, spacing: 6) {
+                Toggle(
+                    "Keep links to other sites working",
+                    isOn: Binding(
+                        get: { model.linkArchiveEnabled },
+                        set: { newValue in Task { await model.setLinkArchiveEnabled(newValue) } }))
+                    .toggleStyle(.switch)
+                    .accessibilityIdentifier(AXID.settingsLinkArchiveToggle)
+                Text("Anglesite asks the Internet Archive to save each page you link to on other sites, which makes a public copy. While this site is open, it checks the links every week. When a page is gone, visitors get the saved copy, with a label that says so. This starts with your next publish.")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+                if model.linkArchiveEnabled {
+                    HStack(alignment: .firstTextBaseline, spacing: 12) {
+                        Text("Sites to leave out")
+                        TextField("example.com, example.org", text: $model.linkArchiveExcludedSites)
+                            .textFieldStyle(.roundedBorder)
+                            .focused($linkArchiveExcludedSitesFocused)
+                            .onSubmit { Task { await model.saveLinkArchiveExcludedSites() } }
+                            .accessibilityLabel("Sites to leave out")
+                            .accessibilityIdentifier(AXID.settingsLinkArchiveExcludedSites)
+                    }
+                    .padding(.top, 4)
+                    Text("Anglesite never sends links from hidden pages, private addresses or links to shared files.")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                if let linkArchiveError = model.linkArchiveError {
+                    StatusLabel(linkArchiveError, tone: .danger)
+                        .font(.callout)
+                    if let detail = model.linkArchiveErrorDetail { FailureDetailsView(detail: detail) }
                 }
             }
         }
@@ -1279,7 +1327,7 @@ struct PlistEditorView: View {
                     .disabled(!model.workerDashboardEnabled)
                     .accessibilityIdentifier(AXID.settingsWorkersIssues)
                 }
-                if model.isLoadingWorkers {
+                if model.isLoadingWorkers || model.isAddingServerCode {
                     ProgressView().controlSize(.small)
                 }
             }
@@ -1298,6 +1346,18 @@ struct PlistEditorView: View {
                     .labelStyle(.status(.warning))
                     .font(.callout)
                 if let detail = model.workersErrorDetail { FailureDetailsView(detail: detail) }
+            }
+
+            if model.needsServerCode {
+                HStack(alignment: .firstTextBaseline) {
+                    Text("This site doesn't have Anglesite's server code yet. The features here need it.")
+                        .foregroundStyle(.secondary)
+                    Spacer()
+                    Button("Add Server Code…") { model.offerServerCode() }
+                        .disabled(model.isAddingServerCode)
+                        .accessibilityIdentifier(AXID.settingsAddServerCode)
+                }
+                .font(.callout)
             }
 
             ForEach(model.workerGroups) { group in
@@ -1327,11 +1387,30 @@ struct PlistEditorView: View {
             if model.postingAppsActive {
                 postingAppsSection
             }
+            if model.mastodonAppsActive {
+                mastodonAppsSection
+            }
             SettingsBox(title: "Inbox Capture") {
                 inboxCaptureSection
             }
         }
         .task { await model.loadWorkers() }
+        .alert(
+            "Add Anglesite's server code to this site?",
+            isPresented: Binding(
+                get: { model.serverCodeOffer != nil },
+                set: { if !$0 { model.dismissServerCodeOffer() } }),
+            presenting: model.serverCodeOffer
+        ) { offer in
+            if offer.feature == nil {
+                Button("Add") { Task { await model.addServerCode(offer) } }
+            } else {
+                Button("Add and Turn On") { Task { await model.addServerCode(offer) } }
+            }
+            Button("Cancel", role: .cancel) {}
+        } message: { offer in
+            Text(PlistEditorModel.serverCodeMessage(for: offer))
+        }
     }
 
     private var inboxCaptureSection: some View {
@@ -1340,7 +1419,7 @@ struct PlistEditorView: View {
                 Toggle("Inbox Capture", isOn: Binding(
                     get: { model.inboxCaptureEnabled },
                     set: { newValue in
-                        Task { await model.setInboxCaptureEnabled(newValue) }
+                        Task { await model.setFeature(.inboxCapture, isOn: newValue) }
                     }))
                     .toggleStyle(.switch)
                     .labelsHidden()
@@ -1481,6 +1560,27 @@ struct PlistEditorView: View {
         }
     }
 
+    /// The setting for Mastodon apps that post and change the profile.
+    private var mastodonAppsSection: some View {
+        SettingsBox(title: "Mastodon Apps") {
+            VStack(alignment: .leading, spacing: 8) {
+                Toggle("Let Mastodon apps post and make changes", isOn: Binding(
+                    get: { model.allowsMastodonAppChanges },
+                    set: { model.setAllowsMastodonAppChanges($0) }))
+                    .accessibilityIdentifier(AXID.settingsMastodonApps)
+                if let failure = model.mastodonAppsFailure {
+                    StatusLabel(failure.summary, tone: .danger)
+                        .font(.caption)
+                    if let detail = failure.detail { FailureDetailsView(detail: detail) }
+                }
+                Text("Apps such as Ice Cubes can always read your Fediverse account. With this on, each app that you approve can also post, reply, follow, report, block accounts or whole servers, and change your profile. Its posts are on the Fediverse, not on your site, and a profile that you change in an app replaces the one from Anglesite. After you turn this on, sign in to each app again. Publish your site to apply a change.")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+        }
+    }
+
     private var inboxCaptureStatusText: String {
         switch (model.inboxCaptureEnabled, model.inboxCaptureNamespaceID) {
         case (false, .none):
@@ -1525,7 +1625,7 @@ struct PlistEditorView: View {
                 Toggle(row.descriptor.displayName, isOn: Binding(
                     get: { isOn },
                     set: { newValue in
-                        Task { await model.setWorkerActive(row.id, isOn: newValue) }
+                        Task { await model.setFeature(.worker(id: row.id), isOn: newValue) }
                     }))
                     .toggleStyle(.switch)
                     .labelsHidden()

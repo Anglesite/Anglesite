@@ -1,15 +1,14 @@
 import Foundation
 
 /// Static description of which on-device AI capabilities this build supports, computed once via
-/// `canImport`/`compiler` checks so callers (routing, UI, diagnostics) check a flag instead of
+/// `canImport` checks so callers (routing, UI, diagnostics) check a flag instead of
 /// scattering `#if canImport(FoundationModels)` throughout `AnglesiteApp` (cross-platform port
 /// design §5/§10).
 public enum PlatformCapabilities {
     /// Whether a `FoundationModelAssistant` (and the FoundationModels-backed tools alongside it)
-    /// can exist in this build. `false` off-Darwin, and on Darwin builds using a pre-Xcode-27
-    /// toolchain where `FoundationModels` is absent at runtime (#128).
+    /// can exist in this build. `false` off-Darwin.
     public static let hasAssistant: Bool = {
-        #if compiler(>=6.4) && canImport(FoundationModels)
+        #if canImport(FoundationModels)
         return true
         #else
         return false

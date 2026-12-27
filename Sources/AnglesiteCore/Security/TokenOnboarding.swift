@@ -9,8 +9,7 @@ import Foundation
 /// fire" rule is unit-tested under `swift test` rather than only in a hosted app test.
 ///
 /// `@MainActor` so it composes naturally with `DeployModel` (also MainActor) without `Sendable`
-/// gymnastics on the closures; MainActor is available well below the app's macOS 27 floor, so this
-/// still runs on CI's older runners.
+/// gymnastics on the closures.
 @MainActor
 public struct TokenOnboarding {
     /// What the caller should do after a run — the three-way split exists so the view-model can

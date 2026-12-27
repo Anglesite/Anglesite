@@ -64,14 +64,14 @@ public enum PageTitleEditor {
 
         var lines = normalized.components(separatedBy: "\n")
         // No leading fence, or an unterminated (malformed) one — prepend a fresh block.
-        guard let close = Frontmatter.closingFenceIndex(of: lines) else {
+        guard let open = Frontmatter.openingFenceIndex(of: lines), let close = Frontmatter.closingFenceIndex(of: lines) else {
             return finish("---\n\(yaml("title"))\n---\n\n\(normalized)")
         }
 
         // Look for the top-level key that `ContentScanner` shows as the title: `title:`, else a
         // person's or a recipe's `name:`. The canonical key reader makes sure that the editor only
         // rewrites a line `Frontmatter.parse` reads too.
-        let keyLines = (1..<close).compactMap { index in Frontmatter.splitKeyValue(lines[index]).map { (index, $0.key) } }
+        let keyLines = (open + 1..<close).compactMap { index in Frontmatter.splitKeyValue(lines[index]).map { (index, $0.key) } }
         let found = ["title", "name", "itemReviewed"].lazy
             .compactMap { key in keyLines.first { $0.1 == key } }.first
         if let (titleIdx, key) = found {
@@ -80,7 +80,7 @@ public enum PageTitleEditor {
             let rest = Frontmatter.continuation(of: raw, in: lines[(titleIdx + 1)..<close])
             lines.replaceSubrange(titleIdx...(titleIdx + rest.count), with: [yaml(key)])
         } else {
-            lines.insert(yaml("title"), at: 1)
+            lines.insert(yaml("title"), at: open + 1)
         }
         return finish(lines.joined(separator: "\n"))
     }

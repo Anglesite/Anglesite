@@ -30,6 +30,9 @@ public actor SocialWorkerProvisionTarget: DeployTarget {
     private let apActorSlug: String?
     private let apSharedInbox: Bool
     private let bearerTokensSince: String?
+    private let mastodonWritesSince: String?
+    /// The actor's join date. ``recordJoinDate(siteDirectory:)`` sets it for a new actor.
+    private var apPublished: String?
     private let inboxCaptureEnabled: Bool
     private let inboxForwardEmail: String?
     private let activityPubActorType: String?
@@ -52,8 +55,8 @@ public actor SocialWorkerProvisionTarget: DeployTarget {
     private(set) var deploySecrets: [String: String] = [:]
 
     /// The Durable Object classes Cloudflare holds this Worker's objects for, read when provisioning
-    /// starts: the configuration keeps declaring each one (#2081).
-    private var heldDurableObjectClasses: [String] = []
+    /// starts: the configuration keeps declaring each one (#2081). `nil` when they can't be read.
+    private var heldDurableObjectClasses: [String]?
 
     public init(
         cloudflareTarget: CloudflareDeployTarget,
@@ -70,6 +73,8 @@ public actor SocialWorkerProvisionTarget: DeployTarget {
         apActorSlug: String? = nil,
         apSharedInbox: Bool = false,
         bearerTokensSince: String? = nil,
+        mastodonWritesSince: String? = nil,
+        apPublished: String? = nil,
         inboxCaptureEnabled: Bool = false,
         inboxForwardEmail: String? = nil,
         activityPubActorType: String? = nil,
@@ -99,6 +104,8 @@ public actor SocialWorkerProvisionTarget: DeployTarget {
         self.apActorSlug = apActorSlug
         self.apSharedInbox = apSharedInbox
         self.bearerTokensSince = bearerTokensSince
+        self.mastodonWritesSince = mastodonWritesSince
+        self.apPublished = apPublished
         self.inboxCaptureEnabled = inboxCaptureEnabled
         self.inboxForwardEmail = inboxForwardEmail
         self.activityPubActorType = activityPubActorType
@@ -121,16 +128,10 @@ public actor SocialWorkerProvisionTarget: DeployTarget {
     public typealias ComposeInto = @Sendable (WorkerComposition.Composition) throws -> Void
 
     /// Delegates to `CloudflareDeployTarget.authorize(siteDirectory:configDirectory:)` for the full pre-build gate
-    /// (token resolution, worker-name-conflict, domain-config-drift), then — only once that gate
-    /// returns `.ready` — persists the `SiteSettings.workerProvisioned` marker (#1075, in `Config/`
-    /// since #1960) so a later `checkWorkerNameConflict` on a retried/resumed provisioning attempt
-    /// recognizes this site's own candidate name rather than misreporting it as a foreign collision.
+    /// (token resolution, worker-name-conflict, domain-config-drift). It also records the name as the
+    /// site's own (#1075), so that a retried provisioning attempt isn't stopped by this site's Worker.
     public func authorize(siteDirectory: URL, configDirectory: URL) async -> DeployTargetAuthorization {
-        let authorization = await cloudflareTarget.authorize(siteDirectory: siteDirectory, configDirectory: configDirectory)
-        if case .ready = authorization {
-            await CloudflareDeployTarget.persistWorkerProvisioned(configDirectory: configDirectory)
-        }
-        return authorization
+        await cloudflareTarget.authorize(siteDirectory: siteDirectory, configDirectory: configDirectory)
     }
 
     /// Writes the endpoint flags for the version about to be built, so that its pages and feeds
@@ -217,7 +218,9 @@ public actor SocialWorkerProvisionTarget: DeployTarget {
             }
         }
 
-        if workers.contains(where: { $0.id == WorkerComposition.micropubWorkerID }) {
+        // An EmDash site's Worker has a `MEDIA` bucket of its own, which the pictures share.
+        if composeInto == nil, WorkerComposition.needsMediaBucket(
+            workers: workers, mastodonWritesSince: mastodonWritesSince) {
             if resources.r2BucketName == nil {
                 switch await create(.bucket, named: "\(siteName)-media", context: context, environment: environment, source: source) {
                 case .success(let name): resources.r2BucketName = name
@@ -429,9 +432,9 @@ public actor SocialWorkerProvisionTarget: DeployTarget {
         return .success(result.output)
     }
 
-    /// Sends the secrets that signing in to the site needs (#2707), each one only when the Worker
-    /// has none, or when the owner made a new password. If the Worker's list can't be read, the
-    /// publish stops rather than risk replacing one.
+    /// Sends the secrets that signing in to the site needs (#2707), and the key for notifications to
+    /// Mastodon apps: each one only when the Worker has none, or when the owner made a new password.
+    /// If the Worker's list can't be read, the publish stops rather than risk replacing one.
     private func sendSignInSecrets(
         context: DeployTargetContext, environment: [String: String], source: String
     ) async -> DeployCommand.Result? {
@@ -448,6 +451,18 @@ public actor SocialWorkerProvisionTarget: DeployTarget {
             return .failed(reason: "couldn't prepare the secrets for signing in to the site: \(error)", exitCode: nil)
         }
         for (name, value) in secrets { deploySecrets[name] = value }
+        if !names.contains(MastodonAppAccess.pushKeyName),
+           workers.contains(where: { $0.id == WorkerComposition.mastodonApiWorkerID }) {
+            // Apps work without notifications, so a key that can't be made doesn't stop the publish.
+            do {
+                deploySecrets[MastodonAppAccess.pushKeyName] = try MastodonAppAccess.pushKey(
+                    siteID: context.siteID, secretStore: signInSecretStore)
+            } catch {
+                await LogCenter.shared.append(
+                    source: source, stream: .stderr,
+                    text: "couldn't prepare the key for notifications to Mastodon apps, so they get none yet: \(error)")
+            }
+        }
         return nil
     }
 
@@ -483,6 +498,7 @@ public actor SocialWorkerProvisionTarget: DeployTarget {
         let siteDirectory = context.siteDirectory
         let configDirectory = context.configDirectory
         do {
+            try recordJoinDate(siteDirectory: siteDirectory)
             let composition = try WorkerComposition.compose(
                 siteName: siteName,
                 workers: workers,
@@ -498,10 +514,11 @@ public actor SocialWorkerProvisionTarget: DeployTarget {
                 apUsername: apUsername, apIcon: apIcon, alsoKnownAs: alsoKnownAs, apProfile: apProfile,
                 apActorSlug: apActorSlug, apSharedInbox: apSharedInbox,
                 bearerTokensSince: bearerTokensSince,
+                mastodonWritesSince: mastodonWritesSince, apPublished: apPublished,
                 experiments: experiments, mcpEnabled: mcpEnabled,
                 issuesEnabled: issuesEnabled, issuesProof: issuesProof,
                 host: composeInto == nil ? .staticAssets : .emdash,
-                heldDurableObjectClasses: heldDurableObjectClasses
+                heldDurableObjectClasses: heldDurableObjectClasses ?? []
             )
             if let worker = composition.staticSiteWorker {
                 try CloudflareConfigFile.writeStaticSite(worker, configDirectory: configDirectory)
@@ -512,6 +529,21 @@ public actor SocialWorkerProvisionTarget: DeployTarget {
         } catch {
             return .failed(reason: "couldn't write the Worker's configuration: \(error)", exitCode: nil)
         }
+    }
+
+    /// Writes the join date of an actor that this publish makes, so that every later publish sends
+    /// the same one. An actor that Cloudflare already holds or may hold, or that is older than the
+    /// site's Worker, gets no date: today's would be wrong, and other servers would show it.
+    private func recordJoinDate(siteDirectory: URL) throws {
+        guard apPublished == nil, apActorSlug == nil,
+              workers.contains(where: { $0.id == WorkerComposition.activitypubWorkerID }),
+              let heldDurableObjectClasses, !heldDurableObjectClasses.contains("ActivityPubObject")
+        else { return }
+        let now = ISO8601Timestamp.string(from: Date())
+        try SiteConfigFile.update(in: siteDirectory) {
+            $0 = SiteConfigFile.upsert([(ActivityPubActor.publishedKey, now)], into: $0)
+        }
+        apPublished = now
     }
 
     /// Whether each endpoint the template's pages and feeds advertise is live, by its
@@ -542,24 +574,17 @@ public actor SocialWorkerProvisionTarget: DeployTarget {
     /// Turns every flag off, for a site whose Worker has no social endpoints at all. Changes only
     /// flags that are on, so a site that never had an endpoint isn't touched.
     static func clearEndpointFlags(siteDirectory: URL) throws {
-        let configURL = siteDirectory.appendingPathComponent(WebsiteAnalyticsAsset.configRelativePath)
-        guard let existing = try? String(contentsOf: configURL, encoding: .utf8) else { return }
-        let on = liveEndpointFlags.filter { SiteConfigFile.value(forKey: $0, in: existing) == "true" }
-        guard !on.isEmpty else { return }
-        try SiteConfigFile.upsert(on.map { ($0, "false") }, into: existing)
-            .write(to: configURL, atomically: true, encoding: .utf8)
+        try SiteConfigFile.update(in: siteDirectory) { config in
+            let on = liveEndpointFlags.filter { SiteConfigFile.value(forKey: $0, in: config) == "true" }
+            guard !on.isEmpty else { return }
+            config = SiteConfigFile.upsert(on.map { ($0, "false") }, into: config)
+        }
     }
 
     /// Writes every flag, also the ones that are off, so a publish always reconciles them: a site
     /// that turns webmention off must stop advertising an endpoint its Worker no longer serves.
     private func writeEndpointFlags(siteDirectory: URL, afterProvisioning: Bool) throws {
-        let configURL = siteDirectory.appendingPathComponent(WebsiteAnalyticsAsset.configRelativePath)
-        let existing = (try? String(contentsOf: configURL, encoding: .utf8)) ?? ""
-        let updated = SiteConfigFile.upsert(
-            endpointFlags(afterProvisioning: afterProvisioning).map { ($0.key, $0.live ? "true" : "false") },
-            into: existing)
-        if updated != existing {
-            try updated.write(to: configURL, atomically: true, encoding: .utf8)
-        }
+        let flags = endpointFlags(afterProvisioning: afterProvisioning).map { ($0.key, $0.live ? "true" : "false") }
+        try SiteConfigFile.update(in: siteDirectory) { $0 = SiteConfigFile.upsert(flags, into: $0) }
     }
 }

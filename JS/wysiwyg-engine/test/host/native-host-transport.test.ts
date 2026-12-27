@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { describe, it, expect, beforeEach } from "vitest";
+import { describe, it, expect, beforeEach, vi } from "vitest";
 import { NativeHostTransport } from "../../src/host/native-host-transport.js";
 
 describe("NativeHostTransport", () => {
@@ -24,6 +24,15 @@ describe("NativeHostTransport", () => {
     const model = { path: "p", version: "v1", rootIds: [], blocks: {} };
     (window as any).__anglesiteWysiwygHost._handleOpResult("req-1", { status: "applied", model });
     await expect(pending).resolves.toEqual({ status: "applied", model });
+  });
+
+  it("refuses an op that the native side never answers, so that the next one can go (#2831)", async () => {
+    vi.useFakeTimers();
+    const envelope = { id: "req-1", targetVersion: "v0", op: { kind: "setDesignToken", tokenName: "t", value: "a", previousValue: "b" } } as const;
+    const pending = new NativeHostTransport().sendOp(envelope);
+    await vi.advanceTimersByTimeAsync(30_000);
+    vi.useRealTimers();
+    await expect(pending).resolves.toMatchObject({ status: "rejected", reason: "host-error" });
   });
 
   it("notifies model-update listeners when the native side pushes one", () => {

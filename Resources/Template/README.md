@@ -70,3 +70,52 @@ every page's `<head>`, and an `xmlns:rsl` `<rsl:content>` element per item in th
 Anglesite never emits an RSL `<legal type="warranty">`/`<legal type="attestation">`, a `<payment>`
 type other than `free`/`attribution`, or a `<reporting>` element — see
 `docs/superpowers/specs/2026-07-26-really-simple-licensing-spike.md` §Q3 for why.
+
+## Pictures
+
+When the site builds, each JPEG or PNG that a page shows from this site gets a WebP copy beside it in
+`dist/` (`photo.jpg` → `photo.jpg.webp`), and the page offers the copy to browsers that can show it.
+The original stays as the `<img>`'s own `src`, for browsers that can't. A picture stays as it is when
+a copy wouldn't be clearly smaller, when it already has a `srcset` or a `<picture>`, or when a
+stylesheet selects it by its position (`figure > img`), because the copy needs a `<picture>` element
+around the image. `scripts/webp-copies.ts` has the full list.
+
+- `WEBP_COPIES=off` in `.site-config` turns the copies off for the whole site.
+- `data-no-webp` on an `<img>` turns them off for that one. Use it when a script changes the image's
+  `src`: with a copy on offer, the browser would keep showing the first picture.
+
+## Feeds you follow
+
+To share the list of feeds that you follow, put it at `public/.well-known/following.opml`. It is an
+[OPML 2.0 subscription list](https://opml.org/spec2.opml#subscriptionLists), the format that feed
+readers export, and folders are fine. Your site serves the file as it is at
+`/.well-known/following.opml`, where [FollowSpec](https://followspec.org) says to look for it, and any
+other site can read it. Without the file, that address answers 404.
+
+**The list is public.** Before you publish it, take out:
+
+- the address of each paid or private feed, because it can contain a key that is yours alone;
+- your email address, which some feed readers put in `<ownerEmail>`.
+
+The check that runs before each publish stops a list with a key that it knows by its shape, such as
+`api_key=…`. It can't know every private address, and it doesn't look for your email address here, so
+look yourself too. A list of more than 64 KB is published, with a warning.
+
+`scripts/csp.ts` writes the headers for this address into `public/_headers` at each build. Don't add
+them there by hand, because the build replaces that file.
+
+## Links to other sites
+
+With **Keep links to other sites working** on (Website Settings, Website tab), Anglesite asks the
+[Internet Archive](https://web.archive.org) to save the pages this site links to, and checks the links
+each week. A link that is gone gets an entry in `saved-links.json`. The build then changes that link in
+`dist/`: it opens the saved copy, and a label says so ("saved copy, March 2024"). Your own text never
+changes. When the page comes back, the entry goes and the link is itself again.
+
+- The label has the class `saved-copy`, for your stylesheet.
+- A link that says what a post answers, likes or reposts (`u-in-reply-to` and the others) keeps its
+  address, because webmentions need it. The saved copy is a second link after it.
+- `rel="ugc"` on a link leaves it out. So does `noindex` on its page.
+
+`scripts/outbound-links.ts` finds the links, and has the full list of what it leaves out.
+`scripts/saved-links.ts` puts in the copies.

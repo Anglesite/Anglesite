@@ -2,8 +2,8 @@ import Foundation
 import Testing
 @testable import AnglesiteCore
 
-// FoundationModels is absent on the CI runner; these only compile/run under Xcode 27.
-#if compiler(>=6.4) && canImport(FoundationModels)
+// Gated like the type under test: FoundationModels exists only on Apple platforms.
+#if canImport(FoundationModels)
 @Suite struct FoundationModelPageCopyGeneratorTests {
     @Test func promptIncludesTheTitle() {
         let prompt = FoundationModelPageCopyGenerator.prompt(for: "About Us")
@@ -32,7 +32,7 @@ import Testing
 #endif
 
 @Suite struct PageCopyGeneratorFactoryTests {
-    // The factory's product differs per toolchain (real conformer under Xcode 27, Noop on CI),
+    // The factory's product differs per platform (real conformer on Apple's, Noop elsewhere),
     // but BOTH short-circuit a whitespace-only title to nil before touching any model — a real
     // behavioral assertion that holds everywhere and never invokes Apple Intelligence.
     @Test func makeDefaultProductShortCircuitsEmptyTitle() async {

@@ -106,13 +106,13 @@ struct EmDashSetupRow: View {
     static func message(for failure: EmDashInstallSearch.Failure) -> String {
         switch failure {
         case .cannotReadDatabases:
-            return String(localized: "Anglesite couldn't read your EmDash sites with this Cloudflare sign-in. Your EmDash sites are unchanged. Sign out in Settings ▸ Advanced ▸ Credentials, then sign in again here.")
+            return String(localized: "Anglesite couldn't read your EmDash sites with this Cloudflare sign-in. Your EmDash sites are unchanged. Sign in again in Settings ▸ Advanced, then click Try Again.")
         case .signInRefused:
-            return String(localized: "Cloudflare didn't accept the saved sign-in. Your EmDash sites are unchanged. Sign out in Settings ▸ Advanced ▸ Credentials, then sign in again here.")
+            return String(localized: "Cloudflare didn't accept the saved sign-in. Your EmDash sites are unchanged. Sign in again in Settings ▸ Advanced, then click Try Again.")
         // Only when the token really sees no account: a failed lookup is `.unavailable` or
         // `.signInRefused` (#2481 review).
         case .noAccount:
-            return String(localized: "Anglesite couldn't find a Cloudflare account for this sign-in. Your EmDash sites are unchanged. Sign out in Settings ▸ Advanced ▸ Credentials, then sign in again with the account that has your EmDash site.")
+            return String(localized: "Anglesite couldn't find a Cloudflare account for this sign-in. Your EmDash sites are unchanged. In Settings ▸ Advanced, sign in with the account that has your EmDash site. Then click Try Again.")
         case .signInFailed:
             return String(localized: "Anglesite couldn't finish signing in to Cloudflare. Your EmDash sites are unchanged. Try again in a moment.")
         case .unavailable:

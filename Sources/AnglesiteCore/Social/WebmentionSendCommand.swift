@@ -77,9 +77,14 @@ public actor WebmentionSendCommand {
             )
             return
         }
-        guard plan.webmentionCount > 0 else { return }
-
         let log = WebmentionSentLog.load(from: configDirectory) ?? WebmentionSentLog()
+        for entry in plan.heldEntries where !log.pending(in: .init(entries: [entry])).isEmpty {
+            await logCenter.append(
+                source: logSource, stream: .stderr,
+                text: "webmention: \(entry.sourceFile) waits, because its date can't be read. "
+                    + "Write the date like 2026-07-08"
+            )
+        }
         let pending = log.pending(in: plan)
         guard !pending.isEmpty else { return }
 

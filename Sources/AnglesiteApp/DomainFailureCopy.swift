@@ -1,7 +1,7 @@
 import Foundation
 import AnglesiteCore
 
-/// Owner copy for the Manage Domain (DNS records) and Buy a Domain sheets (#2292). The
+/// Owner copy for the Manage Domain (DNS records), Buy a Domain and Connect a Domain sheets (#2292). The
 /// `CloudflareError` goes only in `detail`, behind Show Details; the next step comes from
 /// `CloudflareFailureCopy`, so these sheets agree with the other Cloudflare sheets.
 enum DomainFailureCopy {
@@ -117,6 +117,51 @@ enum DomainFailureCopy {
         }
     }
 
+    // MARK: Automatic renewal (#2778)
+
+    /// A renewal change that Anglesite couldn't send, or that Cloudflare refused.
+    static func renewal(_ error: RegistrarOperationError, turningOn: Bool, domain: String) -> OwnerFacingCopy.Failure {
+        let next: String
+        let detail: String?
+        switch error {
+        case .noToken:
+            return OwnerFacingCopy.Failure(summary: CloudflareTokenMessage.notFoundWithHint, detail: nil)
+        case .writeUnconfirmed(let detail):
+            return OwnerFacingCopy.Failure(
+                summary: OwnerPhrasing.compose(
+                    happened: String(localized: "Anglesite couldn't confirm the renewal change for \(domain)."),
+                    next: String(localized: "Close this sheet, then open it again to see whether automatic renewal is on.")),
+                detail: detail)
+        case .connection(let connectionDetail):
+            next = CloudflareFailureCopy.nextStep(forCloudflare: nil, tokenStep: CloudflareFailureCopy.signInAgainStep)
+            detail = connectionDetail
+        case .cloudflare(let cause):
+            next = CloudflareFailureCopy.nextStep(forCloudflare: cause, tokenStep: CloudflareFailureCopy.signInAgainStep)
+            detail = OwnerPhrasing.technicalDetail(for: cause)
+        }
+        return OwnerFacingCopy.Failure(
+            summary: OwnerPhrasing.compose(happened: renewalHappened(turningOn: turningOn, domain: domain), next: next),
+            detail: detail)
+    }
+
+    /// Cloudflare took the renewal change, and then it failed or stopped for something that only the
+    /// owner can do there. `reason` is Cloudflare's, if it gave one.
+    static func renewalNotChanged(domain: String, turningOn: Bool, reason: String?) -> OwnerFacingCopy.Failure {
+        OwnerFacingCopy.Failure(
+            summary: OwnerPhrasing.compose(
+                happened: renewalHappened(turningOn: turningOn, domain: domain),
+                next: String(localized: "Open your Cloudflare dashboard to see why.")),
+            detail: reason)
+    }
+
+    private static func renewalHappened(turningOn: Bool, domain: String) -> String {
+        turningOn
+            ? String(localized: "Automatic renewal of \(domain) is still off.")
+            : String(localized: "Automatic renewal of \(domain) is still on.")
+    }
+
+    // MARK: Registration
+
     /// Cloudflare answered, and the registration failed.
     static func registrationFailed(hostname: String, reason: String) -> OwnerFacingCopy.Failure {
         OwnerFacingCopy.Failure(
@@ -124,5 +169,25 @@ enum DomainFailureCopy {
                 happened: String(localized: "Cloudflare couldn't register \(hostname)."),
                 next: String(localized: "Open your Cloudflare dashboard to see why, or choose a different domain.")),
             detail: reason)
+    }
+
+    // MARK: Saving the site's address
+
+    /// The owner entered a domain, and it couldn't be saved with the site.
+    static func addressNotSaved(_ error: any Error, hostname: String) -> OwnerFacingCopy.Failure {
+        OwnerFacingCopy.failure(
+            String(localized: "Anglesite couldn't save \(hostname) as this site's address."),
+            safe: String(localized: "Your published site is unchanged."),
+            next: String(localized: "Try again."),
+            error: error)
+    }
+
+    /// The owner bought a domain, and it couldn't be saved with the site. The next step connects it
+    /// as a domain they own, never buys it again.
+    static func boughtAddressNotSaved(_ error: any Error, hostname: String) -> OwnerFacingCopy.Failure {
+        OwnerFacingCopy.failure(
+            String(localized: "You bought \(hostname), but Anglesite couldn't save it as this site's address."),
+            next: String(localized: "Open Website ▸ Connect a Domain…, choose “I already own a domain”, and enter it there."),
+            error: error)
     }
 }

@@ -2,6 +2,10 @@
 
 **Status:** Approved design (owner-reviewed 2026-08-12) — closes epic #342's design mandate
 **Note (2026-09-08, #1957):** `AnglesiteScriptHandler` and the shared edit-overlay user script were removed with the click-to-edit overlay; the P2P preview now injects the `JS/wysiwyg-engine` bundle through `WYSIWYGScriptHandler` (no transport) and is view-only until the block editor gets a non-Mac host (#571).
+**Note (2026-12-25, #1435):** the iPad menu bar carries the session's commands with the Mac's keys
+(`SiteShellCommands.swift`), and the session bar folds into its menu in a narrow window. The edit
+overlay whose targets §8 gives a pointer hover is gone (#1957), so that part now belongs to the block
+editor on iPad (#571); links on the page and the app's own controls have pointer effects.
 **Relates to:** #342 (this epic), #1208 (Anywhere runtime — the editing transport; its spec
 `2026-08-03-anywhere-runtime-webrtc-design.md` remains the transport's implementation
 authority), #71 (iOS thin client, closed — shipped the `AnglesiteMobile` scaffold), #800/#869

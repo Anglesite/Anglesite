@@ -123,6 +123,55 @@ extension AppIntentsTests {
             #expect(fake.pageCalls.first?.route == "/about")
         }
 
+        @Test("AddPageIntent writes nothing when the owner says no (#2755)")
+        func addPageDeclined() async throws {
+            let fake = FakeContentOps()
+            try await ContentOperationsOverride.$scoped.withValue(fake) {
+                try await ConfirmationOverride.$scoped.withValue(.decline) {
+                    var intent = AddPageIntent()
+                    intent.site = entity()
+                    intent.name = "About Us"
+                    _ = try await intent.perform()
+                }
+            }
+            #expect(fake.pageCalls.isEmpty)
+        }
+
+        @Test("AddPostIntent asks only where the post can't be a draft (#2755)", arguments: [true, false])
+        func addPostAsksWithoutDrafts(startsAsDraft: Bool) async throws {
+            let fake = FakeContentOps()
+            fake.entriesStartAsDraft = startsAsDraft
+            try await ContentOperationsOverride.$scoped.withValue(fake) {
+                try await ConfirmationOverride.$scoped.withValue(.decline) {
+                    var intent = AddPostIntent()
+                    intent.site = entity()
+                    intent.title2 = "Hello World"
+                    _ = try await intent.perform()
+                }
+            }
+            // The answer is no, so only a draft, which needs no answer, is written.
+            #expect(fake.postCalls.count == (startsAsDraft ? 1 : 0))
+        }
+
+        @Test("a post that can't be a draft isn't reported as one")
+        func createdPostDraftState() {
+            let ok = ContentCreateResult.created(filePath: "src/content/announcements/closed.md", identifier: "closed")
+            let live = AddPostIntent.createdPost(
+                ok, siteID: AppIntentsTests.aSite, title: "Closed", collection: "announcements", isDraft: false)
+            #expect(live?.isDraft == false)
+        }
+
+        @Test("the Add Page question names the page, the site and what visitors will see")
+        func addPageQuestion() {
+            #expect(ContentDialogs.addPageConfirmation(name: "Holiday hours", siteName: "Harbor Bakery")
+                == "Add the page “Holiday hours” to Harbor Bakery? Visitors will see this as soon as your site publishes.")
+            let long = ContentDialogs.addPageConfirmation(name: String(repeating: "x", count: 400), siteName: "Harbor Bakery")
+            #expect(long.hasSuffix(PublicChangeDialogs.visitorsWillSee))
+            #expect(long.count < 200)
+            #expect(ContentDialogs.addPostConfirmation(title: "Closed Monday", siteName: "Harbor Bakery")
+                == "Add the post “Closed Monday” to Harbor Bakery? It can't start as a draft there. Visitors will see this as soon as your site publishes.")
+        }
+
         @Test("AddPostIntent forwards title + collection + slug to the service")
         func addPostForwards() async throws {
             let fake = FakeContentOps()

@@ -173,6 +173,21 @@ public actor RemoteSiteResolver {
         return resolution.url
     }
 
+    /// The site's package in the iCloud Drive "Anglesite" folder, or `nil` if it isn't there. An iPhone
+    /// or iPad finds its sites in that folder too, so for them this is the place.
+    ///
+    /// - Parameters:
+    ///   - siteID: The package's stable UUID.
+    ///   - container: The ubiquity container's root.
+    public static func package(siteID: String, inUbiquityContainer container: URL) -> URL? {
+        let folder = container.appendingPathComponent("Documents", isDirectory: true)
+        let entries = (try? FileManager.default.contentsOfDirectory(at: folder, includingPropertiesForKeys: nil)) ?? []
+        return entries.first { url in
+            AnglesitePackage.isPackage(at: url)
+                && (try? AnglesitePackage(url: url).readMarker())?.siteID.uuidString == siteID
+        }
+    }
+
     /// True when `url` is `container` itself or nested inside it.
     private func isURL(_ url: URL, containedIn container: URL) -> Bool {
         let containerPath = container.standardizedFileURL.resolvingSymlinksInPath().path

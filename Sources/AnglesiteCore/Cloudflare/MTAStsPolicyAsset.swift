@@ -76,16 +76,14 @@ public enum MTAStsPolicyAsset {
     /// so the template only ever reads canonical forms. Writes only when the document actually
     /// changed, so a no-op save doesn't dirty the site's git repo.
     public static func install(_ settings: Settings, siteDirectory: URL) throws {
-        let configURL = siteDirectory.appendingPathComponent(WebsiteAnalyticsAsset.configRelativePath)
-        let config = (try? String(contentsOf: configURL, encoding: .utf8)) ?? ""
-        let updated = SiteConfigFile.upsert([
-            ("MTA_STS_MODE", settings.mode.rawValue),
-            ("MTA_STS_DOMAIN", normalizedDomain(settings.domain)),
-            ("MTA_STS_MX", normalizedMXList(settings.mxHosts).joined(separator: ",")),
-            ("TLS_RPT_RUA", normalizedReportMailbox(settings.reportMailbox) ?? ""),
-        ], into: config)
-        guard updated != config else { return }
-        try updated.write(to: configURL, atomically: true, encoding: .utf8)
+        try SiteConfigFile.update(in: siteDirectory) {
+            $0 = SiteConfigFile.upsert([
+                ("MTA_STS_MODE", settings.mode.rawValue),
+                ("MTA_STS_DOMAIN", normalizedDomain(settings.domain)),
+                ("MTA_STS_MX", normalizedMXList(settings.mxHosts).joined(separator: ",")),
+                ("TLS_RPT_RUA", normalizedReportMailbox(settings.reportMailbox) ?? ""),
+            ], into: $0)
+        }
     }
 
     /// DNS records to create in the policy domain. `id` is a stable alphanumeric fingerprint of

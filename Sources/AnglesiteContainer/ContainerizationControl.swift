@@ -1,4 +1,5 @@
 import Foundation
+import os
 import Synchronization
 import AnglesiteCore
 import Containerization
@@ -814,14 +815,13 @@ public struct ContainerizationControl: LocalContainerControl {
         operation: @escaping @Sendable () async throws -> T
     ) async throws -> T {
         try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<T, Error>) in
-            let lock = NSLock()
-            var resumed = false
-            func resumeOnce(_ result: Result<T, Error>) -> Bool {
-                lock.lock()
-                let alreadyResumed = resumed
-                resumed = true
-                lock.unlock()
-                guard !alreadyResumed else { return false }
+            let resumed = OSAllocatedUnfairLock(initialState: false)
+            @Sendable func resumeOnce(_ result: Result<T, Error>) -> Bool {
+                let isFirst = resumed.withLock { resumed in
+                    defer { resumed = true }
+                    return !resumed
+                }
+                guard isFirst else { return false }
                 continuation.resume(with: result)
                 return true
             }

@@ -5,10 +5,10 @@ import Testing
 struct WYSIWYGOpTranslatorTests {
     // A fresh insert (no `markup`) still becomes a component/element node — see
     // `translatesPastedBlockMarkupToRawInsert` in `AnglesiteCorePortableTests` for the `raw`
-    // path a pasted block takes (#2316).
+    // path a pasted block takes (#2316). A component's path is from the project root (#2831).
     @Test func translatesInsertBlockToComponentNodeInsert() {
         let content = BlockNodeContent(
-            kind: .astro, componentName: "p", props: [:], slots: [:], sourceSpan: [0, 0], richText: nil)
+            kind: .astro, componentName: "Hero", props: [:], slots: [:], sourceSpan: [0, 0], richText: nil)
         let op = Op.insertBlock(parentId: "n2", slot: "default", index: 1, newId: "n7", block: content)
         let message = WYSIWYGOpTranslator.translate(op, requestId: "req-1", path: "src/pages/index.astro", baseVersion: "sha256:abc", rootId: "n0")
         #expect(message.op == "insertBlock")
@@ -16,8 +16,8 @@ struct WYSIWYGOpTranslatorTests {
             Issue.record("expected component.node object"); return
         }
         #expect(node["kind"] == .string("component"))
-        #expect(node["tag"] == .string("p"))
-        #expect(node["componentPath"] == .string("p"))
+        #expect(node["tag"] == .string("Hero"))
+        #expect(node["componentPath"] == .string("src/components/Hero.astro"))
     }
 
     @Test func translatesMoveBlockDroppingSlotNames() {
@@ -151,7 +151,7 @@ struct WYSIWYGOpTranslatorTests {
 
     @Test func insertBlockWithNoManifestNameStillFallsBackToRawNodeInsert() {
         let content = BlockNodeContent(
-            kind: .astro, componentName: "p", props: [:], slots: [:], sourceSpan: [0, 0])
+            kind: .astro, componentName: "Hero", props: [:], slots: [:], sourceSpan: [0, 0])
         let op = Op.insertBlock(parentId: "n2", slot: "default", index: 1, newId: "n7", block: content)
         let message = WYSIWYGOpTranslator.translate(op, requestId: "req-2", path: "src/pages/index.astro", baseVersion: "sha256:abc", rootId: "n0")
         guard case .object(let component)? = message.component, case .object(let node)? = component["node"] else {

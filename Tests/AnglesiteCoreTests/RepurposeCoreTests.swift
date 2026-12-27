@@ -36,15 +36,19 @@ import Foundation
         #expect(PostSource.load(slug: "missing", sourceDirectory: dir) == nil)
     }
 
+    private let post = PostSource(
+        collection: "posts", slug: "a", title: "A", description: nil, tags: [], body: "", filePath: "src/content/posts/a.md",
+        address: "/posts/a/")
+
     @Test func postURLNormalizesDomain() {
-        #expect(PostSource.postURL(domain: "example.com", collection: "posts", slug: "a") == "https://example.com/posts/a/")
-        #expect(PostSource.postURL(domain: "https://example.com/", collection: "posts", slug: "a") == "https://example.com/posts/a/")
+        #expect(post.url(domain: "example.com") == "https://example.com/posts/a/")
+        #expect(post.url(domain: "https://example.com/") == "https://example.com/posts/a/")
     }
 
     @Test func postURLStripsSchemeCaseInsensitively() {
         // A differently-cased scheme (from a free-text wizard field stored verbatim) must still
         // be stripped, not doubled into "https://Https://example.com/…" — host case is preserved.
-        #expect(PostSource.postURL(domain: "Https://Example.com", collection: "posts", slug: "a") == "https://Example.com/posts/a/")
+        #expect(post.url(domain: "Https://Example.com") == "https://Example.com/posts/a/")
     }
 
     @Test func syndicationAddsBlockAndDeduplicates() {

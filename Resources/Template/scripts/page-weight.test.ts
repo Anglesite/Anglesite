@@ -131,6 +131,16 @@ test("a <picture> counts once, as its largest source", () => {
   assert.equal(report.heaviestPageBytes, Buffer.byteLength(html) + 400);
 });
 
+test("a picture with a WebP copy counts as the copy, and goes by its own name", () => {
+  const page = (name: string) =>
+    `<picture><source srcset="/${name}.webp" type="image/webp"><img src="/${name}" width="1" height="1" alt=""></picture>`;
+  const html = page("a.jpg") + page("b.png");
+  const big = OVERSIZED_IMAGE_BYTES + 1;
+  const report = scanFiles({ "index.html": html, "a.jpg": big, "a.jpg.webp": 300, "b.png": big + 1000, "b.png.webp": big });
+  assert.equal(report.heaviestPageBytes, Buffer.byteLength(html) + 300 + big);
+  assert.deepEqual(report.problems.map((p) => [p.kind, p.asset, p.bytes]), [["oversized-image", "/b.png", big]]);
+});
+
 test("off-site references count as 0 and are reported as skipped", () => {
   const html = `<script src="https://cdn.example/x.js"></script><link rel="stylesheet" href="https://mysite.example/s.css">`;
   const report = scanFiles({ "index.html": html, "s.css": 500 }, { siteHosts: new Set(["mysite.example"]) });

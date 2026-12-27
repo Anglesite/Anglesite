@@ -35,9 +35,7 @@ struct TypedEntryEditorModelCMSModeTests {
         try FileManager.default.createDirectory(at: configDir, withIntermediateDirectories: true)
         try FileManager.default.createDirectory(at: sourceDir, withIntermediateDirectories: true)
 
-        var settings = SiteSettings()
-        settings.activeWorkerIDs = activeWorkerIDs
-        try await SiteConfigStore(configDirectory: configDir).save(settings)
+        try await SiteConfigStore(configDirectory: configDir).update { $0.activeWorkerIDs = activeWorkerIDs }
 
         let entryURL = sourceDir.appendingPathComponent("src/content/notes/my-note.md")
         try FileManager.default.createDirectory(

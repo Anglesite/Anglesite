@@ -17,12 +17,15 @@ import {
 } from "@dwk/webmention";
 import {
   createMicropub,
+  createMicropubStore,
   type MicropubEnv,
 } from "@dwk/micropub";
 import { postUrls } from "./post-type-discovery.ts";
 import {
   createActivityPub,
   createActivitypubMastodonApi,
+  createRemoteInteraction,
+  remoteInteractionLinks,
   ActivityPubObject,
   resolveConfig,
   verifyInboxSignature,
@@ -45,6 +48,7 @@ import {
   type MicrosubEnv,
   type MicrosubJob,
 } from "@dwk/microsub";
+import { decodeEntities } from "@dwk/mf2";
 import { createWebfinger } from "@dwk/webfinger";
 import {
   createSolidOidc,
@@ -77,10 +81,11 @@ import { GOAL_ENDPOINT_PATH } from "../scripts/experiments-paths.ts";
 import { base64url, decodeBase64url, deriveKey } from "./token-signing.ts";
 import {
   escapeHTML,
-  extractMf2ContentString,
   extractMf2Photos,
   extractMf2StringList,
+  extractMf2Url,
   imageMediaTypeForUrl,
+  mf2ContentHTML,
   type ExtractedPhoto,
 } from "./render-utils.ts";
 import { handleReaderCallback, handleReaderSignin } from "./reader-auth.ts";
@@ -93,6 +98,12 @@ import {
 } from "./reader-token.ts";
 import { handleGatedFallback, handlePrivateFeed } from "./gated-content.ts";
 import { handleMcp } from "./mcp-server.ts";
+import {
+  createPrivateFeedFetch,
+  forgetUnfollowedFeeds,
+  handlePrivateFeeds,
+  PRIVATE_FEEDS_PATH,
+} from "./private-feeds.ts";
 import { isTrustedVouchDomain } from "./vouch-trust.ts";
 import { EmailMessage } from "cloudflare:email";
 
@@ -227,11 +238,23 @@ export interface WorkerEnv extends IndieAuthEnv {
   AP_ALSO_KNOWN_AS?: string;
   AP_PROFILE?: string;
   /**
+   * When the actor was made (ISO 8601), written by the app at the first publish with ActivityPub.
+   * Other servers and the owner's Mastodon apps show it as the join date.
+   */
+  AP_PUBLISHED?: string;
+  /** The P-256 private JWK that signs push notifications to Mastodon apps — see `resolveWebPush`. */
+  WEB_PUSH_KEY?: string;
+  /**
    * `"true"` while the owner lets Mastodon apps read this actor's account (#2687) — see
    * `handleMastodonApi`. The API has no binding of its own: `ACTOR` and `AUTH_DB` are there for
    * other features too, so they can't tell whether it is on.
    */
   MASTODON_API?: string;
+  /**
+   * Since when the owner lets Mastodon apps also post, follow and change the profile, as a UTC time
+   * such as `2026-12-23T23:45:00Z`. Unset, the API is read-only. See `endReadOnlyApprovals`.
+   */
+  MASTODON_API_WRITES_SINCE?: string;
   /**
    * Solid-OIDC signing key (V-storage, identity layer for `@dwk/solid-pod`). Optional: a site
    * that hasn't provisioned Solid-OIDC has none of it bound, and every `/oidc/*` route degrades
@@ -306,7 +329,7 @@ export { SolidPodObject };
 
 const RATE_LIMIT_WINDOW_SECONDS = 3600;
 const RATE_LIMIT_MAX_PER_WINDOW = 5;
-/** App registrations and token requests per address. One sign-in to a Mastodon app takes two. */
+/** App registrations and token requests per address, and sign-outs. One sign-in to a Mastodon app takes two. */
 const MASTODON_SIGN_IN_MAX_PER_WINDOW = 20;
 const MAX_SUBJECT_LENGTH = 200;
 const MAX_FROM_LENGTH = 200;
@@ -951,7 +974,12 @@ const BEARER_TOKEN_LIFETIME_SECONDS = 30 * 24 * 60 * 60;
  * setting off again, Micropub and Microsub refuse the Bearer tokens that are already out.
  */
 function bearerTokensSince(env: Pick<WorkerEnv, "INDIEAUTH_BEARER_TOKENS_SINCE">): number | undefined {
-  const value = env.INDIEAUTH_BEARER_TOKENS_SINCE?.trim() ?? "";
+  return settingSince(env.INDIEAUTH_BEARER_TOKENS_SINCE);
+}
+
+/** When the owner turned a setting on, in Unix seconds, from the time that the app writes for it. */
+function settingSince(setting: string | undefined): number | undefined {
+  const value = setting?.trim() ?? "";
   if (!/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z$/.test(value)) return undefined;
   const since = Date.parse(value) / 1000;
   // Also false for a date that doesn't exist (`NaN`).
@@ -1180,73 +1208,105 @@ function handleMicropub(
     AUTH_DB: env.AUTH_DB,
     TOKEN_SIGNING_KEY: env.TOKEN_SIGNING_KEY,
   };
-  // Extract the post content from a *clone taken before* `micropub()` ever reads the original
-  // request's body (V-4.1, #363). Cloning an unconsumed Request is always spec-safe; cloning
-  // one whose body a library has already read is not a documented-safe operation (workerd
-  // happens to tolerate it today, but a future `@dwk/micropub` release that reads the body via
-  // a locked stream reader could silently break the fan-out with no visible failure). Doing the
-  // extraction up front — before `micropub(request, ...)` is called — sidesteps that hazard
-  // entirely rather than relying on it.
-  const contentPromise: Promise<{
-    content: string;
-    photos: ExtractedPhoto[];
-    visibility: string | undefined;
-    btoTargets: string[];
-  }> = (async () => {
-    const empty = { content: "", photos: [], visibility: undefined, btoTargets: [] };
-    if (!env.AP_PUBLISH_TOKEN || request.method !== "POST") return empty;
-    const cloned = request.clone();
-    try {
-      const contentType = cloned.headers.get("content-type") ?? "";
-      if (contentType.includes("application/json")) {
-        const body = (await cloned.json()) as {
-          properties?: { content?: unknown[]; photo?: unknown[]; visibility?: unknown[]; "mp-bto"?: unknown[] };
-        };
-        return {
-          content: extractMf2ContentString(body.properties?.content?.[0]),
-          photos: extractMf2Photos(body.properties?.photo),
-          visibility: typeof body.properties?.visibility?.[0] === "string" ? body.properties.visibility[0] : undefined,
-          btoTargets: extractMf2StringList(body.properties?.["mp-bto"]),
-        };
+  // Read a *clone taken before* `micropub()` ever reads the original request's body (V-4.1, #363).
+  // Cloning an unconsumed Request is always spec-safe; cloning one whose body a library has already
+  // read is not a documented-safe operation (workerd happens to tolerate it today, but a future
+  // `@dwk/micropub` release that reads the body via a locked stream reader could silently break the
+  // fan-out with no visible failure).
+  const commandPromise = env.AP_PUBLISH_TOKEN && request.method === "POST"
+    ? readMicropubCommand(request.clone())
+    : Promise.resolve(null);
+  // What the post was before the request: a change is sent to followers only by what it changes.
+  const wasPublicPromise = commandPromise.then((command) =>
+    command?.action === "change" ? isStoredPostPublic(command.url, env) : false);
+  return Promise.all([wasPublicPromise, endEarlierBearerTokens(env)])
+    .then(() => micropub(request, micropubEnv, ctx))
+    .then(async (response) => {
+      const command = response.ok ? await commandPromise : null;
+      if (command?.action === "create" && response.status === 201) {
+        ctx.waitUntil(fanOutMicropubCreateToActivityPub(command.post, baseUrl, response, env, ctx));
+      } else if (command?.action === "change") {
+        ctx.waitUntil(sendMicropubChangeToFollowers(command.url, await wasPublicPromise, baseUrl, env, ctx));
       }
-      const form = await cloned.formData();
-      const content = String(form.get("content") ?? form.get("properties[content]") ?? "");
-      const visibilityRaw = form.get("visibility") ?? form.get("properties[visibility]");
-      const visibility = typeof visibilityRaw === "string" && visibilityRaw.length > 0 ? visibilityRaw : undefined;
-      // Form-encoded `photo`/`photo[]`/`properties[photo][]` fields carry a bare URL string per
-      // entry — the mf2 `{ value, alt }` alt-text shape has no flat-form equivalent (per
-      // `@dwk/micropub`'s own `parseFormBody`, only one `photo[sub]` nested object can round-trip
-      // per request), so form-encoded photos never carry alt text — same fidelity Micropub form
-      // clients get today. `properties[photo][]` mirrors `content`'s `properties[content]`
-      // fallback two lines up — a client using that nesting convention for `content` would
-      // otherwise have its photos silently dropped from the fan-out (#1325 review). Walking
-      // `form.entries()` once (rather than concatenating separate `getAll()` calls) preserves
-      // submission order across mixed field names (#1325 review). `mp-bto`/`mp-bto[]` mirrors the
-      // same two-name convention for the restricted-post blind-recipient list (#1565).
-      const photoFieldNames = new Set(["photo", "photo[]", "properties[photo][]"]);
-      const btoFieldNames = new Set(["mp-bto", "mp-bto[]"]);
-      const rawPhotos: string[] = [];
-      const rawBtoTargets: string[] = [];
-      for (const [key, value] of form.entries()) {
-        if (typeof value !== "string" || value.length === 0) continue;
-        if (photoFieldNames.has(key)) rawPhotos.push(value);
-        else if (btoFieldNames.has(key)) rawBtoTargets.push(value);
-      }
-      return { content, photos: extractMf2Photos(rawPhotos), visibility, btoTargets: rawBtoTargets };
-    } catch {
-      // Can't recover the post content — skip the fan-out rather than publish an empty Note.
-      return empty;
+      return withResourceMetadataChallenge(response, baseUrl, env);
+    });
+}
+
+/** What followers get of a Micropub post. */
+interface MicropubPost {
+  /** The mf2 `content`, `name` and `in-reply-to` values, as the client sent them. */
+  content: unknown;
+  name: string;
+  inReplyTo: string | undefined;
+  photos: ExtractedPhoto[];
+  /** The mf2 `post-status`: `draft`, or `published` when the client says nothing. */
+  status: string;
+  /** The mf2 `visibility`, `public` when the client says nothing. */
+  visibility: string;
+  btoTargets: string[];
+}
+
+/** `change` is an update, a delete or an undelete of the post at `url`. */
+type MicropubCommand = { action: "create"; post: MicropubPost } | { action: "change"; url: string };
+
+/** The Micropub request that `request` makes, or `null` if followers have nothing to hear about it. */
+async function readMicropubCommand(request: Request): Promise<MicropubCommand | null> {
+  try {
+    if ((request.headers.get("content-type") ?? "").includes("application/json")) {
+      const body = (await request.json()) as {
+        action?: unknown;
+        url?: unknown;
+        properties?: Record<string, unknown[] | undefined>;
+      };
+      if (body.action !== undefined) return changeCommand(body.action, body.url);
+      return { action: "create", post: micropubPost(body.properties ?? {}) };
     }
-  })();
-  return endEarlierBearerTokens(env).then(() => micropub(request, micropubEnv, ctx)).then(async (response) => {
-    if (request.method === "POST" && response.status === 201) {
-      const { content, photos, visibility, btoTargets } = await contentPromise;
-      ctx.waitUntil(
-        fanOutMicropubCreateToActivityPub(content, photos, visibility, btoTargets, baseUrl, response, env, ctx),
-      );
+    const form = await request.formData();
+    // `@dwk/micropub` takes a form with no action as a create, and a form can also say so itself.
+    const action = form.get("action") ?? "create";
+    if (action !== "create") return changeCommand(action, form.get("url"));
+    // A client can send a property as `name`, `name[]`, `properties[name]` or `properties[name][]`.
+    // One walk over the fields, and not one `getAll()` for each spelling, keeps the order in which
+    // the client sent them (#1325 review). A photo here is a bare URL: a form has no shape for its
+    // alt text (per `@dwk/micropub`'s own `parseFormBody`).
+    const values = new Map<string, string[]>();
+    for (const [key, value] of form.entries()) {
+      if (typeof value !== "string" || value.length === 0) continue;
+      const name = key.replace(/^properties\[([^\]]+)\]/, "$1").replace(/\[\]$/, "");
+      values.set(name, [...(values.get(name) ?? []), value]);
     }
-    return withResourceMetadataChallenge(response, baseUrl, env);
-  });
+    const html = values.get("content[html]")?.[0];
+    return {
+      action: "create",
+      post: micropubPost({ ...Object.fromEntries(values), ...(html === undefined ? {} : { content: [{ html }] }) }),
+    };
+  } catch {
+    // Can't recover the post — skip the fan-out rather than publish an empty Note.
+    return null;
+  }
+}
+
+function changeCommand(action: unknown, url: unknown): MicropubCommand | null {
+  return (action === "update" || action === "delete" || action === "undelete") && typeof url === "string" && url !== ""
+    ? { action: "change", url }
+    : null;
+}
+
+/** Reads a post from its mf2 properties, as a client sends them or as the database holds them. */
+function micropubPost(properties: Readonly<Record<string, readonly unknown[] | undefined>>): MicropubPost {
+  const text = (name: string) => {
+    const value = properties[name]?.[0];
+    return typeof value === "string" ? value.trim() : "";
+  };
+  return {
+    content: properties.content?.[0],
+    name: text("name"),
+    inReplyTo: extractMf2Url(properties["in-reply-to"]?.[0]),
+    photos: extractMf2Photos(properties.photo),
+    status: text("post-status") || "published",
+    visibility: text("visibility") || "public",
+    btoTargets: extractMf2StringList(properties["mp-bto"]),
+  };
 }
 
 /** The AS2 Public collection IRI — addressing a `to` value every server treats as "everyone". */
@@ -1263,15 +1323,20 @@ const AS2_PUBLIC = "https://www.w3.org/ns/activitystreams#Public";
  * exposing the restricted post's content in the public outbox collection. So a restricted post
  * with zero linkable targets gets no `bto` key at all: the caller must skip the fan-out entirely
  * (`null`) rather than post an object this package would treat as public.
+ *
+ * Everything else that is not `published` and `public` is `null` too: a draft, and a post that is
+ * `private` or `unlisted`. The outbox is a public list, so a post goes there only when its owner
+ * made it public. A value that this function doesn't know counts as not public.
  */
 export function resolveFanOutAddressing(
-  visibility: string | undefined,
+  status: string,
+  visibility: string,
   btoTargets: readonly string[],
 ): { to: string[] } | { bto: string[] } | null {
-  if (visibility === "contacts") {
-    return btoTargets.length > 0 ? { bto: [...btoTargets] } : null;
-  }
-  return { to: [AS2_PUBLIC] };
+  if (status !== "published") return null;
+  if (visibility === "public") return { to: [AS2_PUBLIC] };
+  if (visibility === "contacts" && btoTargets.length > 0) return { bto: [...btoTargets] };
+  return null;
 }
 
 /**
@@ -1312,10 +1377,7 @@ export function resolveFanOutAddressing(
  * stays the enforced, canonical copy.
  */
 async function fanOutMicropubCreateToActivityPub(
-  content: string,
-  photos: readonly ExtractedPhoto[],
-  visibility: string | undefined,
-  btoTargets: readonly string[],
+  post: MicropubPost,
   baseUrl: string,
   micropubResponse: Response,
   env: WorkerEnv,
@@ -1325,8 +1387,8 @@ async function fanOutMicropubCreateToActivityPub(
   // A photo-only create (no caption) must still fan out (#1240, #1325 review) — requiring
   // `content` alone would drop exactly the case this issue exists to fix: a bare photo post
   // with no text is a normal, common shape, and Pixelfed only needs the `attachment` to render.
-  if (!content && photos.length === 0) return;
-  const addressing = resolveFanOutAddressing(visibility, btoTargets);
+  if (!hasFediverseContent(post)) return;
+  const addressing = resolveFanOutAddressing(post.status, post.visibility, post.btoTargets);
   // Restricted with nobody to deliver to (#1565): never federate this Note at all, rather than
   // let it fall through to any public-addressing default — see `resolveFanOutAddressing`.
   if (!addressing) return;
@@ -1336,9 +1398,42 @@ async function fanOutMicropubCreateToActivityPub(
   const actorIRI = `${baseUrl}${actorPath(env)}`;
   const note = {
     "@context": "https://www.w3.org/ns/activitystreams",
-    type: "Note",
+    // A restricted post keeps the random id that the outbox makes, so nobody can work it out.
+    ...("to" in addressing ? { id: await micropubObjectIri(location, actorIRI) } : {}),
+    ...micropubNote(post, location, actorIRI),
+    // No `cc` naming the followers collection: unlike the convention some AP implementations
+    // use for "public post, also cc followers" addressing, @dwk/activitypub's owner-publish
+    // outbox handler (`#publish` in its Durable Object) fans out to every current follower's
+    // inbox for a *publicly* addressed activity — it never inspects `to`/`cc` beyond that to
+    // decide delivery. A `bto`-only activity (no `to` at all, the restricted case above) is
+    // delivered individually to its blind recipients instead, with no follower fan-out (#496).
+    ...addressing,
+  };
+  try {
+    await postToOutbox(actorIRI, env, ctx, note);
+  } catch {
+    // Swallow: the Micropub post is already saved; a federation hiccup must not surface as a
+    // failure to the Micropub client.
+  }
+}
+
+/** Whether the post has something that a Fediverse server can show: text or a photo. */
+function hasFediverseContent(post: MicropubPost): boolean {
+  return mf2ContentHTML(post.content) !== "" || post.photos.length > 0;
+}
+
+/** The AS2 fields of the Micropub post at `location`, without its id and its addressing. */
+function micropubNote(post: MicropubPost, location: string, actorIRI: string) {
+  const { photos } = post;
+  // The same post that the site shows as an article: `postUrls` has already decided which it is.
+  const isArticle = post.name !== "" && new URL(location).pathname.startsWith("/articles/");
+  return {
+    type: isArticle ? "Article" : "Note",
+    ...(isArticle ? { name: post.name } : {}),
     attributedTo: actorIRI,
-    content,
+    content: mf2ContentHTML(post.content),
+    // Without it, other servers show a reply as a post of its own (#1241).
+    ...(post.inReplyTo ? { inReplyTo: post.inReplyTo } : {}),
     url: tagFediverseUrl(location, utmCodesArtifact),
     ...(photos.length > 0
       ? {
@@ -1356,27 +1451,93 @@ async function fanOutMicropubCreateToActivityPub(
           }),
         }
       : {}),
-    // No `cc` naming the followers collection: unlike the convention some AP implementations
-    // use for "public post, also cc followers" addressing, @dwk/activitypub's owner-publish
-    // outbox handler (`#publish` in its Durable Object) fans out to every current follower's
-    // inbox for a *publicly* addressed activity — it never inspects `to`/`cc` beyond that to
-    // decide delivery. A `bto`-only activity (no `to` at all, the restricted case above) is
-    // delivered individually to its blind recipients instead, with no follower fan-out (#496).
-    ...addressing,
   };
-  const publishRequest = new Request(`${actorIRI}/outbox`, {
-    method: "POST",
-    headers: {
-      "content-type": "application/activity+json",
-      authorization: `Bearer ${env.AP_PUBLISH_TOKEN}`,
-    },
-    body: JSON.stringify(note),
-  });
+}
+
+/**
+ * The id in the outbox of the Micropub post at `postUrl`. It is made from the address, in the form of
+ * the ids that the outbox makes itself, so a later delete finds the post again and nothing has to
+ * store which is which. Each post has its own address, also after a delete (`postUrls`).
+ */
+async function micropubObjectIri(postUrl: string, actorIRI: string): Promise<string> {
+  const hash = new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(postUrl)));
+  // RFC 9562 version 8: a UUID with the site's own content.
+  hash[6] = (hash[6] & 0x0f) | 0x80;
+  hash[8] = (hash[8] & 0x3f) | 0x80;
+  const hex = Array.from(hash.subarray(0, 16), (byte) => byte.toString(16).padStart(2, "0")).join("");
+  const uuid = hex.replace(/^(.{8})(.{4})(.{4})(.{4})(.{12})$/, "$1-$2-$3-$4-$5");
+  return `${actorIRI}/outbox/${uuid}/object`;
+}
+
+/** The Micropub post at `url` as the database holds it, or `null` when it is deleted or not there. */
+async function storedMicropubPost(url: string, env: WorkerEnv): Promise<MicropubPost | null> {
+  if (!env.MICROPUB_DB) return null;
+  const record = await createMicropubStore({ MICROPUB_DB: env.MICROPUB_DB }).getPost(url);
+  return record && !record.deleted ? micropubPost(record.properties) : null;
+}
+
+function isPublicPost(post: MicropubPost | null): post is MicropubPost {
+  return post !== null && post.status === "published" && post.visibility === "public";
+}
+
+async function isStoredPostPublic(url: string, env: WorkerEnv): Promise<boolean> {
   try {
-    await handleActivityPub(publishRequest, env, ctx);
+    return isPublicPost(await storedMicropubPost(url, env));
   } catch {
-    // Swallow: the Micropub post is already saved; a federation hiccup must not surface as a
-    // failure to the Micropub client.
+    return false;
+  }
+}
+
+/**
+ * Tells followers what an update, a delete or an undelete did to the Micropub post at `postUrl`:
+ *
+ * - The post is now public (the owner published a draft, for example): it goes out as a new post.
+ * - The post was public and still is: followers get its new version.
+ * - The post is not public now (deleted, a draft again, or for contacts only), or has no text and no
+ *   photo left: it is taken back, as an EmDash site does for an article (`retractFromFollowers`).
+ *
+ * A change or a delete is sent only for a post that the outbox has. For any other, followers would
+ * hear about a post that they never got; a post from before {@link micropubObjectIri} has another
+ * id, so followers keep it as it is. A post that was taken back does not go out again: its id
+ * is a `Tombstone`, and other servers refuse an id that they deleted.
+ */
+async function sendMicropubChangeToFollowers(
+  postUrl: string,
+  wasPublic: boolean,
+  baseUrl: string,
+  env: WorkerEnv,
+  ctx: ExecutionContext,
+): Promise<void> {
+  try {
+    const post = await storedMicropubPost(postUrl, env);
+    const actorIRI = `${baseUrl}${actorPath(env)}`;
+    const id = await micropubObjectIri(postUrl, actorIRI);
+    const outbox = await handleActivityPub(
+      new Request(id, { headers: { accept: "application/activity+json" } }), env, ctx);
+    const sent = outbox.ok ? ((await outbox.json()) as Record<string, unknown>) : null;
+    if (!isPublicPost(post) || !hasFediverseContent(post)) {
+      if (sent) await retractFromFollowers(id, env, ctx, baseUrl);
+      return;
+    }
+    const object: Record<string, unknown> = { id, ...micropubNote(post, postUrl, actorIRI), to: [AS2_PUBLIC] };
+    const context = { "@context": "https://www.w3.org/ns/activitystreams" };
+    if (sent) {
+      // The outbox merges an `Update` into the object that it has, field by field, so what the owner
+      // removed must be sent as empty, or the outbox goes on serving it.
+      const removed = [["attachment", []], ["inReplyTo", null], ["name", null]].filter(([field]) =>
+        sent[field as string] !== undefined && object[field as string] === undefined);
+      await postToOutbox(actorIRI, env, ctx, {
+        ...context,
+        type: "Update",
+        object: { ...object, ...Object.fromEntries(removed), updated: new Date().toISOString() },
+        to: [AS2_PUBLIC],
+        cc: [`${actorIRI}/followers`],
+      });
+    } else if (outbox.status === 404 && !wasPublic) {
+      await postToOutbox(actorIRI, env, ctx, { ...context, ...object });
+    }
+  } catch {
+    // Swallow, as for a new post: the change itself is already saved.
   }
 }
 
@@ -1481,7 +1642,8 @@ export async function retractFromFollowers(
     const response = await postToOutbox(actorIRI, env, ctx, {
       "@context": "https://www.w3.org/ns/activitystreams",
       type: "Delete",
-      object: objectId,
+      // The form that Mastodon sends. Pixelfed ignores a `Delete` whose object is a plain address.
+      object: { id: objectId, type: "Tombstone" },
       to: [AS2_PUBLIC],
       cc: [`${actorIRI}/followers`],
     });
@@ -1714,6 +1876,31 @@ export function resolveIntegrityKey(env: Pick<WorkerEnv, "AP_INTEGRITY_KEY">): J
 }
 
 /**
+ * The options for push notifications to Mastodon apps, from `env.WEB_PUSH_KEY`. As with
+ * {@link resolveIntegrityKey}, an unusable key means no notifications, and not a dead actor.
+ */
+export function resolveWebPush(env: Pick<WorkerEnv, "WEB_PUSH_KEY">, contact: string): ActivityPubConfig["webPush"] {
+  if (!env.WEB_PUSH_KEY) return undefined;
+  try {
+    const key = JSON.parse(env.WEB_PUSH_KEY) as JsonWebKey | null;
+    const isKeyPart = (value: unknown) => typeof value === "string" && /^[A-Za-z0-9_-]{43}$/.test(value);
+    if (key?.kty === "EC" && key.crv === "P-256" && isKeyPart(key.x) && isKeyPart(key.y) && isKeyPart(key.d)) {
+      return { privateKey: key, contact };
+    }
+  } catch {
+    // Not JSON: the same as any other unusable key.
+  }
+  console.error("activitypub: WEB_PUSH_KEY is not a P-256 private JWK, so apps get no notifications");
+  return undefined;
+}
+
+/** `env.AP_PUBLISHED`, when it is a date. */
+function joinDate(env: Pick<WorkerEnv, "AP_PUBLISHED">): string | undefined {
+  const time = Date.parse(env.AP_PUBLISHED ?? "");
+  return Number.isNaN(time) ? undefined : new Date(time).toISOString();
+}
+
+/**
  * The default `preferredUsername`: the serving origin's hostname with a leading `www.` stripped
  * (design doc §"The default: domain as username"). Needs no configuration — the caller already
  * has `baseUrl`'s host from the request origin.
@@ -1863,6 +2050,7 @@ export function activityPubConfig(request: Request, env: WorkerEnv): ActivityPub
       // entirely when undefined.
       icon: resolveApIcon(env, baseUrl),
       alsoKnownAs: resolveAlsoKnownAs(env),
+      published: joinDate(env),
       ...resolveApProfile(env, baseUrl),
     },
     // Only meaningful for a Group actor — @dwk/activitypub ignores this for a Person, but the
@@ -1874,6 +2062,10 @@ export function activityPubConfig(request: Request, env: WorkerEnv): ActivityPub
     privateKeyPem: env.AP_PRIVATE_KEY,
     publishToken: env.AP_PUBLISH_TOKEN,
     integrityKey: resolveIntegrityKey(env),
+    // A profile change from a Mastodon app is stored with the actor, and wins over the values above.
+    // When the owner turns the setting off, followers get the values above again.
+    editableProfile: hasMastodonApi(env) && hasMastodonWrites(env),
+    webPush: hasMastodonApi(env) && env.AUTH_DB ? resolveWebPush(env, `${baseUrl}/`) : undefined,
     // The package's shared-inbox route (POST /inbox at the origin root) collides with this
     // app's existing inbox-capture feature (#587, a public "visitor sends a message" form —
     // an unrelated concept already serving that exact path). Disabling it means inbound
@@ -2027,7 +2219,11 @@ const MASTODON_OOB_REDIRECT = "urn:ietf:wg:oauth:2.0:oob";
  * A Mastodon app's sign-in request, as the fields of the approval form. `@dwk/mastodon-api` leaves
  * the PKCE challenge out of what it gives its approval hook, so that one comes from the address.
  */
-function mastodonGrantFields(request: MastodonAuthorizationRequest, codeChallenge: string): Record<string, string> {
+function mastodonGrantFields(
+  request: MastodonAuthorizationRequest,
+  codeChallenge: string,
+  env: Pick<WorkerEnv, "MASTODON_API_WRITES_SINCE">,
+): Record<string, string> {
   return {
     client_id: request.clientId,
     redirect_uri: request.redirectUri,
@@ -2035,11 +2231,14 @@ function mastodonGrantFields(request: MastodonAuthorizationRequest, codeChalleng
     scope: request.scope,
     ...(request.state !== undefined ? { state: request.state } : {}),
     ...(codeChallenge ? { code_challenge: codeChallenge, code_challenge_method: "S256" } : {}),
+    // What the page says that the app can do. When that is different by the time the owner approves,
+    // the proof doesn't match and the owner sees the page again.
+    changes_since: mastodonWritesSince(env),
   };
 }
 
 function mastodonConsentMessage(expiresAt: number, fields: Record<string, string>) {
-  const names = ["client_id", "redirect_uri", "scope", "state", "code_challenge"];
+  const names = ["client_id", "redirect_uri", "scope", "state", "code_challenge", "changes_since"];
   return new TextEncoder().encode(JSON.stringify([expiresAt, ...names.map((name) => fields[name] ?? "")]));
 }
 
@@ -2072,8 +2271,26 @@ export async function verifyMastodonConsentToken(
   return crypto.subtle.verify("HMAC", key, signature, mastodonConsentMessage(Number(match[1]), fields));
 }
 
+/** Whether an app asks for one of Mastodon's scopes for changes, whole or in parts such as `write:statuses`. */
+const asksForChanges = (scopes: readonly string[]) => scopes.some((scope) => /^(?:write|follow)(?::|$)/.test(scope));
+
+/** What an app with these scopes can do, for the approval page. */
+function mastodonAccess(scopes: readonly string[], env: Pick<WorkerEnv, "MASTODON_API_WRITES_SINCE">): string {
+  if (scopes.length > 0 && scopes.every((scope) => scope === "profile")) {
+    return "see this account's name, address and picture. It can't read posts or change anything.";
+  }
+  const reads = "read this site's fediverse account: its timeline, notifications and posts";
+  return hasMastodonWrites(env) && asksForChanges(scopes)
+    ? `${reads}. It also wants to <strong>post, reply, follow, report, block accounts or whole servers, and change the profile</strong> as this account.`
+    : `${reads}. It can't post or change anything.`;
+}
+
 /** The page where the owner approves a Mastodon app (#2687). */
-function mastodonConsentPage(request: MastodonAuthorizationRequest, fields: Record<string, string>): Response {
+function mastodonConsentPage(
+  request: MastodonAuthorizationRequest,
+  fields: Record<string, string>,
+  env: Pick<WorkerEnv, "MASTODON_API_WRITES_SINCE">,
+): Response {
   const hidden = Object.entries(fields)
     .map(([name, value]) => `<input type="hidden" name="${escapeHTML(name)}" value="${escapeHTML(value)}">`)
     .join("\n");
@@ -2086,12 +2303,12 @@ function mastodonConsentPage(request: MastodonAuthorizationRequest, fields: Reco
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width">
 <title>Approve sign-in</title></head><body><main>
 <h1>Approve sign-in</h1>
-<p>An app that calls itself <strong>${escapeHTML(request.clientName)}</strong> wants to read this site's fediverse account: its timeline, notifications and posts. It can't post or change anything.</p>
+<p>An app that calls itself <strong>${escapeHTML(request.clientName)}</strong> wants to ${mastodonAccess(request.scopes, env)}</p>
 <p>${target}</p>
 <p>The app keeps this access until it signs out, or until you sign out every app with the box below.</p>
 <form method="post" action="/oauth/consent">
 ${hidden}
-<p><label><input name="sign_out_others" type="checkbox" value="1"> Sign out every other app that reads this account</label></p>
+<p><label><input name="sign_out_others" type="checkbox" value="1"> Sign out every other app that uses this account</label></p>
 <label>Site owner password <input name="password" type="password" required autocomplete="current-password" maxlength="512"></label>
 <button type="submit">Approve</button>
 </form></main></body></html>`;
@@ -2118,8 +2335,83 @@ function hasMastodonApi(env: Pick<WorkerEnv, "MASTODON_API">): boolean {
   return env.MASTODON_API?.trim() === "true";
 }
 
-/** Whether an app can sign in: the owner's password, the signing key, and the store for the limit on attempts. */
-function canSignInMastodonApps<E extends WorkerEnv>(
+/** Since when a Mastodon app can also make changes, as the app wrote it. Empty while it can't. */
+function mastodonWritesSince(env: Pick<WorkerEnv, "MASTODON_API_WRITES_SINCE">): string {
+  return settingSince(env.MASTODON_API_WRITES_SINCE) === undefined ? "" : (env.MASTODON_API_WRITES_SINCE ?? "").trim();
+}
+
+/** Whether a Mastodon app can also make changes, if the owner approved it for `write` or `follow`. */
+function hasMastodonWrites(env: Pick<WorkerEnv, "MASTODON_API_WRITES_SINCE">): boolean {
+  return mastodonWritesSince(env) !== "";
+}
+
+/** The databases that have `anglesite_settings_seen`, as far as this isolate knows. */
+const hasSettingsSeen = new WeakSet<D1Database>();
+
+/** The table with the last value of a setting that the Worker acted on. */
+async function ensureSettingsSeen(db: D1Database): Promise<void> {
+  if (hasSettingsSeen.has(db)) return;
+  await db.prepare("CREATE TABLE IF NOT EXISTS anglesite_settings_seen (name TEXT PRIMARY KEY, value TEXT NOT NULL)").run();
+  hasSettingsSeen.add(db);
+}
+
+/**
+ * Signs out the apps that the owner approved while the API was read-only (or before the owner last
+ * turned changes on). Most apps ask for `write` at every sign-in, and the approval page then said
+ * that they can't change anything, so such an approval must not become one for changes. An app that
+ * asked only to read stays signed in.
+ *
+ * It runs once for each value of the setting, at the first request after the publish that brings it,
+ * and the database remembers the value. The time itself can't be the limit: the owner can turn the
+ * setting on long before that publish. Every request asks the database, not this isolate's memory,
+ * because an earlier version of the site, with its setting, can come back. A failure rejects the
+ * request.
+ *
+ * `@dwk/mastodon-api` has no call for this, so it relies on that package's tables. A test in
+ * worker.test.ts fails if a new version changes them.
+ */
+async function endReadOnlyApprovals(db: D1Database, setting: string): Promise<void> {
+  await ensureSettingsSeen(db);
+  const seen = await db
+    .prepare("SELECT value FROM anglesite_settings_seen WHERE name = 'mastodon-writes'")
+    .first<string>("value");
+  if (seen === setting) return;
+  const isNew = "NOT EXISTS (SELECT 1 FROM anglesite_settings_seen WHERE name = 'mastodon-writes' AND value = ?)";
+  const { results: tables } = await db
+    .prepare("SELECT name FROM sqlite_master WHERE type = 'table' AND name IN ('mastodon_tokens', 'mastodon_codes')")
+    .all<{ name: string }>();
+  // One transaction, so two first requests can't sign out an app that was approved between them.
+  await db.batch([
+    // Neither table is there on a site where no app has signed in yet.
+    ...(tables.length === 2
+      ? [
+          db.prepare(
+            `UPDATE mastodon_tokens SET revoked = 1
+              WHERE revoked = 0 AND account_id IS NOT NULL
+                AND (scope LIKE '%write%' OR scope LIKE '%follow%') AND ${isNew}`,
+          ).bind(setting),
+          db.prepare(`UPDATE mastodon_codes SET used = 1 WHERE used = 0 AND ${isNew}`).bind(setting),
+        ]
+      : []),
+    db.prepare("INSERT OR REPLACE INTO anglesite_settings_seen (name, value) VALUES ('mastodon-writes', ?)").bind(setting),
+  ]);
+}
+
+/**
+ * Makes every value of the setting new again, for {@link endReadOnlyApprovals}. The Worker calls it
+ * before an approval while the API is read-only. Without it, the value from before could come back
+ * with an earlier version of the site, and that approval would be one for changes.
+ */
+async function forgetMastodonWrites(db: D1Database): Promise<void> {
+  await ensureSettingsSeen(db);
+  await db.prepare("DELETE FROM anglesite_settings_seen WHERE name = 'mastodon-writes'").run();
+}
+
+/**
+ * Whether the owner can sign in, to approve a Mastodon app or on `/authorize_interaction`: the owner's
+ * password, the signing key, and the store for the limit on attempts.
+ */
+function canSignInOwner<E extends WorkerEnv>(
   env: E,
 ): env is E & Required<Pick<WorkerEnv, "INDIEAUTH_OWNER_PASSWORD" | "TOKEN_SIGNING_KEY" | "SOCIAL_KV">> {
   return Boolean(env.INDIEAUTH_OWNER_PASSWORD && env.TOKEN_SIGNING_KEY && env.SOCIAL_KV);
@@ -2131,10 +2423,11 @@ function canSignInMastodonApps<E extends WorkerEnv>(
  */
 export async function handleMastodonConsent(request: Request, env: WorkerEnv): Promise<Response> {
   if (!hasMastodonApi(env)) return notFound();
-  if (!canSignInMastodonApps(env) || !env.AUTH_DB) {
+  if (!canSignInOwner(env) || !env.AUTH_DB) {
     return new Response("Sign-in for Mastodon apps is not configured", { status: 503 });
   }
   if (await isConsentRateLimited(request, env)) return new Response("Too Many Requests", { status: 429 });
+  if (hasMastodonWrites(env)) await endReadOnlyApprovals(env.AUTH_DB, mastodonWritesSince(env));
   const form = await readBoundedForm(request);
   if (!form) return new Response("Invalid consent form", { status: 400 });
   if (!(await secretsMatch(form.get("password") ?? "", env.INDIEAUTH_OWNER_PASSWORD, env.TOKEN_SIGNING_KEY))) {
@@ -2156,17 +2449,20 @@ export async function handleMastodonConsent(request: Request, env: WorkerEnv): P
     const value = form.get(name);
     if (value !== null) fields[name] = value;
   }
+  const changesSince = form.get("changes_since") ?? "";
   const authorize = new URL("/oauth/authorize", new URL(request.url).origin);
   authorize.search = new URLSearchParams({
     ...fields,
-    consent: await createMastodonConsentToken(fields, env.TOKEN_SIGNING_KEY),
+    consent: await createMastodonConsentToken({ ...fields, changes_since: changesSince }, env.TOKEN_SIGNING_KEY),
   }).toString();
   return Response.redirect(authorize.toString(), 303);
 }
 
 /**
  * Mastodon's client API (#2687): lets the owner read this actor's timeline, notifications and
- * posts in a Mastodon app such as Ice Cubes. It is read-only; posting stays with Micropub.
+ * posts in a Mastodon app such as Ice Cubes. With `MASTODON_API_WRITES_SINCE`, an app that the
+ * owner approved for it can also post, follow and change the profile. Such a post is on the
+ * fediverse only; a post for the site itself comes through Micropub or the Anglesite app.
  *
  * It answers 404 while it is off, unlike the other handlers in this file: other servers and apps
  * try `/api/v1/instance` on any address, and a 503 tells them to come back.
@@ -2174,18 +2470,26 @@ export async function handleMastodonConsent(request: Request, env: WorkerEnv): P
 async function handleMastodonApi(request: Request, env: WorkerEnv, ctx: ExecutionContext): Promise<Response> {
   if (!hasMastodonApi(env)) return notFound();
   const config = activityPubConfig(request, env);
-  if (!config || !env.ACTOR || !env.AUTH_DB || !canSignInMastodonApps(env)) {
+  if (!config || !env.ACTOR || !env.AUTH_DB || !canSignInOwner(env)) {
     return new Response("The Mastodon API is not configured", { status: 503 });
   }
-  // Anyone can call these two, before any sign-in, and an app's registration adds a row to the
-  // site's database.
+  if (hasMastodonWrites(env)) await endReadOnlyApprovals(env.AUTH_DB, mastodonWritesSince(env));
+  // Anyone can call these, before any sign-in, and an app's registration adds a row to the site's
+  // database. Sign-outs have their own count: an app that can't sign in must still be able to end
+  // its token, which has no end date.
   const { pathname } = new URL(request.url);
-  if (request.method === "POST" && (pathname === "/api/v1/apps" || pathname === "/oauth/token")) {
-    if (await isSignInRateLimited(request, env, "mastodon-sign-in", MASTODON_SIGN_IN_MAX_PER_WINDOW)) {
+  if (request.method === "POST" && ["/api/v1/apps", "/oauth/token", "/oauth/revoke"].includes(pathname)) {
+    const limit = pathname === "/oauth/revoke" ? "mastodon-sign-out" : "mastodon-sign-in";
+    if (await isSignInRateLimited(request, env, limit, MASTODON_SIGN_IN_MAX_PER_WINDOW)) {
       return new Response("Too Many Requests", { status: 429 });
     }
   }
-  if (request.body) {
+  // A form with a picture is larger. The package checks the token before it reads one, and has its
+  // own limit for the size.
+  const isPictureForm = hasMastodonWrites(env)
+    && /^multipart\/form-data\b/i.test(request.headers.get("content-type") ?? "")
+    && /^\/api\/v(?:[12]\/media(?:\/|$)|1\/(?:accounts\/update_credentials|profile)$)/.test(pathname);
+  if (request.body && !isPictureForm) {
     const body = await readBoundedBody(request);
     if (!body) return new Response("Payload Too Large", { status: 413 });
     request = new Request(request, { body });
@@ -2193,11 +2497,13 @@ async function handleMastodonApi(request: Request, env: WorkerEnv, ctx: Executio
   const { baseUrl, actor } = config;
   const host = new URL(baseUrl).hostname;
   const signingKey = env.TOKEN_SIGNING_KEY;
+  const authDB = env.AUTH_DB;
   const mastodonApi = createActivitypubMastodonApi({
     config: resolveConfig(config),
     actor: env.ACTOR,
     mastodonConfig: {
       baseUrl,
+      allowWrites: hasMastodonWrites(env),
       instance: { title: actor.name ?? host, description: `Posts from ${host}` },
       account: {
         // The handle people see, which can differ from the actor's address (#1239).
@@ -2207,17 +2513,118 @@ async function handleMastodonApi(request: Request, env: WorkerEnv, ctx: Executio
         url: `${baseUrl}/`,
         avatar: actor.icon,
         header: actor.image,
+        createdAt: actor.published,
       },
       async approveAuthorization(authorization, httpRequest) {
         const params = new URL(httpRequest.url).searchParams;
-        const fields = mastodonGrantFields(authorization, params.get("code_challenge") ?? "");
+        const fields = mastodonGrantFields(authorization, params.get("code_challenge") ?? "", env);
         const consent = params.get("consent");
-        if (consent && (await verifyMastodonConsentToken(consent, fields, signingKey))) return { approved: true };
-        return mastodonConsentPage(authorization, fields);
+        if (consent && (await verifyMastodonConsentToken(consent, fields, signingKey))) {
+          if (!hasMastodonWrites(env) && asksForChanges(authorization.scopes)) await forgetMastodonWrites(authDB);
+          return { approved: true };
+        }
+        return mastodonConsentPage(authorization, fields, env);
       },
     },
   });
   return mastodonApi(request, env as unknown as ActivityPubEnv & { AUTH_DB: D1Database }, ctx);
+}
+
+/** Where another fediverse site sends the owner to follow, reply, like or boost from here. */
+const INTERACTION_PATH = "/authorize_interaction";
+const INTERACTION_COOKIE = "__Host-interaction";
+/** The owner stays signed in on that page for a day. */
+const INTERACTION_SESSION_SECONDS = 24 * 60 * 60;
+
+/** The signed part of the session cookie. It ends when the owner changes the password. */
+function interactionMessage(expiresAt: number, password: string) {
+  return new TextEncoder().encode(JSON.stringify([expiresAt, password]));
+}
+
+async function createInteractionSession(signingKey: string, password: string): Promise<string> {
+  const expiresAt = Math.floor(Date.now() / 1000) + INTERACTION_SESSION_SECONDS;
+  const key = await deriveKey(signingKey, "remote-interaction-session");
+  const signature = await crypto.subtle.sign("HMAC", key, interactionMessage(expiresAt, password));
+  return `${expiresAt}.${base64url(new Uint8Array(signature))}`;
+}
+
+async function hasInteractionSession(request: Request, signingKey: string, password: string): Promise<boolean> {
+  const cookies = (request.headers.get("cookie") ?? "").split(";").map((cookie) => cookie.trim());
+  const value = cookies.find((cookie) => cookie.startsWith(`${INTERACTION_COOKIE}=`))?.slice(INTERACTION_COOKIE.length + 1);
+  const match = /^(\d{1,12})\.([A-Za-z0-9_-]{43})$/.exec(value ?? "");
+  const signature = match && decodeBase64url(match[2]);
+  if (!match || !signature || Number(match[1]) <= Math.floor(Date.now() / 1000)) return false;
+  const key = await deriveKey(signingKey, "remote-interaction-session");
+  return crypto.subtle.verify("HMAC", key, signature, interactionMessage(Number(match[1]), password));
+}
+
+/** The sign-in page before {@link handleRemoteInteraction}. Nothing about the address is fetched yet. */
+function interactionSignInPage(search: string): Response {
+  const body = `<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width">
+<title>Sign in</title></head><body><main>
+<h1>Sign in to go on</h1>
+<p>Another site sent you here to follow an account, or to answer a post, as this site.</p>
+<form method="post" action="${INTERACTION_PATH}/sign-in">
+<input type="hidden" name="query" value="${escapeHTML(search)}">
+<label>Site owner password <input name="password" type="password" required autocomplete="current-password" maxlength="512"></label>
+<button type="submit">Sign in</button>
+</form></main></body></html>`;
+  return new Response(body, {
+    status: 401,
+    headers: {
+      "content-type": "text/html; charset=utf-8",
+      "cache-control": "no-store",
+      "content-security-policy": "default-src 'none'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'",
+      "referrer-policy": "no-referrer",
+      "x-content-type-options": "nosniff",
+    },
+  });
+}
+
+/** The owner's answer on {@link interactionSignInPage}. */
+export async function handleInteractionSignIn(request: Request, env: WorkerEnv): Promise<Response> {
+  if (!canSignInOwner(env)) return new Response("Sign-in is not configured", { status: 503 });
+  if (await isConsentRateLimited(request, env)) return new Response("Too Many Requests", { status: 429 });
+  const form = await readBoundedForm(request);
+  if (!form) return new Response("Invalid sign-in form", { status: 400 });
+  if (!(await secretsMatch(form.get("password") ?? "", env.INDIEAUTH_OWNER_PASSWORD, env.TOKEN_SIGNING_KEY))) {
+    console.warn(JSON.stringify({ event: "remote_interaction.sign_in_rejected", reason: "password_invalid" }));
+    return new Response("Invalid site owner password", { status: 401 });
+  }
+  const back = new URL(INTERACTION_PATH, new URL(request.url).origin);
+  // Only a query, so the form can't send the owner to another page.
+  back.search = new URLSearchParams(form.get("query") ?? "").toString();
+  const session = await createInteractionSession(env.TOKEN_SIGNING_KEY, env.INDIEAUTH_OWNER_PASSWORD);
+  return new Response(null, {
+    status: 303,
+    headers: {
+      location: back.href,
+      "cache-control": "no-store",
+      "set-cookie": `${INTERACTION_COOKIE}=${session}; Path=/; Max-Age=${INTERACTION_SESSION_SECONDS}; HttpOnly; Secure; SameSite=Lax`,
+    },
+  });
+}
+
+/**
+ * `@dwk/activitypub`'s page to follow an account, or to answer a post, from another
+ * fediverse site. The address comes from a stranger, so the package does nothing with it until the
+ * owner is signed in, and it checks a token of its own on each form.
+ */
+async function handleRemoteInteraction(request: Request, env: WorkerEnv): Promise<Response> {
+  const config = activityPubConfig(request, env);
+  if (!config || !env.ACTOR || !canSignInOwner(env)) {
+    return new Response("Remote interaction is not configured", { status: 503 });
+  }
+  const { ACTOR: actor, INDIEAUTH_OWNER_PASSWORD: password, TOKEN_SIGNING_KEY: signingKey } = env;
+  const interaction = createRemoteInteraction({
+    config: resolveConfig(config),
+    actor,
+    signingKey,
+    authenticateOwner: async (asked) =>
+      (await hasInteractionSession(asked, signingKey, password)) || interactionSignInPage(new URL(asked.url).search),
+  });
+  return interaction(request, env);
 }
 
 /**
@@ -2255,8 +2662,13 @@ function handleWebFinger(
     type: "application/activity+json",
     href: actorHref,
   };
-  const resources: Record<string, { subject?: string; links: (typeof selfLink)[] }> = {
-    [canonicalAcct]: { links: [selfLink] },
+  // Where another site sends the owner to follow or answer from here. Without a sign-in, that page
+  // could only refuse.
+  const links = canSignInOwner(env)
+    ? [selfLink, ...remoteInteractionLinks(`${baseUrl}${INTERACTION_PATH}`)]
+    : [selfLink];
+  const resources: Record<string, { subject?: string; links: typeof links }> = {
+    [canonicalAcct]: { links },
   };
   const aliasLocals = new Set<string>();
   const slug = config.actor.username;
@@ -2264,7 +2676,7 @@ function handleWebFinger(
   const hostDefault = defaultApUsername(host);
   if (hostDefault !== preferredUsername) aliasLocals.add(hostDefault);
   for (const local of aliasLocals) {
-    resources[`acct:${local}@${host}`] = { subject: canonicalAcct, links: [selfLink] };
+    resources[`acct:${local}@${host}`] = { subject: canonicalAcct, links };
   }
   const webfinger = createWebfinger({ resources });
   return webfinger(request, {}, ctx);
@@ -2293,13 +2705,18 @@ function handleMicrosub(
     return Promise.resolve(new Response("Microsub is not configured", { status: 503 }));
   }
   const baseUrl = new URL(request.url).origin;
-  const microsub = createMicrosub({ baseUrl, me: `${baseUrl}/`, acceptBearerTokens: acceptsBearerTokens(env) });
   const microsubEnv: MicrosubEnv = {
     MICROSUB_DB: env.MICROSUB_DB,
     MICROSUB_QUEUE: env.MICROSUB_QUEUE,
     AUTH_DB: env.AUTH_DB,
     TOKEN_SIGNING_KEY: env.TOKEN_SIGNING_KEY,
   };
+  const microsub = createMicrosub({
+    baseUrl,
+    me: `${baseUrl}/`,
+    acceptBearerTokens: acceptsBearerTokens(env),
+    fetch: createPrivateFeedFetch(microsubEnv),
+  });
   return endEarlierBearerTokens(env)
     .then(() => microsub(request, microsubEnv, ctx))
     .then((response) => withResourceMetadataChallenge(response, baseUrl, env));
@@ -2313,6 +2730,26 @@ function handleMicrosub(
 export function microsubSite(env: Pick<WorkerEnv, "SITE_URL">): { baseUrl: string; me: string } | null {
   const baseUrl = siteOrigin(env);
   return baseUrl ? { baseUrl, me: `${baseUrl}/` } : null;
+}
+
+/**
+ * The Reader's sign-ins to friends' private feeds (#1571) — see `private-feeds.ts`. A new token is
+ * tried at once, through the same consumer that the hourly poll uses.
+ */
+async function handleMicrosubPrivateFeeds(
+  request: Request,
+  env: WorkerEnv,
+  ctx: ExecutionContext,
+): Promise<Response> {
+  const { MICROSUB_DB, AUTH_DB, TOKEN_SIGNING_KEY } = env;
+  if (!MICROSUB_DB || !env.MICROSUB_QUEUE || !AUTH_DB || !TOKEN_SIGNING_KEY || !microsubSite(env)) {
+    return new Response("Microsub is not configured", { status: 503 });
+  }
+  const response = await handlePrivateFeeds(request, { MICROSUB_DB, AUTH_DB, TOKEN_SIGNING_KEY }, (feedUrl) => {
+    const message = { body: { kind: "poll", feedUrl }, attempts: 1, ack() {}, retry() {} };
+    return handleMicrosubQueue({ messages: [message] } as unknown as MessageBatch<MicrosubJob>, env, ctx);
+  });
+  return withResourceMetadataChallenge(response, new URL(request.url).origin, env);
 }
 
 /**
@@ -2337,7 +2774,7 @@ function handleMicrosubScheduled(
     AUTH_DB: env.AUTH_DB,
     TOKEN_SIGNING_KEY: env.TOKEN_SIGNING_KEY,
   };
-  return poll(controller, microsubEnv, ctx);
+  return poll(controller, microsubEnv, ctx).then(() => forgetUnfollowedFeeds(microsubEnv));
 }
 
 /**
@@ -2354,35 +2791,72 @@ function handleMicrosubQueue(
   if (!env.MICROSUB_DB || !env.MICROSUB_QUEUE || !env.AUTH_DB || !env.TOKEN_SIGNING_KEY || !site) {
     return Promise.resolve();
   }
-  const consume = createMicrosubQueueConsumer(site);
   const microsubEnv: MicrosubEnv = {
     MICROSUB_DB: env.MICROSUB_DB,
     MICROSUB_QUEUE: env.MICROSUB_QUEUE,
     AUTH_DB: env.AUTH_DB,
     TOKEN_SIGNING_KEY: env.TOKEN_SIGNING_KEY,
   };
+  const consume = createMicrosubQueueConsumer({ ...site, fetch: createPrivateFeedFetch(microsubEnv) });
   return consume(batch, microsubEnv, ctx);
 }
 
 /**
- * The site's feed paths — the only topics the WebSub hub serves. These are the template's
- * static root feeds (src/pages/{rss.xml,atom.xml,feed.json}.ts); they cover everything the
- * site publishes, so a subscriber to any of them sees every update. The same list drives the
- * `rel="hub"` advertisement in the generated feeds (src/lib/feeds.ts) and Anglesite's
- * publish ping after a deploy — all three must agree or a discoverable topic would 400 on
- * subscribe or never receive a push.
+ * The template's root feeds (src/pages/{rss.xml,atom.xml,feed.json}.ts), which the WebSub hub
+ * always serves. They cover everything the site publishes, so a subscriber to any of them sees
+ * every update. The `rel="hub"` advertisement in the generated feeds (src/lib/feeds.ts) names the
+ * same paths. A site can have its feeds at other addresses: see {@link linkedFeeds}.
  */
 export const WEBSUB_TOPIC_PATHS = ["/rss.xml", "/atom.xml", "/feed.json"] as const;
 
+/** The types a page gives the links to its feeds: RSS, Atom and JSON Feed. */
+const FEED_TYPES = new Set(["application/rss+xml", "application/atom+xml", "application/feed+json"]);
+
+/**
+ * The feeds on `origin` that the site's home page links to (`rel="alternate"` with a feed type),
+ * such as the `/feed.xml` of an imported site (#2774). Anglesite's publish ping reads the same links
+ * (`WebSubPublishPing.linkedFeeds`), so both must follow the same rules.
+ *
+ * Empty when the static files have no home page, as on an EmDash site, whose feeds are the
+ * template's own.
+ */
+async function linkedFeeds(env: Pick<WorkerEnv, "ASSETS">, origin: string): Promise<string[]> {
+  if (!env.ASSETS) return [];
+  const feeds = new Set<string>();
+  try {
+    const home = await env.ASSETS.fetch(new Request(`${origin}/`));
+    if (!home.ok) return [];
+    const base = home.url || `${origin}/`;
+    await new HTMLRewriter()
+      .on("link, a", {
+        element(el) {
+          const rels = (el.getAttribute("rel") ?? "").toLowerCase().split(/\s+/);
+          const type = (el.getAttribute("type") ?? "").trim().toLowerCase();
+          const href = decodeEntities(el.getAttribute("href") ?? "");
+          if (!rels.includes("alternate") || !FEED_TYPES.has(type) || !href || !URL.canParse(href, base)) return;
+          const feed = new URL(href, base);
+          feed.hash = "";
+          if (feed.origin === origin) feeds.add(feed.href);
+        },
+      })
+      .transform(home)
+      .text();
+  } catch {
+    // The template's own feeds still work without the home page.
+  }
+  return [...feeds];
+}
+
 /**
  * WebSub hub configuration for a given canonical site origin. Topics are the root feeds on
- * that origin; the hub endpoint itself is `/websub` on the same origin.
+ * that origin and `feeds`, the site's other ones; the hub endpoint itself is `/websub` on the same
+ * origin.
  */
-function websubConfig(origin: string): WebSubConfig {
+function websubConfig(origin: string, feeds: readonly string[] = []): WebSubConfig {
   return {
     baseUrl: origin,
     hubUrl: `${origin}/websub`,
-    allowedTopics: WEBSUB_TOPIC_PATHS.map((path) => `${origin}${path}`),
+    allowedTopics: [...WEBSUB_TOPIC_PATHS.map((path) => `${origin}${path}`), ...feeds],
   };
 }
 
@@ -2482,12 +2956,12 @@ function atMainAddress(request: Request, origin: string): Request {
  * the hub isn't provisioned for this site (no queue/store binding, or no canonical `SITE_URL`
  * — see `siteOrigin`), mirroring `handleWebmentionReceive`'s degrade-gracefully contract.
  */
-function handleWebSubHub(request: Request, env: WorkerEnv, ctx: ExecutionContext): Promise<Response> {
+async function handleWebSubHub(request: Request, env: WorkerEnv, ctx: ExecutionContext): Promise<Response> {
   const origin = siteOrigin(env);
   if (!env.WEBSUB_QUEUE || !env.WEBSUB_DB || !origin) {
-    return Promise.resolve(new Response("WebSub hub is not configured", { status: 503 }));
+    return new Response("WebSub hub is not configured", { status: 503 });
   }
-  const hub = createWebSub(websubConfig(origin));
+  const hub = createWebSub(websubConfig(origin, await linkedFeeds(env, origin)));
   const websubEnv: WebSubEnv = {
     WEBSUB_DB: env.WEBSUB_DB,
     WEBSUB_QUEUE: env.WEBSUB_QUEUE,
@@ -2804,11 +3278,11 @@ function liveAPIs(baseUrl: string, request: Request, env: WorkerEnv): LiveAPI[] 
         link("/.well-known/nodeinfo", "https://nodeinfo.diaspora.software/"),
       ],
     });
-    if (hasMastodonApi(env) && env.AUTH_DB && canSignInMastodonApps(env)) {
+    if (hasMastodonApi(env) && env.AUTH_DB && canSignInOwner(env)) {
       apis.push({
         name: "mastodon-api",
         displayName: "Mastodon client API",
-        description: `Lets the owner of ${host} read their fediverse timeline in a Mastodon app, after they sign in.`,
+        description: `Lets the owner of ${host} use their fediverse account in a Mastodon app, after they sign in.`,
         representativeQueries: [
           `read the fediverse timeline of ${host}`,
           `show the fediverse notifications of ${host}`,
@@ -3071,12 +3545,32 @@ export const ROUTES: readonly WorkerRoute[] = [
     methods: ["POST"],
     handler: (request, env) => handleMastodonConsent(request, env),
   },
+  // An app asks it who the owner is.
+  {
+    path: "/oauth/userinfo",
+    match: "exact",
+    methods: ["GET", "POST", "OPTIONS"],
+    handler: (request, env, ctx) => handleMastodonApi(request, env, ctx),
+  },
   ...["/oauth/token", "/oauth/revoke"].map((path): WorkerRoute => ({
     path,
     match: "exact",
     methods: ["POST", "OPTIONS"],
     handler: (request, env, ctx) => handleMastodonApi(request, env, ctx),
   })),
+  // Follow an account or answer a post from another fediverse site.
+  {
+    path: INTERACTION_PATH,
+    match: "exact",
+    methods: ["GET", "POST"],
+    handler: (request, env) => handleRemoteInteraction(request, env),
+  },
+  {
+    path: `${INTERACTION_PATH}/sign-in`,
+    match: "exact",
+    methods: ["POST"],
+    handler: (request, env) => handleInteractionSignIn(request, env),
+  },
   {
     // WebSub hub (V-3.3, #361): POST hub.mode=subscribe|unsubscribe|publish, validate, enqueue, 202.
     path: "/websub",
@@ -3090,6 +3584,13 @@ export const ROUTES: readonly WorkerRoute[] = [
     match: "exact",
     methods: ["GET", "POST"],
     handler: (request, env, ctx) => handleMicrosub(request, env, ctx),
+  },
+  {
+    // Friends' private feeds in the Reader (#1571): which ones ask for a sign-in, and their tokens.
+    path: PRIVATE_FEEDS_PATH,
+    match: "exact",
+    methods: ["GET", "POST"],
+    handler: (request, env, ctx) => handleMicrosubPrivateFeeds(request, env, ctx),
   },
   {
     // WebFinger discovery (V-4.4, #366): resolve acct:site@<host> to the ActivityPub actor.

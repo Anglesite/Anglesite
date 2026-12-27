@@ -4,6 +4,7 @@
 - **Status:** Proposed
 - **Issue:** [#740 — Worker-name collision: local slug uniqueness doesn't check the Cloudflare account's actual Workers](https://github.com/Anglesite/Anglesite-app/issues/740)
 - **Related:** follow-up from [PR #739](https://github.com/Anglesite/Anglesite-app/pull/739) review, which made `SiteScaffolder` write a real `wrangler.toml` at scaffold time
+- **Changed by [#2771](https://github.com/Anglesite/Anglesite/issues/2771) (2026-12-25):** the check uses the name that the publish goes to, also when `.site-config` has no `CF_PROJECT_NAME`. A check that Cloudflare doesn't answer now stops a first publish, where this design let it go on.
 
 ## Problem
 
@@ -80,7 +81,8 @@ absence unambiguously means "this site has never deployed before."
 The collision check fires when `.site-config` has no `CF_WORKER_DEPLOYED` marker. If
 `.site-config` also has no `CF_PROJECT_NAME` (e.g. a pre-#701 site with a hand-edited
 `wrangler.toml`), the check is skipped — fail open, since there's no reliable candidate name to
-check, and this is no worse than today's behavior.
+check, and this is no worse than today's behavior. (Changed by #2771: the check then uses the name
+that the publish goes to.)
 
 ### `DeployCommand` changes
 
@@ -114,7 +116,8 @@ In `deploy(...)`, immediately after the existing token guard
 (network failure, `.unauthorized`, etc.) is non-fatal to the *check itself* — it's treated as "can't
 confirm, proceed" (fail open) rather than blocking a deploy on a transient API hiccup; this mirrors
 `CloudflareCapabilityProber`'s "a thrown transport error counts as missing — probes are advisory"
-stance. A confirmed match returns `.workerNameConflict(name:)` before any build/preflight/wrangler
+stance. (Changed by #2771: a thrown error now stops a first publish, with a message that says to try
+again.) A confirmed match returns `.workerNameConflict(name:)` before any build/preflight/wrangler
 step runs.
 
 ### UX: rename sheet
@@ -148,7 +151,8 @@ The user can also cancel out of the sheet with no changes made — deploy simply
   `.workerNameConflict`; no `CF_WORKER_DEPLOYED` + name free → proceeds to build; no
   `CF_WORKER_DEPLOYED` + no `CF_PROJECT_NAME` → proceeds (fail open); `CF_WORKER_DEPLOYED` present →
   always proceeds regardless of remote state (no regression on redeploys); `workerScriptNamesSource`
-  throws → proceeds (fail open, non-fatal).
+  throws → proceeds (fail open, non-fatal). (Changed by #2771: no `CF_PROJECT_NAME` → checks the
+  name that the publish goes to; `workerScriptNamesSource` throws → stops.)
 - `DeployCommand.deploy` success path — asserts `CF_WORKER_DEPLOYED=true` is written to
   `.site-config` alongside the existing `SITE_URL` persistence, including for a `.transfer`-domain
   site (where `SITE_URL` itself is *not* written, per the existing `persistSiteURL` guard).
@@ -178,6 +182,6 @@ The user can also cancel out of the sheet with no changes made — deploy simply
 - The collision check runs only on a site's first deploy (per-site, per-install) — redeploys never
   pay the extra API round-trip or risk a false positive from remote state that's actually the site's
   own prior deploy.
-- A Cloudflare API failure during the collision check never blocks a deploy that would otherwise
-  succeed (fail open) — the check is a safety net, not a hard dependency.
+- A Cloudflare API failure during the collision check stops a first publish. It stops a later one only
+  when the site's settings can't be read (#2771).
 - `SiteScaffolder` remains fully offline; no Cloudflare coupling is added to the scaffold pipeline.

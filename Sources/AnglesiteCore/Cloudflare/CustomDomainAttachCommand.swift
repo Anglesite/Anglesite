@@ -121,10 +121,9 @@ public actor CustomDomainAttachCommand {
     }
 
     private func persistAttached(hostname: String, siteDirectory: URL) {
-        let configURL = siteDirectory.appendingPathComponent(WebsiteAnalyticsAsset.configRelativePath)
-        let config = (try? String(contentsOf: configURL, encoding: .utf8)) ?? ""
-        guard SiteConfigFile.value(forKey: "CF_DOMAIN_ATTACHED", in: config) != hostname else { return }
-        let updated = SiteConfigFile.upsert([("CF_DOMAIN_ATTACHED", hostname)], into: config)
-        try? updated.write(to: configURL, atomically: true, encoding: .utf8)
+        _ = try? SiteConfigFile.update(in: siteDirectory) { config in
+            guard SiteConfigFile.value(forKey: "CF_DOMAIN_ATTACHED", in: config) != hostname else { return }
+            config = SiteConfigFile.upsert([("CF_DOMAIN_ATTACHED", hostname)], into: config)
+        }
     }
 }

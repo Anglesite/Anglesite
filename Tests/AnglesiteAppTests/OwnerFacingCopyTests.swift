@@ -128,7 +128,8 @@ struct OwnerFacingCopyTests {
 
     @Test("publish and build failures say what is safe")
     func operationSummariesSayWhatIsSafe() {
-        for reason in ["npm run build failed (exit 1)", "cf deploy exited with code 1"] {
+        for reason in ["npm run build failed (exit 1)", "cf deploy exited with code 1",
+                       "couldn't check the Worker name my-site: http(status: 500)"] {
             let summary = OwnerFacingCopy.operation(reason: reason, exitCode: 1).summary
             #expect(summary.contains("your edits are saved"), "no safe statement: \(summary)")
         }
@@ -254,8 +255,8 @@ struct OwnerFacingCopyTests {
     func addressNotOnAccountWithSafe() {
         let plain = OwnerFacingCopy.addressNotOnAccount("example.com")
         let withSafe = OwnerFacingCopy.addressNotOnAccount("example.com", safe: "Nothing was changed.")
-        #expect(plain.summary == "Anglesite can't find example.com in your Cloudflare account. Check the spelling. If the address is new, add it to Cloudflare first, or sign in again in Settings.")
-        #expect(withSafe.summary == "Anglesite can't find example.com in your Cloudflare account. Nothing was changed. Check the spelling. If the address is new, add it to Cloudflare first, or sign in again in Settings.")
+        #expect(plain.summary == "Anglesite can't find example.com in your Cloudflare account. Check the spelling. If the address is new, add it to Cloudflare first. If it's in another Cloudflare account, sign in to that account in Settings ▸ Advanced.")
+        #expect(withSafe.summary == "Anglesite can't find example.com in your Cloudflare account. Nothing was changed. Check the spelling. If the address is new, add it to Cloudflare first. If it's in another Cloudflare account, sign in to that account in Settings ▸ Advanced.")
         #expect(withSafe.detail == plain.detail)
     }
 

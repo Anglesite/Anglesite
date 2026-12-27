@@ -14,6 +14,9 @@ import Foundation
 /// building never moves or resets the directory that Publish is reading. Checkouts are removed
 /// when an attempt releases them, and any left behind are pruned by a later prepare once they're
 /// ``staleAfterMinutes`` old.
+///
+/// Building an earlier version again (#2483) uses the same kind of checkout, at that version's
+/// commit (``Earlier``).
 public enum PublishCheckout {
     /// Where attempts' checkouts live in the guest, one directory each.
     public static let root = "/workspace/publish"
@@ -25,6 +28,21 @@ public enum PublishCheckout {
     /// any Publish attempt runs.
     public static let staleAfterMinutes = 360
 
+    /// The earlier version a checkout holds instead of the site's current work (#2483).
+    public struct Earlier: Sendable, Equatable {
+        /// The commit that version was published from.
+        public var commit: String
+        /// Files and directories that stay as the site has them now, by path from its root. What
+        /// must match the packages in `node_modules`, today's Worker or the app belongs here; a path
+        /// the site no longer has is taken out of the checkout.
+        public var currentPaths: [String]
+
+        public init(commit: String, currentPaths: [String]) {
+            self.commit = commit
+            self.currentPaths = currentPaths
+        }
+    }
+
     /// A new attempt's checkout path, under ``root``.
     public static func newPath() -> String {
         root + "/" + UUID().uuidString.lowercased()
@@ -34,23 +52,40 @@ public enum PublishCheckout {
     /// committed tip and prints that commit. Any existing directory at `path` is replaced, never
     /// reused, so nothing a previous run left there survives. Also removes leftover checkouts
     /// older than ``staleAfterMinutes``.
-    public static func prepareArgv(path: String) -> [String] {
+    ///
+    /// With `earlier`, the checkout is of that commit, with its `currentPaths` as in the tip. It
+    /// prints the earlier commit.
+    public static func prepareArgv(path: String, earlier: Earlier? = nil) -> [String] {
+        // Literal pathspecs, so `[slug].astro` matches only itself.
+        let target = earlier == nil ? "target=\"$tip\"" : """
+        commit="$5"; shift 5
+        target=$(git rev-parse -q --verify "$commit^{commit}") || { echo "the site's history has no commit $commit" >&2; exit 1; }
+        """
+        let current = earlier == nil ? "" : """
+
+        for path in "$@"; do
+          rm -rf "${d:?}/$path"
+          if git cat-file -e "$tip:$path" 2>/dev/null; then git --literal-pathspecs -C "$d" checkout -q "$tip" -- "$path"; fi
+        done
+        """
         let script = """
         set -e
         d="$1"; src="$2"; root="$3"; stale="$4"
         git fetch -q origin
-        target=$(git rev-parse -q --verify '@{u}^{commit}' 2>/dev/null || git rev-parse 'HEAD^{commit}')
+        tip=$(git rev-parse -q --verify '@{u}^{commit}' 2>/dev/null || git rev-parse 'HEAD^{commit}')
+        \(target)
         mkdir -p "$root"
         find "$root" -mindepth 1 -maxdepth 1 -type d -mmin +"$stale" | while IFS= read -r old; do
           git worktree remove --force "$old" >/dev/null 2>&1 || rm -rf "$old"
         done
         git worktree remove --force "$d" >/dev/null 2>&1 || rm -rf "$d"
         git worktree prune
-        git worktree add -q --detach "$d" "$target"
+        git worktree add -q --detach "$d" "$target"\(current)
         ln -s "$src/node_modules" "$d/node_modules"
         printf '%s\\n' "$target"
         """
         return ["sh", "-c", script, "anglesite-publish-checkout", path, workingCopy, root, String(staleAfterMinutes)]
+            + (earlier.map { [$0.commit] + $0.currentPaths } ?? [])
     }
 
     /// `argv` (run in ``workingCopy``) that removes an attempt's checkout at `path`.

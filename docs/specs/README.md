@@ -18,6 +18,7 @@ Architecture decision records (ADRs): specs named `…-decision.md` / `…-decis
 
 | Date | Title | Issue | Status |
 |---|---|---|---|
+| 2026-12-26 | [The Anglesite mark: blue spray paint over a yellow gem](2026-12-26-spray-paint-identity-decision.md) | — | current |
 | 2026-12-22 | [All sites use `cf`: Anglesite drops Wrangler](2026-12-22-plain-site-cf-migration-decision.md) | [#2081](https://github.com/Anglesite/Anglesite/issues/2081) | current |
 | 2026-12-22 | [Cloudflare first: the order of providers for every service](2026-12-22-cloudflare-first-providers-decision.md) | [#1015](https://github.com/Anglesite/Anglesite/issues/1015), [#1266](https://github.com/Anglesite/Anglesite/issues/1266), [#1249](https://github.com/Anglesite/Anglesite/issues/1249), [#2081](https://github.com/Anglesite/Anglesite/issues/2081) | current |
 | 2026-12-16 | [EmDash Worker configuration with `@astrojs/cloudflare` 15 and `cf`](2026-12-16-emdash-cloudflare-config-decision.md) | [#2081](https://github.com/Anglesite/Anglesite/issues/2081) | current |
@@ -33,6 +34,7 @@ Architecture decision records (ADRs): specs named `…-decision.md` / `…-decis
 
 | Date | Title | Issue | Status |
 |---|---|---|---|
+| 2026-12-25 | [Spike: what the Siri AI Developer Preview offers Anglesite (27.3)](2026-12-25-siri-ai-developer-preview-spike.md) | [#2188](https://github.com/Anglesite/Anglesite/issues/2188), [#128](https://github.com/Anglesite/Anglesite/issues/128), [#235](https://github.com/Anglesite/Anglesite/issues/235), [#237](https://github.com/Anglesite/Anglesite/issues/237), [#239](https://github.com/Anglesite/Anglesite/issues/239), [#357](https://github.com/Anglesite/Anglesite/issues/357), [#1432](https://github.com/Anglesite/Anglesite/issues/1432), [#2604](https://github.com/Anglesite/Anglesite/issues/2604) | current |
 | 2026-12-01 | [Going back to an earlier published version](2026-12-01-going-back-to-an-earlier-published-version.md) | [#2213](https://github.com/Anglesite/Anglesite/issues/2213), [#357](https://github.com/Anglesite/Anglesite/issues/357), [#2212](https://github.com/Anglesite/Anglesite/issues/2212), [#2211](https://github.com/Anglesite/Anglesite/issues/2211), [#2255](https://github.com/Anglesite/Anglesite/issues/2255), [#72](https://github.com/Anglesite/Anglesite/issues/72) | draft |
 | 2026-10-01 | [Worker error reports — privacy review](2026-10-01-worker-issues-privacy-review.md) | [#2095](https://github.com/Anglesite/Anglesite/issues/2095) | draft |
 | 2026-09-30 | [Workers Issues webhook payload — spike notes (slice 0)](2026-09-30-workers-issues-payload-spike-notes.md) | [#2095](https://github.com/Anglesite/Anglesite/issues/2095) | draft |
@@ -41,7 +43,7 @@ Architecture decision records (ADRs): specs named `…-decision.md` / `…-decis
 | 2026-08-04 | [Software factory — design proposal](2026-08-04-software-factory-design.md) | [#1256](https://github.com/Anglesite/Anglesite/issues/1256) | draft |
 | 2026-07-10 | [PCC escalation feasibility spike — findings (2026-07-10)](2026-07-10-pcc-escalation-spike-notes.md) | [#464](https://github.com/Anglesite/Anglesite/issues/464) | — |
 | 2026-07-09 | [LAN-reachable local runtime — design note](2026-07-09-lan-site-runtime-design.md) | [#589](https://github.com/Anglesite/Anglesite/issues/589) | draft |
-| 2026-07-09 | [App icon & identity brainstorm — the anglesite crystal](2026-07-09-app-icon-identity-brainstorm.md) | — | — |
+| 2026-07-09 | [App icon & identity brainstorm — the anglesite crystal](2026-07-09-app-icon-identity-brainstorm.md) | — | superseded by [2026-12-26-spray-paint-identity-decision.md](2026-12-26-spray-paint-identity-decision.md) |
 | 2026-06-29 | [C.3: Received-Interaction Data Canonicality](2026-06-29-c3-received-interaction-canonicality.md) | [#340](https://github.com/Anglesite/Anglesite/issues/340), [#334](https://github.com/Anglesite/Anglesite/issues/334) | current |
 | 2026-06-29 | [C.2: `@dwk/workers` Integration Seam + Release Tracking](2026-06-29-c2-workers-integration-seam.md) | [#340](https://github.com/Anglesite/Anglesite/issues/340), [#334](https://github.com/Anglesite/Anglesite/issues/334) | current |
 | 2026-06-26 | [Pivoting Anglesite to a "Personal Publishing Operating System"](2026-06-26-personal-publishing-os-pivot-analysis.md) | — | _Analysis / strategy review (no…_ |
@@ -52,10 +54,10 @@ Architecture decision records (ADRs): specs named `…-decision.md` / `…-decis
 | 2026-06-19 | [App: Siri NL edit interpreter + dry-run diff confirmation — Implementation Plan (Plan B of 2, #251)](2026-06-19-siri-nl-edit-app-plan.md) | [#251](https://github.com/Anglesite/Anglesite/issues/251) | — |
 | 2026-06-19 | [Siri edit confirmation (#239) — design](2026-06-19-siri-edit-confirmation-design.md) | [#239](https://github.com/Anglesite/Anglesite/issues/239) | current |
 | 2026-06-18 | [WordProcessor Schema Adoption — Implementation Plan](2026-06-18-wordprocessor-schema-adoption-plan.md) | — | — |
-| 2026-06-18 | [Design — Adopt `AppSchema.WordProcessor` for Anglesite's content-authoring intents](2026-06-18-wordprocessor-schema-adoption-design.md) | [#235](https://github.com/Anglesite/Anglesite/issues/235), [#135](https://github.com/Anglesite/Anglesite/issues/135) | — |
+| 2026-06-18 | [Design — Adopt `AppSchema.WordProcessor` for Anglesite's content-authoring intents](2026-06-18-wordprocessor-schema-adoption-design.md) | [#235](https://github.com/Anglesite/Anglesite/issues/235), [#135](https://github.com/Anglesite/Anglesite/issues/135) | historical |
 | 2026-06-18 | [Siri AI Readiness Diagnostics Implementation Plan](2026-06-18-siri-readiness-plan.md) | — | — |
 | 2026-06-18 | [Siri AI Readiness Diagnostics — Design](2026-06-18-siri-readiness-design.md) | [#236](https://github.com/Anglesite/Anglesite/issues/236) | draft |
-| 2026-06-18 | [Spike — How Anglesite actually exposes operations to macOS 27 system AI](2026-06-18-assistant-schema-exposure-spike.md) | [#235](https://github.com/Anglesite/Anglesite/issues/235), [#135](https://github.com/Anglesite/Anglesite/issues/135) | current |
+| 2026-06-18 | [Spike — How Anglesite actually exposes operations to macOS 27 system AI](2026-06-18-assistant-schema-exposure-spike.md) | [#235](https://github.com/Anglesite/Anglesite/issues/235), [#135](https://github.com/Anglesite/Anglesite/issues/135) | superseded by [2026-12-25-siri-ai-developer-preview-spike.md](2026-12-25-siri-ai-developer-preview-spike.md) |
 | 2026-06-17 | [D.2 — MCP Tool Descriptors (Intent Schema Enrichment)](2026-06-17-d2-mcp-tool-descriptors-design.md) | [#163](https://github.com/Anglesite/Anglesite/issues/163), [#135](https://github.com/Anglesite/Anglesite/issues/135) | — |
 | 2026-06-17 | [D.2 — MCP Schema Enrichment Implementation Plan](2026-06-17-d2-mcp-schema-enrichment.md) | [#163](https://github.com/Anglesite/Anglesite/issues/163) | — |
 | 2026-06-17 | [D.1 — Intent MCP Readiness Audit](2026-06-17-d1-intent-mcp-readiness-audit.md) | [#162](https://github.com/Anglesite/Anglesite/issues/162), [#135](https://github.com/Anglesite/Anglesite/issues/135) | — |

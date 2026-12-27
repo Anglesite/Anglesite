@@ -1,7 +1,7 @@
 import Foundation
 import Testing
 @testable import AnglesiteCore
-#if compiler(>=6.4) && canImport(FoundationModels)
+#if canImport(FoundationModels)
 import FoundationModels
 #endif
 
@@ -12,7 +12,7 @@ import FoundationModels
 struct DesignChangesPublishTests {
     typealias Repo = PublishCheckoutTests.Fixture
 
-    private static let cssPath = "src/styles/global.css"
+    private nonisolated static let cssPath = "src/styles/global.css"
     private static let teal = Theme(
         id: "teal", name: "Teal", blurb: "Cool and calm.", swatch: [], cssVars: ["color-primary": "#0f766e"])
 
@@ -196,7 +196,7 @@ struct DesignChangesPublishTests {
         func generate(prompt: String, context: AssistantContext) async throws -> AsyncThrowingStream<String, Error> {
             AsyncThrowingStream { $0.finish() }
         }
-        #if compiler(>=6.4) && canImport(FoundationModels)
+        #if canImport(FoundationModels)
         func generateStructured<T: Generable & Sendable>(
             prompt: String, context: AssistantContext, resultType: T.Type
         ) async throws -> T { throw CancellationError() }

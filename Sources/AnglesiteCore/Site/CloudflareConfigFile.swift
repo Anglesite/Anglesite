@@ -25,6 +25,11 @@ public enum CloudflareConfigFile {
     /// The template's Worker, seen from ``staticSiteDirectory``.
     static let staticSiteEntrypoint = "../../\(StaticSiteWorker.entryPath)"
 
+    /// The Worker's code for a site whose file declares a Durable Object class that the template
+    /// doesn't have (#2685): ``keptClassesModule(for:)``, staged beside the file.
+    static let keptClassesFilename = "kept-classes.ts"
+    static let keptClassesEntrypoint = "./\(keptClassesFilename)"
+
     /// `<configDirectory>/cloudflare.config.ts`.
     public static func url(configDirectory: URL) -> URL {
         configDirectory.appendingPathComponent(filename, isDirectory: false)
@@ -95,7 +100,31 @@ public enum CloudflareConfigFile {
     /// Whether the file declares a Durable Object class, so that Cloudflare expects the same of every
     /// later version of the Worker.
     static func declaresDurableObjects(_ script: String) -> Bool {
-        script.contains(": exports.durableObject(")
+        script.contains(durableObjectExport)
+    }
+
+    /// What follows a Durable Object class's name in the file.
+    private static let durableObjectExport = ": exports.durableObject("
+
+    /// The module that ``keptClassesEntrypoint`` names, or `nil` when `script` doesn't use it: the
+    /// template's Worker, and an empty class for each one that `script` declares and the template
+    /// doesn't have. Cloudflare refuses a declared class that the code lacks, and keeps the objects
+    /// of a class for as long as it is declared. Nothing binds an empty class, so its objects only stay.
+    static func keptClassesModule(for script: String) -> String? {
+        let lines = script.split(whereSeparator: \.isNewline)
+        guard lines.contains(where: { $0 == "    entrypoint: \"\(keptClassesEntrypoint)\"," }) else { return nil }
+        let classes = lines.compactMap { line in
+            line.range(of: durableObjectExport).map { line[..<$0.lowerBound].trimmingCharacters(in: .whitespaces) }
+        }.filter { !WorkerComposition.durableObjectClasses.contains($0) }
+        return """
+            // Written by Anglesite: the site's Worker, and the classes of a Worker it replaced, whose data stays.
+            import { DurableObject } from "cloudflare:workers";
+
+            export * from "\(staticSiteEntrypoint)";
+            export { default } from "\(staticSiteEntrypoint)";
+            \(classes.map { "export class \($0) extends DurableObject {}" }.joined(separator: "\n"))
+
+            """
     }
 
     /// Writes a static site's `worker`.

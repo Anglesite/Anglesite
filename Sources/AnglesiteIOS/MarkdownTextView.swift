@@ -48,6 +48,8 @@ public struct MarkdownTextView: UIViewRepresentable {
         view.smartQuotesType = .no
         view.smartDashesType = .no
         view.smartInsertDeleteType = .no
+        // ⌘F with a hardware keyboard (#1435).
+        view.isFindInteractionEnabled = true
         view.isScrollEnabled = !fitsContent
         view.textContainerInset = .zero
         view.textContainer.lineFragmentPadding = 0

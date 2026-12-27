@@ -4,6 +4,10 @@
 icon and extending the result into an in-app accent identity. Direction set in an
 interview with @dwk; concepts below are candidates, not a final pick.*
 
+**Status:** superseded by 2026-12-26-spray-paint-identity-decision.md
+
+The crystal direction was never built into the app. The gem stays in the new mark as a reference.
+
 ## Why change it
 
 The current icon (dark `</>` glyph, blue slash, light squircle) is appropriate but

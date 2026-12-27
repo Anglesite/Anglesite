@@ -16,7 +16,7 @@ public enum OutboxBackfillPlan {
     public enum AS2Kind: String, Equatable, Sendable {
         /// Short/untitled content — the safe default every microblogging client renders.
         case note = "Note"
-        /// Titled long-form content (`blog`, `articles` collections).
+        /// Titled long-form content (`blog`, `articles`, `posts` collections).
         case article = "Article"
     }
 
@@ -43,7 +43,7 @@ public enum OutboxBackfillPlan {
         /// Project-relative POSIX path of the source file — the stable identity used to dedupe
         /// against already-backfilled objects.
         public let sourceFile: String
-        /// The post's public permalink (`/<collection>/<slug>/` on the site base); becomes the
+        /// The post's public permalink (`EntryAddresses` on the site base); becomes the
         /// AS2 object's `url`/`id` basis.
         public let canonicalURL: URL
         /// The AS2 object type this entry maps to (see ``OutboxBackfillPlan/AS2Kind``).
@@ -61,6 +61,12 @@ public enum OutboxBackfillPlan {
         public let inReplyTo: String?
         /// Image attachments (photos: one; albums: many); empty for all other collections.
         public let attachments: [Attachment]
+        /// The whole text in Markdown, with the same summary before it as `content`. What followers
+        /// get is made from it (`FediverseText`).
+        public let markdown: String
+        /// Whether `publishedAt` says when the entry was published. An event's date is the day of the
+        /// event, which doesn't tell when the owner wrote about it.
+        public let isDatedByPublishing: Bool
 
         /// Memberwise initializer; `inReplyTo` and `attachments` default to absent since most
         /// collections have neither.
@@ -72,7 +78,9 @@ public enum OutboxBackfillPlan {
             content: String,
             publishedAt: Date,
             inReplyTo: String? = nil,
-            attachments: [Attachment] = []
+            attachments: [Attachment] = [],
+            markdown: String? = nil,
+            isDatedByPublishing: Bool = true
         ) {
             self.sourceFile = sourceFile
             self.canonicalURL = canonicalURL
@@ -82,6 +90,8 @@ public enum OutboxBackfillPlan {
             self.publishedAt = publishedAt
             self.inReplyTo = inReplyTo
             self.attachments = attachments
+            self.markdown = markdown ?? content
+            self.isDatedByPublishing = isDatedByPublishing
         }
     }
 
@@ -90,9 +100,14 @@ public enum OutboxBackfillPlan {
         /// All qualifying entries, sorted by ``Entry/sourceFile`` for deterministic output
         /// (filesystem enumeration order isn't stable across runs or platforms).
         public let entries: [Entry]
+        /// The files of the posts that are left out because their date can't be read (#2811), sorted.
+        public let filesWithUnreadableDate: [String]
         /// Wraps an already-built entry list — used directly only by tests; production code
         /// goes through `build`.
-        public init(entries: [Entry]) { self.entries = entries }
+        public init(entries: [Entry], filesWithUnreadableDate: [String] = []) {
+            self.entries = entries
+            self.filesWithUnreadableDate = filesWithUnreadableDate
+        }
     }
 
     /// How a collection's "target" frontmatter field (if any) becomes part of the AS2 object.
@@ -115,7 +130,7 @@ public enum OutboxBackfillPlan {
         let kind: AS2Kind
         /// Frontmatter key for the AS2 `name` (title); `nil` if this collection has no title field.
         let titleKey: String?
-        /// Date frontmatter keys to try, in order — passed straight to `SocialPublishPlan.parseDate`.
+        /// Date frontmatter keys to try, in order (see `PostDate`).
         let dateKeys: [String]
         let target: TargetTreatment
         /// Frontmatter key for a single-image field (photos) or an image-array field (albums);
@@ -123,6 +138,8 @@ public enum OutboxBackfillPlan {
         let imageKey: String?
         /// Whether `imageKey`'s value is a `.array` (albums) rather than a `.string` (photos).
         let imageIsArray: Bool
+        /// See `Entry.isDatedByPublishing`.
+        var isDatedByPublishing: Bool { name != "events" }
 
         init(
             _ name: String, kind: AS2Kind, titleKey: String? = nil, dateKeys: [String],
@@ -141,6 +158,8 @@ public enum OutboxBackfillPlan {
     private static let collections: [CollectionSpec] = [
         CollectionSpec("blog", kind: .article, titleKey: "title", dateKeys: ["pubDate"]),
         CollectionSpec("articles", kind: .article, titleKey: "title", dateKeys: ["publishDate"]),
+        // Not in the template: the blog of many sites that were imported. Its date is the site's own.
+        CollectionSpec("posts", kind: .article, titleKey: "title", dateKeys: ["publishDate", "pubDate", "date"]),
         CollectionSpec("notes", kind: .note, dateKeys: ["publishDate"]),
         CollectionSpec("replies", kind: .note, dateKeys: ["publishDate"], target: .asReplyTo(key: "inReplyTo")),
         CollectionSpec("bookmarks", kind: .note, titleKey: "title", dateKeys: ["publishDate"],
@@ -157,11 +176,11 @@ public enum OutboxBackfillPlan {
                         target: .asReviewSummary(itemKey: "itemReviewed", ratingKey: "rating")),
     ]
 
-    /// The 11 in-scope collection names (design doc D3) — exposed for a coverage test guarding
+    /// The in-scope collection names (design doc D3, and `posts`) — exposed for a coverage test guarding
     /// against silently dropping one.
     public static var collectionNames: Set<String> { Set(collections.map(\.name)) }
 
-    private static let excerptMaxLength = 500
+    static let excerptMaxLength = 500
 
     static func excerpt(_ body: String) -> String {
         let trimmed = body.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -169,34 +188,26 @@ public enum OutboxBackfillPlan {
         return String(trimmed.prefix(excerptMaxLength)) + "…"
     }
 
-    /// Tries each of `keys` in order against `frontmatter`, returning the first one that parses
-    /// as a date: a full ISO8601 timestamp first, then `SocialPublishPlan.parseDate(_:)` (which
-    /// adds the bare `yyyy-MM-dd` of `blog`'s `pubDate`).
-    ///
-    /// The first step is needed because `TypedContentEditor.format()` writes every other in-scope
-    /// date field with fractional seconds (`2026-06-26T12:00:00.000Z`), which
-    /// `SocialPublishPlan.parseDate(_:)` cannot parse.
-    private static func date(in frontmatter: [String: FrontmatterValue], keys: [String]) -> Date? {
-        for key in keys {
-            guard let raw = SocialPublishPlan.string(frontmatter[key]) else { continue }
-            if let date = ISO8601Timestamp.date(from: raw) { return date }
-            if let date = SocialPublishPlan.parseDate(raw) { return date }
-        }
-        return nil
-    }
-
     /// Builds the backfill plan by walking each in-scope collection directory under
     /// `<projectRoot>/src/content/`, parsing frontmatter, filtering drafts/future-dated entries
-    /// (same rule as `SocialPublishPlan`), and mapping each surviving file to an `Entry`.
+    /// (same rule as `SocialPublishPlan`) and the ones that aren't public, and mapping each surviving
+    /// file to an `Entry`.
     public static func build(
         projectRoot: URL,
         siteBase: URL,
         referenceDate: Date = Date()
     ) -> Plan {
+        let addresses = EntryAddresses(projectRoot: projectRoot)
         let contentRoot = projectRoot.appendingPathComponent("src/content", isDirectory: true)
         var entries: [Entry] = []
+        var filesWithUnreadableDate: [String] = []
 
         for spec in collections {
+            // The template has no page for `posts`, so without one of the site's own their address
+            // would be a guess, and an outbox entry stays when the guess is wrong. This also leaves
+            // out the posts that New Post put in this folder before #1716, which no page shows.
+            if spec.name == "posts", addresses.folder(ofCollection: spec.name) == nil { continue }
+
             let collectionRoot = contentRoot.appendingPathComponent(spec.name, isDirectory: true)
             let files = SocialPublishPlan.walk(collectionRoot)
                 .filter { SocialPublishPlan.entryExtensions.contains($0.pathExtension.lowercased()) }
@@ -206,18 +217,19 @@ public enum OutboxBackfillPlan {
                 let frontmatter = Frontmatter.parse(source)
 
                 if SocialPublishPlan.isDraft(frontmatter["draft"]) { continue }
-                guard let publishedAt = date(in: frontmatter, keys: spec.dateKeys) else { continue }
-                guard publishedAt <= referenceDate else { continue }
+                if !isForEveryone(frontmatter["visibility"]) { continue }
+                let publishDate = PostDate(in: frontmatter, keys: spec.dateKeys)
 
                 let relPath = SocialPublishPlan.relativePosix(file, from: projectRoot)
-                guard let canonical = canonicalURL(for: relPath, frontmatter: frontmatter, siteBase: siteBase) else {
-                    continue
-                }
+                guard let path = addresses.path(ofFile: relPath, frontmatter: frontmatter),
+                      let canonical = URL(string: path, relativeTo: siteBase)?.absoluteURL else { continue }
+                if publishDate == .unreadable { filesWithUnreadableDate.append(relPath) }
+                guard let publishedAt = publishDate.date, publishedAt <= referenceDate else { continue }
 
                 let body = Frontmatter.body(source)
                 let name = spec.titleKey.flatMap { SocialPublishPlan.string(frontmatter[$0]) }
 
-                var content = excerpt(body)
+                var summary: String?
                 var inReplyTo: String?
                 switch spec.target {
                 case .none:
@@ -226,7 +238,7 @@ public enum OutboxBackfillPlan {
                     inReplyTo = SocialPublishPlan.string(frontmatter[key])
                 case .asContentPrefix(let key, let label):
                     if let target = SocialPublishPlan.string(frontmatter[key]) {
-                        content = content.isEmpty ? "\(label): \(target)" : "\(label): \(target)\n\n\(content)"
+                        summary = "\(label): \(target)"
                     }
                 case .asReviewSummary(let itemKey, let ratingKey):
                     let item = SocialPublishPlan.string(frontmatter[itemKey])
@@ -246,10 +258,10 @@ public enum OutboxBackfillPlan {
                         item.map { "Reviewed: \($0)" },
                         rating.map { "Rating: \(Self.formatRating($0))/5" },
                     ].compactMap { $0 }
-                    if !parts.isEmpty {
-                        let summary = parts.joined(separator: " — ")
-                        content = content.isEmpty ? summary : "\(summary)\n\n\(content)"
-                    }
+                    if !parts.isEmpty { summary = parts.joined(separator: " — ") }
+                }
+                func withSummary(_ text: String) -> String {
+                    [summary, text].compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: "\n\n")
                 }
 
                 var attachments: [Attachment] = []
@@ -263,12 +275,29 @@ public enum OutboxBackfillPlan {
 
                 entries.append(Entry(
                     sourceFile: relPath, canonicalURL: canonical, kind: spec.kind, name: name,
-                    content: content, publishedAt: publishedAt, inReplyTo: inReplyTo, attachments: attachments
+                    content: withSummary(excerpt(body)), publishedAt: publishedAt, inReplyTo: inReplyTo,
+                    attachments: attachments,
+                    markdown: withSummary(body.trimmingCharacters(in: .whitespacesAndNewlines)),
+                    isDatedByPublishing: spec.isDatedByPublishing
                 ))
             }
         }
 
-        return Plan(entries: entries.sorted { $0.sourceFile < $1.sourceFile })
+        return Plan(
+            entries: entries.sorted { $0.sourceFile < $1.sourceFile },
+            filesWithUnreadableDate: filesWithUnreadableDate.sorted())
+    }
+
+    /// Whether a file with this `visibility` may go in the outbox, which everyone can read. A post for
+    /// contacts never becomes a file, and the pre-deploy check stops one that does. This also leaves
+    /// out a file whose owner wrote `private` or `unlisted` by hand. As in the Worker's
+    /// `resolveFanOutAddressing`, a value that Anglesite doesn't know counts as not public.
+    private static func isForEveryone(_ visibility: FrontmatterValue?) -> Bool {
+        switch visibility {
+        case nil: true
+        case .string(let value)?: ["", "public"].contains(value.trimmingCharacters(in: .whitespaces).lowercased())
+        default: false
+        }
     }
 
     private static func attachmentURL(_ raw: String, siteBase: URL) -> Attachment? {
@@ -283,25 +312,5 @@ public enum OutboxBackfillPlan {
             return String(value)
         }
         return String(intValue)
-    }
-
-    /// Same `/<collection>/<slug>/` scheme as `SocialPublishPlan.canonicalURL` (kept separate
-    /// rather than reused since this version doesn't need `SocialPublishPlan`'s webmention-target
-    /// scanning and operates on an already-known collection name from `CollectionSpec`, not a
-    /// parsed path).
-    private static func canonicalURL(
-        for relPath: String,
-        frontmatter: [String: FrontmatterValue],
-        siteBase: URL
-    ) -> URL? {
-        let parts = relPath.split(separator: "/").map(String.init)
-        guard parts.count >= 4, parts[0] == "src", parts[1] == "content" else { return nil }
-        let collection = parts[2]
-        let collectionRelParts = Array(parts.dropFirst(3))
-        guard let lastPart = collectionRelParts.last else { return nil }
-        let basename = (lastPart as NSString).deletingPathExtension
-        let fallbackSlug = (collectionRelParts.dropLast() + [basename]).joined(separator: "/")
-        let slug = SocialPublishPlan.string(frontmatter["slug"]) ?? fallbackSlug
-        return URL(string: "/\(collection)/\(slug)/", relativeTo: siteBase)?.absoluteURL
     }
 }

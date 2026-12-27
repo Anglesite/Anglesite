@@ -183,7 +183,7 @@ struct ContentCreationWorkflowTests {
         let graph = SiteContentGraph()
         let emissions = Emissions()
         await graph.setChangeHandler { siteID in await emissions.record(siteID) }
-        var seen: (siteID: String, typeID: String, title: String)?
+        let seen = LockedValue<(siteID: String, typeID: String, title: String)?>(nil)
         let operations = FakeCreateOperations { _, _, _ in
             .failed(reason: "unexpected")
         } createPost: { _, _, _, _ in
@@ -191,7 +191,7 @@ struct ContentCreationWorkflowTests {
         } createTyped: { _, _, _, _ in
             .failed(reason: "unexpected")
         } createTypedSingleton: { siteID, typeID, title in
-            seen = (siteID, typeID, title)
+            seen.value = (siteID, typeID, title)
             let relativePath = "src/data/profile.json"
             let url = root.appendingPathComponent(relativePath)
             try FileManager.default.createDirectory(
@@ -213,9 +213,9 @@ struct ContentCreationWorkflowTests {
         let result = await service.createTypedSingleton(siteID: Self.siteID, typeID: "businessProfile", title: "Acme")
 
         #expect(result == .created(filePath: "src/data/profile.json", identifier: "profile"))
-        #expect(seen?.siteID == Self.siteID)
-        #expect(seen?.typeID == "businessProfile")
-        #expect(seen?.title == "Acme")
+        #expect(seen.value?.siteID == Self.siteID)
+        #expect(seen.value?.typeID == "businessProfile")
+        #expect(seen.value?.title == "Acme")
         #expect(await emissions.values == [Self.siteID])
     }
 
@@ -609,20 +609,20 @@ struct ContentCreationWorkflowPublishTests {
         let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
         try? FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
 
-        var publishCalls = 0
+        let publishCalls = LockedValue(0)
         let workflow = ContentCreationWorkflow(
             operations: NativeContentOperations(siteDirectory: { _ in root }),
             contentGraph: graph,
             siteDirectory: { _ in root },
             postPublisher: { _, relativePath, _ in
-                publishCalls += 1
+                publishCalls.withLock { $0 += 1 }
                 return .created(filePath: relativePath, identifier: "my-note")
             }
         )
 
         let result = await workflow.publish(siteID: "s1", relativePath: "src/content/notes/my-note.md", collection: "notes")
         #expect(result == .created(filePath: "src/content/notes/my-note.md", identifier: "my-note"))
-        #expect(publishCalls == 1)
+        #expect(publishCalls.value == 1)
     }
 
     @Test("publish reports .failed when the workflow has no publisher configured")

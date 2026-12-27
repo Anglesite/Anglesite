@@ -1,8 +1,14 @@
-import type { BlockNode, Op } from "./types.js";
+import type { BlockNode, NewBlock, Op } from "./types.js";
 
 function stripId({ id, ...rest }: BlockNode): Omit<BlockNode, "id"> {
   void id;
   return rest;
+}
+
+function plain({ attrsFrom, existing, children, ...block }: NewBlock): BlockNode {
+  void attrsFrom;
+  void existing;
+  return children ? { ...block, slots: { default: children.map((child) => child.id) } } : block;
 }
 
 /**
@@ -40,6 +46,14 @@ export function invertOp(op: Op): Op {
         toParentId: op.fromParentId,
         toSlot: op.fromSlot,
         toIndex: op.fromIndex,
+      };
+    case "replaceBlocks":
+      return {
+        kind: "replaceBlocks",
+        parentId: op.parentId,
+        slot: op.slot,
+        removed: op.inserted.map((block) => op.removed.find((b) => block.existing && b.id === block.id) ?? plain(block)),
+        inserted: op.removed,
       };
     case "setProp":
       return {

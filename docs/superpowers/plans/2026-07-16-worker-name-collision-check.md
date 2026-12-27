@@ -16,7 +16,7 @@
 - `swift test --package-path .` needs `DEVELOPER_DIR=/Applications/Xcode-beta.app/Contents/Developer` in this environment (the default CommandLineTools `swift` is too old) — every test command below is prefixed with it. Drop the prefix if your environment's default toolchain is already Swift 6.4+.
 - Conventional commits, referencing #740 in the subject, per `CONTRIBUTING.md`.
 - No new third-party dependencies — everything here uses Foundation + existing in-repo seams (`CloudflareReading`, `SiteConfigFile`, `WorkerComposition`).
-- A Cloudflare API failure during the collision check must never block a deploy that would otherwise succeed (fail open) — this invariant is load-bearing for every task that touches `checkWorkerNameConflict`.
+- A Cloudflare API failure during the collision check must never block a deploy that would otherwise succeed (fail open) — this invariant is load-bearing for every task that touches `checkWorkerNameConflict`. (Changed by #2771: such a failure now stops a first publish.)
 - Every task's commit must leave the package building — a task that only adds a case to a public, non-frozen enum without updating every existing exhaustive `switch` over it is not done (this is why Task 3 below bundles the new `Result` case with the two switches it would otherwise break).
 
 ---

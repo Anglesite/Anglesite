@@ -20,8 +20,13 @@ public enum AppOwnedFileDescription {
         case "src/pages/tags/index.astro", "src/pages/tags/[tag]/index.astro": return "Tag pages"
         case "src/lib/syndication-plugin.ts": return "Sharing new articles with followers"
         case "astro.config.ts", "tsconfig.json": return "Site build settings"
-        case ProfileLinksLayoutMigration.layoutPath: return "Page layout"
-        default: return relativePath.hasPrefix("worker/") ? "Server code" : nil
+        case ProfileLinksLayoutMigration.layoutPath, "src/layouts/BlogPost.astro", "src/layouts/Hentry.astro",
+             "src/layouts/Hreview.astro": return "Page layout"
+        case EntrySettingsMigration.configPath: return "Settings for your entries"
+        default:
+            if relativePath.hasPrefix("worker/") { return "Server code" }
+            // Their motion stops by itself now (#2753).
+            return relativePath.hasPrefix(EffectComponentsRefresh.directory + "/") ? "Moving effects" : nil
         }
     }
 
@@ -78,7 +83,7 @@ public struct SiteOpenUpdateNotice: Sendable, Equatable {
     ///
     /// - Parameters:
     ///   - migration: What `ExistingSiteMigration.run` wrote. In its `dependencyOffers`, the
-    ///     updates, additions and overrides landed; held-back bumps are reported as kept (#1440).
+    ///     updates, additions and overrides landed; what was held back is reported as such (#1440, #2776).
     ///   - runsServerCode: Whether the site has server code online (`CloudflareConfigFile.runsWorker`).
     ///     Without it, a publish brings visitors nothing from an update of that code.
     public static func build(
@@ -139,6 +144,9 @@ public struct SiteOpenUpdateNotice: Sendable, Equatable {
             for held in offers.heldUpdates {
                 details.append(DependencySyncCopy.heldCopy(for: held))
             }
+            for held in offers.heldAdditions {
+                details.append(DependencySyncCopy.heldCopy(for: held))
+            }
         }
 
         // A silent security.txt backfill/adopt (or a `.gitignore`/`.site-config` touch that
@@ -169,7 +177,8 @@ public struct SiteOpenUpdateNotice: Sendable, Equatable {
         // A released file (#2179) is kept as it is, like a held-back bump: worth a notice even
         // when nothing was written.
         let heldOnly = !wroteSomething
-            && (!(dependencyOffers?.heldUpdates.isEmpty ?? true) || !migration.releasedPaths.isEmpty
+            && (!(dependencyOffers?.heldUpdates.isEmpty ?? true) || !(dependencyOffers?.heldAdditions.isEmpty ?? true)
+                || !migration.releasedPaths.isEmpty
                 || workerBlocker != nil)
         guard wroteSomething || heldOnly || !migration.failedPaths.isEmpty else { return nil }
 

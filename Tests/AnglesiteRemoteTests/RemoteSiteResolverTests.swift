@@ -1,5 +1,6 @@
 import Testing
 import Foundation
+import AnglesiteTestSupport
 @testable import AnglesiteRemote
 @testable import AnglesiteCore
 
@@ -49,6 +50,23 @@ struct FakeBookmarking: SecurityScopedBookmarking {
         return RemoteBookmarkStore(fileURL: file)
     }
 
+    /// An iPhone or iPad names a site by its UUID, and its sites are the ones in this folder (#1432).
+    @Test func findsAPackageInTheUbiquityContainerByItsMarker() throws {
+        let container = FileManager.default.temporaryDirectory
+            .appendingPathComponent("ubiquity-\(UUID().uuidString)", isDirectory: true)
+        defer { try? FileManager.default.removeItem(at: container) }
+        let documents = container.appendingPathComponent("Documents", isDirectory: true)
+        try FileManager.default.createDirectory(at: documents, withIntermediateDirectories: true)
+        _ = try AnglesitePackage.createSkeleton(
+            at: documents.appendingPathComponent("Other.anglesite", isDirectory: true), displayName: "Other")
+        let (_, marker) = try AnglesitePackage.createSkeleton(
+            at: documents.appendingPathComponent("Mine.anglesite", isDirectory: true), displayName: "Mine")
+
+        let found = RemoteSiteResolver.package(siteID: marker.siteID.uuidString, inUbiquityContainer: container)
+        #expect(found?.lastPathComponent == "Mine.anglesite")
+        #expect(RemoteSiteResolver.package(siteID: UUID().uuidString, inUbiquityContainer: container) == nil)
+    }
+
     @Test func firstTimeGrantPersistsBookmarkAndReturnsSourceDirectory() async throws {
         let panelURL = URL(fileURLWithPath: "/tmp/MySite.anglesite")
         let sourceURL = panelURL.appendingPathComponent("Source")
@@ -66,7 +84,7 @@ struct FakeBookmarking: SecurityScopedBookmarking {
     }
 
     @Test func secondCallReusesPersistedBookmarkWithoutPanel() async throws {
-        var panelCallCount = 0
+        let panelCallCount = LockedValue(0)
         let panelURL = URL(fileURLWithPath: "/tmp/MySite.anglesite")
         let sourceURL = panelURL.appendingPathComponent("Source")
         let store = try Self.makeStore()
@@ -74,10 +92,10 @@ struct FakeBookmarking: SecurityScopedBookmarking {
         let resolver = RemoteSiteResolver(
             bookmarkStore: store,
             bookmarking: bookmarking,
-            presentOpenPanel: { url in panelCallCount += 1; return url })
+            presentOpenPanel: { url in panelCallCount.withLock { $0 += 1 }; return url })
         _ = try await resolver.resolveSourceDirectory(siteID: "site-1", expectedPackageURL: panelURL)
         _ = try await resolver.resolveSourceDirectory(siteID: "site-1", expectedPackageURL: panelURL)
-        #expect(panelCallCount == 1)
+        #expect(panelCallCount.value == 1)
         // Both calls resolve the persisted bookmark and open access again; neither closes it.
         #expect(bookmarking.tracker.startAccessingCallCount == 2)
         #expect(bookmarking.tracker.stopAccessingCallCount == 0)
@@ -99,7 +117,7 @@ struct FakeBookmarking: SecurityScopedBookmarking {
     /// `ubiquityContainerURLProvider` pointing at a temp directory standing in for the real
     /// ubiquity container, and a package URL nested inside it.
     @Test func iCloudSitePathSkipsBookmarkEntirely() async throws {
-        var panelCallCount = 0
+        let panelCallCount = LockedValue(0)
         let ubiquityRoot = FileManager.default.temporaryDirectory
             .appendingPathComponent("ubiquity-\(UUID().uuidString)")
         let packageURL = ubiquityRoot
@@ -110,11 +128,11 @@ struct FakeBookmarking: SecurityScopedBookmarking {
         let resolver = RemoteSiteResolver(
             bookmarkStore: try Self.makeStore(),
             bookmarking: bookmarking,
-            presentOpenPanel: { url in panelCallCount += 1; return url },
+            presentOpenPanel: { url in panelCallCount.withLock { $0 += 1 }; return url },
             ubiquityContainerURLProvider: { ubiquityRoot })
         let result = try await resolver.resolveSourceDirectory(siteID: "site-2", expectedPackageURL: packageURL)
         #expect(result == sourceURL)
-        #expect(panelCallCount == 0)
+        #expect(panelCallCount.value == 0)
         // The iCloud fast path never touches the bookmarking seam at all — sandboxed apps get
         // automatic access to their own ubiquity container from the entitlement alone.
         #expect(bookmarking.tracker.startAccessingCallCount == 0)

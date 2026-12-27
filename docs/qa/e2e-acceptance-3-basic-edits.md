@@ -1,6 +1,6 @@
 # E2E Acceptance — Part 3: Basic Edits
 
-**Sequence:** Part 3 of 4 — requires Part 2's exit state ("QA Bakery" open, preview ready).
+**Sequence:** Part 3 of 5 — requires Part 2's exit state ("QA Bakery" open, preview ready).
 **Scope:** the everyday editing loop: navigator + inspector edits, in-preview block editing and image drop, new page/post/component, rename/duplicate/delete, the Component Editor styles panel, save/undo/conflict semantics, and the git ledger.
 
 A PASS here (with evidence) closes the owed manual verifications **#586** (navigator content commands), **#491** (Component Editor slice-1 smoke), and — run on this sandboxed target with the git evidence recorded — **#656** (SwiftGit2 content-ops MAS smoke).
@@ -54,11 +54,22 @@ Expected:
 
 ### 3. In-preview block text editing
 
-The block canvas is on by default (#1957): in the Preview pane, hover the homepage headline (blue block outline), click to select it, click again into the text, type a change, click elsewhere (blur).
+The block canvas is on by default (#1957): in the Preview pane, hover the homepage headline (blue block outline), click once in its text, type a change, click elsewhere (blur).
 
 Expected:
 
 - The edit applies as an `editText` op: the source file under `Source/` changes; preview keeps the new text after HMR.
+- One click puts the caret at the place you clicked, a double click selects a word, and a drag selects text. A click on a picture or a component selects it.
+- **↓** on the last line of a text goes to the next text, and **↑** on the first line goes to the one before. **→** and **←** do the same at the end and the start of the text.
+- **Return** in a paragraph, heading or list item starts a new one at the caret, and typing goes on with no reload. After a heading comes a paragraph. **⇧Return** adds a line break to the same text. In an empty list item, **Return** ends the list and starts a paragraph after it.
+- **⌫** at the start of a heading, a list item or the first paragraph of a quote makes it a plain paragraph. At the start of a paragraph it joins it to the one before; in an empty one, it removes it. **⌘Z** reverts each of these in one step.
+- **/** at the start of a line or after a space opens a native list of blocks at the caret. Typing narrows it (`/he` leaves Heading), **↑** and **↓** move in it, **Return** or a click chooses, and **Esc** closes it and keeps the text. The caret stays in the page all the time. A text block or a list appears with no reload; for a component or an image the page loads again and the new block is selected.
+- The `/` list, the Insert menu, the toolbar's **+** and the block palette have the same blocks: the text blocks, a table and an image, then each block of the site's `blocks.manifest.json`, with the effects last. With the caret in a text, a block from a menu takes the place of an empty text, or goes after one with words, and after the whole list or table that the caret is in. Without one, it goes after the selected block, or at the end of the page inside its layout. A new Callout, Card, Tab or Accordion has an empty paragraph in it, and Tabs and Card Grid start with two of theirs.
+- **Insert ▸ Heading**, **Paragraph**, **Horizontal Rule**, **Preformatted Text**, **Blockquote**, **List ▸ Ordered** and **Unordered**, and **Table** also work in a post, at the caret. **Video**, **Audio** and **Image Gallery** are gray there.
+- In a code block, **Return** adds a line with the same indent, and **Tab** adds two spaces. **Return** on an empty last line goes on in a paragraph after the code, and **⌫** in an empty block makes it a paragraph. The spaces at the start of each line are in the source file. **Tab** with lines selected moves each of them in. A paste goes in as it was copied, and the bar over selected text doesn't open here.
+- Markdown works as you type: `## `, `- `, `1. ` and `> ` at the start of a paragraph, `---` alone in one, ` ``` ` for a code block, and `**bold**`, `*italic*` and `` `code` `` in text. What you type next is not in the format. One **⌘Z** gives back the characters that you typed, and they stay characters when you type on.
+- Text that is selected with a drag, a double click or the keyboard gets a native bar over it: **Strong**, **Emphasis**, **Code**, **Add Link…** and **Rewrite**. The first four show the formats that the text has. The text stays selected after a click, so two formats go on one after the other. **Rewrite** opens a list (Rewrite, Make Shorter, Friendlier, More Formal, More Confident), then shows the suggestion with **Accept** and **Discard**. The caret and the keyboard stay in the page.
+- A click on the ⠿ handle beside the selected block opens the same menu as a right-click. For a text, **Turn Into** lists Paragraph, Heading, Subheading, the lists and Quote, with a check mark at the current one. A heading that becomes another heading or a paragraph keeps its class and id. A list item can only become a paragraph, and an item of a list in a list can't change. Text in a quote has its check mark at Quote, and Paragraph takes it out. A drag of the handle still moves the block, and a right-click on it opens the same menu. **Format ▸ Turn Into**, **Format ▸ Heading** (**⌥⌘1** to **⌥⌘6**) and **Format ▸ Font ▸ Code** work on the page too.
 - **⌘Z** (Edit ▸ Undo) reverts the edit through the block editor's own inverse op — file and preview both revert; **⇧⌘Z** re-applies it.
 - **Site ▸ Edit Page** turns the canvas off (a plain preview, no outline, no editing) and stays off across navigations until turned back on.
 

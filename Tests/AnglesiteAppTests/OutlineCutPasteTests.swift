@@ -13,7 +13,7 @@ struct OutlineCutPasteTests {
     private let blockType = NSPasteboard.PasteboardType(WYSIWYGBlockClipboardPayload.pasteboardType)
 
     /// Answers every write with `reply(message)` and records what it was sent.
-    final class ScriptedRouter: EditRouter {
+    @MainActor final class ScriptedRouter: EditRouter {
         var messages: [EditMessage] = []
         var reply: (EditMessage) -> EditReply
         init(reply: @escaping (EditMessage) -> EditReply) { self.reply = reply }

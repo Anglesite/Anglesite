@@ -58,7 +58,7 @@ public actor DeployCommand {
         /// The pre-deploy security scan refused the deploy. Carries the structured
         /// failures (and any warnings) so the UI can render a sheet with no override.
         case blocked(failures: [PreDeployCheck.ScanFailure], warnings: [PreDeployCheck.ScanWarning])
-        /// The candidate Worker name (`.site-config`'s `CF_PROJECT_NAME`) already exists on the
+        /// The Worker name that this publish goes to already exists on the
         /// connected Cloudflare account, and this site has never deployed before
         /// (`SiteSettings.workerDeployed` is not yet set, #1960) — refusing to silently let
         /// `cf deploy` take over an unrelated (or stale) Worker. Carries the taken name for
@@ -126,7 +126,7 @@ public actor DeployCommand {
     /// Public (safe to read without `await`: `DeployExecutor` is `Sendable` and this is an
     /// immutable stored property, the same exception `pinning(target:)` below already relies on
     /// internally) so a caller building a companion command against the same site —
-    /// `DeployModel.runDeploy`'s `SocialWorkerProvisionCommand` wiring — can hand it the exact
+    /// `DeployModel`, which gives it to ``PublishSequence`` — can hand it the exact
     /// same executor instance this command publishes through, rather than constructing a second,
     /// separately-configured one that a test's injected fake executor wouldn't be reused by.
     /// `package` access looked sufficient (`AnglesiteApp`/`AnglesiteCore` share one SwiftPM
@@ -152,8 +152,7 @@ public actor DeployCommand {
     ///
     /// Public so a caller that needs the concrete conformer for a companion command can downcast
     /// to reach its own exposed seams (`CloudflareDeployTarget.tokenSource`,
-    /// `workerScriptNamesSource`, …) — see `DeployModel.runDeploy`'s
-    /// `SocialWorkerProvisionCommand` wiring.
+    /// `workerScriptNamesSource`, …) — see ``PublishSequence``.
     ///
     /// - Parameter siteDirectory: The site's `Source/` directory, the same value `deploy` takes.
     /// - Returns: The conformer this command would publish that site through — freshly built on
@@ -189,7 +188,7 @@ public actor DeployCommand {
     /// This command with its selection frozen to `target`, keeping its executor.
     ///
     /// For an orchestrator that needs the concrete conformer *before* calling
-    /// `deploy(siteID:siteDirectory:…)` — see `DeployModel.runDeploy`, which downcasts to
+    /// `deploy(siteID:siteDirectory:…)` — see ``PublishSequence``, which downcasts to
     /// `CloudflareDeployTarget` to build `SocialWorkerProvisionCommand`'s two Cloudflare-only
     /// closures. Resolving once and pinning the result is what makes that method's "read once, so
     /// authorization and the publish hand-off can't disagree" guarantee hold across the *outer*
@@ -228,7 +227,9 @@ public actor DeployCommand {
         onMarkdownForAgents: MarkdownForAgentsObserver? = nil,
         onProgress: ProgressHandler? = nil,
         /// How this publish started, for the site's publish history (#2213).
-        publishOrigin: PublishHistoryEntry.Origin = .manual
+        publishOrigin: PublishHistoryEntry.Origin = .manual,
+        /// The earlier version that `executor` builds, or `nil` for the site's current work (#2483).
+        earlierVersion: EarlierVersionPublish? = nil
     ) async -> Result {
         // Which host this site publishes to (#1682) — read once, here, so the kind check,
         // authorization and the publish hand-off below can't disagree about the target even if
@@ -238,7 +239,7 @@ public actor DeployCommand {
         // #2050/#2103: an EmDash site is server-rendered, so a static target (build `dist/`, scan,
         // publish) would replace the live site with one that has none of its articles, and an
         // Anglesite site has no EmDash to render from. The target must match the site's kind.
-        // Refused first, below every UI gate, so Shortcuts and headless deploys are covered too.
+        // Refused first, below every UI gate, so a publish from Shortcuts is covered too.
         if let reason = SiteEditingSurfaces.deployRefusal(
             sourceDirectory: siteDirectory, serverRendered: target.rendersOnServer) {
             return .failed(reason: reason, exitCode: nil)
@@ -252,8 +253,7 @@ public actor DeployCommand {
         // it imports) against the app's own copy, in the host repo and in whatever copy the
         // executor actually runs the scan from. A mismatch refuses this deploy, restores the
         // app's copy, commits it, and tells the owner in owner terms; there is no keep-mine and
-        // no override. This is the one implementation for every deploy path (GUI and headless
-        // App Intents both reach `deploy` through `SocialWorkerProvisionCommand.provision`).
+        // no override.
         let scriptsOutcome = await AppOwnedScriptsGate.enforce(
             sourceDirectory: siteDirectory, configDirectory: configDirectory,
             templateDirectory: templateDirectory(),
@@ -297,8 +297,12 @@ public actor DeployCommand {
         // collision precedence" (docs/superpowers/specs/2026-07-14-well-known-support-design.md).
         // Non-fatal scan findings (a rejected symlink/oversized/percent-encoded file) are folded
         // into the preflight outcome's warnings below rather than blocking.
-        let wellKnownScan = WellKnownInventory.scanUserStatic(
-            wellKnownDirectory: siteDirectory.appendingPathComponent("public/.well-known", isDirectory: true))
+        // An earlier version (#2483) doesn't publish the working tree's files, so they can't stop it:
+        // the build below checks that version's own against the dynamic and runtime claims.
+        let wellKnownScan = earlierVersion == nil
+            ? WellKnownInventory.scanUserStatic(
+                wellKnownDirectory: siteDirectory.appendingPathComponent("public/.well-known", isDirectory: true))
+            : (rows: [], findings: [])
         let wellKnownRuntimeRows = WellKnownInventory.runtimeRows(from: await executor.reportOwnedPathClaims())
         let wellKnownDynamicRows = WellKnownInventory.dynamicRows(from: wellKnownDynamicClaims)
         let wellKnownInventory: [WellKnownEndpointDescriptor]
@@ -336,7 +340,8 @@ public actor DeployCommand {
             onDomainAttach: onDomainAttach,
             onMarkdownForAgents: onMarkdownForAgents,
             onProgress: onProgress,
-            publishOrigin: publishOrigin
+            publishOrigin: publishOrigin,
+            earlierVersion: earlierVersion
         )
 
         // #2103: anything the build itself needs from the target. An EmDash site's build reads
@@ -451,7 +456,8 @@ public actor DeployCommand {
         extraWarnings += RouteCoverageScanner.scan(
             currentRoutes: currentRoutes,
             previousRoutes: previousRoutes,
-            redirectSources: Set(redirects.map(\.source))
+            redirectSources: Set(redirects.map(\.source)),
+            formerAddresses: previousRoutes == nil ? [] : ContentScanner.formerAddresses(projectRoot: siteDirectory)
         )
         if !extraWarnings.isEmpty {
             switch preflightOutcome {

@@ -197,15 +197,9 @@ public struct StartupProgressEstimator: Sendable, Equatable {
     }
 
     private static func parseReadyURL(_ text: String) -> URL? {
-        // Mirrors the pre-#70 dev-server ready-URL parser/ANSI-stripper so a log line still
-        // parses the same way it did before host Node retirement. The `?` in the ANSI class
-        // matters: CSI private-mode sequences (e.g. `ESC[?25l`, used to hide/show the cursor)
-        // wouldn't be stripped without it.
-        let cleaned = text.replacingOccurrences(
-            of: #"\u{001B}\[[0-9;?]*[A-Za-z]"#,
-            with: "",
-            options: .regularExpression
-        )
+        // Mirrors the pre-#70 dev-server ready-URL parser so a log line still parses the same way
+        // it did before host Node retirement.
+        let cleaned = text.removingTerminalCodes
         guard let range = cleaned.range(
             of: #"https?://[^\s/]+(?::\d+)?(?:/[^\s]*)?"#,
             options: .regularExpression

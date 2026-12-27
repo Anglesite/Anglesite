@@ -66,14 +66,10 @@ public enum SecurityTxtMigrationApplier {
     private static func writeMode(
         _ mode: SecurityReportingAsset.Mode, sourceDirectory: URL
     ) -> [String] {
-        let configURL = sourceDirectory.appendingPathComponent(WebsiteAnalyticsAsset.configRelativePath)
-        let config = (try? String(contentsOf: configURL, encoding: .utf8)) ?? ""
-        let updated = SiteConfigFile.upsert([("SECURITY_TXT_MODE", mode.rawValue)], into: config)
-        guard updated != config else { return [] }
-        if (try? updated.write(to: configURL, atomically: true, encoding: .utf8)) != nil {
-            return [WebsiteAnalyticsAsset.configRelativePath]
+        let changed = try? SiteConfigFile.update(in: sourceDirectory) {
+            $0 = SiteConfigFile.upsert([("SECURITY_TXT_MODE", mode.rawValue)], into: $0)
         }
-        return []
+        return changed == true ? [WebsiteAnalyticsAsset.configRelativePath] : []
     }
 
     /// True when `content`'s first line is exactly the current generator's marker — mirrors

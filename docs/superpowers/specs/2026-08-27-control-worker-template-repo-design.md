@@ -7,6 +7,32 @@ and the onboarding design in
 [`2026-07-21-ios-cloudflare-onboarding-design.md`](2026-07-21-ios-cloudflare-onboarding-design.md).
 **Status:** Approved design; scoped into follow-up issues; #894 closes as superseded by this doc.
 
+## Update (2026-12-24, #2739)
+
+`@cloudflare/sandbox` 1.0 removed the class that the Worker was built on, and nobody had deployed
+the Worker yet. So it now uses Cloudflare's own
+[container API](https://developers.cloudflare.com/containers/api/durable-object-container/), and
+four things below no longer hold:
+
+- **No Sandbox SDK.** The package and its init binary are gone from the Worker and the image.
+- **No tunnels.** The preview and the MCP server are addresses of the Worker itself. Quick tunnels
+  [don't pass on server-sent events](https://developers.cloudflare.com/tunnel/get-started/quick-tunnels/#limitations),
+  which MCP answers use, and their traffic doesn't count as activity, so Cloudflare would stop a
+  container that is in use.
+- **No `container/Dockerfile.cloudflare`.** It is now
+  [`Workers/ControlWorker/Dockerfile`](../../../Workers/ControlWorker/Dockerfile), and it needs no
+  files from outside that folder. Node runs the two in-guest servers as TypeScript, so there is
+  no build step before the image.
+- **A second repository isn't needed.** The button accepts a folder of a public repository if the
+  folder is [complete in itself](https://developers.cloudflare.com/workers/platform/deploy-buttons/#limitations),
+  and `Workers/ControlWorker/` now is. Its README has the button. Decided on 2026-12-25: the
+  folder is the template, so there is no `anglesite-control-worker-template` repository and no CI
+  job that mirrors files to it.
+
+What is left of #1645 is one real deploy with the button, checked with
+[`scripts/check-live.ts`](../../../Workers/ControlWorker/scripts/check-live.ts). That script is
+also the live integration test that the non-goals below fold into the issue.
+
 ## Scope correction (read first)
 
 #894's own text, written 2026-07-22, says *"no such repo exists yet anywhere under the Anglesite
@@ -24,7 +50,7 @@ today, three PRs landed the substance of it **inside this monorepo**, not as a s
 - #62 (closed) added [`container/`](../../../container) — the shared OCI image
   (`Dockerfile`, Node pinned to `scripts/node-version.txt`, git, the baked MCP sidecar and
   pre-installed template deps per design §5b) plus
-  [`Dockerfile.cloudflare`](../../../container/Dockerfile.cloudflare), a thin wrapper that layers
+  `Dockerfile.cloudflare`, a thin wrapper that layers
   the Cloudflare Sandbox SDK's init binary on top of the canonical image by digest.
 
 So the Worker/DO/auth-proxy/Dockerfile pieces #894 asked for **already exist**. What's still
@@ -74,7 +100,7 @@ can actually provision":
 |---|---|---|
 | Guest image wiring | Add a `guest/` layer to `Dockerfile.cloudflare` that `COPY`s `Workers/ControlWorker/dist/guest/auth-proxy.js` to `/opt/anglesite/auth-proxy.js`, and add a new `in-guest/mcp-server.ts` (thin: import the baked sidecar's HTTP entry, wrap with `mcpAuthMiddleware`/`mcpAuthUpgradeGuard`, listen on `$MCP_PORT`) built alongside it to `/opt/anglesite/mcp-server.js` | Keeps the wrapper thin and colocated with the Worker that starts these processes; the base `container/Dockerfile` stays substrate-neutral (macOS Containerization doesn't need either script) |
 | Image digest pinning | `scripts/build-container-image.sh --push` writes the resulting digest to a checked-in `container/CANONICAL_IMAGE_DIGEST` file; a new `scripts/pin-cloudflare-canonical-image.sh` reads it and rewrites `Dockerfile.cloudflare`'s `ARG CANONICAL_IMAGE` default in place | Keeps the pin a plain, diffable, git-reviewable text file rather than a build-time side channel; matches how `Package.resolved` pins are reviewed today |
-| Template repo location | **New sibling repo**, `Anglesite/anglesite-control-worker-template`, populated by a CI job that mirrors `Workers/ControlWorker/` + `container/` (flattened to repo root) on tag/release — not a live git subtree/submodule | Mirrors the existing `Anglesite/anglesite-skills` pattern (this app already treats a sibling repo as the deploy unit for MCP); a submodule would make Cloudflare's build clone this whole private-feeling monorepo layout, and a subtree merge fights the fact that `container/`'s Dockerfile build context is staged by a script, not built standalone (see `container/README.md`) |
+| Template repo location | *Replaced on 2026-12-25, see the update above.* **New sibling repo**, `Anglesite/anglesite-control-worker-template`, populated by a CI job that mirrors `Workers/ControlWorker/` + `container/` (flattened to repo root) on tag/release — not a live git subtree/submodule | Mirrors the existing `Anglesite/anglesite-skills` pattern (this app already treats a sibling repo as the deploy unit for MCP); a submodule would make Cloudflare's build clone this whole private-feeling monorepo layout, and a subtree merge fights the fact that `container/`'s Dockerfile build context is staged by a script, not built standalone (see `container/README.md`) |
 | Worker auth model | **Keep `CONTROL_API_SECRET` bearer for the template's v1**; validating the Cloudflare OAuth token directly is deferred to its own future issue once the template repo exists and can be iterated on independently of the app | The bespoke-secret path is implemented, tested, and already what the app captures; swapping to native OAuth-token validation changes the Worker's request shape and is exactly the kind of change that's safer to make once there's a real deployed template to test against, not blocking template repo #1 |
 | Deploy-to-Cloudflare button | Wire the real button once the template repo (above) exists and has had at least one manual deploy verified against a live account | Matches the onboarding design's own caveat: the interim docs-link button must not claim to deploy until something really does |
 

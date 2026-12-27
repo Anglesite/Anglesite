@@ -252,6 +252,21 @@ describe("handleGatedFallback", () => {
     expect(await handleGatedFallback(request, testEnv, "/notes/deleted-post")).toBeNull();
   });
 
+  it("keeps a draft for contacts from the contacts until its owner publishes it, on its own page and in the feed", async () => {
+    const store = createMicropubStore({ MICROPUB_DB: testEnv.MICROPUB_DB! });
+    const url = "https://site.example/notes/contacts-draft";
+    const properties = { name: ["Not finished"], visibility: ["contacts"] };
+    await store.insertPost({ url, type: "h-entry", properties: { ...properties, "post-status": ["draft"] }, now: 1_000 });
+    const cookie = await sessionCookieFor("https://alice.example/");
+    const read = (path: string) => new Request(`https://site.example${path}`, { headers: { Cookie: cookie } });
+    expect(await handleGatedFallback(read("/notes/contacts-draft"), testEnv, "/notes/contacts-draft")).toBeNull();
+    expect(await (await handlePrivateFeed(read("/contacts/feed"), testEnv)).text()).not.toContain("Not finished");
+
+    await store.updateProperties(url, { ...properties, "post-status": ["published"] }, 2_000);
+    expect((await handleGatedFallback(read("/notes/contacts-draft"), testEnv, "/notes/contacts-draft"))?.status).toBe(200);
+    expect(await (await handlePrivateFeed(read("/contacts/feed"), testEnv)).text()).toContain("Not finished");
+  });
+
   it("renders the post for an authorized, allowlisted reader", async () => {
     const store = createMicropubStore({ MICROPUB_DB: testEnv.MICROPUB_DB! });
     await store.insertPost({

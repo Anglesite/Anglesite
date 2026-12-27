@@ -15,6 +15,19 @@ public enum DeployTargetAuthorization: Sendable {
     case blocked(DeployCommand.Result)
 }
 
+/// What a publish that builds an earlier version again needs to know about it (#2483).
+public struct EarlierVersionPublish: Sendable, Equatable {
+    /// The `versionID` of the history entry gone back to.
+    public var versionID: String
+    /// The new version's `workers/message`, in place of the summary of what changed.
+    public var message: String
+
+    public init(versionID: String, message: String) {
+        self.versionID = versionID
+        self.message = message
+    }
+}
+
 /// Everything a `DeployTarget` needs to publish one deploy, assembled by `DeployCommand.deploy`
 /// after the shared build + `PreDeployCheck` spine has passed.
 public struct DeployTargetContext: Sendable {
@@ -54,6 +67,8 @@ public struct DeployTargetContext: Sendable {
     /// How this publish started (#2213): `.edit` for background publishing, `.manual` for Publish
     /// Now. Recorded in the site's publish history.
     public let publishOrigin: PublishHistoryEntry.Origin
+    /// The earlier version this publish puts back, or `nil` for the site's current work (#2483).
+    public let earlierVersion: EarlierVersionPublish?
 
     public init(
         siteID: String,
@@ -66,7 +81,8 @@ public struct DeployTargetContext: Sendable {
         onDomainAttach: DeployCommand.DomainAttachObserver?,
         onMarkdownForAgents: DeployCommand.MarkdownForAgentsObserver?,
         onProgress: ProgressHandler?,
-        publishOrigin: PublishHistoryEntry.Origin = .manual
+        publishOrigin: PublishHistoryEntry.Origin = .manual,
+        earlierVersion: EarlierVersionPublish? = nil
     ) {
         self.siteID = siteID
         self.siteDirectory = siteDirectory
@@ -79,6 +95,7 @@ public struct DeployTargetContext: Sendable {
         self.onMarkdownForAgents = onMarkdownForAgents
         self.onProgress = onProgress
         self.publishOrigin = publishOrigin
+        self.earlierVersion = earlierVersion
     }
 }
 
@@ -91,7 +108,7 @@ extension DeployTargetContext {
             currentRoutes: currentRoutes, credential: credential,
             baseEnvironment: baseEnvironment.merging(environment) { $1 }, executor: executor,
             onDomainAttach: onDomainAttach, onMarkdownForAgents: onMarkdownForAgents,
-            onProgress: onProgress, publishOrigin: publishOrigin)
+            onProgress: onProgress, publishOrigin: publishOrigin, earlierVersion: earlierVersion)
     }
 }
 

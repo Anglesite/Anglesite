@@ -30,7 +30,7 @@ public protocol DeployFailureSummarizing: Sendable {
     func summarize(failureLog: String, siteID: String, siteDirectory: URL) async -> DeployFailureSummary?
 }
 
-/// Fallback conformer used when `FoundationModels` isn't compiled in (CI / pre-Xcode-27).
+/// Fallback conformer used when `FoundationModels` isn't compiled in (Linux and Windows).
 public struct NoopDeploySummarizer: DeployFailureSummarizing {
     /// Creates the no-op summarizer; it holds no state.
     public init() {}

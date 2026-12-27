@@ -54,7 +54,10 @@ public actor CoreMLKevBackbone: KevBackbone {
     }
 
     public func hiddenStates(for encoding: KevEncoding, at indices: [Int]) async throws -> [[Float]] {
-        let model = try loadedModel()
+        // Core ML documents no `Sendable` for `MLModel`, and its async `prediction` runs off this
+        // actor. That is safe: a prediction does not change the model, and Apple lets several run
+        // on one model at the same time.
+        nonisolated(unsafe) let model = try loadedModel()
         let length = encoding.count
         guard indices.allSatisfy({ $0 >= 0 && $0 < length }) else {
             throw DecisionError.malformedScores(expected: length, got: indices.max() ?? -1)

@@ -18,91 +18,121 @@ font-family:-apple-system,system-ui,sans-serif;background:Canvas;color:CanvasTex
 </style>
 </head><body>
 <div class="particle-field-root" data-density="60" data-color="#7c3aed" data-astro-cid-ahf5wtdh><canvas data-astro-cid-ahf5wtdh></canvas></div>
-<script>class ParticleField {
-    constructor(root) {
-        const canvas = root.querySelector("canvas");
-        const ctx = canvas.getContext("2d");
-        if (!ctx)
+<script>{
+// The motion of the canvas backgrounds (ParticleField, AuroraGradient, GrainOverlay): it starts by
+// itself, slows down and stops in less than five seconds, and starts again only while the visitor
+// scrolls or points at it. A visitor can't press a button on a picture behind the text, so the
+// motion ends by itself instead (WCAG 2.2.2, #2753).
+/** How long the picture moves by itself, once, when it first comes on the screen. */
+const INTRO_MS = 4800;
+/** How long it goes on after the visitor's last scroll or pointer move. */
+const FOLLOW_MS = 1200;
+const SLOW_DOWN_MS = 800;
+/** Draws `picture` on `canvas`, which fills `root`. With reduced motion it is a still picture. */
+function ambientMotion(root, canvas, picture) {
+    const calmly = matchMedia("(prefers-reduced-motion: reduce)");
+    let onScreen = false;
+    let introduced = false;
+    let request = 0;
+    let stopAt = 0;
+    let previous = 0;
+    let speed = 0;
+    function moveFor(milliseconds) {
+        if (!onScreen || calmly.matches)
             return;
-        const density = Number(root.dataset.density ?? 60);
-        const color = root.dataset.color ?? "currentColor";
-        const reduceMotion = matchMedia("(prefers-reduced-motion: reduce)").matches;
-        let particles = [];
-        let raf = 0;
-        let running = false;
-        function resize() {
-            canvas.width = root.clientWidth;
-            canvas.height = root.clientHeight;
-            particles = Array.from({ length: density }, () => ({
-                x: Math.random() * canvas.width,
-                y: Math.random() * canvas.height,
-                vx: (Math.random() - 0.5) * 0.3,
-                vy: (Math.random() - 0.5) * 0.3,
-            }));
+        stopAt = Math.max(stopAt, performance.now() + milliseconds);
+        if (!request)
+            request = requestAnimationFrame(frame);
+    }
+    function frame(time) {
+        request = 0;
+        // The clock, not a count of frames: a slow device and a hidden tab must stop in time too.
+        const left = stopAt - time;
+        if (left <= 0 || !onScreen || calmly.matches) {
+            previous = speed = 0;
+            return;
         }
-        function drawStaticFrame() {
-            resize();
-            if (!ctx)
-                return;
-            ctx.fillStyle = color;
-            for (const p of particles)
-                ctx.fillRect(p.x, p.y, 1.5, 1.5);
-        }
-        function tick() {
-            if (!running || !ctx)
-                return;
-            ctx.clearRect(0, 0, canvas.width, canvas.height);
-            ctx.fillStyle = color;
+        const gap = previous ? Math.min(time - previous, 50) : 16;
+        previous = time;
+        speed = Math.min(speed + gap / SLOW_DOWN_MS, left / SLOW_DOWN_MS, 1);
+        picture.draw((speed * gap * 60) / 1000);
+        request = requestAnimationFrame(frame);
+    }
+    // Also draws the first picture: an observer reports once when it starts.
+    new ResizeObserver(() => {
+        const { clientWidth, clientHeight } = root;
+        if (!clientWidth || !clientHeight || (canvas.width === clientWidth && canvas.height === clientHeight))
+            return;
+        canvas.width = clientWidth;
+        canvas.height = clientHeight;
+        picture.resize?.(clientWidth, clientHeight);
+        picture.draw(0);
+    }).observe(root);
+    new IntersectionObserver((entries) => {
+        onScreen = entries[entries.length - 1].isIntersecting;
+        if (!onScreen || introduced)
+            return;
+        introduced = true;
+        moveFor(INTRO_MS);
+    }).observe(root);
+    addEventListener("scroll", () => moveFor(FOLLOW_MS), { passive: true });
+    addEventListener("pointermove", (event) => {
+        if (!onScreen)
+            return;
+        const box = root.getBoundingClientRect();
+        const { clientX: x, clientY: y } = event;
+        if (x >= box.left && x <= box.right && y >= box.top && y <= box.bottom)
+            moveFor(FOLLOW_MS);
+    }, { passive: true });
+}
+
+document.querySelectorAll(".particle-field-root").forEach((root) => {
+    const canvas = root.querySelector("canvas");
+    const ctx = canvas?.getContext("2d");
+    if (!canvas || !ctx)
+        return;
+    const density = Number(root.dataset.density ?? 60);
+    const color = root.dataset.color ?? "currentColor";
+    // Places are parts of the canvas from 0 to 1, so a new size keeps the picture. Speeds are pixels.
+    const particles = Array.from({ length: density }, () => ({
+        x: Math.random(),
+        y: Math.random(),
+        vx: (Math.random() - 0.5) * 0.3,
+        vy: (Math.random() - 0.5) * 0.3,
+    }));
+    ambientMotion(root, canvas, {
+        draw(steps) {
+            const { width, height } = canvas;
+            ctx.clearRect(0, 0, width, height);
+            ctx.fillStyle = ctx.strokeStyle = color;
             for (const p of particles) {
-                p.x += p.vx;
-                p.y += p.vy;
-                if (p.x < 0 || p.x > canvas.width)
-                    p.vx *= -1;
-                if (p.y < 0 || p.y > canvas.height)
-                    p.vy *= -1;
+                p.x += (p.vx * steps) / width;
+                p.y += (p.vy * steps) / height;
+                if (p.x < 0 || p.x > 1)
+                    p.vx = Math.abs(p.vx) * (p.x < 0 ? 1 : -1);
+                if (p.y < 0 || p.y > 1)
+                    p.vy = Math.abs(p.vy) * (p.y < 0 ? 1 : -1);
                 ctx.beginPath();
-                ctx.arc(p.x, p.y, 1.5, 0, Math.PI * 2);
+                ctx.arc(p.x * width, p.y * height, 1.5, 0, Math.PI * 2);
                 ctx.fill();
             }
-            ctx.strokeStyle = color;
             ctx.globalAlpha = 0.15;
             for (let i = 0; i < particles.length; i++) {
                 for (let j = i + 1; j < particles.length; j++) {
-                    const dx = particles[i].x - particles[j].x;
-                    const dy = particles[i].y - particles[j].y;
+                    const dx = (particles[i].x - particles[j].x) * width;
+                    const dy = (particles[i].y - particles[j].y) * height;
                     if (dx * dx + dy * dy < 80 * 80) {
                         ctx.beginPath();
-                        ctx.moveTo(particles[i].x, particles[i].y);
-                        ctx.lineTo(particles[j].x, particles[j].y);
+                        ctx.moveTo(particles[i].x * width, particles[i].y * height);
+                        ctx.lineTo(particles[j].x * width, particles[j].y * height);
                         ctx.stroke();
                     }
                 }
             }
             ctx.globalAlpha = 1;
-            raf = requestAnimationFrame(tick);
-        }
-        if (reduceMotion) {
-            drawStaticFrame();
-        }
-        else {
-            const observer = new IntersectionObserver((entries) => {
-                for (const entry of entries) {
-                    if (entry.isIntersecting && !running) {
-                        running = true;
-                        resize();
-                        raf = requestAnimationFrame(tick);
-                    }
-                    else if (!entry.isIntersecting && running) {
-                        running = false;
-                        cancelAnimationFrame(raf);
-                    }
-                }
-            });
-            observer.observe(root);
-            addEventListener("resize", resize, { passive: true });
-        }
-    }
+        },
+    });
+});
 }
-document.querySelectorAll(".particle-field-root").forEach((el) => new ParticleField(el));
 </script>
 </body></html>

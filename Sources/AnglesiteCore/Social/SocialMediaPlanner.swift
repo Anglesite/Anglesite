@@ -21,13 +21,13 @@ public protocol SocialMediaPlanning: Sendable {
               startDate: Date, siteID: String, siteDirectory: URL) async -> SocialMediaPlan?
 }
 
-/// Chooses the planner for the current toolchain — same pattern as `SiteGraphExplainerFactory`:
+/// Chooses the planner for the current platform — same pattern as `SiteGraphExplainerFactory`:
 /// non-gated so callers can default their dependency without importing FoundationModels.
 public enum SocialMediaPlannerFactory {
-    /// `FoundationModelSocialMediaPlanner` on a FoundationModels-capable toolchain, `nil`
+    /// `FoundationModelSocialMediaPlanner` where FoundationModels exists, `nil`
     /// otherwise — `nil` means "no backend exists on this build", so hide the feature.
     public static func makeDefault() -> (any SocialMediaPlanning)? {
-        #if compiler(>=6.4) && canImport(FoundationModels)
+        #if canImport(FoundationModels)
         return FoundationModelSocialMediaPlanner()
         #else
         return nil
@@ -35,9 +35,9 @@ public enum SocialMediaPlannerFactory {
     }
 }
 
-// Gated to the Xcode-27 toolchain (FoundationModels absent at runtime on CI, #128) and to
-// canImport for genuine off-Darwin portability (cross-platform port design §5).
-#if compiler(>=6.4) && canImport(FoundationModels)
+// Gated on canImport: FoundationModels exists only on Apple platforms (cross-platform port
+// design §5).
+#if canImport(FoundationModels)
 import FoundationModels
 
 /// Apple-Intelligence-backed planner: structured generation via the `.privateCloudCompute` tier

@@ -20,12 +20,12 @@ public final class DomExploderScriptHandler: NSObject, WKScriptMessageHandler {
     public static let logSource = "dom-exploder"
 
     private let logCenter: LogCenter
-    private let onStateChange: @MainActor (Bool) -> Void
+    private let onStateChange: @MainActor @Sendable (Bool) -> Void
 
     /// - Parameters:
     ///   - logCenter: Where pick lines and dropped-message diagnostics go — injectable for tests.
     ///   - onStateChange: Called with `true` when the exploder opens and `false` when it closes.
-    public init(logCenter: LogCenter = .shared, onStateChange: @escaping @MainActor (Bool) -> Void = { _ in }) {
+    public init(logCenter: LogCenter = .shared, onStateChange: @escaping @MainActor @Sendable (Bool) -> Void = { _ in }) {
         self.logCenter = logCenter
         self.onStateChange = onStateChange
         super.init()

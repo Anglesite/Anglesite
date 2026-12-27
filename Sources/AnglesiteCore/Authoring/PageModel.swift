@@ -35,12 +35,20 @@ public struct PageModel: Sendable, Equatable, Codable {
         /// is text with bold, italic, code and links (#2393). Unlike `text`, never cut short.
         /// `nil` from a sidecar that predates the field, and on every other node.
         public let runs: [TextRun]?
+        /// The text of a list item before the lists in it (#2831), which `editText` can rewrite without
+        /// touching them. `nil` on every other node.
+        public let ownRuns: [TextRun]?
         /// `false` when the node has its own text but also content `editText` would refuse to
         /// rewrite (a component, a live value, a line break, …), so the canvas must not offer to
         /// edit it (#2393). `nil` otherwise.
         public let textEditable: Bool?
+        /// `true` when the source has an HTML comment between this node and the sibling before it. The
+        /// tree has no node for it, and an edit that joins the two would delete it (#2831).
+        public let commentBefore: Bool?
+        /// `true` when the source has an HTML comment beside this node's children (#2831).
+        public let commentInside: Bool?
 
-        public init(id: String, kind: Kind, tag: String?, attrs: [Attr], span: Span, loc: Loc?, text: String?, children: [Node], block: BlockInfo?, runs: [TextRun]? = nil, textEditable: Bool? = nil) {
+        public init(id: String, kind: Kind, tag: String?, attrs: [Attr], span: Span, loc: Loc?, text: String?, children: [Node], block: BlockInfo?, runs: [TextRun]? = nil, ownRuns: [TextRun]? = nil, textEditable: Bool? = nil, commentBefore: Bool? = nil, commentInside: Bool? = nil) {
             self.id = id
             self.kind = kind
             self.tag = tag
@@ -51,7 +59,10 @@ public struct PageModel: Sendable, Equatable, Codable {
             self.children = children
             self.block = block
             self.runs = runs
+            self.ownRuns = ownRuns
             self.textEditable = textEditable
+            self.commentBefore = commentBefore
+            self.commentInside = commentInside
         }
 
         public init(from decoder: Decoder) throws {
@@ -66,11 +77,14 @@ public struct PageModel: Sendable, Equatable, Codable {
             children = try c.decodeIfPresent([Node].self, forKey: .children) ?? []
             block = try c.decodeIfPresent(BlockInfo.self, forKey: .block)
             runs = try c.decodeIfPresent([TextRun].self, forKey: .runs)
+            ownRuns = try c.decodeIfPresent([TextRun].self, forKey: .ownRuns)
             textEditable = try c.decodeIfPresent(Bool.self, forKey: .textEditable)
+            commentBefore = try c.decodeIfPresent(Bool.self, forKey: .commentBefore)
+            commentInside = try c.decodeIfPresent(Bool.self, forKey: .commentInside)
         }
 
         enum CodingKeys: String, CodingKey {
-            case id, kind, tag, attrs, span, loc, text, children, block, runs, textEditable
+            case id, kind, tag, attrs, span, loc, text, children, block, runs, ownRuns, textEditable, commentBefore, commentInside
         }
 
         public enum Kind: String, Sendable, Codable {
@@ -79,25 +93,29 @@ public struct PageModel: Sendable, Equatable, Codable {
     }
 
     /// One run of a node's text, in the sidecar's flat `editText` shape: the text, the inline
-    /// marks on it (`"strong"`, `"em"`, `"code"`), and the link it sits in, if any.
+    /// marks on it (`"strong"`, `"em"`, `"code"`), and the link it sits in, if any. `br` marks a
+    /// line break, whose text is a newline.
     public struct TextRun: Sendable, Equatable, Codable {
         public let text: String
         public let marks: [String]
         public let href: String?
+        public let br: Bool
 
-        public init(text: String, marks: [String] = [], href: String? = nil) {
+        public init(text: String, marks: [String] = [], href: String? = nil, br: Bool = false) {
             self.text = text
             self.marks = marks
             self.href = href
+            self.br = br
         }
 
-        enum CodingKeys: String, CodingKey { case text, marks, href }
+        enum CodingKeys: String, CodingKey { case text, marks, href, br }
 
         public init(from decoder: Decoder) throws {
             let c = try decoder.container(keyedBy: CodingKeys.self)
             text = try c.decode(String.self, forKey: .text)
             marks = try c.decodeIfPresent([String].self, forKey: .marks) ?? []
             href = try c.decodeIfPresent(String.self, forKey: .href)
+            br = try c.decodeIfPresent(Bool.self, forKey: .br) ?? false
         }
     }
 

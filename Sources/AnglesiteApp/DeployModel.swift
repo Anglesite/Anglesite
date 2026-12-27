@@ -143,6 +143,27 @@ final class DeployModel {
     /// Set when a rename attempt itself fails (invalid name, or no parked deploy). Cleared on
     /// every fresh presentation and on a successful rename-and-retry.
     private(set) var workerNameConflictError: OwnerFacingCopy.Failure?
+    /// Bound to a `.sheet` in `SiteWindow` that asks whether the Worker with the site's name is this
+    /// site (#2685). Raised for the `.workerNameConflict` outcome in place of the automatic rename,
+    /// when it can be. Reuses `pendingDeploy` to park and retry.
+    var workerTakeoverPresented: Bool = false
+    /// What ``workerTakeoverPresented`` asks. `nil` outside that flow.
+    private(set) var workerTakeover: WorkerTakeoverQuestion?
+    /// Set when an answer can't be used. Cleared on every fresh presentation.
+    private(set) var workerTakeoverError: OwnerFacingCopy.Failure?
+
+    enum WorkerTakeoverQuestion: Equatable {
+        case offer(WorkerTakeoverOffer)
+        /// The Worker `name` couldn't be read, so another name could leave this site's data behind.
+        case unreadable(name: String)
+
+        var workerName: String {
+            switch self {
+            case .offer(let offer): offer.worker.name
+            case .unreadable(let name): name
+            }
+        }
+    }
     /// The name Anglesite picked for the owner after a first-publish name clash (#2291), shown
     /// with the published result so a changed address isn't a surprise. Cleared when the next
     /// owner-started publish begins, or when the rename chain ends without publishing.
@@ -206,6 +227,11 @@ final class DeployModel {
     /// `onPhaseTransition`'s. Nothing is measured while this is `nil`.
     @ObservationIgnored var onPageWeights: ((_ siteID: String, _ weights: PageWeights) -> Void)?
 
+    /// Fires after a successful publish with the site's links to other sites, for
+    /// ``LinkArchiveModel`` (#2807), when the owner turned that option on. The site id is delivered
+    /// per run, like `onPhaseTransition`'s.
+    @ObservationIgnored var onOutboundLinks: ((_ siteID: String, _ links: OutboundLinks) -> Void)?
+
     /// Fires on every phase change — start and terminal alike — with the site id of the run the
     /// transition belongs to. The id is delivered per-run (not captured at wiring time) so a
     /// window replayed onto a different site can't mis-attribute a still-in-flight deploy's
@@ -221,12 +247,8 @@ final class DeployModel {
     @ObservationIgnored var onMilestone: ((_ siteID: String, _ progress: OperationProgress) -> Void)?
 
     private let command: DeployCommand
-    private let webmentionCommand: WebmentionSendCommand
-    private let standardSitePublishCommand: StandardSitePublishCommand
-    private let standardSiteGraphPublishCommand: StandardSiteGraphPublishCommand
-    private let posseCommand: POSSESyndicationCommand
-    private let websubPing: WebSubPublishPing
-    private let activityPubOutboxBackfill: ActivityPubOutboxBackfill
+    /// The steps of a publish. This model shows how they go, and asks what only the owner can answer.
+    private let sequence: PublishSequence
     private let logCenter: LogCenter
     private let keychain: any SecretStore
     private let onboarding: TokenOnboarding
@@ -234,7 +256,6 @@ final class DeployModel {
     /// that signs in (#2308).
     private let signInAttempt: CloudflareSignInAttempt
     private let summarizer: any DeployFailureSummarizing
-    private let contentGraph: SiteContentGraph
     /// Returns the current `@dwk/workers` catalog. Defaults to `{ [] }` (no network, no active
     /// settings-activated workers ever computed) so existing tests that don't inject one keep
     /// deploying exactly as before — production wiring (`SiteWindowModel`) passes a real
@@ -289,12 +310,11 @@ final class DeployModel {
         automaticWorkerRename: Bool = true
     ) {
         self.command = command
-        self.webmentionCommand = webmentionCommand
-        self.standardSitePublishCommand = standardSitePublishCommand
-        self.standardSiteGraphPublishCommand = standardSiteGraphPublishCommand
-        self.posseCommand = posseCommand
-        self.websubPing = websubPing
-        self.activityPubOutboxBackfill = activityPubOutboxBackfill
+        self.sequence = PublishSequence(
+            webmentions: webmentionCommand, standardSite: standardSitePublishCommand,
+            standardSiteGraph: standardSiteGraphPublishCommand, posse: posseCommand, websubPing: websubPing,
+            outboxBackfill: activityPubOutboxBackfill, secrets: keychain, contentGraph: contentGraph,
+            workerCatalog: workerCatalog, logCenter: logCenter)
         self.logCenter = logCenter
         self.keychain = keychain
         self.onboarding = TokenOnboarding(verifier: verifier)
@@ -304,19 +324,28 @@ final class DeployModel {
         self.summarizer = summarizer
         self.suddenTerminationController = suddenTerminationController
         self.tokenAvailabilityOverride = tokenAvailabilityOverride
-        self.contentGraph = contentGraph
         self.workerCatalog = workerCatalog
         self.automaticWorkerRename = automaticWorkerRename
     }
 
-    var isRunning: Bool {
+    var isRunning: Bool { isPublishRunning || isGoingBack || isSharingDraft }
+
+    private var isPublishRunning: Bool {
         if case .running = phase { return true }
-        return isGoingBack
+        return false
     }
+
+    /// True while a publish or a go-back changes what visitors see. Sharing a draft doesn't, so the
+    /// publish status doesn't show it.
+    var isChangingLiveSite: Bool { isRunning && !isSharingDraft }
 
     /// True while the site goes back to an earlier published version (#2213). Counts as running,
     /// so a background or manual publish waits rather than racing it.
     private(set) var isGoingBack = false
+
+    /// True while a draft of the site is built and uploaded (#2781). Counts as running, because it
+    /// builds in the container that a publish uses.
+    private(set) var isSharingDraft = false
 
     /// True while a foreground sheet is presented and awaiting the user's response to a prior
     /// deploy's outcome — a worker-name-conflict rename or the no-override security-block modal.
@@ -330,7 +359,7 @@ final class DeployModel {
     /// manual deploy parks on one of these dismisses it before the user can act, since the
     /// background run's own reset/outcome always presents as `false`.
     private var awaitingUserAction: Bool {
-        workerNameConflictPresented || blockedPresented || domainConfigDriftPresented
+        workerNameConflictPresented || workerTakeoverPresented || blockedPresented || domainConfigDriftPresented
             || activityPubHandleRenameConfirmationPresented
             // #2291: an automatic Worker rename answers the name clash for the owner. Between the
             // clash and the retried publish no sheet is up and `phase` isn't `.running`, so without
@@ -343,7 +372,8 @@ final class DeployModel {
     /// `pendingDeploy`, which a background publish can leave set with nothing on screen.
     var isWaitingForAnswerToPublish: Bool {
         tokenPromptPresented || licenseGatePresented || workersPlanQuestionPresented
-            || workerNameConflictPresented || activityPubHandleRenameConfirmationPresented
+            || workerNameConflictPresented || workerTakeoverPresented
+            || activityPubHandleRenameConfirmationPresented
             || automaticRenameBase != nil
     }
 
@@ -486,7 +516,7 @@ final class DeployModel {
         case .blocked(let failures, _):
             return .blocked(failureCount: failures.count)
         case .workerNameConflict(let name):
-            return .failed(reason: String(localized: "Another site on your Cloudflare account already uses the name “\(name)”. Publish this site from Anglesite, and Anglesite will choose a free name."))
+            return .failed(reason: String(localized: "A site on your Cloudflare account already uses the name “\(name)”. Publish this site from Anglesite: it asks you when that can be this same site, and otherwise chooses a free name."))
         case .domainConfigDrift(let findings):
             return .failed(reason: String(localized: "Some of your address's settings on Cloudflare don't match what this site expects. Open the site in Anglesite to review them, then publish again."))
         case .failed(let reason, _):
@@ -664,36 +694,42 @@ final class DeployModel {
     /// with today's secrets. Waits for a publish that's already running, since publishes are
     /// serialized. The live site changes; `Source/` doesn't. Pausing around it is the caller's
     /// job (§4).
+    ///
+    /// When Cloudflare no longer has that version, builds the site again from the commit it was
+    /// published from (#2483), after `onRebuild`. That needs the site's container and nothing else
+    /// building in it, as ``deployUnattended`` does. Returns `nil` once the version is live.
     func goBack(
-        to entry: PublishHistoryEntry, siteID: String, siteDirectory: URL, configDirectory: URL, message: String
-    ) async -> Result<PublishHistoryEntry, PublishGoBack.Failure> {
+        to entry: PublishHistoryEntry, siteID: String, siteDirectory: URL, configDirectory: URL, message: String,
+        containerControlProvider: ContainerControlProvider, isOtherWorkRunning: @MainActor () -> Bool,
+        onRebuild: @MainActor () -> Void
+    ) async -> PublishGoBack.Failure? {
         let source = "deploy:\(siteID)"
-        guard !isGoingBack else { return .failure(.failed) }
+        guard !isGoingBack else { return .failed }
         // A deploy parked on a prompt (a Worker rename, a handle change, domain drift)
         // would run when the owner answers it and replace the version gone back to (#1076).
         guard !awaitingUserAction else {
             await logCenter.append(source: source, stream: .stderr, text: "couldn't go back: a publish is waiting for an answer to its question")
-            return .failure(.failed)
+            return .failed
         }
         isGoingBack = true
         defer { isGoingBack = false }
         // A background publish has no task to await (it runs inside the queue's own), so wait on
         // the phase, bounded well past any real publish.
         let deadline = ContinuousClock.now + .seconds(15 * 60)
-        while case .running = phase {
+        while isPublishRunning || isSharingDraft {
             guard ContinuousClock.now < deadline, !Task.isCancelled else {
                 await logCenter.append(source: source, stream: .stderr, text: "couldn't go back: the publish already running didn't finish")
-                return .failure(.failed)
+                return .failed
             }
             try? await Task.sleep(for: .milliseconds(500))
         }
         guard !awaitingUserAction else {
             await logCenter.append(source: source, stream: .stderr, text: "couldn't go back: a publish is waiting for an answer to its question")
-            return .failure(.failed)
+            return .failed
         }
         guard let target = command.target(for: siteDirectory) as? CloudflareDeployTarget else {
             await logCenter.append(source: source, stream: .stderr, text: "couldn't go back: this site doesn't publish to Cloudflare")
-            return .failure(.notRestorable)
+            return .notRestorable
         }
         let token: String?
         do {
@@ -702,11 +738,93 @@ final class DeployModel {
             await logCenter.append(source: source, stream: .stderr, text: "couldn't go back: reading the Cloudflare sign-in failed: \(error)")
             token = nil
         }
-        guard let token else { return .failure(.signInNeeded) }
+        guard let token else { return .signInNeeded }
         let accountID = await target.accountIDSource(token)
-        return await PublishGoBack(logCenter: logCenter).goBack(.init(
+        let result = await PublishGoBack(logCenter: logCenter).goBack(.init(
             configDirectory: configDirectory, siteDirectory: siteDirectory, accountID: accountID, apiToken: token,
             entry: entry, message: message, logSource: source))
+        guard case .failure(let failure) = result else { return nil }
+
+        let rebuild = EarlierVersionRebuild(target: target, logCenter: logCenter)
+        guard failure.isMissingFromCloudflare, let checkout = rebuild.checkout(for: entry, siteDirectory: siteDirectory)
+        else { return failure }
+        guard let container = await containerControlProvider(), !isOtherWorkRunning() else { return .rebuildNotReady }
+        onRebuild()
+        guard let wellKnownClaims = await publishedWellKnownClaims(configDirectory: configDirectory, source: source)
+        else { return .rebuildFailed }
+        let lease = suddenTerminationController.acquire()
+        defer { lease.release() }
+        let executor = ContainerDeployExecutor(
+            control: container.control, siteID: container.siteID, configDirectory: configDirectory,
+            logCenter: logCenter, workTree: .earlier(checkout))
+        return await rebuild.run(
+            .init(siteID: siteID, siteDirectory: siteDirectory, configDirectory: configDirectory, apiToken: token,
+                  entry: entry, message: message, wellKnownClaims: wellKnownClaims),
+            executor: executor)
+    }
+
+    /// The `/.well-known/` routes that the live Worker serves, or `nil`, with the reason in the log,
+    /// when they can't be read.
+    private func publishedWellKnownClaims(
+        configDirectory: URL, source: String
+    ) async -> [WorkerRouteClaims.OwnedClaim]? {
+        do {
+            return try DeployCoordinator.publishedWellKnownClaims(
+                settings: try await SiteConfigStore(configDirectory: configDirectory).load(),
+                catalog: await workerCatalog(), issuesEnabled: AppSettings.shared.tracksWorkerIssues)
+        } catch {
+            await logCenter.append(source: source, stream: .stderr, text: "couldn't read which routes the site's Worker serves: \(error)")
+            return nil
+        }
+    }
+
+    // MARK: - Share a Draft (#2781)
+
+    /// Lists and deletes the drafts of the site at `siteDirectory`. A site that publishes somewhere
+    /// else now can still have drafts from when it published to Cloudflare, and their links work until
+    /// the owner deletes them.
+    func draftSharing(for siteDirectory: URL) -> DraftSharing {
+        let target = command.target(for: siteDirectory) as? CloudflareDeployTarget
+        return DraftSharing(
+            tokenSource: target?.tokenSource ?? CloudflareDeployTarget.keychainTokenSource, logCenter: logCenter)
+    }
+
+    /// Why the site at `siteDirectory` can't have a new draft, or `nil` when it can.
+    func newDraftRefusal(for siteDirectory: URL) -> DraftSharing.Failure? {
+        command.target(for: siteDirectory) is CloudflareDeployTarget ? nil : .notOnCloudflare
+    }
+
+    /// Builds the site and uploads it as a draft. The live site, its history and its settings stay as
+    /// they are.
+    ///
+    /// It needs the site's container and nothing else building in it, as ``deployUnattended`` does.
+    /// A publish that waits for the owner's answer comes first: the answer would start it while the
+    /// draft builds.
+    ///
+    /// - Parameters:
+    ///   - site: The site to share.
+    ///   - containerControlProvider: The site's running container.
+    ///   - isOtherWorkRunning: Whether something else builds in the same container.
+    func shareDraft(
+        of site: DraftSharing.Site, containerControlProvider: ContainerControlProvider,
+        isOtherWorkRunning: @MainActor () -> Bool
+    ) async -> Result<SharedDraft, DraftSharing.Failure> {
+        if let refusal = newDraftRefusal(for: site.sourceDirectory) { return .failure(refusal) }
+        guard let container = await containerControlProvider(),
+              !isRunning, !awaitingUserAction, !isWaitingForAnswerToPublish, !isOtherWorkRunning()
+        else { return .failure(.notReady) }
+        isSharingDraft = true
+        defer { isSharingDraft = false }
+        guard let wellKnownClaims = await publishedWellKnownClaims(
+            configDirectory: site.configDirectory, source: "deploy:\(site.id)")
+        else { return .failure(.failed(detail: "couldn't read which routes the site's Worker serves")) }
+        let lease = suddenTerminationController.acquire()
+        defer { lease.release() }
+        return await draftSharing(for: site.sourceDirectory).share(
+            site, wellKnownClaims: wellKnownClaims,
+            executor: ContainerDeployExecutor(
+                control: container.control, siteID: container.siteID, configDirectory: site.configDirectory,
+                logCenter: logCenter, workTree: .committed))
     }
 
     /// The drawer's Cancel (#2315). Takes effect only while the site is being built or checked:
@@ -1006,6 +1124,98 @@ final class DeployModel {
         automaticRenameTried = []
     }
 
+    /// What to ask about the Worker that has the site's name (#2685), or `nil` when nothing suggests
+    /// that it is this site. Only for the first name that clashes: the ones after it are the app's own
+    /// tries. An EmDash site has its own way to take over an install (#2106), and a background publish
+    /// can't ask.
+    private func checkTakeover(
+        name: String, target: CloudflareDeployTarget?, siteID: String, siteDirectory: URL,
+        catalog: [WorkerDescriptor], activeIDs: Set<String>
+    ) async -> WorkerTakeoverQuestion? {
+        guard automaticRenameBase == nil, let target,
+              !SiteEditingSurfaces.forSourceDirectory(siteDirectory).serverRenderedDeploy
+        else { return nil }
+        do {
+            guard let token = try await target.tokenSource(),
+                  let worker = try await target.existingWorkerSource(name, token),
+                  let offer = await WorkerTakeoverOffer.offer(
+                    for: worker, siteDirectory: siteDirectory, catalog: catalog, activeIDs: activeIDs)
+            else { return nil }
+            return .offer(offer)
+        } catch {
+            await logCenter.append(
+                source: "deploy:\(siteID)", stream: .stderr, text: "Reading the Worker \(name) failed: \(error)")
+            return .unreadable(name: name)
+        }
+    }
+
+    /// The takeover sheet's yes (#2685): the site uses the Worker and what it stores from now on.
+    /// Saves that, then retries the parked publish, which finds the name to be the site's own.
+    func publishToExistingWorker() async {
+        guard let pending = pendingDeploy, case .offer(let offer) = workerTakeover, offer.worker.problem == nil
+        else { return }
+        do {
+            try await offer.record(siteDirectory: pending.siteDirectory, configDirectory: pending.configDirectory)
+        } catch {
+            workerTakeoverError = OwnerFacingCopy.failure(
+                String(localized: "Anglesite couldn't save your answer."),
+                safe: String(localized: "Nothing was published."),
+                next: String(localized: "Try again."),
+                error: error)
+            return
+        }
+        // Canceled while it was being saved. The next publish goes to the Worker, as the owner said.
+        guard workerTakeover == .offer(offer) else { return }
+        retryAfterWorkerTakeover()
+    }
+
+    /// Looks for the Worker's Fediverse account at the address or handle that the owner typed, so that
+    /// a yes keeps its followers.
+    func findFediverseAccount(_ text: String) async {
+        guard case .offer(let offer) = workerTakeover else { return }
+        let found = await offer.findingAccount(text)
+        guard workerTakeover == .offer(offer) else { return }
+        workerTakeoverError = nil
+        if let found {
+            workerTakeover = .offer(found)
+        } else {
+            workerTakeoverError = OwnerFacingCopy.failure(
+                String(localized: "Anglesite didn't find that account on this site."),
+                next: String(localized: "Check the address, then try again."))
+        }
+    }
+
+    /// The takeover sheet's Try Again, for a Worker that couldn't be read: publishes again, which
+    /// reads it again.
+    func retryAfterWorkerTakeover() {
+        guard let pending = pendingDeploy else { return }
+        endWorkerTakeover()
+        pendingDeploy = nil
+        deploy(
+            siteID: pending.siteID, siteDirectory: pending.siteDirectory,
+            configDirectory: pending.configDirectory, currentRoutes: pending.currentRoutes,
+            containerControlProvider: pending.containerControlProvider, siteName: pending.siteName)
+    }
+
+    /// The takeover sheet's no: the site gets a free name, as any new site whose name is taken (#2291).
+    func publishUnderNewNameInstead() async {
+        guard let taken = workerTakeover?.workerName, let next = nextAutomaticWorkerName(after: taken) else { return }
+        endWorkerTakeover()
+        await renameWorkerAndRetry(next, automatic: true)
+    }
+
+    /// The takeover sheet's Cancel: abandons this publish, so the next one asks again.
+    func cancelWorkerTakeover() {
+        endWorkerTakeover()
+        pendingDeploy = nil
+    }
+
+    private func endWorkerTakeover() {
+        workerTakeoverPresented = false
+        workerTakeover = nil
+        workerTakeoverError = nil
+    }
+
     func cancelWorkerNameConflictPrompt() {
         resetAutomaticRename()
         pendingDeploy = nil
@@ -1034,13 +1244,10 @@ final class DeployModel {
     func keepCurrentActivityPubHandleAndRetry() async {
         guard let pending = pendingDeploy, let change = activityPubHandleRenameChange else { return }
         let defaultUsername = DeployCoordinator.defaultActivityPubUsername(siteDirectory: pending.siteDirectory)
-        let configURL = pending.siteDirectory.appendingPathComponent(".site-config")
-        let existing = (try? String(contentsOf: configURL, encoding: .utf8)) ?? ""
-        let updated = change.from == defaultUsername
-            ? SiteConfigFile.remove(["AP_USERNAME"], from: existing)
-            : SiteConfigFile.upsert([("AP_USERNAME", change.from)], into: existing)
-        if updated != existing {
-            try? updated.write(to: configURL, atomically: true, encoding: .utf8)
+        _ = try? SiteConfigFile.update(in: pending.siteDirectory) {
+            $0 = change.from == defaultUsername
+                ? SiteConfigFile.remove(["AP_USERNAME"], from: $0)
+                : SiteConfigFile.upsert([("AP_USERNAME", change.from)], into: $0)
         }
         pendingDeploy = nil
         activityPubHandleRenameChange = nil
@@ -1059,9 +1266,7 @@ final class DeployModel {
     func useNewActivityPubHandleAndRetry() async {
         guard let pending = pendingDeploy, let change = activityPubHandleRenameChange else { return }
         let configStore = SiteConfigStore(configDirectory: pending.configDirectory)
-        var settings = (try? await configStore.load()) ?? SiteSettings()
-        settings.activityPubHandleRenameAcknowledged = change.to
-        try? await configStore.save(settings)
+        _ = try? await configStore.update { $0.activityPubHandleRenameAcknowledged = change.to }
         pendingDeploy = nil
         activityPubHandleRenameChange = nil
         // Deliberately NOT clearing activityPubHandleRenameConfirmationPresented here — same
@@ -1285,24 +1490,17 @@ final class DeployModel {
         // back when the sheet was first presented.
         let containerControl = await containerControlProvider()
 
-        // Where this site publishes (#1682) — resolved exactly once per deploy attempt, right
-        // here, so the `SocialWorkerProvisionCommand` closures built from the Cloudflare downcast
-        // below provably see the same conformer `provision()`'s own internal `DeployCommand`
-        // publishes through. The production resolver re-reads `anglesite.json` on every call and
-        // several `await`s separate those consumers, so two independent reads could genuinely
-        // disagree if the owner flipped Website Settings ▸ Publishing mid-deploy. Resolved at
-        // attempt time rather than threaded in from `deploy(…)`, for the same reason
-        // `containerControl` is (#823): a token-prompt/rename retry re-enters here and picks up
-        // the current declaration.
+        // Where this site publishes (#1682), resolved exactly once per deploy attempt: the
+        // production resolver re-reads `anglesite.json` on every call, and the owner can flip
+        // Website Settings ▸ Publishing mid-deploy. Resolved at attempt time rather than threaded
+        // in from `deploy(…)`, for the same reason `containerControl` is (#823): a
+        // token-prompt/rename retry re-enters here and picks up the current declaration.
         let resolvedTarget = command.target(for: siteDirectory)
 
         // Select the executor: in-container when the runtime is a started container; whatever
         // `command` (the injected `DeployCommand`) was itself built with otherwise, via its
         // exposed `executor` — so the test-injection path (a fully pre-built `DeployCommand` with
-        // a fake executor) continues to work unmodified. Shared with `socialCommand` below rather
-        // than each seam building its own, separately-configured executor, so a container-backed
-        // deploy's provisioning runs through the exact same in-guest executor
-        // the deploy steps themselves do (#1821 task 15).
+        // a fake executor) continues to work unmodified.
         let containerExecutor: any DeployExecutor
         if let cc = containerControl {
             // `.committed` (#2255): Publish builds, scans and deploys the site's committed work,
@@ -1319,324 +1517,56 @@ final class DeployModel {
             containerExecutor = command.executor
         }
 
-        // Effective active worker set (#709 design §4-5, #825): the content-graph snapshot build
-        // and the `WorkerActivation` computation now live in `DeployCoordinator.planWorkerActivation`
-        // (AnglesiteCore) so this orchestration is unit-tested outside a hosted app-target test.
-        let configStore = SiteConfigStore(configDirectory: configDirectory)
-        let settings = (try? await configStore.load()) ?? SiteSettings()
-        let catalog = await workerCatalog()
-        let activationPlan = await DeployCoordinator.planWorkerActivation(
-            siteID: siteID, siteDirectory: siteDirectory, settings: settings, catalog: catalog, contentGraph: contentGraph
-        )
-        let effectiveActiveIDs = activationPlan.effectiveActiveIDs
-        if !activationPlan.removedIDs.isEmpty {
-            await logCenter.append(
-                source: "deploy:\(siteID)",
-                stream: .stdout,
-                text: "Deactivating workers: \(activationPlan.removedIDs.sorted().joined(separator: ", "))"
-            )
-        }
-        if let notice = DeployCoordinator.activeWorkerIDsFallbackNotice(source: activationPlan.activeWorkerIDsSource) {
-            // Mirrors SiteOperations.deployWithWorkerComposition's identical notice — shared text
-            // via DeployCoordinator so the two paths can't drift (#708 review feedback's idiom).
-            await logCenter.append(source: "deploy:\(siteID)", stream: .stdout, text: notice)
-        }
-        let workers = activationPlan.workers
-        if let warning = WorkerActivation.missingDescriptorWarning(unresolvedIDs: activationPlan.unresolvedIDs) {
-            // Mirrors SiteOperations.deployWithWorkerComposition's identical warning — shared
-            // text via WorkerActivation so the two paths can't drift (#708 review feedback).
-            await logCenter.append(source: "deploy:\(siteID)", stream: .stderr, text: warning)
-        }
+        let outcome = await sequence.publish(
+            PublishSequence.Site(
+                id: siteID, name: siteName, sourceDirectory: siteDirectory, configDirectory: configDirectory,
+                currentRoutes: currentRoutes, ownerIsPresent: presentation == .foreground, origin: publishOrigin),
+            to: resolvedTarget, with: containerExecutor,
+            observers: PublishSequence.Observers(
+                onPreflight: { [weak self] outcome in
+                    Task { @MainActor in self?.onScanComplete?(outcome) }
+                },
+                onMarkdownForAgents: { [weak self] outcome in
+                    Task { @MainActor in self?.markdownForAgentsStatus = outcome }
+                },
+                onProgress: { [weak self] progress in
+                    onProgress?(progress)
+                    Task { @MainActor in self?.showMilestone(progress, siteID: siteID) }
+                }))
 
-        // Advisory-only (#359): surfaces @dwk/workers conformance status for the active set's
-        // gated phase, if any. Never blocks — a fetch failure degrades to an empty status inside
-        // WorkersConformanceFetcher, and conformanceAdvisory returning nil just skips the log.
-        let conformanceStatus = await WorkersConformanceFetcher.productionBounded().status()
-        if let advisory = WorkerActivation.conformanceAdvisory(
-            activeIDs: effectiveActiveIDs, conformance: conformanceStatus
-        ) {
-            await logCenter.append(source: "deploy:\(siteID)", stream: .stdout, text: advisory)
-        }
-
-        // Dynamic-route claims of the effective active set (#746). Validation failures (a
-        // malformed path, two active workers claiming overlapping routes) refuse the deploy
-        // before any Cloudflare call — never silently drop a claim and deploy a Worker whose
-        // routes don't match its catalog contract.
-        let routeClaims: [WorkerRouteClaims.OwnedClaim]
-        do {
-            routeClaims = try WorkerRouteClaims.activeClaims(catalog: catalog, activeIDs: effectiveActiveIDs)
-        } catch {
-            let reason = "worker route claims are invalid: \(error)"
-            await logCenter.append(source: "deploy:\(siteID)", stream: .stderr, text: reason)
+        let published: PublishSequence.Published
+        switch outcome {
+        case .finished(let finished):
+            published = finished
+        case .refused(let reason):
             subscription.cancel()
             _ = await logTask.value
-            currentMilestone = nil
-            currentMilestonePhase = nil
-            workerNameConflictPresented = false
-            activityPubHandleRenameConfirmationPresented = false
-            transition(siteID: siteID, to: .failed(reason: reason, exitCode: nil))
-            return .failed(reason: reason, exitCode: nil)
-        }
-        // #1659, #1661: adds the app-owned catalog claims whenever the social layer is
-        // composed at all, before either downstream use below — see `withCatalogClaims`.
-        // #2095 slice 5: the Workers Issues domain-proof route rides the same owner-attributed
-        // claim list, so the `.well-known` collision check sees it.
-        let tracksWorkerIssues = AppSettings.shared.tracksWorkerIssues
-        let effectiveRouteClaims = WorkerComposition.withIssuesProofClaim(
-            WorkerComposition.withCatalogClaims(routeClaims, workers: workers),
-            workers: workers, enabled: tracksWorkerIssues)
-
-        let hasActivityPub = workers.contains(where: { $0.id == WorkerComposition.activitypubWorkerID })
-        // A changed actor address loses every follower (#2684), so there is nothing to confirm: the
-        // publish stops, like the routeClaims-invalid early return above.
-        if hasActivityPub, let reason = await DeployCoordinator.activityPubActorAddressProblem(
-            settings: settings, siteDirectory: siteDirectory
-        ) {
-            await logCenter.append(source: "deploy:\(siteID)", stream: .stderr, text: reason)
+            return failBeforePublishing(siteID: siteID, reason: reason)
+        case .handleChangeUnconfirmed(let from, let to):
+            // ActivityPub handle-rename confirmation (#1239, design doc §"Owner-chosen username"),
+            // phrased in consequences to the owner's followers. Reuses the generic `.failed`
+            // phase/result rather than a dedicated `Phase` case, since several views
+            // (`DeployDrawerView` et al.) match `Phase` exhaustively, and this flow's shape (park +
+            // a park-and-retry sheet) doesn't need one to work correctly.
             subscription.cancel()
             _ = await logTask.value
-            currentMilestone = nil
-            currentMilestonePhase = nil
-            workerNameConflictPresented = false
-            activityPubHandleRenameConfirmationPresented = false
-            transition(siteID: siteID, to: .failed(reason: reason, exitCode: nil))
-            return .failed(reason: reason, exitCode: nil)
-        }
-
-        // ActivityPub handle-rename confirmation (#1239, design doc §"Owner-chosen username"):
-        // once an actor has federated, a resolved-handle change from the last-deployed baseline
-        // is asked about — phrased in consequences to the owner's followers — rather than
-        // silently deployed. Placed here (after `workers`/`settings` are known, before any
-        // Cloudflare call) so it never provisions or publishes anything under a handle the owner
-        // hasn't confirmed. Mirrors the routeClaims-invalid early return above: reuses the
-        // generic `.failed` phase/result rather than a dedicated `Phase` case, since several
-        // views (`DeployDrawerView` et al.) match `Phase` exhaustively and a new case would need
-        // updating all of them — this flow's shape (park + a park-and-retry sheet) doesn't need
-        // one to work correctly.
-        if hasActivityPub, let change = await DeployCoordinator.unconfirmedActivityPubHandleRename(
-            settings: settings, siteDirectory: siteDirectory, configDirectory: configDirectory
-        ) {
-            let reason = "Changing your Fediverse handle from @\(change.from) to @\(change.to) disconnects the people who already follow you — confirm to continue"
-            subscription.cancel()
-            _ = await logTask.value
-            currentMilestone = nil
-            currentMilestonePhase = nil
-            workerNameConflictPresented = false
             pendingDeploy = (siteID, siteDirectory, configDirectory, currentRoutes, containerControlProvider, siteName)
-            activityPubHandleRenameChange = change
+            activityPubHandleRenameChange = (from: from, to: to)
             drawerPresented = false
-            activityPubHandleRenameConfirmationPresented = presentation == .foreground
-            transition(siteID: siteID, to: .failed(reason: reason, exitCode: nil))
-            return .failed(reason: reason, exitCode: nil)
+            return failBeforePublishing(
+                siteID: siteID, asksAboutHandle: presentation == .foreground,
+                reason: "Changing your Fediverse handle from @\(from) to @\(to) disconnects the people who already follow you — confirm to continue")
         }
+        if let domainAttach = published.domainAttach { domainAttachStatus = domainAttach }
 
-        // Both closures below only make sense against a Cloudflare target — `SocialWorkerProvisionCommand`
-        // is itself entirely a Cloudflare Workers concept (out of scope to generalize in #1015
-        // slice 1). Since #1682 the target is resolved per site from `anglesite.json`, so
-        // `cloudflareTarget` really is `nil` for a site that publishes to GitHub Pages: both
-        // closures then return `nil`/`[]` and `provision()` reports a missing Cloudflare token
-        // rather than trapping. Making that degrade *legible* to the owner (and unreachable
-        // through the Workers UI in the first place) is #1683's capability gating, deliberately
-        // not this slice.
-        //
-        // `resolvedTarget`, not a fresh `target(for:)` read: `provision()` builds its own internal
-        // `CloudflareDeployTarget` forwarding every seam below from this same conformer, so what
-        // these closures authorize against and what `deploy(…)` publishes through carry equivalent
-        // behavior — the same seams, not literally the same object — rather than two reads of a
-        // file the owner can edit between them.
-        let cloudflareTarget = resolvedTarget as? CloudflareDeployTarget
-        let socialCommand = SocialWorkerProvisionCommand(
-            tokenSource: {
-                guard let cloudflareTarget else { return nil }
-                return try await cloudflareTarget.tokenSource()
-            },
-            executor: containerExecutor,
-            signInSecretStore: presentation == .foreground ? keychain : keychain.withoutUserInteraction,
-            // Forwards the same seam `provision()`'s internal `DeployCommand.deploy` uses for its
-            // own end-of-pipeline check (both are built from `cloudflareTarget.workerScriptNamesSource`
-            // above), so `provision()`'s pre-provisioning check (#1075) agrees with `deploy`'s —
-            // and so a test's injected fake `DeployCommand`/`CloudflareDeployTarget` governs both
-            // instead of this defaulting to the real network implementation.
-            workerScriptNamesSource: { token in
-                guard let cloudflareTarget else { return [] }
-                return try await cloudflareTarget.workerScriptNamesSource(token)
-            },
-            // Forwards the same seam `cloudflareTarget.publish` uses for its own account-id
-            // resolution (#1853), so a test's injected fake `CloudflareDeployTarget` governs
-            // `provision()`'s inbox-capture account-id lookup too, instead of this defaulting to
-            // `SocialWorkerProvisionCommand.defaultAccountIDSource`'s real network call.
-            accountIDSource: { token in
-                guard let cloudflareTarget else { return nil }
-                return await cloudflareTarget.accountIDSource(token)
-            },
-            durableObjectClassesSource: { accountID, workerName, apiToken in
-                guard let cloudflareTarget else { return [] }
-                return try await cloudflareTarget.durableObjectClassesSource(accountID, workerName, apiToken)
-            },
-            // #1821 final review finding 2: `provision()` builds its own `CloudflareDeployTarget`
-            // internally and used to only receive `tokenSource`/`workerScriptNamesSource`/
-            // `accountIDSource`, silently defaulting the remaining three seams to production —
-            // defeating a test's injected fake `customDomainAttachCommand`/
-            // `markdownForAgentsCommand`/`domainConfigDriftSource` and, worse, bypassing the very
-            // "authorize checks domain-drift before provisioning" behavior this seam exists for.
-            // Forwarded from `cloudflareTarget` the same way `tokenSource`/`workerScriptNamesSource`
-            // are above, falling back to the production default when there's no resolved
-            // Cloudflare target (a GitHub Pages site — see the comment block above).
-            customDomainAttachCommand: cloudflareTarget?.customDomainAttachCommand ?? CustomDomainAttachCommand(),
-            markdownForAgentsCommand: cloudflareTarget?.markdownForAgentsCommand ?? MarkdownForAgentsCommand(),
-            domainConfigDriftSource: { declared, hostname, apiToken in
-                guard let cloudflareTarget else { return [] }
-                return try await cloudflareTarget.domainConfigDriftSource(declared, hostname, apiToken)
-            },
-            // #2213: the same recorder the resolved target publishes with (none for a test's fake).
-            publishHistoryRecorder: cloudflareTarget?.publishHistoryRecorder
-        )
-
-        // Worker-name resolution precedence (#740, #825): moved to
-        // `DeployCoordinator.resolveWorkerSiteName` — prefers the site's already-established
-        // Worker name (`.site-config`'s `CF_PROJECT_NAME`) over re-deriving one from the site's
-        // display name, so a rename-and-retry isn't silently reverted on the next deploy.
-        let workerSiteName = DeployCoordinator.resolveWorkerSiteName(
-            siteDirectory: siteDirectory, siteID: siteID, siteName: siteName
-        )
-        // Every per-site setting the Worker is composed with (#2606), read the same way for a
-        // publish from Shortcuts, Siri or AppleScript.
-        let details = SitePublishDetails(settings: settings, siteDirectory: siteDirectory)
-        // The handle this deploy will actually serve (override-or-hostname-default, #1239) — used
-        // below to advance the `lastDeployedAPUsername` baseline, distinct from
-        // `details.apUsername` (the raw `.site-config` override, `nil` unless the owner set one).
-        let resolvedApUsername = DeployCoordinator.resolveEffectiveActivityPubUsername(siteDirectory: siteDirectory)
-        let resolvedApActorSlug = ActivityPubActor.slug(siteDirectory: siteDirectory)
-        // Before the build, so a first publish already carries the Standard.site verification
-        // links. The records themselves are written after the deploy (`publishStandardSite`).
-        await standardSitePublishCommand.prepareIdentity(
-            siteID: siteID, siteDirectory: siteDirectory, configDirectory: configDirectory)
-        let provisionResult = await socialCommand.provision(
-            siteID: siteID,
-            siteDirectory: siteDirectory,
-            configDirectory: configDirectory,
-            siteName: workerSiteName,
-            workers: workers,
-            routeClaims: effectiveRouteClaims.map(\.claim),
-            knownResources: settings.provisionedWorkerResources ?? .init(),
-            details: details,
-            // #744: feeds the same already-validated active route claims (#746, computed above)
-            // into DeployCommand's pre-build /.well-known/ collision check.
-            wellKnownDynamicClaims: WorkerRouteClaims.wellKnownClaims(effectiveRouteClaims),
-            // #2095: Settings ▸ Advanced ▸ Developer Tools opt-in. Threaded on every deploy —
-            // `cf` turns Issues back off whenever the config omits the key.
-            issuesEnabled: tracksWorkerIssues,
-            issuesProof: WorkerIssuesProof.valueForPublish(
-                siteID: siteID, enabled: tracksWorkerIssues && !workers.isEmpty,
-                secrets: presentation == .foreground ? keychain : keychain.withoutUserInteraction),
-            currentRoutes: currentRoutes,
-            onPreflight: { [weak self] outcome in
-                Task { @MainActor in self?.onScanComplete?(outcome) }
-            },
-            // Unlike `onPreflight`/`onProgress` (fire-and-forget display state), this value is
-            // read back synchronously in the `.succeeded` case below to decide the URL swap and
-            // the conflict sheet — so the MainActor hop here has an implicit happens-before
-            // dependency, not just a display one. It holds today only because MainActor drains
-            // equal-priority jobs FIFO and several real `await`s (`uploadSourceBundleIfConfigured`,
-            // `runPostDeploySequencing`, the `SiteConfigStore` load) sit between this closure
-            // firing and that read — there is no structural guarantee. If those intervening
-            // `await`s are ever shortened or removed, this needs an explicit wait instead of
-            // relying on scheduling.
-            onDomainAttach: { [weak self] outcome in
-                Task { @MainActor in self?.domainAttachStatus = outcome }
-            },
-            onMarkdownForAgents: { [weak self] outcome in
-                Task { @MainActor in self?.markdownForAgentsStatus = outcome }
-            },
-            onProgress: { [weak self] progress in
-                onProgress?(progress)
-                Task { @MainActor in
-                    self?.currentMilestone = progress.label
-                    self?.currentMilestonePhase = progress.phase
-                    self?.onMilestone?(siteID, progress)
-                }
-            },
-            // #2213: the site's publish history records whether background publishing made each
-            // version, or the owner did.
-            publishOrigin: publishOrigin
-        )
-
-        // #1821 final review finding 1: persist the resources provisioned so far on EVERY
-        // outcome, not just `.succeeded` — every `SocialWorkerProvisionCommand.Result` case
-        // carries them (see that type's own doc comment), and
-        // `provisionedWorkerResources` is the ONLY source of truth for "what's already been
-        // created" — leaving this gated on `.succeeded` meant a failure partway through (e.g. a
-        // KV create failing after D1 succeeded) lost those ids entirely, and the next attempt
-        // would re-issue `d1 create`/`kv namespace create` against names that already exist on
-        // the account. `persistProvisionedResources` further down
-        // bundles `.succeeded`-only side effects (`lastDeployedWorkerIDs`, `apUsername`,
-        // `communityActorURL`) that assume a deployed URL exists, so it can't just be called
-        // unconditionally here — this narrower write covers every other outcome, and
-        // `persistProvisionedResources` harmlessly re-writes the same `resources` value again
-        // when `.succeeded` does run it.
-        if case .succeeded = provisionResult {
-            // Handled below by `persistProvisionedResources`, which also writes
-            // `provisionedWorkerResources` alongside its `.succeeded`-only fields.
-        } else {
-            // Read-modify-write (#1960): `SocialWorkerProvisionTarget.authorize` wrote
-            // `workerProvisioned` into this same plist during the attempt — saving the
-            // deploy-start `settings` snapshot would drop it.
-            do {
-                try await configStore.update { $0.provisionedWorkerResources = provisionResult.resources }
-            } catch {
-                // Best-effort: the next publish finds the resources by name.
-            }
+        let result = published.result
+        // Before the publish counts as finished, because it reads the Worker from Cloudflare.
+        var takeover: WorkerTakeoverQuestion?
+        if case .workerNameConflict(let name) = result, presentation == .foreground {
+            takeover = await checkTakeover(
+                name: name, target: published.cloudflareTarget, siteID: siteID, siteDirectory: siteDirectory,
+                catalog: published.catalog, activeIDs: published.activeWorkerIDs)
         }
-
-        // Whether the WebSub hub is actually live after this provision (worker active AND its
-        // Queue exists) — the gate for the post-deploy publish pings below. Computed from the
-        // provision result's resources, not settings, so a hub provisioned in this very run
-        // pings on its first deploy.
-        let websubProvisioned: Bool
-        // Gate for the ActivityPub outbox backfill below (#926) — mirrors `websubProvisioned`'s
-        // shape, but only needs the worker to be active (unlike WebSub, backfill doesn't depend
-        // on a specific provisioned resource). Computed before the persist call below too: it
-        // also gates whether this deploy advances the `lastDeployedAPUsername` baseline (#1239).
-        let activitypubProvisioned = workers.contains(where: { $0.id == WorkerComposition.activitypubWorkerID })
-        if case .succeeded(let deployedURL, let resources, _) = provisionResult {
-            // The actor IRI must be derived the same way `ModerationModel.ownActorURL` derives
-            // "this site's own actor" (`DeployCoordinator.resolveSiteURL`), not from the
-            // workers.dev URL this particular deploy happened to print — `resolveSiteURL`
-            // deliberately prefers a confirmed-attached custom domain, and `persistSiteURL`
-            // (called above, before `provision()` ran) has already recorded whatever domain state
-            // is current by this point. Falls back to `deployedURL` only for the very first
-            // deploy, before any URL has ever been recorded (#1263 final review finding 3).
-            let communityActorSiteURL =
-                DeployCoordinator.resolveSiteURL(siteDirectory: siteDirectory).flatMap { URL(string: $0) } ?? deployedURL
-            await DeployCoordinator.persistProvisionedResources(
-                configStore: configStore,
-                // #2165: an EmDash site's Worker doesn't serve Micropub, so it isn't recorded as deployed.
-                effectiveActiveIDs: EmDashSocialComposition.deployedIDs(
-                    effectiveActiveIDs: effectiveActiveIDs,
-                    serverRenderedDeploy: SiteEditingSurfaces.forSourceDirectory(siteDirectory).serverRenderedDeploy),
-                resources: resources,
-                apUsername: activitypubProvisioned ? resolvedApUsername : nil,
-                apActorSlug: activitypubProvisioned ? resolvedApActorSlug : nil,
-                communityActorURL: (details.isHostedCommunity && activitypubProvisioned)
-                    ? ActivityPubActor.actorURL(siteURL: communityActorSiteURL, siteDirectory: siteDirectory) : nil
-            )
-            websubProvisioned = workers.contains(where: { $0.id == WorkerComposition.websubWorkerID })
-                && resources.websubQueueName != nil
-            // #2095 slice 3: register/renew (or revoke) the site with the Workers Issues relay to
-            // match what this publish deployed. Best-effort — its outcome goes to the Debug pane
-            // and `Config/settings.plist`, never into the publish result.
-            let issuesSecrets: any SecretStore = presentation == .foreground ? keychain : keychain.withoutUserInteraction
-            await WorkerIssuesReconciler.reconcileAfterPublish(
-                siteID: siteID, configDirectory: configDirectory, siteURL: communityActorSiteURL,
-                configStore: configStore,
-                secrets: issuesSecrets,
-                logCenter: logCenter,
-                automation: .live(secrets: issuesSecrets))
-        } else {
-            websubProvisioned = false
-        }
-
-        let result = provisionResult.asDeployCommandResult
 
         subscription.cancel()
         _ = await logTask.value
@@ -1662,88 +1592,8 @@ final class DeployModel {
         }
         switch result {
         case .succeeded(let url, let duration):
-            // What goes out about the site's posts names its own domain, not the workers.dev
-            // address that the upload printed (#2680).
-            let socialAddress = details.socialAddress(deployedAt: url)
-            let otherAddresses = [url] + [DeployCoordinator.resolveSiteURL(siteDirectory: siteDirectory)]
-                .compactMap { $0.flatMap(URL.init(string:)) }
-            // Astro's build above regenerates RSS/Atom/JSON feeds. Social delivery is ordered
-            // after the deployed canonical pages exist, and completion is notified only after
-            // both best-effort passes finish. The ordering itself is
-            // `DeployCoordinator.runPostDeploySequencing` (#825); this closure-composes it with
-            // the concrete webmention/POSSE commands and the milestone hook.
-            await DeployCoordinator.runPostDeploySequencing(
-                onMilestone: { [weak self] progress in self?.emitPostDeployMilestone(progress, siteID: siteID) },
-                sendWebmentions: { [weak self] in
-                    guard let self else { return }
-                    await self.webmentionCommand.send(
-                        siteID: siteID, siteDirectory: siteDirectory, configDirectory: configDirectory,
-                        siteBase: socialAddress, otherAddresses: otherAddresses
-                    )
-                },
-                publishStandardSite: { [weak self] in
-                    guard let self else { return }
-                    await self.standardSitePublishCommand.publish(
-                        siteID: siteID, siteDirectory: siteDirectory, configDirectory: configDirectory
-                    )
-                },
-                publishStandardSiteGraph: { [weak self] in
-                    guard let self else { return }
-                    await self.standardSiteGraphPublishCommand.publish(
-                        siteID: siteID, siteDirectory: siteDirectory, configDirectory: configDirectory
-                    )
-                },
-                syndicate: { [weak self] in
-                    guard let self else { return }
-                    await self.posseCommand.syndicate(
-                        siteID: siteID, siteDirectory: siteDirectory, configDirectory: configDirectory,
-                        siteBase: socialAddress, keyBase: url
-                    )
-                },
-                notifySubscribers: { [weak self] in
-                    // WebSub publish pings (#361): only when the hub is live for this site. The
-                    // canonical site URL is preferred — the hub's allowed topics derive from the
-                    // Worker's SITE_URL var, which resolveSiteURL also sourced — falling back to
-                    // the deployed URL (whose request origin the un-var'd hub falls back to).
-                    guard let self, websubProvisioned else { return }
-                    _ = await self.websubPing.notify(
-                        siteURL: details.siteURL ?? url.absoluteString,
-                        source: "websub:\(siteID)"
-                    )
-                },
-                backfillActivityPubOutbox: { [weak self] in
-                    guard let self, activitypubProvisioned else { return }
-                    _ = await self.activityPubOutboxBackfill.backfill(
-                        siteID: siteID,
-                        siteDirectory: siteDirectory,
-                        configDirectory: configDirectory,
-                        siteBase: socialAddress,
-                        secretStore: self.keychain,
-                        confirmAddress: {
-                            // `cf` has just printed the other address. The domain comes from a
-                            // file, and the owner may have lost it since.
-                            guard socialAddress != url else { return true }
-                            guard let cloudflareTarget, let token = try? await cloudflareTarget.tokenSource()
-                            else { return false }
-                            return await cloudflareTarget.customDomainAttachCommand.leadsToSite(
-                                socialAddress, siteDirectory: siteDirectory, apiToken: token,
-                                source: "activitypub-backfill:\(siteID)")
-                        }
-                    )
-                },
-                pushContactsAllowlist: { [weak self] in
-                    guard let self else { return }
-                    await ContactsAllowlistSync.pushIfConfigured(
-                        configDirectory: configDirectory, secretStore: self.keychain
-                    )
-                },
-                pushVouchTrustList: { [weak self] in
-                    guard let self else { return }
-                    await BlogrollTrustSync.pushIfConfigured(
-                        siteDirectory: siteDirectory, configDirectory: configDirectory, secretStore: self.keychain
-                    )
-                }
-            )
+            // Completion is notified only after everything has gone out.
+            await sequence.sendOut(published, deployedAt: url) { showMilestone($0, siteID: siteID) }
             currentMilestone = nil
             workerNameConflictPresented = false
             activityPubHandleRenameConfirmationPresented = false
@@ -1755,9 +1605,7 @@ final class DeployModel {
             // instead. `resolveSiteURL` already prefers `.site-config`'s DOMAIN unconditionally
             // (it's written at scaffold time regardless of attach status), so this must stay gated
             // on `domainAttachStatus == .confirmed` — otherwise a not-yet-connected domain would be
-            // presented as if it were already live. This read relies on the `onDomainAttach`
-            // ordering note above (its MainActor hop having already landed by the time execution
-            // reaches here).
+            // presented as if it were already live.
             var displayURL = url
             if case .confirmed = domainAttachStatus,
                let customHost = DeployCoordinator.resolveSiteURL(siteDirectory: siteDirectory),
@@ -1782,11 +1630,17 @@ final class DeployModel {
             if skippedBluesky, !blueskyNeededSignIn { drawerPresented = true }
             transition(siteID: siteID, to: .succeeded(url: displayURL, duration: duration))
             // An EmDash site renders its pages on request, so it has no built pages to weigh.
-            if onPageWeights != nil, !resolvedTarget.rendersOnServer,
-               let executor = containerExecutor as? ContainerDeployExecutor {
+            if !resolvedTarget.rendersOnServer, let executor = containerExecutor as? ContainerDeployExecutor {
                 Task { @MainActor [weak self] in
-                    guard let weights = await executor.pageWeights(source: "page-weight:\(siteID)") else { return }
-                    self?.onPageWeights?(siteID, weights)
+                    if self?.onPageWeights != nil,
+                       let weights = await executor.pageWeights(source: "page-weight:\(siteID)") {
+                        self?.onPageWeights?(siteID, weights)
+                    }
+                    if self?.onOutboundLinks != nil,
+                       (try? await SiteConfigStore(configDirectory: configDirectory).load())?.linkArchiveEnabled == true,
+                       let links = await executor.outboundLinks(source: "archive:\(siteID)") {
+                        self?.onOutboundLinks?(siteID, links)
+                    }
                 }
             }
         case .failed(let reason, let exit):
@@ -1827,6 +1681,14 @@ final class DeployModel {
             transition(siteID: siteID, to: .workerNameConflict(name: name))
             drawerPresented = false
             workerNameConflictError = nil
+            activityPubHandleRenameConfirmationPresented = false
+            if let takeover {
+                workerNameConflictPresented = false
+                workerTakeoverError = nil
+                workerTakeover = takeover
+                workerTakeoverPresented = true
+                return result
+            }
             // #2291: decide for the owner. Never publish over the existing Worker (#740), and
             // don't ask the owner to name machinery either — pick a free name and publish again.
             // The sheet appears only if that fails or keeps clashing. A background publish never
@@ -1841,7 +1703,6 @@ final class DeployModel {
                 }
                 workerNameConflictPresented = presentation == .foreground
             }
-            activityPubHandleRenameConfirmationPresented = false
         case .domainConfigDrift(let findings):
             transition(siteID: siteID, to: .domainConfigDrift(findings: findings))
             // Same reasoning as `.blocked`: the modal sheet carries the actionable info, and
@@ -1855,7 +1716,19 @@ final class DeployModel {
         return result
     }
 
-    private func emitPostDeployMilestone(_ progress: OperationProgress, siteID: String) {
+    /// The failed state for a publish that stopped before it built or sent anything.
+    private func failBeforePublishing(
+        siteID: String, asksAboutHandle: Bool = false, reason: String
+    ) -> DeployCommand.Result {
+        currentMilestone = nil
+        currentMilestonePhase = nil
+        workerNameConflictPresented = false
+        activityPubHandleRenameConfirmationPresented = asksAboutHandle
+        transition(siteID: siteID, to: .failed(reason: reason, exitCode: nil))
+        return .failed(reason: reason, exitCode: nil)
+    }
+
+    private func showMilestone(_ progress: OperationProgress, siteID: String) {
         currentMilestone = progress.label
         currentMilestonePhase = progress.phase
         onMilestone?(siteID, progress)

@@ -4,14 +4,14 @@ import AnglesiteCore
 @testable import AnglesiteAppCore
 
 /// Regression coverage for a PR #1980 review finding: `ModelTierNoticeView` was gated only on
-/// `RepurposeModel.unavailable` (the pre-6.4-toolchain case), not on Apple Intelligence being
+/// `RepurposeModel.unavailable` (no repurposer), not on Apple Intelligence being
 /// unavailable at runtime — which `PostRepurposer.variants()` surfaces by returning every
 /// platform with the same "needs Apple Intelligence" `failure`, leaving `unavailable` `false`.
 /// `showsModelTierBadge` is the fix.
 @Suite struct RepurposeModelTests {
     private struct StubRepurposer: PostRepurposing {
         let variants: [PlatformPostVariant]
-        func variants(post: PostSource, postURL: String, specs: [PlatformPostSpec], preamble: String?,
+        func variants(post: PostSource, postURL: String?, specs: [PlatformPostSpec], preamble: String?,
                      siteID: String, siteDirectory: URL) async -> [PlatformPostVariant] {
             variants
         }
@@ -40,7 +40,7 @@ import AnglesiteCore
     }
 
     @MainActor
-    @Test("badge is hidden when the toolchain has no repurposer at all")
+    @Test("badge is hidden when there is no repurposer at all")
     func hiddenWhenCompileTimeUnavailable() {
         let model = RepurposeModel(
             siteID: "s", sourceDirectory: URL(fileURLWithPath: "/tmp"), slug: "post",

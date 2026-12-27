@@ -188,4 +188,66 @@ struct InvisiblePublishQueuePauseTests {
         #expect(await q.hasPendingPublish(), "the edit made mid-publish still waits")
         #expect(await probe.calls == 1)
     }
+
+    /// A site whose window closed while a go-back ran: paused by the go-back, with `history` since then.
+    private func closedWhileGoingBack(
+        _ history: [PublishHistoryEntry], pausedAgain: Bool = false
+    ) async throws -> (InvisiblePublishQueue, Probe, URL) {
+        let dir = try directory()
+        let store = PublishHistoryStore(configDirectory: dir)
+        try await store.append(entry("v1", .edit))
+        let probe = Probe()
+        let first = queue(dir, probe)
+        await first.start(isOnline: false)
+        await first.recordEdit()
+        await first.pause(goingBackFrom: "d-v1")
+        if pausedAgain { await first.pause() }
+        await first.stop()
+        #expect(InvisiblePublishQueue.isPublishingPaused(configDirectory: dir), "while it runs, nothing else publishes")
+        for entry in history { try await store.append(entry) }
+
+        let second = queue(dir, probe)
+        await second.start(isOnline: false)
+        return (second, probe, dir)
+    }
+
+    private func entry(_ id: String, _ origin: PublishHistoryEntry.Origin) -> PublishHistoryEntry {
+        PublishHistoryEntry(
+            versionID: id, deploymentID: "d-\(id)", publishedAt: Date(timeIntervalSince1970: 1_800_000_000), origin: origin,
+            restoredFrom: origin == .wentBack ? "v0" : nil)
+    }
+
+    @Test("a go-back that the closing window cut short doesn't leave publishing paused (#2483)")
+    func unfinishedGoBack() async throws {
+        let (q, probe, dir) = try await closedWhileGoingBack([])
+        defer { try? FileManager.default.removeItem(at: dir) }
+        #expect(await !q.isPublishingPaused())
+        #expect(await q.currentState() == .queuedOffline)
+        #expect(!InvisiblePublishQueue.isPublishingPaused(configDirectory: dir))
+
+        await q.setOnline(true)
+        try await settle(q) { await q.currentState() == .idle }
+        #expect(await probe.calls == 1, "the waiting edit publishes")
+    }
+
+    @Test("a go-back that finished after the window closed leaves publishing paused (#2483)")
+    func finishedGoBack() async throws {
+        let (q, _, dir) = try await closedWhileGoingBack([entry("v2", .wentBack)])
+        defer { try? FileManager.default.removeItem(at: dir) }
+        #expect(await q.currentState() == .paused)
+
+        // The pause is the owner's now, so a later publish doesn't end it at the next open.
+        await q.stop()
+        try await PublishHistoryStore(configDirectory: dir).append(entry("v3", .edit))
+        let third = queue(dir, Probe())
+        await third.start(isOnline: false)
+        #expect(await third.currentState() == .paused)
+    }
+
+    @Test("pausing again during a go-back makes the pause a lasting one (#2483)")
+    func pausedAgainDuringGoBack() async throws {
+        let (q, _, dir) = try await closedWhileGoingBack([], pausedAgain: true)
+        defer { try? FileManager.default.removeItem(at: dir) }
+        #expect(await q.currentState() == .paused)
+    }
 }

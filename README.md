@@ -24,7 +24,7 @@ See [`docs/build-plan.md`](docs/build-plan.md) for the full phased status.
 ## Documentation
 
 - [Build plan](docs/build-plan.md) — phased implementation roadmap
-- [High-level design](../anglesite/docs/dev/mac-app-design.md) — companion design doc in the sidecar repo
+- [High-level design](https://github.com/Anglesite/anglesite-skills/blob/main/docs/dev/mac-app-design.md) — companion design doc in the sidecar repo
 
 ## Requirements
 
@@ -143,9 +143,24 @@ Claude Code's cloud session containers (claude.ai/code) are Linux and ship no Sw
 
 The checked-in `SessionStart` hook ([`.claude/hooks/session-start.sh`](.claude/hooks/session-start.sh)) remains as a per-session fallback: it runs the same install script when no cached toolchain is present (needing the same allowlist), and persists the toolchain's `PATH` and the libxml2-shim `LD_LIBRARY_PATH` into each session via `$CLAUDE_ENV_FILE` — something a setup script can't do.
 
+## Developing on Windows
+
+The portable SwiftPM targets also build and test on Windows. There is no Windows app yet ([#569](https://github.com/Anglesite/Anglesite/issues/569)). The [`Windows` workflow](.github/workflows/windows.yml) builds and tests these targets on each pull request that changes them; [its runbook](docs/ci-troubleshooting.md) says what a red run means. It does not build the test window below.
+
+You need [Swift 6.4+](https://www.swift.org/install/windows/) and [Git for Windows](https://gitforwindows.org) on `PATH`, with `git config --global core.longpaths true`. Some tests that publish a site fail if git changes line ends, so also use `git config --global core.autocrlf false`. Then use `swift build` and `swift test` as on Linux. Tests that start `/bin/sh` need `\bin` and `\usr` on the checkout's drive to point at Git for Windows' `usr\bin` and `usr`.
+
+A build on Windows changes `Package.resolved`, because the MCP SDK has another pin there. Don't commit that change: `git restore Package.resolved` takes it back.
+
+A test window ([#568](https://github.com/Anglesite/Anglesite/issues/568)) shows a page in WebView2 and answers a message from it. It uses [swift-winui](https://github.com/moreSwift/swift-winui), which needs the Windows App Runtime that [its README](https://github.com/moreSwift/swift-winui#runtime-dependencies) names:
+
+```powershell
+$env:ANGLESITE_WINDOWS_SHELL = '1'
+swift run anglesite-windows
+```
+
 ## Relationship to the sidecar repo
 
-This repo expects a sibling checkout of the sidecar repo, [`Anglesite/anglesite-skills`](https://github.com/Anglesite/anglesite-skills), in a directory named `anglesite` next to this one (both under the same parent directory) — or set `ANGLESITE_SIDECAR_SRC` to point elsewhere (`ANGLESITE_PLUGIN_SRC` remains a compatibility alias). The sibling repo supplies the **MCP sidecar** (`server/`), which the container-image scripts (`scripts/vendor-container-image.sh`, `scripts/build-podman-image.sh`) stage into the dev-server image; the MCP end-to-end tests also spawn it directly from the checkout (`ANGLESITE_PLUGIN_PATH`). Nothing from the sibling repo is bundled into the app itself anymore (#466).
+This repo expects a sibling checkout of the sidecar repo, [`Anglesite/anglesite-skills`](https://github.com/Anglesite/anglesite-skills), in a directory named `anglesite-skills` next to this one (both under the same parent directory) — or set `ANGLESITE_SIDECAR_SRC` to point elsewhere (`ANGLESITE_PLUGIN_SRC` remains a compatibility alias). Do not name it `anglesite`: on macOS's case-insensitive file system that is this app checkout itself. The sibling repo supplies the **MCP sidecar** (`server/`), which the container-image scripts (`scripts/vendor-container-image.sh`, `scripts/build-podman-image.sh`) stage into the dev-server image; the MCP end-to-end tests also spawn it directly from the checkout (`ANGLESITE_PLUGIN_PATH`). Nothing from the sibling repo is bundled into the app itself anymore (#466).
 
 `Resources/container-image/` is a gitignored local build artifact, so it's never rebuilt automatically — if your sidecar checkout was already vendored before pulling an app change that bumps the required MCP protocol version, the image quietly keeps serving the old one. `scripts/lib/stage-dev-image-context.sh` guards against the current known case (the MCP 2026-07-28 stateless spec, #1277): both vendor scripts refuse to stage a sidecar checkout older than the pinned minimum version and tell you how to update it. When in doubt, `git -C ../anglesite-skills pull` and re-run the vendor script before debugging an MCP failure.
 

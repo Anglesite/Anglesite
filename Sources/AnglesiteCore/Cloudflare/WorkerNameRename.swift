@@ -13,12 +13,19 @@ public enum WorkerNameRename {
 
     /// Sets `.site-config`'s `CF_PROJECT_NAME` to `newName`.
     public static func apply(newName: String, siteDirectory: URL) throws {
-        guard WorkerComposition.isValidSiteName(newName) else {
-            throw RenameError.invalidName(newName)
+        try SiteConfigFile.update(in: siteDirectory) { try setName(newName, in: &$0) }
+    }
+
+    /// Records `name` as the site's when its `.site-config` has no `CF_PROJECT_NAME` (#2771).
+    static func recordIfMissing(_ name: String, siteDirectory: URL) throws {
+        try SiteConfigFile.update(in: siteDirectory) { config in
+            guard SiteConfigFile.value(forKey: "CF_PROJECT_NAME", in: config) == nil else { return }
+            try setName(name, in: &config)
         }
-        let configURL = siteDirectory.appendingPathComponent(WebsiteAnalyticsAsset.configRelativePath)
-        let config = (try? String(contentsOf: configURL, encoding: .utf8)) ?? ""
-        try SiteConfigFile.upsert([("CF_PROJECT_NAME", newName)], into: config)
-            .write(to: configURL, atomically: true, encoding: .utf8)
+    }
+
+    private static func setName(_ name: String, in config: inout String) throws {
+        guard WorkerComposition.isValidSiteName(name) else { throw RenameError.invalidName(name) }
+        config = SiteConfigFile.upsert([("CF_PROJECT_NAME", name)], into: config)
     }
 }

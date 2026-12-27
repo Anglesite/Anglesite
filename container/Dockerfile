@@ -11,7 +11,7 @@
 # container so the remote runtime can match the local runtime's behavior.
 #
 #   • Apple Containerization (macOS) — Containers/anglesite-dev/ bundled as OCI.
-#   • Cloudflare Sandbox (remote/iOS) — see container/Dockerfile.cloudflare.
+#   • Cloudflare Sandbox (remote/iOS) — see Workers/ControlWorker/Dockerfile.
 #
 # Defaults to linux/arm64 in scripts/build-container-image.sh, but Cloudflare
 # Sandbox currently needs linux/amd64. Node is pinned to scripts/node-version.txt

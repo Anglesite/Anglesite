@@ -37,12 +37,19 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     /// (`NLContextualEmbedding`), then the lighter `NLEmbedding.sentenceEmbedding`, then `nil`
     /// (→ pure-lexical retrieval). Never the test-double fake. Runs the model load, so call it off
     /// the main thread.
-    private static func makeEmbeddingProvider() -> (any EmbeddingProvider)? {
+    private nonisolated static func makeEmbeddingProvider() -> (any EmbeddingProvider)? {
         if let contextual = NLContextualEmbeddingProvider() { return contextual }
         if let sentence = NLEmbeddingProvider() { return sentence }
         return nil
     }
     let contentIndexerStore = ContentIndexerStore()
+    /// Takes the publishes that a paired iPhone or iPad asks for (#1432). `nil` in a build without
+    /// the App Group, where the login-item helper has no way to pass one on.
+    private let remotePublishInbox = RemotePublishMailbox.shared().map { mailbox in
+        let runner = RemotePublishRunner(
+            operations: SiteOperations(openSites: .shared), openSite: { await AppDelegate.openWindow(siteID: $0) })
+        return RemotePublishInbox(mailbox: mailbox) { await runner.run($0, onUpdate: $1) }
+    }
 
     /// Purges a stale site-window toolbar customization (#1704) before any window can mount.
     /// `willFinishLaunching` runs ahead of window/scene restoration, unlike `didFinishLaunching`.
@@ -58,9 +65,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         // `bootstrap()` is async (it awaits the Spotlight handler installation on `SiteStore`);
         // we kick it off here without waiting — the launcher view's `task` modifier doesn't
         // block on it, and bootstrap's own defensive `load()` closes any race.
-        Task { [contentGraph, contentIndexerStore] in
+        Task { [contentGraph, contentIndexerStore, remotePublishInbox] in
             // This Task inherits the @MainActor context, so the store write needs no extra hop.
             contentIndexerStore.indexer = await AnglesiteIntents.bootstrap(contentGraph: contentGraph)
+            // After bootstrap, which loads the site registry that a request is looked up in.
+            await remotePublishInbox?.start()
         }
 
         // Build the on-device embedding provider off the main thread (model load is expensive),
@@ -79,6 +88,19 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         // authorization is requested lazily on the first posted notice, not at launch.
         CompletionNotifier.shared.install()
 
+    }
+
+    /// Opens `siteID`'s window for a publish from an iPhone or iPad. The router does it at once when
+    /// the app has had a window. But the helper may have launched the app a moment ago: then the
+    /// first window takes the request, and this asks for the Sites window until one has.
+    private static func openWindow(siteID: String) async {
+        let router = WindowRouter.shared
+        router.requestOpen(siteID: siteID)
+        for _ in 0..<60 {
+            // Throws only when the owner pressed Stop.
+            guard (try? await Task.sleep(for: .seconds(1))) != nil, router.requested == siteID else { return }
+            router.openSitesWindow?()
+        }
     }
 
     /// Dynamic Dock menu (#522): recent sites + New Site, mirroring File ▸ Open Recent. Recent
@@ -167,24 +189,6 @@ struct AnglesiteApp: App {
         )
     }
 
-    private func showAboutPanel() {
-        // Credits carries the build info the standard fields don't: the dev phase and the
-        // host OS. App name and version come from the bundle via .applicationName and the
-        // default .applicationVersion (CFBundleShortVersionString) — passing "Phase X" there
-        // would clobber the real version and render as "Version Phase X".
-        let credits = NSAttributedString(
-            string: "Phase \(BuildInfo.phase) · macOS \(ProcessInfo.processInfo.operatingSystemVersionString)",
-            attributes: [
-                .font: NSFont.monospacedSystemFont(ofSize: NSFont.smallSystemFontSize, weight: .regular),
-                .foregroundColor: NSColor.secondaryLabelColor
-            ]
-        )
-        NSApplication.shared.orderFrontStandardAboutPanel(options: [
-            .applicationName: BuildInfo.appName,
-            .credits: credits
-        ])
-    }
-
     var body: some Scene {
         // The launcher is the first scene so it's the default window at launch (used when
         // SwiftUI has nothing to restore). It autoopens the most-recently-used site from its
@@ -212,7 +216,9 @@ struct AnglesiteApp: App {
         .windowResizability(.contentSize)
         .commands {
             CommandGroup(replacing: .appInfo) {
-                Button("About Anglesite") { showAboutPanel() }
+                Button("About Anglesite") {
+                    AboutWindow.show(acknowledgments: { openWindow(id: "acknowledgments") })
+                }
                 Button("Open Source Acknowledgments…") { openWindow(id: "acknowledgments") }
             }
 

@@ -14,7 +14,7 @@ struct RewriteBlockReplyDismissedTests {
     }
 }
 
-#if compiler(>=6.4) && canImport(FoundationModels)
+#if canImport(FoundationModels)
 import FoundationModels
 
 /// Records the edits that would write. A dry run (#2344: the tool asks where the edit lands

@@ -2,9 +2,9 @@ import SwiftUI
 import AnglesiteCore
 
 /// Signs in to Cloudflare from a flow that has no parked deploy to resume — the New Site chooser's
-/// EmDash search (#2106) and Buy a Domain (#2290). The same OAuth flow, scope and stored credential
-/// as Publish Site's sign-in (`DeployModel.signInWithCloudflare()`), so one sign-in serves every
-/// Cloudflare feature. The caller owns the `CloudflareSignInAttempt`, so its view can show the
+/// EmDash search (#2106), Buy a Domain (#2290) and Settings. The same OAuth flow, scope and stored
+/// credential as Publish Site's sign-in (`DeployModel.signInWithCloudflare()`), so one sign-in
+/// serves every Cloudflare feature. The caller owns the `CloudflareSignInAttempt`, so its view can show the
 /// same stall hint Publish Site shows (#2308); the caller decides what "signed in" lets it do next.
 @MainActor
 enum CloudflareStandaloneSignIn {
@@ -21,16 +21,21 @@ enum CloudflareStandaloneSignIn {
         context: String,
         attempt: CloudflareSignInAttempt,
         keychain: any SecretStore = KeychainStore(),
-        logCenter: LogCenter = .shared
+        logCenter: LogCenter = .shared,
+        coordinator: CloudflareOAuthRefreshCoordinator = .shared
     ) async -> Outcome {
         switch await attempt.run(context: context) {
         case .signedIn(let result):
             do {
-                try keychain.writeCloudflareOAuthCredential(CloudflareOAuthCredential(
-                    accessToken: result.token.accessToken,
-                    refreshToken: result.token.refreshToken,
-                    expiresAt: result.token.expiresIn.map { Date().addingTimeInterval(TimeInterval($0)) },
-                    tokenEndpoint: result.tokenEndpoint))
+                // Through the coordinator: in Settings an older sign-in can still be stored, and a
+                // refresh of it may be in flight.
+                try await coordinator.signIn(
+                    CloudflareOAuthCredential(
+                        accessToken: result.token.accessToken,
+                        refreshToken: result.token.refreshToken,
+                        expiresAt: result.token.expiresIn.map { Date().addingTimeInterval(TimeInterval($0)) },
+                        tokenEndpoint: result.tokenEndpoint),
+                    in: keychain)
                 return .signedIn
             } catch {
                 await logCenter.append(

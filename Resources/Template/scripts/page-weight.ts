@@ -12,7 +12,9 @@
  * candidates of one `srcset`, and every source inside one `<picture>`, count once, as the largest
  * of them (the worst single download), so a responsive image isn't charged for every width and
  * format it's offered in. When an `<img>` has a `srcset`, its `src` is the fallback for browsers
- * that ignore `srcset` and isn't a candidate. Images marked `loading="lazy"` aren't part of the
+ * that ignore `srcset` and isn't a candidate. A picture the build made a WebP copy of
+ * (`webp-copies.ts`) counts as the copy, which nearly every browser downloads, and is reported
+ * under the picture's own name. Images marked `loading="lazy"` aren't part of the
  * first download and don't count toward page weight (they're still checked for size and format).
  * Off-site references count as 0 and are reported as skipped — this script does no network I/O.
  *
@@ -47,6 +49,7 @@ import {
   urlPathForDistPath,
   walkFiles,
 } from "./broken-links";
+import { originalOfCopy } from "./webp-copies.ts";
 
 // ---------------------------------------------------------------------------
 // Thresholds
@@ -336,7 +339,9 @@ export class PageWeigher {
 
     for (const reference of refs.single) count(resolve(reference));
     for (const group of refs.groups) {
-      const members = group.candidates.map(resolve).filter((file): file is string => file !== null);
+      const candidates = group.candidates.map(resolve).filter((file): file is string => file !== null);
+      const originals = new Set(candidates.map(originalOfCopy));
+      const members = candidates.filter((file) => !originals.has(file));
       members.forEach(noteImage);
       for (const fallback of group.fallbacks) {
         const file = resolve(fallback);
@@ -394,7 +399,10 @@ export function scan(distDir: string, options: ScanOptions = {}): PageWeightRepo
     if (NON_WEB_IMAGE_EXTENSIONS.has(extensionOf(file))) continue; // reported below, once
     const bytes = weigher.sizeOf(file);
     if (bytes > OVERSIZED_IMAGE_BYTES) {
-      assetProblems.push({ kind: "oversized-image", asset: `/${file}`, bytes, pages: [...pages].sort(compare) });
+      // The owner knows the picture, not the copy the build made of it.
+      const original = originalOfCopy(file);
+      const asset = original !== null && existsSync(join(distDir, original)) ? original : file;
+      assetProblems.push({ kind: "oversized-image", asset: `/${asset}`, bytes, pages: [...pages].sort(compare) });
     }
   }
   // Non-web formats count wherever they sit in dist/, referenced or not — they ship either way.

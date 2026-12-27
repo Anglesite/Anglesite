@@ -24,6 +24,19 @@ export class SelectionState {
     for (const listener of this.#listeners) listener(id);
   }
 
+  /** Follows the selected block to its new id. Tells no one: the caller calls `announce` once the
+   *  page has the new ids too. Returns whether the id changed. */
+  rename(ids: ReadonlyMap<BlockId, BlockId>): boolean {
+    const renamed = this.#selected === null ? undefined : ids.get(this.#selected);
+    if (renamed === undefined || renamed === this.#selected) return false;
+    this.#selected = renamed;
+    return true;
+  }
+
+  announce(): void {
+    for (const listener of this.#listeners) listener(this.#selected);
+  }
+
   clear(): void {
     this.select(null);
   }

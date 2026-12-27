@@ -77,13 +77,31 @@ public enum FrontmatterSchemaReader {
     /// `src/lib/content-schemas.ts`, which ``read(siteDirectory:)`` leaves out. Used to ask "does
     /// this site's schema accept key X?" before writing an optional key into a `.strict()`
     /// collection (#2566): an existing site's config predates fields added to the registry later,
-    /// and the app never rewrites it. `nil` when the schema can't be read (no config, no such
-    /// collection, or a shape this scan doesn't recognize) — callers treat that as "not declared".
+    /// and the app adds only two of them to it, where it can (`EntrySettingsMigration`).
+    /// `nil` when the schema can't be read (no config, no such collection, or a shape this scan
+    /// doesn't recognize) — callers treat that as "not declared".
     public static func declaredFields(forCollection collection: String, siteDirectory: URL) -> [String]? {
         guard let config = contentConfigFile(siteDirectory: siteDirectory) else { return nil }
         return declaredFields(
             forCollection: collection, inContentConfig: config.source,
             loadModule: moduleLoader(for: config.url, siteDirectory: siteDirectory))
+    }
+
+    /// Which of `names` stop the build when one collection's entries have them. Not the opposite of
+    /// ``declaredFields(forCollection:siteDirectory:)``: a schema that takes other fields too gives
+    /// none here, and neither does one that can't be read to its end.
+    ///
+    /// - Parameters:
+    ///   - names: The field names to look for.
+    ///   - collection: The collection's name in the site's content config.
+    ///   - siteDirectory: The site's `Source/`.
+    /// - Returns: The names that the collection's schema surely refuses.
+    public static func refusedFields(
+        _ names: Set<String>, inCollection collection: String, siteDirectory: URL
+    ) -> Set<String> {
+        guard let declared = declaredCollections(siteDirectory: siteDirectory).collections
+            .first(where: { $0.name == collection }) else { return [] }
+        return names.filter(declared.refusesField)
     }
 
     /// The text-only half of ``declaredFields(forCollection:siteDirectory:)``: `loadModule` returns

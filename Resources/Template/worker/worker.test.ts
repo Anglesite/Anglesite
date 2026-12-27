@@ -3,7 +3,7 @@ import { createExecutionContext, waitOnExecutionContext } from "cloudflare:test"
 import { createIndieAuthStore, type AuthorizationRequest } from "@dwk/indieauth";
 import { signRequest, signRequestRfc9421 } from "@dwk/activitypub";
 import { generateSigningJwk, type SolidOidcAuthorizationRequest } from "@dwk/solid-oidc";
-import { beforeEach, expect, test } from "vitest";
+import { beforeEach, expect, test, vi } from "vitest";
 import {
   newPostObjectIri,
   notifyLinkedSitesOfRemoval,
@@ -1508,6 +1508,45 @@ test("websub hub: a publish ping for a foreign topic is rejected (400)", async (
   expect(response.status).toBe(400);
 });
 
+test("websub hub: a feed that the home page links to is a topic, at any path (#2774)", async () => {
+  const home = `<!doctype html><html><head>
+    <link rel="alternate" type="application/rss+xml" href="/feed.xml">
+    <link rel="Alternate home" type="Application/Atom+XML" href="https://owner.example/blog/index.xml#top">
+    <link rel="alternate" type="application/feed+json" href="https://elsewhere.example/feed.json">
+    <link rel="alternate" type="application/rss+xml" href="/?feed=rss2&amp;lang=en">
+    <!-- <link rel="alternate" type="application/rss+xml" href="/old.xml"> -->
+    <link rel="alternate" hreflang="de" href="/de/">
+    <link rel="stylesheet" type="application/rss+xml" href="/not-a-feed.xml">
+  </head><body></body></html>`;
+  const env = { ...testEnv, ASSETS: makeFakeAssets({ "/": { status: 200, body: home } }) };
+  const status = async (fields: Record<string, string>, workerEnv: WorkerEnv = env) =>
+    (await worker.fetch(websubForm(fields), workerEnv, createExecutionContext())).status;
+  const publish = (topic: string, workerEnv?: WorkerEnv) =>
+    status({ "hub.mode": "publish", "hub.url": topic }, workerEnv);
+
+  expect(await publish("https://owner.example/feed.xml")).toBe(202);
+  expect(await publish("https://owner.example/blog/index.xml")).toBe(202);
+  expect(await publish("https://owner.example/?feed=rss2&lang=en")).toBe(202);
+  expect(
+    await status({
+      "hub.mode": "subscribe",
+      "hub.callback": "https://subscriber.example/callback",
+      "hub.topic": "https://owner.example/feed.xml",
+    }),
+  ).toBe(202);
+  // The template's own feeds stay topics.
+  expect(await publish("https://owner.example/rss.xml")).toBe(202);
+
+  expect(await publish("https://elsewhere.example/feed.json")).toBe(400);
+  expect(await publish("https://owner.example/de/")).toBe(400);
+  expect(await publish("https://owner.example/old.xml")).toBe(400);
+  expect(await publish("https://owner.example/not-a-feed.xml")).toBe(400);
+  // A home page that can't be read adds no topic.
+  const noHome = { ...testEnv, ASSETS: makeFakeAssets({}) };
+  expect(await publish("https://owner.example/feed.xml", noHome)).toBe(400);
+  expect(await publish("https://owner.example/rss.xml", noHome)).toBe(202);
+});
+
 test("websub hub: a non-POST method gets 405 with Allow: POST", async () => {
   const response = await fetchWorker(new Request("https://owner.example/websub", { method: "GET" }));
   expect(response.status).toBe(405);
@@ -2148,7 +2187,7 @@ test("micropub-to-activitypub fan-out: a successful create lands a Note in the o
   expect(outboxPage.orderedItems?.some((item) => item.object?.content?.includes("Hello, fediverse"))).toBe(true);
 });
 
-test("micropub-to-activitypub fan-out: an mf2 rich-text content object publishes its value, not \"[object Object]\"", async () => {
+test("micropub-to-activitypub fan-out: an mf2 rich-text content object publishes its HTML, not \"[object Object]\"", async () => {
   const { token, keyPair } = await mintAccessToken("create");
   const url = "https://owner.example/micropub";
   const ctx = createExecutionContext();
@@ -2162,7 +2201,7 @@ test("micropub-to-activitypub fan-out: an mf2 rich-text content object publishes
     body: JSON.stringify({
       type: ["h-entry"],
       // mf2 rich-text content shape: { html, value } — not a plain string. @dwk/micropub accepts
-      // this form; the fan-out must extract `.value`, never `String(...)`-coerce the object.
+      // this form; the fan-out must take the author's HTML, never `String(...)`-coerce the object.
       properties: { content: [{ html: "<p>Hello, <b>rich</b> fediverse</p>", value: "Hello, rich fediverse" }] },
     }),
   }), testEnv, ctx);
@@ -2171,7 +2210,7 @@ test("micropub-to-activitypub fan-out: an mf2 rich-text content object publishes
 
   const outboxPageResponse = await fetchWorker(new Request("https://owner.example/users/site/outbox?page=1"));
   const outboxPage = await outboxPageResponse.json() as { orderedItems?: Array<{ object?: { content?: string } }> };
-  expect(outboxPage.orderedItems?.some((item) => item.object?.content?.includes("Hello, rich fediverse"))).toBe(true);
+  expect(outboxPage.orderedItems?.some((item) => item.object?.content === "<p>Hello, <b>rich</b> fediverse</p>")).toBe(true);
   expect(outboxPage.orderedItems?.some((item) => item.object?.content?.includes("[object Object]"))).toBe(false);
 });
 
@@ -2398,6 +2437,200 @@ test("micropub-to-activitypub fan-out (#1240, #1325 review): a form-encoded crea
   ]);
 });
 
+/** Sends one Micropub request, waits for what goes to followers after it, and returns the response. */
+async function sendMicropub(scope: string, body: object | URLSearchParams): Promise<Response> {
+  const { token, keyPair } = await mintAccessToken(scope);
+  const url = "https://owner.example/micropub";
+  const ctx = createExecutionContext();
+  const isForm = body instanceof URLSearchParams;
+  const response = await worker.fetch(new Request(url, {
+    method: "POST",
+    headers: {
+      "content-type": isForm ? "application/x-www-form-urlencoded" : "application/json",
+      authorization: `DPoP ${token}`,
+      DPoP: await dpopProof(url, "POST", keyPair, token),
+    },
+    body: isForm ? body.toString() : JSON.stringify(body),
+  }), testEnv, ctx);
+  await waitOnExecutionContext(ctx);
+  return response;
+}
+
+type OutboxActivity = { type?: string; object?: string | (Record<string, unknown> & { id?: string }) };
+
+/** The newest page of the site's outbox. */
+async function outboxActivities(): Promise<OutboxActivity[]> {
+  const response = await fetchWorker(new Request("https://owner.example/users/site/outbox?page=1"));
+  return (await response.json() as { orderedItems?: OutboxActivity[] }).orderedItems ?? [];
+}
+
+/** What followers got of the Micropub post at `url`. */
+async function federatedPost(url: string | null): Promise<(Record<string, unknown> & { id?: string }) | undefined> {
+  const objects = (await outboxActivities()).map((activity) => activity.object);
+  return objects.find((object) => typeof object === "object" && object.url === url) as
+    (Record<string, unknown> & { id?: string }) | undefined;
+}
+
+test("micropub-to-activitypub fan-out (#1241): a reply names the post it answers, so other servers show it in the thread", async () => {
+  const target = "https://social.example/users/ana/statuses/1";
+  const cite = { type: ["h-cite"], properties: { url: [target] } };
+  const form = new URLSearchParams({ h: "entry", content: "Form reply", "in-reply-to": target });
+  for (const body of [
+    { type: ["h-entry"], properties: { content: ["JSON reply"], "in-reply-to": [target] } },
+    { type: ["h-entry"], properties: { content: ["Cited reply"], "in-reply-to": [cite] } },
+    form,
+  ]) {
+    const response = await sendMicropub("create", body);
+    expect(response.status).toBe(201);
+    expect(await federatedPost(response.headers.get("location"))).toMatchObject({ type: "Note", inReplyTo: target });
+  }
+});
+
+test("micropub-to-activitypub fan-out (#1241): a form that names its action, create, goes out like one that doesn't", async () => {
+  const response = await sendMicropub("create", new URLSearchParams({ h: "entry", action: "create", content: "Named action" }));
+  expect(response.status).toBe(201);
+  expect(await federatedPost(response.headers.get("location"))).toMatchObject({ content: "<p>Named action</p>" });
+});
+
+test("micropub-to-activitypub fan-out (#1241): an article goes out with its title, and a titled post of another kind stays a Note", async () => {
+  const article = await sendMicropub("create", {
+    type: ["h-entry"], properties: { name: ["Bread for beginners"], content: ["Flour, water, salt and time."] },
+  });
+  expect(await federatedPost(article.headers.get("location"))).toMatchObject({
+    type: "Article", name: "Bread for beginners", content: "<p>Flour, water, salt and time.</p>",
+  });
+
+  const bookmark = await sendMicropub("create", {
+    type: ["h-entry"],
+    properties: { name: ["A page"], content: ["Worth a read"], "bookmark-of": ["https://example.com/page"] },
+  });
+  const note = await federatedPost(bookmark.headers.get("location"));
+  expect(note).toMatchObject({ type: "Note" });
+  expect(note).not.toHaveProperty("name");
+});
+
+test("micropub-to-activitypub fan-out (#1241): plain text goes out as HTML that shows the same text", async () => {
+  const response = await sendMicropub("create", {
+    type: ["h-entry"], properties: { content: ["One & two\nif a < b\n\nSee https://example.com/a?b=1&c=2."] },
+  });
+  expect((await federatedPost(response.headers.get("location")))?.content).toBe(
+    "<p>One &amp; two<br>if a &lt; b</p>" +
+      '<p>See <a href="https://example.com/a?b=1&amp;c=2">https://example.com/a?b=1&amp;c=2</a>.</p>',
+  );
+});
+
+test("micropub-to-activitypub fan-out (#1241): a deleted post is taken back from followers", async () => {
+  for (const [name, deletion] of [
+    ["json", (url: string) => ({ action: "delete", url })],
+    ["form", (url: string) => new URLSearchParams({ action: "delete", url })],
+  ] as const) {
+    const created = await sendMicropub("create", { type: ["h-entry"], properties: { content: [`Goes away: ${name}`] } });
+    const url = created.headers.get("location")!;
+    const objectId = (await federatedPost(url))?.id;
+    expect(objectId).toMatch(/^https:\/\/owner\.example\/users\/site\/outbox\/[0-9a-f-]{36}\/object$/);
+
+    expect((await sendMicropub("delete", deletion(url))).ok).toBe(true);
+    const deletes = (await outboxActivities()).filter(({ type, object }) =>
+      type === "Delete" && (typeof object === "string" ? object : object?.id) === objectId);
+    expect(deletes).toHaveLength(1);
+    expect(deletes[0].object).toEqual({ id: objectId, type: "Tombstone" });
+    const served = await fetchWorker(new Request(objectId!, { headers: { accept: "application/activity+json" } }));
+    expect(served.status).toBe(410);
+  }
+});
+
+test("micropub-to-activitypub fan-out (#1241): a delete says nothing to followers about a post they never got", async () => {
+  const countDeletes = async () => (await outboxActivities()).filter(({ type }) => type === "Delete").length;
+  const before = await countDeletes();
+  const created = await sendMicropub("create", {
+    type: ["h-entry"], properties: { content: ["Contacts only"], visibility: ["contacts"] },
+  });
+  expect((await sendMicropub("delete", { action: "delete", url: created.headers.get("location")! })).ok).toBe(true);
+  expect(await countDeletes()).toBe(before);
+});
+
+/** How many activities of each type the outbox lists that hold `text`. */
+async function outboxTypesWith(text: string): Promise<string[]> {
+  return (await outboxActivities()).filter((activity) => JSON.stringify(activity).includes(text)).map(({ type }) => type!).reverse();
+}
+
+test("micropub-to-activitypub fan-out: only a published public post goes to followers", async () => {
+  for (const [text, extra] of [
+    ["Kept: draft", { "post-status": ["draft"] }],
+    ["Kept: private", { visibility: ["private"] }],
+    ["Kept: unlisted", { visibility: ["unlisted"] }],
+    ["Kept: contacts", { visibility: ["contacts"] }],
+    ["Kept: private draft", { "post-status": ["draft"], visibility: ["private"] }],
+  ] as const) {
+    const json = await sendMicropub("create draft", { type: ["h-entry"], properties: { content: [text], ...extra } });
+    expect(json.status).toBe(201);
+    const form = new URLSearchParams({ h: "entry", content: text });
+    for (const [name, [value]] of Object.entries(extra)) form.set(name, value);
+    expect((await sendMicropub("create draft", form)).status).toBe(201);
+    expect(await outboxTypesWith(text)).toEqual([]);
+  }
+});
+
+test("micropub-to-activitypub fan-out: a draft goes to followers when its owner publishes it, and an edit follows it", async () => {
+  const created = await sendMicropub("create draft", {
+    type: ["h-entry"], properties: { content: ["Draft bread"], "post-status": ["draft"] },
+  });
+  const url = created.headers.get("location")!;
+  const update = (replace: Record<string, unknown[]>) => sendMicropub("update", { action: "update", url, replace });
+
+  expect((await update({ content: ["Better draft bread"] })).ok).toBe(true);
+  expect(await outboxTypesWith("draft bread")).toEqual([]);
+
+  expect((await update({ "post-status": ["published"] })).ok).toBe(true);
+  expect(await outboxTypesWith("Better draft bread")).toEqual(["Create"]);
+  expect(await federatedPost(url)).toMatchObject({ type: "Note", content: "<p>Better draft bread</p>" });
+
+  expect((await update({ content: ["Published bread"] })).ok).toBe(true);
+  expect(await outboxTypesWith("Published bread")).toContain("Update");
+});
+
+test("micropub-to-activitypub fan-out: what the owner removes from a post is gone from the outbox too", async () => {
+  const served = (id: string) => fetchWorker(new Request(id, { headers: { accept: "application/activity+json" } }));
+  const created = await sendMicropub("create", {
+    type: ["h-entry"],
+    properties: {
+      name: ["A title to remove"], content: ["Photo to remove"], photo: ["https://media.example/regret.jpg"],
+      "in-reply-to": ["https://social.example/users/ana/statuses/2"],
+    },
+  });
+  const url = created.headers.get("location")!;
+  const id = (await federatedPost(url))!.id!;
+  const before = await (await served(id)).json();
+  expect(before).toMatchObject({ attachment: [{ type: "Image" }], inReplyTo: "https://social.example/users/ana/statuses/2" });
+
+  const remove = (properties: string[]) => sendMicropub("update", { action: "update", url, delete: properties });
+  expect((await remove(["photo", "in-reply-to", "name"])).ok).toBe(true);
+  const after = (await (await served(id)).json()) as Record<string, unknown>;
+  expect(after.content).toBe("<p>Photo to remove</p>");
+  expect(after.attachment ?? []).toEqual([]);
+  expect(after.inReplyTo ?? null).toBeNull();
+  expect(after.name ?? null).toBeNull();
+
+  // With nothing left to show, the post is taken back.
+  expect((await remove(["content"])).ok).toBe(true);
+  expect((await served(id)).status).toBe(410);
+});
+
+test("micropub-to-activitypub fan-out: a post that stops being public is taken back from followers", async () => {
+  for (const [name, replace] of [
+    ["draft", { "post-status": ["draft"] }],
+    ["private", { visibility: ["private"] }],
+    ["contacts", { visibility: ["contacts"] }],
+  ] as const) {
+    const created = await sendMicropub("create", { type: ["h-entry"], properties: { content: [`Hidden later: ${name}`] } });
+    const url = created.headers.get("location")!;
+    const objectId = (await federatedPost(url))!.id!;
+    expect((await sendMicropub("update", { action: "update", url, replace })).ok).toBe(true);
+    const served = await fetchWorker(new Request(objectId, { headers: { accept: "application/activity+json" } }));
+    expect(served.status).toBe(410);
+  }
+});
+
 test("micropub-to-activitypub fan-out: never fires when ActivityPub isn't provisioned", async () => {
   const { AP_PUBLISH_TOKEN: _unusedToken, ...envWithoutToken } = testEnv;
   const { token, keyPair } = await mintAccessToken("create");
@@ -2416,22 +2649,32 @@ test("micropub-to-activitypub fan-out: never fires when ActivityPub isn't provis
   expect(response.status).toBe(201);
 });
 
-test("resolveFanOutAddressing (#1565): public/absent visibility always addresses the AS2 Public collection", () => {
-  expect(resolveFanOutAddressing(undefined, [])).toEqual({ to: ["https://www.w3.org/ns/activitystreams#Public"] });
-  expect(resolveFanOutAddressing("public", ["https://mastodon.example/users/friend"])).toEqual({
+test("resolveFanOutAddressing (#1565): a published public post always addresses the AS2 Public collection", () => {
+  expect(resolveFanOutAddressing("published", "public", [])).toEqual({ to: ["https://www.w3.org/ns/activitystreams#Public"] });
+  expect(resolveFanOutAddressing("published", "public", ["https://mastodon.example/users/friend"])).toEqual({
     to: ["https://www.w3.org/ns/activitystreams#Public"],
   });
 });
 
 test("resolveFanOutAddressing (#1565): restricted visibility with linked contacts addresses them blindly, never publicly", () => {
-  expect(resolveFanOutAddressing("contacts", ["https://mastodon.example/users/friend", "https://a.example/users/b"]))
+  expect(resolveFanOutAddressing("published", "contacts", ["https://mastodon.example/users/friend", "https://a.example/users/b"]))
     .toEqual({ bto: ["https://mastodon.example/users/friend", "https://a.example/users/b"] });
+});
+
+test("resolveFanOutAddressing: a draft, and every visibility that isn't public or contacts, addresses nobody", () => {
+  const friend = ["https://mastodon.example/users/friend"];
+  for (const [status, visibility] of [
+    ["draft", "public"], ["draft", "contacts"], ["published", "private"], ["published", "unlisted"],
+    ["published", "something-new"], ["something-new", "public"],
+  ]) {
+    expect(resolveFanOutAddressing(status, visibility, friend)).toBeNull();
+  }
 });
 
 test("resolveFanOutAddressing (#1565): restricted visibility with no linked contacts returns null rather than falling back to public", () => {
   // The critical privacy invariant: nobody to `bto` deliver to must skip federation entirely, not
   // default to `{ to: [Public] }` — see the doc comment on `resolveFanOutAddressing`.
-  expect(resolveFanOutAddressing("contacts", [])).toBeNull();
+  expect(resolveFanOutAddressing("published", "contacts", [])).toBeNull();
 });
 
 test("micropub-to-activitypub fan-out (#1565): a restricted JSON create with linked contacts delivers via bto, never appears in the public outbox", async () => {
@@ -2969,28 +3212,32 @@ function mastodonForm(path: string, fields: Record<string, string>, headers = {}
 }
 
 /** Registers an app as Ice Cubes does, and asks for the owner's approval. */
-async function mastodonApprovalPage(redirectURI = mastodonCallback, name = "Ice Cubes") {
+async function mastodonApprovalPage(
+  redirectURI = mastodonCallback, name = "Ice Cubes", scope = "read", env = mastodonEnv,
+) {
   const app = await (await mastodonForm("/api/v1/apps", {
-    client_name: name, redirect_uris: redirectURI, scopes: "read",
-  })).json() as { client_id: string; client_secret: string };
+    client_name: name, redirect_uris: redirectURI, scopes: scope,
+  }, {}, env)).json() as { client_id: string; client_secret: string };
   const page = await mastodonFetch(`/oauth/authorize?${new URLSearchParams({
-    client_id: app.client_id, redirect_uri: redirectURI, response_type: "code", scope: "read", state: "s1",
-  })}`);
+    client_id: app.client_id, redirect_uri: redirectURI, response_type: "code", scope, state: "s1",
+  })}`, undefined, env);
   const html = await page.text();
   return { app, page, html, fields: extractHiddenFields(html) };
 }
 
-function approveMastodon(fields: Record<string, string>, password = "correct horse battery staple"): Promise<Response> {
-  return mastodonForm("/oauth/consent", { ...fields, password });
+function approveMastodon(
+  fields: Record<string, string>, password = "correct horse battery staple", env = mastodonEnv,
+): Promise<Response> {
+  return mastodonForm("/oauth/consent", { ...fields, password }, {}, env);
 }
 
 /** Everything up to the app's request for its token, which `redeem` then makes. */
-async function mastodonApproval(extra: Record<string, string> = {}) {
-  const { app, fields } = await mastodonApprovalPage();
-  const approved = await approveMastodon({ ...fields, ...extra });
+async function mastodonApproval(extra: Record<string, string> = {}, scope = "read", env = mastodonEnv) {
+  const { app, fields } = await mastodonApprovalPage(mastodonCallback, "Ice Cubes", scope, env);
+  const approved = await approveMastodon({ ...fields, ...extra }, undefined, env);
   expect(approved.status).toBe(303);
   const location = new URL(approved.headers.get("location")!);
-  const back = await mastodonFetch(location.pathname + location.search);
+  const back = await mastodonFetch(location.pathname + location.search, undefined, env);
   expect(back.status).toBe(302);
   const callback = new URL(back.headers.get("location")!);
   expect(callback.href.startsWith(mastodonCallback)).toBe(true);
@@ -2998,16 +3245,17 @@ async function mastodonApproval(extra: Record<string, string> = {}) {
   return () => mastodonForm("/oauth/token", {
     grant_type: "authorization_code", code: callback.searchParams.get("code")!,
     client_id: app.client_id, client_secret: app.client_secret, redirect_uri: mastodonCallback,
-  });
+  }, {}, env);
 }
 
-async function mastodonSignIn(extra: Record<string, string> = {}): Promise<string> {
-  const issued = await (await mastodonApproval(extra))();
+async function mastodonSignIn(extra: Record<string, string> = {}, scope = "read", env = mastodonEnv): Promise<string> {
+  const issued = await (await mastodonApproval(extra, scope, env))();
   expect(issued.status).toBe(200);
   return (await issued.json() as { access_token: string }).access_token;
 }
 
-const readAs = (token: string, path: string) => mastodonFetch(path, { headers: { authorization: `Bearer ${token}` } });
+const readAs = (token: string, path: string, env = mastodonEnv) =>
+  mastodonFetch(path, { headers: { authorization: `Bearer ${token}` } }, env);
 
 test("Mastodon API: answers 404 until the owner turns it on, and 503 without what it needs (#2687)", async () => {
   const paths = ["/api/v1/instance", "/api/v2/instance", "/oauth/authorize"];
@@ -3038,11 +3286,47 @@ test("Mastodon API: an app signs in with the owner's password and reads the acco
   expect((await mastodonFetch("/api/v1/timelines/home")).status).toBe(401);
 });
 
+test("Mastodon API: an app that only signs people in asks who the owner is", async () => {
+  const { html } = await mastodonApprovalPage(mastodonCallback, "Sign-in", "profile");
+  expect(html).toContain("see this account's name, address and picture. It can't read posts");
+  expect(html).not.toContain("timeline");
+  const token = await mastodonSignIn({}, "profile");
+  for (const method of ["GET", "POST"]) {
+    const owner = await mastodonFetch("/oauth/userinfo", { method, headers: { authorization: `Bearer ${token}` } });
+    expect(owner.status, method).toBe(200);
+    expect(await owner.json(), method).toMatchObject({ preferred_username: "alice", profile: "https://owner.example/" });
+    expect((await mastodonFetch("/oauth/userinfo", { method })).status, method).toBe(401);
+  }
+});
+
+test("Mastodon API: an open app gets new posts through a WebSocket", async () => {
+  const headers = { authorization: `Bearer ${await mastodonSignIn()}`, upgrade: "websocket" };
+  const response = await mastodonFetch("/api/v1/streaming?stream=user", { headers });
+  expect(response.status).toBe(101);
+  response.webSocket!.accept();
+  response.webSocket!.close(1000);
+});
+
 test("Mastodon API: a web app may read it from its own address (#2687)", async () => {
   const preflight = await mastodonFetch("/api/v1/timelines/home", { method: "OPTIONS" });
   expect(preflight.status).toBe(204);
   expect(preflight.headers.get("access-control-allow-origin")).toBe("*");
   expect((await mastodonFetch("/oauth/token", { method: "OPTIONS" })).status).toBe(204);
+});
+
+test("Mastodon API: an app can sign out after its address reached the sign-in limit", async () => {
+  const token = await mastodonSignIn();
+  const { app } = await mastodonApprovalPage();
+  const address = { "CF-Connecting-IP": "203.0.113.88" };
+  for (let request = 1; request <= 20; request += 1) await mastodonForm("/oauth/token", {}, address);
+  expect((await mastodonForm("/oauth/token", {}, address)).status).toBe(429);
+
+  const signOut = { client_id: app.client_id, client_secret: app.client_secret, token };
+  for (let request = 1; request <= 20; request += 1) {
+    expect((await mastodonForm("/oauth/revoke", signOut, address)).status, `request ${request}`).toBe(200);
+  }
+  expect((await readAs(token, "/api/v1/accounts/verify_credentials")).status).toBe(401);
+  expect((await mastodonForm("/oauth/revoke", signOut, address)).status).toBe(429);
 });
 
 test("Mastodon API: the approval page names the app and where it goes, and can return to it (#2687)", async () => {
@@ -3128,6 +3412,249 @@ test("Mastodon API: the API catalog lists it only while it is on (#2687)", async
   for (const env of [testEnv, { ...mastodonEnv, SOCIAL_KV: undefined } as WorkerEnv]) {
     expect(await anchors(env)).not.toContain("https://owner.example/api/v1/instance");
   }
+});
+
+/** The site with changes from Mastodon apps turned on at `since`. */
+const writableEnv = (since: string) => ({ ...mastodonEnv, MASTODON_API_WRITES_SINCE: since }) as WorkerEnv;
+const everyScope = "read write follow push";
+
+test("Mastodon API: with changes on, an app that the owner approved posts and edits the profile", async () => {
+  const env = writableEnv("2026-12-01T00:00:00Z");
+  const page = async (scope: string, site: WorkerEnv) =>
+    (await mastodonApprovalPage(mastodonCallback, "Ice Cubes", scope, site)).html;
+  expect(await page(everyScope, env)).toContain("<strong>post, reply, follow, report, block accounts or whole servers, and change the profile</strong>");
+  expect(await page("read", env)).toContain("It can't post or change anything.");
+  expect(await page(everyScope, mastodonEnv)).toContain("It can't post or change anything.");
+
+  const reader = await mastodonSignIn({}, "read", env);
+  const token = await mastodonSignIn({}, everyScope, env);
+  const change = (path: string, fields: Record<string, string>, bearer = token, method = "POST") =>
+    mastodonFetch(path, { method, headers: { authorization: `Bearer ${bearer}` }, body: new URLSearchParams(fields) }, env);
+
+  expect((await change("/api/v1/statuses", { status: "Hello from an app" }, reader)).status).toBe(403);
+  const posted = await change("/api/v1/statuses", { status: "Hello from an app" });
+  expect(posted.status, await posted.clone().text()).toBe(200);
+  const outbox = await (await mastodonFetch("/users/site/outbox?page=1", { headers: { accept: "application/activity+json" } }, env)).text();
+  expect(outbox).toContain("Hello from an app");
+
+  const summary = async (site: WorkerEnv) => {
+    const actor = await mastodonFetch("/users/site", { headers: { accept: "application/activity+json" } }, site);
+    return (await actor.json() as { summary: string }).summary;
+  };
+  const before = await summary(env);
+  expect((await change("/api/v1/accounts/update_credentials", { note: "Changed in an app" }, token, "PATCH")).status).toBe(200);
+  expect(await summary(env)).toContain("Changed in an app");
+  // With the setting off again, the site's own profile is back and nothing can post.
+  expect(await summary(mastodonEnv)).toBe(before);
+  expect((await mastodonForm("/api/v1/statuses", { status: "No" }, { authorization: `Bearer ${token}` })).status).toBe(404);
+});
+
+test("Mastodon API: an app quotes a post, and sets who can quote the owner's posts", async () => {
+  const env = writableEnv("2026-12-01T00:00:00Z");
+  const token = await mastodonSignIn({}, everyScope, env);
+  type Post = { id: string; quote_approval: { automatic: string[] }; quote: { state: string; quoted_status: Post } | null };
+  const call = async (method: string, path: string, body?: unknown) => {
+    const response = await mastodonFetch(path, {
+      method,
+      headers: { authorization: `Bearer ${token}`, "content-type": "application/json" },
+      ...(body ? { body: JSON.stringify(body) } : {}),
+    }, env);
+    expect(response.status, `${method} ${path}`).toBe(200);
+    return response.json();
+  };
+  const first = await call("POST", "/api/v1/statuses", { status: "Quote me" }) as Post;
+  const second = await call("POST", "/api/v1/statuses", { status: "I do", quoted_status_id: first.id }) as Post;
+  expect(second.quote).toMatchObject({ state: "accepted", quoted_status: { id: first.id } });
+  expect((await call("GET", `/api/v1/statuses/${first.id}/quotes`) as Post[]).map(({ id }) => id)).toEqual([second.id]);
+  expect(first.quote_approval.automatic).toEqual(["public"]);
+  const closed = await call("PUT", `/api/v1/statuses/${first.id}/interaction_policy`, { quote_approval_policy: "nobody" }) as Post;
+  expect(closed.quote_approval.automatic).toEqual([]);
+});
+
+test("Mastodon API: with changes on, an app sends a picture, and other forms stay small", async () => {
+  const env = writableEnv("2026-12-01T00:00:00Z");
+  const token = await mastodonSignIn({}, everyScope, env);
+  // One red pixel.
+  const png = Uint8Array.from(
+    atob("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8DwHwAFBQIAX8jx0gAAAABJRU5ErkJggg=="),
+    (character) => character.charCodeAt(0));
+  const upload = (path: string, site: WorkerEnv, field = "file", method = "POST") => {
+    const form = new FormData();
+    form.set(field, new File([png], "red.png", { type: "image/png" }));
+    // More than any other form may have.
+    form.set("unused", "x".repeat(20_000));
+    return mastodonFetch(path, { method, headers: { authorization: `Bearer ${token}` }, body: form }, site);
+  };
+  const uploaded = await upload("/api/v2/media", env);
+  expect(uploaded.status, await uploaded.clone().text()).toBe(200);
+  const { url } = await uploaded.json() as { url: string };
+  const picture = await mastodonFetch(new URL(url).pathname, undefined, env);
+  expect(picture.headers.get("content-type")).toBe("image/png");
+  await picture.arrayBuffer();
+  for (const path of ["/api/v1/accounts/update_credentials", "/api/v1/profile"]) {
+    expect((await upload(path, env, "avatar", "PATCH")).status, path).toBe(200);
+    expect((await upload(path, mastodonEnv, "avatar", "PATCH")).status, path).toBe(413);
+  }
+  expect((await upload("/api/v1/statuses", env)).status).toBe(413);
+  expect((await upload("/api/v2/media", mastodonEnv)).status).toBe(413);
+});
+
+test("Mastodon API: an approval from while apps could only read doesn't become one for changes", async () => {
+  const check = "/api/v1/accounts/verify_credentials";
+  const approvedToRead = await mastodonSignIn({}, everyScope);
+  const reader = await mastodonSignIn({}, "read");
+  const unredeemed = await mastodonApproval({}, everyScope);
+  expect((await readAs(approvedToRead, check)).status).toBe(200);
+
+  // The owner turned the setting on before those approvals, and published after them.
+  const env = writableEnv("2026-12-02T00:00:00Z");
+  expect((await readAs(approvedToRead, check, env)).status).toBe(401);
+  expect((await readAs(reader, check, env)).status).toBe(200);
+  expect((await unredeemed()).status).toBe(400);
+
+  // An approval after that stays, also in an isolate that has not seen the setting yet.
+  const writer = await mastodonSignIn({}, everyScope, env);
+  const anotherIsolate = { ...env, AUTH_DB: new Proxy(testEnv.AUTH_DB, {
+    get: (db, name) => { const value = Reflect.get(db, name); return typeof value === "function" ? value.bind(db) : value; },
+  }) } as WorkerEnv;
+  expect((await readAs(writer, check, anotherIsolate)).status).toBe(200);
+  // Off and on again: the setting has a new time.
+  expect((await readAs(writer, check, writableEnv("2026-12-03T00:00:00Z"))).status).toBe(401);
+});
+
+const postAs = (token: string, env: WorkerEnv) =>
+  mastodonForm("/api/v1/statuses", { status: "Hello" }, { authorization: `Bearer ${token}` }, env);
+
+test("Mastodon API: an earlier setting that comes back doesn't turn a read-only approval into one for changes", async () => {
+  const env = writableEnv("2026-12-04T00:00:00Z");
+  expect((await postAs(await mastodonSignIn({}, everyScope, env), env)).status).toBe(200);
+
+  // Changes are off, and the owner approves an app that asks for all access.
+  const approvedToRead = await mastodonSignIn({}, everyScope);
+  const reader = await mastodonSignIn({}, "read");
+  // The owner goes back to the earlier version of the site.
+  expect((await postAs(approvedToRead, env)).status).toBe(401);
+  expect((await readAs(reader, "/api/v1/accounts/verify_credentials", env)).status).toBe(200);
+  expect((await postAs(await mastodonSignIn({}, everyScope, env), env)).status).toBe(200);
+});
+
+test("Mastodon API: an approval counts only for what its page said", async () => {
+  const writable = writableEnv("2026-12-05T00:00:00Z");
+  for (const [before, after, says] of [
+    [mastodonEnv, writable, "change the profile</strong>"],
+    [writable, mastodonEnv, "It can't post or change anything."],
+  ] as const) {
+    // The publish comes while the page is open, or just after the owner approved the app.
+    for (const consentEnv of [after, before]) {
+      const { fields } = await mastodonApprovalPage(mastodonCallback, "Ice Cubes", everyScope, before);
+      const approved = await approveMastodon(fields, undefined, consentEnv);
+      const location = new URL(approved.headers.get("location")!);
+      const again = await mastodonFetch(location.pathname + location.search, undefined, after);
+      expect(again.status).toBe(200);
+      const html = await again.text();
+      expect(html).toContain(says);
+      // The owner approves what the page says now.
+      const next = new URL((await approveMastodon(extractHiddenFields(html), undefined, after)).headers.get("location")!);
+      expect((await mastodonFetch(next.pathname + next.search, undefined, after)).status).toBe(302);
+    }
+  }
+});
+
+test("Mastodon API: a setting that is not a past time leaves the API read-only", async () => {
+  for (const value of ["", "true", "2026-13-01T00:00:00Z", "2999-01-01T00:00:00Z"]) {
+    const { html } = await mastodonApprovalPage(mastodonCallback, "Ice Cubes", everyScope, writableEnv(value));
+    expect(html, value).toContain("It can't post or change anything.");
+  }
+});
+
+test("Mastodon API: an app gets push notifications only with a usable key", async () => {
+  const { x, y, d } = { x: "TxlOPVrcLOll3ZGWHihz77vkfFKxVsV7Ho6yDuX0FYM", y: "bGMp1HFSpRabVnMPlhkxoWUzEsBROXXmCBXauJ74tac", d: "aaLq1jTu0Pad9mZHYDb3FjNKCHkSEr7Jt5r-6GDg6KY" };
+  const key = { kty: "EC", crv: "P-256", x, y, d };
+  const vapid = async (secret: string | undefined) => {
+    const instance = await mastodonFetch("/api/v2/instance", undefined, { ...mastodonEnv, WEB_PUSH_KEY: secret } as WorkerEnv);
+    expect(instance.status).toBe(200);
+    return (await instance.json() as { configuration: { vapid?: { public_key: string } } }).configuration.vapid?.public_key;
+  };
+  // The public half, as an uncompressed point.
+  expect(await vapid(JSON.stringify(key))).toMatch(/^B[A-Za-z0-9_-]{86}=?$/);
+  expect(await vapid(undefined)).toBeFalsy();
+  const error = vi.spyOn(console, "error").mockImplementation(() => {});
+  expect(await vapid("not a key")).toBeFalsy();
+  expect(await vapid(JSON.stringify({ kty: "EC", crv: "P-256", x, y }))).toBeFalsy();
+  expect(error).toHaveBeenCalledWith(expect.stringContaining("WEB_PUSH_KEY"));
+  error.mockRestore();
+});
+
+test("ActivityPub: the actor and the owner's apps show when the account was made", async () => {
+  const env = { ...mastodonEnv, AP_PUBLISHED: "2026-10-21T17:03:01Z" } as WorkerEnv;
+  const published = async (site: WorkerEnv) => {
+    const actor = await mastodonFetch("/users/site", { headers: { accept: "application/activity+json" } }, site);
+    return (await actor.json() as { published?: string }).published;
+  };
+  expect(await published(env)).toBe("2026-10-21T17:03:01.000Z");
+  expect(await published(mastodonEnv)).toBeUndefined();
+  expect(await published({ ...env, AP_PUBLISHED: "soon" } as WorkerEnv)).toBeUndefined();
+  const token = await mastodonSignIn();
+  const account = await (await readAs(token, "/api/v1/accounts/verify_credentials", env)).json() as { created_at: string };
+  expect(account.created_at).toContain("2026-10-21");
+});
+
+// --- Following or answering from another fediverse site ---------------------------------------
+
+const interaction = `/authorize_interaction?uri=${encodeURIComponent("https://social.example/@bob")}`;
+const signInToInteract = (fields: Record<string, string>, env = testEnv) => mastodonForm("/authorize_interaction/sign-in", fields, {}, env);
+
+test("remote interaction: WebFinger names the page, only on a site where the owner can sign in", async () => {
+  const templates = async (env: WorkerEnv) => {
+    const answer = await mastodonFetch("/.well-known/webfinger?resource=acct:site@owner.example", undefined, env);
+    const { links } = await answer.json() as { links: { rel: string; template?: string }[] };
+    return links.filter((link) => link.template).map((link) => [link.rel, link.template]);
+  };
+  expect(await templates(testEnv)).toContainEqual(
+    ["http://ostatus.org/schema/1.0/subscribe", "https://owner.example/authorize_interaction?uri={uri}"]);
+  const noPassword: WorkerEnv = { ...testEnv, INDIEAUTH_OWNER_PASSWORD: "" };
+  expect(await templates(noPassword)).toEqual([]);
+  expect((await mastodonFetch(interaction, undefined, noPassword)).status).toBe(503);
+  expect((await signInToInteract({}, noPassword)).status).toBe(503);
+});
+
+test("remote interaction: nothing is looked up or shown before the owner signs in", async () => {
+  const lookup = vi.spyOn(globalThis, "fetch");
+  const forged = `__Host-interaction=${Math.floor(Date.now() / 1000) + 600}.${"A".repeat(43)}`;
+  for (const cookie of ["", forged]) {
+    for (const method of ["GET", "POST"]) {
+      const response = await mastodonFetch(interaction, { method, headers: { cookie } }, testEnv);
+      expect(response.status).toBe(401);
+      expect(await response.text()).toContain('name="password"');
+    }
+  }
+  expect((await signInToInteract({ password: "wrong", query: "" })).headers.get("set-cookie")).toBeNull();
+  expect(lookup).not.toHaveBeenCalled();
+  lookup.mockRestore();
+});
+
+test("remote interaction: the owner signs in once, and a new password ends it", async () => {
+  const page = await (await mastodonFetch(interaction, undefined, testEnv)).text();
+  const signedIn = await signInToInteract({ ...extractHiddenFields(page), password: "correct horse battery staple" });
+  expect(signedIn.status).toBe(303);
+  expect(signedIn.headers.get("location")).toBe(`https://owner.example${interaction}`);
+  const setCookie = signedIn.headers.get("set-cookie") ?? "";
+  expect(setCookie).toMatch(/^__Host-interaction=[^;]+; Path=\/; Max-Age=86400; HttpOnly; Secure; SameSite=Lax$/);
+  const cookie = setCookie.split(";")[0];
+
+  const lookup = vi.spyOn(globalThis, "fetch").mockRejectedValue(new TypeError("no network in tests"));
+  // Signed in: the page now looks the account up.
+  expect((await mastodonFetch(interaction, { headers: { cookie } }, testEnv)).status).not.toBe(401);
+  expect(lookup).toHaveBeenCalled();
+  lookup.mockRestore();
+  const changed = { ...testEnv, INDIEAUTH_OWNER_PASSWORD: "a new password" } as WorkerEnv;
+  expect((await mastodonFetch(interaction, { headers: { cookie } }, changed)).status).toBe(401);
+});
+
+test("remote interaction: the sign-in goes back only to its own page", async () => {
+  const response = await signInToInteract({ password: "correct horse battery staple", query: "//evil.example/?uri=x" });
+  const location = new URL(response.headers.get("location")!);
+  expect([location.origin, location.pathname]).toEqual(["https://owner.example", "/authorize_interaction"]);
 });
 
 test("microsub: 503 when MICROSUB_DB isn't bound", async () => {

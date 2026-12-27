@@ -60,11 +60,11 @@ public protocol WritingHelpAssisting: Sendable {
     ) async -> WritingHelpOutcome
 }
 
-/// `nil` below the Xcode-27 toolchain — callers hide/disable the feature (pattern:
+/// `nil` on a platform without FoundationModels — callers hide/disable the feature (pattern:
 /// `CopyEditAuditorFactory`).
 public enum WritingHelpAssistantFactory {
     public static func makeDefault() -> (any WritingHelpAssisting)? {
-        #if compiler(>=6.4) && canImport(FoundationModels)
+        #if canImport(FoundationModels)
         return FoundationModelWritingHelpAssistant()
         #else
         return nil
@@ -72,7 +72,7 @@ public enum WritingHelpAssistantFactory {
     }
 }
 
-/// Pure prompt builder — no FM dependency, unit-tested directly regardless of toolchain.
+/// Pure prompt builder — no FM dependency, unit-tested directly on every platform.
 public enum WritingHelpPrompt {
     public static func build(instruction: String, text: String, preamble: String?) -> String {
         let base = """
@@ -90,9 +90,9 @@ public enum WritingHelpPrompt {
     }
 }
 
-// Gated to the Xcode-27 toolchain (FoundationModels absent at runtime on CI, #128) and to
-// canImport for genuine off-Darwin portability (cross-platform port design §5).
-#if compiler(>=6.4) && canImport(FoundationModels)
+// Gated on canImport: FoundationModels exists only on Apple platforms (cross-platform port
+// design §5).
+#if canImport(FoundationModels)
 
 /// The production `WritingHelpAssisting`. Goes through `ContentAssistantFactory`/`ContentAssistant`
 /// (not a concrete `FoundationModelAssistant` directly) — writing help needs no vision input,

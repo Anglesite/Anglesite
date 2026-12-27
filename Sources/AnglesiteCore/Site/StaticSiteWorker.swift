@@ -14,7 +14,8 @@ import Foundation
 /// (``AppOwnedScriptsGate``) can't disagree. An EmDash site isn't covered here: its Worker code is
 /// always the app's (#2177).
 public enum StaticSiteWorker {
-    /// The Worker's entry. A site without this file has no Worker of Anglesite's, and gets none.
+    /// The Worker's entry. A site without this file has no Worker of Anglesite's, and gets one only
+    /// when its owner says so (``add(replacing:sourceDirectory:configDirectory:templateDirectory:gitCommitBatch:)``).
     public static let entryPath = "worker/worker.ts"
 
     /// Why a site keeps the Worker code it has, and the packages that go with it.
@@ -24,7 +25,8 @@ public enum StaticSiteWorker {
         case packages([String])
         /// The site's `tsconfig.json` can't be changed to leave `worker/` out.
         case typeScriptSettings
-        /// The site's `prebuild` script can't be changed to write the files the Worker imports.
+        /// The site's `package.json` can't be changed so that its build writes the files the Worker
+        /// imports.
         case buildScript
     }
 
@@ -97,8 +99,7 @@ public enum StaticSiteWorker {
 
     /// `offers` for a site that keeps its older Worker code: without the packages that the code runs
     /// on, is checked against, or is tested with. The site still gets all the others, which the
-    /// app-owned `scripts/` and `src/lib/` need, and ``publishPackages``. It keeps the packages that
-    /// the app no longer uses too, because the older code is tested with one of them.
+    /// app-owned `scripts/` and `src/lib/` need, and ``publishPackages``.
     static func withoutWorkerPackages(_ offers: DependencySyncOffers) -> DependencySyncOffers {
         func isWorkers(_ name: String) -> Bool {
             if publishPackages.contains(name) { return false }
@@ -106,12 +107,11 @@ public enum StaticSiteWorker {
         }
         return DependencySyncOffers(
             updates: offers.updates.filter { !isWorkers($0.name) },
-            additions: offers.additions.filter { !isWorkers($0.name) },
-            heldUpdates: offers.heldUpdates, overrides: offers.overrides)
+            additions: offers.additions.filter { !isWorkers($0.name) })
     }
 
-    /// What every site publishes with (#2081), whatever Worker code it has: without them the
-    /// publish stops (``CloudflareInvocation/cfMissingReason``).
+    /// What a site's Worker is bundled with (#2081), whatever code it has: without them the publish
+    /// stops (``CloudflareInvocation/cfMissingReason``). The upload uses the app's own `cf`.
     static let publishPackages: Set<String> = ["cf", "@cloudflare/vite-plugin"]
 
     /// The packages in the `types` of the template's `worker/tsconfig.json`. A site without one of
@@ -248,13 +248,41 @@ public enum StaticSiteWorker {
     }
 
     /// `package` (a `package.json`) with the scripts in ``importWriters`` at the end of its
-    /// `prebuild` script. `nil` when it has no such script, or the edit isn't safe.
+    /// `prebuild` script, which npm runs before `build`. A site that comes from elsewhere can have no
+    /// such script, and gets one (#2773). `nil` when it has no scripts, or the edit isn't safe.
     static func writingWorkerImports(_ package: String) -> String? {
-        guard let old = prebuild(package), !old.isEmpty else { return nil }
+        guard let old = prebuild(package) else { return addingPrebuild(importCommands(importWriters), to: package) }
+        guard !old.isEmpty else { return nil }
         let missing = importWriters.filter { !old.contains($0) }
         if missing.isEmpty { return package }
-        let new = ([old] + missing.map { "npx tsx \($0)" }).joined(separator: " && ")
         return EmDashBuildMigration.updatingScripts(
-            [EmDashBuildMigration.ScriptChange(name: "prebuild", old: old, new: new)], in: package)
+            [EmDashBuildMigration.ScriptChange(
+                name: "prebuild", old: old, new: "\(old) && \(importCommands(missing))")],
+            in: package)
+    }
+
+    private static func importCommands(_ scripts: [String]) -> String {
+        scripts.map { "npx tsx \($0)" }.joined(separator: " && ")
+    }
+
+    /// `package` with a `prebuild` script before its other scripts; every other byte stays. `nil`
+    /// when it has no scripts, or has a `prebuild` that isn't text.
+    private static func addingPrebuild(_ command: String, to package: String) -> String? {
+        func scripts(_ text: String) -> [String: Any]? {
+            ((try? JSONSerialization.jsonObject(with: Data(text.utf8))) as? [String: Any])?["scripts"] as? [String: Any]
+        }
+        guard let before = scripts(package), before["prebuild"] == nil else { return nil }
+        // The first name in the list keeps its place in the line, so the new one gets the same.
+        guard let pattern = try? NSRegularExpression(pattern: #""scripts"\s*:\s*\{(\s*)(?=")"#) else { return nil }
+        for match in pattern.matches(in: package, range: NSRange(package.startIndex..., in: package)) {
+            guard let space = Range(match.range(at: 1), in: package) else { continue }
+            var updated = package
+            updated.insert(contentsOf: "\(package[space])\"prebuild\": \"\(command)\",", at: space.lowerBound)
+            // Another object in the file can have a list with this name.
+            guard var after = scripts(updated), after.removeValue(forKey: "prebuild") as? String == command,
+                  NSDictionary(dictionary: after).isEqual(to: before) else { continue }
+            return updated
+        }
+        return nil
     }
 }

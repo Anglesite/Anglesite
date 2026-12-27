@@ -11,7 +11,7 @@ public enum RegistrarOperationError: Error, Equatable, Sendable {
     /// The connection failed before the request reached Cloudflare, so nothing was bought
     /// (#2454 review). `detail` is for Show Details.
     case connection(detail: String)
-    /// A registration was sent and no clear answer came back, so it may have gone through
+    /// A registration or a renewal change was sent and no clear answer came back, so it may have gone through
     /// (#2454 review). `detail` is for Show Details.
     case writeUnconfirmed(detail: String)
 
@@ -24,12 +24,24 @@ public enum RegistrarOperationError: Error, Equatable, Sendable {
     }
 }
 
-/// Domain search/check/register operations, centralizing token lookup so `BuyDomainModel`
-/// doesn't do its own — mirrors `DomainOperationsService`'s role for DNS operations.
+/// Domain search/check/register/renewal operations, centralizing token lookup so `BuyDomainModel`
+/// and `ConnectDomainModel` don't do their own — mirrors `DomainOperationsService`'s role for DNS operations.
 public protocol RegistrarOperationsService: Sendable {
     func searchDomains(query: String) async -> Result<[String], RegistrarOperationError>
     func checkDomainAvailability(domains: [String]) async -> Result<[RegistrarDomainCheck], RegistrarOperationError>
-    func registerDomain(name: String) async -> Result<RegistrarRegistrationOutcome, RegistrarOperationError>
+    /// Buys `name` for one year. `autoRenew` is the owner's answer to whether Cloudflare renews the domain, and
+    /// charges for it, each year (#2778). There is no default, so no caller can leave it out.
+    func registerDomain(name: String, autoRenew: Bool) async -> Result<RegistrarRegistrationOutcome, RegistrarOperationError>
+    /// Finds the account's registration that `hostname` belongs to: `hostname` itself, or for a
+    /// subdomain such as `www.example.com` the domain above it (#2778).
+    ///
+    /// - Parameter hostname: The site's address.
+    /// - Returns: The registration, or `nil` when the account has registered no such domain, for
+    ///   example because the owner bought it from another company.
+    func registration(forHostname hostname: String) async -> Result<RegistrarRegistration?, RegistrarOperationError>
+    /// Turns automatic renewal on or off for `domain`, which must be the
+    /// ``RegistrarRegistration/domain`` of a registration in the account (#2778).
+    func setAutoRenew(domain: String, enabled: Bool) async -> Result<RegistrarRegistrationOutcome, RegistrarOperationError>
 }
 
 /// The production ``RegistrarOperationsService``, backed by the Cloudflare HTTP client. Every
@@ -69,12 +81,51 @@ public struct RegistrarOperations: RegistrarOperationsService {
         }
     }
 
-    public func registerDomain(name: String) async -> Result<RegistrarRegistrationOutcome, RegistrarOperationError> {
+    public func registerDomain(
+        name: String, autoRenew: Bool
+    ) async -> Result<RegistrarRegistrationOutcome, RegistrarOperationError> {
         guard let token = await tokenProvider() else { return .failure(.noToken) }
         do {
-            return .success(try await writer.registerDomain(name: name, apiToken: token))
+            return .success(try await writer.registerDomain(name: name, autoRenew: autoRenew, apiToken: token))
         } catch {
             return .failure(RegistrarOperationError(CloudflareFailureKind.classify(error, isWrite: true)))
         }
+    }
+
+    public func registration(
+        forHostname hostname: String
+    ) async -> Result<RegistrarRegistration?, RegistrarOperationError> {
+        guard let token = await tokenProvider() else { return .failure(.noToken) }
+        do {
+            for domain in Self.registrableCandidates(for: hostname) {
+                if let found = try await reader.registration(domain: domain, apiToken: token) {
+                    return .success(found)
+                }
+            }
+            return .success(nil)
+        } catch {
+            return .failure(RegistrarOperationError(CloudflareFailureKind.classify(error, isWrite: false)))
+        }
+    }
+
+    public func setAutoRenew(
+        domain: String, enabled: Bool
+    ) async -> Result<RegistrarRegistrationOutcome, RegistrarOperationError> {
+        guard let token = await tokenProvider() else { return .failure(.noToken) }
+        do {
+            return .success(try await writer.setAutoRenew(domain: domain, enabled: enabled, apiToken: token))
+        } catch {
+            return .failure(RegistrarOperationError(CloudflareFailureKind.classify(error, isWrite: true)))
+        }
+    }
+
+    /// `hostname` and each domain above it that still has a dot, longest first:
+    /// `shop.example.com` gives `shop.example.com`, `example.com`. Cloudflare has no list of public
+    /// suffixes to ask, so a name like `co.uk` can be in the result; the account never owns it.
+    static func registrableCandidates(for hostname: String) -> [String] {
+        let labels = hostname.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+            .split(separator: ".")
+        guard labels.count >= 2 else { return [] }
+        return (0...(labels.count - 2)).map { labels[$0...].joined(separator: ".") }
     }
 }

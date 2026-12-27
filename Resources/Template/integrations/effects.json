@@ -285,7 +285,7 @@
     {
       "component": "InfiniteMarquee",
       "title": "Infinite marquee",
-      "ownerDescription": "A row of logos, text, or cards that scrolls continuously and loops.",
+      "ownerDescription": "A row of logos, text, or cards that scrolls continuously and loops, with a pause button for visitors.",
       "category": "backgrounds",
       "aliases": [
         "logos scroll endlessly",
@@ -345,7 +345,7 @@
     {
       "component": "BlobMorph",
       "title": "Blob Morph",
-      "ownerDescription": "An organic blob shape that continuously morphs between rounded shapes.",
+      "ownerDescription": "An organic blob shape that morphs between rounded shapes as visitors scroll.",
       "category": "generativeArt",
       "aliases": [
         "wobbly shape that changes form",
@@ -371,7 +371,7 @@
     {
       "component": "MeshGradient",
       "title": "Mesh Gradient",
-      "ownerDescription": "Soft blurred color blobs that drift slowly, creating an organic gradient mesh.",
+      "ownerDescription": "Soft blurred color blobs that drift as visitors scroll, creating an organic gradient mesh.",
       "category": "generativeArt",
       "aliases": [
         "blurry colors drifting around",
@@ -399,7 +399,7 @@
     {
       "component": "DotGridPulse",
       "title": "Dot Grid Pulse",
-      "ownerDescription": "A grid of dots that pulse in a wave pattern, creating a rhythmic animation.",
+      "ownerDescription": "A grid of dots with a wave that runs through it as visitors scroll.",
       "category": "generativeArt",
       "aliases": [
         "dots light up in a wave",
@@ -631,6 +631,33 @@
         "color": "currentColor"
       },
       "snippet": "---\nimport ScrollProgressTrace from \"../components/effects/ScrollProgressTrace.astro\";\n---\n<ScrollProgressTrace />",
+      "placement": {
+        "kind": "inline",
+        "allowedParents": null
+      }
+    },
+    {
+      "component": "RaisedSign",
+      "title": "Raised Sign",
+      "ownerDescription": "Your business name as raised letters on a wall, with light and shadow that follow the scroll.",
+      "category": "scenes3D",
+      "aliases": [
+        "shop sign with solid letters",
+        "name standing out from the wall",
+        "letters that cast a shadow",
+        "chunky letters lit from the side"
+      ],
+      "keyProps": {
+        "text": "the words on the sign (default: the site's name)",
+        "wall": "theme color of the wall: primary, accent, background, surface or text (default \"primary\")",
+        "letters": "theme color of the letters, same choices (default \"background\")",
+        "depth": "how far the letters stand out: low, medium or high (default \"medium\")",
+        "level": "heading level 1, 2 or 3 (default 2); use 1 when the sign is the page's title"
+      },
+      "props": {
+        "text": "Your business name"
+      },
+      "snippet": "---\nimport RaisedSign from \"../components/effects/RaisedSign.astro\";\n---\n<RaisedSign text=\"Your business name\" />",
       "placement": {
         "kind": "inline",
         "allowedParents": null

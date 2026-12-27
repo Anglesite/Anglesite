@@ -1,9 +1,7 @@
 import SwiftUI
 import AppKit
 import AnglesiteCore
-#if compiler(>=6.4)
 import FoundationModels
-#endif
 
 /// Chat panel UI. Renders the live conversation between the user and the site's
 /// ``ConversationalAssistant`` backed by Foundation Models. Designed to live in a right-hand pane
@@ -539,7 +537,6 @@ private actor PreviewAssistant: ConversationalAssistant {
         }
     }
 
-    #if compiler(>=6.4)
     func generateStructured<T: Generable & Sendable>(
         prompt: String,
         context: AssistantContext,
@@ -550,7 +547,6 @@ private actor PreviewAssistant: ConversationalAssistant {
         _ = resultType
         throw AssistantError.unsupported("Preview assistant does not support structured output")
     }
-    #endif
 
     func converse(prompt: String, context: AssistantContext) async throws -> AsyncStream<AssistantEvent> {
         _ = context

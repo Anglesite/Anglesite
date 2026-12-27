@@ -76,6 +76,12 @@ jobs:
       security-events: write
       packages: read
       actions: read
+    # The one job that stays on Xcode 26: CodeQL supports neither Swift 6.4 nor a traced build on
+    # macOS 27 or with Xcode 27
+    # (https://github.blog/changelog/2026-10-19-codeql-changes-for-macos-27-xcode-27-and-swift-6-4/).
+    # The package needs Xcode 27 to compile (#128), so a step below leaves out what Xcode 26 cannot
+    # compile. When CodeQL supports Swift 6.4: move this job to `xcode-27` and delete the
+    # "Leave out what Xcode 26 cannot compile" step.
     runs-on: macos-26
     # Swift's portable-target build + CodeQL analysis has been landing at 42-46 minutes as the
     # portable targets grow, so 45 was too tight — three consecutive runs on #1680 timed out
@@ -84,12 +90,11 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
-      - name: Select latest available Xcode
-        # Same toolchain selection as ci.yml's build-test job — see the comment there for why
-        # Xcode 26.3 is excluded and macos-26 is required (Swift 6.2.x task-allocator bug).
+      - name: Select the newest Xcode 26
+        # Not 27, which CodeQL does not support (see above).
         run: |
           set -euo pipefail
-          LATEST=$(ls -d /Applications/Xcode*.app 2>/dev/null | sort -V | grep -vE '/Xcode_26\.3(\.app|\.[0-9]+\.app)$' | tail -1)
+          LATEST=$(ls -d /Applications/Xcode_26*.app 2>/dev/null | sort -V | tail -1)
           echo "Selecting: $LATEST"
           sudo xcode-select -s "$LATEST"
 
@@ -103,6 +108,27 @@ jobs:
           languages: swift
           build-mode: manual
 
+      - name: Leave out what Xcode 26 cannot compile
+        # In this job's checkout only:
+        #   - The FoundationModels code. Xcode 26 has the framework, so `canImport` is true, but not
+        #     the macOS 27 API that the code uses. The scan never covered this code: until #128 a
+        #     compiler check in the same line hid it from Xcode 26.
+        #   - The two targets that need Xcode 27 as a whole, and the test targets, which a plain
+        #     `swift build` does not compile and some of which depend on those two.
+        run: |
+          set -euo pipefail
+          cat >> Package.swift <<'EOF'
+
+          let needsXcode27: Set = ["AnglesiteIntents", "AnglesiteAppCore"]
+          package.targets.removeAll { $0.type == .test || needsXcode27.contains($0.name) }
+          package.products.removeAll {
+              ($0 as? Product.Library)?.targets.contains(where: needsXcode27.contains) ?? false
+          }
+          EOF
+          files=$(grep -rl '^ *#if canImport(FoundationModels)' Sources)
+          printf '%s\n' "$files"
+          printf '%s\n' "$files" | xargs sed -i '' 's/#if canImport(FoundationModels)/#if false/'
+
       - name: Build (SwiftPM portable targets, deliberately no cache)
         # SwiftPM build with ANGLESITE_SKIP_CONTAINER=1, mirroring ci.yml's build-test lane —
         # NOT the full `xcodebuild -scheme Anglesite` app build this job originally ran (#1031).
@@ -110,9 +136,9 @@ jobs:
         # references the AnglesiteContainer product unconditionally), and CodeQL's Swift
         # extractor traces it through Rosetta (all-x86_64 compiles on the arm64 runner), so it
         # blew past the 30-minute cap mid-BoringSSL on every run (#1052). This covers the
-        # portable first-party targets (AnglesiteSiteModel/Core/Bridge/Intents and friends);
-        # the thin SwiftUI app shell (Sources/AnglesiteApp) and AnglesiteContainer are NOT
-        # analyzed — revisit if an app-build CI lane ever lands (#69 Task 8).
+        # portable first-party targets (AnglesiteSiteModel/Core/Bridge and friends). NOT analyzed:
+        # AnglesiteIntents and the SwiftUI app shell (AnglesiteAppCore, Sources/AnglesiteApp),
+        # which need Xcode 27, and AnglesiteContainer.
         #
         # No DerivedData/SwiftPM cache here on purpose: CodeQL's Swift extractor only sees
         # source files that actually get *compiled* during this step. An incremental build

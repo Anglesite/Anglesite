@@ -75,7 +75,7 @@ public enum SetupIntegrationArguments {
         case .failure(.editedContactForm(let path)):
             return "You changed this site's contact form (\(path)), so I left it alone. It can't send messages to your site's own Worker. Rename or remove that file, then set up the form again. Or keep the service it uses now."
         case .failure(.cloudflareAccessNeeded):
-            return "Your Cloudflare sign-in doesn't allow Anglesite to store messages. Sign in again in Settings, then try again."
+            return "Your Cloudflare sign-in doesn't allow Anglesite to store messages. Sign in again in Settings ▸ Advanced, then try again."
         }
     }
 
@@ -115,9 +115,9 @@ public enum SetupIntegrationArguments {
     }
 }
 
-// Gated to the Xcode-27 toolchain (FoundationModels absent at runtime on CI, #128) and to
-// canImport for genuine off-Darwin portability (cross-platform port design §5).
-#if compiler(>=6.4) && canImport(FoundationModels)
+// Gated on canImport: FoundationModels exists only on Apple platforms (cross-platform port
+// design §5).
+#if canImport(FoundationModels)
 import FoundationModels
 
 /// Chat front-door for the integration wizard. Plans first, applies only on a second call with

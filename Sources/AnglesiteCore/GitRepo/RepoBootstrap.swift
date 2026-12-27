@@ -163,7 +163,7 @@ public actor RepoBootstrap {
             // Logged, not silent — same reasoning as `GitIdentity.signature(for:)`: substituting an
             // identity changes what lands in the user's git history, and that's just as true of a
             // new site's very first commit as of any later one (PR #983 review).
-            await GitIdentity.logSubstitution(signatureFallback)
+            await GitIdentity.logSubstitution()
             signature = signatureFallback
         } else {
             throw RepoBootstrapError(reason: "No git identity configured (user.name/user.email).", kind: .noIdentity)

@@ -6,15 +6,6 @@ private let log = Logger(subsystem: "io.dwk.anglesite", category: "spotlight-ind
 private let contentLog = Logger(subsystem: "io.dwk.anglesite", category: "content-spotlight-indexer")
 private let relevantLog = Logger(subsystem: "io.dwk.anglesite", category: "relevant-entities")
 
-/// Fallback interpreter used when the Xcode-27 / `FoundationModels` toolchain is absent (CI).
-/// Always throws `.unavailable` so the intent's catch path surfaces the "needs Apple Intelligence"
-/// dialog rather than a fatalError from the missing `@Dependency` factory.
-private struct UnavailableEditInterpreter: EditInterpreting {
-    func interpret(instruction: String, element: InterpretedElementContext) async throws -> InterpretedEdit {
-        throw EditInterpretationError.unavailable("FoundationModels not available on this toolchain")
-    }
-}
-
 /// Namespace for the intents-side process setup. Caseless — there is no instance state; all
 /// the wiring lands in `AppDependencyManager` registrations and the long-lived change handlers
 /// installed by ``bootstrap(contentGraph:)``.
@@ -49,7 +40,7 @@ public enum AnglesiteIntents {
         // per-resolution, but our graph is process-wide, so we capture and re-yield.
         AppDependencyManager.shared.add { () -> SiteContentGraph in contentGraph }
         AppDependencyManager.shared.add { () -> any SiteOperationsService in
-            SiteOperations(factory: LiveCommandFactory(), openSites: .shared)
+            SiteOperations(openSites: .shared)
         }
         // Content create intents (A.5 #139) now use native in-process scaffolding (Bucket 1,
         // Slice 2). Replaces the MCP-routed ContentOperations; the Node create_page/create_post
@@ -110,16 +101,11 @@ public enum AnglesiteIntents {
             routerProvider: { siteID in await EditRouterRegistry.shared.router(for: siteID) }
         )
         AppDependencyManager.shared.add { () -> IntentEditBridge in editBridge }
-        // FM-backed edit interpreter for `EditContentIntent` (B.6 / #251). Gated behind the
-        // Xcode-27 compiler so `AnglesiteIntents` still builds on CI's older toolchain (#128).
+        // FM-backed edit interpreter for `EditContentIntent` (B.6 / #251).
         // The interpreter is app-wide (no per-site state); siteID/siteDirectory are threaded
         // through `InterpretedElementContext` by `perform()` at interpret time.
-        #if compiler(>=6.4)
         let fmAssistant = FoundationModelAssistant()
         let editInterpreter: any EditInterpreting = FoundationModelEditInterpreter(assistant: fmAssistant)
-        #else
-        let editInterpreter: any EditInterpreting = UnavailableEditInterpreter()
-        #endif
         AppDependencyManager.shared.add { () -> any EditInterpreting in editInterpreter }
 
         await SiteStore.shared.setChangeHandler { sites in

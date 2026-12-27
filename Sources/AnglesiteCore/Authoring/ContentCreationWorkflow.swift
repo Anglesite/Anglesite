@@ -231,6 +231,13 @@ public struct ContentCreationWorkflow: ContentOperationsService {
         return result
     }
 
+    /// Delegates to the wrapped service. `true` where a create would be refused, because then
+    /// visitors see nothing.
+    public func newEntryIsDraft(siteID: String, collection: String?) async -> Bool {
+        if await typedContentRefusal(siteID: siteID) != nil { return true }
+        return await operations.newEntryIsDraft(siteID: siteID, collection: collection)
+    }
+
     /// Delegates to the wrapped service and refreshes the content graph on success
     /// (see ``createPage(siteID:name:route:onProgress:)``).
     public func createTyped(

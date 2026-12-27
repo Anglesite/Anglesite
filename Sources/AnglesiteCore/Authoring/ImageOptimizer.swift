@@ -98,10 +98,11 @@ public enum ImageOptimizer {
 
     /// TIFF-dictionary fields carried into a re-encode — descriptive fields only, never the
     /// source's own encoding (compression, photometric interpretation, strip layout, …).
-    private static let keptTIFFKeys: Set<CFString> = [
-        kCGImagePropertyTIFFCopyright, kCGImagePropertyTIFFArtist, kCGImagePropertyTIFFImageDescription,
-        kCGImagePropertyTIFFMake, kCGImagePropertyTIFFModel, kCGImagePropertyTIFFSoftware,
-        kCGImagePropertyTIFFDateTime,
+    private static let keptTIFFKeys: Set<String> = [
+        kCGImagePropertyTIFFCopyright as String, kCGImagePropertyTIFFArtist as String,
+        kCGImagePropertyTIFFImageDescription as String, kCGImagePropertyTIFFMake as String,
+        kCGImagePropertyTIFFModel as String, kCGImagePropertyTIFFSoftware as String,
+        kCGImagePropertyTIFFDateTime as String,
     ]
 
     /// Optimises `data`. See the type's doc for the rules.
@@ -266,7 +267,7 @@ public enum ImageOptimizer {
             kept[kCGImagePropertyOrientation] = orientation
         }
         if let tiff = properties[kCGImagePropertyTIFFDictionary] as? [CFString: Any] {
-            let descriptive = tiff.filter { keptTIFFKeys.contains($0.key) }
+            let descriptive = tiff.filter { keptTIFFKeys.contains($0.key as String) }
             if !descriptive.isEmpty { kept[kCGImagePropertyTIFFDictionary] = descriptive }
         }
         if let iptc = properties[kCGImagePropertyIPTCDictionary] {

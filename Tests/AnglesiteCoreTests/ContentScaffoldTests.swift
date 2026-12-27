@@ -176,7 +176,6 @@ struct ContentScaffoldTests {
             descriptor: note, title: nil, now: Date(timeIntervalSince1970: 1_750_000_000))
         #expect(out == """
         ---
-        lang: ""
         publishDate: 2025-06-15T15:06:40.000Z
         tags: []
         # audience: ""
@@ -186,6 +185,15 @@ struct ContentScaffoldTests {
         Write your note here.
 
         """)
+    }
+
+    @Test("a new entry has a language line only when the language is set")
+    func languageLineOnlyWhenSet() throws {
+        let photo = try #require(ContentTypeRegistry().descriptor(id: "photo"))
+        let now = Date(timeIntervalSince1970: 0)
+        #expect(!ContentScaffold.renderEntry(descriptor: photo, title: nil, now: now).contains("lang"))
+        #expect(ContentScaffold.renderEntry(descriptor: photo, title: nil, now: now, fieldValues: ["lang": "de"])
+            .contains("\nlang: \"de\"\n"))
     }
 
     @Test("optional .url fields scaffold commented-out, so an empty default never breaks z.string().url()")

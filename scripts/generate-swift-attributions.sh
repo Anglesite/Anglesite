@@ -130,6 +130,41 @@ NESTED_COMPONENTS = {
 }
 
 
+# Third-party files that are committed to this repo and ship in the app, so that no pin lists them.
+# An entry applies when its file is there, and then its license file has to be there too.
+VENDORED_FILES = [
+    {
+        "file": os.path.join("Resources", "Fonts", "SyneMono-Regular.ttf"),
+        "licenseFile": os.path.join("Resources", "Fonts", "SyneMono-OFL.txt"),
+        "name": "Syne Mono (font)",
+        "version": "2.000",
+        "licenseSPDXId": "OFL-1.1",
+        "homepage": "https://gitlab.com/bonjour-monde/fonderie/syne-typeface",
+    },
+]
+
+
+def vendored_entries(repo_root, vendored_failures):
+    entries = []
+    for item in VENDORED_FILES:
+        if not os.path.isfile(os.path.join(repo_root, item["file"])):
+            continue
+        try:
+            with open(os.path.join(repo_root, item["licenseFile"]), encoding="utf-8") as f:
+                license_text = f.read()
+        except FileNotFoundError:
+            vendored_failures.append(f"{item['file']}: license file {item['licenseFile']} not found")
+            continue
+        entries.append({
+            "name": item["name"],
+            "version": item["version"],
+            "licenseSPDXId": item["licenseSPDXId"],
+            "licenseText": license_text,
+            "homepage": item["homepage"],
+        })
+    return entries
+
+
 def leading_comment(path):
     """The text of a C file's leading /* … */ block, with each line's ` * ` prefix removed."""
     with open(path, encoding="utf-8", errors="replace") as f:
@@ -248,6 +283,9 @@ for pin in resolved["pins"]:
     })
     entries.extend(nested_entries(name, os.path.join(checkouts_root, name), nested_failures))
 
+vendored_failures = []
+entries.extend(vendored_entries(repo_root, vendored_failures))
+
 if failures:
     sys.stderr.write(
         "error: no license file found and no override for: " + ", ".join(sorted(failures)) + "\n"
@@ -255,7 +293,9 @@ if failures:
     )
 for failure in nested_failures:
     sys.stderr.write("error: nested component " + failure + "\n")
-if failures or nested_failures:
+for failure in vendored_failures:
+    sys.stderr.write("error: vendored file " + failure + "\n")
+if failures or nested_failures or vendored_failures:
     sys.exit(1)
 
 entries.sort(key=lambda e: e["name"].lower())

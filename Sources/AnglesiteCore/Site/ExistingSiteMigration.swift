@@ -6,11 +6,12 @@ import Foundation
 /// `EnvSchemaMigration` (#2374: the names-only list of the site's secrets),
 /// `EmDashBuildMigration` (#2081: an EmDash site's build scripts and `.gitignore` for adapter 15),
 /// `MarkdownTypographyMigration` (#2605: a Markdown site's Astro config runs the typography plugin),
+/// `EntrySettingsMigration` (#2741, #2766: every entry of a Markdown site can set its typography and language),
 /// `ProfileLinksLayoutMigration` (#2695: the home page links to the owner's profiles),
-/// and `SecurityTxtMigrationChecker`/`Applier` — for both the windowed site-open path
-/// (`SiteWindowModel.loadAndStart()`) and the headless App Intents/Shortcuts/Siri path
-/// (`SiteOperations`). One implementation, one set of decisions (#1962, owner decision D1,
-/// 2026-09-08):
+/// `StandardSiteLayoutMigration` (#2819: each page names the right Standard.site record),
+/// `EffectComponentsRefresh` (#2753: the site's unchanged copies of the effects get the template's repairs),
+/// and `SecurityTxtMigrationChecker`/`Applier`. It runs when a site's window opens
+/// (`SiteWindowModel.loadAndStart()`). One set of decisions (#1962, owner decision D1, 2026-09-08):
 ///
 /// - Every app-owned file the app knows the right answer for is applied without asking — a
 ///   missing file is created, a stale-but-untouched one refreshed, and one whose site copy had
@@ -21,7 +22,7 @@ import Foundation
 ///   maintains"), never through a blocking sheet.
 /// - `security.txt` is the one genuinely ambiguous item (a hand-authored file the app can't
 ///   positively classify) and the one decision still put to the owner: `securityTxtDecision` is
-///   how the windowed path asks (a sheet), and the headless path answers Preserve.
+///   how the window asks (a sheet).
 ///
 /// Best-effort throughout — a failure at any step is logged and does not stop the rest, since
 /// this runs ahead of a preview boot or a deploy that should still proceed whenever possible.
@@ -98,7 +99,7 @@ public enum ExistingSiteMigration {
         gitCommitBatch: (@Sendable (URL, [String], String) async -> String?)? = nil
     ) async -> Report {
         // #1990: an async closure parameter must not default to a function reference — Swift 6.3.3
-        // (CI's Xcode 26.6) re-emits the synthesized default-argument closure in every client
+        // (Xcode 26.6) re-emits the synthesized default-argument closure in every client
         // module with a different context size and the linker mixes the copies, so the task
         // allocator aborts. Optional parameter, resolved here, is the safe shape.
         let gitCommitBatch = gitCommitBatch ?? InboxSubmissionCommitter.processGitCommitBatch
@@ -253,6 +254,27 @@ public enum ExistingSiteMigration {
             case .alreadyDecided, .waiting, .noConfig:
                 break
             }
+            // #2741, #2766: not only after the step above. An owner can set the typography or the
+            // language of any entry, and the key stops the build of a site whose collections don't
+            // know it.
+            do {
+                let outcome = try EntrySettingsMigration.apply(sourceDirectory: sourceDirectory)
+                if outcome.changed {
+                    report.otherTouchedPaths.append(EntrySettingsMigration.configPath)
+                }
+                if !outcome.without.isEmpty {
+                    await logCenter.append(
+                        source: source, stream: .stdout,
+                        text: "Existing-site migration left these collections in \(EntrySettingsMigration.configPath) as they are, because they aren't written as the template's: \(outcome.without.joined(separator: ", ")). Without these fields, a `lang` or `typography` key in one of their entries can stop the site's build. To use it there, add the field to the collection."
+                    )
+                }
+            } catch {
+                report.failedPaths.append(EntrySettingsMigration.configPath)
+                await logCenter.append(
+                    source: source, stream: .stderr,
+                    text: "Existing-site migration couldn't add the entry settings to \(EntrySettingsMigration.configPath) (\(error)) — it will be retried on the next open."
+                )
+            }
         }
 
         // #2695: after the template sync above, which brings the scripts that the new line loads.
@@ -267,6 +289,38 @@ public enum ExistingSiteMigration {
             await logCenter.append(
                 source: source, stream: .stderr,
                 text: "Existing-site migration couldn't add the profile links to \(ProfileLinksLayoutMigration.layoutPath) (\(error)) — it will be retried on the next open."
+            )
+        }
+
+        // #2819: after the template sync too, which brings the script that the changed line calls.
+        if SiteEditingSurfaces.forSourceDirectory(sourceDirectory).staticDeploy {
+            let layouts = StandardSiteLayoutMigration.apply(
+                sourceDirectory: sourceDirectory, templateDirectory: templateDirectory)
+            let alreadyTouched = report.otherTouchedPaths
+            report.otherTouchedPaths += layouts.changed.filter { !alreadyTouched.contains($0) }
+            report.failedPaths += layouts.failed
+            if !layouts.left.isEmpty {
+                await logCenter.append(
+                    source: source, stream: .stdout,
+                    text: "Existing-site migration left \(layouts.left.joined(separator: ", ")) as written, because it isn't laid out as the template's. The site.standard.document link of these pages names the wrong record until the layout gives BaseLayout the entry's date as documentDate."
+                )
+            }
+            if !layouts.failed.isEmpty {
+                await logCenter.append(
+                    source: source, stream: .stderr,
+                    text: "Existing-site migration couldn't add the entry's date to \(layouts.failed.joined(separator: ", ")) — it will be retried on the next open."
+                )
+            }
+        }
+
+        // #2753: after the template sync too, which brings the script that the new copies load.
+        let effects = EffectComponentsRefresh.apply(sourceDirectory: sourceDirectory, templateDirectory: templateDirectory)
+        report.otherTouchedPaths += effects.replaced
+        report.failedPaths += effects.failed
+        for path in effects.failed {
+            await logCenter.append(
+                source: source, stream: .stderr,
+                text: "Existing-site migration couldn't update \(path) — it will be retried on the next open."
             )
         }
 
@@ -346,7 +400,10 @@ public enum ExistingSiteMigration {
            let blocker = StaticSiteWorker.blocker(
                sourceDirectory: sourceDirectory, templateRoot: templateDirectory, applying: plan.offers) {
             plan.blocker = blocker
-            plan.offers = StaticSiteWorker.withoutWorkerPackages(plan.offers)
+            // Checked again: what fits beside the template's packages may not fit beside the older ones.
+            plan.offers = DependencySyncChecker.check(
+                sourceDirectory: sourceDirectory, configDirectory: configDirectory,
+                templateDirectory: packageTemplate, keepsOlderWorker: true)
         }
         return plan
     }
@@ -398,24 +455,5 @@ public enum ExistingSiteMigration {
                 source: source, stream: .stderr,
                 text: "Existing-site migration couldn't update the site's packages (\(error)) — it will be retried on the next open.")
         }
-    }
-
-    /// ``run(sourceDirectory:configDirectory:templateDirectory:runningAppVersion:securityTxtDecision:source:logCenter:gitCommitBatch:)``
-    /// for a caller with no UI to ask through — `SiteOperations`'s headless App Intents/Shortcuts/
-    /// Siri path (design doc "Noninteractive flows"). App-owned files are applied exactly as in the
-    /// windowed path; only the one owner-facing question (`security.txt`) defaults, to Preserve.
-    @discardableResult
-    public static func runNoninteractively(
-        sourceDirectory: URL,
-        configDirectory: URL,
-        templateDirectory: URL?,
-        source: String,
-        logCenter: LogCenter = .shared,
-        gitCommitBatch: (@Sendable (URL, [String], String) async -> String?)? = nil
-    ) async -> Report {
-        await run(
-            sourceDirectory: sourceDirectory, configDirectory: configDirectory, templateDirectory: templateDirectory,
-            securityTxtDecision: { .preserve }, source: source, logCenter: logCenter, gitCommitBatch: gitCommitBatch
-        )
     }
 }

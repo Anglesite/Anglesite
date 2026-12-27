@@ -1,6 +1,5 @@
 import Testing
 import Foundation
-import Darwin
 @testable import AnglesiteCore
 import AnglesiteTestSupport
 
@@ -19,7 +18,7 @@ struct SafariMCPBridgeE2ETests {
         )
     )
     func liveRoundTrip() async throws {
-        let port = try Self.freePort()
+        let port = try E2EServer.freePort()
         let supervisor = ProcessSupervisor()
         let logCenter = LogCenter()
         let handle = try await supervisor.launch(
@@ -36,8 +35,8 @@ struct SafariMCPBridgeE2ETests {
         defer { Task { await supervisor.terminate(handle, timeout: 2) } }
 
         let endpoint = URL(string: "http://127.0.0.1:\(port)/mcp")!
-        var connectedInfo: SafariMCPBridgeClient.ServerInfo?
-        var client: SafariMCPBridgeClient?
+        let connectedInfo = LockedValue<SafariMCPBridgeClient.ServerInfo?>(nil)
+        let client = LockedValue<SafariMCPBridgeClient?>(nil)
 
         // mcp-proxy fetched fresh via `npx -y` can take a while to install on first run, so the
         // budget here is generous like the sibling plugin e2e test's own 60s readyBudget.
@@ -47,8 +46,8 @@ struct SafariMCPBridgeE2ETests {
             while true {
                 let c = SafariMCPBridgeClient(endpoint: endpoint)
                 do {
-                    connectedInfo = try await c.connect(timeout: 2)
-                    client = c
+                    connectedInfo.value = try await c.connect(timeout: 2)
+                    client.value = c
                     return
                 } catch {
                     await c.close()
@@ -57,11 +56,11 @@ struct SafariMCPBridgeE2ETests {
                 }
             }
         }
-        defer { Task { await client?.close() } }
+        defer { Task { await client.value?.close() } }
 
-        let info = try #require(connectedInfo)
+        let info = try #require(connectedInfo.value)
         #expect(info.name.lowercased().contains("safari"))
-        let tools = try await #require(client).listTools()
+        let tools = try await #require(client.value).listTools()
         #expect(!tools.isEmpty)
     }
 
@@ -73,7 +72,7 @@ struct SafariMCPBridgeE2ETests {
         )
     )
     func liveVerificationPass() async throws {
-        let port = try Self.freePort()
+        let port = try E2EServer.freePort()
         let supervisor = ProcessSupervisor()
         let logCenter = LogCenter()
         let handle = try await supervisor.launch(
@@ -120,37 +119,6 @@ struct SafariMCPBridgeE2ETests {
             || { if case .available = report.screenshot { return true }; return false }()
         #expect(anyAvailable)
     }
-
-    // NB: do not interpolate `errno` into these messages — see the identical note in
-    // `MCPClientHTTPEndToEndTests.freePort()` (macOS-27-SDK-only symbol, absent on the macOS-15 CI
-    // runner, breaks `dlopen`). Moot in practice here since this whole suite is gated off CI, but
-    // kept consistent with that file's convention.
-    private static func freePort() throws -> Int {
-        let fd = socket(AF_INET, SOCK_STREAM, 0)
-        guard fd >= 0 else { throw FreePortError("socket() failed") }
-        defer { close(fd) }
-        var addr = sockaddr_in()
-        addr.sin_family = sa_family_t(AF_INET)
-        addr.sin_port = 0
-        addr.sin_addr.s_addr = inet_addr("127.0.0.1")
-        let bindOK = withUnsafePointer(to: &addr) {
-            $0.withMemoryRebound(to: sockaddr.self, capacity: 1) {
-                Darwin.bind(fd, $0, socklen_t(MemoryLayout<sockaddr_in>.size))
-            }
-        }
-        guard bindOK == 0 else { throw FreePortError("bind() failed") }
-        var len = socklen_t(MemoryLayout<sockaddr_in>.size)
-        _ = withUnsafeMutablePointer(to: &addr) {
-            $0.withMemoryRebound(to: sockaddr.self, capacity: 1) { getsockname(fd, $0, &len) }
-        }
-        return Int(UInt16(bigEndian: addr.sin_port))
-    }
-}
-
-/// A genuine failure while reserving a loopback port — distinct from a missing-prerequisite skip.
-private struct FreePortError: Error, CustomStringConvertible {
-    let description: String
-    init(_ description: String) { self.description = description }
 }
 
 /// Gate for `SafariMCPBridgeE2ETests`: opt-in env var plus `safaridriver` actually present.

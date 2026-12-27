@@ -16,4 +16,10 @@ import AnglesiteCore
 /// Mirrors `SiteOperationsOverride.scoped` (see #104, #127).
 enum ContentGraphOverride {
     @TaskLocal static var scoped: SiteContentGraph?
+    /// Reads closed sites into `scoped`, for the tests that need it.
+    @TaskLocal static var loader: ContentGraphLoader?
+
+    /// Who reads a closed site for a query. With a test's graph bound that is only the test's own
+    /// loader, so no test reads the sites on the Mac that runs it.
+    static var activeLoader: ContentGraphLoader? { scoped == nil ? .shared : loader }
 }

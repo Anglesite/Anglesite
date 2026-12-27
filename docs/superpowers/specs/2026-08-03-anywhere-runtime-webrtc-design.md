@@ -43,7 +43,7 @@ Wraps libwebrtc behind a small Swift API. Four logical data channels per session
 
 ### 2. Mac helper (`Anglesite Remote.app`, LSUIElement)
 
-Registered as a login item via `SMAppService.agent`. It is a real (faceless) app rather than a bare LaunchAgent binary **specifically so it can receive CloudKit push** — bare agents can't register for remote notifications, which would degrade connect latency to CloudKit polling. The helper owns the signaling listener, the WebRTC endpoint, on-demand container boot, and the deploy path.
+Registered as a login item via `SMAppService.loginItem`, by the app, when the owner turns it on. It is a real (faceless) app rather than a bare LaunchAgent binary **specifically so it can receive CloudKit push** — bare agents can't register for remote notifications, which would degrade connect latency to CloudKit polling. The helper owns the signaling listener, the WebRTC endpoint, on-demand container boot, and the deploy path.
 
 The helper has **no standing listening ports** — it only dials out. (WebRTC's ICE negotiation still binds ephemeral UDP ports for hole-punching while a session is being established; what the design eliminates is any *stable inbound service*.) That is a materially better security posture than a port-forwarding or tunnel design: there is no always-on endpoint on the Mac to scan, probe, or brute-force.
 
@@ -80,6 +80,10 @@ Git remains the source of truth exactly as today (#72): phone edits land in the 
 Scope separation: the deploy token's privileges are broader than TURN minting needs, so the **P3 plan must mint TURN credentials from a separately-scoped token** (created during onboarding, alongside the deploy token) — a compromised minting path must not be able to touch deploys. P3 also defines mid-session failure behavior (rate limit, revocation): an established relay path keeps working on its already-issued short-lived credential; only new ICE restarts lose the relay and fall back to STUN-or-fail.
 
 **Publish from the phone.** The phone never deploys. It sends a deploy *request* over `control`; the **Mac** runs the exact existing pipeline — `PreDeployCheck` (the non-bypassable gate, unchanged and unreachable from the phone) then deploy — streaming progress back over `control`. Failure output streams to the phone verbatim (logs are sacred).
+
+**Note (2026-12-25, #1432): the app publishes, not the helper.** Since #2616 every publish from outside a site's window runs in that window, because it needs the site's `Config/` folder, the Cloudflare sign-in and Publish Site's own questions, and the helper has none of them. The helper passes the request to the app through a folder in the App Group (`RemotePublishMailbox`), opens the app if it is closed, and relays what the app writes back. The app opens the site by itself. The device answers the one question that Siri also asks: whether to replace an earlier version on show (#2604). A lost connection doesn't stop a publish.
+
+**Note (2026-12-25, #1432): how a device reaches the Mac.** `P2PSiteRuntime` leaves a signed `SessionRequestRecord` in the owner's private database. It names the device, the site and the Mac's own key. The helper, a login item that the owner turns on in Settings ▸ iPhone/iPad, takes the request by deleting it, which tells the device that its Mac answered. Then the two exchange signed envelopes under the request's session id, with Cloudflare's public STUN server for the addresses. The Mac serves one session at a time, and a newer request ends the one before it. Still open: live reload over the `hmr` channel, editing on the device (#571), the relay (P3) and the "last reachable" time (the presence record is still not written).
 
 ## Failure modes
 

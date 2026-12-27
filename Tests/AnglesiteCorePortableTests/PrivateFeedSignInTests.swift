@@ -175,6 +175,40 @@ import AnglesiteTestSupport
         #expect(friend.requestedPaths.isEmpty)
     }
 
+    // MARK: The owner's own feed (#2733)
+
+    @Test("the private feed's address is the site's address and the Worker's path", arguments: [
+        "https://me.example", "https://me.example/",
+    ])
+    func ownFeedAddress(site: String) throws {
+        let address = PrivateFeedSignIn.feedURL(ofSite: try #require(URL(string: site)))
+        #expect(address.absoluteString == "https://me.example/contacts/feed")
+    }
+
+    @Test("a site offers its feed when a stranger is refused with a sign-in, and no browser opens")
+    func offeredFeed() async {
+        let site = FriendSite()
+        #expect(await PrivateFeedSignIn.isOffered(at: feedURL, transport: { try site.respond(to: $0) }))
+        #expect(site.feedAuthorizations == [nil])
+        #expect(site.authorizeQuery == nil)
+    }
+
+    @Test("a Worker with no feed, no database or no sign-in for apps doesn't offer it", arguments: [404, 503, 403])
+    func feedNotOffered(status: Int) async {
+        var behavior = FriendSite.Behavior()
+        behavior.refusalStatus = status
+        // The Worker before #2634: it refused, but named no sign-in that a reader can use.
+        if status == 403 { behavior.linkHeader = nil }
+        let site = FriendSite(behavior)
+        #expect(await PrivateFeedSignIn.isOffered(at: feedURL, transport: { try site.respond(to: $0) }) == false)
+    }
+
+    @Test("a site that can't be reached doesn't offer its feed")
+    func unreachableSiteOffersNothing() async {
+        let offered = await PrivateFeedSignIn.isOffered(at: feedURL, transport: { _ in throw URLError(.notConnectedToInternet) })
+        #expect(offered == false)
+    }
+
     // MARK: A friend's site that isn't honest
 
     @Test("a feed that redirects to another site is not signed in to")

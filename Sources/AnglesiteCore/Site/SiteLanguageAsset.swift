@@ -33,11 +33,9 @@ public enum SiteLanguageAsset {
     /// byte-identical, so re-saving an untouched settings sheet never dirties the site's git
     /// working tree.
     public static func install(_ settings: Settings, siteDirectory: URL) throws {
-        let configURL = siteDirectory.appendingPathComponent(WebsiteAnalyticsAsset.configRelativePath)
-        let config = (try? String(contentsOf: configURL, encoding: .utf8)) ?? ""
-        let updated = SiteConfigFile.upsert([(configKey, settings.lang)], into: config)
-        guard updated != config else { return }
-        try updated.write(to: configURL, atomically: true, encoding: .utf8)
+        try SiteConfigFile.update(in: siteDirectory) {
+            $0 = SiteConfigFile.upsert([(configKey, settings.lang)], into: $0)
+        }
     }
 
     /// The host system's current language as a BCP 47 tag, e.g. `"en-US"` — the default a newly

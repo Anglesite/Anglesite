@@ -3,8 +3,8 @@ import Foundation
 @testable import AnglesiteCore
 @testable import AnglesiteSiteModel
 
-// Gated like the type under test (#128): `DesignInterviewTool` is FoundationModels-only.
-#if compiler(>=6.4) && canImport(FoundationModels)
+// Gated like the type under test: `DesignInterviewTool` is FoundationModels-only.
+#if canImport(FoundationModels)
 import FoundationModels
 
 // Uses the shared `FakeConversationalAssistant` (FakeConversationalAssistant.swift) for the

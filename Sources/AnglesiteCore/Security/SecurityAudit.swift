@@ -63,8 +63,8 @@ public enum SecurityAudit {
         case nil:
             add(.info, "Bot Fight Mode couldn't be checked",
                 "Cloudflare didn't say whether Bot Fight Mode is on for this site.",
-                "An older Cloudflare sign-in doesn't allow this check. Sign out of Cloudflare in Settings, "
-                    + "then sign in again at the next Publish Site. You can also see the setting in the "
+                "An older Cloudflare sign-in doesn't allow this check. Sign in to Cloudflare again "
+                    + "in Settings ▸ Advanced. You can also see the setting in the "
                     + "Cloudflare dashboard, under Security ▸ Settings.")
         }
         if state.caaRecords.isEmpty {

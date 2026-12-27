@@ -91,7 +91,7 @@ struct PreviewView: NSViewRepresentable {
     /// `domExploder` handler is registered for the web view's whole life, unlike edit mode's, and
     /// is built once in `makeNSView` — the closure should capture only things that outlive the
     /// web view (the owning `PreviewModel`). Defaults to a no-op.
-    var onDomExploderStateChanged: @MainActor (Bool) -> Void = { _ in }
+    var onDomExploderStateChanged: @MainActor @Sendable (Bool) -> Void = { _ in }
 
     /// Called with the `WKWebView` once it's created, so the owning `PreviewModel` can hold a weak
     /// reference and drive the View-menu preview commands (reload/history/zoom).
@@ -172,7 +172,7 @@ struct PreviewView: NSViewRepresentable {
         }
         let handlers = WYSIWYGOpsDispatcher.Handlers(
             writingHelp: writingHelpSiteContext.map { context in
-                { (text: String, instruction: String) async -> WritingHelpOutcome in
+                { @Sendable (text: String, instruction: String) async -> WritingHelpOutcome in
                     guard let assistant = WritingHelpAssistantFactory.makeDefault() else {
                         return .unavailable(ContentHelpDialogs.assistantUnavailable(feature: "Writing help"))
                     }
@@ -238,12 +238,21 @@ struct PreviewView: NSViewRepresentable {
                     controller?.selectedBlockId = blockId
                 }
             },
-            // Same no-ordering caveat as `onSelectionChanged` above; a stale value lasts only until
-            // the next start/end message, and the worst case is a block Cut/Paste that's briefly
-            // unavailable or briefly available (#2316).
-            onTextEditingChanged: { [weak controller] editing in
+            // Each message carries a revision, so the controller ignores one that comes late.
+            onTextEditingChanged: { [weak controller] editing, revision in
                 Task { @MainActor in
-                    controller?.isEditingText = editing
+                    controller?.updateTextEditing(editing, revision: revision)
+                }
+            },
+            // Each update carries a revision, so the presenter ignores one that comes late.
+            onSlashMenu: { [weak controller] update in
+                Task { @MainActor in
+                    controller?.updateSlashMenu(update)
+                }
+            },
+            onTextBar: { [weak controller] update in
+                Task { @MainActor in
+                    controller?.updateTextBar(update)
                 }
             },
             // `blockId` rides along with the request rather than trusting `controller
@@ -483,20 +492,27 @@ func performWYSIWYGPaletteDrop(
         // the debug pane names the block the owner was trying to add rather than only the failure.
         await logCenter.append(
             source: WYSIWYGImageAssetIngestor.logSource, stream: .stderr,
-            text: "palette drop of \(payload.componentName) discarded — no insertion target")
+            text: "palette drop of \(payload.id) discarded — no insertion target")
         controller.reportDropFailure(WYSIWYGDropFailure.noPlace(reason, subject: .block))
         return
     }
-    let newId = UUID().uuidString
-    let content = BlockNodeContent(kind: payload.kind, componentName: payload.componentName, props: [:], slots: [:], sourceSpan: [0, 0])
-    let result = await controller.submit(.insertBlock(parentId: target.parentId, slot: target.slot, index: target.index, newId: newId, block: content))
+    // Only a palette of another site's window has a block that isn't in this list.
+    guard let entry = controller.blockPalette.first(where: { $0.id == payload.id }) else {
+        await logCenter.append(
+            source: WYSIWYGImageAssetIngestor.logSource, stream: .stderr,
+            text: "palette drop of \(payload.id) was refused: this site has no such block")
+        controller.reportDropFailure(WYSIWYGDropFailure.refused(reason: .invalidTarget, message: nil, subject: .block))
+        return
+    }
+    let result = await controller.insertBlock(
+        entry.item.block, at: .init(parentId: target.parentId, slot: target.slot, index: target.index))
     switch result {
     case .applied:
         controller.dismissDropFailure()
     case .rejected(let reason, let message, _):
         await logCenter.append(
             source: WYSIWYGImageAssetIngestor.logSource, stream: .stderr,
-            text: "palette drop of \(payload.componentName) was refused: \(reason.rawValue) — \(message ?? "no detail")")
+            text: "palette drop of \(payload.id) was refused: \(reason.rawValue) — \(message ?? "no detail")")
         controller.reportDropFailure(WYSIWYGDropFailure.refused(reason: reason, message: message, subject: .block))
     }
 }

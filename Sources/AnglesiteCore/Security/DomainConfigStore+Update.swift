@@ -3,7 +3,7 @@ import Foundation
 /// Shared load/mutate/save shape for `Source/anglesite.json` write-through producers (#1188).
 /// `DomainOperations.writeThroughAdd`/`writeThroughRemove`, `HardenExecutor.writeThroughEdge`,
 /// `DomainIntentRecorder.recordTransferIntent`/`recordBuyIntent`, `EmailSetupExecutor.apply`, and
-/// `DeployCoordinator.syncWorkerActivationToAnglesiteJSON` each independently hand-rolled "load the
+/// `DeployCoordinator.setWorkers` each independently hand-rolled "load the
 /// current `DomainConfig`, mutate one section, best-effort save" — this collapses that into one
 /// place so the shape can't drift further across producers, and gives the next one a single
 /// pattern to route through. This file stays the producer-facing `sourceDirectory`-based entry

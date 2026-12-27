@@ -10,4 +10,9 @@ CODE_SIGN_STYLE = Manual
 CODE_SIGN_IDENTITY = Apple Distribution
 DEVELOPMENT_TEAM =
 
+// Whether this build's entitlements carry CloudKit, where an iPhone and a Mac find each other
+// (#1208 P4, #1432). It goes into Info.plist of the iOS and the Mac app: DeviceConnections.swift says
+// why. "YES" without the entitlement makes the iOS app crash at "Edit Site".
+ANGLESITE_CLOUDKIT_ENABLED = NO
+
 #include? "Signing-Release.local.xcconfig"

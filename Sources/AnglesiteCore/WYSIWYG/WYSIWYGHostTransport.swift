@@ -13,7 +13,7 @@ public protocol WYSIWYGHostTransport: Sendable {
     /// realistic conforming type is actor-isolated: registering the listener has to happen inside
     /// that isolation domain before the unsubscribe closure is handed back, and a plain
     /// `nonisolated` requirement can't guarantee that ordering without racing the caller.
-    func onModelUpdate(_ listener: @escaping @Sendable (BlockModel) -> Void) async -> () -> Void
+    func onModelUpdate(_ listener: @escaping @Sendable (BlockModel) -> Void) async -> @Sendable () -> Void
 }
 
 /// Optional transport capability (#2215): re-reads the page's model from its current source, so a

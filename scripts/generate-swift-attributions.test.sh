@@ -13,6 +13,8 @@
 #   * nested checkout empty          -> exits 1, "checkout missing or empty"
 #   * nested license file missing    -> exits 1, "no license file found"
 #   * version.h format changed       -> exits 1, "version not found in include/git2/version.h"
+#   * vendored font present          -> an entry with its license file's text (VENDORED_FILES)
+#   * vendored font, license missing -> exits 1, "license file … not found"
 #   * every failure skips the        -> none of them prints the pin loop's "Add an entry to
 #     overrides advice                  …overrides…" advice, which can't fix a nested component
 #
@@ -133,5 +135,25 @@ root="$tmp/nopart"; make_root "$root"
 rm "$root/.build/checkouts/SwiftGit2/libgit2/deps/xdiff/xhistogram.c"
 expect_failure "a licenseParts file missing" "$root" \
     "SwiftGit2/libgit2/deps/xdiff: license part not found (header xhistogram.c)"
+
+# --- files committed to the repo (VENDORED_FILES) ----------------------------------------------
+root="$tmp/font"; make_root "$root"
+mkdir -p "$root/Resources/Fonts"
+printf 'fixture font' > "$root/Resources/Fonts/SyneMono-Regular.ttf"
+printf 'fixture OFL text\n' > "$root/Resources/Fonts/SyneMono-OFL.txt"
+if run "$root" && python3 - "$root/out.json" <<'PY'
+import json, sys
+fonts = [e for e in json.load(open(sys.argv[1])) if e["name"] == "Syne Mono (font)"]
+assert len(fonts) == 1, fonts
+assert fonts[0]["licenseSPDXId"] == "OFL-1.1", fonts[0]["licenseSPDXId"]
+assert fonts[0]["licenseText"] == "fixture OFL text\n", fonts[0]["licenseText"]
+PY
+then pass "vendored font present -> its entry emitted"
+else fail "vendored font present -> its entry emitted"; cat "$root/stderr"
+fi
+
+rm "$root/Resources/Fonts/SyneMono-OFL.txt"
+expect_failure "vendored font without its license" "$root" \
+    "vendored file Resources/Fonts/SyneMono-Regular.ttf: license file Resources/Fonts/SyneMono-OFL.txt not found"
 
 exit "$overall_status"

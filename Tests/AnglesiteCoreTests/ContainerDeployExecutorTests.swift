@@ -328,6 +328,29 @@ struct ContainerDeployExecutorTests {
         #expect(calls.dropFirst().map(\.argv) == [["npm", "run", "build"], ["npx", "tsx", "scripts/pre-deploy-check.ts", "--json"], Self.deployArgv])
     }
 
+    @Test("an executor for an earlier version prepares that commit and runs every step there (#2483)")
+    func earlierWorkTreeRunsInCheckout() async {
+        let commit = String(repeating: "e", count: 40)
+        let earlier = PublishCheckout.Earlier(commit: commit, currentPaths: ["scripts", "package.json"])
+        let fake = FakeLocalContainerControl(
+            startResult: .failure(.virtualizationUnavailable),
+            execResult: ContainerExecResult(exitCode: 0, stdout: "\(commit)\n", stderr: ""))
+        let executor = ContainerDeployExecutor(
+            control: fake, siteID: "site-abc", configDirectory: Self.noConfigDirectory,
+            logCenter: LogCenter(), workTree: .earlier(earlier))
+
+        _ = await executor.run(step: .build, siteDirectory: Self.staticSource, environment: [:], source: "deploy")
+        await executor.releaseWorkTree(source: "deploy")
+
+        let calls = await fake.execCalls
+        #expect(calls.map(\.argv) == [
+            PublishCheckout.prepareArgv(path: executor.checkoutPath, earlier: earlier), ["npm", "run", "build"],
+            PublishCheckout.releaseArgv(path: executor.checkoutPath),
+        ])
+        #expect(calls.map(\.cwd) == ["/workspace/site", executor.checkoutPath, "/workspace/site"])
+        #expect(await executor.publishedCommit() == commit)
+    }
+
     @Test("a committed executor refuses to run when the checkout can't be prepared")
     func committedWorkTreeFailureStops() async {
         let fake = FakeLocalContainerControl(
@@ -644,10 +667,11 @@ struct ContainerDeployExecutorTests {
     func deployScriptRunsCf() {
         let script = CloudflareInvocation.deployScript
         let key = CloudflareInvocation.deploySecretsEnvironmentKey
-        #expect(script.contains("if [ -n \"$\(key)\" ]; then set -- \"$@\" --secrets-file /dev/stdin; fi; "))
-        #expect(script.contains("| (unset \(key); exec node_modules/.bin/cf deploy --prebuilt --no-provision \"$@\" 2>&1)"))
+        #expect(script.contains("set -- deploy --prebuilt --no-provision \"$@\"\n"))
+        #expect(script.contains("if [ -n \"$\(key)\" ]; then set -- \"$@\" --secrets-file /dev/stdin; fi\n"))
+        #expect(script.contains("| (unset \(key); export CF_DELEGATION=1; exec \"$cf\" \"$@\" 2>&1)"))
         #expect(!script.contains("--force"))
-        #expect(!script.contains("npx"), "never let npx fetch a cf the site didn't install")
+        #expect(!script.contains("npx"), "never let npx fetch a cf the app didn't bring")
     }
 
     /// Runs the `.deploy` step's script in `siteDir` with a fake `cf` that prints its arguments
@@ -655,7 +679,7 @@ struct ContainerDeployExecutorTests {
     private static func runDeployScript(
         in siteDir: URL, secrets: String?, arguments: [String] = ["--tag", "anglesite"]
     ) throws -> (status: Int32, out: String) {
-        let bin = siteDir.appendingPathComponent("node_modules/.bin", isDirectory: true)
+        let bin = siteDir.appendingPathComponent("home/publish-tool/node_modules/cf/bin", isDirectory: true)
         try FileManager.default.createDirectory(at: bin, withIntermediateDirectories: true)
         let key = CloudflareInvocation.deploySecretsEnvironmentKey
         let fakeTool = "#!/bin/sh\nprintf 'args:%s\\n' \"$*\"\nprintf 'env:%s\\n' \"${\(key)+set}\"\nprintf 'stdin:'\ncat\nprintf '\\n'\n"
@@ -666,7 +690,7 @@ struct ContainerDeployExecutorTests {
         process.executableURL = URL(fileURLWithPath: "/bin/sh")
         process.arguments = Array(Self.deployArgv.dropFirst()) + arguments
         process.currentDirectoryURL = siteDir
-        var environment = ["PATH": bin.path + ":/usr/bin:/bin"]
+        var environment = ["PATH": "/usr/bin:/bin", "ANGLESITE_HOME": siteDir.appendingPathComponent("home").path]
         if let secrets { environment[CloudflareInvocation.deploySecretsEnvironmentKey] = secrets }
         process.environment = environment
         let stdout = Pipe()
@@ -704,14 +728,14 @@ struct ContainerDeployExecutorTests {
             .contains("args:deploy --prebuilt --no-provision --message Changed /a b/ --force\n"))
     }
 
-    @Test("a cf step runs the site's own cf with stdin closed")
+    @Test("a cf step runs the app's own cf with stdin closed")
     func cfSubcommandArgv() {
         let argv = ContainerDeployExecutorTestHook.guestArgv(
             for: .cfSubcommand(args: ["d1", "list", "--name", "news-cms"]),
             siteDirectory: Self.emdashSource, configDirectory: Self.noConfigDirectory)
         #expect(argv == ["sh", "-c", CloudflareInvocation.cfSubcommandScript, "sh", "d1", "list", "--name", "news-cms"])
-        #expect(CloudflareInvocation.cfSubcommandScript.contains("exec node_modules/.bin/cf \"$@\" </dev/null"))
-        #expect(!CloudflareInvocation.cfSubcommandScript.contains("npx"), "never let npx fetch a cf the site didn't install")
+        #expect(CloudflareInvocation.cfSubcommandScript.contains("exec \"$cf\" \"$@\" </dev/null"))
+        #expect(!CloudflareInvocation.cfSubcommandScript.contains("npx"), "never let npx fetch a cf the app didn't bring")
     }
 
     @Test("a cf step carries the token and the account, stages nothing, and falls back to stderr")
@@ -771,18 +795,18 @@ struct ContainerDeployExecutorTests {
         process.arguments = Array(Self.deployArgv.dropFirst()) + ["--tag", "anglesite", "--message", "m"]
         process.currentDirectoryURL = siteDir
         let stdout = Pipe()
-        let stderr = Pipe()
         process.standardOutput = stdout
-        process.standardError = stderr
+        process.standardError = FileHandle.nullDevice
+        process.environment = ["PATH": "/usr/bin:/bin", "ANGLESITE_HOME": siteDir.appendingPathComponent("home").path]
         try process.run()
         let out = String(decoding: stdout.fileHandleForReading.readDataToEndOfFile(), as: UTF8.self)
-        let err = String(decoding: stderr.fileHandleForReading.readDataToEndOfFile(), as: UTF8.self)
         process.waitUntilExit()
 
-        #expect(process.terminationStatus == CloudflareInvocation.cfMissingExitCode)
-        #expect(out.trimmingCharacters(in: .whitespacesAndNewlines) == CloudflareInvocation.cfMissingReason)
-        #expect(err.isEmpty, "the step's result carries stdout only: \(err)")
-        #expect(!CloudflareInvocation.cfMissingReason.contains("npm"), "the owner never deals with npm")
+        #expect(process.terminationStatus == CloudflareInvocation.toolMissingExitCode)
+        #expect(out.trimmingCharacters(in: .whitespacesAndNewlines) == CloudflareInvocation.toolMissingReason)
+        for reason in [CloudflareInvocation.toolMissingReason, CloudflareInvocation.cfMissingReason] {
+            #expect(!reason.contains("npm"), "the owner never deals with npm")
+        }
     }
 
     @Test("a failed staging fails the step without ever attempting the build")

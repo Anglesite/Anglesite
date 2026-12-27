@@ -1,6 +1,7 @@
 import SwiftUI
 import AppKit
 import AnglesiteCore
+import ServiceManagement
 
 /// "Anglesite on iPhone/iPad" Settings pane (#1208 P2 design spec §6 Settings UI) — the owner-facing
 /// half of Anywhere-runtime pairing. Shows a QR code that hands a phone this Mac's pairing identity
@@ -23,10 +24,35 @@ struct DevicePairingSettingsView: View {
     /// A failed device load or revoke (#2292), shown in **Paired Devices**.
     @State private var devicesFailure: OwnerFacingCopy.Failure?
 
-    private let store = PairedDeviceStore()
+    /// Whether the helper that serves the devices runs (#1432), as macOS says.
+    @State private var helperStatus = LoginItemStatus.notRegistered
+    /// The helper couldn't be turned on or off. Shown under the switch.
+    @State private var helperFailure: OwnerFacingCopy.Failure?
+
+    private let store = PairedDeviceStore.shared()
+    private let helper: any LoginItemRegistering = SMAppServiceLoginItem()
 
     var body: some View {
         Form {
+            if DeviceConnections.areAvailable {
+                Section("Connections") {
+                    Toggle("Let your devices connect to this Mac", isOn: Binding(
+                        get: { helperStatus == .enabled || helperStatus == .requiresApproval },
+                        set: { setHelper(on: $0) }))
+                    Text("A part of Anglesite then runs in the background whenever you're logged in. You can see and publish your sites from a paired iPhone or iPad while this Mac is on and awake, even when Anglesite is closed.")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                    if helperStatus == .requiresApproval {
+                        Text("macOS doesn't let it run yet. Turn on Anglesite under Login Items in System Settings.")
+                            .font(.caption)
+                        Button("Open Login Items…") { SMAppService.openSystemSettingsLoginItems() }
+                    }
+                    if let helperFailure {
+                        FailureNote(failure: helperFailure)
+                    }
+                }
+            }
+
             Section("Pair a Device") {
                 HStack {
                     Spacer()
@@ -81,9 +107,23 @@ struct DevicePairingSettingsView: View {
         // Regenerated in-memory only, once per Settings-window session — never written to disk —
         // matching the design spec's "generated fresh each time the pane appears, not persisted".
         .task {
+            helperStatus = helper.status()
             reloadDevices()
             generateQRCode()
         }
+    }
+
+    private func setHelper(on: Bool) {
+        do {
+            if on { try helper.register() } else { try helper.unregister() }
+            helperFailure = nil
+        } catch {
+            helperFailure = SettingsFailure.deviceConnections(on: on, error)
+        }
+        helperStatus = helper.status()
+        // Registering throws when macOS wants the owner's approval first. That isn't a failure: the
+        // section says what to do.
+        if helperStatus == .requiresApproval { helperFailure = nil }
     }
 
     private func lastConnectedSummary(_ device: PairedDevice) -> String {

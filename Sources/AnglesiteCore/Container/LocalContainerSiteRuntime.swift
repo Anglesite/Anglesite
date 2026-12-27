@@ -150,8 +150,8 @@ public actor LocalContainerSiteRuntime: SiteRuntime, SiteRuntimeContainerCapabil
         await control.resetNetworking()
     }
 
-    /// Computes the site's effective active-worker set (mirroring `DeployModel.runDeploy`'s own
-    /// pipeline) and starts local `cf dev` if it's non-empty. Returns `nil` on any failure —
+    /// Computes the site's effective active-worker set (as `PublishSequence` does) and starts
+    /// local `cf dev` if it's non-empty. Returns `nil` on any failure —
     /// logged, never thrown — or when there are no active workers. #708 design §7/§6: a settings-
     /// activated worker reliably resolves here; a component-tied worker may not, if this site's
     /// `SiteGraphExplorerSnapshot` hasn't been populated yet (accepted thin-slice limitation, not

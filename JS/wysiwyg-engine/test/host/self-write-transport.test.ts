@@ -1,7 +1,6 @@
 import { describe, it, expect, vi } from "vitest";
 import {
   SelfWriteAnnouncingTransport,
-  sameBlockTree,
   type EditorWriteMessage,
 } from "../../src/host/self-write-transport.js";
 import type { BlockModel, BlockNode, HostTransport, OpEnvelope, OpResult } from "../../src/types.js";
@@ -78,6 +77,26 @@ describe("SelfWriteAnnouncingTransport (#2214)", () => {
     expect(inner.sendOp).toHaveBeenCalledWith(insert);
   });
 
+  it("settles a split paragraph with its version when the page has the same blocks (#2831)", async () => {
+    const p = (id: string): BlockNode => ({ id, kind: "text", componentName: "p", props: {}, slots: {}, sourceSpan: [0, 0] });
+    const page = (version: string, ...ids: string[]): BlockModel => ({
+      path: model.path, version, rootIds: ids, blocks: Object.fromEntries(ids.map((id) => [id, p(id)])),
+    });
+    const envelope: OpEnvelope = {
+      ...editText,
+      op: { kind: "replaceBlocks", parentId: "__root__", slot: "default", removed: [p("n1")], inserted: [p("n1"), p("new")] },
+    };
+    const settled = async (after: BlockModel): Promise<EditorWriteMessage | undefined> => {
+      const messages: EditorWriteMessage[] = [];
+      const inner = fakeInner({ status: "applied", model: after });
+      await new SelfWriteAnnouncingTransport(inner, model.path, async (m) => void messages.push(m), () => page("v1", "n1", "n2"))
+        .sendOp(envelope);
+      return messages.at(-1);
+    };
+    expect(await settled(page("v2", "n1", "n2", "n3"))).toMatchObject({ version: "v2" });
+    expect(await settled(page("v2", "n1", "n2"))).toMatchObject({ version: null });
+  });
+
   it("doesn't hold an op hostage to a slow dev server", async () => {
     vi.useFakeTimers();
     const inner = fakeInner({ status: "applied", model });
@@ -98,7 +117,7 @@ describe("SelfWriteAnnouncingTransport (#2214)", () => {
   });
 });
 
-describe("formatting edits still reload (#2243 review)", () => {
+describe("an edit reloads the page unless every block still has its place (#2243 review)", () => {
   const text = (id: string, value: string) => ({ id, kind: "text" as const, componentName: "", props: {}, slots: {}, sourceSpan: [0, 0] as [number, number], richText: [{ kind: "text" as const, text: value }] });
   const el = (id: string, tag: string, children: string[]): BlockNode => ({ id, kind: "element", componentName: tag, props: {}, slots: children.length ? { default: children } : {}, sourceSpan: [0, 0] });
 
@@ -116,11 +135,6 @@ describe("formatting edits still reload (#2243 review)", () => {
     blocks: { n1: el("n1", "h1", ["n2"]), n2: el("n2", "a", ["n3"]), n3: text("n3", "Welcome"), n5: el("n5", "p", ["n6"]), n6: text("n6", "Ready") },
   };
 
-  it("sameBlockTree is true for a text change and false once markup was added", () => {
-    expect(sameBlockTree(before, retyped)).toBe(true);
-    expect(sameBlockTree(before, linked)).toBe(false);
-  });
-
   async function settleFor(applied: BlockModel): Promise<string | null | undefined> {
     const messages: EditorWriteMessage[] = [];
     const transport = new SelfWriteAnnouncingTransport(
@@ -129,7 +143,7 @@ describe("formatting edits still reload (#2243 review)", () => {
       async (message) => void messages.push(message),
       () => before,
     );
-    await transport.sendOp(editText);
+    await transport.sendOp({ ...editText, op: { kind: "editText", blockId: "n2", runs: [], previousRuns: [] } });
     const settle = messages.find((m) => m.phase === "settle");
     return settle?.phase === "settle" ? settle.version : undefined;
   }
@@ -138,7 +152,20 @@ describe("formatting edits still reload (#2243 review)", () => {
     expect(await settleFor(retyped)).toBe("sha256:retyped00000");
   });
 
-  it("an edit that added a link settles as null, so the page reloads and its block marks are rebuilt", async () => {
+  it("a formatting edit that only renumbered later blocks keeps the page too (#2831)", async () => {
+    // The app reports a paragraph and its bold text as one block, so only the ids move.
+    const page = (id: string): BlockModel => ({
+      path: before.path, version: `sha256:${id}`, rootIds: ["n1", id],
+      blocks: { n1: { ...text("n1", "Welcome"), componentName: "h1" }, [id]: { ...text(id, "Ready"), componentName: "p" } },
+    });
+    const messages: EditorWriteMessage[] = [];
+    const inner = fakeInner({ status: "applied", model: page("n5") });
+    const op: OpEnvelope = { ...editText, op: { kind: "editText", blockId: "n1", runs: [], previousRuns: [] } };
+    await new SelfWriteAnnouncingTransport(inner, before.path, async (m) => void messages.push(m), () => page("n3")).sendOp(op);
+    expect(messages.at(-1)).toMatchObject({ phase: "settle", version: "sha256:n5" });
+  });
+
+  it("an edit that changed the block tree in another way settles as null, so the page reloads", async () => {
     expect(await settleFor(linked)).toBeNull();
   });
 });

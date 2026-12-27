@@ -8,8 +8,8 @@ import Foundation
 /// the Swift-side twin of `scripts/bump-worker-catalog.sh --check`, so a macOS `swift test` run
 /// catches drift too, not just the Linux lane that runs the shell test.
 struct WorkerCatalogPinTests {
-    private static let hex40 = try! Regex("^[0-9a-f]{40}$")
-    private static let hex64 = try! Regex("^[0-9a-f]{64}$")
+    private static var hex40: Regex<Substring> { #/^[0-9a-f]{40}$/# }
+    private static var hex64: Regex<Substring> { #/^[0-9a-f]{64}$/# }
 
     /// `Tests/AnglesiteCoreTests/<this file>` → repo root.
     private var repoRoot: URL {

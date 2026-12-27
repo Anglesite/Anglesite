@@ -53,8 +53,7 @@ struct SocialWorkerProvisionCommandTests {
         }
 
         func reportOwnedPathClaims() async -> [RuntimeOwnedPathClaim] {
-            lock.lock(); defer { lock.unlock() }
-            return runtimeClaims
+            lock.withLock { runtimeClaims }
         }
 
         private func key(_ step: DeployStep) -> String {
@@ -103,11 +102,10 @@ struct SocialWorkerProvisionCommandTests {
         }
 
         func run(step: DeployStep, siteDirectory: URL, environment: [String: String], source: String) async -> DeployStepResult {
-            lock.lock()
-            calls.append(Call(step: step, environment: environment, source: source))
-            let result = byStep[key(step)] ?? DeployStepResult(exitCode: 0, output: "")
-            lock.unlock()
-            return result
+            lock.withLock {
+                calls.append(Call(step: step, environment: environment, source: source))
+                return byStep[key(step)] ?? DeployStepResult(exitCode: 0, output: "")
+            }
         }
     }
 
@@ -162,7 +160,7 @@ struct SocialWorkerProvisionCommandTests {
             .set(.cfSubcommand(args: ["kv", "namespaces", "create", "--title", "my-site-social"]), exitCode: 0, output: #"{"result":{"id":"kv-id"}}"#)
             .set(.cfSubcommand(args: ["d1", "create", "--name", "my-site-social"]), exitCode: 0, output: #"{"result":{"uuid":"d1-id"}}"#)
             .set(.cfSubcommand(args: ["d1", "migrations", "apply", "d1-id", "--dir", "worker/migrations"]), exitCode: 0, output: "Migrations applied")
-        let command = SocialWorkerProvisionCommand(tokenSource: { "token" }, executor: executor, signInSecretStore: InMemorySecretStore())
+        let command = SocialWorkerProvisionCommand(tokenSource: { "token" }, executor: executor, signInSecretStore: InMemorySecretStore(), workerScriptNamesSource: { _ in [] })
         let indieauth = worker(WorkerComposition.indieauthWorkerID, d1: true, kv: false, r2: false)
 
         let result = await command.provision(
@@ -186,7 +184,7 @@ struct SocialWorkerProvisionCommandTests {
             .set(.cfSubcommand(args: ["kv", "namespaces", "create", "--title", "my-site-social"]), exitCode: 0, output: #"{"result":{"id":"kv-id"}}"#)
             .set(.cfSubcommand(args: ["queues", "create", "--queue-name", "my-site-webmention"]), exitCode: 0, output: #"{"result":{"queue_name":"my-site-webmention"}}"#)
             .set(.cfSubcommand(args: ["d1", "migrations", "apply", "d1-id", "--dir", "worker/migrations"]), exitCode: 0, output: "Migrations applied")
-        let command = SocialWorkerProvisionCommand(tokenSource: { "token" }, executor: executor, signInSecretStore: InMemorySecretStore())
+        let command = SocialWorkerProvisionCommand(tokenSource: { "token" }, executor: executor, signInSecretStore: InMemorySecretStore(), workerScriptNamesSource: { _ in [] })
 
         let result = await command.provision(
             siteID: "site-1", siteDirectory: site, configDirectory: TestSiteLayout.configDirectory(for: site), siteName: "my-site", workers: v2Workers
@@ -225,7 +223,7 @@ struct SocialWorkerProvisionCommandTests {
         let executor = successExecutor()
             .set(.cfSubcommand(args: ["d1", "create", "--name", "my-site-social"]), exitCode: 0, output: #"{"result":{"uuid":"d1-id"}}"#)
             .set(.cfSubcommand(args: ["d1", "migrations", "apply", "d1-id", "--dir", "worker/migrations"]), exitCode: 0, output: "Migrations applied")
-        let command = SocialWorkerProvisionCommand(tokenSource: { "token" }, executor: executor)
+        let command = SocialWorkerProvisionCommand(tokenSource: { "token" }, executor: executor, workerScriptNamesSource: { _ in [] })
         let experiment = DomainConfig.Experiments.Experiment(
             id: "homepage-hero", name: "Homepage headline", page: "/",
             variant: .init(id: "b", name: "Fresh eggs headline", page: "/x/homepage-hero/b/"),
@@ -256,7 +254,7 @@ struct SocialWorkerProvisionCommandTests {
     func noRunningExperimentSkipsMigration() async throws {
         let site = try temporaryDirectory()
         let executor = successExecutor()
-        let command = SocialWorkerProvisionCommand(tokenSource: { "token" }, executor: executor)
+        let command = SocialWorkerProvisionCommand(tokenSource: { "token" }, executor: executor, workerScriptNamesSource: { _ in [] })
 
         let result = await command.provision(
             siteID: "site-1", siteDirectory: site, configDirectory: TestSiteLayout.configDirectory(for: site), siteName: "my-site", workers: []
@@ -274,7 +272,7 @@ struct SocialWorkerProvisionCommandTests {
         let site = try temporaryDirectory()
         let executor = successExecutor()
             .set(.cfSubcommand(args: ["kv", "namespaces", "create", "--title", "my-site-social"]), exitCode: 0, output: #"{"result":{"id":"kv-id"}}"#)
-        let command = SocialWorkerProvisionCommand(tokenSource: { "token" }, executor: executor)
+        let command = SocialWorkerProvisionCommand(tokenSource: { "token" }, executor: executor, workerScriptNamesSource: { _ in [] })
 
         let result = await command.provision(
             siteID: "site-1", siteDirectory: site, configDirectory: TestSiteLayout.configDirectory(for: site), siteName: "my-site", workers: [],
@@ -296,7 +294,7 @@ struct SocialWorkerProvisionCommandTests {
     func mcpDisabledProvisionsNothing() async throws {
         let site = try temporaryDirectory()
         let executor = successExecutor()
-        let command = SocialWorkerProvisionCommand(tokenSource: { "token" }, executor: executor)
+        let command = SocialWorkerProvisionCommand(tokenSource: { "token" }, executor: executor, workerScriptNamesSource: { _ in [] })
 
         let result = await command.provision(siteID: "site-1", siteDirectory: site, configDirectory: TestSiteLayout.configDirectory(for: site), siteName: "my-site", workers: [])
 
@@ -316,7 +314,8 @@ struct SocialWorkerProvisionCommandTests {
             executor: executor,
             keyPairSource: { _ in
                 .init(privateKeyPem: "PRIVATE-PEM", publicKeyPem: "PUBLIC-PEM", publishToken: "TOKEN-VALUE")
-            }
+            },
+            workerScriptNamesSource: { _ in [] }
         )
         // AP_ACTOR_TYPE/AP_MODERATORS are gated on `hasActivityPub`
         // (`WorkerComposition.swift`'s `workers.contains(where: { $0.id == activitypubWorkerID })`),
@@ -344,7 +343,7 @@ struct SocialWorkerProvisionCommandTests {
     func provisionsWithoutActorTypeStaysUnaffected() async throws {
         let site = try temporaryDirectory()
         let executor = successExecutor()
-        let command = SocialWorkerProvisionCommand(tokenSource: { "token" }, executor: executor)
+        let command = SocialWorkerProvisionCommand(tokenSource: { "token" }, executor: executor, workerScriptNamesSource: { _ in [] })
 
         let result = await command.provision(siteID: "site-1", siteDirectory: site, configDirectory: TestSiteLayout.configDirectory(for: site), siteName: "my-site", workers: [])
 
@@ -372,7 +371,7 @@ struct SocialWorkerProvisionCommandTests {
                 id: "acme", owner: "cloudflare-managed-tls", path: "acme-challenge/", match: .prefix,
                 capability: "RFC 8555 managed-TLS ownership")])
             .set(.build, exitCode: 0, output: "should not run")
-        let command = SocialWorkerProvisionCommand(tokenSource: { "token" }, executor: executor, signInSecretStore: InMemorySecretStore())
+        let command = SocialWorkerProvisionCommand(tokenSource: { "token" }, executor: executor, signInSecretStore: InMemorySecretStore(), workerScriptNamesSource: { _ in [] })
         let claim = WorkerRouteClaims.OwnedClaim(
             owner: "webfinger",
             claim: WorkerRouteClaim(path: "/.well-known/acme-challenge/http-01", match: .exact, methods: ["GET"], handler: "webfinger")
@@ -400,7 +399,7 @@ struct SocialWorkerProvisionCommandTests {
             .set(.cfSubcommand(args: ["queues", "create", "--queue-name", "my-site-webmention"]), exitCode: 0, output: #"{"result":{"queue_name":"my-site-webmention"}}"#)
             .set(.cfSubcommand(args: ["queues", "create", "--queue-name", "my-site-websub"]), exitCode: 0, output: #"{"result":{"queue_name":"my-site-websub"}}"#)
             .set(.cfSubcommand(args: ["d1", "migrations", "apply", "d1-id", "--dir", "worker/migrations"]), exitCode: 0, output: "Migrations applied")
-        let command = SocialWorkerProvisionCommand(tokenSource: { "token" }, executor: executor, signInSecretStore: InMemorySecretStore())
+        let command = SocialWorkerProvisionCommand(tokenSource: { "token" }, executor: executor, signInSecretStore: InMemorySecretStore(), workerScriptNamesSource: { _ in [] })
 
         let result = await command.provision(
             siteID: "site-1",
@@ -429,6 +428,7 @@ struct SocialWorkerProvisionCommandTests {
         let command = SocialWorkerProvisionCommand(
             tokenSource: { "token" },
             executor: executor,
+            workerScriptNamesSource: { _ in [] },
             accountIDSource: { _ in "acct-1" }
         )
 
@@ -460,6 +460,7 @@ struct SocialWorkerProvisionCommandTests {
         let command = SocialWorkerProvisionCommand(
             tokenSource: { "token" },
             executor: executor,
+            workerScriptNamesSource: { _ in [] },
             accountIDSource: { _ in "acct-1" }
         )
 
@@ -487,12 +488,13 @@ struct SocialWorkerProvisionCommandTests {
         // not skippable by toggling that feature off. So this counts calls instead of asserting
         // zero: exactly one (the deploy-stage resolution) proves the inbox-specific block below it
         // (gated on `inboxCaptureEnabled`) never separately consulted the same seam.
-        var accountIDSourceCallCount = 0
+        let accountIDSourceCallCount = LockedValue(0)
         let command = SocialWorkerProvisionCommand(
             tokenSource: { "token" },
             executor: executor,
+            workerScriptNamesSource: { _ in [] },
             accountIDSource: { _ in
-                accountIDSourceCallCount += 1
+                accountIDSourceCallCount.withLock { $0 += 1 }
                 return "acct-1"
             }
         )
@@ -505,7 +507,7 @@ struct SocialWorkerProvisionCommandTests {
         }
         #expect(resources.inboxKVNamespaceID == nil)
         #expect(executor.cfSubcommandArguments.isEmpty)
-        #expect(accountIDSourceCallCount == 2, "must not additionally resolve an account id for disabled inbox capture")
+        #expect(accountIDSourceCallCount.value == 2, "must not additionally resolve an account id for disabled inbox capture")
     }
 
     @Test("toggling inbox capture off after provisioning drops the route/binding but keeps the namespace id")
@@ -519,12 +521,13 @@ struct SocialWorkerProvisionCommandTests {
         let executor = successExecutor()
         // See `inboxCaptureDisabledNeverCreatesNamespace`'s comment: this counts calls (expecting
         // exactly two) instead of asserting zero.
-        var accountIDSourceCallCount = 0
+        let accountIDSourceCallCount = LockedValue(0)
         let command = SocialWorkerProvisionCommand(
             tokenSource: { "token" },
             executor: executor,
+            workerScriptNamesSource: { _ in [] },
             accountIDSource: { _ in
-                accountIDSourceCallCount += 1
+                accountIDSourceCallCount.withLock { $0 += 1 }
                 return "acct-1"
             }
         )
@@ -545,7 +548,7 @@ struct SocialWorkerProvisionCommandTests {
         #expect(resources.inboxKVNamespaceID == "existing-ns")
         #expect(resources.inboxAccountID == "existing-acct")
         #expect(executor.cfSubcommandArguments.isEmpty, "must not create or delete a namespace when toggling off")
-        #expect(accountIDSourceCallCount == 2, "must not additionally resolve an account id for disabled inbox capture")
+        #expect(accountIDSourceCallCount.value == 2, "must not additionally resolve an account id for disabled inbox capture")
 
         let script = try String(contentsOf: CloudflareConfigFile.url(configDirectory: TestSiteLayout.configDirectory(for: site)), encoding: .utf8)
         #expect(!script.contains("INBOX_KV"), "the KV binding must drop once inbox capture is off")
@@ -558,12 +561,13 @@ struct SocialWorkerProvisionCommandTests {
         let executor = successExecutor()
         // See `inboxCaptureDisabledNeverCreatesNamespace`'s comment: this counts calls (expecting
         // exactly two) instead of asserting zero.
-        var accountIDSourceCallCount = 0
+        let accountIDSourceCallCount = LockedValue(0)
         let command = SocialWorkerProvisionCommand(
             tokenSource: { "token" },
             executor: executor,
+            workerScriptNamesSource: { _ in [] },
             accountIDSource: { _ in
-                accountIDSourceCallCount += 1
+                accountIDSourceCallCount.withLock { $0 += 1 }
                 return "acct-1"
             }
         )
@@ -581,7 +585,7 @@ struct SocialWorkerProvisionCommandTests {
         #expect(resources.inboxKVNamespaceID == "existing-ns")
         #expect(resources.inboxAccountID == "existing-acct")
         #expect(executor.cfSubcommandArguments.isEmpty)
-        #expect(accountIDSourceCallCount == 2, "must not additionally resolve an account id when it's already known")
+        #expect(accountIDSourceCallCount.value == 2, "must not additionally resolve an account id when it's already known")
     }
 
     @Test("a known namespace with a still-nil account id retries account resolution without re-creating the namespace")
@@ -595,6 +599,7 @@ struct SocialWorkerProvisionCommandTests {
         let command = SocialWorkerProvisionCommand(
             tokenSource: { "token" },
             executor: executor,
+            workerScriptNamesSource: { _ in [] },
             accountIDSource: { _ in "acct-2" }
         )
 
@@ -621,6 +626,7 @@ struct SocialWorkerProvisionCommandTests {
         let command = SocialWorkerProvisionCommand(
             tokenSource: { "token" },
             executor: executor,
+            workerScriptNamesSource: { _ in [] },
             accountIDSource: { _ in "acct-1" }
         )
 
@@ -647,7 +653,7 @@ struct SocialWorkerProvisionCommandTests {
             .set(.cfSubcommand(args: ["d1", "create", "--name", "my-site-social"]), exitCode: 0, output: #"{"result":{"uuid":"d1-id"}}"#)
             .set(.cfSubcommand(args: ["r2", "buckets", "create", "--name", "my-site-media"]), exitCode: 0, output: "Created bucket my-site-media")
             .set(.cfSubcommand(args: ["d1", "migrations", "apply", "d1-id", "--dir", "worker/migrations"]), exitCode: 0, output: "Migrations applied")
-        let command = SocialWorkerProvisionCommand(tokenSource: { "token" }, executor: executor, signInSecretStore: InMemorySecretStore())
+        let command = SocialWorkerProvisionCommand(tokenSource: { "token" }, executor: executor, signInSecretStore: InMemorySecretStore(), workerScriptNamesSource: { _ in [] })
         let indieauth = worker(WorkerComposition.indieauthWorkerID, d1: true, kv: false, r2: false)
         let micropub = worker(WorkerComposition.micropubWorkerID, d1: true, kv: false, r2: true)
 
@@ -675,7 +681,7 @@ struct SocialWorkerProvisionCommandTests {
         let site = try temporaryDirectory()
         let executor = successExecutor()
             .set(.deploy, exitCode: CloudflareInvocation.cfMissingExitCode, output: CloudflareInvocation.cfMissingReason + "\n")
-        let result = await SocialWorkerProvisionCommand(tokenSource: { "token" }, executor: executor).provision(
+        let result = await SocialWorkerProvisionCommand(tokenSource: { "token" }, executor: executor, workerScriptNamesSource: { _ in [] }).provision(
             siteID: "site-1", siteDirectory: site, configDirectory: TestSiteLayout.configDirectory(for: site),
             siteName: "my-site", workers: [])
         guard case .failed(let reason, _, _) = result else {
@@ -700,7 +706,8 @@ struct SocialWorkerProvisionCommandTests {
             executor: executor,
             keyPairSource: { _ in
                 .init(privateKeyPem: "PRIVATE-PEM", publicKeyPem: "PUBLIC-PEM", publishToken: "TOKEN-VALUE")
-            }
+            },
+            workerScriptNamesSource: { _ in [] }
         )
         let activitypub = worker(WorkerComposition.activitypubWorkerID, d1: false, kv: false, r2: false)
 
@@ -722,19 +729,20 @@ struct SocialWorkerProvisionCommandTests {
     func noActivitypubSkipsKeyGeneration() async throws {
         let site = try temporaryDirectory()
         let executor = successExecutor()
-        var keyPairSourceCalled = false
+        let keyPairSourceCalled = LockedValue(false)
         let command = SocialWorkerProvisionCommand(
             tokenSource: { "token" },
             executor: executor,
             keyPairSource: { _ in
-                keyPairSourceCalled = true
+                keyPairSourceCalled.value = true
                 return .init(privateKeyPem: "x", publicKeyPem: "y", publishToken: "z")
-            }
+            },
+            workerScriptNamesSource: { _ in [] }
         )
 
         _ = await command.provision(siteID: "site-1", siteDirectory: site, configDirectory: TestSiteLayout.configDirectory(for: site), siteName: "my-site", workers: [])
 
-        #expect(!keyPairSourceCalled)
+        #expect(!keyPairSourceCalled.value)
         #expect(sentSecrets(executor).isEmpty)
     }
 
@@ -745,7 +753,8 @@ struct SocialWorkerProvisionCommandTests {
         let command = SocialWorkerProvisionCommand(
             tokenSource: { "token" },
             executor: executor,
-            keyPairSource: { _ in throw CocoaError(.fileReadNoPermission) }
+            keyPairSource: { _ in throw CocoaError(.fileReadNoPermission) },
+            workerScriptNamesSource: { _ in [] }
         )
         let activitypub = worker(WorkerComposition.activitypubWorkerID, d1: false, kv: false, r2: false)
 
@@ -824,6 +833,81 @@ struct SocialWorkerProvisionCommandTests {
         #expect(executor.calls.isEmpty, "must not touch build/preflight/deploy for a name that isn't confirmed ours")
     }
 
+    /// An imported site can have no `.site-config`, or one without a Worker name.
+    @Test("a taken name is caught when the site has no name in .site-config (#2771)", arguments: [nil, "SITE_NAME=My Site\n"])
+    func conflictWithoutRecordedName(config: String?) async throws {
+        let site = try temporaryDirectory()
+        let configURL = site.appendingPathComponent(".site-config")
+        try config?.write(to: configURL, atomically: true, encoding: .utf8)
+        let executor = successExecutor()
+        let command = SocialWorkerProvisionCommand(
+            tokenSource: { "token" }, executor: executor, signInSecretStore: InMemorySecretStore(),
+            workerScriptNamesSource: { _ in ["my-site"] })
+        let configDirectory = TestSiteLayout.configDirectory(for: site)
+
+        let result = await command.provision(
+            siteID: "site-1", siteDirectory: site, configDirectory: configDirectory, siteName: "my-site", workers: [])
+
+        #expect(result == .workerNameConflict(name: "my-site", resources: .init()))
+        #expect(executor.calls.isEmpty)
+        #expect((try? String(contentsOf: configURL, encoding: .utf8)) == config, "the name isn't the site's")
+        #expect(try await SiteConfigStore(configDirectory: configDirectory).load().workerProvisioned != true)
+    }
+
+    /// The first publish can't reach Cloudflare at all. That must not turn off the check for the next.
+    @Test("a check that Cloudflare didn't answer stops the publish, and the next one does it again (#2771)", arguments: [
+        "SITE_NAME=My Site\n", "CF_PROJECT_NAME=my-site\n",
+    ])
+    func unansweredCheckStops(config: String) async throws {
+        let site = try temporaryDirectory()
+        let configURL = site.appendingPathComponent(".site-config")
+        try config.write(to: configURL, atomically: true, encoding: .utf8)
+        let configDirectory = TestSiteLayout.configDirectory(for: site)
+        func publish(
+            _ executor: FakeExecutor, names: @escaping CloudflareDeployTarget.WorkerScriptNamesSource
+        ) async -> SocialWorkerProvisionCommand.Result {
+            await SocialWorkerProvisionCommand(
+                tokenSource: { "token" }, executor: executor, signInSecretStore: InMemorySecretStore(),
+                workerScriptNamesSource: names
+            ).provision(
+                siteID: "site-1", siteDirectory: site, configDirectory: configDirectory, siteName: "my-site", workers: [])
+        }
+
+        let offline = successExecutor()
+        guard case .failed(let reason, nil, _) = await publish(
+            offline, names: { _ in throw CloudflareError.http(status: 500) })
+        else { Issue.record("expected the publish to stop"); return }
+        #expect(OwnerPhrasing.operationKind(for: reason) == .nameCheckUnavailable)
+        #expect(offline.calls.isEmpty)
+        #expect(try String(contentsOf: configURL, encoding: .utf8) == config)
+        #expect(try await SiteConfigStore(configDirectory: configDirectory).load().workerProvisioned != true)
+
+        let online = successExecutor()
+        #expect(await publish(online, names: { _ in ["my-site"] })
+            == .workerNameConflict(name: "my-site", resources: .init()))
+        #expect(online.calls.isEmpty)
+    }
+
+    /// Without it, a new display name would send the next publish to another Worker, unchecked.
+    @Test("a first publish records the name that it found free, also when it then fails (#2771)", arguments: [Int32(0), 1])
+    func recordsFreeName(exitCode: Int32) async throws {
+        let site = try temporaryDirectory()
+        try "SITE_NAME=My Site\n".write(to: site.appendingPathComponent(".site-config"), atomically: true, encoding: .utf8)
+        let executor = successExecutor()
+        if exitCode != 0 { executor.set(.deploy, exitCode: exitCode, output: "network timeout") }
+        let command = SocialWorkerProvisionCommand(
+            tokenSource: { "token" }, executor: executor, signInSecretStore: InMemorySecretStore(),
+            workerScriptNamesSource: { _ in ["other-site"] })
+
+        _ = await command.provision(
+            siteID: "site-1", siteDirectory: site, configDirectory: TestSiteLayout.configDirectory(for: site),
+            siteName: "my-site", workers: [])
+
+        #expect(executor.ran(.deploy))
+        #expect(DeployCoordinator.resolveWorkerSiteName(
+            siteDirectory: site, siteID: "site-1", siteName: "New Name") == "my-site")
+    }
+
     @Test("fails before running cf when no token is available")
     func missingToken() async throws {
         let site = try temporaryDirectory()
@@ -846,7 +930,7 @@ struct SocialWorkerProvisionCommandTests {
         let site = try temporaryDirectory()
         let executor = successExecutor()
             .set(.cfSubcommand(args: ["d1", "migrations", "apply", "d1-existing", "--dir", "worker/migrations"]), exitCode: 0, output: "Migrations applied")
-        let command = SocialWorkerProvisionCommand(tokenSource: { "token" }, executor: executor, signInSecretStore: InMemorySecretStore())
+        let command = SocialWorkerProvisionCommand(tokenSource: { "token" }, executor: executor, signInSecretStore: InMemorySecretStore(), workerScriptNamesSource: { _ in [] })
 
         let result = await command.provision(
             siteID: "site-1",
@@ -885,7 +969,7 @@ struct SocialWorkerProvisionCommandTests {
         let executor = successExecutor()
             .set(.cfSubcommand(args: ["d1", "create", "--name", "my-site-social"]), exitCode: 0, output: #"{"uuid":"d1-id"}"#)
             .set(.cfSubcommand(args: ["kv", "namespaces", "create", "--title", "my-site-social"]), exitCode: 1, output: "KV failed")
-        let command = SocialWorkerProvisionCommand(tokenSource: { "token" }, executor: executor, signInSecretStore: InMemorySecretStore())
+        let command = SocialWorkerProvisionCommand(tokenSource: { "token" }, executor: executor, signInSecretStore: InMemorySecretStore(), workerScriptNamesSource: { _ in [] })
 
         let result = await command.provision(siteID: "site-1", siteDirectory: site, configDirectory: TestSiteLayout.configDirectory(for: site), siteName: "my-site", workers: v2Workers)
 
@@ -911,7 +995,7 @@ struct SocialWorkerProvisionCommandTests {
             .set(.build, exitCode: 0, output: "")
             .set(.preflight, exitCode: 0, output: scanJSON(ok: true))
             .set(.deploy, exitCode: nil, output: "pre-deploy scan could not run")
-        let command = SocialWorkerProvisionCommand(tokenSource: { "token" }, executor: executor, signInSecretStore: InMemorySecretStore())
+        let command = SocialWorkerProvisionCommand(tokenSource: { "token" }, executor: executor, signInSecretStore: InMemorySecretStore(), workerScriptNamesSource: { _ in [] })
 
         let result = await command.provision(
             siteID: "site-1", siteDirectory: site, configDirectory: TestSiteLayout.configDirectory(for: site), siteName: "my-site", workers: v2Workers
@@ -950,7 +1034,7 @@ struct SocialWorkerProvisionCommandTests {
         )
 
         let result = await command.provision(
-            siteID: "site-1", siteDirectory: site, configDirectory: TestSiteLayout.configDirectory(for: site), siteName: "my-site", workers: v2Workers
+            siteID: "site-1", siteDirectory: site, configDirectory: TestSiteLayout.configDirectory(for: site), siteName: "taken-name", workers: v2Workers
         )
 
         guard case .workerNameConflict(let name, let resources) = result else {
@@ -969,7 +1053,7 @@ struct SocialWorkerProvisionCommandTests {
             .set(.cfSubcommand(args: ["kv", "namespaces", "create", "--title", "my-site-social"]), exitCode: 0, output: #"{"id":"kv-id"}"#)
             .set(.cfSubcommand(args: ["queues", "create", "--queue-name", "my-site-webmention"]), exitCode: 0, output: #"{"result":{"queue_name":"my-site-webmention"}}"#)
             .set(.cfSubcommand(args: ["d1", "migrations", "apply", "d1-id", "--dir", "worker/migrations"]), exitCode: 1, output: "Migration failed")
-        let command = SocialWorkerProvisionCommand(tokenSource: { "token" }, executor: executor, signInSecretStore: InMemorySecretStore())
+        let command = SocialWorkerProvisionCommand(tokenSource: { "token" }, executor: executor, signInSecretStore: InMemorySecretStore(), workerScriptNamesSource: { _ in [] })
 
         let result = await command.provision(
             siteID: "site-1", siteDirectory: site, configDirectory: TestSiteLayout.configDirectory(for: site), siteName: "my-site", workers: v2Workers
@@ -1035,7 +1119,7 @@ struct SocialWorkerProvisionCommandTests {
         let site = try temporaryDirectory()
         let executor = successExecutor(url: "https://example.com")
             .set(.cfSubcommand(args: ["queues", "create", "--queue-name", "my-site-webmention"]), exitCode: 0, output: #"{"result":{"queue_name":"my-site-webmention"}}"#)
-        let command = SocialWorkerProvisionCommand(tokenSource: { "tok" }, executor: executor)
+        let command = SocialWorkerProvisionCommand(tokenSource: { "tok" }, executor: executor, workerScriptNamesSource: { _ in [] })
         let webmention = WorkerDescriptor(
             id: "webmention", displayName: "Webmentions", description: "test", group: "social",
             binding: .settingsActivated, resources: .init(needsD1: false, needsKV: false, needsR2: false))
@@ -1056,7 +1140,7 @@ struct SocialWorkerProvisionCommandTests {
     func alreadyProvisionedQueueSkipsCreation() async throws {
         let site = try temporaryDirectory()
         let executor = successExecutor(url: "https://example.com")
-        let command = SocialWorkerProvisionCommand(tokenSource: { "tok" }, executor: executor)
+        let command = SocialWorkerProvisionCommand(tokenSource: { "tok" }, executor: executor, workerScriptNamesSource: { _ in [] })
         let webmention = WorkerDescriptor(
             id: "webmention", displayName: "Webmentions", description: "test", group: "social",
             binding: .settingsActivated, resources: .init(needsD1: false, needsKV: false, needsR2: false))
@@ -1077,7 +1161,7 @@ struct SocialWorkerProvisionCommandTests {
         let siteDirectory = try temporaryDirectory()
         let executor = successExecutor(url: "https://example.com")
             .set(.cfSubcommand(args: ["queues", "create", "--queue-name", "my-site-webmention"]), exitCode: 0, output: #"{"result":{"queue_name":"my-site-webmention"}}"#)
-        let command = SocialWorkerProvisionCommand(tokenSource: { "tok" }, executor: executor)
+        let command = SocialWorkerProvisionCommand(tokenSource: { "tok" }, executor: executor, workerScriptNamesSource: { _ in [] })
         let webmention = WorkerDescriptor(
             id: "webmention", displayName: "Webmentions", description: "test", group: "social",
             binding: .settingsActivated, resources: .init(needsD1: false, needsKV: false, needsR2: false))
@@ -1095,7 +1179,7 @@ struct SocialWorkerProvisionCommandTests {
         let siteDirectory = try temporaryDirectory()
         let executor = successExecutor(url: "https://example.com")
             .set(.cfSubcommand(args: ["queues", "create", "--queue-name", "my-site-webmention"]), exitCode: 0, output: #"{"result":{"queue_name":"my-site-webmention"}}"#)
-        let command = SocialWorkerProvisionCommand(tokenSource: { "tok" }, executor: executor)
+        let command = SocialWorkerProvisionCommand(tokenSource: { "tok" }, executor: executor, workerScriptNamesSource: { _ in [] })
         let webmention = WorkerDescriptor(
             id: "webmention", displayName: "Webmentions", description: "test", group: "social",
             binding: .settingsActivated, resources: .init(needsD1: false, needsKV: false, needsR2: false))
@@ -1123,7 +1207,7 @@ struct SocialWorkerProvisionCommandTests {
             .set(.cfSubcommand(args: ["d1", "create", "--name", "my-site-social"]), exitCode: 0, output: #"{"result":{"uuid":"d1-id"}}"#)
             .set(.cfSubcommand(args: ["r2", "buckets", "create", "--name", "my-site-media"]), exitCode: 0, output: "Created bucket my-site-media")
             .set(.cfSubcommand(args: ["d1", "migrations", "apply", "d1-id", "--dir", "worker/migrations"]), exitCode: 0, output: "Migrations applied")
-        let command = SocialWorkerProvisionCommand(tokenSource: { "tok" }, executor: executor, signInSecretStore: InMemorySecretStore())
+        let command = SocialWorkerProvisionCommand(tokenSource: { "tok" }, executor: executor, signInSecretStore: InMemorySecretStore(), workerScriptNamesSource: { _ in [] })
         let indieauth = worker(WorkerComposition.indieauthWorkerID, d1: true, kv: false, r2: false)
         let micropub = worker(WorkerComposition.micropubWorkerID, d1: true, kv: false, r2: true)
 
@@ -1143,7 +1227,7 @@ struct SocialWorkerProvisionCommandTests {
             .set(.cfSubcommand(args: ["d1", "create", "--name", "my-site-social"]), exitCode: 0, output: #"{"result":{"uuid":"d1-id"}}"#)
             .set(.cfSubcommand(args: ["r2", "buckets", "create", "--name", "my-site-media"]), exitCode: 0, output: "Created bucket my-site-media")
             .set(.cfSubcommand(args: ["d1", "migrations", "apply", "d1-id", "--dir", "worker/migrations"]), exitCode: 0, output: "Migrations applied")
-        let command = SocialWorkerProvisionCommand(tokenSource: { "tok" }, executor: executor, signInSecretStore: InMemorySecretStore())
+        let command = SocialWorkerProvisionCommand(tokenSource: { "tok" }, executor: executor, signInSecretStore: InMemorySecretStore(), workerScriptNamesSource: { _ in [] })
         let indieauth = worker(WorkerComposition.indieauthWorkerID, d1: true, kv: false, r2: false)
         let micropub = worker(WorkerComposition.micropubWorkerID, d1: true, kv: false, r2: true)
 
@@ -1167,7 +1251,7 @@ struct SocialWorkerProvisionCommandTests {
         let site = try temporaryDirectory()
         let executor = successExecutor(url: "https://example.com")
             .set(.cfSubcommand(args: ["queues", "create", "--queue-name", "my-site-websub"]), exitCode: 0, output: #"{"result":{"queue_name":"my-site-websub"}}"#)
-        let command = SocialWorkerProvisionCommand(tokenSource: { "tok" }, executor: executor)
+        let command = SocialWorkerProvisionCommand(tokenSource: { "tok" }, executor: executor, workerScriptNamesSource: { _ in [] })
         let websub = WorkerDescriptor(
             id: "websub", displayName: "WebSub", description: "test", group: "social",
             binding: .settingsActivated, resources: .init(needsD1: false, needsKV: false, needsR2: false))
@@ -1190,7 +1274,7 @@ struct SocialWorkerProvisionCommandTests {
     func alreadyProvisionedWebsubQueueSkipsCreation() async throws {
         let site = try temporaryDirectory()
         let executor = successExecutor(url: "https://example.com")
-        let command = SocialWorkerProvisionCommand(tokenSource: { "tok" }, executor: executor)
+        let command = SocialWorkerProvisionCommand(tokenSource: { "tok" }, executor: executor, workerScriptNamesSource: { _ in [] })
         let websub = WorkerDescriptor(
             id: "websub", displayName: "WebSub", description: "test", group: "social",
             binding: .settingsActivated, resources: .init(needsD1: false, needsKV: false, needsR2: false))
@@ -1212,7 +1296,7 @@ struct SocialWorkerProvisionCommandTests {
         let executor = successExecutor(url: "https://example.com")
             .set(.cfSubcommand(args: ["queues", "create", "--queue-name", "my-site-webmention"]), exitCode: 0, output: #"{"result":{"queue_name":"my-site-webmention"}}"#)
             .set(.cfSubcommand(args: ["queues", "create", "--queue-name", "my-site-websub"]), exitCode: 0, output: #"{"result":{"queue_name":"my-site-websub"}}"#)
-        let command = SocialWorkerProvisionCommand(tokenSource: { "tok" }, executor: executor)
+        let command = SocialWorkerProvisionCommand(tokenSource: { "tok" }, executor: executor, workerScriptNamesSource: { _ in [] })
         let webmention = WorkerDescriptor(
             id: "webmention", displayName: "Webmentions", description: "test", group: "social",
             binding: .settingsActivated, resources: .init(needsD1: false, needsKV: false, needsR2: false))
@@ -1237,7 +1321,7 @@ struct SocialWorkerProvisionCommandTests {
         let siteDirectory = try temporaryDirectory()
         let executor = successExecutor(url: "https://example.com")
             .set(.cfSubcommand(args: ["queues", "create", "--queue-name", "my-site-websub"]), exitCode: 0, output: #"{"result":{"queue_name":"my-site-websub"}}"#)
-        let command = SocialWorkerProvisionCommand(tokenSource: { "tok" }, executor: executor)
+        let command = SocialWorkerProvisionCommand(tokenSource: { "tok" }, executor: executor, workerScriptNamesSource: { _ in [] })
         let websub = WorkerDescriptor(
             id: "websub", displayName: "WebSub", description: "test", group: "social",
             binding: .settingsActivated, resources: .init(needsD1: false, needsKV: false, needsR2: false))
@@ -1262,7 +1346,7 @@ struct SocialWorkerProvisionCommandTests {
         let site = try temporaryDirectory()
         let executor = successExecutor(url: "https://example.com")
             .set(.cfSubcommand(args: ["queues", "create", "--queue-name", "my-site-microsub"]), exitCode: 0, output: #"{"result":{"queue_name":"my-site-microsub"}}"#)
-        let command = SocialWorkerProvisionCommand(tokenSource: { "tok" }, executor: executor)
+        let command = SocialWorkerProvisionCommand(tokenSource: { "tok" }, executor: executor, workerScriptNamesSource: { _ in [] })
         let microsub = WorkerDescriptor(
             id: "microsub", displayName: "Microsub", description: "test", group: "publishing",
             binding: .settingsActivated, resources: .init(needsD1: false, needsKV: false, needsR2: false))
@@ -1283,7 +1367,7 @@ struct SocialWorkerProvisionCommandTests {
     func alreadyProvisionedMicrosubQueueSkipsCreation() async throws {
         let site = try temporaryDirectory()
         let executor = successExecutor(url: "https://example.com")
-        let command = SocialWorkerProvisionCommand(tokenSource: { "tok" }, executor: executor)
+        let command = SocialWorkerProvisionCommand(tokenSource: { "tok" }, executor: executor, workerScriptNamesSource: { _ in [] })
         let microsub = WorkerDescriptor(
             id: "microsub", displayName: "Microsub", description: "test", group: "publishing",
             binding: .settingsActivated, resources: .init(needsD1: false, needsKV: false, needsR2: false))
@@ -1309,7 +1393,7 @@ struct SocialWorkerProvisionCommandTests {
             .set(.cfSubcommand(args: ["r2", "buckets", "create", "--name", "my-site-pod-blobs"]), exitCode: 0, output: "Created bucket my-site-pod-blobs")
             .set(.cfSubcommand(args: ["queues", "create", "--queue-name", "my-site-webmention"]), exitCode: 0, output: #"{"result":{"queue_name":"my-site-webmention"}}"#)
             .set(.cfSubcommand(args: ["d1", "migrations", "apply", "d1-id", "--dir", "worker/migrations"]), exitCode: 0, output: "Migrations applied")
-        let command = SocialWorkerProvisionCommand(tokenSource: { "token" }, executor: executor, signInSecretStore: InMemorySecretStore())
+        let command = SocialWorkerProvisionCommand(tokenSource: { "token" }, executor: executor, signInSecretStore: InMemorySecretStore(), workerScriptNamesSource: { _ in [] })
         let micropubWorker = worker(WorkerComposition.micropubWorkerID, d1: true, kv: false, r2: true)
         let indieauthWorker = worker(WorkerComposition.indieauthWorkerID, d1: true, kv: false, r2: false)
         let webmentionWorker = worker(WorkerComposition.webmentionWorkerID, d1: true, kv: false, r2: false)
@@ -1346,7 +1430,8 @@ struct SocialWorkerProvisionCommandTests {
             executor: executor,
             solidOidcSigningKeySource: { _ in #"{"kty":"EC","crv":"P-256","x":"X","y":"Y","d":"D"}"# },
             webdavPepperSource: { _ in "PEPPER-VALUE" },
-            signInSecretStore: InMemorySecretStore()
+            signInSecretStore: InMemorySecretStore(),
+            workerScriptNamesSource: { _ in [] }
         )
         let indieauthWorker = worker(WorkerComposition.indieauthWorkerID, d1: true, kv: false, r2: false)
 
@@ -1368,25 +1453,26 @@ struct SocialWorkerProvisionCommandTests {
     func noSolidOidcOrWebdavMeansNoSecretPush() async throws {
         let site = try temporaryDirectory()
         let executor = successExecutor()
-        var solidOidcSourceCalled = false
-        var webdavSourceCalled = false
+        let solidOidcSourceCalled = LockedValue(false)
+        let webdavSourceCalled = LockedValue(false)
         let command = SocialWorkerProvisionCommand(
             tokenSource: { "token" },
             executor: executor,
             solidOidcSigningKeySource: { _ in
-                solidOidcSourceCalled = true
+                solidOidcSourceCalled.value = true
                 return "unused"
             },
             webdavPepperSource: { _ in
-                webdavSourceCalled = true
+                webdavSourceCalled.value = true
                 return "unused"
-            }
+            },
+            workerScriptNamesSource: { _ in [] }
         )
 
         _ = await command.provision(siteID: "site-1", siteDirectory: site, configDirectory: TestSiteLayout.configDirectory(for: site), siteName: "my-site", workers: [])
 
-        #expect(!solidOidcSourceCalled)
-        #expect(!webdavSourceCalled)
+        #expect(!solidOidcSourceCalled.value)
+        #expect(!webdavSourceCalled.value)
     }
 
     private func temporaryDirectory() throws -> URL {

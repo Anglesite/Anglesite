@@ -37,42 +37,21 @@ public struct AppIntentsRegistrationProbe: ReadinessProbe {
     }
 }
 
-/// Reports whether the build includes Swift 6.4 View Annotations (the onscreen-awareness path
-/// that lets Siri act on the site you're viewing). Compile-time gated; injectable for tests.
+/// Reports the View Annotations (the onscreen-awareness path that lets Siri act on the site you're
+/// viewing). Every build has them, so this finding is always `.ok`.
 public struct ViewAnnotationsProbe: ReadinessProbe {
     /// Stable finding id (`ReadinessProbe` requirement).
     public let id = "view.annotations"
     /// Human-facing row title shown in the readiness report.
     public let title = "Onscreen awareness (View Annotations)"
-    private let compiled: Bool
 
-    /// The default reads the compile-time truth (``builtWithAnnotations``); tests inject the
-    /// other branch, since a single binary can only ever exercise one side of the `#if`.
-    public init(compiled: Bool = ViewAnnotationsProbe.builtWithAnnotations) {
-        self.compiled = compiled
-    }
+    /// Creates the probe. It holds no state.
+    public init() {}
 
-    /// Whether this binary was compiled with Swift 6.4+, where the view-annotation APIs exist.
-    /// A computed property (not a stored `let`) so the `#if compiler` check reads as one
-    /// expression at the probe's default-argument site.
-    public static var builtWithAnnotations: Bool {
-        #if compiler(>=6.4)
-        return true
-        #else
-        return false
-        #endif
-    }
-
-    /// `.ok` when built with annotations; `.unsupported` (not `.warning`) otherwise — the user
-    /// can't fix a compile-time gap short of installing a newer build, so nagging is wrong.
+    /// Always `.ok`.
     public func check() async -> ReadinessFinding {
-        if compiled {
-            return ReadinessFinding(id: id, title: title, level: .ok,
-                detail: "Site windows publish an entity identifier, so Siri can act on the site you're viewing.")
-        }
-        return ReadinessFinding(id: id, title: title, level: .unsupported,
-            detail: "This build was compiled without Swift 6.4 view-annotation support.",
-            remediation: "Use a build produced with Xcode 27 / Swift 6.4 or later.")
+        ReadinessFinding(id: id, title: title, level: .ok,
+            detail: "Site windows publish an entity identifier, so Siri can act on the site you're viewing.")
     }
 }
 

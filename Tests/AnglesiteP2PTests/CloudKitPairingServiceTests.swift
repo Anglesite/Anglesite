@@ -15,7 +15,7 @@ struct DeviceAnnounceRecordMappingTests {
         let createdAt = Date(timeIntervalSinceReferenceDate: 1_000_000)
         let original = DeviceAnnounceRecord(
             deviceID: "device-abc", publicKeyData: Data([0x04, 0x01, 0x02]),
-            displayName: "Studio Mac", createdAt: createdAt)
+            displayName: "Studio Mac", createdAt: createdAt, macPublicKey: Data([0x04, 0x03]))
 
         let record = original.makeCloudKitRecord()
         let decoded = try #require(DeviceAnnounceRecord(record: record))

@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 #
 # Exercises scripts/pin-cloudflare-canonical-image.sh against a throwaway
-# container/ fixture (#1644), so the digest-file -> Dockerfile.cloudflare and
+# container/ fixture (#1644), so the digest-file -> ControlWorker Dockerfile and
 # LinuxDevImagePin.swift (#1291) rewrites are checked without touching this repo's real files:
 #
 #   * missing CANONICAL_IMAGE_DIGEST       -> fails, Dockerfile unchanged
@@ -38,10 +38,9 @@ REPO_REF="ghcr.io/anglesite/anglesite-devserver@${DIGEST}"
 dockerfile_fixture() {
     cat <<'EOF'
 ARG CANONICAL_IMAGE=ghcr.io/anglesite/anglesite-devserver:dev
-ARG SANDBOX_IMAGE=docker.io/cloudflare/sandbox:0.12.1
-
-FROM ${SANDBOX_IMAGE} AS sandbox
 FROM ${CANONICAL_IMAGE}
+
+COPY in-guest/ /opt/anglesite/in-guest/
 EOF
 }
 
@@ -49,9 +48,9 @@ EOF
 # via the DOCKERFILE / DIGEST_FILE globals the caller reads afterward.
 setup_case() {
     local case_dir="$tmp/$1"
-    mkdir -p "$case_dir/container"
-    dockerfile_fixture > "$case_dir/container/Dockerfile.cloudflare"
-    DOCKERFILE="$case_dir/container/Dockerfile.cloudflare"
+    mkdir -p "$case_dir/container" "$case_dir/Workers/ControlWorker"
+    dockerfile_fixture > "$case_dir/Workers/ControlWorker/Dockerfile"
+    DOCKERFILE="$case_dir/Workers/ControlWorker/Dockerfile"
     DIGEST_FILE="$case_dir/container/CANONICAL_IMAGE_DIGEST"
     REPO_ROOT="$case_dir"
     PIN_SWIFT="$case_dir/Sources/AnglesiteCore/Platform/LinuxDevImagePin.swift"
@@ -109,7 +108,7 @@ else
 fi
 grep -qF "ARG CANONICAL_IMAGE=${REPO_REF}" "$DOCKERFILE" \
     && pass "valid digest: ARG CANONICAL_IMAGE rewritten" || fail "valid digest: ARG CANONICAL_IMAGE not rewritten"
-grep -q '^ARG SANDBOX_IMAGE=docker.io/cloudflare/sandbox:0.12.1$' "$DOCKERFILE" \
+grep -q '^COPY in-guest/ /opt/anglesite/in-guest/$' "$DOCKERFILE" \
     && pass "valid digest: unrelated ARG line untouched" || fail "valid digest: unrelated ARG line was modified"
 grep -qF "public static let reference: String? = \"${REPO_REF}\"" "$PIN_SWIFT" \
     && pass "valid digest: Linux app pin written" || fail "valid digest: Linux app pin not written"

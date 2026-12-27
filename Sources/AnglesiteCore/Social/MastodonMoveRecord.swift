@@ -143,6 +143,14 @@ public struct MastodonMoveRecord: Codable, Sendable, Equatable {
         follows.filter { $0.state != .accepted }
     }
 
+    /// Whether the move still needs the old server on `date`: see ``MastodonMoveModel/oldServer``.
+    func oldServer(at date: Date, calendar: Calendar) -> MastodonMoveModel.OldServer {
+        guard stage == .finished, let movedAt else { return .needed }
+        let end = movedAt.addingTimeInterval(MastodonMoveModel.deliveryTime)
+        guard let day = calendar.date(byAdding: .day, value: 1, to: calendar.startOfDay(for: end)) else { return .needed }
+        return date < day ? .neededUntil(day) : .notNeeded(since: day)
+    }
+
     static func store(in configDirectory: URL) -> CodableFileStore<MastodonMoveRecord> {
         .json(fileURL: configDirectory.appendingPathComponent(filename))
     }

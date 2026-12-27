@@ -67,11 +67,14 @@ public struct AddEffectIntent: AppIntent {
     public static let title: LocalizedStringResource = "Add Effect"
     /// Longer explanation shown under the action in the Shortcuts editor.
     public static let description = IntentDescription("Add a visual effect to a site's home page.")
+    /// Runs only for someone who can unlock the device, because the change can reach visitors
+    /// (#2755). The system's default also runs an intent on a locked device.
+    public static let authenticationPolicy: IntentAuthenticationPolicy = .requiresAuthentication
 
     /// The target site, resolved from the recents registry via ``SiteEntity``'s query.
-    @Parameter(title: "Site") public var site: SiteEntity
+    @Parameter(title: "Site", description: "The site to add the effect to.") public var site: SiteEntity
     /// The catalog effect to add.
-    @Parameter(title: "Effect") public var effect: EffectAppEnum
+    @Parameter(title: "Effect", description: "The effect to add to the home page.") public var effect: EffectAppEnum
     @Dependency private var catalog: EffectCatalog
 
     /// AppIntents requires a parameterless initializer; the framework populates `@Parameter`s
@@ -151,7 +154,8 @@ public struct AddEffectIntent: AppIntent {
         // path that reaches this point has already required a bound `EffectCatalogOverride` under
         // test (the entry lookup above depends on it), so this one signal covers the whole method.
         if EffectCatalogOverride.scoped == nil {
-            try await requestConfirmation(dialog: "Add \(entry.title) to \(site.displayName)?")
+            try await requestConfirmation(dialog: IntentDialog(stringLiteral: PublicChangeDialogs.ask(
+                "Add \(entry.title) to \(site.displayName)?")))
         }
 
         let edit = ComponentStructureEditBuilder.insertBlock(
@@ -232,15 +236,16 @@ public enum EffectAppEnum: String, AppEnum {
     case blobMorph = "Blob Morph"
     case meshGradient = "Mesh Gradient"
     case dotGridPulse = "Dot Grid Pulse"
+    case raisedSign = "Raised Sign"
 
-    public static var typeDisplayRepresentation: TypeDisplayRepresentation = "Effect"
+    public static var typeDisplayRepresentation: TypeDisplayRepresentation { "Effect" }
     /// Each effect with the everyday words Siri also accepts for it, such as "flashlight effect" for
     /// Cursor Glow (#2171). They are the manifest's `aliases`, the same phrases the Effects gallery
     /// searches. They are repeated here as literals because App Intents reads them at build time;
     /// `EffectIntentsTests` fails when the two lists differ, but only on a Mac and in the nightly:
     /// pull request CI compiles that target without running it. After an alias changes in the
     /// manifest, change it here too.
-    public static var caseDisplayRepresentations: [EffectAppEnum: DisplayRepresentation] = [
+    public static let caseDisplayRepresentations: [EffectAppEnum: DisplayRepresentation] = [
         .particleField: DisplayRepresentation(
             title: "Particle Field",
             synonyms: [
@@ -337,6 +342,14 @@ public enum EffectAppEnum: String, AppEnum {
                 "rippling dots",
                 "pulsing dot pattern",
                 "rhythmic dots that throb",
+            ]),
+        .raisedSign: DisplayRepresentation(
+            title: "Raised Sign",
+            synonyms: [
+                "shop sign with solid letters",
+                "name standing out from the wall",
+                "letters that cast a shadow",
+                "chunky letters lit from the side",
             ]),
     ]
 }

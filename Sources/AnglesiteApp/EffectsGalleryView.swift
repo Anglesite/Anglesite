@@ -331,7 +331,7 @@ struct EffectsGalleryView: View {
     }
 
     private static let microInteractionCategories: [EffectCategory] = [.text, .cards, .buttons, .backgrounds, .navigation]
-    private static let visualEffectCategories: [EffectCategory] = [.canvasBackground, .cursorReactive, .scrollDriven, .generativeArt]
+    private static let visualEffectCategories: [EffectCategory] = [.canvasBackground, .cursorReactive, .scrollDriven, .generativeArt, .scenes3D]
 
     @ViewBuilder
     private func sidebarGroup(_ catalog: EffectCatalog, title: String, categories: [EffectCategory]) -> some View {
@@ -364,6 +364,7 @@ extension EffectCategory {
         case .cursorReactive: "Cursor-Reactive"
         case .scrollDriven: "Scroll-Driven"
         case .generativeArt: "Generative Art"
+        case .scenes3D: "3D Scenes"
         }
     }
 }

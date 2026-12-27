@@ -1,263 +1,183 @@
-import { describe, it, expect, vi, beforeEach } from "vitest";
-import type { Env } from "../src/sandbox-env.js";
-
-const mockExec = vi.fn();
-const mockStartProcess = vi.fn();
-const mockTunnelsGet = vi.fn();
-const mockTunnelsDestroy = vi.fn();
-
-vi.mock("@cloudflare/sandbox", () => ({
-  getSandbox: () => ({
-    exec: mockExec,
-    startProcess: mockStartProcess,
-    tunnels: { get: mockTunnelsGet, destroy: mockTunnelsDestroy },
-  }),
-  Sandbox: class {},
-}));
-
-const { default: worker } = await import("../src/worker.js");
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import worker from "../src/worker.js";
 
 const SECRET = "test-secret-value";
 const TOKEN = "a".repeat(64);
+const START_BODY = {
+  siteID: "my-site-123",
+  gitRemote: "https://github.com/owner/repo.git",
+  gitRef: "main",
+  token: TOKEN,
+};
 
-function makeEnv(overrides: Partial<Env> = {}): Env {
-  return {
-    Sandbox: {} as Env["Sandbox"],
-    CONTROL_API_SECRET: SECRET,
-    SITE_DIR: "/workspace",
-    ASTRO_PORT: "4321",
-    PROXY_PORT: "8080",
-    MCP_PORT: "4399",
-    ...overrides,
-  };
-}
+const sandbox = {
+  start: vi.fn(),
+  status: vi.fn(),
+  stop: vi.fn(),
+  fetch: vi.fn(),
+};
+const getByName = vi.fn((_name: string) => sandbox);
+const ctx = { exports: { Sandbox: { getByName } } } as unknown as ExecutionContext;
 
-function authedRequest(
-  path: string,
-  body?: unknown,
-  method = "POST",
-): Request {
+const send = (request: Request, env: Cloudflare.Env = { CONTROL_API_SECRET: SECRET }) =>
+  worker.fetch(request, env, ctx);
+
+function post(path: string, body: unknown, secret = SECRET): Request {
   return new Request(`https://worker.test${path}`, {
-    method,
-    headers: {
-      authorization: `Bearer ${SECRET}`,
-      "content-type": "application/json",
-    },
-    body: body ? JSON.stringify(body) : undefined,
+    method: "POST",
+    headers: { authorization: `Bearer ${secret}`, "content-type": "application/json" },
+    body: JSON.stringify(body),
   });
 }
 
-function validStartBody() {
-  return {
-    siteID: "my-site-123",
-    gitRemote: "https://github.com/owner/repo.git",
-    gitRef: "main",
-    token: TOKEN,
-  };
-}
+const get = (path: string, headers: Record<string, string> = {}) =>
+  new Request(`https://worker.test${path}`, { headers });
 
 beforeEach(() => {
-  vi.clearAllMocks();
+  vi.resetAllMocks();
+  getByName.mockReturnValue(sandbox);
+  sandbox.start.mockResolvedValue({ ok: true });
+  sandbox.fetch.mockResolvedValue(new Response("from the container"));
 });
 
-describe("auth guard", () => {
-  it("rejects requests without Bearer token", async () => {
-    const req = new Request("https://worker.test/start", { method: "POST" });
-    const res = await worker.fetch(req, makeEnv());
-    expect(res.status).toBe(401);
-    const body = await res.json();
-    expect(body.error).toBe("unauthorized");
+describe("the key", () => {
+  it.each(["/start", "/status", "/stop"])("is needed for %s", async (path) => {
+    const missing = new Request(`https://worker.test${path}`, { method: "POST" });
+    for (const request of [missing, post(path, START_BODY, "wrong")]) {
+      const res = await send(request);
+      expect(res.status).toBe(401);
+      expect(await res.json()).toEqual({ error: "unauthorized" });
+    }
+    expect(getByName).not.toHaveBeenCalled();
   });
 
-  it("rejects requests with wrong Bearer token", async () => {
-    const req = new Request("https://worker.test/start", {
-      method: "POST",
-      headers: { authorization: "Bearer wrong-token" },
-    });
-    const res = await worker.fetch(req, makeEnv());
-    expect(res.status).toBe(401);
-  });
-
-  it("returns 503 when CONTROL_API_SECRET is not configured", async () => {
-    const req = new Request("https://worker.test/start", { method: "POST" });
-    const res = await worker.fetch(req, makeEnv({ CONTROL_API_SECRET: "" }));
-    expect(res.status).toBe(503);
-    const body = await res.json();
-    expect(body.error).toBe("CONTROL_API_SECRET not configured");
-  });
-});
-
-describe("routing", () => {
-  it("returns 404 for unknown paths", async () => {
-    const req = authedRequest("/unknown");
-    const res = await worker.fetch(req, makeEnv());
-    expect(res.status).toBe(404);
-  });
-
-  it("returns 404 for GET /start", async () => {
-    const req = new Request("https://worker.test/start", {
-      method: "GET",
-      headers: { authorization: `Bearer ${SECRET}` },
-    });
-    const res = await worker.fetch(req, makeEnv());
-    expect(res.status).toBe(404);
-  });
-});
-
-describe("POST /start", () => {
-  it("returns 400 for invalid body", async () => {
-    const req = authedRequest("/start", { siteID: "" });
-    const res = await worker.fetch(req, makeEnv());
-    expect(res.status).toBe(400);
-    const body = await res.json();
-    expect(body.field).toBe("siteID");
-  });
-
-  it("returns 400 for gitRef with path traversal", async () => {
-    const req = authedRequest("/start", {
-      ...validStartBody(),
-      gitRef: "main/../etc/passwd",
-    });
-    const res = await worker.fetch(req, makeEnv());
-    expect(res.status).toBe(400);
-    const body = await res.json();
-    expect(body.field).toBe("gitRef");
-  });
-
-  it("returns 500 when cleanup fails", async () => {
-    mockExec.mockResolvedValueOnce({ success: false, exitCode: 1 });
-    const req = authedRequest("/start", validStartBody());
-    const res = await worker.fetch(req, makeEnv());
-    expect(res.status).toBe(500);
-    const body = await res.json();
-    expect(body.error).toBe("workspace cleanup failed");
-  });
-
-  it("returns 500 when clone fails", async () => {
-    mockExec
-      .mockResolvedValueOnce({ success: true })
-      .mockResolvedValueOnce({ success: false, exitCode: 128 });
-    const req = authedRequest("/start", validStartBody());
-    const res = await worker.fetch(req, makeEnv());
-    expect(res.status).toBe(500);
-    const body = await res.json();
-    expect(body.error).toBe("clone failed");
-    expect(body.exitCode).toBe(128);
-  });
-
-  it("returns 500 when hydrate fails", async () => {
-    mockExec
-      .mockResolvedValueOnce({ success: true })
-      .mockResolvedValueOnce({ success: true })
-      .mockResolvedValueOnce({ success: false, exitCode: 1 });
-    const req = authedRequest("/start", validStartBody());
-    const res = await worker.fetch(req, makeEnv());
-    expect(res.status).toBe(500);
-    const body = await res.json();
-    expect(body.error).toBe("hydrate failed");
-  });
-
-  it("returns previewURL and mcpURL on success", async () => {
-    mockExec.mockResolvedValue({ success: true });
-    mockStartProcess.mockResolvedValue(undefined);
-    mockTunnelsGet
-      .mockResolvedValueOnce({ url: "https://preview.trycloudflare.com" })
-      .mockResolvedValueOnce({ url: "https://mcp.trycloudflare.com" });
-
-    const req = authedRequest("/start", validStartBody());
-    const res = await worker.fetch(req, makeEnv());
-    expect(res.status).toBe(200);
-    const body = await res.json();
-    expect(body.previewURL).toBe("https://preview.trycloudflare.com");
-    expect(body.mcpURL).toBe("https://mcp.trycloudflare.com/mcp");
-  });
-
-  it("passes quoted shell args to sandbox.exec", async () => {
-    mockExec.mockResolvedValue({ success: true });
-    mockStartProcess.mockResolvedValue(undefined);
-    mockTunnelsGet.mockResolvedValue({ url: "https://t.trycloudflare.com" });
-
-    const req = authedRequest("/start", validStartBody());
-    await worker.fetch(req, makeEnv());
-
-    const cloneCall = mockExec.mock.calls.find(
-      (c: string[]) => typeof c[0] === "string" && c[0].includes("git clone"),
-    );
-    expect(cloneCall).toBeDefined();
-    expect(cloneCall![0]).toContain("'main'");
-    expect(cloneCall![0]).toContain("'https://github.com/owner/repo.git'");
-  });
-
-  it("starts three processes with session token", async () => {
-    mockExec.mockResolvedValue({ success: true });
-    mockStartProcess.mockResolvedValue(undefined);
-    mockTunnelsGet.mockResolvedValue({ url: "https://t.trycloudflare.com" });
-
-    const req = authedRequest("/start", validStartBody());
-    await worker.fetch(req, makeEnv());
-
-    expect(mockStartProcess).toHaveBeenCalledTimes(3);
-    const envs = mockStartProcess.mock.calls.map(
-      (c: [string, { env?: Record<string, string> }]) => c[1]?.env,
-    );
-    for (const env of envs) {
-      expect(env?.SESSION_TOKEN).toBe(TOKEN);
+  it("says that it isn't set yet, also to a browser", async () => {
+    for (const request of [post("/start", START_BODY), get("/")]) {
+      const res = await send(request, {});
+      expect(res.status).toBe(503);
+      expect(await res.json()).toEqual({ error: "CONTROL_API_SECRET not configured" });
     }
   });
 });
 
-describe("POST /status", () => {
-  it("returns 400 for invalid body", async () => {
-    const req = authedRequest("/status", { siteID: "bad chars!!" });
-    const res = await worker.fetch(req, makeEnv());
+describe("POST /start", () => {
+  it.each([
+    ["siteID", { siteID: "" }],
+    ["gitRef", { ...START_BODY, gitRef: "main/../etc/passwd" }],
+  ])("returns 400 for a bad %s", async (field, body) => {
+    const res = await send(post("/start", body));
     expect(res.status).toBe(400);
+    expect(await res.json()).toMatchObject({ field });
+    expect(getByName).not.toHaveBeenCalled();
   });
 
-  it("probes preview and MCP readiness", async () => {
-    mockExec
-      .mockResolvedValueOnce({ success: true })
-      .mockResolvedValueOnce({ success: false });
-    const req = authedRequest("/status", { siteID: "my-site-123" });
-    const res = await worker.fetch(req, makeEnv());
+  it("starts the site's own sandbox and returns the two addresses", async () => {
+    const res = await send(post("/start", START_BODY));
     expect(res.status).toBe(200);
-    const body = await res.json();
-    expect(body).toEqual({
+    expect(await res.json()).toEqual({
+      previewURL: "https://worker.test/__anglesite/preview/my-site-123",
+      mcpURL: "https://worker.test/__anglesite/mcp/my-site-123",
+    });
+    expect(getByName).toHaveBeenCalledExactlyOnceWith("my-site-123");
+    expect(sandbox.start).toHaveBeenCalledWith(START_BODY);
+  });
+
+  it("passes on why a start failed", async () => {
+    sandbox.start.mockResolvedValue({
+      ok: false,
+      status: 500,
+      error: "clone failed",
+      exitCode: 128,
+    });
+    const res = await send(post("/start", START_BODY));
+    expect(res.status).toBe(500);
+    expect(await res.json()).toEqual({ error: "clone failed", exitCode: 128 });
+  });
+
+  it("keeps the details of an unexpected error to itself", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    sandbox.start.mockRejectedValue(new Error("sandbox exploded"));
+    const res = await send(post("/start", START_BODY));
+    expect(res.status).toBe(500);
+    expect(await res.json()).toEqual({ error: "internal error" });
+  });
+});
+
+describe("POST /status and /stop", () => {
+  it.each(["/status", "/stop"])("%s returns 400 for a bad site ID", async (path) => {
+    expect((await send(post(path, { siteID: "bad chars!!" }))).status).toBe(400);
+  });
+
+  it("returns what the sandbox says", async () => {
+    sandbox.status.mockResolvedValue({ previewReady: true, mcpReady: false });
+    const res = await send(post("/status", { siteID: "my-site-123" }));
+    expect(await res.json()).toEqual({
       siteID: "my-site-123",
       previewReady: true,
       mcpReady: false,
     });
-    expect(mockExec).toHaveBeenCalledTimes(2);
-    expect(mockExec.mock.calls[0][0]).toContain("localhost:8080");
-    expect(mockExec.mock.calls[1][0]).toContain("localhost:4399/mcp");
+  });
+
+  it("stops the sandbox", async () => {
+    const res = await send(post("/stop", { siteID: "my-site-123" }));
+    expect(await res.json()).toEqual({ stopped: true });
+    expect(sandbox.stop).toHaveBeenCalledExactlyOnceWith(undefined);
+  });
+
+  it("stops only the start that the token names", async () => {
+    const token = "b".repeat(64);
+    expect((await send(post("/stop", { siteID: "my-site-123", token }))).status).toBe(200);
+    expect(sandbox.stop).toHaveBeenCalledExactlyOnceWith(token);
+    expect((await send(post("/stop", { siteID: "my-site-123", token: "b" }))).status).toBe(400);
   });
 });
 
-describe("POST /stop", () => {
-  it("returns 400 for invalid body", async () => {
-    const req = authedRequest("/stop", { siteID: "bad chars!!" });
-    const res = await worker.fetch(req, makeEnv());
-    expect(res.status).toBe(400);
+describe("the preview", () => {
+  it.each([
+    ["/__anglesite/preview/my-site-123", "/"],
+    ["/__anglesite/preview/my-site-123/about/?x=1", "/about/?x=1"],
+    ["/__anglesite/preview/my-site-123//evil.example", "/evil.example"],
+    ["/__anglesite/preview/my-site-123/\\evil.example", "/evil.example"],
+  ])("%s remembers the site and goes to %s", async (path, location) => {
+    const res = await send(get(path));
+    expect(res.status).toBe(302);
+    expect(res.headers.get("location")).toBe(location);
+    expect(res.headers.get("set-cookie")).toBe(
+      "anglesite_site=my-site-123; Path=/; HttpOnly; Secure; SameSite=Lax",
+    );
   });
 
-  it("drops tunnels and returns stopped on success", async () => {
-    mockTunnelsDestroy.mockResolvedValue(undefined);
-    const req = authedRequest("/stop", { siteID: "my-site-123" });
-    const res = await worker.fetch(req, makeEnv());
-    expect(res.status).toBe(200);
-    const body = await res.json();
-    expect(body.stopped).toBe(true);
-    expect(mockTunnelsDestroy).toHaveBeenCalledTimes(2);
+  it("sends the other requests to the remembered site, as localhost", async () => {
+    const cookie = `session_token=${TOKEN}; anglesite_site=my-site-123`;
+    const res = await send(get("/@vite/client?t=1", { cookie, host: "worker.test" }));
+    expect(await res.text()).toBe("from the container");
+    expect(getByName).toHaveBeenCalledExactlyOnceWith("my-site-123");
+    const forwarded: Request = sandbox.fetch.mock.calls[0][0];
+    expect(forwarded.url).toBe("http://localhost:8080/@vite/client?t=1");
+    expect(forwarded.headers.get("cookie")).toBe(cookie);
+    expect(forwarded.headers.has("host")).toBe(false);
   });
+
+  it.each([{}, { cookie: "anglesite_site=" }, { cookie: "anglesite_site=bad!" }])(
+    "returns 404 without a remembered site (%o)",
+    async (headers) => {
+      expect((await send(get("/start", headers as Record<string, string>))).status).toBe(404);
+      expect(getByName).not.toHaveBeenCalled();
+    },
+  );
 });
 
-describe("error handling", () => {
-  it("returns generic internal error on unhandled exception", async () => {
-    mockExec.mockRejectedValueOnce(new Error("sandbox exploded"));
-    const req = authedRequest("/start", validStartBody());
-    const res = await worker.fetch(req, makeEnv());
-    expect(res.status).toBe(500);
-    const body = await res.json();
-    expect(body.error).toBe("internal error");
-    expect(JSON.stringify(body)).not.toContain("sandbox exploded");
+describe("the MCP server", () => {
+  it("gets the request with its token and body", async () => {
+    await send(post("/__anglesite/mcp/my-site-123", { method: "tools/list" }, TOKEN));
+    const forwarded: Request = sandbox.fetch.mock.calls[0][0];
+    expect(forwarded.url).toBe("http://localhost:4399/mcp");
+    expect(forwarded.method).toBe("POST");
+    expect(forwarded.headers.get("authorization")).toBe(`Bearer ${TOKEN}`);
+    expect(await forwarded.json()).toEqual({ method: "tools/list" });
+  });
+
+  it("returns 404 for a bad site ID", async () => {
+    expect((await send(get("/__anglesite/mcp/bad!"))).status).toBe(404);
   });
 });

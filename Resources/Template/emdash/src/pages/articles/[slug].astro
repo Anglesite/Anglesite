@@ -11,13 +11,17 @@ import { Schema } from "astro-seo-schema";
 import BaseLayout from "../../layouts/BaseLayout.astro";
 import LicenseLink from "../../components/LicenseLink.astro";
 import Interactions from "../../components/Interactions.astro";
+import MainImage from "../../lib/MainImage.astro";
 import { articleCacheOptions } from "../../lib/worker-cache.ts";
 import { articlePermalink, articleView, unmappedFields, type EmDashArticleData } from "../../lib/emdash-articles.ts";
+import { withCurrentImageSizes } from "../../lib/main-image-sizes.ts";
 import { hasStandardSiteRecord } from "../../lib/standard-site-articles.ts";
 import { entrySchema } from "../../lib/schema.ts";
 import { ownerName } from "../../lib/profile.ts";
 import { licenseFor } from "../../lib/licensing-data.ts";
 import { tagSlug } from "../../lib/tags.ts";
+import { readConfig } from "../../../scripts/config.ts";
+import { standardSiteDocumentURI } from "../../../scripts/standard-site.ts";
 import { typesetArticle } from "../../../scripts/typeset-portable-text.ts";
 
 // EmDash stores the body as Portable Text; give it the type EmDash's own component accepts.
@@ -30,7 +34,7 @@ export const prerender = false;
 
 const slug = decodeSlug(Astro.params.slug);
 const { entry, cacheHint } = slug ? await getEmDashEntry("articles", slug) : { entry: null, cacheHint: undefined };
-const data = entry ? typesetArticle(entry.data as unknown as EmDashArticleData) : null;
+const [data] = entry ? await withCurrentImageSizes([typesetArticle(entry.data as unknown as EmDashArticleData)]) : [null];
 const view = data ? articleView(data) : null;
 if (!entry || !data || !view) {
   return new Response(null, { status: 404 });
@@ -46,9 +50,15 @@ if (unmapped.length > 0) {
 if (Astro.cache?.enabled) Astro.cache.set(articleCacheOptions(cacheHint));
 
 const permalink = articlePermalink(view.slug);
-// The link to the article's Standard.site record, once Publish Site has written one.
+// The link to the article's Standard.site record, once Publish Site has written one. It is here and
+// not in BaseLayout, because the record's key needs the article's date (#2819), and a site's own,
+// older layout doesn't take one.
 const builtAt = typeof __ANGLESITE_BUILT_AT__ === "string" ? __ANGLESITE_BUILT_AT__ : undefined;
-const documentPath = hasStandardSiteRecord(view.publishDate, builtAt) ? permalink : undefined;
+const atprotoDID = readConfig("ATPROTO_DID");
+const atprotoSiteID = readConfig("ATPROTO_SITE_ID");
+const documentURI = atprotoDID && atprotoSiteID && hasStandardSiteRecord(view.publishDate, builtAt)
+  ? standardSiteDocumentURI(atprotoDID, atprotoSiteID, permalink, view.publishDate)
+  : undefined;
 const canonical = new URL(permalink, Astro.site ?? Astro.url).href;
 const license = licenseFor("articles");
 const jsonLd = entrySchema("articles", {
@@ -63,25 +73,32 @@ const iso = view.publishDate?.toISOString();
 const human = view.publishDate?.toLocaleDateString("en-US", {
   year: "numeric", month: "long", day: "numeric", timeZone: "UTC",
 });
+// The app updates this page on every EmDash site, but the layout is the site's own and can be older.
+// `astro check`, which every build runs, refuses a prop that the layout doesn't declare, unless it
+// is spread. So a prop that BaseLayout got after the first EmDash sites (2026-09-30) goes here, and
+// an older layout leaves it out of the page (#2768).
+const newerLayoutProps = {
+  modifiedTime: view.updated, // 2026-12-22 (#1995)
+};
 ---
 
 <BaseLayout
   title={view.title ?? "Article"}
   description={view.summary}
   license={license}
-  documentPath={documentPath}
   image={view.image}
   ogType="article"
   publishedTime={view.publishDate}
-  modifiedTime={view.updated}
+  {...newerLayoutProps}
 >
   {jsonLd && <Schema slot="head" item={jsonLd} />}
+  {documentURI && <link slot="head" rel="site.standard.document" href={documentURI} />}
   <article class="h-entry">
     {view.title && <h1 class="p-name">{view.title}</h1>}
     {view.authors.length > 0 && (
       <p class="byline">By {view.authors.map((name, i) => <>{i > 0 && ", "}<span class="p-author h-card">{name}</span></>)}</p>
     )}
-    {view.image && <img class="u-photo" src={view.image} alt={view.imageAlt} />}
+    <MainImage article={view} />
     {view.summary && <p class="p-summary">{view.summary}</p>}
     <div class="e-content"><PortableText value={(data as { content?: PortableTextValue }).content ?? []} /></div>
     <a class="u-url" href={permalink}>

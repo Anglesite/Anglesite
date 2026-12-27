@@ -1,7 +1,9 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
-import { resolve, dirname } from "node:path";
+import { execFileSync } from "node:child_process";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join, resolve, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
 import { parseAllowedDomains, buildCSP, buildHeaders } from "./csp";
 import type { RobotsConfigEntry } from "../src/lib/robots-config.ts";
@@ -66,6 +68,28 @@ test("buildHeaders: includes security headers, CSP, and astro caching", () => {
 test("buildHeaders: security.txt gets its exact RFC 9116 media type", () => {
   const out = buildHeaders("");
   assert.match(out, /\n\/\.well-known\/security\.txt\n  Content-Type: text\/plain; charset=utf-8\n/);
+});
+
+test("buildHeaders: the list of followed feeds is OPML that any site can read (#2825)", () => {
+  const out = buildHeaders("");
+  assert.match(
+    out,
+    /\n\/\.well-known\/following\.opml\n  Content-Type: text\/x-opml; charset=utf-8\n  Access-Control-Allow-Origin: \*\n/,
+  );
+  // Only that address: no other response lets another site's page read it.
+  assert.equal(out.match(/Access-Control-Allow-Origin/g)?.length, 1);
+});
+
+// A site made before a rule existed has an older public/_headers. Its next build writes the file
+// again, so the site gets the rule from this script and nobody edits _headers.
+test("csp.ts: a site's older public/_headers gets the current rules at the next build (#2825)", (t) => {
+  const site = mkdtempSync(join(tmpdir(), "anglesite-csp-"));
+  t.after(() => rmSync(site, { recursive: true, force: true }));
+  mkdirSync(join(site, "public"));
+  writeFileSync(join(site, "public", "_headers"), "/*\n  X-Frame-Options: DENY\n");
+  const here = dirname(fileURLToPath(import.meta.url));
+  execFileSync(join(here, "../node_modules/.bin/tsx"), [join(here, "csp.ts")], { cwd: site });
+  assert.equal(readFileSync(join(site, "public", "_headers"), "utf-8"), buildHeaders(""));
 });
 
 test("buildHeaders: includes cross-origin isolation headers", () => {

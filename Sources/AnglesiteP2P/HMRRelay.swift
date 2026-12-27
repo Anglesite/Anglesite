@@ -102,6 +102,9 @@ public struct HMRRelayClient: Sendable {
 ///   throws ``P2PConnectionError/closed``, or the `control` inbound stream finishes) or the
 ///   calling `Task` is cancelled — at which point the other loop is cancelled too, so `run()`
 ///   never keeps firing `onMiss` into a dead connection.
+///
+/// The `control` channel has one reader, and this is it. Every message that isn't part of the
+/// heartbeat goes to `onMessage`, in the order it arrived.
 public actor ControlHeartbeat {
     private static let logger = Logger(subsystem: "io.dwk.anglesite", category: "ControlHeartbeat")
 
@@ -109,6 +112,7 @@ public actor ControlHeartbeat {
     private let interval: Duration
     private let missLimit: Int
     private let onMiss: @Sendable (Int) -> Void
+    private let onMessage: @Sendable (ControlMessage) async -> Void
 
     /// Sequence number of the ping the loop is currently waiting on, or `nil` once it's been
     /// answered (or before the first ping is sent).
@@ -125,16 +129,20 @@ public actor ControlHeartbeat {
     ///   - onMiss: Invoked off-actor (see the type doc comment — not synchronous, not ordered)
     ///     with the current consecutive-miss count, once it reaches `missLimit` and again on
     ///     every miss thereafter until a pong arrives and resets the streak.
+    ///   - onMessage: Gets each message that isn't a ping or a pong. The heartbeat waits for it, so
+    ///     it must start longer work in a task of its own.
     public init(
         connection: any P2PConnection,
         interval: Duration,
         missLimit: Int,
-        onMiss: @escaping @Sendable (Int) -> Void
+        onMiss: @escaping @Sendable (Int) -> Void,
+        onMessage: @escaping @Sendable (ControlMessage) async -> Void = { _ in }
     ) {
         self.connection = connection
         self.interval = interval
         self.missLimit = missLimit
         self.onMiss = onMiss
+        self.onMessage = onMessage
     }
 
     /// Races the inbound-message loop against the outbound ping loop. The first one to end —
@@ -174,8 +182,8 @@ public actor ControlHeartbeat {
                     pendingSeq = nil
                     consecutiveMisses = 0
                 }
-            case .hello, .deployRequest, .deployEvent:
-                continue
+            case .hello, .deployRequest, .deployStop, .deployEvent:
+                await onMessage(message)
             }
         }
     }

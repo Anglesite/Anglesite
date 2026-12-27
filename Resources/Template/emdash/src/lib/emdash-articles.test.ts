@@ -29,7 +29,7 @@ test("maps an entry to the h-entry fields", () => {
   assert.deepEqual(view, {
     slug: "council-vote", title: "Council vote", summary: "It passed.", publishDate: published,
     updated: undefined, image: "/_emdash/api/media/file/2026%2F09%2Fvote.jpg",
-    imageAlt: "The council chamber", tags: ["Politics"], authors: ["Ana Ruiz"],
+    imageAlt: "The council chamber", imageCopies: undefined, tags: ["Politics"], authors: ["Ana Ruiz"],
   });
 });
 

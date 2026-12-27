@@ -37,6 +37,8 @@ public struct PublishHistoryRecorder: Sendable {
         /// When known, only a deployment serving it counts as this publish's.
         public var versionID: String?
         public var origin: PublishHistoryEntry.Origin
+        /// The `versionID` of the entry this publish built again (#2483), or `nil`.
+        public var restoredFrom: String?
         /// When `cf deploy` started: a deployment older than this is a stale read.
         public var startedAt: Date
         /// The `LogCenter` source the publish logs under.
@@ -45,7 +47,7 @@ public struct PublishHistoryRecorder: Sendable {
         public init(
             configDirectory: URL, accountID: String?, apiToken: String, manifest: AssetManifest?,
             sourceCommit: String?, versionID: String? = nil, origin: PublishHistoryEntry.Origin,
-            startedAt: Date, logSource: String
+            restoredFrom: String? = nil, startedAt: Date, logSource: String
         ) {
             self.configDirectory = configDirectory
             self.accountID = accountID
@@ -54,6 +56,7 @@ public struct PublishHistoryRecorder: Sendable {
             self.sourceCommit = sourceCommit
             self.versionID = versionID
             self.origin = origin
+            self.restoredFrom = restoredFrom
             self.startedAt = startedAt
             self.logSource = logSource
         }
@@ -135,11 +138,11 @@ public struct PublishHistoryRecorder: Sendable {
     public func record(_ publish: Publish) async -> PublishHistoryEntry? {
         guard let accountID = publish.accountID else {
             await log(publish, "couldn't record this publish in the site's history: the Cloudflare account isn't known")
-            return nil
+            return await recordUnseenGoBack(publish)
         }
         guard let scriptName = CloudflareConfigFile.workerName(configDirectory: publish.configDirectory) else {
             await log(publish, "couldn't record this publish in the site's history: Config/cloudflare.config.ts names no Worker")
-            return nil
+            return await recordUnseenGoBack(publish)
         }
 
         let store = PublishHistoryStore(configDirectory: publish.configDirectory)
@@ -165,7 +168,7 @@ public struct PublishHistoryRecorder: Sendable {
             } else {
                 await log(publish, "couldn't record this publish in the site's history: Cloudflare doesn't show its version yet")
             }
-            return nil
+            return await recordUnseenGoBack(publish)
         }
 
         var manifest = publish.manifest
@@ -185,9 +188,32 @@ public struct PublishHistoryRecorder: Sendable {
 
         let entry = PublishHistoryEntry(
             versionID: deployment.versionID, deploymentID: deployment.deploymentID,
-            publishedAt: deployment.createdOn, sourceCommit: publish.sourceCommit, origin: publish.origin)
+            publishedAt: deployment.createdOn, sourceCommit: publish.sourceCommit, origin: publish.origin,
+            restoredFrom: publish.restoredFrom)
         do {
             return try await store.append(entry, manifest: manifest)
+        } catch {
+            await log(publish, "couldn't save the site's publish history: \(error)")
+            return nil
+        }
+    }
+
+    /// Records a go-back that is live but that Cloudflare doesn't show yet (#2483), with what is known
+    /// without it. Without an entry, the app would show the newer version as the live one, and Resume
+    /// Publishing would replace this one without asking. `nil` for any other publish: the site's
+    /// files are what is live then, so a missing entry only shortens the list.
+    ///
+    /// The entry has no file list, which can't be checked with Cloudflare. Nobody goes back to a
+    /// `wentBack` entry, so nothing needs one.
+    private func recordUnseenGoBack(_ publish: Publish) async -> PublishHistoryEntry? {
+        guard publish.restoredFrom != nil else { return nil }
+        // Only has to be unlike the others: it isn't looked up in Cloudflare.
+        let versionID = publish.versionID ?? "unknown-\(UUID().uuidString.lowercased())"
+        let entry = PublishHistoryEntry(
+            versionID: versionID, deploymentID: "unknown-\(versionID)", publishedAt: Date(),
+            sourceCommit: publish.sourceCommit, origin: publish.origin, restoredFrom: publish.restoredFrom)
+        do {
+            return try await PublishHistoryStore(configDirectory: publish.configDirectory).append(entry)
         } catch {
             await log(publish, "couldn't save the site's publish history: \(error)")
             return nil

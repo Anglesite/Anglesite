@@ -152,6 +152,7 @@ struct WYSIWYGMediaFileTests {
         let newId = try #require(controller.model.rootIds.first)
         let block = try #require(controller.model.blocks[newId])
         #expect(block.componentName == "VideoPlayer")
+        #expect(block.manifestName == "Video Player")
         #expect(block.props["src"] == .string("/video/shop-tour.webm"))
         #expect(controller.selectedBlockId == newId)
         #expect(undoManager.undoActionName == "Add Video")

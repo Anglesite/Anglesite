@@ -91,18 +91,18 @@ struct ContainerizationControlTests {
         _ = try await control.start(siteID: "e2e-interactive", sourceRepo: repo, ref: "HEAD") { _, _ in }
         defer { Task { try? await control.stop(siteID: "e2e-interactive") } }
 
-        var receivedLines: [String] = []
+        let receivedLines = LockedValue<[String]>([])
         let handle = try await control.execInteractive(
             siteID: "e2e-interactive",
             argv: ["cat"],
             environment: [:],
             workingDirectory: "/workspace/site",
-            onOutput: { line, _ in receivedLines.append(line) }
+            onOutput: { line, _ in receivedLines.value.append(line) }
         )
         try await handle.write(Data("hello from the host\n".utf8))
         // `cat` echoes what it reads from stdin; wait for the guest to echo it back.
-        try await waitUntil("stdin echoed back") { receivedLines.contains("hello from the host") }
-        #expect(receivedLines.contains("hello from the host"))
+        try await waitUntil("stdin echoed back") { receivedLines.value.contains("hello from the host") }
+        #expect(receivedLines.value.contains("hello from the host"))
         await handle.terminate()
 
         try? await control.stop(siteID: "e2e-interactive")

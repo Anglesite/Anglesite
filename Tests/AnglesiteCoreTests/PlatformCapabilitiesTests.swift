@@ -19,7 +19,7 @@ struct PlatformCapabilitiesTests {
         #expect(!PlatformCapabilities.hasEmbeddings)
         #endif
 
-        #if compiler(>=6.4) && canImport(FoundationModels)
+        #if canImport(FoundationModels)
         #expect(PlatformCapabilities.hasAssistant)
         #else
         #expect(!PlatformCapabilities.hasAssistant)

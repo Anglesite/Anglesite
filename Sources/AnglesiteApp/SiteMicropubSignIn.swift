@@ -1,5 +1,6 @@
 import AppKit
 import AuthenticationServices
+import AnglesiteCore
 import AnglesiteIOS
 
 /// macOS conformer of `SiteWebAuthenticating` (`AnglesiteIOS/MicropubOnboardingModel.swift`) —
@@ -10,38 +11,27 @@ import AnglesiteIOS
 /// (IndieAuth's redirect URI) rather than an Associated-Domains HTTPS callback.
 ///
 /// `ASWebAuthenticationSession` doesn't retain itself, and `presentationContextProvider` is a
-/// *weak* property, so both the session and its context provider need an explicit strong owner
-/// for the lifetime of the operation — a bare local in the `withCheckedThrowingContinuation`
-/// setup closure is not enough, since that closure is synchronous/non-escaping and returns (and
-/// its locals become collectible) as soon as `.start()` is called, typically well before the OS
-/// invokes the completion handler. `SessionRetainer` below is that owner: it's captured strongly
-/// by the completion handler closure that `session` itself stores, which — because `retainer`
-/// also stores `session` — forms a deliberate, temporary retain cycle (retainer → session →
-/// completion handler → retainer). A cycle can't be prematurely collected by ARC (Swift has no
-/// cycle collector), so the whole group is guaranteed to survive until the handler fires; the
-/// handler then breaks the cycle itself by clearing `retainer`'s stored properties, so nothing
-/// leaks past that point.
+/// *weak* property, so both need a strong owner until the system calls the completion handler: a
+/// local in the `withCheckedThrowingContinuation` closure is gone as soon as `.start()` returns.
+/// `CloudflareOAuthSignIn.LiveSession` is that owner. The completion handler captures it, and it
+/// holds the session, which holds the handler: a deliberate cycle that `release()` breaks when the
+/// handler runs.
 struct SiteMicropubSignIn: SiteWebAuthenticating {
     @MainActor
     func authenticate(authorizeURL: URL, callbackScheme: String) async throws -> URL {
-        let retainer = SessionRetainer()
+        let live = CloudflareOAuthSignIn.LiveSession()
         return try await withCheckedThrowingContinuation { continuation in
             let contextProvider = SiteMicropubSignInPresentationContext()
             let session = ASWebAuthenticationSession(
                 url: authorizeURL,
                 callback: .customScheme(callbackScheme)
-            ) { callbackURL, error in
-                // Breaks the retain cycle described above now that the session is done with —
-                // must run after `mapCompletion` reads `callbackURL`/`error` (it doesn't touch
-                // `retainer`), but before returning, so nothing outlives this call.
-                defer {
-                    retainer.session = nil
-                    retainer.contextProvider = nil
-                }
+            ) { @Sendable callbackURL, error in
+                // `@Sendable`: without it the closure belongs to the main actor, and Swift 6 stops
+                // the app if the system calls it on another thread.
+                defer { live.release() }
                 continuation.resume(with: Self.mapCompletion(callbackURL: callbackURL, error: error))
             }
-            retainer.session = session
-            retainer.contextProvider = contextProvider
+            live.hold(session, context: contextProvider)
             session.presentationContextProvider = contextProvider
             session.start()
         }
@@ -63,13 +53,6 @@ struct SiteMicropubSignIn: SiteWebAuthenticating {
             return .failure(error ?? SiteWebAuthenticationCancelled())
         }
     }
-}
-
-/// Strong owner of the in-flight session + presentation context, for the reason explained on
-/// `SiteMicropubSignIn.authenticate`.
-private final class SessionRetainer {
-    var session: ASWebAuthenticationSession?
-    var contextProvider: SiteMicropubSignInPresentationContext?
 }
 
 /// Anchors the sign-in sheet to the app's key window — same approach as

@@ -2,14 +2,48 @@
 import Foundation
 
 /// Line-level editing of `.site-config` — the template-owned `KEY=value` file in `Source/`
-/// (distinct from the app-owned `Config/` stores). Pure string transforms over file contents;
-/// callers own the actual read/write, so the same helpers serve app flows and tests. Note the
+/// (distinct from the app-owned `Config/` stores). The transforms are pure functions over the file's
+/// contents, so the same ones serve app flows and tests. ``update(in:_:)`` runs them on the file, and
+/// is the only way the app changes one that exists. Note the
 /// app records a site's domain under the `DOMAIN` key (not `SITE_DOMAIN`) — resolve hosts via
 /// `WebsiteAnalyticsAsset.bestHost` rather than reading either key directly.
 public enum SiteConfigFile {
     /// The `.site-config` key holding the comma-separated third-party script-origin allowlist
     /// the template folds into its Content-Security-Policy.
     public static let cspKey = "SCRIPT_ALLOW"
+
+    /// One lock per `.site-config` path. The publish, the Settings tabs and the update of an older site
+    /// all change this file, and each holds its own keys in it.
+    private static let fileLocks = SharedInstanceCache<NSLock>()
+
+    /// Changes a site's `.site-config` in one step: reads it, applies `edit` and writes the result,
+    /// with no other write in between.
+    ///
+    /// Always change the contents that `edit` receives, never contents read earlier: a copy misses
+    /// what other parts of the app wrote since. A missing file reads as empty. A file that exists and
+    /// can't be read throws, rather than being replaced by one that holds only the new lines.
+    ///
+    /// - Parameters:
+    ///   - siteDirectory: The site's `Source/` directory.
+    ///   - edit: Changes the contents. It runs while the file's lock is held, so it must not call
+    ///     back into `update(in:_:)` for the same site.
+    /// - Returns: Whether the file changed. An edit that leaves the contents as they are writes
+    ///   nothing, so it never dirties the site's git working tree.
+    /// - Throws: A read or write error, or whatever `edit` throws. The file is then unchanged.
+    @discardableResult
+    public static func update(in siteDirectory: URL, _ edit: (inout String) throws -> Void) throws -> Bool {
+        let url = siteDirectory.appendingPathComponent(WebsiteAnalyticsAsset.configRelativePath)
+        let lock = fileLocks.instance(forKey: url.standardizedFileURL.path) { NSLock() }
+        lock.lock()
+        defer { lock.unlock() }
+
+        let existing = try WebsiteAnalyticsAsset.loadConfig(siteDirectory: siteDirectory)
+        var contents = existing
+        try edit(&contents)
+        guard contents != existing else { return false }
+        try contents.write(to: url, atomically: true, encoding: .utf8)
+        return true
+    }
 
     /// Replaces or appends `KEY=value` lines while preserving unrelated lines and their order,
     /// so a hand-edited file survives round-trips (git is the source of truth — the file must

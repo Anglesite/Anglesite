@@ -4,6 +4,12 @@
 **Date:** 2026-06-18
 **Depends on:** the SDK-verification spike — [`2026-06-18-assistant-schema-exposure-spike.md`](2026-06-18-assistant-schema-exposure-spike.md); D.1 audit ([`2026-06-17-d1-intent-mcp-readiness-audit.md`](2026-06-17-d1-intent-mcp-readiness-audit.md)); D.2 ([`2026-06-17-d2-mcp-tool-descriptors-design.md`](2026-06-17-d2-mcp-tool-descriptors-design.md))
 **Touches:** [#164](https://github.com/Anglesite/Anglesite-app/issues/164) (D.3 — reframed), [#166](https://github.com/Anglesite/Anglesite-app/issues/166) (D.5 smoke), [#239](https://github.com/Anglesite/Anglesite-app/issues/239) / [#236](https://github.com/Anglesite/Anglesite-app/issues/236) (where confirmation/diagnostics metadata belongs)
+**Status:** historical
+
+> **Note (2026-12-25, #2188):** The goal below does not hold. Apple lists the `WordProcessor` domain as
+> Shortcuts-only, so these schemas do not help Siri or Apple Intelligence. `SiteEntity` keeps the
+> `document` schema. Do not adopt more of them. See
+> [`2026-12-25-siri-ai-developer-preview-spike.md`](2026-12-25-siri-ai-developer-preview-spike.md).
 
 ## Goal
 

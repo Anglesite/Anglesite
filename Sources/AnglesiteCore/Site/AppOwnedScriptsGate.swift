@@ -29,9 +29,8 @@ import Foundation
 /// the two can never disagree about what "the app's copy" is). A template update lands as an
 /// app update, never as an edit inside the site.
 ///
-/// One implementation for every deploy path: `DeployCommand.deploy` runs it before anything else,
-/// and both the GUI (`DeployModel` → `SocialWorkerProvisionCommand.provision` → `DeployCommand`)
-/// and the headless App Intents path (`SiteOperations.deploy` → same) go through that spine.
+/// `DeployCommand.deploy` runs it before anything else, and every publish goes through that:
+/// `DeployModel` → `SocialWorkerProvisionCommand.provision` → `DeployCommand`.
 public enum AppOwnedScriptsGate {
     /// The commit message the host restore lands under, so the owner's history says what happened.
     public static let commitMessage = "chore: restore Anglesite-managed scripts before deploy"
@@ -221,7 +220,7 @@ public enum AppOwnedScriptsGate {
         gitCommitBatch: (@Sendable (URL, [String], String) async -> String?)? = nil
     ) async -> Outcome {
         // #1990: an async closure parameter must not default to a function reference — Swift 6.3.3
-        // (CI's Xcode 26.6) re-emits the synthesized default-argument closure in every client
+        // (Xcode 26.6) re-emits the synthesized default-argument closure in every client
         // module with a different context size and the linker mixes the copies, so the task
         // allocator aborts. Optional parameter, resolved here, is the safe shape.
         let gitCommitBatch = gitCommitBatch ?? InboxSubmissionCommitter.processGitCommitBatch

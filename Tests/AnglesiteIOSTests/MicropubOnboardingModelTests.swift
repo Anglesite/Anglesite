@@ -55,7 +55,7 @@ private struct FailingWebAuthenticator: SiteWebAuthenticating {
 /// signal from `MicropubClient`.
 @MainActor
 struct MicropubOnboardingModelTests {
-    private static let siteOrigin = "https://owner.example"
+    nonisolated private static let siteOrigin = "https://owner.example"
 
     /// One transport serving the whole flow: homepage (discovery), IndieAuth metadata, and the
     /// token exchange — routed by path, matching what a real site's Worker serves.

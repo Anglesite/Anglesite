@@ -32,6 +32,10 @@ final class ContactsModel {
     /// expect feedback, unlike a background scan failure. Cleared on the next successful write.
     /// Owner copy, with the thrown error under Show Details (#2292).
     private(set) var writeFailure: OwnerFacingCopy.Failure?
+    /// The address a contact follows to read this site's restricted posts (#2733). `nil` until the
+    /// published site has answered that a contact can sign in there: see
+    /// ``loadPrivateFeedAddress()``.
+    private(set) var privateFeedAddress: URL?
 
     private var store: ContactStore?
     /// Session-scoped, like `FollowersModel.unreachableActors`: a dismissed suggestion can
@@ -44,7 +48,9 @@ final class ContactsModel {
     /// without touching the network (mirrors `contactsProvider`'s DI seam); production default
     /// is the real Cloudflare push.
     private let pushAllowlist: @Sendable (URL) async -> Void
+    private let isPrivateFeedOffered: @Sendable (URL) async -> Bool
     private var configDirectory: URL?
+    private var sourceDirectory: URL?
     /// Chains each fired push behind the previous one so pushes execute in the order they were
     /// fired (FIFO) even though each does a real network round trip — see `firePushAllowlist()`.
     private var pushTask: Task<Void, Never>?
@@ -53,10 +59,13 @@ final class ContactsModel {
         contactsProvider: ContactsProviding = SystemContactsProvider(),
         pushAllowlist: @escaping @Sendable (URL) async -> Void = { dir in
             await ContactsAllowlistSync.pushIfConfigured(configDirectory: dir)
-        }
+        },
+        isPrivateFeedOffered: (@Sendable (URL) async -> Bool)? = nil
     ) {
         self.contactsProvider = contactsProvider
         self.pushAllowlist = pushAllowlist
+        // Resolved here, not as the parameter's default: see check-async-closure-default-args.sh.
+        self.isPrivateFeedOffered = isPrivateFeedOffered ?? { await PrivateFeedSignIn.isOffered(at: $0) }
     }
 
     /// Records which site this pane reads. Called once per site open, like
@@ -72,6 +81,8 @@ final class ContactsModel {
     func configure(site: CurrentSite) {
         store = ContactStore(configDirectory: site.configDirectory)
         configDirectory = site.configDirectory
+        sourceDirectory = site.sourceDirectory
+        privateFeedAddress = nil
         contacts = []
         loadState = .idle
         suggestions = []
@@ -89,6 +100,32 @@ final class ContactsModel {
             contacts = []
             loadState = .corruptFile
         }
+    }
+
+    /// Asks the published site whether a contact can follow its private feed, and shows the address
+    /// only if so (#2733). A site that isn't published, can't be reached or has a Worker from before
+    /// the feed's sign-in shows nothing, because its address would not work for a contact.
+    ///
+    /// Takes the address from ``SiteAddress/homePage(in:)``, not `DeployCoordinator.resolveSiteURL`,
+    /// which also returns a domain that isn't attached yet. That domain can still be someone else's
+    /// site, with a private feed of its own.
+    ///
+    /// Runs each time the pane opens and after a publish while it is open, because a publish or a new
+    /// domain can change the answer.
+    func loadPrivateFeedAddress() async {
+        guard let sourceDirectory,
+            let siteURL = (try? WebsiteAnalyticsAsset.loadConfig(siteDirectory: sourceDirectory))
+                .flatMap(SiteAddress.homePage(in:))
+                .flatMap({ URL(string: $0) })
+        else {
+            privateFeedAddress = nil
+            return
+        }
+        let feedURL = PrivateFeedSignIn.feedURL(ofSite: siteURL)
+        let isOffered = await isPrivateFeedOffered(feedURL)
+        // The window may show another site by now, or the pane may have closed during the request.
+        guard !Task.isCancelled, sourceDirectory == self.sourceDirectory else { return }
+        privateFeedAddress = isOffered ? feedURL : nil
     }
 
     /// `linkedActor` records the ActivityPub actor IRI when `me` came from a follower promotion

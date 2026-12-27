@@ -12,13 +12,13 @@ public protocol CopyEditAuditing: Sendable {
     func audit(chunks: [ContentChunk], preamble: String?, siteID: String, siteDirectory: URL) async -> CopyEditReport
 }
 
-/// `nil` below the Xcode-27 toolchain — callers hide/disable the feature (pattern:
+/// `nil` on a platform without FoundationModels — callers hide/disable the feature (pattern:
 /// `SiteGraphExplainerFactory`).
 public enum CopyEditAuditorFactory {
-    /// The FoundationModels-backed auditor on the Xcode-27 toolchain; `nil` elsewhere so callers
+    /// The FoundationModels-backed auditor on Apple platforms; `nil` elsewhere so callers
     /// hide or disable the feature rather than shipping a degraded audit (see the type doc).
     public static func makeDefault() -> (any CopyEditAuditing)? {
-        #if compiler(>=6.4) && canImport(FoundationModels)
+        #if canImport(FoundationModels)
         return FoundationModelCopyEditAuditor()
         #else
         return nil
@@ -26,9 +26,9 @@ public enum CopyEditAuditorFactory {
     }
 }
 
-// Gated to the Xcode-27 toolchain (FoundationModels absent at runtime on CI, #128) and to
-// canImport for genuine off-Darwin portability (cross-platform port design §5).
-#if compiler(>=6.4) && canImport(FoundationModels)
+// Gated on canImport: FoundationModels exists only on Apple platforms (cross-platform port
+// design §5).
+#if canImport(FoundationModels)
 import FoundationModels
 import OSLog
 

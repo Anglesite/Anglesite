@@ -162,14 +162,13 @@ struct PageTitleEditorTests {
         #expect(Frontmatter.parse(out)["title"] == .string("line1\nline2"))
     }
 
-    @Test("markdown: `title :` with a space before the colon is not a canonical key")
-    func mdSpacedColonKey() {
-        // `Frontmatter.splitKeyValue` (the canonical key reader) rejects `title :`, so the editor
-        // inserts a fresh canonical `title:` line rather than editing a line the scanner never
-        // reads as the title. The stale spaced line stays verbatim.
-        let src = "---\ntitle : \"Old\"\n---\nBody\n"
-        let out = ok(PageTitleEditor.rewrite(contents: src, fileExtension: "md", newTitle: "New"))
-        #expect(Frontmatter.parse(out)["title"] == .string("New"))
-        #expect(out.contains("title : \"Old\""))
+    @Test("markdown: `title :` and `\"title\":` are the title, so the edit replaces that line (#2811)")
+    func mdOtherKeyForms() {
+        // A second `title:` line would stop the site's build: YAML allows each key once.
+        for line in ["title : \"Old\"", "\"title\": Old", "'title' : Old"] {
+            let out = ok(PageTitleEditor.rewrite(
+                contents: "---\n\(line)\ntags: []\n---\nBody\n", fileExtension: "md", newTitle: "New"))
+            #expect(out == "---\ntitle: \"New\"\ntags: []\n---\nBody\n")
+        }
     }
 }

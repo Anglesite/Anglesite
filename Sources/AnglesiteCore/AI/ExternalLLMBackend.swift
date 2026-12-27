@@ -2,10 +2,9 @@ import Foundation
 #if canImport(FoundationNetworking)
 import FoundationNetworking
 #endif
-// Same toolchain/runtime gate as `ContentAssistant.swift` — `Generable` (used only by the
-// `generateStructured` conformance below) comes from FoundationModels, which is absent from
-// GitHub's macos-15 CI runner at *load* time even when the SDK has the symbol at compile time.
-#if compiler(>=6.4) && canImport(FoundationModels)
+// Same gate as `ContentAssistant.swift`: `Generable` (used only by the `generateStructured`
+// conformance below) comes from FoundationModels, which exists only on Apple platforms.
+#if canImport(FoundationModels)
 import FoundationModels
 #endif
 
@@ -202,7 +201,7 @@ public actor ExternalLLMBackend: ConversationalAssistant {
         }
     }
 
-#if compiler(>=6.4) && canImport(FoundationModels)
+#if canImport(FoundationModels)
     /// Always throws: guided generation is defined by FoundationModels' `Generable` machinery,
     /// which a plain HTTP chat-completions endpoint can't participate in.
     public func generateStructured<T: Generable & Sendable>(prompt: String, context: AssistantContext, resultType: T.Type) async throws -> T {
@@ -660,7 +659,7 @@ public actor ExternalLLMBackend: ConversationalAssistant {
     /// Folds `context`'s route/current-page-content into the turn's user message, then appends
     /// the caller's prompt — the same shape as `FoundationModelAssistant.turnPrompt`, but
     /// independently implemented: that type's helpers live inside its
-    /// `#if compiler(>=6.4) && canImport(FoundationModels)` gate, unavailable to this ungated type.
+    /// `canImport(FoundationModels)` gate, unavailable to this ungated type.
     static func turnPrompt(for prompt: String, context: AssistantContext) -> String {
         var lines: [String] = []
         if let route = context.currentPageRoute { lines.append("The user is viewing the page at \(route).") }

@@ -157,6 +157,9 @@ struct SiteWindow: View {
                 // alone would leave Dock ▸ New Site a silent no-op on such launches (#522 review).
                 let openWindow = openWindow
                 WindowRouter.shared.openSitesWindow = { openWindow(id: "sites") }
+                WindowRouter.shared.openSiteWindow = { openWindow(value: $0) }
+                // A request from before the app had a window, when it relaunched with only this one.
+                WindowRouter.shared.openRequestedSite()
                 // The model's seam back into this view's presentation state — see
                 // `SiteWindowModel.setWebsiteInspectorSuspended`. Stored once, like the router
                 // closure above: `@State`/`@SceneStorage` read and write through storage that
@@ -195,8 +198,9 @@ struct SiteWindow: View {
             )
         }
         .task(id: model.site?.id) { await model.observeStoreChanges() }
-        // Warm path: an already-open window reacts to a new `PreviewSiteIntent` request (the
-        // cold path is `applyPendingNavigation` in `SiteWindowModel.loadAndStart`).
+        // Warm path: an already-open window reacts to a new `PreviewSiteIntent` request, or to a
+        // page or post from Spotlight (#2758). The cold path is `applyPendingNavigation` in
+        // `SiteWindowModel.loadAndStart`.
         .onChange(of: model.router.pendingNavigation) { _, _ in
             if let id = model.site?.id { model.applyPendingNavigation(for: id) }
         }
@@ -479,7 +483,7 @@ struct SiteWindow: View {
         private var item: SiteShellSearchToolbarItem?
 
         func item(
-            model: SiteSearchModel, activate: @escaping (SiteSearchIndex.Hit) -> Void
+            model: SiteSearchModel, activate: @escaping @MainActor (SiteSearchIndex.Hit) -> Void
         ) -> SiteShellSearchToolbarItem {
             if let item { return item }
             let created = SiteShellSearchToolbarItem(model: model, activate: activate)
@@ -496,9 +500,9 @@ struct SiteWindow: View {
     }
 
     /// The shell Insert menu's items, rebuilt on every menu open by
-    /// `SiteShellToolbarDelegate.menuNeedsUpdate(_:)` because the Blocks section depends on live
+    /// `SiteShellToolbarDelegate.menuNeedsUpdate(_:)` because the blocks depend on live
     /// WYSIWYG canvas state. Mirrors `toolbarItemContent(.insert, site:)`'s SwiftUI `Menu` item
-    /// for item — same three commands, same `Section("Blocks")` over the same
+    /// for item — same three commands, same sections over the same
     /// `WYSIWYGCanvasController.blockPalette`. `static` so it stays out of `shellChrome`'s
     /// type-checking budget.
     @MainActor
@@ -528,16 +532,20 @@ struct SiteWindow: View {
                 keyEquivalent: ""))
         }
         for item in items { item.target = actions }
-        guard !blockPalette.isEmpty else { return items }
-        items.append(NSMenuItem.sectionHeader(title: String(localized: "Blocks")))
-        for entry in blockPalette {
-            let blockItem = NSMenuItem(
-                title: entry.displayName,
-                action: #selector(ShellInsertMenuActions.insertBlock(_:)),
-                keyEquivalent: "")
-            blockItem.target = actions
-            blockItem.representedObject = entry
-            items.append(blockItem)
+        for group in WYSIWYGBlockPaletteEntry.Group.allCases {
+            let entries = blockPalette.filter { $0.group == group }
+            guard !entries.isEmpty else { continue }
+            items.append(NSMenuItem.sectionHeader(title: group.title))
+            for entry in entries {
+                let blockItem = NSMenuItem(
+                    title: entry.displayName,
+                    action: #selector(ShellInsertMenuActions.insertBlock(_:)),
+                    keyEquivalent: "")
+                blockItem.target = actions
+                blockItem.toolTip = entry.details.isEmpty ? nil : entry.details
+                blockItem.representedObject = entry
+                items.append(blockItem)
+            }
         }
         return items
     }
@@ -562,13 +570,7 @@ struct SiteWindow: View {
                     Button("New Collection Entry…") { newCollection() }
                 }
                 if let canvas = model.preview.wysiwygCanvas {
-                    Section("Blocks") {
-                        ForEach(canvas.blockPalette) { entry in
-                            Button(entry.displayName) {
-                                Task { await canvas.insertBlock(entry) }
-                            }
-                        }
-                    }
+                    WYSIWYGBlockMenuItems(canvas: canvas)
                 }
             } label: {
                 Label("Insert", systemImage: "plus")
@@ -588,13 +590,13 @@ struct SiteWindow: View {
 
         case .publishStatus:
             PublishStatusView(
-                status: model.publishStatus,
+                status: model.publishing.publishStatus,
                 lastPublished: model.deploy.lastPublished,
                 canShowBlockedDetails: model.deploy.hasBlockedDetails,
                 onShowBlockedDetails: { model.deploy.presentBlocked() },
-                onResume: { model.resumePublishing() },
-                liveVersionDate: model.liveVersionDate,
-                onShowEarlierVersions: model.canShowEarlierVersions ? { model.showEarlierVersions() } : nil
+                onResume: { model.publishing.resumePublishing() },
+                liveVersionDate: model.publishing.liveVersionDate,
+                onShowEarlierVersions: model.publishing.canShowEarlierVersions ? { model.publishing.showEarlierVersions() } : nil
             )
             .accessibilityIdentifier(AXID.toolbar(.publishStatus))
 
@@ -669,15 +671,15 @@ struct SiteWindow: View {
 
         case .harden:
             Button {
-                model.harden.openSheet()
+                model.domainTools.harden.openSheet()
             } label: {
-                if model.harden.isRunning {
+                if model.domainTools.harden.isRunning {
                     Label("Hardening…", systemImage: "shield.lefthalf.filled")
                 } else {
                     Label("Harden", systemImage: "shield.lefthalf.filled")
                 }
             }
-            .disabled(!model.canRunHarden)
+            .disabled(!model.domainTools.canRunHarden)
             .help(site.isValid
                   ? "Preview and apply Cloudflare security hardening for this site"
                   : "Site is missing required files")
@@ -685,15 +687,15 @@ struct SiteWindow: View {
 
         case .aiSearch:
             Button {
-                model.aiSearch.openSheet()
+                model.domainTools.aiSearch.openSheet()
             } label: {
-                if model.aiSearch.isRunning {
+                if model.domainTools.aiSearch.isRunning {
                     Label("Setting Up AI Search…", systemImage: "text.magnifyingglass")
                 } else {
                     Label("AI Search", systemImage: "text.magnifyingglass")
                 }
             }
-            .disabled(!model.canRunAISearch)
+            .disabled(!model.domainTools.canRunAISearch)
             .help(site.isValid
                   ? "Provision Cloudflare AI Search for this site"
                   : "Site is missing required files")
@@ -701,15 +703,15 @@ struct SiteWindow: View {
 
         case .domainConfigAudit:
             Button {
-                model.domainConfigAudit.openSheet()
+                model.domainTools.domainConfigAudit.openSheet()
             } label: {
-                if model.domainConfigAudit.isRunning {
+                if model.domainTools.domainConfigAudit.isRunning {
                     Label("Checking Domain Config…", systemImage: "arrow.triangle.2.circlepath")
                 } else {
                     Label("Domain Config", systemImage: "arrow.triangle.2.circlepath")
                 }
             }
-            .disabled(!model.canRunDomainConfigAudit)
+            .disabled(!model.domainTools.canRunDomainConfigAudit)
             .help(site.isValid
                   ? "Check that this site's domain settings match what's live on Cloudflare"
                   : "Site is missing required files")
@@ -717,15 +719,15 @@ struct SiteWindow: View {
 
         case .agentReadiness:
             Button {
-                model.agentReadiness.openSheet()
+                model.domainTools.agentReadiness.openSheet()
             } label: {
-                if model.agentReadiness.isRunning {
+                if model.domainTools.agentReadiness.isRunning {
                     Label("Checking Agent Readiness…", systemImage: "sparkle.magnifyingglass")
                 } else {
                     Label("Agent Readiness", systemImage: "sparkle.magnifyingglass")
                 }
             }
-            .disabled(!model.canRunAgentReadiness)
+            .disabled(!model.domainTools.canRunAgentReadiness)
             .help(site.isValid
                   ? "Check Cloudflare's Agent Readiness score for this site's published URL"
                   : "Site is missing required files")
@@ -733,11 +735,11 @@ struct SiteWindow: View {
 
         case .onionRouting:
             Button {
-                model.onionRouting.openSheet()
+                model.domainTools.onionRouting.openSheet()
             } label: {
                 Label("Onion Routing", systemImage: "network")
             }
-            .disabled(!model.canRunOnionRouting)
+            .disabled(!model.domainTools.canRunOnionRouting)
             .help(site.isValid
                   ? "Let visitors reach this site from Tor Browser"
                   : "Site is missing required files")
@@ -745,11 +747,11 @@ struct SiteWindow: View {
 
         case .domain:
             Button {
-                model.domain.openSheet()
+                model.domainTools.domain.openSheet()
             } label: {
                 Label("Domain", systemImage: "globe")
             }
-            .disabled(!model.canOpenDomain)
+            .disabled(!model.domainTools.canOpenDomain)
             .help("View and manage your address's settings")
             .accessibilityIdentifier(AXID.toolbar(.domain))
 
@@ -830,7 +832,7 @@ struct SiteWindow: View {
                     onFixPunctuation: { await model.fixFindingPunctuation($0) }
                 )
                 Button {
-                    model.deploySite()
+                    model.publishing.deploySite()
                 } label: {
                     Label("Publish Site", systemImage: "paperplane.fill")
                 }
@@ -1045,7 +1047,7 @@ struct SiteWindow: View {
         actions.onNewCollection = { newContentActions?.newCollection?() }
         actions.onInsertBlock = { entry in
             guard let canvas = model.preview.wysiwygCanvas else { return }
-            Task { await canvas.insertBlock(entry) }
+            Task { await canvas.insertBlock(entry.item) }
         }
 
         return SiteShellView(
@@ -1106,7 +1108,7 @@ struct SiteWindow: View {
                             notice: notice,
                             asksToPublish: model.siteUpdateAsksToPublish,
                             canPublish: model.canRunDeploy,
-                            onPublish: { model.deploySite() },
+                            onPublish: { model.publishing.deploySite() },
                             onDismiss: { model.dismissSiteUpdateNotice() }
                         )
                         .transition(reduceMotion ? .opacity : .move(edge: .top).combined(with: .opacity))
@@ -1128,7 +1130,7 @@ struct SiteWindow: View {
                         // canvas rather than an auxiliary content panel.
                         if showWYSIWYGPalette, model.preview.isEditModeEnabled {
                             WYSIWYGPaletteView(entries: model.preview.wysiwygCanvas?.blockPalette ?? []) { entry in
-                                Task { await model.preview.wysiwygCanvas?.insertBlock(entry) }
+                                Task { await model.preview.wysiwygCanvas?.insertBlock(entry.item) }
                             }
                             .frame(width: 220)
                             .transition(reduceMotion
@@ -1162,7 +1164,7 @@ struct SiteWindow: View {
                 if model.deploy.drawerPresented {
                     DeployDrawerView(
                         model: model.deploy, siteName: site.name,
-                        onConnectDomain: { model.connectDomain.openSheet() },
+                        onConnectDomain: { model.domainTools.connectDomain.openSheet() },
                         onOpenSocialSettings: { model.openWebsiteSettings(landOn: .social) }
                     )
                         .transition(reduceMotion
@@ -1457,6 +1459,11 @@ struct SiteWindow: View {
                 }
             }
         }
+        .sheet(isPresented: $bindableModel.deploy.workerTakeoverPresented) {
+            if let question = model.deploy.workerTakeover {
+                WorkerTakeoverSheetView(model: model.deploy, question: question)
+            }
+        }
         .sheet(isPresented: $bindableModel.deploy.domainConflictPresented) {
             if case .conflict(let hostname, let ownedBy) = model.deploy.domainAttachStatus {
                 DomainConflictSheetView(hostname: hostname, ownedBy: ownedBy) {
@@ -1477,7 +1484,7 @@ struct SiteWindow: View {
                     findings: findings,
                     onReview: {
                         model.deploy.dismissDomainConfigDrift()
-                        model.domainConfigAudit.openSheet()
+                        model.domainTools.domainConfigAudit.openSheet()
                     },
                     onDismiss: { model.deploy.dismissDomainConfigDrift() }
                 )
@@ -1501,30 +1508,36 @@ struct SiteWindow: View {
         .sheet(isPresented: $bindableModel.sync.resolutionSheetPresented) {
             SyncConflictResolutionSheetView(model: model.sync, siteName: site.name)
         }
-        .sheet(isPresented: $bindableModel.domainConfigAudit.sheetPresented) {
-            DomainConfigAuditSheetView(model: model.domainConfigAudit)
+        .sheet(isPresented: Bindable(model.domainTools).domainConfigAudit.sheetPresented) {
+            DomainConfigAuditSheetView(model: model.domainTools.domainConfigAudit)
         }
-        .sheet(isPresented: $bindableModel.harden.sheetPresented) {
-            HardenSheetView(model: model.harden)
+        .sheet(isPresented: Bindable(model.domainTools).harden.sheetPresented) {
+            HardenSheetView(model: model.domainTools.harden)
         }
         .sheet(isPresented: $bindableModel.qrCodes.sheetPresented) {
             QRCodeSheetView(model: model.qrCodes)
         }
-        .sheet(isPresented: $bindableModel.aiSearch.sheetPresented) {
-            AISearchSheetView(model: model.aiSearch, sourceDirectory: site.sourceDirectory)
+        .sheet(isPresented: Bindable(model.domainTools).aiSearch.sheetPresented) {
+            AISearchSheetView(model: model.domainTools.aiSearch, sourceDirectory: site.sourceDirectory)
         }
-        .sheet(isPresented: $bindableModel.earlierVersions.sheetPresented, onDismiss: { model.earlierVersions.close() }) {
+        .sheet(isPresented: Bindable(model.publishing).earlierVersions.sheetPresented, onDismiss: { model.publishing.earlierVersions.close() }) {
             EarlierVersionsSheetView(
-                model: model.earlierVersions,
+                model: model.publishing.earlierVersions,
                 siteURL: model.deploy.lastPublished?.url,
                 isEmDashSite: model.showsOpenEmDash,
                 onSignIn: { model.deploy.beginSignInWithCloudflare() })
         }
-        .sheet(isPresented: $bindableModel.agentReadiness.sheetPresented) {
-            AgentReadinessSheetView(model: model.agentReadiness)
+        .sheet(isPresented: Bindable(model.publishing).shareDraft.sheetPresented) {
+            ShareDraftSheetView(
+                model: model.publishing.shareDraft,
+                isPublishingAutomatically: model.publishing.canPauseAutomaticPublishing,
+                onPausePublishing: { model.publishing.pauseAutomaticPublishing() })
         }
-        .sheet(isPresented: $bindableModel.onionRouting.sheetPresented) {
-            OnionRoutingSheetView(model: model.onionRouting)
+        .sheet(isPresented: Bindable(model.domainTools).agentReadiness.sheetPresented) {
+            AgentReadinessSheetView(model: model.domainTools.agentReadiness)
+        }
+        .sheet(isPresented: Bindable(model.domainTools).onionRouting.sheetPresented) {
+            OnionRoutingSheetView(model: model.domainTools.onionRouting)
         }
         .sheet(isPresented: $bindableModel.safariVerification.sheetPresented) {
             SafariVerificationSheetView(
@@ -1540,34 +1553,20 @@ struct SiteWindow: View {
                 ProjectStyleGuideView(model: styleGuide, siteName: site.name)
             }
         }
-        .sheet(isPresented: $bindableModel.domain.sheetPresented, onDismiss: {
-            // Sequences the "Set up email" handoff to `EmailSetupSheetView` after this sheet's
-            // own dismissal transaction finishes — same pattern as the Connect Domain → Buy
-            // Domain handoff just below.
-            if model.domain.pendingEmailSetup {
-                model.domain.pendingEmailSetup = false
-                model.presentEmailSetup()
-            }
-        }) {
-            DomainSheetView(model: model.domain)
+        .sheet(isPresented: Bindable(model.domainTools).domain.sheetPresented, onDismiss: { model.domainTools.domainSheetDidClose() }) {
+            DomainSheetView(model: model.domainTools.domain)
         }
-        .sheet(isPresented: $bindableModel.connectDomain.sheetPresented, onDismiss: {
-            // Sequences the "Buy a Domain" handoff to `BuyDomainSheetView` after this sheet's own
-            // dismissal transaction finishes, rather than flipping both sheets' `sheetPresented`
-            // bindings synchronously from one button action — see `ConnectDomainModel
-            // .pendingBuyDomain`'s doc comment.
-            if model.connectDomain.pendingBuyDomain {
-                model.connectDomain.pendingBuyDomain = false
-                model.buyDomain.openSheet()
-            }
-        }) {
-            ConnectDomainSheetView(model: model.connectDomain)
+        .sheet(isPresented: Bindable(model.domainTools).connectDomain.sheetPresented, onDismiss: { model.domainTools.connectDomainSheetDidClose() }) {
+            ConnectDomainSheetView(model: model.domainTools.connectDomain)
         }
         .sheet(isPresented: $bindableModel.mastodonMove.isPresented) {
             MastodonMoveSheetView(model: model.mastodonMove)
         }
-        .sheet(isPresented: $bindableModel.buyDomain.sheetPresented) {
-            BuyDomainSheetView(model: model.buyDomain)
+        .sheet(isPresented: $bindableModel.oldPosts.isPresented) {
+            OldPostsSheetView(model: model.oldPosts)
+        }
+        .sheet(isPresented: Bindable(model.domainTools).buyDomain.sheetPresented) {
+            BuyDomainSheetView(model: model.domainTools.buyDomain)
         }
         .sheet(isPresented: $bindableModel.publish.sheetPresented) {
             PublishSheet(model: model.publish, siteName: site.name)
@@ -1759,16 +1758,16 @@ struct SiteWindow: View {
         .sheet(item: $bindableModel.repurposeModel) { repurposeModel in
             RepurposeView(model: repurposeModel)
         }
-        .sheet(item: $bindableModel.emailSetupModel) { setupModel in
-            EmailSetupSheetView(model: setupModel, onDone: { model.emailSetupModel = nil })
+        .sheet(item: Bindable(model.domainTools).emailSetupModel) { setupModel in
+            EmailSetupSheetView(model: setupModel, onDone: { model.domainTools.emailSetupModel = nil })
         }
         .sheet(item: $bindableModel.experimentStatsModel) { statsModel in
             ExperimentStatsSheetView(
                 model: statsModel,
                 deployModel: model.deploy,
-                deploySite: { model.deploySite() },
+                deploySite: { model.publishing.deploySite() },
                 deployUnavailableReason: {
-                    model.experimentPublishUnavailableReason(sourceDirectory: statsModel.sourceDirectory)
+                    model.publishing.experimentPublishUnavailableReason(sourceDirectory: statsModel.sourceDirectory)
                 },
                 onDone: { model.experimentStatsModel = nil },
                 enterGoalPickMode: {
@@ -1877,28 +1876,28 @@ struct SiteWindow: View {
         }
         // Resuming after going back (#2213 §4): one question, about the site, never about files.
         .alert(
-            ResumeQuestionCopy.title(publishesSite: model.resumeQuestionPublishesSite),
+            ResumeQuestionCopy.title(publishesSite: model.publishing.resumeQuestionPublishesSite),
             isPresented: Binding(
-                get: { model.resumeQuestion != nil },
-                set: { if !$0 { model.resumeQuestion = nil } }),
-            presenting: model.resumeQuestion
+                get: { model.publishing.resumeQuestion != nil },
+                set: { if !$0 { model.publishing.resumeQuestion = nil } }),
+            presenting: model.publishing.resumeQuestion
         ) { question in
-            Button("Publish My Newer Changes") { model.publishNewerChanges(question) }
+            Button("Publish My Newer Changes") { model.publishing.publishNewerChanges(question) }
             if question.restoring != nil {
-                Button(ResumeQuestionCopy.keepTitle(question.liveVersionDate)) { model.keepLiveVersionAndEdit() }
+                Button(ResumeQuestionCopy.keepTitle(question.liveVersionDate)) { model.publishing.keepLiveVersionAndEdit() }
             }
-            Button("Cancel", role: .cancel) { model.resumeQuestion = nil }
+            Button("Cancel", role: .cancel) { model.publishing.resumeQuestion = nil }
         } message: { question in
             Text(ResumeQuestionCopy.message(question))
         }
         .alert(
             "Couldn't keep that version",
             isPresented: Binding(
-                get: { model.resumeFailureMessage != nil },
-                set: { if !$0 { model.resumeFailureMessage = nil } }),
-            presenting: model.resumeFailureMessage
+                get: { model.publishing.resumeFailureMessage != nil },
+                set: { if !$0 { model.publishing.resumeFailureMessage = nil } }),
+            presenting: model.publishing.resumeFailureMessage
         ) { _ in
-            Button("OK", role: .cancel) { model.resumeFailureMessage = nil }
+            Button("OK", role: .cancel) { model.publishing.resumeFailureMessage = nil }
         } message: { message in
             Text(message)
         }
@@ -1991,7 +1990,7 @@ struct SiteWindow: View {
                     // Publish = create + the normal deploy path. deploySite() no-ops via its
                     // canRunDeploy guard when the runtime isn't available — the entry is already
                     // written draft: false and goes live with the next deploy (spec §3.3).
-                    if case .created = result, !draft { model.deploySite() }
+                    if case .created = result, !draft { model.publishing.deploySite() }
                     return result
                 }
             )
@@ -2382,13 +2381,6 @@ struct SiteWindow: View {
                     let newId = dropped.blockId
                     let assetPath = dropped.assetPath
 
-                    // Gated on `#if compiler(>=6.4) && canImport(FoundationModels)`, matching
-                    // `WYSIWYGAltTextProposer`'s own gate in AnglesiteCore: that type,
-                    // `FoundationModelAssistant`, and `GeneratedAltText` only exist under it.
-                    // `project.yml` lists this file for the app target unconditionally, so without
-                    // the gate a local build on an older Xcode would fail here instead of simply
-                    // offering no suggestion.
-                    #if compiler(>=6.4) && canImport(FoundationModels)
                     // The model right after the insert is the suggestion's baseline: if the owner
                     // writes their own description while the model works, `offerSuggestion` sees
                     // the change and drops the suggestion instead of offering to overwrite it.
@@ -2424,9 +2416,6 @@ struct SiteWindow: View {
                         AccessibilityNotification.Announcement(
                             String(localized: "Suggested image description ready in the inspector.")).post()
                     }
-                    #else
-                    _ = (newId, assetPath, siteID)
-                    #endif
                 }
                 return true
             }
@@ -2437,7 +2426,7 @@ struct SiteWindow: View {
             // this `.onDeleteCommand` attached unconditionally alongside `SiteNavigatorView`'s made
             // AppKit's Edit ▸ Delete menu-bridging pick between the two non-deterministically — see
             // `onDeleteCommand(active:perform:)`'s doc comment (`PreviewView.swift`).
-            .onDeleteCommand(active: model.preview.wysiwygCanvas?.hasKeyboardFocus == true) {
+            .onDeleteCommand(active: model.preview.wysiwygCanvas.map { $0.hasKeyboardFocus && !$0.isEditingText } == true) {
                 guard let canvas = model.preview.wysiwygCanvas else { return }
                 Task { await canvas.deleteSelectedBlock() }
             }
@@ -2448,14 +2437,15 @@ struct SiteWindow: View {
             // comment, `WYSIWYGCanvasController.swift`), so this closure returns `[]`: SwiftUI's
             // `onCopyCommand(perform:)` requires a non-optional `[NSItemProvider]` back, but there's
             // nothing left for its own pasteboard-placement plumbing to add on top of that.
-            .onCopyCommand(active: model.preview.wysiwygCanvas?.hasKeyboardFocus == true) {
+            .onCopyCommand(active: model.preview.wysiwygCanvas.map { $0.hasKeyboardFocus && !$0.isEditingText } == true) {
                 model.preview.wysiwygCanvas?.copySelectedBlock()
                 return []
             }
-            // #2316: block Cut and Paste, same `active:`-gated shape as Copy above. Both step
-            // aside while the owner edits text in a block (`isEditingText`), so Cut/Paste then act
-            // on the text. Paste is scoped to the block pasteboard type, so pasting anything else
-            // still reaches the window's URL paste (#531) and the web view. Both closures read
+            // #2316: block Cut and Paste, same `active:`-gated shape as Copy above. All four step
+            // aside while the owner edits text in a block (`isEditingText`), so they then act
+            // on the text (Delete and Copy since #2831: one click now starts an edit). Paste is
+            // scoped to the block pasteboard type, so pasting anything else still reaches the
+            // window's URL paste (#531) and the web view. The Cut and Paste closures read
             // and write `NSPasteboard.general` themselves, like Copy's.
             .onCutCommand(
                 active: model.preview.wysiwygCanvas.map { $0.hasKeyboardFocus && !$0.isEditingText } == true,
@@ -2500,7 +2490,7 @@ struct SiteWindow: View {
                     model: model.startup,
                     // Deliberately ungated (unlike the ⌥⌘D menu item): the point of #560 is
                     // letting non-developers look under the hood while they wait.
-                    onShowLogs: { openWindow(id: "debug") }
+                    onOpenDebugger: { openWindow(id: "debug") }
                 )
             }
         case .failed(_, let message):
@@ -2600,7 +2590,7 @@ struct SiteWindow: View {
         guard model.site != nil, let navigator = model.navigator, let id = navigator.selection else {
             return nil
         }
-        let duplicateAction: (() -> Void)?
+        let duplicateAction: (@MainActor () -> Void)?
         if navigator.canDuplicate(id) {
             duplicateAction = {
                 Task { await model.duplicate(id: id) }
@@ -2608,7 +2598,7 @@ struct SiteWindow: View {
         } else {
             duplicateAction = nil
         }
-        let publishAction: (() -> Void)?
+        let publishAction: (@MainActor () -> Void)?
         if navigator.canPublish(id) {
             publishAction = {
                 Task { await model.publish(id: id) }
@@ -2616,7 +2606,7 @@ struct SiteWindow: View {
         } else {
             publishAction = nil
         }
-        let unpublishAction: (() -> Void)?
+        let unpublishAction: (@MainActor () -> Void)?
         if navigator.canUnpublish(id) {
             unpublishAction = {
                 Task { await model.unpublish(id: id) }

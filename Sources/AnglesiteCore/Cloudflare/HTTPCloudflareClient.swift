@@ -40,6 +40,10 @@ private struct CFFullDNSRecord: Decodable, Sendable {
     let comment: String?
 }
 private struct CFWorkerScript: Decodable, Sendable { let id: String }
+private struct CFWorkerRoute: Decodable, Sendable {
+    let pattern: String
+    let script: String?
+}
 
 /// `fight_mode` is absent on plans that have Super Bot Fight Mode or Bot Management instead.
 private struct CFBotManagement: Decodable, Sendable {
@@ -229,5 +233,11 @@ public struct HTTPCloudflareClient: CloudflareReading {
         let scripts = try await core.paginated(
             "/accounts/\(accountID)/workers/scripts?per_page=100", apiToken: apiToken, as: CFWorkerScript.self)
         return scripts.map(\.id)
+    }
+
+    /// `GET /zones/{id}/workers/routes`.
+    public func workerRoutes(zoneID: String, apiToken: String) async throws -> [WorkerRoute]? {
+        try await core.get("/zones/\(zoneID)/workers/routes", apiToken: apiToken, as: [CFWorkerRoute].self)
+            .map { WorkerRoute(pattern: $0.pattern, script: $0.script) }
     }
 }

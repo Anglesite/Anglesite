@@ -14,6 +14,9 @@ public protocol SiteOperationsService: Sendable {
     /// and has, or may have, newer work; `nil` otherwise. ``deploy(site:onProgress:)`` doesn't
     /// check this, so ask first (#2604).
     func earlierVersionOnShow(site: SiteStore.Site) async -> EarlierVersionOnShow?
+    /// What visitors would see differently after a publish of `site`, for the question before it
+    /// (#2757); `nil` when that can't be worked out.
+    func publishChanges(site: SiteStore.Site) async -> PublishChanges?
     /// Deploys the site. Never throws: failures arrive as the result's own `.failed` case so
     /// intents map exactly one result type to dialog.
     func deploy(site: SiteStore.Site, onProgress: ProgressHandler?) async -> DeployCommand.Result
@@ -21,9 +24,6 @@ public protocol SiteOperationsService: Sendable {
     func backup(site: SiteStore.Site, onProgress: ProgressHandler?) async -> BackupCommand.Result
     /// Audits the site, with the same never-throws result contract as `deploy`.
     func audit(site: SiteStore.Site, onProgress: ProgressHandler?) async -> AuditCommand.Result
-    /// Provisions the V-2 social starter workers for the site; no progress hook, matching the
-    /// underlying command (see ``SiteOperations``).
-    func provisionSocialWorker(site: SiteStore.Site) async -> SocialWorkerProvisionCommand.Result
 }
 
 public extension SiteOperationsService {

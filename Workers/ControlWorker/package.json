@@ -4,24 +4,21 @@
   "type": "module",
   "scripts": {
     "dev": "cf dev",
+    "build": "cf build",
     "deploy": "cf deploy",
+    "typecheck": "tsc -p tsconfig.worker.json --composite false && tsc -p tsconfig.guest.json --composite false",
     "test": "vitest run",
-    "test:watch": "vitest",
-    "build:guest": "node build-guest.js"
-  },
-  "dependencies": {
-    "@cloudflare/sandbox": "1.0.3"
+    "test:watch": "vitest"
   },
   "devDependencies": {
     "@cloudflare/vite-plugin": "^2.2.0",
     "@cloudflare/workers-types": "^5.20261217.1",
     "@types/node": "^26",
-    "@vitest/coverage-v8": "^4.1.12",
+    "@vitest/coverage-v8": "^5.1.2",
     "cf": "^1.2.0",
-    "esbuild": "^0.28",
     "typescript": "^7.1.2",
-    "vite": "^8.4.2",
-    "vitest": "^4"
+    "vite": "^8.4.5",
+    "vitest": "^5"
   },
   "overrides": {
     "sharp": "^0.35.5",

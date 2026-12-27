@@ -18,6 +18,9 @@ final class FakeContentOps: ContentOperationsService, @unchecked Sendable {
     var pageResult: ContentCreateResult = .created(filePath: "src/pages/x.astro", identifier: "/x")
     var postResult: ContentCreateResult = .created(filePath: "src/content/posts/x.md", identifier: "x")
     var typedResult: ContentCreateResult = .created(filePath: "src/content/notes/x.md", identifier: "x")
+    /// What ``newEntryIsDraft(siteID:collection:)`` answers. `false` stands for a collection that
+    /// has no drafts, such as the template's announcements.
+    var entriesStartAsDraft = true
     private(set) var pageCalls: [(siteID: String, name: String, route: String?)] = []
     private(set) var postCalls: [(siteID: String, title: String, collection: String?, slug: String?)] = []
     private(set) var typedCalls: [(siteID: String, typeID: String, title: String)] = []
@@ -31,6 +34,8 @@ final class FakeContentOps: ContentOperationsService, @unchecked Sendable {
         postCalls.append((siteID, title, collection, slug))
         return postResult
     }
+
+    func newEntryIsDraft(siteID: String, collection: String?) async -> Bool { entriesStartAsDraft }
 
     // TODO(#351): no App Intent drives createTyped yet, so `typedCalls` is recorded but unasserted.
     // The typed-content intent entities land in #351 — its intent tests will exercise this, matching

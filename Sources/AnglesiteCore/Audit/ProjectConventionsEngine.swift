@@ -13,7 +13,7 @@ import Foundation
 public actor ProjectConventionsEngine {
     /// Produces the tone-descriptor/brand-term fields the deterministic extractor can't compute
     /// from text stats alone. Non-gated (unlike `GeneratedProjectConventions`, which is behind
-    /// `#if compiler(>=6.4)`) so this actor builds on the reduced CI toolchain too — the concrete
+    /// `canImport(FoundationModels)`) so this actor builds on Linux and Windows too — the concrete
     /// `FoundationModels`-backed closure is only ever supplied by `ProjectConventionsEnricherFactory`.
     public typealias ConventionsEnricher = @Sendable (
         _ sampleText: String, _ context: AssistantContext
@@ -30,7 +30,7 @@ public actor ProjectConventionsEngine {
     ///
     /// - Parameters:
     ///   - enrich: Model-backed tone/brand-term producer, or `nil` to run extraction-only
-    ///     (the reduced CI toolchain path — see ``ProjectConventionsEnricherFactory``).
+    ///     (the path on Linux and Windows — see ``ProjectConventionsEnricherFactory``).
     ///   - enrichmentInterval: Minimum seconds between enrichment passes per site. The default
     ///     (5 minutes) keeps the on-device model out of the hot file-watcher path.
     ///   - now: Clock seam so tests can drive the throttle without real waiting.
@@ -167,7 +167,7 @@ public actor ProjectConventionsEngine {
 
     /// Runs the (expensive, on-device-model-backed) tone/brand-term enrichment pass for a site,
     /// throttled to at most once per `enrichmentInterval` unless `force` is set. No-op when no
-    /// `enrich` closure was supplied (e.g. the reduced CI toolchain via
+    /// `enrich` closure was supplied (e.g. on Linux and Windows, via
     /// `ProjectConventionsEnricherFactory.makeDefault()` returning `nil`).
     private func maybeEnrich(siteID: String, siteDirectory: URL, force: Bool) async {
         guard let enrich else { return }

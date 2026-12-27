@@ -15,16 +15,16 @@ public protocol SiteGraphNodeExplaining: Sendable {
     func explain(prompt: String, siteID: String, siteDirectory: URL) async throws -> AsyncThrowingStream<String, Error>
 }
 
-/// Chooses the node explainer for the current toolchain. Non-gated so `SiteGraphExplorerModel`
-/// can default its dependency without importing FoundationModels; `nil` on toolchains without
+/// Chooses the node explainer for the current platform. Non-gated so `SiteGraphExplorerModel`
+/// can default its dependency without importing FoundationModels; `nil` on platforms without
 /// FoundationModels means "no backend exists" (hide the feature), distinct from the runtime
 /// ``AssistantError/unavailable(_:)`` ("backend exists, Apple Intelligence is off").
 public enum SiteGraphExplainerFactory {
-    /// `FoundationModelSiteGraphExplainer` on a FoundationModels-capable toolchain, `nil`
+    /// `FoundationModelSiteGraphExplainer` where FoundationModels exists, `nil`
     /// otherwise. Callers treat `nil` as "hide the Explain button entirely" — see the enum doc
     /// for how that differs from the runtime unavailable error.
     public static func makeDefault() -> (any SiteGraphNodeExplaining)? {
-        #if compiler(>=6.4) && canImport(FoundationModels)
+        #if canImport(FoundationModels)
         return FoundationModelSiteGraphExplainer()
         #else
         return nil
@@ -147,10 +147,9 @@ public enum SiteGraphExplainPrompt {
     }
 }
 
-// Gated to the Xcode-27 toolchain (FoundationModels absent at runtime on CI, #128) and to
-// canImport for genuine off-Darwin portability (cross-platform port design §5).
-// See FoundationModelAssistant.swift for the pattern.
-#if compiler(>=6.4) && canImport(FoundationModels)
+// Gated on canImport: FoundationModels exists only on Apple platforms (cross-platform port
+// design §5).
+#if canImport(FoundationModels)
 /// On-device explainer: streams ``FoundationModelAssistant``'s one-shot `generate` output. A host
 /// without Apple Intelligence throws ``AssistantError/unavailable(_:)`` from `generate` before
 /// the stream opens — surfaced by the UI as its "unavailable" state, never a cloud fallback.

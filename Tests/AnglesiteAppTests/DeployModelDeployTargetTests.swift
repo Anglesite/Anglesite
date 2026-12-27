@@ -16,7 +16,7 @@ private final class RecordingDeployExecutor: DeployExecutor, @unchecked Sendable
     }
 
     func run(step: DeployStep, siteDirectory: URL, environment: [String: String], source: String) async -> DeployStepResult {
-        lock.lock(); steps.append("\(step)"); lock.unlock()
+        lock.withLock { steps.append("\(step)") }
         switch step {
         case .preflight:
             return DeployStepResult(exitCode: 0, output: #"{"version":1,"ok":true,"failures":[],"warnings":[]}"#)
@@ -59,7 +59,7 @@ struct DeployModelDeployTargetTests {
                 if DeployTargetSelection.target(sourceDirectory: directory) is GitHubPagesDeployTarget {
                     return GitHubPagesDeployTarget(tokenSource: { "gh-token" })
                 }
-                return CloudflareDeployTarget(tokenSource: { "cf-token" })
+                return CloudflareDeployTarget(tokenSource: { "cf-token" }, workerScriptNamesSource: { _ in [] })
             },
             executor: executor)
         let model = DeployModel(command: command, logCenter: LogCenter(), tokenAvailabilityOverride: { true })
@@ -89,7 +89,7 @@ struct DeployModelDeployTargetTests {
                 if DeployTargetSelection.target(sourceDirectory: directory) is GitHubPagesDeployTarget {
                     return GitHubPagesDeployTarget(tokenSource: { "gh-token" })
                 }
-                return CloudflareDeployTarget(tokenSource: { "cf-token" })
+                return CloudflareDeployTarget(tokenSource: { "cf-token" }, workerScriptNamesSource: { _ in [] })
             },
             executor: executor)
         let model = DeployModel(command: command, logCenter: LogCenter(), tokenAvailabilityOverride: { true })
@@ -129,7 +129,7 @@ struct DeployModelDeployTargetTests {
                     }
                 }
                 if target is GitHubPagesDeployTarget { return GitHubPagesDeployTarget(tokenSource: { "gh-token" }) }
-                return CloudflareDeployTarget(tokenSource: { "cf-token" })
+                return CloudflareDeployTarget(tokenSource: { "cf-token" }, workerScriptNamesSource: { _ in [] })
             },
             executor: executor)
         let model = DeployModel(command: command, logCenter: LogCenter(), tokenAvailabilityOverride: { true })

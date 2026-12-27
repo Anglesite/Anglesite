@@ -123,9 +123,10 @@ public func withTemporaryUserDefaults<T>(
     return try body(scratch.defaults)
 }
 
-/// Async variant of ``withTemporaryUserDefaults(label:_:)-6ym9d``.
-public func withTemporaryUserDefaults<T>(
-    label: String? = nil, _ body: (UserDefaults) async throws -> T
+/// Async variant of ``withTemporaryUserDefaults(label:_:)-6ym9d``. Runs on the caller's actor, so a
+/// `@MainActor` test can pass a closure that uses its own state.
+public nonisolated(nonsending) func withTemporaryUserDefaults<T>(
+    label: String? = nil, _ body: nonisolated(nonsending) (UserDefaults) async throws -> T
 ) async rethrows -> T {
     let scratch = TemporaryUserDefaults(label: label)
     defer { scratch.cleanup() }

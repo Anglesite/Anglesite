@@ -7,9 +7,16 @@ import FoundationNetworking
 
 private struct CFRegistrarRegisterRequest: Encodable, Sendable {
     let domain_name: String
+    /// Always sent. Without it Cloudflare uses the extension's minimum term, which is two years for
+    /// `.ai`, and charges for both while the app shows the price of one (#2791 review).
+    let years: Int
+    let auto_renew: Bool
 }
-/// Shared by the immediate register response body and the poll (`registration-status`) response
-/// body — unlike search/check, both report a bare `state` field directly on `result`, confirmed
+private struct CFRegistrarUpdateRequest: Encodable, Sendable {
+    let auto_renew: Bool
+}
+/// Shared by the immediate register and update response bodies and the poll
+/// (`registration-status`, `update-status`) response bodies — unlike search/check, both report a bare `state` field directly on `result`, confirmed
 /// against the live API docs (no `domains`-style wrapper here).
 private struct CFRegistrarRegistrationState: Decodable, Sendable {
     let state: String
@@ -19,14 +26,40 @@ private struct CFRegistrarRegistrationState: Decodable, Sendable {
 
 extension HTTPCloudflareClient: CloudflareRegistrarWriting {
     /// `POST /accounts/{id}/registrar/registrations`. See
-    /// ``CloudflareRegistrarWriting/registerDomain(name:apiToken:)``.
+    /// ``CloudflareRegistrarWriting/registerDomain(name:autoRenew:apiToken:)``.
+    public func registerDomain(name: String, autoRenew: Bool, apiToken: String) async throws -> RegistrarRegistrationOutcome {
+        try await startWorkflow(
+            method: "POST", body: CFRegistrarRegisterRequest(domain_name: name, years: 1, auto_renew: autoRenew),
+            domain: name, statusResource: "registration-status",
+            failure: "Cloudflare reported the registration failed.", apiToken: apiToken
+        ) { accountID in
+            "/accounts/\(accountID)/registrar/registrations"
+        }
+    }
+
+    /// `PATCH /accounts/{id}/registrar/registrations/{domain}`, which accepts `auto_renew` only.
+    /// See ``CloudflareRegistrarWriting/setAutoRenew(domain:enabled:apiToken:)``.
+    public func setAutoRenew(domain: String, enabled: Bool, apiToken: String) async throws -> RegistrarRegistrationOutcome {
+        try await startWorkflow(
+            method: "PATCH", body: CFRegistrarUpdateRequest(auto_renew: enabled),
+            domain: domain, statusResource: "update-status",
+            failure: "Cloudflare reported the renewal change failed.", apiToken: apiToken
+        ) { accountID in
+            Self.registrationPath(accountID: accountID, domain: domain)
+        }
+    }
+
+    /// Sends a request that starts a Registrar workflow, and resolves it to one outcome.
     ///
     /// Reuses `core.send(method:_:body:apiToken:)` for request construction and 401/403/non-2xx
     /// mapping (201 and 202 both already fall inside `send`'s 200..<300 success range) rather
     /// than duplicating that logic a third time alongside `core.mutate`/`core.post` — the only
     /// thing this call needs beyond `send` is branching on which 2xx status came back.
-    public func registerDomain(name: String, apiToken: String) async throws -> RegistrarRegistrationOutcome {
-        // A failed account lookup means the registration was never sent: say so, so the app
+    private func startWorkflow<Body: Encodable & Sendable>(
+        method: String, body: Body, domain: String, statusResource: String, failure: String,
+        apiToken: String, path: (String) -> String
+    ) async throws -> RegistrarRegistrationOutcome {
+        // A failed account lookup means the request was never sent: say so, so the app
         // doesn't warn that the purchase may have gone through (#2454 review).
         let accountID: String
         do {
@@ -35,15 +68,16 @@ extension HTTPCloudflareClient: CloudflareRegistrarWriting {
             throw CloudflareRequestNotSent(underlying: error)
         }
         let (data, http) = try await core.send(
-            method: "POST", "/accounts/\(accountID)/registrar/registrations",
-            body: CFRegistrarRegisterRequest(domain_name: name), apiToken: apiToken)
+            method: method, path(accountID), body: body, apiToken: apiToken)
         // Cloudflare accepted the request (2xx). An error from here on — an unreadable body, a
-        // failed poll — doesn't mean nothing was bought (#2454 review).
+        // failed poll — doesn't mean nothing was bought or changed (#2454 review).
         do {
             if http.statusCode == 202 {
-                return try await pollRegistrationStatus(domain: name, accountID: accountID, apiToken: apiToken)
+                return try await pollStatus(
+                    Self.registrationPath(accountID: accountID, domain: domain) + "/" + statusResource,
+                    failure: failure, apiToken: apiToken)
             }
-            return Self.outcome(forState: try Self.decodeState(from: data))
+            return Self.outcome(forState: try Self.decodeState(from: data), failure: failure)
         } catch {
             throw CloudflareWriteUnconfirmed(underlying: error)
         }
@@ -62,29 +96,27 @@ extension HTTPCloudflareClient: CloudflareRegistrarWriting {
         return state
     }
 
-    private static func outcome(forState state: String) -> RegistrarRegistrationOutcome {
+    private static func outcome(forState state: String, failure: String) -> RegistrarRegistrationOutcome {
         switch state {
         case "succeeded": return .succeeded
         case "action_required": return .actionRequired
         case "blocked": return .blocked
-        case "failed": return .failed(reason: "Cloudflare reported the registration failed.")
+        case "failed": return .failed(reason: failure)
         default: return .stillProcessing
         }
     }
 
-    /// Polls `registration-status` every 2.5s, up to 6 times (~15s total — matching the API's own
+    /// Polls the workflow's status `path` every 2.5s, up to 6 times (~15s total — matching the API's own
     /// "synchronous in most cases (10s timeout)" framing with one poll's margin past it). Resolves
     /// to `.stillProcessing` if `state` never leaves `in_progress` in that window. No task survives
     /// past this method returning — there is no background/long-lived polling.
-    private func pollRegistrationStatus(
-        domain: String, accountID: String, apiToken: String
+    private func pollStatus(
+        _ path: String, failure: String, apiToken: String
     ) async throws -> RegistrarRegistrationOutcome {
         for _ in 0..<6 {
             try? await Task.sleep(for: .milliseconds(2500))
-            let state = try await core.get(
-                "/accounts/\(accountID)/registrar/registrations/\(domain)/registration-status",
-                apiToken: apiToken, as: CFRegistrarRegistrationState.self)
-            let outcome = Self.outcome(forState: state.state)
+            let state = try await core.get(path, apiToken: apiToken, as: CFRegistrarRegistrationState.self)
+            let outcome = Self.outcome(forState: state.state, failure: failure)
             if case .stillProcessing = outcome { continue }
             return outcome
         }

@@ -1,9 +1,8 @@
 import Foundation
 
-// Gated to the Xcode-27 toolchain — `GeneratedAltText` is `@Generable` (FoundationModels), absent
-// at runtime on CI (#128) — and to canImport for genuine off-Darwin portability (cross-platform
-// port design §5). Same pattern as `AltTextGenerator.swift` / `FoundationModelAssistant.swift`.
-#if compiler(>=6.4) && canImport(FoundationModels)
+// Gated on canImport: `GeneratedAltText` is `@Generable`, and FoundationModels exists only on Apple
+// platforms (cross-platform port design §5).
+#if canImport(FoundationModels)
 
 /// Proposes alt text for a just-inserted WYSIWYG image-drop (design doc §3, #1227): the on-device
 /// vision model looks at the dropped image and returns a ``GeneratedAltText``. The caller turns it

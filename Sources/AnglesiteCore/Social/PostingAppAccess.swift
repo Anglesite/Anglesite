@@ -19,29 +19,22 @@ public enum PostingAppAccess {
     /// `bearerTokensSince` in `Resources/Template/worker/worker.ts`.
     public static let configKey = "INDIEAUTH_BEARER_TOKENS_SINCE"
 
+    private static let since = SinceSetting(key: configKey)
+
     /// Since when the site at `siteDirectory` lets those apps in, or `nil` when it keeps them out.
     public static func bearerTokensSince(siteDirectory: URL) -> String? {
-        bearerTokensSince(in: (try? WebsiteAnalyticsAsset.loadConfig(siteDirectory: siteDirectory)) ?? "")
+        since.since(siteDirectory: siteDirectory)
     }
 
     /// Since when `.site-config`-formatted `contents` lets those apps in, as `2026-12-23T23:45:00Z`.
     /// `nil` for any other form, which the Worker would refuse too.
     public static func bearerTokensSince(in contents: String) -> String? {
-        // "\r\n" is one Character in Swift, so a CRLF file would otherwise read as a single line.
-        let contents = contents.replacingOccurrences(of: "\r\n", with: "\n")
-        guard let value = SiteConfigFile.value(forKey: configKey, in: contents)?
-            .trimmingCharacters(in: .whitespacesAndNewlines),
-            let date = ISO8601Timestamp.date(from: value), ISO8601Timestamp.string(from: date) == value
-        else { return nil }
-        return value
+        since.since(in: contents)
     }
 
     /// `contents` with the setting on from `now`, or without its line when it is off. A setting that
     /// is already on keeps its time.
     public static func setting(_ isAllowed: Bool, in contents: String, now: Date = Date()) -> String {
-        guard isAllowed != (bearerTokensSince(in: contents) != nil) else { return contents }
-        return isAllowed
-            ? SiteConfigFile.upsert([(configKey, ISO8601Timestamp.string(from: now))], into: contents)
-            : SiteConfigFile.remove([configKey], from: contents)
+        since.setting(isAllowed, in: contents, now: now)
     }
 }

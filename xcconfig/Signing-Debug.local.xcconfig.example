@@ -30,3 +30,12 @@ DEVELOPMENT_TEAM = YOUR_TEAM_ID
 // Uncomment BOTH lines or nothing is shared: the group has to be on both bundle IDs.
 // ANGLESITE_DEBUG_ENTITLEMENTS = Resources/Anglesite-Debug-iCloud.entitlements
 // ANGLESITE_SHARE_EXTENSION_DEBUG_ENTITLEMENTS = Resources/ShareExtension/AnglesiteShareExtension-Debug-AppGroup.entitlements
+
+// Optional (#1208 P4, #1432): editing and publishing from an iPhone or iPad through this Mac, in
+// local Debug builds. Requires a real Team above. With CODE_SIGN_STYLE = Automatic, Xcode adds the
+// CloudKit and App Groups capabilities to the App IDs itself. Uncomment ALL lines: the phone, the
+// app and its helper each need their part.
+// ANGLESITE_DEBUG_ENTITLEMENTS = Resources/Anglesite-Debug-iCloud.entitlements
+// ANGLESITE_REMOTE_DEBUG_ENTITLEMENTS = Resources/AnglesiteRemote-Debug-CloudKit.entitlements
+// ANGLESITE_MOBILE_DEBUG_ENTITLEMENTS = Resources/AnglesiteMobile-Debug-iCloud.entitlements
+// ANGLESITE_CLOUDKIT_ENABLED = YES

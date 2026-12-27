@@ -96,19 +96,19 @@ public final class MastodonMoveModel {
     public struct Actions {
         /// Shows the old server's sign-in page and returns the address it ends at, in the app's own
         /// callback scheme. `nil` when the owner closed the page.
-        public var signIn: @MainActor (_ page: URL) async throws -> URL?
+        public var signIn: @MainActor @Sendable (_ page: URL) async throws -> URL?
         /// Publishes the site.
-        public var publish: @MainActor () async -> PublishOutcome
+        public var publish: @MainActor @Sendable () async -> PublishOutcome
         /// Opens a page in the owner's browser.
-        public var openPage: @MainActor (URL) -> Void
+        public var openPage: @MainActor @Sendable (URL) -> Void
         /// Puts text on the clipboard.
-        public var copy: @MainActor (String) -> Void
+        public var copy: @MainActor @Sendable (String) -> Void
 
         public init(
-            signIn: @escaping @MainActor (_ page: URL) async throws -> URL?,
-            publish: @escaping @MainActor () async -> PublishOutcome,
-            openPage: @escaping @MainActor (URL) -> Void,
-            copy: @escaping @MainActor (String) -> Void
+            signIn: @escaping @MainActor @Sendable (_ page: URL) async throws -> URL?,
+            publish: @escaping @MainActor @Sendable () async -> PublishOutcome,
+            openPage: @escaping @MainActor @Sendable (URL) -> Void,
+            copy: @escaping @MainActor @Sendable (String) -> Void
         ) {
             self.signIn = signIn
             self.publish = publish
@@ -756,13 +756,8 @@ public final class MastodonMoveModel {
     /// It waits for the second round of follows, because that can ask the old server for an account
     /// that can't be found.
     public var oldServer: OldServer {
-        guard step == .finished, let movedAt = record?.movedAt else { return .needed }
-        let calendar = environment.calendar
-        let end = movedAt.addingTimeInterval(Self.deliveryTime)
-        guard let day = calendar.date(byAdding: .day, value: 1, to: calendar.startOfDay(for: end)) else {
-            return .needed
-        }
-        return environment.now() < day ? .neededUntil(day) : .notNeeded(since: day)
+        guard step == .finished, let record else { return .needed }
+        return record.oldServer(at: environment.now(), calendar: environment.calendar)
     }
 
     /// Gives a move from before #2696 a date. The first follow went out just after the app saw the

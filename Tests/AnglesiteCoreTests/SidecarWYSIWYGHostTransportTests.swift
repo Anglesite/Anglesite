@@ -1,5 +1,6 @@
 import Testing
 import Foundation
+import AnglesiteTestSupport
 @testable import AnglesiteCore
 
 @Suite("SidecarWYSIWYGHostTransport")
@@ -11,7 +12,7 @@ struct SidecarWYSIWYGHostTransportTests {
 
     struct RecordingEditRouter: EditRouter {
         let reply: EditReply
-        let onApply: (EditMessage) -> Void
+        let onApply: @Sendable (EditMessage) -> Void
         func apply(_ message: EditMessage) async -> EditReply {
             onApply(message)
             return reply
@@ -397,19 +398,19 @@ struct SidecarWYSIWYGHostTransportTests {
             let data = try! JSONEncoder().encode(emptyPageModel(version: "sha256:afterundo111"))
             return MCPClient.ToolCallResult(content: [.init(type: "text", text: String(data: data, encoding: .utf8))], isError: false)
         })
-        var capturedMessage: EditMessage?
+        let capturedMessage = LockedValue<EditMessage?>(nil)
         let editRouter = RecordingEditRouter(reply: EditReply(
             id: "undo-1", status: .applied, message: nil,
-            inverseOp: "insertBlock", inverseComponent: .object(["parentId": .string("n2")]))) { capturedMessage = $0 }
+            inverseOp: "insertBlock", inverseComponent: .object(["parentId": .string("n2")]))) { capturedMessage.value = $0 }
         let transport = SidecarWYSIWYGHostTransport(path: "src/pages/index.astro", pageModelClient: pageModelClient, editRouter: editRouter, rootId: "n0")
 
         let inverse = WireInverse(op: "deleteBlock", component: .object(["nodeId": .string("n7"), "baseVersion": .string("sha256:beforeundo")]))
         let (result, freshInverse) = await transport.applyServerInverse(inverse, requestId: "undo-1")
 
         guard case .applied = result else { Issue.record("expected .applied, got \(result)"); return }
-        #expect(capturedMessage?.op == "deleteBlock")
-        #expect(capturedMessage?.component == .object(["nodeId": .string("n7"), "baseVersion": .string("sha256:beforeundo")]))
-        #expect(capturedMessage?.id == "undo-1")
+        #expect(capturedMessage.value?.op == "deleteBlock")
+        #expect(capturedMessage.value?.component == .object(["nodeId": .string("n7"), "baseVersion": .string("sha256:beforeundo")]))
+        #expect(capturedMessage.value?.id == "undo-1")
         #expect(freshInverse?.op == "insertBlock")
     }
 
@@ -419,8 +420,8 @@ struct SidecarWYSIWYGHostTransportTests {
             let data = try! JSONEncoder().encode(emptyPageModel(version: "sha256:unused"))
             return MCPClient.ToolCallResult(content: [.init(type: "text", text: String(data: data, encoding: .utf8))], isError: false)
         })
-        var applyWasCalled = false
-        let editRouter = RecordingEditRouter(reply: EditReply(id: "undo-1", status: .applied, message: nil)) { _ in applyWasCalled = true }
+        let applyWasCalled = LockedValue(false)
+        let editRouter = RecordingEditRouter(reply: EditReply(id: "undo-1", status: .applied, message: nil)) { _ in applyWasCalled.value = true }
         let transport = SidecarWYSIWYGHostTransport(path: "src/pages/index.astro", pageModelClient: pageModelClient, editRouter: editRouter, rootId: "n0")
 
         // `component.path` names a different file than this transport's own `path` — the sidecar's
@@ -436,7 +437,7 @@ struct SidecarWYSIWYGHostTransportTests {
         #expect(reason == .hostError)
         #expect(freshModel == nil)
         #expect(freshInverse == nil)
-        #expect(applyWasCalled == false)
+        #expect(applyWasCalled.value == false)
     }
 
     @Test func applyServerInverseAllowsAComponentWithNoPathKey() async {
@@ -522,5 +523,39 @@ struct SidecarWYSIWYGHostTransportTests {
         #expect(reason == .hostError)
         #expect(freshModel?.version == "sha256:fresh999999")
         #expect(serverInverse == nil)
+    }
+
+    // #2831: Undo of a split or a join is the sidecar's own replaceBlocks, whose node ids are the ones
+    // in the written page. The client-side inverse names the engine's made-up id, so an applied reply
+    // with no inverse is a rejection that carries the fresh model.
+    @Test func replaceBlocksReportsTheSidecarsInverseAndNeverFallsBack() async {
+        let pageModelClient = PageModelClient(toolCaller: { _, _ in
+            let data = try! JSONEncoder().encode(emptyPageModel(version: "sha256:fresh999999"))
+            return MCPClient.ToolCallResult(content: [.init(type: "text", text: String(data: data, encoding: .utf8))], isError: false)
+        })
+        let inverseComponent: JSONValue = .object([
+            "path": .string("src/pages/index.astro"), "nodeIds": .array([.string("n5"), .string("n7")]),
+        ])
+        let router = SequencedEditRouter(replies: [
+            EditReply(id: "r1", status: .applied, message: nil, inverseOp: "replaceBlocks", inverseComponent: inverseComponent),
+            EditReply(id: "r2", status: .applied, message: nil),
+        ])
+        let transport = SidecarWYSIWYGHostTransport(path: "src/pages/index.astro", pageModelClient: pageModelClient, editRouter: router, rootId: "n0")
+        let paragraph = BlockNode(id: "n5", kind: .text, componentName: "p", props: [:], slots: [:], sourceSpan: [0, 0], richText: [])
+        var added = paragraph
+        added.id = "made-up"
+        let op = Op.replaceBlocks(
+            parentId: "n1", slot: "default", removed: [paragraph],
+            inserted: [NewBlock(paragraph, attrsFrom: "n5"), NewBlock(added, attrsFrom: "n5")])
+
+        let (applied, inverse) = await transport.sendOpReportingServerInverse(OpEnvelope(id: "r1", targetVersion: "v", op: op))
+        guard case .applied = applied else { Issue.record("expected .applied, got \(applied)"); return }
+        #expect(router.messages.map(\.op) == [EditMessage.Op.replaceBlocks])
+        #expect(inverse == WireInverse(op: "replaceBlocks", component: inverseComponent))
+
+        let (refused, none) = await transport.sendOpReportingServerInverse(OpEnvelope(id: "r2", targetVersion: "v", op: op))
+        guard case .rejected(_, _, let freshModel) = refused else { Issue.record("expected .rejected, got \(refused)"); return }
+        #expect(freshModel?.version == "sha256:fresh999999")
+        #expect(none == nil)
     }
 }

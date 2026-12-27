@@ -27,3 +27,7 @@
 
 /.well-known/http-message-signatures-directory
   Content-Type: application/http-message-signatures-directory+json
+
+/.well-known/following.opml
+  Content-Type: text/x-opml; charset=utf-8
+  Access-Control-Allow-Origin: *

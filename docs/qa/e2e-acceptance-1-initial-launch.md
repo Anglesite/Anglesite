@@ -1,6 +1,6 @@
 # E2E Acceptance — Part 1: Initial Launch
 
-**Sequence:** Part 1 of 4 — see [e2e-acceptance-overview.md](e2e-acceptance-overview.md) for shared preconditions and the fresh-state reset.
+**Sequence:** Part 1 of 5 — see [e2e-acceptance-overview.md](e2e-acceptance-overview.md) for shared preconditions and the fresh-state reset.
 **Scope:** what a user experiences the very first time Anglesite launches: no recents, no bookmarks, no credentials, no sites.
 
 ## Purpose
@@ -64,7 +64,7 @@ Expected:
 - **File ▸ Export Site Source…** disabled. **File ▸ Print…** inert.
 - **Site menu**: every item (Publish Site… ⇧⌘P, Recheck Readiness, Backup, Audit, Harden…, Domain…, Add Integration…, Siri AI Readiness…, dev-server controls, Open in Browser) disabled.
 - **View**: pane switches ⌘1–3, Chat ⌃⌘K, Inspector ⌥⌘I inert; **"Show Debug Pane" (⌥⌘D) not visible** in a Release build until the Settings ▸ Advanced diagnostics toggle is on (visible by default in Debug builds).
-- **App menu ▸ About Anglesite** shows the custom panel with the `Phase <n> · macOS <version>` credits line.
+- **App menu ▸ About Anglesite** shows the custom panel with the `Phase <n> · macOS <version>` credits line. The website under the name opens `https://anglesite.dwk.io`, and a click on the name opens the Wikipedia article about the mineral. Both addresses in the browser end with `utm_source=anglesite&utm_medium=app&utm_campaign=about`. A click on the mark shows **Thanks to Our Beta Testers**, and **Back** or a second click shows the version again. A drag on the wall around the mark moves the window.
 
 Fail if any site-scoped command is enabled with no site window focused.
 

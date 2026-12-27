@@ -226,3 +226,14 @@ test("a debounced commit landing while the popover is open doesn't drop the link
   const runs = await page.evaluate(() => window.__engine.modelSync.getBlock("t1")?.richText);
   expect(runs?.[1]?.children).toContainEqual({ kind: "link", text: "word", href: "https://example.com" });
 });
+
+test("Return ends the edit and adds no line break to the page (#2831)", async ({ page }) => {
+  await page.goto("/fixture.html");
+  await page.evaluate(() => window.__richText.enter("t1"));
+  const block = page.locator('[data-anglesite-block-id="t1"]');
+
+  await page.keyboard.press("Enter");
+
+  expect(await block.evaluate((el) => el.querySelectorAll("br, div, p").length)).toBe(0);
+  expect(await page.evaluate(() => window.__richText.activeBlockId)).toBeNull();
+});

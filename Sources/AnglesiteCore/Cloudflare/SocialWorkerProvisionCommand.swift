@@ -80,19 +80,19 @@ public actor SocialWorkerProvisionCommand {
     private let signInSecretStore: any SecretStore
     private let workerScriptNamesSource: CloudflareDeployTarget.WorkerScriptNamesSource
     private let accountIDSource: AccountIDSource
-    /// Forwarded into the internal `CloudflareDeployTarget` (#2081). Internal, like
-    /// `publishHistoryRecorder`, so a test can check that ``LiveCommandFactory`` passes the live one.
-    nonisolated let durableObjectClassesSource: CloudflareDeployTarget.DurableObjectClassesSource
+    /// Forwarded into the internal `CloudflareDeployTarget` (#2081).
+    private let durableObjectClassesSource: CloudflareDeployTarget.DurableObjectClassesSource
     private let customDomainAttachCommand: CustomDomainAttachCommand
     private let markdownForAgentsCommand: MarkdownForAgentsCommand
     private let domainConfigDriftSource: CloudflareDeployTarget.DomainConfigDriftSource
     private let emdashEncryptionKeySource: EmDashDeployTarget.EncryptionKeySource
-    /// Forwarded into the internal `CloudflareDeployTarget` (#2213). Internal so a test can check
-    /// that ``LiveCommandFactory`` passes one (#2604).
-    nonisolated let publishHistoryRecorder: PublishHistoryRecorder?
+    /// Forwarded into the internal `CloudflareDeployTarget` (#2213).
+    private let publishHistoryRecorder: PublishHistoryRecorder?
+    /// Forwarded into the internal `CloudflareDeployTarget` (#2693).
+    private let oldAddressPublisher: OldAddressPublisher?
 
     /// Creates a provisioner. Every dependency defaults to its production conformer; tests (and
-    /// `DeployModel`, which threads its own executor) override only the seams they need.
+    /// `PublishSequence`, which passes on the caller's executor) override only the seams they need.
     public init(
         tokenSource: @escaping TokenSource = CloudflareDeployTarget.keychainTokenSource,
         executor: any DeployExecutor = HostDeployExecutor(),
@@ -106,11 +106,11 @@ public actor SocialWorkerProvisionCommand {
         /// (#764) to persist the owning account id.
         accountIDSource: @escaping AccountIDSource = SocialWorkerProvisionCommand.defaultAccountIDSource,
         /// Mirrors `CloudflareDeployTarget.durableObjectClassesSource` (#2081): none unless a caller
-        /// passes one, as `DeployModel` and `LiveCommandFactory` do.
+        /// passes one, as `PublishSequence` does.
         durableObjectClassesSource: @escaping CloudflareDeployTarget.DurableObjectClassesSource = { _, _, _ in [] },
         /// Exposed like `workerScriptNamesSource`/`accountIDSource` (#1821 final review finding 2)
         /// so a caller building a parallel `CloudflareDeployTarget` alongside a resolved one
-        /// (`DeployModel.runDeploy`) forwards the exact same seam into `provision()`'s internal
+        /// (``PublishSequence``) forwards the exact same seam into `provision()`'s internal
         /// target instead of silently defaulting to production and diverging from a test's
         /// injected fake — see `CloudflareDeployTarget.customDomainAttachCommand`'s own doc.
         customDomainAttachCommand: CustomDomainAttachCommand = CustomDomainAttachCommand(),
@@ -125,9 +125,10 @@ public actor SocialWorkerProvisionCommand {
         /// An EmDash site's `EMDASH_ENCRYPTION_KEY` (#2103), for `EmDashDeployTarget`.
         emdashEncryptionKeySource: @escaping EmDashDeployTarget.EncryptionKeySource = EmDashDeployTarget.defaultEncryptionKeySource,
         /// Mirrors `CloudflareDeployTarget.publishHistoryRecorder` (#2213): `nil` (no publish
-        /// history, no network) unless a caller passes one, as `DeployModel` and
-        /// `LiveCommandFactory` do.
-        publishHistoryRecorder: PublishHistoryRecorder? = nil
+        /// history, no network) unless a caller passes one, as `PublishSequence` does.
+        publishHistoryRecorder: PublishHistoryRecorder? = nil,
+        /// Mirrors `CloudflareDeployTarget.oldAddressPublisher` (#2693), with the same caller.
+        oldAddressPublisher: OldAddressPublisher? = nil
     ) {
         self.tokenSource = tokenSource
         self.executor = executor
@@ -143,6 +144,7 @@ public actor SocialWorkerProvisionCommand {
         self.domainConfigDriftSource = domainConfigDriftSource
         self.emdashEncryptionKeySource = emdashEncryptionKeySource
         self.publishHistoryRecorder = publishHistoryRecorder
+        self.oldAddressPublisher = oldAddressPublisher
     }
 
     /// Provisions every Cloudflare resource the active workers need (D1, KV, R2, Queues,
@@ -207,9 +209,15 @@ public actor SocialWorkerProvisionCommand {
         /// #2686), threaded into `INDIEAUTH_BEARER_TOKENS_SINCE` via
         /// `WorkerComposition.compose`.
         bearerTokensSince: String? = nil,
+        /// Since when Mastodon apps may also make changes (``MastodonAppAccess``), threaded into
+        /// `MASTODON_API_WRITES_SINCE` via `WorkerComposition.compose`.
+        mastodonWritesSince: String? = nil,
+        /// The actor's join date (``ActivityPubActor/published(siteDirectory:)``), threaded into
+        /// `AP_PUBLISHED` via `WorkerComposition.compose`. A publish that makes the actor sets it.
+        apPublished: String? = nil,
         /// Effective active dynamic `/.well-known/` route claims (#746), with owner attribution —
         /// forwarded verbatim to `DeployCommand.deploy`'s pre-build #744 collision check, the same
-        /// way `DeployModel.runDeploy` threads `WorkerRouteClaims.wellKnownClaims(routeClaims)`
+        /// way ``PublishSequence`` threads `WorkerRouteClaims.wellKnownClaims(routeClaims)`
         /// for the GUI path (#934). Distinct from `routeClaims` above (`[WorkerRouteClaim]`, used
         /// only to compose `cloudflare.config.ts`) because the collision check needs the `OwnedClaim`
         /// wrapper's owner attribution.
@@ -297,11 +305,11 @@ public actor SocialWorkerProvisionCommand {
             domainConfigDriftSource: domainConfigDriftSource,
             accountIDSource: { apiToken in await self.accountIDSource(apiToken) },
             durableObjectClassesSource: durableObjectClassesSource,
-            publishHistoryRecorder: publishHistoryRecorder)
+            publishHistoryRecorder: publishHistoryRecorder, oldAddressPublisher: oldAddressPublisher,
+            workerName: siteName)
 
         // #2103: an EmDash site is its EmDash Worker, provisioned and published by
-        // `EmDashDeployTarget`. Routed here so the app's Publish Site and the headless App Intents
-        // deploy (both reach `deploy` through this method) take the same path. Its social
+        // `EmDashDeployTarget`. Its social
         // endpoints run in that same Worker (#2162), less the features an EmDash site doesn't
         // offer; the log names those rather than dropping them silently.
         if publishesEmDash {
@@ -327,6 +335,7 @@ public actor SocialWorkerProvisionCommand {
                         alsoKnownAs: alsoKnownAs, apProfile: apProfile,
                         apActorSlug: apActorSlug, apSharedInbox: apSharedInbox,
                         bearerTokensSince: bearerTokensSince,
+                        mastodonWritesSince: mastodonWritesSince, apPublished: apPublished,
                         activityPubActorType: activityPubActorType, moderators: moderators,
                         keyPairSource: keyPairSource, solidOidcSigningKeySource: solidOidcSigningKeySource,
                         webdavPepperSource: webdavPepperSource, signInSecretStore: signInSecretStore,
@@ -355,6 +364,7 @@ public actor SocialWorkerProvisionCommand {
             siteURL: siteURL, displayName: displayName, apUsername: apUsername, apIcon: apIcon,
             alsoKnownAs: alsoKnownAs, apProfile: apProfile,
             apActorSlug: apActorSlug, apSharedInbox: apSharedInbox, bearerTokensSince: bearerTokensSince,
+            mastodonWritesSince: mastodonWritesSince, apPublished: apPublished,
             inboxCaptureEnabled: inboxCaptureEnabled,
             inboxForwardEmail: inboxForwardEmail, activityPubActorType: activityPubActorType,
             moderators: moderators, experiments: experiments, mcpEnabled: mcpEnabled,
@@ -472,9 +482,8 @@ extension SocialWorkerProvisionCommand.Result {
     }
 
     /// Maps this result onto `DeployCommand.Result`'s shape, dropping the `resources` payload
-    /// (no caller surfaces it through this seam) — the shared mapping both `DeployModel.runDeploy`
-    /// and `SiteOperations.deployWithWorkerComposition` need after routing every deploy through
-    /// `SocialWorkerProvisionCommand.provision`.
+    /// (no caller surfaces it through this seam). ``PublishSequence`` needs it, because
+    /// every publish goes through `SocialWorkerProvisionCommand.provision`.
     public var asDeployCommandResult: DeployCommand.Result {
         switch self {
         case .succeeded(let url, _, let duration):

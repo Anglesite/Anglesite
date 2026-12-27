@@ -2,9 +2,9 @@ import Testing
 import Foundation
 @testable import AnglesiteCore
 
-// Gated like the types under test — FoundationModels is unavailable at runtime on CI (#128).
+// Gated like the types under test — FoundationModels exists only on Apple platforms.
 // These tests need no live model: the tools' `call(...)` is pure mapping/routing/query logic.
-#if compiler(>=6.4) && canImport(FoundationModels)
+#if canImport(FoundationModels)
 import FoundationModels
 import AnglesiteTestSupport
 

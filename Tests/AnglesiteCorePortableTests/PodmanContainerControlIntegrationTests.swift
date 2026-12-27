@@ -23,6 +23,7 @@ import Synchronization
 #if canImport(FoundationNetworking)
 import FoundationNetworking
 #endif
+import AnglesiteTestSupport
 @testable import AnglesiteCore
 
 @Suite("PodmanContainerControl (real podman)")
@@ -37,7 +38,7 @@ struct PodmanContainerControlIntegrationTests {
         try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
         try "hello from anglesite podman test\n".write(
             to: dir.appendingPathComponent("marker.txt"), atomically: true, encoding: .utf8)
-        let git = URL(fileURLWithPath: "/usr/bin/git")
+        let git = URL(fileURLWithPath: HostTool.git)
         let supervisor = ProcessSupervisor()
         for args in [
             ["init", "-q"],
@@ -68,9 +69,9 @@ struct PodmanContainerControlIntegrationTests {
 
         let control = makeControl()
         let siteID = "integration-\(UUID().uuidString)"
-        var lines: [String] = []
+        let lines = LockedValue<[String]>([])
         let session = try await control.start(siteID: siteID, sourceRepo: repo, ref: "HEAD") { line, _ in
-            lines.append(line)
+            lines.withLock { $0.append(line) }
         }
         defer { Task { try? await control.stop(siteID: siteID) } }
 
@@ -90,7 +91,7 @@ struct PodmanContainerControlIntegrationTests {
         let (_, mcpResponse) = try await URLSession.shared.data(from: mcpRoot)
         #expect((mcpResponse as? HTTPURLResponse)?.statusCode == 200)
 
-        #expect(lines.contains { $0.contains("clone") || $0.lowercased().contains("cloning") })
+        #expect(lines.value.contains { $0.contains("clone") || $0.lowercased().contains("cloning") })
 
         try await control.stop(siteID: siteID)
 
@@ -148,7 +149,7 @@ struct PodmanContainerControlIntegrationTests {
             ["-c", "user.email=test@example.com", "-c", "user.name=Test", "commit", "-q", "-m", "initial"],
         ] {
             let result = try await supervisor.run(
-                source: "test", executable: URL(fileURLWithPath: "/usr/bin/git"), arguments: args,
+                source: "test", executable: URL(fileURLWithPath: HostTool.git), arguments: args,
                 currentDirectoryURL: site)
             try #require(result.exitCode == 0, "git \(args) failed: \(result.stderr)")
         }

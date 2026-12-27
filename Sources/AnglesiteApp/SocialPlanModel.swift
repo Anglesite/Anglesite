@@ -20,16 +20,16 @@ final class SocialPlanModel: Identifiable {
     /// The raw reason behind a failed save, for Show Details (#2292). `nil` otherwise.
     var errorDetail: String?
     var unavailable: Bool { planner == nil }
-    /// Set when `generate()` discovers Apple Intelligence is unavailable *at runtime* (a 6.4+
-    /// build, but `planner.plan` came back `nil` — either the backend itself is unreachable or
+    /// Set when `generate()` discovers Apple Intelligence is unavailable *at runtime* (the
+    /// planner exists, but `planner.plan` came back `nil` — either the backend itself is unreachable or
     /// its pillar generation failed outright). Reset at the top of every `generate()` call, but
     /// left untouched by `save()`, so a later save failure never masks a plan that did generate.
     var runtimeUnavailable = false
 
     /// Whether `ModelTierNoticeView` should show (#1965 review fix). `unavailable` alone only
-    /// covers the pre-6.4-toolchain case; `runtimeUnavailable` covers Apple Intelligence going
-    /// unavailable at runtime, which previously left the on-device badge showing directly above
-    /// the "needs Apple Intelligence" error message.
+    /// covers a missing planner, which only tests have; `runtimeUnavailable` covers Apple
+    /// Intelligence going unavailable at runtime, which previously left the on-device badge
+    /// showing directly above the "needs Apple Intelligence" error message.
     var showsModelTierBadge: Bool { !unavailable && !runtimeUnavailable }
 
     init(siteID: String, sourceDirectory: URL, conventionsStore: ProjectConventionsStore,

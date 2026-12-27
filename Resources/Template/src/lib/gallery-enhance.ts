@@ -72,7 +72,9 @@ function open(links: HTMLAnchorElement[], start: number): void {
       image.style.removeProperty("aspect-ratio");
       image.style.removeProperty("inline-size");
     }
-    image.src = link.href;
+    // The thumbnail may have loaded the picture's WebP copy (`scripts/webp-copies.ts`): show that
+    // file rather than download the original too.
+    image.src = (thumbnail?.src === link.href && thumbnail.currentSrc) || link.href;
     // Missing alt stays missing here too, rather than becoming "" (see GalleryImage).
     if (thumbnail?.hasAttribute("alt")) image.alt = thumbnail.alt;
     else image.removeAttribute("alt");

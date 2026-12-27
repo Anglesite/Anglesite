@@ -3,7 +3,7 @@ import Testing
 @testable import AnglesiteCore
 
 /// The real git work of a snapshot backup (#2350), against a bare remote beside the site.
-@Suite("SnapshotBackup (#2350)", .serialized, .enabled(if: FileManager.default.isExecutableFile(atPath: "/usr/bin/git")))
+@Suite("SnapshotBackup (#2350)", .serialized, .enabled(if: FileManager.default.isExecutableFile(atPath: HostTool.git)))
 struct SnapshotBackupTests {
     private let live = SnapshotBackup.live
 
@@ -16,7 +16,7 @@ struct SnapshotBackupTests {
         try repo.write(".gitignore", ".env\n")
         try repo.git("add", ".gitignore")
         try repo.git("commit", "--quiet", "-m", "keep settings out")
-        try Repo.run(repo.root, "/usr/bin/git", ["init", "--quiet", "--bare", repo.bare.path])
+        try Repo.run(repo.root, HostTool.git, ["init", "--quiet", "--bare", repo.bare.path])
         try repo.git("remote", "add", "origin", repo.bare.path)
         return repo
     }
@@ -99,11 +99,11 @@ struct SnapshotBackupTests {
         }
         // Someone pushes an ordinary commit on top of the snapshot from another clone.
         let other = repo.root.appendingPathComponent("other")
-        try Repo.run(repo.root, "/usr/bin/git", ["clone", "--quiet", "-b", "draft", repo.bare.path, other.path])
+        try Repo.run(repo.root, HostTool.git, ["clone", "--quiet", "-b", "draft", repo.bare.path, other.path])
         try "elsewhere\n".write(to: other.appendingPathComponent("elsewhere.md"), atomically: true, encoding: .utf8)
         for args in [["add", "-A"], ["-c", "user.name=O", "-c", "user.email=o@example.invalid", "commit", "--quiet", "-m", "outside"],
                      ["push", "--quiet", "origin", "draft"]] {
-            try Repo.run(other, "/usr/bin/git", args)
+            try Repo.run(other, HostTool.git, args)
         }
         let outside = try repo.bareGit("rev-parse", "draft")
 
@@ -140,6 +140,6 @@ extension Repo {
 
     @discardableResult
     func bareGit(_ args: String...) throws -> String {
-        try Self.run(root, "/usr/bin/git", ["--git-dir", bare.path] + args)
+        try Self.run(root, HostTool.git, ["--git-dir", bare.path] + args)
     }
 }

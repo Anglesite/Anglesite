@@ -45,21 +45,27 @@ public struct CloudflareDeployTarget: DeployTarget {
         _ accountID: String, _ workerName: String, _ apiToken: String
     ) async throws -> [WorkerDurableObjectClass]
 
-    /// The token seam this target was constructed with. Exposed so `DeployModel.runDeploy` can
+    /// Reads the Worker that already has the site's name (#2685), to ask the owner whether it is the
+    /// site. Defaults to `nil`, like ``AccountIDSource``: then the site gets another name.
+    public typealias ExistingWorkerSource = @Sendable (
+        _ workerName: String, _ apiToken: String
+    ) async throws -> ExistingWorker?
+
+    /// The token seam this target was constructed with. Exposed so ``PublishSequence`` can
     /// forward the exact same seam into companion commands (e.g. `SocialWorkerProvisionCommand`)
     /// instead of letting them silently default to the production implementation and diverge
     /// from a test's injected fake — see `workerScriptNamesSource` below for the full rationale.
     public let tokenSource: TokenSource
     /// Exposed (like `tokenSource`) so callers that build a parallel `SocialWorkerProvisionCommand`
-    /// alongside this target — `DeployModel.runDeploy` — can forward the exact same seam into its
+    /// alongside this target — ``PublishSequence`` — can forward the exact same seam into its
     /// own pre-provisioning conflict check (#1075) instead of silently defaulting to the real
     /// network implementation and diverging from whatever this target was built with (production
     /// default or a test's injected fake).
     public let workerScriptNamesSource: WorkerScriptNamesSource
-    /// Exposed like `tokenSource`/`workerScriptNamesSource` so `DeployModel.runDeploy` can forward
+    /// Exposed like `tokenSource`/`workerScriptNamesSource` so ``PublishSequence`` can forward
     /// the exact same seam into a container-path target it constructs on the fly (#1077).
     public let customDomainAttachCommand: CustomDomainAttachCommand
-    /// Exposed like `customDomainAttachCommand` so `DeployModel.runDeploy` can forward the exact
+    /// Exposed like `customDomainAttachCommand` so ``PublishSequence`` can forward the exact
     /// same seam into a container-path target it constructs on the fly (#1247).
     public let markdownForAgentsCommand: MarkdownForAgentsCommand
     /// Exposed like the other seams above so callers building a parallel target (e.g.
@@ -69,20 +75,30 @@ public struct CloudflareDeployTarget: DeployTarget {
     /// The account-id seam this target was constructed with — see ``AccountIDSource``'s doc for
     /// why its default is inert `nil` rather than a production closure.
     public let accountIDSource: AccountIDSource
-    /// See ``DurableObjectClassesSource``. Exposed like the other seams, for `DeployModel` to forward.
+    /// See ``DurableObjectClassesSource``. Exposed like the other seams, for `PublishSequence` to forward.
     public let durableObjectClassesSource: DurableObjectClassesSource
+    /// See ``ExistingWorkerSource``.
+    public let existingWorkerSource: ExistingWorkerSource
     /// Records each successful publish in the site's publish history (#2213), or `nil` to record
     /// nothing. Like `accountIDSource` it defaults to inert, so a test never reaches Cloudflare
     /// through it; the production call sites (`DeployTargetSelection.target(forID:)`, and
-    /// `DeployModel` forwarding it into `SocialWorkerProvisionCommand`) pass `.live`.
+    /// `PublishSequence` forwarding it into `SocialWorkerProvisionCommand`) pass `.live`.
     public let publishHistoryRecorder: PublishHistoryRecorder?
+    /// Publishes the owner's old posts at the host of their old server (#2693), or `nil` to leave
+    /// them out. It defaults to inert like ``publishHistoryRecorder``, and the same call sites pass
+    /// `.live`.
+    public let oldAddressPublisher: OldAddressPublisher?
+    /// The Worker that this publish goes to (`DeployCoordinator.resolveWorkerSiteName`), which
+    /// `authorize` records as the site's own when it's free. `nil` checks the one in `.site-config`
+    /// and records nothing. A site that the app didn't make can have none there (#2771).
+    let workerName: String?
 
     /// All dependencies are injectable seams, so tests can drive a full deploy — credential
     /// gate, name-conflict check, domain-config-drift check, publish — with a literal token, a
     /// canned script-name list, and a scripted executor, never touching the network or spawning a
-    /// process. `accountIDSource` and `durableObjectClassesSource` deliberately have no production
-    /// default (see their docs): production callers pass `CloudflareDeployTarget.defaultAccountIDSource`
-    /// and `CloudflareDeployTarget.defaultDurableObjectClassesSource` explicitly.
+    /// process. `accountIDSource`, `durableObjectClassesSource` and `existingWorkerSource` deliberately
+    /// have no production default (see their docs): production callers pass
+    /// `CloudflareDeployTarget.defaultAccountIDSource` and its counterparts explicitly.
     public init(
         tokenSource: @escaping TokenSource = CloudflareDeployTarget.keychainTokenSource,
         workerScriptNamesSource: @escaping WorkerScriptNamesSource = CloudflareDeployTarget.defaultWorkerScriptNames,
@@ -91,7 +107,10 @@ public struct CloudflareDeployTarget: DeployTarget {
         domainConfigDriftSource: @escaping DomainConfigDriftSource = CloudflareDeployTarget.defaultDomainConfigDriftSource,
         accountIDSource: @escaping AccountIDSource = { _ in nil },
         durableObjectClassesSource: @escaping DurableObjectClassesSource = { _, _, _ in [] },
-        publishHistoryRecorder: PublishHistoryRecorder? = nil
+        existingWorkerSource: @escaping ExistingWorkerSource = { _, _ in nil },
+        publishHistoryRecorder: PublishHistoryRecorder? = nil,
+        oldAddressPublisher: OldAddressPublisher? = nil,
+        workerName: String? = nil
     ) {
         self.tokenSource = tokenSource
         self.workerScriptNamesSource = workerScriptNamesSource
@@ -100,7 +119,10 @@ public struct CloudflareDeployTarget: DeployTarget {
         self.domainConfigDriftSource = domainConfigDriftSource
         self.accountIDSource = accountIDSource
         self.durableObjectClassesSource = durableObjectClassesSource
+        self.existingWorkerSource = existingWorkerSource
         self.publishHistoryRecorder = publishHistoryRecorder
+        self.oldAddressPublisher = oldAddressPublisher
+        self.workerName = workerName
     }
 
     // MARK: DeployTarget
@@ -121,16 +143,30 @@ public struct CloudflareDeployTarget: DeployTarget {
                 reason: "no CLOUDFLARE_API_TOKEN — add it in Settings → Advanced → Credentials, or set the env var",
                 exitCode: nil))
         }
-        if let conflict = await Self.checkWorkerNameConflict(
-            siteDirectory: siteDirectory, configDirectory: configDirectory,
+        switch await Self.checkWorkerNameConflict(
+            workerName: workerName, siteDirectory: siteDirectory, configDirectory: configDirectory,
             apiToken: token, workerScriptNamesSource: workerScriptNamesSource
         ) {
-            return .blocked(conflict)
+        case .available:
+            break
+        case .taken(let name):
+            return .blocked(.workerNameConflict(name: name))
+        case .unanswered(let name, let why):
+            // `OwnerPhrasing.operationKind(for:)` knows this reason by its start.
+            return .blocked(.failed(reason: "couldn't check the Worker name \(name): \(why)", exitCode: nil))
         }
         if let drift = await Self.checkDomainConfigDrift(
             siteDirectory: siteDirectory, apiToken: token, domainConfigDriftSource: domainConfigDriftSource
         ) {
             return .blocked(drift)
+        }
+        // Only now, so that a stopped publish claims nothing, and before any `cf` call that could make
+        // the Worker, so that a retry knows its own (#1075).
+        if let workerName {
+            // Without the name in `.site-config`, a new display name would give a published site
+            // another Worker name, and nothing would check that one (#2771).
+            try? WorkerNameRename.recordIfMissing(workerName, siteDirectory: siteDirectory)
+            await Self.persistWorkerProvisioned(configDirectory: configDirectory)
         }
         return .ready(credential: token)
     }
@@ -154,9 +190,8 @@ public struct CloudflareDeployTarget: DeployTarget {
         // accounts, so auto-discovery dies with a cryptic "Failed to automatically retrieve
         // account IDs" error at the very last step, after the build and pre-deploy scan already
         // ran. `accountIDSource` fails open (`nil`) on any resolution error — same posture as
-        // `checkWorkerNameConflict`/`checkDomainConfigDrift` above: a token that genuinely can't
-        // resolve an account is no worse off than before this fix, since `cf` still gets its
-        // own shot at auto-discovery.
+        // `checkDomainConfigDrift` above: a token that genuinely can't resolve an account is no
+        // worse off than before this fix, since `cf` still gets its own shot at auto-discovery.
         let accountID = await accountIDSource(context.credential)
         if let accountID {
             deployEnvironment["CLOUDFLARE_ACCOUNT_ID"] = accountID
@@ -168,8 +203,9 @@ public struct CloudflareDeployTarget: DeployTarget {
         if publishHistoryRecorder != nil {
             assetManifest = await context.executor.assetManifest(
                 siteDirectory: context.siteDirectory, source: "deploy:\(context.siteID)")
-            if let message = await PublishHistoryRecorder.message(
-                for: assetManifest, configDirectory: context.configDirectory, serverRendered: serverRendered) {
+            let summary = await PublishHistoryRecorder.message(
+                for: assetManifest, configDirectory: context.configDirectory, serverRendered: serverRendered)
+            if let message = context.earlierVersion?.message ?? summary {
                 deployEnvironment[DeployVersionMessage.environmentKey] = message
             }
         }
@@ -203,15 +239,29 @@ public struct CloudflareDeployTarget: DeployTarget {
         }
         // The new version is live from here on, also when its URL can't be read below.
         if !serverRendered { await Self.recordPublishedHeaders(context: context) }
+        let configDirectory = context.configDirectory
+        func recordInHistory() async {
+            guard let publishHistoryRecorder else { return }
+            await publishHistoryRecorder.record(.init(
+                configDirectory: configDirectory, accountID: accountID, apiToken: context.credential,
+                manifest: assetManifest, sourceCommit: await context.executor.publishedCommit(),
+                versionID: PublishHistoryRecorder.versionID(fromDeployOutput: deployResult.output),
+                origin: context.publishOrigin, restoredFrom: context.earlierVersion?.versionID,
+                startedAt: started, logSource: "deploy:\(context.siteID)"))
+        }
         guard let url = Self.extractDeployedURL(from: deployResult.output) else {
+            // The app must know that the live version isn't the current work (#2483).
+            if context.earlierVersion != nil { await recordInHistory() }
             return .failed(
                 reason: "cf deploy exited successfully (code 0), but no deployed URL could be found in its output — the deploy likely succeeded; check the deploy log for the URL",
                 exitCode: 0
             )
         }
 
-        let configDirectory = context.configDirectory
-        try? DeployedRoutesSnapshot.save(context.currentRoutes, to: configDirectory)
+        // An earlier version (#2483) isn't the site's current work, which these three record or publish:
+        // its routes, its source bundle, and its old posts at their old address.
+        let isCurrentWork = context.earlierVersion == nil
+        if isCurrentWork { try? DeployedRoutesSnapshot.save(context.currentRoutes, to: configDirectory) }
         // Runs before `persistSiteURL` (#1077/#1124): a fresh confirmation from *this* deploy
         // persists `CF_DOMAIN_ATTACHED` as a side effect, which `persistSiteURL` checks to decide
         // which address to record.
@@ -228,19 +278,19 @@ public struct CloudflareDeployTarget: DeployTarget {
         }
         Self.persistSiteURL(url, siteDirectory: context.siteDirectory)
         await Self.persistWorkerDeployed(configDirectory: configDirectory)
-        await Self.uploadSourceBundleIfConfigured(
-            siteDirectory: context.siteDirectory, configDirectory: configDirectory,
-            environment: deployEnvironment, executor: context.executor, siteID: context.siteID
-        )
+        if isCurrentWork {
+            await Self.uploadSourceBundleIfConfigured(
+                siteDirectory: context.siteDirectory, configDirectory: configDirectory,
+                environment: deployEnvironment, executor: context.executor, siteID: context.siteID
+            )
+        }
         // Inline rather than detached: the next publish's message reads this history, so it must
         // be written first. The owner already sees "Finishing up…" (`.deployFinalizing`), and the
         // usual cost is one deployments read and one upload-session check, with no back-off.
-        if let publishHistoryRecorder {
-            await publishHistoryRecorder.record(.init(
-                configDirectory: configDirectory, accountID: accountID, apiToken: context.credential,
-                manifest: assetManifest, sourceCommit: await context.executor.publishedCommit(),
-                versionID: PublishHistoryRecorder.versionID(fromDeployOutput: deployResult.output),
-                origin: context.publishOrigin, startedAt: started, logSource: "deploy:\(context.siteID)"))
+        await recordInHistory()
+        if isCurrentWork {
+            await oldAddressPublisher?.publish(
+                context: context, environment: deployEnvironment, workerNames: workerScriptNamesSource)
         }
         return .succeeded(url: url, duration: duration)
     }
@@ -328,12 +378,10 @@ public struct CloudflareDeployTarget: DeployTarget {
     /// visible to the check. Best-effort — a write failure must never turn a successful deploy
     /// into a failed one.
     static func persistSiteURL(_ url: URL, siteDirectory: URL) {
-        let configURL = siteDirectory.appendingPathComponent(WebsiteAnalyticsAsset.configRelativePath)
-        let config = (try? String(contentsOf: configURL, encoding: .utf8)) ?? ""
-        let address = SiteAddress.onOwnDomain(in: config) ?? url.absoluteString
-        let updated = SiteConfigFile.upsert([("SITE_URL", address)], into: config)
-        guard updated != config else { return }
-        try? updated.write(to: configURL, atomically: true, encoding: .utf8)
+        _ = try? SiteConfigFile.update(in: siteDirectory) { config in
+            let address = SiteAddress.onOwnDomain(in: config) ?? url.absoluteString
+            config = SiteConfigFile.upsert([("SITE_URL", address)], into: config)
+        }
     }
 
     /// Keeps the published `_headers` file for the domain check (``PublishedHeaders``, #2601).
@@ -389,10 +437,10 @@ public struct CloudflareDeployTarget: DeployTarget {
     /// live Cloudflare state under this candidate name in an attempt that then failed for an unrelated reason before
     /// `persistWorkerDeployed` ever ran. Without this second signal, a retry of that same site
     /// would see its own script on the account and misreport it as a foreign
-    /// conflict. Called once, immediately after a fresh `checkWorkerNameConflict` pass at the very
-    /// start of provisioning — before any `cf` call that could touch the name — so a *genuine*
-    /// foreign collision is still caught before this site's own provisioning ever runs. Written
-    /// unconditionally like `persistWorkerDeployed`; best-effort, matching `persistSiteURL`.
+    /// conflict. Called once, immediately after a fresh `checkWorkerNameConflict` that found the name
+    /// ``WorkerNameCheck/available``, at the very start of provisioning — before any `cf` call that
+    /// could touch the name — so a *genuine* foreign collision is still caught before this site's own
+    /// provisioning ever runs. Written unconditionally like `persistWorkerDeployed`; best-effort, matching `persistSiteURL`.
     static func persistWorkerProvisioned(configDirectory: URL) async {
         let store = SiteConfigStore(configDirectory: configDirectory)
         do {
@@ -450,20 +498,34 @@ public struct CloudflareDeployTarget: DeployTarget {
 
     // MARK: Pre-build checks
 
-    /// Checks whether `.site-config`'s `CF_PROJECT_NAME` collides with an existing Worker on the
-    /// connected Cloudflare account, but only when neither `SiteSettings.workerDeployed` (a full
+    /// What `checkWorkerNameConflict` found about the Worker name of a publish.
+    enum WorkerNameCheck: Equatable {
+        /// The name is free, or already the site's own.
+        case available
+        /// Another Worker has it.
+        case taken(name: String)
+        /// Cloudflare didn't answer, so another Worker can have it.
+        case unanswered(name: String, why: String)
+    }
+
+    /// Checks whether the Worker name that this publish goes to collides with an existing Worker on the
+    /// connected Cloudflare account. That is `workerName`, or `.site-config`'s `CF_PROJECT_NAME` when
+    /// the caller doesn't say. It checks only when neither `SiteSettings.workerDeployed` (a full
     /// deploy has already succeeded under this name) nor `.workerProvisioned` (this site's own
     /// earlier provisioning already confirmed the name as ours, #1075) is set yet in
-    /// `Config/settings.plist` (#1960). Returns
-    /// `.workerNameConflict` on a confirmed collision, or `nil` when the check doesn't apply
-    /// (redeploy, already-provisioned, no candidate name) or can't be confirmed — a Cloudflare API
-    /// failure here must never block a deploy that would otherwise succeed (fail open).
+    /// `Config/settings.plist` (#1960). When the check doesn't apply (redeploy,
+    /// already-provisioned, no candidate name), the name is `.available`.
+    ///
+    /// A Cloudflare API failure is `.unanswered`, and stops the publish (#2771): to go on could replace
+    /// another site for good, and to stop costs the owner a retry. A later publish doesn't get here,
+    /// so an outage doesn't stop a site that is already published, unless its settings can't be read.
     static func checkWorkerNameConflict(
+        workerName: String?,
         siteDirectory: URL,
         configDirectory: URL,
         apiToken: String,
         workerScriptNamesSource: WorkerScriptNamesSource
-    ) async -> DeployCommand.Result? {
+    ) async -> WorkerNameCheck {
         let configURL = siteDirectory.appendingPathComponent(WebsiteAnalyticsAsset.configRelativePath)
         let config = (try? String(contentsOf: configURL, encoding: .utf8)) ?? ""
         let store = SiteConfigStore(configDirectory: configDirectory)
@@ -475,21 +537,23 @@ public struct CloudflareDeployTarget: DeployTarget {
         }
         guard settings.workerDeployed != true,
               settings.workerProvisioned != true,
-              let candidateName = SiteConfigFile.value(forKey: "CF_PROJECT_NAME", in: config)
-        else { return nil }
-        guard let names = try? await workerScriptNamesSource(apiToken) else { return nil }
-        guard names.contains(candidateName) else { return nil }
-        return .workerNameConflict(name: candidateName)
+              let candidateName = workerName ?? SiteConfigFile.value(forKey: "CF_PROJECT_NAME", in: config)
+        else { return .available }
+        do {
+            let names = try await workerScriptNamesSource(apiToken)
+            return names.contains(candidateName) ? .taken(name: candidateName) : .available
+        } catch {
+            return .unanswered(name: candidateName, why: "\(error)")
+        }
     }
 
     /// Grades the site's declared `anglesite.json` domain against live Cloudflare state (#1173).
     /// Returns `.domainConfigDrift` when the audit finds any drift, or `nil` when the check
     /// doesn't apply (no `anglesite.json`, or no declared `domain.hostname` — nothing to compare
     /// against live state) or can't be confirmed. A read/decode error and a thrown/failed
-    /// `domainConfigDriftSource` both fail open — same posture as `checkWorkerNameConflict`, since
-    /// a transient Cloudflare API hiccup here must never block an otherwise-good deploy. For the
-    /// same reason, a finding that only says a check couldn't be made (`isDrift == false`) doesn't
-    /// count.
+    /// `domainConfigDriftSource` both fail open, since a transient Cloudflare API hiccup here must
+    /// never block an otherwise-good deploy. For the same reason, a finding that only says a check
+    /// couldn't be made (`isDrift == false`) doesn't count.
     static func checkDomainConfigDrift(
         siteDirectory: URL,
         apiToken: String,
@@ -561,17 +625,19 @@ public struct CloudflareDeployTarget: DeployTarget {
     /// declaring them after their feature is turned off (#2081). A list that can't be read doesn't
     /// stop the publish: Cloudflare refuses a version that leaves out a class it holds, and erases
     /// nothing. The log then says why the list was missing.
+    ///
+    /// - Returns: The classes, or `nil` when the list can't be read.
     func heldDurableObjectClasses(
         workerName: String, accountID: String?, apiToken: String, source: String
-    ) async -> [String] {
-        guard let accountID else { return [] }
+    ) async -> [String]? {
+        guard let accountID else { return nil }
         do {
             return try await durableObjectClassesSource(accountID, workerName, apiToken).map(\.name)
         } catch {
             await LogCenter.shared.append(
                 source: source, stream: .stderr,
                 text: "Couldn't read which data Cloudflare keeps for this site's features, so a feature that was turned off may stop this publish: \(error)")
-            return []
+            return nil
         }
     }
 
@@ -580,5 +646,11 @@ public struct CloudflareDeployTarget: DeployTarget {
     public static let defaultDurableObjectClassesSource: DurableObjectClassesSource = { accountID, workerName, apiToken in
         try await HTTPCloudflareClient().durableObjectClasses(
             accountID: accountID, scriptName: workerName, apiToken: apiToken)
+    }
+
+    /// Production ``ExistingWorkerSource``, via `HTTPCloudflareClient`. Passed explicitly, like
+    /// ``defaultAccountIDSource``.
+    public static let defaultExistingWorkerSource: ExistingWorkerSource = { workerName, apiToken in
+        try await HTTPCloudflareClient().existingWorker(name: workerName, apiToken: apiToken)
     }
 }

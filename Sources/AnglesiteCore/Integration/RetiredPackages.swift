@@ -30,7 +30,7 @@ enum RetiredPackages {
 
     /// The packages to take out of the site, sorted. One stays when its version isn't one of a
     /// template's, when something of the owner's still uses it, or when its replacement won't be in
-    /// `package.json`: an addition isn't, when the file has no section for it.
+    /// `package.json`: an addition isn't, when the file has no place for its section.
     ///
     /// - Parameters:
     ///   - packageText: The site's raw `package.json`.

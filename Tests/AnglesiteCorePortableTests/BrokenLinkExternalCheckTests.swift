@@ -151,6 +151,28 @@ struct BrokenLinkExternalCheckTests {
         #expect(!shortLine.contains("limit"))
     }
 
+    // MARK: - Saved copies (#2807)
+
+    @Test("a dead link that leads to a saved copy is a note, and neither address is visited", arguments: [true, false])
+    func savedCopy(enabled: Bool) async throws {
+        let site = FileManager.default.temporaryDirectory.appendingPathComponent("ext-\(UUID().uuidString)/Source")
+        try FileManager.default.createDirectory(at: site, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: site.deletingLastPathComponent()) }
+        let copy = "https://web.archive.org/web/20240316000000/\(gone.absoluteString)"
+        try SavedLinksStore(sourceDirectory: site).save([
+            .init(url: gone.absoluteString, savedURL: copy, savedOn: "2024-03-16"),
+        ])
+        let probe = FakeProbe([gone: .unreachable])
+        let runner = BrokenLinkAuditRunner(externalLinks: .init(isEnabled: { _ in enabled }, probe: probe))
+        let findings = try await runner.run(
+            siteDirectory: site,
+            executor: CannedExecutor(output: Self.json(external: [gone.absoluteString, copy, fine.absoluteString])),
+            logCenter: LogCenter(), source: "test")
+        #expect(findings.map(\.severity) == [.info])
+        #expect(findings.first?.detail.contains("2024-03-16") == true)
+        #expect(await probe.calls == (enabled ? [[fine]] : []))
+    }
+
     // MARK: - The live setting
 
     @Test("the live gate reads SiteSettings.externalLinkCheckEnabled from the package's Config/")

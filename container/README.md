@@ -15,7 +15,7 @@ bump and which builder script applies to which runtime), see
 
 This directory builds the one image Anglesite publishes. Two things run it: the
 Cloudflare Sandbox / remote runtime (issue [#62](https://github.com/Anglesite/Anglesite/issues/62),
-through the wrapper [`Dockerfile.cloudflare`](Dockerfile.cloudflare)) and the packaged
+through the wrapper [`Workers/ControlWorker/Dockerfile`](../Workers/ControlWorker/Dockerfile)) and the packaged
 Linux app, which downloads it the first time it starts a preview
 ([#1291](https://github.com/Anglesite/Anglesite/issues/1291)). It is not the source of
 `Resources/container-image/`.
@@ -27,7 +27,7 @@ inside the Linux container so the dev server behaves consistently:
 | Substrate | Current source |
 |---|---|
 | **Apple Containerization** (local macOS) | `../Containers/anglesite-dev/`, vendored into the app bundle |
-| **Cloudflare Sandbox** (remote / iOS) | this directory, extended via [`Dockerfile.cloudflare`](Dockerfile.cloudflare) |
+| **Cloudflare Sandbox** (remote / iOS) | this directory, extended via [`Workers/ControlWorker/Dockerfile`](../Workers/ControlWorker/Dockerfile) |
 | **Podman** (packaged Linux app) | this directory, downloaded by digest (`LinuxDevImagePin.swift`) |
 | **Podman** (Linux developer build) | `../Containers/anglesite-dev/`, built by `../scripts/build-podman-image.sh` |
 
@@ -92,22 +92,21 @@ The default CMD ([`start-dev-server.sh`](start-dev-server.sh)) runs `astro dev` 
 
 - The Cloudflare/shared image is pushed to a registry (default GHCR). For reproducibility, pin the **base image by digest** and consume the **resulting image by digest** — not by floating tag.
 - **Apple Containerization** no longer consumes this lowercase path in the app. It uses the vendored OCI layout produced from `../Containers/anglesite-dev/`.
-- **Cloudflare Sandbox** can't run the base image entirely unmodified: the Sandbox SDK needs its standalone init binary in the image. [`Dockerfile.cloudflare`](Dockerfile.cloudflare) `FROM`s the base image (by digest) and adds **only** that binary. Cloudflare builds/pushes this thin wrapper to its own registry at `cf deploy`; the exact init source pin is finalized by the Cloudflare spike (#61).
+- **Cloudflare Sandbox** needs two servers more than the base image has: the ones that check the session token in front of the preview and the MCP server. [`Workers/ControlWorker/Dockerfile`](../Workers/ControlWorker/Dockerfile) is `FROM` the base image (by digest) and adds **only** those. Cloudflare builds and pushes this thin wrapper to the deploying account's own registry at `cf deploy`.
 
 This keeps the *behavior-defining* layers (Node, git, Astro toolchain, MCP sidecar, baked deps) reusable for the remote substrate while keeping the active macOS image source unambiguous.
 
 ### Pinning the digest
 
-`Dockerfile.cloudflare`'s `ARG CANONICAL_IMAGE` default starts out on a floating
-tag (`ghcr.io/anglesite/anglesite-devserver:dev`), and the Linux app starts out with
-no pin at all. To pin both by digest (#1644, #1291):
+`Workers/ControlWorker/Dockerfile`'s `ARG CANONICAL_IMAGE` default and the Linux app both pin the
+image by digest (#1644, #1291). To pin a new one:
 
 ```sh
 # 1. Build and push the canonical image; this also writes the resulting
 #    "repo@sha256:..." reference to container/CANONICAL_IMAGE_DIGEST.
 scripts/build-container-image.sh --push
 
-# 2. Rewrite Dockerfile.cloudflare's ARG CANONICAL_IMAGE and LinuxDevImagePin.swift
+# 2. Rewrite Workers/ControlWorker/Dockerfile's ARG CANONICAL_IMAGE and LinuxDevImagePin.swift
 #    from that file.
 scripts/pin-cloudflare-canonical-image.sh
 ```
@@ -124,8 +123,13 @@ from `LinuxDevImagePin.swift` (owner decision, 2026-12-22, #1291). There is no
 "latest" for the app to follow, so an image can't change under a released app, and
 a new image reaches people only with a new release. To prepare a Linux release:
 
-1. Run the two steps above, with `ANGLESITE_SIDECAR_SRC` at the sidecar release this
-   app version ships with, and commit the result.
+1. On GitHub, start the **Publish container image** workflow on `main` (Actions ▸ Publish
+   container image ▸ Run workflow). It builds each platform on its own kind of processor,
+   runs a template site in it (`scripts/smoke-test-container-image.sh`), and only then
+   pushes. Its summary shows the commands that pin the new digest. Run them and commit the
+   result. The two steps above do the same from a computer with Docker, but without the
+   test. For those, set `ANGLESITE_SIDECAR_SRC` to the sidecar release that this app
+   version ships with.
 2. Run `scripts/pin-cloudflare-canonical-image.sh --verify-public`. It fails unless
    anyone can download the pinned image, for both amd64 and arm64. A new GitHub
    package starts out **private**: after the very first push, make it public in the
@@ -134,6 +138,8 @@ a new image reaches people only with a new release. To prepare a Linux release:
    `ANGLESITE_PODMAN_PINNED_IMAGE_TEST=1 swift test --filter pinnedImageServesATemplateSite`.
 
 Never delete a pushed version that a release pins, because that release's new users
-could no longer start a preview. Each push gets its own `app-<commit>-<time>` tag, so a
-clean-up of untagged versions leaves them alone. An update downloads the new image
+could no longer start a preview. Each push gets its own `app-<commit>-<time>` tag. The
+workflow also tags the two platform images inside it, `build-<run>-<arch>`; keep those
+too, because the pinned digest points to them. After a push from a computer they have no
+tag, so never clean up untagged versions of this package. An update downloads the new image
 and leaves the old one in the owner's podman storage.

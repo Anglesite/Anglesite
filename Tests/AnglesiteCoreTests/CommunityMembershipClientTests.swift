@@ -26,7 +26,7 @@ struct CommunityMembershipClientTests {
         #expect(await fake.requestedURLs.first?.absoluteString == "https://example.com/users/site/outbox")
         let headers = await fake.requestedHeaders.first
         #expect(headers?["Authorization"] == "Bearer secret-token")
-        let body = await fake.requestedBodies.first
+        let body = await fake.firstRequestedBody()
         #expect(body?["type"] as? String == "Follow")
         #expect(body?["object"] as? String == "https://lemmy.ml/c/birding")
         #expect(body?["actor"] as? String == "https://example.com/users/site")
@@ -50,7 +50,7 @@ struct CommunityMembershipClientTests {
         try await Self.client(fake).unfollow(
             target: target, followActivityID: "https://example.com/users/site/outbox/1")
 
-        let body = await fake.requestedBodies.first
+        let body = await fake.firstRequestedBody()
         #expect(body?["type"] as? String == "Undo")
         #expect(body?["object"] as? String == "https://example.com/users/site/outbox/1")
     }
@@ -62,7 +62,7 @@ struct CommunityMembershipClientTests {
 
         try await Self.client(fake).unfollow(target: target, followActivityID: nil)
 
-        let body = await fake.requestedBodies.first
+        let body = await fake.firstRequestedBody()
         #expect(body?["type"] as? String == "Undo")
         let nestedFollow = body?["object"] as? [String: Any]
         #expect(nestedFollow?["type"] as? String == "Follow")
@@ -85,7 +85,7 @@ struct CommunityMembershipClientTests {
 
         try await Self.client(fake).remove(target: target)
 
-        let body = await fake.requestedBodies.first
+        let body = await fake.firstRequestedBody()
         #expect(body?["type"] as? String == "Remove")
         #expect(body?["object"] as? String == "https://lemmy.ml/u/spammer")
         #expect(body?["actor"] as? String == "https://example.com/users/site")
@@ -109,7 +109,7 @@ struct CommunityMembershipClientTests {
 
         try await Self.client(fake).acceptFollow(target: target)
 
-        let body = await fake.requestedBodies.first
+        let body = await fake.firstRequestedBody()
         #expect(body?["type"] as? String == "Accept")
         #expect(body?["object"] as? String == "https://lemmy.ml/u/newmember")
         #expect(body?["actor"] as? String == "https://example.com/users/site")
@@ -137,7 +137,7 @@ struct CommunityMembershipClientTests {
         #expect(await fake.requestedURLs.first?.absoluteString == "https://example.com/users/site/outbox")
         let headers = await fake.requestedHeaders.first
         #expect(headers?["Authorization"] == "Bearer secret-token")
-        let body = await fake.requestedBodies.first
+        let body = await fake.firstRequestedBody()
         #expect(body?["type"] as? String == "Reject")
         #expect(body?["object"] as? String == "https://mastodon.social/users/spammer")
         #expect(body?["actor"] as? String == "https://example.com/users/site")
@@ -277,7 +277,7 @@ struct CommunityMembershipClientTests {
 
         try await Self.client(fake).resolveReport(activityID: "https://example.com/users/site/outbox/flag1")
 
-        let body = await fake.requestedBodies.first
+        let body = await fake.firstRequestedBody()
         #expect(body?["type"] as? String == "Ignore")
         #expect(body?["object"] as? String == "https://example.com/users/site/outbox/flag1")
         #expect(body?["actor"] as? String == "https://example.com/users/site")

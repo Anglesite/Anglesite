@@ -14,18 +14,33 @@ font-family:-apple-system,system-ui,sans-serif;background:Canvas;color:CanvasTex
     height: 6px;
     border-radius: 50%;
     background: var(--dgp-color, currentColor);
-    animation: dot-grid-pulse-fade 2.4s ease-in-out infinite;
-    animation-delay: var(--dgp-delay, 0s);
+    opacity: 0.6;
+    animation: dot-grid-pulse-fade 1.8s calc(var(--dgp-at, 0) * 1.2s) ease-in-out 2;
   }
+  @supports (animation-timeline: view()) {
+    .dot-grid-pulse {
+      view-timeline: --dot-grid-pulse block;
+    }
+    .dot-grid-pulse-dot {
+      animation:
+        dot-grid-pulse-fade linear,
+        dot-grid-pulse-fade 1.8s calc(var(--dgp-at, 0) * 1.2s) ease-in-out 2;
+      animation-timeline: --dot-grid-pulse, auto;
+      animation-range:
+        cover calc(var(--dgp-at, 0) * 40%) cover calc(60% + var(--dgp-at, 0) * 40%),
+        normal;
+    }
+  }
+  /* No 0% or 100%: it starts and ends with the opacity that the dot has without it. */
   @keyframes dot-grid-pulse-fade {
-    0%, 100% { opacity: 0.15; }
-    50% { opacity: 1; }
+    25% { opacity: 0.15; }
+    75% { opacity: 1; }
   }
   @media (prefers-reduced-motion: reduce) {
-    .dot-grid-pulse-dot { animation: none; opacity: 0.6; }
+    .dot-grid-pulse-dot { animation: none; }
   }
 </style>
 </head><body>
-<div class="dot-grid-pulse" style="--dgp-columns: 8; --dgp-color: currentColor" data-astro-cid-ccc3d5r3><span class="dot-grid-pulse-dot" style="--dgp-delay: 0s" data-astro-cid-ccc3d5r3></span><span class="dot-grid-pulse-dot" style="--dgp-delay: 0.1s" data-astro-cid-ccc3d5r3></span><span class="dot-grid-pulse-dot" style="--dgp-delay: 0.2s" data-astro-cid-ccc3d5r3></span><span class="dot-grid-pulse-dot" style="--dgp-delay: 0.30000000000000004s" data-astro-cid-ccc3d5r3></span><span class="dot-grid-pulse-dot" style="--dgp-delay: 0.4s" data-astro-cid-ccc3d5r3></span><span class="dot-grid-pulse-dot" style="--dgp-delay: 0.5s" data-astro-cid-ccc3d5r3></span><span class="dot-grid-pulse-dot" style="--dgp-delay: 0.6000000000000001s" data-astro-cid-ccc3d5r3></span><span class="dot-grid-pulse-dot" style="--dgp-delay: 0.7000000000000001s" data-astro-cid-ccc3d5r3></span><span class="dot-grid-pulse-dot" style="--dgp-delay: 0.1s" data-astro-cid-ccc3d5r3></span><span class="dot-grid-pulse-dot" style="--dgp-delay: 0.2s" data-astro-cid-ccc3d5r3></span><span class="dot-grid-pulse-dot" style="--dgp-delay: 0.30000000000000004s" data-astro-cid-ccc3d5r3></span><span class="dot-grid-pulse-dot" style="--dgp-delay: 0.4s" data-astro-cid-ccc3d5r3></span><span class="dot-grid-pulse-dot" style="--dgp-delay: 0.5s" data-astro-cid-ccc3d5r3></span><span class="dot-grid-pulse-dot" style="--dgp-delay: 0.6s" data-astro-cid-ccc3d5r3></span><span class="dot-grid-pulse-dot" style="--dgp-delay: 0.7000000000000001s" data-astro-cid-ccc3d5r3></span><span class="dot-grid-pulse-dot" style="--dgp-delay: 0.8s" data-astro-cid-ccc3d5r3></span><span class="dot-grid-pulse-dot" style="--dgp-delay: 0.2s" data-astro-cid-ccc3d5r3></span><span class="dot-grid-pulse-dot" style="--dgp-delay: 0.30000000000000004s" data-astro-cid-ccc3d5r3></span><span class="dot-grid-pulse-dot" style="--dgp-delay: 0.4s" data-astro-cid-ccc3d5r3></span><span class="dot-grid-pulse-dot" style="--dgp-delay: 0.5s" data-astro-cid-ccc3d5r3></span><span class="dot-grid-pulse-dot" style="--dgp-delay: 0.6000000000000001s" data-astro-cid-ccc3d5r3></span><span class="dot-grid-pulse-dot" style="--dgp-delay: 0.7s" data-astro-cid-ccc3d5r3></span><span class="dot-grid-pulse-dot" style="--dgp-delay: 0.8s" data-astro-cid-ccc3d5r3></span><span class="dot-grid-pulse-dot" style="--dgp-delay: 0.9000000000000001s" data-astro-cid-ccc3d5r3></span><span class="dot-grid-pulse-dot" style="--dgp-delay: 0.30000000000000004s" data-astro-cid-ccc3d5r3></span><span class="dot-grid-pulse-dot" style="--dgp-delay: 0.4s" data-astro-cid-ccc3d5r3></span><span class="dot-grid-pulse-dot" style="--dgp-delay: 0.5s" data-astro-cid-ccc3d5r3></span><span class="dot-grid-pulse-dot" style="--dgp-delay: 0.6000000000000001s" data-astro-cid-ccc3d5r3></span><span class="dot-grid-pulse-dot" style="--dgp-delay: 0.7000000000000001s" data-astro-cid-ccc3d5r3></span><span class="dot-grid-pulse-dot" style="--dgp-delay: 0.8s" data-astro-cid-ccc3d5r3></span><span class="dot-grid-pulse-dot" style="--dgp-delay: 0.9000000000000001s" data-astro-cid-ccc3d5r3></span><span class="dot-grid-pulse-dot" style="--dgp-delay: 1s" data-astro-cid-ccc3d5r3></span></div>
+<div class="dot-grid-pulse" style="--dgp-columns: 8; --dgp-color: currentColor" data-astro-cid-ccc3d5r3><span class="dot-grid-pulse-dot" style="--dgp-at: 0.000" data-astro-cid-ccc3d5r3></span><span class="dot-grid-pulse-dot" style="--dgp-at: 0.100" data-astro-cid-ccc3d5r3></span><span class="dot-grid-pulse-dot" style="--dgp-at: 0.200" data-astro-cid-ccc3d5r3></span><span class="dot-grid-pulse-dot" style="--dgp-at: 0.300" data-astro-cid-ccc3d5r3></span><span class="dot-grid-pulse-dot" style="--dgp-at: 0.400" data-astro-cid-ccc3d5r3></span><span class="dot-grid-pulse-dot" style="--dgp-at: 0.500" data-astro-cid-ccc3d5r3></span><span class="dot-grid-pulse-dot" style="--dgp-at: 0.600" data-astro-cid-ccc3d5r3></span><span class="dot-grid-pulse-dot" style="--dgp-at: 0.700" data-astro-cid-ccc3d5r3></span><span class="dot-grid-pulse-dot" style="--dgp-at: 0.100" data-astro-cid-ccc3d5r3></span><span class="dot-grid-pulse-dot" style="--dgp-at: 0.200" data-astro-cid-ccc3d5r3></span><span class="dot-grid-pulse-dot" style="--dgp-at: 0.300" data-astro-cid-ccc3d5r3></span><span class="dot-grid-pulse-dot" style="--dgp-at: 0.400" data-astro-cid-ccc3d5r3></span><span class="dot-grid-pulse-dot" style="--dgp-at: 0.500" data-astro-cid-ccc3d5r3></span><span class="dot-grid-pulse-dot" style="--dgp-at: 0.600" data-astro-cid-ccc3d5r3></span><span class="dot-grid-pulse-dot" style="--dgp-at: 0.700" data-astro-cid-ccc3d5r3></span><span class="dot-grid-pulse-dot" style="--dgp-at: 0.800" data-astro-cid-ccc3d5r3></span><span class="dot-grid-pulse-dot" style="--dgp-at: 0.200" data-astro-cid-ccc3d5r3></span><span class="dot-grid-pulse-dot" style="--dgp-at: 0.300" data-astro-cid-ccc3d5r3></span><span class="dot-grid-pulse-dot" style="--dgp-at: 0.400" data-astro-cid-ccc3d5r3></span><span class="dot-grid-pulse-dot" style="--dgp-at: 0.500" data-astro-cid-ccc3d5r3></span><span class="dot-grid-pulse-dot" style="--dgp-at: 0.600" data-astro-cid-ccc3d5r3></span><span class="dot-grid-pulse-dot" style="--dgp-at: 0.700" data-astro-cid-ccc3d5r3></span><span class="dot-grid-pulse-dot" style="--dgp-at: 0.800" data-astro-cid-ccc3d5r3></span><span class="dot-grid-pulse-dot" style="--dgp-at: 0.900" data-astro-cid-ccc3d5r3></span><span class="dot-grid-pulse-dot" style="--dgp-at: 0.300" data-astro-cid-ccc3d5r3></span><span class="dot-grid-pulse-dot" style="--dgp-at: 0.400" data-astro-cid-ccc3d5r3></span><span class="dot-grid-pulse-dot" style="--dgp-at: 0.500" data-astro-cid-ccc3d5r3></span><span class="dot-grid-pulse-dot" style="--dgp-at: 0.600" data-astro-cid-ccc3d5r3></span><span class="dot-grid-pulse-dot" style="--dgp-at: 0.700" data-astro-cid-ccc3d5r3></span><span class="dot-grid-pulse-dot" style="--dgp-at: 0.800" data-astro-cid-ccc3d5r3></span><span class="dot-grid-pulse-dot" style="--dgp-at: 0.900" data-astro-cid-ccc3d5r3></span><span class="dot-grid-pulse-dot" style="--dgp-at: 1.000" data-astro-cid-ccc3d5r3></span></div>
 
 </body></html>

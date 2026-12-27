@@ -1,14 +1,8 @@
 import type { BlockModel, HostTransport, OpEnvelope, OpResult } from "../types.js";
+import { applyOp, matchBlockIds, showsInPlace } from "../model-ops.js";
 
 /** The dev-server endpoint `Resources/Template/scripts/editor-write-reload.ts` serves. */
 export const EDITOR_WRITE_ENDPOINT = "/_anglesite/editor-write";
-
-/**
- * Op kinds whose result the page already shows correctly without a reload: a text edit was typed
- * into the live DOM before it was ever committed. Structural ops keep reloading until the
- * engine's projection is shown to match what Astro renders (#2214).
- */
-export const RELOAD_FREE_OP_KINDS: ReadonlySet<string> = new Set(["editText"]);
 
 /** How long an op waits for its "expect" announcement to reach the dev server before going out
  *  anyway. Losing the race only means the page reloads, as it did before. */
@@ -35,38 +29,20 @@ export const postToDevServer: EditorWritePoster = async (message) => {
 };
 
 /**
- * Whether `a` and `b` have the same blocks in the same places: the same ids, each with the same
- * kind, tag and children. Only text and props may differ.
- */
-export function sameBlockTree(a: BlockModel, b: BlockModel): boolean {
-  if (a.rootIds.join("\u0000") !== b.rootIds.join("\u0000")) return false;
-  const ids = Object.keys(a.blocks);
-  if (ids.length !== Object.keys(b.blocks).length) return false;
-  return ids.every((id) => {
-    const x = a.blocks[id];
-    const y = b.blocks[id];
-    return (
-      x !== undefined &&
-      y !== undefined &&
-      x.kind === y.kind &&
-      x.componentName === y.componentName &&
-      JSON.stringify(x.slots) === JSON.stringify(y.slots)
-    );
-  });
-}
-
-/**
  * Wraps the engine's transport so the dev server can tell the editor's own writes from every other
  * change and skip the reload for them (#2214). Before a reload-free op goes out it announces the
  * write ("expect", with the page's source path); once the op settles it reports the version the
  * write produced, or `null` if it didn't land. Every other op, and the model-update stream, pass
  * through untouched.
  *
- * A text edit that adds or removes markup (bold, a link) still reloads (#2243 review): the
- * sidecar numbers nodes in tree order, so new nodes shift every later block's id, and the page's
- * block marks (`block-stamping.ts`) would then name the wrong blocks. When `currentModel` is
- * given and the applied model's block tree differs from the one before the op, the write settles
- * as `null`, so the dev server reloads and the engine mounts afresh with matching marks.
+ * Reload-free are the ops whose result the page already shows (`showsInPlace`): text is typed into
+ * the live DOM before it is committed, and typing splits and joins the page's own elements (#2831).
+ * Everything else reloads, because only Astro can render what it adds (#2214).
+ *
+ * An op also changes the ids of the blocks after it. The engine gives the page's elements the new
+ * ids (`renameBlockIds`), but only when it can pair every block with its new id. When
+ * `currentModel` is given and the applied model isn't the block tree that the op makes of it, the
+ * write settles as `null`, so the dev server reloads and the engine mounts afresh.
  */
 export class SelfWriteAnnouncingTransport implements HostTransport {
   #inner: HostTransport;
@@ -88,7 +64,7 @@ export class SelfWriteAnnouncingTransport implements HostTransport {
   }
 
   async sendOp(envelope: OpEnvelope): Promise<OpResult> {
-    if (!RELOAD_FREE_OP_KINDS.has(envelope.op.kind) || this.#pagePath.length === 0) {
+    if (!showsInPlace(envelope.op) || this.#pagePath.length === 0) {
       return this.#inner.sendOp(envelope);
     }
     await withTimeout(this.#post({ id: envelope.id, phase: "expect", path: this.#pagePath }), EXPECT_TIMEOUT_MS);
@@ -99,7 +75,8 @@ export class SelfWriteAnnouncingTransport implements HostTransport {
       // Only an applied edit is skipped. A set-aside one (#2251) put the page back to its saved
       // version, so the reload that brings is wanted: the page must stop showing the change.
       const written = result.status === "applied" ? result.model : undefined;
-      if (written && (!before || sameBlockTree(before, written))) {
+      const expected = before && applyOp(before, envelope.op);
+      if (written && (!before || (expected && matchBlockIds(expected, written)))) {
         version = written.version;
       }
       return result;

@@ -17,7 +17,7 @@ public struct StartDesignInterviewIntent: AppIntent {
     public static let openAppWhenRun = true
 
     /// The site whose look and feel the interview will redesign, resolved by ``SiteEntity``'s `defaultQuery`.
-    @Parameter(title: "Site") public var site: SiteEntity
+    @Parameter(title: "Site", description: "The site to design.") public var site: SiteEntity
 
     /// Required by `AppIntent`; the AppIntents runtime fills the `@Parameter` value after
     /// construction.

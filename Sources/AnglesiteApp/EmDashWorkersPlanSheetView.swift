@@ -20,6 +20,7 @@ struct EmDashWorkersPlanSheetView: View {
                     .font(.callout)
                     .foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
+                BudgetAlertNote()
                 Text("On the free plan, keeping copies would use up the plan's daily limit of visits sooner, so Anglesite leaves it off. If you're not sure, choose Free Plan. You can change this later in the Website inspector.")
                     .font(.callout)
                     .foregroundStyle(.secondary)

@@ -18,7 +18,7 @@ public struct ReviewCopyIntent: AppIntent {
 
     /// The site to audit, resolved by ``SiteEntity``'s `defaultQuery` so "review copy on my portfolio"
     /// matches by name.
-    @Parameter(title: "Site") public var site: SiteEntity
+    @Parameter(title: "Site", description: "The site to review.") public var site: SiteEntity
 
     /// Required by the AppIntents runtime; parameters are populated after init.
     public init() {}
@@ -92,12 +92,15 @@ public struct PlanSocialMediaIntent: AppIntent {
     /// deliverable, not just a spoken reply.
     public static let description = IntentDescription(
         "Generate a social media plan and content calendar for a site.")
+    /// Runs only for someone who can unlock the device, because it writes a file into the
+    /// site (#2755). The system's default also runs an intent on a locked device.
+    public static let authenticationPolicy: IntentAuthenticationPolicy = .requiresAuthentication
 
     /// The site to plan for, resolved by ``SiteEntity``'s `defaultQuery`.
-    @Parameter(title: "Site") public var site: SiteEntity
+    @Parameter(title: "Site", description: "The site to plan for.") public var site: SiteEntity
     /// Planning horizon. Defaults to 4; `run()` clamps it to 1…8 rather than erroring, so a
     /// Shortcut passing a wild value still gets a usable plan.
-    @Parameter(title: "Weeks", default: 4) public var weeks: Int
+    @Parameter(title: "Weeks", description: "How many weeks to plan, from 1 to 8.", default: 4) public var weeks: Int
 
     /// Required by the AppIntents runtime; parameters are populated after init.
     public init() {}
@@ -139,7 +142,7 @@ public struct PlanSocialMediaIntent: AppIntent {
             return ContentHelpDialogs.assistantUnavailable(feature: "Social planning")
         }
         // Writing a docs file into the site repo: confirm like AddBookingIntent confirms writes.
-        try await requestConfirmation(dialog: "Save a \(plan.weeks.count)-week social plan to \(site.displayName)'s docs/social-calendar.md?")
+        try await requestConfirmation(dialog: "Save this \(plan.weeks.count)-week plan with \(site.displayName)?")
         let markdown = SocialCalendarMarkdown.render(plan: plan, siteName: siteName)
         try SocialCalendarMarkdown.write(markdown: markdown, sourceDirectory: sourceDirectory)
         return ContentHelpDialogs.socialPlanSaved(weeks: plan.weeks.count, siteName: site.displayName)
@@ -174,11 +177,11 @@ public struct RepurposePostIntent: AppIntent {
         "Draft platform-sized social posts from one of a site's blog posts.")
 
     /// The site owning the post, resolved by ``SiteEntity``'s `defaultQuery`.
-    @Parameter(title: "Site") public var site: SiteEntity
+    @Parameter(title: "Site", description: "The site that has the post.") public var site: SiteEntity
     /// The post to repurpose, identified by slug and loaded straight from the repo via
     /// `PostSource` (not resolved through ``PostEntityQuery``, whose graph is only populated
     /// while the site is open in a window). An unknown slug fails with a spoken error naming it.
-    @Parameter(title: "Post Slug", description: "The post's slug, e.g. 'coast-trip'.")
+    @Parameter(title: "Post Address", description: "The last part of the post's address, for example “coast-trip”.")
     public var slug: String
 
     /// Required by the AppIntents runtime; parameters are populated after init.
@@ -218,8 +221,7 @@ public struct RepurposePostIntent: AppIntent {
         let businessType = SiteBusinessType.read(sourceDirectory: sourceDirectory)
         let variants = await repurposer.variants(
             post: post,
-            postURL: PostSource.postURL(
-                domain: domain.isEmpty ? "example.com" : domain, collection: post.collection, slug: post.slug),
+            postURL: post.url(domain: domain.isEmpty ? "example.com" : domain),
             specs: RepurposePlatformSpecs.all,
             preamble: BrandVoiceGuidance.preamble(
                 conventions: nil, businessType: businessType, sourceDirectory: sourceDirectory),
@@ -228,7 +230,7 @@ public struct RepurposePostIntent: AppIntent {
         let block = RepurposeReply.text(postTitle: post.title, variants: variants)
         let summary = ContentHelpDialogs.repurposeSummary(
             postTitle: post.title, platformCount: variants.count - failed, failedCount: failed)
-        let dialog = domain.isEmpty ? "\(RepurposeReply.missingDomainWarning) \(summary)" : summary
+        let dialog = [RepurposeReply.linkWarning(for: post, domain: domain), summary].compactMap { $0 }.joined(separator: " ")
         return (block, dialog)
     }
 }

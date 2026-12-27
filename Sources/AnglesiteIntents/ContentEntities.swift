@@ -1,5 +1,6 @@
 import AppIntents
 import AnglesiteCore
+import CoreSpotlight
 import Foundation
 
 // MARK: - PageEntity
@@ -16,7 +17,7 @@ public struct PageEntity: AppEntity, IndexedEntity, Identifiable, Sendable {
     public let displayName: String
     /// Site-relative route (e.g. `/about/`), exposed as a Shortcuts property so workflows can
     /// filter or display it.
-    @Property(title: "Route") public var route: String
+    @Property(title: "Address") public var route: String
     /// Owning site's stable UUID string, tying the entity back to its `SiteStore` site and
     /// `SiteContentGraph` partition.
     @Property(title: "Site") public var siteID: String
@@ -69,11 +70,13 @@ public struct PageEntityQuery: EntityStringQuery {
     }
 
     /// Round-trips persisted identifiers (Spotlight results, saved Shortcuts) back to live
-    /// entities. Unknown ids are silently dropped — a since-deleted page just vanishes from an
-    /// old shortcut instead of failing the whole run.
+    /// entities, reading a closed site from disk first (#2758). Unknown ids are silently dropped —
+    /// a since-deleted page just vanishes from an old shortcut instead of failing the whole run.
     public func entities(for identifiers: [String]) async throws -> [PageEntity] {
+        await ContentGraphOverride.activeLoader?.load(
+            siteIDs: ContentGraphLoader.siteIDs(ofContentIDs: identifiers), into: resolved)
         // Single actor hop for all ids (#170); the graph preserves input order and skips unknowns.
-        await resolved.pages(ids: identifiers).map(PageEntity.init)
+        return await resolved.pages(ids: identifiers).map(PageEntity.init)
     }
 
     /// Natural-language lookup across every loaded site, newest-first with id as the stable
@@ -120,6 +123,30 @@ public struct PageEntityQuery: EntityStringQuery {
     public func defaultResult() async -> PageEntity? { nil }
 }
 
+#if os(macOS)
+/// Lets Spotlight ask for pages again when its index has a problem.
+extension PageEntityQuery: IndexedEntityQuery {
+    /// Writes these pages again, and removes the ones that no longer exist.
+    public func reindexEntities(
+        for identifiers: [String], indexDescription: CSSearchableIndexDescription
+    ) async throws {
+        let found = try await entities(for: identifiers)
+        let settled = await ContentGraphOverride.activeLoader?.settledIDs(identifiers, in: resolved)
+        let backend = LiveContentSpotlightBackend()
+        try await SpotlightReindex.replace(
+            settled ?? identifiers, with: found,
+            index: backend.indexPages, delete: backend.deletePages)
+    }
+
+    /// Writes every site's pages again, also for the sites that aren't open.
+    public func reindexAllEntities(indexDescription: CSSearchableIndexDescription) async throws {
+        await ContentGraphOverride.activeLoader?.loadAllSites(into: resolved)
+        let all = try await suggestedEntities()
+        if !all.isEmpty { try await LiveContentSpotlightBackend().indexPages(all) }
+    }
+}
+#endif
+
 // MARK: - PostEntity
 
 /// An Anglesite blog post / content-collection entry, addressable by Siri/Shortcuts.
@@ -131,16 +158,17 @@ public struct PostEntity: AppEntity, IndexedEntity, Identifiable, Sendable {
     /// a collection entry always has a title in the graph.
     public let displayName: String
     /// URL slug within its collection, exposed as a Shortcuts property for filtering/display.
-    @Property(title: "Slug") public var slug: String
+    @Property(title: "Address") public var slug: String
     /// Astro content-collection directory name (`blog`, `notes`, …) the entry lives in.
-    @Property(title: "Collection") public var collection: String
+    @Property(title: "Section") public var collection: String
     /// Human-readable content-type display name (the typed dimension of #351), derived from the
     /// collection via ``contentTypeName(forCollection:)`` — surfaced so Shortcuts/Spotlight show
     /// "Note"/"Recipe" rather than a raw directory name.
     @Property(title: "Type") public var contentType: String
-    /// Front-matter draft flag; surfaced in the subtitle so unpublished work is visibly marked
-    /// in Siri results before the user acts on it.
-    public let isDraft: Bool
+    /// Front-matter draft flag. A property with a title, so that Siri and Shortcuts can read it
+    /// (#2758); also in the subtitle, so unpublished work is visibly marked before the user acts on
+    /// it. Drafts stay in the index: "open my draft about the harbor" needs them.
+    @Property(title: "Draft") public var isDraft: Bool
     /// Front-matter tags, carried so index/search layers can use them without re-reading the
     /// file. Not a `@Property` today — plain storage keeps adding one later non-breaking.
     public let tags: [String]
@@ -176,8 +204,8 @@ public struct PostEntity: AppEntity, IndexedEntity, Identifiable, Sendable {
     public init(_ post: SiteContentGraph.Post) {
         self.id = post.id
         self.displayName = post.title
-        self.isDraft = post.draft
         self.tags = post.tags
+        self.isDraft = post.draft
         self.slug = post.slug
         self.collection = post.collection
         self.siteID = post.siteID
@@ -193,8 +221,8 @@ public struct PostEntity: AppEntity, IndexedEntity, Identifiable, Sendable {
                 contentType: String = "") {
         self.id = id
         self.displayName = displayName
-        self.isDraft = isDraft
         self.tags = tags
+        self.isDraft = isDraft
         self.slug = slug
         self.collection = collection
         self.siteID = siteID
@@ -220,8 +248,10 @@ public struct PostEntityQuery: EntityStringQuery {
     /// Round-trips persisted identifiers back to live entities; unknown ids are silently
     /// dropped. Same contract as ``PageEntityQuery/entities(for:)``.
     public func entities(for identifiers: [String]) async throws -> [PostEntity] {
+        await ContentGraphOverride.activeLoader?.load(
+            siteIDs: ContentGraphLoader.siteIDs(ofContentIDs: identifiers), into: resolved)
         // Single actor hop for all ids (#170); the graph preserves input order and skips unknowns.
-        await resolved.posts(ids: identifiers).map(PostEntity.init)
+        return await resolved.posts(ids: identifiers).map(PostEntity.init)
     }
 
     /// Natural-language lookup across every loaded site, newest-first. Matching spans title,
@@ -266,6 +296,30 @@ public struct PostEntityQuery: EntityStringQuery {
     /// No default — same multi-site reasoning as ``PageEntityQuery/defaultResult()``.
     public func defaultResult() async -> PostEntity? { nil }
 }
+
+#if os(macOS)
+/// Lets Spotlight ask for posts again when its index has a problem.
+extension PostEntityQuery: IndexedEntityQuery {
+    /// Writes these posts again, and removes the ones that no longer exist.
+    public func reindexEntities(
+        for identifiers: [String], indexDescription: CSSearchableIndexDescription
+    ) async throws {
+        let found = try await entities(for: identifiers)
+        let settled = await ContentGraphOverride.activeLoader?.settledIDs(identifiers, in: resolved)
+        let backend = LiveContentSpotlightBackend()
+        try await SpotlightReindex.replace(
+            settled ?? identifiers, with: found,
+            index: backend.indexPosts, delete: backend.deletePosts)
+    }
+
+    /// Writes every site's posts again, also for the sites that aren't open.
+    public func reindexAllEntities(indexDescription: CSSearchableIndexDescription) async throws {
+        await ContentGraphOverride.activeLoader?.loadAllSites(into: resolved)
+        let all = try await suggestedEntities()
+        if !all.isEmpty { try await LiveContentSpotlightBackend().indexPosts(all) }
+    }
+}
+#endif
 
 // MARK: - ImageEntity
 
@@ -330,8 +384,10 @@ public struct ImageEntityQuery: EntityStringQuery {
     /// Round-trips persisted identifiers back to live entities; unknown ids are silently
     /// dropped. Same contract as ``PageEntityQuery/entities(for:)``.
     public func entities(for identifiers: [String]) async throws -> [ImageEntity] {
+        await ContentGraphOverride.activeLoader?.load(
+            siteIDs: ContentGraphLoader.siteIDs(ofContentIDs: identifiers), into: resolved)
         // Single actor hop for all ids (#170); the graph preserves input order and skips unknowns.
-        await resolved.images(ids: identifiers).map(ImageEntity.init)
+        return await resolved.images(ids: identifiers).map(ImageEntity.init)
     }
 
     /// Natural-language lookup across every loaded site, newest-first. Matching spans file name
@@ -376,3 +432,27 @@ public struct ImageEntityQuery: EntityStringQuery {
     /// No default — same multi-site reasoning as ``PageEntityQuery/defaultResult()``.
     public func defaultResult() async -> ImageEntity? { nil }
 }
+
+#if os(macOS)
+/// Lets Spotlight ask for images again when its index has a problem.
+extension ImageEntityQuery: IndexedEntityQuery {
+    /// Writes these images again, and removes the ones that no longer exist.
+    public func reindexEntities(
+        for identifiers: [String], indexDescription: CSSearchableIndexDescription
+    ) async throws {
+        let found = try await entities(for: identifiers)
+        let settled = await ContentGraphOverride.activeLoader?.settledIDs(identifiers, in: resolved)
+        let backend = LiveContentSpotlightBackend()
+        try await SpotlightReindex.replace(
+            settled ?? identifiers, with: found,
+            index: backend.indexImages, delete: backend.deleteImages)
+    }
+
+    /// Writes every site's images again, also for the sites that aren't open.
+    public func reindexAllEntities(indexDescription: CSSearchableIndexDescription) async throws {
+        await ContentGraphOverride.activeLoader?.loadAllSites(into: resolved)
+        let all = try await suggestedEntities()
+        if !all.isEmpty { try await LiveContentSpotlightBackend().indexImages(all) }
+    }
+}
+#endif

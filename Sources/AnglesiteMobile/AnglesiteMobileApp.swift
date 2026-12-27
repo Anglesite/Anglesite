@@ -1,4 +1,6 @@
 import SwiftUI
+import AnglesiteIOS
+import AnglesiteMobileCore
 
 /// Entry point: the adaptive posting shell (#869) — iCloud-discovered sites in a
 /// `NavigationSplitView` that collapses to a stack on iPhone (design §3). `SitePickerScreen`
@@ -10,9 +12,15 @@ import SwiftUI
 /// the Cloudflare scaffold survives only behind the `SiteRuntime` seam in `AnglesiteCore`.
 @main
 struct AnglesiteMobileApp: App {
+    /// Owned by the app and not by the window, so that the menu bar reaches it too (#1435). There is
+    /// only ever one window: the app doesn't declare support for multiple scenes (v2.0 design §7).
+    @State private var shell = SiteShellModel(
+        sessions: StoredMicropubSessions(), makeEditRuntime: { MacConnection.makeRuntime() })
+
     var body: some Scene {
         WindowGroup {
-            SiteSplitScreen()
+            SiteSplitScreen(shell: shell)
         }
+        .commands { MobileCommands(shell: shell) }
     }
 }

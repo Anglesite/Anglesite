@@ -155,6 +155,12 @@ public enum SecretAccounts {
         "indieauth:\(siteID):new-owner-password"
     }
 
+    /// The key that signs notifications to the owner's Mastodon apps (`WEB_PUSH_KEY`). See
+    /// `MastodonAppAccess`, which makes it.
+    static func webPushKey(siteID: String) -> String {
+        "mastodon-api:\(siteID):web-push-key"
+    }
+
     /// The site's own IndieAuth-issued DPoP-bound access token (V-4.3, #365) — what
     /// `MicrosubClient` presents to the site's deployed `/microsub` endpoint. Deliberately
     /// separate from `cloudflareToken`: this credential is minted by the site itself during
@@ -170,9 +176,9 @@ public enum SecretAccounts {
         "indieauth:\(siteID):dpop-key"
     }
 
-    /// The AutoAuth token the Microsub reader presents when fetching a followed feed that gates
-    /// its content behind IndieAuth (#1891 — storage slice 1 of #1571's outbound-authenticated-
-    /// fetch follow-up). ``PrivateFeedSignIn`` writes it; nothing sends it to the reader yet. Keyed by both the site doing
+    /// The token the Microsub reader presents when fetching a followed feed that gates its content
+    /// behind IndieAuth (#1891, #1571). It is here only between the sign-in and the moment the site's
+    /// Worker has it: ``PrivateFeedSignIn`` writes it, then hands it over. Keyed by both the site doing
     /// the following and the specific feed URL, so tokens for two different friends' feeds, or the
     /// same feed followed from two site packages, never collide. Distinct from
     /// ``indieAuthAccessToken(siteID:)``, which is the reader's own sign-in session with its

@@ -7,6 +7,8 @@ export interface StartBody {
 
 export interface StopBody {
   siteID: string;
+  /** The token of the start to stop. Without it, whatever runs for the site is stopped. */
+  token?: string;
 }
 
 export interface StatusBody {

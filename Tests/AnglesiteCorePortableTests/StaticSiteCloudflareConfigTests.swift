@@ -72,7 +72,7 @@ struct StaticSiteCloudflareConfigTests {
     @Test("a class that Cloudflare holds objects for stays declared, with the Worker's code, after its feature is off")
     func heldDurableObjects() throws {
         let off = try WorkerComposition.compose(
-            siteName: "news", workers: [], heldDurableObjectClasses: ["SolidPodObject", "NotTheTemplates"])
+            siteName: "news", workers: [], heldDurableObjectClasses: ["SolidPodObject"])
         let file = try #require(try Self.written(off))
         #expect(file.contains("""
                 entrypoint: "../../worker/worker.ts",
@@ -94,6 +94,38 @@ struct StaticSiteCloudflareConfigTests {
             heldDurableObjectClasses: ["ActivityPubObject", "SolidPodObject"])
         #expect(on.bindings.durableObjectClasses == ["ActivityPubObject", "SolidPodObject"])
         #expect(on.bindings.env.map(\.name).filter { ["ACTOR", "POD"].contains($0) } == ["ACTOR"])
+    }
+
+    /// `Fixtures/StaticSite/kept-classes.ts` is what `check-static-worker.sh` builds with the real `cf`.
+    @Test("a class that only the Worker before this one had stays declared, and the code has it too (#2685)")
+    func heldClassTheTemplateLacks() throws {
+        let configuration = try WorkerComposition.compose(
+            siteName: "news", workers: [Self.worker(WorkerComposition.activitypubWorkerID)],
+            heldDurableObjectClasses: ["ActivityPubObject", "RemoteStorageObject", "SolidPodObject", "WebAuthnObject"])
+        let file = try #require(try Self.written(configuration))
+        #expect(file.contains("""
+                entrypoint: "./kept-classes.ts",
+            """))
+        #expect(file.contains("""
+                exports: {
+                  ActivityPubObject: exports.durableObject({ storage: "sqlite" }),
+                  SolidPodObject: exports.durableObject({ storage: "sqlite" }),
+                  RemoteStorageObject: exports.durableObject({ storage: "sqlite" }),
+                  WebAuthnObject: exports.durableObject({ storage: "sqlite" }),
+                },
+            """))
+        #expect(CloudflareConfigFile.runsWorker(file))
+        let fixture = try #require(Bundle.module.url(
+            forResource: "kept-classes", withExtension: "ts", subdirectory: "Fixtures/StaticSite"))
+        #expect(try CloudflareConfigFile.keptClassesModule(for: file) == String(contentsOf: fixture, encoding: .utf8))
+
+        let plain = try #require(try Self.written(
+            WorkerComposition.compose(siteName: "news", workers: [], heldDurableObjectClasses: ["SolidPodObject"])))
+        #expect(CloudflareConfigFile.keptClassesModule(for: plain) == nil)
+        // An EmDash site's Worker is its own build, which this can't add a class to.
+        let emdash = try WorkerComposition.compose(
+            siteName: "news", workers: [], host: .emdash, heldDurableObjectClasses: ["WebAuthnObject"])
+        #expect(emdash.bindings.durableObjectClasses.isEmpty)
     }
 
     @Test("a Worker with a D1 database or KV namespace that wasn't created isn't written, and leaves no old file")

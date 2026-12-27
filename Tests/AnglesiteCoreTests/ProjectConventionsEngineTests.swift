@@ -146,17 +146,17 @@ struct ProjectConventionsEngineTests {
     func throttleSkipsSecondCall() async {
         let root = try! writeSiteTree(prefix: "conventions-engine", ["src/pages/about.astro": "# About Us\n"])
         let callCount = CallCounter()
-        var currentTime = Date(timeIntervalSince1970: 0)
+        let currentTime = LockedValue(Date(timeIntervalSince1970: 0))
         let engine = ProjectConventionsEngine(
             enrich: { _, _ in
                 await callCount.increment()
                 return (toneDescriptors: ["concise"], brandTerms: [])
             },
-            now: { currentTime }
+            now: { currentTime.value }
         )
 
         await engine.rebuild(siteID: "site-1", projectRoot: root, forceEnrichment: true)
-        currentTime = currentTime.addingTimeInterval(1) // well inside the default 300s throttle
+        currentTime.value = currentTime.value.addingTimeInterval(1) // well inside the default 300s throttle
         await engine.rebuild(siteID: "site-1", projectRoot: root)
 
         #expect(await callCount.value == 1)

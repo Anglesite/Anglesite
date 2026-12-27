@@ -178,13 +178,13 @@ public extension DesignInterviewModel {
     }
 }
 
-#if compiler(>=6.4) && canImport(FoundationModels)
+#if canImport(FoundationModels)
 import FoundationModels
 
 /// Structured (`@Generable`) reply for one interview turn: the conversational text plus any
 /// per-axis deltas the model inferred from the owner's message. Feed the deltas through
 /// `DesignInterviewModel.applyTurnReplyDeltas(...)` — deliberately declared *outside* this
-/// compiler gate — so the clamping logic stays testable on toolchains without FoundationModels.
+/// gate — so the clamping logic stays testable on platforms without FoundationModels.
 @Generable
 public struct DesignInterviewTurnReply: Sendable {
     /// The assistant's transcript-facing reply.

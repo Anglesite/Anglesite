@@ -18,6 +18,30 @@ public enum DomainDialogs {
         }
         return "\(domain) has \(records.count) DNS record\(records.count == 1 ? "" : "s"):\n" + lines.joined(separator: "\n")
     }
+    /// The question ``AddDNSRecordIntent`` asks. It shows the value, because that is where the
+    /// domain or its email will point (#2755).
+    public static func addConfirmation(type: String, name: String, content: String, domain: String) -> String {
+        "Add a \(type) record for \(name) to \(domain)? Its value is “\(clipValue(content, type: type))”."
+    }
+    /// The value of a CNAME, MX or NS record is a host name, so its end is what counts.
+    private static func clipValue(_ content: String, type: String) -> String {
+        ["CNAME", "MX", "NS"].contains(type.uppercased())
+            ? PublicChangeDialogs.clipHost(content) : PublicChangeDialogs.clip(content)
+    }
+    /// The question ``DeleteDNSRecordIntent`` asks. It names the record and what it is for,
+    /// because the owner gave only an identifier (#2755).
+    public static func deleteConfirmation(_ record: DNSRecord, domain: String) -> String {
+        "Delete the \(record.type) record for \(record.name) from \(domain)? "
+            + "\(DNSRecordLabeler.label(for: record)): “\(clipValue(record.content, type: record.type))”. This can't be undone."
+    }
+    /// ``DeleteDNSRecordIntent`` found no record with the identifier it was given.
+    public static func recordNotFound(domain: String) -> String {
+        "Anglesite can't find that record on \(domain), so it didn't delete anything. List the DNS records, then try again."
+    }
+    /// Spoken when the owner says no to ``deleteConfirmation(_:domain:)``.
+    public static func deleteCanceled(domain: String) -> String {
+        "Canceled. The record is still on \(domain)."
+    }
     /// Success dialog for ``AddDNSRecordIntent``. Echoes type/name/domain back so the user can
     /// catch a mis-heard parameter even after confirming.
     public static func added(type: String, name: String, domain: String) -> String {
@@ -40,7 +64,7 @@ public enum DomainDialogs {
     public static func failed(_ error: DomainOperationError, action: Action, domain: String) -> String {
         switch error {
         case .noToken:
-            return "You aren't signed in to Cloudflare. Open Anglesite's Settings to sign in, then try again."
+            return "You aren't signed in to Cloudflare. Open Anglesite's Settings ▸ Advanced to sign in, then try again."
         case .zoneNotFound(let zone):
             return "Anglesite can't find \(zone) in your Cloudflare account. Check the spelling, then try again."
         case .connection:
@@ -59,7 +83,7 @@ public enum DomainDialogs {
             let next: String
             switch cause {
             case .unauthorized:
-                next = "Your Cloudflare sign-in doesn't allow this. Open Anglesite's Settings to sign in again."
+                next = "Your Cloudflare sign-in doesn't allow this. Sign in again in Anglesite's Settings ▸ Advanced, then try again."
             case .http(let status) where status == 429 || status >= 500:
                 next = "Try again in a few minutes."
             case .malformedResponse:
@@ -93,7 +117,7 @@ public struct ListDNSRecordsIntent: AppIntent {
 
     /// The zone to list, as a bare domain name (e.g. `example.com`); the service resolves it
     /// to a Cloudflare zone and reports `zoneNotFound` when it doesn't exist on the account.
-    @Parameter(title: "Domain") public var domain: String
+    @Parameter(title: "Domain", description: "The domain to look at, for example example.com.") public var domain: String
     @Dependency private var ops: any DomainOperationsService
 
     /// AppIntents requires a parameterless initializer; the framework populates `@Parameter`s
@@ -136,20 +160,28 @@ public struct AddDNSRecordIntent: AppIntent {
     public static let description = IntentDescription(
         "Add a DNS record (TXT, CNAME, A, AAAA, or MX) to a domain."
     )
+    /// Runs only for someone who can unlock the device, because the change can take the site or
+    /// its email offline (#2755). The system's default also runs an intent on a locked device.
+    public static let authenticationPolicy: IntentAuthenticationPolicy = .requiresAuthentication
 
     /// The zone to add to, as a bare domain name (e.g. `example.com`).
-    @Parameter(title: "Domain") public var domain: String
+    @Parameter(title: "Domain", description: "The domain to add the record to, for example example.com.") public var domain: String
     /// Record type, as the uppercase DNS mnemonic (TXT, CNAME, A, AAAA, or MX). A free string
     /// rather than an `AppEnum` so the service — not the Siri surface — owns which types are
     /// accepted.
     @Parameter(title: "Type", description: "TXT, CNAME, A, AAAA, or MX.") public var type: String
     /// Record name (host), e.g. `www` or `@`.
-    @Parameter(title: "Name") public var name: String
+    @Parameter(title: "Name", description: "The record's name, for example www. Use @ for the domain itself.") public var name: String
     /// Record content/value — the target hostname, IP address, or TXT payload depending on `type`.
-    @Parameter(title: "Content") public var content: String
+    @Parameter(title: "Content", description: "The record's value, as the service that asked for the record gave it to you.")
+    public var content: String
     /// Time-to-live in seconds. Defaults to `1`, which Cloudflare interprets as "automatic" —
     /// the right answer for owners who never think about TTLs.
-    @Parameter(title: "TTL", default: 1) public var ttl: Int
+    @Parameter(
+        title: "TTL",
+        description: "How long other computers keep the record before they look again, in seconds. Use 1 for automatic.",
+        default: 1
+    ) public var ttl: Int
     /// MX preference value; ignored for other record types. Optional so non-mail records don't
     /// prompt for it.
     @Parameter(title: "Priority", description: "Required for MX records — lower is a more preferred mail server.")
@@ -171,7 +203,8 @@ public struct AddDNSRecordIntent: AppIntent {
     public func perform() async throws -> some IntentResult & ProvidesDialog {
         let svc = DomainOperationsOverride.scoped ?? ops
         if DomainOperationsOverride.scoped == nil {
-            try await requestConfirmation(dialog: "Add a \(type) record for \(name) to \(domain)?")
+            try await requestConfirmation(dialog: IntentDialog(stringLiteral: DomainDialogs.addConfirmation(
+                type: type, name: name, content: content, domain: domain)))
         }
         let dialog = await run(svc: svc)
         return .result(dialog: IntentDialog(stringLiteral: dialog))
@@ -199,12 +232,15 @@ public struct DeleteDNSRecordIntent: AppIntent {
     public static let description = IntentDescription(
         "Delete a DNS record from a domain by its record identifier."
     )
+    /// Runs only for someone who can unlock the device, because the change can take the site or
+    /// its email offline (#2755). The system's default also runs an intent on a locked device.
+    public static let authenticationPolicy: IntentAuthenticationPolicy = .requiresAuthentication
 
     /// The zone to delete from, as a bare domain name (e.g. `example.com`).
-    @Parameter(title: "Domain") public var domain: String
+    @Parameter(title: "Domain", description: "The domain to delete the record from, for example example.com.") public var domain: String
     /// The provider-side record identifier, as surfaced by a prior ``ListDNSRecordsIntent``
     /// run — deletion is ID-addressed, never name-matched.
-    @Parameter(title: "Record ID", description: "From a prior List DNS Records call.") public var recordID: String
+    @Parameter(title: "Record ID", description: "The ID that Cloudflare gives the record.") public var recordID: String
     @Dependency private var ops: any DomainOperationsService
 
     /// AppIntents requires a parameterless initializer; the framework populates `@Parameter`s
@@ -216,14 +252,26 @@ public struct DeleteDNSRecordIntent: AppIntent {
         Summary("Delete a DNS record from \(\.$domain)")
     }
 
-    /// Confirms with the user (wording flags irreversibility), then deletes and reports the
-    /// outcome as dialog. The confirmation is skipped when ``DomainOperationsOverride`` is
-    /// bound — `requestConfirmation` needs the live Siri/Shortcuts runtime, which unit tests
-    /// don't have.
+    /// Reads the record first, so that the question can name it: the owner gave only an
+    /// identifier. Then confirms (the wording flags irreversibility), deletes, and reports the
+    /// outcome as dialog. A record that can't be read or found is never deleted.
     public func perform() async throws -> some IntentResult & ProvidesDialog {
         let svc = DomainOperationsOverride.scoped ?? ops
-        if DomainOperationsOverride.scoped == nil {
-            try await requestConfirmation(dialog: "Delete this DNS record from \(domain)? This can't be undone.")
+        let records: [DNSRecord]
+        switch await svc.listRecords(domain: domain) {
+        case .success(let found):
+            records = found
+        case .failure(let error):
+            return .result(dialog: IntentDialog(stringLiteral: DomainDialogs.failed(error, action: .delete, domain: domain)))
+        }
+        guard let record = records.first(where: { $0.id == recordID }) else {
+            return .result(dialog: IntentDialog(stringLiteral: DomainDialogs.recordNotFound(domain: domain)))
+        }
+        guard try await ownerConfirms(
+            DomainDialogs.deleteConfirmation(record, domain: domain),
+            underTest: DomainOperationsOverride.scoped != nil
+        ) else {
+            return .result(dialog: IntentDialog(stringLiteral: DomainDialogs.deleteCanceled(domain: domain)))
         }
         let dialog = await run(svc: svc)
         return .result(dialog: IntentDialog(stringLiteral: dialog))

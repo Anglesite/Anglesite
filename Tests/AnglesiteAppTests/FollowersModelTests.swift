@@ -142,7 +142,8 @@ struct FollowersModelTests {
     /// public followers transport.
     private actor MembershipServer {
         private var routes: [String: (status: Int, body: String)]
-        private(set) var requestedBodies: [[String: Any]] = []
+        /// The string fields only: the tests read `type` and `object`.
+        private(set) var requestedBodies: [[String: String]] = []
         /// Every request path seen, GET or POST — unlike `requestedBodies`, which only records
         /// requests with a JSON body (the outbox POSTs), this also covers the bodyless
         /// `listFollowRequests()` GET, so a test can assert a poll loop never re-requested it.
@@ -160,7 +161,7 @@ struct FollowersModelTests {
             requestedPaths.append(request.url!.path)
             if let data = request.httpBody,
                let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any] {
-                requestedBodies.append(json)
+                requestedBodies.append(json.compactMapValues { $0 as? String })
             }
             let path = request.url!.path
             let (status, body) = routes[path] ?? (404, "not found")
@@ -448,8 +449,8 @@ struct FollowersModelTests {
 
         #expect(model.pendingRows.isEmpty)
         let body = await membershipServer.requestedBodies.last
-        #expect(body?["type"] as? String == "Accept")
-        #expect(body?["object"] as? String == "https://mastodon.social/users/alice")
+        #expect(body?["type"] == "Accept")
+        #expect(body?["object"] == "https://mastodon.social/users/alice")
     }
 
     @Test("a failed accept restores the row and sets pendingActionFailure")
@@ -508,8 +509,8 @@ struct FollowersModelTests {
         #expect(model.pendingRows.isEmpty)
         #expect(model.rejectConfirmation == nil)
         let body = await membershipServer.requestedBodies.last
-        #expect(body?["type"] as? String == "Reject")
-        #expect(body?["object"] as? String == "https://mastodon.social/users/bob")
+        #expect(body?["type"] == "Reject")
+        #expect(body?["object"] == "https://mastodon.social/users/bob")
     }
 
     @Test("enrichIfNeeded also fills in a pending row's profile")

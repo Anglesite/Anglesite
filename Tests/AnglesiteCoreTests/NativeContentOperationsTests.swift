@@ -1,6 +1,7 @@
 // Tests/AnglesiteCoreTests/NativeContentOperationsTests.swift
 import Testing
 import Foundation
+import AnglesiteTestSupport
 @testable import AnglesiteCore
 #if canImport(Darwin)
 import Darwin
@@ -196,6 +197,51 @@ struct NativeContentOperationsTests {
         Write your post here.
 
         """)
+    }
+
+    @Test("newEntryIsDraft agrees with the file that createPost writes for the template (#2755)",
+          arguments: [nil, "blog", "notes", "articles", "bookmarks", "announcements", "events"] as [String?])
+    func newEntryIsDraftMatchesTheTemplate(collection: String?) async throws {
+        let (ops, root, _) = makeOps()
+        defer { try? FileManager.default.removeItem(at: root) }
+        try FileManager.default.createDirectory(
+            at: root.appendingPathComponent("src/lib"), withIntermediateDirectories: true)
+        let template = try packageRepoRoot().appendingPathComponent("Resources/Template")
+        // `notes` and `articles` import their schemas from the second file.
+        for file in ["src/content.config.ts", "src/lib/content-schemas.ts"] {
+            try FileManager.default.copyItem(
+                at: template.appendingPathComponent(file), to: root.appendingPathComponent(file))
+        }
+
+        let isDraft = await ops.newEntryIsDraft(siteID: "s1", collection: collection)
+        let result = await ops.createPost(siteID: "s1", title: "Closed Monday", collection: collection, slug: nil)
+
+        guard case let .created(path, _) = result else { Issue.record("expected .created, got \(result)"); return }
+        let written = try String(contentsOf: root.appendingPathComponent(path), encoding: .utf8)
+        #expect(isDraft == written.contains("draft: true"))
+        #expect(isDraft == !["announcements", "events"].contains(collection))
+    }
+
+    @Test("newEntryIsDraft is false for a site's own collection with no draft field, or with fields it can't read (#2755)")
+    func newEntryIsDraftForOwnCollections() async throws {
+        let (ops, root, _) = makeOps()
+        defer { try? FileManager.default.removeItem(at: root) }
+        // No content config: `createPost` writes the old shape, which has `draft: true`.
+        #expect(await ops.newEntryIsDraft(siteID: "s1", collection: nil))
+
+        try FileManager.default.createDirectory(at: root.appendingPathComponent("src"), withIntermediateDirectories: true)
+        try """
+        import { defineCollection } from "astro:content";
+        import { recipeSchema } from "./schemas";
+        const posts = defineCollection({ schema: z.object({ title: z.string(), date: z.coerce.date() }) });
+        const essays = defineCollection({ schema: z.object({ title: z.string(), draft: z.boolean().optional() }) });
+        const recipes = defineCollection({ schema: recipeSchema });
+        export const collections = { posts, essays, recipes };
+        """.write(to: root.appendingPathComponent("src/content.config.ts"), atomically: true, encoding: .utf8)
+        #expect(await !ops.newEntryIsDraft(siteID: "s1", collection: nil))
+        #expect(await !ops.newEntryIsDraft(siteID: "s1", collection: "posts"))
+        #expect(await ops.newEntryIsDraft(siteID: "s1", collection: "essays"))
+        #expect(await !ops.newEntryIsDraft(siteID: "s1", collection: "recipes"))
     }
 
     @Test("createPost refuses when the config declares collections but none is blog-like (#1716)")
@@ -829,11 +875,11 @@ struct NativeContentOperationsDeleteTests {
         try FileManager.default.createDirectory(at: abs.deletingLastPathComponent(), withIntermediateDirectories: true)
         try Data("stub".utf8).write(to: abs)
 
-        var deletedArgs: (URL, String, String)?
+        let deletedArgs = LockedValue<(URL, String, String)?>(nil)
         let ops = NativeContentOperations(
             siteDirectory: { _ in root },
             gitDelete: { projectRoot, path, message in
-                deletedArgs = (projectRoot, path, message)
+                deletedArgs.value = (projectRoot, path, message)
                 return "deadbeef"
             }
         )
@@ -841,8 +887,8 @@ struct NativeContentOperationsDeleteTests {
         let result = await ops.deleteContent(siteID: "site-1", relativePath: relPath)
 
         #expect(result == .deleted(filePath: relPath))
-        #expect(deletedArgs?.0 == root)
-        #expect(deletedArgs?.1 == relPath)
+        #expect(deletedArgs.value?.0 == root)
+        #expect(deletedArgs.value?.1 == relPath)
     }
 
     @Test("fails when the file does not exist")
@@ -895,11 +941,11 @@ struct NativeContentOperationsDeleteTests {
         defer { try? FileManager.default.removeItem(at: root) }
         let relPath = "src/pages/about.astro"
 
-        var committedArgs: (URL, String, String)?
+        let committedArgs = LockedValue<(URL, String, String)?>(nil)
         let ops = NativeContentOperations(
             siteDirectory: { _ in root },
             gitCommit: { projectRoot, path, message in
-                committedArgs = (projectRoot, path, message)
+                committedArgs.value = (projectRoot, path, message)
                 return "deadbeef"
             }
         )
@@ -909,7 +955,7 @@ struct NativeContentOperationsDeleteTests {
         #expect(result == .created(filePath: relPath, identifier: relPath))
         let written = try String(contentsOf: root.appendingPathComponent(relPath), encoding: .utf8)
         #expect(written == "restored body")
-        #expect(committedArgs?.1 == relPath)
+        #expect(committedArgs.value?.1 == relPath)
     }
 
     @Test("restoreContent reports .failed when the recommit fails, even though the write itself landed")

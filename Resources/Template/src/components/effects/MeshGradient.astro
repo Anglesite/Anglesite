@@ -3,6 +3,9 @@
  * Effects gallery — Generative Art (#768). Soft blurred color blobs rendered as SVG radial
  * gradients that drift slowly across a canvas, creating an organic gradient mesh effect.
  * Pure CSS animation, no runtime JS.
+ *
+ * They drift once by themselves, in less than five seconds, and then only with the scroll, so that a
+ * visitor never has to stop them (WCAG 2.2.2, #2753).
  */
 interface Props {
   colors?: string[];
@@ -25,7 +28,7 @@ const { colors = ["#7c3aed", "#2563eb", "#0891b2", "#db2777"] } = Astro.props;
       r="180"
       fill={`url(#mesh-gradient-${i})`}
       class="mesh-gradient-blob"
-      style={`--mesh-delay: ${i * -3}s`}
+      style={`--mesh-way: ${i % 2 ? -1 : 1}`}
     />
   ))}
 </svg>
@@ -37,13 +40,22 @@ const { colors = ["#7c3aed", "#2563eb", "#0891b2", "#db2777"] } = Astro.props;
     display: block;
   }
   .mesh-gradient-blob {
-    animation: mesh-gradient-drift 18s ease-in-out infinite;
-    animation-delay: var(--mesh-delay, 0s);
+    animation: mesh-gradient-drift 4.8s ease-in-out;
     transform-origin: center;
   }
+  @supports (animation-timeline: view()) {
+    .mesh-gradient {
+      view-timeline: --mesh-gradient block;
+    }
+    .mesh-gradient-blob {
+      /* Not `animation` again: the build's minifier would put the timeline in it, and browsers refuse that. */
+      animation-name: mesh-gradient-drift, mesh-gradient-drift;
+      animation-timeline: --mesh-gradient, auto;
+    }
+  }
+  /* No 0% or 100%: it starts and ends in the place that the blob has without it. */
   @keyframes mesh-gradient-drift {
-    0%, 100% { transform: translate(0, 0) scale(1); }
-    50% { transform: translate(20px, -15px) scale(1.1); }
+    50% { transform: translate(calc(var(--mesh-way, 1) * 20px), calc(var(--mesh-way, 1) * -15px)) scale(1.1); }
   }
   @media (prefers-reduced-motion: reduce) {
     .mesh-gradient-blob { animation: none; }

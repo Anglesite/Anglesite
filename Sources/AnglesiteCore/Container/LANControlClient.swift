@@ -86,5 +86,5 @@ public struct LANControlClient: SandboxControlClient {
 
     /// No-op: stopping the guest-side session must not stop the shared host process, which other
     /// guests (or the host's own Anglesite) may be using.
-    public func stop(siteID: String) async throws {}
+    public func stop(siteID: String, token: SessionToken) async throws {}
 }

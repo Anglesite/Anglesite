@@ -74,6 +74,9 @@ struct PublishOnRequestTests {
         model.site = site
         let registry = OpenSitePublisherRegistry()
         model.startAnsweringRequests(for: site.id, in: registry)
+        // The preview never starts here, so a publish from an iPhone waits (#1432).
+        #expect(registry.isOpen(siteID: site.id))
+        #expect(await !registry.isReady(siteID: site.id))
 
         let answer = await registry.publish(siteID: site.id, onProgress: nil)
         #expect(answer == .failed(reason: DeployModel.NotReady.signInMissing.ownerReason, exitCode: nil))
@@ -98,6 +101,7 @@ struct PublishOnRequestTests {
 
         model.site = site
         model.stopAnsweringRequests()
+        #expect(!registry.isOpen(siteID: site.id))
         #expect(await registry.publish(siteID: site.id, onProgress: nil) == nil)
         #expect(await registry.check(siteID: site.id, onProgress: nil) == nil)
     }

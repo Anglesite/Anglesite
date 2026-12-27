@@ -29,8 +29,7 @@ struct SiteFileWatcherTests {
         try Data("hi".utf8).write(to: target)
 
         try await waitUntil("the write to be reported", timeout: .seconds(10)) {
-            box.lock.lock(); defer { box.lock.unlock() }
-            return box.seen.contains("hello.astro")
+            box.lock.withLock { box.seen.contains("hello.astro") }
         }
     }
 }

@@ -12,7 +12,7 @@ import Foundation
 
     @Test func factoryMatchesToolchain() {
         let repurposer = PostRepurposerFactory.makeDefault()
-        #if compiler(>=6.4) && canImport(FoundationModels)
+        #if canImport(FoundationModels)
         #expect(repurposer != nil)
         #else
         #expect(repurposer == nil)
@@ -31,6 +31,22 @@ import Foundation
         let ip = RepurposePrompt.build(post: post, postURL: "https://e.com/posts/coast-trip/",
                                        spec: insta, preamble: nil)
         #expect(ip.contains("Do not include any URL"))
+    }
+
+    /// An address the site works out in code isn't known (#2772).
+    @Test func unknownAddressGivesNoLinkAndAWarning() throws {
+        let spec = try #require(RepurposePlatformSpecs.all.first { $0.platform == "X" })
+        #expect(post.url(domain: "e.com") == nil)
+        let prompt = RepurposePrompt.build(post: post, postURL: post.url(domain: "e.com"), spec: spec, preamble: nil)
+        #expect(prompt.contains("Do not include any URL"))
+        #expect(!prompt.contains("coast-trip"))
+        #expect(RepurposeReply.linkWarning(for: post, domain: "e.com") == RepurposeReply.unknownAddressWarning)
+
+        let known = PostSource(
+            collection: "posts", slug: "a", title: "A", description: nil, tags: [], body: "",
+            filePath: "src/content/posts/a.md", address: "/a/")
+        #expect(RepurposeReply.linkWarning(for: known, domain: "e.com") == nil)
+        #expect(RepurposeReply.linkWarning(for: known, domain: "") == RepurposeReply.missingDomainWarning)
     }
 
     @Test func replyRendersVariantsAndFailures() {

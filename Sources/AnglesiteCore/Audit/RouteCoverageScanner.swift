@@ -16,14 +16,17 @@ public enum RouteCoverageScanner {
     ///     diff, and warning on every route would teach owners to ignore the check.
     ///   - redirectSources: `source` paths from `redirects.json`; a vanished route with a
     ///     matching redirect is covered, not orphaned.
+    ///   - formerAddresses: Addresses that the snapshot can have for entries which are still
+    ///     published at another one, because Anglesite had guessed it (#2772). Nothing vanished there.
     public static func scan(
         currentRoutes: [String],
         previousRoutes: [String]?,
-        redirectSources: Set<String>
+        redirectSources: Set<String>,
+        formerAddresses: Set<String> = []
     ) -> [PreDeployCheck.ScanWarning] {
         guard let previousRoutes else { return [] }
         let current = Set(currentRoutes)
-        let vanished = Set(previousRoutes).subtracting(current).subtracting(redirectSources)
+        let vanished = Set(previousRoutes).subtracting(current).subtracting(redirectSources).subtracting(formerAddresses)
         return vanished.sorted().map { route in
             PreDeployCheck.ScanWarning(
                 category: .orphanedRoute,

@@ -74,6 +74,10 @@ font-family:-apple-system,system-ui,sans-serif;background:Canvas;color:CanvasTex
       opacity: 1;
     }
   }
+
+  .typewriter-root[data-typewriter] > .typewriter-cursor {
+    animation-iteration-count: 6;
+  }
 </style>
 </head><body>
 <!-- ✅ CRITERION 1: Meaningful HTML visible without JS — static fallback is rendered here --><!-- ✅ CRITERION 3: No hard-coded IDs — all queries use data-attribute selectors --><span class="typewriter-root" data-typewriter data-enhance="false" data-texts="[&quot;Design.&quot;,&quot;Build.&quot;,&quot;Ship.&quot;]" data-type-speed="70" data-erase-speed="40" data-pause-after="1800" data-pause-empty="500" data-loop="true" data-erase="true" aria-label="Design." aria-live="polite" aria-atomic="true" data-astro-cid-w33kngei><!-- ✅ CRITERION 1: First word visible without JS via .typewriter-static --><span class="typewriter-static" aria-hidden="true" data-astro-cid-w33kngei>Design.</span><!-- Dynamic output — JS writes here; hidden until data-ready="true" --><span class="typewriter-dynamic" data-typewriter-display aria-hidden="true" data-astro-cid-w33kngei></span><!-- ✅ CRITERION 1 & 7: Cursor is CSS-only — visible and blinks without JS --><span class="typewriter-cursor" aria-hidden="true" data-astro-cid-w33kngei>|</span></span><!-- 🔑 JS inlined so it runs when component is consumed from node_modules (scripts there are not bundled) -->

@@ -77,13 +77,9 @@ struct SyndicationFrontmatterTests {
         #expect(Frontmatter.parse(out)["syndication"] == .array(["https://a.test/1"]))
     }
 
-    @Test("fence with trailing whitespace is not a fence (canonical): fresh block prepended")
+    @Test("a fence with a space after it is a fence, as in Astro: no second block (#2811)")
     func trailingWhitespaceFence() {
-        // Canonical `Frontmatter.parse` would not read a `--- ` fence either, so the URLs must
-        // land in a well-formed block the reader actually sees.
-        let src = "--- \ntitle: T\n---\nBody.\n"
-        let out = SyndicationFrontmatter.adding(urls: ["https://a.test/1"], to: src)
-        #expect(out.hasPrefix("---\nsyndication:\n  - https://a.test/1\n---\n"))
-        #expect(Frontmatter.parse(out)["syndication"] == .array(["https://a.test/1"]))
+        #expect(SyndicationFrontmatter.adding(urls: ["https://a.test/1"], to: "--- \ntitle: T\n---\nBody.\n")
+            == "--- \ntitle: T\nsyndication:\n  - https://a.test/1\n---\nBody.\n")
     }
 }

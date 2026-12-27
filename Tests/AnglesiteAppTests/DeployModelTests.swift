@@ -130,7 +130,7 @@ struct DeployModelTests {
     func suddenTerminationLeaseBracketsDeploy() async throws {
         let executor = GatedDeployExecutor()
         let controller = SuddenTerminationController(disable: {}, enable: {})
-        let command = DeployCommand(target: CloudflareDeployTarget(tokenSource: { "test-token" }), executor: executor)
+        let command = DeployCommand(target: CloudflareDeployTarget(tokenSource: { "test-token" }, workerScriptNamesSource: { _ in [] }), executor: executor)
         let model = DeployModel(
             command: command,
             logCenter: LogCenter(),
@@ -169,7 +169,7 @@ struct DeployModelTests {
     @Test("Stop Publishing during the build ends as .canceled, and nothing is uploaded (#2315)")
     func cancelDuringBuildEndsCanceled() async throws {
         let executor = GatedDeployExecutor()
-        let command = DeployCommand(target: CloudflareDeployTarget(tokenSource: { "test-token" }), executor: executor)
+        let command = DeployCommand(target: CloudflareDeployTarget(tokenSource: { "test-token" }, workerScriptNamesSource: { _ in [] }), executor: executor)
         let model = DeployModel(command: command, logCenter: LogCenter(), tokenAvailabilityOverride: { true })
         let directory = try! makeLicenseGateSiteDirectory()
         try! LicensingStore(sourceDirectory: directory).save(LicensingPolicy(licenseChosen: true))
@@ -196,7 +196,7 @@ struct DeployModelTests {
     @Test("a stopped publish reports .canceled to the site window, and the next Publish Site reports a start (#2315)")
     func stopAndRestartReachSiteWindowHooks() async throws {
         let executor = GatedDeployExecutor()
-        let command = DeployCommand(target: CloudflareDeployTarget(tokenSource: { "test-token" }), executor: executor)
+        let command = DeployCommand(target: CloudflareDeployTarget(tokenSource: { "test-token" }, workerScriptNamesSource: { _ in [] }), executor: executor)
         let model = DeployModel(command: command, logCenter: LogCenter(), tokenAvailabilityOverride: { true })
         let directory = try! makeLicenseGateSiteDirectory()
         try! LicensingStore(sourceDirectory: directory).save(LicensingPolicy(licenseChosen: true))
@@ -236,6 +236,7 @@ struct DeployModelTests {
         let command = DeployCommand(
             target: CloudflareDeployTarget(
                 tokenSource: { "test-token" },
+                workerScriptNamesSource: { _ in [] },
                 accountIDSource: { _ in await accountLookup.wait() }),
             executor: executor)
         let model = DeployModel(command: command, logCenter: LogCenter(), tokenAvailabilityOverride: { true })
@@ -340,6 +341,104 @@ struct DeployModelTests {
         #expect(SiteConfigFile.value(forKey: "CF_PROJECT_NAME", in: config) == "my-site-3")
     }
 
+    /// A model whose publish finds a Worker named `my-site`, which `existingWorker` reads. Without
+    /// `recordsName`, the name comes from the display name only, as on an imported site.
+    private func modelWithTakenName(
+        executor: GatedDeployExecutor, recordsName: Bool = true, existingWorker: @escaping CloudflareDeployTarget.ExistingWorkerSource
+    ) throws -> (model: DeployModel, siteDirectory: URL) {
+        let command = DeployCommand(
+            target: CloudflareDeployTarget(
+                tokenSource: { "test-token" }, workerScriptNamesSource: { _ in ["my-site"] },
+                existingWorkerSource: existingWorker),
+            executor: executor)
+        let siteDir = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
+        try FileManager.default.createDirectory(at: siteDir, withIntermediateDirectories: true)
+        try LicensingStore(sourceDirectory: siteDir).save(LicensingPolicy(licenseChosen: true))
+        try (recordsName ? "CF_PROJECT_NAME=my-site\n" : "SITE_NAME=My Site\n").write(
+            to: siteDir.appendingPathComponent(".site-config"), atomically: true, encoding: .utf8)
+        return (DeployModel(command: command, logCenter: LogCenter(), tokenAvailabilityOverride: { true }), siteDir)
+    }
+
+    @Test("A taken name whose Worker can be this site asks, and a yes or a no publishes (#2685, #2771)", arguments: [true, false], [true, false])
+    func existingWorkerAsksFirst(isThisSite: Bool, recordsName: Bool) async throws {
+        let worker = ExistingWorker(
+            name: "my-site", resources: .init(r2BucketName: "old-media"), featureIDs: ["micropub"])
+        let executor = GatedDeployExecutor()
+        let (model, siteDir) = try modelWithTakenName(executor: executor, recordsName: recordsName) { name, _ in
+            name == "my-site" ? worker : nil
+        }
+
+        model.deploy(
+            siteID: "s", siteDirectory: siteDir, configDirectory: siteDir, currentRoutes: [], siteName: "My Site")
+        try await waitUntil("the question about the existing Worker") { model.workerTakeoverPresented && !model.isRunning }
+        let question = model.workerTakeover
+        #expect(question == .offer(WorkerTakeoverOffer(worker: worker, stoppingFeatures: ["micropub"])))
+        #expect(model.isWaitingForAnswerToPublish)
+        #expect(!model.workerNameConflictPresented)
+
+        if isThisSite { await model.publishToExistingWorker() } else { await model.publishUnderNewNameInstead() }
+        try await executor.waitUntilBuildIsParked()
+        await executor.resumeBuild()
+        try await waitUntil("the publish to succeed") {
+            if case .succeeded = model.phase { return true }
+            return false
+        }
+
+        #expect(!model.workerTakeoverPresented)
+        let config = try String(contentsOf: siteDir.appendingPathComponent(".site-config"), encoding: .utf8)
+        #expect(SiteConfigFile.value(forKey: "CF_PROJECT_NAME", in: config) == (isThisSite ? "my-site" : "my-site-2"))
+        let settings = try await SiteConfigStore(configDirectory: siteDir).load()
+        #expect(settings.provisionedWorkerResources?.r2BucketName == (isThisSite ? "old-media" : nil))
+    }
+
+    @Test("Canceling the question publishes nothing, and one with a problem can't be answered with a yes (#2685)")
+    func existingWorkerCanceled() async throws {
+        let executor = GatedDeployExecutor()
+        let (model, siteDir) = try modelWithTakenName(executor: executor) { _, _ in
+            ExistingWorker(name: "my-site", featureIDs: ["micropub"], problem: .severalDatabases)
+        }
+        model.deploy(siteID: "s", siteDirectory: siteDir, configDirectory: siteDir, currentRoutes: [])
+        try await waitUntil("the question about the existing Worker") { model.workerTakeoverPresented && !model.isRunning }
+
+        await model.publishToExistingWorker()
+        #expect(model.workerTakeoverPresented)
+        #expect(!model.isRunning)
+        model.cancelWorkerTakeover()
+        #expect(!model.workerTakeoverPresented)
+        #expect(!model.isWaitingForAnswerToPublish)
+        #expect(try await SiteConfigStore(configDirectory: siteDir).load().workerProvisioned != true)
+    }
+
+    @Test("A Worker that can't be read is never left behind for a new name without asking (#2685)")
+    func existingWorkerUnreadable() async throws {
+        actor Reads {
+            private var count = 0
+            func next() -> Int { count += 1; return count }
+        }
+        let reads = Reads()
+        let worker = ExistingWorker(name: "my-site", featureIDs: ["micropub"])
+        let (model, siteDir) = try modelWithTakenName(executor: GatedDeployExecutor()) { _, _ in
+            guard await reads.next() > 1 else { throw CloudflareError.malformedResponse }
+            return worker
+        }
+        model.deploy(siteID: "s", siteDirectory: siteDir, configDirectory: siteDir, currentRoutes: [])
+        try await waitUntil("the question about a Worker that couldn't be read") {
+            model.workerTakeover == .unreadable(name: "my-site") && !model.isRunning
+        }
+        #expect(model.workerTakeoverPresented)
+        #expect(!model.workerNameConflictPresented)
+        await model.publishToExistingWorker()
+        #expect(model.workerTakeoverPresented, "nothing is known about it, so there is no yes")
+        let config = try String(contentsOf: siteDir.appendingPathComponent(".site-config"), encoding: .utf8)
+        #expect(SiteConfigFile.value(forKey: "CF_PROJECT_NAME", in: config) == "my-site")
+
+        model.retryAfterWorkerTakeover()
+        try await waitUntil("the question about the Worker, read the second time") {
+            guard case .offer(let offer) = model.workerTakeover else { return false }
+            return offer.worker == worker && !model.isRunning
+        }
+    }
+
     @Test("After repeated clashes the model stops picking names and asks with the sheet (#2291)")
     func workerNameConflictFallsBackToSheetAfterRepeatedClashes() async throws {
         let executor = GatedDeployExecutor()
@@ -379,6 +478,7 @@ struct DeployModelTests {
         let command = DeployCommand(
             target: CloudflareDeployTarget(
                 tokenSource: { "test-token" },
+                workerScriptNamesSource: { _ in [] },
                 domainConfigDriftSource: { _, _, _ in [finding] }
             ),
             executor: executor
@@ -507,6 +607,7 @@ struct DeployModelTests {
         let command = DeployCommand(
             target: CloudflareDeployTarget(
                 tokenSource: { "test-token" },
+                workerScriptNamesSource: { _ in [] },
                 customDomainAttachCommand: CustomDomainAttachCommand(client: writer),
                 markdownForAgentsCommand: MarkdownForAgentsCommand(client: writer)
             ),
@@ -547,6 +648,7 @@ struct DeployModelTests {
         let command = DeployCommand(
             target: CloudflareDeployTarget(
                 tokenSource: { "test-token" },
+                workerScriptNamesSource: { _ in [] },
                 customDomainAttachCommand: CustomDomainAttachCommand(client: writer),
                 markdownForAgentsCommand: MarkdownForAgentsCommand(client: writer)
             ),
@@ -582,6 +684,7 @@ struct DeployModelTests {
         let command = DeployCommand(
             target: CloudflareDeployTarget(
                 tokenSource: { "test-token" },
+                workerScriptNamesSource: { _ in [] },
                 customDomainAttachCommand: CustomDomainAttachCommand(client: writer),
                 markdownForAgentsCommand: MarkdownForAgentsCommand(client: writer)
             ),
@@ -625,6 +728,7 @@ struct DeployModelTests {
         let command = DeployCommand(
             target: CloudflareDeployTarget(
                 tokenSource: { "test-token" },
+                workerScriptNamesSource: { _ in [] },
                 customDomainAttachCommand: CustomDomainAttachCommand(client: writer)
             ),
             executor: executor
@@ -660,6 +764,7 @@ struct DeployModelTests {
         let command = DeployCommand(
             target: CloudflareDeployTarget(
                 tokenSource: { "test-token" },
+                workerScriptNamesSource: { _ in [] },
                 customDomainAttachCommand: CustomDomainAttachCommand(client: writer)
             ),
             executor: executor
@@ -694,7 +799,7 @@ struct DeployModelTests {
     @Test("No transfer domain configured reports .skipped and leaves the workers.dev URL")
     func noTransferDomainSkips() async throws {
         let executor = GatedDeployExecutor()
-        let command = DeployCommand(target: CloudflareDeployTarget(tokenSource: { "test-token" }), executor: executor)
+        let command = DeployCommand(target: CloudflareDeployTarget(tokenSource: { "test-token" }, workerScriptNamesSource: { _ in [] }), executor: executor)
         let model = DeployModel(command: command, logCenter: LogCenter(), tokenAvailabilityOverride: { true })
         let siteDir = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
         try! FileManager.default.createDirectory(at: siteDir, withIntermediateDirectories: true)
@@ -840,7 +945,7 @@ struct DeployModelTests {
     @Test("a site with no active workers still deploys through the plain static path")
     func staticSiteDeploysUnaffected() async throws {
         let executor = GatedDeployExecutor()
-        let command = DeployCommand(target: CloudflareDeployTarget(tokenSource: { "test-token" }), executor: executor)
+        let command = DeployCommand(target: CloudflareDeployTarget(tokenSource: { "test-token" }, workerScriptNamesSource: { _ in [] }), executor: executor)
         let contentGraph = SiteContentGraph()
         let model = DeployModel(
             command: command,
@@ -872,7 +977,7 @@ struct DeployModelTests {
     @Test("a settings-activated worker without a container fails at provisioning rather than skipping composition")
     func activatingAWorkerWithoutContainerFailsAtProvisioning() async throws {
         let executor = GatedDeployExecutor()
-        let command = DeployCommand(target: CloudflareDeployTarget(tokenSource: { "test-token" }), executor: executor)
+        let command = DeployCommand(target: CloudflareDeployTarget(tokenSource: { "test-token" }, workerScriptNamesSource: { _ in [] }), executor: executor)
         let contentGraph = SiteContentGraph()
         let catalog = [
             WorkerDescriptor(
@@ -892,7 +997,7 @@ struct DeployModelTests {
         let configDir = dir.appendingPathComponent("Config", isDirectory: true)
         try FileManager.default.createDirectory(at: configDir, withIntermediateDirectories: true)
         let configStore = SiteConfigStore(configDirectory: configDir)
-        try await configStore.save(SiteSettings(activeWorkerIDs: ["indieauth"]))
+        try await configStore.update { $0.activeWorkerIDs = ["indieauth"] }
 
         model.deploy(siteID: "test-site", siteDirectory: dir, configDirectory: configDir, currentRoutes: [])
         try await executor.waitUntilBuildIsParked()
@@ -911,7 +1016,7 @@ struct DeployModelTests {
     @Test("an active worker with no matching catalog entry logs a warning instead of deploying silently")
     func emptyCatalogWithActiveWorkerWarnsInDebugPane() async throws {
         let executor = GatedDeployExecutor()
-        let command = DeployCommand(target: CloudflareDeployTarget(tokenSource: { "test-token" }), executor: executor)
+        let command = DeployCommand(target: CloudflareDeployTarget(tokenSource: { "test-token" }, workerScriptNamesSource: { _ in [] }), executor: executor)
         let contentGraph = SiteContentGraph()
         let logCenter = LogCenter()
         let model = DeployModel(
@@ -926,7 +1031,7 @@ struct DeployModelTests {
         let configDir = dir.appendingPathComponent("Config", isDirectory: true)
         try FileManager.default.createDirectory(at: configDir, withIntermediateDirectories: true)
         let configStore = SiteConfigStore(configDirectory: configDir)
-        try await configStore.save(SiteSettings(activeWorkerIDs: ["indieauth"]))
+        try await configStore.update { $0.activeWorkerIDs = ["indieauth"] }
 
         // With no catalog entry to resolve "indieauth" against, `workers` ends up empty — same
         // D1/KV-free path as a genuinely static site, so this reaches the build step and
@@ -949,7 +1054,7 @@ struct DeployModelTests {
     @Test("a container control resolved via containerControlProvider routes deploy execs through it")
     func containerControlProviderRoutesToContainer() async throws {
         let fake = RecordingLocalContainerControl()
-        let command = DeployCommand(target: CloudflareDeployTarget(tokenSource: { "test-token" }))
+        let command = DeployCommand(target: CloudflareDeployTarget(tokenSource: { "test-token" }, workerScriptNamesSource: { _ in [] }))
         let model = DeployModel(command: command, logCenter: LogCenter(), tokenAvailabilityOverride: { true })
         let dir = try temporaryDirectory()
 
@@ -1015,7 +1120,7 @@ struct DeployModelTests {
     @Test("wasFirstDeploy is true only when workerDeployed was unset before this deploy")
     func wasFirstDeployReflectsPriorDeployHistory() async throws {
         let executor = GatedDeployExecutor()
-        let command = DeployCommand(target: CloudflareDeployTarget(tokenSource: { "test-token" }), executor: executor)
+        let command = DeployCommand(target: CloudflareDeployTarget(tokenSource: { "test-token" }, workerScriptNamesSource: { _ in [] }), executor: executor)
         let model = DeployModel(command: command, logCenter: LogCenter(), tokenAvailabilityOverride: { true })
         let siteDir = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
         try! FileManager.default.createDirectory(at: siteDir, withIntermediateDirectories: true)
@@ -1049,7 +1154,7 @@ struct DeployModelTests {
         let cfToken = await CloudflareAPITokenTestEnvironment.shared.claimClear()
         defer { cfToken.release() }
         let executor = GatedDeployExecutor()
-        let command = DeployCommand(target: CloudflareDeployTarget(tokenSource: { "test-token" }), executor: executor)
+        let command = DeployCommand(target: CloudflareDeployTarget(tokenSource: { "test-token" }, workerScriptNamesSource: { _ in [] }), executor: executor)
         let keychain = InMemorySecretStore()
         try? keychain.writeCloudflareOAuthCredential(CloudflareOAuthCredential(
             accessToken: "already-signed-in", refreshToken: nil, expiresAt: nil,
@@ -1081,7 +1186,7 @@ struct DeployModelTests {
         let cfToken = await CloudflareAPITokenTestEnvironment.shared.claimClear()
         defer { cfToken.release() }
         let executor = GatedDeployExecutor()
-        let command = DeployCommand(target: CloudflareDeployTarget(tokenSource: { "test-token" }), executor: executor)
+        let command = DeployCommand(target: CloudflareDeployTarget(tokenSource: { "test-token" }, workerScriptNamesSource: { _ in [] }), executor: executor)
         let keychain = InMemorySecretStore()
         // Definitely unrefreshable: expired in the past, and no refresh token to fall back on
         // (e.g. Cloudflare's OAuth never issued one for this client — a real open item).
@@ -1108,7 +1213,7 @@ struct DeployModelTests {
         let cfToken = await CloudflareAPITokenTestEnvironment.shared.claimClear()
         defer { cfToken.release() }
         let executor = GatedDeployExecutor()
-        let command = DeployCommand(target: CloudflareDeployTarget(tokenSource: { "test-token" }), executor: executor)
+        let command = DeployCommand(target: CloudflareDeployTarget(tokenSource: { "test-token" }, workerScriptNamesSource: { _ in [] }), executor: executor)
         let keychain = InMemorySecretStore()
         let client = CloudflareOAuthClient(
             scope: "workers_scripts",
@@ -1167,7 +1272,7 @@ struct DeployModelTests {
     func signInFailureStaysOnSheet() async {
         let cfToken = await CloudflareAPITokenTestEnvironment.shared.claimClear()
         defer { cfToken.release() }
-        let command = DeployCommand(target: CloudflareDeployTarget(tokenSource: { "test-token" }), executor: GatedDeployExecutor())
+        let command = DeployCommand(target: CloudflareDeployTarget(tokenSource: { "test-token" }, workerScriptNamesSource: { _ in [] }), executor: GatedDeployExecutor())
         struct Boom: Error {}
         let client = CloudflareOAuthClient(
             scope: "workers_scripts",
@@ -1214,7 +1319,7 @@ struct DeployModelTests {
         // `defaultPresenter` before this fake `present` closure would even be reached).
         let cfToken = await CloudflareAPITokenTestEnvironment.shared.claimClear()
         defer { cfToken.release() }
-        let command = DeployCommand(target: CloudflareDeployTarget(tokenSource: { "test-token" }), executor: GatedDeployExecutor())
+        let command = DeployCommand(target: CloudflareDeployTarget(tokenSource: { "test-token" }, workerScriptNamesSource: { _ in [] }), executor: GatedDeployExecutor())
         let client = CloudflareOAuthClient(
             scope: "workers_scripts",
             discoveryURL: URL(string: "https://dash.cloudflare.com/.well-known/openid-configuration")!,
@@ -1258,7 +1363,7 @@ struct DeployModelTests {
         // `error=access_denied` should stay quiet; every other `error=` must surface.
         let cfToken = await CloudflareAPITokenTestEnvironment.shared.claimClear()
         defer { cfToken.release() }
-        let command = DeployCommand(target: CloudflareDeployTarget(tokenSource: { "test-token" }), executor: GatedDeployExecutor())
+        let command = DeployCommand(target: CloudflareDeployTarget(tokenSource: { "test-token" }, workerScriptNamesSource: { _ in [] }), executor: GatedDeployExecutor())
         let client = CloudflareOAuthClient(
             scope: "workers_scripts",
             discoveryURL: URL(string: "https://dash.cloudflare.com/.well-known/openid-configuration")!,
@@ -1314,7 +1419,7 @@ struct DeployModelTests {
         let cfToken = await CloudflareAPITokenTestEnvironment.shared.claimClear()
         defer { cfToken.release() }
         struct Boom: Error {}
-        let command = DeployCommand(target: CloudflareDeployTarget(tokenSource: { "test-token" }), executor: GatedDeployExecutor())
+        let command = DeployCommand(target: CloudflareDeployTarget(tokenSource: { "test-token" }, workerScriptNamesSource: { _ in [] }), executor: GatedDeployExecutor())
         let client = CloudflareOAuthClient(
             scope: "workers_scripts",
             discoveryURL: URL(string: "https://dash.cloudflare.com/.well-known/openid-configuration")!,
@@ -1370,7 +1475,7 @@ struct DeployModelTests {
             func markCancelled() { sawCancellation = true }
         }
         let probe = PresenterProbe()
-        let command = DeployCommand(target: CloudflareDeployTarget(tokenSource: { "test-token" }), executor: GatedDeployExecutor())
+        let command = DeployCommand(target: CloudflareDeployTarget(tokenSource: { "test-token" }, workerScriptNamesSource: { _ in [] }), executor: GatedDeployExecutor())
         let client = CloudflareOAuthClient(
             scope: "workers_scripts",
             discoveryURL: URL(string: "https://dash.cloudflare.com/.well-known/openid-configuration")!,
@@ -1415,7 +1520,7 @@ struct DeployModelTests {
         let cfToken = await CloudflareAPITokenTestEnvironment.shared.claimClear()
         defer { cfToken.release() }
         struct Boom: Error {}
-        let command = DeployCommand(target: CloudflareDeployTarget(tokenSource: { "test-token" }), executor: GatedDeployExecutor())
+        let command = DeployCommand(target: CloudflareDeployTarget(tokenSource: { "test-token" }, workerScriptNamesSource: { _ in [] }), executor: GatedDeployExecutor())
         let client = CloudflareOAuthClient(
             scope: "workers_scripts",
             discoveryURL: URL(string: "https://dash.cloudflare.com/.well-known/openid-configuration")!,
@@ -1461,7 +1566,7 @@ struct DeployModelTests {
         // `sessionRejectedBeforePresenting`; the model must surface it like `sessionFailedToStart`.
         let cfToken = await CloudflareAPITokenTestEnvironment.shared.claimClear()
         defer { cfToken.release() }
-        let command = DeployCommand(target: CloudflareDeployTarget(tokenSource: { "test-token" }), executor: GatedDeployExecutor())
+        let command = DeployCommand(target: CloudflareDeployTarget(tokenSource: { "test-token" }, workerScriptNamesSource: { _ in [] }), executor: GatedDeployExecutor())
         let client = CloudflareOAuthClient(
             scope: "workers_scripts",
             discoveryURL: URL(string: "https://dash.cloudflare.com/.well-known/openid-configuration")!,
@@ -1520,7 +1625,7 @@ struct DeployModelTests {
     @Test("deploy() presents the license gate instead of running when no license has been chosen")
     func deployPresentsLicenseGateWhenUnchosen() throws {
         let executor = GatedDeployExecutor()
-        let command = DeployCommand(target: CloudflareDeployTarget(tokenSource: { "test-token" }), executor: executor)
+        let command = DeployCommand(target: CloudflareDeployTarget(tokenSource: { "test-token" }, workerScriptNamesSource: { _ in [] }), executor: executor)
         let model = DeployModel(
             command: command, logCenter: LogCenter(), keychain: InMemorySecretStore(),
             tokenAvailabilityOverride: { true })
@@ -1537,7 +1642,7 @@ struct DeployModelTests {
     @Test("confirmLicenseChoice saves the policy and resumes the parked deploy")
     func confirmLicenseChoiceSavesAndResumes() async throws {
         let executor = GatedDeployExecutor()
-        let command = DeployCommand(target: CloudflareDeployTarget(tokenSource: { "test-token" }), executor: executor)
+        let command = DeployCommand(target: CloudflareDeployTarget(tokenSource: { "test-token" }, workerScriptNamesSource: { _ in [] }), executor: executor)
         let model = DeployModel(
             command: command, logCenter: LogCenter(), keychain: InMemorySecretStore(),
             tokenAvailabilityOverride: { true })
@@ -1569,7 +1674,7 @@ struct DeployModelTests {
     @Test("confirming All rights reserved (nil) still marks the choice made")
     func confirmAllRightsReservedMarksChosen() async throws {
         let executor = GatedDeployExecutor()
-        let command = DeployCommand(target: CloudflareDeployTarget(tokenSource: { "test-token" }), executor: executor)
+        let command = DeployCommand(target: CloudflareDeployTarget(tokenSource: { "test-token" }, workerScriptNamesSource: { _ in [] }), executor: executor)
         let model = DeployModel(
             command: command, logCenter: LogCenter(), keychain: InMemorySecretStore(),
             tokenAvailabilityOverride: { true })
@@ -1601,7 +1706,7 @@ struct DeployModelTests {
     }
 
     private func makeGatedModel(_ executor: GatedDeployExecutor) -> DeployModel {
-        let command = DeployCommand(target: CloudflareDeployTarget(tokenSource: { "test-token" }), executor: executor)
+        let command = DeployCommand(target: CloudflareDeployTarget(tokenSource: { "test-token" }, workerScriptNamesSource: { _ in [] }), executor: executor)
         return DeployModel(
             command: command, logCenter: LogCenter(), keychain: InMemorySecretStore(),
             tokenAvailabilityOverride: { true })
@@ -1672,7 +1777,7 @@ struct DeployModelTests {
     @Test("deployAutomatically defers when a license hasn't been chosen")
     func deployAutomaticallyDefersWithoutLicense() async throws {
         let executor = GatedDeployExecutor()
-        let command = DeployCommand(target: CloudflareDeployTarget(tokenSource: { "test-token" }), executor: executor)
+        let command = DeployCommand(target: CloudflareDeployTarget(tokenSource: { "test-token" }, workerScriptNamesSource: { _ in [] }), executor: executor)
         let model = DeployModel(
             command: command, logCenter: LogCenter(), keychain: InMemorySecretStore(),
             tokenAvailabilityOverride: { true })
@@ -1698,7 +1803,7 @@ struct DeployModelTests {
             + #""tokenEndpoint":"https://auth.example.com/token""#
         try keychain.write(#"{\#(fields),"tokens":{"accessToken":"a","dpopKey":"AQ=="}}"#, account: account)
         let model = DeployModel(
-            command: DeployCommand(target: CloudflareDeployTarget(tokenSource: { "test-token" })),
+            command: DeployCommand(target: CloudflareDeployTarget(tokenSource: { "test-token" }, workerScriptNamesSource: { _ in [] })),
             logCenter: LogCenter(), keychain: keychain, tokenAvailabilityOverride: { true })
         let dir = try temporaryDirectory()
         func publish() async -> InvisiblePublishQueue.Result {
@@ -1729,7 +1834,7 @@ struct DeployModelTests {
     @Test("a publish asked for outside the window runs in the site's container and shows nothing")
     func deployOnRequestRunsInTheContainer() async throws {
         let fake = RecordingLocalContainerControl()
-        let command = DeployCommand(target: CloudflareDeployTarget(tokenSource: { "test-token" }))
+        let command = DeployCommand(target: CloudflareDeployTarget(tokenSource: { "test-token" }, workerScriptNamesSource: { _ in [] }))
         let model = DeployModel(command: command, logCenter: LogCenter(), tokenAvailabilityOverride: { true })
         let dir = try temporaryDirectory()
 
@@ -1770,7 +1875,7 @@ struct DeployModelTests {
     @Test("a publish asked for outside the window doesn't start while another one runs")
     func deployOnRequestWaitsItsTurn() async throws {
         let executor = GatedDeployExecutor()
-        let command = DeployCommand(target: CloudflareDeployTarget(tokenSource: { "test-token" }), executor: executor)
+        let command = DeployCommand(target: CloudflareDeployTarget(tokenSource: { "test-token" }, workerScriptNamesSource: { _ in [] }), executor: executor)
         let model = DeployModel(command: command, logCenter: LogCenter(), tokenAvailabilityOverride: { true })
         let dir = try temporaryDirectory()
         model.deploy(siteID: "s", siteDirectory: dir, configDirectory: dir, currentRoutes: [])
@@ -1792,7 +1897,7 @@ struct DeployModelTests {
     @Test("a publish without a window prompt doesn't start when other work began while it waited for the container")
     func unattendedPublishLooksAgainAfterTheWait() async throws {
         let control = ScriptedContainerControl()
-        let command = DeployCommand(target: CloudflareDeployTarget(tokenSource: { "test-token" }))
+        let command = DeployCommand(target: CloudflareDeployTarget(tokenSource: { "test-token" }, workerScriptNamesSource: { _ in [] }))
         let model = DeployModel(command: command, logCenter: LogCenter(), tokenAvailabilityOverride: { true })
         let dir = try temporaryDirectory()
 
@@ -1816,7 +1921,7 @@ struct DeployModelTests {
     @Test("a Cancel from Siri during the build stops the publish, as the drawer's Cancel does")
     func cancelOnRequestDuringBuild() async throws {
         let control = ScriptedContainerControl()
-        let command = DeployCommand(target: CloudflareDeployTarget(tokenSource: { "test-token" }))
+        let command = DeployCommand(target: CloudflareDeployTarget(tokenSource: { "test-token" }, workerScriptNamesSource: { _ in [] }))
         let model = DeployModel(command: command, logCenter: LogCenter(), tokenAvailabilityOverride: { true })
         let dir = try temporaryDirectory()
 
@@ -1841,7 +1946,7 @@ struct DeployModelTests {
     @Test("the drawer's Cancel also stops a publish that Siri started")
     func cancelInTheWindowStopsAPublishOnRequest() async throws {
         let control = ScriptedContainerControl()
-        let command = DeployCommand(target: CloudflareDeployTarget(tokenSource: { "test-token" }))
+        let command = DeployCommand(target: CloudflareDeployTarget(tokenSource: { "test-token" }, workerScriptNamesSource: { _ in [] }))
         let model = DeployModel(command: command, logCenter: LogCenter(), tokenAvailabilityOverride: { true })
         let dir = try temporaryDirectory()
 
@@ -1865,7 +1970,8 @@ struct DeployModelTests {
         let command = DeployCommand(target: CloudflareDeployTarget(tokenSource: {
             _ = await signIn.wait()
             return "test-token"
-        }))
+        },
+        workerScriptNamesSource: { _ in [] }))
         let model = DeployModel(command: command, logCenter: LogCenter(), tokenAvailabilityOverride: { true })
         let dir = try temporaryDirectory()
 
@@ -1890,7 +1996,7 @@ struct DeployModelTests {
         // Held open between the gate's commit and the upload itself, as in
         // `stopWithdrawnWhenGateCommits`.
         let command = DeployCommand(target: CloudflareDeployTarget(
-            tokenSource: { "test-token" }, accountIDSource: { _ in await accountLookup.wait() }))
+            tokenSource: { "test-token" }, workerScriptNamesSource: { _ in [] }, accountIDSource: { _ in await accountLookup.wait() }))
         let model = DeployModel(command: command, logCenter: LogCenter(), tokenAvailabilityOverride: { true })
         let dir = try temporaryDirectory()
 
@@ -1918,7 +2024,7 @@ struct DeployModelTests {
             id: id, displayName: id, description: "d", group: "social",
             binding: .settingsActivated, resources: .init(needsD1: false, needsKV: false, needsR2: false))
         return DeployModel(
-            command: DeployCommand(target: CloudflareDeployTarget(tokenSource: { "test-token" })),
+            command: DeployCommand(target: CloudflareDeployTarget(tokenSource: { "test-token" }, workerScriptNamesSource: { _ in [] })),
             logCenter: LogCenter(), tokenAvailabilityOverride: { true }, workerCatalog: { [worker] })
     }
 
@@ -1927,8 +2033,10 @@ struct DeployModelTests {
         let control = ScriptedContainerControl()
         let model = modelWithWorker(WorkerComposition.activitypubWorkerID)
         let dir = try temporaryDirectory()
-        try await SiteConfigStore(configDirectory: dir).save(SiteSettings(
-            activeWorkerIDs: [WorkerComposition.activitypubWorkerID], lastDeployedAPUsername: "old"))
+        try await SiteConfigStore(configDirectory: dir).update {
+            $0.activeWorkerIDs = [WorkerComposition.activitypubWorkerID]
+            $0.lastDeployedAPUsername = "old"
+        }
         try "AP_USERNAME=new\n".write(
             to: dir.appendingPathComponent(".site-config"), atomically: true, encoding: .utf8)
         // Something already sent to followers is what makes the change worth asking about.
@@ -1953,7 +2061,7 @@ struct DeployModelTests {
     @Test("confirmLicenseChoice surfaces a save failure and keeps the deploy parked")
     func confirmLicenseChoiceSaveFailureKeepsDeployParked() async throws {
         let executor = GatedDeployExecutor()
-        let command = DeployCommand(target: CloudflareDeployTarget(tokenSource: { "test-token" }), executor: executor)
+        let command = DeployCommand(target: CloudflareDeployTarget(tokenSource: { "test-token" }, workerScriptNamesSource: { _ in [] }), executor: executor)
         let model = DeployModel(
             command: command, logCenter: LogCenter(), keychain: InMemorySecretStore(),
             tokenAvailabilityOverride: { true })
@@ -1993,7 +2101,7 @@ struct DeployModelTests {
     @Test("cancelLicenseGate abandons the attempt without recording a choice")
     func cancelLicenseGateRecordsNothing() async throws {
         let executor = GatedDeployExecutor()
-        let command = DeployCommand(target: CloudflareDeployTarget(tokenSource: { "test-token" }), executor: executor)
+        let command = DeployCommand(target: CloudflareDeployTarget(tokenSource: { "test-token" }, workerScriptNamesSource: { _ in [] }), executor: executor)
         let model = DeployModel(
             command: command, logCenter: LogCenter(), keychain: InMemorySecretStore(),
             tokenAvailabilityOverride: { true })
@@ -2121,7 +2229,7 @@ private actor ScriptedContainerControl: LocalContainerControl {
             try Task.checkCancellation()
             return answer("")
         }
-        if argv.contains(where: { $0.contains("deploy --no-provision") }) {
+        if argv.contains(where: { $0.contains("--no-provision") }) {
             uploads += 1
             return answer("Published test (0.1 sec)\n  https://test.example.workers.dev")
         }

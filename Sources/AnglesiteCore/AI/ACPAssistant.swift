@@ -1,9 +1,8 @@
 import Foundation
 
-// Same toolchain/runtime gate as `ContentAssistant.swift` — `Generable` (used only by the
-// `generateStructured` conformance below) comes from FoundationModels, which is absent from
-// GitHub's macos-15 CI runner at *load* time even when the SDK has the symbol at compile time.
-#if compiler(>=6.4) && canImport(FoundationModels)
+// Same gate as `ContentAssistant.swift`: `Generable` (used only by the `generateStructured`
+// conformance below) comes from FoundationModels, which exists only on Apple platforms.
+#if canImport(FoundationModels)
 import FoundationModels
 #endif
 
@@ -134,10 +133,10 @@ public actor ACPAssistant: ConversationalAssistant {
         }
     }
 
-    #if compiler(>=6.4) && canImport(FoundationModels)
+    #if canImport(FoundationModels)
     /// Always throws `AssistantError.unsupported`: guided generation is defined by
     /// FoundationModels' `Generable` machinery, which an external ACP agent can't participate
-    /// in. Declared only under the same toolchain gate as the protocol requirement it satisfies
+    /// in. Declared only under the same gate as the protocol requirement it satisfies
     /// (see the gate note at the top of this file).
     public func generateStructured<T: Generable & Sendable>(prompt: String, context: AssistantContext, resultType: T.Type) async throws -> T {
         throw AssistantError.unsupported("ACP agents do not support FoundationModels guided generation")

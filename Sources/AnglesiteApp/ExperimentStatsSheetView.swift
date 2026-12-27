@@ -9,7 +9,7 @@ import AnglesiteCore
 struct ExperimentStatsSheetView: View {
     @Bindable var model: ExperimentStatsModel
     var deployModel: DeployModel
-    /// `SiteWindowModel.deploySite()` — see `ExperimentConfigureView.deploySite`.
+    /// `SitePublishing.deploySite()` — see `ExperimentConfigureView.deploySite`.
     var deploySite: () -> Void
     /// See `ExperimentConfigureView.deployUnavailableReason`.
     var deployUnavailableReason: () -> String?

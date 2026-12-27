@@ -17,6 +17,27 @@ Security Policy has no `'unsafe-inline'` and no script hashes — an inline scri
 `CardStack`, where it must be passed explicitly as `enhance={false}`) is the supported and
 tested mode.
 
+## Motion that stops
+
+Motion that starts by itself must stop in five seconds, or the visitor must be able to pause it
+([WCAG 2.2.2](https://www.w3.org/WAI/WCAG22/Understanding/pause-stop-hide)). A visitor's reduced motion
+setting stops all of it, but not everyone knows that setting. So:
+
+- **Six effects of the effects library** (ParticleField, AuroraGradient, GrainOverlay, BlobMorph,
+  MeshGradient, DotGridPulse) move for less than five seconds and then only while the visitor scrolls. The
+  first three also move under the pointer. For the last three, a parent that clips its content needs
+  `overflow: clip`. With `overflow: hidden` the browser takes that parent for the thing that scrolls, and the
+  effect moves only once.
+- **InfiniteMarquee** has a pause button, because its moving text is content.
+- **TypewriterText** has a cursor that blinks six times and then stays on.
+- **GridDotsBackground** with `animate` drifts once and stops.
+
+The last three are in a package. When a page imports one of them, the build gives it our copy from
+`src/lib/effects/`, which puts the pause around the package's component (`scripts/calm-effects.ts`). The
+import line stays the package's. Don't import them by a path into `node_modules`.
+
+A new effect obeys the same rule, and the template's tests refuse one that moves without end.
+
 ## Import style
 
 Import each component from its own export path, not the package root:
@@ -270,7 +291,7 @@ import GridDotsBackground from "@astroanimate/core/GridDotsBackground";
 
 ## InfiniteMarquee
 
-A row of logos, text, or cards that scrolls continuously and loops.
+A row of logos, text, or cards that scrolls continuously and loops, with a pause button for visitors.
 
 | Prop | Notes |
 | --- | --- |
@@ -325,13 +346,14 @@ import ProgressBar from "@astroanimate/core/ProgressBar";
 
 ## Effects library
 
-The 12 components below live in this template at `src/components/effects/` — hand-authored,
+The 13 components below live in this template at `src/components/effects/` — hand-authored,
 script-first effects distinct from the `@astroanimate/core` set above. They power the app's
 Effects gallery: each carries a `placement` (`inline` or `background`) in `integrations/effects.json`
 so the gallery knows where it can be dropped, and a matching entry in `blocks.manifest.json` so the
 component editor can place it. Every animated component here respects `prefers-reduced-motion`
 (generative-art components do so purely in CSS, with zero `<script>`; the rest gate a real client
-script behind a `matchMedia("(prefers-reduced-motion: reduce)")` check). Import from the template's
+script behind a `matchMedia("(prefers-reduced-motion: reduce)")` check). A 3D scene keeps its script in
+`src/lib/scenes/`, which the app always keeps current, so a repair there also reaches older sites. Import from the template's
 own `src/components/effects/` path, not a package.
 
 **Canvas Backgrounds**
@@ -487,7 +509,7 @@ import ScrollProgressTrace from "../components/effects/ScrollProgressTrace.astro
 
 ## BlobMorph
 
-An organic blob shape that continuously morphs between rounded shapes.
+An organic blob shape that morphs between rounded shapes as visitors scroll.
 
 | Prop | Notes |
 | --- | --- |
@@ -503,7 +525,7 @@ import BlobMorph from "../components/effects/BlobMorph.astro";
 
 ## MeshGradient
 
-Soft blurred color blobs that drift slowly, creating an organic gradient mesh.
+Soft blurred color blobs that drift as visitors scroll, creating an organic gradient mesh.
 
 | Prop | Notes |
 | --- | --- |
@@ -518,7 +540,7 @@ import MeshGradient from "../components/effects/MeshGradient.astro";
 
 ## DotGridPulse
 
-A grid of dots that pulse in a wave pattern, creating a rhythmic animation.
+A grid of dots with a wave that runs through it as visitors scroll.
 
 | Prop | Notes |
 | --- | --- |
@@ -531,4 +553,33 @@ A grid of dots that pulse in a wave pattern, creating a rhythmic animation.
 import DotGridPulse from "../components/effects/DotGridPulse.astro";
 ---
 <DotGridPulse columns={8} rows={4} color="currentColor" />
+```
+
+**3D scenes**
+
+A scene shows the owner's own name, photos or colors in 3D. It uses our own WebGL 2 code, at most 10 KB
+with Brotli, and no JavaScript library. It moves by itself for at most 5 seconds and then only when the
+visitor scrolls or drags. The real content stays in the page, and it is what a visitor sees with no WebGL 2,
+with Data Saver or with high contrast.
+
+## RaisedSign
+
+A name as raised letters on a wall, with light and shadow that follow the scroll or a drag. The words are
+a real heading. Directly in `<main>` the wall takes the full width of the page.
+
+| Prop | Notes |
+| --- | --- |
+| `text` | the words (default: `SITE_NAME` from `.site-config`) |
+| `wall` | theme color of the wall: `primary`, `accent`, `background`, `surface` or `text` (default `primary`) |
+| `letters` | theme color of the letters, same choices (default `background`) |
+| `depth` | how far the letters stand out: `low`, `medium` or `high` (default `medium`) |
+| `level` | heading level 1, 2 or 3 (default 2); use 1 when the sign is the page's title |
+
+Keep a contrast of at least 3:1 between `wall` and `letters`.
+
+```astro
+---
+import RaisedSign from "../components/effects/RaisedSign.astro";
+---
+<RaisedSign text="Your business name" />
 ```

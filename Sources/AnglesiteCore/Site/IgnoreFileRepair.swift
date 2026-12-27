@@ -64,11 +64,11 @@ public struct IgnoreFileRepair: Sendable {
     public init(untrack: Untrack? = nil, readHead: ReadHead? = nil, commitBatch: CommitBatch? = nil) {
         #if canImport(Darwin)
         self.untrack = untrack ?? Self.libgit2Untrack
-        self.readHead = readHead ?? Self.libgit2ReadHead
+        self.readHead = readHead ?? Self.readHead
         self.commitBatch = commitBatch ?? InboxSubmissionCommitter.processGitCommitBatch
         #else
         self.untrack = untrack ?? Self.subprocessUntrack
-        self.readHead = readHead ?? Self.subprocessReadHead
+        self.readHead = readHead ?? Self.readHead
         self.commitBatch = commitBatch ?? Self.subprocessCommit
         #endif
     }
@@ -134,6 +134,15 @@ public struct IgnoreFileRepair: Sendable {
         if !text.isEmpty, !text.hasSuffix("\n") { text += "\n" }
         text += "# Added by Anglesite: environment files stay on this Mac.\n/\(relPath)\n"
         return text
+    }
+
+    /// Reads what the site's last commit has. `nil` when it has no repository.
+    static let readHead: ReadHead = {
+        #if canImport(Darwin)
+        await libgit2ReadHead($0, $1)
+        #else
+        await subprocessReadHead($0, $1)
+        #endif
     }
 
     #if canImport(Darwin)

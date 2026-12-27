@@ -257,12 +257,10 @@ private struct FakeSiteOperations: SiteOperationsService {
 
     func site(id: String) async -> SiteStore.Site? { nil }
     func earlierVersionOnShow(site: SiteStore.Site) async -> EarlierVersionOnShow? { earlierVersion }
+    func publishChanges(site: SiteStore.Site) async -> PublishChanges? { nil }
     func deploy(site: SiteStore.Site, onProgress: ProgressHandler?) async -> DeployCommand.Result { deployResult }
     func backup(site: SiteStore.Site, onProgress: ProgressHandler?) async -> BackupCommand.Result { backupResult }
     func audit(site: SiteStore.Site, onProgress: ProgressHandler?) async -> AuditCommand.Result { auditResult }
-    func provisionSocialWorker(site: SiteStore.Site) async -> SocialWorkerProvisionCommand.Result {
-        .failed(reason: "unstubbed social worker provisioning", exitCode: nil, resources: .init())
-    }
 }
 
 private struct FakeContentOperations: ContentOperationsService {

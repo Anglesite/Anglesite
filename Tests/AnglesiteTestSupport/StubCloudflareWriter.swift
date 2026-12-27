@@ -13,6 +13,8 @@ public final class StubCloudflareWriter: CloudflareWriting, @unchecked Sendable 
     public private(set) var lastOnionRoutingZoneID: String?
     public private(set) var lastOnionRoutingEnabled: Bool?
     public var errorToThrow: CloudflareError?
+    /// The Worker each hostname is attached to, for `workerAttached(to:apiToken:)`.
+    public var attachedWorkers: [String: String] = [:]
 
     public init() {}
 
@@ -39,6 +41,9 @@ public final class StubCloudflareWriter: CloudflareWriting, @unchecked Sendable 
     }
     public func attachWorkersCustomDomain(hostname: String, workerScriptName: String, apiToken: String) async throws -> CustomDomainAttachResult {
         .attached
+    }
+    public func workerAttached(to hostname: String, apiToken: String) async throws -> String? {
+        attachedWorkers[hostname]
     }
     public func setMarkdownForAgents(hostname: String, enabled: Bool, apiToken: String) async throws -> Bool { true }
 }

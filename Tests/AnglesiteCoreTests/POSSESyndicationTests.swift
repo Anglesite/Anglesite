@@ -398,6 +398,11 @@ struct POSSESyndicationTests {
         #expect(POSSESyndicationLog.load(from: site.config)?.entries.count == 2)
         #expect(await stub.count(path: "/api/v1/statuses") == 1)
         #expect(await stub.count(path: "/xrpc/com.atproto.repo.createRecord") == 1)
+        // Bluesky refuses a key that isn't a TID (#2819).
+        let created = try #require(await stub.first(path: "/xrpc/com.atproto.repo.createRecord")?.httpBody)
+        let createdBody = try #require(try JSONSerialization.jsonObject(with: created) as? [String: Any])
+        #expect(createdBody["rkey"] as? String
+            == ATProtoRecordKey.make(seed: "site-1\nhttps://example.com/notes/hello/\nbluesky"))
 
         // Simulate source write-back being lost after remote success. The next pass must repair it
         // from Config without making another social API post.

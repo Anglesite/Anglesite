@@ -19,13 +19,14 @@ struct PairingOnboardingScreen: View {
                 ContentUnavailableView {
                     Label("Pair Your Mac", systemImage: "qrcode.viewfinder")
                 } description: {
-                    Text("Editing your site happens through your Mac. In Anglesite on your Mac, open Settings, choose Devices, then scan the pairing code shown there.")
+                    Text("Editing your site happens through your Mac. In Anglesite on your Mac, open Settings and choose iPhone/iPad. Let your devices connect, then scan the pairing code shown there.")
                 } actions: {
                     Button("Scan Pairing Code") {
                         Task { await model.beginScan() }
                     }
                     .buttonStyle(.borderedProminent)
                 }
+                .scrollsWhenShort()
             case .cameraDenied:
                 ContentUnavailableView {
                     Label("Camera Access Needed", systemImage: "camera")
@@ -42,6 +43,7 @@ struct PairingOnboardingScreen: View {
                         Task { await model.beginScan() }
                     }
                 }
+                .scrollsWhenShort()
             case .scanning:
                 QRScannerView { model.handleScanned($0) }
                     .ignoresSafeArea()
@@ -71,6 +73,7 @@ struct PairingOnboardingScreen: View {
                     }
                     .buttonStyle(.borderedProminent)
                 }
+                .scrollsWhenShort()
             case .done:
                 // Momentary: onChange below hands off to the session immediately.
                 ProgressView()

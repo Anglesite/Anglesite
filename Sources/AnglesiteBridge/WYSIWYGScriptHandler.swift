@@ -18,7 +18,9 @@ public final class WYSIWYGScriptHandler: NSObject, WKScriptMessageHandler {
     private let logCenter: LogCenter
     private let onContextMenu: (@Sendable (BlockId, CGPoint) -> Void)?
     private let onSelectionChanged: (@Sendable (BlockId?) -> Void)?
-    private let onTextEditingChanged: (@Sendable (Bool) -> Void)?
+    private let onTextEditingChanged: (@Sendable (Bool, Double) -> Void)?
+    private let onSlashMenu: (@Sendable (WYSIWYGSlashMenu.Update) -> Void)?
+    private let onTextBar: (@Sendable (WYSIWYGTextBar.Update) -> Void)?
     private let onFocusInspectorRequested: (@Sendable (WYSIWYGOpsDispatcher.FocusDirection, BlockId) -> Void)?
 
     /// - Parameters:
@@ -33,6 +35,8 @@ public final class WYSIWYGScriptHandler: NSObject, WKScriptMessageHandler {
     ///   - onSelectionChanged: Mirrors the engine's selection into the native controller.
     ///   - onTextEditingChanged: Mirrors whether a text session is open (#2316), which gates the
     ///     canvas's block Cut/Paste.
+    ///   - onSlashMenu: Shows, updates or closes the native `/` list (#2831).
+    ///   - onTextBar: Shows, updates or closes the bar over selected text (#2831).
     ///   - onFocusInspectorRequested: Moves AppKit focus into the native inspector (#1616).
     public init(
         transport: (any WYSIWYGHostTransport)?,
@@ -40,7 +44,9 @@ public final class WYSIWYGScriptHandler: NSObject, WKScriptMessageHandler {
         logCenter: LogCenter = .shared,
         onContextMenu: (@Sendable (BlockId, CGPoint) -> Void)? = nil,
         onSelectionChanged: (@Sendable (BlockId?) -> Void)? = nil,
-        onTextEditingChanged: (@Sendable (Bool) -> Void)? = nil,
+        onTextEditingChanged: (@Sendable (Bool, Double) -> Void)? = nil,
+        onSlashMenu: (@Sendable (WYSIWYGSlashMenu.Update) -> Void)? = nil,
+        onTextBar: (@Sendable (WYSIWYGTextBar.Update) -> Void)? = nil,
         onFocusInspectorRequested: (@Sendable (WYSIWYGOpsDispatcher.FocusDirection, BlockId) -> Void)? = nil
     ) {
         self.transport = transport
@@ -49,13 +55,17 @@ public final class WYSIWYGScriptHandler: NSObject, WKScriptMessageHandler {
         self.onContextMenu = onContextMenu
         self.onSelectionChanged = onSelectionChanged
         self.onTextEditingChanged = onTextEditingChanged
+        self.onSlashMenu = onSlashMenu
+        self.onTextBar = onTextBar
         self.onFocusInspectorRequested = onFocusInspectorRequested
         super.init()
     }
 
     public func userContentController(_ userContentController: WKUserContentController, didReceive message: WKScriptMessage) {
         guard message.name == WYSIWYGOpsDispatcher.scriptMessageNamespace else { return }
-        let body = message.body
+        // `nonisolated(unsafe)`: `Any` can't be `Sendable`, but WebKit makes a new copy of the body
+        // for each message, and nothing here uses it after the dispatcher has it.
+        nonisolated(unsafe) let body = message.body
         let webView = message.webView
         let transport = self.transport
         let handlers = self.handlers
@@ -63,6 +73,8 @@ public final class WYSIWYGScriptHandler: NSObject, WKScriptMessageHandler {
         let onContextMenu = self.onContextMenu
         let onSelectionChanged = self.onSelectionChanged
         let onTextEditingChanged = self.onTextEditingChanged
+        let onSlashMenu = self.onSlashMenu
+        let onTextBar = self.onTextBar
         let onFocusInspectorRequested = self.onFocusInspectorRequested
         Task {
             switch await WYSIWYGOpsDispatcher.dispatch(body: body, via: transport, handlers: handlers) {
@@ -70,8 +82,12 @@ public final class WYSIWYGScriptHandler: NSObject, WKScriptMessageHandler {
                 onContextMenu?(blockId, CGPoint(x: point.x, y: point.y))
             case .selectionChanged(let blockId):
                 onSelectionChanged?(blockId)
-            case .textEditingChanged(let editing):
-                onTextEditingChanged?(editing)
+            case .textEditingChanged(let editing, let revision):
+                onTextEditingChanged?(editing, revision)
+            case .slashMenu(let update):
+                onSlashMenu?(update)
+            case .textBar(let update):
+                onTextBar?(update)
             case .focusInspector(let direction, let blockId):
                 onFocusInspectorRequested?(direction, blockId)
             case .log(let message, let isWarning):

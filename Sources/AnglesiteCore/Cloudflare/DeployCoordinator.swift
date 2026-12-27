@@ -2,7 +2,7 @@ import Foundation
 
 /// The deploy-orchestration business logic that used to live inside `DeployModel.runDeploy` — an
 /// app-target `@MainActor` view model that can't be exercised by `swift test` on CI (only hosted
-/// `xcodebuild test` can run it, and that doesn't work on CI's older runners; see this repo's
+/// `xcodebuild test` can run it, and no CI lane does that; see this repo's
 /// CLAUDE.md build notes). #825 pulls the pieces that are pure orchestration — no SwiftUI, no
 /// observable state — out into this plain `AnglesiteCore` namespace so they get real
 /// `AnglesiteCoreTests` coverage, mirroring how `TokenOnboarding` was extracted for the same reason.
@@ -13,6 +13,7 @@ import Foundation
 /// from #823 (`ContainerControlProvider`, resolved lazily at the moment a deploy actually runs)
 /// also stays exactly where it is: this type has no opinion about how a deploy step gets executed,
 /// only about the worker-composition inputs and the deploy-adjacent effects around it.
+/// ``PublishSequence`` has the order of the steps, and uses the pieces here.
 public enum DeployCoordinator {
     /// The effective active worker set for a deploy, plus the diff against the last-deployed
     /// baseline and the resolved `[WorkerDescriptor]`s `SocialWorkerProvisionCommand.provision`
@@ -24,15 +25,15 @@ public enum DeployCoordinator {
         /// becomes the *next* deploy's `lastDeployedWorkerIDs` baseline on success.
         public let effectiveActiveIDs: Set<String>
         /// Ids present in the previous deploy's baseline but not in `effectiveActiveIDs` — the
-        /// caller decides whether/how to surface this (`DeployModel` logs it to the debug pane).
+        /// caller decides whether/how to surface this (`PublishSequence` logs it to the debug pane).
         public let removedIDs: Set<String>
         /// `effectiveActiveIDs` resolved against `catalog`, sorted by id — what
         /// `WorkerComposition.compose` and `SocialWorkerProvisionCommand.provision`
         /// need (#708).
         public let workers: [WorkerDescriptor]
         /// Active ids `workers` couldn't resolve against the catalog — the caller decides whether
-        /// to surface `WorkerActivation.missingDescriptorWarning` for this (`DeployModel` logs it
-        /// to the debug pane, mirroring `SiteOperations.deployWithWorkerComposition`).
+        /// to surface `WorkerActivation.missingDescriptorWarning` for this (`PublishSequence` logs it
+        /// to the debug pane).
         public let unresolvedIDs: Set<String>
         /// Where the settings-activated ids in `effectiveActiveIDs` were resolved from (#1172) —
         /// the caller decides whether to surface `activeWorkerIDsFallbackNotice` for this, the
@@ -86,7 +87,7 @@ public enum DeployCoordinator {
     /// a file-mtime one — `anglesite.json` also holds `domain`/`dns`/`edge`/`email` sections that
     /// change far more often than `workers.active`, so the whole-file mtime is a poor staleness
     /// proxy (see the investigation doc §5). This also self-heals: the next successful
-    /// `syncWorkerActivationToAnglesiteJSON` call brings the recorded snapshot back in sync.
+    /// `setWorkers` call brings the recorded snapshot back in sync.
     public static func resolveActiveWorkerIDs(
         settings: SiteSettings, sourceDirectory: URL
     ) -> (ids: [String]?, source: ActiveWorkerIDsSource) {
@@ -121,11 +122,11 @@ public enum DeployCoordinator {
     }
 
     /// The full active-worker-id set after applying one Settings-tab toggle (#1172 review
-    /// follow-up), for `syncWorkerActivationToAnglesiteJSON` to write through unconditionally.
+    /// follow-up), for `setWorkers` to write through unconditionally.
     ///
     /// Toggles from the *resolved* set (`resolveActiveWorkerIDs`), not `settings.activeWorkerIDs`
     /// directly: `resolveActiveWorkerIDs` trusts a hand-edited `anglesite.json` declaration
-    /// whenever `Config/` hasn't drifted since the last sync, and `syncWorkerActivationToAnglesiteJSON`
+    /// whenever `Config/` hasn't drifted since the last sync, and `setWorkers`
     /// overwrites `workers.active` wholesale with whatever it's given — so toggling from
     /// `Config/`'s raw (narrower) value would silently drop any hand-added id the declaration was
     /// trusted to deploy on the very next toggle. Deliberately NOT a union of the two sets: a
@@ -143,25 +144,53 @@ public enum DeployCoordinator {
         return ids.sorted()
     }
 
-    /// Write-through for the Workers Settings tab toggle (#1172): mirrors `settings.activeWorkerIDs`
-    /// into `Source/anglesite.json`'s `workers.active` declaration, then records the synced value
-    /// back into `Config/settings.plist` so `resolveActiveWorkerIDs` can tell a successful sync
-    /// apart from a `Config/`-only write. Best-effort, like every other write-through call site
-    /// (`CustomDomainAttachCommand`, `HardenExecutor`, `EmailSetupExecutor`): a git-tracked-file
-    /// write failure must never block the Settings tab toggle the caller already committed to
-    /// `Config/` — it just leaves `resolveActiveWorkerIDs` on the `Config/` fallback until the next
-    /// successful call. Returns `settings` unchanged if the `anglesite.json` write fails.
-    public static func syncWorkerActivationToAnglesiteJSON(
-        configStore: SiteConfigStore, sourceDirectory: URL, settings: SiteSettings
-    ) async -> SiteSettings {
-        let saved = DomainConfigStore.update(sourceDirectory: sourceDirectory) { config in
-            config.workers = DomainConfig.Workers(active: settings.activeWorkerIDs)
+    /// Turns settings-activated workers on or off for a site (#1172): in `Config/settings.plist`'s
+    /// `activeWorkerIDs`, and in `Source/anglesite.json`'s `workers.active` declaration.
+    ///
+    /// All of it is one ``SiteConfigStore/update(in:fileManager:_:)``: the read of what is on now,
+    /// the declaration, and the snapshot that tells ``resolveActiveWorkerIDs(settings:sourceDirectory:)``
+    /// that the two agree. Another switch, or a publish that reads the settings, never sees one
+    /// without the others.
+    ///
+    /// The declaration is best-effort, like every other write to `anglesite.json`
+    /// (`CustomDomainAttachCommand`, `HardenExecutor`, `EmailSetupExecutor`). When it can't be
+    /// written, the snapshot is cleared, so `Config/` decides until the next call that works.
+    ///
+    /// - Parameters:
+    ///   - workerIDs: The workers to change.
+    ///   - isOn: Whether to turn them on or off.
+    ///   - configDirectory: The site's `Config/` directory.
+    ///   - sourceDirectory: The site's `Source/` directory.
+    /// - Returns: The settings as saved.
+    /// - Throws: What ``SiteConfigStore/update(in:fileManager:_:)`` throws when the settings can't be
+    ///   saved. The workers are then as they were before.
+    @discardableResult
+    public static func setWorkers(
+        _ workerIDs: [String], isOn: Bool, configDirectory: URL, sourceDirectory: URL
+    ) async throws -> SiteSettings {
+        func declare(_ ids: [String]) -> Bool {
+            DomainConfigStore.update(sourceDirectory: sourceDirectory) { $0.workers = .init(active: ids) }
         }
-        guard saved else { return settings }
-        var updated = settings
-        updated.activeWorkerIDsMigratedToAnglesiteJSON = settings.activeWorkerIDs
-        try? await configStore.save(updated)
-        return updated
+        var declaredBefore: [String]?
+        do {
+            return try SiteConfigStore.update(in: configDirectory) { settings in
+                let before = resolveActiveWorkerIDs(settings: settings, sourceDirectory: sourceDirectory).ids ?? []
+                for id in workerIDs {
+                    settings.activeWorkerIDs = toggledActiveWorkerIDs(
+                        workerID: id, isOn: isOn, settings: settings, sourceDirectory: sourceDirectory)
+                }
+                let active = settings.activeWorkerIDs ?? []
+                if declare(active) {
+                    declaredBefore = before
+                    settings.activeWorkerIDsMigratedToAnglesiteJSON = active
+                } else {
+                    settings.activeWorkerIDsMigratedToAnglesiteJSON = nil
+                }
+            }
+        } catch {
+            if let declaredBefore { _ = declare(declaredBefore) }
+            throw error
+        }
     }
 
     /// Builds a `SiteGraphExplorerSnapshot` for `siteID` only when `contentGraph` has actually
@@ -206,6 +235,24 @@ public enum DeployCoordinator {
         )
     }
 
+    /// The `/.well-known/` routes that the Worker of the site's last publish serves, for the collision
+    /// check of a build that is published with that Worker's settings (#2483). A publish of the
+    /// site's current work uses the workers that are active now instead
+    /// (``planWorkerActivation(siteID:siteDirectory:settings:catalog:contentGraph:)``).
+    ///
+    /// - Throws: ``WorkerRouteClaims/ValidationError`` when two of those workers claim the same route.
+    public static func publishedWellKnownClaims(
+        settings: SiteSettings, catalog: [WorkerDescriptor], issuesEnabled: Bool
+    ) throws -> [WorkerRouteClaims.OwnedClaim] {
+        let ids = Set(settings.lastDeployedWorkerIDs ?? [])
+        let workers = WorkerActivation.activeDescriptors(catalog: catalog, activeIDs: ids)
+        let claims = WorkerComposition.withIssuesProofClaim(
+            WorkerComposition.withCatalogClaims(
+                try WorkerRouteClaims.activeClaims(catalog: catalog, activeIDs: ids), workers: workers),
+            workers: workers, enabled: issuesEnabled)
+        return WorkerRouteClaims.wellKnownClaims(claims)
+    }
+
     /// The `LogCenter` source tags whose lines feed the Deploy drawer's visible/copyable log
     /// (`DeployModel.logLines`, filtered from the shared subscription by `sources.contains`).
     /// Must list every source a deploy-time subprocess can log under, or its output is silently
@@ -225,7 +272,7 @@ public enum DeployCoordinator {
     }
 
     /// Worker-name resolution precedence (#740): prefer the site's already-established Worker name
-    /// (`.site-config`'s `CF_PROJECT_NAME`, set at the first successful deploy or by a
+    /// (`.site-config`'s `CF_PROJECT_NAME`, set when the site is made, by its first publish or by a
     /// worker-name-conflict rename) over re-deriving one from the site's display name. Falling back
     /// to re-derivation on every deploy would silently regenerate `cloudflare.config.ts` under the
     /// original (still-taken) name basis after a rename-and-retry, defeating the rename. Only a
@@ -445,9 +492,8 @@ public enum DeployCoordinator {
     /// The handle change this publish would make that the owner hasn't confirmed, or `nil` when it
     /// can go ahead — the disk and network half of
     /// ``DeployCoordinator/activityPubHandleRenameNeedsConfirmation(lastDeployedUsername:resolvedUsername:isLocked:acknowledgedUsername:)``.
-    /// `DeployModel` asks the owner; ``SiteOperations``, with no one to ask, stops the publish
-    /// (#2606). Call it only when the ActivityPub worker is active. Followers are looked up only
-    /// when the handle did change.
+    /// `DeployModel` asks the owner. Call it only when the ActivityPub worker is active. Followers are
+    /// looked up only when the handle did change.
     public static func unconfirmedActivityPubHandleRename(
         settings: SiteSettings, siteDirectory: URL, configDirectory: URL
     ) async -> (from: String, to: String)? {
@@ -569,15 +615,18 @@ public enum DeployCoordinator {
     /// webmention targets). All eight passes are awaited sequentially, never concurrently, matching
     /// the historical behavior; none of the eight closures is expected to throw (the real commands
     /// they wrap are documented best-effort and never throw).
-    public static func runPostDeploySequencing(
+    ///
+    /// Runs on the caller's actor, and so do the closures: `DeployModel` changes its progress state
+    /// in `onMilestone`, which must happen on the main actor.
+    public nonisolated(nonsending) static func runPostDeploySequencing(
         onMilestone: (OperationProgress) -> Void,
-        sendWebmentions: () async -> Void,
+        sendWebmentions: nonisolated(nonsending) () async -> Void,
         /// Standard.site record publish pass (#1231, see ``StandardSitePublishCommand``). Ordered
         /// after webmentions, before POSSE: the site's `site.standard.publication`/
         /// `site.standard.document` records should exist by the time the POSSE cross-post lands
         /// so Bluesky's preview enhancement sees them. Best-effort and never throws, like every
         /// other step here. Callers without a Standard.site pass configured pass a no-op.
-        publishStandardSite: () async -> Void = {},
+        publishStandardSite: nonisolated(nonsending) () async -> Void = {},
         /// Blogroll graph-record publish pass (#1483, see ``StandardSiteGraphPublishCommand``).
         /// Ordered immediately after the Standard.site document pass — both publish into the
         /// same PDS repo under the same session lifecycle family, and neither depends on the
@@ -585,31 +634,31 @@ public enum DeployCoordinator {
         /// itself gates on credentials/`SITE_URL`/Settings the same way ``StandardSitePublishCommand``
         /// does, but always checks for stale ledger entries to unpublish even when the current
         /// blogroll is empty (deleting the *last* entry must still clean up its record).
-        publishStandardSiteGraph: () async -> Void = {},
-        syndicate: () async -> Void,
+        publishStandardSiteGraph: nonisolated(nonsending) () async -> Void = {},
+        syndicate: nonisolated(nonsending) () async -> Void,
         /// WebSub publish pings (#361): tells the site's own hub the feeds changed so it fans
         /// the update out to subscribers. Ordered before the ActivityPub backfill below — the
         /// deployed feeds must exist before the hub fetches them, and (like the other passes)
         /// it's best-effort and never throws. Callers without the hub provisioned pass a no-op.
-        notifySubscribers: () async -> Void = {},
+        notifySubscribers: nonisolated(nonsending) () async -> Void = {},
         /// ActivityPub outbox backfill (#926): syncs existing content into the site's actor's
         /// outbox. Ordered after `syndicate()`, before the final contacts-allowlist push — since
         /// POSSE write-back can change post frontmatter a backfill pass might otherwise read
         /// stale. Best-effort and never throws, like every other step here. Callers without
         /// ActivityPub provisioned pass a no-op.
-        backfillActivityPubOutbox: () async -> Void = {},
+        backfillActivityPubOutbox: nonisolated(nonsending) () async -> Void = {},
         /// Contacts allowlist push (#1567): pushes the site's current known me-URLs to the site's
         /// remote store. Ordered last — unrelated to every other pass here, and (unlike the
         /// others) it's a reconcile that only needs to run once per deploy, not depend on
         /// anything the earlier passes produced. Best-effort and never throws, like every other
         /// step here. Callers without contacts configured pass a no-op.
-        pushContactsAllowlist: () async -> Void = {},
+        pushContactsAllowlist: nonisolated(nonsending) () async -> Void = {},
         /// Vouch trust-list push (#1597): pushes the site's current blogroll domains to the
         /// site's remote store. Ordered last, alongside contacts-allowlist push — unrelated to
         /// every other pass here, and (like contacts) a reconcile that only needs to run once
         /// per deploy. Best-effort and never throws, like every other step here. Callers
         /// without a blogroll/SOCIAL_KV configured pass a no-op.
-        pushVouchTrustList: () async -> Void = {}
+        pushVouchTrustList: nonisolated(nonsending) () async -> Void = {}
     ) async {
         onMilestone(.deployWebmentions)
         await sendWebmentions()

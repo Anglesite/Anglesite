@@ -40,6 +40,25 @@ struct PlistEditorModelPostingAppsTests {
         #expect(model.postingAppsFailure == nil)
     }
 
+    @Test("Mastodon apps only read until the owner lets them make changes")
+    func mastodonApps() throws {
+        let model = try makeModel(siteConfig: "SITE_URL=https://example.com\n")
+        defer { try? FileManager.default.removeItem(at: model.sourceDirectory) }
+        #expect(!model.allowsMastodonAppChanges)
+        // No feature is on yet, so there is nothing to set.
+        #expect(!model.mastodonAppsActive)
+
+        model.setAllowsMastodonAppChanges(true)
+        #expect(model.allowsMastodonAppChanges)
+        #expect(MastodonAppAccess.writesSince(in: try siteConfig(of: model)) != nil)
+        #expect(!model.allowsMorePostingApps)
+
+        model.setAllowsMastodonAppChanges(false)
+        #expect(!model.allowsMastodonAppChanges)
+        #expect(try siteConfig(of: model) == "SITE_URL=https://example.com\n")
+        #expect(model.mastodonAppsFailure == nil)
+    }
+
     @Test("a file that can't be read is left alone, and the switch stays as it was")
     func unreadableFile() throws {
         let model = try makeModel(siteConfig: "")
@@ -52,6 +71,10 @@ struct PlistEditorModelPostingAppsTests {
 
         #expect(!model.allowsMorePostingApps)
         #expect(model.postingAppsFailure != nil)
+
+        model.setAllowsMastodonAppChanges(true)
+        #expect(!model.allowsMastodonAppChanges)
+        #expect(model.mastodonAppsFailure != nil)
         #expect(try Data(contentsOf: file) == notText)
     }
 }

@@ -60,7 +60,7 @@ public struct TestFixtureError: Error, CustomStringConvertible {
 /// NOTE: classic URL APIs only (`fileURLWithPath` / `appendingPathComponent` / `.path`), NOT the
 /// newer `URL(filePath:)` / `appending(path:)` / `path(percentEncoded:)`. The latter are vended
 /// by the swift-foundation overlay (`libswift_DarwinFoundation3.dylib`), which the macOS-26 CI
-/// runners don't ship — a test bundle that links it can't load there. See PR #283 CI notes.
+/// runners we used didn't ship — a test bundle that linked it couldn't load there. See PR #283 CI notes.
 public func packageRepoRoot() throws -> URL {
     let here = URL(fileURLWithPath: #filePath)
     // here      = .../Tests/AnglesiteTestSupport/TestFixtures.swift

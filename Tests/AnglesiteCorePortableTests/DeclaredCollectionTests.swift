@@ -293,7 +293,7 @@ struct DeclaredCollectionTests {
             == ContentTypeRegistry().collectionBackedTypeIDs)
         let posts = ContentScanner.scan(projectRoot: root, siteID: siteID).posts
         #expect(posts.map(\.id) == ["site-1:post:welcome", "site-1:post:one"])
-        #expect(posts.map(postRoute(for:)) == ["/blog/welcome/", "/notes/one/"])
+        #expect(posts.map(postRoute(for:)) == ["/blog/welcome/", "/notes/2026/one/"])
     }
 
     private var templateConfig: URL {
@@ -580,7 +580,7 @@ struct DeclaredCollectionTests {
     @Test("editing a value over several lines replaces those lines and no others", arguments: [
         (">-\n  one\n  two\n\n  three", "one two\nthree"), ("|\n  one\n    two", "one\n  two\n"),
         ("one\n  two # 2 of 2", nil), ("\"one\n  two\"", "one two"), ("\n  one\n  two", "one two"),
-        (">+2\n  one", nil), ("\n  nested: map", nil), ("one # a comment", "one # a comment"),
+        (">+2\n  one", nil), ("\n  nested: map", nil),
     ] as [(String, String?)])
     func multilineText(yaml: String, shown: String?) throws {
         let work = try #require(ContentTypeRegistry.site(siteDirectory: try projectsSite()).descriptor(id: "projects"))

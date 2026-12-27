@@ -1,4 +1,4 @@
-import { createMcpServer } from "./mcp-server-core.js";
+import { createMcpServer } from "./mcp-server-core.ts";
 
 const SESSION_TOKEN = process.env.SESSION_TOKEN ?? "";
 const MCP_PORT = Number(process.env.MCP_PORT ?? "4399");

@@ -86,7 +86,7 @@ struct HTTPGitHubClientTests {
     }
 
     @Test("the request carries the bearer token, POST method, and private flag")
-    func sendsExpectedRequest() async {
+    func sendsExpectedRequest() async throws {
         let captured = CapturedRequest()
         let client = HTTPGitHubClient(transport: { request in
             await captured.record(request)
@@ -97,9 +97,10 @@ struct HTTPGitHubClientTests {
         #expect(await captured.authHeader == "Bearer secret-token")
         #expect(await captured.method == "POST")
         #expect(await captured.path == "/user/repos")
-        let body = await captured.decodedBody
-        #expect(body?["name"] as? String == "site")
-        #expect(body?["private"] as? Bool == true)
+        let data = try #require(await captured.body)
+        let body = try #require(try JSONSerialization.jsonObject(with: data) as? [String: Any])
+        #expect(body["name"] as? String == "site")
+        #expect(body["private"] as? Bool == true)
     }
 
     // MARK: - enablePages (#1015 slice 2a)
@@ -172,14 +173,12 @@ struct HTTPGitHubClientTests {
         private(set) var authHeader: String?
         private(set) var method: String?
         private(set) var path: String?
-        private(set) var decodedBody: [String: Any]?
+        private(set) var body: Data?
         func record(_ request: URLRequest) {
             path = request.url?.path
             method = request.httpMethod
             authHeader = request.value(forHTTPHeaderField: "Authorization")
-            if let data = request.httpBody {
-                decodedBody = try? JSONSerialization.jsonObject(with: data) as? [String: Any]
-            }
+            body = request.httpBody
         }
     }
 

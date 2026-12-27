@@ -15,6 +15,8 @@ declare global {
   }
 }
 
+const OP_TIMEOUT_MS = 30_000;
+
 /**
  * Adapts the engine's `HostTransport` interface to the native WKWebView bridge
  * (`Sources/AnglesiteBridge/WYSIWYGScriptHandler.swift`). Posts `submit-op` messages via
@@ -65,7 +67,17 @@ export class NativeHostTransport implements HostTransport, QualityGateTransport,
 
   sendOp(envelope: OpEnvelope): Promise<OpResult> {
     return new Promise((resolve) => {
-      this.#pending.set(envelope.id, resolve);
+      // The ops after this one wait for its answer (`OpQueue`), so one that never comes must not
+      // stop the editor. If it still comes later, the next op's version check brings the page up to
+      // date.
+      const timer = setTimeout(() => {
+        this.#pending.delete(envelope.id);
+        resolve({ status: "rejected", reason: "host-error", message: "no answer from the app" });
+      }, OP_TIMEOUT_MS);
+      this.#pending.set(envelope.id, (result) => {
+        clearTimeout(timer);
+        resolve(result);
+      });
       window.webkit?.messageHandlers?.wysiwyg?.postMessage({ type: "submit-op", envelope });
     });
   }

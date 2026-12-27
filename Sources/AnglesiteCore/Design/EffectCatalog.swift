@@ -80,8 +80,9 @@ public struct EffectCatalogEntry: Sendable, Codable, Identifiable, Hashable {
 }
 
 /// `category` values from the manifest schema. The first five are legacy `@astroanimate/core`
-/// micro-animations (unchanged from the original `AnimationCategory`); the last four are the new
-/// hand-authored visual effects (#768).
+/// micro-animations (unchanged from the original `AnimationCategory`); the next four are the
+/// hand-authored visual effects (#768). `scenes3D` holds the scenes that show the owner's own content
+/// in 3D (`docs/superpowers/specs/2026-12-24-3d-scenes-design.md`).
 public enum EffectCategory: String, Sendable, Codable, CaseIterable, Hashable {
     case text
     case cards
@@ -92,6 +93,7 @@ public enum EffectCategory: String, Sendable, Codable, CaseIterable, Hashable {
     case cursorReactive
     case scrollDriven
     case generativeArt
+    case scenes3D
 }
 
 /// Decodes the template's curated Effects catalog and locates its prerendered demo pages.

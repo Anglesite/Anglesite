@@ -15,8 +15,12 @@ public struct AnglesiteShortcuts: AppShortcutsProvider {
     public static var appShortcuts: [AppShortcut] {
         AppShortcut(
             intent: DeploySiteIntent(),
-            phrases: ["Deploy my site with \(.applicationName)"],
-            shortTitle: "Deploy Site",
+            // "Deploy" is the phrase from before #2756. Keep it: owners may still say it.
+            phrases: [
+                "Publish my site with \(.applicationName)",
+                "Deploy my site with \(.applicationName)",
+            ],
+            shortTitle: "Publish Site",
             systemImageName: "arrow.up.circle"
         )
         AppShortcut(

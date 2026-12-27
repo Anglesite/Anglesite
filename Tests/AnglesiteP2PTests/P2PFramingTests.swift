@@ -1,5 +1,6 @@
 import Testing
 import Foundation
+import AnglesiteCore
 @testable import AnglesiteP2P
 
 @Suite struct P2PFramingTests {
@@ -37,6 +38,22 @@ import Foundation
         let msg = ControlMessage.ping(seq: 3)
         let data = try JSONEncoder().encode(msg)
         #expect(try JSONDecoder().decode(ControlMessage.self, from: data) == msg)
+    }
+
+    @Test func publishMessagesRoundTrip() throws {
+        let messages: [ControlMessage] = [
+            .deployRequest(id: "a", replacesEarlierVersion: true),
+            .deployStop(id: "a"),
+            .deployEvent(id: "a", update: .step(phase: "building")),
+            .deployEvent(id: "a", update: .log(text: "a \u{1B}[31mline\u{1B}[0m", isError: true)),
+            .deployEvent(id: "a", update: .finished(.needsAnswer(question: "Replace it?"))),
+            .deployEvent(id: "a", update: .finished(.notPublished(
+                reason: "Not yet.", findings: [.init(message: "An email address", file: "index.html")]))),
+        ]
+        for message in messages {
+            let data = try JSONEncoder().encode(message)
+            #expect(try JSONDecoder().decode(ControlMessage.self, from: data) == message)
+        }
     }
 
     @Test func httpFrameDecodeFromSlicedData() throws {

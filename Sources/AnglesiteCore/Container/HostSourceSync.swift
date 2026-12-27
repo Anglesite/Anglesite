@@ -48,8 +48,9 @@ public enum HostSourceSync {
 
     /// The host side of one path.
     public enum HostFile: Equatable, Sendable {
-        /// A regular file inside `Source/`, with its permission bits (e.g. `"644"`).
-        case regular(path: String, contents: Data, mode: String)
+        /// A regular file inside `Source/`, with its permission bits (e.g. `"644"`), or `nil` on
+        /// Windows, whose files have none.
+        case regular(path: String, contents: Data, mode: String?)
         /// Deleted on the host.
         case missing(path: String)
         /// A symlink, or a path whose real location is outside `Source/`. Never read.
@@ -85,8 +86,13 @@ public enum HostSourceSync {
     /// Files bigger than this aren't carried (base64 in argv chunks gets slow well before this).
     public static let maxFileBytes = 16 * 1024 * 1024
 
-    /// Base64 characters per `exec` argument: under Linux's 128 KiB `MAX_ARG_STRLEN`.
+    /// Base64 characters per `exec` argument: under Linux's 128 KiB `MAX_ARG_STRLEN`, and on
+    /// Windows under the 32,767 characters of a whole command line.
+    #if os(Windows)
+    static let chunkCharacters = 24 * 1024
+    #else
     static let chunkCharacters = 96 * 1024
+    #endif
 
     /// The guest working copy every script runs in.
     public static let guestWorkingDirectory = "/workspace/site"
@@ -144,8 +150,13 @@ public enum HostSourceSync {
         guard isInside(url, sourceDirectory) else { return .unsafe(path: path) }
         guard type == .typeRegular else { return .other(path: path) }
         guard let contents = try? Data(contentsOf: url) else { return .missing(path: path) }
+        #if os(Windows)
+        // Foundation reports 600 for every file here, which would make a script not executable.
+        return .regular(path: path, contents: contents, mode: nil)
+        #else
         let permissions = (attributes[.posixPermissions] as? NSNumber)?.intValue ?? 0o644
         return .regular(path: path, contents: contents, mode: String(permissions & 0o777, radix: 8))
+        #endif
     }
 
     /// Whether `url`'s real location (symlinks resolved) is `root` or inside it.
@@ -272,11 +283,12 @@ public enum HostSourceSync {
 
     // MARK: - Writes
 
-    /// The `argv`s that write `contents` to `path` in the guest with permission bits `mode`. Chunks
+    /// The `argv`s that write `contents` to `path` in the guest with permission bits `mode`, or with
+    /// `nil`, executable if the guest's own copy is and `644` otherwise. Chunks
     /// are staged under the guest's `.git/anglesite-sync/` (invisible to git and the dev server, on
     /// the same filesystem), then decoded and renamed into place, so the dev server never sees a
     /// half-written file. The last step removes the staging files whether it succeeded or not.
-    public static func writeArgvs(path: String, contents: Data, mode: String = "644") -> [[String]] {
+    public static func writeArgvs(path: String, contents: Data, mode: String? = "644") -> [[String]] {
         let encoded = contents.base64EncodedString()
         var chunks: [Substring] = []
         var index = encoded.startIndex
@@ -295,10 +307,11 @@ public enum HostSourceSync {
                 "anglesite-sync-write", id, String(chunk)])
         }
         argvs.append(["sh", "-c", """
-            d="$(git rev-parse --git-dir)/anglesite-sync"; t="$d/$2"
-            mkdir -p "$(dirname "$1")" && base64 -d < "$t.b64" > "$t" && chmod "$3" "$t" && mv -f "$t" "$1"
+            d="$(git rev-parse --git-dir)/anglesite-sync"; t="$d/$2"; m=$3
+            [ -n "$m" ] || { [ -x "$1" ] && m=755 || m=644; }
+            mkdir -p "$(dirname "$1")" && base64 -d < "$t.b64" > "$t" && chmod "$m" "$t" && mv -f "$t" "$1"
             rc=$?; rm -f "$t" "$t.b64"; exit $rc
-            """, "anglesite-sync-commit", path, id, mode])
+            """, "anglesite-sync-commit", path, id, mode ?? ""])
         return argvs
     }
 

@@ -121,6 +121,20 @@ import Foundation
         #expect(!notice.details[0].contains("^6.3.0"))
     }
 
+    /// #2776
+    @Test func aPackageThatWasNotAddedIsReportedWithTheReason() {
+        let offers = DependencySyncOffers(heldAdditions: [DependencyHeldAddition(
+            offer: DependencyAdditionOffer(name: "astro-seo-schema", offeredRange: "^7.0.2", section: .dependencies),
+            blockers: [DependencyPeerBlocker(dependentName: "schema-dts", requiredRange: "^1.1.0")])])
+        let notice = try! #require(SiteOpenUpdateNotice.build(migration: report(offers)))
+
+        #expect(notice.message == "Anglesite kept part of this site as it is — see Details.")
+        #expect(notice.details == [
+            "Anglesite didn't add astro-seo-schema, because it doesn't work with this site's version of schema-dts. "
+                + "With both, the site's preview couldn't open.",
+        ])
+    }
+
     @Test func failuresAndAnUncommittedPassAreDisclosed() {
         var report = ExistingSiteMigration.Report()
         report.refreshedPaths = ["scripts/csp.ts"]

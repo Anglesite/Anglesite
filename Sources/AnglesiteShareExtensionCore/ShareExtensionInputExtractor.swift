@@ -23,12 +23,14 @@ public struct ShareExtensionInput: Sendable, Equatable {
 /// overload is what `ShareViewController` calls; the `[Any]` overload is the testable half —
 /// `NSExtensionContext.inputItems` can't be populated outside a real extension request, but
 /// `NSExtensionItem`s with `NSItemProvider` attachments can (#1968).
+///
+/// `nonisolated(nonsending)`: the request's objects are not `Sendable`, so these run where the caller does.
 public enum ShareExtensionInputExtractor {
     /// Extracts the shared URL and title from `context`.
     ///
     /// - Parameter context: The extension request.
     /// - Returns: The input, or `nil` when no URL attachment could be loaded.
-    public static func extract(from context: NSExtensionContext) async -> ShareExtensionInput? {
+    public nonisolated(nonsending) static func extract(from context: NSExtensionContext) async -> ShareExtensionInput? {
         await extract(fromItems: context.inputItems)
     }
 
@@ -40,7 +42,7 @@ public enum ShareExtensionInputExtractor {
     ///   `NSExtensionItem`s.
     /// - Returns: The input, or `nil` when there is no item, no attachments, or no attachment
     ///   loads as a URL.
-    public static func extract(fromItems items: [Any]) async -> ShareExtensionInput? {
+    public nonisolated(nonsending) static func extract(fromItems items: [Any]) async -> ShareExtensionInput? {
         guard let item = items.first as? NSExtensionItem,
               let attachments = item.attachments else { return nil }
 
@@ -66,7 +68,7 @@ public enum ShareExtensionInputExtractor {
     ///
     /// - Parameter provider: An attachment that conforms to `public.url`.
     /// - Returns: The URL, or `nil` when the provider can't produce one.
-    static func loadURL(from provider: NSItemProvider) async -> URL? {
+    nonisolated(nonsending) static func loadURL(from provider: NSItemProvider) async -> URL? {
         guard provider.canLoadObject(ofClass: NSURL.self) else { return nil }
         return await withCheckedContinuation { (continuation: CheckedContinuation<URL?, Never>) in
             _ = provider.loadObject(ofClass: NSURL.self) { object, _ in

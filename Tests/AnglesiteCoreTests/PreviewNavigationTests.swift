@@ -41,6 +41,14 @@ struct PreviewNavigationTests {
                 == URL(string: "http://localhost:4321/about")!)
     }
 
+    @Test("a path in the base is kept, as a Control Worker's preview address needs")
+    func baseWithPath() {
+        let base = URL(string: "https://editor.example.workers.dev/__anglesite/preview/s1")!
+        #expect(PreviewNavigation.targetURL(base: base, route: "/about?preview=1")
+                == URL(string: "https://editor.example.workers.dev/__anglesite/preview/s1/about?preview=1")!)
+        #expect(PreviewNavigation.targetURL(base: base, route: "/") == base)
+    }
+
     @Test("a query string and fragment in the route are carried over, not encoded into the path")
     func routeWithQueryAndFragment() {
         #expect(PreviewNavigation.targetURL(base: Self.base, route: "/about?preview=1")

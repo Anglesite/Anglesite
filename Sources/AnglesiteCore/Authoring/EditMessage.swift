@@ -69,6 +69,9 @@ public struct EditMessage: Sendable, Equatable {
         /// `"editText"` — replace a text node's rich-text runs (WYSIWYG editor honest-runs
         /// inline editing). Carries a `component` payload.
         public static let editText = "editText"
+        /// `"replaceBlocks"` — replace sibling blocks with others in one edit, as Return and
+        /// Backspace in a page's text do (WYSIWYG editor, #2831). Carries a `component` payload.
+        public static let replaceBlocks = "replaceBlocks"
         /// `"setDesignToken"` — patch a CSS custom property in `global.css`'s light `:root`
         /// block (WYSIWYG editor). Carries a `component` payload; `path` is always
         /// `"src/styles/global.css"` — the sidecar hardcodes and validates that target.

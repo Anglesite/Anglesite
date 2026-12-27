@@ -58,6 +58,14 @@ precedence = "override"
 SPDX-FileCopyrightText = "2016 Glenn Jones"
 SPDX-License-Identifier = "MIT"
 
+# Syne Mono, the font of the one-line terminal on the loading screen, unchanged from Google Fonts
+# (ofl/synemono). The license asks for its text beside the font, so SyneMono-OFL.txt ships with it.
+[[annotations]]
+path = "Resources/Fonts/SyneMono-*"
+precedence = "override"
+SPDX-FileCopyrightText = "2017 The Syne Project Authors (https://gitlab.com/bonjour-monde/fonderie/syne-typeface)"
+SPDX-License-Identifier = "OFL-1.1"
+
 # Theme pack ported from AstroWind (#1649). The code is a from-scratch vanilla-CSS
 # adaptation, but the design it derives from is MIT-licensed, so the pack carries the
 # original's license and attribution (the pack's own LICENSE file holds the full text).

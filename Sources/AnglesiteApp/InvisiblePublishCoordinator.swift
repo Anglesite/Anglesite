@@ -7,11 +7,11 @@ import AnglesiteCore
 ///
 /// Extracted from `SiteWindowModel` (#822) as one of its four embedded subsystems — composition,
 /// not inheritance, mirroring how `SiteRuntimeStateMachine` (#821) was pulled out of the
-/// `SiteRuntime` conformers. `SiteWindowModel` still owns *what a publish actually does*
-/// (`performInvisiblePublish`, which reaches into `deploy`/`backup`/`audit`/`contentGraph`/
-/// `preview` — none of which this type has any business knowing about) and hands it in as the
-/// `publisher` closure; this type only owns the queue/watcher/monitor lifecycle around that
-/// closure, plus the pure file-change relevance filter.
+/// `SiteRuntime` conformers. `SitePublishing` owns *what a publish actually does*
+/// (`publishAutomatically`, which needs the deploy model and the window, none of which this type
+/// has any business knowing about) and hands it in as the `publisher` closure; this type only owns
+/// the queue/watcher/monitor lifecycle around that closure, plus the pure file-change relevance
+/// filter.
 @MainActor
 final class InvisiblePublishCoordinator {
     private var queue: InvisiblePublishQueue?
@@ -101,14 +101,18 @@ final class InvisiblePublishCoordinator {
     ///
     /// `publishingSiteFiles` (resuming only) publishes the site's files on resume even when no
     /// edit is waiting: after going back, the files are newer than the live site (#2213 §4).
-    func setPaused(_ paused: Bool, publishingNow: Bool = false, publishingSiteFiles: Bool = false) async -> Bool? {
+    ///
+    /// `goingBackFrom` (pausing only): see ``InvisiblePublishQueue/pause(goingBackFrom:)``.
+    func setPaused(
+        _ paused: Bool, goingBackFrom: String? = nil, publishingNow: Bool = false, publishingSiteFiles: Bool = false
+    ) async -> Bool? {
         guard let queue else { return nil }
         // Set before any await, so a publish the queue begins meanwhile is refused.
         if paused { isPaused = true }
         await startTask?.value
         guard self.queue === queue else { return nil }
         if !paused, publishingSiteFiles { await queue.recordEdit() }
-        if paused { await queue.pause() } else { await queue.resume(publishingNow: publishingNow) }
+        if paused { await queue.pause(goingBackFrom: goingBackFrom) } else { await queue.resume(publishingNow: publishingNow) }
         isPaused = await queue.isPublishingPaused()
         return isPaused
     }

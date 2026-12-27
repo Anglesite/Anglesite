@@ -50,8 +50,7 @@ struct DeployCommandTests {
         }
 
         func reportOwnedPathClaims() async -> [RuntimeOwnedPathClaim] {
-            lock.lock(); defer { lock.unlock() }
-            return runtimeClaims
+            lock.withLock { runtimeClaims }
         }
 
         private func key(_ step: DeployStep) -> String {
@@ -88,11 +87,10 @@ struct DeployCommandTests {
         }
 
         func run(step: DeployStep, siteDirectory: URL, environment: [String: String], source: String) async -> DeployStepResult {
-            lock.lock()
-            calls.append(Call(step: step, environment: environment, source: source))
-            let hook = onRun[key(step)]
-            let result = byStep[key(step)] ?? DeployStepResult(exitCode: 0, output: "")
-            lock.unlock()
+            let (hook, result) = lock.withLock {
+                calls.append(Call(step: step, environment: environment, source: source))
+                return (onRun[key(step)], byStep[key(step)] ?? DeployStepResult(exitCode: 0, output: ""))
+            }
             hook?()
             return result
         }
@@ -259,16 +257,16 @@ struct DeployCommandTests {
             .set(.preflight, exitCode: 0, output: scanJSON(ok: true))
             .set(.deploy, exitCode: 0, output: "Published x (0.1 sec)\n  https://x.workers.dev")
         let cmd = DeployCommand(target: CloudflareDeployTarget(tokenSource: { "tok" }), executor: exec)
-        var observedOutcome: PreDeployCheck.Outcome?
+        let observedOutcome = LockedValue<PreDeployCheck.Outcome?>(nil)
         let result = await cmd.deploy(
             siteID: "s", siteDirectory: siteDirectory,
             configDirectory: TestSiteLayout.configDirectory(for: siteDirectory),
-            onPreflight: { observedOutcome = $0 })
+            onPreflight: { observedOutcome.value = $0 })
         guard case .succeeded = result else {
             Issue.record("expected .succeeded (a rejected file is advisory, not blocking), got \(result)"); return
         }
-        guard case .passed(let warnings) = observedOutcome else {
-            Issue.record("expected .passed with warnings, got \(String(describing: observedOutcome))"); return
+        guard case .passed(let warnings) = observedOutcome.value else {
+            Issue.record("expected .passed with warnings, got \(String(describing: observedOutcome.value))"); return
         }
         #expect(warnings.contains { $0.category == .wellKnownArtifact })
         #expect(exec.ran(.build) && exec.ran(.preflight) && exec.ran(.deploy))
@@ -320,8 +318,10 @@ struct DeployCommandTests {
         func runBuildWithClaimManifest(
             siteDirectory: URL, environment: [String: String], source: String, claimManifest: WellKnownClaimManifest
         ) async -> WellKnownBuildSeamOutcome {
-            lock.lock(); receivedManifest = claimManifest; let outcome = self.outcome; lock.unlock()
-            return outcome
+            lock.withLock {
+                receivedManifest = claimManifest
+                return outcome
+            }
         }
     }
 
@@ -379,9 +379,9 @@ struct DeployCommandTests {
                     message: ".well-known/webfinger (static file in the site source) collides with /.well-known/webfinger claimed by webfinger (dynamic)")])))
             .set(.preflight, exitCode: 0, output: scanJSON(ok: true))
 
-        var observedOutcome: PreDeployCheck.Outcome?
+        let observedOutcome = LockedValue<PreDeployCheck.Outcome?>(nil)
         let result = await DeployCommand(target: CloudflareDeployTarget(tokenSource: { "tok" }), executor: exec)
-            .deploy(siteID: "s", siteDirectory: siteDirectory, configDirectory: TestSiteLayout.configDirectory(for: siteDirectory), onPreflight: { observedOutcome = $0 })
+            .deploy(siteID: "s", siteDirectory: siteDirectory, configDirectory: TestSiteLayout.configDirectory(for: siteDirectory), onPreflight: { observedOutcome.value = $0 })
 
         guard case .blocked(let failures, _) = result else {
             Issue.record("expected .blocked, got \(result)"); return
@@ -390,8 +390,8 @@ struct DeployCommandTests {
         #expect(failures.first?.category == .wellKnownCollision)
         #expect(failures.first?.file == "public/.well-known/webfinger")
         #expect(failures.first?.message.contains("claimed by webfinger (dynamic)") == true)
-        if case .blocked = observedOutcome {} else {
-            Issue.record("expected the preflight observer to see .blocked, got \(String(describing: observedOutcome))")
+        if case .blocked = observedOutcome.value {} else {
+            Issue.record("expected the preflight observer to see .blocked, got \(String(describing: observedOutcome.value))")
         }
         #expect(!exec.ran(.preflight), "a collision stops the deploy before the security scan runs")
     }
@@ -423,13 +423,13 @@ struct DeployCommandTests {
             .set(.preflight, exitCode: 0, output: scanJSON(ok: true))
             .set(.deploy, exitCode: 0, output: "Published x (0.1 sec)\n  https://x.workers.dev")
 
-        var observedOutcome: PreDeployCheck.Outcome?
+        let observedOutcome = LockedValue<PreDeployCheck.Outcome?>(nil)
         let result = await DeployCommand(target: CloudflareDeployTarget(tokenSource: { "tok" }), executor: exec)
-            .deploy(siteID: "s", siteDirectory: siteDirectory, configDirectory: TestSiteLayout.configDirectory(for: siteDirectory), onPreflight: { observedOutcome = $0 })
+            .deploy(siteID: "s", siteDirectory: siteDirectory, configDirectory: TestSiteLayout.configDirectory(for: siteDirectory), onPreflight: { observedOutcome.value = $0 })
 
         guard case .succeeded = result else { Issue.record("expected .succeeded, got \(result)"); return }
-        guard case .passed(let warnings) = observedOutcome else {
-            Issue.record("expected .passed with warnings, got \(String(describing: observedOutcome))"); return
+        guard case .passed(let warnings) = observedOutcome.value else {
+            Issue.record("expected .passed with warnings, got \(String(describing: observedOutcome.value))"); return
         }
         #expect(warnings.contains {
             $0.category == .wellKnownArtifact && $0.file == "dist/.well-known/humans.txt"
@@ -762,7 +762,7 @@ struct DeployCommandTests {
         #expect(exec.ran(.build))
     }
 
-    @Test("No CF_PROJECT_NAME in .site-config skips the check entirely (fail open)")
+    @Test("With no Worker name from the caller or .site-config there is nothing to check")
     func noProjectNameSkipsCheck() async {
         let siteDir = makeSiteDirectory(projectName: nil, deployedBefore: false)
         let exec = FakeExecutor()
@@ -772,7 +772,7 @@ struct DeployCommandTests {
         let cmd = DeployCommand(
             target: CloudflareDeployTarget(
                 tokenSource: { "tok" },
-                workerScriptNamesSource: { _ in Issue.record("must not be called when CF_PROJECT_NAME is absent"); return [] }
+                workerScriptNamesSource: { _ in Issue.record("must not be called without a name to check"); return [] }
             ),
             executor: exec
         )
@@ -848,9 +848,9 @@ struct DeployCommandTests {
         #expect(await CloudflareDeployTarget.hasDeployedBefore(configDirectory: TestSiteLayout.configDirectory(for: dir)))
     }
 
-    @Test("A thrown error from workerScriptNamesSource fails open and proceeds to build")
-    func availabilityCheckErrorFailsOpen() async {
-        let siteDir = makeSiteDirectory(projectName: "my-new-site", deployedBefore: false)
+    @Test("When Cloudflare doesn't answer the name check, only a published site goes on (#2771)", arguments: [true, false])
+    func unansweredNameCheck(deployedBefore: Bool) async {
+        let siteDir = makeSiteDirectory(projectName: "my-new-site", deployedBefore: deployedBefore)
         let exec = FakeExecutor()
             .set(.build, exitCode: 0, output: "")
             .set(.preflight, exitCode: 0, output: scanJSON(ok: true))
@@ -863,7 +863,13 @@ struct DeployCommandTests {
             executor: exec
         )
         let result = await cmd.deploy(siteID: "s", siteDirectory: siteDir, configDirectory: TestSiteLayout.configDirectory(for: siteDir))
-        guard case .succeeded = result else { Issue.record("expected .succeeded (fail open), got \(result)"); return }
+        if deployedBefore {
+            guard case .succeeded = result else { Issue.record("expected .succeeded, got \(result)"); return }
+        } else {
+            guard case .failed(let reason, nil) = result else { Issue.record("expected .failed, got \(result)"); return }
+            #expect(OwnerPhrasing.operationKind(for: reason) == .nameCheckUnavailable)
+            #expect(!exec.ran(.build))
+        }
     }
 
     // MARK: Domain config drift (#1173)
@@ -1453,7 +1459,7 @@ struct DeployCommandTests {
         // interpolated into the script text — that's what makes it injection-safe (see the
         // adjoining injection test).
         #expect(argv.contains("my-site-source"))
-        #expect(argv.contains { $0.contains("cf r2 objects put") })
+        #expect(argv.contains { $0.contains(#""$cf" r2 objects put"#) })
     }
 
     @Test(
@@ -1532,17 +1538,17 @@ struct DeployCommandTests {
             executor: executor
         )
 
-        var observed: CustomDomainAttachCommand.Result?
+        let observed = LockedValue<CustomDomainAttachCommand.Result?>(nil)
         let result = await command.deploy(
             siteID: "test", siteDirectory: siteDir,
             configDirectory: TestSiteLayout.configDirectory(for: siteDir),
-            onDomainAttach: { observed = $0 }
+            onDomainAttach: { observed.value = $0 }
         )
         guard case .succeeded = result else {
             Issue.record("expected .succeeded, got \(result)")
             return
         }
-        #expect(observed == .skipped)
+        #expect(observed.value == .skipped)
         #expect(writer.calls.isEmpty)
     }
 
@@ -1563,26 +1569,27 @@ struct DeployCommandTests {
         let command = DeployCommand(
             target: CloudflareDeployTarget(
                 tokenSource: { "test-token" },
+                workerScriptNamesSource: { _ in [] },
                 customDomainAttachCommand: CustomDomainAttachCommand(client: writer),
                 markdownForAgentsCommand: MarkdownForAgentsCommand(client: writer)
             ),
             executor: executor
         )
 
-        var observed: CustomDomainAttachCommand.Result?
-        var observedMarkdown: MarkdownForAgentsCommand.Result?
+        let observed = LockedValue<CustomDomainAttachCommand.Result?>(nil)
+        let observedMarkdown = LockedValue<MarkdownForAgentsCommand.Result?>(nil)
         let result = await command.deploy(
             siteID: "test", siteDirectory: siteDir,
             configDirectory: TestSiteLayout.configDirectory(for: siteDir),
-            onDomainAttach: { observed = $0 },
-            onMarkdownForAgents: { observedMarkdown = $0 }
+            onDomainAttach: { observed.value = $0 },
+            onMarkdownForAgents: { observedMarkdown.value = $0 }
         )
         guard case .succeeded = result else {
             Issue.record("expected .succeeded, got \(result)")
             return
         }
-        #expect(observed == .confirmed(hostname: "example.com"))
-        #expect(observedMarkdown == .applied(hostname: "example.com"))
+        #expect(observed.value == .confirmed(hostname: "example.com"))
+        #expect(observedMarkdown.value == .applied(hostname: "example.com"))
         let config = try String(contentsOf: siteDir.appendingPathComponent(".site-config"), encoding: .utf8)
         #expect(config.contains("CF_DOMAIN_ATTACHED=example.com"))
         // #1124: a domain confirmed attached *in this same deploy* must win immediately —
@@ -1608,22 +1615,23 @@ struct DeployCommandTests {
         let command = DeployCommand(
             target: CloudflareDeployTarget(
                 tokenSource: { "test-token" },
+                workerScriptNamesSource: { _ in [] },
                 customDomainAttachCommand: CustomDomainAttachCommand(client: writer)
             ),
             executor: executor
         )
 
-        var observed: CustomDomainAttachCommand.Result?
+        let observed = LockedValue<CustomDomainAttachCommand.Result?>(nil)
         let result = await command.deploy(
             siteID: "test", siteDirectory: siteDir,
             configDirectory: TestSiteLayout.configDirectory(for: siteDir),
-            onDomainAttach: { observed = $0 }
+            onDomainAttach: { observed.value = $0 }
         )
         guard case .succeeded = result else {
             Issue.record("expected .succeeded even when the domain isn't connected yet, got \(result)")
             return
         }
-        #expect(observed == .notConnected(hostname: "example.com"))
+        #expect(observed.value == .notConnected(hostname: "example.com"))
     }
 
     /// Minimal thread-safe box for recording values appended from `@Sendable` closures.

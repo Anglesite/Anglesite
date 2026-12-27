@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { describe, it, expect, beforeEach } from "vitest";
-import { clearBlockIds, sameSourceFile, snapshotSourceAnnotations, stampBlockIds } from "../../src/host/block-stamping.js";
+import { clearBlockIds, refreshSourceLocs, sameSourceFile, snapshotSourceAnnotations, stampBlockIds } from "../../src/host/block-stamping.js";
 import { BLOCK_ID_ATTR } from "../../src/hit-test.js";
 import type { BlockModel, BlockNode } from "../../src/types.js";
 
@@ -154,6 +154,40 @@ describe("stampBlockIds (#2239)", () => {
 
     clearBlockIds(document);
     expect(idOf("h1")).toBeNull();
+  });
+});
+
+describe("refreshSourceLocs (#2831)", () => {
+  it("keeps each paragraph with its own block on the next stamping, after an edit with no reload", () => {
+    clearBlockIds(document);
+    document.body.innerHTML =
+      el("p", PAGE, "11:8", `one ${el("strong", PAGE, "11:20", "x")}`) + el("p", PAGE, "12:8", "two") + el("p", PAGE, "13:8", "three");
+    stampBlockIds(model([node("n1", "p", 11, 5), node("n2", "p", 12, 5), node("n3", "p", 13, 5)]), document);
+    // Return after the first paragraph: the page has the new one, and the ids are renamed.
+    const added = document.createElement("p");
+    added.textContent = "new";
+    document.querySelector("p")!.after(added);
+    const paragraphs = Array.from(document.querySelectorAll("p"));
+    paragraphs.forEach((p, i) => p.setAttribute(BLOCK_ID_ATTR, `n${i + 1}`));
+    const after = model([1, 2, 3, 4].map((i) => node(`n${i}`, "p", 10 + i, 5)));
+    refreshSourceLocs(after, document);
+    paragraphs.forEach((p) => p.removeAttribute(BLOCK_ID_ATTR));
+
+    expect(stampBlockIds(after, document)).toHaveLength(4);
+    expect(paragraphs.map((p) => p.getAttribute(BLOCK_ID_ATTR))).toEqual(["n1", "n2", "n3", "n4"]);
+  });
+
+  it("leaves the elements of a component as they are", () => {
+    clearBlockIds(document);
+    document.body.innerHTML = el("p", PAGE, "11:8", "one") + el("section", HERO, "3:9", "hero");
+    const page = model([
+      node("n1", "p", 11, 5),
+      node("n2", "Hero", 12, 5, { componentPath: "src/components/Hero.astro" }),
+    ]);
+    stampBlockIds(page, document);
+    refreshSourceLocs(page, document);
+    stampBlockIds(page, document);
+    expect([idOf("p"), idOf("section")]).toEqual(["n1", "n2"]);
   });
 });
 

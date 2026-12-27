@@ -212,6 +212,17 @@ describe("Gallery, enhanced", () => {
     expect(image().getAttribute("src")).toMatch(/b\.jpg$/);
   });
 
+  it("shows the file the thumbnail loaded, so a WebP copy isn't downloaded beside its original", async () => {
+    const { links, image, button } = await galleryPage();
+    const thumbnail = links[0].querySelector("img")!;
+    Object.defineProperty(thumbnail, "currentSrc", { value: "https://site.test/images/a.jpg.webp" });
+    links[0].click();
+    expect(image().getAttribute("src")).toBe("https://site.test/images/a.jpg.webp");
+    // This one hasn't loaded yet, so the full-size link is used.
+    button("next").click();
+    expect(image().getAttribute("src")).toBe("https://site.test/images/b.jpg");
+  });
+
   it("follows the gallery's own direction, though the view sits at the end of the page", async () => {
     // A right-to-left gallery on a left-to-right page: the view is appended to <body>, outside it.
     const { links, dialog, image, button } = await galleryPage(PICTURES, "direction: rtl");

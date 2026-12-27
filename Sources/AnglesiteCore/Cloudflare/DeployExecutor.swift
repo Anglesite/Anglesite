@@ -100,6 +100,23 @@ public protocol DeployExecutor: Sendable {
     /// The built site's `dist/_headers`, or `nil` when it couldn't be read (#2601). Defaults to `nil`.
     func builtHeaders(source: String) async -> String?
 
+    /// Runs ``OldAddressPublisher``'s command where this executor publishes from, with the
+    /// Cloudflare token and account of `environment` (#2693). `nil` when it can't. Defaults to `nil`.
+    func publishOldPosts(argv: [String], environment: [String: String], source: String) async -> DeployStepResult?
+
+    /// Uploads the built `dist/` as a Worker Preview, which leaves the live site as it is
+    /// (``DraftSharing``, #2781). `nil` when this executor can't. Defaults to `nil`.
+    ///
+    /// - Parameters:
+    ///   - config: The preview's own `cloudflare.config.ts`.
+    ///   - previewName: The preview's name.
+    ///   - environment: Carries the Cloudflare token and account.
+    ///   - source: The log source for the output.
+    /// - Returns: What `cf` printed on stdout or, when it failed, why.
+    func uploadDraft(
+        config: String, previewName: String, environment: [String: String], source: String
+    ) async -> DeployStepResult?
+
     /// The commit this executor publishes, once its steps have run, or `nil` when it doesn't know
     /// (#2213 records it in the publish history). Defaults to `nil`.
     func publishedCommit() async -> String?
@@ -128,6 +145,14 @@ public extension DeployExecutor {
 
     /// Default: unread.
     func builtHeaders(source: String) async -> String? { nil }
+
+    /// Default: it can't.
+    func publishOldPosts(argv: [String], environment: [String: String], source: String) async -> DeployStepResult? { nil }
+
+    /// Default: it can't.
+    func uploadDraft(
+        config: String, previewName: String, environment: [String: String], source: String
+    ) async -> DeployStepResult? { nil }
 
     /// Default: unknown.
     func publishedCommit() async -> String? { nil }
@@ -182,11 +207,16 @@ public struct ContainerDeployExecutor: DeployExecutor {
         /// A clean checkout of the site's committed work (``PublishCheckout``), prepared once,
         /// before the executor's first step. What Publish builds, scans and deploys (#2255).
         case committed
+        /// The same for an earlier version of the site, to build it again (#2483).
+        case earlier(PublishCheckout.Earlier)
     }
+
+    /// Whether the steps run in a checkout of this executor's own, not in the preview's copy.
+    private var usesCheckout: Bool { workTree != .preview }
 
     /// The guest directory every step runs in.
     var guestDirectory: String {
-        workTree == .committed ? checkoutPath : PublishCheckout.workingCopy
+        usesCheckout ? checkoutPath : PublishCheckout.workingCopy
     }
 
     /// Creates an executor that runs steps in `siteID`'s container through `control`.
@@ -208,23 +238,24 @@ public struct ContainerDeployExecutor: DeployExecutor {
         self.workTree = workTree
     }
 
-    /// For ``WorkTree/committed``, prepares the checkout on the first call and reuses it after;
+    /// Unless it's ``WorkTree/preview``, prepares the checkout on the first call and reuses it after;
     /// returns why it couldn't be prepared, or `nil` when the steps can run. Always `nil` for
     /// ``WorkTree/preview``.
     func ensureWorkTree(source: String) async -> String? {
-        guard workTree == .committed else { return nil }
+        guard usesCheckout else { return nil }
         let control = control, siteID = siteID, logCenter = logCenter, path = checkoutPath
+        let earlier: PublishCheckout.Earlier? = if case .earlier(let version) = workTree { version } else { nil }
         let outcome = await checkoutPin.commit {
             do {
                 let result = try await CloudflareInvocation.exec(
-                    control: control, siteID: siteID, argv: PublishCheckout.prepareArgv(path: path),
+                    control: control, siteID: siteID, argv: PublishCheckout.prepareArgv(path: path, earlier: earlier),
                     environment: [:], workingDirectory: PublishCheckout.workingCopy,
                     logCenter: logCenter, source: source)
                 guard result.exitCode == 0, let commit = PublishCheckout.preparedCommit(from: result.stdout) else {
                     let detail = result.stderr.trimmingCharacters(in: .whitespacesAndNewlines)
                     return .failure(PublishCheckout.PrepareError(detail.isEmpty ? "exit \(result.exitCode)" : detail))
                 }
-                await logCenter.append(source: source, stream: .stdout, text: "publishing committed work at \(commit)")
+                await logCenter.append(source: source, stream: .stdout, text: "\(earlier == nil ? "publishing committed work" : "building an earlier version again") at \(commit)")
                 return .success(commit)
             } catch {
                 return .failure(PublishCheckout.PrepareError("\(error)"))
@@ -240,7 +271,7 @@ public struct ContainerDeployExecutor: DeployExecutor {
     /// Removes this executor's committed checkout, once the attempt is over. Best effort: a
     /// checkout left behind is pruned by a later prepare. No-op for ``WorkTree/preview``.
     func releaseWorkTree(source: String) async {
-        guard workTree == .committed else { return }
+        guard usesCheckout else { return }
         do {
             _ = try await CloudflareInvocation.exec(
                 control: control, siteID: siteID, argv: PublishCheckout.releaseArgv(path: checkoutPath),
@@ -405,6 +436,18 @@ public struct ContainerDeployExecutor: DeployExecutor {
             logCenter: logCenter, source: source)
     }
 
+    /// The links to other sites on the pages this executor just built, for ``LinkArchiveKeeper``
+    /// (#2807). Call it after the publish, as ``pageWeights(source:)``.
+    ///
+    /// - Parameter source: The log source for the script's stderr.
+    /// - Returns: `nil` when the links couldn't be read.
+    public func outboundLinks(source: String) async -> OutboundLinks? {
+        if await ensureWorkTree(source: source) != nil { return nil }
+        return await OutboundLinks.read(
+            control: control, siteID: siteID, workingDirectory: guestDirectory,
+            logCenter: logCenter, source: source)
+    }
+
     /// Reads `dist/_headers` where this executor built the site. The file's contents don't go to
     /// the deploy log; a failure to read it does.
     public func builtHeaders(source: String) async -> String? {
@@ -425,8 +468,42 @@ public struct ContainerDeployExecutor: DeployExecutor {
         return nil
     }
 
+    /// Runs `argv` in the checkout the site was published from. Its output goes to the deploy log.
+    public func publishOldPosts(argv: [String], environment: [String: String], source: String) async -> DeployStepResult? {
+        if let reason = await ensureWorkTree(source: source) { return DeployStepResult(exitCode: nil, output: reason) }
+        do {
+            let result = try await CloudflareInvocation.exec(
+                control: control, siteID: siteID, argv: argv,
+                environment: CloudflareInvocation.guestEnvironment(from: environment),
+                workingDirectory: guestDirectory, logCenter: logCenter, source: source)
+            return DeployStepResult(exitCode: result.exitCode, output: result.stdout)
+        } catch {
+            return DeployStepResult(exitCode: nil, output: "couldn't exec in the container: \(error)")
+        }
+    }
+
+    /// Runs `cf previews deploy` in the checkout that this executor built.
+    public func uploadDraft(
+        config: String, previewName: String, environment: [String: String], source: String
+    ) async -> DeployStepResult? {
+        if let reason = await ensureWorkTree(source: source) { return DeployStepResult(exitCode: nil, output: reason) }
+        do {
+            let result = try await CloudflareInvocation.exec(
+                control: control, siteID: siteID,
+                argv: CloudflareInvocation.draftUploadArgv(config: config, previewName: previewName),
+                environment: CloudflareInvocation.guestEnvironment(from: environment),
+                workingDirectory: guestDirectory, logCenter: logCenter, source: source)
+            if result.exitCode == 0 { return DeployStepResult(exitCode: 0, output: result.stdout) }
+            let reason = CloudflareInvocation.stopReason(exitCode: result.exitCode, output: result.stdout)
+                ?? CloudflareInvocation.cfFailureText(result.stderr)
+            return DeployStepResult(exitCode: result.exitCode, output: reason)
+        } catch {
+            return DeployStepResult(exitCode: nil, output: "couldn't exec in the container: \(error)")
+        }
+    }
+
     public func publishedCommit() async -> String? {
-        guard workTree == .committed else { return nil }
+        guard usesCheckout else { return nil }
         return await checkoutPin.preparedCommit
     }
 
@@ -508,7 +585,7 @@ public struct ContainerDeployExecutor: DeployExecutor {
     /// Best effort: a failure builds with the committed values and stops nothing. No-op for
     /// ``WorkTree/preview`` and for a site with none of the values yet.
     private func stageAppWrittenValues(siteDirectory: URL, source: String) async {
-        guard workTree == .committed,
+        guard usesCheckout,
               let argv = Self.appWrittenValuesStagingArgv(siteDirectory: siteDirectory) else { return }
         let failure = "couldn't bring the site's address and publishing settings into this build"
         do {
@@ -697,6 +774,7 @@ public struct ContainerDeployExecutor: DeployExecutor {
             // before the first real positional parameter; it is never itself used as `$1`.
             return [
                 "sh", "-c",
+                CloudflareInvocation.prepareTool +
                 // `-C .`: the step's working directory, the committed checkout when publishing (#2255).
                 // There `.git` is only a pointer file into the guest, so the history goes in as a
                 // git bundle at the archive root instead (`git clone .git.bundle` restores it).
@@ -704,7 +782,7 @@ public struct ContainerDeployExecutor: DeployExecutor {
                 "&& git bundle create /tmp/source-history/.git.bundle HEAD " +
                 "&& tar czf /tmp/source-bundle.tar.gz --exclude=.git --exclude=dist --exclude=node_modules -C . . " +
                 "-C /tmp/source-history .git.bundle " +
-                "&& node_modules/.bin/cf r2 objects put \"source/$1.tar.gz\" --bucket-name \"$1\" " +
+                "&& cd \"$tool\" && export CF_DELEGATION=1 && \"$cf\" r2 objects put \"source/$1.tar.gz\" --bucket-name \"$1\" " +
                 "--file /tmp/source-bundle.tar.gz </dev/null",
                 "sh", bucket
             ]

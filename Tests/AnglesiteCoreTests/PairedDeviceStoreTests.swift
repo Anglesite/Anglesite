@@ -136,6 +136,24 @@ struct PairedDeviceStoreTests {
         #expect(try store.device(deviceID: "unknown-device") == nil)
     }
 
+    /// The app and its helper write the same list (#1432), so one can save a device back that the
+    /// other has just revoked. A new pairing after the revoke counts again.
+    @Test func deviceLookupLeavesOutARevokedDeviceThatIsStillListed() throws {
+        let store = Self.makeStore()
+        let device = PairedDevice(
+            deviceID: "phone-1", displayName: "iPhone", pinnedPublicKey: Data([0x04]), pairedAt: Date())
+        try store.add(device)
+        try store.remove(id: device.id)
+        try store.add(device)
+        #expect(try store.device(deviceID: "phone-1") == nil)
+
+        let again = PairedDevice(
+            deviceID: "phone-1", displayName: "iPhone", pinnedPublicKey: Data([0x04]),
+            pairedAt: Date(timeIntervalSinceNow: 1))
+        try store.add(again)
+        #expect(try store.device(deviceID: "phone-1") == again)
+    }
+
     /// #1916: `PairedDeviceStore` migrated both `paired-devices.json` and `revoked-devices.json`
     /// onto `CodableFileStore`. Neither file's original hand-rolled encoder set a date strategy, so
     /// `Date` fields (`pairedAt`/`lastConnectedAt`, tombstone timestamps) were written with
