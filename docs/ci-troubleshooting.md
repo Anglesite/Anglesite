@@ -720,9 +720,13 @@ One Apple-silicon Mac, registered to this repository with the label
   container suites enabled, against `main`, every night and on manual runs.
   Like `build-test`, it runs the timing-sensitive suites in a second step, in
   their own process
-  ([#2840](https://github.com/Anglesite/Anglesite/issues/2840)). It is the
-  only place the `ANGLESITE_CONTAINER_TESTS` suites execute
-  ([#1822](https://github.com/Anglesite/Anglesite/issues/1822)). The
+  ([#2840](https://github.com/Anglesite/Anglesite/issues/2840)). After the
+  tests it makes a clean Debug build of the full Mac app with `xcodebuild`, and
+  checks that the container folders are in the app and in its Anglesite Remote
+  helper. It is the only place the `ANGLESITE_CONTAINER_TESTS` suites execute
+  ([#1822](https://github.com/Anglesite/Anglesite/issues/1822)) and the only
+  place the full app is built
+  ([#1825](https://github.com/Anglesite/Anglesite/issues/1825)). The
   `ANGLESITE_CONTAINER_E2E` cases are left off: `swift test`'s runner cannot
   carry the virtualization entitlement, so they run only through
   `scripts/run-container-probe.sh`. It never
