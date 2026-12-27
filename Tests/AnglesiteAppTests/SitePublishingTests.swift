@@ -16,12 +16,15 @@ private final class FakeWindow: SitePublishingHost {
     var hasUnsavedEdits = false
     private(set) var saves = 0
     private(set) var routeRequests: [String] = []
+    /// Holds a publish while the window reads the page addresses.
+    var whileReadingRoutes: () async -> Void = {}
 
     var containerControlProvider: DeployModel.ContainerControlProvider { { nil } }
     var isBackupOrCheckRunning: @MainActor () -> Bool { { [weak self] in self?.otherWorkRuns == true } }
 
     func currentRoutes(of siteID: String) async -> [String] {
         routeRequests.append(siteID)
+        await whileReadingRoutes()
         return ["/"]
     }
     /// The edits can't be saved: ``hasUnsavedEdits`` stays as it is.
@@ -127,6 +130,26 @@ struct SitePublishingTests {
                 versionID: "v1", deploymentID: "d1", publishedAt: .now, origin: .edit, restoredFrom: nil)
             #expect(await publishing.goBack(to: version) == .failed)
         }
+    }
+
+    @Test("a publish that has begun runs to its end after its window closes (#526)")
+    func publishOutlivesItsWindow() async throws {
+        let publishing = SitePublishing()
+        var window: FakeWindow? = FakeWindow()
+        weak let openWindow = window
+        window?.site = SiteStore.Site(
+            id: "news", name: "News", packageURL: URL(fileURLWithPath: "/News.anglesite"), isValid: true, missingSentinels: [])
+        let (closed, closing) = AsyncStream.makeStream(of: Void.self)
+        window?.whileReadingRoutes = { for await _ in closed {} }
+        publishing.host = window
+
+        let publish = Task { await publishing.publishOnRequest(siteID: "news", onProgress: nil) }
+        try await waitUntil("the publish to begin") { openWindow?.routeRequests == ["news"] }
+        window = nil
+        closing.finish()
+
+        #expect(await publish.value == .failed(reason: DeployModel.NotReady.signInMissing.ownerReason, exitCode: nil))
+        try await waitUntil("the window to be let go") { openWindow == nil }
     }
 
     @Test("without a window, nothing is offered or published")

@@ -9,8 +9,9 @@ import AnglesiteCore
 /// not inheritance, mirroring how `SiteRuntimeStateMachine` (#821) was pulled out of the
 /// `SiteRuntime` conformers. `SitePublishing` owns *what a publish actually does*
 /// (`publishAutomatically`, which needs the deploy model and the window, none of which this type
-/// has any business knowing about) and hands it in as the `publisher` closure; this type only owns the queue/watcher/monitor lifecycle around that
-/// closure, plus the pure file-change relevance filter.
+/// has any business knowing about) and hands it in as the `publisher` closure; this type only owns
+/// the queue/watcher/monitor lifecycle around that closure, plus the pure file-change relevance
+/// filter.
 @MainActor
 final class InvisiblePublishCoordinator {
     private var queue: InvisiblePublishQueue?
