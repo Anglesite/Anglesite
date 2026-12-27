@@ -717,8 +717,9 @@ if ProcessInfo.processInfo.environment["ANGLESITE_WINDOWS_SHELL"] == "1" {
             ],
             path: "Sources/AnglesiteWindows",
             // Still Swift 5: no CI lane compiles this window, so nothing can show that it is
-            // ready for Swift 6 (#1825). Move it when the Windows shell (#569) starts.
-            swiftSettings: [.swiftLanguageMode(.v5)]
+            // ready for Swift 6 (#1825). Move it when the Windows shell (#569) starts. Until then,
+            // the warnings of a local build list what is left to fix.
+            swiftSettings: [.swiftLanguageMode(.v5), .enableUpcomingFeature("StrictConcurrency")]
         )
     )
     packageProducts.append(.executable(name: "anglesite-windows", targets: ["AnglesiteWindows"]))
