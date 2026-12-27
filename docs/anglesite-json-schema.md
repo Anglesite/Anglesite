@@ -7,12 +7,21 @@ site's Astro project, travels with the repo, and is safe to hand-edit — see
 for the full design rationale.
 
 A site with no file, or an empty `{}`, has no declarations — this is the normal state for a
-freshly scaffolded site. Every top-level section (domain, dns, edge, email, workers) is optional,
+freshly scaffolded site. Every top-level section is optional,
 but fields *within* an array item (e.g., a DNS record's `type`/`name`/`content`, or a WAF rule's
-`description`/`expression`/`action`) may be required once that section is present. As of this writing (schema version
-1), nothing in Anglesite reads a decision *from* this file yet, and nothing writes to it either
-— it exists so later slices ([#1170](https://github.com/Anglesite/Anglesite/issues/1170)–[#1173](https://github.com/Anglesite/Anglesite/issues/1173))
-have a place to declare intent into.
+`description`/`expression`/`action`) may be required once that section is present.
+
+The file is read in three places, so a hand edit has an effect:
+
+- **The app** shows and changes these declarations (Connect a Domain, Email Setup, Harden, Site
+  Settings), and a publish takes the publish destination and the active Workers from here.
+- **The template's build** reads `experimental`, `experiments`, `fediverse` and `typography`.
+- **The check before a publish** compares `domain`, `dns` and `edge` with the live Cloudflare zone.
+  See [Deploy-time validation](#deploy-time-validation-1173).
+
+The app writes through `DomainConfigStore.update`, which reads the file, merges the change and keeps
+every key it doesn't know. [`architecture.md`](architecture.md#who-owns-each-kind-of-state) says
+which state belongs here and which doesn't.
 
 ## What never appears in this file
 
@@ -36,6 +45,9 @@ DNS records the owner already had before Anglesite touched the zone are never mi
 | `email` | object | See [Email](#email). |
 | `workers` | object | See [Workers](#workers). |
 | `fediverse` | object | See [Fediverse](#fediverse). |
+| `deployTarget` | string | Where the site publishes: `"cloudflare"` or `"githubPages"`. Missing, or a value this version doesn't know, means Cloudflare. |
+| `githubPages` | object | See [GitHub Pages](#github-pages). |
+| `experiments` | object | See [Experiments](#experiments). |
 | `experimental` | object | See [Experimental](#experimental). |
 | `typography` | object or boolean | See [Typography](#typography). |
 
@@ -48,6 +60,8 @@ Every section is optional. A field the app has never written is simply absent �
 | `hostname` | string | The owner's declared domain, e.g. `"example.com"`. |
 | `choice` | string | How the owner is getting this domain: `"buy"`, `"transfer"`, or `"later"`. Readers should treat any other value as unrecognized rather than erroring — this field intentionally isn't a closed set at the schema level. |
 | `attach` | boolean | Whether the owner intends this domain attached to the site's deployment. The Cloudflare-side receipt of *actually* attaching stays in `.site-config`'s `CF_DOMAIN_ATTACHED` key — this field is intent, not confirmation. |
+| `registrar` | string | The company that the domain is registered with, from a public lookup. An empty string means not known. |
+| `expiresAt` | string | When the registration ends, as the lookup gave it (ISO 8601). An empty string means not known. |
 
 ## DNS
 
@@ -107,6 +121,7 @@ hasn't touched that setting (which is different from the app having explicitly t
 |---|---|---|
 | `provider` | string | The email provider the owner chose, e.g. `"icloud"`. |
 | `dmarcReportEmail` | string | The address DMARC aggregate reports are sent to. |
+| `inboxForwardAddress` | string | The address that messages from the site's contact form are forwarded to. Missing means no forwarding, even when `dmarcReportEmail` is set. |
 
 ## Workers
 
@@ -145,10 +160,43 @@ A publish sends the section to the Worker as one variable, `AP_PROFILE`, so a ch
 the next publish. Cloudflare limits a variable to 5 KB. A profile over that loses links from the
 end, and then the bio. Without this section the Worker serves its own one-line bio.
 
+## GitHub Pages
+
+The public repository that a GitHub Pages publish sends the built site to. It is never the
+repository that holds `Source/`. The first such publish creates it and writes this section.
+
+| Field | Type | Meaning |
+|---|---|---|
+| `owner` | string | The GitHub account or organization. |
+| `repo` | string | The repository's name. |
+
+## Experiments
+
+The site's A/B experiments (#1270). This section says what the site serves. The counts are in the
+Worker's D1 database, and the results of ended experiments are in `Config/experiment-history.json`.
+
+| Field | Type | Meaning |
+|---|---|---|
+| `active` | array of experiment | Only one can have the status `"running"`. The check before a publish refuses more. |
+
+Each experiment:
+
+| Field | Type | Meaning |
+|---|---|---|
+| `id` | string | Letters, digits and hyphens. It names the cookie and the database rows, so don't change it while the experiment runs. |
+| `name` | string | The name that the owner sees. |
+| `page` | string | The page under test. |
+| `variant` | object | The other version: its `id` (not `"control"`), `name` and `page`. |
+| `split` | number | The share of visitors who see the original page, between 0 and 1. The app writes `0.5`. |
+| `goal` | object | What counts as success. `kind` is `"pageview"` or `"route"` (with `path`), `"scroll"` (with `depth`, 1 to 100 percent), or `"visible"` (with `selector`, a CSS selector). |
+| `status` | string | `"draft"` or `"running"`. |
+| `startedAt` | string | The date it started (ISO 8601). Missing for a draft. |
+
 ## Experimental
 
 | Field | Type | Meaning |
 |---|---|---|
+| `mcp` | boolean | Adds the site's read-only MCP server and its server card. Off by default. |
 | `webmcp` | boolean | Registers the site's WebMCP tool pack (`anglesite_search_posts`, `anglesite_fetch_post_markdown`) with the browser's `document.modelContext`, if present. Off by default. Experimental: it depends on a browser API only Chrome 146+ ships behind `document.modelContext` — nothing happens in a browser without it. Read at build time only (`readAnglesiteConfig`); flipping it requires a rebuild/redeploy, not just a page reload. Like the `/search` page's own Pagefind index, `anglesite_search_posts` finds nothing under `astro dev` — it only works after a full `astro build` plus the `postbuild` step that generates the Pagefind index. |
 
 ## Typography
