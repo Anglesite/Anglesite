@@ -590,13 +590,13 @@ struct SiteWindow: View {
 
         case .publishStatus:
             PublishStatusView(
-                status: model.publishStatus,
+                status: model.publishing.publishStatus,
                 lastPublished: model.deploy.lastPublished,
                 canShowBlockedDetails: model.deploy.hasBlockedDetails,
                 onShowBlockedDetails: { model.deploy.presentBlocked() },
-                onResume: { model.resumePublishing() },
-                liveVersionDate: model.liveVersionDate,
-                onShowEarlierVersions: model.canShowEarlierVersions ? { model.showEarlierVersions() } : nil
+                onResume: { model.publishing.resumePublishing() },
+                liveVersionDate: model.publishing.liveVersionDate,
+                onShowEarlierVersions: model.publishing.canShowEarlierVersions ? { model.publishing.showEarlierVersions() } : nil
             )
             .accessibilityIdentifier(AXID.toolbar(.publishStatus))
 
@@ -832,7 +832,7 @@ struct SiteWindow: View {
                     onFixPunctuation: { await model.fixFindingPunctuation($0) }
                 )
                 Button {
-                    model.deploySite()
+                    model.publishing.deploySite()
                 } label: {
                     Label("Publish Site", systemImage: "paperplane.fill")
                 }
@@ -1108,7 +1108,7 @@ struct SiteWindow: View {
                             notice: notice,
                             asksToPublish: model.siteUpdateAsksToPublish,
                             canPublish: model.canRunDeploy,
-                            onPublish: { model.deploySite() },
+                            onPublish: { model.publishing.deploySite() },
                             onDismiss: { model.dismissSiteUpdateNotice() }
                         )
                         .transition(reduceMotion ? .opacity : .move(edge: .top).combined(with: .opacity))
@@ -1520,18 +1520,18 @@ struct SiteWindow: View {
         .sheet(isPresented: $bindableModel.aiSearch.sheetPresented) {
             AISearchSheetView(model: model.aiSearch, sourceDirectory: site.sourceDirectory)
         }
-        .sheet(isPresented: $bindableModel.earlierVersions.sheetPresented, onDismiss: { model.earlierVersions.close() }) {
+        .sheet(isPresented: Bindable(model.publishing).earlierVersions.sheetPresented, onDismiss: { model.publishing.earlierVersions.close() }) {
             EarlierVersionsSheetView(
-                model: model.earlierVersions,
+                model: model.publishing.earlierVersions,
                 siteURL: model.deploy.lastPublished?.url,
                 isEmDashSite: model.showsOpenEmDash,
                 onSignIn: { model.deploy.beginSignInWithCloudflare() })
         }
-        .sheet(isPresented: $bindableModel.shareDraft.sheetPresented) {
+        .sheet(isPresented: Bindable(model.publishing).shareDraft.sheetPresented) {
             ShareDraftSheetView(
-                model: model.shareDraft,
-                isPublishingAutomatically: model.canPauseAutomaticPublishing,
-                onPausePublishing: { model.pauseAutomaticPublishing() })
+                model: model.publishing.shareDraft,
+                isPublishingAutomatically: model.publishing.canPauseAutomaticPublishing,
+                onPausePublishing: { model.publishing.pauseAutomaticPublishing() })
         }
         .sheet(isPresented: $bindableModel.agentReadiness.sheetPresented) {
             AgentReadinessSheetView(model: model.agentReadiness)
@@ -1782,9 +1782,9 @@ struct SiteWindow: View {
             ExperimentStatsSheetView(
                 model: statsModel,
                 deployModel: model.deploy,
-                deploySite: { model.deploySite() },
+                deploySite: { model.publishing.deploySite() },
                 deployUnavailableReason: {
-                    model.experimentPublishUnavailableReason(sourceDirectory: statsModel.sourceDirectory)
+                    model.publishing.experimentPublishUnavailableReason(sourceDirectory: statsModel.sourceDirectory)
                 },
                 onDone: { model.experimentStatsModel = nil },
                 enterGoalPickMode: {
@@ -1893,28 +1893,28 @@ struct SiteWindow: View {
         }
         // Resuming after going back (#2213 §4): one question, about the site, never about files.
         .alert(
-            ResumeQuestionCopy.title(publishesSite: model.resumeQuestionPublishesSite),
+            ResumeQuestionCopy.title(publishesSite: model.publishing.resumeQuestionPublishesSite),
             isPresented: Binding(
-                get: { model.resumeQuestion != nil },
-                set: { if !$0 { model.resumeQuestion = nil } }),
-            presenting: model.resumeQuestion
+                get: { model.publishing.resumeQuestion != nil },
+                set: { if !$0 { model.publishing.resumeQuestion = nil } }),
+            presenting: model.publishing.resumeQuestion
         ) { question in
-            Button("Publish My Newer Changes") { model.publishNewerChanges(question) }
+            Button("Publish My Newer Changes") { model.publishing.publishNewerChanges(question) }
             if question.restoring != nil {
-                Button(ResumeQuestionCopy.keepTitle(question.liveVersionDate)) { model.keepLiveVersionAndEdit() }
+                Button(ResumeQuestionCopy.keepTitle(question.liveVersionDate)) { model.publishing.keepLiveVersionAndEdit() }
             }
-            Button("Cancel", role: .cancel) { model.resumeQuestion = nil }
+            Button("Cancel", role: .cancel) { model.publishing.resumeQuestion = nil }
         } message: { question in
             Text(ResumeQuestionCopy.message(question))
         }
         .alert(
             "Couldn't keep that version",
             isPresented: Binding(
-                get: { model.resumeFailureMessage != nil },
-                set: { if !$0 { model.resumeFailureMessage = nil } }),
-            presenting: model.resumeFailureMessage
+                get: { model.publishing.resumeFailureMessage != nil },
+                set: { if !$0 { model.publishing.resumeFailureMessage = nil } }),
+            presenting: model.publishing.resumeFailureMessage
         ) { _ in
-            Button("OK", role: .cancel) { model.resumeFailureMessage = nil }
+            Button("OK", role: .cancel) { model.publishing.resumeFailureMessage = nil }
         } message: { message in
             Text(message)
         }
@@ -2007,7 +2007,7 @@ struct SiteWindow: View {
                     // Publish = create + the normal deploy path. deploySite() no-ops via its
                     // canRunDeploy guard when the runtime isn't available — the entry is already
                     // written draft: false and goes live with the next deploy (spec §3.3).
-                    if case .created = result, !draft { model.deploySite() }
+                    if case .created = result, !draft { model.publishing.deploySite() }
                     return result
                 }
             )

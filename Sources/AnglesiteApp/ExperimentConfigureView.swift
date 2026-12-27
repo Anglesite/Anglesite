@@ -6,7 +6,7 @@ import AnglesiteCore
 /// `model.step`'s associated `Draft` is the single source of truth for what's already set.
 struct ExperimentConfigureView: View {
     @Bindable var model: ExperimentStatsModel
-    /// Runs the site's one real deploy path — `SiteWindowModel.deploySite()`, threaded down from
+    /// Runs the site's one real deploy path — `SitePublishing.deploySite()`, threaded down from
     /// `SiteWindow`. Deliberately not a `DeployModel.deploy(...)` call assembled here: only
     /// `SiteWindowModel` can enumerate the site's full route set and its `Config/` directory, and
     /// getting either wrong corrupts the deployed-routes snapshot or the worker plan (#1518 C2).

@@ -18,7 +18,7 @@ public protocol CustomAnalyticsHTMLValidating: Sendable {
 public struct AstroHTMLValidator: CustomAnalyticsHTMLValidating, Sendable {
     /// Reached lazily, at the moment validation actually runs — never resolved eagerly at
     /// construction time — mirroring `DeployModel`/`PreviewModel.activeContainerControl()`
-    /// (`SiteWindowModel.swift`'s `deploySite()`), since the container may not have finished
+    /// (`SitePublishing.swift`'s `deploySite()`), since the container may not have finished
     /// booting yet when `PlistEditorModel` (and this validator) are created.
     public typealias ContainerControlProvider = @Sendable () async -> (siteID: String, control: any LocalContainerControl)?
 

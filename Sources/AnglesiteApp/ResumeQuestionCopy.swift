@@ -18,7 +18,7 @@ enum ResumeQuestionCopy {
         return String(localized: "Keep the Version from \(day) and Edit From There")
     }
 
-    static func message(_ question: SiteWindowModel.ResumeQuestion, now: Date = .now) -> String {
+    static func message(_ question: SitePublishing.ResumeQuestion, now: Date = .now) -> String {
         let when = ResumeDecision.recentWeekday(question.liveVersionDate, now: now)
             ?? question.liveVersionDate.formatted(.dateTime.month(.wide).day())
         let showing = question.newerWorkConfirmed

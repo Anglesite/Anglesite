@@ -105,9 +105,9 @@ struct PublishSiteAfterGoingBackTests {
         model.deploy = DeployModel(logCenter: LogCenter(), tokenAvailabilityOverride: { false })
         model.site = site
         model.preview.open(site: CurrentSite(site))
-        model.startInvisiblePublishing(for: CurrentSite(site))
-        defer { model.stopInvisiblePublishing() }
-        try await waitUntil("the site to be ready and paused") { model.canRunDeploy && model.isPublishingPaused }
+        model.publishing.start(for: CurrentSite(site))
+        defer { model.publishing.stop() }
+        try await waitUntil("the site to be ready and paused") { model.canRunDeploy && model.publishing.isPublishingPaused }
 
         try await body(model)
     }
@@ -115,35 +115,35 @@ struct PublishSiteAfterGoingBackTests {
     @Test("Publish Site asks first, and publishes when the owner chooses their newer changes")
     func asksFirst() async throws {
         try await withPausedSite(wentBack) { model in
-            model.deploySite()
-            try await waitUntil("the question") { model.resumeQuestion != nil }
+            model.publishing.deploySite()
+            try await waitUntil("the question") { model.publishing.resumeQuestion != nil }
 
-            let question = try #require(model.resumeQuestion)
+            let question = try #require(model.publishing.resumeQuestion)
             #expect(question.liveVersionDate == Self.monday, "names the version visitors see, not the copy")
             #expect(question.publishesSite)
             #expect(!model.deploy.tokenPromptPresented, "nothing is published before the answer")
 
-            model.publishNewerChanges(question)
+            model.publishing.publishNewerChanges(question)
             try await waitUntil("the publish") { model.deploy.tokenPromptPresented }
-            #expect(model.resumeQuestion == nil)
+            #expect(model.publishing.resumeQuestion == nil)
         }
     }
 
     @Test("a plain pause publishes without asking")
     func plainPause() async throws {
         try await withPausedSite([entry("v1"), entry("v2")]) { model in
-            model.deploySite()
+            model.publishing.deploySite()
             try await waitUntil("the publish") { model.deploy.tokenPromptPresented }
-            #expect(model.resumeQuestion == nil)
+            #expect(model.publishing.resumeQuestion == nil)
         }
     }
 
     @Test("gone back, but with no newer work, publishes without asking")
     func noNewerWork() async throws {
         try await withPausedSite(wentBack, builtFromCurrentFiles: true) { model in
-            model.deploySite()
+            model.publishing.deploySite()
             try await waitUntil("the publish") { model.deploy.tokenPromptPresented }
-            #expect(model.resumeQuestion == nil)
+            #expect(model.publishing.resumeQuestion == nil)
         }
     }
 
@@ -152,19 +152,19 @@ struct PublishSiteAfterGoingBackTests {
         try await withPausedSite(wentBack) { model in
             var sheetShowing = true
             var checked = false
-            model.isSheetShowing = { checked = true; return sheetShowing }
-            if publishesSite { model.deploySite() } else { model.resumePublishing() }
+            model.publishing.isSheetShowing = { checked = true; return sheetShowing }
+            if publishesSite { model.publishing.deploySite() } else { model.publishing.resumePublishing() }
             try await waitUntil("the sheet check") { checked }
-            #expect(model.resumeQuestion == nil)
+            #expect(model.publishing.resumeQuestion == nil)
             #expect(!model.deploy.tokenPromptPresented)
 
             sheetShowing = false
             // Again on each pass: the command that is still finishing ignores a repeat.
             try await waitUntil("the question") {
-                model.sheetDidClose()
-                return model.resumeQuestion != nil
+                model.publishing.sheetDidClose()
+                return model.publishing.resumeQuestion != nil
             }
-            #expect(model.resumeQuestion?.publishesSite == publishesSite)
+            #expect(model.publishing.resumeQuestion?.publishesSite == publishesSite)
             #expect(!model.deploy.tokenPromptPresented)
         }
     }
@@ -173,12 +173,12 @@ struct PublishSiteAfterGoingBackTests {
     func experimentStart() async throws {
         try await withPausedSite(wentBack) { model in
             let source = try #require(model.site).sourceDirectory
-            #expect(model.publishSiteMayAskFirst, "also before the history has been read")
-            let reason = try #require(model.experimentPublishUnavailableReason(sourceDirectory: source))
+            #expect(model.publishing.publishSiteMayAskFirst, "also before the history has been read")
+            let reason = try #require(model.publishing.experimentPublishUnavailableReason(sourceDirectory: source))
             #expect(reason.contains("earlier version"))
         }
         try await withPausedSite([entry("v1"), entry("v2")]) { model in
-            try await waitUntil("the history to be read") { !model.publishSiteMayAskFirst }
+            try await waitUntil("the history to be read") { !model.publishing.publishSiteMayAskFirst }
         }
     }
 }
