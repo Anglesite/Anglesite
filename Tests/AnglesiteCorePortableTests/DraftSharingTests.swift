@@ -391,13 +391,14 @@ struct DraftSharingTests {
     private static func runScript(
         in package: AnglesitePackage, installed: Bool = true
     ) async throws -> (status: Int32, output: String) {
-        let cf = package.sourceURL.appendingPathComponent("node_modules/.bin/cf")
+        let home = package.url.appendingPathComponent("home", isDirectory: true)
+        let cf = home.appendingPathComponent("publish-tool/node_modules/cf/bin/cf")
         if installed {
             try FileManager.default.createDirectory(at: cf.deletingLastPathComponent(), withIntermediateDirectories: true)
             try """
                 #!/bin/sh
                 echo "$(basename "$PWD"): cf $*"
-                echo "stdin:$(cat)"
+                echo "stdin:$(cat) delegation:$CF_DELEGATION"
                 ls -A
                 cat cloudflare.config.ts
                 """.write(to: cf, atomically: true, encoding: .utf8)
@@ -407,7 +408,8 @@ struct DraftSharingTests {
             source: "test", executable: URL(fileURLWithPath: "/usr/bin/env"),
             arguments: CloudflareInvocation.draftUploadArgv(
                 config: try DraftSharing.config(workerName: "my-site"), previewName: "k7mq2w9xbd"),
-            environment: ["PATH": "/usr/bin:/bin"], currentDirectoryURL: package.sourceURL, logCenter: LogCenter())
+            environment: ["PATH": "/usr/bin:/bin", "ANGLESITE_HOME": home.path],
+            currentDirectoryURL: package.sourceURL, logCenter: LogCenter())
         return (result.exitCode, result.stdout)
     }
 
@@ -429,8 +431,9 @@ struct DraftSharingTests {
         #expect(result.status == 0)
         #expect(result.output == """
             draft: cf previews deploy ../../dist --preview-name k7mq2w9xbd
-            stdin:
+            stdin: delegation:1
             cloudflare.config.ts
+            node_modules
             \(try DraftSharing.config(workerName: "my-site"))
             """)
         #expect(!CloudflareInvocation.draftUploadScript.contains("cf\" deploy"))
@@ -443,7 +446,7 @@ struct DraftSharingTests {
         defer { try? FileManager.default.removeItem(at: package.url) }
         let missing = try await Self.runScript(in: package, installed: false)
         #expect(CloudflareInvocation.stopReason(exitCode: missing.status, output: missing.output)
-            == CloudflareInvocation.cfMissingReason)
+            == CloudflareInvocation.toolMissingReason)
         try FileManager.default.createDirectory(
             at: package.sourceURL.appendingPathComponent("node_modules/@astrojs/cloudflare"), withIntermediateDirectories: true)
         let adapter = try await Self.runScript(in: package)
