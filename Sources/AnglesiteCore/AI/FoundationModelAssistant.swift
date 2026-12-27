@@ -144,7 +144,7 @@ public actor FoundationModelAssistant: ConversationalAssistant {
     /// on this actor (window-lifetime, stateless), the interview is conversation-lifetime mutable
     /// state (#665) — it survives session trims (``trimSessionIfNeeded(current:context:)`` must
     /// not reset an in-flight interview) and is cleared only by ``resetSession()``. Deliberately
-    /// a *separate* instance from the GUI sheet's `SiteWindowModel.designInterviewModel`: each
+    /// a *separate* instance from the GUI sheet's `SiteAssistants.designInterviewModel`: each
     /// front door owns its own conversation, and sharing would pop the sheet from a chat turn.
     private var designInterviewModel: DesignInterviewModel?
     private let logger = Logger(subsystem: "io.dwk.anglesite", category: "FoundationModelAssistant")

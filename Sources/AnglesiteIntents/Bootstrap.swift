@@ -31,7 +31,7 @@ public enum AnglesiteIntents {
     /// missed it — emission is idempotent (the indexer dedups by id set).
     ///
     /// - Returns: The ``ContentSpotlightIndexer`` wired to `contentGraph`, so the app can hand it
-    ///   to surfaces that probe index state (the Siri-readiness checks in `SiteWindowModel`).
+    ///   to surfaces that probe index state (the Siri-readiness checks in `SiteAssistants`).
     ///   Discardable for callers that only need the side-effectful registrations.
     @discardableResult
     public static func bootstrap(contentGraph: SiteContentGraph) async -> ContentSpotlightIndexer {

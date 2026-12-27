@@ -339,6 +339,23 @@ extension SiteWindowModelTests {
         #expect(!undoManager.canUndo)
     }
 
+    @Test("the assistant sheets register ⌘Z in this window, and start on the page it shows")
+    func assistantsReachTheWindow() {
+        let model = makeModel()
+        let undoManager = UndoManager()
+        undoManager.groupsByEvent = false
+        model.windowUndoManager = undoManager
+
+        model.assistants.registerUndo(ContentUndoCoordinator.Mutation(
+            relativePath: "src/pages/about.astro", before: "old", after: "new",
+            actionName: "Review Copy"))
+        #expect(undoManager.canUndo)
+
+        #expect(model.assistants.activeRoute() == nil)
+        model.preview.navigate(toRoute: "/about/")
+        #expect(model.assistants.activeRoute() == "/about/")
+    }
+
     @Test("a failed delete reopens the editor it closed")
     func failedDeleteReopensEditor() async throws {
         let root = FileManager.default.temporaryDirectory
@@ -605,125 +622,6 @@ extension SiteWindowModelTests {
         )
     }
 
-    @Test("presentDesignInterview builds a fresh model from the open site, defaulting business type to empty when the site has no .site-config")
-    func presentDesignInterviewBuildsModel() {
-        let model = makeModel()
-        model.site = siteWithNonexistentPackage()
-
-        model.presentDesignInterview()
-
-        #expect(model.designInterviewModel != nil)
-        #expect(model.designInterviewModel?.draft.businessType == "")
-    }
-
-    @Test("presentDesignInterview no-ops when there is no open site")
-    func presentDesignInterviewNoSiteIsNoOp() {
-        let model = makeModel()
-
-        model.presentDesignInterview()
-
-        #expect(model.designInterviewModel == nil)
-    }
-
-    @Test("presentDesignInterview doesn't replace an already-presented model")
-    func presentDesignInterviewDoesNotReplaceExisting() {
-        let model = makeModel()
-        model.site = siteWithNonexistentPackage()
-        model.presentDesignInterview()
-        let first = model.designInterviewModel
-
-        model.presentDesignInterview()
-
-        #expect(model.designInterviewModel === first)
-    }
-
-    @Test("canOpenThemeApplyWizard requires both an open site and a resolvable bundled template")
-    func canOpenThemeApplyWizardTracksSite() {
-        let model = makeModel()
-        #expect(model.canOpenThemeApplyWizard == false)
-
-        model.site = siteWithNonexistentPackage()
-        // No bundled/override template resolves in this test process, so a site alone must not
-        // enable the menu item — the #1181 review flagged the earlier version of this check
-        // (`site != nil` only) for exactly that drift: enabled, but a click silently no-ops.
-        #expect(model.canOpenThemeApplyWizard == false)
-    }
-
-    @Test("openThemeApplyWizard no-ops when there is no open site")
-    func openThemeApplyWizardNoSiteIsNoOp() {
-        let model = makeModel()
-
-        model.openThemeApplyWizard()
-
-        #expect(model.themeApplyWizardModel == nil)
-    }
-
-    @Test("openThemeApplyWizard no-ops when the bundled template can't be resolved")
-    func openThemeApplyWizardNoTemplateIsNoOp() throws {
-        let model = makeModel()
-        model.site = siteWithNonexistentPackage()
-        let (settings, cleanup) = makeIsolatedSettings()
-        defer { cleanup() }
-        let bareDir = FileManager.default.temporaryDirectory
-            .appendingPathComponent("theme-apply-wizard-bare-\(UUID().uuidString)")
-        try FileManager.default.createDirectory(at: bareDir, withIntermediateDirectories: true)
-        defer { try? FileManager.default.removeItem(at: bareDir) }
-        settings.templatePathOverride = bareDir // exists, but isn't a template directory
-
-        model.openThemeApplyWizard(settings: settings)
-
-        #expect(model.themeApplyWizardModel == nil)
-    }
-
-    @Test("openThemeApplyWizard builds a fresh model from the open site when the template resolves")
-    func openThemeApplyWizardBuildsModel() throws {
-        let model = makeModel()
-        model.site = siteWithNonexistentPackage()
-        let (settings, cleanup) = makeIsolatedSettings()
-        defer { cleanup() }
-        let template = try makeFixtureThemeTemplate()
-        defer { try? FileManager.default.removeItem(at: template) }
-        settings.templatePathOverride = template
-
-        model.openThemeApplyWizard(settings: settings)
-
-        #expect(model.themeApplyWizardModel != nil)
-        #expect(model.themeApplyWizardModel?.catalog.themes.map(\.id) == ["classic"])
-        #expect(model.themeApplyWizardModel?.businessType == "")
-    }
-
-    /// An isolated `AppSettings` backed by its own `UserDefaults` suite, mirroring
-    /// `TemplateRuntimeTests`' setup — never mutate `AppSettings.shared` directly, since that's a
-    /// real singleton other tests/suites could observe.
-    private func makeIsolatedSettings() -> (AppSettings, cleanup: () -> Void) {
-        let scratch = TemporaryUserDefaults()
-        return (AppSettings(defaults: scratch.defaults), scratch.cleanup)
-    }
-
-    /// A minimal on-disk template — `scripts/themes.ts` (what `TemplateRuntime.isTemplateDirectory`
-    /// checks for) plus `scripts/themes.json` (what `ThemeCatalog.load` actually reads) — good
-    /// enough for `openThemeApplyWizard` to resolve a real one-theme catalog.
-    private func makeFixtureThemeTemplate() throws -> URL {
-        let root = FileManager.default.temporaryDirectory
-            .appendingPathComponent("theme-apply-wizard-\(UUID().uuidString)")
-        let scriptsDir = root.appendingPathComponent("scripts", isDirectory: true)
-        try FileManager.default.createDirectory(at: scriptsDir, withIntermediateDirectories: true)
-        try Data("export const THEMES".utf8).write(to: scriptsDir.appendingPathComponent("themes.ts"))
-        let themesJSON = """
-        [
-          {
-            "id": "classic",
-            "displayName": "Classic",
-            "description": "Traditional, trustworthy, professional",
-            "bestFor": ["legal"],
-            "vars": { "color-primary": "#1e3a5f", "color-accent": "#c8a951" }
-          }
-        ]
-        """
-        try Data(themesJSON.utf8).write(to: scriptsDir.appendingPathComponent("themes.json"))
-        return root
-    }
-
     @Test("applyPendingDesignInterviewRequest presents the sheet when a request is pending for this site")
     func applyPendingDesignInterviewRequestConsumesPendingRequest() {
         let model = makeModel()
@@ -732,7 +630,7 @@ extension SiteWindowModelTests {
 
         model.applyPendingDesignInterviewRequest(for: "site-a")
 
-        #expect(model.designInterviewModel != nil)
+        #expect(model.assistants.designInterviewModel != nil)
     }
 
     @Test("applyPendingDesignInterviewRequest no-ops when nothing is pending for this site")
@@ -743,7 +641,7 @@ extension SiteWindowModelTests {
 
         model.applyPendingDesignInterviewRequest(for: "site-a")
 
-        #expect(model.designInterviewModel == nil)
+        #expect(model.assistants.designInterviewModel == nil)
     }
 
     /// #660: `loadAndStart` should warm the content graph at site-open rather than leaving
