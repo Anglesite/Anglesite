@@ -1,4 +1,5 @@
 import type { BlockTyping } from "./block-typing.js";
+import { codeLines } from "./rich-text.js";
 import type { RichTextEditor } from "./rich-text.js";
 import type { CleanPaste, Lost } from "./paste-cleaner.js";
 import { cleanHtml, cleanText } from "./paste-cleaner.js";
@@ -50,13 +51,16 @@ export class PasteHandler {
     const el = this.#richText.activeElement;
     // A page shows no space at the ends of a block, but one between two words that a paste joins.
     const space = (isThere: boolean): Text[] => (isThere ? [this.#doc.createTextNode(" ")] : []);
-    if (blocks.length === 0 && /^[ \u00a0]+$/.test(text)) this.#richText.insert(space(true));
-    if (blocks.length > 0 && el) {
+    if (el?.closest("pre")) {
+      // Each space and line end counts in code.
+      const code = text.replace(/\r\n?/g, "\n") || blocks.map((block) => block.textContent).join("\n");
+      if (code !== "") this.#richText.insert([this.#doc.createTextNode(code)]);
+    } else if (blocks.length === 0 && /^[ \u00a0]+$/.test(text)) {
+      this.#richText.insert(space(true));
+    } else if (blocks.length > 0 && el) {
       const [only] = blocks;
       const isInText = blocks.length === 1 && (only!.localName === "p" || (/^h[1-6]$/.test(only!.localName) && el.textContent?.trim() !== ""));
-      // Lines and spaces count in code.
-      if (el.closest("pre")) this.#richText.insert([this.#doc.createTextNode(text.replace(/\r\n?/g, "\n"))]);
-      else if (isInText) {
+      if (isInText) {
         const walker = this.#doc.createTreeWalker(only!, 4 /* NodeFilter.SHOW_TEXT */);
         const texts: Text[] = [];
         while (walker.nextNode()) texts.push(walker.currentNode as Text);
@@ -82,7 +86,7 @@ export class PasteHandler {
       return inside.length > 0 ? inside : [block];
     });
     return texts.flatMap((text, i) => {
-      const nodes = Array.from(text.childNodes).filter((node) => !["UL", "OL"].includes(node.nodeName));
+      const nodes = text.localName === "pre" ? codeLines(text.textContent ?? "", this.#doc) : Array.from(text.childNodes).filter((node) => !["UL", "OL"].includes(node.nodeName));
       return i > 0 && nodes.length > 0 ? [this.#doc.createElement("br"), ...nodes] : nodes;
     });
   }

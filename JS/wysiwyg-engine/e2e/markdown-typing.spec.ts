@@ -80,3 +80,32 @@ test("bold, italic and code end where their marks end, with plain spaces around 
     ["p", "text:so ", "strong:very big", "text: and ", "em:odd", "text:, ", "code:x", "text: too"],
   ]);
 });
+
+test("a code block from three backticks keeps its lines and spaces, and Return on an empty line ends it", async ({ page }) => {
+  await page.keyboard.type("```if (a) {");
+  await page.keyboard.press("Enter");
+  await page.keyboard.press("Tab");
+  await page.keyboard.type("b()  // c");
+  await page.keyboard.press("Enter");
+  await page.keyboard.press("Backspace");
+  await page.keyboard.press("Backspace");
+  await page.keyboard.type("}");
+  await page.keyboard.press("Enter");
+  await page.keyboard.press("Enter");
+  await page.keyboard.type("Thanks");
+  const code = "if (a) {\n  b()  // c\n}";
+  await expect(page.locator("#canvas > pre + p")).toHaveText("Thanks");
+  expect(await page.locator("#canvas > pre > code").evaluate((el) => el.textContent)).toBe(code);
+  await expect.poll(() => saved(page)).toEqual([["pre", `code:${code}`], ["p", "text:Thanks"]]);
+});
+
+test("a code block that is emptied can be typed in again, and Backspace makes it a paragraph", async ({ page }) => {
+  await page.keyboard.type("```a");
+  await page.keyboard.press("Backspace");
+  await page.keyboard.type("b");
+  await expect.poll(() => saved(page)).toEqual([["pre", "code:b"]]);
+  await page.keyboard.press("Backspace");
+  await page.keyboard.press("Backspace");
+  await page.keyboard.type("c");
+  await expect.poll(() => saved(page)).toEqual([["p", "text:c"]]);
+});

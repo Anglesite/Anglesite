@@ -52,6 +52,7 @@ const src = safeSrc(requestedSrc);
 const text = alt?.trim();
 const dimension = (value: unknown) => (Number.isInteger(value) && (value as number) > 0 ? (value as number) : undefined);
 ---
+{!src && import.meta.env.DEV && <p class="gallery-notice">This picture shows once you choose its file.</p>}
 {src && (
   <figure class="gallery-item">
     <a class="gallery-link" href={src}>
@@ -70,6 +71,14 @@ const dimension = (value: unknown) => (Number.isInteger(value) && (value as numb
 )}
 
 <style>
+  .gallery-notice {
+    margin: 0;
+    padding: calc(var(--spacing-unit) * 3) calc(var(--spacing-unit) * 4);
+    border: 1px dashed var(--color-text-muted);
+    border-radius: var(--radius-md);
+    color: var(--color-text);
+  }
+
   .gallery-item {
     margin: 0;
   }

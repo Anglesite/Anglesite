@@ -1,16 +1,12 @@
 import AnglesiteCore
 import Foundation
 
-/// The blocks in the block editor's `/` menu (#2831): the text blocks, which the page can show at once,
-/// then the same components as the Insert menu.
+/// The blocks that each site has (#2831), in the owner's language. `WYSIWYGBlockPalette` adds the site's
+/// own ones.
 enum WYSIWYGSlashMenuItems {
-    static func all(palette: [WYSIWYGBlockPaletteEntry]) -> [WYSIWYGSlashMenuItem] {
-        textItems + palette.filter { $0.kind != .text }.map(item(for:))
-    }
-
-    /// What a text can become: the text blocks, without the line.
+    /// What a text can become, and be made back from: not a line, a table or code.
     static var turnIntoItems: [WYSIWYGSlashMenuItem] {
-        textItems.filter { $0.id != "hr" }
+        textItems.filter { !["hr", "table", "pre"].contains($0.id) }
     }
 
     /// The blocks of a text. A post, which is Markdown, has these only.
@@ -42,9 +38,17 @@ enum WYSIWYGSlashMenuItems {
                 symbolName: "text.quote",
                 block: .init(kind: .element, componentName: "blockquote", children: [.init(kind: .text, componentName: "p")])),
             WYSIWYGSlashMenuItem(
+                id: "pre", title: String(localized: "Code Block", comment: "Block editor / menu: lines of computer code, shown as they are typed."),
+                keywords: words(String(localized: "code, preformatted", comment: "Block editor / menu: other words that find Code Block. Give the words an owner may type in your language, with commas.")),
+                symbolName: "curlybraces", block: .init(kind: .text, componentName: "pre")),
+            WYSIWYGSlashMenuItem(
                 id: "hr", title: String(localized: "Divider", comment: "Block editor / menu: a line across the page between two parts."),
                 keywords: words(String(localized: "line, separator", comment: "Block editor / menu: other words that find Divider. Give the words an owner may type in your language, with commas.")),
                 symbolName: "minus", block: .init(kind: .element, componentName: "hr")),
+            WYSIWYGSlashMenuItem(
+                id: "table", title: String(localized: "Table"),
+                keywords: words(String(localized: "rows, columns", comment: "Block editor / menu: other words that find Table. Give the words an owner may type in your language, with commas.")),
+                symbolName: "tablecells", block: table),
         ]
     }
 
@@ -52,19 +56,32 @@ enum WYSIWYGSlashMenuItems {
         .init(kind: .element, componentName: tag, children: [.init(kind: .text, componentName: "li")])
     }
 
-    private static func item(for entry: WYSIWYGBlockPaletteEntry) -> WYSIWYGSlashMenuItem {
-        let isPicture = entry.componentName == "img"
-        return WYSIWYGSlashMenuItem(
-            id: entry.componentName, title: entry.displayName,
-            keywords: isPicture
-                ? words(String(localized: "picture, photo", comment: "Block editor / menu: other words that find Image. Give the words an owner may type in your language, with commas."))
-                : [],
-            symbolName: isPicture ? "photo" : "square.on.square",
-            // The page model reports a plain tag as an element. The engine pairs the new block with
-            // the one in the answer, so the two kinds must be the same.
-            block: .init(
-                kind: entry.manifestName == nil ? .element : entry.kind, componentName: entry.componentName,
-                manifestName: entry.manifestName))
+    /// The page model reports a plain tag as an element. The engine pairs the new block with the one in
+    /// the answer, so the two kinds must be the same.
+    static var image: WYSIWYGSlashMenuItem {
+        WYSIWYGSlashMenuItem(
+            id: "img", title: String(localized: "Image"),
+            keywords: words(String(localized: "picture, photo", comment: "Block editor / menu: other words that find Image. Give the words an owner may type in your language, with commas.")),
+            symbolName: "photo", block: .init(kind: .element, componentName: "img"))
+    }
+
+    /// Insert ▸ Heading has all six levels. The other lists have the two that a page needs most.
+    static func heading(_ level: Int) -> WYSIWYGSlashMenuItem {
+        WYSIWYGSlashMenuItem(
+            id: "h\(level)", title: String(localized: "Heading \(level)"), symbolName: "textformat.size",
+            block: .init(kind: .text, componentName: "h\(level)"))
+    }
+
+    /// Two columns, with a row for their names and one empty row.
+    private static var table: WYSIWYGSlashMenuItem.Block {
+        func row(_ cell: String) -> WYSIWYGSlashMenuItem.Block {
+            let cell = WYSIWYGSlashMenuItem.Block(kind: .text, componentName: cell)
+            return .init(kind: .element, componentName: "tr", children: [cell, cell])
+        }
+        return .init(kind: .element, componentName: "table", children: [
+            .init(kind: .element, componentName: "thead", children: [row("th")]),
+            .init(kind: .element, componentName: "tbody", children: [row("td")]),
+        ])
     }
 
     private static func words(_ list: String) -> [String] {

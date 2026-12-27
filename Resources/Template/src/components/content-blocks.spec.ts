@@ -465,6 +465,17 @@ describe("Tabs", () => {
 });
 
 describe("GalleryImage", () => {
+  afterEach(() => {
+    vi.unstubAllEnvs();
+  });
+
+  it("in the edit preview, says what to choose in place of the picture", async () => {
+    const html = await render("GalleryImage", { alt: "x" }, "");
+    expect(html).toMatch(/<p class="gallery-notice[^"]*"[^>]*>This picture shows once you choose its file\.<\/p>/);
+    expect(html).not.toContain("<img");
+    expect(await render("GalleryImage", { src: "/images/a.jpg", alt: "x" }, "")).not.toContain("gallery-notice");
+  });
+
   it("is a figure whose thumbnail links to the full picture, lazy-loaded", async () => {
     const html = await render("GalleryImage", { src: "/images/kitchen.jpg", alt: "The new kitchen", caption: "After", width: 1200, height: 900 }, "");
     expect(html).toMatch(/<figure class="gallery-item[^"]*"/);
@@ -484,7 +495,8 @@ describe("GalleryImage", () => {
     }
   });
 
-  it("renders nothing for a source that isn't this site or http(s)", async () => {
+  it("on the published site, renders nothing for a source that isn't this site or http(s)", async () => {
+    publishedSite();
     for (const src of [
       "javascript:alert(1)", "JavaScript:alert(1)", "//evil.example/a.jpg", "data:image/png;base64,AAAA", "", undefined,
       // The URL parser reads "\\" as "/" and drops tabs and newlines: each of these is another site.

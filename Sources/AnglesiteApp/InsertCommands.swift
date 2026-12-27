@@ -4,10 +4,8 @@ import UniformTypeIdentifiers
 import AnglesiteCore
 
 /// The Insert menu (menu-bar spec §2.4). Every item emits semantic HTML/MDX into the page
-/// source through the Component Editor write path (#496) — the menu is grammar, the editor
-/// is the pen — so the whole menu enables wholesale when that write path lands. Until then
-/// everything but New Component… is a PlannedItem. Rich blocks (Table…Navigation) are flat
-/// disabled items here; their variant submenus arrive with the component library.
+/// source: the menu is grammar, the editor is the pen. The blocks work in the page editor, and
+/// those that Markdown has a mark for in a post too (#2831). The rest are PlannedItems.
 struct InsertCommands: Commands {
     @FocusedValue(\.newContentActions) private var actions
     @FocusedValue(\.preview) private var preview
@@ -16,6 +14,36 @@ struct InsertCommands: Commands {
     /// the Component submenu below (#1225 Task 12). `nil` (no palette entries shown) whenever
     /// edit mode is off, same as `preview` itself being unfocused.
     private var wysiwygCanvas: WYSIWYGCanvasController? { preview?.wysiwygCanvas }
+
+    /// The Markdown editor, when it has the keyboard: then a block goes in it, and not on the page
+    /// beside it.
+    private var markdownController: MarkdownEditorController? {
+        if case .markdown(let box) = EditorFocusRegistry.shared.active { return box.value }
+        return nil
+    }
+
+    /// The site's own block for a menu item, such as its video player.
+    private func siteBlock(_ componentName: String) -> WYSIWYGSlashMenuItem? {
+        wysiwygCanvas?.blockPalette.first { $0.componentName == componentName }?.item
+    }
+
+    /// One block of the menu, such as Heading 2. Gray where the editor that has the keyboard can't add it.
+    private func block(_ title: LocalizedStringKey, _ item: WYSIWYGSlashMenuItem?) -> some View {
+        Button(title) {
+            guard let item else { return }
+            if let markdownController {
+                markdownController.insertBlock?(item.id)
+            } else if let wysiwygCanvas {
+                Task { await wysiwygCanvas.insertBlock(item) }
+            }
+        }
+        .disabled(item == nil || (markdownController == nil ? wysiwygCanvas == nil : item?.block.manifestName != nil))
+    }
+
+    /// One of the blocks that each site has, by its tag.
+    private func textBlock(_ title: LocalizedStringKey, _ tag: String) -> some View {
+        block(title, WYSIWYGSlashMenuItems.textItems.first { $0.id == tag })
+    }
 
     /// `Insert ▸ Image…`'s action: pick a file, write it through the same `insert-image` op the
     /// preview pane's native `.onDrop` (drop away from any picture, #1588) uses, via the focused
@@ -146,11 +174,7 @@ struct InsertCommands: Commands {
 
                 if let canvas = wysiwygCanvas {
                     Divider()
-                    ForEach(canvas.blockPalette) { entry in
-                        Button(entry.displayName) {
-                            Task { await canvas.insertBlock(entry) }
-                        }
-                    }
+                    WYSIWYGBlockMenuItems(canvas: canvas, groups: [.block, .effect])
                 }
             }
 
@@ -161,22 +185,22 @@ struct InsertCommands: Commands {
             PlannedItem("Figure")
 
             Menu("Heading") {
-                PlannedItem("Heading 1")
-                PlannedItem("Heading 2")
-                PlannedItem("Heading 3")
-                PlannedItem("Heading 4")
-                PlannedItem("Heading 5")
-                PlannedItem("Heading 6")
+                block("Heading 1", WYSIWYGSlashMenuItems.heading(1))
+                block("Heading 2", WYSIWYGSlashMenuItems.heading(2))
+                block("Heading 3", WYSIWYGSlashMenuItems.heading(3))
+                block("Heading 4", WYSIWYGSlashMenuItems.heading(4))
+                block("Heading 5", WYSIWYGSlashMenuItems.heading(5))
+                block("Heading 6", WYSIWYGSlashMenuItems.heading(6))
             }
 
-            PlannedItem("Paragraph")
-            PlannedItem("Horizontal Rule")
-            PlannedItem("Preformatted Text")
-            PlannedItem("Blockquote")
+            textBlock("Paragraph", "p")
+            textBlock("Horizontal Rule", "hr")
+            textBlock("Preformatted Text", "pre")
+            textBlock("Blockquote", "blockquote")
 
             Menu("List") {
-                PlannedItem("Ordered")
-                PlannedItem("Unordered")
+                textBlock("Ordered", "ol")
+                textBlock("Unordered", "ul")
                 PlannedItem("Association")
                 Divider()
                 PlannedItem("List Item")
@@ -184,15 +208,15 @@ struct InsertCommands: Commands {
 
             Divider()
 
-            PlannedItem("Table")
+            textBlock("Table", "table")
             Button("Image…") {
                 guard let preview else { return }
                 Task { await InsertCommands.insertImage(into: preview) }
             }
             .disabled(preview == nil)
-            PlannedItem("Video")
-            PlannedItem("Audio")
-            PlannedItem("Image Gallery")
+            block("Video", siteBlock("VideoPlayer"))
+            block("Audio", siteBlock("AudioPlayer"))
+            block("Image Gallery", siteBlock("Gallery"))
             PlannedItem("Form")
             PlannedItem("Navigation")
 

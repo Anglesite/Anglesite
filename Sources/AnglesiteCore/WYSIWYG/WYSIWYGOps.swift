@@ -285,6 +285,10 @@ public struct BlockModel: Codable, Equatable, Sendable {
     /// makes up an id for a new block, and the sidecar then numbers the blocks in page order. The
     /// parent comes before the change, so it keeps its id. `nil` when `op` placed no block `id`.
     public func placedId(of id: BlockId, by op: Op, on before: BlockModel) -> BlockId? {
+        if case .insertBlock(let parentId, let slot, let index, id, _) = op {
+            let siblings = children(of: parentId, slot: slot)
+            return siblings.indices.contains(index) ? siblings[index] : nil
+        }
         guard case .replaceBlocks(let parentId, let slot, let removed, let inserted) = op,
               let first = removed.first,
               let index = before.children(of: parentId, slot: slot).firstIndex(of: first.id)

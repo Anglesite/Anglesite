@@ -500,9 +500,9 @@ struct SiteWindow: View {
     }
 
     /// The shell Insert menu's items, rebuilt on every menu open by
-    /// `SiteShellToolbarDelegate.menuNeedsUpdate(_:)` because the Blocks section depends on live
+    /// `SiteShellToolbarDelegate.menuNeedsUpdate(_:)` because the blocks depend on live
     /// WYSIWYG canvas state. Mirrors `toolbarItemContent(.insert, site:)`'s SwiftUI `Menu` item
-    /// for item — same three commands, same `Section("Blocks")` over the same
+    /// for item — same three commands, same sections over the same
     /// `WYSIWYGCanvasController.blockPalette`. `static` so it stays out of `shellChrome`'s
     /// type-checking budget.
     @MainActor
@@ -532,16 +532,20 @@ struct SiteWindow: View {
                 keyEquivalent: ""))
         }
         for item in items { item.target = actions }
-        guard !blockPalette.isEmpty else { return items }
-        items.append(NSMenuItem.sectionHeader(title: String(localized: "Blocks")))
-        for entry in blockPalette {
-            let blockItem = NSMenuItem(
-                title: entry.displayName,
-                action: #selector(ShellInsertMenuActions.insertBlock(_:)),
-                keyEquivalent: "")
-            blockItem.target = actions
-            blockItem.representedObject = entry
-            items.append(blockItem)
+        for group in WYSIWYGBlockPaletteEntry.Group.allCases {
+            let entries = blockPalette.filter { $0.group == group }
+            guard !entries.isEmpty else { continue }
+            items.append(NSMenuItem.sectionHeader(title: group.title))
+            for entry in entries {
+                let blockItem = NSMenuItem(
+                    title: entry.displayName,
+                    action: #selector(ShellInsertMenuActions.insertBlock(_:)),
+                    keyEquivalent: "")
+                blockItem.target = actions
+                blockItem.toolTip = entry.details.isEmpty ? nil : entry.details
+                blockItem.representedObject = entry
+                items.append(blockItem)
+            }
         }
         return items
     }
@@ -566,13 +570,7 @@ struct SiteWindow: View {
                     Button("New Collection Entry…") { newCollection() }
                 }
                 if let canvas = model.preview.wysiwygCanvas {
-                    Section("Blocks") {
-                        ForEach(canvas.blockPalette) { entry in
-                            Button(entry.displayName) {
-                                Task { await canvas.insertBlock(entry) }
-                            }
-                        }
-                    }
+                    WYSIWYGBlockMenuItems(canvas: canvas)
                 }
             } label: {
                 Label("Insert", systemImage: "plus")
@@ -1049,7 +1047,7 @@ struct SiteWindow: View {
         actions.onNewCollection = { newContentActions?.newCollection?() }
         actions.onInsertBlock = { entry in
             guard let canvas = model.preview.wysiwygCanvas else { return }
-            Task { await canvas.insertBlock(entry) }
+            Task { await canvas.insertBlock(entry.item) }
         }
 
         return SiteShellView(
@@ -1132,7 +1130,7 @@ struct SiteWindow: View {
                         // canvas rather than an auxiliary content panel.
                         if showWYSIWYGPalette, model.preview.isEditModeEnabled {
                             WYSIWYGPaletteView(entries: model.preview.wysiwygCanvas?.blockPalette ?? []) { entry in
-                                Task { await model.preview.wysiwygCanvas?.insertBlock(entry) }
+                                Task { await model.preview.wysiwygCanvas?.insertBlock(entry.item) }
                             }
                             .frame(width: 220)
                             .transition(reduceMotion

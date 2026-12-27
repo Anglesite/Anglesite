@@ -1,3 +1,5 @@
+import { codeLines } from "./rich-text.js";
+
 /** What a paste can bring that a page's text can't hold. The note after the paste names it. */
 export type Lost = "pictures" | "media" | "tables";
 
@@ -84,7 +86,9 @@ class PasteCleaner {
     if (loose && this.#looseItem(el, loose, marks, place)) return;
     const { holder } = place;
     this.#endLine(place);
-    if (!holder) {
+    if (!holder && tag === "pre") {
+      place.text?.append(...codeLines(codeText(el), this.#doc));
+    } else if (!holder) {
       this.#children(el, marks, place);
     } else if (tag === "hr") {
       holder.append(this.#doc.createElement("hr"));
@@ -154,9 +158,7 @@ class PasteCleaner {
   }
 
   #code(el: HTMLElement, holder: ParentNode): void {
-    const copy = el.cloneNode(true) as HTMLElement;
-    for (const lineBreak of Array.from(copy.querySelectorAll("br"))) lineBreak.replaceWith("\n");
-    const text = (copy.textContent ?? "").replace(/^\n|\s+$/g, "");
+    const text = codeText(el);
     if (text === "") return;
     const pre = this.#doc.createElement("pre");
     const code = this.#doc.createElement("code");
@@ -294,6 +296,13 @@ function wordListItem(el: HTMLElement): LooseItem | null {
   const isNumber = /^\s*\(?\w{1,3}[.)]/.test(mark?.textContent ?? "");
   mark?.remove();
   return { tag: isNumber ? "ol" : "ul", level: Number(/level(\d)/i.exec(name)?.[1] ?? 1) };
+}
+
+/** The text of a copied code block, without the empty lines at its end. */
+function codeText(pre: HTMLElement): string {
+  const copy = pre.cloneNode(true) as HTMLElement;
+  for (const lineBreak of Array.from(copy.querySelectorAll("br"))) lineBreak.replaceWith("\n");
+  return (copy.textContent ?? "").replace(/^\n|\s+$/g, "");
 }
 
 const endsLine = (el: HTMLElement): boolean => !el.lastChild || el.lastChild.nodeName === "BR";

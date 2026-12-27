@@ -105,7 +105,7 @@ code uses something newer than Swift 6.3 or the macOS 26 SDK outside a
 ## `build-test` — main macOS build/test
 
 **What it runs:** checks out the sibling `anglesite-skills` plugin (pinned to
-a specific tag — see `ref: v1.16.2` in the job), installs its deps, verifies
+a specific tag — see `ref: v1.17.0` in the job), installs its deps, verifies
 the `container-image.json`, `website-template.json` and `emdash-site.json`
 attributions manifests, builds the package in debug, runs the full `swift test --parallel`
 (skipping the timing-sensitive filter), then runs the timing-sensitive
@@ -716,10 +716,12 @@ the workflow on it by hand (Actions ▸ CI ▸ Run workflow).
 One Apple-silicon Mac, registered to this repository with the label
 `anglesite-ci`, runs two things:
 
-- **`macos-selfhosted-nightly.yml`**: the full `scripts/swift-test.sh` run
-  under Xcode 27 with the container suites enabled, against `main`, every
-  night and on manual runs. It is the only place the
-  `ANGLESITE_CONTAINER_TESTS` suites execute
+- **`macos-selfhosted-nightly.yml`**: every suite under Xcode 27 with the
+  container suites enabled, against `main`, every night and on manual runs.
+  Like `build-test`, it runs the timing-sensitive suites in a second step, in
+  their own process
+  ([#2840](https://github.com/Anglesite/Anglesite/issues/2840)). It is the
+  only place the `ANGLESITE_CONTAINER_TESTS` suites execute
   ([#1822](https://github.com/Anglesite/Anglesite/issues/1822)). The
   `ANGLESITE_CONTAINER_E2E` cases are left off: `swift test`'s runner cannot
   carry the virtualization entitlement, so they run only through

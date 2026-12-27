@@ -492,22 +492,27 @@ func performWYSIWYGPaletteDrop(
         // the debug pane names the block the owner was trying to add rather than only the failure.
         await logCenter.append(
             source: WYSIWYGImageAssetIngestor.logSource, stream: .stderr,
-            text: "palette drop of \(payload.componentName) discarded — no insertion target")
+            text: "palette drop of \(payload.id) discarded — no insertion target")
         controller.reportDropFailure(WYSIWYGDropFailure.noPlace(reason, subject: .block))
         return
     }
-    let newId = UUID().uuidString
-    let content = BlockNodeContent(
-        kind: payload.kind, componentName: payload.componentName, props: [:], slots: [:], sourceSpan: [0, 0],
-        manifestName: payload.manifestName)
-    let result = await controller.submit(.insertBlock(parentId: target.parentId, slot: target.slot, index: target.index, newId: newId, block: content))
+    // Only a palette of another site's window has a block that isn't in this list.
+    guard let entry = controller.blockPalette.first(where: { $0.id == payload.id }) else {
+        await logCenter.append(
+            source: WYSIWYGImageAssetIngestor.logSource, stream: .stderr,
+            text: "palette drop of \(payload.id) was refused: this site has no such block")
+        controller.reportDropFailure(WYSIWYGDropFailure.refused(reason: .invalidTarget, message: nil, subject: .block))
+        return
+    }
+    let result = await controller.insertBlock(
+        entry.item.block, at: .init(parentId: target.parentId, slot: target.slot, index: target.index))
     switch result {
     case .applied:
         controller.dismissDropFailure()
     case .rejected(let reason, let message, _):
         await logCenter.append(
             source: WYSIWYGImageAssetIngestor.logSource, stream: .stderr,
-            text: "palette drop of \(payload.componentName) was refused: \(reason.rawValue) — \(message ?? "no detail")")
+            text: "palette drop of \(payload.id) was refused: \(reason.rawValue) — \(message ?? "no detail")")
         controller.reportDropFailure(WYSIWYGDropFailure.refused(reason: reason, message: message, subject: .block))
     }
 }
