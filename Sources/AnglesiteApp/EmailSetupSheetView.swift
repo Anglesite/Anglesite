@@ -8,7 +8,7 @@ import AnglesiteCore
 /// `DomainSheetView`.
 struct EmailSetupSheetView: View {
     @Bindable var model: EmailSetupModel
-    /// Dismisses the sheet — `SiteWindow` nils `SiteWindowModel.emailSetupModel` here, same as
+    /// Dismisses the sheet — `SiteWindow` nils `SiteDomainTools.emailSetupModel` here, same as
     /// `copyEditModel`'s "Done" button.
     var onDone: () -> Void
 
