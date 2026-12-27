@@ -46,19 +46,36 @@ struct GatedEditCommandTests {
         }
     }
 
-    @Test("turning a command on and off keeps the view it is on", arguments: Command.allCases)
-    func keepsTheView(command: Command) {
+    /// How many times the view was made: when it first shows, and after `isActive` changed.
+    private func timesMade(_ pane: (_ isActive: Bool, Counter) -> some View) -> (atFirst: Int, afterChanges: Int) {
         let counter = Counter()
-        let hosting = NSHostingView(rootView: Pane(command: command, isActive: false, counter: counter))
+        let hosting = NSHostingView(rootView: pane(false, counter))
         hosting.frame = NSRect(x: 0, y: 0, width: 200, height: 100)
         hosting.layoutSubtreeIfNeeded()
-        #expect(counter.made == 1, "the view must be on screen before the command changes")
-
+        let atFirst = counter.made
         for isActive in [true, false, true] {
-            hosting.rootView = Pane(command: command, isActive: isActive, counter: counter)
+            hosting.rootView = pane(isActive, counter)
             hosting.layoutSubtreeIfNeeded()
         }
+        return (atFirst, counter.made)
+    }
 
-        #expect(counter.made == 1)
+    @Test("turning a command on and off keeps the view it is on", arguments: Command.allCases)
+    func keepsTheView(command: Command) {
+        let made = timesMade { Pane(command: command, isActive: $0, counter: $1) }
+        #expect(made.atFirst == 1)
+        #expect(made.afterChanges == 1)
+    }
+
+    /// What the commands did before. It shows that the test above can see a view that is made again.
+    @Test("a command that comes and goes makes the view again")
+    func comingAndGoingReplacesTheView() {
+        let made = timesMade { isActive, counter in
+            Group {
+                if isActive { Page(counter: counter).onDeleteCommand {} } else { Page(counter: counter) }
+            }
+        }
+        #expect(made.atFirst == 1)
+        #expect(made.afterChanges == 4)
     }
 }
