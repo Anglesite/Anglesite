@@ -88,6 +88,7 @@ import {
   mf2ContentHTML,
   type ExtractedPhoto,
 } from "./render-utils.ts";
+import { ATPROTO_LOGIN_PATH, handleAtprotoSignIn, offersAtprotoSignIn } from "./atproto-sign-in.ts";
 import { handleReaderCallback, handleReaderSignin } from "./reader-auth.ts";
 import {
   handleReaderAuthorizationServer,
@@ -255,6 +256,8 @@ export interface WorkerEnv extends IndieAuthEnv {
    * such as `2026-12-23T23:45:00Z`. Unset, the API is read-only. See `endReadOnlyApprovals`.
    */
   MASTODON_API_WRITES_SINCE?: string;
+  /** `"true"` while contacts can sign in with a Bluesky handle (#1237) — see `atproto-sign-in.ts`. */
+  ATPROTO_SIGN_IN?: string;
   /**
    * Solid-OIDC signing key (V-storage, identity layer for `@dwk/solid-pod`). Optional: a site
    * that hasn't provisioned Solid-OIDC has none of it bound, and every `/oidc/*` route degrades
@@ -331,6 +334,8 @@ const RATE_LIMIT_WINDOW_SECONDS = 3600;
 const RATE_LIMIT_MAX_PER_WINDOW = 5;
 /** App registrations and token requests per address, and sign-outs. One sign-in to a Mastodon app takes two. */
 const MASTODON_SIGN_IN_MAX_PER_WINDOW = 20;
+/** Each start makes several requests to other servers. A visitor can need a few tries at a handle. */
+const ACCOUNT_SIGN_IN_MAX_PER_WINDOW = 20;
 const MAX_SUBJECT_LENGTH = 200;
 const MAX_FROM_LENGTH = 200;
 const MAX_MESSAGE_LENGTH = 10_000;
@@ -2330,6 +2335,18 @@ ${hidden}
   });
 }
 
+/** Sign-in for a contact with a Bluesky handle (#1237). A plain 404 while the owner has it off. */
+async function handleAccountSignIn(request: Request, env: WorkerEnv, ctx: ExecutionContext): Promise<Response> {
+  if (
+    offersAtprotoSignIn(request, env)
+    && new URL(request.url).pathname === ATPROTO_LOGIN_PATH
+    && await isSignInRateLimited(request, env, "atproto-sign-in", ACCOUNT_SIGN_IN_MAX_PER_WINDOW)
+  ) {
+    return new Response("Too Many Requests", { status: 429 });
+  }
+  return (await handleAtprotoSignIn(request, env, ctx)) ?? notFound();
+}
+
 /** Whether the owner lets Mastodon apps in (#2687). */
 function hasMastodonApi(env: Pick<WorkerEnv, "MASTODON_API">): boolean {
   return env.MASTODON_API?.trim() === "true";
@@ -3615,6 +3632,38 @@ export const ROUTES: readonly WorkerRoute[] = [
     match: "exact",
     methods: ["GET"],
     handler: (request, env) => handleReaderCallback(request, env),
+  },
+  // Sign-in for a contact with a Bluesky handle (#1237). The first path is the site's client id at
+  // the visitor's server.
+  {
+    path: "/oauth-client-metadata.json",
+    match: "exact",
+    methods: ["GET", "HEAD"],
+    handler: (request, env, ctx) => handleAccountSignIn(request, env, ctx),
+  },
+  {
+    path: "/atproto/login",
+    match: "exact",
+    methods: ["POST"],
+    handler: (request, env, ctx) => handleAccountSignIn(request, env, ctx),
+  },
+  {
+    path: "/atproto/callback",
+    match: "exact",
+    methods: ["GET"],
+    handler: (request, env, ctx) => handleAccountSignIn(request, env, ctx),
+  },
+  {
+    path: "/atproto/logout",
+    match: "exact",
+    methods: ["POST"],
+    handler: (request, env, ctx) => handleAccountSignIn(request, env, ctx),
+  },
+  {
+    path: "/atproto/session",
+    match: "exact",
+    methods: ["GET"],
+    handler: (request, env, ctx) => handleAccountSignIn(request, env, ctx),
   },
   // Read tokens for contacts' feed readers (#1571) — a separate authorization server from the
   // owner's `/authorize` + `/token`; see reader-token.ts.

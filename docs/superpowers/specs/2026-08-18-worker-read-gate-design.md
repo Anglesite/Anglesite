@@ -322,3 +322,18 @@ beside each. Modified: `worker.ts` (import the new modules, export
 `extractMf2ContentString`/`extractMf2Photos`, three new `ROUTES` entries, the
 asset-404 fallback hook), `worker.test.ts` (integration coverage for the new
 routes and fallback).
+
+## Addition: a Bluesky handle instead of a website (#1237)
+
+A contact without a website can sign in with a Bluesky handle, or any other
+Atmosphere account, when the owner turns that on (`ATPROTO_SIGN_IN`).
+`@dwk/atproto-oauth` runs the sign-in and keeps the session in `AUTH_DB`; see
+`Resources/Template/worker/atproto-sign-in.ts`.
+
+- **Identity:** the account's DID, which the app pushes to the same
+  `contacts:allowlist` key next to the websites. A handle never gives access,
+  because it can move to another person.
+- **Check:** on each request, as for a website session. The sign-in page tells a
+  visitor who isn't a contact so only after the sign-in has proved the account.
+- **Not for apps:** a feed reader's token (#1571) still names a website, so the
+  sign-in page doesn't offer the account form there.
