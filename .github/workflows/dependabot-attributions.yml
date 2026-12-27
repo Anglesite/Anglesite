@@ -34,7 +34,8 @@ name: Dependabot attributions
 # evaluates in the macOS sandbox), so the checkout keeps no token in .git/config and only the
 # final step holds GITHUB_TOKEN.
 #
-# The reviewer confirms the carried overrides, listed in the commit message, before merging.
+# The commit message lists the carried overrides. dependabot-nightly.yml can merge the PR without
+# a person's look at them: step 2 and step 4 carry one only when the license did not change.
 # After this commit Dependabot no longer rebases the PR on its own; comment
 # `@dependabot recreate` to start over, and this job runs again.
 
@@ -172,7 +173,7 @@ jobs:
               echo
               echo "License overrides carried forward (npm: same license declaration as the"
               echo "earlier version; Swift: no license-declaring file changed since its tag)."
-              echo "Confirm before merging:"
+              echo "Carried:"
               echo
               sed 's/^/- /' "$RUNNER_TEMP/carried.txt"
             fi

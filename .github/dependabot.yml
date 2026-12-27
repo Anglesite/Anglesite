@@ -20,16 +20,29 @@ updates:
   # makes the group bump them in one PR; the overlay alone was never bumped, so its
   # transitive packages fell behind (minimatch, #2337). The attribution manifests these PRs
   # change are regenerated on the PR by .github/workflows/dependabot-attributions.yml.
+  # The newsletter Worker must match the template's `cf` and `@cloudflare/vite-plugin`
+  # (IntegrationTemplateAssetsTests), so it is in the same PR too (#2728).
   - package-ecosystem: "npm"
     directories:
       - "/Resources/Template"
       - "/Resources/Template/emdash"
+      - "/Resources/Template/integrations/newsletter-worker"
     schedule:
       interval: "weekly"
     groups:
       template-dependencies:
         patterns:
           - "*"
+        update-types:
+          - "minor"
+          - "patch"
+      # In a PR of their own: a new major waits for a person (dependabot-nightly.yml), and in the
+      # group above it would make every other update wait too.
+      template-majors:
+        patterns:
+          - "*"
+        update-types:
+          - "major"
     ignore:
       # @dwk/* packages move with the anglesite-skills sidecar repo, not on
       # their own, while they are still beta.
@@ -80,7 +93,8 @@ updates:
           - "*"
 
   # The EmDash gate plugin builds against the same astro/emdash the overlay ships, so it holds
-  # back the same majors the template does (typescript, vitest; see the template entry).
+  # back typescript as the template does. Vitest 5 waits for @emdash-cms/plugin-test, whose peer
+  # range is ^4.1.0; the template does not use that package.
   - package-ecosystem: "npm"
     directory: "/JS/anglesite-gate"
     schedule:

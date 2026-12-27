@@ -12,7 +12,12 @@ on:
   # Dispatched by dependabot-attributions.yml after it pushes regenerated manifests to a
   # Dependabot branch: the `pull_request` run of a GITHUB_TOKEN push waits until someone approves
   # it, so without this the required checks would not report on the new head by themselves.
+  # Also dispatched on `main` by dependabot-nightly.yml after it merges, for the same reason.
   workflow_dispatch:
+    inputs:
+      base:
+        description: 'Test what changed since this commit (empty: since the branch left main)'
+        required: false
 
 permissions:
   contents: read
@@ -83,6 +88,7 @@ jobs:
           EVENT_NAME: ${{ github.event_name }}
           BASE_SHA: ${{ github.event.pull_request.base.sha }}
           BEFORE_SHA: ${{ github.event.before }}
+          INPUT_BASE: ${{ inputs.base }}
         run: |
           set -euo pipefail
 
@@ -90,7 +96,8 @@ jobs:
             base="$BASE_SHA"
           elif [ "$EVENT_NAME" = "workflow_dispatch" ]; then
             # A dispatched branch is checked as its PR would be: everything since it left main.
-            base=$(git merge-base origin/main HEAD)
+            # On main itself that is nothing, so the dispatcher names the commit to compare with.
+            base=${INPUT_BASE:-$(git merge-base origin/main HEAD)}
           else
             base="$BEFORE_SHA"
             # First push of a new branch (or a force-push) reports an all-zero `before` — fall
@@ -177,7 +184,7 @@ jobs:
           matches 'JS/anglesite-gate/**' 'Resources/Template/scripts/gate-checks.ts' 'Resources/Template/scripts/emdash-gate/**' 'scripts/node-version.txt' '.github/actions/npm-ci/**' '.github/workflows/ci.yml' && emdashGate=true
           # Resources/Template/** covers the EmDash overlay's own package.json/package-lock.json
           # (Resources/Template/emdash/), the input to the emdash-site attributions manifest.
-          matches 'Resources/Template/**' 'scripts/node-version.txt' '.github/actions/npm-ci/**' '.github/actions/js-coverage/**' 'scripts/js-coverage-report.sh' 'scripts/check-emdash-overlay.sh' 'scripts/check-static-worker.sh' 'Tests/AnglesiteCorePortableTests/Fixtures/StaticSite/**' 'scripts/check-emdash-gate-runtime.mjs' 'scripts/generate-npm-attributions.mjs' 'scripts/carry-forward-attribution-overrides.mjs' 'scripts/carry-forward-attribution-overrides.test.mjs' 'scripts/carry-forward-swift-attribution-overrides.py' 'scripts/test-carry-forward-swift-attribution-overrides.py' 'scripts/check-upstream-versions.py' 'scripts/test-check-upstream-versions.py' 'scripts/attributions-overrides.json' '.github/workflows/ci.yml' && template=true
+          matches 'Resources/Template/**' 'scripts/node-version.txt' '.github/actions/npm-ci/**' '.github/actions/js-coverage/**' 'scripts/js-coverage-report.sh' 'scripts/check-emdash-overlay.sh' 'scripts/check-static-worker.sh' 'Tests/AnglesiteCorePortableTests/Fixtures/StaticSite/**' 'scripts/check-emdash-gate-runtime.mjs' 'scripts/generate-npm-attributions.mjs' 'scripts/carry-forward-attribution-overrides.mjs' 'scripts/carry-forward-attribution-overrides.test.mjs' 'scripts/carry-forward-swift-attribution-overrides.py' 'scripts/test-carry-forward-swift-attribution-overrides.py' 'scripts/check-upstream-versions.py' 'scripts/test-check-upstream-versions.py' 'scripts/merge-dependabot-prs.py' 'scripts/test-merge-dependabot-prs.py' 'scripts/attributions-overrides.json' '.github/workflows/ci.yml' && template=true
           matches 'Resources/Anglesite.help/**' 'scripts/check-help-links.sh' '.github/workflows/ci.yml' && helpBook=true
           matches 'Workers/**' 'scripts/node-version.txt' '.github/actions/npm-ci/**' '.github/actions/js-coverage/**' 'scripts/js-coverage-report.sh' '.github/workflows/ci.yml' && workers=true
           matches 'docs/specs/**' 'docs/superpowers/**' 'scripts/generate-docs-index.py' 'scripts/test-generate-docs-index.py' '.github/workflows/ci.yml' && docsIndex=true
@@ -319,12 +326,13 @@ jobs:
       # working-directory default — this `template` filter already triggers on changes to
       # that file (see the `changes` job), and the npm-ci step above already put the right Node
       # on PATH, so this is the natural lane for it (#1797).
-      - name: Test the attribution and upstream-version scripts
+      - name: Test the attribution, upstream-version and Dependabot scripts
         working-directory: ${{ github.workspace }}
         run: |
           node --test scripts/generate-npm-attributions.test.mjs scripts/carry-forward-attribution-overrides.test.mjs
           python3 scripts/test-carry-forward-swift-attribution-overrides.py
           python3 scripts/test-check-upstream-versions.py
+          python3 scripts/test-merge-dependabot-prs.py
 
       # The website-template and emdash-site attributions manifest checks live in build-test
       # (macOS arm64), not here (ubuntu-latest) — see that job's "Check website-template
