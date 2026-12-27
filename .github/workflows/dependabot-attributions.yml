@@ -32,7 +32,9 @@ name: Dependabot attributions
 #
 # Dependency code runs here (npm with --ignore-scripts; Swift dependency manifests, which SwiftPM
 # evaluates in the macOS sandbox), so the checkout keeps no token in .git/config and only the
-# final step holds GITHUB_TOKEN.
+# final step holds GITHUB_TOKEN. That token can write to the repository, so this job stays on a
+# hosted Mac: the self-hosted one is never wiped. If GitHub has no Mac free within 15 minutes, the
+# job is cancelled and starts no CI. Re-run it then.
 #
 # The commit message lists the carried overrides. dependabot-nightly.yml can merge the PR without
 # a person's look at them: step 2 and step 4 carry one only when the license did not change.

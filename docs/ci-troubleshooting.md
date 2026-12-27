@@ -757,6 +757,13 @@ One Apple-silicon Mac, registered to this repository with the label
   a Dependabot branch from before 2026-12-27 still asks for a hosted Mac:
   comment `@dependabot recreate` on that PR, or approve its waiting run.
 
+  The job "Regenerate attribution manifests" itself stays on a hosted Mac. It
+  runs dependency code, and its last step has a token that can write to the
+  repository, which must not be on a Mac that is never wiped. If GitHub has no
+  Mac free within 15 minutes, the job is cancelled. Then it pushes no manifests
+  and starts no CI run, and the PR stays red on `build-test`'s manifest check.
+  Re-run that job.
+
 **If macOS jobs sit "Queued" with no runner picking them up,** the Mac is
 off, asleep or the runner is stopped, and the variable still points jobs at
 it. A queued job waits up to 24 hours. Send the jobs back to hosted runners
