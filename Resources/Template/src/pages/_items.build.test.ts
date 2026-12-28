@@ -6,7 +6,7 @@
 // covered in `src/lib/items.test.ts`.
 import test from "node:test";
 import assert from "node:assert/strict";
-import { cp, mkdtemp, readFile, rm, symlink, writeFile } from "node:fs/promises";
+import { cp, mkdir, mkdtemp, readdir, readFile, rm, symlink, writeFile } from "node:fs/promises";
 import { existsSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
@@ -24,7 +24,11 @@ test("items build as a price list and a page each, without the drafts", async ()
   const build = () => execFileSync(process.execPath, ["node_modules/astro/bin/astro.mjs", "build"], { cwd: site, stdio: "pipe" });
   try {
     await cp(TEMPLATE_ROOT, site, { recursive: true, filter: (src) => !EXCLUDED.test(src.slice(TEMPLATE_ROOT.length)) });
-    await symlink(join(TEMPLATE_ROOT, "node_modules"), join(site, "node_modules"), "dir");
+    // A folder of its own, with a link to each package: Astro keeps its content cache in there.
+    await mkdir(join(site, "node_modules"));
+    for (const name of await readdir(join(TEMPLATE_ROOT, "node_modules"))) {
+      if (name !== ".astro" && name !== ".vite") await symlink(join(TEMPLATE_ROOT, "node_modules", name), join(site, "node_modules", name));
+    }
     const items = join(site, "src/content/items");
     await rm(join(items, "hello-item.md"));
     await writeFile(join(items, "soup.md"), '---\nname: "Soup"\nprice: "$6"\nsection: "Starters"\norder: 1\nimage: "/images/soup.jpg"\nimageAlt: "A bowl of soup"\n---\n\nMade with *fresh* tomatoes.\n');

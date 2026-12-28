@@ -36,13 +36,56 @@ struct EntrySettingsMigrationTests {
         #expect(EntrySettingsMigration.updating(updated) == updated)
     }
 
+    /// The template's config from before events, reviews and announcements could be drafts.
+    private static func configWithoutBusinessDrafts() throws -> String {
+        ["announcements", "events", "reviews"].reduce(into: try currentConfig()) { config, name in
+            guard let start = config.range(of: "const \(name) = defineCollection("),
+                  let draft = config.range(
+                    of: "    draft: z.boolean().default(false),\n", range: start.upperBound..<config.endIndex)
+            else { return }
+            config.removeSubrange(draft)
+        }
+    }
+
+    @Test("events, reviews and announcements get drafts only where the site's entry page leaves drafts out",
+          arguments: [nil, "const visible = entries;", "entries.filter((entry) => !(entry.data as any).draft)"])
+    func draftNeedsAnEntryPageThatHidesIt(entryPage: String?) throws {
+        let older = try Self.configWithoutBusinessDrafts()
+        let source = FileManager.default.temporaryDirectory.appendingPathComponent("entry-drafts-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: source) }
+        let schemas = "src/lib/content-schemas.ts"
+        let files = [
+            EntrySettingsMigration.configPath: older,
+            schemas: try String(contentsOf: Self.template.appendingPathComponent(schemas), encoding: .utf8),
+            EntrySettingsMigration.entryPagePath: entryPage,
+        ]
+        for case let (path, contents?) in files {
+            let file = source.appendingPathComponent(path)
+            try FileManager.default.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
+            try contents.write(to: file, atomically: true, encoding: .utf8)
+        }
+
+        let hidesDrafts = entryPage?.contains(".draft") == true
+        #expect(try EntrySettingsMigration.apply(sourceDirectory: source).changed == hidesDrafts)
+        let registry = ContentTypeRegistry.site(siteDirectory: source)
+        for collection in ["announcements", "events", "reviews"] {
+            let refused = FrontmatterSchemaReader.refusedFields(
+                ["draft"], inCollection: collection, siteDirectory: source)
+            #expect(refused.isEmpty == hidesDrafts, "\(collection)")
+            // A new entry gets no `draft` line that would stop the build, and Publish isn't offered.
+            #expect(registry.descriptor(forCollection: collection)?.hasDraftSwitch == hidesDrafts, "\(collection)")
+        }
+        #expect(registry.descriptor(forCollection: "notes")?.hasDraftSwitch == true)
+        #expect(registry.all.map(\.id) == ContentTypeRegistry().all.map(\.id))
+    }
+
     @Test("the current template's config stays as it is")
     func currentConfigStays() throws {
         let current = try Self.currentConfig()
         #expect(EntrySettingsMigration.updating(current) == current)
     }
 
-    @Test("a collection with fields of the owner's own gets the field; the owner's other code stays")
+    @Test("a collection with fields of the owner's own gets the fields; the owner's other code stays")
     func ownersChanges() throws {
         let ownFields = """
             const photos = defineCollection({
@@ -80,9 +123,14 @@ struct EntrySettingsMigrationTests {
             """
         let config = "import { z } from \"astro/zod\";\n" + ownFields + ownTypography + ownLayout
         let updated = EntrySettingsMigration.updating(config)
-        #expect(updated == config.replacingOccurrences(
-            of: "    ...socialFields,\n    lang: z.string().default",
-            with: "    ...socialFields,\n    typography: z.boolean().optional(),\n    lang: z.string().default"))
+        let draft = "    draft: z.boolean().default(false),\n"
+        #expect(updated == config
+            .replacingOccurrences(
+                of: "    ...socialFields,\n    lang: z.string().default",
+                with: "    ...socialFields,\n    typography: z.boolean().optional(),\n\(draft)    lang: z.string().default")
+            .replacingOccurrences(
+                of: "    ...socialFields,\n    typography: z.enum",
+                with: "    ...socialFields,\n\(draft)    typography: z.enum"))
         #expect(updated != config)
     }
 

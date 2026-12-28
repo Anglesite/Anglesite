@@ -70,6 +70,13 @@ make_sites() {
         for entry_file in "$files"/src/content/*/*.md; do
             awk '{ print } NR == 1 { print "typography: false\nlang: de" }' "$entry_file" > "${entry_file%.md}-as-written.md"
         done
+        # Events, reviews and announcements had no drafts then.
+        for collection in events reviews announcements; do
+            for entry_file in "$files/src/content/$collection"/*-as-written.md; do
+                [[ -f $entry_file ]] || continue
+                awk '{ print } NR == 1 { print "draft: true" }' "$entry_file" > "${entry_file%-as-written.md}-draft.md"
+            done
+        done
         echo "made $site from ${commit:0:8}"
     done
 }

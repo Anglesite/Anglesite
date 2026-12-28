@@ -66,9 +66,23 @@ public enum SitePageSets {
     public static func addNeeded(
         sourceDirectory: URL, templateDirectory: URL, requested: Set<String> = []
     ) throws -> [String] {
-        guard let added = ledger(in: try WebsiteAnalyticsAsset.loadConfig(siteDirectory: sourceDirectory)) else { return [] }
+        try add(sourceDirectory: sourceDirectory, templateDirectory: templateDirectory, requested: requested)?.paths ?? []
+    }
+
+    /// What one pass of ``addNeeded(sourceDirectory:templateDirectory:requested:)`` did, to undo it.
+    private struct Addition {
+        /// The site files that were written, `.site-config` last.
+        let paths: [String]
+        /// The sets that the site had before.
+        let earlierSets: [String]
+    }
+
+    private static func add(
+        sourceDirectory: URL, templateDirectory: URL, requested: Set<String>
+    ) throws -> Addition? {
+        guard let added = ledger(in: try WebsiteAnalyticsAsset.loadConfig(siteDirectory: sourceDirectory)) else { return nil }
         let missing = all.filter { !added.contains($0.name) }
-        guard !missing.isEmpty else { return [] }
+        guard !missing.isEmpty else { return nil }
         let needed = requested.union(neededSets(
             sourceDirectory: sourceDirectory, among: Set(missing.map(\.name))))
 
@@ -89,34 +103,54 @@ public enum SitePageSets {
                 }
                 recorded.append(set.name)
             }
-            guard !recorded.isEmpty else { return [] }
+            guard !recorded.isEmpty else { return nil }
             try SiteConfigFile.update(in: sourceDirectory) { contents in
                 let names = (ledger(in: contents) ?? []) + recorded
                 contents = SiteConfigFile.upsert([(ledgerKey, names.joined(separator: ","))], into: contents)
             }
         } catch {
-            for path in written {
-                try? FileManager.default.removeItem(at: sourceDirectory.appendingPathComponent(path))
-            }
+            remove(written, from: sourceDirectory)
             throw error
         }
-        return written + [WebsiteAnalyticsAsset.configRelativePath]
+        return Addition(paths: written + [WebsiteAnalyticsAsset.configRelativePath], earlierSets: added)
+    }
+
+    private static func remove(_ paths: [String], from sourceDirectory: URL) {
+        for path in paths {
+            let file = sourceDirectory.appendingPathComponent(path)
+            try? FileManager.default.removeItem(at: file)
+            // A folder that is left empty was made for the file.
+            let folder = file.deletingLastPathComponent()
+            if (try? FileManager.default.contentsOfDirectory(atPath: folder.path))?.isEmpty == true {
+                try? FileManager.default.removeItem(at: folder)
+            }
+        }
     }
 
     /// Adds the pages that the site needs now, and saves them in the site's history in a commit of
-    /// their own. Best-effort, because it follows a change that already succeeded: when it fails,
-    /// the next content change or the next open tries again.
+    /// their own. Best-effort, because it follows a change that already succeeded. The preview and a
+    /// publish read the site's history, so pages that can't be saved there are taken out again, and
+    /// the next content change, publish or open tries again.
     public static func addNeededAndCommit(
         sourceDirectory: URL,
         templateDirectory: URL? = TemplateRuntime.resolve().url,
         gitCommitBatch: (@Sendable (URL, [String], String) async -> String?)? = nil
     ) async {
-        guard let templateDirectory,
-              let paths = try? addNeeded(sourceDirectory: sourceDirectory, templateDirectory: templateDirectory),
-              !paths.isEmpty else { return }
+        guard let templateDirectory else { return }
         // Resolved here, not as a default argument: see `ExistingSiteMigration.run` (#1990).
         let gitCommitBatch = gitCommitBatch ?? InboxSubmissionCommitter.processGitCommitBatch
-        _ = await gitCommitBatch(sourceDirectory, paths, "feat: add the pages that this site's content needs")
+        // One pass at a time, so that none skips a file that another is about to take out again. Not
+        // the site's own turn: the commit takes that one itself, and would wait for this for ever.
+        await SiteHistoryQueue.run(in: sourceDirectory.appendingPathComponent("src/pages")) {
+            guard let addition = try? add(
+                sourceDirectory: sourceDirectory, templateDirectory: templateDirectory, requested: []) else { return }
+            let message = "feat: add the pages that this site's content needs"
+            guard await gitCommitBatch(sourceDirectory, addition.paths, message) == nil else { return }
+            remove(Array(addition.paths.dropLast()), from: sourceDirectory)
+            try? SiteConfigFile.update(in: sourceDirectory) { contents in
+                contents = SiteConfigFile.upsert([(ledgerKey, addition.earlierSets.joined(separator: ","))], into: contents)
+            }
+        }
     }
 
     /// The sets that a site got, or `nil` for a site that doesn't keep count.
@@ -128,21 +162,23 @@ public enum SitePageSets {
 
     // MARK: - What the site needs
 
-    /// The sets among `names` that the content under `sourceDirectory` asks for.
+    /// The sets among `names` that the content under `sourceDirectory` asks for. A draft asks for
+    /// nothing, because visitors would find a list with nothing in it.
     static func neededSets(sourceDirectory: URL, among names: Set<String>) -> Set<String> {
         let content = sourceDirectory.appendingPathComponent("src/content", isDirectory: true)
         var needed: Set<String> = []
-        let lists = listedCollections.filter { !markdownFiles(in: content.appendingPathComponent($0)).isEmpty }
+        let lists = listedCollections.filter { !entries(in: content.appendingPathComponent($0)).isEmpty }
         needed.formUnion(lists)
-        // One type has its own list. The timeline puts several together.
-        if lists.count > 1 { needed.insert("timeline") }
+        // The timeline puts the blog and the other types together. The home page links to it, so
+        // visitors find the first list too.
+        if !lists.isEmpty { needed.insert("timeline") }
         // Not post types: these two are not in the timeline and have no feed of new entries.
-        for name in ["blogroll", "items"] where !markdownFiles(in: content.appendingPathComponent(name)).isEmpty {
+        for name in ["blogroll", "items"] where !entries(in: content.appendingPathComponent(name)).isEmpty {
             needed.insert(name)
         }
         // Only these collections have a `tags` field (`TAGGED_COLLECTIONS` in `src/lib/collections.ts`).
         if names.contains("tags"), ["notes", "articles", "photos", "albums", "bookmarks"].contains(where: { collection in
-            markdownFiles(in: content.appendingPathComponent(collection)).contains(where: hasTags)
+            entries(in: content.appendingPathComponent(collection)).contains(where: hasTags)
         }) { needed.insert("tags") }
         if names.contains("search"), entryCount(in: content) >= entriesForSearch { needed.insert("search") }
         if FileManager.default.fileExists(atPath: sourceDirectory.appendingPathComponent("src/data/resume.json").path) {
@@ -154,21 +190,27 @@ public enum SitePageSets {
         return needed.intersection(names)
     }
 
-    /// How many entries of every type the site has. A blogroll entry, a member and a message from
+    /// How many entries of every type visitors can see. A blogroll entry, a member and a message from
     /// the contact form have no page of their own, so they don't count.
     private static func entryCount(in content: URL) -> Int {
         let collections = (try? FileManager.default.contentsOfDirectory(atPath: content.path)) ?? []
         return collections.filter { !["blogroll", "members", "inbox"].contains($0) }
-            .reduce(0) { $0 + markdownFiles(in: content.appendingPathComponent($1)).count }
+            .reduce(0) { $0 + entries(in: content.appendingPathComponent($1)).count }
     }
 
-    private static func hasTags(_ entry: URL) -> Bool {
-        guard let text = try? String(contentsOf: entry, encoding: .utf8) else { return false }
-        if case .array(let tags)? = Frontmatter.parse(text)["tags"] { return !tags.isEmpty }
+    private static func hasTags(_ entry: [String: FrontmatterValue]) -> Bool {
+        if case .array(let tags)? = entry["tags"] { return !tags.isEmpty }
         return false
     }
 
-    private static func markdownFiles(in folder: URL) -> [URL] { files(in: folder, extension: "md") }
+    /// The frontmatter of each entry in a collection's folder, without the drafts.
+    private static func entries(in folder: URL) -> [[String: FrontmatterValue]] {
+        files(in: folder, extension: "md").compactMap { file in
+            guard let text = try? String(contentsOf: file, encoding: .utf8) else { return nil }
+            let entry = Frontmatter.parse(text)
+            return entry["draft"] == .bool(true) ? nil : entry
+        }
+    }
 
     private static func files(in folder: URL, extension pathExtension: String) -> [URL] {
         guard let paths = FileManager.default.enumerator(atPath: folder.path) else { return [] }

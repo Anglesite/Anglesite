@@ -10,8 +10,7 @@ export async function getStaticPaths() {
   }> = [];
   for (const collection of ENTRY_COLLECTIONS) {
     const entries = await getCollection(collection);
-    // Business types (events/reviews/announcements) have no `draft` key — see the identical
-    // comment in `[collection]/[...slug].astro`, which this route mirrors exactly.
+    // Drafts stay out of a production build, exactly as in `[collection]/[...slug].astro`.
     const visible = entries.filter((entry) => (import.meta.env.PROD ? !(entry.data as any).draft : true));
     for (const entry of visible) {
       paths.push({ params: { collection, slug: entry.id }, props: { entry } });

@@ -5,6 +5,7 @@ import { entrySchema } from "../lib/schema.ts";
 import { licenseFor } from "../lib/licensing-data.ts";
 import BaseLayout from "./BaseLayout.astro";
 import SyndicationLinks from "../components/SyndicationLinks.astro";
+import DraftBadge from "../components/DraftBadge.astro";
 import LicenseLink from "../components/LicenseLink.astro";
 import Interactions from "../components/Interactions.astro";
 
@@ -30,6 +31,7 @@ const jsonLd = entrySchema("reviews", entry.data, { url: canonical, site: Astro.
 <BaseLayout title={reviewName} license={license} lang={d.lang || undefined} documentPath={Astro.url.pathname} documentDate={d.publishDate}>
   {jsonLd && <Schema slot="head" item={jsonLd} />}
   <article class="h-review">
+    <DraftBadge draft={d.draft} />
     <h1 class="p-name">{reviewName}</h1>
     <p>Reviewed: <span class="p-item">{d.itemReviewed}</span></p>
     <data class="p-rating" value={d.rating}>{d.rating}</data>
