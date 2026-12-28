@@ -276,7 +276,7 @@
       rotate: -3deg;
     }
 
-    .hero-text {
+    .hero:has(> .hero-image) > .hero-text {
       z-index: 1;
       grid-column: 7 / -1;
       padding: 2.5rem 2.75rem;
