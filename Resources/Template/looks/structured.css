@@ -4,11 +4,12 @@
    Colors, fonts and sizes are the values in global.css, and light and dark mode come with them. The
    first line below makes each rule stronger than the same one in global.css or in a component. */
 :root:root body {
-  --look-line: color-mix(in srgb, var(--color-text) 13%, transparent);
+  --look-line: color-mix(in srgb, var(--color-text) 9%, transparent);
 
-  /* Twelve columns, as wide as the text of the page. */
+  /* Twelve columns, as wide as the text of the page. A phone has no room for them. */
   &::before {
     content: "";
+    display: none;
     position: fixed;
     inset: 0;
     z-index: -1;
@@ -239,6 +240,10 @@
 
   /* The heading of a section is in the first three columns. */
   @media (min-width: 56.25rem) {
+    &::before {
+      display: block;
+    }
+
     .hero-text > :not(h1) {
       grid-column: 7 / -1;
     }
