@@ -14,10 +14,14 @@ but fields *within* an array item (e.g., a DNS record's `type`/`name`/`content`,
 The file is read in three places, so a hand edit has an effect:
 
 - **The app** shows and changes these declarations (Connect a Domain, Email Setup, Harden, Site
-  Settings), and a publish takes the publish destination and the active Workers from here.
+  Settings). A publish takes from here where to publish (`deployTarget`, `githubPages`) and what the
+  site's Worker does (`workers`, `experiments`, `experimental.mcp`, `fediverse`,
+  `email.inboxForwardAddress`).
 - **The template's build** reads `experimental`, `experiments`, `fediverse` and `typography`.
-- **The check before a publish** compares `domain`, `dns` and `edge` with the live Cloudflare zone.
-  See [Deploy-time validation](#deploy-time-validation-1173).
+- **The check before a publish** refuses a file that it can't read or that has a wrong value in
+  `version`, `experimental` or `experiments`, and reads `typography.sourceCheck`. A publish to
+  Cloudflare also compares `domain`, `dns` and `edge` with the live zone. See
+  [Deploy-time validation](#deploy-time-validation-1173).
 
 The app writes through `DomainConfigStore.update`, which reads the file, merges the change and keeps
 every key it doesn't know. [`architecture.md`](architecture.md#who-owns-each-kind-of-state) says
@@ -133,8 +137,9 @@ The Workers Settings tab toggle writes this array here (in addition to the app-p
 `Config/settings.plist` it always wrote), and deploy reads it from here — falling back to
 `Config/`'s copy if this file is missing, unparsable, or hasn't caught up with a `Config/` change
 yet, so a deploy never fails or silently activates the wrong set just because the two haven't
-synced. A hand edit to `active` takes effect on the next deploy once the app's own copy in
-`Config/` matches it again (e.g. after the next toggle in the Workers tab).
+synced. A hand edit to `active` takes effect on the next deploy. The one exception is a site whose
+`Config/` copy changed without reaching this file: `Config/` wins there until the next toggle in the
+Workers tab, which writes both.
 
 ## Fediverse
 
