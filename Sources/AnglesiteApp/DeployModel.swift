@@ -1490,6 +1490,10 @@ final class DeployModel {
             }
         }
 
+        // The pages for content that the app didn't write itself, or that got its first tag in the
+        // editor. The publish builds the site's saved history, so they have to be in it now.
+        await SitePageSets.addNeededAndCommit(sourceDirectory: siteDirectory)
+
         // Resolved here, at the moment this deploy attempt actually runs, rather than threaded in
         // as a pre-resolved value (#823) — a token-prompt/rename retry re-invokes the same
         // provider, so it sees the runtime's current container state instead of a snapshot taken

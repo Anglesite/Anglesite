@@ -18,6 +18,7 @@ Architecture decision records (ADRs): specs named `…-decision.md` / `…-decis
 
 | Date | Title | Issue | Status |
 |---|---|---|---|
+| 2026-12-28 | [A new site starts with four pages](2026-12-28-new-site-default-pages-decision.md) | — | current |
 | 2026-12-26 | [The Anglesite mark: blue spray paint over a yellow gem](2026-12-26-spray-paint-identity-decision.md) | — | current |
 | 2026-12-22 | [All sites use `cf`: Anglesite drops Wrangler](2026-12-22-plain-site-cf-migration-decision.md) | [#2081](https://github.com/Anglesite/Anglesite/issues/2081) | current |
 | 2026-12-22 | [Cloudflare first: the order of providers for every service](2026-12-22-cloudflare-first-providers-decision.md) | [#1015](https://github.com/Anglesite/Anglesite/issues/1015), [#1266](https://github.com/Anglesite/Anglesite/issues/1266), [#1249](https://github.com/Anglesite/Anglesite/issues/1249), [#2081](https://github.com/Anglesite/Anglesite/issues/2081) | current |

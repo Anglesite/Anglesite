@@ -2,6 +2,7 @@
 import "../styles/global.css";
 import Hcard from "../components/Hcard.astro";
 import Rights from "../components/Rights.astro";
+import SiteHeader from "../components/SiteHeader.astro";
 import { readConfig, siteLang } from "../../scripts/config";
 import { readAnglesiteConfig, pickRunningExperiment } from "../../scripts/anglesite-config";
 import { GOAL_BEACON_SCRIPT_PATH } from "../../scripts/experiments-paths.ts";
@@ -206,7 +207,7 @@ const siteName = readConfig("SITE_NAME");
   </head>
   <body>
     <a class="skip-link" href="#main">Skip to content</a>
-    <!-- anglesite:nav -->
+    <SiteHeader><!-- anglesite:nav --></SiteHeader>
     <main id="main" tabindex="-1">
       <slot />
     </main>

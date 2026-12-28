@@ -510,6 +510,9 @@ final class PreviewModel {
             // a hosted community (SiteSettings.communityActorURL unset).
             _ = await CommunityMembersSync.pullAndCommitIfConfigured(
                 siteDirectory: siteDirectory, configDirectory: configDirectory)
+            // The pages for what the pulls above brought, and for content that arrived while the
+            // site was closed, such as a git pull.
+            await SitePageSets.addNeededAndCommit(sourceDirectory: siteDirectory)
             clearDevServerCommandInFlight(token: token)
         }
     }

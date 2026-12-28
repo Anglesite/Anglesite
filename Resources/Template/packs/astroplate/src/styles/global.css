@@ -9,7 +9,7 @@
 
 :root {
   --color-primary: #1f6f5c;
-  --color-accent: #e07a5f;
+  --color-accent: #ba4324;
   --color-background: #ffffff;
   --color-surface: #f4f1ea;
   --color-text: #1c2521;
@@ -41,11 +41,14 @@
   --content-width: 68rem;
 }
 
-/* Dark palette. Only tokens *outside* the catalog entry's `vars` may differ per scheme
-   (see the --ap-link note above). All pairs meet WCAG AA on --color-background:
+/* Dark palette. The brand primary stays one value (see the --ap-link note above); the
+   accent has a value for each scheme, `color-accent` and `dark-color-accent` in the catalog
+   entry's `vars`, each 4.5:1 or better on the background and the surface. All
+   pairs meet WCAG AA on --color-background:
    text 14.9:1, muted 6.9:1 (6.2:1 on surface), links 6.6:1. */
 @media (prefers-color-scheme: dark) {
   :root {
+    --color-accent: #e07a5f;
     --color-background: #121a17;
     --color-surface: #1b2521;
     --color-text: #e7ece9;

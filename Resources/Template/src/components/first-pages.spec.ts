@@ -1,0 +1,105 @@
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { readFileSync, readdirSync, statSync } from "node:fs";
+import { experimental_AstroContainer as AstroContainer } from "astro/container";
+import { validateMarkupHtml } from "../../scripts/markup-validate";
+import { validateHtml } from "../../scripts/a11y-validate";
+
+// The blocks of a new site's first pages. The owner can delete each one in the canvas, so each is in
+// blocks.manifest.json and has one root element.
+
+const BLOCKS = { NeonSign: "neon-sign", UnderConstruction: "under-construction", OwnerNote: "owner-note" };
+const NOTES = { home: "index.astro", about: "about.astro", blog: "blog/index.astro", indieweb: "indiemark.astro" };
+
+async function render(name: string, props: Record<string, unknown> = {}): Promise<string> {
+  const container = await AstroContainer.create();
+  const component = await import(/* @vite-ignore */ `./${name}.astro`);
+  return container.renderToString(component.default, { props });
+}
+
+function findings(html: string): string[] {
+  const page = `<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><title>Page</title></head><body><main><h1>Page</h1>${html}</main></body></html>`;
+  return [...validateMarkupHtml(page, "page"), ...validateHtml(page).map((issue) => issue.message)];
+}
+
+afterEach(() => vi.unstubAllEnvs());
+
+describe("the first pages' blocks", () => {
+  const { modules } = JSON.parse(readFileSync("blocks.manifest.json", "utf8")) as { modules: { path: string; export: string }[] };
+
+  for (const [name, root] of Object.entries(BLOCKS)) {
+    it(`${name} is a block that the owner can delete, with no script and no request to another site`, async () => {
+      expect(modules.find((m) => m.path === `src/components/${name}.astro`)?.export).toBe(name);
+      const source = readFileSync(`src/components/${name}.astro`, "utf8");
+      expect(source).not.toContain("<script");
+      expect(source.replace("http://www.w3.org/2000/svg", "")).not.toMatch(/https?:\/\//);
+      const html = await render(name, name === "OwnerNote" ? { note: "home" } : {});
+      expect(html).toContain(root);
+      // The note's own style element is in the preview only.
+      expect(findings(html.replace(/<style>[^]*<\/style>/, ""))).toEqual([]);
+    });
+  }
+
+  it("the picture is small, has a text, and has a still copy", async () => {
+    const html = await render("UnderConstruction");
+    expect(html).toContain('alt="Under construction"');
+    expect(html).toContain("prefers-reduced-motion: reduce");
+    for (const file of ["under-construction.gif", "under-construction.png"]) {
+      expect(html).toContain(`/images/${file}`);
+      expect(statSync(`public/images/${file}`).size).toBeLessThan(20_000);
+    }
+  });
+});
+
+describe("the header", () => {
+  async function header(config: Record<string, string>): Promise<string> {
+    vi.resetModules();
+    vi.doMock("../../scripts/config", async (original) => ({
+      ...(await original<object>()),
+      readConfig: (key: string) => config[key],
+    }));
+    try {
+      return await render("SiteHeader");
+    } finally {
+      vi.doUnmock("../../scripts/config");
+      vi.resetModules();
+    }
+  }
+
+  it("links to the first pages", async () => {
+    const html = await header({ SITE_NAME: "Blue Bottle" });
+    expect(html).toContain("Blue Bottle");
+    for (const path of ["/blog/", "/timeline/", "/about/", "/indiemark/"]) expect(html).toContain(`href="${path}"`);
+    expect(findings(html)).toEqual([]);
+  });
+
+  it("leaves its links out when the owner has a menu", async () => {
+    const html = await header({ MENU_ITEM_2_LABEL: "Prices", MENU_ITEM_2_PATH: "/prices/" });
+    expect(html).toContain('href="/"');
+    expect(html).not.toContain("/blog/");
+    // A label with no address gives no menu.
+    expect(await header({ MENU_ITEM_1_LABEL: "Prices" })).toContain("/blog/");
+  });
+});
+
+describe("the notes for the owner", () => {
+  it("each file is on its page", () => {
+    expect(readdirSync("src/owner-notes").sort()).toEqual(Object.keys(NOTES).map((name) => `${name}.md`).sort());
+    for (const [name, page] of Object.entries(NOTES)) {
+      expect(readFileSync(`src/pages/${page}`, "utf8")).toContain(`<OwnerNote note="${name}"`);
+    }
+  });
+
+  it("shows the items of the file, then those of the page", async () => {
+    const html = await render("OwnerNote", { note: "indieweb", more: [{ name: "On now", text: "Feeds" }] });
+    expect(html).toContain("Visitors don't see it");
+    expect(html).toContain("Post to Bluesky too");
+    expect(html).toContain("<strong>On now</strong> Feeds");
+  });
+
+  it("is not in a build", async () => {
+    vi.stubEnv("DEV", false);
+    const html = await render("OwnerNote", { note: "home", more: [{ name: "On now", text: "Feeds" }] });
+    expect(html).not.toContain("owner-note");
+    expect(html).not.toContain("Feeds");
+  });
+});

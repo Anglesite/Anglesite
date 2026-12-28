@@ -11,7 +11,6 @@ struct NewSiteWizard: View {
     /// The Cloudflare sign-in behind connecting an existing EmDash site (#2308).
     let emdashSignIn: EmDashSignInModel
     let scaffolder: SiteScaffolder
-    let templateURL: URL
     let onComplete: (String) -> Void
     let onCancel: () -> Void
 
@@ -68,22 +67,14 @@ struct NewSiteWizard: View {
                 if model.filteredThemes.isEmpty {
                     emptyCategoryState
                 } else {
-                    ScrollView {
-                        LazyVGrid(columns: [GridItem(.adaptive(minimum: 150))], spacing: 12) {
-                            ForEach(model.filteredThemes) { theme in
-                                ThemeChooserCard(
-                                    theme: theme,
-                                    templateURL: templateURL,
-                                    isSelected: model.draft.themeID == theme.id,
-                                    onSelect: { model.draft.themeID = theme.id },
-                                    onCreate: {
-                                        model.draft.themeID = theme.id
-                                        create()
-                                    }
-                                )
-                            }
-                        }
-                    }
+                    ThemePicker(
+                        themes: model.filteredThemes,
+                        selection: model.draft.themeID,
+                        onSelect: { model.draft.themeID = $0?.id ?? "" },
+                        onOpen: { model.draft.themeID = $0.id; create() }
+                    )
+                    // Another category is another list, so its search starts empty.
+                    .id(model.selectedCategory)
                 }
             }.padding(24)
         }
@@ -236,112 +227,6 @@ struct NewSiteWizard: View {
             _ = await model.build(using: scaffolder)
             if model.didCompleteCleanly, let id = model.completedSiteID { onComplete(id) }
         }
-    }
-}
-
-/// One selectable template card in the chooser grid — owns its own hover state so each
-/// `ForEach` item tracks the mouse independently rather than sharing one flag across the grid
-/// (#677).
-private struct ThemeChooserCard: View {
-    let theme: Theme
-    let templateURL: URL
-    let isSelected: Bool
-    let onSelect: () -> Void
-    let onCreate: () -> Void
-
-    @State private var isHovering = false
-    @Environment(\.controlActiveState) private var controlActiveState
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
-
-    private var isHoverActive: Bool { isHovering && controlActiveState != .inactive && !isSelected }
-
-    var body: some View {
-        Button(action: onSelect) {
-            ThemePreviewCard(theme: theme, templateURL: templateURL, isSelected: isSelected, isHoverActive: isHoverActive)
-                .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
-        // Double-click = choose and create, the document-chooser convention.
-        .simultaneousGesture(TapGesture(count: 2).onEnded(onCreate))
-        .onHover { isHovering = $0 }
-        .animation(reduceMotion ? nil : .easeInOut(duration: 0.12), value: isHoverActive)
-        .accessibilityElement(children: .combine)
-        .accessibilityLabel("\(theme.name). \(theme.blurb)")
-        .accessibilityValue(isSelected ? "Selected" : "")
-    }
-}
-
-/// One template card: a miniature page mock (nav bar, hero block, text lines) drawn from the
-/// theme's own palette, so each card previews a page rather than a bare swatch strip (#1071).
-private struct ThemePreviewCard: View {
-    let theme: Theme
-    let templateURL: URL
-    let isSelected: Bool
-    let isHoverActive: Bool
-
-    private var primary: Color { Color(hex: theme.cssVars["color-primary"] ?? "#333333") }
-    private var accent: Color { Color(hex: theme.cssVars["color-accent"] ?? "#888888") }
-
-    /// Loaded synchronously — pack thumbnails are small, committed, bundle-local PNGs (same
-    /// assumption `WebsiteIconInstaller` makes for site icons), so there's no async/loading
-    /// state to model.
-    private var thumbnailImage: NSImage? {
-        guard let thumbnail = theme.thumbnail else { return nil }
-        return NSImage(contentsOf: templateURL.appendingPathComponent(thumbnail))
-    }
-
-    private var borderColor: Color {
-        if isSelected { return Color.accentColor }
-        if isHoverActive { return Color.accentColor.opacity(0.4) }
-        return Color.clear
-    }
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 6) {
-            Group {
-                if let thumbnailImage {
-                    Image(nsImage: thumbnailImage)
-                        .resizable()
-                        .aspectRatio(contentMode: .fill)
-                        .frame(height: 96)
-                        .clipShape(RoundedRectangle(cornerRadius: 6))
-                        .accessibilityHidden(true)
-                } else {
-                    syntheticMock
-                }
-            }
-            Text(theme.name).font(.subheadline.bold())
-            Text(theme.blurb).font(.caption2).foregroundStyle(.secondary).lineLimit(2)
-        }
-        .padding(8)
-        .background(RoundedRectangle(cornerRadius: 8).fill(isHoverActive ? Color.accentColor.opacity(0.08) : Color.clear))
-        .overlay(RoundedRectangle(cornerRadius: 8).stroke(borderColor, lineWidth: 2))
-    }
-
-    /// The two-color miniature page mock for CSS-var themes (#1071) — unchanged from before
-    /// thumbnails existed, just extracted so `body` can branch on `thumbnailImage`.
-    private var syntheticMock: some View {
-        VStack(alignment: .leading, spacing: 5) {
-            HStack(spacing: 4) {
-                Circle().fill(accent).frame(width: 6, height: 6)
-                Capsule().fill(Color.white.opacity(0.9)).frame(width: 34, height: 4)
-                Spacer()
-            }
-            .padding(6)
-            .background(primary)
-            RoundedRectangle(cornerRadius: 2).fill(accent.opacity(0.85)).frame(height: 22)
-                .padding(.horizontal, 6)
-            Capsule().fill(Color.primary.opacity(0.5)).frame(width: 70, height: 4)
-                .padding(.horizontal, 6)
-            Capsule().fill(Color.primary.opacity(0.25)).frame(height: 3)
-                .padding(.horizontal, 6)
-            Capsule().fill(Color.primary.opacity(0.25)).frame(width: 90, height: 3)
-                .padding(.horizontal, 6).padding(.bottom, 8)
-        }
-        .background(Color(NSColor.textBackgroundColor))
-        .clipShape(RoundedRectangle(cornerRadius: 6))
-        .overlay(RoundedRectangle(cornerRadius: 6).strokeBorder(Color.primary.opacity(0.1)))
-        .accessibilityHidden(true)
     }
 }
 

@@ -4,6 +4,7 @@
 // contentinfo landmark; see Hcard.astro's own comment), and this wrapper only gives it and
 // the Rights line the AstroWind surface treatment. The chassis components are slotted, so
 // their styling below needs :global().
+import { hasPage } from "../lib/site-pages.ts";
 ---
 
 <div class="aw-footer">
@@ -11,7 +12,7 @@
     <slot />
     <nav aria-label="Footer">
       <a href="/blog/">Blog</a>
-      <a href="/blogroll/">Blogroll</a>
+      {hasPage("/blogroll/") && <a href="/blogroll/">Blogroll</a>}
       <a href="/rss.xml">RSS</a>
     </nav>
   </div>

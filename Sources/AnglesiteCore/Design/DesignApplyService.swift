@@ -31,18 +31,23 @@ public struct DesignApplyInput: Sendable {
     /// such as one colour changed in Design Settings, so the brand log records designs, not
     /// every adjustment (#2555).
     public let recordsBrandEntry: Bool
+    /// The theme that ``cssVars`` come from, for its fonts and its style file. `nil` for a design
+    /// that is not a theme's: the site then keeps the style file that it has.
+    public let theme: Theme?
 
     /// Memberwise initializer — public so both design flows (theme wizard and interview) can
     /// build inputs from outside this file. `designContextMarkdown`/`productContextMarkdown`
     /// default to `nil` so existing call sites that don't render those documents are unaffected.
     public init(
         cssVars: [String: String], rationaleMarkdown: String?, brandSummary: String, sourceLabel: String,
-        designContextMarkdown: String? = nil, productContextMarkdown: String? = nil, recordsBrandEntry: Bool = true
+        designContextMarkdown: String? = nil, productContextMarkdown: String? = nil, recordsBrandEntry: Bool = true,
+        theme: Theme? = nil
     ) {
         self.cssVars = cssVars; self.rationaleMarkdown = rationaleMarkdown
         self.brandSummary = brandSummary; self.sourceLabel = sourceLabel
         self.designContextMarkdown = designContextMarkdown; self.productContextMarkdown = productContextMarkdown
         self.recordsBrandEntry = recordsBrandEntry
+        self.theme = theme
     }
 }
 
@@ -103,9 +108,14 @@ public enum DesignApplyService {
 
     /// The `Source/`-relative files ``apply(_:to:fileManager:)-(_,URL,_)`` may write for `input`, so a
     /// caller can snapshot them first (an accepted assistant theme is one ⌘Z step, #2330).
+    /// A theme's font files are left out: a snapshot holds text, and a font that nothing uses
+    /// changes nothing on the site.
     public static func relativePaths(writtenBy input: DesignApplyInput) -> [String] {
         var paths: [String] = []
-        if !input.cssVars.isEmpty { paths.append(globalCSSRelativePath) }
+        if !input.cssVars.isEmpty {
+            paths.append(globalCSSRelativePath)
+            if input.theme != nil { paths.append(ThemeFiles.lookRelativePath) }
+        }
         if input.rationaleMarkdown != nil { paths += [rationaleRelativePath, legacyRationaleRelativePath] }
         if input.recordsBrandEntry { paths.append(brandRelativePath) }
         // DESIGN.md is (re)generated when the caller renders one, and an existing one has its
@@ -128,9 +138,9 @@ public enum DesignApplyService {
     /// agent-facing summary of the site's *current* design (#1947).
     ///
     /// Returns `Result` rather than throwing so the partial-write list travels with the failure
-    /// (see ``DesignApplyError/writeFailed(message:partiallyWritten:)``). The CSS write happens
-    /// first: it's the one step that can fail *before* writing anything, so a failure there
-    /// leaves the site untouched.
+    /// (see ``DesignApplyError/writeFailed(message:partiallyWritten:)``). The CSS step comes
+    /// first: it's the one that can fail *before* writing anything, so a stylesheet that can't take
+    /// the values leaves the site untouched.
     public static func apply(
         _ input: DesignApplyInput,
         to sourceDirectory: URL,
@@ -152,22 +162,28 @@ public enum DesignApplyService {
             GeneratedDesignDocument.isOwned($0) && DesignDocumentSync.matches($0, cssVars: siteVars(in: cssBefore))
         } ?? true
 
+        var written: [String] = []
         if !input.cssVars.isEmpty {
             let cssURL = sourceDirectory.appendingPathComponent(globalCSSRelativePath)
             guard let original = try? String(contentsOf: cssURL, encoding: .utf8) else {
                 return .failure(.missingGlobalCSS)
             }
-            guard let updatedCSS = upsertRootVars(input.cssVars, in: original) else {
+            guard let upserted = upsertRootVars(input.cssVars, in: original) else {
                 return .failure(.missingRootBlock)
             }
+            let updatedCSS = input.theme.map { ThemeFiles.stylesheet(upserted, taking: $0) } ?? upserted
             do {
+                // Ahead of the stylesheet, so that a preview never reads one that names a missing file.
+                if let theme = input.theme {
+                    written += try ThemeFiles.install(theme, css: updatedCSS, in: sourceDirectory, fileManager: fileManager)
+                }
                 try updatedCSS.write(to: cssURL, atomically: true, encoding: .utf8)
+                written.append(globalCSSRelativePath)
             } catch {
-                return .failure(.writeFailed(message: (error as NSError).localizedDescription, partiallyWritten: []))
+                return .failure(.writeFailed(message: (error as NSError).localizedDescription, partiallyWritten: written))
             }
         }
 
-        var written: [String] = input.cssVars.isEmpty ? [] : [globalCSSRelativePath]
         var notices: [String] = []
         do {
             if let rationaleMarkdown = input.rationaleMarkdown {
@@ -308,17 +324,56 @@ public enum DesignApplyService {
         "color-danger": "#f87171",
     ]
 
+    /// The template's own light colors, shapes and sizes (`Resources/Template/src/styles/global.css`).
+    /// A test keeps it equal to the template's file.
+    static let templateLightValues: [String: String] = [
+        "color-background": "#ffffff",
+        "color-surface": "#f8fafc",
+        "color-text": "#1e293b",
+        "color-text-muted": "#64748b",
+        "color-success": "#15803d",
+        "color-danger": "#b91c1c",
+        "radius-sm": "0.25rem",
+        "radius-md": "0.5rem",
+        "radius-lg": "1rem",
+        "font-size-body": "1rem",
+        "line-height-body": "1.6",
+        "font-size-h1": "2em",
+        "font-size-h2": "1.5em",
+        "font-size-h3": "1.17em",
+        "shadow-sm": "none",
+        "shadow-md": "none",
+        "content-width": "72rem",
+    ]
+
+    /// What a theme made for the template's pages gives to a site with other pages, such as a theme
+    /// pack's: every theme sets these, so the next theme always replaces them.
+    static let valuesForAnyPage: Set<String> = [
+        "color-primary", "color-accent", "color-link-dark", "dark-color-accent", "font-heading", "font-body",
+    ]
+
     /// The design key for a dark-block name: `color-link-dark` as itself, any other name with
     /// the `dark-` prefix (``DesignDocumentTokenMapping/darkKeyPrefix``).
     static func darkPaletteKey(_ name: String) -> String {
         darkSchemeKeys.contains(name) ? name : DesignDocumentTokenMapping.darkKeyPrefix + name
     }
 
+    /// Whether a design brings a dark palette of its own: a `dark-` key
+    /// (``DesignDocumentTokenMapping/darkKeyPrefix``) besides the accent. A built-in theme sets
+    /// `color-link-dark` and `dark-color-accent` alone, both chosen for the template's dark page.
+    ///
+    /// - Parameter vars: The template values the design sets.
+    /// - Returns: `false` when the design's dark page is the template's.
+    static func hasDarkPalette(_ vars: [String: String]) -> Bool {
+        vars.keys.contains { $0.hasPrefix(DesignDocumentTokenMapping.darkKeyPrefix) && $0 != "dark-color-accent" }
+    }
+
     /// `applied`, made a whole design for dark mode too (#2555): when it sets no dark colours of
-    /// its own (no `dark-` key), the site's dark palette goes back to the template's, so a theme
+    /// its own (`hasDarkPalette`), the site's dark palette goes back to the template's, so a theme
     /// or interview applied after a design with `colors.dark` doesn't keep that design's dark
-    /// background, text and primary under its own light colours. A `color-link-dark` that
-    /// `applied` sets (a built-in theme's, chosen for the template's dark background) is kept.
+    /// background, text and primary under its own light colours. A `color-link-dark` or
+    /// `dark-color-accent` that `applied` sets (a built-in theme's, chosen for the template's dark
+    /// background) is kept.
     ///
     /// Callers that apply a whole design (a built-in theme, the design interview, a freedesignmd
     /// system, a design file) pass their tokens through this before rendering `DESIGN.md` and
@@ -327,20 +382,52 @@ public enum DesignApplyService {
     ///
     /// Only a stylesheet whose dark block is the base template's (it has the
     /// `--color-link: var(--color-link-dark)` line) is changed, and only the names that block
-    /// already declares whose values differ: a theme pack's dark palette, or a stylesheet with no
-    /// dark block, is left as it is.
+    /// already declares whose values differ: a stylesheet with no dark block is left as it is, and
+    /// so is a theme pack's dark palette, apart from its accent. That one becomes the new accent, made
+    /// light enough to read on the pack's dark cards.
+    ///
+    /// On such a page a theme made for the template gives only its primary, its accent and its fonts
+    /// (`valuesForAnyPage`). Its page colors, corners and sizes fit the template's pages, and a
+    /// later theme that doesn't set them could not take them away.
+    ///
+    /// A theme with a style file (``Theme/look``) also sets a light palette, shapes and sizes that
+    /// belong to it. When `theme` has one, or the site's theme before did, those that `applied`
+    /// doesn't set go back to the template's (`templateLightValues`).
     ///
     /// - Parameters:
     ///   - applied: The template values a whole-design apply is about to write.
     ///   - sourceDirectory: The site's `Source/` folder.
-    /// - Returns: `applied`, with the template's dark values added where the site's differ.
-    public static func wholeDesignVars(_ applied: [String: String], sourceDirectory: URL) -> [String: String] {
-        let prefix = DesignDocumentTokenMapping.darkKeyPrefix
-        guard !applied.isEmpty, !applied.keys.contains(where: { $0.hasPrefix(prefix) }) else { return applied }
+    ///   - theme: The theme that `applied` comes from, if it is a theme's.
+    /// - Returns: `applied`, with the template's values added where the site's differ.
+    public static func wholeDesignVars(
+        _ applied: [String: String], sourceDirectory: URL, theme: Theme? = nil
+    ) -> [String: String] {
+        guard !applied.isEmpty else { return applied }
         let css = (try? String(contentsOf: sourceDirectory.appendingPathComponent(globalCSSRelativePath), encoding: .utf8)) ?? ""
-        let dark = darkRootVars(in: css)
-        guard dark["color-link"]?.replacingOccurrences(of: " ", with: "") == "var(--color-link-dark)" else { return applied }
+        let isTemplatePage = ThemeFiles.takesLook(css)
+        var applied = applied
+        if let theme, theme.pack == nil, !isTemplatePage {
+            applied = applied.filter {
+                // A caller's theme can have the names with the CSS `--`.
+                theme.cssVars[$0.key] == nil || valuesForAnyPage.contains(String($0.key.drop { $0 == "-" }))
+            }
+        }
         var vars = applied
+        if let theme, isTemplatePage, theme.look != nil || ThemeFiles.hasLook(sourceDirectory: sourceDirectory) {
+            let light = rootVars(in: css)
+            vars.merge(templateLightValues.filter { key, value in light[key].map { $0.lowercased() != value } ?? false }) { own, _ in own }
+        }
+        guard !hasDarkPalette(applied) else { return vars }
+        let dark = darkRootVars(in: css)
+        guard isTemplatePage else {
+            // A theme pack's dark palette is its own and stays, but its accent belongs to the theme
+            // that this design replaces.
+            if let accent = applied["dark-color-accent"] ?? applied["color-accent"], dark["color-accent"] != nil,
+               let ground = dark["color-surface"] ?? dark["color-background"] {
+                vars["dark-color-accent"] = WCAGContrast.suggestReadable(fg: accent, bg: ground)
+            }
+            return vars
+        }
         for (name, value) in templateDarkPalette {
             guard let current = dark[name], current.lowercased() != value.lowercased() else { continue }
             let key = darkPaletteKey(name)
@@ -431,15 +518,18 @@ public enum DesignApplyService {
     /// Replaces or appends `--<key>: <value>;` lines inside the top-level `:root { ... }` block,
     /// leaving everything else in the file untouched. Dark-palette keys (`darkSchemeKeys`, and
     /// `dark-` keys under their names without the prefix) go to the dark palette's `:root`
-    /// instead, and are dropped when the file has none: a stylesheet without that block has
-    /// nothing that reads them. Returns `nil` if no top-level `:root` block is found.
+    /// instead, and to the `:root[data-theme="dark"]` rule of a stylesheet that has one. They are
+    /// dropped when the file has none: a stylesheet without that block has nothing that reads
+    /// them. Returns `nil` if no top-level `:root` block is found.
     static func upsertRootVars(_ vars: [String: String], in css: String) -> String? {
         let darkVars = darkBlockVars(vars)
         let lightVars = vars.filter { !isDarkPaletteKey($0.key) }
         guard let (openBrace, closeBrace) = topLevelRootBlockRange(in: css) else { return nil }
         let updated = upsertVars(lightVars, in: css, body: openBrace..<closeBrace)
         guard !darkVars.isEmpty, let dark = darkRootBlockRange(in: updated) else { return updated }
-        return upsertVars(darkVars, in: updated, body: dark.open..<dark.close)
+        let inSystemDark = upsertVars(darkVars, in: updated, body: dark.open..<dark.close)
+        guard let chosen = rootBlockRange(in: inSystemDark, selector: #":root[data-theme="dark"]"#) else { return inSystemDark }
+        return upsertVars(darkVars, in: inSystemDark, body: chosen.open..<chosen.close)
     }
 
     /// The replace-or-append step of `upsertRootVars(_:in:)` for one block whose body is
@@ -456,10 +546,12 @@ public enum DesignApplyService {
             // declare the same custom property twice, and CSS gives the *last* declaration
             // precedence — leaving an earlier duplicate stale would silently keep the old value
             // in effect even though this function reports the var as updated.
-            let pattern = #"(--\#(NSRegularExpression.escapedPattern(for: key))\s*:\s*)[^;]*;"#
+            // A comment can name a property too ("--color-primary:"). It matches as a whole and stays,
+            // or the replacement would run past its end and take the next declaration with it.
+            let pattern = #"/\*[\s\S]*?\*/|(--\#(NSRegularExpression.escapedPattern(for: key))\s*:\s*)[^;]*;"#
             guard let re = try? NSRegularExpression(pattern: pattern) else { continue }
             let range = NSRange(body.startIndex..<body.endIndex, in: body)
-            let matches = re.matches(in: body, range: range)
+            let matches = re.matches(in: body, range: range).filter { $0.range(at: 1).location != NSNotFound }
             guard !matches.isEmpty else { continue }
             for match in matches.reversed() {
                 guard let matchRange = Range(match.range, in: body) else { continue }
@@ -490,7 +582,8 @@ public enum DesignApplyService {
 
     /// The body range of the `:root { ... }` rule directly inside a top-level
     /// `@media (prefers-color-scheme: dark)` block (the template's dark palette), or `nil` when
-    /// the stylesheet has none.
+    /// the stylesheet has none. A stylesheet that lets a visitor's own choice win (Cactus) has
+    /// `:root:not([data-theme="light"])` there instead.
     static func darkRootBlockRange(in css: String) -> (open: String.Index, close: String.Index)? {
         var depth = 0
         var i = css.startIndex
@@ -509,7 +602,8 @@ public enum DesignApplyService {
                     continue
                 }
                 let inner = String(css[css.index(after: open)..<close])
-                if let root = topLevelRootBlockRange(in: inner) {
+                if let root = topLevelRootBlockRange(in: inner)
+                    ?? rootBlockRange(in: inner, selector: #":root:not([data-theme="light"])"#) {
                     let offset = css.distance(from: css.startIndex, to: css.index(after: open))
                     let lower = css.index(css.startIndex, offsetBy: offset + inner.distance(from: inner.startIndex, to: root.open))
                     let upper = css.index(css.startIndex, offsetBy: offset + inner.distance(from: inner.startIndex, to: root.close))
@@ -534,6 +628,13 @@ public enum DesignApplyService {
     ///   search for `:root` can't tell this apart from the real top-level rule, and would
     ///   silently upsert tokens into the wrong scope.
     static func topLevelRootBlockRange(in css: String) -> (open: String.Index, close: String.Index)? {
+        rootBlockRange(in: css, selector: ":root")
+    }
+
+    /// ``topLevelRootBlockRange(in:)`` for a rule with exactly this selector.
+    private static func rootBlockRange(
+        in css: String, selector: String
+    ) -> (open: String.Index, close: String.Index)? {
         var depth = 0
         var i = css.startIndex
         while i < css.endIndex {
@@ -542,8 +643,8 @@ public enum DesignApplyService {
                 depth += 1
             } else if c == "}" {
                 depth -= 1
-            } else if depth == 0, css[i...].hasPrefix(":root") {
-                var j = css.index(i, offsetBy: 5)
+            } else if depth == 0, css[i...].hasPrefix(selector) {
+                var j = css.index(i, offsetBy: selector.count)
                 while j < css.endIndex, css[j].isWhitespace { j = css.index(after: j) }
                 if j < css.endIndex, css[j] == "{" {
                     guard let close = matchingCloseBrace(in: css, openingAt: j) else { return nil }
@@ -557,7 +658,7 @@ public enum DesignApplyService {
 
     /// Finds the index of the `}` that closes the `{` at `openBrace`, accounting for nested
     /// braces inside the block.
-    private static func matchingCloseBrace(in css: String, openingAt openBrace: String.Index) -> String.Index? {
+    static func matchingCloseBrace(in css: String, openingAt openBrace: String.Index) -> String.Index? {
         var depth = 1
         var k = css.index(after: openBrace)
         while k < css.endIndex {

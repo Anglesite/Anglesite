@@ -11,7 +11,7 @@ template chassis as packs. Spec:
    vanilla CSS on the chassis's 12-token system. The original's dependencies
    (Tailwind, React, …) do not come along; the design does.
 3. **Category fit** — clearly Business, Personal, Blog, Portfolio, or
-   Organization, and visually distinct from the 8 built-in palettes.
+   Organization, and visually distinct from the 9 built-in palettes.
 4. **No content-model conflict** with the chassis collections.
 
 ## Shortlist (pending owner sign-off)

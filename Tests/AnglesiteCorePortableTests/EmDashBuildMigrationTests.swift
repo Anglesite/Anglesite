@@ -49,7 +49,7 @@ struct EmDashBuildMigrationTests {
     func replacesOlderScripts() throws {
         let updated = try #require(EmDashBuildMigration.updatingScripts(in: Self.olderPackage))
         let scripts = try Self.scripts(updated)
-        #expect(scripts["build"] == "astro check && npm run check:worker && astro build && npx tsx scripts/validate-html.ts")
+        #expect(scripts["build"] == "astro check --minimumSeverity warning && npm run check:worker && astro build && npx tsx scripts/validate-html.ts")
         #expect(scripts["postbuild"] == #"npx pagefind --site "$(npx tsx scripts/build-output.ts)""#)
         #expect(scripts["dev"] == "astro dev")
         #expect(scripts["preview"] == "astro preview")

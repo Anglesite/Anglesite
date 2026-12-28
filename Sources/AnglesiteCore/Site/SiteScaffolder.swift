@@ -308,6 +308,12 @@ public actor SiteScaffolder {
             }
         }
 
+        // 4b-2. The pages for this kind of site, and for content that a caller wrote above: a new
+        // site starts without them (`SitePageSets`). Best-effort: the next open tries again.
+        _ = try? SitePageSets.addNeeded(
+            sourceDirectory: siteDir, templateDirectory: templateURL,
+            requested: draft.siteType == .community ? ["community"] : [])
+
         // 4c. Initial commit, once all template/theme/content writes above have landed (non-fatal,
         // matching git init's handling above). Without this, a freshly scaffolded site has no
         // commits, so a container runtime that clones it and runs `git checkout HEAD` fails and

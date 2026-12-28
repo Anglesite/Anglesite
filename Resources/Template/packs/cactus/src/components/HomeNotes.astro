@@ -4,20 +4,18 @@
 // chassis's existing `notes` collection through the shared helper, so draft handling and date
 // resolution stay in one place. `getRecentIndexItems` (not `getIndexItems(...).slice()`) so
 // the cap is applied to the cheap metadata *before* the expensive per-entry `render()` — this
-// section costs 3 renders whether the site has 3 notes or 3000.
+// section costs 3 renders whether the site has 3 notes or 3000. A site with no notes, like each
+// new one, has no such section.
 import { getRecentIndexItems } from "../lib/collection-index-astro.ts";
+import { hasPage } from "../lib/site-pages.ts";
 
 const notes = await getRecentIndexItems("notes", 3);
 ---
 
-<section class="cactus-section" aria-labelledby="cactus-notes-heading">
-  <h2 id="cactus-notes-heading">Notes</h2>
-  {
-    notes.length === 0 ? (
-      <p class="cactus-empty">
-        No notes yet. Add a Markdown file in <code>src/content/notes/</code> to get started.
-      </p>
-    ) : (
+{
+  notes.length > 0 && (
+    <section class="cactus-section" aria-labelledby="cactus-notes-heading">
+      <h2 id="cactus-notes-heading">Notes</h2>
       <ul class="cactus-notes">
         {notes.map((note) => {
           const Content = note.Content;
@@ -33,10 +31,10 @@ const notes = await getRecentIndexItems("notes", 3);
           );
         })}
       </ul>
-    )
-  }
-  <p class="cactus-more"><a href="/notes/">See all notes</a></p>
-</section>
+      {hasPage("/notes/") && <p class="cactus-more"><a href="/notes/">See all notes</a></p>}
+    </section>
+  )
+}
 
 <style>
   .cactus-section {
@@ -69,7 +67,6 @@ const notes = await getRecentIndexItems("notes", 3);
     margin-block-start: calc(var(--spacing-unit) * 3);
   }
 
-  .cactus-empty,
   .cactus-more {
     color: var(--color-text-muted);
   }

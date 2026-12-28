@@ -7,8 +7,8 @@ import Foundation
 public enum ContentTypeResolver {
     /// Canonical singleton paths for `.page`-stored types → their type id. Keyed by path (the lookup
     /// direction) and lowercased for case-insensitive matching on case-insensitive APFS volumes.
-    /// `businessProfile` ships in the template at `src/pages/about.md` (the editor-relevant slice of
-    /// #388). NOTE: this resolves the singleton by *path*, so renaming `about.md` drops typed-editor
+    /// `businessProfile` is `src/pages/about.md`, which the template had until it got the first pages
+    /// of the Neon look: a site that was made before still has the file (#388). NOTE: this resolves the singleton by *path*, so renaming `about.md` drops typed-editor
     /// access — acceptable for a fixed singleton; revisit with a `type:` frontmatter marker if pages
     /// become user-renamable.
     static let pageTypesByPath: [String: String] = ["src/pages/about.md": "businessProfile"]

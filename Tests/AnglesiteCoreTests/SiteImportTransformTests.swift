@@ -23,6 +23,13 @@ import AnglesiteTestSupport
         try FileManager.default.createDirectory(at: config, withIntermediateDirectories: true)
         try "[]\n".write(to: source.appendingPathComponent("redirects.json"), atomically: true, encoding: .utf8)
 
+        // The template has an About page of its own, and the import brings one for the same address.
+        let pages = source.appendingPathComponent("src/pages", isDirectory: true)
+        try FileManager.default.createDirectory(at: pages, withIntermediateDirectories: true)
+        for page in ["about.astro", "index.astro"] {
+            try "<h1>Template</h1>".write(to: pages.appendingPathComponent(page), atomically: true, encoding: .utf8)
+        }
+
         let steps = LockedValue<[ImportStep]>([])
         let report = try ImportTransform.run(
             snapshot: snapshot, snapshotDirectory: fixtures,
@@ -37,6 +44,7 @@ import AnglesiteTestSupport
             #expect(FileManager.default.contentsEqual(atPath: produced.path, andPath: expectedFile.path),
                     "mismatch at \(relative)")
         }
+        #expect(try FileManager.default.contentsOfDirectory(atPath: pages.path).sorted() == ["about.md", "index.astro"])
         #expect(report.writeProblems.isEmpty)
         #expect(steps.value.first == .resolvingContent)
         #expect(try ImportReport.load(from: config) == report)

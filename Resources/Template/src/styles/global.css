@@ -1,3 +1,6 @@
+/* The style of the theme (src/styles/look.css). An import must come first. */
+@import "./look.css";
+
 :root {
   --color-primary: #2563eb;
   --color-accent: #f59e0b;
@@ -56,6 +59,21 @@
     --color-link: var(--color-link-dark);
     --color-success: #4ade80;
     --color-danger: #f87171;
+  }
+}
+
+/* --color-on-primary, for the words on a button that is filled with --color-primary: white on a
+   dark primary, black on a light one. A browser that can't do this shows white. `y` is the
+   luminance of the primary, and at 0.179 white and black have the same contrast, 4.58:1. So the
+   words have 4.5:1 or more on any primary: a theme's, or one from Design Settings or a DESIGN.md.
+   The numbers are D65 white. The rule is on `html`, because `:root` rules are palettes. */
+@supports (color: color(from red xyz-d65 x y z)) {
+  html {
+    --on-primary-white: clamp(0, (0.179 - y) * 100000, 1);
+    --color-on-primary: color(
+      from var(--color-primary) xyz-d65 calc(0.9505 * var(--on-primary-white)) var(--on-primary-white)
+        calc(1.089 * var(--on-primary-white))
+    );
   }
 }
 
@@ -142,6 +160,32 @@ main {
   padding-inline: calc(var(--spacing-unit) * 6);
 }
 
+/* Space between the parts of a page, and lines that are not too long to read. `:where()` keeps
+   these weaker than any rule of a component. */
+:where(main) {
+  padding-block: calc(var(--spacing-unit) * 14) calc(var(--spacing-unit) * 18);
+}
+
+:where(main, .hero, .e-content) > :where(* + *) {
+  margin-block-start: 1rem;
+}
+
+:where(main, .e-content) > :where(* + :is(h2, h3)) {
+  margin-block-start: 2.25rem;
+}
+
+:where(main) > :where(h1, h2, h3, p, ul, ol, article) {
+  max-width: 46rem;
+}
+
+:where(main, .e-content) > :where(ul, ol) {
+  padding-inline-start: 1.25rem;
+}
+
+:where(main, .e-content) :where(p, li) > :where(a) {
+  text-decoration: underline;
+}
+
 /* The skip link's target: it takes programmatic focus (tabindex="-1") so assistive tech
    follows the jump, but a focus ring around the whole content region is just noise. */
 main:focus {
@@ -171,6 +215,95 @@ main:focus {
   color: var(--color-text-muted);
   max-width: 40rem;
   margin-inline: auto;
+}
+
+/* The parts of a page that a theme can place: a first screen with a picture, sections, a price on a
+   card, and one call to action. A theme's style file gives them its own layout. The order in the
+   page file is the order for the keyboard and a screen reader, and it is also the one here. */
+.hero:has(> .hero-image) {
+  display: grid;
+  gap: calc(var(--spacing-unit) * 6) calc(var(--spacing-unit) * 12);
+  align-items: center;
+  padding-block: calc(var(--spacing-unit) * 10);
+  text-align: start;
+}
+
+.hero:has(> .hero-image) p {
+  margin-inline: 0;
+}
+
+@media (min-width: 48rem) {
+  .hero:has(> .hero-image) {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+.hero-image img {
+  display: block;
+  width: 100%;
+  height: auto;
+  aspect-ratio: 3 / 2;
+  object-fit: cover;
+  border-radius: var(--radius-lg);
+}
+
+:where(.hero-text, .section, .call-to-action) > :where(* + *) {
+  margin-block-start: 1rem;
+}
+
+:where(main) > :where(.section, .call-to-action) {
+  margin-block-start: calc(var(--spacing-unit) * 16);
+}
+
+:where(.section, .call-to-action) > :where(p, .e-content) {
+  max-width: 46rem;
+}
+
+:where(.hero-text, .call-to-action) > :where(.actions) {
+  display: flex;
+  flex-wrap: wrap;
+  gap: calc(var(--spacing-unit) * 3) calc(var(--spacing-unit) * 6);
+  align-items: center;
+}
+
+:where(.columns) {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(18rem, 100%), 1fr));
+  gap: calc(var(--spacing-unit) * 4);
+}
+
+:where(.card-grid) {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(16rem, 100%), 1fr));
+  gap: calc(var(--spacing-unit) * 4);
+}
+
+:where(ul.card-grid) {
+  max-width: none;
+  padding: 0;
+  list-style: none;
+}
+
+/* A card that a page writes in plain HTML. Card.astro has the same in its own styles. */
+:where(.card-grid, .columns) > :where(.card) {
+  display: flex;
+  flex-direction: column;
+  gap: calc(var(--spacing-unit) * 3);
+  padding: calc(var(--spacing-unit) * 5);
+  border-radius: var(--radius-md);
+  background: var(--color-surface);
+  color: var(--color-text);
+  box-shadow: var(--shadow-md, none);
+}
+
+:where(.card-title) {
+  font-family: var(--font-heading);
+  font-weight: 700;
+}
+
+:where(.card-price) {
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
 }
 
 /* Embed cards (#682). Global rather than scoped: the remark plugin injects this markup as an
