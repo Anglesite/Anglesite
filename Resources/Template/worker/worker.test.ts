@@ -4604,7 +4604,7 @@ test("tools/call fetch_page_content: returns the Not found shape for an unknown 
 test("tools/call search_posts: returns a blog hit from the built search index", async () => {
   const config: McpConfigArtifact = { enabled: true, feedPaths: ["/rss.xml"] };
   const handleMcp = createHandleMcp(config);
-  // The exact shape src/pages/mcp-search-index.json.ts emits — a blog entry included, which is
+  // The exact shape src/pages/[index].json.ts emits — a blog entry included, which is
   // what the endpoint's ENTRY_COLLECTIONS-only iteration used to make impossible (#1576 review).
   const index = [
     {
