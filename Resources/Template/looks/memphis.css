@@ -60,9 +60,15 @@
 
   /* The sign on the wall becomes 3D people. The blue and the coral of their clothes are the colors of
      the site, laid over the picture where a mask says. */
+  .hero h1 {
+    font-size: var(--font-size-h1, 2em);
+    overflow-wrap: break-word;
+  }
+
   .neon-sign {
     height: clamp(13rem, 36vw, 27rem);
     background: var(--look-hill), var(--look-field);
+    overflow: clip;
     isolation: isolate;
 
     &::before,
@@ -134,7 +140,7 @@
     }
   }
 
-  .hero-image:not(:where(.true-colors, .true-colors *)) img {
+  .hero-image:not(:where(.true-colors, .true-colors *, :has(.true-colors))) img {
     filter: saturate(1.35) contrast(0.94) brightness(1.08);
   }
 
@@ -259,6 +265,16 @@
 
     .card-grid > .card {
       grid-column: span 2;
+
+      /* The last row is always full. */
+      &:nth-child(3n + 1):last-child {
+        grid-column: 1 / -1;
+      }
+
+      &:nth-child(3n + 1):nth-last-child(2),
+      &:nth-child(3n + 2):last-child {
+        grid-column: span 3;
+      }
 
       &:first-child:nth-last-child(4),
       &:first-child:nth-last-child(4) ~ .card,

@@ -45,10 +45,13 @@
 
   /* The sign on the wall becomes a hill with the sun over it. */
   .neon-sign {
+    --look-hill: color-mix(in oklab, var(--color-primary) 62%, var(--look-sun));
+    --look-sea: var(--color-primary);
+
     height: clamp(12rem, 28vw, 20rem);
     background:
-      radial-gradient(56% 96% at 14% 122%, color-mix(in oklab, var(--color-primary) 62%, var(--look-sun)) 99%, transparent),
-      radial-gradient(72% 90% at 88% 128%, var(--color-primary) 99%, transparent),
+      radial-gradient(56% 96% at 14% 122%, var(--look-hill) 99%, transparent),
+      radial-gradient(72% 90% at 88% 128%, var(--look-sea) 99%, transparent),
       radial-gradient(
         circle at 62% 44%,
         var(--look-sun) 0 clamp(2.6rem, 6vw, 4.4rem),
@@ -67,10 +70,15 @@
     }
 
     @media (prefers-color-scheme: dark) {
-      --look-sun: #fff5cf;
-
-      filter: brightness(0.86);
+      --look-sun: #dcd3b2;
+      --look-hill: color-mix(in oklab, color-mix(in oklab, var(--color-primary) 62%, #fff5cf) 86%, black);
+      --look-sea: color-mix(in oklab, var(--color-primary) 86%, black);
     }
+  }
+
+  .hero h1 {
+    font-size: var(--font-size-h1, 2em);
+    overflow-wrap: break-word;
   }
 
   .neon-sign + .hero {
@@ -100,7 +108,7 @@
     }
   }
 
-  .hero-image:not(:where(.true-colors, .true-colors *)) img {
+  .hero-image:not(:where(.true-colors, .true-colors *, :has(.true-colors))) img {
     filter: sepia(0.16) saturate(1.28) brightness(1.06);
 
     @media (prefers-color-scheme: dark) {
