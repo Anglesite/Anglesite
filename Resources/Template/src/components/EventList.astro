@@ -51,11 +51,14 @@ const lists = next === undefined
             <li class="card h-event">
               <DraftBadge draft={draft} />
               <p class="card-title p-name"><a class="u-url" href={`/events/${event.id}/`}>{name}</a></p>
-              <p class="card-body">
-                <time class="dt-start" datetime={machineDate(start, event.data)}>{times.start}</time>
-                {end && times.end && <>{" "}to <time class="dt-end" datetime={machineDate(end, event.data)}>{times.end}</time></>}
-              </p>
-              {location && <p class="card-body p-location">{location}</p>}
+              {/* One element, because a theme can give the card's text a place of its own. */}
+              <div class="card-body">
+                <p>
+                  <time class="dt-start" datetime={machineDate(start, event.data)}>{times.start}</time>
+                  {end && times.end && <>{" "}to <time class="dt-end" datetime={machineDate(end, event.data)}>{times.end}</time></>}
+                </p>
+                {location && <p class="p-location">{location}</p>}
+              </div>
             </li>
           );
         })}
