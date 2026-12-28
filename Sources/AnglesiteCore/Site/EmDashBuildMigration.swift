@@ -34,7 +34,7 @@ public enum EmDashBuildMigration {
         ScriptChange(
             name: "build",
             old: "astro check && npm run check:worker && astro build && npx tsx scripts/validate-html.ts dist/client",
-            new: "astro check && npm run check:worker && astro build && npx tsx scripts/validate-html.ts"),
+            new: "astro check --minimumSeverity warning && npm run check:worker && astro build && npx tsx scripts/validate-html.ts"),
         ScriptChange(
             name: "postbuild",
             old: "npx pagefind --site dist/client",

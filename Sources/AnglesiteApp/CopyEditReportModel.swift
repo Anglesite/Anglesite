@@ -16,7 +16,7 @@ final class CopyEditReportModel: Identifiable {
     private let auditor: (any CopyEditAuditing)?
     private let conventionsStore: ProjectConventionsStore
     /// Registers an accepted rewrite on the window's undo history as one ⌘Z step (#2318).
-    /// Production passes `SiteWindowModel.contentUndoCoordinator.register`; `nil` in tests that
+    /// Production passes `SiteContentActions.undoCoordinator.register`; `nil` in tests that
     /// don't care about undo.
     private let registerUndo: ((ContentUndoCoordinator.Mutation) -> Void)?
     /// Commits an accepted rewrite, because a publish leaves out what isn't committed (#2679).

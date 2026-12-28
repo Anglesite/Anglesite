@@ -75,9 +75,9 @@ async function fetchSearchIndex(env: WorkerEnv): Promise<McpSearchEntry[]> {
   const response = await env.ASSETS.fetch(new Request("https://internal.invalid/mcp-search-index.json"));
   if (!response.ok) return [];
   try {
-    // A disabled build still materializes a 0-byte `mcp-search-index.json` (Astro always writes a
-    // file for a matched endpoint route), which is a 200 with an unparseable body. Degrade to an
-    // empty index rather than throwing, matching `fetchPageContent`'s not-found convention.
+    // A site made with an older template has the route `mcp-search-index.json.ts`, whose build writes
+    // a 0-byte file when the feature is off: a 200 with an unparseable body. (`[index].json.ts`
+    // writes no file then.) Degrade to an empty index rather than throwing, matching `fetchPageContent`'s not-found convention.
     return (await response.json()) as McpSearchEntry[];
   } catch {
     return [];

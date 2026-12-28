@@ -119,7 +119,7 @@ struct DesignChangesPublishTests {
         #expect(try site.uncommitted() == "M DESIGN.md")
     }
 
-    /// Undo and redo go through `NativeContentOperations`, as `SiteWindowModel.applyContentUndo`
+    /// Undo and redo go through `NativeContentOperations`, as `SiteContentActions.applyUndo`
     /// does. Undo takes away a file the theme created, which needs that file in the history.
     @Test("undoing a theme is published too, and so is redoing it")
     func undoAndRedo() async throws {

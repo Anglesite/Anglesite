@@ -415,7 +415,7 @@ struct SiteNavigatorModelTests {
 
 /// `saveRedirect` writes through `RedirectsStore` to `Source/redirects.json` (#530) — the
 /// model-level append used by the "Add Redirect?" prompt `SiteWindow` shows after
-/// `SiteWindowModel.confirmDelete()` deletes a page. Deletion itself is #516's (tested above via
+/// `SiteContentActions.confirmDelete()` deletes a page. Deletion itself is #516's (tested above via
 /// `canDelete`/`canDuplicate`, and in `SiteWindowModelTests`); this suite only covers the
 /// redirect-save path this model still owns.
 /// `.timeLimit`: see #1349 — matches `SiteNavigatorModelTests`' own trait above; this suite
