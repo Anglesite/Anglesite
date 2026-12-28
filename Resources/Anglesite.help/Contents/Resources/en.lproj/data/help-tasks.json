@@ -72,7 +72,7 @@
       "steps": [
         "Choose **Page ▸ New Post…**, type the title and click **Create**.",
         "Write the post. It stays a draft, and visitors don't see it.",
-        "When it is ready, choose **Edit ▸ Publish Post**."
+        "When it is ready, select the post in the Navigator and choose **Edit ▸ Publish Post**."
       ],
       "see": "direct-editing"
     },
@@ -89,6 +89,7 @@
     "draft": {
       "title": "Let another person read it first",
       "steps": [
+        "This works after you published your site to Cloudflare one time.",
         "Choose **Website ▸ Pause Automatic Publishing**.",
         "Choose **Website ▸ Share a Draft…** and click **Share a Draft**. Send the link.",
         "After their yes, choose **Website ▸ Publish Site…**."
@@ -114,7 +115,7 @@
       "see": "deploying"
     },
     "podcast": {
-      "title": "Let visitors listen on your site",
+      "title": "Let {customers} listen on your site",
       "steps": [
         "Find the show ID in your Spotify or Transistor.fm account.",
         "Choose **Website ▸ Add Integration…**, then **Podcast**.",

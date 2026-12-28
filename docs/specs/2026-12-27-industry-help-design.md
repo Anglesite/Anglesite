@@ -31,14 +31,24 @@ the chat and Siri can read the same text later. A translation is a second `.lpro
 |---|---|
 | `help-tasks.json` | The steps of each task, written once. `**bold**` is the name of a control in the app. |
 | `help-groups.json` | The help of each of the 17 starters: its words, its tasks in order, an example for each task, and an official source for a rule. |
-| `help-industries.json` | For each kind: its plural, and any part of its starter's help that it replaces. |
+| `help-industries.json` | For each kind: its plural, and what it changes in its starter's help. |
 
 `scripts/build-industry-help.py` makes the pages at build time. They are gitignored, like the search index.
 
 ## Add an industry
 
 Add the kind to `kinds.json`, and its `plural` to `help-industries.json`. Its page then has the help of its starter.
-Add `tasks`, `ask`, `lead`, `customers`, `goods` or `check` only where its own text is better.
+Then read the page. Where the text of the starter does not fit, change it with these keys:
+
+| Key | What it does |
+|---|---|
+| `customers`, `goods`, `lead`, `tasks`, `ask` | Its own value in place of the starter's. |
+| `replace` | Its own version of one task, by the task's id. `null` takes the task away. |
+| `check` | Its own link to a rule. `null` takes the starter's link away, for example from home inspectors, who have no rule of the Department of Real Estate. |
+| `like` | The id of another kind. This kind starts with the help of that kind and not with the help of the starter. |
+
+The check stops at an unknown key, at a `replace` for a task that is not there one time, and at a key that has no
+effect on the page. No check can say if the text fits, so a person must read the page.
 
 ## Search
 
@@ -51,7 +61,8 @@ the page Help by industry.
 
 `scripts/test-build-industry-help.py` runs in CI's Help Book lane. It fails when:
 
-- a kind has no plural or no page, or a starter has no words, tasks or examples,
+- a kind has no plural or no page, or its words, tasks or examples are not complete,
+- a kind has a key that does not change its page,
 - a step, or a menu path on a general page, names a command that the Mac app's code does not have,
 - a link to a rule goes to a host that is not on the list of official sources,
 - a sentence has more than 25 words, or a dash.
@@ -66,4 +77,4 @@ Example prices read "your price".
 1. The Help menu follows the site in the front window, and older sites are asked for their industry one time.
    This waits for the starter that saves the kind with the site.
 2. The chat and Siri read the same data.
-3. Own words for more industries, and samples in New Page and New Collection.
+3. Samples in New Page and New Collection.

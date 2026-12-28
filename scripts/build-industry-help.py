@@ -5,8 +5,16 @@ The industries are the kinds of site that a new site starts from, and they come 
 of them, `Resources/Template/integrations/site-kinds/kinds.json`. The help text for them is in the
 help book, at `Resources/Anglesite.help/Contents/Resources/en.lproj/data/`. The steps of a task are
 written once, in `help-tasks.json`. A starter (a group of kinds) chooses its tasks and gives the
-words and the examples (`help-groups.json`). A kind can replace any part of its starter's help
-(`help-industries.json`).
+words and the examples (`help-groups.json`). A kind can change any part of its starter's help
+(`help-industries.json`):
+
+  plural                          The word in its title. Each kind has one.
+  customers, goods, lead, tasks,  Its own value in place of the starter's. `"check": null` takes
+  ask, check                      away a rule that is not about this kind.
+  replace                         Its own version of one task of the starter, by the task's id.
+                                  `null` takes the task away.
+  like                            The id of another kind. Its help comes first, and then the changes
+                                  of this kind.
 
     scripts/build-industry-help.py            # write the pages into en.lproj
     scripts/build-industry-help.py --check    # check the data and write nothing
@@ -42,11 +50,13 @@ PLACES = {"Anglesite", "File", "Edit", "Insert", "Page", "Format", "Arrange", "V
 SYSTEM_COMMANDS = {"Customize Toolbar…"}
 # An industry page sends the owner to the source of a rule, and never states the rule itself.
 OFFICIAL_HOSTS = {
-    "ada.gov", "calbar.ca.gov", "cdph.ca.gov", "cslb.ca.gov", "dre.ca.gov", "fec.gov", "hhs.gov",
-    "oag.ca.gov", "studentprivacy.ed.gov",
+    "ada.gov", "calbar.ca.gov", "cdph.ca.gov", "cslb.ca.gov", "dre.ca.gov", "fec.gov", "ftc.gov",
+    "hhs.gov", "oag.ca.gov", "studentprivacy.ed.gov",
 }
 LONGEST_SENTENCE = 25
-INDUSTRY_OVERRIDES = {"customers", "goods", "lead", "tasks", "ask", "check"}
+HELP_KEYS = {"customers", "goods", "lead", "tasks", "ask", "check"}
+INDUSTRY_KEYS = HELP_KEYS | {"plural", "like", "replace"}
+RULE_KEYS = ("title", "text", "link", "url")
 
 HOME = ("../index.html", "Help home")
 STYLE = """	<link rel="stylesheet" href="../shrd/help.css">"""
@@ -61,8 +71,27 @@ def load(lproj=LPROJ):
 
 
 def merged(kind, groups, industries):
-    """The help of a kind: its own, with everything that it takes from its starter."""
-    return {**groups[kind["starter"]], **industries[kind["id"]]}
+    """The help of a kind: its starter's, changed by the kind that it is like, and then by its own."""
+    own = industries[kind["id"]]
+    help_text = dict(groups[kind["starter"]])
+    for layer in ([industries[own["like"]]] if "like" in own else []) + [own]:
+        help_text.update({key: value for key, value in layer.items() if key in HELP_KEYS})
+        changes = layer.get("replace", {})
+        help_text["tasks"] = [changes.get(item["task"], item) for item in help_text["tasks"]
+                              if changes.get(item["task"], item) is not None]
+    help_text["plural"] = own["plural"]
+    return help_text
+
+
+def replace_problems(name, layer, items):
+    """`replace` finds a task by its id, so the id must be there one time and stay the same."""
+    problems = []
+    for task_id, change in layer.get("replace", {}).items():
+        if [item["task"] for item in items].count(task_id) != 1:
+            problems.append("%s: replace needs one task %s to replace" % (name, task_id))
+        if change is not None and change.get("task") != task_id:
+            problems.append("%s: replace %s holds a different task" % (name, task_id))
+    return problems
 
 
 def fill(text, words):
@@ -91,31 +120,34 @@ def check(kinds_file, tasks_file, groups, industries, lproj=LPROJ):
         if not task["steps"]:
             problems.append("task %s: no steps" % task_id)
 
-    def check_part(name, part, complete):
+    def check_part(name, part):
         for key in ("customers", "goods", "lead", "tasks", "ask"):
-            if complete and not part.get(key):
+            if not part.get(key):
                 problems.append("%s: no %s" % (name, key))
         seen = set()
         for item in part.get("tasks", []):
-            if item["task"] not in tasks:
-                problems.append("%s: no task %s" % (name, item["task"]))
+            if item.get("task") not in tasks:
+                problems.append("%s: no task %s" % (name, item.get("task")))
                 continue
             title = item.get("title", tasks[item["task"]]["title"])
             if title in seen:
                 problems.append("%s: two tasks with the title %s" % (name, title))
             seen.add(title)
-            example = item["example"]
+            example = item.get("example", {})
             if not example.get("title") or not (example.get("rows") or example.get("lines")):
                 problems.append("%s: the example of %s is empty" % (name, item["task"]))
         rule = part.get("check")
-        if rule:
+        missing = [key for key in RULE_KEYS if not rule.get(key)] if rule else []
+        if missing:
+            problems.append("%s: its check has no %s" % (name, ", ".join(missing)))
+        elif rule:
             url = urlparse(rule["url"])
             host = re.sub(r"^www\.", "", url.hostname or "")
             if url.scheme != "https" or host not in OFFICIAL_HOSTS:
                 problems.append("%s: %s is not on the list of official sources" % (name, rule["url"]))
 
     for group_id, group in groups.items():
-        check_part("group " + group_id, group, True)
+        check_part("group " + group_id, group)
     for starter in kinds_file["starters"]:
         if starter["id"] not in groups:
             problems.append("group %s: no help text for this starter" % starter["id"])
@@ -124,17 +156,31 @@ def check(kinds_file, tasks_file, groups, industries, lproj=LPROJ):
     kinds = {kind["id"]: kind for kind in kinds_file["kinds"]}
     for extra in sorted(set(industries) - set(kinds)):
         problems.append("industry %s: no such kind of site" % extra)
-    for industry_id in kinds:
+    for industry_id, kind in kinds.items():
         name = "industry " + industry_id
         if not re.match(r"^[a-z0-9-]+$", industry_id):
             problems.append("%s: an id has only a to z, digits and hyphens" % name)
         industry = industries.get(industry_id, {})
         if not industry.get("plural"):
             problems.append("%s: no plural" % name)
-        extra = set(industry) - INDUSTRY_OVERRIDES - {"plural"}
+            continue
+        extra = set(industry) - INDUSTRY_KEYS
         if extra:
             problems.append("%s: unknown keys %s" % (name, ", ".join(sorted(extra))))
-        check_part(name, industry, False)
+        if kind["starter"] not in groups:
+            continue
+        items = groups[kind["starter"]].get("tasks", [])
+        if "like" in industry:
+            model = industries.get(industry["like"], {})
+            if not model or "like" in model:
+                problems.append("%s: like needs a kind with its own help, not %s" % (name, industry["like"]))
+                continue
+            faults = replace_problems(name, model, model.get("tasks", items))
+            items = merged({**kind, "id": industry["like"]}, groups, industries)["tasks"] if not faults else items
+        faults = replace_problems(name, industry, industry.get("tasks", items))
+        problems += faults
+        if not faults:
+            check_part(name, merged(kind, groups, industries))
 
     for source in (tasks_file, groups, industries):
         for text in strings(source):

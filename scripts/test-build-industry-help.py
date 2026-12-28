@@ -40,6 +40,19 @@ class ShippedData(unittest.TestCase):
             self.assertIn('content="ANCHORS"', page)
             self.assertNotRegex(page, r"\{\w+\}|\*\*")
 
+    def test_each_change_of_a_kind_changes_its_page(self):
+        kinds, _, groups, industries = self.data
+        for kind in kinds["kinds"]:
+            own = industries[kind["id"]]
+            shown = self.pages["industry/%s.html" % kind["id"]]
+            for key in set(own) - {"plural"}:
+                changes = [dict(own, replace={k: v for k, v in own["replace"].items() if k != task_id})
+                           for task_id in own["replace"]] if key == "replace" else [{k: v for k, v in own.items() if k != key}]
+                for without in changes:
+                    help_text = help_.merged(kind, groups, dict(industries, **{kind["id"]: without}))
+                    page = help_.industry_page(kind["id"], help_text, self.tasks["tasks"])
+                    self.assertTrue(page != shown, "%s: %s has no effect" % (kind["id"], key))
+
     def test_the_list_and_the_home_page_link_to_everything(self):
         listed = set(re.findall(r'\.\./industry/([a-z0-9-]+)\.html', self.pages["pages/help-by-industry.html"]))
         self.assertEqual(listed, self.ids)
@@ -103,6 +116,27 @@ class Problems(unittest.TestCase):
     def test_an_empty_example(self):
         self.groups["food"]["tasks"][0]["example"] = {"title": "Menu"}
         self.assertProblem("group food: the example of prices is empty")
+        del self.groups["food"]["tasks"][0]["example"]
+        self.assertProblem("group food: the example of prices is empty")
+
+    def test_a_rule_with_no_link_text(self):
+        del self.groups["food"]["check"]["link"]
+        self.assertProblem("group food: its check has no link")
+
+    def test_a_kind_can_take_away_a_rule_and_a_task(self):
+        self.industries["restaurant"] = {"plural": "restaurants", "check": None, "replace": {"event": None}}
+        self.assertEqual(help_.check(*self.data), [])
+        page = help_.pages(*self.data)["industry/restaurant.html"]
+        self.assertNotIn("Allergens", page)
+        self.assertNotIn("Live music", page)
+
+    def test_a_replacement_for_a_task_that_the_starter_does_not_have(self):
+        self.industries["restaurant"]["replace"] = {"podcast": None}
+        self.assertProblem("industry restaurant: replace needs one task podcast")
+
+    def test_like_needs_a_kind_with_its_own_help(self):
+        self.industries["restaurant"]["like"] = "diner"
+        self.assertProblem("industry restaurant: like needs a kind with its own help, not diner")
 
     def test_a_link_that_is_not_official(self):
         for url in ("https://example.com/rules", "http://cslb.ca.gov/", "https://cslb.ca.gov.example.com/"):

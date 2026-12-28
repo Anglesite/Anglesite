@@ -2,7 +2,7 @@
   "retailer": {
     "customers": "customers",
     "goods": "products",
-    "lead": "Start with these tasks. They answer what a customer asks first: what you sell, and if you are open.",
+    "lead": "Start with these tasks. They answer what {customers} ask first: what you sell, and if you are open.",
     "tasks": [
       {
         "task": "prices",
@@ -10,19 +10,19 @@
           "title": "Products",
           "rows": [
             [
-              "Flower bouquet",
+              "Best seller",
               "your price",
-              "Each day"
+              "Say why people like it"
             ],
             [
-              "Gift basket",
-              "from your price",
-              "Order one day before"
+              "New this month",
+              "your price",
+              "While we have it"
             ],
             [
-              "Delivery",
+              "Special order",
               "Ask us",
-              "In our town"
+              "About one week"
             ]
           ]
         }
@@ -94,14 +94,14 @@
     ],
     "ask": [
       "Write a short notice: we are closed on Monday.",
-      "Make the text about our gift baskets warmer.",
+      "Make the text about our new products shorter.",
       "Add a contact form for special orders."
     ]
   },
   "food": {
     "customers": "guests",
     "goods": "dishes",
-    "lead": "Start with these tasks. They answer what a guest asks first: what you serve, and if you are open.",
+    "lead": "Start with these tasks. They answer what {customers} ask first: what you serve, and if you are open.",
     "tasks": [
       {
         "task": "prices",
@@ -208,15 +208,15 @@
   "trades": {
     "customers": "customers",
     "goods": "services",
-    "lead": "Start with these tasks. They answer what a customer asks first: what you repair, what it costs, and when you can come.",
+    "lead": "Start with these tasks. They answer what {customers} ask first: what you do, what it costs, and when you can come.",
     "tasks": [
       {
         "task": "booking",
-        "title": "Let customers ask for a visit",
+        "title": "Let {customers} ask for a visit",
         "example": {
           "title": "Two visits to offer",
           "lines": [
-            "Repair visit, one hour",
+            "Small job, one hour",
             "Look at a larger job, 30 minutes"
           ]
         }
@@ -227,9 +227,9 @@
           "title": "Services and Prices",
           "rows": [
             [
-              "Small repair",
+              "Small job",
               "your price",
-              "Parts included"
+              "Say what is included"
             ],
             [
               "New installation",
@@ -272,7 +272,7 @@
         "example": {
           "title": "Above the form",
           "lines": [
-            "Tell us your town, what is wrong, and since when."
+            "Tell us your town, and what you want us to do."
           ]
         }
       },
@@ -304,7 +304,7 @@
   "property": {
     "customers": "customers",
     "goods": "services",
-    "lead": "Start with these tasks. They answer what a customer asks first: what you do, what it costs, and how often you come.",
+    "lead": "Start with these tasks. They answer what {customers} ask first: what you do, what it costs, and when you can come.",
     "tasks": [
       {
         "task": "prices",
@@ -314,12 +314,12 @@
             [
               "One visit",
               "your price",
-              "Up to three hours"
+              "Say what is included"
             ],
             [
-              "Each week",
+              "Regular visits",
               "from your price",
-              "Same day, same people"
+              "Each week or each month"
             ],
             [
               "Large property",
@@ -331,12 +331,12 @@
       },
       {
         "task": "booking",
-        "title": "Let customers ask for a visit",
+        "title": "Let {customers} ask for a visit",
         "example": {
           "title": "Two visits to offer",
           "lines": [
             "First visit, to see the place, 30 minutes",
-            "One visit, three hours"
+            "One visit, two hours"
           ]
         }
       },
@@ -368,13 +368,13 @@
         "example": {
           "title": "Above the form",
           "lines": [
-            "Tell us your town, the size of the place, and how often you need us."
+            "Tell us your town, the size of the place, and what you need."
           ]
         }
       },
       {
         "task": "notice",
-        "title": "Tell customers about a different day",
+        "title": "Tell {customers} about a different day",
         "example": {
           "title": "No visits on Thanksgiving",
           "lines": [
@@ -384,7 +384,7 @@
       }
     ],
     "ask": [
-      "Write a short text about our weekly visits.",
+      "Write a short text about our regular visits.",
       "Make a list of what one visit includes.",
       "Add a contact form for large properties."
     ]
@@ -392,7 +392,7 @@
   "realty": {
     "customers": "clients",
     "goods": "homes and rentals",
-    "lead": "Start with these tasks. They answer what a client asks first: what is free, what it costs, and when they can see it.",
+    "lead": "Start with these tasks. They answer what {customers} ask first: what is free, what it costs, and when they can see it.",
     "tasks": [
       {
         "task": "prices",
@@ -411,9 +411,9 @@
               "Free from May"
             ],
             [
-              "Weekend",
-              "from your price",
-              "Two nights or more"
+              "Parking",
+              "your price",
+              "Each month"
             ]
           ]
         }
@@ -432,7 +432,7 @@
       },
       {
         "task": "booking",
-        "title": "Let clients choose a time to visit",
+        "title": "Let {customers} choose a time to visit",
         "example": {
           "title": "Two times to offer",
           "lines": [
@@ -499,7 +499,7 @@
   "professional": {
     "customers": "clients",
     "goods": "services",
-    "lead": "Start with these tasks. They answer what a client asks first: what you do, for whom, and how to start.",
+    "lead": "Start with these tasks. They answer what {customers} ask first: what you do, for whom, and how to start.",
     "tasks": [
       {
         "task": "page",
@@ -515,7 +515,7 @@
       },
       {
         "task": "booking",
-        "title": "Let clients choose a time for a call",
+        "title": "Let {customers} choose a time for a call",
         "example": {
           "title": "Two times to offer",
           "lines": [
@@ -549,7 +549,7 @@
       },
       {
         "task": "post",
-        "title": "Write about a question that clients ask",
+        "title": "Write about a question that {customers} ask",
         "example": {
           "title": "What a client asked me this week",
           "lines": [
@@ -590,7 +590,7 @@
   "care": {
     "customers": "clients",
     "goods": "services",
-    "lead": "Start with these tasks. They answer what a client asks first: what you offer, what it costs, and when you have time.",
+    "lead": "Start with these tasks. They answer what {customers} ask first: what you offer, what it costs, and when you have time.",
     "tasks": [
       {
         "task": "booking",
@@ -681,7 +681,7 @@
   "vehicles": {
     "customers": "customers",
     "goods": "services",
-    "lead": "Start with these tasks. They answer what a customer asks first: what you do, where you go, and what it costs.",
+    "lead": "Start with these tasks. They answer what {customers} ask first: what you do, where you go, and what it costs.",
     "tasks": [
       {
         "task": "prices",
@@ -689,40 +689,30 @@
           "title": "Services and Prices",
           "rows": [
             [
-              "Standard service",
+              "In town",
               "your price",
               "Same day"
             ],
             [
-              "Large job",
+              "Long distance",
               "from your price",
-              "We look first"
+              "Tell us from where to where"
             ],
             [
-              "Long distance",
+              "Large load",
               "Ask us",
-              "Tell us from where to where"
+              "We plan it with you"
             ]
           ]
         }
       },
       {
         "task": "form",
-        "title": "Let customers ask for a price",
+        "title": "Let {customers} ask for a price",
         "example": {
           "title": "Above the form",
           "lines": [
             "Tell us the day, from where to where, and what you need."
-          ]
-        }
-      },
-      {
-        "task": "booking",
-        "example": {
-          "title": "Two times to offer",
-          "lines": [
-            "Drop off, 15 minutes",
-            "Look at a larger job, 30 minutes"
           ]
         }
       },
@@ -744,8 +734,8 @@
           "title": "Photos that work",
           "lines": [
             "One vehicle, clean, from the side",
-            "The shop or the yard",
-            "Leave license plates of customers out of the picture"
+            "The people who drive, if they agree",
+            "Leave names and addresses on packages out of the picture"
           ]
         }
       },
@@ -763,29 +753,30 @@
     ],
     "ask": [
       "Write a page for the places that we go to.",
-      "Make the text about large jobs shorter.",
+      "Make the text about large loads shorter.",
       "Add a contact form for prices."
     ]
   },
   "occasions": {
     "customers": "clients",
     "goods": "packages",
-    "lead": "Start with these tasks. They answer what a client asks first: what you offer, for which date, and what it costs.",
+    "lead": "Start with these tasks. They answer what {customers} ask first: what you offer, for which date, and what it costs.",
     "tasks": [
       {
         "task": "prices",
+        "title": "Show your packages and prices",
         "example": {
-          "title": "Tours and Prices",
+          "title": "Packages and Prices",
           "rows": [
             [
-              "Morning walk",
+              "Small group",
               "your price",
-              "Two hours"
+              "Say what is included"
             ],
             [
-              "Private group",
+              "Large group",
               "from your price",
-              "Up to ten people"
+              "Say up to how many people"
             ],
             [
               "Your own plan",
@@ -797,7 +788,7 @@
       },
       {
         "task": "form",
-        "title": "Let clients ask for a date",
+        "title": "Let {customers} ask for a date",
         "example": {
           "title": "Above the form",
           "lines": [
@@ -807,45 +798,25 @@
       },
       {
         "task": "photos",
-        "title": "Show a day with you",
+        "title": "Show what you do",
         "example": {
           "title": "Photos that work",
           "lines": [
-            "One place, with nobody in it",
-            "The table or the room, ready for the guests",
-            "Guests, only if they agree"
-          ]
-        }
-      },
-      {
-        "task": "event",
-        "example": {
-          "title": "Harbor walk",
-          "rows": [
-            [
-              "Start",
-              "Saturday, 9 AM"
-            ],
-            [
-              "End",
-              "11 AM"
-            ],
-            [
-              "Location",
-              "At the clock on the pier"
-            ]
+            "The place, before the people come",
+            "One detail, from near",
+            "People, only if they agree"
           ]
         }
       },
       {
         "task": "page",
-        "title": "Tell clients how to prepare",
+        "title": "Say how it works",
         "example": {
-          "title": "What to Bring",
+          "title": "How It Works",
           "lines": [
-            "Shoes for walking",
-            "Water",
-            "A coat, because the fog comes fast"
+            "You tell us your idea",
+            "You get a plan and a price in writing",
+            "We do the rest"
           ]
         }
       },
@@ -855,26 +826,26 @@
         "example": {
           "title": "Where to put it",
           "lines": [
-            "On your card and on the ticket",
-            "Text under the code: See the next dates"
+            "On your card and on your letters",
+            "Text under the code: Ask for a date"
           ]
         }
       }
     ],
     "ask": [
-      "Write a short text about the morning walk.",
+      "Write a short text about how we work.",
       "Make a list of what the price includes.",
-      "Add a contact form for private groups."
+      "Add a contact form for a date."
     ]
   },
   "health": {
     "customers": "patients",
     "goods": "services",
-    "lead": "Start with these tasks. They answer what a patient asks first: when you are open, how to get an appointment, and what to bring.",
+    "lead": "Start with these tasks. They answer what {customers} ask first: when you are open, how to get an appointment, and what to bring.",
     "tasks": [
       {
         "task": "page",
-        "title": "Tell patients how to prepare",
+        "title": "Tell {customers} how to prepare",
         "example": {
           "title": "Before Your First Visit",
           "lines": [
@@ -900,7 +871,7 @@
         "example": {
           "title": "Our Services",
           "lines": [
-            "One line for each service, in words that patients use",
+            "One line for each service, in words that people use",
             "Which languages you speak",
             "Which insurance to ask about"
           ]
@@ -920,7 +891,7 @@
       },
       {
         "task": "form",
-        "title": "Let patients ask about hours and directions",
+        "title": "Let {customers} ask about hours and directions",
         "example": {
           "title": "Above the form",
           "lines": [
@@ -972,7 +943,7 @@
             ],
             [
               "Location",
-              "School hall"
+              "Main hall"
             ]
           ]
         }
@@ -1013,14 +984,14 @@
         "example": {
           "title": "Who reads it",
           "lines": [
-            "The person who leads the school, before the first publish",
+            "The person who leads the school, before a large change",
             "The office, before a change to dates"
           ]
         }
       },
       {
         "task": "photos",
-        "title": "Show the school",
+        "title": "Show the place",
         "example": {
           "title": "Photos that work",
           "lines": [
@@ -1046,7 +1017,7 @@
   "artist": {
     "customers": "visitors",
     "goods": "work",
-    "lead": "Start with these tasks. They answer what a visitor asks first: what you make, where to see it, and how to buy it.",
+    "lead": "Start with these tasks. They answer what {customers} ask first: what you make, where to see it, and how to buy it.",
     "tasks": [
       {
         "task": "photos",
@@ -1104,7 +1075,7 @@
       },
       {
         "task": "form",
-        "title": "Let visitors ask for a commission",
+        "title": "Let {customers} ask for a commission",
         "example": {
           "title": "Above the form",
           "lines": [
@@ -1134,7 +1105,7 @@
   "experience": {
     "customers": "visitors",
     "goods": "tickets",
-    "lead": "Start with these tasks. They answer what a visitor asks first: when you are open, what it costs, and how to get there.",
+    "lead": "Start with these tasks. They answer what {customers} ask first: when you are open, what it costs, and how to get there.",
     "tasks": [
       {
         "task": "prices",
@@ -1162,7 +1133,7 @@
       },
       {
         "task": "page",
-        "title": "Help visitors plan their day",
+        "title": "Help {customers} plan their day",
         "example": {
           "title": "Plan Your Visit",
           "lines": [
@@ -1197,9 +1168,9 @@
         "task": "notice",
         "title": "Say when you are closed",
         "example": {
-          "title": "Closed today because of the wind",
+          "title": "Closed on Thanksgiving",
           "lines": [
-            "We plan to open tomorrow at 10 AM."
+            "We open again on Friday at 10 AM."
           ]
         }
       },
@@ -1227,7 +1198,7 @@
       }
     ],
     "ask": [
-      "Write a short notice: closed today because of the wind.",
+      "Write a short notice: closed on Thanksgiving.",
       "Make a list of what a visitor can do in one hour.",
       "Add a contact form for groups."
     ]
@@ -1235,7 +1206,7 @@
   "digital": {
     "customers": "customers",
     "goods": "plans",
-    "lead": "Start with these tasks. They answer what a customer asks first: what it does, what it costs, and where to get help.",
+    "lead": "Start with these tasks. They answer what {customers} ask first: what it does, what it costs, and where to get help.",
     "tasks": [
       {
         "task": "page",
@@ -1308,7 +1279,7 @@
       },
       {
         "task": "post",
-        "title": "Tell customers what is new",
+        "title": "Tell {customers} what is new",
         "example": {
           "title": "New in version 2",
           "lines": [
@@ -1328,25 +1299,25 @@
   "organization": {
     "customers": "members",
     "goods": "programs",
-    "lead": "Start with these tasks. They answer what a member asks first: when you meet, what you do, and how to help.",
+    "lead": "Start with these tasks. They answer what {customers} ask first: when you meet, what you do, and how to help.",
     "tasks": [
       {
         "task": "event",
         "title": "Add your next meeting",
         "example": {
-          "title": "Work day",
+          "title": "Open meeting",
           "rows": [
             [
               "Start",
-              "Saturday, 9 AM"
+              "Tuesday, 7 PM"
             ],
             [
               "End",
-              "Noon"
+              "8:30 PM"
             ],
             [
               "Location",
-              "At the garden gate"
+              "Community room"
             ]
           ]
         }
@@ -1386,9 +1357,9 @@
       },
       {
         "task": "notice",
-        "title": "Tell members about a change",
+        "title": "Tell {customers} about a change",
         "example": {
-          "title": "The meeting moves to Tuesday",
+          "title": "The meeting moves to Wednesday",
           "lines": [
             "Same place, same time: 7 PM."
           ]
@@ -1406,7 +1377,7 @@
       }
     ],
     "ask": [
-      "Write a short notice: the meeting moves to Tuesday.",
+      "Write a short notice: the meeting moves to Wednesday.",
       "Make a list of ways to help.",
       "Add a donation button."
     ],
@@ -1420,7 +1391,7 @@
   "government": {
     "customers": "residents",
     "goods": "services",
-    "lead": "Start with these tasks. They answer what a resident asks first: how to get a service, when you are open, and what is new.",
+    "lead": "Start with these tasks. They answer what {customers} ask first: how to get a service, when you are open, and what is new.",
     "tasks": [
       {
         "task": "page",
@@ -1436,7 +1407,7 @@
       },
       {
         "task": "notice",
-        "title": "Tell residents about a change",
+        "title": "Tell {customers} about a change",
         "example": {
           "title": "Oak Street is closed on Tuesday",
           "lines": [
@@ -1460,7 +1431,7 @@
             ],
             [
               "Location",
-              "Council room"
+              "Meeting room"
             ]
           ]
         }
@@ -1488,7 +1459,7 @@
       },
       {
         "task": "form",
-        "title": "Let residents write to the office",
+        "title": "Let {customers} write to the office",
         "example": {
           "title": "Above the form",
           "lines": [
@@ -1512,7 +1483,7 @@
   "personal": {
     "customers": "visitors",
     "goods": "work",
-    "lead": "Start with these tasks. They answer what a visitor asks first: who you are, what you do, and how to reach you.",
+    "lead": "Start with these tasks. They answer what {customers} ask first: who you are, what you do, and how to reach you.",
     "tasks": [
       {
         "task": "page",
