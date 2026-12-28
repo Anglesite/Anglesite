@@ -84,7 +84,7 @@
     },
     {
       "id": "book",
-      "path": "/book/",
+      "path": "/ask/",
       "label": "{book}",
       "title": "{book}",
       "description": "{book line}",
@@ -102,7 +102,7 @@
           {"name": "Say when you answer", "text": "Write only the time that you can keep."},
           {
             "name": "With a calendar",
-            "text": "Do you use a service for bookings? Choose **Website ▸ Add Integration…**, and delete the form."
+            "text": "Do you use a service for bookings? Choose **Website ▸ Add Integration…**. It makes the page **/book**. Link to it from here, and delete the form."
           }
         ]
       }

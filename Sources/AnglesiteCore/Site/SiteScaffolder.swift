@@ -364,14 +364,26 @@ public actor SiteScaffolder {
         guard draft.siteKind != .emdash, let kind = draft.starter,
               let starter = try StarterPages.load(kind: kind.id, starter: kind.starter, templateDirectory: templateURL)
         else { return nil }
-        // An unanswered headline is the site's name, which the header has already.
-        try starter.write(
-            into: siteDir, templateDirectory: templateURL, headline: draft.headline == draft.name ? "" : draft.headline,
-            blurb: draft.blurb, withPicture: draft.heroImageURL == nil)
-        try SiteConfigFile.update(in: siteDir) { SitePageSets.markAdded(starter.pageSets, in: &$0) }
-        try appendSiteConfigValues(starter.configValues, siteDir: siteDir)
-        if starter.hasForm {
-            _ = try await SiteConfigStore(configDirectory: configDir).update { $0.inboxCaptureEnabled = true }
+        // The settings come first, so that no page has a form whose messages have no place to go.
+        // When a step fails, the settings go back too, and the site is the blank one.
+        let settings = SiteConfigStore(configDirectory: configDir)
+        var blankSiteConfig: String?
+        do {
+            if starter.hasForm { _ = try await settings.update { $0.inboxCaptureEnabled = true } }
+            try SiteConfigFile.update(in: siteDir) { contents in
+                let blank = contents
+                SitePageSets.markAdded(starter.pageSets, in: &contents)
+                Self.append(starter.configValues, to: &contents)
+                blankSiteConfig = blank
+            }
+            // An unanswered headline is the site's name, which the header has already.
+            try starter.write(
+                into: siteDir, templateDirectory: templateURL, headline: draft.headline == draft.name ? "" : draft.headline,
+                blurb: draft.blurb, withPicture: draft.heroImageURL == nil)
+        } catch {
+            if let blankSiteConfig { _ = try? SiteConfigFile.update(in: siteDir) { $0 = blankSiteConfig } }
+            if starter.hasForm { _ = try? await settings.update { $0.inboxCaptureEnabled = nil } }
+            throw error
         }
         return starter
     }
@@ -407,12 +419,14 @@ public actor SiteScaffolder {
     }
 
     private func appendSiteConfigValues(_ values: [(String, String)], siteDir: URL) throws {
-        try SiteConfigFile.update(in: siteDir) { contents in
-            for (key, value) in values {
-                guard !contents.contains("\n\(key)=") && !contents.hasPrefix("\(key)=") else { continue }
-                if !contents.isEmpty && !contents.hasSuffix("\n") { contents += "\n" }
-                contents += "\(key)=\(Self.safeConfigValue(value))\n"
-            }
+        try SiteConfigFile.update(in: siteDir) { Self.append(values, to: &$0) }
+    }
+
+    private static func append(_ values: [(String, String)], to contents: inout String) {
+        for (key, value) in values {
+            guard !contents.contains("\n\(key)=") && !contents.hasPrefix("\(key)=") else { continue }
+            if !contents.isEmpty && !contents.hasSuffix("\n") { contents += "\n" }
+            contents += "\(key)=\(safeConfigValue(value))\n"
         }
     }
 
