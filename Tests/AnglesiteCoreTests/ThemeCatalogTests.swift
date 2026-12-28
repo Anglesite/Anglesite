@@ -188,6 +188,27 @@ struct ThemeCatalogTests {
         }
     }
 
+    // Each theme has an accent for light mode and one for dark mode. Both must land in their own
+    // palette through both write paths, on the template and on a site with a theme pack's
+    // stylesheet. Cactus's has a second dark rule, for a visitor's own choice.
+    @Test func themesWriteEachAccentIntoItsOwnPalette() throws {
+        let template = Self.realThemesURL().deletingLastPathComponent().deletingLastPathComponent()
+        let themes = try ThemeCatalog.parse(themesJSON: Data(contentsOf: Self.realThemesURL()))
+        for root in [""] + themes.compactMap(\.pack).map({ "packs/\($0)/" }) {
+            let globalCSS = try String(contentsOf: template.appendingPathComponent("\(root)src/styles/global.css"), encoding: .utf8)
+            let darkRules = root == "packs/cactus/" ? 2 : 1
+            for theme in themes {
+                let light = try #require(theme.cssVars["color-accent"])
+                let dark = try #require(theme.cssVars["dark-color-accent"], "\(theme.id) has no dark accent")
+                let upserted = try #require(DesignApplyService.upsertRootVars(theme.cssVars, in: globalCSS))
+                for (path, css) in [("ThemeApplier", ThemeApplier.apply(theme, toCSS: globalCSS)), ("DesignApplyService", upserted)] {
+                    #expect(Self.declarations(of: "color-accent", in: css) == [light] + Array(repeating: dark, count: darkRules),
+                            "\(theme.id) on \(root) via \(path)")
+                }
+            }
+        }
+    }
+
     // Re-theming an existing site through the upsert path replaces the previous theme's dark
     // link colour rather than leaving it behind (#2457 review).
     @Test func reThemingReplacesThePreviousDarkLinkColour() throws {

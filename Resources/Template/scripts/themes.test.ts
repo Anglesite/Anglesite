@@ -8,6 +8,13 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { THEMES, THEME_RECORDS } from "./themes";
 import themesData from "./themes.json";
+import { readFileSync } from "node:fs";
+import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
+import { CONTRAST_AA, contrastRatio, parseOpaqueColor } from "./a11y-validate";
+import { palettes } from "./check-pack";
+
+const TEMPLATE_ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
 
 const EXPECTED_IDS = [
   "classic",
@@ -25,7 +32,7 @@ const EXPECTED_IDS = [
   "astroplate",
 ];
 
-const REQUIRED_VARS = ["color-primary", "color-accent", "font-heading", "font-body"];
+const REQUIRED_VARS = ["color-primary", "color-accent", "dark-color-accent", "font-heading", "font-body"];
 
 test("THEMES exposes the 8 built-in themes and the ported packs under their expected ids", () => {
   assert.deepEqual(Object.keys(THEMES), EXPECTED_IDS);
@@ -49,6 +56,28 @@ test("every theme is complete: displayName, description, bestFor, and required v
     for (const key of REQUIRED_VARS) {
       const value = theme.vars[key];
       assert.ok(value !== undefined && value.length > 0, `${id}: missing or empty --${key}`);
+    }
+  }
+});
+
+// Every site follows its visitor's light or dark setting, so a theme needs an accent for each: one
+// that is dark enough for a white page is hard to read on a dark one.
+test("every theme's accent is easy to read in light mode and in dark mode", () => {
+  for (const theme of THEME_RECORDS) {
+    const root = theme.pack ? join(TEMPLATE_ROOT, "packs", theme.pack) : TEMPLATE_ROOT;
+    const [light, ...dark] = palettes(readFileSync(join(root, "src/styles/global.css"), "utf8"));
+    assert.ok(dark.length > 0, `${theme.id}: no dark palette`);
+    for (const [key, modes] of [["color-accent", [light]], ["dark-color-accent", dark]] as const) {
+      const accent = parseOpaqueColor(theme.vars[key]);
+      assert.ok(accent, `${theme.id}: ${key} ${theme.vars[key]} is not a color`);
+      for (const palette of modes) {
+        for (const ground of ["--color-background", "--color-surface"]) {
+          const ratio = contrastRatio(accent, parseOpaqueColor(palette.get(ground)!)!);
+          assert.ok(ratio >= CONTRAST_AA, `${theme.id}: ${key} has ${ratio.toFixed(2)}:1 on ${ground}`);
+        }
+        // A pack's own stylesheet has the same accent, so that applying its theme changes nothing.
+        if (theme.pack) assert.equal(palette.get("--color-accent"), theme.vars[key], `${theme.id}: ${key}`);
+      }
     }
   }
 });

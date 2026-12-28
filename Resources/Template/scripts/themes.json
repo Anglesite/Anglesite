@@ -6,7 +6,8 @@
     "bestFor": ["legal", "finance", "consulting"],
     "vars": {
       "color-primary": "#1e3a5f",
-      "color-accent": "#c8a951",
+      "color-accent": "#846d2a",
+      "dark-color-accent": "#c8a951",
       "color-link-dark": "#7f9fcb",
       "font-heading": "Georgia, 'Times New Roman', serif",
       "font-body": "system-ui, -apple-system, sans-serif"
@@ -19,7 +20,8 @@
     "bestFor": ["photography", "luxury", "personal"],
     "vars": {
       "color-primary": "#2d2d2d",
-      "color-accent": "#b08d57",
+      "color-accent": "#886b40",
+      "dark-color-accent": "#b08d57",
       "color-link-dark": "#9d9d9d",
       "font-heading": "'Palatino Linotype', 'Book Antiqua', serif",
       "font-body": "system-ui, -apple-system, sans-serif"
@@ -32,7 +34,8 @@
     "bestFor": ["blog", "cafe", "bakery", "lifestyle"],
     "vars": {
       "color-primary": "#8b4513",
-      "color-accent": "#d4956a",
+      "color-accent": "#a45e2f",
+      "dark-color-accent": "#d4956a",
       "color-link-dark": "#d78b5d",
       "font-heading": "Georgia, 'Times New Roman', serif",
       "font-body": "system-ui, -apple-system, sans-serif"
@@ -45,7 +48,8 @@
     "bestFor": ["portfolio", "agency", "startup"],
     "vars": {
       "color-primary": "#1a1a2e",
-      "color-accent": "#e94560",
+      "color-accent": "#dc1a3a",
+      "dark-color-accent": "#ed657b",
       "color-link-dark": "#999ab5",
       "font-heading": "system-ui, -apple-system, sans-serif",
       "font-body": "system-ui, -apple-system, sans-serif"
@@ -58,7 +62,8 @@
     "bestFor": ["nonprofit", "organization", "club"],
     "vars": {
       "color-primary": "#2e7d32",
-      "color-accent": "#ff8f00",
+      "color-accent": "#a85e00",
+      "dark-color-accent": "#ff8f00",
       "color-link-dark": "#5fad60",
       "font-heading": "system-ui, -apple-system, sans-serif",
       "font-body": "system-ui, -apple-system, sans-serif"
@@ -71,7 +76,8 @@
     "bestFor": ["generative-art", "developer", "creative"],
     "vars": {
       "color-primary": "#007a4d",
-      "color-accent": "#00ff88",
+      "color-accent": "#007f44",
+      "dark-color-accent": "#00ff88",
       "color-link-dark": "#00ff88",
       "font-heading": "monospace",
       "font-body": "monospace"
@@ -84,7 +90,8 @@
     "bestFor": ["wellness", "travel", "retreat"],
     "vars": {
       "color-primary": "#1a5276",
-      "color-accent": "#48c9b0",
+      "color-accent": "#257c6b",
+      "dark-color-accent": "#48c9b0",
       "color-link-dark": "#6ba2ca",
       "font-heading": "system-ui, -apple-system, sans-serif",
       "font-body": "system-ui, -apple-system, sans-serif"
@@ -98,6 +105,7 @@
     "vars": {
       "color-primary": "#333333",
       "color-accent": "#0066cc",
+      "dark-color-accent": "#2994ff",
       "color-link-dark": "#9d9d9d",
       "font-heading": "system-ui, -apple-system, sans-serif",
       "font-body": "system-ui, -apple-system, sans-serif"
@@ -111,6 +119,7 @@
     "vars": {
       "color-primary": "#0161ef",
       "color-accent": "#6d28d9",
+      "dark-color-accent": "#a78bfa",
       "font-heading": "system-ui, -apple-system, sans-serif",
       "font-body": "system-ui, -apple-system, sans-serif"
     },
@@ -130,7 +139,8 @@
     "bestFor": ["developer", "designer", "freelancer"],
     "vars": {
       "color-primary": "#171717",
-      "color-accent": "#737373",
+      "color-accent": "#6d6d6d",
+      "dark-color-accent": "#8a8a8a",
       "font-heading": "system-ui, -apple-system, sans-serif",
       "font-body": "system-ui, -apple-system, sans-serif"
     },
@@ -151,6 +161,7 @@
     "vars": {
       "color-primary": "#0d754d",
       "color-accent": "#9c4f2b",
+      "dark-color-accent": "#e2a17a",
       "font-heading": "system-ui, -apple-system, sans-serif",
       "font-body": "system-ui, -apple-system, sans-serif"
     },
@@ -170,7 +181,8 @@
     "bestFor": ["blog", "writing", "newsletter"],
     "vars": {
       "color-primary": "#006cac",
-      "color-accent": "#ff6b01",
+      "color-accent": "#b34b00",
+      "dark-color-accent": "#ff8534",
       "font-heading": "ui-monospace, SFMono-Regular, 'SF Mono', Menlo, Consolas, monospace",
       "font-body": "ui-monospace, SFMono-Regular, 'SF Mono', Menlo, Consolas, monospace"
     },
@@ -190,7 +202,8 @@
     "bestFor": ["nonprofit", "association", "club"],
     "vars": {
       "color-primary": "#1f6f5c",
-      "color-accent": "#e07a5f",
+      "color-accent": "#ba4324",
+      "dark-color-accent": "#e07a5f",
       "font-heading": "system-ui, -apple-system, sans-serif",
       "font-body": "system-ui, -apple-system, sans-serif"
     },

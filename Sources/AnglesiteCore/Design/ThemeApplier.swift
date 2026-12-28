@@ -15,9 +15,38 @@ public enum ThemeApplier {
     /// theme's. Split out from the file overload so it's testable without a filesystem. Assumes
     /// one declaration per line ending in `;` (true of all template-generated `global.css`
     /// files); unknown theme keys and unmatched properties pass through untouched.
+    ///
+    /// A `dark-` key (``DesignDocumentTokenMapping/darkKeyPrefix``) is a color's value in dark mode
+    /// (`dark-color-accent`): it goes to the declarations in the stylesheet's dark rules, and the
+    /// key without the prefix to the others. A key with no `dark-` partner is written in both.
     public static func apply(_ theme: Theme, toCSS css: String) -> String {
-        var result = css
+        let prefix = DesignDocumentTokenMapping.darkKeyPrefix
+        var light: [String: String] = [:]
+        var dark: [String: String] = [:]
         for (key, value) in theme.cssVars {
+            if key.hasPrefix(prefix) {
+                dark[String(key.dropFirst(prefix.count))] = value
+            } else {
+                light[key] = value
+            }
+        }
+        guard !dark.isEmpty else { return rewriting(light, in: css) }
+        dark.merge(light) { own, _ in own }
+
+        var result = ""
+        var position = css.startIndex
+        for body in darkBodies(in: css) {
+            result += rewriting(light, in: String(css[position..<body.lowerBound]))
+            result += rewriting(dark, in: String(css[body]))
+            position = body.upperBound
+        }
+        return result + rewriting(light, in: String(css[position...]))
+    }
+
+    /// `css` with the value of each `--<key>` declaration that `vars` names.
+    private static func rewriting(_ vars: [String: String], in css: String) -> String {
+        var result = css
+        for (key, value) in vars {
             // Match `--key:` then everything up to the line-ending `;`, replace the value.
             // Pattern assumes one declaration per line with a trailing `;` (true of all
             // Astro-generated global.css files); multi-line values are intentionally not matched.
@@ -34,6 +63,23 @@ public enum ThemeApplier {
             )
         }
         return result
+    }
+
+    /// The bodies of the stylesheet's dark rules, in order: each `prefers-color-scheme: dark`
+    /// block, and each `[data-theme="dark"]` rule outside one.
+    private static func darkBodies(in css: String) -> [Range<String.Index>] {
+        // A comment is matched first, so that a rule written in one isn't taken for a rule.
+        let opening = #//\*[\s\S]*?\*/|(?:@media[^{}]*prefers-color-scheme:\s*dark|\[data-theme="dark"\])[^{}]*(\{)/#
+        var bodies: [Range<String.Index>] = []
+        var position = css.startIndex
+        while let match = css[position...].firstMatch(of: opening) {
+            position = match.range.upperBound
+            guard let brace = match.1?.startIndex else { continue }
+            guard let close = DesignApplyService.matchingCloseBrace(in: css, openingAt: brace) else { break }
+            bodies.append(match.range.upperBound..<close)
+            position = close
+        }
+        return bodies
     }
 
     /// Rewrites `siteDirectory`'s `src/styles/global.css` in place via ``apply(_:toCSS:)``.

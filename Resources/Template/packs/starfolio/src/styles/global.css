@@ -13,10 +13,9 @@
 :root {
   /* Achromatic by design: the original's shadcn "neutral" palette has no chromatic accent
      at all — `primary` is near-black ink and `accent` is a hover surface. `--color-accent`
-     therefore carries the scale's mid grey, used only for decorative rules, rings, and
-     borders (never as text), so its 4.35:1 on --color-surface is not a contrast concern. */
+     therefore carries the scale's mid grey, for decorative rules, rings, and borders. */
   --color-primary: #171717;
-  --color-accent: #737373;
+  --color-accent: #6d6d6d;
   --color-background: #ffffff;
   --color-surface: #f5f5f5;
   --color-text: #0a0a0a;
@@ -54,11 +53,14 @@
   --content-width: 44rem;
 }
 
-/* Dark palette. Only tokens *outside* the catalog entry's `vars` may differ per scheme
-   (see the --sf-ink note above). All pairs meet WCAG AA on --color-background:
+/* Dark palette. The brand primary stays one value (see the --sf-ink note above); the
+   accent has a value for each scheme, `color-accent` and `dark-color-accent` in the catalog
+   entry's `vars`, each 4.5:1 or better on the background and the surface. All
+   pairs meet WCAG AA on --color-background:
    text 18.1:1, muted 7.5:1 (6.8:1 on surface), links 18.1:1. */
 @media (prefers-color-scheme: dark) {
   :root {
+    --color-accent: #8a8a8a;
     --color-background: #111111;
     --color-surface: #1c1c1c;
     --color-text: #fafafa;
