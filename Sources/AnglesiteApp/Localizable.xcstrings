@@ -7552,14 +7552,14 @@
     "Show" : {
 
     },
-    "Show the themes in their own colors again" : {
-      "comment" : "Theme chooser: tooltip of the button that removes the logo."
-    },
     "Show General Help" : {
 
     },
     "Show Help" : {
 
+    },
+    "Show the themes in their own colors again" : {
+      "comment" : "Theme chooser: tooltip of the button that removes the logo."
     },
     "Shows the phone number, and lets you make it public." : {
 
