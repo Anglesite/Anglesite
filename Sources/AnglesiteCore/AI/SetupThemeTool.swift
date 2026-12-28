@@ -49,10 +49,10 @@ public struct SetupThemeTool: Tool, Sendable {
     /// The model-generated argument payload for a `setupTheme` call.
     @Generable
     public struct Arguments {
-        /// The catalog id of the theme to apply. An id the catalog doesn't recognize is not an
+        /// The name or the catalog id of the theme to apply. One the catalog doesn't recognize is not an
         /// error — ``SetupThemeTool/call(arguments:)`` answers with the list of available
         /// themes so the model can retry.
-        @Guide(description: "The theme id to apply, e.g. 'warm', 'classic', 'bold'.")
+        @Guide(description: "The theme to apply, e.g. 'Cyberpunk', 'Glassmorphism', 'Friendly'.")
         public var themeID: String
     }
 
@@ -79,8 +79,8 @@ public struct SetupThemeTool: Tool, Sendable {
     /// reply listing the available themes, and apply failures are worded by
     /// `SetupThemeArguments.reply(for:themeName:)`.
     public func call(arguments: Arguments) async throws -> String {
-        guard let theme = catalog.theme(id: arguments.themeID) else {
-            let names = catalog.themes.map(\.name).joined(separator: ", ")
+        guard let theme = catalog.themeForExistingSite(named: arguments.themeID) else {
+            let names = catalog.offeredForExistingSite.map(\.name).joined(separator: ", ")
             return "I don't recognize that theme. Available themes: \(names)."
         }
         let businessType = SiteBusinessType.read(sourceDirectory: sourceDirectory)

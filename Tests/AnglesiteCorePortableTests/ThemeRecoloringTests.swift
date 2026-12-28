@@ -65,7 +65,14 @@ struct ThemeRecoloringTests {
             let result = theme.recolored(ThemeColors(main: "#7a1626", paper: "#f6ecdc", night: "#1d0d0b"))
             let others = { (vars: [String: String]) in vars.filter { !$0.key.contains("color-") } }
             #expect(others(result.cssVars) == others(theme.cssVars))
-            #expect(result.look == theme.look && result.fonts == theme.fonts && result.images == theme.images)
+            // Back to the theme's own values, nothing else differs, also not in a field that is new.
+            let back = Theme(
+                id: result.id, name: result.name, blurb: result.blurb, swatch: theme.swatch, cssVars: theme.cssVars,
+                category: result.category, pack: result.pack, thumbnail: result.thumbnail, credit: result.credit,
+                fonts: result.fonts, look: result.look, images: result.images, templateURL: result.templateURL,
+                thumbnailDark: result.thumbnailDark, group: result.group, bestFor: result.bestFor,
+                isRetired: result.isRetired)
+            #expect(back == theme)
             #expect(result.cssVars["color-background"] == "#f6ecdc")
             #expect(result.cssVars["dark-color-background"] == "#1d0d0b")
         }

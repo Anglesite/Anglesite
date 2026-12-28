@@ -55,7 +55,7 @@
     padding-block-start: 0;
   }
 
-  /* The sign on the wall becomes two stars and a striped ball. */
+  /* The sign on the wall becomes two stars, one with a striped square. */
   .neon-sign {
     width: auto;
     height: clamp(12rem, 30vw, 20rem);
@@ -93,7 +93,8 @@
   }
 
   .hero h1 {
-    font-size: clamp(2.8rem, 8.6vw, 6.6rem);
+    font-size: min(var(--font-size-h1, 2em), 11vw);
+    overflow-wrap: break-word;
     line-height: 0.98;
   }
 
@@ -121,7 +122,7 @@
   }
 
   /* Photos are loud comic prints with dots. */
-  .hero-image:not(:where(.true-colors, .true-colors *)) {
+  .hero-image:not(:where(.true-colors, .true-colors *, :has(.true-colors))) {
     img {
       filter: saturate(1.7) contrast(1.22);
     }
@@ -206,10 +207,18 @@
       color: inherit;
       text-decoration: underline;
     }
+
+    :focus-visible {
+      outline-color: currentColor;
+    }
   }
 
   /* On a wide window, the title goes over the whole width, and things have different sizes. */
   @media (min-width: 56.25rem) {
+    .hero h1 {
+      font-size: calc(var(--font-size-h1, 2em) * 1.36);
+    }
+
     .hero:has(> .hero-image) {
       grid-template-columns: repeat(12, minmax(0, 1fr));
       gap: 0;

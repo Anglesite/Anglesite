@@ -54,7 +54,7 @@
     }
   }
 
-  .hero-image:not(:where(.true-colors, .true-colors *)) {
+  .hero-image:not(:where(.true-colors, .true-colors *, :has(.true-colors))) {
     img {
       filter: grayscale(1) contrast(1.2);
     }
@@ -143,6 +143,11 @@
       margin: 0 -1px -1px 0;
       border-width: 0 1px 1px 0;
       border-radius: 0;
+    }
+
+    /* The panel has no room for a ring round a card, so the ring is inside the card. */
+    .card-grid > .card--link:has(.card-link:focus-visible) {
+      outline-offset: -4px;
     }
   }
 

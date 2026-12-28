@@ -69,7 +69,8 @@ extension Theme {
             id: id, name: name, blurb: blurb,
             swatch: ["color-primary", "color-accent"].compactMap { vars[$0] }, cssVars: vars,
             category: category, pack: pack, thumbnail: thumbnail, credit: credit,
-            fonts: fonts, look: look, images: images, templateURL: templateURL)
+            fonts: fonts, look: look, images: images, templateURL: templateURL,
+            thumbnailDark: thumbnailDark, group: group, bestFor: bestFor, isRetired: isRetired)
     }
 }
 

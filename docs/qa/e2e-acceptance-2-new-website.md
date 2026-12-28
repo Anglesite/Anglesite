@@ -49,9 +49,13 @@ One screen (fixed 720×480 sheet; footer **Cancel / Create**):
   separate creation flow). The chooser opens on **Blank website**. Arrow keys move the
   selection; a category can never be deselected.
 - **Right: the grid** — title **"Choose a Template"**; theme cards filtered to the selected
-  category. On Blank all nine built-in themes appear, each card a miniature page mock in
-  the theme's colors with name + description; the first catalog theme ("Cyberpunk") is
-  pre-selected.
+  category. On Blank the eight styles appear under three headings: **Digital** (Cyberpunk,
+  Glassmorphism), **Clean and clear** (Formal / Technical, Structured / Conceptual, Blank CSS) and
+  **Warm and lively** (3D Corporate Memphis, Friendly / Approachable, Playful / Expressive). Each card
+  is a picture of the theme's page with name + description; in dark mode it is the dark page.
+  "Cyberpunk" is pre-selected. The search field keeps the themes that have each word in their name,
+  description or purpose. The selected theme is always one of the results (search for "kids": Playful /
+  Expressive is selected), and **Create** is off when nothing matches.
 - **Ported packs** (#1179): a pack's card renders its committed `thumbnail.png` — a real
   screenshot of the pack's homepage — instead of the synthesized two-color mock, and
   switching to that pack's category pre-selects it. All five chooser categories now have a
@@ -61,8 +65,7 @@ One screen (fixed 720×480 sheet; footer **Cancel / Create**):
   whose homepage matches the thumbnail's layout, not the base chassis.
 - **Categories with no pack:** none — every non-Blank category now has a flagship pack, so
   the empty-grid / "No themes in this category yet" state described in earlier revisions of
-  this doc no longer applies to any of them; Blank alone keeps the synthesized-card grid of
-  nine built-in themes.
+  this doc no longer applies to any of them; Blank has the eight styles.
 - Single click selects (accent ring); **double-click creates immediately**.
 - **Create** is the default button (Return). No name field, no domain question, no separate
   site-type step, no content step, no save panel (#1071) — the category choice *is* the
