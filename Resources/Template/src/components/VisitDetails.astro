@@ -1,7 +1,8 @@
 ---
 // When a business is open, where it is and how to call it, from the business fields of the About
-// page or from `src/data/profile.json` (`mergeDetails`). For a home page and a contact page. A site
-// with none of them shows one short line, never a sample.
+// page or from `src/data/profile.json` (`mergeDetails`). For a home page and a contact page, inside
+// `<section class="section" data-section="hours">`. A site with none of them shows one short line,
+// never a sample. The weight of the styles is as in `ItemList.astro`.
 //
 // No microformat classes here: the site's h-card has these details (`Hcard.astro`), and a page
 // with two of them would have two owners. Search engines get the details as schema.org data.
@@ -51,17 +52,17 @@ const empty = hours.length === 0 && !address && !telephone;
 }
 
 <style>
-  .visit {
+  :where(.visit) {
     display: grid;
     grid-template-columns: repeat(auto-fit, minmax(min(100%, 12rem), 1fr));
     gap: calc(var(--spacing-unit) * 5);
   }
 
-  .visit dt {
+  :where(.visit dt) {
     font-weight: 600;
   }
 
-  .visit dd {
+  :where(.visit dd) {
     margin: 0;
   }
 </style>

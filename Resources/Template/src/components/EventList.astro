@@ -5,6 +5,8 @@
 //
 // The build decides what is past, so an event moves down with the next publish. The heading above
 // the coming ones is the page's own for that reason, and each event shows its full date.
+//
+// The class names and the weight of the styles are as in `ItemList.astro`.
 import { getCollection } from "astro:content";
 import DraftBadge from "./DraftBadge.astro";
 import { eventTimes, splitEvents } from "../lib/events.ts";
@@ -31,21 +33,21 @@ const lists = next === undefined
 }
 {
   lists.filter(({ events }) => events.length > 0).map(({ heading, events }) => (
-    <section class="events">
+    <section class="section events">
       {heading && <h2>{heading}</h2>}
-      <ul>
+      <ul class="card-grid">
         {events.map((event) => {
           const { name, start, end, location, draft } = event.data;
           const times = eventTimes(event.data, timeZone);
           return (
-            <li class="h-event">
+            <li class="card h-event">
               <DraftBadge draft={draft} />
-              <a class="p-name u-url" href={`/events/${event.id}/`}>{name}</a>
-              <p>
+              <p class="card-title p-name"><a class="u-url" href={`/events/${event.id}/`}>{name}</a></p>
+              <p class="card-body">
                 <time class="dt-start" datetime={start.toISOString()}>{times.start}</time>
                 {end && <>to <time class="dt-end" datetime={end.toISOString()}>{times.end}</time></>}
               </p>
-              {location && <p class="p-location">{location}</p>}
+              {location && <p class="card-body p-location">{location}</p>}
             </li>
           );
         })}
@@ -55,27 +57,30 @@ const lists = next === undefined
 }
 
 <style>
-  .events {
+  :where(.events) {
     margin-block-start: calc(var(--spacing-unit) * 8);
   }
 
-  .events h2 {
+  :where(.events h2) {
     margin-block-end: calc(var(--spacing-unit) * 3);
   }
 
-  .events ul {
+  :where(.card-grid) {
     display: grid;
     gap: calc(var(--spacing-unit) * 5);
     list-style: none;
     padding: 0;
   }
 
-  .p-name {
+  :where(.card > *) {
+    margin: 0;
+  }
+
+  :where(.card-title) {
     font-weight: 600;
   }
 
-  .events p {
+  :where(.card-body) {
     color: var(--color-text-muted);
-    margin: 0;
   }
 </style>
