@@ -46,7 +46,9 @@ public struct Theme: Sendable, Identifiable, Equatable {
     /// The theme's style file, relative to the template: how the parts of a page look, beyond colors
     /// and fonts. It becomes the site's `src/styles/look.css`. `nil` for a theme that has none.
     public let look: String?
-    /// The template that ``fonts`` and ``look`` come from; `nil` for a catalog that was not read from
+    /// The pictures that the style file uses, relative to the template and to a site's `Source/`.
+    public let images: [String]
+    /// The template that ``fonts``, ``look`` and ``images`` come from; `nil` for a catalog that was not read from
     /// one.
     public let templateURL: URL?
 
@@ -64,10 +66,10 @@ public struct Theme: Sendable, Identifiable, Equatable {
     /// tests build them directly.
     public init(id: String, name: String, blurb: String, swatch: [String], cssVars: [String: String],
                 category: String? = nil, pack: String? = nil, thumbnail: String? = nil, credit: Credit? = nil,
-                fonts: [WebFont] = [], look: String? = nil, templateURL: URL? = nil) {
+                fonts: [WebFont] = [], look: String? = nil, images: [String] = [], templateURL: URL? = nil) {
         self.id = id; self.name = name; self.blurb = blurb; self.swatch = swatch; self.cssVars = cssVars
         self.category = category; self.pack = pack; self.thumbnail = thumbnail; self.credit = credit
-        self.fonts = fonts; self.look = look; self.templateURL = templateURL
+        self.fonts = fonts; self.look = look; self.images = images; self.templateURL = templateURL
     }
 }
 
@@ -123,6 +125,7 @@ public struct ThemeCatalog: Sendable {
             let credit: Theme.Credit?
             let fonts: [Theme.WebFont]?
             let look: String?
+            let images: [String]?
         }
         return try JSONDecoder().decode([Record].self, from: data).map { record in
             Theme(
@@ -137,6 +140,7 @@ public struct ThemeCatalog: Sendable {
                 credit: record.credit,
                 fonts: record.fonts ?? [],
                 look: record.look,
+                images: record.images ?? [],
                 templateURL: templateURL
             )
         }

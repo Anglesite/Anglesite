@@ -32,6 +32,8 @@ export interface Theme {
   /** Template-root-relative path to the theme's style file, which becomes the site's
    * `src/styles/look.css`. Absent = colors and fonts only. */
   look?: string;
+  /** The pictures that the style file uses, template-root-relative and under `public/images/theme/`. */
+  images?: string[];
   /** Chooser category; absent = Blank (base chassis). Pack entries must set one. */
   category?: ThemeCategory;
   /** Pack directory name under packs/; absent = plain CSS-var theme. */

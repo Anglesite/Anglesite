@@ -19,6 +19,7 @@ works with each starter, in light mode and in dark mode.
 |---|---|---|
 | Colors, sizes and font names | `vars` in `scripts/themes.json` | the `:root` blocks of `src/styles/global.css` |
 | Style file | `looks/<theme>.css`, named by `look` in `themes.json` | `src/styles/look.css` |
+| Pictures of the style file | `public/images/theme/`, named by `images` in `themes.json` | `public/images/theme/` |
 | Fonts and their licenses | `public/fonts/`, named by `fonts` in `themes.json` | `public/fonts/`, with `@font-face` rules in `global.css` |
 
 `global.css` imports `look.css` in its first line. A theme without a style file has the template's own `look.css`,

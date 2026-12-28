@@ -41,7 +41,7 @@ struct ThemeLookTests {
             cssVars: DesignApplyService.wholeDesignVars(theme.cssVars, sourceDirectory: site, theme: theme),
             rationaleMarkdown: nil, brandSummary: "x", sourceLabel: "x", recordsBrandEntry: false, theme: theme)
         let applied = try DesignApplyService.apply(input, to: site).get()
-        let fonts = Set(theme.fonts.flatMap { [$0.file, $0.license] })
+        let fonts = Set(theme.fonts.flatMap { [$0.file, $0.license] } + theme.images)
         #expect(Set(applied.writtenFiles).subtracting(fonts).isSubset(of: DesignApplyService.relativePaths(writtenBy: input)))
         return applied
     }
@@ -56,10 +56,22 @@ struct ThemeLookTests {
                     #expect(try Self.text("src/styles/look.css", in: made) == Self.text(try #require(theme.look)))
                     #expect(try Self.text("src/styles/look.css", in: changed) == Self.text("src/styles/look.css", in: made))
                     #expect(try Self.text("src/styles/global.css", in: changed) == Self.text("src/styles/global.css", in: made))
-                    for path in theme.fonts.flatMap({ [$0.file, $0.license] }) {
+                    for path in theme.fonts.flatMap({ [$0.file, $0.license] }) + theme.images {
                         #expect(FileManager.default.fileExists(atPath: made.appendingPathComponent(path).path), "\(path)")
                     }
                 }
+            }
+        }
+    }
+
+    @Test("a theme names each picture that its style file uses, and no other")
+    func pictures() throws {
+        for theme in try ThemeCatalog.load(templateURL: Self.template).themes {
+            let look = try theme.look.map { try Self.text($0) } ?? ""
+            let used = look.matches(of: #/url\("(/[^"]+)"\)/#).map { "public\($0.1)" }
+            #expect(Set(used) == Set(theme.images), "\(theme.id)")
+            for path in theme.images {
+                #expect(path.hasPrefix("public/images/theme/"), "scaffold.sh leaves only that folder out: \(path)")
             }
         }
     }

@@ -2,7 +2,7 @@
 import Foundation
 
 /// What a theme brings to a site besides the values in `global.css`: its fonts, and its style file
-/// (``Theme/look``). A new site gets them from ``ThemeApplier``, and a site that takes the theme
+/// (``Theme/look``) with the pictures that it uses. A new site gets them from ``ThemeApplier``, and a site that takes the theme
 /// later from ``DesignApplyService``.
 enum ThemeFiles {
     /// The site's copy of its theme's style file. The template's own one has no rules.
@@ -20,8 +20,8 @@ enum ThemeFiles {
         return theme.fonts.reduce(result) { addingFontFace($1, to: $0) }
     }
 
-    /// Copies the files of `theme` from the template to the site: each font that the site doesn't
-    /// have, and the style file. A theme without a style file takes away the one of the theme before.
+    /// Copies the files of `theme` from the template to the site: each font and picture that
+    /// the site doesn't have, and the style file. A theme without a style file takes away the one of the theme before.
     ///
     /// - Parameter css: The site's `global.css`, as ``stylesheet(_:taking:)`` returned it.
     /// - Returns: The files that this wrote, relative to `Source/`.
@@ -29,15 +29,17 @@ enum ThemeFiles {
         _ theme: Theme, css: String, in sourceDirectory: URL, fileManager: FileManager
     ) throws -> [String] {
         guard let templateURL = theme.templateURL else { return [] }
+        let takesLook = importsLook(css)
         var written: [String] = []
-        for path in theme.fonts.flatMap({ [$0.file, $0.license] }) where !written.contains(path) {
+        let files = theme.fonts.flatMap { [$0.file, $0.license] } + (takesLook ? theme.images : [])
+        for path in files where !written.contains(path) {
             let destination = sourceDirectory.appendingPathComponent(path)
             guard !fileManager.fileExists(atPath: destination.path) else { continue }
             try fileManager.createDirectory(at: destination.deletingLastPathComponent(), withIntermediateDirectories: true)
             try fileManager.copyItem(at: templateURL.appendingPathComponent(path), to: destination)
             written.append(path)
         }
-        guard importsLook(css) else { return written }
+        guard takesLook else { return written }
         let look = try String(
             contentsOf: templateURL.appendingPathComponent(theme.look ?? lookRelativePath), encoding: .utf8)
         let destination = sourceDirectory.appendingPathComponent(lookRelativePath)

@@ -28,6 +28,52 @@
     }
   },
   {
+    "id": "memphis",
+    "displayName": "3D Corporate Memphis",
+    "description": "Rounded 3D people and big soft shapes in warm color",
+    "bestFor": ["service", "startup", "nonprofit"],
+    "look": "looks/memphis.css",
+    "fonts": [
+      {
+        "family": "Plus Jakarta Sans",
+        "weight": "200 800",
+        "file": "public/fonts/PlusJakartaSans.woff2",
+        "license": "public/fonts/PlusJakartaSans-OFL.txt"
+      }
+    ],
+    "images": [
+      "public/images/theme/memphis-people.webp",
+      "public/images/theme/memphis-people-accent.webp",
+      "public/images/theme/memphis-people-primary.webp",
+      "public/images/theme/memphis-spot.webp",
+      "public/images/theme/memphis-spot-primary.webp"
+    ],
+    "vars": {
+      "color-primary": "#3d2bb0",
+      "color-accent": "#ae4033",
+      "color-background": "#ffffff",
+      "color-surface": "#fff4ee",
+      "color-text": "#241a5e",
+      "color-text-muted": "#57508a",
+      "color-link-dark": "#a091ff",
+      "dark-color-primary": "#8f7dff",
+      "dark-color-accent": "#ff7d66",
+      "dark-color-background": "#1c1338",
+      "dark-color-surface": "#2a1f50",
+      "dark-color-text": "#f6f1ff",
+      "dark-color-text-muted": "#c5b9e6",
+      "font-heading": "'Plus Jakarta Sans', system-ui, -apple-system, sans-serif",
+      "font-body": "'Plus Jakarta Sans', system-ui, -apple-system, sans-serif",
+      "radius-sm": "0.75rem",
+      "radius-md": "1.75rem",
+      "radius-lg": "2.25rem",
+      "font-size-body": "1.0625rem",
+      "font-size-h1": "clamp(2.3rem, 1.6rem + 3vw, 4rem)",
+      "font-size-h2": "clamp(1.55rem, 1.24rem + 1.33vw, 2.3rem)",
+      "content-width": "70rem"
+    }
+  },
+  {
     "id": "glass",
     "displayName": "Glassmorphism",
     "description": "Frosted panes over soft color",
