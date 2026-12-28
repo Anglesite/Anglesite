@@ -230,7 +230,7 @@ main:focus {
    three short pillars rather than a six-card benefits grid. */
 .ap-mission {
   padding-block: calc(var(--spacing-unit) * 14);
-  border-block: 1px solid var(--ap-border);
+  border-block-end: 1px solid var(--ap-border);
 }
 
 .ap-mission-intro {
