@@ -61,8 +61,9 @@ makes a blank site.
 - **Theme step** — title **"Choose a Theme"**. The styles appear under headings: **Digital** (Cyberpunk,
   Glassmorphism), **Clean and clear** (Formal / Technical, Structured / Conceptual, Blank CSS), **Warm and
   lively** (3D Corporate Memphis, Friendly / Approachable, Playful / Expressive), **1900 to 1979** (Arts
-  and Crafts, Raygun Gothic, Atompunk, Space Age, Hippie, Brutalism) and **1980s and 1990s** (Cassette
-  Futurism, Silicon Dreams, Global Village Coffeehouse, Old Web, Food Court). Each card
+  and Crafts, Raygun Gothic, Atompunk, Space Age, Hippie, Brutalism), **1980s and 1990s** (Cassette
+  Futurism, Silicon Dreams, Global Village Coffeehouse, Old Web, Food Court) and **2000s** (Y2K Futurism,
+  McBling, Frutiger Aero, Webcore). Each card
   is a picture of the theme's page with name + description; in dark mode it is the dark page. "Cyberpunk"
   is pre-selected. The search field keeps the themes that have each word in their name, description or
   purpose. The selected theme is always one of the results (search for "kids": Playful / Expressive is

@@ -1,0 +1,366 @@
+/* McBling: hot pink, rhinestones and animal print from 2004.
+   Website ▸ Apply a Theme… replaces this file, so put your own rules in global.css.
+
+   Colors, fonts and sizes are the values in global.css, and light and dark mode come with them. The
+   first line below makes each rule stronger than the same one in global.css or in a component. */
+:root:root body {
+  --look-candy: oklch(from var(--color-accent) 0.81 0.14 h);
+  --look-field: color-mix(in oklab, var(--look-candy) 30%, var(--color-background));
+  --look-stone: radial-gradient(circle at 35% 30%, #fff 0 18%, #cfe6ff 34%, #fff 48%, #9fb6d6 62%, transparent 66%) 0
+    0 / 0.625rem 0.625rem;
+  --look-spot: color-mix(in oklab, var(--color-link) 70%, var(--look-candy));
+  --look-print:
+    radial-gradient(7px 4px at 14px 9px, var(--look-spot) 96%, transparent),
+    radial-gradient(7px 4px at 44px 23px, var(--look-spot) 96%, transparent),
+    radial-gradient(8px 4px at 74px 10px, var(--look-spot) 96%, transparent),
+    radial-gradient(7px 4px at 103px 24px, var(--look-spot) 96%, transparent),
+    radial-gradient(12px 7px at 11px 10px, #2a0a1c 96%, transparent),
+    radial-gradient(12px 7px at 47px 22px, #2a0a1c 96%, transparent),
+    radial-gradient(12px 7px at 77px 11px, #2a0a1c 96%, transparent),
+    radial-gradient(12px 7px at 100px 23px, #2a0a1c 96%, transparent),
+    radial-gradient(3px 2px at 30px 6px, #2a0a1c 96%, transparent),
+    radial-gradient(3px 2px at 60px 29px, #2a0a1c 96%, transparent),
+    radial-gradient(3px 2px at 92px 5px, #2a0a1c 96%, transparent), linear-gradient(var(--look-candy) 0 0);
+  --look-shine: linear-gradient(115deg, transparent 30%, #ffffff80 45%, transparent 60%), var(--look-field);
+  --look-gutter: max(var(--spacing-unit) * 6, 50vw - var(--content-width, 72rem) / 2 + var(--spacing-unit) * 6);
+  overflow-x: clip;
+
+  @media (prefers-color-scheme: dark) {
+    --look-field: color-mix(in oklab, var(--color-link) 7%, var(--color-background));
+    --look-shine:
+      linear-gradient(
+        115deg,
+        transparent 30%,
+        color-mix(in oklab, var(--color-link) 12%, transparent) 45%,
+        transparent 60%
+      ),
+      var(--look-field);
+  }
+
+  h1,
+  h2,
+  h3 {
+    font-weight: 400;
+    text-wrap: balance;
+  }
+
+  /* A long word, such as "Photographers", fits on a small phone. */
+  h1 {
+    font-size: min(var(--font-size-h1, 2em), calc((100vw - 4rem) / 5.1));
+    overflow-wrap: break-word;
+    color: var(--color-link);
+    line-height: 1;
+  }
+
+  h2 {
+    color: var(--color-accent);
+    line-height: 1.15;
+  }
+
+  .site-header {
+    border-block-end: 3px solid var(--color-link);
+    box-shadow: 0 4px 0 var(--look-candy);
+
+    &::after {
+      content: none;
+    }
+
+    .site-header-inner .site-header-name {
+      font-weight: 400;
+      font-size: 2.1rem;
+      color: var(--color-link);
+    }
+
+    nav a {
+      color: var(--color-text);
+      font-family: var(--font-body);
+      font-weight: 700;
+    }
+  }
+
+  /* The sign on the wall becomes a heart with rhinestones. */
+  .neon-sign {
+    height: clamp(16rem, 42vw, 26rem);
+    padding: 1.25rem 1rem;
+    background:
+      url("/images/theme/mcbling.svg") center / contain no-repeat content-box,
+      var(--look-shine);
+
+    svg {
+      display: none;
+    }
+
+    &::after {
+      content: none;
+    }
+  }
+
+  .neon-sign + .hero {
+    padding-block-start: 2.5rem;
+  }
+
+  main:has(> .hero:first-child > .hero-image) {
+    padding-block-start: 0;
+  }
+
+  .hero:has(> .hero-image) {
+    width: 100vw;
+    margin-inline: calc(50% - 50vw);
+    padding: 2.5rem var(--look-gutter);
+    background: var(--look-shine);
+  }
+
+  /* A band of animal print ends the first screen. */
+  :is(.neon-sign, .hero:has(> .hero-image))::after {
+    content: "";
+    position: absolute;
+    inset: auto 0 0;
+    height: 34px;
+    background: var(--look-print);
+    background-size: 120px 34px;
+  }
+
+  .hero:has(> .hero-image) {
+    position: relative;
+    padding-block-end: 5rem;
+  }
+
+  .hero-image {
+    position: relative;
+    isolation: isolate;
+    overflow: clip;
+    justify-self: center;
+    width: min(100%, 31rem);
+    margin-block: 1rem;
+    border: 6px solid #fff;
+    border-radius: 50% / 44% 44% 56% 56%;
+    outline: 5px solid var(--color-link);
+    box-shadow: 0 0 0 12px var(--look-candy);
+
+    img {
+      aspect-ratio: 1.15;
+      border-radius: 0;
+    }
+  }
+
+  .hero-image:not(:where(.true-colors, .true-colors *, :has(.true-colors))) {
+    img {
+      filter: saturate(1.35) contrast(1.05) brightness(1.08);
+
+      @media (prefers-color-scheme: dark) {
+        filter: saturate(1.25) contrast(1.05) brightness(0.9);
+      }
+    }
+
+    &::before {
+      content: "";
+      position: absolute;
+      inset: 0;
+      z-index: 1;
+      background: #ffd9ee;
+      mix-blend-mode: multiply;
+      pointer-events: none;
+    }
+
+    @media (prefers-color-scheme: dark) {
+      &::after {
+        content: "";
+        position: absolute;
+        inset: 0;
+        z-index: 1;
+        background: #3a0526;
+        mix-blend-mode: lighten;
+        pointer-events: none;
+      }
+    }
+  }
+
+  :is(.card, .embed-card, .blog-posts li) {
+    border: 3px solid var(--color-link);
+    border-radius: 1.6rem;
+    box-shadow: 0 0 0 4px var(--look-candy);
+  }
+
+  /* A row of rhinestones is on each card. */
+  .card {
+    position: relative;
+    padding: 2.1rem 1.5rem 1.5rem;
+
+    &::before {
+      content: "";
+      position: absolute;
+      inset: 0.5rem 1.25rem auto;
+      height: 0.625rem;
+      background: var(--look-stone) round;
+    }
+  }
+
+  .card-title {
+    font-family: var(--font-body);
+    font-weight: 700;
+  }
+
+  .card-image {
+    inline-size: 100%;
+    margin: 0;
+    aspect-ratio: 16 / 9;
+    object-fit: cover;
+    border-radius: 1rem;
+  }
+
+  :is(.card-grid, .columns, .blog-posts) {
+    gap: 1.9rem;
+    padding: 4px;
+  }
+
+  .under-construction img {
+    border-radius: 1rem;
+  }
+
+  .call-to-action {
+    padding: 2.1rem clamp(1.4rem, 4vw, 2.5rem);
+    border: 3px solid var(--color-link);
+    border-radius: 2.5rem;
+    background: var(--color-surface);
+    text-align: center;
+
+    > * {
+      justify-content: center;
+      margin-inline: auto;
+    }
+  }
+
+  :is(.button, .booking-button, .buy-button, .paddle-checkout-button, .newsletter-form button, .contact-form button) {
+    padding: 1rem 1.9rem;
+    border: 0;
+    border-radius: 99rem;
+    background: var(--color-link);
+    color: var(--color-background);
+    font: 700 1rem var(--font-body);
+    text-decoration: none;
+    cursor: pointer;
+    background-image: linear-gradient(#ffffff90, #ffffff33 24%, #ffffff10 32%, transparent 60%);
+    box-shadow:
+      inset 0 0 0 2px #ffffff80,
+      0 6px 16px -6px var(--color-link);
+  }
+
+  :is(.site-identity, .site-rights) {
+    width: 100%;
+    max-width: var(--content-width, 72rem);
+    margin-inline: auto;
+    padding: 1.25rem calc(var(--spacing-unit) * 6);
+    color: var(--color-text-muted);
+  }
+
+  main + :is(.site-identity, .site-rights) {
+    max-width: none;
+    padding-inline: var(--look-gutter);
+    border-block-start: 3px solid var(--color-link);
+  }
+
+  /* On a wide window, the page is a magazine cover: the picture in the middle, and the title across it. */
+  @media (min-width: 56.25rem) {
+    .site-header .site-header-inner {
+      flex-direction: column;
+      gap: 0;
+
+      .site-header-name {
+        font-size: 3rem;
+      }
+    }
+
+    .site-header nav {
+      column-gap: 2.1rem;
+    }
+
+    .neon-sign {
+      height: 31rem;
+      background-position:
+        center 0.5rem,
+        0 0,
+        0 0;
+      background-size:
+        auto 23rem,
+        auto,
+        auto;
+    }
+
+    :is(.neon-sign + .hero, .hero-text) {
+      position: relative;
+      z-index: 1;
+      width: fit-content;
+      max-width: min(100%, 56rem);
+      margin: -4.75rem auto 0;
+      padding: 1.75rem 3rem 2.1rem;
+      border: 4px solid var(--color-link);
+      border-radius: 2.9rem;
+      background: var(--color-background);
+      box-shadow: 0 0 0 6px var(--look-candy);
+      text-align: center;
+
+      p {
+        margin-inline: auto;
+      }
+
+      > h1 {
+        font-size: min(var(--font-size-h1, 2em), 9vw);
+      }
+    }
+
+    .hero:has(> .hero-image) {
+      grid-template-columns: minmax(0, 1fr);
+      gap: 0;
+    }
+
+    .hero-image {
+      order: -1;
+      width: min(100%, 37rem);
+      margin-block-end: 0;
+    }
+
+    .hero-text > .actions {
+      justify-content: center;
+    }
+
+    .section > :is(h2, p) {
+      margin-inline: auto;
+      text-align: center;
+    }
+
+    .card-grid {
+      grid-template-columns: repeat(6, minmax(0, 1fr));
+      gap: 1.9rem;
+    }
+
+    /* The last row is always full. */
+    .card-grid > .card {
+      grid-column: span 2;
+      padding: 2.75rem 1.5rem 1.9rem;
+      text-align: center;
+      display: flex;
+      flex-direction: column;
+      align-items: stretch;
+      gap: 0.5rem;
+
+      &:nth-child(3n + 1):last-child {
+        grid-column: 1 / -1;
+      }
+
+      &:nth-child(3n + 1):nth-last-child(2),
+      &:nth-child(3n + 2):last-child {
+        grid-column: span 3;
+      }
+    }
+
+    .section > .contact-form {
+      margin-inline: auto;
+    }
+
+    dl.visit {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: center;
+    }
+  }
+}

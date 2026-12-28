@@ -943,6 +943,224 @@
     }
   },
   {
+    "id": "y2k",
+    "displayName": "Y2K Futurism",
+    "description": "Chrome, icy blue and clear plastic, for the year 2000",
+    "bestFor": [
+      "technology",
+      "gadgets",
+      "club",
+      "2000s"
+    ],
+    "group": "millennium",
+    "thumbnail": "looks/thumbnails/y2k.webp",
+    "thumbnailDark": "looks/thumbnails/y2k-dark.webp",
+    "look": "looks/y2k.css",
+    "fonts": [
+      {
+        "family": "Syncopate",
+        "weight": "400 700",
+        "file": "public/fonts/Syncopate.woff2",
+        "license": "public/fonts/Syncopate-LICENSE.txt"
+      },
+      {
+        "family": "Electrolize",
+        "weight": "400",
+        "file": "public/fonts/Electrolize.woff2",
+        "license": "public/fonts/Electrolize-OFL.txt"
+      }
+    ],
+    "images": [
+      "public/images/theme/y2k.svg"
+    ],
+    "vars": {
+      "color-primary": "#1257c9",
+      "color-accent": "#5b3fd1",
+      "color-background": "#e9f1f8",
+      "color-surface": "#ffffff",
+      "color-text": "#0b1a33",
+      "color-text-muted": "#3a4d6b",
+      "color-link-dark": "#9adcff",
+      "dark-color-primary": "#9adcff",
+      "dark-color-accent": "#c9b8ff",
+      "dark-color-background": "#070d1c",
+      "dark-color-surface": "#121c33",
+      "dark-color-text": "#eef7ff",
+      "dark-color-text-muted": "#b4c8e2",
+      "font-heading": "Syncopate, system-ui, -apple-system, sans-serif",
+      "font-body": "Electrolize, system-ui, -apple-system, sans-serif",
+      "radius-sm": "0.75rem",
+      "radius-md": "1.9rem",
+      "radius-lg": "2.5rem",
+      "font-size-body": "1.0625rem",
+      "font-size-h1": "clamp(1.6rem, 0.82rem + 3.11vw, 3rem)",
+      "font-size-h2": "clamp(1.1rem, 0.82rem + 1.11vw, 1.6rem)",
+      "content-width": "70rem"
+    }
+  },
+  {
+    "id": "mcbling",
+    "displayName": "McBling",
+    "description": "Hot pink, rhinestones and animal print from 2004",
+    "bestFor": [
+      "beauty",
+      "nails",
+      "fashion",
+      "2000s"
+    ],
+    "group": "millennium",
+    "thumbnail": "looks/thumbnails/mcbling.webp",
+    "thumbnailDark": "looks/thumbnails/mcbling-dark.webp",
+    "look": "looks/mcbling.css",
+    "fonts": [
+      {
+        "family": "Yellowtail",
+        "weight": "400 700",
+        "file": "public/fonts/Yellowtail.woff2",
+        "license": "public/fonts/Yellowtail-LICENSE.txt"
+      },
+      {
+        "family": "Quicksand",
+        "weight": "300 700",
+        "file": "public/fonts/Quicksand.woff2",
+        "license": "public/fonts/Quicksand-OFL.txt"
+      }
+    ],
+    "images": [
+      "public/images/theme/mcbling.svg"
+    ],
+    "vars": {
+      "color-primary": "#c4006c",
+      "color-accent": "#a8187a",
+      "color-background": "#fff0f8",
+      "color-surface": "#ffffff",
+      "color-text": "#3a0526",
+      "color-text-muted": "#6e2a53",
+      "color-link-dark": "#ff8ccb",
+      "dark-color-primary": "#ff8ccb",
+      "dark-color-accent": "#ffb3e0",
+      "dark-color-background": "#1c0413",
+      "dark-color-surface": "#330a24",
+      "dark-color-text": "#fff0f8",
+      "dark-color-text-muted": "#f0b8d8",
+      "font-heading": "Yellowtail, cursive",
+      "font-body": "Quicksand, system-ui, -apple-system, sans-serif",
+      "radius-sm": "1rem",
+      "radius-md": "1.6rem",
+      "radius-lg": "2.5rem",
+      "font-size-body": "1.0625rem",
+      "font-size-h1": "clamp(3.1rem, 1.49rem + 6.44vw, 6rem)",
+      "font-size-h2": "clamp(2.2rem, 1.59rem + 2.44vw, 3.3rem)",
+      "content-width": "70rem"
+    }
+  },
+  {
+    "id": "aero",
+    "displayName": "Frutiger Aero",
+    "description": "Glossy buttons, blue sky, green hills and clean water",
+    "bestFor": [
+      "software",
+      "health",
+      "cleaning",
+      "2000s"
+    ],
+    "group": "millennium",
+    "thumbnail": "looks/thumbnails/aero.webp",
+    "thumbnailDark": "looks/thumbnails/aero-dark.webp",
+    "look": "looks/aero.css",
+    "fonts": [
+      {
+        "family": "Istok Web",
+        "weight": "400 500",
+        "file": "public/fonts/IstokWeb.woff2",
+        "license": "public/fonts/IstokWeb-OFL.txt"
+      },
+      {
+        "family": "Istok Web",
+        "weight": "600 800",
+        "file": "public/fonts/IstokWeb-Bold.woff2",
+        "license": "public/fonts/IstokWeb-OFL.txt"
+      }
+    ],
+    "images": [
+      "public/images/theme/aero.svg"
+    ],
+    "vars": {
+      "color-primary": "#0a66a8",
+      "color-accent": "#2f6f0e",
+      "color-background": "#f3fbff",
+      "color-surface": "#ffffff",
+      "color-text": "#0b2a3d",
+      "color-text-muted": "#3b5a6c",
+      "color-link-dark": "#8bd6ff",
+      "dark-color-primary": "#8bd6ff",
+      "dark-color-accent": "#a8ea5c",
+      "dark-color-background": "#06202f",
+      "dark-color-surface": "#0d3145",
+      "dark-color-text": "#effaff",
+      "dark-color-text-muted": "#b5d6e6",
+      "font-heading": "'Istok Web', system-ui, -apple-system, sans-serif",
+      "font-body": "'Istok Web', system-ui, -apple-system, sans-serif",
+      "radius-sm": "0.5rem",
+      "radius-md": "0.875rem",
+      "radius-lg": "1.4rem",
+      "font-size-body": "1.0625rem",
+      "font-size-h1": "clamp(2rem, 1.17rem + 3.33vw, 3.5rem)",
+      "font-size-h2": "clamp(1.4rem, 1.07rem + 1.33vw, 2rem)",
+      "content-width": "70rem"
+    }
+  },
+  {
+    "id": "webcore",
+    "displayName": "Webcore",
+    "description": "Desktop windows, pop-ups and pixels in dreamy colors",
+    "bestFor": [
+      "games",
+      "art",
+      "personal",
+      "2000s"
+    ],
+    "group": "millennium",
+    "thumbnail": "looks/thumbnails/webcore.webp",
+    "thumbnailDark": "looks/thumbnails/webcore-dark.webp",
+    "look": "looks/webcore.css",
+    "fonts": [
+      {
+        "family": "Pixelify Sans",
+        "weight": "400 700",
+        "file": "public/fonts/PixelifySans.woff2",
+        "license": "public/fonts/PixelifySans-OFL.txt"
+      }
+    ],
+    "images": [
+      "public/images/theme/webcore.webp"
+    ],
+    "vars": {
+      "color-primary": "#3f3fb5",
+      "color-accent": "#a82a78",
+      "color-background": "#ffffff",
+      "color-surface": "#f3efff",
+      "color-text": "#1d1b3a",
+      "color-text-muted": "#504d75",
+      "color-link-dark": "#bcb8ff",
+      "dark-color-primary": "#bcb8ff",
+      "dark-color-accent": "#ffa6da",
+      "dark-color-background": "#1a1738",
+      "dark-color-surface": "#26224d",
+      "dark-color-text": "#f8f3ff",
+      "dark-color-text-muted": "#c8c2ea",
+      "font-heading": "'Pixelify Sans', ui-monospace, monospace",
+      "font-body": "Verdana, Tahoma, system-ui, sans-serif",
+      "radius-sm": "0px",
+      "radius-md": "0px",
+      "radius-lg": "0px",
+      "font-size-body": "1rem",
+      "font-size-h1": "clamp(2.1rem, 1.1rem + 4vw, 3.9rem)",
+      "font-size-h2": "clamp(1.5rem, 1.17rem + 1.33vw, 2.1rem)",
+      "content-width": "70rem"
+    }
+  },
+  {
     "id": "classic",
     "displayName": "Classic",
     "description": "Traditional, trustworthy, professional",

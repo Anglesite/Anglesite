@@ -1,0 +1,399 @@
+/* Y2K Futurism: chrome, icy blue and clear plastic, for the year 2000.
+   Website ▸ Apply a Theme… replaces this file, so put your own rules in global.css.
+
+   Colors, fonts and sizes are the values in global.css, and light and dark mode come with them. The
+   first line below makes each rule stronger than the same one in global.css or in a component. */
+:root:root body {
+  --look-field: color-mix(in oklab, var(--color-link) 9%, var(--color-background));
+  --look-steel: color-mix(in oklab, var(--color-link) 45%, var(--color-text));
+  --look-chrome: linear-gradient(
+    var(--color-surface),
+    color-mix(in oklab, var(--look-steel) 24%, var(--color-surface)) 48%,
+    color-mix(in oklab, var(--look-steel) 38%, var(--color-surface)) 52%,
+    color-mix(in oklab, var(--look-steel) 8%, var(--color-surface))
+  );
+  --look-line: color-mix(in oklab, var(--color-text) 30%, transparent);
+  --look-dots:
+    radial-gradient(circle, color-mix(in oklab, var(--color-link) 24%, transparent) 0 1px, transparent 1.4px) 0 0 / 14px
+      14px,
+    var(--look-field);
+  --look-gutter: max(var(--spacing-unit) * 6, 50vw - var(--content-width, 72rem) / 2 + var(--spacing-unit) * 6);
+  overflow-x: clip;
+
+  @media (prefers-color-scheme: dark) {
+    --look-field: color-mix(in oklab, var(--color-accent) 7%, var(--color-background));
+  }
+
+  h1,
+  h2,
+  h3 {
+    font-weight: 700;
+    text-wrap: balance;
+  }
+
+  /* A long word, such as "Photographers", fits on a small phone. */
+  h1 {
+    font-size: min(var(--font-size-h1, 2em), calc((100vw - 4rem) / 12.1));
+    overflow-wrap: break-word;
+    letter-spacing: -0.05em;
+    line-height: 1.15;
+  }
+
+  h2 {
+    letter-spacing: -0.04em;
+  }
+
+  .site-header {
+    padding: 0.875rem 0.875rem 0;
+
+    &::after {
+      content: none;
+    }
+
+    .site-header-inner .site-header-name {
+      font-weight: 700;
+      font-size: 1.05rem;
+      letter-spacing: -0.04em;
+    }
+
+    nav a {
+      color: var(--color-text);
+      font-family: var(--font-body);
+    }
+
+    .site-header-inner {
+      padding-block: 0.4rem;
+      border-radius: 2rem;
+      background: var(--look-chrome);
+      box-shadow:
+        0 0 0 1px var(--look-line),
+        0 8px 20px -10px #06243a99;
+    }
+  }
+
+  /* The sign on the wall becomes a disc of clear plastic. */
+  .neon-sign {
+    height: clamp(15rem, 40vw, 25rem);
+    padding: 1.25rem 1rem;
+    background:
+      url("/images/theme/y2k.svg") center / contain no-repeat content-box,
+      var(--look-dots);
+
+    svg {
+      display: none;
+    }
+
+    &::after {
+      content: none;
+    }
+  }
+
+  .neon-sign + .hero {
+    padding-block-start: 2.5rem;
+  }
+
+  main:has(> .hero:first-child > .hero-image) {
+    padding-block-start: 0;
+  }
+
+  .hero:has(> .hero-image) {
+    width: 100vw;
+    margin-inline: calc(50% - 50vw);
+    padding: 2.5rem var(--look-gutter);
+    background: var(--look-dots);
+  }
+
+  .hero-image {
+    position: relative;
+    isolation: isolate;
+    overflow: clip;
+    justify-self: center;
+    width: min(100%, 25rem);
+    border: 0.5rem solid var(--color-background);
+    border-radius: 7.5rem 1.5rem 7.5rem 1.5rem;
+    outline: 6px solid color-mix(in oklab, var(--look-steel) 40%, var(--color-surface));
+
+    img {
+      aspect-ratio: 1.25;
+      border-radius: 0;
+    }
+  }
+
+  .hero-image:not(:where(.true-colors, .true-colors *, :has(.true-colors))) {
+    img {
+      filter: saturate(0.55) contrast(1.2) brightness(1.06);
+
+      @media (prefers-color-scheme: dark) {
+        filter: saturate(0.55) contrast(1.15) brightness(0.88);
+      }
+    }
+
+    &::before {
+      content: "";
+      position: absolute;
+      inset: 0;
+      z-index: 1;
+      background: #d7ecff;
+      mix-blend-mode: multiply;
+      pointer-events: none;
+    }
+
+    @media (prefers-color-scheme: dark) {
+      &::after {
+        content: "";
+        position: absolute;
+        inset: 0;
+        z-index: 1;
+        background: #0a1c4a;
+        mix-blend-mode: lighten;
+        pointer-events: none;
+      }
+    }
+  }
+
+  /* A line with a chrome pill at its end stands under each heading. */
+  :is(main, .section, .e-content) > h2 {
+    position: relative;
+    padding-block-end: 0.6rem;
+    border-block-end: 2px solid var(--color-link);
+
+    &::after {
+      content: "";
+      position: absolute;
+      inset: auto 0 -0.45rem auto;
+      width: 6.9rem;
+      height: 0.75rem;
+      border-radius: 99rem;
+      background: var(--look-chrome);
+      box-shadow: 0 0 0 1px var(--look-line);
+    }
+  }
+
+  :is(.card, .embed-card, .blog-posts li) {
+    border: 2px solid transparent;
+    border-radius: 1.9rem 0.5rem;
+    background:
+      linear-gradient(var(--color-surface) 0 0) padding-box,
+      var(--look-chrome) border-box;
+    box-shadow: 0 10px 22px -14px #06243a;
+  }
+
+  .card {
+    padding: 1.5rem;
+    overflow: clip;
+  }
+
+  .card:not(:has(.card-image))::before {
+    content: "";
+    display: block;
+    width: 3.4rem;
+    height: 1rem;
+    margin-block-end: 0.9rem;
+    border-radius: 99rem;
+    background: linear-gradient(#fff, color-mix(in oklab, var(--color-link) 45%, #fff) 45%, var(--color-link));
+    box-shadow: 0 0 0 1px var(--look-line);
+  }
+
+  .card-title {
+    font-size: 1rem;
+    line-height: 1.4;
+  }
+
+  .card-image {
+    inline-size: calc(100% + 3rem);
+    max-inline-size: none;
+    margin: -1.5rem -1.5rem 0;
+    aspect-ratio: 16 / 9;
+    object-fit: cover;
+  }
+
+  .card--link:has(.card-link:focus-visible) {
+    outline-offset: -4px;
+  }
+
+  .under-construction img {
+    border-radius: 0.75rem;
+  }
+
+  .call-to-action {
+    padding: 2.1rem clamp(1.4rem, 4vw, 2.5rem);
+    border: 3px solid transparent;
+    border-radius: 3.75rem 0.875rem;
+    background:
+      linear-gradient(var(--look-field) 0 0) padding-box,
+      var(--look-chrome) border-box;
+  }
+
+  :is(.button, .booking-button, .buy-button, .paddle-checkout-button, .newsletter-form button, .contact-form button) {
+    padding: 0.95rem 1.75rem;
+    border: 0;
+    border-radius: 99rem;
+    background: var(--color-link);
+    color: var(--color-background);
+    font: 700 1rem var(--font-body);
+    text-decoration: none;
+    cursor: pointer;
+    background-image: linear-gradient(#ffffff90, #ffffff33 24%, #ffffff10 32%, transparent 60%);
+    box-shadow:
+      0 0 0 1px var(--look-line),
+      0 0 0 5px color-mix(in oklab, var(--color-link) 28%, var(--color-background));
+
+    &:focus-visible {
+      outline-offset: 6px;
+    }
+  }
+
+  :is(.site-identity, .site-rights) {
+    width: 100%;
+    max-width: var(--content-width, 72rem);
+    margin-inline: auto;
+    padding: 1.25rem calc(var(--spacing-unit) * 6);
+    color: var(--color-text-muted);
+  }
+
+  /* On a wide window, the menu is a chrome pod at the left, and the picture is a round screen. */
+  @media (min-width: 56.25rem) {
+    --look-side: 14.6rem;
+    --look-gutter: max(2.5rem, (100vw - var(--look-side) - var(--content-width, 70rem)) / 2);
+
+    display: grid;
+    grid-template: 1fr auto auto / var(--look-side) minmax(0, 1fr);
+
+    > * {
+      grid-column: 2;
+    }
+
+    > .site-header {
+      grid-column: 1;
+      grid-row: 1 / 4;
+      padding: 0;
+
+      .site-header-inner {
+        position: sticky;
+        inset-block-start: 1.1rem;
+        z-index: 1;
+        flex-direction: column;
+        align-items: stretch;
+        gap: 0.75rem;
+        margin: 1.1rem 0 1.1rem 1.1rem;
+        padding: 1.6rem 0.875rem 1.9rem;
+        border-radius: 2.75rem 0.875rem;
+      }
+
+      .site-header-inner .site-header-name {
+        justify-content: center;
+        min-height: 4.4rem;
+        text-align: center;
+        overflow-wrap: anywhere;
+      }
+
+      nav {
+        flex-direction: column;
+        gap: 0.5rem;
+      }
+
+      nav a {
+        justify-content: center;
+        border-radius: 99rem;
+        background: var(--color-background);
+        box-shadow: 0 0 0 1px var(--look-line);
+
+        &[aria-current] {
+          box-shadow: 0 0 0 3px var(--color-accent);
+          text-decoration: none;
+        }
+      }
+    }
+
+    > main {
+      max-width: none;
+      padding-inline: var(--look-gutter);
+    }
+
+    main:has(> .neon-sign:first-child) {
+      display: grid;
+      grid-template-columns: minmax(0, 5fr) minmax(0, 6fr);
+      column-gap: 2.5rem;
+      align-content: start;
+
+      > * {
+        grid-column: 1 / -1;
+      }
+    }
+
+    /* The shadow is the color of the first screen, from one side of the window to the other. */
+    main > .neon-sign:first-child {
+      grid-column: 1;
+      width: auto;
+      height: auto;
+      min-height: 25rem;
+      margin: 0;
+      box-shadow: 0 0 0 100vmax var(--look-field);
+      clip-path: inset(0 -100vmax);
+      background:
+        url("/images/theme/y2k.svg") center / contain no-repeat content-box,
+        var(--look-field);
+    }
+
+    main > .neon-sign:first-child + .hero {
+      position: relative;
+      grid-column: 2;
+      grid-row: 1;
+      align-self: center;
+      margin: 0;
+      padding-block: 3rem;
+      text-align: start;
+
+      p {
+        margin-inline: 0;
+      }
+
+      h1 {
+        font-size: min(var(--font-size-h1, 2em), 2.6vw, 2.6rem);
+      }
+    }
+
+    .hero:has(> .hero-image) {
+      grid-template-columns: minmax(0, 6fr) minmax(0, 5fr);
+      width: auto;
+      margin-inline: calc(-1 * var(--look-gutter));
+    }
+
+    .hero-text > h1 {
+      font-size: min(var(--font-size-h1, 2em), 2.6vw, 2.6rem);
+    }
+
+    .hero-image {
+      border-radius: 50%;
+
+      img {
+        aspect-ratio: 1;
+      }
+    }
+
+    .card-grid {
+      grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr);
+      gap: 1.5rem;
+    }
+
+    .card-grid > .card:last-child:nth-child(odd) {
+      grid-column: 1 / -1;
+    }
+
+    .card-grid > .card:first-child:nth-last-child(3) {
+      display: flex;
+      grid-row: span 2;
+      flex-direction: column;
+      justify-content: center;
+    }
+
+    .card-grid > .card:first-child:nth-last-child(3) ~ .card {
+      grid-column: auto;
+    }
+
+    main + :is(.site-identity, .site-rights) {
+      max-width: none;
+      padding-inline: var(--look-gutter);
+    }
+  }
+}
