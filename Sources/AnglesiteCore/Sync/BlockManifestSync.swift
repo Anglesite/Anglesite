@@ -8,6 +8,12 @@ import Foundation
 /// file copy, not sidecar code: `blocks.manifest.json` is a project-root data file the sidecar only
 /// *reads*.
 public enum BlockManifestSync {
+    /// The blocks of a new blank site's first pages. They need pictures and texts that come with those
+    /// pages, so a site that was made before them doesn't get them.
+    static let newSiteBlocks: Set = [
+        "src/components/NeonSign.astro", "src/components/OwnerNote.astro", "src/components/UnderConstruction.astro",
+    ]
+
     public enum SyncError: Error {
         case invalidTemplateManifest
         case corruptSiteManifest
@@ -76,7 +82,8 @@ public enum BlockManifestSync {
 
         let existingPaths = Set(siteModules.compactMap { $0["path"] as? String })
         for entry in templateModules {
-            guard let path = entry["path"] as? String, !existingPaths.contains(path) else { continue }
+            guard let path = entry["path"] as? String, !existingPaths.contains(path),
+                  !newSiteBlocks.contains(path) else { continue }
             switch ensureComponentFile(relativePath: path, templateRoot: templateRoot, siteRoot: siteRoot) {
             case .alreadyPresent:
                 break

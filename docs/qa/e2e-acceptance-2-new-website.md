@@ -49,8 +49,8 @@ One screen (fixed 720×480 sheet; footer **Cancel / Create**):
   separate creation flow). The chooser opens on **Blank website**. Arrow keys move the
   selection; a category can never be deselected.
 - **Right: the grid** — title **"Choose a Template"**; theme cards filtered to the selected
-  category. On Blank all eight built-in themes appear, each card a miniature page mock in
-  the theme's colors with name + description; the first catalog theme ("Classic") is
+  category. On Blank all nine built-in themes appear, each card a miniature page mock in
+  the theme's colors with name + description; the first catalog theme ("Cyberpunk") is
   pre-selected.
 - **Ported packs** (#1179): a pack's card renders its committed `thumbnail.png` — a real
   screenshot of the pack's homepage — instead of the synthesized two-color mock, and
@@ -62,7 +62,7 @@ One screen (fixed 720×480 sheet; footer **Cancel / Create**):
 - **Categories with no pack:** none — every non-Blank category now has a flagship pack, so
   the empty-grid / "No themes in this category yet" state described in earlier revisions of
   this doc no longer applies to any of them; Blank alone keeps the synthesized-card grid of
-  eight built-in themes.
+  nine built-in themes.
 - Single click selects (accent ring); **double-click creates immediately**.
 - **Create** is the default button (Return). No name field, no domain question, no separate
   site-type step, no content step, no save panel (#1071) — the category choice *is* the
@@ -123,8 +123,10 @@ Expected without any user action after the chooser:
 
 Expected once ready:
 
-- Homepage shows the **template placeholder** ("Welcome" hero — the owner edits it in the preview); the chosen theme's colors are visibly applied.
-- `/about` renders the business-profile page; `/blog/` renders the empty state ("No posts yet…" with an RSS link); `/rss.xml` returns a feed.
+- Homepage shows the sign, the **template placeholder** ("Hello, internet" — the owner edits it in the preview), the "Under construction" picture and a dashed note for the owner; the chosen theme's colors are visibly applied. The sign is spray paint in light mode and neon in dark mode.
+- `/about/`, `/blog/` and `/indiemark/` each have a note for the owner. `/blog/` lists the sample post "Make this site yours" with a **Draft** label; `/rss.xml` returns a feed without it.
+- Control-click the sign, the picture or a note, then **Delete**: it goes away.
+- After a publish, no page has a note for the owner, and `/blog/` says "The first post is on its way."
 - The window's subtitle shows the live preview URL.
 
 ### 9. Recents, window chrome, Finder behavior

@@ -1,0 +1,81 @@
+---
+/**
+ * A note for the site's owner, in the preview only: a build leaves it out, so visitors never get
+ * it. The text is a Markdown file in `src/owner-notes/`: a `title`, and a list whose items each
+ * start with a bold name. It stays out of the page's own file, where the block editor would take it
+ * for the page's text.
+ *
+ * To remove a note, delete the block from the page.
+ */
+interface Props {
+  /** The file name in `src/owner-notes/`, without `.md`. */
+  note: string;
+  /** More items after those of the file, for facts that a page works out. */
+  more?: { name: string; text: string }[];
+}
+
+interface Note {
+  frontmatter: { title?: string };
+  Content: any;
+}
+
+const { note, more = [] } = Astro.props;
+const notes = import.meta.env.DEV ? import.meta.glob<Note>("../owner-notes/*.md", { eager: true }) : {};
+const found = notes[`../owner-notes/${note}.md`];
+---
+
+{found && (
+  <aside class="owner-note" aria-label="A note for the site's owner">
+    <p class="owner-note-who">A note for you. Visitors don't see it.</p>
+    {found.frontmatter.title && <h2>{found.frontmatter.title}</h2>}
+    <found.Content />
+    {more.length > 0 && (
+      <ul>
+        {more.map((item) => <li><strong>{item.name}</strong> {item.text}</li>)}
+      </ul>
+    )}
+    {/* Inline, so that a build has no trace of the note in its stylesheet either. */}
+    <style is:inline>
+      .owner-note {
+        container-type: inline-size;
+        margin-block-start: 2.5rem;
+        padding: 1.5rem;
+        border: 2px dashed var(--color-accent);
+        border-radius: var(--radius-md);
+        background-color: var(--color-surface);
+        color: var(--color-text);
+        font: 1rem/1.6 var(--font-body);
+      }
+      .owner-note-who {
+        color: var(--color-text-muted);
+        font-size: 0.9rem;
+      }
+      .owner-note h2 {
+        margin: 0.25rem 0 0.875rem;
+        font-size: 1.45rem;
+      }
+      .owner-note ul {
+        display: grid;
+        gap: 1.125rem 2rem;
+        padding: 0;
+        list-style: none;
+      }
+      .owner-note ul + ul {
+        margin-block-start: 1.125rem;
+      }
+      .owner-note li > strong:first-child {
+        display: block;
+      }
+      @container (min-width: 36rem) {
+        .owner-note ul {
+          grid-template-columns: 1fr 1fr;
+        }
+      }
+      @container (min-width: 56rem) {
+        .owner-note ul {
+          grid-template-columns: 1fr 1fr 1fr;
+        }
+      }
+    </style>
+  </aside>
+)}

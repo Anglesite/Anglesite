@@ -88,11 +88,11 @@ test("the preview of a new site starts and shows each page with no error and no 
         await new Promise((resolve) => setTimeout(resolve, 250));
       }
     }
-    for (const page of ["/", "/about/", "/blog/", "/blog/welcome-to-your-blog/", "/indiemark/", "/rss.xml"]) {
+    for (const page of ["/", "/about/", "/blog/", "/blog/make-this-site-yours/", "/indiemark/", "/rss.xml"]) {
       assert.equal(await get(page), 200, page);
     }
     output = stripVTControlCharacters(output);
-    assert.match(output, /\/blog\/welcome-to-your-blog\//, "the log has each request");
+    assert.match(output, /\/blog\/make-this-site-yours\//, "the log has each request");
     assert.deepEqual(complaints(output), []);
   } finally {
     process.kill(-preview.pid!, "SIGTERM");

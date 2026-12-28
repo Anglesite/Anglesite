@@ -62,7 +62,7 @@ struct ThemeCatalogTests {
 
     @Test func defaultThemeIDUsesPreferredMappingWhenPresent() {
         let ids = [
-            "classic", "elegant", "warm", "bold", "community",
+            "classic", "neon", "elegant", "warm", "bold", "community",
             "astrowind", "starfolio", "cactus", "astropaper", "astroplate",
         ]
         let catalog = ThemeCatalog(themes: ids.map {
@@ -74,6 +74,7 @@ struct ThemeCatalogTests {
         #expect(catalog.defaultThemeID(for: .portfolio) == "starfolio")
         #expect(catalog.defaultThemeID(for: .organization) == "astroplate")
         #expect(catalog.defaultThemeID(for: .community) == "community")
+        #expect(catalog.defaultThemeID(for: .blank) == "neon")
     }
 
     @Test func testParseDecodesPackFields() throws {
@@ -99,9 +100,9 @@ struct ThemeCatalogTests {
     }
 
     // DRIFT GUARD: decode the REAL bundled themes.json from the in-repo template.
-    @Test func realThemesFileParsesToEightCompleteThemes() throws {
+    @Test func realThemesFileParsesToCompleteThemes() throws {
         let themes = try ThemeCatalog.parse(themesJSON: Data(contentsOf: Self.realThemesURL()))
-        #expect(themes.count == 13, "expected 8 built-in themes + 5 ported packs (astrowind, starfolio, cactus, astropaper, astroplate)")
+        #expect(themes.count == 14, "expected 9 built-in themes + 5 ported packs (astrowind, starfolio, cactus, astropaper, astroplate)")
         // A duplicate id would silently collide in theme(id:)'s first{} lookup (and in the
         // template's Object.fromEntries) — enforce uniqueness at the source.
         let ids = themes.map(\.id)
@@ -220,6 +221,47 @@ struct ThemeCatalogTests {
         let first = ThemeApplier.apply(classic, toCSS: globalCSS)
         let second = try #require(DesignApplyService.upsertRootVars(studio.cssVars, in: first))
         #expect(Self.declarations(of: "color-link-dark", in: second) == [studio.cssVars["color-link-dark"]!])
+    }
+
+    /// A new blank site starts with Neon, which has its own night colors.
+    @Test func blankSitesStartWithNeonInBothModes() throws {
+        let template = Self.realThemesURL().deletingLastPathComponent().deletingLastPathComponent()
+        let globalCSS = try String(contentsOf: template.appendingPathComponent("src/styles/global.css"), encoding: .utf8)
+        let catalog = ThemeCatalog(themes: try ThemeCatalog.parse(themesJSON: Data(contentsOf: Self.realThemesURL())))
+        #expect(catalog.themes.first { $0.category == nil }?.id == "neon")
+        let neon = try #require(catalog.theme(id: "neon"))
+        let css = ThemeApplier.apply(neon, toCSS: globalCSS)
+        #expect(ThemeApplier.apply(neon, toCSS: css) == css)
+        let light = DesignApplyService.rootVars(in: css), dark = DesignApplyService.darkRootVars(in: css)
+        #expect(light["color-accent"] == neon.cssVars["color-accent"])
+        #expect(light["color-background"] == "#ffffff", "the day page is the template's")
+        for name in ["primary", "accent", "background", "surface", "text", "text-muted"] {
+            #expect(dark["color-\(name)"] == neon.cssVars["dark-color-\(name)"], "\(name)")
+        }
+        #expect(dark["color-link"] == "var(--color-link-dark)")
+
+        // Text and links are easy to read in both modes, on the page and on a card.
+        for (mode, vars, link) in [("light", light, "color-primary"), ("dark", dark, "color-link-dark")] {
+            for name in ["color-text", "color-text-muted", "color-accent", link] {
+                for ground in ["color-background", "color-surface"] {
+                    let ratio = WCAGContrast.contrastRatio(try #require(vars[name]), try #require(vars[ground]))
+                    #expect(ratio >= 4.5, "\(mode): \(name) on \(ground)")
+                }
+            }
+        }
+
+        // No color of Neon stays when the owner takes another theme.
+        let classic = try #require(catalog.theme(id: "classic"))
+        let site = FileManager.default.temporaryDirectory.appendingPathComponent("neon-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: site) }
+        let cssURL = site.appendingPathComponent("src/styles/global.css")
+        try FileManager.default.createDirectory(at: cssURL.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try css.write(to: cssURL, atomically: true, encoding: .utf8)
+        let changed = try #require(DesignApplyService.upsertRootVars(
+            DesignApplyService.wholeDesignVars(classic.cssVars, sourceDirectory: site), in: css))
+        for value in neon.cssVars.values where value.hasPrefix("#") {
+            #expect(!changed.contains(value), "\(value)")
+        }
     }
 
     /// Every value `--<name>:` is declared with in `css`, in order.

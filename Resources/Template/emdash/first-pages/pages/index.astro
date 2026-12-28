@@ -1,0 +1,22 @@
+---
+import BaseLayout from "../layouts/BaseLayout.astro";
+import NeonSign from "../components/NeonSign.astro";
+import OwnerNote from "../components/OwnerNote.astro";
+import UnderConstruction from "../components/UnderConstruction.astro";
+// anglesite:imports — integration component imports are injected here on setup
+---
+
+<BaseLayout
+  title="Hello, internet"
+  description="This site is brand new. The first pages are going up now."
+>
+  <NeonSign />
+  <section class="hero">
+    <h1>Hello, internet</h1>
+    <p>This site is brand new. The first pages are going up now, so come back soon.</p>
+    <p><a href="/articles/">Read the articles</a> · <a href="/about/">About this site</a></p>
+    <!-- anglesite:hero-cta -->
+  </section>
+  <UnderConstruction />
+  <OwnerNote note="home" />
+</BaseLayout>

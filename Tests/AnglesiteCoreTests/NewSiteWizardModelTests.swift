@@ -57,7 +57,7 @@ struct NewSiteWizardModelTests {
         m.selectCategory(.blank)
         #expect(m.draft.siteType == .blank)
         #expect(m.filteredThemes.map(\.id) == ["classic", "warm"])
-        #expect(m.draft.themeID == "classic")   // defaultThemeID(for: .blank) == "classic", present in candidates
+        #expect(m.draft.themeID == "classic")   // no Neon in this catalog, so the first of the grid
     }
 
     @Test("chooserCategories excludes community")

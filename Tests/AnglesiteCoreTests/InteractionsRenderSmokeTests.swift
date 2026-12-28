@@ -26,7 +26,7 @@ struct InteractionsRenderSmokeTests {
             id: id,
             type: .webmention,
             source: URL(string: "https://other.example/post/42")!,
-            target: URL(string: "https://example.com/blog/welcome-to-your-blog/")!,
+            target: URL(string: "https://example.com/blog/hello-post/")!,
             interactionType: interactionType,
             author: .init(name: "Jane Doe", url: URL(string: "https://other.example"), photo: nil),
             content: content,
@@ -74,7 +74,7 @@ struct InteractionsRenderSmokeTests {
             try #require(result.exitCode == 0, "astro build failed: \(result.stdout)\n\(result.stderr)")
 
             let postHTML = try String(
-                contentsOf: dist.appendingPathComponent("blog/welcome-to-your-blog/index.html"),
+                contentsOf: dist.appendingPathComponent("blog/hello-post/index.html"),
                 encoding: .utf8)
             #expect(postHTML.contains("p-comment h-cite"))
             #expect(postHTML.contains("A verified reply from the Swift smoke test."))
