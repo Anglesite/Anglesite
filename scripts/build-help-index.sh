@@ -1,6 +1,10 @@
 #!/usr/bin/env bash
 #
-# Phase 10 — build the Anglesite Help search index with hiutil.
+# Phase 10 — build the Anglesite Help pages that come from data, then the search index with hiutil.
+#
+# scripts/build-industry-help.py writes the pages for each industry (docs/specs/
+# 2026-12-27-industry-help-design.md). The home page links to them, so a Release build stops when
+# they can't be built. A Debug build warns and goes on.
 #
 # hiutil (shipped with macOS) indexes the help HTML into Anglesite.helpindex, which powers
 # the Help-menu search field and Help Viewer search. Best-effort like the other vendor
@@ -16,6 +20,14 @@ LPROJ="$REPO_ROOT/Resources/Anglesite.help/Contents/Resources/en.lproj"
 if [[ ! -d "$LPROJ" ]]; then
     echo "warning: help lproj missing at $LPROJ — skipping help index." >&2
     exit 0
+fi
+
+if ! python3 "$SCRIPT_DIR/build-industry-help.py"; then
+    if [[ "${CONFIGURATION:-Debug}" == "Release" ]]; then
+        echo "error: the industry pages of the Help Book could not be built." >&2
+        exit 1
+    fi
+    echo "warning: the industry pages of the Help Book could not be built — their links won't open." >&2
 fi
 
 if ! command -v hiutil >/dev/null 2>&1; then

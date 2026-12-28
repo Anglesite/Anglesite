@@ -185,7 +185,9 @@ jobs:
           # Resources/Template/** covers the EmDash overlay's own package.json/package-lock.json
           # (Resources/Template/emdash/), the input to the emdash-site attributions manifest.
           matches 'Resources/Template/**' 'scripts/node-version.txt' '.github/actions/npm-ci/**' '.github/actions/js-coverage/**' 'scripts/js-coverage-report.sh' 'scripts/check-emdash-overlay.sh' 'scripts/check-static-worker.sh' 'Tests/AnglesiteCorePortableTests/Fixtures/StaticSite/**' 'scripts/check-emdash-gate-runtime.mjs' 'scripts/generate-npm-attributions.mjs' 'scripts/carry-forward-attribution-overrides.mjs' 'scripts/carry-forward-attribution-overrides.test.mjs' 'scripts/carry-forward-swift-attribution-overrides.py' 'scripts/test-carry-forward-swift-attribution-overrides.py' 'scripts/check-upstream-versions.py' 'scripts/test-check-upstream-versions.py' 'scripts/merge-dependabot-prs.py' 'scripts/test-merge-dependabot-prs.py' 'scripts/attributions-overrides.json' '.github/workflows/ci.yml' && template=true
-          matches 'Resources/Anglesite.help/**' 'scripts/check-help-links.sh' '.github/workflows/ci.yml' && helpBook=true
+          # The help's tests compare the names of commands with the app's code, and the pages come from
+          # the list of kinds, so these start the lane too. It is a short job on an ubuntu runner.
+          matches 'Resources/Anglesite.help/**' 'Resources/Template/integrations/site-kinds/kinds.json' 'Sources/AnglesiteApp/**' 'Sources/AnglesiteCore/**' 'scripts/check-help-links.sh' 'scripts/build-help-index.sh' 'scripts/build-industry-help.py' 'scripts/test-build-industry-help.py' '.github/workflows/ci.yml' && helpBook=true
           matches 'Workers/**' 'scripts/node-version.txt' '.github/actions/npm-ci/**' '.github/actions/js-coverage/**' 'scripts/js-coverage-report.sh' '.github/workflows/ci.yml' && workers=true
           matches 'docs/specs/**' 'docs/superpowers/**' 'scripts/generate-docs-index.py' 'scripts/test-generate-docs-index.py' '.github/workflows/ci.yml' && docsIndex=true
 
