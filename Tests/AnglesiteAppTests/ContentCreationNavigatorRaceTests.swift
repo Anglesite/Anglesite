@@ -12,7 +12,7 @@ import AnglesiteTestSupport
 /// is a synchronous, `await`ed, generation-fenced call (`ContentCreationWorkflow.
 /// refreshContentGraph`, #666), and `SiteNavigatorModel.refreshNow()` reads the graph back
 /// directly. This test exercises that exact chain end-to-end with real (non-fake) types — the
-/// same wiring `SiteWindowModel.createPost`/`refreshAfterContentMutation` drive in production,
+/// same wiring `SiteContentActions.createPost`/`refreshAfterContentMutation` drive in production,
 /// minus the `SiteStore.shared` registry lookup — to settle whether the Navigator half of #1420
 /// still reproduces against current code, or whether (per PR #1425's own "isolated integration
 /// test" claim) that plumbing already works and the remaining bug is elsewhere.

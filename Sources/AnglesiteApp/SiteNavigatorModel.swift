@@ -371,7 +371,7 @@ final class SiteNavigatorModel {
     /// commits it (#1861) — matching every other content mutation's per-operation commit, so the
     /// redirect lands in history the same way the delete that prompted it did rather than sitting
     /// as a silent uncommitted change. Used by the "Add Redirect?" prompt `SiteWindow` shows after
-    /// `SiteWindowModel.confirmDelete()` successfully deletes a page or post (#584) — that method
+    /// `SiteContentActions.confirmDelete()` successfully deletes a page or post (#584) — that method
     /// captures the deleted item's route before the delete call and, on success, offers this via a
     /// sheet hosted in `SiteWindow` (not here: delete itself is owned by
     /// `SiteWindowModel`/`NativeContentOperations` since #516, not this model). Returns whether the
