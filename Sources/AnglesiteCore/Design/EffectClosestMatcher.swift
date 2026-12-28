@@ -93,19 +93,27 @@ extension EffectClosestMatcher {
     public static func onDevice(
         siteID: String, siteDirectory: URL, log: @escaping @Sendable (String) async -> Void
     ) -> EffectClosestMatcher? {
+        onDeviceChooser(siteID: siteID, siteDirectory: siteDirectory).map { EffectClosestMatcher(choose: $0, log: log) }
+    }
+
+    /// Asks Apple Intelligence to pick from a list, or `nil` when this Mac can't or the owner turned
+    /// the assistant off.
+    ///
+    /// - Parameters:
+    ///   - siteID: The site that the request is for.
+    ///   - siteDirectory: Its source folder.
+    public static func onDeviceChooser(siteID: String, siteDirectory: URL) -> Chooser? {
         guard AssistantSwitch.isOn(), case .available = SystemLanguageModel.default.availability else { return nil }
         let context = AssistantContext(siteID: siteID, siteDirectory: siteDirectory)
-        return EffectClosestMatcher(
-            choose: { prompt, options, limit in
-                // On a task nobody cancels: cancelling a streamed response traps the process
-                // (#200/#201), and nothing says a plain one is safe. The gallery cancels on every
-                // keystroke, so the request runs to its end and the late answer is dropped.
-                try await Task {
-                    try await FoundationModelAssistant(tier: .onDevice)
-                        .choose(from: options, limit: limit, prompt: prompt, context: context)
-                }.value
-            },
-            log: log)
+        return { prompt, options, limit in
+            // On a task nobody cancels: cancelling a streamed response traps the process
+            // (#200/#201), and nothing says a plain one is safe. The gallery cancels on every
+            // keystroke, so the request runs to its end and the late answer is dropped.
+            try await Task {
+                try await FoundationModelAssistant(tier: .onDevice)
+                    .choose(from: options, limit: limit, prompt: prompt, context: context)
+            }.value
+        }
     }
 }
 #else
@@ -119,5 +127,12 @@ extension EffectClosestMatcher {
     public static func onDevice(
         siteID: String, siteDirectory: URL, log: @escaping @Sendable (String) async -> Void
     ) -> EffectClosestMatcher? { nil }
+
+    /// Always `nil`: this platform has no on-device model.
+    ///
+    /// - Parameters:
+    ///   - siteID: Unused.
+    ///   - siteDirectory: Unused.
+    public static func onDeviceChooser(siteID: String, siteDirectory: URL) -> Chooser? { nil }
 }
 #endif
