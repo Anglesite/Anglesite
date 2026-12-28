@@ -237,7 +237,8 @@ struct ThemeLookTests {
         let modes = [(DesignApplyService.rootVars(in: css), "color-primary", 0.0),
                      (DesignApplyService.darkRootVars(in: css), "color-link-dark", 255.0)]
         for (vars, link, behind) in modes {
-            let value = try #require(Int(try #require(vars["color-surface"]).dropFirst(), radix: 16))
+            let surface = try #require(vars["color-surface"])
+            let value = try #require(Int(surface.dropFirst(), radix: 16))
             let ground = "#" + [16, 8, 0].map { shift in
                 String(format: "%02x", Int((Double(value >> shift & 0xff) * opacity + behind * (1 - opacity)).rounded()))
             }.joined()
