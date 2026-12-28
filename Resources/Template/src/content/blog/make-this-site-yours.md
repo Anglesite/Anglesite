@@ -19,7 +19,7 @@ Choose **Page ▸ New Page…** for a page that stays the same, such as a price 
 
 The look of this site is a theme. To replace it, choose **Website ▸ Apply a Theme…** and pick another one. Your words stay as they are.
 
-To change one part, choose **Website ▸ Design Settings…**. For light mode, **Main color** changes the sign and the links, and **Accent color** changes the small paint mark. The colors of dark mode come from the theme. You can also change the fonts, the text size, the corners and the page width.
+To change one part, choose **Website ▸ Design Settings…**. **Main color** and **Accent color** are for light mode. The colors of dark mode come from the theme. You can also change the fonts, the text size, the corners and the page width.
 
 ## Go live
 
