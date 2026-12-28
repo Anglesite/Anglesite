@@ -277,12 +277,13 @@ public final class ThemeApplyWizardModel: Identifiable {
     private var darkAuditPalette: (palette: [String: String], designed: Set<String>, pairs: [DesignTokenContrastAudit.Pair]) {
         let prefix = DesignDocumentTokenMapping.darkKeyPrefix
         var designed: [String: String] = [:]
-        for (key, value) in effectiveCSSVars where key.hasPrefix(prefix) {
+        // The design's dark accent and link colour count only beside dark colours of its own: a
+        // built-in theme sets those two alone, for the template's dark palette.
+        let hasOwnPalette = DesignApplyService.hasDarkPalette(effectiveCSSVars)
+        for (key, value) in effectiveCSSVars where hasOwnPalette && key.hasPrefix(prefix) {
             designed[String(key.dropFirst(prefix.count))] = value
         }
-        // The design's dark link colour counts only beside dark colours of its own: a built-in
-        // theme sets `color-link-dark` alone, for the template's dark palette.
-        if !designed.isEmpty, let link = effectiveCSSVars["color-link-dark"] {
+        if hasOwnPalette, let link = effectiveCSSVars["color-link-dark"] {
             designed["color-link-dark"] = link
         }
         let palette = siteDarkPalette.merging(designed) { _, design in design }

@@ -7,6 +7,11 @@ public struct GateContext: Sendable {
     /// CSS custom-property name (without the `--` prefix) -> value, e.g. "color-text" -> "#222222".
     /// Parsed from the site's `src/styles/global.css` by `ContrastGate.parseCSSCustomProperties`.
     public var resolvedTokens: [String: String]
+    /// The same for the page in dark mode: ``resolvedTokens`` with what the stylesheet's dark
+    /// palette changes. Empty when the site has no dark palette.
+    public var darkTokens: [String: String]
+    /// The token that the site's links are drawn in, from ``ContrastGate/parseLinkToken(from:)``.
+    public var linkToken: String
     /// Site-relative route paths that resolve to a real page, e.g. "/blog/hello-world" — built by
     /// walking `src/pages/**`. Always in `normalizedRoute(_:)` form (no trailing slash except the
     /// root `/`, no query/fragment), so `LinkIntegrityGate` can compare an equally-normalized href
@@ -25,11 +30,15 @@ public struct GateContext: Sendable {
 
     public init(
         resolvedTokens: [String: String],
+        darkTokens: [String: String] = [:],
+        linkToken: String = "color-primary",
         internalRoutes: Set<String>,
         assetRoot: URL,
         dynamicRouteDirectories: Set<String> = []
     ) {
         self.resolvedTokens = resolvedTokens
+        self.darkTokens = darkTokens
+        self.linkToken = linkToken
         self.internalRoutes = internalRoutes
         self.assetRoot = assetRoot
         self.dynamicRouteDirectories = dynamicRouteDirectories
@@ -46,6 +55,7 @@ extension GateContext {
         let cssURL = sourceDirectory.appendingPathComponent("src/styles/global.css")
         let css = (try? String(contentsOf: cssURL, encoding: .utf8)) ?? ""
         let tokens = ContrastGate.parseCSSCustomProperties(from: css)
+        let dark = ContrastGate.parseDarkCSSCustomProperties(from: css)
 
         let pagesURL = sourceDirectory.appendingPathComponent("src/pages")
         let derived = Self.routes(underPagesDirectory: pagesURL)
@@ -53,6 +63,8 @@ extension GateContext {
         let assetRoot = sourceDirectory.appendingPathComponent("public")
         return GateContext(
             resolvedTokens: tokens,
+            darkTokens: dark.isEmpty ? [:] : tokens.merging(dark) { _, dark in dark },
+            linkToken: ContrastGate.parseLinkToken(from: css),
             internalRoutes: derived.routes,
             assetRoot: assetRoot,
             dynamicRouteDirectories: derived.dynamicDirectories)

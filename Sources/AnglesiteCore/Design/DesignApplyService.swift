@@ -314,11 +314,22 @@ public enum DesignApplyService {
         darkSchemeKeys.contains(name) ? name : DesignDocumentTokenMapping.darkKeyPrefix + name
     }
 
+    /// Whether a design brings a dark palette of its own: a `dark-` key
+    /// (``DesignDocumentTokenMapping/darkKeyPrefix``) besides the accent. A built-in theme sets
+    /// `color-link-dark` and `dark-color-accent` alone, both chosen for the template's dark page.
+    ///
+    /// - Parameter vars: The template values the design sets.
+    /// - Returns: `false` when the design's dark page is the template's.
+    static func hasDarkPalette(_ vars: [String: String]) -> Bool {
+        vars.keys.contains { $0.hasPrefix(DesignDocumentTokenMapping.darkKeyPrefix) && $0 != "dark-color-accent" }
+    }
+
     /// `applied`, made a whole design for dark mode too (#2555): when it sets no dark colours of
-    /// its own (no `dark-` key), the site's dark palette goes back to the template's, so a theme
+    /// its own (``hasDarkPalette(_:)``), the site's dark palette goes back to the template's, so a theme
     /// or interview applied after a design with `colors.dark` doesn't keep that design's dark
-    /// background, text and primary under its own light colours. A `color-link-dark` that
-    /// `applied` sets (a built-in theme's, chosen for the template's dark background) is kept.
+    /// background, text and primary under its own light colours. A `color-link-dark` or
+    /// `dark-color-accent` that `applied` sets (a built-in theme's, chosen for the template's dark
+    /// background) is kept.
     ///
     /// Callers that apply a whole design (a built-in theme, the design interview, a freedesignmd
     /// system, a design file) pass their tokens through this before rendering `DESIGN.md` and
@@ -335,8 +346,7 @@ public enum DesignApplyService {
     ///   - sourceDirectory: The site's `Source/` folder.
     /// - Returns: `applied`, with the template's dark values added where the site's differ.
     public static func wholeDesignVars(_ applied: [String: String], sourceDirectory: URL) -> [String: String] {
-        let prefix = DesignDocumentTokenMapping.darkKeyPrefix
-        guard !applied.isEmpty, !applied.keys.contains(where: { $0.hasPrefix(prefix) }) else { return applied }
+        guard !applied.isEmpty, !hasDarkPalette(applied) else { return applied }
         let css = (try? String(contentsOf: sourceDirectory.appendingPathComponent(globalCSSRelativePath), encoding: .utf8)) ?? ""
         let dark = darkRootVars(in: css)
         guard dark["color-link"]?.replacingOccurrences(of: " ", with: "") == "var(--color-link-dark)" else { return applied }
@@ -557,7 +567,7 @@ public enum DesignApplyService {
 
     /// Finds the index of the `}` that closes the `{` at `openBrace`, accounting for nested
     /// braces inside the block.
-    private static func matchingCloseBrace(in css: String, openingAt openBrace: String.Index) -> String.Index? {
+    static func matchingCloseBrace(in css: String, openingAt openBrace: String.Index) -> String.Index? {
         var depth = 1
         var k = css.index(after: openBrace)
         while k < css.endIndex {
