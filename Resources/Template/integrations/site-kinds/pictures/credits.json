@@ -1,4 +1,107 @@
 {
+  "grocery": {
+    "alt": "Shelves of fresh fruit and vegetables",
+    "title": "Fruits and vegetables at market",
+    "author": "Santeri Viinamäki",
+    "license": "CC BY-SA 4.0",
+    "licenseURL": "https://creativecommons.org/licenses/by-sa/4.0/",
+    "source": "https://commons.wikimedia.org/wiki/File:Fruits_and_vegetables_at_market.jpg"
+  },
+  "gifts-and-flowers": {
+    "alt": "A chalkboard that says fresh cut flowers, beside tulips",
+    "title": "Fresh flowers at the florist's",
+    "author": "Ksenia Makagonova dearseymour",
+    "license": "CC0",
+    "licenseURL": "https://creativecommons.org/publicdomain/zero/1.0/",
+    "source": "https://commons.wikimedia.org/wiki/File:Fresh_flowers_at_the_florist%27s_(Unsplash).jpg"
+  },
+  "clothing": {
+    "alt": "Clothes on wooden hangers",
+    "title": "Hangers in a clothes store",
+    "author": "Artificial Photography",
+    "license": "CC0",
+    "licenseURL": "https://creativecommons.org/publicdomain/zero/1.0/",
+    "source": "https://commons.wikimedia.org/wiki/File:Hangers_in_a_clothes_store_(Unsplash).jpg"
+  },
+  "online-store": {
+    "alt": "Two hands close a brown box with tape",
+    "title": "Sticking a label onto a parcel for shipping",
+    "author": "Meanwell Packaging",
+    "license": "CC BY 2.0",
+    "licenseURL": "https://creativecommons.org/licenses/by/2.0/",
+    "source": "https://commons.wikimedia.org/wiki/File:Sticking_a_label_onto_a_parcel_for_shipping.jpg"
+  },
+  "beauty-and-health": {
+    "alt": "A small glass bottle with yellow oil",
+    "title": "GeraniumEssOil",
+    "author": "Itineranttrader",
+    "license": "Public domain",
+    "source": "https://commons.wikimedia.org/wiki/File:GeraniumEssOil.png"
+  },
+  "hardware-store": {
+    "alt": "Pliers and wrenches on a wall",
+    "title": "Various tools hanging on a pegboard in a workshop setting with natural light filtering in",
+    "author": "Shixart1985",
+    "license": "CC BY 2.0",
+    "licenseURL": "https://creativecommons.org/licenses/by/2.0/",
+    "source": "https://commons.wikimedia.org/wiki/File:Various_tools_hanging_on_a_pegboard_in_a_workshop_setting_with_natural_light_filtering_in.jpg"
+  },
+  "toy-shop": {
+    "alt": "Many small painted wooden toys",
+    "title": "Wooden toys (cropped)",
+    "author": "Pratheepps",
+    "license": "CC BY-SA 3.0",
+    "licenseURL": "https://creativecommons.org/licenses/by-sa/3.0/",
+    "source": "https://commons.wikimedia.org/wiki/File:Wooden_toys_(cropped).JPG"
+  },
+  "csa-farm-share": {
+    "alt": "A round basket of beans, peppers, tomatoes and squash",
+    "title": "Clagett Farm CSA Week 11",
+    "author": "thebittenword.com",
+    "license": "CC BY 2.0",
+    "licenseURL": "https://creativecommons.org/licenses/by/2.0/",
+    "source": "https://commons.wikimedia.org/wiki/File:Clagett_Farm_CSA_Week_11.jpg"
+  },
+  "thrift-and-vintage": {
+    "alt": "A shop full of old lamps, clocks and framed pictures",
+    "title": "Antique shop - stock photo",
+    "author": "Peter Heeling; Skitterphoto",
+    "license": "CC0",
+    "licenseURL": "https://creativecommons.org/publicdomain/zero/1.0/",
+    "source": "https://commons.wikimedia.org/wiki/File:Antique_shop_-_stock_photo.jpg"
+  },
+  "pet-supply-store": {
+    "alt": "A golden retriever runs on grass with a ball",
+    "title": "Golden Retriever with tennis ball",
+    "author": "Scott Beckner",
+    "license": "CC BY 2.0",
+    "licenseURL": "https://creativecommons.org/licenses/by/2.0/",
+    "source": "https://commons.wikimedia.org/wiki/File:Golden_Retriever_with_tennis_ball.jpg"
+  },
+  "auto-parts-and-tires": {
+    "alt": "High stacks of black tires",
+    "title": "Assorted stacked automotive tires",
+    "author": "HopsonRoad (Stephen Flanders)",
+    "license": "CC BY-SA 4.0",
+    "licenseURL": "https://creativecommons.org/licenses/by-sa/4.0/",
+    "source": "https://commons.wikimedia.org/wiki/File:Assorted_stacked_automotive_tires.jpg"
+  },
+  "device-maker": {
+    "alt": "A lamp beside a pile of old books",
+    "title": "Vintage lamp and books",
+    "author": "Jez Timms jeztimms",
+    "license": "CC0",
+    "licenseURL": "https://creativecommons.org/publicdomain/zero/1.0/",
+    "source": "https://commons.wikimedia.org/wiki/File:Vintage_lamp_and_books_(Unsplash).jpg"
+  },
+  "mall-or-entertainment-district": {
+    "alt": "A street for walking, with trees and shops",
+    "title": "Santana Row (534642844)",
+    "author": "Architecture, Food & One Little Beautiful Girl from USA",
+    "license": "CC BY-SA 2.0",
+    "licenseURL": "https://creativecommons.org/licenses/by-sa/2.0/",
+    "source": "https://commons.wikimedia.org/wiki/File:Santana_Row_(534642844).jpg"
+  },
   "takeout": {
     "alt": "A bowl of ramen with seaweed",
     "title": "Bowl of ramen",
@@ -62,5 +165,623 @@
     "license": "CC BY-SA 2.0",
     "licenseURL": "https://creativecommons.org/licenses/by-sa/2.0/",
     "source": "https://commons.wikimedia.org/wiki/File:Sheng_Jian_Bao_on_a_pan.jpg"
+  },
+  "plumber": {
+    "alt": "A red pipe wrench",
+    "title": "Pipe wrench",
+    "author": "Altoscroll",
+    "license": "CC BY-SA 3.0",
+    "licenseURL": "https://creativecommons.org/licenses/by-sa/3.0/",
+    "source": "https://commons.wikimedia.org/wiki/File:Pipe_wrench.JPG"
+  },
+  "electrician": {
+    "alt": "A person works high on a wooden pole",
+    "title": "Elektriker bei der Arbeit 0809",
+    "author": "Ermell",
+    "license": "CC BY-SA 4.0",
+    "licenseURL": "https://creativecommons.org/licenses/by-sa/4.0/",
+    "source": "https://commons.wikimedia.org/wiki/File:Elektriker_bei_der_Arbeit_0809.jpg"
+  },
+  "hvac-tech": {
+    "alt": "The outside unit of an air conditioner",
+    "title": "Air conditioning unit mounted on a wall with cooling pipe visible in a residential setting",
+    "author": "Shixart1985",
+    "license": "CC BY 2.0",
+    "licenseURL": "https://creativecommons.org/licenses/by/2.0/",
+    "source": "https://commons.wikimedia.org/wiki/File:Air_conditioning_unit_mounted_on_a_wall_with_cooling_pipe_visible_in_a_residential_setting.jpg"
+  },
+  "construction": {
+    "alt": "The wooden frame of a new house",
+    "title": "Wood-framed house",
+    "author": "Jaksmata",
+    "license": "CC BY-SA 3.0",
+    "licenseURL": "https://creativecommons.org/licenses/by-sa/3.0/",
+    "source": "https://commons.wikimedia.org/wiki/File:Wood-framed_house.jpg"
+  },
+  "home-repair": {
+    "alt": "Pliers and wrenches on a wall",
+    "title": "Various tools hanging on a pegboard in a workshop setting with natural light filtering in",
+    "author": "Shixart1985",
+    "license": "CC BY 2.0",
+    "licenseURL": "https://creativecommons.org/licenses/by/2.0/",
+    "source": "https://commons.wikimedia.org/wiki/File:Various_tools_hanging_on_a_pegboard_in_a_workshop_setting_with_natural_light_filtering_in.jpg"
+  },
+  "roofer": {
+    "alt": "Rows of wooden shingles in warm light",
+    "title": "Wood shingles",
+    "author": "Malcolm Jacobson",
+    "license": "CC BY-SA 2.0",
+    "licenseURL": "https://creativecommons.org/licenses/by-sa/2.0/",
+    "source": "https://commons.wikimedia.org/wiki/File:Wood_shingles.jpg"
+  },
+  "painter": {
+    "alt": "A paint roller on a red brick wall",
+    "title": "Paint roller 4",
+    "author": "Michael Cory",
+    "license": "CC BY 2.0",
+    "licenseURL": "https://creativecommons.org/licenses/by/2.0/",
+    "source": "https://commons.wikimedia.org/wiki/File:Paint_roller_4.jpg"
+  },
+  "carpenter": {
+    "alt": "A wooden hand plane, wood curls and a red pencil",
+    "title": "Germany Plane-with-wood-shavings-and-carpenters-pencil-01",
+    "author": "CEphoto, Uwe Aranas",
+    "license": "CC BY-SA 3.0",
+    "licenseURL": "https://creativecommons.org/licenses/by-sa/3.0/",
+    "source": "https://commons.wikimedia.org/wiki/File:Germany_Plane-with-wood-shavings-and-carpenters-pencil-01.jpg"
+  },
+  "flooring-and-tile": {
+    "alt": "A red tile floor with painted tiles",
+    "title": "Multiple pattern in floor tile at Malibu Ceramic Works",
+    "author": "Dschag",
+    "license": "CC BY-SA 3.0",
+    "licenseURL": "https://creativecommons.org/licenses/by-sa/3.0/",
+    "source": "https://commons.wikimedia.org/wiki/File:Multiple_pattern_in_floor_tile_at_Malibu_Ceramic_Works.jpg"
+  },
+  "concrete-and-masonry": {
+    "alt": "A new wall of brick and block, with tools",
+    "title": "Brick and block laying",
+    "author": "Mark.murphy ( talk )",
+    "license": "CC BY-SA 3.0",
+    "licenseURL": "https://creativecommons.org/licenses/by-sa/3.0/",
+    "source": "https://commons.wikimedia.org/wiki/File:Brick_and_block_laying.jpg"
+  },
+  "drywall-and-insulation": {
+    "alt": "Drywall tape and flat knives",
+    "title": "Drywall and tools",
+    "author": "Timothyjosephwood",
+    "license": "CC BY-SA 4.0",
+    "licenseURL": "https://creativecommons.org/licenses/by-sa/4.0/",
+    "source": "https://commons.wikimedia.org/wiki/File:Drywall_and_tools.jpg"
+  },
+  "fence-and-deck-builder": {
+    "alt": "A white picket fence on a lawn",
+    "title": "Wood fence",
+    "author": "Idlir Fida from Vancouver, Canada",
+    "license": "CC BY 2.0",
+    "licenseURL": "https://creativecommons.org/licenses/by/2.0/",
+    "source": "https://commons.wikimedia.org/wiki/File:Wood_fence.jpg"
+  },
+  "garage-door-repair": {
+    "alt": "A wooden garage door with small windows",
+    "title": "Garage Door - House",
+    "author": "amslerPIX",
+    "license": "CC BY 2.0",
+    "licenseURL": "https://creativecommons.org/licenses/by/2.0/",
+    "source": "https://commons.wikimedia.org/wiki/File:Garage_Door_-_House.jpg"
+  },
+  "solar-installer": {
+    "alt": "A house with solar panels on the roof",
+    "title": "Solar panels on house roof",
+    "author": "Gray Watson User:E090",
+    "license": "CC BY-SA 3.0",
+    "licenseURL": "https://creativecommons.org/licenses/by-sa/3.0/",
+    "source": "https://commons.wikimedia.org/wiki/File:Solar_panels_on_house_roof.jpg"
+  },
+  "smart-home-installer": {
+    "alt": "Four old push button switches on a brass plate",
+    "title": "Push Button Light Switch",
+    "author": "krazykarl0",
+    "license": "Public domain",
+    "source": "https://commons.wikimedia.org/wiki/File:Push_Button_Light_Switch.jpg"
+  },
+  "appliance-repair": {
+    "alt": "The inside of a washing machine drum",
+    "title": "Drum of a washing machine (Bosch Maxx WFO 2440)",
+    "author": "Petar Milošević",
+    "license": "CC BY-SA 4.0",
+    "licenseURL": "https://creativecommons.org/licenses/by-sa/4.0/",
+    "source": "https://commons.wikimedia.org/wiki/File:Drum_of_a_washing_machine_(Bosch_Maxx_WFO_2440).jpg"
+  },
+  "cleaner": {
+    "alt": "A mop beside an orange bucket",
+    "title": "Mop and bucket",
+    "author": "W.carter",
+    "license": "CC BY-SA 4.0",
+    "licenseURL": "https://creativecommons.org/licenses/by-sa/4.0/",
+    "source": "https://commons.wikimedia.org/wiki/File:Mop_and_bucket.jpg"
+  },
+  "landscaper": {
+    "alt": "A stone path through a garden",
+    "title": "Backyard Garden Pond Surrounded by Flagstone Walkway",
+    "author": "Wiki.cullin",
+    "license": "CC0",
+    "licenseURL": "https://creativecommons.org/publicdomain/zero/1.0/",
+    "source": "https://commons.wikimedia.org/wiki/File:Backyard_Garden_Pond_Surrounded_by_Flagstone_Walkway.jpg"
+  },
+  "janitorial-service": {
+    "alt": "A clean, shiny corridor",
+    "title": "Free high-resolution pictures you can use on your personal and commercial projects.",
+    "author": "Free for Commercial Use",
+    "license": "CC BY-SA 2.0",
+    "licenseURL": "https://creativecommons.org/licenses/by-sa/2.0/",
+    "source": "https://commons.wikimedia.org/wiki/File:Free_high-resolution_pictures_you_can_use_on_your_personal_and_commercial_projects._(%314354404074).jpg"
+  },
+  "tree-service": {
+    "alt": "A person with ropes high in a tree",
+    "title": "Tree Climber",
+    "author": "Theblaynster",
+    "license": "CC BY-SA 4.0",
+    "licenseURL": "https://creativecommons.org/licenses/by-sa/4.0/",
+    "source": "https://commons.wikimedia.org/wiki/File:Tree_Climber.jpg"
+  },
+  "junk-removal": {
+    "alt": "Old furniture in front of a brick wall",
+    "title": "Sperrmüll zur Abholung bereitgestellt",
+    "author": "3268zauber",
+    "license": "CC BY-SA 3.0",
+    "licenseURL": "https://creativecommons.org/licenses/by-sa/3.0/",
+    "source": "https://commons.wikimedia.org/wiki/File:Sperrm%C3%BCll_zur_Abholung_bereitgestellt.JPG"
+  },
+  "pressure-washing": {
+    "alt": "Water under pressure cleans paving stones",
+    "title": "Driveway-Cleaning-1-1",
+    "author": "Cvcuk",
+    "license": "CC BY-SA 4.0",
+    "licenseURL": "https://creativecommons.org/licenses/by-sa/4.0/",
+    "source": "https://commons.wikimedia.org/wiki/File:Driveway-Cleaning-1-1.jpg"
+  },
+  "pest-control": {
+    "alt": "An ant on a green leaf",
+    "title": "Ant on leaf",
+    "author": "Luke Elstad",
+    "license": "CC BY 2.5",
+    "licenseURL": "https://creativecommons.org/licenses/by/2.5/",
+    "source": "https://commons.wikimedia.org/wiki/File:Ant_on_leaf.jpg"
+  },
+  "pool-service": {
+    "alt": "The clear blue water of a pool",
+    "title": "Reflections on pool water",
+    "author": "Slaven Kosanovic",
+    "license": "CC BY-SA 3.0",
+    "licenseURL": "https://creativecommons.org/licenses/by-sa/3.0/",
+    "source": "https://commons.wikimedia.org/wiki/File:Reflections_on_pool_water.jpg"
+  },
+  "security-company": {
+    "alt": "A padlock on a wooden door",
+    "title": "- Padlock -",
+    "author": "User:Nino Barbieri",
+    "license": "CC BY-SA 2.5",
+    "licenseURL": "https://creativecommons.org/licenses/by-sa/2.5/",
+    "source": "https://commons.wikimedia.org/wiki/File:-_Padlock_-.jpg"
+  },
+  "real-estate-agent": {
+    "alt": "A Craftsman bungalow with a wide porch",
+    "title": "American craftsman bungalow in San Jose, Ca",
+    "author": "David Sawyer",
+    "license": "CC BY-SA 2.0",
+    "licenseURL": "https://creativecommons.org/licenses/by-sa/2.0/",
+    "source": "https://commons.wikimedia.org/wiki/File:American_craftsman_bungalow_in_San_Jose,_Ca.jpg"
+  },
+  "property-manager": {
+    "alt": "A key in a door, with a key ring in the shape of a house",
+    "title": "Close-up of the key with house keychain",
+    "author": "Shixart1985",
+    "license": "CC BY 2.0",
+    "licenseURL": "https://creativecommons.org/licenses/by/2.0/",
+    "source": "https://commons.wikimedia.org/wiki/File:Close-up_of_the_key_with_house_keychain.jpg"
+  },
+  "vacation-rental": {
+    "alt": "A cabin beside a lake, between tall trees",
+    "title": "Windfall Lake Cabin 2",
+    "author": "Forest Service Alaska Region, USDA",
+    "license": "Public domain",
+    "source": "https://commons.wikimedia.org/wiki/File:Windfall_Lake_Cabin_2_(%38567131941).jpg"
+  },
+  "home-inspector": {
+    "alt": "Wooden beams and insulation in an attic",
+    "title": "AtticInsulation",
+    "author": "Jason Dale",
+    "license": "CC BY-SA 3.0",
+    "licenseURL": "https://creativecommons.org/licenses/by-sa/3.0/",
+    "source": "https://commons.wikimedia.org/wiki/File:AtticInsulation.jpg"
+  },
+  "tool-and-equipment-rental": {
+    "alt": "A small white excavator",
+    "title": "Mini excavator",
+    "author": "Killarnee",
+    "license": "CC BY-SA 4.0",
+    "licenseURL": "https://creativecommons.org/licenses/by-sa/4.0/",
+    "source": "https://commons.wikimedia.org/wiki/File:Mini_excavator.jpg"
+  },
+  "car-sharing": {
+    "alt": "An electric car on a charger",
+    "title": "Close-up of an electric car charging station with a car plugged in",
+    "author": "Ivan Radic",
+    "license": "CC BY 2.0",
+    "licenseURL": "https://creativecommons.org/licenses/by/2.0/",
+    "source": "https://commons.wikimedia.org/wiki/File:Close-up_of_an_electric_car_charging_station_with_a_car_plugged_in.jpg"
+  },
+  "self-storage": {
+    "alt": "A row of orange storage doors",
+    "title": "Porte s'enroule self-stockage Flexbox Genève",
+    "author": "Flexbox Self Stockage",
+    "license": "CC BY-SA 3.0",
+    "licenseURL": "https://creativecommons.org/licenses/by-sa/3.0/",
+    "source": "https://commons.wikimedia.org/wiki/File:Porte_s%27enroule_self-stockage_Flexbox_Gen%C3%A8ve.jpg"
+  },
+  "law-office": {
+    "alt": "A shelf of old law books",
+    "title": "Law journals in the Great Library",
+    "author": "Neal Jennings",
+    "license": "CC BY-SA 2.0",
+    "licenseURL": "https://creativecommons.org/licenses/by-sa/2.0/",
+    "source": "https://commons.wikimedia.org/wiki/File:Law_journals_in_the_Great_Library.jpg"
+  },
+  "consultant": {
+    "alt": "Two people work at a table with paper and laptops",
+    "title": "Brainstorming over paper",
+    "author": "Helloquence helloquence",
+    "license": "CC0",
+    "licenseURL": "https://creativecommons.org/publicdomain/zero/1.0/",
+    "source": "https://commons.wikimedia.org/wiki/File:Brainstorming_over_paper_(Unsplash).jpg"
+  },
+  "bookkeeper": {
+    "alt": "An old account book, open, with lines in ink",
+    "title": "Account Book Ledger MET DP214203",
+    "author": "John Carlin",
+    "license": "CC0",
+    "licenseURL": "https://creativecommons.org/publicdomain/zero/1.0/",
+    "source": "https://commons.wikimedia.org/wiki/File:Account_Book_Ledger_MET_DP214203.jpg"
+  },
+  "tax-preparer": {
+    "alt": "An old account book with a leather cover",
+    "title": "Carson City ledger book",
+    "author": "Image by Wehwalt",
+    "license": "CC BY-SA 3.0",
+    "licenseURL": "https://creativecommons.org/licenses/by-sa/3.0/",
+    "source": "https://commons.wikimedia.org/wiki/File:Carson_City_ledger_book.jpg"
+  },
+  "architect": {
+    "alt": "A drawn floor plan of a bungalow",
+    "title": "Bungalow drawing -- Floor Plan MET DP804276",
+    "author": "Ernest Geldart",
+    "license": "CC0",
+    "licenseURL": "https://creativecommons.org/publicdomain/zero/1.0/",
+    "source": "https://commons.wikimedia.org/wiki/File:Bungalow_drawing_--_Floor_Plan_MET_DP804276.jpg"
+  },
+  "engineer": {
+    "alt": "Fog on the coast of Big Sur, with a bridge",
+    "title": "Morning Fog, Bixby Creek Bridge, CAa",
+    "author": "inkknife_2000 (7.5 million views +)",
+    "license": "CC BY-SA 2.0",
+    "licenseURL": "https://creativecommons.org/licenses/by-sa/2.0/",
+    "source": "https://commons.wikimedia.org/wiki/File:Morning_Fog,_Bixby_Creek_Bridge,_CAa_(%311782757526).jpg"
+  },
+  "marketing-agency": {
+    "alt": "An empty planner, a pencil and a cup of coffee",
+    "title": "Planning over coffee",
+    "author": "Hope House Press hopehousepress",
+    "license": "CC0",
+    "licenseURL": "https://creativecommons.org/publicdomain/zero/1.0/",
+    "source": "https://commons.wikimedia.org/wiki/File:Planning_over_coffee_(Unsplash).jpg"
+  },
+  "pr-agency": {
+    "alt": "A desk with a tablet, a keyboard and pencils",
+    "title": "Working at office",
+    "author": "Javier Quesada quesada179",
+    "license": "CC0",
+    "licenseURL": "https://creativecommons.org/publicdomain/zero/1.0/",
+    "source": "https://commons.wikimedia.org/wiki/File:Working_at_office_(Unsplash).jpg"
+  },
+  "social-media-manager": {
+    "alt": "A phone takes a picture of lunch",
+    "title": "Person snapping food",
+    "author": "Eaters Collective eaterscollective",
+    "license": "CC0",
+    "licenseURL": "https://creativecommons.org/publicdomain/zero/1.0/",
+    "source": "https://commons.wikimedia.org/wiki/File:Person_snapping_food_(Unsplash).jpg"
+  },
+  "copywriter": {
+    "alt": "The keys of an old typewriter",
+    "title": "Woodstock typewriter, 1940s, daylight - keyboard",
+    "author": "Cbaile19",
+    "license": "CC0",
+    "licenseURL": "https://creativecommons.org/publicdomain/zero/1.0/",
+    "source": "https://commons.wikimedia.org/wiki/File:Woodstock_typewriter,_1940s,_daylight_-_keyboard.jpg"
+  },
+  "web-designer": {
+    "alt": "A laptop, a phone and a lamp on a desk, from above",
+    "title": "Laptop on a desk",
+    "author": "Aleksi Tappura a",
+    "license": "CC0",
+    "licenseURL": "https://creativecommons.org/publicdomain/zero/1.0/",
+    "source": "https://commons.wikimedia.org/wiki/File:Laptop_on_a_desk_(Unsplash).jpg"
+  },
+  "software-developer": {
+    "alt": "Colored code on a dark screen",
+    "title": "RustCodeOnScreen",
+    "author": "Slashme",
+    "license": "CC0",
+    "licenseURL": "https://creativecommons.org/publicdomain/zero/1.0/",
+    "source": "https://commons.wikimedia.org/wiki/File:RustCodeOnScreen.jpg"
+  },
+  "it-support": {
+    "alt": "A cabinet with tidy network cables",
+    "title": "19-inch rackmount Ethernet switches and patch panels",
+    "author": "Dsimic",
+    "license": "CC BY-SA 4.0",
+    "licenseURL": "https://creativecommons.org/licenses/by-sa/4.0/",
+    "source": "https://commons.wikimedia.org/wiki/File:19-inch_rackmount_Ethernet_switches_and_patch_panels.jpg"
+  },
+  "interior-designer": {
+    "alt": "An empty room with one chair in the sun",
+    "title": "Mostly Empty Living Room",
+    "author": "Paulo O from Halifax, Canada",
+    "license": "CC BY 2.0",
+    "licenseURL": "https://creativecommons.org/licenses/by/2.0/",
+    "source": "https://commons.wikimedia.org/wiki/File:Mostly_Empty_Living_Room_(%330977076047).jpg"
+  },
+  "translator": {
+    "alt": "The letter tabs of a thick dictionary",
+    "title": "Dictionary indents headon",
+    "author": "Till Niermann",
+    "license": "CC BY-SA 3.0",
+    "licenseURL": "https://creativecommons.org/licenses/by-sa/3.0/",
+    "source": "https://commons.wikimedia.org/wiki/File:Dictionary_indents_headon.jpg"
+  },
+  "market-researcher": {
+    "alt": "A clean whiteboard with pens",
+    "title": "Whiteboard with markers",
+    "author": "Sprinno",
+    "license": "CC0",
+    "licenseURL": "https://creativecommons.org/publicdomain/zero/1.0/",
+    "source": "https://commons.wikimedia.org/wiki/File:Whiteboard_with_markers.jpg"
+  },
+  "virtual-assistant": {
+    "alt": "An open notebook, a phone and glasses on a white desk",
+    "title": "White work table with notes, smartphone and laptop",
+    "author": "JESHOOTS.COM jeshoots",
+    "license": "CC0",
+    "licenseURL": "https://creativecommons.org/publicdomain/zero/1.0/",
+    "source": "https://commons.wikimedia.org/wiki/File:White_work_table_with_notes,_smartphone_and_laptop_(Unsplash).jpg"
+  },
+  "staffing-agency": {
+    "alt": "Two people shake hands",
+    "title": "Shake hand",
+    "author": "Lucas",
+    "license": "Public domain",
+    "source": "https://commons.wikimedia.org/wiki/File:Shake_hand.jpg"
+  },
+  "nail-salon": {
+    "alt": "A hand opens a bottle of red nail polish",
+    "title": "Red nail polish in application",
+    "author": "» Zitona «",
+    "license": "CC BY 2.0",
+    "licenseURL": "https://creativecommons.org/licenses/by/2.0/",
+    "source": "https://commons.wikimedia.org/wiki/File:Red_nail_polish_in_application.jpg"
+  },
+  "skin-care-studio": {
+    "alt": "A small glass bottle with clear oil",
+    "title": "RosemaryEssentialOil",
+    "author": "Itineranttrader",
+    "license": "Public domain",
+    "source": "https://commons.wikimedia.org/wiki/File:RosemaryEssentialOil.png"
+  },
+  "personal-trainer": {
+    "alt": "Black dumbbells on a rack",
+    "title": "Dumbbells on rack 20180112",
+    "author": "Santeri Viinamäki",
+    "license": "CC BY-SA 4.0",
+    "licenseURL": "https://creativecommons.org/licenses/by-sa/4.0/",
+    "source": "https://commons.wikimedia.org/wiki/File:Dumbbells_on_rack_20180112.jpg"
+  },
+  "tailor": {
+    "alt": "The needle of a sewing machine on blue cloth",
+    "title": "Use sewing machine 22",
+    "author": "Dvortygirl",
+    "license": "CC BY-SA 3.0",
+    "licenseURL": "https://creativecommons.org/licenses/by-sa/3.0/",
+    "source": "https://commons.wikimedia.org/wiki/File:Use_sewing_machine_22.jpg"
+  },
+  "laundry-and-dry-cleaner": {
+    "alt": "A long row of washing machines",
+    "title": "Washers in Sheeley's Laundromat, Walden, NY",
+    "author": "Daniel Case",
+    "license": "CC BY-SA 3.0",
+    "licenseURL": "https://creativecommons.org/licenses/by-sa/3.0/",
+    "source": "https://commons.wikimedia.org/wiki/File:Washers_in_Sheeley%27s_Laundromat,_Walden,_NY.jpg"
+  },
+  "phone-and-computer-repair": {
+    "alt": "Two hands hold the open back of a phone",
+    "title": "Phone Repair 01",
+    "author": "Amuzujoe",
+    "license": "CC BY-SA 4.0",
+    "licenseURL": "https://creativecommons.org/licenses/by-sa/4.0/",
+    "source": "https://commons.wikimedia.org/wiki/File:Phone_Repair_01.jpg"
+  },
+  "vet": {
+    "alt": "A white dog, and a person in blue with a stethoscope",
+    "title": "Dog portrait with a veterinarian in blue uniform holding a stethoscope - 51647083727",
+    "author": "Nenad Stojkovic",
+    "license": "CC BY 2.0",
+    "licenseURL": "https://creativecommons.org/licenses/by/2.0/",
+    "source": "https://commons.wikimedia.org/wiki/File:Dog_portrait_with_a_veterinarian_in_blue_uniform_holding_a_stethoscope_-_51647083727.jpg"
+  },
+  "pet-groomer": {
+    "alt": "A black dog under a garden hose",
+    "title": "A shower for a Cana Corso",
+    "author": "בר",
+    "license": "CC BY-SA 3.0",
+    "licenseURL": "https://creativecommons.org/licenses/by-sa/3.0/",
+    "source": "https://commons.wikimedia.org/wiki/File:A_shower_for_a_Cana_Corso.jpg"
+  },
+  "dog-walker-and-pet-sitter": {
+    "alt": "A person walks many dogs in a park",
+    "title": "Dog walker - Buenos Aires",
+    "author": "revolution cycle",
+    "license": "CC BY 2.0",
+    "licenseURL": "https://creativecommons.org/licenses/by/2.0/",
+    "source": "https://commons.wikimedia.org/wiki/File:Dog_walker_-_Buenos_Aires.jpg"
+  },
+  "pet-waste-removal": {
+    "alt": "A black and white dog on clean grass",
+    "title": "Border collie lying on the grass",
+    "author": "Joselodos",
+    "license": "CC0",
+    "licenseURL": "https://creativecommons.org/publicdomain/zero/1.0/",
+    "source": "https://commons.wikimedia.org/wiki/File:Border_collie_lying_on_the_grass.jpg"
+  },
+  "auto-repair": {
+    "alt": "The underside of a car on a lift",
+    "title": "A vehicle is lifted on a garage lift",
+    "author": "Shixart1985",
+    "license": "CC BY 2.0",
+    "licenseURL": "https://creativecommons.org/licenses/by/2.0/",
+    "source": "https://commons.wikimedia.org/wiki/File:A_vehicle_is_lifted_on_a_garage_lift.jpg"
+  },
+  "car-wash-and-detailing": {
+    "alt": "A car under colored foam in a car wash",
+    "title": "Inside a Carwash-1",
+    "author": "Visitor7",
+    "license": "CC BY-SA 3.0",
+    "licenseURL": "https://creativecommons.org/licenses/by-sa/3.0/",
+    "source": "https://commons.wikimedia.org/wiki/File:Inside_a_Carwash-1.jpg"
+  },
+  "auto-body-shop": {
+    "alt": "A person repairs a white van in a small workshop",
+    "title": "A man who sanding with a grinder and prepares the paint for the car in a home service. - Flickr - shixart1985",
+    "author": "Nenad Stojkovic",
+    "license": "CC BY 2.0",
+    "licenseURL": "https://creativecommons.org/licenses/by/2.0/",
+    "source": "https://commons.wikimedia.org/wiki/File:A_man_who_sanding_with_a_grinder_and_prepares_the_paint_for_the_car_in_a_home_service._-_Flickr_-_shixart1985.jpg"
+  },
+  "towing": {
+    "alt": "A gray car in front of a tow truck with its ramp down",
+    "title": "Flat Bed Tow Truck",
+    "author": "Jelson25",
+    "license": "Public domain",
+    "source": "https://commons.wikimedia.org/wiki/File:Flat_Bed_Tow_Truck.jpg"
+  },
+  "trucker": {
+    "alt": "A red truck on a highway",
+    "title": "Semi Truck",
+    "author": "KOMUnews",
+    "license": "CC BY 2.0",
+    "licenseURL": "https://creativecommons.org/licenses/by/2.0/",
+    "source": "https://commons.wikimedia.org/wiki/File:Semi_Truck.jpg"
+  },
+  "courier": {
+    "alt": "A person rides a bicycle fast through a city",
+    "title": "Bicycle courier on Oxford Street, London",
+    "author": "ProfDEH",
+    "license": "CC BY-SA 3.0",
+    "licenseURL": "https://creativecommons.org/licenses/by-sa/3.0/",
+    "source": "https://commons.wikimedia.org/wiki/File:Bicycle_courier_on_Oxford_Street,_London.jpg"
+  },
+  "mover": {
+    "alt": "An open moving box",
+    "title": "Umzugskarton",
+    "author": "HornM201",
+    "license": "CC BY-SA 3.0",
+    "licenseURL": "https://creativecommons.org/licenses/by-sa/3.0/",
+    "source": "https://commons.wikimedia.org/wiki/File:Umzugskarton.jpg"
+  },
+  "driver": {
+    "alt": "Lines of car light on a wet road at night",
+    "title": "City Street Slow Shutter (Night)",
+    "author": "Bigstu80",
+    "license": "Public domain",
+    "source": "https://commons.wikimedia.org/wiki/File:City_Street_Slow_Shutter_(Night).jpg"
+  },
+  "bus-charter": {
+    "alt": "The steep green coast of Big Sur",
+    "title": "Central Californian Coastline, Big Sur - May 2013",
+    "author": "Diliff",
+    "license": "CC BY-SA 3.0",
+    "licenseURL": "https://creativecommons.org/licenses/by-sa/3.0/",
+    "source": "https://commons.wikimedia.org/wiki/File:Central_Californian_Coastline,_Big_Sur_-_May_2013.jpg"
+  },
+  "freight-broker": {
+    "alt": "A white truck in the shadow of a bridge",
+    "title": "Truck backs up to loading dock",
+    "author": "Eric Fischer",
+    "license": "CC BY 2.0",
+    "licenseURL": "https://creativecommons.org/licenses/by/2.0/",
+    "source": "https://commons.wikimedia.org/wiki/File:Truck_backs_up_to_loading_dock_(%342111562102).jpg"
+  },
+  "medical-courier": {
+    "alt": "City lights at night, out of focus",
+    "title": "City-lights-night-street",
+    "author": "www.Pixel.la Free Stock Photos",
+    "license": "CC0",
+    "licenseURL": "https://creativecommons.org/publicdomain/zero/1.0/",
+    "source": "https://commons.wikimedia.org/wiki/File:City-lights-night-street_(%324326520255).jpg"
+  },
+  "hot-shot-trucker": {
+    "alt": "A red truck on a highway",
+    "title": "Semi Truck",
+    "author": "KOMUnews",
+    "license": "CC BY 2.0",
+    "licenseURL": "https://creativecommons.org/licenses/by/2.0/",
+    "source": "https://commons.wikimedia.org/wiki/File:Semi_Truck.jpg"
+  },
+  "warehouse-and-fulfillment": {
+    "alt": "High shelves in a warehouse",
+    "title": "Warehouse interior showcasing organized shelving and packages",
+    "author": "Shixart1985",
+    "license": "CC BY 2.0",
+    "licenseURL": "https://creativecommons.org/licenses/by/2.0/",
+    "source": "https://commons.wikimedia.org/wiki/File:Warehouse_interior_showcasing_organized_shelving_and_packages.jpg"
+  },
+  "tour-guide": {
+    "alt": "A cable car goes up a hill in San Francisco",
+    "title": "San Francisco Cable Car on California Street",
+    "author": "Fred Hsu",
+    "license": "CC BY-SA 3.0",
+    "licenseURL": "https://creativecommons.org/licenses/by-sa/3.0/",
+    "source": "https://commons.wikimedia.org/wiki/File:San_Francisco_Cable_Car_on_California_Street.jpg"
+  },
+  "travel-agent": {
+    "alt": "Yosemite Valley with El Capitan and Bridalveil Fall",
+    "title": "Yosemite Valley Tunnel View",
+    "author": "Johan Viirok",
+    "license": "CC BY-SA 3.0",
+    "licenseURL": "https://creativecommons.org/licenses/by-sa/3.0/",
+    "source": "https://commons.wikimedia.org/wiki/File:Yosemite_Valley_Tunnel_View.jpg"
+  },
+  "wedding-and-event-planner": {
+    "alt": "A round table that is set for a wedding",
+    "title": "Elegant banquet setup for wedding reception with beautifully arranged tables in soft lighting",
+    "author": "Shixart1985",
+    "license": "CC BY 2.0",
+    "licenseURL": "https://creativecommons.org/licenses/by/2.0/",
+    "source": "https://commons.wikimedia.org/wiki/File:Elegant_banquet_setup_for_wedding_reception_with_beautifully_arranged_tables_in_soft_lighting.jpg"
+  },
+  "party-rental": {
+    "alt": "A round table with pink flowers and glasses",
+    "title": "Wedding Banquet setting",
+    "author": "Tracy Hunter",
+    "license": "CC BY 2.0",
+    "licenseURL": "https://creativecommons.org/licenses/by/2.0/",
+    "source": "https://commons.wikimedia.org/wiki/File:Wedding_Banquet_setting.jpeg"
+  },
+  "funeral-home": {
+    "alt": "A quiet path between trees",
+    "title": "Morning Light Along a Forest Trail",
+    "author": "Lieman Suleimanova",
+    "license": "CC0",
+    "licenseURL": "https://creativecommons.org/publicdomain/zero/1.0/",
+    "source": "https://commons.wikimedia.org/wiki/File:Morning_Light_Along_a_Forest_Trail.jpg"
   }
 }

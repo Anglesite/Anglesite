@@ -1,0 +1,133 @@
+{
+  "from": "service",
+  "kinds": {
+    "real-estate-agent": {
+      "words": {
+        "heading": "A door for you",
+        "intro": "To buy a home, or to sell yours.",
+        "services": "Homes",
+        "book": "Book a Call",
+        "go": "Ask for a call",
+        "ask line": "Do you buy or sell, and where?",
+        "questions": "What does it cost me? Is now a good time?",
+        "see services": "See the homes",
+        "some": "Homes",
+        "empty": "The first homes are on their way.",
+        "services line": "Homes to buy, with prices."
+      },
+      "items": [
+        {"name": "House with a garden", "price": "$489,000", "text": "3 beds, 2 baths, good light, small kitchen."},
+        {"name": "Apartment for one", "price": "$265,000", "text": "1 bed, quiet, no parking."},
+        {"name": "Sell your house", "price": "% of the price", "text": "Photos, price and patience."}
+      ]
+    },
+    "property-manager": {
+      "words": {
+        "heading": "You own it. We get the call.",
+        "intro": "For one house or many doors.",
+        "safety": "Do you see fire, or smell gas? Go outside, and call {emergency} first.",
+        "book": "Book a Call",
+        "go": "Ask for a call",
+        "ask line": "Do you own it or rent it, and where is it?",
+        "questions": "How fast do you repair? When do I get the rent?",
+        "safety heading": "Is it urgent?"
+      },
+      "items": [
+        {"name": "Each month", "price": "8% of the rent", "text": "For one home."},
+        {"name": "Find a tenant", "price": "One half month", "text": "Photos, visits, papers."},
+        {"name": "For tenants", "price": "Free", "text": "Report a repair."}
+      ]
+    },
+    "vacation-rental": {
+      "words": {
+        "heading": "Stay a while",
+        "intro": "Bring a book. Leave the clock at home.",
+        "services": "Stay and Prices",
+        "book": "Ask for Your Dates",
+        "go": "Ask for your dates",
+        "ask line": "Which dates, and how many people?",
+        "questions": "May we bring a dog? Is there Wi-Fi? When can we come in?",
+        "some": "Nights and prices"
+      },
+      "items": [
+        {"name": "Weekday night", "price": "$165", "text": "Up to four people."},
+        {"name": "Weekend night", "price": "$210", "text": "Two nights or more."},
+        {"name": "Cleaning", "price": "$80", "text": "Once."}
+      ]
+    },
+    "home-inspector": {
+      "words": {
+        "heading": "Know the house before you buy it",
+        "intro": "From the attic to the pipes.",
+        "book": "Book a Time",
+        "go": "Ask for a time",
+        "ask line": "Which house, how old is it, and when do you decide?",
+        "contact": "Hours and Area",
+        "hours": "Hours and phone",
+        "questions": "May I come along? Does the house pass?"
+      },
+      "with": ["area"],
+      "items": [
+        {"name": "House", "price": "$425", "text": "Up to 2,000 square feet, three hours."},
+        {"name": "Apartment", "price": "$290", "text": "Ninety minutes."},
+        {"name": "Radon test", "price": "$140", "text": "Two days."}
+      ]
+    },
+    "tool-and-equipment-rental": {
+      "words": {
+        "heading": "Rent it for a day",
+        "intro": "The tool that you need once a year.",
+        "safety": "Did it stop, or does it smell? Switch it off, and don't open it.",
+        "services": "What You Can Rent",
+        "book": "Reserve One",
+        "go": "Reserve one",
+        "ask line": "What do you want to do, and which day?",
+        "questions": "Do I need a license? What if I break it?",
+        "see services": "See what we have",
+        "some": "What you can rent"
+      },
+      "items": [
+        {"name": "Carpet cleaner", "price": "$38", "text": "One day."},
+        {"name": "Small excavator", "price": "$290", "text": "One day, with fuel."},
+        {"name": "Ladder, 28 feet", "price": "$32", "text": "One day."}
+      ]
+    },
+    "car-sharing": {
+      "words": {
+        "heading": "A car when you need one",
+        "intro": "For a day, a weekend or a move.",
+        "safety": "An accident? Get off the road first. Call {emergency} if somebody is hurt.",
+        "services": "Our Cars",
+        "book": "Ask for a Day",
+        "go": "Ask for a day",
+        "ask line": "Which days, how many people, and how far?",
+        "questions": "Who insures it? How old must I be?",
+        "see services": "See the cars",
+        "some": "Our cars",
+        "empty": "The cars are on their way."
+      },
+      "items": [
+        {"name": "Small car", "price": "$48", "text": "One day, 150 miles."},
+        {"name": "Van", "price": "$79", "text": "One day, 150 miles."},
+        {"name": "Camper", "price": "$115", "text": "One night."}
+      ]
+    },
+    "self-storage": {
+      "words": {
+        "heading": "A room for what you can't throw away",
+        "intro": "For a month, or for much longer.",
+        "services": "Units and Prices",
+        "book": "Ask for a Unit",
+        "go": "Ask for a unit",
+        "ask line": "What would you like to store, and from when?",
+        "questions": "Can I leave any time? Who has a key?",
+        "some": "Units"
+      },
+      "items": [
+        {"name": "5 by 5", "price": "$45 a month", "text": "A closet: boxes and skis."},
+        {"name": "10 by 10", "price": "$115 a month", "text": "One bedroom."},
+        {"name": "10 by 20", "price": "$185 a month", "text": "A house, or a car."}
+      ]
+    }
+  }
+}
