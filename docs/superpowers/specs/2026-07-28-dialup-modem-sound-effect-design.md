@@ -145,7 +145,7 @@ deploy.onPhaseTransition = { [weak self] siteID, phase in
 
 `play(forPublishOf:)` does nothing for an automatic publish. That one follows every saved edit, so
 the modem dialed while the owner wrote (2026-12-27). Publish Site, Siri, Shortcuts and AppleScript
-still play the call.
+still play the call. Resume Publishing hands its changes to the automatic queue, so it is silent too.
 
 Sound plays only during `.running`; every other phase (`.idle`, `.succeeded`,
 `.failed`, `.blocked`, `.workerNameConflict`,

@@ -32,8 +32,9 @@ final class DeployModel {
     }
 
     private(set) var phase: Phase = .idle
-    /// Whether the running publish, or the last one, is an automatic one that followed an edit. The
-    /// owner didn't ask for it, so nothing should draw their attention while it runs.
+    /// Whether the running publish, or the last one, came from the automatic-publish queue. It
+    /// follows an edit, so nothing should draw the owner's attention while it runs. Resume
+    /// Publishing hands its changes to the same queue, so that publish counts as automatic too.
     @ObservationIgnored private(set) var isAutomaticPublish = false
     /// True while the running publish is one the owner started and can still stop (#2315): bound
     /// to a `PublishCancellation` gate that hasn't committed to the upload yet. Cleared the moment
