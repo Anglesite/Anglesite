@@ -133,6 +133,28 @@ struct SiteKindPickerModelTests {
         }
     }
 
+    @Test("typing the name of a kind letter by letter selects that kind")
+    func typesAName() async throws {
+        try await withSite(nil) { site in
+            let model = model()
+            await model.changeKind(sourceDirectory: site)
+            let kinds = model.groups.flatMap(\.kinds)
+            for kind in kinds {
+                model.query = ""
+                model.selection = nil
+                for letter in kind.name { model.query.append(letter) }
+                #expect(model.selection == kind.id, "typed \(kind.name)")
+            }
+
+            // A click on another result stays when the field writes its text again.
+            model.query = "food"
+            let other = try #require(model.groups.first?.kinds.dropFirst().first)
+            model.selection = other.id
+            model.query = "food"
+            #expect(model.selection == other.id)
+        }
+    }
+
     @Test("an answer that can't be saved keeps the window open")
     func saveFails() async throws {
         try await withSite(nil) { site in

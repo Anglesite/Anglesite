@@ -34,8 +34,14 @@ public final class SiteKindPickerModel {
     /// What the owner searches for. A search selects its best result, so that Return takes it.
     public var query = "" {
         didSet {
+            // A text field can write the same text again, which must not undo a click on another result.
+            guard query != oldValue else { return }
             let kinds = groups.flatMap(\.kinds)
-            if !kinds.contains(where: { $0.id == selection }) { selection = isSearching ? kinds.first?.id : nil }
+            if isSearching {
+                selection = kinds.first?.id
+            } else if !kinds.contains(where: { $0.id == selection }) {
+                selection = nil
+            }
         }
     }
     /// The id of the selected kind.
