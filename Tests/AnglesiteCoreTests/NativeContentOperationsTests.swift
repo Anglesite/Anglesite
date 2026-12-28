@@ -200,7 +200,7 @@ struct NativeContentOperationsTests {
     }
 
     @Test("newEntryIsDraft agrees with the file that createPost writes for the template (#2755)",
-          arguments: [nil, "blog", "notes", "articles", "bookmarks", "announcements", "events"] as [String?])
+          arguments: [nil, "blog", "notes", "articles", "bookmarks", "announcements", "events", "members"] as [String?])
     func newEntryIsDraftMatchesTheTemplate(collection: String?) async throws {
         let (ops, root, _) = makeOps()
         defer { try? FileManager.default.removeItem(at: root) }
@@ -219,7 +219,7 @@ struct NativeContentOperationsTests {
         guard case let .created(path, _) = result else { Issue.record("expected .created, got \(result)"); return }
         let written = try String(contentsOf: root.appendingPathComponent(path), encoding: .utf8)
         #expect(isDraft == written.contains("draft: true"))
-        #expect(isDraft == !["announcements", "events"].contains(collection))
+        #expect(isDraft == (collection != "members"))
     }
 
     @Test("newEntryIsDraft is false for a site's own collection with no draft field, or with fields it can't read (#2755)")

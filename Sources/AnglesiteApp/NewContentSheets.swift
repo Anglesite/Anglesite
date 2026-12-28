@@ -373,6 +373,84 @@ struct NewCollectionEntrySheet: View {
     }
 }
 
+/// Page ▸ New Item…: a product, a dish, a service or a plan. It asks for what a price list shows.
+/// The picture and the description are in the inspector.
+struct NewItemSheet: View {
+    /// - Parameters: The item's name, and the values of its other fields by name.
+    let onCreate: (String, [String: String]) async -> ContentCreateResult
+
+    @Environment(\.dismiss) private var dismiss
+    @State private var name = ""
+    @State private var price = ""
+    @State private var section = ""
+    @State private var isCreating = false
+    @State private var errorMessage: String?
+    /// The failed operation's own reason, under Show Details (#2292).
+    @State private var errorDetail: String?
+
+    var body: some View {
+        NavigationStack {
+            Form {
+                Section {
+                    TextField("Name", text: $name)
+                    TextField("Price", text: $price, prompt: Text("Optional"))
+                    TextField("Section", text: $section, prompt: Text("Optional"))
+                } footer: {
+                    Text("A section is a heading in your list, such as Starters or Haircuts.")
+                }
+                if let errorMessage {
+                    StatusLabel(errorMessage, tone: .danger)
+                        .font(.callout)
+                }
+                if let errorDetail {
+                    FailureDetailsView(detail: errorDetail)
+                }
+            }
+            .formStyle(.grouped)
+            .frame(minWidth: 380, minHeight: 220)
+            .navigationTitle("New Item")
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button("Cancel") { dismiss() }
+                        .disabled(isCreating)
+                }
+                ToolbarItem(placement: .confirmationAction) {
+                    Button(isCreating ? "Creating…" : "Create") {
+                        create()
+                    }
+                    .disabled(isCreating || Self.trimmed(name).isEmpty)
+                }
+            }
+        }
+    }
+
+    private static func trimmed(_ text: String) -> String {
+        text.trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+
+    private func create() {
+        // An empty body: the placeholder text of other entries would show in the list.
+        let values = ["price": Self.trimmed(price), "section": Self.trimmed(section), "body": ""]
+        isCreating = true
+        errorMessage = nil
+        errorDetail = nil
+        Task {
+            let result = await onCreate(Self.trimmed(name), values)
+            isCreating = false
+            switch result {
+            case .created:
+                dismiss()
+            case .siteNotFound:
+                errorMessage = String(localized: "This site is no longer available.")
+            case .failed(let reason, let kind):
+                let failure = ContentActionFailure.failure(.createEntry, reason: reason, kind: kind)
+                errorMessage = failure.summary
+                errorDetail = failure.detail
+            }
+        }
+    }
+}
+
 struct NewPostSheet: View {
     /// Whether this site can currently publish restricted posts (#1566) — checked once when the
     /// sheet appears; the visibility picker is hidden entirely when this resolves to `false`

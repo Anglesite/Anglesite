@@ -61,6 +61,21 @@ struct RewriteBlockToolTests {
         #expect(reply.contains("rewrote"))
     }
 
+    @Test("a phone number that the rewrite made up isn't recorded as the owner's")
+    func madeUpPhoneNumber() async throws {
+        let site = FileManager.default.temporaryDirectory.appendingPathComponent("RewriteBlockToolTests-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: site) }
+        let rewrite = "Call 209-555-0142 or 209-555-0199!"
+        let tool = RewriteBlockTool(
+            accessProvider: { FakeAccess(text: "Call 209-555-0142.") },
+            writingHelp: FakeWritingHelp(outcome: .rewritten(rewrite)),
+            siteID: "site-1", siteDirectory: site)
+        _ = try await tool.call(arguments: .init(blockId: "b1", instruction: "make this punchier"))
+        let numbers = PublicPhoneNumbers(sourceDirectory: site)
+        await numbers.recordTyped(rewrite, before: "") { _, _, _ in "deadbeef" }.value
+        #expect(try numbers.load() == ["2095550142"])
+    }
+
     @Test("replies blockNotFound when the block id doesn't resolve")
     func repliesBlockNotFound() async throws {
         let tool = RewriteBlockTool(

@@ -76,6 +76,7 @@ rsync -a \
     --exclude='/src/pages/bookmarks/' \
     --exclude='/src/pages/checkins/' \
     --exclude='/src/pages/community/' \
+    --exclude='/src/pages/items/index.astro' \
     --exclude='/src/pages/likes/' \
     --exclude='/src/pages/notes/' \
     --exclude='/src/pages/photos/' \

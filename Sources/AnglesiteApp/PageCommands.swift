@@ -27,6 +27,12 @@ struct PageCommands: Commands {
             }
             .disabled(actions?.newLinkPost == nil)
 
+            // A product, a dish, a service or a plan, with its price.
+            Button("New Item…") {
+                actions?.newItem?()
+            }
+            .disabled(actions?.newItem == nil)
+
             Divider()
 
             // #2556: a branded QR code for the page in the preview, pointing at its public URL.
@@ -52,7 +58,6 @@ struct PageCommands: Commands {
                 // sheet when they land — spec §2.5.
                 PlannedItem("New Blog…")
                 PlannedItem("New Podcast…")
-                PlannedItem("New Inventory…")
 
                 Divider()
 

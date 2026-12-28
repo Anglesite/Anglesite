@@ -29,15 +29,19 @@ function staticPaths(): string[] {
 /**
  * Every routed collection: the typed content types plus `blog`, which has its own route
  * (`src/pages/blog/[...slug].astro`) rather than going through `[collection]/[...slug].astro`.
+ *
+ * `items` has a route of its own too, and a site only has it with its first item. This file reaches
+ * every site, so it asks for that route: a site's own `items` collection has other addresses.
  */
-const SITEMAP_COLLECTIONS = ["blog", ...ENTRY_COLLECTIONS];
+const SITEMAP_COLLECTIONS = [
+  "blog", ...ENTRY_COLLECTIONS, ...("../pages/items/[...slug].astro" in PAGE_FILES ? ["items"] : []),
+];
 
 /**
  * The sitemap's URLs for this build. Draft filtering matches the page routes exactly —
  * `import.meta.env.PROD ? !draft : true` — rather than the feeds' unconditional exclusion,
  * because a sitemap must list the pages the build actually produced and nothing else: a `<loc>`
- * that 404s is worse than an omitted one. (Business types carry no `draft` key; `!undefined` is
- * true, so they pass through unfiltered, same as in the routes.)
+ * that 404s is worse than an omitted one.
  */
 export async function getSitemapUrls(site: string): Promise<SitemapUrl[]> {
   const entries: SitemapEntry[] = [];

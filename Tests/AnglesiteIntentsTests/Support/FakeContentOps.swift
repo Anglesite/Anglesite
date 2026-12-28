@@ -19,7 +19,7 @@ final class FakeContentOps: ContentOperationsService, @unchecked Sendable {
     var postResult: ContentCreateResult = .created(filePath: "src/content/posts/x.md", identifier: "x")
     var typedResult: ContentCreateResult = .created(filePath: "src/content/notes/x.md", identifier: "x")
     /// What ``newEntryIsDraft(siteID:collection:)`` answers. `false` stands for a collection that
-    /// has no drafts, such as the template's announcements.
+    /// has no drafts, such as the template's members.
     var entriesStartAsDraft = true
     private(set) var pageCalls: [(siteID: String, name: String, route: String?)] = []
     private(set) var postCalls: [(siteID: String, title: String, collection: String?, slug: String?)] = []

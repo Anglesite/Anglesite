@@ -9,10 +9,8 @@ export async function getStaticPaths() {
   const paths = [];
   for (const collection of ENTRY_COLLECTIONS) {
     const entries = await getCollection(collection);
-    // Business types (events/reviews/announcements) have no `draft` key — `.draft` is
-    // `undefined` there, and `!undefined` is `true`, so they pass through unfiltered exactly as
-    // before. Only the post-family types this issue adds `draft` to are actually gated, and only
-    // in a production build; `astro dev` shows drafts (with a badge inside Hentry) for preview.
+    // Every type here has a `draft` field. A production build leaves its drafts out; `astro dev`
+    // shows them, with a badge from the layout, for preview.
     const visible = entries.filter((entry) =>
       import.meta.env.PROD ? !(entry.data as any).draft : true,
     );

@@ -117,12 +117,17 @@ final class FileEditorModel {
         defer { isSaving = false }
         let url = file.url
         let contents = text
+        let before = fileSession.savedContents
         do {
             var session = fileSession
             try await session.save(contents, to: url)
             fileSession = session
             saveFailure = nil
             warnIfNoModificationDate(after: "save")
+            // Asked for before the file's own commit, because the site can publish right after that.
+            if let sourceDirectory {
+                PublicPhoneNumbers(sourceDirectory: sourceDirectory).recordTyped(contents, before: before)
+            }
             // Not awaited: text typed while the editor waits here would be lost when it is leaving.
             // A publish waits for the commit itself.
             commitSavedFile()

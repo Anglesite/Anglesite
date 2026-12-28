@@ -131,6 +131,12 @@ public enum TypedContentEditor {
                 doc.remove(field.name)
                 continue
             }
+            // So is a cleared optional number, such as an item's `order`: `""` isn't a number, and
+            // the collection's schema would stop the site's build.
+            if case .number(nil) = newValue, !field.required {
+                doc.remove(field.name)
+                continue
+            }
             if let encoded = encode(newValue, kind: field.kind) { doc.set(encoded, for: field.name) }
         }
         return doc.serialized()

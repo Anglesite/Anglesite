@@ -253,6 +253,7 @@ final class TypedEntryEditorModel: InspectorEditorModel {
             fileSession = session
             savedValues = edited
             warnIfNoModificationDate(after: "save")
+            PublicPhoneNumbers(sourceDirectory: sourceDirectory).recordTyped(newContents, before: base)
             let robotsChanged = try applyRobotsConfig()
             await commit()
             if robotsChanged { await commitRobotsConfig() }
@@ -306,6 +307,9 @@ final class TypedEntryEditorModel: InspectorEditorModel {
                 // `try?` too, for the same reason).
                 try? MicropubContentCommitter.writeSyncState(syncState, to: configDirectory)
             }
+            // The post itself comes back into the site's files with a sync, which adds no number.
+            PublicPhoneNumbers(sourceDirectory: sourceDirectory).recordTyped(
+                TypedContentEditor.write(values, into: contents, descriptor: descriptor), before: contents)
             savedValues = values
             let robotsChanged = try applyRobotsConfig()
             if robotsChanged { await commitRobotsConfig() }
