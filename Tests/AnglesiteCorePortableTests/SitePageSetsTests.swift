@@ -69,7 +69,7 @@ struct SitePageSetsTests {
     func templatePagesAreKnown() throws {
         let kept: Set<String> = [
             "404", "[collection]", "about", "atom.xml", "blog", "feed.json", "index",
-            "indiemark", "mcp-search-index.json", "rss.xml", "sitemap.xml",
+            "indiemark", "[index].json", "rss.xml", "sitemap.xml",
         ]
         func name(_ path: String) -> String { ((path as NSString).lastPathComponent as NSString).deletingPathExtension }
         let sets = Set(SitePageSets.all.flatMap(\.paths).map(name))
