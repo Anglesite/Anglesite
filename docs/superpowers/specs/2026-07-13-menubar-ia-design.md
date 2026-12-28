@@ -238,7 +238,8 @@ Website menu. Groups top to bottom:
 **Window:** fully standard/automatic (Minimize ⌘M, Zoom, tiling, open-windows list, Bring All
 to Front). No custom items.
 
-**Help:** Anglesite Help (Help Book, shipped) with automatic search · What's New in Anglesite
+**Help:** Anglesite Help (Help Book, shipped) with automatic search · Help for This Website
+`shipped` (the help page for the site's kind) · Kind of Website… `shipped` · What's New in Anglesite
 `app` · Anglesite Website `app`. (Feedback lives in the app menu.)
 
 ## 3. Shortcut registry — conflicts and re-keys
