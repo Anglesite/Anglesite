@@ -22,6 +22,8 @@ import Foundation
 ///
 /// `draft` is different: without a page that leaves drafts out, it would hide nothing. So a site
 /// whose own entry page doesn't look at the field doesn't get it, and its entries stay without drafts.
+/// `Hevent.astro` and `Hreview.astro` are the site's own as well, so an older site leaves a draft out
+/// of the published site but shows no Draft badge on it in the preview.
 ///
 /// Only for a static Markdown site; the caller decides that. Best-effort, like every step of
 /// ``ExistingSiteMigration``.
@@ -48,9 +50,20 @@ public enum EntrySettingsMigration {
     /// The settings that a site can take: all, or all but `draft` where its entry page would
     /// publish a draft.
     static func settings(sourceDirectory: URL) -> [(name: String, field: String)] {
-        let page = sourceDirectory.appendingPathComponent(entryPagePath)
-        let hidesDrafts = (try? String(contentsOf: page, encoding: .utf8))?.contains(".draft") == true
-        return hidesDrafts ? settings : settings.filter { $0.name != "draft" }
+        let page = try? String(contentsOf: sourceDirectory.appendingPathComponent(entryPagePath), encoding: .utf8)
+        return page.map(leavesOutDrafts) == true ? settings : settings.filter { $0.name != "draft" }
+    }
+
+    /// Whether a page's code tests the field in a way that leaves an entry out: `!entry.data.draft`,
+    /// `data.draft !== true`, or `if (data.draft)`. A comment about drafts isn't enough, and neither is
+    /// a badge (`data.draft && …`). A test in another form counts as none: that site then has no
+    /// drafts, which is safer than drafts that visitors see.
+    static func leavesOutDrafts(_ page: String) -> Bool {
+        let code = page.replacingOccurrences(
+            of: #"/\*[\s\S]*?\*/|<!--[\s\S]*?-->|(?<![^\s;{}(),])//[^\n]*"#, with: " ", options: .regularExpression)
+        return code.range(
+            of: #"![\w \t().?]*\.draft\b|\.draft\s*[!=]==?|\bif\s*\([^\n]*\.draft\b"#,
+            options: .regularExpression) != nil
     }
 
     /// The template's first lines of a collection's fields.

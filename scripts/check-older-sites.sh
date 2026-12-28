@@ -91,6 +91,13 @@ build_site() {
         return
     fi
     npm run build
+    # The drafts from `make` must not be in what visitors get.
+    local drafts
+    drafts=$(find dist -path '*-draft*')
+    if [[ -n $drafts ]]; then
+        echo "A published site has drafts: $drafts" >&2
+        return 1
+    fi
     # The Worker as a publish bundles it, with every social endpoint on.
     "$(dirname "$SELF")/check-static-worker.sh" "$PWD"
 }
