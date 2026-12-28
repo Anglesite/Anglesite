@@ -14,6 +14,10 @@
     display: none;
   }
 
+  .under-construction {
+    margin-inline: 0;
+  }
+
   .site-header .site-header-inner {
     justify-content: start;
     padding-block: 1rem 0;
