@@ -54,4 +54,18 @@ import Foundation
         #expect(SiteBusinessType.read(sourceDirectory: dir) == "bakery")
         #expect(SiteBusinessType.read(sourceDirectory: dir.appendingPathComponent("missing")) == nil)
     }
+
+    @Test(arguments: [
+        ("SITE_KIND=food-truck\n", "food truck"),
+        ("SITE_KIND=food-truck\nBUSINESS_TYPE=taco stand\n", "taco stand"),
+        ("BUSINESS_TYPE=\nSITE_KIND=bakery\n", "bakery"),
+        ("SITE_NAME=Kettle\n", nil),
+    ])
+    func theKindSaysTheBusinessType(config: String, expected: String?) throws {
+        let dir = FileManager.default.temporaryDirectory.appendingPathComponent("bvg-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: dir) }
+        try config.write(to: dir.appendingPathComponent(".site-config"), atomically: true, encoding: .utf8)
+        #expect(SiteBusinessType.read(sourceDirectory: dir) == expected)
+    }
 }

@@ -28,6 +28,9 @@ public enum ContentHelpDialogs {
         "Anglesite couldn't find the files for \(siteName), so it didn't change anything. Open the site in Anglesite, then try again."
     }
 
+    /// The help book isn't in this app, or can't be read.
+    public static let helpUnavailable = "Anglesite can't read its help here. On your Mac, open Anglesite and choose Help \u{25B8} Anglesite Help."
+
     /// No post with the asked-for name exists. Nothing was read or written.
     public static func postNotFound(slug: String, siteName: String) -> String {
         "\(siteName) has no post named \u{201C}\(slug)\u{201D}. Check the post's name, then try again."

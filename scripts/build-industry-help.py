@@ -26,6 +26,8 @@ The pages it writes are generated and gitignored, like the search index:
                                   not fill the search results. The anchor is `industry-<id>`.
   tasks/<id>.html                 One general page for each task, which the search finds.
   pages/help-by-industry.html     All industries with links, so that a search for "plumber" works.
+  topics/<id>.json                The same text for the chat and Siri (`SiteHelpTopics` in the app).
+  topics/general.json             The tasks with no examples, for a site that has no kind.
 
 Design: docs/specs/2026-12-27-industry-help-design.md.
 Standard library only. It must run on the python3 that comes with Xcode.
@@ -103,7 +105,7 @@ def strings(value):
         yield value
     elif isinstance(value, dict):
         for key, item in value.items():
-            if key not in ("url", "task", "see"):
+            if key not in ("url", "task", "see", "words"):
                 yield from strings(item)
     elif isinstance(value, list):
         for item in value:
@@ -117,8 +119,9 @@ def check(kinds_file, tasks_file, groups, industries, lproj=LPROJ):
     for task_id, task in tasks.items():
         if not (lproj / "pages" / (task["see"] + ".html")).exists():
             problems.append("task %s: no page %s" % (task_id, task["see"]))
-        if not task["steps"]:
-            problems.append("task %s: no steps" % task_id)
+        for key in ("steps", "words"):
+            if not task.get(key):
+                problems.append("task %s: no %s" % (task_id, key))
 
     def check_part(name, part):
         for key in ("customers", "goods", "lead", "tasks", "ask"):
@@ -328,6 +331,34 @@ def pages(kinds_file, tasks_file, groups, industries, lproj=LPROJ):
     return result
 
 
+def topic(title, task, item=None):
+    """One task as plain text, with an example where there is one."""
+    result = {"title": title, "words": task["words"], "steps": [re.sub(r"\*\*|`", "", step) for step in task["steps"]]}
+    if item:
+        example_ = item["example"]
+        lines = ["%s: %s" % (row[0], ", ".join(row[1:])) for row in example_["rows"]] if "rows" in example_ else example_["lines"]
+        result["example"] = {"title": example_["title"], "lines": [re.sub(r"\*\*|`", "", line) for line in lines]}
+    return result
+
+
+def topics(kinds_file, tasks_file, groups, industries):
+    """The help of each kind for the chat and Siri, by its path in en.lproj. The tasks that a kind does
+    not have on its page come last, with no example."""
+    tasks, general = tasks_file["tasks"], tasks_file["general"]
+
+    def rest(used, words):
+        return [topic(fill(task["title"], {**general, **words}), task) for task_id, task in tasks.items() if task_id not in used]
+    result = {"topics/general.json": {"topics": rest(set(), {})}}
+    for kind in kinds_file["kinds"]:
+        help_text = merged(kind, groups, industries)
+        own = [topic(fill(item.get("title", tasks[item["task"]]["title"]), help_text), tasks[item["task"]], item)
+               for item in help_text["tasks"]]
+        words = {"customers": help_text["customers"]}
+        result["topics/%s.json" % kind["id"]] = {
+            "topics": own + rest({item["task"] for item in help_text["tasks"]}, words)}
+    return {name: json.dumps(value, ensure_ascii=False) + "\n" for name, value in result.items()}
+
+
 def main():
     parser = argparse.ArgumentParser(description="Build the industry pages of the Help Book.")
     parser.add_argument("--check", action="store_true", help="check the data and write nothing")
@@ -341,9 +372,9 @@ def main():
     if options.check:
         print("OK: %d pages from the industry help data." % len(built))
         return 0
-    for folder in ("industry", "tasks"):
+    for folder in ("industry", "tasks", "topics"):
         shutil.rmtree(LPROJ / folder, ignore_errors=True)
-    for name, text in built.items():
+    for name, text in {**built, **topics(*data)}.items():
         path = LPROJ / name
         path.parent.mkdir(exist_ok=True)
         path.write_text(text, encoding="utf-8")

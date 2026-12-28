@@ -254,6 +254,12 @@ public enum AnglesiteOperations {
             resultShape: .none
         ),
         OperationDescriptor(
+            operationID: "site-help", displayName: "Get Help with a Site",
+            intentTypeName: "SiteHelpIntent", sideEffect: .readOnly,
+            requiresConfirmation: false, isCancellable: false,
+            resultShape: .value("String")
+        ),
+        OperationDescriptor(
             operationID: "review-copy", displayName: "Review Site Copy",
             intentTypeName: "ReviewCopyIntent", sideEffect: .readOnly,
             requiresConfirmation: false, isCancellable: false,

@@ -165,6 +165,25 @@ struct FoundationModelAssistantTests {
         #expect(await counter.count == 0)
     }
 
+    @Test("the help tool is there when the app has its help book, and not without it")
+    func helpToolNeedsTheBook() async {
+        let without = FoundationModelAssistant()
+        #expect(await !without.attachedToolNamesForTesting.contains(SiteHelpTool.toolName))
+        let with = FoundationModelAssistant(helpBook: URL(fileURLWithPath: "/tmp/Anglesite.help"))
+        #expect(await with.attachedToolNamesForTesting.contains(SiteHelpTool.toolName))
+        #expect(await with.conversationToolsForTesting(for: makeContext()).contains { $0 is SiteHelpTool })
+    }
+
+    @Test("the chat knows what kind of site it is for")
+    func instructionsNameTheKind() throws {
+        let site = FileManager.default.temporaryDirectory.appendingPathComponent("fm-kind-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: site, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: site) }
+        try "SITE_KIND=food-truck\n".write(to: site.appendingPathComponent(".site-config"), atomically: true, encoding: .utf8)
+        let context = AssistantContext(siteID: "site-1", siteDirectory: site)
+        #expect(FoundationModelAssistant.instructions(for: context, includePageContext: false).contains("food truck"))
+    }
+
     // MARK: WYSIWYG rewrite tool (#1227 PR 2) — no model required
 
     @Test("no wysiwygBlockAccessProvider means no RewriteBlockTool and no advertised tool")

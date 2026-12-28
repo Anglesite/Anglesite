@@ -124,16 +124,22 @@ public enum BrandVoiceGuidance {
     }
 }
 
-/// Reads `BUSINESS_TYPE` from the site's `Source/.site-config`, the same key the markdown
-/// skills used. `nil` when the file or key is absent.
+/// What kind of business or project a site is for, in words for a prompt. `nil` when the site doesn't
+/// say.
 public enum SiteBusinessType {
-    /// Reads `BUSINESS_TYPE` fresh from disk on every call — the file is tiny and callers only
+    /// Reads `BUSINESS_TYPE`, the key that the markdown skills used, from the site's
+    /// `Source/.site-config`. Without one, the id of the site's kind (``StarterPages/kindKey``) says it:
+    /// `food-truck` is a food truck.
+    ///
+    /// Reads fresh from disk on every call — the file is tiny and callers only
     /// ask at prompt-build time, so caching would just risk staleness after an external edit
     /// (`.site-config` lives in `Source/`, which the owner can edit outside the app).
     public static func read(sourceDirectory: URL) -> String? {
         let url = sourceDirectory.appendingPathComponent(".site-config")
         guard let contents = try? String(contentsOf: url, encoding: .utf8) else { return nil }
-        return SiteConfigFile.value(forKey: "BUSINESS_TYPE", in: contents)
+        if let type = SiteConfigFile.value(forKey: "BUSINESS_TYPE", in: contents), !type.isEmpty { return type }
+        guard let kind = SiteConfigFile.value(forKey: StarterPages.kindKey, in: contents), !kind.isEmpty else { return nil }
+        return kind.replacingOccurrences(of: "-", with: " ")
     }
 }
 
