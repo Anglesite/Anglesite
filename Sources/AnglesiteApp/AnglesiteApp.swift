@@ -329,6 +329,10 @@ struct AnglesiteApp: App {
             // Both hidden in Release unless explicitly enabled (see init()).
             DebugPaneCommands(menuVisible: debugPaneMenuVisible, openWindow: openWindow)
 
+            // Help ▸ Help for This Website: `after:` groups render in declaration order, so this one
+            // stands right below Anglesite Help.
+            SiteHelpCommands()
+
             CommandGroup(after: .help) {
                 PlannedItem("What's New in Anglesite")
 

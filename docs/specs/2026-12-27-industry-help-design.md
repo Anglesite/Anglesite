@@ -57,6 +57,17 @@ Industry pages have the ROBOTS value `ANCHORS`. Apple's guide says that such a p
 so a search for "prices" finds the general task page one time and not 183 times. A search for "plumber" finds
 the page Help by industry.
 
+## Open the page from the app
+
+**Help ▸ Help for This Website** opens the page for the site in the front window, at the anchor `industry-<id>`.
+The id comes from `SITE_KIND` in the site's `.site-config`, which a starter writes.
+
+A blank site and an older site have no kind. The command then asks "What is your website for?", saves the answer
+as `SITE_KIND`, opens the page, and does not ask again. Nothing asks before the owner chooses the command.
+**Show General Help** opens the book and saves nothing. **Help ▸ Kind of Website…** changes the answer later.
+The logic is in `SiteKindPickerModel` (AnglesiteCore). An id that this version of the app does not know counts as
+no kind.
+
 ## What keeps the help true
 
 `scripts/test-build-industry-help.py` runs in CI's Help Book lane. It fails when:
@@ -74,7 +85,5 @@ Example prices read "your price".
 
 ## Next
 
-1. The Help menu follows the site in the front window, and older sites are asked for their industry one time.
-   This waits for the starter that saves the kind with the site.
-2. The chat and Siri read the same data.
-3. Samples in New Page and New Collection.
+1. The chat and Siri read the same data.
+2. Samples in New Page and New Collection.

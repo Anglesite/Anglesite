@@ -305,7 +305,9 @@ def task_page(task, general, lproj=LPROJ):
 
 def list_page(kinds_file):
     body = ["\t<h1>Help by industry</h1>",
-            "\t<p class=\"lead\">Find your kind of website. Its page has the first tasks, with examples.</p>"]
+            "\t<p class=\"lead\">Find your kind of website. Its page has the first tasks, with examples.</p>",
+            "\t<p>The app can open the page for you. Choose <strong>Help ▸ Help for This Website</strong>.</p>",
+            "\t<p>To choose another kind of website, choose <strong>Help ▸ Kind of Website…</strong>.</p>"]
     for starter in kinds_file["starters"]:
         items = "\n".join("\t\t<li><a href=\"../industry/%s.html\">%s</a></li>" % (kind["id"], esc(kind["name"]))
                           for kind in kinds_file["kinds"] if kind["starter"] == starter["id"])
