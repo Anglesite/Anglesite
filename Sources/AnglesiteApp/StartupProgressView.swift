@@ -29,17 +29,21 @@ struct StartupProgressView: View {
 
     private var content: some View {
         VStack(spacing: 12) {
-            Text(title)
+            Text(model.preparation == nil ? title : String(localized: "Setting up Anglesite…"))
                 .font(.headline)
                 .multilineTextAlignment(.center)
             PhaseProgressStrip(filledCount: model.phase.panelFillCount)
                 // Square panels: only the width sets their size, however tall the pane is.
                 .fixedSize(horizontal: false, vertical: true)
                 .padding(.vertical, 6)
-            ProgressView(value: model.fraction)
-                .progressViewStyle(.linear)
-                .tint(SprayPaint.litBlue)
-                .frame(maxWidth: 320)
+            if let preparation = model.preparation {
+                preparationProgress(preparation)
+            } else {
+                ProgressView(value: model.fraction)
+                    .progressViewStyle(.linear)
+                    .tint(SprayPaint.litBlue)
+                    .frame(maxWidth: 320)
+            }
             StartupTerminalLine(model: model)
             StartupTipCard()
                 .padding(.top, 4)
@@ -50,5 +54,26 @@ struct StartupProgressView: View {
         .padding(20)
         // Sets what `.secondary` means for everything on the wall, the tip card included.
         .foregroundStyle(.white, SprayPaint.quietText)
+    }
+
+    /// The bar and the text for the unpack of a new container image. The bar has no value until the
+    /// first percentage, so it moves by itself for those seconds.
+    private func preparationProgress(_ preparation: StartupPreparation) -> some View {
+        VStack(spacing: 6) {
+            ProgressView(value: preparation.fraction)
+                .progressViewStyle(.linear)
+                .tint(SprayPaint.litBlue)
+                .frame(maxWidth: 320)
+            if let fraction = preparation.fraction {
+                Text(fraction, format: .percent.precision(.fractionLength(0)))
+                    .font(.callout.monospacedDigit())
+            }
+            Text("This can take a few minutes. It happens one time after you install or update Anglesite.")
+                .font(.callout)
+                .foregroundStyle(.secondary)
+                .multilineTextAlignment(.center)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+        .accessibilityElement(children: .combine)
     }
 }

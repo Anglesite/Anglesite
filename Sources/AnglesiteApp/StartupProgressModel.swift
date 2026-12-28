@@ -13,6 +13,9 @@ final class StartupProgressModel {
     private(set) var phase: StartupPhase = .idle
     private(set) var fraction: Double = 0
     private(set) var message: String = ""
+    /// The one-time unpack of a new container image, while it runs. The view then shows this step's own
+    /// title and progress in place of ``fraction``.
+    private(set) var preparation: StartupPreparation?
     /// True for a brief window after reaching `.ready`, so `SiteWindow` can hold the fully-filled
     /// phase progress strip on screen for a moment before swapping to the live preview — without
     /// this, reaching `.ready` and the pane swap happen in the same update and the completed
@@ -156,5 +159,6 @@ final class StartupProgressModel {
         phase = estimator.phase
         fraction = estimator.fraction
         message = estimator.message
+        preparation = estimator.preparation
     }
 }
