@@ -64,6 +64,18 @@ public final class NewSiteWizardModel {
     /// default: all built-in CSS-var themes, no site type recorded.
     public private(set) var selectedCategory: SiteType = .blank
 
+    /// The search field over the themes, which also takes a description of one.
+    public let themeSearch: ThemeSearch
+
+    /// The chosen theme with its colors. `nil` when nothing is chosen.
+    public var themeChoice: ThemeChoice? {
+        get { draft.themeID.isEmpty ? nil : ThemeChoice(id: draft.themeID, colors: draft.themeColors) }
+        set {
+            draft.themeID = newValue?.id ?? ""
+            draft.themeColors = newValue?.colors ?? ThemeColors()
+        }
+    }
+
     /// Creates the model with a fully-defaulted Untitled draft.
     ///
     /// - Parameters:
@@ -74,12 +86,15 @@ public final class NewSiteWizardModel {
     ///     registry and the sites root on disk. Non-escaping: consulted only here, at init.
     ///   - emdashSearch: The search behind "Connect One I Already Have" for an EmDash site
     ///     (#2106). Tests inject one with stubbed sources.
+    ///   - themeSearch: The search field over the themes. The default one finds names only.
     public init(
         catalog: ThemeCatalog,
         isNameTaken: (String) -> Bool,
-        emdashSearch: EmDashInstallSearch = EmDashInstallSearch()
+        emdashSearch: EmDashInstallSearch = EmDashInstallSearch(),
+        themeSearch: ThemeSearch = ThemeSearch()
     ) {
         self.catalog = catalog
+        self.themeSearch = themeSearch
         self.emdashSearch = emdashSearch
         let name = Self.untitledName(isTaken: isNameTaken)
         // headline "" on purpose (overriding NewSiteDraft's default of `name`): the scaffolder
@@ -142,7 +157,9 @@ public final class NewSiteWizardModel {
         draft.siteType = category
         let candidates = Self.themes(in: catalog, matching: category)
         let preferred = catalog.defaultThemeID(for: category)
-        draft.themeID = candidates.contains { $0.id == preferred } ? preferred : (candidates.first?.id ?? "")
+        // Another category is another list, so its search starts empty.
+        themeSearch.reset()
+        themeChoice = (candidates.first { $0.id == preferred } ?? candidates.first).map { ThemeChoice(id: $0.id) }
     }
 
     /// The technical detail of each non-fatal build warning (#229) — for Show Details and logs

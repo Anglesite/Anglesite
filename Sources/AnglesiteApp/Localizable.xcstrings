@@ -5420,6 +5420,9 @@
     "Logs…" : {
 
     },
+    "Looking for a theme…" : {
+      "comment" : "Theme chooser: shown while the description is read."
+    },
     "Looking for close matches…" : {
 
     },
@@ -5826,6 +5829,9 @@
     },
     "No Suggestions" : {
 
+    },
+    "No theme fits these words. Try a mood, a place or a color." : {
+      "comment" : "Theme chooser: shown when a description gives no theme."
     },
     "No UTM codes yet. Add one below." : {
 
@@ -7405,6 +7411,9 @@
     "Runs one read-only check of the live preview in Safari — console errors, failed network requests, a page-content summary, and a screenshot. It never changes your site." : {
 
     },
+    "Search or describe a theme, such as “an old library in green”" : {
+      "comment" : "Theme chooser: the field over the pictures of the themes. It finds a theme by name or by a description."
+    },
     "See the price on Cloudflare" : {
 
     },
@@ -7470,6 +7479,12 @@
     },
     "Subheading" : {
       "comment" : "Block editor / menu: a smaller heading, under a Heading."
+    },
+    "Suggested theme: %@" : {
+      "comment" : "Theme chooser: VoiceOver says it when a theme for the owner's description is found. The value is the theme's name."
+    },
+    "Suggested themes" : {
+      "comment" : "Theme chooser: heading over the themes that fit the owner's description."
     },
     "SVG (web)" : {
 
@@ -9736,6 +9751,9 @@
     },
     "Will activate on next publish." : {
 
+    },
+    "With the colors that you described" : {
+      "comment" : "Theme chooser: VoiceOver says it for a theme that has the colors from the owner's description."
     },
     "Without it, mail sent to your address doesn't arrive." : {
 

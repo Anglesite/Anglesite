@@ -88,6 +88,11 @@ public struct ThemeFinder: Sendable {
             colors: wanted)
     }
 
+    /// Whether `text` names a color or a kind of page, so that it says more than a theme's name.
+    func namesColors(_ text: String) -> Bool {
+        !words.colors(in: text).isEmpty || !words.pages(in: text).isEmpty
+    }
+
     // MARK: - The questions for the model
 
     private func pickThemes(for text: String, choose: Chooser) async throws -> [String] {
@@ -144,5 +149,26 @@ public struct ThemeFinder: Sendable {
         // The chooser runs to its end when the owner types on, so stop here: requests share one queue.
         try Task.checkCancellation()
         return answer
+    }
+}
+
+extension ThemeFinder {
+    /// The finder for this Mac: with the on-device model where Apple Intelligence can answer and
+    /// the assistant is on, and with the word search alone everywhere else.
+    ///
+    /// - Parameters:
+    ///   - catalog: The themes, as read from the template.
+    ///   - siteID: The site that the request is for.
+    ///   - siteDirectory: The site's source folder, or the folder that a new site goes into.
+    ///   - log: Where a swallowed failure leaves a trace.
+    /// - Returns: `nil` when the template has no word list, as one from an older version.
+    public static func onThisMac(
+        catalog: ThemeCatalog, siteID: String, siteDirectory: URL, log: @escaping @Sendable (String) async -> Void
+    ) -> ThemeFinder? {
+        guard let template = catalog.themes.first?.templateURL,
+              let words = try? ThemeWordList.load(templateDirectory: template) else { return nil }
+        return ThemeFinder(
+            catalog: catalog, words: words,
+            choose: EffectClosestMatcher.onDeviceChooser(siteID: siteID, siteDirectory: siteDirectory), log: log)
     }
 }

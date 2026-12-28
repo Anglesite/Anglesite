@@ -125,6 +125,20 @@ struct NewSiteWizardModelTests {
 
     /// A scaffolder whose `scaffold.sh` writes the template files the appliers expect, then emits a
     /// non-fatal `git init` warning.
+    @Test("a described theme gives its colors to the draft, and another category takes them away")
+    func describedThemeKeepsItsColors() {
+        let m = NewSiteWizardModel(catalog: categorizedCatalog(), isNameTaken: { _ in false })
+        let green = ThemeColors(main: "#0b5d3b")
+        m.themeChoice = ThemeChoice(id: "classic", colors: green)
+        #expect(m.draft.themeID == "classic" && m.draft.themeColors == green)
+        m.themeSearch.query = "an old library in green"
+        m.selectCategory(.business)
+        #expect(m.themeChoice == ThemeChoice(id: "astrowind"))
+        #expect(m.themeSearch.query.isEmpty)
+        m.themeChoice = nil
+        #expect(m.draft.themeID.isEmpty && !m.canCreate)
+    }
+
     private func warningScaffolder(root: URL) -> SiteScaffolder {
         SiteScaffolder(
             sitesRoot: root,

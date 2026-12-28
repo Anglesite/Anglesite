@@ -8,58 +8,100 @@ import AnglesiteCore
 /// The headings come from the catalog (`Theme.group`), so a new theme needs no change here.
 struct ThemePicker: View {
     let themes: [Theme]
-    /// The id of the chosen theme.
-    let selection: String?
+    /// The search field, which also takes a description of a theme.
+    @Bindable var search: ThemeSearch
+    let selection: ThemeChoice?
     /// Called with `nil` when a search has no result, so that nothing is chosen that can't be seen.
-    let onSelect: (Theme?) -> Void
+    let onSelect: (ThemeChoice?) -> Void
     /// Double-click: choose the theme and go on.
-    let onOpen: (Theme) -> Void
-
-    @State private var query = ""
+    let onOpen: (ThemeChoice) -> Void
 
     /// A short list, such as one category's packs, needs no search.
     private static let searchableCount = 7
 
     var body: some View {
-        let sections = ThemeCatalog.sections(of: themes, matching: query)
+        let sections = ThemeCatalog.sections(of: themes, matching: search.query)
         VStack(alignment: .leading, spacing: 12) {
-            if themes.count >= Self.searchableCount {
-                TextField("Search themes", text: $query)
-                    .textFieldStyle(.roundedBorder)
-                    .onChange(of: query) { _, query in
-                        let theme = ThemeCatalog.selection(selection, in: themes, matching: query)
-                        if theme?.id != selection { onSelect(theme) }
-                    }
-            }
-            if sections.isEmpty {
-                Text("No theme matches your search.")
-                    .font(.callout)
-                    .foregroundStyle(.secondary)
-                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+            if themes.count >= Self.searchableCount { searchField }
+            if search.suggestion == nil, sections.isEmpty {
+                emptyState
             } else {
                 ScrollView {
                     VStack(alignment: .leading, spacing: 16) {
+                        if let suggestion = search.suggestion {
+                            group(String(localized: "Suggested themes"), of: [suggestion.theme] + suggestion.others,
+                                  colors: suggestion.colors)
+                        }
                         ForEach(sections) { section in
-                            VStack(alignment: .leading, spacing: 8) {
-                                if let group = section.group {
-                                    Text(Self.title(group))
-                                        .font(.headline)
-                                        .accessibilityAddTraits(.isHeader)
-                                }
-                                LazyVGrid(columns: [GridItem(.adaptive(minimum: 160), alignment: .top)], spacing: 12) {
-                                    ForEach(section.themes) { theme in
-                                        ThemeCard(
-                                            theme: theme,
-                                            isSelected: selection == theme.id,
-                                            onSelect: { onSelect(theme) },
-                                            onOpen: { onOpen(theme) }
-                                        )
-                                    }
-                                }
-                            }
+                            group(section.group.map { Self.title($0) }, of: section.themes)
                         }
                     }
                     .padding(.vertical, 4)
+                }
+            }
+        }
+        // Restarts on every keystroke, so a description is read only once the owner pauses.
+        .task(id: search.query) {
+            do { try await Task.sleep(for: .milliseconds(600)) } catch { return }
+            guard let choice = await search.findSuggestion(in: themes) else { return }
+            onSelect(choice)
+            if let theme = search.suggestion?.theme {
+                AccessibilityNotification.Announcement(String(localized: "Suggested theme: \(theme.name)")).post()
+            }
+        }
+    }
+
+    private var searchField: some View {
+        Group {
+            if search.readsDescriptions {
+                TextField("Search or describe a theme, such as “an old library in green”", text: $search.query)
+            } else {
+                TextField("Search themes", text: $search.query)
+            }
+        }
+        .textFieldStyle(.roundedBorder)
+        .onChange(of: search.query) {
+            let choice = search.queryDidChange(in: themes, current: selection)
+            if choice != selection { onSelect(choice) }
+        }
+    }
+
+    @ViewBuilder private var emptyState: some View {
+        Group {
+            if search.isLooking {
+                HStack(spacing: 6) {
+                    ProgressView().controlSize(.small)
+                    Text("Looking for a theme…")
+                }
+            } else if search.readsDescriptions {
+                Text("No theme fits these words. Try a mood, a place or a color.")
+            } else {
+                Text("No theme matches your search.")
+            }
+        }
+        .font(.callout)
+        .foregroundStyle(.secondary)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+    }
+
+    /// One heading with its themes. `colors` are the ones that a description gave to them.
+    private func group(_ title: String?, of themes: [Theme], colors: ThemeColors = ThemeColors()) -> some View {
+        VStack(alignment: .leading, spacing: 8) {
+            if let title {
+                Text(title)
+                    .font(.headline)
+                    .accessibilityAddTraits(.isHeader)
+            }
+            LazyVGrid(columns: [GridItem(.adaptive(minimum: 160), alignment: .top)], spacing: 12) {
+                ForEach(themes) { theme in
+                    let choice = ThemeChoice(id: theme.id, colors: colors)
+                    ThemeCard(
+                        theme: theme,
+                        showsColors: !colors.isEmpty,
+                        isSelected: selection == choice,
+                        onSelect: { search.didChoose(choice); onSelect(choice) },
+                        onOpen: { onOpen(choice) }
+                    )
                 }
             }
         }
@@ -78,6 +120,8 @@ struct ThemePicker: View {
 /// independently rather than sharing one flag across the grid (#677).
 private struct ThemeCard: View {
     let theme: Theme
+    /// Whether the theme has other colors than its picture.
+    let showsColors: Bool
     let isSelected: Bool
     let onSelect: () -> Void
     let onOpen: () -> Void
@@ -90,7 +134,8 @@ private struct ThemeCard: View {
 
     var body: some View {
         Button(action: onSelect) {
-            ThemePreviewCard(theme: theme, isSelected: isSelected, isHoverActive: isHoverActive)
+            ThemePreviewCard(
+                theme: theme, showsColors: showsColors, isSelected: isSelected, isHoverActive: isHoverActive)
                 .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
@@ -100,6 +145,7 @@ private struct ThemeCard: View {
         .animation(reduceMotion ? nil : .easeInOut(duration: 0.12), value: isHoverActive)
         .accessibilityElement(children: .combine)
         .accessibilityLabel("\(theme.name). \(theme.blurb)")
+        .accessibilityValue(showsColors ? Text("With the colors that you described") : Text(verbatim: ""))
         .accessibilityAddTraits(isSelected ? .isSelected : [])
     }
 }
@@ -108,6 +154,7 @@ private struct ThemeCard: View {
 /// drawn from its own palette (#1071).
 private struct ThemePreviewCard: View {
     let theme: Theme
+    let showsColors: Bool
     let isSelected: Bool
     let isHoverActive: Bool
 
@@ -147,12 +194,34 @@ private struct ThemePreviewCard: View {
                     syntheticMock
                 }
             }
+            .overlay(alignment: .bottomTrailing) { if showsColors { colorDots } }
             Text(theme.name).font(.subheadline.bold())
             Text(theme.blurb).font(.caption2).foregroundStyle(.secondary).lineLimit(2)
         }
         .padding(8)
         .background(RoundedRectangle(cornerRadius: 8).fill(isHoverActive ? Color.accentColor.opacity(0.08) : Color.clear))
         .overlay(RoundedRectangle(cornerRadius: 8).stroke(borderColor, lineWidth: 2))
+    }
+
+    /// The page, link and accent colors. The picture shows the theme's own colors, so these say what
+    /// the website gets.
+    private var colorDots: some View {
+        let isDark = colorScheme == .dark
+        let keys = isDark
+            ? ["dark-color-background", "color-link-dark", "dark-color-accent"]
+            : ["color-background", "color-primary", "color-accent"]
+        return HStack(spacing: 4) {
+            ForEach(keys.compactMap { key in theme.cssVars[key].map { (key: key, hex: $0) } }, id: \.key) { color in
+                Circle()
+                    .fill(Color(hex: color.hex))
+                    .overlay(Circle().strokeBorder(Color.primary.opacity(0.2)))
+                    .frame(width: 16, height: 16)
+            }
+        }
+        .padding(5)
+        .background(.regularMaterial, in: Capsule())
+        .padding(6)
+        .accessibilityHidden(true)
     }
 
     /// The two-color miniature page mock for CSS-var themes (#1071).

@@ -571,6 +571,19 @@ struct SiteScaffolderTests {
                        "expected at least one commit in the freshly scaffolded Source/ repo")
     }
 
+    @Test("a described theme is scaffolded with its colors")
+    func describedColorsAreScaffolded() async throws {
+        let root = tmpDir()
+        let scaffolder = try makePackScaffolder(root: root)
+        var draft = makeDraft()
+        draft.themeID = "paper"
+        draft.themeColors = ThemeColors(main: "#0b5d3b")
+        for await _ in scaffolder.scaffold(draft) {}
+        let css = try String(
+            contentsOf: root.appendingPathComponent("acme-co.anglesite/Source/src/styles/global.css"), encoding: .utf8)
+        #expect(css.contains("--color-primary: #0b5d3b;"))
+    }
+
     @Test("a pack theme overlays files and copies the LICENSE")
     func packThemeOverlaysFilesAndCopiesLicense() async throws {
         let root = tmpDir()

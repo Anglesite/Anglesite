@@ -69,11 +69,12 @@ struct NewSiteWizard: View {
                 } else {
                     ThemePicker(
                         themes: model.filteredThemes,
-                        selection: model.draft.themeID,
-                        onSelect: { model.draft.themeID = $0?.id ?? "" },
-                        onOpen: { model.draft.themeID = $0.id; create() }
+                        search: model.themeSearch,
+                        selection: model.themeChoice,
+                        onSelect: { model.themeChoice = $0 },
+                        onOpen: { model.themeChoice = $0; create() }
                     )
-                    // Another category is another list, so its search starts empty.
+                    // Another category is another list, so it starts at the top.
                     .id(model.selectedCategory)
                 }
             }.padding(24)
