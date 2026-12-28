@@ -66,7 +66,10 @@ each starter, and a change of theme changes the layout of a site without a chang
 - **The owner's own layout wins.** An inline style wins over a style file, and so does a rule in `global.css` that
   starts with `:root:root:root body`.
 - **Photos take the colors of the theme** with a filter. The class `true-colors` on a picture, on a section or on
-  `<body>` turns that off, for example for products and for people.
+  `<body>` turns that off, for example for products and for people. For the whole site, **Design Settings ▸ Match photos
+  to the theme** turns it off (`PhotoColorRules`): it adds a marked block at the end of `global.css`, which a change of
+  theme keeps. So a style file changes the colors of a photo only with a `filter` on the `img` and with
+  `.hero-image::before` and `::after`. A test checks that.
 
 The layouts are in the preview that the owner of the project chose from on 2026-12-27.
 

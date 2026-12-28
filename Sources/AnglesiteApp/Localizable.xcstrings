@@ -1019,6 +1019,9 @@
     "Anglesite couldn't save a new password for your site." : {
 
     },
+    "Anglesite couldn't save the kind of website." : {
+
+    },
     "Anglesite couldn't save your business details." : {
 
     },
@@ -4765,6 +4768,9 @@
     "Headings" : {
 
     },
+    "Help for This Website" : {
+
+    },
     "Hero" : {
 
     },
@@ -5275,6 +5281,9 @@
     "Kind" : {
 
     },
+    "Kind of Website…" : {
+
+    },
     "LAN runtime MCP port" : {
 
     },
@@ -5556,6 +5565,9 @@
     },
     "Match a Logo…" : {
       "comment" : "Theme chooser: button that lets the owner choose a picture of their logo, to find themes that fit it."
+    },
+    "Match photos to the theme" : {
+      "comment" : "Design Settings: a switch. On, the theme changes the colors of photos."
     },
     "MCP port" : {
 
@@ -5900,6 +5912,9 @@
 
     },
     "No EmDash sites were found in your Cloudflare account." : {
+
+    },
+    "No kind of website matches your search. Try another word." : {
 
     },
     "No password on this Mac" : {
@@ -7540,6 +7555,12 @@
     "Show the themes in their own colors again" : {
       "comment" : "Theme chooser: tooltip of the button that removes the logo."
     },
+    "Show General Help" : {
+
+    },
+    "Show Help" : {
+
+    },
     "Shows the phone number, and lets you make it public." : {
 
     },
@@ -8539,6 +8560,9 @@
     "The cost of AI Search depends on how many questions readers ask and how much content your site has." : {
 
     },
+    "The help then has examples for your kind of website. Your pages don't change." : {
+
+    },
     "The log has no lines yet." : {
 
     },
@@ -8619,6 +8643,9 @@
     },
     "Turn On Automatic Renewal…" : {
 
+    },
+    "Turn this off to show your photos in their own colors." : {
+      "comment" : "Design Settings: below the switch Match photos to the theme."
     },
     "Turning <blink> on. Turning <blink> off…" : {
       "comment" : "Joke: the HTML tag that made text blink. Don’t translate the tag."
