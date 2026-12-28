@@ -68,6 +68,10 @@
     display: none;
   }
 
+  main:has(> .neon-sign:first-child) {
+    padding-block-start: calc(var(--spacing-unit) * 14);
+  }
+
   .hero {
     padding-block: 0 1rem;
     text-align: start;
