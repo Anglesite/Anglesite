@@ -130,6 +130,48 @@ struct ThemeLookTests {
         }
     }
 
+    @Test("a pack site keeps the pack's page, and the next theme takes back all of the one before",
+          arguments: ["astropaper", "astroplate", "astrowind", "cactus", "starfolio"])
+    func packSiteGoesBack(pack: String) throws {
+        let given = DesignApplyService.valuesForAnyPage
+        func differences(_ css: String, _ original: String, except names: Set<String>) -> [String] {
+            [DesignApplyService.rootVars, DesignApplyService.darkRootVars].flatMap { read in
+                let (now, before) = (read(css), read(original))
+                return Set(now.keys).union(before.keys).subtracting(names).filter { now[$0] != before[$0] }
+                    .map { "\($0): \(now[$0] ?? "none"), not \(before[$0] ?? "none")" }
+            }
+        }
+        let original = try Self.text("packs/\(pack)/src/styles/global.css")
+        let own = try Self.theme(pack)
+        for theme in try ThemeCatalog.load(templateURL: Self.template).themes where theme.pack == nil {
+            try Self.withSite(css: original, look: Self.text("src/styles/look.css")) { site in
+                try Self.change(site, to: theme)
+                let changed = try Self.text("src/styles/global.css", in: site)
+                #expect(differences(changed, original, except: given) == [], "\(theme.id)")
+                let dark = DesignApplyService.darkRootVars(in: changed)
+                #expect(dark["color-primary"] == nil, "\(theme.id): the pack's buttons have white words in both modes")
+                #expect(WCAGContrast.meetsAA(fg: try #require(dark["color-accent"]), bg: try #require(dark["color-surface"])), "\(theme.id)")
+                try Self.change(site, to: own)
+                let back = try Self.text("src/styles/global.css", in: site)
+                #expect(differences(back, original, except: ["color-link-dark"]) == [], "\(theme.id)")
+            }
+        }
+    }
+
+    @Test("a DESIGN.md can hold every value that a theme sets")
+    func designDocument() throws {
+        for theme in try ThemeCatalog.load(templateURL: Self.template).themes {
+            let markdown = DesignContextDocument.render(
+                axes: nil, cssVars: theme.cssVars, brandVoicePreamble: "", freedesignmdSystem: nil, appliedThemeOrPackID: theme.id)
+            let mapping = DesignDocumentTokenMapping.map(DesignDocumentParser.parse(markdown))
+            #expect(mapping.rejected.isEmpty, "\(theme.id)")
+            #expect(mapping.cssVars["font-size-h1"] == theme.cssVars["font-size-h1"], "\(theme.id)")
+            for (name, value) in theme.cssVars where value.contains("clamp(") {
+                #expect(DesignDocumentTokenMapping.isFluidSize(value), "\(theme.id): \(name)")
+            }
+        }
+    }
+
     @Test("text and links are easy to read in both modes, on the page and on a card")
     func contrast() throws {
         let css = try Self.text("src/styles/global.css")

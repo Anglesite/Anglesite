@@ -346,6 +346,12 @@ public enum DesignApplyService {
         "content-width": "72rem",
     ]
 
+    /// What a theme made for the template's pages gives to a site with other pages, such as a theme
+    /// pack's: every theme sets these, so the next theme always replaces them.
+    static let valuesForAnyPage: Set<String> = [
+        "color-primary", "color-accent", "color-link-dark", "dark-color-accent", "font-heading", "font-body",
+    ]
+
     /// The design key for a dark-block name: `color-link-dark` as itself, any other name with
     /// the `dark-` prefix (``DesignDocumentTokenMapping/darkKeyPrefix``).
     static func darkPaletteKey(_ name: String) -> String {
@@ -380,6 +386,10 @@ public enum DesignApplyService {
     /// so is a theme pack's dark palette, apart from its accent. That one becomes the new accent, made
     /// light enough to read on the pack's dark cards.
     ///
+    /// On such a page a theme made for the template gives only its primary, its accent and its fonts
+    /// (``valuesForAnyPage``). Its page colors, corners and sizes fit the template's pages, and a
+    /// later theme that doesn't set them could not take them away.
+    ///
     /// A theme with a style file (``Theme/look``) also sets a light palette, shapes and sizes that
     /// belong to it. When `theme` has one, or the site's theme before did, those that `applied`
     /// doesn't set go back to the template's (``templateLightValues``).
@@ -394,8 +404,12 @@ public enum DesignApplyService {
     ) -> [String: String] {
         guard !applied.isEmpty else { return applied }
         let css = (try? String(contentsOf: sourceDirectory.appendingPathComponent(globalCSSRelativePath), encoding: .utf8)) ?? ""
-        var vars = applied
         let isTemplatePage = ThemeFiles.takesLook(css)
+        var applied = applied
+        if let theme, theme.pack == nil, !isTemplatePage {
+            applied = applied.filter { theme.cssVars[$0.key] == nil || valuesForAnyPage.contains($0.key) }
+        }
+        var vars = applied
         if let theme, isTemplatePage, theme.look != nil || ThemeFiles.hasLook(sourceDirectory: sourceDirectory) {
             let light = rootVars(in: css)
             vars.merge(templateLightValues.filter { key, value in light[key].map { $0.lowercased() != value } ?? false }) { own, _ in own }
@@ -405,7 +419,7 @@ public enum DesignApplyService {
         guard isTemplatePage else {
             // A theme pack's dark palette is its own and stays, but its accent belongs to the theme
             // that this design replaces.
-            if let accent = applied["color-accent"], applied["dark-color-accent"] == nil, dark["color-accent"] != nil,
+            if let accent = applied["dark-color-accent"] ?? applied["color-accent"], dark["color-accent"] != nil,
                let ground = dark["color-surface"] ?? dark["color-background"] {
                 vars["dark-color-accent"] = WCAGContrast.suggestReadable(fg: accent, bg: ground)
             }
@@ -529,10 +543,12 @@ public enum DesignApplyService {
             // declare the same custom property twice, and CSS gives the *last* declaration
             // precedence — leaving an earlier duplicate stale would silently keep the old value
             // in effect even though this function reports the var as updated.
-            let pattern = #"(--\#(NSRegularExpression.escapedPattern(for: key))\s*:\s*)[^;]*;"#
+            // A comment can name a property too ("--color-primary:"). It matches as a whole and stays,
+            // or the replacement would run past its end and take the next declaration with it.
+            let pattern = #"/\*[\s\S]*?\*/|(--\#(NSRegularExpression.escapedPattern(for: key))\s*:\s*)[^;]*;"#
             guard let re = try? NSRegularExpression(pattern: pattern) else { continue }
             let range = NSRange(body.startIndex..<body.endIndex, in: body)
-            let matches = re.matches(in: body, range: range)
+            let matches = re.matches(in: body, range: range).filter { $0.range(at: 1).location != NSNotFound }
             guard !matches.isEmpty else { continue }
             for match in matches.reversed() {
                 guard let matchRange = Range(match.range, in: body) else { continue }
