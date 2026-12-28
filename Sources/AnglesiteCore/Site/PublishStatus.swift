@@ -11,7 +11,7 @@ import Foundation
 public enum PublishStatus: Equatable, Sendable {
     /// Visitors see the latest changes.
     case live
-    /// The site has never been published.
+    /// The site has never been published. Its edits wait for the owner's first Publish Site.
     case notPublishedYet
     /// An edit landed and will publish shortly.
     case changesWaiting
@@ -57,6 +57,12 @@ public enum PublishStatus: Equatable, Sendable {
             self = .publishing
             return
         }
+        // Only the owner can publish a site for the first time, so what the queue holds until then
+        // isn't about to reach visitors, and nothing it reports is a publish that failed.
+        guard lastPublished != nil || hasPublishedBefore else {
+            self = .notPublishedYet
+            return
+        }
         let publishedSince = lastPublished.map { $0.date >= queueStateChangedAt } ?? false
         if isPaused {
             switch queueState {
@@ -79,7 +85,7 @@ public enum PublishStatus: Equatable, Sendable {
         case .queuedOffline:
             self = .waitingForConnection
         case .idle:
-            self = lastPublished == nil && !hasPublishedBefore ? .notPublishedYet : .live
+            self = .live
         case .blocked(let failureCount):
             self = publishedSince ? .live : .blocked(failureCount: failureCount)
         case .failed(let reason):
@@ -190,6 +196,13 @@ public enum PublishStatus: Equatable, Sendable {
     public var opensBlockedSheet: Bool {
         if case .blocked = self { return true }
         return false
+    }
+
+    /// Whether the site with this `Config/` was ever published, as recorded there. A missing or
+    /// unreadable record reads as "never", so that the app doesn't put a site online by itself.
+    public static func hasBeenPublished(configDirectory: URL) async -> Bool {
+        guard let settings = try? await SiteConfigStore(configDirectory: configDirectory).load() else { return false }
+        return settings.lastPublished != nil || settings.workerDeployed == true
     }
 
     /// Records a successful publish in the site's settings, for ``SiteSettings/lastPublished``.

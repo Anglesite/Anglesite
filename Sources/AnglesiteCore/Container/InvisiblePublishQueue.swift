@@ -219,6 +219,31 @@ public actor InvisiblePublishQueue {
         beginPublish()
     }
 
+    /// Which edits the site's files had at one moment, from ``editMark()``.
+    public struct EditMark: Sendable, Equatable {
+        fileprivate let generation: UInt64
+    }
+
+    /// The edits up to now. Take one as the owner's own publish starts, for
+    /// ``ownerPublished(upTo:)``.
+    public func editMark() -> EditMark { EditMark(generation: generation) }
+
+    /// The owner's own publish, which this queue doesn't run, put the site online. With no edit
+    /// after `mark`, nothing waits any more. An edit that arrived while it ran was put off, and
+    /// goes back on the normal schedule.
+    public func ownerPublished(upTo mark: EditMark) {
+        guard isPending, publishTask == nil else { return }
+        if generation == mark.generation {
+            debounceTask?.cancel()
+            debounceTask = nil
+            isPending = false
+            persistRecord()
+            transition(to: isPaused ? .paused : .idle)
+        } else if !isPaused {
+            if isOnline { scheduleDebounce() } else { transition(to: .queuedOffline) }
+        }
+    }
+
     /// Pauses background publishing until ``resume(publishingNow:)``: the owner chose Pause
     /// Automatic Publishing (#2213) or Stop Publishing (#2315). Cancels a pending debounce and
     /// persists the pause. Doesn't cancel a publish that is already running (see ``stop()`` for
