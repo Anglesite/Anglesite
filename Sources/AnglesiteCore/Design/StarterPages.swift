@@ -227,16 +227,21 @@ public struct StarterPages: Sendable, Equatable {
                 throw DataError.unknownPage(action.page, page: page.id)
             }
         }
-        let pictures = templateDirectory.appendingPathComponent("\(picturesPath)/credits.json")
-        let credits = FileManager.default.fileExists(atPath: pictures.path)
-            ? try JSONDecoder().decode([String: Picture].self, from: Data(contentsOf: pictures)) : [:]
         return StarterPages(
-            kind: kind, pages: pages, items: own.items ?? [], events: own.events ?? [], picture: credits[kind])
+            kind: kind, pages: pages, items: own.items ?? [], events: own.events ?? [],
+            picture: try pictures(templateDirectory: templateDirectory)[kind])
     }
 
     /// The folder with a photo for each kind, relative to the template: `<kind>.avif`, and
     /// `credits.json`. A new site gets only its own.
     private static let picturesPath = "integrations/site-kinds/pictures"
+
+    /// The photo of each kind that has one, by the kind's id.
+    static func pictures(templateDirectory: URL) throws -> [String: Picture] {
+        let file = templateDirectory.appendingPathComponent("\(picturesPath)/credits.json")
+        guard FileManager.default.fileExists(atPath: file.path) else { return [:] }
+        return try JSONDecoder().decode([String: Picture].self, from: Data(contentsOf: file))
+    }
 
     /// The photo of a kind, relative to the template. A kind with no photo yet has no such file.
     public static func picturePath(kind: String) -> String { "\(picturesPath)/\(kind).avif" }

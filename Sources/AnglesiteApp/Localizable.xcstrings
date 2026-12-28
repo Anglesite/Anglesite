@@ -6656,6 +6656,9 @@
     "Photos" : {
 
     },
+    "Photos for New Sites" : {
+
+    },
     "Physical goods" : {
 
     },
@@ -8834,6 +8837,9 @@
 
     },
     "The purchase may have gone through. Check the Domains page of your Cloudflare dashboard before you try again." : {
+
+    },
+    "The photos are cropped and made smaller." : {
 
     },
     "The record is still there." : {

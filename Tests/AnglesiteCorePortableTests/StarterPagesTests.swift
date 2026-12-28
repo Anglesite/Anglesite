@@ -234,6 +234,18 @@ struct StarterPagesTests {
         }
     }
 
+    @Test("the app's credits have each photo, with its author and links")
+    func photoCredits() throws {
+        let credits = try StarterPhotoCredit.load(templateDirectory: Self.template)
+        #expect(Set(credits.map(\.id)) == Set(try StarterPages.pictures(templateDirectory: Self.template).keys))
+        #expect(credits.count > 90)
+        for credit in credits {
+            #expect(!credit.title.isEmpty && !credit.author.isEmpty, "\(credit.id)")
+            #expect(credit.source?.scheme == "https", "\(credit.id)")
+            #expect((credit.licenseURL == nil) == (credit.license == "Public domain"), "\(credit.id)")
+        }
+    }
+
     @Test("REUSE.toml has each photo under the license that its credit names")
     func pictureLicenses() throws {
         let reuse = try String(contentsOf: Self.template.deletingLastPathComponent().deletingLastPathComponent()
