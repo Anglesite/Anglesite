@@ -26,6 +26,7 @@ import {
   checkServerBuild,
   checkPublicPII,
   profileContacts,
+  publishedContacts,
   partitionIssues,
   STRICT_EXEMPT_CATEGORIES,
 } from "./pre-deploy-check";
@@ -1490,7 +1491,7 @@ test("profileContacts: the profile's email and phone number, and nothing from a 
 });
 
 /** The PII findings of a static site whose feed names its author, with `profile` as its profile. */
-async function feedAuthorFindings(profile: string | null, footer = ""): Promise<Array<{ category: string; file?: string; remediation?: string }>> {
+async function feedAuthorFindings(profile: string | null, footer = "", about: string | null = null): Promise<Array<{ category: string; file?: string; remediation?: string }>> {
   const site = await mkdtemp(join(tmpdir(), "pdc-feed-"));
   try {
     const files: Record<string, string> = {
@@ -1501,6 +1502,7 @@ async function feedAuthorFindings(profile: string | null, footer = ""): Promise<
       "dist/.well-known/keybase.txt": '{ "ctime": 1715712598, "expire_in": 504576000 }\n',
     };
     if (profile !== null) files["src/data/profile.json"] = profile;
+    if (about !== null) files["src/pages/about.md"] = about;
     for (const [path, content] of Object.entries(files)) {
       await mkdir(join(site, path, ".."), { recursive: true });
       await writeFile(join(site, path), content);
@@ -1528,7 +1530,39 @@ test("the profile's phone number passes in the footer that shows it, and no othe
   assert.deepEqual(await feedAuthorFindings('{"email":"me@example.com","telephone":"408-555-1234"}', footer), []);
   const failures = await feedAuthorFindings('{"email":"me@example.com","telephone":"408-555-9999"}', footer);
   assert.deepEqual(failures.map((f) => [f.category, f.file]), [["pii-phone", "dist/index.html"]]);
-  assert.match(failures[0].remediation ?? "", /"telephone" in src\/data\/profile\.json/);
+  assert.match(failures[0].remediation ?? "", /About page in Anglesite and enter it as the business's telephone/);
+});
+
+/** An About page as the app writes it, with its business details. */
+const aboutPage = (telephone: string, type = "businessProfile") =>
+  `---\nlayout: ../layouts/BaseLayout.astro\ntitle: "About"\ntype: ${type}\nname: "Juniper Table"\ntelephone: ${telephone}\nhours: []\n---\n\nCall me at home: 408-555-7777\n`;
+
+test("publishedContacts: the About page's business telephone counts in each usual form, and nothing else there does", () => {
+  const phones = (about: string | null, profile: string | null = null) => [...publishedContacts(profile, about).phones];
+  for (const telephone of ['"408-555-1234"', "'(408) 555-1234'", "+1 408 555 1234", '"408.555.1234 ext. 56"', "4085551234", '"408 555 1234" # shop']) {
+    assert.deepEqual(phones(aboutPage(telephone)), ["4085551234"], telephone);
+    assert.deepEqual(phones(aboutPage(telephone).replaceAll("\n", "\r\n")), ["4085551234"], telephone);
+  }
+  for (const about of [null, "", aboutPage('""'), aboutPage('"408-555-1234"', "page"), aboutPage('"555-1234"'),
+    'Text\n---\ntype: businessProfile\ntelephone: "408-555-1234"\n---\n', '---\ntype: businessProfile\n---\ntelephone: 408-555-1234\n']) {
+    assert.deepEqual(phones(about), [], String(about));
+  }
+  assert.deepEqual(phones(aboutPage('"408-555-1234"'), '{"telephone":"209-555-0142"}'), ["2095550142", "4085551234"]);
+  assert.deepEqual([...publishedContacts('{"email":"me@example.com"}', aboutPage('""')).emails], ["me@example.com"]);
+});
+
+test("the business telephone on the About page passes where the site shows it, and another number still stops the publish", async () => {
+  // What VisitDetails.astro renders.
+  const block = (shown: string, call: string) => `<dl class="visit"><dt>Phone</dt><dd><a href="tel:${call}">${shown}</a></dd></dl>`;
+  const profile = '{"email":"me@example.com"}';
+  for (const shown of ["408-555-1234", "(408) 555-1234", "408.555.1234", "+1 408-555-1234", "4085551234"]) {
+    const call = shown.replace(/(?!^\+)\D/g, "");
+    assert.deepEqual(await feedAuthorFindings(profile, block(shown, call), aboutPage(`"${shown}"`)), [], shown);
+  }
+  for (const about of [aboutPage('"408-555-9999"'), aboutPage('""'), null]) {
+    const failures = await feedAuthorFindings(profile, block("408-555-1234", "4085551234"), about);
+    assert.deepEqual(failures.map((f) => [f.category, f.file]), [["pii-phone", "dist/index.html"]], String(about));
+  }
 });
 
 test("server-rendered build: a missing Worker entry fails instead of falling back to static checks", async () => {
