@@ -307,37 +307,45 @@ public struct StarterPages: Sendable, Equatable {
         if let blog = pages.first(where: { $0.path == "/blog/" }), let label = blog.label {
             let path = "src/pages/blog/index.astro"
             files[path] = try? String(contentsOf: templateDirectory.appendingPathComponent(path), encoding: .utf8)
-                .replacingOccurrences(of: #"title="Blog""#, with: #"title="\#(Self.attribute(label))""#)
+                .replacingOccurrences(of: #"title="Blog""#, with: ContentScaffold.componentProp("title", label))
                 .replacingOccurrences(of: "<h1>Blog</h1>", with: "<h1>\(Self.markup(label))</h1>")
                 // Not "nothing new": on a page of outages or alerts that would be a claim.
                 .replacingOccurrences(of: "The first post is on its way.", with: label == "Blog" ? "The first post is on its way." : "Nothing is written here yet.")
         }
         if let picture { files["src/data/picture-credits.json"] = pictureCredits(picture) }
         files["src/data/first-links.json"] = Self.menu(for: pages)
-        for path in blankSitePages where files[path] == nil {
-            try? FileManager.default.removeItem(at: sourceDirectory.appendingPathComponent(path))
-        }
-        for (path, text) in files {
-            let file = sourceDirectory.appendingPathComponent(path)
-            try FileManager.default.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
-            try text.write(to: file, atomically: true, encoding: .utf8)
-        }
-        var written = Array(files.keys)
         var copies: [String: String] = [:]
         if hasForm { copies["src/components/ContactForm.astro"] = "integrations/components/ContactForm.astro" }
         if picture != nil {
             copies["public\(pictureAddress)"] = Self.picturePath(kind: kind)
             copies["src/components/PictureCredits.astro"] = "integrations/components/PictureCredits.astro"
         }
-        for (path, original) in copies {
-            let destination = sourceDirectory.appendingPathComponent(path)
-            guard !FileManager.default.fileExists(atPath: destination.path) else { continue }
-            try FileManager.default.createDirectory(
-                at: destination.deletingLastPathComponent(), withIntermediateDirectories: true)
-            try FileManager.default.copyItem(at: templateDirectory.appendingPathComponent(original), to: destination)
-            written.append(path)
+        func isInSite(_ path: String) -> Bool {
+            FileManager.default.fileExists(atPath: sourceDirectory.appendingPathComponent(path).path)
         }
-        return written.sorted()
+        copies = copies.filter { !isInSite($0.key) }
+        // When a write fails, the new files go again and the site stays the blank one. So those come
+        // first, then the blank site's files that get other text, its home page at the end.
+        let added = files.keys.filter { !isInSite($0) } + copies.keys
+        let replaced = files.keys.filter { !added.contains($0) }.sorted { $1 == "src/pages/index.astro" && $0 != $1 }
+        do {
+            for path in added + replaced {
+                let file = sourceDirectory.appendingPathComponent(path)
+                try FileManager.default.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
+                if let original = copies[path] {
+                    try FileManager.default.copyItem(at: templateDirectory.appendingPathComponent(original), to: file)
+                } else {
+                    try files[path]?.write(to: file, atomically: true, encoding: .utf8)
+                }
+            }
+        } catch {
+            for path in added { try? FileManager.default.removeItem(at: sourceDirectory.appendingPathComponent(path)) }
+            throw error
+        }
+        for path in blankSitePages where files[path] == nil {
+            try? FileManager.default.removeItem(at: sourceDirectory.appendingPathComponent(path))
+        }
+        return (added + replaced).sorted()
     }
 
     /// The files of the blank site that a starter has no use for: its page about IndieWeb steps, its
@@ -345,7 +353,7 @@ public struct StarterPages: Sendable, Equatable {
     private var blankSitePages: [String] {
         let names = Set(pages.filter { !$0.sections.isEmpty }.map(Self.fileName) + ["about", "indiemark"])
         return names.sorted().flatMap { ["src/pages/\($0).astro", "src/pages/\($0).md", "src/owner-notes/\($0).md"] }
-            + ["src/content/blog/make-this-site-yours.md"]
+            + ["src/owner-notes/home.md", "src/owner-notes/indieweb.md", "src/content/blog/make-this-site-yours.md"]
     }
 
     /// The page's file in `src/pages/`, without `.astro`.
@@ -353,10 +361,17 @@ public struct StarterPages: Sendable, Equatable {
         page.path == "/" ? "index" : page.path.trimmingCharacters(in: CharacterSet(charactersIn: "/"))
     }
 
+    /// The links in the header: the starter's pages, then the way to what the owner writes. The header
+    /// shows the blog when it has a post, and the timeline when the site has that page
+    /// (``SitePageSets``), so a new site has neither.
     private static func menu(for pages: [Page]) -> String {
-        let links = pages.compactMap { page in
+        var links = pages.compactMap { page in
             page.label.map { "  { \"path\": \(json(page.path)), \"label\": \(json($0)) }" }
         }
+        if !pages.contains(where: { $0.path == "/blog/" }) {
+            links.append(#"  { "path": "/blog/", "label": "Blog", "needs": "blog" }"#)
+        }
+        links.append(#"  { "path": "/timeline/", "label": "Timeline" }"#)
         return "[\n" + links.joined(separator: ",\n") + "\n]\n"
     }
 
@@ -398,7 +413,7 @@ public struct StarterPages: Sendable, Equatable {
             \((imports + marker).joined(separator: "\n"))
             ---
 
-            <BaseLayout title="\(Self.attribute(page.title))" description="\(Self.attribute(page.description))">
+            <BaseLayout \(ContentScaffold.componentProp("title", page.title)) \(ContentScaffold.componentProp("description", page.description))>
             \(body.map { Self.indented($0, by: 2) }.joined(separator: "\n"))
             </BaseLayout>
 
@@ -411,9 +426,9 @@ public struct StarterPages: Sendable, Equatable {
             "<section \(attributes)>\n" + lines.map { Self.indented($0, by: 2) }.joined(separator: "\n") + "\n</section>"
         }
         func list(_ name: String, _ heading: String?, _ limit: (String, Int?), _ empty: String) -> (String, String) {
-            let heading = heading.map { #" heading="\#(Self.attribute($0))""# } ?? ""
+            let heading = heading.map { " " + ContentScaffold.componentProp("heading", $0) } ?? ""
             let limit = limit.1.map { " \(limit.0)={\($0)}" } ?? ""
-            return (#"<\#(name)\#(heading)\#(limit) empty="\#(Self.attribute(empty))" />"#, name)
+            return ("<\(name)\(heading)\(limit) \(ContentScaffold.componentProp("empty", empty)) />", name)
         }
         switch section {
         case .hero(let heading, let text, let actions):
@@ -447,7 +462,7 @@ public struct StarterPages: Sendable, Equatable {
             return (block(#"class="section" data-section="hours""#, ["<h2>\(Self.markup(heading))</h2>", "<VisitDetails />"]), "VisitDetails")
         case .form(let heading, let text, let button):
             return (block(#"class="section" data-section="form""#, ["<h2>\(Self.markup(heading))</h2>"] + paragraphs(text)
-                + [#"<ContactForm provider="cloudflare" buttonText="\#(Self.attribute(button))" />"#]), "ContactForm")
+                + ["<ContactForm provider=\"cloudflare\" \(ContentScaffold.componentProp("buttonText", button)) />"]), "ContactForm")
         }
     }
 
@@ -504,6 +519,7 @@ public struct StarterPages: Sendable, Equatable {
         return (try? encoder.encode(text)).map { String(decoding: $0, as: UTF8.self) } ?? "\"\""
     }
 
+    /// The value of an attribute of an HTML element. A component's is ``ContentScaffold/componentProp(_:_:)``.
     private static func attribute(_ text: String) -> String {
         text.replacingOccurrences(of: "&", with: "&amp;").replacingOccurrences(of: "\"", with: "&quot;")
     }

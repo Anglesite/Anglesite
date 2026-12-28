@@ -162,6 +162,21 @@ struct NewSiteStartersTests {
         #expect(model.draft.themeID == "neon")
     }
 
+    @Test("a design is built as itself after a theme was picked for an EmDash site")
+    func designAfterEmDash() async throws {
+        let model = try model()
+        model.choose(.design("cactus"))
+        model.draft.siteKind = .emdash
+        model.showThemes()
+        model.chooseTheme(id: "friendly")
+        model.back()
+        model.draft.siteKind = .anglesite
+        #expect(model.choice == .design("cactus") && model.canCreate && !model.asksForTheme)
+        model.settleTheme()
+        #expect(model.draft.themeID == "cactus")
+        #expect(model.draft.siteType == SiteType(rawValue: try #require(model.catalog.theme(id: "cactus")?.category)))
+    }
+
     @Test("with no kinds the window offers the blank site alone")
     func noKinds() throws {
         let model = NewSiteWizardModel(

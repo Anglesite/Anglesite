@@ -37,8 +37,8 @@ public enum HomepageWriter {
 
     /// Returns `source` with the template's placeholder title, `<h1>`, description, and intro
     /// paragraph replaced by the owner's text. Pure string transform (no I/O) so it is directly
-    /// testable; inputs are whitespace-trimmed and HTML-escaped for their target context
-    /// (attribute vs. element text). An empty headline or blurb leaves the corresponding
+    /// testable; inputs are whitespace-trimmed and written for their target context (a component's
+    /// prop vs. element text). An empty headline or blurb leaves the corresponding
     /// template text in place rather than writing an empty element; the meta description takes
     /// the blurb, falling back to the tagline when the blurb is empty.
     public static func fill(_ source: String, headline: String, blurb: String, tagline: String) -> String {
@@ -50,11 +50,11 @@ public enum HomepageWriter {
         let description = !b.isEmpty ? b : t
         for placeholders in [template, pack] {
             if !h.isEmpty {
-                out = out.replacingOccurrences(of: placeholders.title, with: #"title=""# + attr(h) + #"""#)
+                out = out.replacingOccurrences(of: placeholders.title, with: ContentScaffold.componentProp("title", h))
                 out = out.replacingOccurrences(of: placeholders.heading, with: "<h1>" + markup(h) + "</h1>")
             }
             if !description.isEmpty {
-                out = out.replacingOccurrences(of: placeholders.description, with: #"description=""# + attr(description) + #"""#)
+                out = out.replacingOccurrences(of: placeholders.description, with: ContentScaffold.componentProp("description", description))
             }
             if !b.isEmpty {
                 out = out.replacingOccurrences(of: placeholders.intro, with: "<p>" + markup(b) + "</p>")
@@ -77,12 +77,6 @@ public enum HomepageWriter {
         let src = try String(contentsOf: url, encoding: .utf8)
         try fill(src, headline: headline, blurb: blurb, tagline: tagline)
             .write(to: url, atomically: true, encoding: .utf8)
-    }
-
-    /// Escape for a double-quoted HTML attribute.
-    private static func attr(_ s: String) -> String {
-        s.replacingOccurrences(of: "&", with: "&amp;")
-         .replacingOccurrences(of: "\"", with: "&quot;")
     }
 
     /// Escape for HTML text content.

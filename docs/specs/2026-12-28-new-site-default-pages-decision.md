@@ -53,7 +53,8 @@ With the first event, the app also writes `TIME_ZONE` in `.site-config` on a sit
 event's times are in UTC in its file, and visitors read them in the owner's time zone.
 
 The home page links to the timeline, and the timeline links to every entry. So visitors can find each
-list's entries without a menu.
+list's entries without a menu. A site that starts from a starter has other links on its home page, so
+its header has them: the timeline when the site has that page, and the blog when it has a post.
 
 The search page does not come to an EmDash site. Its articles are in EmDash and are rendered on
 request, and Pagefind indexes only pages that the build makes.

@@ -287,11 +287,18 @@ public final class NewSiteWizardModel {
     /// Site registered with no warnings — only then may the chooser open it immediately (else it stays put so warnings are read) (#229).
     public var didCompleteCleanly: Bool { completedSiteID != nil && !hasWarnings }
 
+    /// A design brings its own theme. The owner can have picked another one for an EmDash site before
+    /// they went back to this design.
+    func settleTheme() {
+        if draft.siteKind != .emdash, case .design(let id) = choice { chooseTheme(id: id) }
+    }
+
     /// Runs the scaffolder, accumulating progress. Returns the new site id on success.
     public func build(using scaffolder: SiteScaffolder) async -> String? {
         draft.emdashInstall = emdashInstallToConnect
         // The articles of an EmDash site come from EmDash, so it gets no starter pages.
         if draft.siteKind == .emdash { draft.starter = nil }
+        settleTheme()
         step = .building
         for await s in scaffolder.scaffold(draft) {
             progress.append(s)
