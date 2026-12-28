@@ -102,6 +102,8 @@ final class PlistEditorModel {
     /// Set when the profile exists but can't be read. The fields are then empty and disabled, so
     /// a save can't replace what is in the file.
     private(set) var businessDetailsLoadFailed = false
+    /// The fields whose value in the file has a form that the app can't show, so they can't be edited.
+    private(set) var unsupportedBusinessFields: Set<BusinessDetails.Field> = []
     /// The opening hours as one text, a line for each group of days.
     var businessHoursText: String {
         get { businessDetails.hours.joined(separator: "\n") }
@@ -607,14 +609,16 @@ final class PlistEditorModel {
                 licensingLoadFailed = true
             }
             do {
-                let details = try BusinessDetailsStore(sourceDirectory: sourceDirectory).load().trimmed
-                businessDetails = details
-                savedBusinessDetails = details
+                let (details, unsupported) = try BusinessDetailsStore(sourceDirectory: sourceDirectory).read()
+                businessDetails = details.trimmed
+                savedBusinessDetails = details.trimmed
+                unsupportedBusinessFields = unsupported
                 businessDetailsFailure = nil
                 businessDetailsLoadFailed = false
             } catch {
                 businessDetails = BusinessDetails()
                 savedBusinessDetails = BusinessDetails()
+                unsupportedBusinessFields = []
                 businessDetailsFailure = OwnerFacingCopy.failure(String(localized: "Couldn't read this site's business details. The file that holds them may be damaged."))
                 logLoadFailure(file: "profile.json", error: error)
                 businessDetailsLoadFailed = true
@@ -729,6 +733,7 @@ final class PlistEditorModel {
     }
 
     func checkExternalChange() async {
+        await refreshBusinessDetails()
         guard loadError == nil else { return }
         let url = file.url
         let known = lastModified
@@ -1015,11 +1020,20 @@ final class PlistEditorModel {
         defer { isSavingBusinessDetails = false }
         let sourceDirectory = sourceDirectory
         let details = businessDetails.trimmed
+        let loaded = savedBusinessDetails
+        guard details.unpublishableFields.isDisjoint(with: details.fields(changedFrom: loaded)) else {
+            // The box says beside the field what to enter. This one also shows on the other tabs.
+            businessDetailsFailure = OwnerFacingCopy.failure(String(localized: "Anglesite didn't save your business details. Correct the phone number or the email address first."))
+            return false
+        }
         do {
-            try await Task.detached(priority: .userInitiated) {
-                try BusinessDetailsStore(sourceDirectory: sourceDirectory).save(details)
+            let onDisk = try await Task.detached(priority: .userInitiated) {
+                let store = BusinessDetailsStore(sourceDirectory: sourceDirectory)
+                try store.save(details, changedFrom: loaded)
+                return try store.read()
             }.value
             savedBusinessDetails = details
+            takeBusinessDetails(onDisk)
             await commitSettings([BusinessDetailsStore.relativePath], "anglesite: update business details").value
             return true
         } catch {
@@ -1030,6 +1044,32 @@ final class PlistEditorModel {
                 error: error)
             return false
         }
+    }
+
+    /// Shows what a sync or another editor changed in the profile while Settings is open. A field that
+    /// the owner has edited keeps the owner's text.
+    private func refreshBusinessDetails() async {
+        guard loadError == nil, !isLoading, !isSavingBusinessDetails else { return }
+        let sourceDirectory = sourceDirectory
+        let onDisk = try? await Task.detached(priority: .userInitiated) {
+            try BusinessDetailsStore(sourceDirectory: sourceDirectory).read()
+        }.value
+        // A file that can't be read stays the business of `load()` and of the next save.
+        guard let onDisk, !isLoading, !isSavingBusinessDetails else { return }
+        if businessDetailsLoadFailed {
+            businessDetailsLoadFailed = false
+            businessDetailsFailure = nil
+        }
+        takeBusinessDetails(onDisk)
+    }
+
+    private func takeBusinessDetails(_ onDisk: (details: BusinessDetails, unsupported: Set<BusinessDetails.Field>)) {
+        let details = onDisk.details.trimmed
+        let edited = businessDetails.trimmed.fields(changedFrom: savedBusinessDetails)
+        businessDetails = businessDetails.taking(
+            details.fields(changedFrom: savedBusinessDetails).subtracting(edited), from: details)
+        savedBusinessDetails = details
+        unsupportedBusinessFields = onDisk.unsupported
     }
 
     @discardableResult

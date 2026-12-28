@@ -56,6 +56,61 @@ struct PlistEditorModelBusinessDetailsTests {
             hours: ["Tuesday to Friday, 5 PM to 10 PM", "Saturday, 4 PM to 11 PM"]))
     }
 
+    private func write(_ profile: String, for model: PlistEditorModel) throws {
+        try profile.write(
+            to: model.sourceDirectory.appendingPathComponent(BusinessDetailsStore.relativePath),
+            atomically: true, encoding: .utf8)
+    }
+
+    @Test("a change on disk shows when the window gets the focus, and the owner's edit stays")
+    func changedOnDisk() async throws {
+        let model = try makeModel(profile: #"{"email": "old@example.com"}"#)
+        await model.load()
+        model.businessDetails.telephone = "209-555-0142"
+        try write(#"{"email": "new@example.com", "telephone": "209-555-0199"}"#, for: model)
+        await model.checkExternalChange()
+        #expect(model.businessDetails == BusinessDetails(telephone: "209-555-0142", email: "new@example.com"))
+        #expect(model.isBusinessDetailsDirty)
+    }
+
+    @Test("a save keeps an address that changed on disk, and shows it")
+    func changedOnDiskBeforeSave() async throws {
+        let model = try makeModel(profile: #"{"email": "old@example.com"}"#)
+        await model.load()
+        model.businessDetails.telephone = "209-555-0142"
+        try write(#"{"email": "new@example.com"}"#, for: model)
+        #expect(await model.saveBusinessDetails())
+        let expected = BusinessDetails(telephone: "209-555-0142", email: "new@example.com")
+        #expect(model.businessDetails == expected)
+        #expect(!model.isBusinessDetailsDirty)
+        #expect(try BusinessDetailsStore(sourceDirectory: model.sourceDirectory).load() == expected)
+    }
+
+    @Test("two phone numbers in one field don't save, and the text stays for the owner to correct")
+    func twoNumbers() async throws {
+        let model = try makeModel()
+        await model.load()
+        model.businessDetails.telephone = "209-555-0142 or 209-555-0199"
+        #expect(await !model.saveBusinessDetails())
+        #expect(model.businessDetailsError != nil)
+        #expect(model.isBusinessDetailsDirty)
+        model.businessDetails.telephone = "209-555-0142"
+        #expect(await model.saveBusinessDetails())
+        #expect(model.businessDetailsError == nil)
+    }
+
+    @Test("hours that the app can't show are locked, and stay in the file")
+    func unsupportedHours() async throws {
+        let model = try makeModel(profile: #"{"hours": "Mon-Fri 9-5"}"#)
+        await model.load()
+        #expect(model.unsupportedBusinessFields == [.hours])
+        model.businessDetails.telephone = "209-555-0142"
+        #expect(await model.saveBusinessDetails())
+        #expect(try String(
+            contentsOf: model.sourceDirectory.appendingPathComponent(BusinessDetailsStore.relativePath),
+            encoding: .utf8) == #"{"hours": "Mon-Fri 9-5", "telephone": "209-555-0142"}"#)
+    }
+
     @Test("a damaged profile shows an error, and nothing replaces it")
     func damagedProfile() async throws {
         let model = try makeModel(profile: "{ not json")

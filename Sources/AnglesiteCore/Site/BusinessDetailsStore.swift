@@ -39,11 +39,52 @@ public struct BusinessDetails: Sendable, Equatable {
         self.hours = hours
     }
 
-    /// The text fields with the key that each has in the file.
-    static let textFields: [(key: String, path: WritableKeyPath<BusinessDetails, String> & Sendable)] = [
-        ("name", \.name), ("telephone", \.telephone), ("email", \.email), ("streetAddress", \.streetAddress),
-        ("locality", \.locality), ("region", \.region), ("postalCode", \.postalCode),
+    /// One line of the business details, by its key in the file.
+    public enum Field: String, Sendable, CaseIterable {
+        case name, telephone, email, streetAddress, locality, region, postalCode, hours
+    }
+
+    /// The text fields.
+    static let textFields: [(field: Field, path: WritableKeyPath<BusinessDetails, String> & Sendable)] = [
+        (.name, \.name), (.telephone, \.telephone), (.email, \.email), (.streetAddress, \.streetAddress),
+        (.locality, \.locality), (.region, \.region), (.postalCode, \.postalCode),
     ]
+
+    /// The fields whose value isn't the same as in `other`.
+    public func fields(changedFrom other: BusinessDetails) -> Set<Field> {
+        var changed = Set(Self.textFields.filter { self[keyPath: $0.path] != other[keyPath: $0.path] }.map(\.field))
+        if hours != other.hours { changed.insert(.hours) }
+        return changed
+    }
+
+    /// These details with the value of each of `fields` from `other`.
+    public func taking(_ fields: Set<Field>, from other: BusinessDetails) -> BusinessDetails {
+        var copy = self
+        for (field, path) in Self.textFields where fields.contains(field) {
+            copy[keyPath: path] = other[keyPath: path]
+        }
+        if fields.contains(.hours) { copy.hours = other.hours }
+        return copy
+    }
+
+    /// The fields that don't hold what the publish check can let pass: one phone number, and one
+    /// bare email address (`profileContacts` in the template's `scripts/pre-deploy-check.ts`). It
+    /// would stop the site on every page, because every page shows them.
+    public var unpublishableFields: Set<Field> {
+        let details = trimmed
+        var fields: Set<Field> = []
+        // Digits with the usual separators, up to the 15 of the longest number in the world, then
+        // perhaps an extension.
+        let phone = /\+?[\d\s().\/\-\u{2010}-\u{2015}]+(?:(?:ext\.?|x|#)\s*\d+)?/.ignoresCase()
+        let number = details.telephone.prefix { !"xe#".contains($0.lowercased()) }.filter(\.isNumber)
+        if !details.telephone.isEmpty, details.telephone.wholeMatch(of: phone) == nil || !(3...15).contains(number.count) {
+            fields.insert(.telephone)
+        }
+        if !details.email.isEmpty, details.email.wholeMatch(of: /[^\s@,;:<>"]+@[^\s@,;:<>"]+\.[^\s@,;:<>".]+/) == nil {
+            fields.insert(.email)
+        }
+        return fields
+    }
 
     /// The same details without the space around each value and without empty lines of hours.
     public var trimmed: BusinessDetails {
@@ -58,8 +99,8 @@ public struct BusinessDetails: Sendable, Equatable {
 
 /// Reads and writes ``BusinessDetails`` in the site's profile, `Source/src/data/profile.json`.
 ///
-/// The file can also hold a person's profile, or keys that the app doesn't know. Those stay as they
-/// are: a save changes only the keys of ``BusinessDetails``.
+/// The file can also hold a person's profile, or keys that the app doesn't know. A save changes only
+/// the values that the owner changed, and leaves the rest of the text as it is.
 public struct BusinessDetailsStore: Sendable {
     /// The profile's path in the site's `Source/`.
     public static let relativePath = "src/data/profile.json"
@@ -78,45 +119,69 @@ public struct BusinessDetailsStore: Sendable {
     ///
     /// - Throws: ``UnreadableProfile``, or the read error.
     public func load() throws -> BusinessDetails {
-        let profile = try readProfile() ?? [:]
-        var details = BusinessDetails()
-        for (key, path) in BusinessDetails.textFields {
-            // An owner or an import can write a phone number or a ZIP code without quotes.
-            details[keyPath: path] = (profile[key] as? String) ?? (profile[key] as? NSNumber)?.stringValue ?? ""
-        }
-        details.hours = (profile["hours"] as? [Any] ?? []).compactMap { $0 as? String }
-        return details
+        try read().details
     }
 
-    /// Saves the details and leaves every other key alone. An empty field takes its key out. A site
+    /// The site's details, and the fields whose value in the file has a form that the app can't
+    /// show, such as hours that aren't a list of lines. Such a field reads as empty, so the owner
+    /// must not edit it: a save would replace what is there.
+    ///
+    /// - Throws: ``UnreadableProfile``, or the read error.
+    public func read() throws -> (details: BusinessDetails, unsupported: Set<BusinessDetails.Field>) {
+        let profile = try profileText().flatMap { try JSONSerialization.jsonObject(with: Data($0.text.utf8)) as? [String: Any] } ?? [:]
+        var details = BusinessDetails()
+        var unsupported: Set<BusinessDetails.Field> = []
+        for (field, path) in BusinessDetails.textFields {
+            guard let value = profile[field.rawValue], !(value is NSNull) else { continue }
+            // An owner or an import can write a phone number or a ZIP code without quotes.
+            if let text = (value as? String) ?? (value as? NSNumber)?.stringValue {
+                details[keyPath: path] = text
+            } else {
+                unsupported.insert(field)
+            }
+        }
+        if let value = profile[BusinessDetails.Field.hours.rawValue], !(value is NSNull) {
+            if let lines = value as? [String] { details.hours = lines } else { unsupported.insert(.hours) }
+        }
+        return (details, unsupported)
+    }
+
+    /// Saves the values that the owner changed, and leaves everything else in the file as it is, also
+    /// a value that something else changed since `loaded`. An empty field takes its key out. A site
     /// with no profile gets none for details that are all empty, because a profile puts the owner's
     /// card on every page.
     ///
+    /// - Parameters:
+    ///   - details: The details as the owner has them now.
+    ///   - loaded: The details that the owner started from.
     /// - Returns: Whether the file changed.
     /// - Throws: ``UnreadableProfile``, or the read or write error.
     @discardableResult
-    public func save(_ details: BusinessDetails) throws -> Bool {
+    public func save(_ details: BusinessDetails, changedFrom loaded: BusinessDetails) throws -> Bool {
         let details = details.trimmed
-        guard try load() != details else { return false }
-        var profile = try readProfile() ?? ["type": "businessProfile"]
-        for (key, path) in BusinessDetails.textFields {
+        let changed = details.fields(changedFrom: loaded.trimmed)
+        let old = try profileText()
+        guard !changed.isEmpty, old != nil || details != BusinessDetails(),
+              var profile = old ?? JSONObjectText("{\n  \"type\": \"businessProfile\"\n}\n") else { return false }
+        for (field, path) in BusinessDetails.textFields where changed.contains(field) {
             let value = details[keyPath: path]
-            profile[key] = value.isEmpty ? nil : value
+            if value.isEmpty { profile.remove(field.rawValue) } else { try profile.set(field.rawValue, to: value) }
         }
-        profile["hours"] = details.hours.isEmpty ? nil : details.hours
-        var data = try JSONSerialization.data(
-            withJSONObject: profile, options: [.prettyPrinted, .sortedKeys, .withoutEscapingSlashes])
-        data.append(0x0A)
+        if changed.contains(.hours) {
+            let key = BusinessDetails.Field.hours.rawValue
+            if details.hours.isEmpty { profile.remove(key) } else { try profile.set(key, to: details.hours) }
+        }
+        guard profile.text != old?.text else { return false }
         try FileManager.default.createDirectory(
             at: fileURL.deletingLastPathComponent(), withIntermediateDirectories: true)
-        try data.write(to: fileURL, options: .atomic)
+        try Data(profile.text.utf8).write(to: fileURL, options: .atomic)
         return true
     }
 
     /// `nil` for a site with no profile.
-    private func readProfile() throws -> [String: Any]? {
+    private func profileText() throws -> JSONObjectText? {
         guard FileManager.default.fileExists(atPath: fileURL.path) else { return nil }
-        guard let profile = try? JSONSerialization.jsonObject(with: Data(contentsOf: fileURL)) as? [String: Any] else {
+        guard let text = String(data: try Data(contentsOf: fileURL), encoding: .utf8), let profile = JSONObjectText(text) else {
             throw UnreadableProfile()
         }
         return profile
