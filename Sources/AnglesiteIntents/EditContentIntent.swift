@@ -100,12 +100,21 @@ public struct EditContentIntent: AppIntent {
             return .result(dialog: IntentDialog(stringLiteral:
                 ContentDialogs.editAmbiguous(displayName: element.displayName)))
         }
+        // For an attribute, the site takes the selector's text as the text to replace, and would put
+        // the attribute's value in the place of the element's words. Without it, the site looks up the
+        // attribute's own value.
+        let target: JSONValue
+        if resolved.op == EditMessage.Op.replaceAttr {
+            target = .object(selectorDict.filter { $0.key != "textContent" })
+        } else {
+            target = selector
+        }
 
         // 2. Dry-run: compute the would-be change without writing.
         let preview = await bridge.applyEdit(
             siteID: element.siteID,
             filePath: element.pagePath,
-            selector: selector,
+            selector: target,
             op: resolved.op,
             value: resolved.value,
             dryRun: true
@@ -156,7 +165,7 @@ public struct EditContentIntent: AppIntent {
         let reply = await bridge.applyEdit(
             siteID: element.siteID,
             filePath: element.pagePath,
-            selector: selector,
+            selector: target,
             op: resolved.op,
             value: resolved.value
         )

@@ -87,11 +87,15 @@ public struct VisibleElementReport: Sendable, Equatable {
     /// The element that the owner selected in the block editor, whatever its kind, or `nil` when
     /// nothing is selected. When it is also one of ``elements``, both have the same id.
     public let selected: VisibleElement?
+    /// Rises with each report from the page. Reports can finish out of order, so a consumer leaves out
+    /// one that is older than the newest it has seen. `nil` when the page didn't say.
+    public let revision: Double?
 
     /// Wraps an element list — used by tests and by ``decode(from:)`` on success.
-    public init(elements: [VisibleElement], selected: VisibleElement? = nil) {
+    public init(elements: [VisibleElement], selected: VisibleElement? = nil, revision: Double? = nil) {
         self.elements = elements
         self.selected = selected
+        self.revision = revision
     }
 
     /// Report-level decode failure shape. Each case pins down *where* a malformed payload went
@@ -136,11 +140,13 @@ public struct VisibleElementReport: Sendable, Equatable {
             case .failure(let err): return .failure(.malformedElement(index: i, error: err))
             }
         }
+        let revision = numberValue(dict["revision"])
         guard let rawSelected = dict["selected"], !(rawSelected is NSNull) else {
-            return .success(VisibleElementReport(elements: elements))
+            return .success(VisibleElementReport(elements: elements, revision: revision))
         }
         switch VisibleElement.decode(from: rawSelected) {
-        case .success(let selected): return .success(VisibleElementReport(elements: elements, selected: selected))
+        case .success(let selected):
+            return .success(VisibleElementReport(elements: elements, selected: selected, revision: revision))
         case .failure(let error): return .failure(.malformedSelection(error))
         }
     }

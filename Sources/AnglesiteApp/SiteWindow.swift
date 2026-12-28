@@ -2285,8 +2285,9 @@ struct SiteWindow: View {
                 // The old page, with any open 3D DOM exploder, is gone once a navigation commits
                 // (#1999). Commit rather than finish, so a navigation that fails after commit
                 // still resets View ▸ Collapse DOM to Explode DOM.
-                onPreviewCommitted: { [preview = model.preview] in
+                onPreviewCommitted: { [preview = model.preview, weak annotationProvider = model.annotationProvider] in
                     preview.previewDidCommitNavigation()
+                    annotationProvider?.clear()
                 },
                 // Hidden with the Debug Pane menu: no handler, no exploder messages (#1999).
                 domExploderEnabled: debugPaneEnabled,

@@ -93,6 +93,30 @@ struct EditContentIntentFlowTests {
         #expect(await interpreter.text == "Hi, and welcome to the bakery.")
     }
 
+    @Test("an attribute change doesn't name the element's words, which the site would replace")
+    func attributeLeavesTextOut() async throws {
+        actor SelectorRouter: EditRouter {
+            private(set) var selectors: [JSONValue?] = []
+            func apply(_ m: EditMessage) async -> EditReply {
+                selectors.append(m.selector)
+                return EditReply(id: m.id, status: m.dryRun ? .preview : .applied, message: nil)
+            }
+        }
+        let router = SelectorRouter()
+        let edit = InterpretedEdit(
+            kind: .attribute, newText: nil, attributeName: "href", attributeValue: "/menu", styleProperty: nil,
+            styleValue: nil, summary: "s")
+        try await IntentEditBridgeOverride.$scoped.withValue(Self.bridge(router)) {
+            try await EditInterpreterOverride.$scoped.withValue(StubInterpreter(edit: edit)) {
+                try await ConfirmationOverride.$scoped.withValue(.confirm) {
+                    _ = try await Self.fixtureIntent().perform()
+                }
+            }
+        }
+        let expected = JSONValue.object(["tag": .string("h1"), "classes": .array([]), "nthChild": .int(1)])
+        #expect(await router.selectors == [expected, expected])
+    }
+
     @Test("decline path: dry-run happens, apply never does")
     func declinePath() async throws {
         let r = PhaseRouter()

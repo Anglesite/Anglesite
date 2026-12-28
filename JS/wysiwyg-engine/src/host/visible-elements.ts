@@ -44,6 +44,9 @@ export interface VisibleElement {
 
 export interface VisibleElementReport {
   type: "anglesite:visible-elements";
+  /** Rises with each report, on the next page too. The host handles messages in no fixed order, so it
+   *  leaves out one that is older than the newest it has seen. */
+  revision: number;
   elements: VisibleElement[];
   /** The element that the owner selected in the block editor, whatever its kind. Absent when nothing
    *  is selected. Its `text` and its selector's `textContent` are longer than the others', because
@@ -163,6 +166,7 @@ function shapeSelected(el: Element, pagePath: string): VisibleElement {
   return out;
 }
 
+let lastRevision = 0;
 let findSelected: () => Element | null = () => null;
 let emitReport: () => void = () => {};
 
@@ -305,11 +309,16 @@ export function installVisibleElementsReporter(): void {
     // count as changes). Rects-only changes between reports don't trigger a re-emit; the
     // next mutation / resize will get a fresh batch when geometry actually matters. The selected
     // element counts with its rect and text: Siri asks for it by itself.
-    const report: VisibleElementReport = { type: "anglesite:visible-elements", elements };
+    const report: VisibleElementReport = {
+      type: "anglesite:visible-elements",
+      revision: Math.max(lastRevision + 1, Date.now()),
+      elements,
+    };
     if (selected) report.selected = shapeSelected(selected, location.pathname);
     const key = elements.map((e) => e.id).sort().join(",") + JSON.stringify(report.selected ?? null);
     if (key === lastEmittedKey) return;
     lastEmittedKey = key;
+    lastRevision = report.revision;
     sentSelected = !!selected;
     postVisibleElements(report);
   }

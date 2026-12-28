@@ -332,7 +332,8 @@ describe("reportSelectedElement", () => {
     reportSelectedElement(null);
     reportSelectedElement(null);
     expect(reports()).toHaveLength(2);
-    expect(reports()[1]).toEqual({ type: "anglesite:visible-elements", elements: [] });
+    expect(reports()[1]).toEqual({ type: "anglesite:visible-elements", revision: expect.any(Number), elements: [] });
+    expect(reports()[1]!.revision).toBeGreaterThan(reports()[0]!.revision);
   });
 });
 

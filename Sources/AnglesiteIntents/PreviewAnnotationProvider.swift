@@ -38,6 +38,10 @@ public final class PreviewAnnotationProvider: ElementEntityProviding, Sendable {
     private var elementsByID: [String: ElementEntity] = [:]
     /// The element that the owner selected in the block editor, whether or not it is in `annotated`.
     public private(set) var selected: (rect: CGRect, entity: ElementEntity)?
+    /// The newest report's `VisibleElementReport.revision`.
+    private var newestRevision = -Double.infinity
+    /// Counts the updates that started, so that one that finishes late can see that it is old.
+    private var updateCount = 0
 
     /// Creates a provider bound to one site window. `graph` is the shared `SiteContentGraph`
     /// actor — injected (rather than reaching for a singleton) so tests can supply an isolated
@@ -55,7 +59,14 @@ public final class PreviewAnnotationProvider: ElementEntityProviding, Sendable {
     }
 
     /// Replace the annotation set and the selected element with those of `report`.
+    /// A report that is older than the newest one changes nothing, whichever of them finishes last.
     public func update(_ report: VisibleElementReport) async {
+        if let revision = report.revision {
+            guard revision > newestRevision else { return }
+            newestRevision = revision
+        }
+        updateCount += 1
+        let thisUpdate = updateCount
         let elements = report.elements
         let resolvedGraph = ContentGraphOverride.scoped ?? graph
         // Hoist the per-site image list out of the per-element loop. Each `resolve` call only
@@ -82,9 +93,19 @@ public final class PreviewAnnotationProvider: ElementEntityProviding, Sendable {
         let nextSelected = report.selected.map { (rect: Self.rect(of: $0), entity: elementEntity(for: $0)) }
         if let entity = nextSelected?.entity { nextElements[entity.id] = entity }
 
+        guard thisUpdate == updateCount else { return }
         annotated = nextAnnotated
         elementsByID = nextElements
         selected = nextSelected
+    }
+
+    /// Forgets the page. Call when the preview goes to another one: a page with nothing to report sends
+    /// no report, and Siri must not get an element that is no longer on the screen.
+    public func clear() {
+        updateCount += 1
+        annotated = []
+        elementsByID = [:]
+        selected = nil
     }
 
     /// Returns the entity at this element id, or `nil` if the id isn't in the latest report.

@@ -336,6 +336,22 @@ extension AppIntentsTests {
             #expect(provider.uiElements(forRequests: requests).map(\.state.isSelected) == [false, false])
         }
 
+        @Test("an older report that comes last changes nothing, and a cleared page has nothing selected")
+        func staleReports() async {
+            let provider = PreviewAnnotationProvider(siteID: AppIntentsTests.aSite, graph: SiteContentGraph())
+            let paragraph = AppIntentsTests.makeVisibleElement(id: "v-p", tag: "P", text: "Older")
+            let heading = AppIntentsTests.makeVisibleElement(id: "v-h", tag: "H1", text: "Newer")
+            await provider.update(VisibleElementReport(elements: [], selected: heading, revision: 2))
+            await provider.update(VisibleElementReport(elements: [], selected: paragraph, revision: 1))
+            #expect(provider.selected?.entity.text == "Newer")
+
+            provider.clear()
+            #expect(provider.selected == nil)
+            #expect(provider.annotations().isEmpty)
+            await provider.update(VisibleElementReport(elements: [], selected: paragraph, revision: 3))
+            #expect(provider.selected?.entity.text == "Older")
+        }
+
         @Test("Mixed .visible + .selected returns only visible matches")
         func uiElements_mixedRequestsReturnVisibleOnly() async {
             let graph = SiteContentGraph()

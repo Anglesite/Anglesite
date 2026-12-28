@@ -63,9 +63,12 @@ struct VisibleElementMessageTests {
         var body = validReport(elements: [])
         let unselected = try VisibleElementReport.decode(from: body).get()
         #expect(unselected.selected == nil)
+        #expect(unselected.revision == nil)
+        body["revision"] = 7
         body["selected"] = validElement(overrides: ["id": "v-9", "tag": "P"])
         let report = try VisibleElementReport.decode(from: body).get()
         #expect(report.selected?.id == "v-9")
+        #expect(report.revision == 7)
         body["selected"] = ["id": "v-9"]
         #expect(VisibleElementReport.decode(from: body) == .failure(.malformedSelection(.missingField("tag"))))
     }
