@@ -97,9 +97,11 @@ public enum SitePageSets {
             var recorded: [String] = []
             for set in missing where needed.contains(set.name) {
                 if !hasPage(at: set.name, sourceDirectory: sourceDirectory) {
-                    guard let files = filesToCopy(for: set, sourceDirectory: sourceDirectory, templateDirectory: templateDirectory)
-                    else { continue }
-                    for path in files {
+                    guard let files = files(
+                        for: set, templateDirectory: templateDirectory,
+                        notIn: { isFile($0, in: sourceDirectory) }) else { continue }
+                    // The page itself comes last: a pass that stops here finds the address free again.
+                    for path in files.filter({ !isPage($0, at: set.name) }) + files.filter({ isPage($0, at: set.name) }) {
                         let destination = sourceDirectory.appendingPathComponent(path)
                         try FileManager.default.createDirectory(
                             at: destination.deletingLastPathComponent(), withIntermediateDirectories: true)
@@ -141,7 +143,8 @@ public enum SitePageSets {
     /// Adds the pages that the site needs now, and saves them in the site's history in a commit of
     /// their own. Best-effort, because it follows a change that already succeeded. The preview and a
     /// publish read the site's history, so pages that can't be saved there are taken out again, and
-    /// the next content change, publish or open tries again.
+    /// the next content change, publish or open tries again. When the app quits before the commit, the
+    /// next pass commits the pages.
     public static func addNeededAndCommit(
         sourceDirectory: URL,
         templateDirectory: URL? = TemplateRuntime.resolve().url,
@@ -153,15 +156,41 @@ public enum SitePageSets {
         // One pass at a time, so that none skips a file that another is about to take out again. Not
         // the site's own turn: the commit takes that one itself, and would wait for this for ever.
         await SiteHistoryQueue.run(in: sourceDirectory.appendingPathComponent("src/pages")) {
-            guard let addition = try? add(
-                sourceDirectory: sourceDirectory, templateDirectory: templateDirectory, requested: []) else { return }
+            let addition = try? add(sourceDirectory: sourceDirectory, templateDirectory: templateDirectory, requested: [])
+            let unsaved = await unsavedFiles(sourceDirectory: sourceDirectory, templateDirectory: templateDirectory)
+            let paths = Set(addition?.paths ?? []).union(unsaved)
+            guard !paths.isEmpty else { return }
             let message = "feat: add the pages that this site's content needs"
-            guard await gitCommitBatch(sourceDirectory, addition.paths, message) == nil else { return }
+            guard await gitCommitBatch(
+                sourceDirectory, paths.union([WebsiteAnalyticsAsset.configRelativePath]).sorted(), message) == nil,
+                let addition else { return }
             remove(Array(addition.paths.dropLast()), from: sourceDirectory)
             try? SiteConfigFile.update(in: sourceDirectory) { contents in
                 contents = SiteConfigFile.upsert([(ledgerKey, addition.earlierSets.joined(separator: ","))], into: contents)
             }
         }
+    }
+
+    /// The files of the site's sets that its history doesn't have: the app quit before it could
+    /// commit them. Only files with the template's own text, so work that the owner didn't finish in
+    /// another app stays theirs to commit.
+    private static func unsavedFiles(sourceDirectory: URL, templateDirectory: URL) async -> [String] {
+        guard let config = try? WebsiteAnalyticsAsset.loadConfig(siteDirectory: sourceDirectory),
+              let added = ledger(in: config),
+              let uncommitted = await ExistingSiteMigrationCommitter.uncommittedPaths(sourceDirectory), !uncommitted.isEmpty
+        else { return [] }
+        func isUnsaved(_ path: String) -> Bool {
+            // A folder that is new as a whole is one path, with `/` at its end.
+            uncommitted.contains { $0 == path || ($0.hasSuffix("/") && path.hasPrefix($0)) }
+                && FileManager.default.contentsEqual(
+                    atPath: sourceDirectory.appendingPathComponent(path).path,
+                    andPath: templateDirectory.appendingPathComponent(path).path)
+        }
+        let paths = all.filter { added.contains($0.name) }.flatMap { set in
+            files(for: set, templateDirectory: templateDirectory,
+                  notIn: { isFile($0, in: sourceDirectory) && !isUnsaved($0) }) ?? []
+        }
+        return Set(paths).filter(isUnsaved).sorted()
     }
 
     /// The sets that a site got, or `nil` for a site that doesn't keep count.
@@ -234,48 +263,55 @@ public enum SitePageSets {
 
     /// Whether the site has a page at `/<name>/`, as a file or as a folder's index.
     private static func hasPage(at name: String, sourceDirectory: URL) -> Bool {
-        let pages = sourceDirectory.appendingPathComponent("src/pages", isDirectory: true)
-        return ["astro", "md", "mdx", "html"].contains { pathExtension in
-            [name, "\(name)/index"].contains {
-                FileManager.default.fileExists(atPath: pages.appendingPathComponent("\($0).\(pathExtension)").path)
-            }
+        pagePaths(at: name).contains {
+            FileManager.default.fileExists(atPath: sourceDirectory.appendingPathComponent($0).path)
         }
     }
 
-    /// The files to copy for `set`: its own, and each component that they import and the site
-    /// doesn't have, because the site can be older than the template. Files that the site has are
-    /// left out. `nil` when a page would import a file that neither has, which would stop the build.
-    private static func filesToCopy(for set: PageSet, sourceDirectory: URL, templateDirectory: URL) -> [String]? {
-        let fileManager = FileManager.default
-        func exists(_ path: String, in root: URL) -> Bool {
-            var isDirectory: ObjCBool = false
-            return fileManager.fileExists(atPath: root.appendingPathComponent(path).path, isDirectory: &isDirectory)
-                && !isDirectory.boolValue
-        }
+    /// Whether `path` is the page at `/<name>/`.
+    private static func isPage(_ path: String, at name: String) -> Bool {
+        pagePaths(at: name).contains(path)
+    }
 
+    private static func pagePaths(at name: String) -> [String] {
+        ["astro", "md", "mdx", "html"].flatMap { ["src/pages/\(name).\($0)", "src/pages/\(name)/index.\($0)"] }
+    }
+
+    private static func isFile(_ path: String, in root: URL) -> Bool {
+        var isDirectory: ObjCBool = false
+        return FileManager.default.fileExists(atPath: root.appendingPathComponent(path).path, isDirectory: &isDirectory)
+            && !isDirectory.boolValue
+    }
+
+    /// The template's files for `set`: its own, and each component that they import, because the
+    /// site can be older than the template. Files that the site has (`siteHas`) are left out. `nil`
+    /// when a page would import a file that neither has, which would stop the build.
+    private static func files(
+        for set: PageSet, templateDirectory: URL, notIn siteHas: (String) -> Bool
+    ) -> [String]? {
         var queue: [String] = []
         for path in set.paths {
             let url = templateDirectory.appendingPathComponent(path)
-            if exists(path, in: templateDirectory) {
+            if isFile(path, in: templateDirectory) {
                 queue.append(path)
             } else {
-                let children = fileManager.enumerator(atPath: url.path)?.compactMap { $0 as? String } ?? []
+                let children = FileManager.default.enumerator(atPath: url.path)?.compactMap { $0 as? String } ?? []
                 // Windows gives a file in a subfolder with a backslash. The template has none in a name.
                 queue += children.map { "\(path)/\($0.replacingOccurrences(of: "\\", with: "/"))" }
-                    .filter { exists($0, in: templateDirectory) && !$0.hasSuffix(".DS_Store") }
+                    .filter { isFile($0, in: templateDirectory) && !$0.hasSuffix(".DS_Store") }
             }
         }
         guard !queue.isEmpty else { return nil }
 
         var result: [String] = []
         while let path = queue.popLast() {
-            guard !result.contains(path), !exists(path, in: sourceDirectory) else { continue }
+            guard !result.contains(path), !siteHas(path) else { continue }
             guard let text = try? String(contentsOf: templateDirectory.appendingPathComponent(path), encoding: .utf8)
             else { return nil }
             result.append(path)
             for candidates in importedPaths(in: text, from: path) {
-                if candidates.contains(where: { exists($0, in: sourceDirectory) }) { continue }
-                guard let imported = candidates.first(where: { exists($0, in: templateDirectory) }) else { return nil }
+                if candidates.contains(where: siteHas) { continue }
+                guard let imported = candidates.first(where: { isFile($0, in: templateDirectory) }) else { return nil }
                 queue.append(imported)
             }
         }
