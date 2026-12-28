@@ -369,7 +369,7 @@ public enum DesignApplyService {
     }
 
     /// `applied`, made a whole design for dark mode too (#2555): when it sets no dark colours of
-    /// its own (``hasDarkPalette(_:)``), the site's dark palette goes back to the template's, so a theme
+    /// its own (`hasDarkPalette(_:)`), the site's dark palette goes back to the template's, so a theme
     /// or interview applied after a design with `colors.dark` doesn't keep that design's dark
     /// background, text and primary under its own light colours. A `color-link-dark` or
     /// `dark-color-accent` that `applied` sets (a built-in theme's, chosen for the template's dark
@@ -387,12 +387,12 @@ public enum DesignApplyService {
     /// light enough to read on the pack's dark cards.
     ///
     /// On such a page a theme made for the template gives only its primary, its accent and its fonts
-    /// (``valuesForAnyPage``). Its page colors, corners and sizes fit the template's pages, and a
+    /// (`valuesForAnyPage`). Its page colors, corners and sizes fit the template's pages, and a
     /// later theme that doesn't set them could not take them away.
     ///
     /// A theme with a style file (``Theme/look``) also sets a light palette, shapes and sizes that
     /// belong to it. When `theme` has one, or the site's theme before did, those that `applied`
-    /// doesn't set go back to the template's (``templateLightValues``).
+    /// doesn't set go back to the template's (`templateLightValues`).
     ///
     /// - Parameters:
     ///   - applied: The template values a whole-design apply is about to write.
