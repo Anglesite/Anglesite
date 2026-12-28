@@ -83,6 +83,7 @@ extension AppIntentsTests {
             Workflow(label: "Review the copy", operationID: "review-copy", sideEffect: .readOnly, confirmsAtRuntime: false),
             Workflow(label: "Plan social media", operationID: "plan-social-media", sideEffect: .createsContent, confirmsAtRuntime: true),
             Workflow(label: "Repurpose a post", operationID: "repurpose-post", sideEffect: .readOnly, confirmsAtRuntime: false),
+            Workflow(label: "Get help with a site", operationID: "site-help", sideEffect: .readOnly, confirmsAtRuntime: false),
             Workflow(label: "Make a QR code", operationID: "make-qr-code", sideEffect: .readOnly, confirmsAtRuntime: false),
             Workflow(label: "Check a test", operationID: "analyze-experiment", sideEffect: .readOnly, confirmsAtRuntime: false),
         ]

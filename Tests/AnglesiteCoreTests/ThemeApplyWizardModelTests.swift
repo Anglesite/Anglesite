@@ -92,7 +92,7 @@ private final class WizardFreedesignmdStubURLProtocol: URLProtocol, @unchecked S
         #expect(designMD.contains("`warm`")) // the applied theme id
         #expect(designMD.contains("`--color-primary`"))
         let productMD = try String(contentsOf: package.sourceURL.appendingPathComponent("PRODUCT.md"), encoding: .utf8)
-        #expect(productMD.contains("website of a bakery"))
+        #expect(productMD.contains("Kind of website: bakery"))
     }
 
     @Test("a described theme is applied with its colors, and other colors discard the contrast fixes")

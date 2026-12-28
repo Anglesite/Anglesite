@@ -68,6 +68,27 @@ as `SITE_KIND`, opens the page, and does not ask again. Nothing asks before the 
 The logic is in `SiteKindPickerModel` (AnglesiteCore). An id that this version of the app does not know counts as
 no kind.
 
+## The same text in the chat and Siri
+
+The build script writes one more file for each kind, `topics/<id>.json`: its tasks as plain text, and then the
+general tasks that are not on its page. `topics/general.json` is for a site with no kind. The files are gitignored,
+like the pages. `SiteHelpTopics` (AnglesiteCore) reads them and finds the task that fits a question by its words. This
+needs no network and no Apple Intelligence.
+
+The search compares words, so it can be wrong, and an owner follows wrong steps. It gives no answer when it isn't
+sure: common words don't count, "page" counts only in a phrase such as "add page", and "delete" or "font" says that
+the help has no steps. `SiteHelpTopicsBookTests` asks 37 questions of the files of all kinds.
+
+- **Chat:** the tool `appHelp` answers "How do I show my prices?" with the steps and the example. The chat's
+  instructions also say what kind of site it is.
+- **Siri and Shortcuts:** the action **Get Help with a Site**, on the Mac only, because the app for iPhone
+  and iPad has no help book. It has no phrase of its own, because Apple allows ten
+  and all are in use.
+- **Writing help:** `SiteBusinessType` uses the kind's name when a site has no `BUSINESS_TYPE`. No code writes that key
+  today, so the prompts named no business before.
+
+An assistant from another company (Settings) does not get the tool. It gets no tools of the app today.
+
 ## What keeps the help true
 
 `scripts/test-build-industry-help.py` runs in CI's Help Book lane. It fails when:
@@ -85,5 +106,4 @@ Example prices read "your price".
 
 ## Next
 
-1. The chat and Siri read the same data.
-2. Samples in New Page and New Collection.
+Samples in New Page and New Collection.
