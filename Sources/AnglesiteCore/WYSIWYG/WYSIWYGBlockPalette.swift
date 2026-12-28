@@ -27,13 +27,14 @@ public struct WYSIWYGBlockPaletteEntry: Identifiable, Equatable, Sendable {
     public var componentName: String { item.block.componentName }
 }
 
-/// Makes the list: the text blocks, a picture, then the blocks of the site's own manifest.
+/// Makes the list: the text blocks, a picture, then the blocks of the site's own manifest. An owner's
+/// note is on the template's pages only, so it isn't in the list.
 public enum WYSIWYGBlockPalette {
     public static func entries(
         text: [WYSIWYGSlashMenuItem], image: WYSIWYGSlashMenuItem, manifest: BlockManifest
     ) -> [WYSIWYGBlockPaletteEntry] {
         let components = manifest.blocks
-            .filter { !inlineComponents.contains($0.componentName) }
+            .filter { !inlineComponents.contains($0.componentName) && $0.componentName != "OwnerNote" }
             .map { entry(for: $0, in: manifest) }
         return text.map { .init(item: $0, group: .text) }
             + [.init(item: image, group: .block, props: imageProps)]

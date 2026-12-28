@@ -3,6 +3,10 @@ import Foundation
 /// Applies a `Theme` to a site's `src/styles/global.css` by rewriting the values of the
 /// `--<key>` custom properties the theme provides. Properties without a matching theme key
 /// (spacing, radius, shadows, type scale) are left untouched. Pure + idempotent.
+///
+/// A plain key is written in the light and the dark palette. A `dark-` key
+/// (``DesignDocumentTokenMapping/darkKeyPrefix``) is for the dark palette alone, so a theme can
+/// have its own night colors.
 public enum ThemeApplier {
     /// Failure modes for the file-writing overload.
     public enum ApplyError: Error, Sendable {
@@ -33,7 +37,9 @@ public enum ThemeApplier {
                 withTemplate: "$1 " + safeValue + ";"
             )
         }
-        return result
+        let darkVars = theme.cssVars.filter { $0.key.hasPrefix(DesignDocumentTokenMapping.darkKeyPrefix) }
+        guard !darkVars.isEmpty else { return result }
+        return DesignApplyService.upsertRootVars(darkVars, in: result) ?? result
     }
 
     /// Rewrites `siteDirectory`'s `src/styles/global.css` in place via ``apply(_:toCSS:)``.

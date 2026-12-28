@@ -1,0 +1,67 @@
+---
+// The site's name and the links to its first pages. A page that the owner deletes loses its link.
+// The slot takes what BaseLayout has at the `<!-- anglesite:nav -->` anchor, such as the menu.
+import { readConfig } from "../../scripts/config";
+import { hasPage } from "../lib/site-pages.ts";
+
+const siteName = readConfig("SITE_NAME") ?? "Home";
+const links = [
+  { path: "/blog/", label: "Blog" },
+  { path: "/about/", label: "About" },
+  { path: "/indiemark/", label: "IndieWeb" },
+].filter(({ path }) => hasPage(path));
+const here = Astro.url.pathname;
+---
+
+<header class="site-header">
+  <div class="site-header-inner">
+    <a class="site-header-name" href="/">{siteName}</a>
+    {links.length > 0 && (
+      <nav aria-label="Site">
+        {links.map(({ path, label }) => (
+          <a href={path} aria-current={here === path ? "page" : here.startsWith(path) ? "true" : undefined}>{label}</a>
+        ))}
+      </nav>
+    )}
+    <slot />
+  </div>
+</header>
+
+<style>
+  .site-header::after {
+    content: "";
+    display: block;
+    height: 2px;
+    background: linear-gradient(90deg, transparent, var(--color-link) 18% 82%, transparent);
+  }
+  .site-header-inner {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: calc(var(--spacing-unit) * 2) calc(var(--spacing-unit) * 6);
+    max-width: var(--content-width, 72rem);
+    margin-inline: auto;
+    padding: calc(var(--spacing-unit) * 4) calc(var(--spacing-unit) * 6);
+    font-family: var(--font-heading);
+  }
+  nav {
+    display: flex;
+    flex-wrap: wrap;
+    column-gap: calc(var(--spacing-unit) * 5.5);
+  }
+  .site-header a {
+    display: inline-flex;
+    align-items: center;
+    min-height: 44px;
+  }
+  .site-header .site-header-name {
+    color: var(--color-text);
+    font-size: 1.25rem;
+  }
+  nav a[aria-current] {
+    text-decoration: underline;
+    text-decoration-thickness: 2px;
+    text-underline-offset: 7px;
+  }
+</style>

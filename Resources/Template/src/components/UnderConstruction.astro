@@ -1,0 +1,89 @@
+---
+/**
+ * An animated "Under construction" picture, as on the web of the 1990s. The art is Anglesite's own.
+ *
+ * It repeats for as long as the page is open, so it has a pause button (WCAG 2.2.2). The button is
+ * a checkbox, so it works with no script. With Reduce Motion, the picture is still from the start.
+ */
+const still = "/images/under-construction.png";
+const size = { width: 464, height: 144 };
+const alt = "Under construction";
+---
+
+<div class="under-construction">
+  <input type="checkbox" class="under-construction-pause" aria-label="Pause the moving picture" />
+  <picture class="under-construction-moving">
+    <source media="(prefers-reduced-motion: reduce)" srcset={still} />
+    <img src="/images/under-construction.gif" {...size} alt={alt} />
+  </picture>
+  <img class="under-construction-still" src={still} {...size} alt={alt} loading="lazy" />
+</div>
+
+<style>
+  .under-construction {
+    position: relative;
+    width: min(100%, 464px);
+    margin: 1.75rem auto 3rem;
+  }
+  .under-construction img {
+    display: block;
+    width: 100%;
+    height: auto;
+    border-radius: var(--radius-sm);
+    image-rendering: pixelated;
+  }
+  .under-construction img.under-construction-still,
+  .under-construction-pause:checked ~ .under-construction-moving {
+    display: none;
+  }
+  .under-construction-pause:checked ~ img.under-construction-still {
+    display: block;
+  }
+  .under-construction-pause {
+    appearance: none;
+    position: absolute;
+    inset-block-start: calc(100% + 8px);
+    inset-inline-end: 8px;
+    display: grid;
+    place-items: center;
+    box-sizing: border-box;
+    width: 32px;
+    height: 32px;
+    margin: 0;
+    border: 1px solid;
+    border-radius: 50%;
+    background: var(--color-background, Canvas);
+    color: var(--color-text, CanvasText);
+    cursor: pointer;
+  }
+  .under-construction-pause:focus-visible {
+    outline: 3px solid;
+    outline-offset: 2px;
+  }
+  .under-construction-pause::before {
+    content: "";
+    width: 12px;
+    height: 12px;
+    background: currentColor;
+    clip-path: polygon(0 0, 35% 0, 35% 100%, 65% 100%, 65% 0, 100% 0, 100% 100%, 0 100%);
+  }
+  .under-construction-pause:checked::before {
+    clip-path: polygon(15% 0, 100% 50%, 15% 100%);
+  }
+  /* A finger gets 44 pixels. */
+  .under-construction-pause::after {
+    content: "";
+    position: absolute;
+    inset: -7px;
+  }
+  @media (forced-colors: active) {
+    .under-construction-pause::before {
+      background: CanvasText;
+    }
+  }
+  @media print, (prefers-reduced-motion: reduce) {
+    .under-construction-pause {
+      display: none;
+    }
+  }
+</style>

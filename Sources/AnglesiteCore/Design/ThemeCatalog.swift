@@ -28,7 +28,7 @@ public struct Theme: Sendable, Identifiable, Equatable {
     }
 
     /// Chooser category (`business|personal|blog|portfolio|organization`); `nil` = Blank
-    /// (the base chassis in different palettes — all 8 built-ins).
+    /// (the base chassis in different palettes — all built-ins).
     public let category: String?
     /// Pack directory name under the template's `packs/`; `nil` = plain CSS-var theme.
     public let pack: String?
@@ -46,7 +46,7 @@ public struct Theme: Sendable, Identifiable, Equatable {
     }
 }
 
-/// The 8 built-in themes plus the wizard's default-by-site-type mapping.
+/// The built-in themes plus the wizard's default-by-site-type mapping.
 public struct ThemeCatalog: Sendable {
     /// All themes in the shared JSON's order — order matters: the first entry is the fallback
     /// default (see ``defaultThemeID(for:)``).
@@ -67,7 +67,7 @@ public struct ThemeCatalog: Sendable {
         let preferred: [SiteType: String] = [
             .business: "astrowind", .personal: "cactus", .blog: "astropaper",
             .portfolio: "starfolio", .organization: "astroplate", .community: "community",
-            .blank: "classic",
+            .blank: "neon",
         ]
         let want = preferred[type] ?? "classic"
         if theme(id: want) != nil { return want }

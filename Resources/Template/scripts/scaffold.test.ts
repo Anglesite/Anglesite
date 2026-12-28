@@ -70,7 +70,7 @@ test("a new site has four pages, one post, and a folder for each collection", ()
       assert.ok(collections.includes(collection), `${collection}/ keeps its folder`);
     }
     for (const collection of collections) {
-      const expected = collection === "blog" ? ["welcome-to-your-blog.md"] : [".gitkeep"];
+      const expected = collection === "blog" ? ["make-this-site-yours.md"] : [".gitkeep"];
       assert.deepEqual(readdirSync(join(target, "src", "content", collection)), expected, collection);
     }
     assert.match(readFileSync(join(target, ".site-config"), "utf8"), /^PAGE_SETS=blog$/m);

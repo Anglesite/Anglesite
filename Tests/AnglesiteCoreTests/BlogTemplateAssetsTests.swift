@@ -26,12 +26,14 @@ import AnglesiteTestSupport
 
     @Test func starterPostExistsWithRequiredFrontmatter() throws {
         let root = try templateRoot()
-        let post = root.appendingPathComponent("src/content/blog/welcome-to-your-blog.md")
+        let post = root.appendingPathComponent("src/content/blog/make-this-site-yours.md")
         #expect(FileManager.default.fileExists(atPath: post.path), "missing starter post")
         let s = try String(contentsOf: post, encoding: .utf8)
         #expect(s.hasPrefix("---"), "post must start with frontmatter")
         #expect(s.contains("title:"))
         #expect(s.contains("pubDate:"))
+        // It is a guide for the owner. A site that is published at once must not show it to visitors.
+        #expect(s.contains("\ndraft: true\n"), "the starter post must be a draft")
     }
 
     @Test func postRouteRendersThroughBlogPostLayout() throws {

@@ -28,8 +28,8 @@ struct WYSIWYGBlockPaletteTests {
         #expect(entries.prefix(2).map(\.id) == ["p", "img"])
         let names = Set(manifest.blocks.map(\.name))
         #expect(names.count >= 27)
-        // A badge goes in a line of text.
-        #expect(names.subtracting(entries.map(\.id)) == ["Badge"])
+        // A badge goes in a line of text, and only the template's pages have a note for the owner.
+        #expect(names.subtracting(entries.map(\.id)) == ["Badge", "Owner Note"])
         #expect(Set(entries.map(\.id)).count == entries.count)
         let firstEffect = try #require(entries.firstIndex { $0.group == .effect })
         #expect(entries[firstEffect...].allSatisfy { $0.group == .effect })

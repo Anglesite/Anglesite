@@ -2,6 +2,7 @@
 import { getCollection } from "astro:content";
 import BaseLayout from "../../layouts/BaseLayout.astro";
 import DraftBadge from "../../components/DraftBadge.astro";
+import OwnerNote from "../../components/OwnerNote.astro";
 import { hasPage } from "../../lib/site-pages.ts";
 import { typeset } from "../../../scripts/typography.ts";
 
@@ -12,12 +13,11 @@ const posts = (
 
 <BaseLayout title="Blog" description="Read the latest posts and updates.">
   <h1>Blog</h1>
-  <p><a href="/blog/rss.xml">Subscribe (RSS)</a>{hasPage("/search/") && <> · <a href="/search/">Search the archive</a></>}</p>
   {
     posts.length === 0 ? (
-      <p>No posts yet. Add a Markdown file in <code>src/content/blog/</code> to get started.</p>
+      <p>The first post is on its way.</p>
     ) : (
-      <ul>
+      <ul class="blog-posts">
         {posts.map((post) => (
           <li>
             <DraftBadge draft={post.data.draft} />
@@ -31,4 +31,32 @@ const posts = (
       </ul>
     )
   }
+  <p><a href="/blog/rss.xml">Follow this blog in a feed reader (RSS)</a>{hasPage("/search/") && <> · <a href="/search/">Search the archive</a></>}</p>
+  <OwnerNote note="blog" />
 </BaseLayout>
+
+<style>
+  .blog-posts {
+    display: grid;
+    gap: 1rem;
+    padding: 0;
+    list-style: none;
+  }
+  .blog-posts li {
+    padding: 1.375rem 1.5rem;
+    border: 1px solid color-mix(in oklab, var(--color-link) 45%, transparent);
+    border-radius: var(--radius-md);
+    background-color: var(--color-surface);
+  }
+  .blog-posts a {
+    display: block;
+    width: fit-content;
+    font-family: var(--font-heading);
+    font-size: 1.35rem;
+    text-decoration: underline;
+  }
+  .blog-posts time,
+  .blog-posts li > p:last-child {
+    color: var(--color-text-muted);
+  }
+</style>

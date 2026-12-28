@@ -10,6 +10,7 @@ import { THEMES, THEME_RECORDS } from "./themes";
 import themesData from "./themes.json";
 
 const EXPECTED_IDS = [
+  "neon",
   "classic",
   "elegant",
   "warm",
@@ -27,7 +28,7 @@ const EXPECTED_IDS = [
 
 const REQUIRED_VARS = ["color-primary", "color-accent", "font-heading", "font-body"];
 
-test("THEMES exposes the 8 built-in themes and the ported packs under their expected ids", () => {
+test("THEMES exposes the 9 built-in themes and the ported packs under their expected ids", () => {
   assert.deepEqual(Object.keys(THEMES), EXPECTED_IDS);
 });
 

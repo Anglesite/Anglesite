@@ -1,5 +1,24 @@
 [
   {
+    "id": "neon",
+    "displayName": "Neon",
+    "description": "Spray paint by day, neon light by night",
+    "bestFor": ["personal", "creative", "new-site"],
+    "vars": {
+      "color-primary": "#0a5bd3",
+      "color-accent": "#c2186b",
+      "color-link-dark": "#78c7ff",
+      "dark-color-primary": "#78c7ff",
+      "dark-color-accent": "#ecc931",
+      "dark-color-background": "#0e1220",
+      "dark-color-surface": "#1a2033",
+      "dark-color-text": "#eaf0fa",
+      "dark-color-text-muted": "#a9b6cc",
+      "font-heading": "'Syne Mono', ui-monospace, monospace",
+      "font-body": "system-ui, -apple-system, sans-serif"
+    }
+  },
+  {
     "id": "classic",
     "displayName": "Classic",
     "description": "Traditional, trustworthy, professional",
