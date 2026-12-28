@@ -25,7 +25,8 @@ class ShippedData(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         cls.data = help_.load()
-        cls.tasks, cls.groups, cls.industries = cls.data
+        cls.kinds, cls.tasks, _, _ = cls.data
+        cls.ids = {kind["id"] for kind in cls.kinds["kinds"]}
         cls.pages = help_.pages(*cls.data)
         cls.literals = help_.app_literals()
 
@@ -33,7 +34,7 @@ class ShippedData(unittest.TestCase):
         self.assertEqual(help_.check(*self.data), [])
 
     def test_each_industry_has_a_page_that_the_app_can_open(self):
-        for industry_id in self.industries:
+        for industry_id in self.ids:
             page = self.pages["industry/%s.html" % industry_id]
             self.assertIn('<a name="industry-%s"></a>' % industry_id, page)
             self.assertIn('content="ANCHORS"', page)
@@ -41,7 +42,7 @@ class ShippedData(unittest.TestCase):
 
     def test_the_list_and_the_home_page_link_to_everything(self):
         listed = set(re.findall(r'\.\./industry/([a-z0-9-]+)\.html', self.pages["pages/help-by-industry.html"]))
-        self.assertEqual(listed, set(self.industries))
+        self.assertEqual(listed, self.ids)
         home = (help_.LPROJ / "index.html").read_text(encoding="utf-8")
         self.assertEqual(set(re.findall(r'href="tasks/([a-z]+)\.html"', home)), set(self.tasks["tasks"]))
         self.assertIn('href="pages/help-by-industry.html"', home)
@@ -68,25 +69,28 @@ class Problems(unittest.TestCase):
     """Each fault in the data stops the build with a line that names it."""
 
     def setUp(self):
-        self.tasks, self.groups, self.industries = copy.deepcopy(help_.load())
+        self.data = copy.deepcopy(help_.load())
+        self.kinds, self.tasks, self.groups, self.industries = self.data
 
     def assertProblem(self, text):
-        found = help_.check(self.tasks, self.groups, self.industries)
+        found = help_.check(*self.data)
         self.assertTrue(any(text in problem for problem in found), found)
 
-    def test_a_new_industry_needs_only_a_name_and_a_group(self):
-        self.industries["beekeeper"] = {"name": "Beekeeper", "plural": "beekeepers", "group": "experience"}
-        self.assertEqual(help_.check(self.tasks, self.groups, self.industries), [])
-        page = help_.pages(self.tasks, self.groups, self.industries)["industry/beekeeper.html"]
+    def test_a_new_kind_of_site_needs_only_its_plural(self):
+        self.kinds["kinds"].append({"id": "beekeeper", "name": "Beekeeper", "starter": "experience", "also": []})
+        self.assertProblem("industry beekeeper: no plural")
+        self.industries["beekeeper"] = {"plural": "beekeepers"}
+        self.assertEqual(help_.check(*self.data), [])
+        page = help_.pages(*self.data)["industry/beekeeper.html"]
         self.assertIn("<h1>Help for beekeepers</h1>", page)
 
-    def test_an_industry_with_no_group(self):
-        self.industries["plumber"]["group"] = "pipes"
-        self.assertProblem("industry plumber: no group pipes")
+    def test_a_starter_with_no_help(self):
+        del self.groups["food"]
+        self.assertProblem("group food: no help text for this starter")
 
-    def test_an_industry_with_no_plural(self):
-        del self.industries["plumber"]["plural"]
-        self.assertProblem("industry plumber: no plural")
+    def test_help_for_a_kind_that_is_gone(self):
+        self.kinds["kinds"] = [kind for kind in self.kinds["kinds"] if kind["id"] != "plumber"]
+        self.assertProblem("industry plumber: no such kind of site")
 
     def test_a_group_with_no_words(self):
         del self.groups["food"]["customers"]

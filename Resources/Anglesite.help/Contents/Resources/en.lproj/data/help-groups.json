@@ -1,6 +1,5 @@
 {
   "retailer": {
-    "name": "Retailers",
     "customers": "customers",
     "goods": "products",
     "lead": "Start with these tasks. They answer what a customer asks first: what you sell, and if you are open.",
@@ -100,7 +99,6 @@
     ]
   },
   "food": {
-    "name": "Food and drink",
     "customers": "guests",
     "goods": "dishes",
     "lead": "Start with these tasks. They answer what a guest asks first: what you serve, and if you are open.",
@@ -208,7 +206,6 @@
     }
   },
   "trades": {
-    "name": "Home and trades",
     "customers": "customers",
     "goods": "services",
     "lead": "Start with these tasks. They answer what a customer asks first: what you repair, what it costs, and when you can come.",
@@ -305,7 +302,6 @@
     }
   },
   "property": {
-    "name": "Home and property care",
     "customers": "customers",
     "goods": "services",
     "lead": "Start with these tasks. They answer what a customer asks first: what you do, what it costs, and how often you come.",
@@ -394,7 +390,6 @@
     ]
   },
   "realty": {
-    "name": "Real estate and rentals",
     "customers": "clients",
     "goods": "homes and rentals",
     "lead": "Start with these tasks. They answer what a client asks first: what is free, what it costs, and when they can see it.",
@@ -502,7 +497,6 @@
     }
   },
   "professional": {
-    "name": "Professional services",
     "customers": "clients",
     "goods": "services",
     "lead": "Start with these tasks. They answer what a client asks first: what you do, for whom, and how to start.",
@@ -594,7 +588,6 @@
     ]
   },
   "care": {
-    "name": "Personal and pet care",
     "customers": "clients",
     "goods": "services",
     "lead": "Start with these tasks. They answer what a client asks first: what you offer, what it costs, and when you have time.",
@@ -686,7 +679,6 @@
     ]
   },
   "vehicles": {
-    "name": "Vehicles and transport",
     "customers": "customers",
     "goods": "services",
     "lead": "Start with these tasks. They answer what a customer asks first: what you do, where you go, and what it costs.",
@@ -776,7 +768,6 @@
     ]
   },
   "occasions": {
-    "name": "Travel and events",
     "customers": "clients",
     "goods": "packages",
     "lead": "Start with these tasks. They answer what a client asks first: what you offer, for which date, and what it costs.",
@@ -877,7 +868,6 @@
     ]
   },
   "health": {
-    "name": "Health care",
     "customers": "patients",
     "goods": "services",
     "lead": "Start with these tasks. They answer what a patient asks first: when you are open, how to get an appointment, and what to bring.",
@@ -962,7 +952,6 @@
     }
   },
   "education": {
-    "name": "Education",
     "customers": "families",
     "goods": "programs",
     "lead": "Start with these tasks. They answer what {customers} ask first: the dates, the news of the day, and how to join.",
@@ -1055,7 +1044,6 @@
     }
   },
   "artist": {
-    "name": "Artists and makers",
     "customers": "visitors",
     "goods": "work",
     "lead": "Start with these tasks. They answer what a visitor asks first: what you make, where to see it, and how to buy it.",
@@ -1144,7 +1132,6 @@
     ]
   },
   "experience": {
-    "name": "Places to visit",
     "customers": "visitors",
     "goods": "tickets",
     "lead": "Start with these tasks. They answer what a visitor asks first: when you are open, what it costs, and how to get there.",
@@ -1246,7 +1233,6 @@
     ]
   },
   "digital": {
-    "name": "Digital goods",
     "customers": "customers",
     "goods": "plans",
     "lead": "Start with these tasks. They answer what a customer asks first: what it does, what it costs, and where to get help.",
@@ -1340,7 +1326,6 @@
     ]
   },
   "organization": {
-    "name": "Groups and nonprofits",
     "customers": "members",
     "goods": "programs",
     "lead": "Start with these tasks. They answer what a member asks first: when you meet, what you do, and how to help.",
@@ -1433,7 +1418,6 @@
     }
   },
   "government": {
-    "name": "Government",
     "customers": "residents",
     "goods": "services",
     "lead": "Start with these tasks. They answer what a resident asks first: how to get a service, when you are open, and what is new.",
@@ -1526,7 +1510,6 @@
     }
   },
   "personal": {
-    "name": "Personal sites",
     "customers": "visitors",
     "goods": "work",
     "lead": "Start with these tasks. They answer what a visitor asks first: who you are, what you do, and how to reach you.",

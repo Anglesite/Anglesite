@@ -22,21 +22,22 @@ Help Book does that for the 183 kinds of the site starters, and why nobody write
 
 ## Data
 
+The industries are the kinds of site in `Resources/Template/integrations/site-kinds/kinds.json`, and that list
+has their ids, names and starters. The help text for them is in the book:
 `Resources/Anglesite.help/Contents/Resources/en.lproj/data/` has three files. They ship in the book, so
 the chat and Siri can read the same text later. A translation is a second `.lproj` with its own data.
 
 | File | What it holds |
 |---|---|
 | `help-tasks.json` | The steps of each task, written once. `**bold**` is the name of a control in the app. |
-| `help-groups.json` | 17 groups of industries, the same as the starters' groups. Each has its words, its tasks in order, an example for each task, and an official source for a rule. |
-| `help-industries.json` | Each industry: its name, its plural, its group, and any part of the group that it replaces. |
+| `help-groups.json` | The help of each of the 17 starters: its words, its tasks in order, an example for each task, and an official source for a rule. |
+| `help-industries.json` | For each kind: its plural, and any part of its starter's help that it replaces. |
 
 `scripts/build-industry-help.py` makes the pages at build time. They are gitignored, like the search index.
-The ids are the ids of the starters' kinds.
 
 ## Add an industry
 
-Add its id, `name`, `plural` and `group` to `help-industries.json`. Its page then has the help of its group.
+Add the kind to `kinds.json`, and its `plural` to `help-industries.json`. Its page then has the help of its starter.
 Add `tasks`, `ask`, `lead`, `customers`, `goods` or `check` only where its own text is better.
 
 ## Search
@@ -50,7 +51,7 @@ the page Help by industry.
 
 `scripts/test-build-industry-help.py` runs in CI's Help Book lane. It fails when:
 
-- an industry has no group, no plural or no page, or a group has no words, tasks or examples,
+- a kind has no plural or no page, or a starter has no words, tasks or examples,
 - a step, or a menu path on a general page, names a command that the Mac app's code does not have,
 - a link to a rule goes to a host that is not on the list of official sources,
 - a sentence has more than 25 words, or a dash.

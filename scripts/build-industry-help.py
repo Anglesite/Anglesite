@@ -1,10 +1,12 @@
 #!/usr/bin/env python3
 """Build the industry pages of the Anglesite Help Book from data.
 
-The steps of a task are written once, in `help-tasks.json`. A group of industries chooses its
-tasks and gives the words and the examples (`help-groups.json`). An industry names its group and
-can replace any part of it (`help-industries.json`). The three files are in the help book, at
-`Resources/Anglesite.help/Contents/Resources/en.lproj/data/`.
+The industries are the kinds of site that a new site starts from, and they come from the one list
+of them, `Resources/Template/integrations/site-kinds/kinds.json`. The help text for them is in the
+help book, at `Resources/Anglesite.help/Contents/Resources/en.lproj/data/`. The steps of a task are
+written once, in `help-tasks.json`. A starter (a group of kinds) chooses its tasks and gives the
+words and the examples (`help-groups.json`). A kind can replace any part of its starter's help
+(`help-industries.json`).
 
     scripts/build-industry-help.py            # write the pages into en.lproj
     scripts/build-industry-help.py --check    # check the data and write nothing
@@ -31,6 +33,7 @@ from urllib.parse import urlparse
 
 REPO = Path(__file__).resolve().parent.parent
 LPROJ = REPO / "Resources/Anglesite.help/Contents/Resources/en.lproj"
+KINDS = REPO / "Resources/Template/integrations/site-kinds/kinds.json"
 
 # The menus of the Mac app, and the windows that a step can name.
 PLACES = {"Anglesite", "File", "Edit", "Insert", "Page", "Format", "Arrange", "View", "Website",
@@ -49,15 +52,16 @@ STYLE = """	<link rel="stylesheet" href="../shrd/help.css">"""
 
 
 def load(lproj=LPROJ):
-    """The three data files, as (tasks file, groups, industries)."""
+    """The kinds of site and the help text for them, as (kinds file, tasks file, groups, industries)."""
     def read(name):
         return json.loads((lproj / "data" / name).read_text(encoding="utf-8"))
-    return read("help-tasks.json"), read("help-groups.json"), read("help-industries.json")
+    kinds_file = json.loads(KINDS.read_text(encoding="utf-8"))
+    return kinds_file, read("help-tasks.json"), read("help-groups.json"), read("help-industries.json")
 
 
-def merged(industry, groups):
-    """An industry with everything that it takes from its group."""
-    return {**groups[industry["group"]], **industry}
+def merged(kind, groups, industries):
+    """The help of a kind: its own, with everything that it takes from its starter."""
+    return {**groups[kind["starter"]], **industries[kind["id"]]}
 
 
 def fill(text, words):
@@ -69,14 +73,14 @@ def strings(value):
         yield value
     elif isinstance(value, dict):
         for key, item in value.items():
-            if key not in ("url", "task", "see", "group"):
+            if key not in ("url", "task", "see"):
                 yield from strings(item)
     elif isinstance(value, list):
         for item in value:
             yield from strings(item)
 
 
-def check(tasks_file, groups, industries, lproj=LPROJ):
+def check(kinds_file, tasks_file, groups, industries, lproj=LPROJ):
     """Every problem in the data, as text. An empty list means that each industry gets a page."""
     problems = []
     tasks = tasks_file["tasks"]
@@ -111,18 +115,22 @@ def check(tasks_file, groups, industries, lproj=LPROJ):
 
     for group_id, group in groups.items():
         check_part("group " + group_id, group, True)
-        if not any(industry["group"] == group_id for industry in industries.values()):
-            problems.append("group %s: no industry uses it" % group_id)
-    for industry_id, industry in industries.items():
+    for starter in kinds_file["starters"]:
+        if starter["id"] not in groups:
+            problems.append("group %s: no help text for this starter" % starter["id"])
+    for extra in sorted(set(groups) - {starter["id"] for starter in kinds_file["starters"]}):
+        problems.append("group %s: no such starter" % extra)
+    kinds = {kind["id"]: kind for kind in kinds_file["kinds"]}
+    for extra in sorted(set(industries) - set(kinds)):
+        problems.append("industry %s: no such kind of site" % extra)
+    for industry_id in kinds:
         name = "industry " + industry_id
         if not re.match(r"^[a-z0-9-]+$", industry_id):
             problems.append("%s: an id has only a to z, digits and hyphens" % name)
-        for key in ("name", "plural"):
-            if not industry.get(key):
-                problems.append("%s: no %s" % (name, key))
-        if industry.get("group") not in groups:
-            problems.append("%s: no group %s" % (name, industry.get("group")))
-        extra = set(industry) - INDUSTRY_OVERRIDES - {"name", "plural", "group"}
+        industry = industries.get(industry_id, {})
+        if not industry.get("plural"):
+            problems.append("%s: no plural" % name)
+        extra = set(industry) - INDUSTRY_OVERRIDES - {"plural"}
         if extra:
             problems.append("%s: unknown keys %s" % (name, ", ".join(sorted(extra))))
         check_part(name, industry, False)
@@ -246,25 +254,26 @@ def task_page(task, general, lproj=LPROJ):
     return document(title, title + ", step by step.", None, "\n".join(body))
 
 
-def list_page(groups, industries):
+def list_page(kinds_file):
     body = ["\t<h1>Help by industry</h1>",
             "\t<p class=\"lead\">Find your kind of website. Its page has the first tasks, with examples.</p>"]
-    for group_id, group in groups.items():
-        items = "\n".join("\t\t<li><a href=\"../industry/%s.html\">%s</a></li>" % (industry_id, esc(industry["name"]))
-                          for industry_id, industry in industries.items() if industry["group"] == group_id)
-        body += ["", "\t<h2>%s</h2>" % esc(group["name"]), "\t<ul class=\"columns\">\n%s\n\t</ul>" % items]
+    for starter in kinds_file["starters"]:
+        items = "\n".join("\t\t<li><a href=\"../industry/%s.html\">%s</a></li>" % (kind["id"], esc(kind["name"]))
+                          for kind in kinds_file["kinds"] if kind["starter"] == starter["id"])
+        body += ["", "\t<h2>%s</h2>" % esc(starter["name"]), "\t<ul class=\"columns\">\n%s\n\t</ul>" % items]
     body += ["", "\t<p class=\"related\">\n\t\t<strong>See also:</strong>\n\t\t<a href=\"../index.html\">Help home</a>\n\t</p>"]
     return document("Help by industry", "Help with tasks and examples for your kind of website.", None, "\n".join(body))
 
 
-def pages(tasks_file, groups, industries, lproj=LPROJ):
+def pages(kinds_file, tasks_file, groups, industries, lproj=LPROJ):
     """Each generated page, by its path in en.lproj."""
     tasks = tasks_file["tasks"]
-    result = {"pages/help-by-industry.html": list_page(groups, industries)}
+    result = {"pages/help-by-industry.html": list_page(kinds_file)}
     for task_id, task in tasks.items():
         result["tasks/%s.html" % task_id] = task_page(task, tasks_file["general"], lproj)
-    for industry_id, industry in industries.items():
-        result["industry/%s.html" % industry_id] = industry_page(industry_id, merged(industry, groups), tasks, lproj)
+    for kind in kinds_file["kinds"]:
+        result["industry/%s.html" % kind["id"]] = industry_page(
+            kind["id"], merged(kind, groups, industries), tasks, lproj)
     return result
 
 
