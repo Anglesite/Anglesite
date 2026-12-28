@@ -93,7 +93,12 @@ public struct DeclaredCollection: Sendable, Equatable {
     /// Whether an entry with this field stops the site's build. `false` when that isn't sure,
     /// because the schema has more than was read.
     func refusesField(_ name: String) -> Bool {
-        guard refusesOtherFields, case .fields(let fields, isComplete: true) = schema else { return false }
+        refusesOtherFields && isWithoutField(name)
+    }
+
+    /// Whether the schema was read in full and has no such field, so no entry has a value for it.
+    func isWithoutField(_ name: String) -> Bool {
+        guard case .fields(let fields, isComplete: true) = schema else { return false }
         return !fields.contains { $0.name == name }
     }
 

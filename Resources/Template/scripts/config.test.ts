@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { asBookingProvider, asDonationsProvider, asContactProvider, readConfigFromString, resolveLang } from "./config";
+import { asBookingProvider, asDonationsProvider, asContactProvider, readConfigFromString, resolveLang, resolveTimeZone } from "./config";
 
 test("asBookingProvider: passes through recognized providers", () => {
   assert.equal(asBookingProvider("cal"), "cal");
@@ -77,4 +77,9 @@ test("resolveLang: falls back to en when unset or blank", () => {
   assert.equal(resolveLang(undefined), "en");
   assert.equal(resolveLang(""), "en");
   assert.equal(resolveLang("   "), "en");
+});
+
+test("resolveTimeZone: passes through a time zone, and gives UTC for anything else", () => {
+  assert.equal(resolveTimeZone(" America/Los_Angeles "), "America/Los_Angeles");
+  for (const value of [undefined, "", "  ", "California"]) assert.equal(resolveTimeZone(value), "UTC");
 });

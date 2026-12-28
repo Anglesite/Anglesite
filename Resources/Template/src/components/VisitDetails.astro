@@ -1,0 +1,69 @@
+---
+// When a business is open, where it is and how to call it, from `src/data/profile.json`, which the
+// owner fills in under Website Settings > Business Details. For a home page and a contact page, inside
+// `<section class="section" data-section="hours">`. A site with none of them shows one short line,
+// never a sample. The weight of the styles is as in `ItemList.astro`.
+//
+// No microformat classes here: the site's h-card has these details (`Hcard.astro`), and a page
+// with two of them would have two owners. Search engines get the details as schema.org data.
+import { Schema } from "astro-seo-schema";
+import { siteProfile } from "../lib/profile.ts";
+import { localBusiness, visitInfo } from "../lib/visit.ts";
+
+const details = siteProfile();
+const { hours, address, directions, telephone, call } = visitInfo(details);
+const business = localBusiness(details, new URL("/", Astro.site ?? Astro.url).href);
+const empty = hours.length === 0 && !address && !telephone;
+// Only the owner sees this line, in the preview.
+const missing = [hours.length === 0 && "hours", !address && "address", !telephone && "phone number"].filter(Boolean);
+---
+
+{business && <Schema item={business as any} />}
+{
+  import.meta.env.DEV && missing.length > 0 && (
+    <p>Open Website Settings, and add your {missing.join(" and ")} under Business Details. Only you see this line.</p>
+  )
+}
+{
+  empty ? (
+    <p>Our hours and address will be here soon.</p>
+  ) : (
+    <dl class="visit">
+      {hours.length > 0 && (
+        <div>
+          <dt>Hours</dt>
+          {hours.map((line) => <dd>{line}</dd>)}
+        </div>
+      )}
+      {address && (
+        <div>
+          <dt>Address</dt>
+          <dd>{address}</dd>
+          {directions && <dd><a href={directions}>Directions</a></dd>}
+        </div>
+      )}
+      {telephone && (
+        <div>
+          <dt>Phone</dt>
+          <dd><a href={call}>{telephone}</a></dd>
+        </div>
+      )}
+    </dl>
+  )
+}
+
+<style>
+  :where(.visit) {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 12rem), 1fr));
+    gap: calc(var(--spacing-unit) * 5);
+  }
+
+  :where(.visit dt) {
+    font-weight: 600;
+  }
+
+  :where(.visit dd) {
+    margin: 0;
+  }
+</style>
