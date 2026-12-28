@@ -241,6 +241,10 @@ public enum ImportTransform {
                     at: fileURL.deletingLastPathComponent(), withIntermediateDirectories: true)
                 try emission.contents.write(to: fileURL, atomically: true, encoding: .utf8)
                 writtenPaths.append(emission.relativePath)
+                if case .page = classifiedItem.destination {
+                    // The template's own page at this address, such as About. Astro can't build two.
+                    try? FileManager.default.removeItem(at: fileURL.deletingPathExtension().appendingPathExtension("astro"))
+                }
             } catch {
                 let message = "Could not write \(emission.relativePath): \(error.localizedDescription)"
                 writeProblems.append(ImportProblem(
