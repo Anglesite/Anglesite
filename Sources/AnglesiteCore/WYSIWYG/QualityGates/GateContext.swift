@@ -12,6 +12,8 @@ public struct GateContext: Sendable {
     public var darkTokens: [String: String]
     /// The token that the site's links are drawn in, from ``ContrastGate/parseLinkToken(from:)``.
     public var linkToken: String
+    /// Whether the site draws text in its accent, from ``ContrastGate/drawsText(in:css:)``.
+    public var accentIsText: Bool
     /// Site-relative route paths that resolve to a real page, e.g. "/blog/hello-world" — built by
     /// walking `src/pages/**`. Always in `normalizedRoute(_:)` form (no trailing slash except the
     /// root `/`, no query/fragment), so `LinkIntegrityGate` can compare an equally-normalized href
@@ -32,6 +34,7 @@ public struct GateContext: Sendable {
         resolvedTokens: [String: String],
         darkTokens: [String: String] = [:],
         linkToken: String = "color-primary",
+        accentIsText: Bool = true,
         internalRoutes: Set<String>,
         assetRoot: URL,
         dynamicRouteDirectories: Set<String> = []
@@ -39,6 +42,7 @@ public struct GateContext: Sendable {
         self.resolvedTokens = resolvedTokens
         self.darkTokens = darkTokens
         self.linkToken = linkToken
+        self.accentIsText = accentIsText
         self.internalRoutes = internalRoutes
         self.assetRoot = assetRoot
         self.dynamicRouteDirectories = dynamicRouteDirectories
@@ -65,6 +69,7 @@ extension GateContext {
             resolvedTokens: tokens,
             darkTokens: dark.isEmpty ? [:] : tokens.merging(dark) { _, dark in dark },
             linkToken: ContrastGate.parseLinkToken(from: css),
+            accentIsText: ContrastGate.drawsText(in: "color-accent", css: css),
             internalRoutes: derived.routes,
             assetRoot: assetRoot,
             dynamicRouteDirectories: derived.dynamicDirectories)

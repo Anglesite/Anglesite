@@ -338,8 +338,9 @@ public enum DesignApplyService {
     ///
     /// Only a stylesheet whose dark block is the base template's (it has the
     /// `--color-link: var(--color-link-dark)` line) is changed, and only the names that block
-    /// already declares whose values differ: a theme pack's dark palette, or a stylesheet with no
-    /// dark block, is left as it is.
+    /// already declares whose values differ: a stylesheet with no dark block is left as it is, and
+    /// so is a theme pack's dark palette, apart from its accent. That one becomes the new accent, made
+    /// light enough to read on the pack's dark cards.
     ///
     /// - Parameters:
     ///   - applied: The template values a whole-design apply is about to write.
@@ -349,8 +350,16 @@ public enum DesignApplyService {
         guard !applied.isEmpty, !hasDarkPalette(applied) else { return applied }
         let css = (try? String(contentsOf: sourceDirectory.appendingPathComponent(globalCSSRelativePath), encoding: .utf8)) ?? ""
         let dark = darkRootVars(in: css)
-        guard dark["color-link"]?.replacingOccurrences(of: " ", with: "") == "var(--color-link-dark)" else { return applied }
         var vars = applied
+        guard dark["color-link"]?.replacingOccurrences(of: " ", with: "") == "var(--color-link-dark)" else {
+            // A theme pack's dark palette is its own and stays, but its accent belongs to the theme
+            // that this design replaces.
+            if let accent = applied["color-accent"], applied["dark-color-accent"] == nil, dark["color-accent"] != nil,
+               let ground = dark["color-surface"] ?? dark["color-background"] {
+                vars["dark-color-accent"] = WCAGContrast.suggestReadable(fg: accent, bg: ground)
+            }
+            return vars
+        }
         for (name, value) in templateDarkPalette {
             guard let current = dark[name], current.lowercased() != value.lowercased() else { continue }
             let key = darkPaletteKey(name)
@@ -441,15 +450,18 @@ public enum DesignApplyService {
     /// Replaces or appends `--<key>: <value>;` lines inside the top-level `:root { ... }` block,
     /// leaving everything else in the file untouched. Dark-palette keys (`darkSchemeKeys`, and
     /// `dark-` keys under their names without the prefix) go to the dark palette's `:root`
-    /// instead, and are dropped when the file has none: a stylesheet without that block has
-    /// nothing that reads them. Returns `nil` if no top-level `:root` block is found.
+    /// instead, and to the `:root[data-theme="dark"]` rule of a stylesheet that has one. They are
+    /// dropped when the file has none: a stylesheet without that block has nothing that reads
+    /// them. Returns `nil` if no top-level `:root` block is found.
     static func upsertRootVars(_ vars: [String: String], in css: String) -> String? {
         let darkVars = darkBlockVars(vars)
         let lightVars = vars.filter { !isDarkPaletteKey($0.key) }
         guard let (openBrace, closeBrace) = topLevelRootBlockRange(in: css) else { return nil }
         let updated = upsertVars(lightVars, in: css, body: openBrace..<closeBrace)
         guard !darkVars.isEmpty, let dark = darkRootBlockRange(in: updated) else { return updated }
-        return upsertVars(darkVars, in: updated, body: dark.open..<dark.close)
+        let inSystemDark = upsertVars(darkVars, in: updated, body: dark.open..<dark.close)
+        guard let chosen = rootBlockRange(in: inSystemDark, selector: #":root[data-theme="dark"]"#) else { return inSystemDark }
+        return upsertVars(darkVars, in: inSystemDark, body: chosen.open..<chosen.close)
     }
 
     /// The replace-or-append step of `upsertRootVars(_:in:)` for one block whose body is
@@ -500,7 +512,8 @@ public enum DesignApplyService {
 
     /// The body range of the `:root { ... }` rule directly inside a top-level
     /// `@media (prefers-color-scheme: dark)` block (the template's dark palette), or `nil` when
-    /// the stylesheet has none.
+    /// the stylesheet has none. A stylesheet that lets a visitor's own choice win (Cactus) has
+    /// `:root:not([data-theme="light"])` there instead.
     static func darkRootBlockRange(in css: String) -> (open: String.Index, close: String.Index)? {
         var depth = 0
         var i = css.startIndex
@@ -519,7 +532,8 @@ public enum DesignApplyService {
                     continue
                 }
                 let inner = String(css[css.index(after: open)..<close])
-                if let root = topLevelRootBlockRange(in: inner) {
+                if let root = topLevelRootBlockRange(in: inner)
+                    ?? rootBlockRange(in: inner, selector: #":root:not([data-theme="light"])"#) {
                     let offset = css.distance(from: css.startIndex, to: css.index(after: open))
                     let lower = css.index(css.startIndex, offsetBy: offset + inner.distance(from: inner.startIndex, to: root.open))
                     let upper = css.index(css.startIndex, offsetBy: offset + inner.distance(from: inner.startIndex, to: root.close))
@@ -544,6 +558,13 @@ public enum DesignApplyService {
     ///   search for `:root` can't tell this apart from the real top-level rule, and would
     ///   silently upsert tokens into the wrong scope.
     static func topLevelRootBlockRange(in css: String) -> (open: String.Index, close: String.Index)? {
+        rootBlockRange(in: css, selector: ":root")
+    }
+
+    /// ``topLevelRootBlockRange(in:)`` for a rule with exactly this selector.
+    private static func rootBlockRange(
+        in css: String, selector: String
+    ) -> (open: String.Index, close: String.Index)? {
         var depth = 0
         var i = css.startIndex
         while i < css.endIndex {
@@ -552,8 +573,8 @@ public enum DesignApplyService {
                 depth += 1
             } else if c == "}" {
                 depth -= 1
-            } else if depth == 0, css[i...].hasPrefix(":root") {
-                var j = css.index(i, offsetBy: 5)
+            } else if depth == 0, css[i...].hasPrefix(selector) {
+                var j = css.index(i, offsetBy: selector.count)
                 while j < css.endIndex, css[j].isWhitespace { j = css.index(after: j) }
                 if j < css.endIndex, css[j] == "{" {
                     guard let close = matchingCloseBrace(in: css, openingAt: j) else { return nil }

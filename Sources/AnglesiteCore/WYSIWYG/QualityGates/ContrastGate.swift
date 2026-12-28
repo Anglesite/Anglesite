@@ -6,11 +6,10 @@ import Foundation
 /// renders as a page-level advisory (`quality-gates.ts`'s anchoring falls back to a fixed tray
 /// position when `computeHandleRect` finds no element for `rootParentID`).
 ///
-/// Both palettes are checked, because a visitor's system picks light or dark. `color-accent` isn't:
-/// the template draws lines and marks in it, never text (``DesignTokenContrastAudit`` leaves it out
-/// for the same reason), and what the blocks draw with it adjusts itself to the page
-/// (`src/lib/block-colors.css`). The accents of the built-in themes are held to the same 4.5:1 by
-/// the template's `themes.test.ts`.
+/// Both palettes are checked, because a visitor's system picks light or dark. The accent is checked
+/// only on a site whose stylesheet draws text in it, as Astroplate's does. The template draws lines
+/// and marks in it, and what the blocks draw with it adjusts itself to the page
+/// (`src/lib/block-colors.css`).
 public enum ContrastGate {
     private struct Pair {
         let foreground: String
@@ -26,14 +25,21 @@ public enum ContrastGate {
     ]
 
     public static func analyze(model: BlockModel, context: GateContext) throws -> [Finding] {
-        findings(in: context.resolvedTokens, linkToken: context.linkToken, isDark: false)
-            + findings(in: context.darkTokens, linkToken: context.linkToken, isDark: true)
+        findings(in: context.resolvedTokens, context: context, isDark: false)
+            + findings(in: context.darkTokens, context: context, isDark: true)
     }
 
-    private static func findings(in tokens: [String: String], linkToken: String, isDark: Bool) -> [Finding] {
-        let links = Pair(foreground: linkToken, background: "color-background", label: "links and buttons", isPlural: true)
+    private static func findings(in tokens: [String: String], context: GateContext, isDark: Bool) -> [Finding] {
+        // Buttons are filled with the primary, and a theme's links can have a color of their own.
+        let isPrimary = value(of: context.linkToken, in: tokens) == value(of: "color-primary", in: tokens)
+        var pairs = textPairs + [Pair(
+            foreground: context.linkToken, background: "color-background",
+            label: isPrimary ? "links and buttons" : "links", isPlural: true)]
+        if context.accentIsText {
+            pairs.append(Pair(foreground: "color-accent", background: "color-background", label: "accented text"))
+        }
         var findings: [Finding] = []
-        for pair in textPairs + [links] {
+        for pair in pairs {
             guard let fg = value(of: pair.foreground, in: tokens),
                   let bg = value(of: pair.background, in: tokens)
             else { continue } // token not set for this theme — nothing to check
@@ -125,7 +131,15 @@ public enum ContrastGate {
     /// theme's `ap-link`), with another value in dark mode. `color-primary` when there is no such
     /// rule.
     public static func parseLinkToken(from css: String) -> String {
-        guard let rule = css.firstMatch(of: /(?m)^\s*a\s*\{[^}]*?\bcolor:\s*var\(\s*--([\w-]+)/) else { return "color-primary" }
+        let css = css.replacing(/\/\*[\s\S]*?\*\//, with: "")
+        // `color` comes after `{`, `;` or a space: `background-color` is no text color.
+        guard let rule = css.firstMatch(of: /(?m)^\s*a\s*\{(?:[^}]*?[;\s])?color:\s*var\(\s*--([\w-]+)/) else { return "color-primary" }
         return String(rule.1)
+    }
+
+    /// Whether a rule of the stylesheet has this token as its text color.
+    public static func drawsText(in token: String, css: String) -> Bool {
+        let css = css.replacing(/\/\*[\s\S]*?\*\//, with: "")
+        return css.matches(of: /[{;\s]color:\s*var\(\s*--([\w-]+)/).contains { $0.1 == token }
     }
 }
