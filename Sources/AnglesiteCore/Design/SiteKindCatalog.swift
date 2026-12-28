@@ -68,6 +68,7 @@ public struct SiteKindCatalog: Sendable {
     /// The kinds, in the order that the owner sees.
     public let kinds: [SiteKind]
 
+    /// The words of each name, stop words included: without them "Home care" is only "care".
     private let nameWords: [[String]]
     private let alsoWords: [[[String]]]
     private let phrases: [(words: [String], kinds: [Int])]
@@ -76,7 +77,7 @@ public struct SiteKindCatalog: Sendable {
     public init(starters: [Starter], kinds: [SiteKind], entries: [WordEntry]) {
         self.starters = starters
         self.kinds = kinds
-        nameWords = kinds.map { Self.meaningful(Self.words(in: $0.name)) }
+        nameWords = kinds.map { Self.words(in: $0.name) }
         alsoWords = kinds.map { $0.also.map { Self.meaningful(Self.words(in: $0)) }.filter { !$0.isEmpty } }
         let index = Dictionary(kinds.enumerated().map { ($0.element.id, $0.offset) }, uniquingKeysWith: { first, _ in first })
         phrases = entries.flatMap { entry in
@@ -116,7 +117,7 @@ public struct SiteKindCatalog: Sendable {
         let all = Self.words(in: text)
         let meaningful = Self.meaningful(all)
         guard !meaningful.isEmpty else { return [] }
-        let asked = Set(meaningful)
+        let asked = Set(meaningful), said = Set(all)
         var scores = [Double](repeating: 0, count: kinds.count)
 
         for phrase in phrases where Self.contains(all, phrase.words) {
@@ -127,10 +128,11 @@ public struct SiteKindCatalog: Sendable {
         for index in kinds.indices {
             let name = nameWords[index]
             let hits = name.filter(asked.contains).count
-            if Set(name) == asked {
-                scores[index] = Self.wholeNameScore
+            if hits > 0, name.allSatisfy(said.contains) {
+                let isWholeName = asked.isSubset(of: name)
+                scores[index] = isWholeName ? Self.wholeNameScore : max(scores[index], 8)
             } else if hits > 0 {
-                scores[index] = max(scores[index], hits == name.count ? 8 : 3.2 * Double(hits) / Double(min(name.count, 2)))
+                scores[index] = max(scores[index], 3.2 * Double(hits) / Double(min(name.count, 2)))
             }
             for other in alsoWords[index] {
                 let hits = other.filter(asked.contains).count
@@ -163,11 +165,19 @@ public struct SiteKindCatalog: Sendable {
     private static func words(in text: String) -> [String] {
         text.folding(options: [.caseInsensitive, .diacriticInsensitive], locale: nil)
             .split(whereSeparator: { !$0.isLetter && !$0.isNumber })
-            .map { word in
-                guard word.count > 4 else { return String(word) }
-                if word.hasSuffix("ies") { return word.dropLast(3) + "y" }
-                return String(word.hasSuffix("s") ? word.dropLast() : word)
-            }
+            .map { singular(String($0)) }
+    }
+
+    /// A rough singular, the same for both sides of a comparison: "movie" and "movies" both become "movy".
+    private static func singular(_ word: String) -> String {
+        guard word.count > 3, word != "news" else { return word }
+        var result = word
+        if ["ches", "shes", "sses", "xes"].contains(where: word.hasSuffix) {
+            result.removeLast(2)
+        } else if word.hasSuffix("s"), !word.hasSuffix("ss") {
+            result.removeLast()
+        }
+        return result.count > 3 && result.hasSuffix("ie") ? result.dropLast(2) + "y" : result
     }
 
     private static func meaningful(_ words: [String]) -> [String] {

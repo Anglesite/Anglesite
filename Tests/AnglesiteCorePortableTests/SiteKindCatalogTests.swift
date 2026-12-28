@@ -50,6 +50,8 @@ struct SiteKindCatalogTests {
             SiteKind(id: "food-truck", name: "Food truck", starter: "food", also: ["street food"]),
             SiteKind(id: "bakery", name: "Bakery", starter: "food"),
             SiteKind(id: "repair", name: "Home repair", starter: "trades"),
+            SiteKind(id: "movies", name: "Movie theater", starter: "food"),
+            SiteKind(id: "web", name: "Web service", starter: "trades"),
         ],
         entries: [
             .init(words: ["piano tuner"], kinds: ["repair", "bar"]),
@@ -70,6 +72,18 @@ struct SiteKindCatalogTests {
         #expect(ids("a Bàkery").first == "bakery")
         #expect(ids("brewpub") == ["bar"])
         #expect(ids("food truck").first == "food-truck")
+        #expect(ids("bars") == ["bar"])
+        #expect(ids("lunches from food trucks").first == "food-truck")
+        #expect(ids("movies in a theater").first == "movies")
+    }
+
+    @Test("a name that has a common word in it needs that word too")
+    func namesWithStopWords() {
+        #expect(ids("clock repair").isEmpty)
+        #expect(ids("home repair in Reno").first == "repair")
+        #expect(Self.catalog.search("my repair business").first?.isWholeName != true)
+        #expect(Self.catalog.search("a web page for my business").first?.isWholeName != true)
+        #expect(Self.catalog.search("my web service").first?.isWholeName == true)
     }
 
     @Test("words that say nothing about the kind find nothing")
@@ -123,8 +137,25 @@ struct SiteKindCatalogTests {
         }
     }
 
+    @Test("the word search puts the right kind first for trades that share a word", arguments: [
+        ("skin care", "skin-care-studio"), ("hair care", "hair-salon"), ("phone repair", "phone-and-computer-repair"),
+        ("computer repair", "phone-and-computer-repair"), ("web design", "web-designer"),
+        ("Used vinyl records", "thrift-and-vintage"), ("tree trimming", "tree-service"),
+    ])
+    func templateTrades(text: String, kind: String) throws {
+        #expect(try SiteKindDescriptions.templateCatalog().search(text).first?.kind.id == kind)
+    }
+
+    @Test("a phrase from one trade doesn't pull in another", arguments: [
+        ("tennis court", "law-office"), ("medical records", "toy-shop"), ("one on one coaching", "school-district"),
+        ("foundation repair", "nonprofit"),
+    ])
+    func templateFalseMatches(text: String, kind: String) throws {
+        #expect(try !SiteKindDescriptions.templateCatalog().search(text).map(\.kind.id).contains(kind))
+    }
+
     /// The word search alone. The rest of the list needs the model: see `SiteKindModelTests`.
-    @Test("the word search finds at least 15 of the 24 descriptions")
+    @Test("the word search finds at least 16 of the 24 descriptions")
     func templateDescriptions() throws {
         let catalog = try SiteKindDescriptions.templateCatalog()
         let missed = SiteKindDescriptions.all.filter { description in
@@ -132,6 +163,6 @@ struct SiteKindCatalogTests {
             return !description.right.contains(first.kind.id)
         }
         #expect(SiteKindDescriptions.all.count == 24)
-        #expect(missed.count <= 9, "missed: \(missed.map(\.text))")
+        #expect(missed.count <= 8, "missed: \(missed.map(\.text))")
     }
 }

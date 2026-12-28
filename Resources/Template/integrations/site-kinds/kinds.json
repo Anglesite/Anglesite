@@ -193,7 +193,7 @@
     {"id": "utility", "name": "Utility", "starter": "government", "also": ["water", "power", "internet", "sewer", "trash", "recycling"]},
     {"id": "parks-and-recreation", "name": "Parks and recreation", "starter": "government", "also": ["pool", "trails", "sports", "community center"]},
     {"id": "library", "name": "Library", "starter": "government", "also": ["bookmobile", "archive", "tool library"]},
-    {"id": "school-district", "name": "School district", "starter": "government", "also": ["One school? Look in Education"]},
+    {"id": "school-district", "name": "School district", "starter": "government", "also": ["school board", "public schools"]},
     {"id": "fire-department", "name": "Fire department", "starter": "government", "also": ["rescue", "volunteer company", "emergency office"]},
     {"id": "police", "name": "Police", "starter": "government", "also": ["sheriff", "campus safety", "harbor patrol"]},
     {"id": "job-seeker", "name": "Job seeker", "starter": "personal", "also": ["developer", "manager", "trainee"]},

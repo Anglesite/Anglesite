@@ -63,9 +63,12 @@ public struct SiteKindFinder: Sendable {
     /// the starters, then for the kinds in them and the kinds that the word search found.
     private func pick(for text: String, found: [SiteKind], choose: Chooser) async throws -> [SiteKind] {
         let starters = Set(try await choose(starterPrompt(for: text), catalog.starters.map(\.id), Self.starterLimit))
+        // The chooser runs to its end when the owner types on, so stop here: requests share one queue.
+        try Task.checkCancellation()
         let list = unique(Array(found.prefix(Self.wordMatchLimit)) + catalog.kinds.filter { starters.contains($0.starter) })
         guard !list.isEmpty else { return [] }
         let ids = try await choose(kindPrompt(for: text, kinds: list), list.map(\.id), Self.limit)
+        try Task.checkCancellation()
         return ids.compactMap { id in list.first { $0.id == id } }
     }
 
