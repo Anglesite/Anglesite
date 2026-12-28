@@ -37,7 +37,7 @@ With the assistant off, or with no Apple Intelligence, step 1 answers alone. Not
 - When the owner writes a kind's own name ("my bakery"), the model is not asked.
 
 `SiteKindDescriptions` in the tests is a fixed list of 24 descriptions with the kinds that count as
-right. The word search must keep at least 15. `SiteKindModelTests` runs the same list through Apple's
+right. The word search must keep at least 16. `SiteKindModelTests` runs the same list through Apple's
 model on request, on a Mac with Apple Intelligence.
 
 ## The steps

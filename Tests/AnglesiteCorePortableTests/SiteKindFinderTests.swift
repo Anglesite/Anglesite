@@ -113,6 +113,20 @@ struct SiteKindFinderTests {
         #expect(await recorder.lines.isEmpty)
     }
 
+    /// The real chooser runs in a task of its own, so it answers also after a cancel.
+    @Test("an answer that comes after a cancel starts no second request")
+    func lateAnswer() async {
+        let recorder = Recorder()
+        let finder = SiteKindFinder(catalog: Self.catalog, choose: { prompt, options, limit in
+            await recorder.record(prompt, options, limit)
+            withUnsafeCurrentTask { $0?.cancel() }
+            return ["food"]
+        }, log: { await recorder.log($0) })
+        #expect(await Task { await finder.kinds(for: "vineyard") }.value.isEmpty)
+        #expect(await recorder.requests.count == 1)
+        #expect(await recorder.lines.isEmpty)
+    }
+
     @Test("each prompt for the template's kinds stays well inside the model's window")
     func promptSize() async throws {
         let catalog = try SiteKindDescriptions.templateCatalog()
