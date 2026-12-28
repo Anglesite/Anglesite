@@ -116,7 +116,8 @@
   .hero > h1 {
     grid-column: 1 / -1;
     margin-block-end: 1rem;
-    font-size: clamp(2.9rem, 10.4vw, 8.4rem);
+    font-size: var(--font-size-h1, 2em);
+    overflow-wrap: break-word;
     letter-spacing: -0.06em;
     line-height: 0.88;
   }
@@ -129,6 +130,11 @@
     padding: 1rem 1.25rem 2rem 0;
     border-block-start: 1px solid var(--color-text);
     background: var(--color-background);
+  }
+
+  /* The next card is close, so the ring is inside the card. */
+  .card--link:has(.card-link:focus-visible) {
+    outline-offset: -4px;
   }
 
   .card-image {
@@ -183,7 +189,7 @@
     }
   }
 
-  .hero-image:not(:where(.true-colors, .true-colors *)) {
+  .hero-image:not(:where(.true-colors, .true-colors *, :has(.true-colors))) {
     img {
       filter: grayscale(1) brightness(1.4) contrast(1.2);
     }
@@ -221,7 +227,8 @@
 
     > h1 {
       margin-block-end: 1rem;
-      font-size: clamp(2.9rem, 10.4vw, 8.4rem);
+      font-size: var(--font-size-h1, 2em);
+      overflow-wrap: break-word;
       letter-spacing: -0.06em;
       line-height: 0.88;
     }
@@ -246,6 +253,10 @@
 
     .hero-text > :not(h1) {
       grid-column: 7 / -1;
+    }
+
+    :is(.hero, .hero-text) > h1 {
+      font-size: calc(var(--font-size-h1, 2em) * 1.43);
     }
 
     :is(.section, .call-to-action) {
@@ -292,6 +303,10 @@
     a {
       color: inherit;
       text-decoration: underline;
+    }
+
+    :focus-visible {
+      outline-color: currentColor;
     }
   }
 
