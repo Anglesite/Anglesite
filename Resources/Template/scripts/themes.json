@@ -287,6 +287,34 @@
     }
   },
   {
+    "id": "blank-css",
+    "displayName": "Blank CSS",
+    "description": "Almost no style, for your own CSS",
+    "bestFor": ["developer", "designer"],
+    "look": "looks/blank-css.css",
+    "vars": {
+      "color-primary": "#0000ee",
+      "color-accent": "#551a8b",
+      "color-background": "#ffffff",
+      "color-surface": "#ffffff",
+      "color-text": "#000000",
+      "color-text-muted": "#404040",
+      "color-link-dark": "#9e9eff",
+      "dark-color-primary": "#9e9eff",
+      "dark-color-accent": "#d0adf0",
+      "dark-color-background": "#121212",
+      "dark-color-surface": "#121212",
+      "dark-color-text": "#ffffff",
+      "dark-color-text-muted": "#c0c0c0",
+      "font-heading": "system-ui, sans-serif",
+      "font-body": "system-ui, sans-serif",
+      "radius-sm": "0rem",
+      "radius-md": "0rem",
+      "radius-lg": "0rem",
+      "content-width": "46rem"
+    }
+  },
+  {
     "id": "classic",
     "displayName": "Classic",
     "description": "Traditional, trustworthy, professional",
