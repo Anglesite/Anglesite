@@ -215,6 +215,14 @@
     grid-column: 1;
   }
 
+  .hero > .hero-text {
+    grid-column: 1 / -1;
+  }
+
+  .hero-text > .actions {
+    justify-content: start;
+  }
+
   .hero-text {
     display: grid;
     grid-template-columns: repeat(12, minmax(0, 1fr));

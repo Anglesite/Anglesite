@@ -80,7 +80,7 @@
   :is(
     main:not(:has(> .hero)),
     .hero:not(:has(> .hero-image)),
-    .hero-text,
+    .hero:has(> .hero-image) > .hero-text,
     main:has(> .hero) > :not(.neon-sign, .hero, .under-construction)
   ) {
     padding: 3.25rem clamp(1.1rem, 3vw, 2rem) 1.75rem;
@@ -246,7 +246,7 @@
       background-position: right center;
     }
 
-    :is(main > .neon-sign:first-child + .hero, .hero-text) {
+    :is(main > .neon-sign:first-child + .hero, .hero:has(> .hero-image) > .hero-text) {
       position: relative;
       z-index: 1;
       grid-column: 1 / 8;
