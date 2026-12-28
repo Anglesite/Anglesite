@@ -88,7 +88,7 @@ Expected: the "`<file>` changed on disk" alert with **Keep My Changes** / **Relo
 ### 6. New Page / New Post / New Component
 
 - **File ▸ New ▸ Page…** (⌘N): sheet with Title, auto-slugged editable route, template picker → creates `src/pages/<route>/index.astro`, commits `anglesite: add page …`, appears in the navigator, and selecting it previews the route once Astro rebuilds. Creating over an existing route is refused.
-- **File ▸ New ▸ Post…**: Title → markdown file in the posts collection, commits `anglesite: add posts …`; `/blog/` now lists it (empty state gone).
+- **File ▸ New ▸ Post…**: Title → markdown file in the posts collection, commits `anglesite: add posts …`; `/blog/` now lists it (empty state gone). The post is a draft: its row's context menu has **Publish Post**, which clears the draft badge and commits `anglesite: publish blog …`; **Move to Drafts** puts it back.
 - **File ▸ New ▸ Component…**: Name → PascalCase `src/components/<Name>.astro`, committed.
 
 ### 7. Rename (inline)

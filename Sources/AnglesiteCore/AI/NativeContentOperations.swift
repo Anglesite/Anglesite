@@ -199,7 +199,7 @@ public struct NativeContentOperations: ContentOperationsService {
         }
         if let own = ContentTypeRegistry.site(siteDirectory: root).descriptor(forCollection: target),
            own.declaration != nil {
-            return Self.supportsDraft(own)
+            return own.hasDraftSwitch
         }
         // Follows an imported schema, which `createPost` doesn't: the template's `notes` and
         // `articles` have one. An entry written without the schema has `draft: true` in any case.
@@ -420,13 +420,15 @@ public struct NativeContentOperations: ContentOperationsService {
         return .created(filePath: relativePath, identifier: relativePath)
     }
 
-    /// "Publish" (#798): flip `draft: false`, re-stamping `publishDate` to now only when this
-    /// entry has never been published before — a fresh draft's `publishDate` is already stamped
-    /// to its creation time by `ContentScaffold.renderEntry`, and `unpublish` doesn't clear it, so
-    /// "never published" is detected via `gitHasCommit` rather than the frontmatter itself: this
-    /// exact commit message has never appeared in history. A republish (published → unpublished →
-    /// published again) keeps its original date, per the design doc's "an explicitly user-edited
-    /// date is respected" rule — a previously-published date counts as user-visible, not provisional.
+    /// "Publish" (#798): flip `draft: false`, re-stamping `publishDate` (`pubDate` in the template's
+    /// `blog`) to now only when this entry has never been published before — a fresh draft's date is
+    /// already stamped to its creation time by `ContentScaffold`, and `unpublish` doesn't clear it,
+    /// so "never published" is detected via `gitHasCommit` rather than the frontmatter itself:
+    /// history has neither this publish message nor an `unpublish` one. The second counts because
+    /// an entry can go live without Publish (an import, an edit of the file). A republish (published
+    /// → unpublished → published again) keeps its original date, per the design doc's "an explicitly
+    /// user-edited date is respected" rule — a previously-published date counts as user-visible, not
+    /// provisional.
     public func publish(
         siteID: String,
         relativePath: String,
@@ -435,10 +437,7 @@ public struct NativeContentOperations: ContentOperationsService {
     ) async -> ContentCreateResult {
         guard let root = await siteDirectory(siteID) else { return .siteNotFound }
         let registry = registry ?? .site(siteDirectory: root)
-        guard let descriptor = registry.descriptor(forCollection: collection) else {
-            return .failed(reason: "\(collection) is not a registered content type")
-        }
-        guard Self.supportsDraft(descriptor) else {
+        guard let descriptor = registry.draftSwitchDescriptor(forCollection: collection) else {
             return .failed(reason: "\(collection) entries don't support draft/publish")
         }
         let abs = root.appendingPathComponent(relativePath)
@@ -450,13 +449,18 @@ public struct NativeContentOperations: ContentOperationsService {
 
         var values = TypedContentEditor.read(raw, descriptor: descriptor)
         values["draft"] = .flag(false)
-        let publishedBefore = await gitHasCommit(root, message)
-        // A site's own schema can have a `publishDate` that is text, which a date would break.
-        let hasPublishDate = descriptor.fields.contains {
-            $0.name == "publishDate" && ($0.kind == .date || $0.kind == .datetime)
+        // A site's own schema can have a `publishDate` that is text, which a date would break. Its
+        // `pubDate` stays as the owner wrote it: only a collection that Anglesite knows is stamped.
+        let dateKeys = descriptor.declaration == nil ? ["publishDate", "pubDate"] : ["publishDate"]
+        let dateKey = dateKeys.first { key in
+            descriptor.fields.contains { $0.name == key && ($0.kind == .date || $0.kind == .datetime) }
         }
-        if !publishedBefore, hasPublishDate {
-            values["publishDate"] = .date(now())
+        if let dateKey {
+            var publishedBefore = await gitHasCommit(root, message)
+            if !publishedBefore {
+                publishedBefore = await gitHasCommit(root, Self.unpublishMessage(descriptor, slug: slug))
+            }
+            if !publishedBefore { values[dateKey] = .date(now()) }
         }
         let newContents = TypedContentEditor.write(values, into: raw, descriptor: descriptor)
         do { try write(newContents, to: abs) }
@@ -480,10 +484,7 @@ public struct NativeContentOperations: ContentOperationsService {
     ) async -> ContentCreateResult {
         guard let root = await siteDirectory(siteID) else { return .siteNotFound }
         let registry = registry ?? .site(siteDirectory: root)
-        guard let descriptor = registry.descriptor(forCollection: collection) else {
-            return .failed(reason: "\(collection) is not a registered content type")
-        }
-        guard Self.supportsDraft(descriptor) else {
+        guard let descriptor = registry.draftSwitchDescriptor(forCollection: collection) else {
             return .failed(reason: "\(collection) entries don't support draft/publish")
         }
         let abs = root.appendingPathComponent(relativePath)
@@ -497,7 +498,7 @@ public struct NativeContentOperations: ContentOperationsService {
         catch { return .failed(reason: "\(error)") }
 
         let slug = Self.slug(of: relativePath, in: descriptor)
-        guard await gitCommit(root, relativePath, "anglesite: unpublish \(descriptor.id) \(slug)") != nil else {
+        guard await gitCommit(root, relativePath, Self.unpublishMessage(descriptor, slug: slug)) != nil else {
             return .failed(reason: "Unpublished \(relativePath), but couldn't save it to your site's history. Try again in a moment.", kind: .savedButNotCommitted)
         }
         return .created(
@@ -505,9 +506,9 @@ public struct NativeContentOperations: ContentOperationsService {
             identifier: descriptor.declaration?.identifier(path: relativePath, contents: newContents) ?? slug)
     }
 
-    /// Whether `descriptor`'s entries have a `draft` switch.
-    private static func supportsDraft(_ descriptor: ContentTypeDescriptor) -> Bool {
-        descriptor.fields.contains { $0.name == "draft" && ($0.kind == .bool || $0.kind == .optionalBool) }
+    /// The commit message of ``unpublish(siteID:relativePath:collection:registry:)``.
+    private static func unpublishMessage(_ descriptor: ContentTypeDescriptor, slug: String) -> String {
+        "anglesite: unpublish \(descriptor.id) \(slug)"
     }
 
     /// The entry's name in a publish commit, which also tells whether it was published before. In a

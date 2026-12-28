@@ -181,27 +181,23 @@ final class SiteNavigatorModel {
         return contentTypeRegistry.descriptor(forCollection: post.collection)?.declaration == nil
     }
 
-    /// Publish/Unpublish (#798) apply only to registry-backed typed post-family entries that
-    /// actually declare a `draft` field — `blog` posts have no `ContentTypeDescriptor` at all, and
-    /// business types (event/review/announcement/member) are registered but draftless (out of this
-    /// feature's scope per the plan). Both keep their existing verb-less draft workflow. Mirrors the
-    /// same `draft`-field guard `NativeContentOperations.publish`/`.unpublish` already enforce, so a
-    /// gating bug here can't surface as a confusing "not configured" failure toast instead of simply
-    /// not offering the verb.
-    private func publishableDescriptor(_ id: String) -> ContentTypeDescriptor? {
-        guard let post = postsByID[id],
-              let descriptor = contentTypeRegistry.descriptor(forCollection: post.collection),
-              descriptor.fields.contains(where: { $0.name == "draft" }) else { return nil }
-        return descriptor
+    /// Publish/Unpublish (#798) apply to a post whose collection has a `draft` field: the typed
+    /// post family, a collection the site brought itself, and `blog`, where a new post starts as a
+    /// draft and needs a way out of it. Business types (event/review/announcement/member) have no
+    /// `draft` and get neither. Asks the same question as `NativeContentOperations.publish`/
+    /// `.unpublish`, so a gating bug here can't surface as a confusing failure toast instead of
+    /// simply not offering the verb.
+    private func hasDraftSwitch(_ post: SiteContentGraph.Post) -> Bool {
+        contentTypeRegistry.draftSwitchDescriptor(forCollection: post.collection) != nil
     }
 
     func canPublish(_ id: String) -> Bool {
-        guard typedContentEnabled, let post = postsByID[id], publishableDescriptor(id) != nil else { return false }
+        guard typedContentEnabled, let post = postsByID[id], hasDraftSwitch(post) else { return false }
         return post.draft
     }
 
     func canUnpublish(_ id: String) -> Bool {
-        guard typedContentEnabled, let post = postsByID[id], publishableDescriptor(id) != nil else { return false }
+        guard typedContentEnabled, let post = postsByID[id], hasDraftSwitch(post) else { return false }
         return !post.draft
     }
 
