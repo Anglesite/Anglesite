@@ -50,9 +50,10 @@
 }
 
 /* Dark palette. Only tokens *outside* the catalog entry's `vars` may differ per scheme (see
-   the --cactus-link note above). Split across two selectors so the toggle wins in both
-   directions: system-dark applies unless the visitor explicitly picked light, and an
-   explicit dark pick applies regardless of the system setting. All pairs meet WCAG AA on
+   the --cactus-link note above). The site has no light/dark switch by default, so the system
+   setting decides. Split across two selectors so a switch that an owner adds (one that sets
+   `data-theme` on <html>) wins in both directions: system-dark applies unless the visitor
+   explicitly picked light, and an explicit dark pick applies regardless of the system setting. All pairs meet WCAG AA on
    --color-background: text 11.1:1, muted 6.1:1 (5.4:1 on surface), links 10.1:1. */
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme="light"]) {

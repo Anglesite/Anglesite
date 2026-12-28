@@ -44,8 +44,8 @@ final class PreviewModel {
     /// via `detachWebView(_:)` when SwiftUI dismantles it. Weak: SwiftUI's `NSViewRepresentable`
     /// owns the web view's lifetime; the model only borrows it for the preview navigation commands
     /// (#514: reload, back/forward, zoom). Setting it (re)installs the KVO mirrors for `canGoBack`/`canGoForward`
-    /// and re-applies the persisted `zoomLevel`, so a web view recreated across a dev-server
-    /// restart keeps the user's zoom.
+    /// and re-applies the persisted `zoomLevel` and `appearance`, so a web view recreated across a
+    /// dev-server restart keeps the user's zoom and light/dark choice.
     ///
     /// The explicit detach path matters: ARC zeroing a weak var does NOT fire `didSet`, so
     /// relying on zeroing alone would leave the KVO mirrors frozen at their last values whenever
@@ -56,6 +56,7 @@ final class PreviewModel {
             guard oldValue !== webView else { return }
             observeNavigationState()
             webView?.pageZoom = CGFloat(zoomLevel)
+            webView?.appearance = appearance.nsAppearance
         }
     }
 
@@ -69,6 +70,13 @@ final class PreviewModel {
     /// not read back from the web view — so it survives web-view recreation. Always one of
     /// `PreviewZoom.levels`.
     private(set) var zoomLevel: Double = PreviewZoom.actualSize
+
+    /// Whether the preview shows the site in the Mac's mode, in light, or in dark. Owned by the
+    /// model for the same reason as `zoomLevel`. It lives for the window only and touches nothing
+    /// in the site, so it never counts as an edit and never starts a publish.
+    var appearance: PreviewAppearance = .system {
+        didSet { webView?.appearance = appearance.nsAppearance }
+    }
 
     /// KVO tokens for the `canGoBack`/`canGoForward` mirrors; replaced whenever `webView` changes
     /// and cleared on `detachWebView(_:)`. Note the modern closure-based `observe(...)` token does
