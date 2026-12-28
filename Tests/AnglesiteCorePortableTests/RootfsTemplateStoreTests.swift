@@ -234,6 +234,20 @@ struct RootfsTemplateStoreTests {
         }
     }
 
+    @Test("A released lock is free, also while a child process still has a copy of its descriptor")
+    func releasedLockIsFree() async throws {
+        try await withStoreRoot { root in
+            let file = try write("rootfs-template-a.building-1.ext4.lock", in: root)
+            var lock = try #require(RootfsTemplateStore.FileLock(file, create: false)) as RootfsTemplateStore.FileLock?
+            // A process that starts gets a copy of each descriptor, and has it until its program runs.
+            let copy = dup(try #require(lock?.descriptor))
+            defer { close(copy) }
+            #expect(RootfsTemplateStore.FileLock(file, create: false) == nil)
+            lock = nil
+            #expect(RootfsTemplateStore.FileLock(file, create: false) != nil)
+        }
+    }
+
     @Test("The store holds the lock of the file that it unpacks")
     func runningUnpackIsLocked() async throws {
         try await withStoreRoot { root in
