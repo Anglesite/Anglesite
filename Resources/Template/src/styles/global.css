@@ -272,9 +272,33 @@ main:focus {
   gap: calc(var(--spacing-unit) * 4);
 }
 
+:where(.card-grid) {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(16rem, 100%), 1fr));
+  gap: calc(var(--spacing-unit) * 4);
+}
+
 :where(ul.card-grid) {
+  max-width: none;
   padding: 0;
   list-style: none;
+}
+
+/* A card that a page writes in plain HTML. Card.astro has the same in its own styles. */
+:where(.card-grid, .columns) > :where(.card) {
+  display: flex;
+  flex-direction: column;
+  gap: calc(var(--spacing-unit) * 3);
+  padding: calc(var(--spacing-unit) * 5);
+  border-radius: var(--radius-md);
+  background: var(--color-surface);
+  color: var(--color-text);
+  box-shadow: var(--shadow-md, none);
+}
+
+:where(.card-title) {
+  font-family: var(--font-heading);
+  font-weight: 700;
 }
 
 :where(.card-price) {
