@@ -61,8 +61,8 @@
       "radius-md": "1.5rem",
       "radius-lg": "2rem",
       "font-size-body": "1.0625rem",
-      "font-size-h1": "clamp(2.3rem, 5vw, 3.75rem)",
-      "font-size-h2": "clamp(1.5rem, 3vw, 2.1rem)",
+      "font-size-h1": "clamp(2.3rem, 1.7rem + 2.56vw, 3.75rem)",
+      "font-size-h2": "clamp(1.5rem, 1.25rem + 1.06vw, 2.1rem)",
       "content-width": "69rem"
     }
   },
@@ -151,8 +151,8 @@
       "radius-md": "0rem",
       "radius-lg": "0rem",
       "font-size-body": "1.0625rem",
-      "font-size-h1": "clamp(2.6rem, 7.5vw, 5.75rem)",
-      "font-size-h2": "clamp(1.7rem, 3.4vw, 2.6rem)",
+      "font-size-h1": "clamp(2.6rem, 1.29rem + 5.58vw, 5.75rem)",
+      "font-size-h2": "clamp(1.7rem, 1.33rem + 1.59vw, 2.6rem)",
       "content-width": "77.5rem"
     }
   },
