@@ -577,7 +577,7 @@ final class SiteWindowModel {
         }
         let deployHook = deploy.onPhaseTransition
         let deploySound: DialupSoundEffectPlaying = DialupSoundEffectPlayer()
-        deploy.onPhaseTransition = { [weak self] siteID, phase in
+        deploy.onPhaseTransition = { [weak self, weak deploy = deploy] siteID, phase in
             deployHook?(siteID, phase)
             if case .succeeded = phase {
                 self?.sync.deployCompleted()
@@ -592,7 +592,7 @@ final class SiteWindowModel {
                 }
             }
             if case .running = phase {
-                deploySound.play()
+                if let deploy { deploySound.play(forPublishOf: deploy) }
             } else {
                 deploySound.stop()
                 self?.publishDidEnd()
