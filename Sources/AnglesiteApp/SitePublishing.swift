@@ -213,6 +213,18 @@ final class SitePublishing {
         invisiblePublish.retryPendingIfDeployable()
     }
 
+    /// Publish Site starts. It publishes itself, so automatic publishing resumes on its normal
+    /// schedule (#2315).
+    func ownerPublishStarted() async {
+        await invisiblePublish.ownerPublishStarted()
+        await setPublishingPaused(false)
+    }
+
+    /// Publish Site ended: see ``InvisiblePublishCoordinator/ownerPublishEnded(succeeded:)``.
+    func ownerPublishEnded(succeeded: Bool) {
+        invisiblePublish.ownerPublishEnded(succeeded: succeeded)
+    }
+
     // MARK: - Pause and resume (#2213)
 
     /// Whether Website ▸ Pause Automatic Publishing applies: a site is open, it has been

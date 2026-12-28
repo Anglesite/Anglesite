@@ -102,6 +102,8 @@ struct DeployModelBackgroundCredentialTests {
         let store = InteractionTrackingSecretStore()
         let model = makeModel(store: store)
         let dir = try makeSiteDirectory()
+        // Automatic publishing starts only after the owner's first publish.
+        try await SiteConfigStore(configDirectory: dir).update { @Sendable in $0.workerDeployed = true }
 
         let result = await model.deployAutomatically(
             siteID: "s", siteDirectory: dir, configDirectory: dir, currentRoutes: [],
@@ -121,6 +123,8 @@ struct DeployModelBackgroundCredentialTests {
         let store = InteractionTrackingSecretStore(behavior: .refusesWithoutInteraction)
         let model = makeModel(store: store)
         let dir = try makeSiteDirectory()
+        // Automatic publishing starts only after the owner's first publish.
+        try await SiteConfigStore(configDirectory: dir).update { @Sendable in $0.workerDeployed = true }
 
         let result = await model.deployAutomatically(
             siteID: "s", siteDirectory: dir, configDirectory: dir, currentRoutes: [],
