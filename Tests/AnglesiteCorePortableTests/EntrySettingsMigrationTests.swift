@@ -48,7 +48,15 @@ struct EntrySettingsMigrationTests {
     }
 
     @Test("events, reviews and announcements get drafts only where the site's entry page leaves drafts out",
-          arguments: [nil, "const visible = entries;", "entries.filter((entry) => !(entry.data as any).draft)"])
+          arguments: [
+            nil, "const visible = entries;", "entries.filter((entry) => !(entry.data as any).draft)",
+            // The template's old comment, without the filter that it is about.
+            """
+            // Business types (events/reviews/announcements) have no `draft` key — `.draft` is
+            // `undefined` there, and `!undefined` is `true`, so they pass through unfiltered exactly as
+            const visible = entries;
+            """,
+          ])
     func draftNeedsAnEntryPageThatHidesIt(entryPage: String?) throws {
         let older = try Self.configWithoutBusinessDrafts()
         let source = FileManager.default.temporaryDirectory.appendingPathComponent("entry-drafts-\(UUID().uuidString)")
@@ -65,7 +73,7 @@ struct EntrySettingsMigrationTests {
             try contents.write(to: file, atomically: true, encoding: .utf8)
         }
 
-        let hidesDrafts = entryPage?.contains(".draft") == true
+        let hidesDrafts = entryPage?.contains("!(entry") == true
         #expect(try EntrySettingsMigration.apply(sourceDirectory: source).changed == hidesDrafts)
         let registry = ContentTypeRegistry.site(siteDirectory: source)
         for collection in ["announcements", "events", "reviews"] {
@@ -77,6 +85,19 @@ struct EntrySettingsMigrationTests {
         }
         #expect(registry.descriptor(forCollection: "notes")?.hasDraftSwitch == true)
         #expect(registry.all.map(\.id) == ContentTypeRegistry().all.map(\.id))
+    }
+
+    @Test("only code that leaves a draft out counts, not a comment or a badge", arguments: [
+        ("import.meta.env.PROD ? !(entry.data as any).draft : true", true), ("({ data }) => !data.draft", true),
+        ("({ data }) => data.draft !== true", true), ("data.draft === false", true),
+        ("if (import.meta.env.PROD && entry.data.draft) continue;", true),
+        ("const a = 'https://example.com/'; return !entry.data.draft;", true),
+        ("{entry.data.draft && <p>Draft</p>}", false), ("// keep !entry.data.draft\nreturn entries;", false),
+        ("return entries; // was !entry.data.draft", false), ("/* if\n(entry.data.draft) */ entries", false),
+        ("<!-- !data.draft -->", false), ("!isDraft(entry)", false),
+    ])
+    func leavesOutDrafts(code: String, expected: Bool) {
+        #expect(EntrySettingsMigration.leavesOutDrafts(code) == expected)
     }
 
     @Test("the current template's config stays as it is")
