@@ -4,6 +4,7 @@
     "displayName": "Cyberpunk",
     "description": "Spray paint by day, neon light by night",
     "bestFor": ["personal", "creative", "new-site"],
+    "look": "looks/cyberpunk.css",
     "fonts": [
       {
         "family": "Syne Mono",

@@ -1,0 +1,69 @@
+/* Cyberpunk: spray paint by day, neon light by night. The sign on the wall is NeonSign.astro.
+   Website ▸ Apply a Theme… replaces this file, so put your own rules in global.css.
+
+   Colors, fonts and sizes are the values in global.css, and light and dark mode come with them. The
+   first line below makes each rule stronger than the same one in global.css or in a component. */
+:root:root body {
+  --look-edge: color-mix(in oklab, var(--color-link) 45%, transparent);
+  --look-glow: 0 0 1.4rem color-mix(in oklab, var(--color-link) 22%, transparent);
+
+  /* Neon tubes go round the parts of a page. */
+  :is(.card, .callout, .embed-card, .blog-posts li) {
+    border: 1px solid var(--look-edge);
+  }
+
+  .callout {
+    border-inline-start: 4px solid var(--callout-color);
+  }
+
+  .card-image {
+    border-block-end: 1px solid var(--look-edge);
+  }
+
+  .under-construction img {
+    outline: 2px solid var(--look-edge);
+  }
+
+  :is(.button, .booking-button, .buy-button, .paddle-checkout-button, .newsletter-form button, .contact-form button) {
+    padding: 0.75rem 1.5rem;
+    border: 2px solid var(--color-link);
+    border-radius: var(--radius-sm);
+    background: var(--color-link);
+    color: var(--color-background);
+    font: 400 1.05rem var(--font-heading);
+    text-decoration: none;
+    cursor: pointer;
+
+    &:hover {
+      background: var(--color-background);
+      color: var(--color-link);
+      opacity: 1;
+    }
+  }
+
+  :is(.site-identity, .site-rights) {
+    width: calc(100% - var(--spacing-unit) * 12);
+    max-width: calc(var(--content-width, 72rem) - var(--spacing-unit) * 12);
+    margin-inline: auto;
+    padding-block: 1.25rem;
+    border-block-start: 1px solid var(--look-edge);
+    color: var(--color-text-muted);
+  }
+
+  @media (prefers-color-scheme: dark) {
+    :is(
+      .card,
+      .embed-card,
+      .blog-posts li,
+      .under-construction img,
+      .button,
+      .booking-button,
+      .buy-button,
+      .paddle-checkout-button,
+      .newsletter-form button,
+      .contact-form button
+    ) {
+      box-shadow: var(--look-glow);
+    }
+  }
+}
