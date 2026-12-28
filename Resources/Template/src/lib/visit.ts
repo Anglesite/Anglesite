@@ -39,19 +39,6 @@ export function visitInfo(profile: Record<string, unknown>): VisitInfo {
   };
 }
 
-/**
- * The business details that the owner filled in: `about` has the ones from the About page, where the
- * app's form for them is, and `profile` the ones from `src/data/profile.json`. The About page wins,
- * field by field, and a field that is empty there doesn't count.
- */
-export function mergeDetails(
-  about: Record<string, unknown> = {}, profile: Record<string, unknown> = {},
-): Record<string, unknown> {
-  const filled = Object.entries(about)
-    .filter(([, value]) => (Array.isArray(value) ? value.some((entry) => text(entry) !== "") : text(value) !== ""));
-  return { ...profile, ...Object.fromEntries(filled) };
-}
-
 const DAYS = ["Mo", "Tu", "We", "Th", "Fr", "Sa", "Su"];
 const DAY = "(mon|tue|wed|thu|fri|sat|sun)[a-z]*\\.?";
 const TIME = "(\\d{1,2})(?::(\\d{2}))?\\s*([ap])?\\.?(?:m\\b\\.?)?";

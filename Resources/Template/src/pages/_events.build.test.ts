@@ -51,12 +51,13 @@ test("events and business details build for visitors, with nothing made up", asy
     assert.match(await page("sitemap.xml"), /\/events\/</);
 
     assert.match(await page("visit/index.html"), /Our hours and address will be here soon\./);
-    assert.doesNotMatch(await page("visit/index.html"), /About page|Only you/);
+    assert.doesNotMatch(await page("visit/index.html"), /Website Settings|Only you/);
     assert.doesNotMatch(await page("visit/index.html"), /LocalBusiness/);
 
-    const about = join(site, "src/pages/about.md");
-    await writeFile(about, (await readFile(about, "utf8"))
-      .replace('"Your Business Name"', '"Juniper Table"').replace('streetAddress: ""', 'streetAddress: "12 Example Street"').replace("hours: []", 'hours: ["Saturday, 9 AM to 1 PM"]'));
+    await mkdir(join(site, "src/data"), { recursive: true });
+    await writeFile(join(site, "src/data/profile.json"), JSON.stringify({
+      type: "businessProfile", name: "Juniper Table", streetAddress: "12 Example Street", hours: ["Saturday, 9 AM to 1 PM"],
+    }));
     await rm(events, { recursive: true });
     build();
     const visit = await page("visit/index.html");

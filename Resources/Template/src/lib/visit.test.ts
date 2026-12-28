@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { localBusiness, mergeDetails, openingHours, visitInfo } from "./visit.ts";
+import { localBusiness, openingHours, visitInfo } from "./visit.ts";
 
 test("visitInfo leaves out what the owner left empty", () => {
   assert.deepEqual(visitInfo({ telephone: "", streetAddress: " ", hours: [], locality: "" }), {
@@ -25,13 +25,6 @@ test("a town with no street is an address, but not a place to go to", () => {
   const { address, directions } = visitInfo({ locality: "Mendocino", region: "CA" });
   assert.equal(address, "Mendocino, CA");
   assert.equal(directions, undefined);
-});
-
-test("the About page's fields win over the profile's, and its empty ones don't", () => {
-  assert.deepEqual(
-    mergeDetails({ telephone: "2", locality: "", hours: [""] }, { telephone: "1", locality: "Stockton", hours: ["Monday"] }),
-    { telephone: "2", locality: "Stockton", hours: ["Monday"] },
-  );
 });
 
 test("openingHours reads a clear line, and leaves out one that can mean two things", () => {

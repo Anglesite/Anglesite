@@ -102,8 +102,6 @@ const CONFIG_FILE = join(process.cwd(), ".site-config");
 const ANGLESITE_CONFIG_FILE = join(process.cwd(), "anglesite.json");
 /** The site's identity, which `Hcard.astro` shows in the footer (`src/lib/profile.ts`). */
 const PROFILE_PATH = "src/data/profile.json";
-/** The About page, with the owner's business details in its frontmatter: the app's form for them. */
-const ABOUT_PATH = "src/pages/about.md";
 const SOURCE_CONTENT_DIR = join(process.cwd(), "src", "content");
 
 async function* walk(dir: string): AsyncGenerator<string> {
@@ -1225,7 +1223,7 @@ const VENDORED_PII_CATEGORIES = new Set(["pii-email", "pii-phone"]);
  * `checkPII` for one public file, with the vendored relaxation applied: a chunk the build manifest
  * lists as wholly dependency code (EmDash's admin UI) skips the email and phone patterns, which
  * match its placeholder addresses and minified numeric constants. Its SSN check, and every other
- * check, still run. `published` is what `publishedContacts` read from the site.
+ * check, still run. `published` is what `profileContacts` read from the site's profile.
  */
 export function checkPublicPII(content: string, rel: string, vendored: boolean, published?: PublishedContacts): Issue[] {
   const issues = checkPII(content, rel, published);
@@ -1236,41 +1234,15 @@ export function checkPublicPII(content: string, rel: string, vendored: boolean, 
 /** How the owner says an address or a number is meant to be public. */
 const PUBLIC_CONTACT_REMEDIATIONS: Record<string, string | undefined> = {
   "pii-email": `If you want everyone to see this address, set it as "email" in ${PROFILE_PATH}.`,
-  "pii-phone": `If you want everyone to see this number, open your About page in Anglesite and enter it as the business's telephone.`,
+  "pii-phone": `If you want everyone to see this number, set it as "telephone" in ${PROFILE_PATH}.`,
 };
 
 /**
- * What the owner put on the site to be public: the email and phone number in its profile
- * (`src/data/profile.json`), which `Hcard.astro` shows on every page, and the phone number in the
- * business details of its About page (`src/pages/about.md`), which `VisitDetails.astro` shows. So the
- * PII check accepts those wherever they appear, such as a feed's `<author><email>` (#2676), and
- * stops at every other one.
- */
-export function publishedContacts(profileRaw: string | null, aboutRaw: string | null): PublishedContacts {
-  const profile = profileContacts(profileRaw);
-  const about = profileContacts(JSON.stringify({ telephone: businessTelephone(aboutRaw) }));
-  return { emails: profile.emails, phones: new Set([...profile.phones, ...about.phones]) };
-}
-
-/**
- * The phone number in the About page's frontmatter, or nothing. Only a page that says it has the
- * business's details (`type: businessProfile`) counts, and only this field, never the page's text.
- * This script runs without the site's packages, so it reads the two lines as the app writes them:
- * plain or in quotes.
- */
-function businessTelephone(aboutRaw: string | null): string {
-  const frontmatter = aboutRaw?.match(/^\uFEFF?---\r?\n([\s\S]*?)\r?\n---[ \t]*(?:\r?\n|$)/)?.[1] ?? "";
-  const field = (name: string) => {
-    const value = frontmatter.match(new RegExp(`^${name}:[ \\t]*(.*)$`, "m"))?.[1].trim() ?? "";
-    return value.match(/^(["'])(.*)\1(?:\s+#.*)?$/)?.[2] ?? value.replace(/\s+#.*$/, "");
-  };
-  return field("type") === "businessProfile" ? field("telephone") : "";
-}
-
-/**
- * The email and phone number in a profile. A phone number is compared by its last ten digits,
- * without an extension, so its separators and country code don't matter. A file that is missing or
- * doesn't parse publishes nothing.
+ * The email and phone number in the site's profile (`src/data/profile.json`). The owner put them
+ * there to be public: `Hcard.astro` shows them on every page. So the PII check accepts those two
+ * wherever they appear, such as a feed's `<author><email>` (#2676). A phone number is compared by
+ * its last ten digits, without an extension, so its separators and country code don't matter. A
+ * file that is missing or doesn't parse publishes nothing.
  */
 export function profileContacts(profileRaw: string | null): PublishedContacts {
   let profile: { email?: unknown; telephone?: unknown } | null = null;
@@ -1530,8 +1502,7 @@ async function scan(): Promise<Issue[]> {
   let controlHtmlContent: string | null = null;
   let variantHtmlContent: string | null = null;
 
-  const published = publishedContacts(
-    await readOrNull(join(process.cwd(), PROFILE_PATH)), await readOrNull(join(process.cwd(), ABOUT_PATH)));
+  const published = profileContacts(await readOrNull(join(process.cwd(), PROFILE_PATH)));
   const relPaths: string[] = [];
 
   for await (const file of walk(publicDir)) {
