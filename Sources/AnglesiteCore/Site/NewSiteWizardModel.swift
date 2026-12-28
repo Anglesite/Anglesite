@@ -177,7 +177,7 @@ public final class NewSiteWizardModel {
     public var choices: [Choice] {
         if isSearching {
             let offered = Set(kinds.map(\.id))
-            let found = (kindCatalog?.search(query) ?? []).map(\.kind.id).filter(offered.contains)
+            let found = (kindCatalog?.kinds(typing: query) ?? []).map(\.id).filter(offered.contains)
             let named = starters.flatMap { Self.designs(of: $0.id, in: catalog) }
                 .filter { $0.name.localizedStandardContains(query.trimmingCharacters(in: .whitespacesAndNewlines)) }
             return found.map(Choice.kind) + named.map { .design($0.id) }
