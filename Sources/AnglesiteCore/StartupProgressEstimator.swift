@@ -70,6 +70,15 @@ public enum StartupPhase: String, Sendable, Equatable, CaseIterable {
     }
 }
 
+/// The one-time unpack of a new container image, as the startup screen shows it. It comes before the
+/// site's own start and can take minutes, so the screen gives it its own words and its own bar.
+public struct StartupPreparation: Sendable, Equatable {
+    /// How much is done, or `nil` while that isn't known yet.
+    public let percent: Int?
+    /// ``percent`` from 0 to 1, for a progress bar.
+    public var fraction: Double? { percent.map { Double($0) / 100 } }
+}
+
 /// Pure, time-base-agnostic state machine that turns startup signals into a determinate progress
 /// fraction and a phase message. It is driven entirely by its caller — runtime-state changes, the
 /// site's `astro` stdout lines, and periodic `tick`s — with timestamps supplied as parameters, so
@@ -87,7 +96,13 @@ public struct StartupProgressEstimator: Sendable, Equatable {
     /// the bar never visibly regresses even when signals arrive out of the expected cadence.
     public private(set) var fraction: Double = 0
 
+    /// The unpack of a new container image, while it runs. ``fraction`` waits during this step, because
+    /// time says nothing about it: before, the bar moved to the middle and then seemed to be stuck.
+    public private(set) var preparation: StartupPreparation?
+
     private let profile: StartupProfile
+    private var preparationStartedAt: TimeInterval = 0
+    private var preparationDuration: TimeInterval = 0
     private var phaseEnteredAt: TimeInterval = 0
     private var anchorTimes: [StartupPhase: TimeInterval] = [:]
 
@@ -103,8 +118,11 @@ public struct StartupProgressEstimator: Sendable, Equatable {
         self.profile = profile
     }
 
-    /// The current phase's curated status line (see ``StartupPhase/message``).
-    public var message: String { phase.message }
+    /// The current phase's curated status line (see ``StartupPhase/message``), or the one for
+    /// ``preparation`` while that runs.
+    public var message: String {
+        preparation == nil ? phase.message : "Setting up Anglesite…"
+    }
 
     /// `true` while a startup is genuinely in flight (launching/building/connecting) — the window
     /// in which the caller should keep `tick`ing and feeding log lines. `false` for the terminal
@@ -124,7 +142,8 @@ public struct StartupProgressEstimator: Sendable, Equatable {
         let tConn = anchorTimes[.connecting] ?? tBuild
         return StartupProfile(
             launchingToBuilding: max(tBuild - tLaunch, 0),
-            buildingToConnecting: max(tConn - tBuild, 0),
+            // Without the unpack: the next start doesn't have it, and its bar would move too slowly.
+            buildingToConnecting: max(tConn - tBuild - preparationDuration, 0),
             connectingToReady: max(tReady - tConn, 0)
         )
     }
@@ -135,6 +154,7 @@ public struct StartupProgressEstimator: Sendable, Equatable {
         case .starting:
             enter(.launching, at: now)
         case .ready:
+            endPreparation(at: now)
             enter(.ready, at: now)
         case .failed:
             // A crash *after* a successful start is a runtime concern, not a startup one — the
@@ -142,11 +162,14 @@ public struct StartupProgressEstimator: Sendable, Equatable {
             guard phase != .ready else { return }
             phase = .failed
             fraction = 0
+            preparation = nil
         case .idle:
             guard phase != .ready else { return }
             phase = .idle
             fraction = 0
             anchorTimes = [:]
+            preparation = nil
+            preparationDuration = 0
         }
     }
 
@@ -155,16 +178,28 @@ public struct StartupProgressEstimator: Sendable, Equatable {
     public mutating func ingest(logText: String, at now: TimeInterval) {
         guard isActive else { return }
         if Self.parseReadyURL(logText) != nil {
+            endPreparation(at: now)
             enter(.connecting, at: now)
-        } else {
-            enter(.building, at: now)
+            return
+        }
+        enter(.building, at: now)
+        switch ImagePreparationLog.event(in: logText) {
+        case .started:
+            beginPreparation(at: now)
+        case .progress(let percent):
+            beginPreparation(at: now)
+            preparation = StartupPreparation(percent: max(preparation?.percent ?? 0, percent))
+        case .finished:
+            endPreparation(at: now)
+        case nil:
+            break
         }
     }
 
     /// Ease the fraction toward the current phase's cap, paced by the expected segment duration.
     /// No-op once the startup is no longer active.
     public mutating func tick(now: TimeInterval) {
-        guard isActive else { return }
+        guard isActive, preparation == nil else { return }
         let (start, cap) = phase.fillRange
         let expected = max(expectedSegment(for: phase), 0.05)
         let r = max(now - phaseEnteredAt, 0) / expected
@@ -175,6 +210,21 @@ public struct StartupProgressEstimator: Sendable, Equatable {
     }
 
     // MARK: - Internals
+
+    private mutating func beginPreparation(at now: TimeInterval) {
+        guard preparation == nil else { return }
+        preparation = StartupPreparation(percent: nil)
+        preparationStartedAt = now
+    }
+
+    /// Lets the phase go on as if the time of the unpack had not passed.
+    private mutating func endPreparation(at now: TimeInterval) {
+        guard preparation != nil else { return }
+        preparation = nil
+        let duration = max(now - preparationStartedAt, 0)
+        preparationDuration += duration
+        phaseEnteredAt += duration
+    }
 
     /// Expected duration of the segment we wait through *while in* `phase`.
     private func expectedSegment(for phase: StartupPhase) -> TimeInterval {

@@ -72,6 +72,36 @@ describe("component canvas", () => {
     expect(sourceLoc(document.body)).toBeNull();
   });
 
+  it("reports the clicked element's styles again when the page changes between light and dark", () => {
+    setPath("/_anglesite/component/Card");
+    let modeChanged = () => {};
+    vi.stubGlobal("matchMedia", (query: string) => {
+      expect(query).toBe("(prefers-color-scheme: dark)");
+      return { addEventListener: (_: string, listener: () => void) => { modeChanged = listener; } };
+    });
+    try {
+      document.body.innerHTML = `<p id="p" style="color: rgb(1, 1, 1)">x</p>`;
+      const posts = capturePosts();
+      const colors = () =>
+        posts.filter((p: any) => p.type === "anglesite:computed-styles").map((p: any) => p.styles.color);
+      installComponentCanvas();
+
+      const p = document.getElementById("p")!;
+      p.click();
+      p.style.color = "rgb(2, 2, 2)";
+      modeChanged();
+      expect(colors()).toEqual(["rgb(1, 1, 1)", "rgb(2, 2, 2)"]);
+      // The mode change is not a new selection.
+      expect(posts.filter((m: any) => m.type === "anglesite:canvas-selection")).toHaveLength(1);
+
+      p.remove();
+      modeChanged();
+      expect(colors()).toHaveLength(2);
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
   it("click posts canvas-selection and computed-styles", () => {
     setPath("/_anglesite/component/Card");
     const posts = capturePosts();
