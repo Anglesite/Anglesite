@@ -311,9 +311,19 @@
       outline-offset: -4px;
     }
 
-    dl.visit {
+    .section > p {
       width: fit-content;
       margin-inline: auto;
+    }
+
+    .section > .contact-form {
+      margin-inline: auto;
+    }
+
+    dl.visit {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: center;
     }
 
     :is(.call-to-action) {

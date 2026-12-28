@@ -284,7 +284,12 @@
     }
 
     dl.visit {
-      width: fit-content;
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: center;
+    }
+
+    .contact-form {
       text-align: start;
     }
 

@@ -225,9 +225,20 @@
       text-align: center;
     }
 
-    dl.visit {
+    /* A short text stands in the middle too, and the lines of a long one start at one side. */
+    .section > p {
       width: fit-content;
       margin-inline: auto;
+    }
+
+    .section > .contact-form {
+      margin-inline: auto;
+    }
+
+    dl.visit {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: center;
     }
 
     .call-to-action {

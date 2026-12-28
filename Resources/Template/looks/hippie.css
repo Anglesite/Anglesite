@@ -273,9 +273,14 @@
       text-align: center;
     }
 
-    dl.visit {
-      width: fit-content;
+    .section > .contact-form {
       margin-inline: auto;
+    }
+
+    dl.visit {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: center;
     }
 
     :is(.call-to-action) {
