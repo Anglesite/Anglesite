@@ -46,7 +46,9 @@ public enum SitePageSets {
     /// Every set. `scaffold.sh` leaves out exactly these paths (`SitePageSetsTests`).
     static let all: [PageSet] = listedCollections.map { PageSet($0) } + [
         PageSet("events"),
-        PageSet("items"),
+        // Only the list. The page of one item is on every site, so that a new item, which is a draft,
+        // has a page in the preview.
+        PageSet("items", ["src/pages/items/index.astro"]),
         PageSet("blogroll", ["src/pages/blogroll", "src/pages/blogroll.opml.ts"]),
         PageSet("community"),
         PageSet("resume", ["src/pages/resume.astro"]),
@@ -215,6 +217,13 @@ public enum SitePageSets {
         // Not post types: these are not in the timeline and have no feed of new entries.
         for name in ["blogroll", "events", "items"] where !entries(in: content.appendingPathComponent(name)).isEmpty {
             needed.insert(name)
+        }
+        // A site's own collection of that name has other fields, and Anglesite's list can't show them.
+        if !needed.isDisjoint(with: ["events", "items"]) {
+            for collection in FrontmatterSchemaReader.declaredCollections(siteDirectory: sourceDirectory).collections
+            where collection.isSiteOwn || (collection.name == "events" && collection.isWithoutField("start")) {
+                needed.remove(collection.name)
+            }
         }
         // Only these collections have a `tags` field (`TAGGED_COLLECTIONS` in `src/lib/collections.ts`).
         if names.contains("tags"), ["notes", "articles", "photos", "albums", "bookmarks"].contains(where: { collection in
