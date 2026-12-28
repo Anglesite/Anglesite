@@ -99,6 +99,44 @@ struct ThemeCatalogTests {
         #expect(themes[1].credit == nil)
     }
 
+    @Test("the chooser offers the eight styles and the packs, and keeps the older themes for their sites")
+    func offeredThemes() throws {
+        let catalog = ThemeCatalog(themes: try ThemeCatalog.parse(themesJSON: Data(contentsOf: Self.realThemesURL())))
+        #expect(catalog.offered.filter { $0.pack == nil }.map(\.id) == [
+            "neon", "memphis", "glass", "formal", "structured", "friendly", "playful", "blank-css",
+        ])
+        #expect(catalog.offered.filter { $0.pack != nil }.count == 5)
+        for id in ["classic", "elegant", "warm", "bold", "community", "studio", "coastal", "minimal"] {
+            #expect(catalog.theme(id: id)?.isRetired == true, "\(id)")
+        }
+    }
+
+    @Test("the chooser files themes under headings, and its search reads name, description and purpose")
+    func sections() {
+        let themes = [
+            Theme(id: "a", name: "Alpha", blurb: "Round letters", swatch: [], cssVars: [:], group: .warm, bestFor: ["bakery"]),
+            Theme(id: "b", name: "Beta / Café", blurb: "Thin rules", swatch: [], cssVars: [:], group: .digital),
+            Theme(id: "c", name: "Gamma", blurb: "", swatch: [], cssVars: [:]),
+        ]
+        func ids(_ query: String) -> [[String]] { ThemeCatalog.sections(of: themes, matching: query).map { $0.themes.map(\.id) } }
+        #expect(ThemeCatalog.sections(of: themes).map(\.group) == [.digital, .warm, nil])
+        #expect(ids("") == [["b"], ["a"], ["c"]])
+        #expect(ids("BAKERY round") == [["a"]])
+        #expect(ids("cafe") == [["b"]])
+        #expect(ids("bakery thin") == [])
+    }
+
+    @Test("a theme is found by its id, its name or one part of its name")
+    func themeNamed() throws {
+        let catalog = ThemeCatalog(themes: try ThemeCatalog.parse(themesJSON: Data(contentsOf: Self.realThemesURL())))
+        for (name, id) in ["neon": "neon", "Cyberpunk": "neon", " glassmorphism ": "glass", "Friendly": "friendly",
+                           "expressive": "playful", "Formal / Technical": "formal", "Warm": "warm"] {
+            #expect(catalog.theme(named: name)?.id == id, "\(name)")
+        }
+        #expect(catalog.theme(named: "nothing") == nil)
+        #expect(catalog.theme(named: "") == nil)
+    }
+
     // DRIFT GUARD: decode the REAL bundled themes.json from the in-repo template.
     @Test func realThemesFileParsesToCompleteThemes() throws {
         let themes = try ThemeCatalog.parse(themesJSON: Data(contentsOf: Self.realThemesURL()))

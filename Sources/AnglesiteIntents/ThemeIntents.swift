@@ -23,10 +23,10 @@ public struct ApplyThemeIntent: AppIntent {
 
     /// The site whose design tokens the theme rewrites, resolved through ``SiteEntity``'s `defaultQuery`.
     @Parameter(title: "Site", description: "The site to change.") public var site: SiteEntity
-    /// The catalog id of the theme. A plain string (not an `AppEnum`) so the catalog can grow
+    /// The name or the catalog id of the theme. A plain string (not an `AppEnum`) so the catalog can grow
     /// without a schema change; an unrecognized id gets a dialog listing what's available
     /// rather than an error.
-    @Parameter(title: "Theme", description: "e.g. warm, classic, bold, elegant.") public var themeID: String
+    @Parameter(title: "Theme", description: "e.g. Cyberpunk, Glassmorphism, Friendly, Blank CSS.") public var themeID: String
     @Dependency private var catalog: ThemeCatalog
 
     /// Required by `AppIntent` — the runtime constructs the intent, then fills `@Parameter`s.
@@ -46,8 +46,8 @@ public struct ApplyThemeIntent: AppIntent {
     private func run() async throws -> String {
         // Tests bind ThemeCatalogOverride.scoped; production goes through @Dependency.
         let themeCatalog = ThemeCatalogOverride.scoped ?? catalog
-        guard let theme = themeCatalog.theme(id: themeID) else {
-            let names = themeCatalog.themes.map(\.name).joined(separator: ", ")
+        guard let theme = themeCatalog.theme(named: themeID) else {
+            let names = themeCatalog.offered.map(\.name).joined(separator: ", ")
             return "I don't recognize that theme. Available: \(names)."
         }
         guard let packageURL = site.directory else {

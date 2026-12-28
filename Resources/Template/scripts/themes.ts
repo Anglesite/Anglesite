@@ -9,6 +9,8 @@ export interface ThemeCredit {
   license: string;
 }
 
+export type ThemeGroup = "digital" | "clear" | "warm";
+
 export type ThemeCategory = "business" | "personal" | "blog" | "portfolio" | "organization";
 
 /** A font that a theme brings. The site gets the file and its `@font-face` rule from the app
@@ -38,8 +40,14 @@ export interface Theme {
   category?: ThemeCategory;
   /** Pack directory name under packs/; absent = plain CSS-var theme. */
   pack?: string;
-  /** Template-root-relative path to the committed thumbnail (pack entries only). */
+  /** Template-root-relative path to the committed thumbnail: the theme's page in light mode. */
   thumbnail?: string;
+  /** The same page in dark mode; absent = `thumbnail` for both. */
+  thumbnailDark?: string;
+  /** Where the theme chooser files the theme; absent for a pack. */
+  group?: ThemeGroup;
+  /** The chooser no longer offers this theme. It stays here for the sites that have it. */
+  retired?: boolean;
   /** Original-theme attribution (pack entries only). */
   credit?: ThemeCredit;
 }

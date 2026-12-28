@@ -41,6 +41,16 @@ public struct Theme: Sendable, Identifiable, Equatable {
         public let license: String
     }
 
+    /// The mood that the theme chooser files a theme under, in the order of its headings.
+    public enum Group: String, Sendable, CaseIterable {
+        /// Screens and light.
+        case digital
+        /// Order, rules and room.
+        case clear
+        /// Color and people.
+        case warm
+    }
+
     /// The fonts that this theme brings.
     public let fonts: [WebFont]
     /// The theme's style file, relative to the template: how the parts of a page look, beyond colors
@@ -48,7 +58,7 @@ public struct Theme: Sendable, Identifiable, Equatable {
     public let look: String?
     /// The pictures that the style file uses, relative to the template and to a site's `Source/`.
     public let images: [String]
-    /// The template that ``fonts``, ``look`` and ``images`` come from; `nil` for a catalog that was not read from
+    /// The template that the theme's own files come from; `nil` for a catalog that was not read from
     /// one.
     public let templateURL: URL?
 
@@ -57,8 +67,16 @@ public struct Theme: Sendable, Identifiable, Equatable {
     public let category: String?
     /// Pack directory name under the template's `packs/`; `nil` = plain CSS-var theme.
     public let pack: String?
-    /// Path (relative to the template root) of the committed thumbnail; pack entries only.
+    /// Path (relative to the template root) of the committed picture of the theme, in light mode.
     public let thumbnail: String?
+    /// The same picture in dark mode; `nil` when ``thumbnail`` is for both.
+    public let thumbnailDark: String?
+    /// Where the theme chooser files the theme; `nil` for a pack.
+    public let group: Group?
+    /// Words for what the theme is good for, which the chooser's search reads too.
+    public let bestFor: [String]
+    /// The chooser no longer offers the theme. It stays in the catalog for the sites that have it.
+    public let isRetired: Bool
     /// Original-theme attribution; pack entries only.
     public let credit: Credit?
 
@@ -66,10 +84,12 @@ public struct Theme: Sendable, Identifiable, Equatable {
     /// tests build them directly.
     public init(id: String, name: String, blurb: String, swatch: [String], cssVars: [String: String],
                 category: String? = nil, pack: String? = nil, thumbnail: String? = nil, credit: Credit? = nil,
-                fonts: [WebFont] = [], look: String? = nil, images: [String] = [], templateURL: URL? = nil) {
+                fonts: [WebFont] = [], look: String? = nil, images: [String] = [], templateURL: URL? = nil,
+                thumbnailDark: String? = nil, group: Group? = nil, bestFor: [String] = [], isRetired: Bool = false) {
         self.id = id; self.name = name; self.blurb = blurb; self.swatch = swatch; self.cssVars = cssVars
         self.category = category; self.pack = pack; self.thumbnail = thumbnail; self.credit = credit
         self.fonts = fonts; self.look = look; self.images = images; self.templateURL = templateURL
+        self.thumbnailDark = thumbnailDark; self.group = group; self.bestFor = bestFor; self.isRetired = isRetired
     }
 }
 
@@ -84,6 +104,42 @@ public struct ThemeCatalog: Sendable {
     /// The theme with the given id, or `nil` — lookup by id rather than index so persisted theme
     /// choices survive catalog reordering.
     public func theme(id: String) -> Theme? { themes.first { $0.id == id } }
+
+    /// The themes that an owner can choose: all but the retired ones.
+    public var offered: [Theme] { themes.filter { !$0.isRetired } }
+
+    /// The theme that a person or the assistant names: by its id, its full name, or one part of a
+    /// name such as "Friendly / Approachable". Upper and lower case are the same.
+    public func theme(named name: String) -> Theme? {
+        let name = name.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        return theme(id: name)
+            ?? themes.first { $0.name.lowercased() == name }
+            ?? offered.first { $0.name.lowercased().components(separatedBy: " / ").contains(name) }
+    }
+
+    /// One heading of the theme chooser, with the themes under it.
+    public struct Section: Sendable, Identifiable, Equatable {
+        /// The heading; `nil` for themes that have no group.
+        public let group: Theme.Group?
+        /// The themes, in the catalog's order.
+        public let themes: [Theme]
+        /// The group, as the stable key of the heading.
+        public var id: String { group?.rawValue ?? "" }
+    }
+
+    /// Files `themes` under their headings, and keeps those that have each word of `query` in their
+    /// name, description or purpose. A heading with no theme is left out.
+    public static func sections(of themes: [Theme], matching query: String = "") -> [Section] {
+        let words = query.split(whereSeparator: \.isWhitespace)
+        let found = themes.filter { theme in
+            let text = ([theme.name, theme.blurb] + theme.bestFor).joined(separator: " ")
+            return words.allSatisfy { text.range(of: $0, options: [.caseInsensitive, .diacriticInsensitive]) != nil }
+        }
+        return (Theme.Group.allCases + [nil]).compactMap { group in
+            let own = found.filter { $0.group == group }
+            return own.isEmpty ? nil : Section(group: group, themes: own)
+        }
+    }
 
     /// App-side default theme per broad site type. Falls back to the first available theme
     /// if the preferred id isn't present (keeps the drift guard meaningful).
@@ -126,6 +182,9 @@ public struct ThemeCatalog: Sendable {
             let fonts: [Theme.WebFont]?
             let look: String?
             let images: [String]?
+            let thumbnailDark: String?
+            let group: String?
+            let retired: Bool?
         }
         return try JSONDecoder().decode([Record].self, from: data).map { record in
             Theme(
@@ -141,7 +200,11 @@ public struct ThemeCatalog: Sendable {
                 fonts: record.fonts ?? [],
                 look: record.look,
                 images: record.images ?? [],
-                templateURL: templateURL
+                templateURL: templateURL,
+                thumbnailDark: record.thumbnailDark,
+                group: record.group.flatMap(Theme.Group.init),
+                bestFor: record.bestFor,
+                isRetired: record.retired ?? false
             )
         }
     }
