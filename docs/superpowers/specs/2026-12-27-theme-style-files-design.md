@@ -40,7 +40,14 @@ change of theme, and `ThemeLookTests` checks that both give the same files.
   (`DesignApplyService.templateLightValues`). Between two themes without a style file, the owner's sizes stay, as
   before.
 - **Older sites.** A site made before `look.css` gets the import line with its first theme that has a style file.
-- **Theme packs.** A site from one of the five packs has other page files, so it takes the colors and fonts only.
+- **Theme packs.** A site from one of the five packs has other page files, so it takes the primary, the accent and
+  the fonts only (`DesignApplyService.valuesForAnyPage`). The pack's page colors, corners and sizes stay, and the
+  next theme replaces all that this one gave.
+- **Words on a filled button.** A theme's primary can be light in dark mode. `--color-on-primary` in `global.css` is
+  white or black, by the luminance of the primary, so the buttons of the integrations have 4.5:1 or more with any
+  primary.
+- **Fluid sizes.** `clamp(<min>, <length> + <n>vw, <max>)`, the one shape that a `DESIGN.md` can hold. The length in
+  the middle also lets the text grow when a visitor zooms the text.
 - **Contrast.** Text and links have 4.5:1 or more on the page and on a card, in both modes. A test reads each theme
   that has a style file.
 - **Fonts are open.** Each one has the SIL Open Font License, and its text ships beside the file.
