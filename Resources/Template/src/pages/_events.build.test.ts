@@ -47,6 +47,7 @@ test("events and business details build for visitors, with nothing made up", asy
       assert.match(html, /9, 2999 at 6:00 PM PST/);
       assert.match(html, />8:00 PM PST</);
     }
+    assert.match(list, /PST<\/time> to <time/);
     for (const path of ["events/index.html", "sitemap.xml"]) assert.doesNotMatch(await page(path), /secret/i);
     assert.match(await page("sitemap.xml"), /\/events\/</);
 

@@ -45,7 +45,7 @@ const lists = next === undefined
               <p class="card-title p-name"><a class="u-url" href={`/events/${event.id}/`}>{name}</a></p>
               <p class="card-body">
                 <time class="dt-start" datetime={start.toISOString()}>{times.start}</time>
-                {end && <>to <time class="dt-end" datetime={end.toISOString()}>{times.end}</time></>}
+                {end && <>{" "}to <time class="dt-end" datetime={end.toISOString()}>{times.end}</time></>}
               </p>
               {location && <p class="card-body p-location">{location}</p>}
             </li>
