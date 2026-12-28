@@ -65,6 +65,8 @@ export interface EventData {
   start?: Date;
   end?: Date;
   location?: string;
+  /** The event has days and no times (`isAllDay` in `events.ts`). */
+  allDay?: boolean;
 }
 
 export interface ReviewData {
@@ -250,8 +252,8 @@ function eventSchema(d: EventData, ctx: SchemaContext): WithContext<Event> {
     "@context": CONTEXT,
     "@type": "Event",
     name: d.name,
-    startDate: iso(d.start),
-    endDate: iso(d.end),
+    startDate: d.allDay ? iso(d.start)?.slice(0, 10) : iso(d.start),
+    endDate: d.allDay ? iso(d.end)?.slice(0, 10) : iso(d.end),
     location: d.location ? { "@type": "Place", name: d.location } : undefined,
     url: ctx.url,
   });

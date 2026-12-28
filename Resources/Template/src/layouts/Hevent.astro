@@ -3,7 +3,8 @@ import type { CollectionEntry } from "astro:content";
 import { Schema } from "astro-seo-schema";
 import { entrySchema } from "../lib/schema.ts";
 import { licenseFor } from "../lib/licensing-data.ts";
-import { eventTimes } from "../lib/events.ts";
+import { eventData, eventTimes, machineDate } from "../lib/events.ts";
+import { hasPage } from "../lib/site-pages.ts";
 import { siteTimeZone } from "../../scripts/config.ts";
 import BaseLayout from "./BaseLayout.astro";
 import SyndicationLinks from "../components/SyndicationLinks.astro";
@@ -16,9 +17,9 @@ interface Props {
 }
 
 const { entry } = Astro.props;
-const d = entry.data;
+const d = eventData(entry);
 const canonical = new URL(Astro.url.pathname, Astro.site ?? Astro.url).href;
-const jsonLd = entrySchema("events", entry.data, { url: canonical, site: Astro.site });
+const jsonLd = entrySchema("events", d, { url: canonical, site: Astro.site });
 const license = licenseFor("events");
 const times = eventTimes(d, siteTimeZone());
 ---
@@ -35,11 +36,12 @@ const times = eventTimes(d, siteTimeZone());
     <DraftBadge draft={d.draft} />
     <h1 class="p-name">{d.name}</h1>
     <p>
-      <a class="u-url" href={Astro.url.pathname}><time class="dt-start" datetime={d.start.toISOString()}>{times.start}</time></a>
-      {d.end && <>to <time class="dt-end" datetime={d.end.toISOString()}>{times.end}</time></>}
+      <a class="u-url" href={Astro.url.pathname}><time class="dt-start" datetime={machineDate(d.start, d)}>{times.start}</time></a>
+      {d.end && times.end && <>to <time class="dt-end" datetime={machineDate(d.end, d)}>{times.end}</time></>}
     </p>
     {d.location && <p class="p-location">{d.location}</p>}
     <div class="e-content"><slot /></div>
+    {hasPage("/events/") && <p><a href="/events/">All events</a></p>}
     <LicenseLink license={license} />
     <SyndicationLinks urls={d.syndication} />
     <Interactions canonical={canonical} />

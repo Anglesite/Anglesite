@@ -15,12 +15,18 @@ export interface VisitInfo {
   call?: string;
 }
 
-const text = (value: unknown): string => (typeof value === "string" ? value.trim() : "");
+/** An owner or an import can write a phone number or a ZIP code without quotes, which JSON reads as a number. */
+const text = (value: unknown): string =>
+  typeof value === "number" ? String(value) : typeof value === "string" ? value.trim() : "";
 
-/** `(209) 555-0142 ext. 5` as `tel:2095550142;ext=5` (RFC 3966), so a phone doesn't call 20955501425. */
+/**
+ * `(209) 555-0142 ext. 5` as `tel:2095550142;ext=5` (RFC 3966), so a phone doesn't call 20955501425.
+ * The `(0)` of `+44 (0)20 7946 0958` is only for calls inside the country, so it goes.
+ */
 function callAddress(telephone: string): string {
   const [, number, extension] = telephone.match(/^(.*?)(?:(?:x|ext|#)\D*(\d+)\D*)?$/i) ?? [];
-  return `tel:${(number ?? telephone).replace(/(?!^\+)\D/g, "")}${extension ? `;ext=${extension}` : ""}`;
+  const digits = (number ?? telephone).trim().replace(/^(\+[^(]*)\(0\)/, "$1").replace(/(?!^\+)\D/g, "");
+  return `tel:${digits}${extension ? `;ext=${extension}` : ""}`;
 }
 
 /** Reads the business fields of a profile. Pure, so that `node:test` can run it. */
@@ -43,6 +49,7 @@ const DAYS = ["Mo", "Tu", "We", "Th", "Fr", "Sa", "Su"];
 const DAY = "(mon|tue|wed|thu|fri|sat|sun)[a-z]*\\.?";
 const TIME = "(\\d{1,2})(?::(\\d{2}))?\\s*([ap])?\\.?(?:m\\b\\.?)?";
 const TO = "\\s*(?:-|–|—|to|until|through)\\s*";
+const CLOSED = new RegExp(`^${DAY}(?:(?:${TO}|\\s*(?:,|and|&)\\s*)${DAY})*[\\s,:]+closed\\.?$`, "i");
 const LINE = new RegExp(`^(?:${DAY}(?:${TO}${DAY})?|(daily|every day|each day))[\\s,:]+(?:from\\s+)?${TIME}${TO}${TIME}$`, "i");
 
 /**
@@ -72,8 +79,8 @@ export function localBusiness(details: Record<string, unknown>, url: string) {
   const { hours, address, telephone } = visitInfo(details);
   const name = text(details.name);
   if (!name || name === "Your Business Name" || !(address || telephone)) return undefined;
-  // A day that no line opens is closed, so a line that only says so adds nothing.
-  const open = hours.filter((line) => !/\bclosed\.?$/i.test(line)).map(openingHours);
+  // A day that no line opens is closed, so a line that says only that adds nothing.
+  const open = hours.filter((line) => !CLOSED.test(line.trim())).map(openingHours);
   return {
     "@context": "https://schema.org",
     "@type": "LocalBusiness",
