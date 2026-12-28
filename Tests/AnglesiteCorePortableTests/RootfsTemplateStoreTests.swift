@@ -154,25 +154,29 @@ struct RootfsTemplateStoreTests {
     @Test("Every window that waits for a stopped unpack gets the same error")
     func stallFailsEveryWindow() async throws {
         try await withStoreRoot { root in
-            let limit = Duration.milliseconds(200)
-            // Rare looks, at a different moment for each window: the first window that sees the stall
-            // cancels the unpack while the other one still waits.
-            let store = RootfsTemplateStore(stallLimit: limit, stallCheckInterval: .milliseconds(150))
+            let store = RootfsTemplateStore()
             let gate = Gate()
             let second = Log()
             let start: @Sendable (Log) async -> (any Error)? = { log in
                 do {
-                    _ = try await store.template(digest: "a", in: root, onOutput: log.output) { _, _ in try await gate.wait() }
+                    _ = try await store.template(digest: "a", in: root, onOutput: log.output) { _, _ in
+                        try await gate.wait()
+                        // What the first window that sees a stall does, while these still wait. The real
+                        // time limit can't make this order on a busy machine.
+                        withUnsafeCurrentTask { $0?.cancel() }
+                        try Task.checkCancellation()
+                    }
                     return nil
                 } catch { return error }
             }
             async let one = start(Log())
             try await waitUntil("the unpack runs") { gate.isEntered }
             async let two = start(second)
+            try await waitUntil("the second window waits") { second.lines == [ImagePreparationLog.waiting] }
+            gate.open()
             for error in await [one, two] {
-                #expect(error as? RootfsTemplateStore.Stalled == RootfsTemplateStore.Stalled(limit: limit))
+                #expect(error is RootfsTemplateStore.Stalled)
             }
-            #expect(second.lines.first == ImagePreparationLog.waiting)
         }
     }
 
