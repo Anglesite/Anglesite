@@ -205,6 +205,11 @@
         background: var(--color-background);
         clip-path: polygon(100% 0, 62% 26%, 0 58%, 46% 86%, 100% 88%);
       }
+
+      /* The bubble has half the page, and a word such as "Photographers" must fit in it. */
+      > h1 {
+        font-size: min(var(--font-size-h1, 2em), 4.4vw);
+      }
     }
 
     .card-grid {
