@@ -1,0 +1,345 @@
+/* Femboy: pastel stripes, knitted hearts and soft pink and blue.
+   Website ▸ Apply a Theme… replaces this file, so put your own rules in global.css.
+
+   Colors, fonts and sizes are the values in global.css, and light and dark mode come with them. The
+   first line below makes each rule stronger than the same one in global.css or in a component. */
+:root:root body {
+  --look-pink: oklch(from var(--color-link) 0.85 0.09 calc(h + 19));
+  --look-blue: oklch(from var(--color-accent) 0.86 0.07 h);
+  --look-field: color-mix(in oklab, var(--color-accent) 7%, var(--color-background));
+  --look-check: color-mix(in oklab, var(--look-pink) 26%, transparent);
+  --look-plaid:
+    repeating-linear-gradient(90deg, var(--look-check) 0 34px, transparent 34px 68px),
+    repeating-linear-gradient(var(--look-check) 0 34px, transparent 34px 68px), var(--look-field);
+  --look-sock: repeating-linear-gradient(
+    var(--look-blue) 0 14px,
+    #fff 14px 28px,
+    var(--look-pink) 28px 42px,
+    #fff 42px 56px
+  );
+  --look-gutter: max(var(--spacing-unit) * 6, 50vw - var(--content-width, 72rem) / 2 + var(--spacing-unit) * 6);
+  overflow-x: clip;
+
+  @media (prefers-color-scheme: dark) {
+    --look-field: color-mix(in oklab, var(--color-accent) 10%, var(--color-background));
+    --look-check: color-mix(in oklab, var(--look-pink) 9%, transparent);
+  }
+
+  h1,
+  h2,
+  h3 {
+    font-weight: 500;
+    text-wrap: balance;
+  }
+
+  /* A long word, such as "Photographers", fits on a small phone. */
+  h1 {
+    font-size: min(var(--font-size-h1, 2em), calc((100vw - 7.5rem) / 6.6));
+    overflow-wrap: break-word;
+    letter-spacing: -0.02em;
+    line-height: 1.06;
+  }
+
+  .site-header {
+    &::after {
+      content: none;
+    }
+
+    .site-header-inner .site-header-name {
+      font-weight: 500;
+      font-size: 1.6rem;
+    }
+
+    nav a {
+      color: var(--color-text);
+      font-family: var(--font-body);
+      font-weight: 700;
+    }
+  }
+
+  /* The sign on the wall becomes a knitted heart. */
+  .neon-sign {
+    height: clamp(16rem, 42vw, 27rem);
+    padding: 1.25rem 1rem;
+    background:
+      url("/images/theme/femboy.webp") center / contain no-repeat content-box,
+      var(--look-plaid);
+
+    svg {
+      display: none;
+    }
+
+    &::after {
+      content: none;
+    }
+  }
+
+  .neon-sign + .hero {
+    padding-block-start: 2.5rem;
+  }
+
+  main:has(> .hero:first-child > .hero-image) {
+    padding-block-start: 0;
+  }
+
+  .hero:has(> .hero-image) {
+    width: 100vw;
+    margin-inline: calc(50% - 50vw);
+    padding: 2.5rem var(--look-gutter);
+    background: var(--look-plaid);
+  }
+
+  /* The words have a striped edge, as a long sock. */
+  .hero-text {
+    padding: clamp(1.5rem, 3.4vw, 2.6rem);
+    border-inline-start: 1.4rem solid transparent;
+    border-radius: 1.75rem;
+    background:
+      linear-gradient(var(--color-surface) 0 0) padding-box,
+      var(--look-sock) border-box;
+  }
+
+  .hero-image {
+    position: relative;
+    isolation: isolate;
+    overflow: clip;
+    justify-self: center;
+    width: min(100%, 29rem);
+    border: 0.75rem solid #fff;
+    border-radius: 2.1rem;
+    box-shadow: 0 14px 30px -14px #33244a;
+
+    img {
+      aspect-ratio: 1.2;
+      border-radius: 0;
+    }
+  }
+
+  .hero-image:not(:where(.true-colors, .true-colors *, :has(.true-colors))) {
+    img {
+      filter: saturate(1.05) brightness(1.08) contrast(0.95);
+
+      @media (prefers-color-scheme: dark) {
+        filter: saturate(1) brightness(0.9);
+      }
+    }
+
+    &::before {
+      content: "";
+      position: absolute;
+      inset: 0;
+      z-index: 1;
+      background: linear-gradient(#def1fc, #ffe2ef);
+      mix-blend-mode: multiply;
+      pointer-events: none;
+    }
+
+    @media (prefers-color-scheme: dark) {
+      &::after {
+        content: "";
+        position: absolute;
+        inset: 0;
+        z-index: 1;
+        background: #2c2450;
+        mix-blend-mode: lighten;
+        pointer-events: none;
+      }
+    }
+  }
+
+  :is(.card, .embed-card, .blog-posts li) {
+    border: 0;
+    border-radius: 1.5rem;
+    box-shadow: 0 10px 26px -18px #33244a;
+  }
+
+  .card {
+    padding: 1.6rem 1.6rem 1.6rem 3rem;
+    background:
+      var(--look-sock) left / 1.4rem 100% no-repeat,
+      var(--color-surface);
+    overflow: clip;
+  }
+
+  .card-image {
+    inline-size: 100%;
+    margin: 0;
+    aspect-ratio: 16 / 9;
+    object-fit: cover;
+    border-radius: 0.875rem;
+  }
+
+  .card--link:has(.card-link:focus-visible) {
+    outline-offset: -4px;
+  }
+
+  .under-construction img {
+    border-radius: 1.1rem;
+  }
+
+  .call-to-action {
+    padding: 2.1rem clamp(1.4rem, 5vw, 3rem);
+    border-inline-end: 1.6rem solid transparent;
+    border-radius: 1.9rem;
+    background:
+      linear-gradient(var(--color-surface) 0 0) padding-box,
+      var(--look-sock) border-box;
+  }
+
+  :is(.button, .booking-button, .buy-button, .paddle-checkout-button, .newsletter-form button, .contact-form button) {
+    padding: 0.95rem 1.75rem;
+    border: 0;
+    border-radius: 1rem;
+    background: var(--color-link);
+    color: var(--color-background);
+    font: 700 1rem var(--font-body);
+    text-decoration: none;
+    cursor: pointer;
+    border: 2px solid color-mix(in oklab, var(--color-link) 60%, black);
+    box-shadow: 0 4px 0 color-mix(in oklab, var(--color-link) 60%, black);
+
+    &:active {
+      translate: 0 3px;
+      box-shadow: 0 1px 0 color-mix(in oklab, var(--color-link) 60%, black);
+    }
+  }
+
+  :is(.site-identity, .site-rights) {
+    width: 100%;
+    max-width: var(--content-width, 72rem);
+    margin-inline: auto;
+    padding: 1.25rem calc(var(--spacing-unit) * 6);
+    color: var(--color-text-muted);
+  }
+
+  main + :is(.site-identity, .site-rights) {
+    max-width: none;
+    padding: 2rem var(--look-gutter) 1.25rem;
+    background: linear-gradient(
+        90deg,
+        var(--look-blue) 0 20%,
+        var(--look-pink) 0 40%,
+        #fff 0 60%,
+        var(--look-pink) 0 80%,
+        var(--look-blue) 0
+      )
+      top / 100% 0.75rem no-repeat;
+  }
+
+  /* On a wide window, the picture is an instant photo, and one card is large. */
+  @media (min-width: 56.25rem) {
+    .site-header nav {
+      column-gap: 0.5rem;
+
+      a {
+        padding-inline: 1.1rem;
+        border: 2px solid var(--look-pink);
+        border-radius: 99rem;
+      }
+    }
+
+    main:has(> .neon-sign:first-child) {
+      display: grid;
+      grid-template-columns: repeat(12, minmax(0, 1fr));
+      align-content: start;
+
+      > * {
+        grid-column: 1 / -1;
+      }
+    }
+
+    main > .neon-sign:first-child {
+      grid-row: 1;
+      height: 30rem;
+      background-position:
+        left calc(var(--look-gutter) + 0.5rem) center,
+        0 0,
+        0 0,
+        0 0;
+      padding: 0;
+      background-size:
+        auto min(100% - 4rem, 31vw),
+        auto,
+        auto,
+        auto;
+    }
+
+    main > .neon-sign:first-child + .hero {
+      position: relative;
+      z-index: 1;
+      grid-column: 6 / -1;
+      grid-row: 1;
+      align-self: center;
+      margin: 0;
+      text-align: start;
+      padding: 2.25rem 2.5rem;
+      border-inline-start: 1.4rem solid transparent;
+      border-radius: 1.75rem;
+      background:
+        linear-gradient(var(--color-surface) 0 0) padding-box,
+        var(--look-sock) border-box;
+
+      > h1 {
+        font-size: min(var(--font-size-h1, 2em), 6vw, 4.4rem);
+      }
+
+      p {
+        margin-inline: 0;
+      }
+    }
+
+    .hero:has(> .hero-image) {
+      grid-template-columns: minmax(0, 5fr) minmax(0, 7fr);
+      gap: 0;
+
+      > * {
+        grid-row: 1;
+      }
+    }
+
+    .hero-image {
+      z-index: 1;
+      grid-column: 1;
+      border-width: 0.875rem 0.875rem 4rem;
+      border-radius: 6px;
+      rotate: -4deg;
+
+      img {
+        aspect-ratio: 0.92;
+      }
+    }
+
+    .hero-text {
+      margin-inline-start: -1.9rem;
+      padding-inline-start: 4.6rem;
+
+      > h1 {
+        font-size: min(var(--font-size-h1, 2em), 5.6vw, 4.2rem);
+      }
+    }
+
+    .card-grid {
+      grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr);
+      gap: 1.5rem;
+    }
+
+    .card-grid > .card:last-child:nth-child(odd) {
+      grid-column: 1 / -1;
+    }
+
+    .card-grid > .card:first-child:nth-last-child(3) {
+      display: flex;
+      grid-row: span 2;
+      flex-direction: column;
+      justify-content: center;
+
+      .card-title {
+        font-size: 1.9rem;
+      }
+    }
+
+    .card-grid > .card:first-child:nth-last-child(3) ~ .card {
+      grid-column: auto;
+    }
+  }
+}

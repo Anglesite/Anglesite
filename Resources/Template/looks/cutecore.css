@@ -1,0 +1,379 @@
+/* Cutecore: candy pink, bows, stickers and little faces.
+   Website ▸ Apply a Theme… replaces this file, so put your own rules in global.css.
+
+   Colors, fonts and sizes are the values in global.css, and light and dark mode come with them. The
+   first line below makes each rule stronger than the same one in global.css or in a component. */
+:root:root body {
+  --look-field: color-mix(in oklab, var(--color-link) 12%, var(--color-background));
+  --look-check: color-mix(in oklab, var(--color-link) 13%, transparent);
+  --look-gingham:
+    linear-gradient(90deg, var(--look-check) 50%, transparent 0) 0 0 / 44px 44px,
+    linear-gradient(var(--look-check) 50%, transparent 0) 0 0 / 44px 44px, var(--look-field);
+  --look-stitch: 4px dashed color-mix(in oklab, var(--color-link) 45%, var(--color-surface));
+  --look-scallop:
+    radial-gradient(circle 20px at 50% calc(100% - 20px), #000 98%, transparent) bottom / 40px 60px repeat-x,
+    linear-gradient(#000 0 0) top / 100% calc(100% - 20px) no-repeat;
+  --look-bow:
+    radial-gradient(circle 9px at 50% 50%, #ff8fc4 94%, transparent),
+    conic-gradient(from 55deg at 50% 50%, #ffadd3 70deg, transparent 0 180deg, #ffadd3 0 250deg, transparent 0);
+  --look-gutter: max(var(--spacing-unit) * 6, 50vw - var(--content-width, 72rem) / 2 + var(--spacing-unit) * 6);
+  overflow-x: clip;
+
+  @media (prefers-color-scheme: dark) {
+    --look-field: color-mix(in oklab, var(--color-link) 13%, var(--color-background));
+  }
+
+  h1,
+  h2,
+  h3 {
+    font-weight: 400;
+    text-wrap: balance;
+  }
+
+  /* A long word, such as "Photographers", fits on a small phone. */
+  h1 {
+    font-size: min(var(--font-size-h1, 2em), calc((100vw - 7rem) / 7));
+    overflow-wrap: break-word;
+    color: var(--color-link);
+    line-height: 1.04;
+  }
+
+  h2 {
+    color: var(--color-link);
+    line-height: 1.15;
+  }
+
+  .site-header {
+    &::after {
+      content: none;
+    }
+
+    .site-header-inner .site-header-name {
+      font-weight: 400;
+      font-size: 1.7rem;
+    }
+
+    nav a {
+      color: var(--color-text);
+      font-family: var(--font-body);
+      font-weight: 700;
+    }
+  }
+
+  /* The sign on the wall becomes stickers with little faces. */
+  .neon-sign {
+    height: clamp(16rem, 42vw, 27rem);
+    padding: 1.25rem 1rem;
+    background:
+      url("/images/theme/cutecore.svg") center / contain no-repeat content-box,
+      var(--look-gingham);
+
+    svg {
+      display: none;
+    }
+
+    &::after {
+      content: none;
+    }
+    padding-block: 1.5rem 2.75rem;
+    mask: var(--look-scallop);
+  }
+
+  .neon-sign + .hero {
+    padding-block-start: 2.5rem;
+  }
+
+  main:has(> .hero:first-child > .hero-image) {
+    padding-block-start: 0;
+  }
+
+  .hero:has(> .hero-image) {
+    width: 100vw;
+    margin-inline: calc(50% - 50vw);
+    padding: 2.5rem var(--look-gutter) 5rem;
+    background: var(--look-gingham);
+    mask: var(--look-scallop);
+  }
+
+  .hero-text {
+    padding: clamp(1.5rem, 3.4vw, 2.6rem);
+    border: var(--look-stitch);
+    border-radius: 2.25rem;
+    background: var(--color-surface);
+  }
+
+  .hero-image {
+    position: relative;
+    isolation: isolate;
+    overflow: clip;
+    justify-self: center;
+    width: min(100%, 29rem);
+    border: 0.75rem solid #fff;
+    border-radius: 2.75rem;
+    box-shadow: 0 10px 24px -12px #4a1b38;
+    rotate: 2deg;
+
+    img {
+      aspect-ratio: 1.2;
+      border-radius: 0;
+    }
+  }
+
+  .hero-image:not(:where(.true-colors, .true-colors *, :has(.true-colors))) {
+    img {
+      filter: saturate(1.2) brightness(1.1) contrast(0.95);
+
+      @media (prefers-color-scheme: dark) {
+        filter: saturate(1.1) brightness(0.95);
+      }
+    }
+
+    &::before {
+      content: "";
+      position: absolute;
+      inset: 0;
+      z-index: 1;
+      background: #ffe6f1;
+      mix-blend-mode: multiply;
+      pointer-events: none;
+    }
+
+    @media (prefers-color-scheme: dark) {
+      &::after {
+        content: "";
+        position: absolute;
+        inset: 0;
+        z-index: 1;
+        background: #46203a;
+        mix-blend-mode: lighten;
+        pointer-events: none;
+      }
+    }
+  }
+
+  :is(.card, .embed-card, .blog-posts li) {
+    border: 4px solid color-mix(in oklab, var(--color-link) 40%, var(--color-surface));
+    border-radius: 2rem;
+  }
+
+  /* A bow is at the top of each card. */
+  .card {
+    position: relative;
+    padding: 2.5rem 1.6rem 1.6rem;
+
+    &::before {
+      content: "";
+      position: absolute;
+      inset: -1.45rem auto auto 50%;
+      z-index: 1;
+      width: 4.1rem;
+      height: 2.6rem;
+      border-radius: 0.875rem;
+      background: var(--look-bow);
+      translate: -50% 0;
+    }
+  }
+
+  .card-image {
+    inline-size: 100%;
+    margin: 0;
+    aspect-ratio: 16 / 9;
+    object-fit: cover;
+    border-radius: 1.1rem;
+  }
+
+  .card-title {
+    font-size: 1.45rem;
+  }
+
+  :is(.card-grid, .columns) {
+    gap: 2.6rem 1.6rem;
+    padding-block-start: 1.25rem;
+  }
+
+  .under-construction img {
+    border-radius: 1.5rem;
+  }
+
+  .call-to-action {
+    padding: 2.1rem clamp(1.4rem, 5vw, 3rem);
+    border: var(--look-stitch);
+    border-radius: 2.75rem;
+    background: var(--look-field);
+    text-align: center;
+
+    > * {
+      justify-content: center;
+      margin-inline: auto;
+    }
+  }
+
+  :is(.button, .booking-button, .buy-button, .paddle-checkout-button, .newsletter-form button, .contact-form button) {
+    padding: 1rem 1.9rem;
+    border: 0;
+    border-radius: 99rem;
+    background: var(--color-link);
+    color: var(--color-background);
+    font: 700 1rem var(--font-body);
+    text-decoration: none;
+    cursor: pointer;
+    box-shadow:
+      0 6px 0 color-mix(in oklab, var(--color-link) 65%, black),
+      inset 0 5px 0 #ffffff40;
+
+    &:active {
+      translate: 0 4px;
+      box-shadow: 0 2px 0 color-mix(in oklab, var(--color-link) 65%, black);
+    }
+  }
+
+  :is(.site-identity, .site-rights) {
+    width: 100%;
+    max-width: var(--content-width, 72rem);
+    margin-inline: auto;
+    padding: 1.25rem calc(var(--spacing-unit) * 6);
+    color: var(--color-text-muted);
+  }
+
+  /* On a wide window, the page is a scrapbook: stickers lie over each other. */
+  @media (min-width: 56.25rem) {
+    .site-header .site-header-inner {
+      justify-content: center;
+      column-gap: 3.1rem;
+    }
+
+    .site-header nav {
+      column-gap: 0.625rem;
+
+      a {
+        padding-inline: 1.25rem;
+        border-radius: 99rem;
+        background: var(--look-field);
+      }
+    }
+
+    main:has(> .neon-sign:first-child) {
+      display: grid;
+      grid-template-columns: repeat(12, minmax(0, 1fr));
+      align-content: start;
+
+      > * {
+        grid-column: 1 / -1;
+      }
+    }
+
+    main > .neon-sign:first-child {
+      grid-row: 1;
+      height: 31rem;
+      background-position:
+        right calc(var(--look-gutter) + 0.5rem) top 45%,
+        0 0,
+        0 0,
+        0 0;
+      padding: 0;
+      background-size:
+        auto min(100% - 7rem, 34vw),
+        44px 44px,
+        44px 44px,
+        auto;
+    }
+
+    main > .neon-sign:first-child + .hero {
+      position: relative;
+      z-index: 1;
+      grid-column: 1 / 7;
+      grid-row: 1;
+      align-self: center;
+      margin: 0;
+      text-align: start;
+      padding: 2.25rem 2.5rem;
+      border: var(--look-stitch);
+      border-radius: 2.25rem;
+      background: var(--color-surface);
+      rotate: -1deg;
+
+      > h1 {
+        font-size: min(var(--font-size-h1, 2em), 5.2vw, 3.9rem);
+      }
+
+      p {
+        margin-inline: 0;
+      }
+    }
+
+    .hero:has(> .hero-image) {
+      grid-template-columns: repeat(12, minmax(0, 1fr));
+      gap: 0;
+    }
+
+    .hero-text {
+      grid-column: 1 / 9;
+      grid-row: 1;
+      padding-inline-end: 9rem;
+      rotate: -1deg;
+
+      > h1 {
+        font-size: min(var(--font-size-h1, 2em), 4.9vw, 4.1rem);
+      }
+    }
+
+    .hero-image {
+      z-index: 1;
+      grid-column: 8 / -1;
+      grid-row: 1;
+      margin-block-start: 3rem;
+      rotate: 5deg;
+    }
+
+    .card-grid {
+      grid-template-columns: repeat(6, minmax(0, 1fr));
+      gap: 1.6rem;
+    }
+
+    /* The last row is always full. */
+    .card-grid > .card {
+      grid-column: span 2;
+
+      &:nth-child(3n + 1) {
+        rotate: -2deg;
+      }
+
+      &:nth-child(3n + 2) {
+        rotate: 1.2deg;
+        margin-block-start: 2.6rem;
+      }
+
+      &:nth-child(3n) {
+        rotate: -0.8deg;
+      }
+
+      &:nth-child(3n + 1):last-child {
+        grid-column: 1 / -1;
+      }
+
+      &:nth-child(3n + 1):nth-last-child(2),
+      &:nth-child(3n + 2):last-child {
+        grid-column: span 3;
+      }
+    }
+
+    .card-grid {
+      align-items: start;
+    }
+
+    .section > :is(h2, p) {
+      margin-inline: auto;
+      text-align: center;
+    }
+
+    .section > .contact-form {
+      margin-inline: auto;
+    }
+
+    dl.visit {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: center;
+    }
+  }
+}

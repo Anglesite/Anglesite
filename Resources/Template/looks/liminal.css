@@ -1,0 +1,243 @@
+/* Liminal Space: empty halls, yellow walls and the hum of the lights.
+   Website ▸ Apply a Theme… replaces this file, so put your own rules in global.css.
+
+   Colors, fonts and sizes are the values in global.css, and light and dark mode come with them. The
+   first line below makes each rule stronger than the same one in global.css or in a component. */
+:root:root body {
+  --look-wall: oklch(from var(--color-primary) 0.86 0.11 h);
+  --look-field: color-mix(in oklab, var(--look-wall) 50%, var(--color-background));
+  --look-skirt: 0.6rem solid color-mix(in oklab, var(--color-text-muted) 55%, var(--color-background));
+  --look-gutter: max(var(--spacing-unit) * 6, 50vw - var(--content-width, 72rem) / 2 + var(--spacing-unit) * 6);
+  overflow-x: clip;
+  background:
+    repeating-linear-gradient(
+      90deg,
+      color-mix(in oklab, var(--look-wall) 34%, transparent) 0 14px,
+      transparent 14px 28px
+    ),
+    var(--color-background);
+
+  @media (prefers-color-scheme: dark) {
+    --look-field: color-mix(in oklab, black 14%, var(--color-background));
+  }
+
+  h1,
+  h2,
+  h3 {
+    font-weight: 800;
+    text-wrap: balance;
+  }
+
+  /* A long word, such as "Photographers", fits on a small phone. */
+  h1 {
+    font-size: min(var(--font-size-h1, 2em), calc((100vw - 7.5rem) / 6.8));
+    overflow-wrap: break-word;
+    line-height: 1.1;
+  }
+
+  .site-header {
+    border-block-end: var(--look-skirt);
+    background: var(--color-background);
+
+    &::after {
+      content: none;
+    }
+
+    .site-header-inner .site-header-name {
+      font-weight: 800;
+      font-size: 1.25rem;
+    }
+
+    nav a {
+      color: var(--color-text);
+      font-family: var(--font-body);
+    }
+  }
+
+  /* The wallpaper is only at the sides, so the words have a plain ground. */
+  main {
+    width: 100%;
+    background: var(--color-background);
+  }
+
+  /* The sign on the wall becomes an empty hall. */
+  .neon-sign {
+    height: min(62vh, 35rem);
+    background: url("/images/theme/liminal.webp") center 18% / cover no-repeat;
+
+    svg {
+      display: none;
+    }
+
+    &::after {
+      content: none;
+    }
+    min-height: 17rem;
+  }
+
+  main > :is(.neon-sign + .hero, .hero:has(> .hero-image)) {
+    position: relative;
+  }
+
+  .neon-sign + .hero,
+  .hero-text {
+    z-index: 1;
+    max-width: 45rem;
+    margin: -4.4rem auto 0;
+    padding: 2.1rem clamp(1.4rem, 5vw, 3.4rem) 2.5rem;
+    background: var(--color-background);
+    text-align: start;
+
+    p {
+      margin-inline: 0;
+    }
+  }
+
+  .hero-text {
+    position: relative;
+    width: calc(100% - 2rem);
+  }
+
+  main:has(> .hero:first-child > .hero-image) {
+    padding-block-start: 0;
+  }
+
+  .hero:has(> .hero-image) {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 0;
+    width: 100vw;
+    margin-inline: calc(50% - 50vw);
+    padding: 0;
+  }
+
+  .hero-image {
+    position: relative;
+    isolation: isolate;
+    overflow: clip;
+    order: -1;
+    margin: 0;
+
+    img {
+      aspect-ratio: auto;
+      border-radius: 0;
+    }
+  }
+
+  .hero-image:not(:where(.true-colors, .true-colors *, :has(.true-colors))) {
+    img {
+      filter: sepia(0.45) saturate(1.1) contrast(0.95) brightness(1.04);
+
+      @media (prefers-color-scheme: dark) {
+        filter: sepia(0.5) brightness(0.68) contrast(1.05);
+      }
+    }
+
+    &::before {
+      content: "";
+      position: absolute;
+      inset: 0;
+      z-index: 1;
+      background: #f7edbd;
+      mix-blend-mode: multiply;
+      pointer-events: none;
+    }
+  }
+
+  .hero-image img {
+    height: min(62vh, 35rem);
+    min-height: 17rem;
+  }
+
+  main > :is(.section, .call-to-action) {
+    margin-block-start: clamp(4rem, 9vw, 8rem);
+  }
+
+  /* A heading is a green sign over a door. */
+  .section > h2 {
+    width: fit-content;
+    padding: 0.4rem 1.1rem 0.25rem;
+    border-radius: 3px;
+    background: var(--color-accent);
+    color: var(--color-background);
+
+    a {
+      color: inherit;
+    }
+  }
+
+  :is(.card, .embed-card, .blog-posts li) {
+    border: 0;
+    border-block-start: 6px solid var(--look-wall);
+    border-radius: 0;
+  }
+
+  .card {
+    padding: 1.4rem;
+  }
+
+  .card-image {
+    inline-size: calc(100% + 2.8rem);
+    max-inline-size: none;
+    margin: -1.4rem -1.4rem 0;
+    aspect-ratio: 16 / 9;
+    object-fit: cover;
+  }
+
+  .under-construction img {
+    border-radius: 0;
+    filter: sepia(0.5) saturate(0.8);
+  }
+
+  .call-to-action {
+    padding: 2.1rem clamp(1.4rem, 5vw, 3rem);
+    border: 1px solid var(--look-wall);
+    background: var(--color-surface);
+  }
+
+  :is(.button, .booking-button, .buy-button, .paddle-checkout-button, .newsletter-form button, .contact-form button) {
+    padding: 0.85rem 1.6rem;
+    border: 0;
+    border-radius: 3px;
+    background: var(--color-link);
+    color: var(--color-background);
+    font: 700 1rem var(--font-body);
+    text-decoration: none;
+    cursor: pointer;
+  }
+
+  :is(.site-identity, .site-rights) {
+    width: 100%;
+    padding: 1.1rem var(--look-gutter);
+    background: var(--color-surface);
+    color: var(--color-text-muted);
+  }
+
+  main + :is(.site-identity, .site-rights) {
+    border-block-start: var(--look-skirt);
+  }
+
+  /* On a wide window, one card stands in each row, with a lot of empty space. */
+  @media (min-width: 56.25rem) {
+    .site-header .site-header-inner {
+      justify-content: center;
+      column-gap: 5.6rem;
+    }
+
+    main {
+      padding-inline: 3.5rem;
+    }
+
+    .card-grid {
+      grid-template-columns: minmax(0, 1fr);
+      gap: 2.1rem;
+    }
+
+    .card-grid > .card {
+      width: min(100%, 29rem);
+
+      &:nth-child(2n) {
+        margin-inline-start: auto;
+      }
+    }
+  }
+}

@@ -1161,6 +1161,440 @@
     }
   },
   {
+    "id": "solarpunk",
+    "displayName": "Solarpunk",
+    "description": "Plants, sun power and handmade arches in a bright future",
+    "bestFor": [
+      "garden",
+      "farm",
+      "community",
+      "nature"
+    ],
+    "group": "moods",
+    "thumbnail": "looks/thumbnails/solarpunk.webp",
+    "thumbnailDark": "looks/thumbnails/solarpunk-dark.webp",
+    "look": "looks/solarpunk.css",
+    "fonts": [
+      {
+        "family": "Fraunces",
+        "weight": "400 700",
+        "file": "public/fonts/Fraunces.woff2",
+        "license": "public/fonts/Fraunces-OFL.txt"
+      },
+      {
+        "family": "Nunito",
+        "weight": "200 1000",
+        "file": "public/fonts/Nunito.woff2",
+        "license": "public/fonts/Nunito-OFL.txt"
+      }
+    ],
+    "images": [
+      "public/images/theme/solarpunk.svg"
+    ],
+    "vars": {
+      "color-primary": "#1d6b46",
+      "color-accent": "#9a4d00",
+      "color-background": "#fbf7e9",
+      "color-surface": "#ffffff",
+      "color-text": "#17301f",
+      "color-text-muted": "#43594a",
+      "color-link-dark": "#8fe0ab",
+      "dark-color-primary": "#8fe0ab",
+      "dark-color-accent": "#ffc463",
+      "dark-color-background": "#0d2219",
+      "dark-color-surface": "#163226",
+      "dark-color-text": "#f3faec",
+      "dark-color-text-muted": "#b9d3c0",
+      "font-heading": "Fraunces, Georgia, serif",
+      "font-body": "Nunito, system-ui, -apple-system, sans-serif",
+      "radius-sm": "0.875rem",
+      "radius-md": "1.5rem",
+      "radius-lg": "1.75rem",
+      "font-size-body": "1.125rem",
+      "font-size-h1": "clamp(2.3rem, 1.24rem + 4.22vw, 4.2rem)",
+      "font-size-h2": "clamp(1.7rem, 1.31rem + 1.56vw, 2.4rem)",
+      "content-width": "70rem"
+    }
+  },
+  {
+    "id": "academia",
+    "displayName": "Dark Academia",
+    "description": "Dark wood, old paper, brass and candle light",
+    "bestFor": [
+      "library",
+      "tutoring",
+      "writing",
+      "books"
+    ],
+    "group": "moods",
+    "thumbnail": "looks/thumbnails/academia.webp",
+    "thumbnailDark": "looks/thumbnails/academia-dark.webp",
+    "look": "looks/academia.css",
+    "fonts": [
+      {
+        "family": "Cormorant Garamond",
+        "weight": "400 700",
+        "file": "public/fonts/CormorantGaramond.woff2",
+        "license": "public/fonts/CormorantGaramond-OFL.txt"
+      },
+      {
+        "family": "EB Garamond",
+        "weight": "400 700",
+        "file": "public/fonts/EBGaramond.woff2",
+        "license": "public/fonts/EBGaramond-OFL.txt"
+      }
+    ],
+    "images": [
+      "public/images/theme/academia.svg"
+    ],
+    "vars": {
+      "color-primary": "#5a2a1b",
+      "color-accent": "#7a4a10",
+      "color-background": "#efe5d0",
+      "color-surface": "#f8f1e1",
+      "color-text": "#2a1c14",
+      "color-text-muted": "#5a4636",
+      "color-link-dark": "#e3bd7a",
+      "dark-color-primary": "#e3bd7a",
+      "dark-color-accent": "#e8a07a",
+      "dark-color-background": "#1c1410",
+      "dark-color-surface": "#2a1f18",
+      "dark-color-text": "#f1e6d0",
+      "dark-color-text-muted": "#ccb999",
+      "font-heading": "'Cormorant Garamond', Georgia, serif",
+      "font-body": "'EB Garamond', Georgia, serif",
+      "radius-sm": "3px",
+      "radius-md": "3px",
+      "radius-lg": "3px",
+      "font-size-body": "1.25rem",
+      "font-size-h1": "clamp(2.7rem, 1.42rem + 5.11vw, 5rem)",
+      "font-size-h2": "clamp(1.9rem, 1.46rem + 1.78vw, 2.7rem)",
+      "content-width": "70rem"
+    }
+  },
+  {
+    "id": "goth",
+    "displayName": "Goth",
+    "description": "Pointed windows, moonlight, lace and deep red",
+    "bestFor": [
+      "tattoo",
+      "music",
+      "clothing",
+      "night"
+    ],
+    "group": "moods",
+    "thumbnail": "looks/thumbnails/goth.webp",
+    "thumbnailDark": "looks/thumbnails/goth-dark.webp",
+    "look": "looks/goth.css",
+    "fonts": [
+      {
+        "family": "Pirata One",
+        "weight": "400 700",
+        "file": "public/fonts/PirataOne.woff2",
+        "license": "public/fonts/PirataOne-OFL.txt"
+      },
+      {
+        "family": "Crimson Text",
+        "weight": "400 500",
+        "file": "public/fonts/CrimsonText.woff2",
+        "license": "public/fonts/CrimsonText-OFL.txt"
+      },
+      {
+        "family": "Crimson Text",
+        "weight": "600 800",
+        "file": "public/fonts/CrimsonText-Bold.woff2",
+        "license": "public/fonts/CrimsonText-OFL.txt"
+      }
+    ],
+    "images": [
+      "public/images/theme/goth.svg"
+    ],
+    "vars": {
+      "color-primary": "#7a0f2b",
+      "color-accent": "#5a2a7a",
+      "color-background": "#eceaee",
+      "color-surface": "#f8f7f9",
+      "color-text": "#17121a",
+      "color-text-muted": "#4a424f",
+      "color-link-dark": "#ff8fa6",
+      "dark-color-primary": "#ff8fa6",
+      "dark-color-accent": "#cfb0f2",
+      "dark-color-background": "#0b090d",
+      "dark-color-surface": "#19151d",
+      "dark-color-text": "#f3eef5",
+      "dark-color-text-muted": "#c1b8c8",
+      "font-heading": "'Pirata One', Georgia, serif",
+      "font-body": "'Crimson Text', Georgia, serif",
+      "radius-sm": "0px",
+      "radius-md": "0px",
+      "radius-lg": "0px",
+      "font-size-body": "1.1875rem",
+      "font-size-h1": "clamp(3.1rem, 1.49rem + 6.44vw, 6rem)",
+      "font-size-h2": "clamp(2.2rem, 1.64rem + 2.22vw, 3.2rem)",
+      "content-width": "58rem"
+    }
+  },
+  {
+    "id": "dreamcore",
+    "displayName": "Dreamcore",
+    "description": "Soft clouds, a door in the sky and light that glows",
+    "bestFor": [
+      "wellness",
+      "art",
+      "music",
+      "dreams"
+    ],
+    "group": "moods",
+    "thumbnail": "looks/thumbnails/dreamcore.webp",
+    "thumbnailDark": "looks/thumbnails/dreamcore-dark.webp",
+    "look": "looks/dreamcore.css",
+    "fonts": [
+      {
+        "family": "Averia Serif Libre",
+        "weight": "400 500",
+        "file": "public/fonts/AveriaSerifLibre.woff2",
+        "license": "public/fonts/AveriaSerifLibre-OFL.txt"
+      },
+      {
+        "family": "Averia Serif Libre",
+        "weight": "600 800",
+        "file": "public/fonts/AveriaSerifLibre-Bold.woff2",
+        "license": "public/fonts/AveriaSerifLibre-OFL.txt"
+      }
+    ],
+    "images": [
+      "public/images/theme/dreamcore.svg"
+    ],
+    "vars": {
+      "color-primary": "#4a55b0",
+      "color-accent": "#a03c86",
+      "color-background": "#f3f1ff",
+      "color-surface": "#ffffff",
+      "color-text": "#2b2a55",
+      "color-text-muted": "#55537d",
+      "color-link-dark": "#c3caff",
+      "dark-color-primary": "#c3caff",
+      "dark-color-accent": "#ffb8e6",
+      "dark-color-background": "#17153a",
+      "dark-color-surface": "#252252",
+      "dark-color-text": "#f7f3ff",
+      "dark-color-text-muted": "#c9c3ea",
+      "font-heading": "'Averia Serif Libre', Georgia, serif",
+      "font-body": "'Averia Serif Libre', Georgia, serif",
+      "radius-sm": "1.25rem",
+      "radius-md": "2.5rem",
+      "radius-lg": "3.1rem",
+      "font-size-body": "1.125rem",
+      "font-size-h1": "clamp(2.5rem, 1.33rem + 4.67vw, 4.6rem)",
+      "font-size-h2": "clamp(1.6rem, 1.16rem + 1.78vw, 2.4rem)",
+      "content-width": "70rem"
+    }
+  },
+  {
+    "id": "weirdcore",
+    "displayName": "Weirdcore",
+    "description": "A place that you almost remember, in a bad photo from 2003",
+    "bestFor": [
+      "art",
+      "film",
+      "music",
+      "experimental"
+    ],
+    "group": "moods",
+    "thumbnail": "looks/thumbnails/weirdcore.webp",
+    "thumbnailDark": "looks/thumbnails/weirdcore-dark.webp",
+    "look": "looks/weirdcore.css",
+    "images": [
+      "public/images/theme/weirdcore.webp"
+    ],
+    "vars": {
+      "color-primary": "#1f5a1a",
+      "color-accent": "#9c1c1c",
+      "color-background": "#dfe6d6",
+      "color-surface": "#eef2e8",
+      "color-text": "#10160e",
+      "color-text-muted": "#3d4738",
+      "color-link-dark": "#a9e07a",
+      "dark-color-primary": "#a9e07a",
+      "dark-color-accent": "#ff8f8f",
+      "dark-color-background": "#0a0d0a",
+      "dark-color-surface": "#171d16",
+      "dark-color-text": "#eaf2e4",
+      "dark-color-text-muted": "#b4c0ac",
+      "font-heading": "Arial, Helvetica, sans-serif",
+      "font-body": "Arial, Helvetica, sans-serif",
+      "radius-sm": "0px",
+      "radius-md": "0px",
+      "radius-lg": "0px",
+      "font-size-body": "1.0625rem",
+      "font-size-h1": "clamp(2.2rem, 0.87rem + 5.33vw, 4.6rem)",
+      "font-size-h2": "clamp(1.4rem, 1.07rem + 1.33vw, 2rem)",
+      "content-width": "70rem"
+    }
+  },
+  {
+    "id": "liminal",
+    "displayName": "Liminal Space",
+    "description": "Empty halls, yellow walls and the hum of the lights",
+    "bestFor": [
+      "photography",
+      "film",
+      "games",
+      "art"
+    ],
+    "group": "moods",
+    "thumbnail": "looks/thumbnails/liminal.webp",
+    "thumbnailDark": "looks/thumbnails/liminal-dark.webp",
+    "look": "looks/liminal.css",
+    "fonts": [
+      {
+        "family": "Overpass",
+        "weight": "400 800",
+        "file": "public/fonts/Overpass.woff2",
+        "license": "public/fonts/Overpass-OFL.txt"
+      }
+    ],
+    "images": [
+      "public/images/theme/liminal.webp"
+    ],
+    "vars": {
+      "color-primary": "#5f5210",
+      "color-accent": "#1c6640",
+      "color-background": "#f3ecc8",
+      "color-surface": "#fbf7e2",
+      "color-text": "#2a2610",
+      "color-text-muted": "#575028",
+      "color-link-dark": "#e8d98a",
+      "dark-color-primary": "#e8d98a",
+      "dark-color-accent": "#8fe0b0",
+      "dark-color-background": "#1f1c0e",
+      "dark-color-surface": "#2e2a17",
+      "dark-color-text": "#f7f0cc",
+      "dark-color-text-muted": "#cdc394",
+      "font-heading": "Overpass, system-ui, -apple-system, sans-serif",
+      "font-body": "Overpass, system-ui, -apple-system, sans-serif",
+      "radius-sm": "2px",
+      "radius-md": "3px",
+      "radius-lg": "3px",
+      "font-size-body": "1.125rem",
+      "font-size-h1": "clamp(2rem, 1.17rem + 3.33vw, 3.5rem)",
+      "font-size-h2": "clamp(1.3rem, 1.13rem + 0.67vw, 1.6rem)",
+      "content-width": "64rem"
+    }
+  },
+  {
+    "id": "cutecore",
+    "displayName": "Cutecore",
+    "description": "Candy pink, bows, stickers and little faces",
+    "bestFor": [
+      "crafts",
+      "kids",
+      "bakery",
+      "stationery"
+    ],
+    "group": "moods",
+    "thumbnail": "looks/thumbnails/cutecore.webp",
+    "thumbnailDark": "looks/thumbnails/cutecore-dark.webp",
+    "look": "looks/cutecore.css",
+    "fonts": [
+      {
+        "family": "Cherry Bomb One",
+        "weight": "400 700",
+        "file": "public/fonts/CherryBombOne.woff2",
+        "license": "public/fonts/CherryBombOne-OFL.txt"
+      },
+      {
+        "family": "Nunito",
+        "weight": "200 1000",
+        "file": "public/fonts/Nunito.woff2",
+        "license": "public/fonts/Nunito-OFL.txt"
+      }
+    ],
+    "images": [
+      "public/images/theme/cutecore.svg"
+    ],
+    "vars": {
+      "color-primary": "#b32a72",
+      "color-accent": "#8a4a00",
+      "color-background": "#fff5fa",
+      "color-surface": "#ffffff",
+      "color-text": "#4a1b38",
+      "color-text-muted": "#7a4763",
+      "color-link-dark": "#ffa3cf",
+      "dark-color-primary": "#ffa3cf",
+      "dark-color-accent": "#ffd27a",
+      "dark-color-background": "#341428",
+      "dark-color-surface": "#481f39",
+      "dark-color-text": "#fff3f9",
+      "dark-color-text-muted": "#f0c3da",
+      "font-heading": "'Cherry Bomb One', system-ui, sans-serif",
+      "font-body": "Nunito, system-ui, -apple-system, sans-serif",
+      "radius-sm": "1.1rem",
+      "radius-md": "2rem",
+      "radius-lg": "2.75rem",
+      "font-size-body": "1.125rem",
+      "font-size-h1": "clamp(2.5rem, 1.33rem + 4.67vw, 4.6rem)",
+      "font-size-h2": "clamp(1.7rem, 1.26rem + 1.78vw, 2.5rem)",
+      "content-width": "70rem"
+    }
+  },
+  {
+    "id": "femboy",
+    "displayName": "Femboy",
+    "description": "Pastel stripes, knitted hearts and soft pink and blue",
+    "bestFor": [
+      "clothing",
+      "knitting",
+      "personal",
+      "streaming"
+    ],
+    "group": "moods",
+    "thumbnail": "looks/thumbnails/femboy.webp",
+    "thumbnailDark": "looks/thumbnails/femboy-dark.webp",
+    "look": "looks/femboy.css",
+    "fonts": [
+      {
+        "family": "Fredoka",
+        "weight": "300 700",
+        "file": "public/fonts/Fredoka.woff2",
+        "license": "public/fonts/Fredoka-OFL.txt"
+      },
+      {
+        "family": "Quicksand",
+        "weight": "300 700",
+        "file": "public/fonts/Quicksand.woff2",
+        "license": "public/fonts/Quicksand-OFL.txt"
+      }
+    ],
+    "images": [
+      "public/images/theme/femboy.webp"
+    ],
+    "vars": {
+      "color-primary": "#8a3a86",
+      "color-accent": "#1f6488",
+      "color-background": "#fff8fc",
+      "color-surface": "#ffffff",
+      "color-text": "#33244a",
+      "color-text-muted": "#64547c",
+      "color-link-dark": "#f3b3e6",
+      "dark-color-primary": "#f3b3e6",
+      "dark-color-accent": "#a6defa",
+      "dark-color-background": "#201830",
+      "dark-color-surface": "#302546",
+      "dark-color-text": "#fbf4ff",
+      "dark-color-text-muted": "#d3c5e6",
+      "font-heading": "Fredoka, system-ui, -apple-system, sans-serif",
+      "font-body": "Quicksand, system-ui, -apple-system, sans-serif",
+      "radius-sm": "0.875rem",
+      "radius-md": "1.5rem",
+      "radius-lg": "1.75rem",
+      "font-size-body": "1.125rem",
+      "font-size-h1": "clamp(2.4rem, 1.29rem + 4.44vw, 4.4rem)",
+      "font-size-h2": "clamp(1.7rem, 1.31rem + 1.56vw, 2.4rem)",
+      "content-width": "70rem"
+    }
+  },
+  {
     "id": "classic",
     "displayName": "Classic",
     "description": "Traditional, trustworthy, professional",

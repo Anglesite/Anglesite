@@ -115,9 +115,10 @@ struct PhotoColorRulesTests {
             }
         }
         #expect(treated.sorted() == [
-            "aero", "atompunk", "brutalism", "cassette", "coffeehouse", "craftsman", "foodcourt", "formal", "friendly",
-            "glass", "hippie", "mcbling", "memphis", "neon", "oldweb", "playful", "raygun", "silicon", "spaceage",
-            "structured", "webcore", "y2k",
+            "academia", "aero", "atompunk", "brutalism", "cassette", "coffeehouse", "craftsman", "cutecore",
+            "dreamcore", "femboy", "foodcourt", "formal", "friendly", "glass", "goth", "hippie", "liminal", "mcbling",
+            "memphis", "neon", "oldweb", "playful", "raygun", "silicon", "solarpunk", "spaceage", "structured",
+            "webcore", "weirdcore", "y2k",
         ])
     }
 
