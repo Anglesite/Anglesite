@@ -112,12 +112,19 @@ public struct ApplyEditTool: Tool, Sendable {
     /// land on another element with the same words, as a search in the page's source can.
     public struct Selection: Sendable {
         let turn: AssistantTurnSelection
+        let siteDirectory: URL
         let access: @Sendable () async -> (any WYSIWYGBlockTextAccess)?
 
+        /// - Parameters:
+        ///   - turn: The element that the running chat turn is about.
+        ///   - siteDirectory: The site's `Source/` directory.
+        ///   - access: The block editor that is open now, if any.
         public init(
-            turn: AssistantTurnSelection, access: @escaping @Sendable () async -> (any WYSIWYGBlockTextAccess)?
+            turn: AssistantTurnSelection, siteDirectory: URL,
+            access: @escaping @Sendable () async -> (any WYSIWYGBlockTextAccess)?
         ) {
             self.turn = turn
+            self.siteDirectory = siteDirectory
             self.access = access
         }
     }
@@ -275,6 +282,11 @@ public struct ApplyEditTool: Tool, Sendable {
             guard let original = await access.blockText(element.id) else { return SelectedElementReply.noText }
             kind = .blockRewrite(original: original)
         }
+        // The block editor takes a new phone number for one that the owner typed, and lets it publish.
+        // A number that the model wrote waits for the owner's word (`PublicPhoneNumbers`).
+        let current = [element.text ?? ""] + element.attributes.map(\.value)
+        PublicPhoneNumbers(sourceDirectory: selection.siteDirectory)
+            .noteSuggestion(arguments.value, for: current.joined(separator: "\n"))
 
         let apply: @Sendable (String) async -> Bool = { chosen in
             // The card can wait a long time, so look at the page again.

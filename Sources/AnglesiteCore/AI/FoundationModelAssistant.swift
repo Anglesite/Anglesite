@@ -656,7 +656,9 @@ public actor FoundationModelAssistant: ConversationalAssistant {
                 siteID: context.siteID,
                 contextSelector: context.selectedElementSelector,
                 selection: wysiwygBlockAccessProvider.flatMap { access in
-                    stamp.map { ApplyEditTool.Selection(turn: $0.selection, access: access) }
+                    stamp.map {
+                        ApplyEditTool.Selection(turn: $0.selection, siteDirectory: context.siteDirectory, access: access)
+                    }
                 },
                 reviewer: editReviewer
             ))

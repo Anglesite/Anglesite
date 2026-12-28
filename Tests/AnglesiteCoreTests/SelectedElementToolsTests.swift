@@ -63,11 +63,12 @@ struct SelectedElementToolsTests {
 
     private static func editTool(
         _ page: FakePage?, router: FakeRouter = FakeRouter(), selected: SelectedElement?,
-        reviewer: AssistantProposalReviewer? = nil
+        site: URL = URL(fileURLWithPath: "/tmp/s"), reviewer: AssistantProposalReviewer? = nil
     ) -> ApplyEditTool {
         ApplyEditTool(
             bridge: IntentEditBridge(routerProvider: { _ in router }, makeID: { "id" }), siteID: "s", contextSelector: nil,
-            selection: .init(turn: AssistantTurnSelection(selected), access: { page }), reviewer: reviewer)
+            selection: .init(turn: AssistantTurnSelection(selected), siteDirectory: site, access: { page }),
+            reviewer: reviewer)
     }
 
     private static func command(
@@ -95,6 +96,26 @@ struct SelectedElementToolsTests {
         #expect(reply == SelectedElementReply.applied)
         #expect(await page.changes == [change])
         #expect(await router.received == nil)
+    }
+
+    @Test("a phone number that the model wrote isn't recorded as the owner's", arguments: [
+        (EditOperation.replaceText, "Call 209-555-0142 or 209-555-0199"),
+        (EditOperation.replaceAttr, "href=tel:209-555-0199"),
+    ])
+    func madeUpPhoneNumber(operation: EditOperation, value: String) async throws {
+        let site = FileManager.default.temporaryDirectory
+            .appendingPathComponent("SelectedElementToolsTests-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: site) }
+        let link = SelectedElement(
+            id: "n1", file: "src/pages/index.astro", tag: "a", text: "Call 209-555-0142",
+            attributes: [.init(name: "href", value: "tel:2095550142")])
+        let reply = try await Self.editTool(FakePage(link), selected: link, site: site)
+            .call(arguments: Self.command(operation, value))
+        #expect(reply == SelectedElementReply.applied)
+        let numbers = PublicPhoneNumbers(sourceDirectory: site)
+        // The block editor records every number in an edit, the old one and the new one.
+        await numbers.recordTyped("209-555-0142 \(value)", before: "") { _, _, _ in "deadbeef" }.value
+        #expect(try numbers.load() == ["2095550142"])
     }
 
     @Test("a style's card names the page's file, so that ⌘Z takes both edits back")
@@ -143,7 +164,7 @@ struct SelectedElementToolsTests {
         // The style's card waits, and the rewrite is made and accepted meanwhile.
         let tool = ApplyEditTool(
             bridge: IntentEditBridge(routerProvider: { _ in nil }), siteID: "s", contextSelector: nil,
-            selection: .init(turn: turn, access: { page }),
+            selection: .init(turn: turn, siteDirectory: URL(fileURLWithPath: "/tmp/s"), access: { page }),
             reviewer: { proposal, apply in
                 _ = try? await Self.rewriteTool(page, turn: turn).call(arguments: .init(instruction: "shorter"))
                 return await apply(proposal.text) ? .applied(proposal.text) : .failed

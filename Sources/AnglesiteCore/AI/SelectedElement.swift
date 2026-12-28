@@ -36,7 +36,7 @@ public struct SelectedElement: Sendable, Equatable {
     public let tag: String
     /// What the owner calls a block of the site, from its manifest. `nil` for a plain element.
     public let blockName: String?
-    /// The words in the element and in the elements inside it, cut at ``maxTextLength``.
+    /// The words in the element and in the elements inside it, cut at 8,000 characters.
     public let text: String?
     public let attributes: [Attribute]
 
