@@ -162,6 +162,7 @@ const announcements = defineCollection({
     title: z.string(),
     publishDate: z.coerce.date(),
     typography: z.boolean().optional(),
+    draft: z.boolean().default(false),
   }).strict(),
 });
 
@@ -175,6 +176,7 @@ const events = defineCollection({
     end: z.coerce.date().optional(),
     location: z.string().optional(),
     typography: z.boolean().optional(),
+    draft: z.boolean().default(false),
   }).strict(),
 });
 
@@ -187,6 +189,7 @@ const reviews = defineCollection({
     rating: z.number(),
     publishDate: z.coerce.date(),
     typography: z.boolean().optional(),
+    draft: z.boolean().default(false),
   }).strict(),
 });
 

@@ -282,8 +282,8 @@ struct ContentScaffoldTests {
         #expect(out.contains("itemReviewed: \"Tiny Cafe\""))
         #expect(out.contains("rating: 0"))
         #expect(out.contains("publishDate: 2025-06-15T15:06:40.000Z"))
+        #expect(out.contains("\ndraft: true\n"))
         #expect(!out.contains("\ntitle:"))
-        #expect(!out.contains("\ndraft:"))
     }
 
     @Test("singletonRelativePath maps a slot to a data-module json path")

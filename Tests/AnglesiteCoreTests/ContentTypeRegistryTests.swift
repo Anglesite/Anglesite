@@ -351,10 +351,11 @@ struct ContentTypeRegistryTests {
         #expect(blogroll.projections.microformatProperties["note"] == "p-note")
     }
 
-    @Test("every post-family descriptor has a trailing draft field")
+    @Test("every entry type that visitors read has a trailing draft field")
     func postFamilyHasDraft() {
         let registry = ContentTypeRegistry()
-        for id in ["note", "article", "photo", "album", "bookmark", "reply", "like", "rsvp", "checkin", "repost"] {
+        for id in ["note", "article", "photo", "album", "bookmark", "reply", "like", "rsvp", "checkin", "repost",
+                   "announcement", "event", "review"] {
             let descriptor = try! #require(registry.descriptor(id: id))
             #expect(descriptor.fields.last?.name == "draft", "\(id): draft should be the last field")
             #expect(descriptor.fields.last?.kind == .bool, "\(id): draft should be .bool")
