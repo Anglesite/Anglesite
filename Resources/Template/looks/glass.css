@@ -149,6 +149,83 @@
     filter: saturate(1.4) brightness(1.05);
   }
 
+  /* A photo fills the first screen, behind the pane with the words. */
+  .hero-image img {
+    border: 0.6rem solid var(--look-edge);
+  }
+
+  .hero-image:not(:where(.true-colors, .true-colors *)) img {
+    filter: saturate(1.3) contrast(1.04);
+  }
+
+  @media (min-width: 56.25rem) {
+    .hero:has(> .hero-image) {
+      grid-template-columns: minmax(0, 6fr) minmax(0, 7fr);
+      min-height: 34rem;
+      margin: calc(-1 * clamp(1.5rem, 4vw, 3.5rem) + 0.75rem);
+      margin-block-end: 0;
+      padding: 3rem;
+    }
+
+    .hero:has(> .hero-image) > * {
+      grid-row: 1;
+    }
+
+    .hero-text {
+      z-index: 1;
+      grid-column: 1;
+      padding: 2.5rem;
+      border: 1px solid var(--look-edge);
+      border-radius: var(--radius-md);
+      background: var(--look-pane);
+      -webkit-backdrop-filter: blur(22px) saturate(1.6);
+      backdrop-filter: blur(22px) saturate(1.6);
+    }
+
+    .hero-image {
+      grid-column: 1 / -1;
+      align-self: stretch;
+      position: relative;
+      margin: -3rem;
+
+      img {
+        position: absolute;
+        inset: 0;
+        height: 100%;
+        border: 0;
+        aspect-ratio: auto;
+      }
+    }
+
+    /* Panes of different sizes. */
+    .card-grid {
+      grid-template-columns: repeat(6, minmax(0, 1fr));
+    }
+
+    .card-grid > .card {
+      grid-column: span 2;
+
+      &:nth-child(4n + 1),
+      &:nth-child(4n + 4) {
+        grid-column: span 4;
+      }
+
+      &:nth-child(4n + 3):last-child,
+      &:only-child {
+        grid-column: 1 / -1;
+      }
+    }
+
+    .call-to-action {
+      text-align: center;
+
+      > * {
+        justify-content: center;
+        margin-inline: auto;
+      }
+    }
+  }
+
   :is(.button, .booking-button, .buy-button, .paddle-checkout-button, .newsletter-form button, .contact-form button) {
     padding: 0.8rem 1.75rem;
     border: 0;

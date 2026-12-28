@@ -172,6 +172,101 @@
     }
   }
 
+  /* The photo of the first screen is a poster over the whole width. */
+  .hero-image {
+    position: relative;
+    isolation: isolate;
+
+    img {
+      aspect-ratio: 2;
+    }
+  }
+
+  .hero-image:not(:where(.true-colors, .true-colors *)) {
+    img {
+      filter: grayscale(1) brightness(1.4) contrast(1.2);
+    }
+
+    &::before {
+      content: "";
+      position: absolute;
+      inset: 0;
+      z-index: 1;
+      background: var(--color-primary);
+      mix-blend-mode: multiply;
+      pointer-events: none;
+    }
+  }
+
+  .hero:has(> .hero-image) {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 2.25rem;
+    align-items: start;
+  }
+
+  .hero:has(> .hero-image) > * {
+    grid-column: 1;
+  }
+
+  .hero-text {
+    display: grid;
+    grid-template-columns: repeat(12, minmax(0, 1fr));
+    gap: 1.25rem 0;
+
+    > * {
+      grid-column: 1 / -1;
+      margin: 0;
+    }
+
+    > h1 {
+      margin-block-end: 1rem;
+      font-size: clamp(2.9rem, 10.4vw, 8.4rem);
+      letter-spacing: -0.06em;
+      line-height: 0.88;
+    }
+  }
+
+  :is(.section, .call-to-action) {
+    padding-block-start: 1.25rem;
+    border-block-start: 6px solid var(--color-text);
+  }
+
+  .card-price {
+    color: var(--color-link);
+    font-size: 1.5rem;
+    letter-spacing: -0.03em;
+  }
+
+  /* The heading of a section is in the first three columns. */
+  @media (min-width: 56.25rem) {
+    .hero-text > :not(h1) {
+      grid-column: 7 / -1;
+    }
+
+    :is(.section, .call-to-action) {
+      display: grid;
+      grid-template-columns: repeat(12, minmax(0, 1fr));
+
+      > * {
+        grid-column: 4 / -1;
+        margin-block-start: 0;
+      }
+
+      > * + * {
+        margin-block-start: 1rem;
+      }
+    }
+
+    .section > h2:first-child {
+      grid-column: 1 / 4;
+      padding-inline-end: 1rem;
+
+      + * {
+        margin-block-start: 0;
+      }
+    }
+  }
+
   :is(.button, .booking-button, .buy-button, .paddle-checkout-button, .newsletter-form button, .contact-form button) {
     padding: 0.9rem 1.75rem;
     border: 0;
