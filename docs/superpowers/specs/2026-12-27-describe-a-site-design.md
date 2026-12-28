@@ -1,0 +1,56 @@
+# Describe a site: a starter and a theme from the owner's own words
+
+**Status:** current
+**Date:** 2026-12-27
+
+## What the owner gets
+
+An owner says what the site is for ("piano tuner"), how it must look ("a concert hall at night"),
+or adds a logo. Anglesite answers with one pick and two others. The owner always decides, and the
+full lists stay one press away.
+
+The owner decided on 2026-12-27: build it with stored data only. A live web search can come later.
+This design keeps a place for it, and no code.
+
+## How it picks
+
+1. **The word search.** It finds the closest kinds from their names and from a hand-made word list.
+   It works on each Mac, with no network, no account and no Apple Intelligence.
+2. **Apple's on-device model.** It reads the owner's words, or the logo, on the Mac. It answers only
+   with ids from the app's own lists, because the list is the output schema
+   (`FoundationModelAssistant.choose`). It writes no code, no facts and no text for the site.
+3. **The checks.** For a theme, the app changes the theme's existing color, font and shape values
+   only. It corrects colors until all text has the contrast that the app requires, in light and dark.
+
+With the assistant off, or with no Apple Intelligence, step 1 answers alone. Nothing leaves the Mac.
+
+## The kind of site
+
+- `Resources/Template/integrations/site-kinds/kinds.json` holds the kinds and their starters. The
+  starters work owns it. A site does not get a copy.
+- `words.json`, next to it, holds trades that no kind has as a name, with one to three kinds each,
+  best first.
+- `SiteKindCatalog` reads both and does the word search. `SiteKindFinder` adds the model: it first
+  picks up to three starters, then up to three kinds from those starters and the word matches. Two
+  short lists fit the model's window. One list of all the kinds and their other names would not
+  leave much room.
+- When the owner writes a kind's own name ("my bakery"), the model is not asked.
+
+`SiteKindDescriptions` in the tests is a fixed list of 24 descriptions with the kinds that count as
+right. The word search must keep at least 16. `SiteKindModelTests` runs the same list through Apple's
+model on request, on a Mac with Apple Intelligence.
+
+## The steps
+
+1. The word list, the picker and the test list. No new window.
+2. "What is your site for?" in New Site. It waits for the starters.
+3. "Describe a theme" in New Site and in Apply a Theme. It waits for the theme style files (#2890).
+4. A theme from a logo and its colors.
+5. Siri and the chat use the same code.
+
+## Not now
+
+A live web search. If it comes, Cloudflare's Web Search API is first, as
+[Cloudflare first](../../specs/2026-12-22-cloudflare-first-providers-decision.md) asks. The owner
+sees the search words and the price before anything goes out. The results may only choose pages from
+a fixed list, because a web page is not a source of instructions or facts for the owner's site.
