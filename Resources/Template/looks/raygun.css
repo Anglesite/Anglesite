@@ -60,8 +60,9 @@
   /* The sign on the wall becomes a rocket on a poster. */
   .neon-sign {
     height: clamp(16rem, 44vw, 26rem);
+    padding: 1.25rem 1rem;
     background:
-      url("/images/theme/raygun.svg") center / auto calc(100% - 1.5rem) no-repeat,
+      url("/images/theme/raygun.svg") center / contain no-repeat content-box,
       repeating-conic-gradient(
         from -90deg at 50% 100%,
         color-mix(in oklab, var(--color-link) 11%, transparent) 0 6deg,
@@ -137,7 +138,10 @@
 
   .card-image {
     inline-size: calc(100% + 3rem);
+    max-inline-size: none;
     margin: -1.5rem -1.5rem 0;
+    aspect-ratio: 16 / 9;
+    object-fit: cover;
   }
 
   .card--link:has(.card-link:focus-visible) {
@@ -252,6 +256,10 @@
       border-block-start: 0.875rem solid var(--color-accent);
       border-radius: 0 0 2.5rem 2.5rem;
       text-align: center;
+      display: flex;
+      flex-direction: column;
+      align-items: stretch;
+      gap: 0.5rem;
 
       &:nth-child(3n + 1):last-child {
         grid-column: 1 / -1;

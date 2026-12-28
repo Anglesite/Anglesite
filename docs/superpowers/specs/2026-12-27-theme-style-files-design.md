@@ -57,6 +57,11 @@ change of theme, and `ThemeLookTests` checks that both give the same files.
   from the file. A font without them (such as Gugi) shows "Café" in two fonts.
 - **Headings.** A mark before a heading is an `inline-block` in the text. A heading that is a flex box breaks apart
   when it has a link or emphasis in it.
+- **Cards.** Two components make a card, and their parts come in a different order: `Card.astro` has the title and the
+  text, `ItemList.astro` has the title (a link), the price and the text. A style file that sets cards in rows gives each
+  part its own column.
+- **Drawings.** The drawing of the blank site fits in its place by width and by height (`contain`), because a column is
+  narrow in a window of 900 pixels.
 - **Fonts are open.** Each one has the SIL Open Font License or the Apache License, and its text ships beside the file. The
   files hold only the letters of the Latin languages. A font with a reserved name must not be changed under that name, so
   its file is whole.
