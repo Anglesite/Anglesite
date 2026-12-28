@@ -2514,18 +2514,6 @@
     "Close this sheet, then open it again to see whether automatic renewal is on." : {
 
     },
-    "Couldn't read this site's business details. The file that holds them may be damaged." : {
-
-    },
-    "Email address" : {
-
-    },
-    "Everyone can see these on your site. Fill in only what you want visitors to have." : {
-
-    },
-    "Hours" : {
-
-    },
     "If you pay Cloudflare for usage, it can email you when those charges pass an amount you choose. The email comes about a day later and doesn't stop your sites." : {
 
     },
@@ -3690,6 +3678,9 @@
     "Couldn't read the GitHub token from the Keychain: %@" : {
 
     },
+    "Couldn't read this site's business details. The file that holds them may be damaged." : {
+
+    },
     "Couldn't read the dropped file" : {
       "comment" : "Block editor notice: the dropped file could not be opened."
     },
@@ -4155,6 +4146,9 @@
     "Email" : {
 
     },
+    "Email address" : {
+
+    },
     "Email Setup…" : {
 
     },
@@ -4264,6 +4258,9 @@
 
     },
     "Events" : {
+
+    },
+    "Everyone can see these on your site. Fill in only what you want visitors to have." : {
 
     },
     "Everything else is in your new site." : {
@@ -4784,6 +4781,9 @@
 
     },
     "Hosting" : {
+
+    },
+    "Hours" : {
 
     },
     "How many products?" : {
