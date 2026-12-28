@@ -15,9 +15,11 @@ template chassis as packs. Spec:
 4. **No content-model conflict** with the chassis collections.
 5. **No invented facts** — placeholder copy says what the owner should write. It
    never states a figure, a year or a quotation, because a new site can be
-   published before the owner replaces it. `scripts/check-pack.ts` fails a pack
-   that does. So a section that is only claims (stats, testimonials) stays out
-   of the port, whatever the adaptation notes below say about the original.
+   published before the owner replaces it. A section that is only claims (stats,
+   testimonials) stays out of the port, whatever the adaptation notes below say
+   about the original. `scripts/check-pack.ts` fails a pack on the usual forms,
+   in text, data and component props, but it can't know every wording, so read
+   the copy too.
 
 ## Shortlist (pending owner sign-off)
 

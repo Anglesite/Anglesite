@@ -111,11 +111,13 @@ test("a global.css missing a base token is reported", () => {
 });
 
 test("placeholder copy that states a figure, a year or a quotation as fact is reported", () => {
-  assert.deepEqual(inventedClaims(`<dl><dd>500+</dd><dt>Happy customers</dt><dd>4.9★</dd><dd>98%</dd><dd>1,200</dd></dl>
-<blockquote>I give <em>every</em> year.</blockquote><p>Since 2021</p>`), [
+  assert.deepEqual(inventedClaims(`<dl><dd>500+</dd><dt>Happy customers</dt><dd>4.9★</dd><dd>98%</dd><dd>1,200</dd><dd>500</dd></dl>
+<blockquote>I give <em>every</em> year.</blockquote><p>Since 2021</p><p>10 years in business, 10k customers</p>
+<p>“They came the same day and fixed it.”</p>`), [
     'a quotation, "I give every year."',
-    'a figure, "500+"', 'a figure, "4.9★"', 'a figure, "98%"', 'a figure, "1,200"',
-    'a year, "2021"',
+    'a figure, "500+"', 'a figure, "4.9★"', 'a figure, "98%"', 'a figure, "1,200"', 'a figure, "500"',
+    'a year, "2021"', 'a figure, "10 years"', 'a figure, "10k"',
+    'a quotation, "They came the same day and fixed it."',
   ]);
   const dir = makePack((d) => writeFileSync(join(d, "src", "components", "HomeStats.astro"), "<p>1,200+ projects</p>"));
   try {
@@ -123,13 +125,23 @@ test("placeholder copy that states a figure, a year or a quotation as fact is re
   } finally { rmSync(dir, { recursive: true, force: true }); }
 });
 
+test("claims kept as data are reported too: in the frontmatter, an expression or a component's props", () => {
+  assert.deepEqual(inventedClaims(`---
+const stats = [{ value: "500+", label: "Happy customers" }]; // since 2020
+---
+{stats.map((s) => <dd>{s.value}</dd>)}<p>{"Since 2021"}</p><Stat value="4.9★" label="Rating" />`), [
+    'a figure, "500+"', 'a year, "2021"', 'a figure, "4.9★"',
+  ]);
+});
+
 test("copy that tells the owner what to write, and the site's own content, are not claims", () => {
   assert.deepEqual(inventedClaims(`---
-const since = 2021; // 500+
+// Since 2021, 500+
+const limit = 100;
 ---
 <!-- 4.9★ --><p>Tell visitors how long you have been in business.</p>
-<li data-year="2024">Step 1 of 3</li>
-{posts.map((post) => <time>{post.year ?? "2024"}</time>)}
+<li data-year="2024">Step 1 of 3</li><img width="100%" alt="" />
+{posts.map((post) => <time>{post.date.getFullYear()}</time>)}
 <blockquote>{quote.text}</blockquote>
 <style>p { width: 98%; }</style>`), []);
 });
