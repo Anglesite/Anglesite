@@ -23,7 +23,7 @@ extension FocusedValues {
 struct PreviewNavigationCommands: Commands {
     @FocusedValue(\.preview) private var focusedPreview
     /// Read only for its `windowUndoManager` — the same instance `SiteWindowModel`'s own
-    /// `didSet` fan-out forwards to `chat`/`contentUndoCoordinator` — so a freshly-entered edit
+    /// `didSet` fan-out forwards to `contentActions.undoCoordinator` — so a freshly-entered edit
     /// mode's canvas gets a real undo manager instead of a permanently-nil one (#1225 final-review
     /// round 2, Finding A). See `editModeBinding` below.
     @FocusedValue(\.siteWindowModel) private var focusedSiteWindowModel

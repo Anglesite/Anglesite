@@ -1,5 +1,6 @@
 import Testing
 import Foundation
+import WebKit
 import AnglesiteCore
 import AnglesiteTestSupport
 @testable import AnglesiteAppCore
@@ -220,106 +221,11 @@ extension SiteWindowModelTests {
 }
 
 extension SiteWindowModelTests {
-    @Test("createPost no-ops safely when there is no open site")
-    func createPostNoSiteReturnsSiteNotFound() async {
-        let model = makeModel()
-        let result = await model.createPost(title: "Hello")
-        #expect(result == .siteNotFound)
-    }
-
-    @Test("createComponent no-ops safely when there is no open site")
-    func createComponentNoSiteReturnsSiteNotFound() async {
-        let model = makeModel()
-        let result = await model.createComponent(name: "Widget")
-        #expect(result == .siteNotFound)
-    }
-
-    @Test("duplicateComponent no-ops safely when there is no open site")
-    func duplicateComponentNoSiteReturnsSiteNotFound() async {
-        let model = makeModel()
-        let result = await model.duplicateComponent(relativePath: "src/components/Card.astro")
-        #expect(result == .siteNotFound)
-    }
-
-    @Test("confirmDelete clears deleteConfirmation and no-ops when there is no open site")
-    func confirmDeleteNoSiteIsNoOp() async {
-        let model = makeModel()
-        model.deleteConfirmation = NavigatorItem(id: "site-1:page:/about", title: "About", target: .route("/about"))
-
-        await model.confirmDelete()
-
-        #expect(model.deleteConfirmation == nil)
-    }
-
-    @Test("duplicate no-ops safely when there is no open site")
-    func duplicateNoSiteIsNoOp() async {
-        let model = makeModel()
-        await model.duplicate(id: "site-1:page:/about")
-        // No crash, no error surfaced — there's nothing to duplicate without an open site.
-        #expect(model.contentActionError == nil)
-    }
-
-    /// `confirmDelete`'s post branch now resolves `deletedRoute` via `postRoute(for:)` (#584)
-    /// instead of leaving it `nil` — this exercises that the lookup + route derivation for a real,
-    /// graph-registered post runs cleanly (finds the post, computes its route, proceeds to the
-    /// delete call) rather than crashing or mis-typing. It stops short of proving the route reaches
-    /// `pendingRedirectOfferRoute`, because that only happens on a real `.deleted` result, and
-    /// `ContentCreationWorkflow.native`'s `siteDirectory` resolver is hardwired to `SiteStore.shared`
-    /// (`SiteWindowModel.swift`'s `contentCreation` init) — a real process-wide singleton that
-    /// persists to the developer's actual `recents.json`. There's no test seam to redirect it to a
-    /// throwaway location, and registering a fake site into the real one would risk corrupting real
-    /// user data. That's a pre-existing gap shared with the page case (#530 never had this coverage
-    /// either), not one #584 introduces; `postRoute(for:)` itself is covered in `NavigatorTreeTests`,
-    /// and the full end-to-end behavior is left to manual GUI verification (#586).
-    @Test("confirmDelete resolves a registered post's route without crashing, even though delete itself can't succeed here")
-    func confirmDeletePostRouteResolvesCleanly() async {
-        let graph = SiteContentGraph()
-        let model = makeModel(contentGraph: graph)
-        model.site = SiteStore.Site(
-            id: "site-a", name: "Test", packageURL: URL(fileURLWithPath: "/tmp/nonexistent.anglesite"),
-            isValid: true, missingSentinels: [], lastSeen: Date(), bookmarkData: nil
-        )
-        let post = SiteContentGraph.Post(
-            id: "site-a:post:hello-world", siteID: "site-a", collection: "blog", slug: "hello-world",
-            title: "Hello World", draft: false, publishDate: nil, tags: [],
-            filePath: "src/content/blog/hello-world.md", lastModified: Date()
-        )
-        await graph.upsertPost(post)
-        model.deleteConfirmation = NavigatorItem(id: post.id, title: "Hello World", target: .route(postRoute(for: post)))
-
-        await model.confirmDelete()
-
-        #expect(model.deleteConfirmation == nil)
-        // `SiteStore.shared` doesn't know "site-a" — `deleteContent` resolves `.siteNotFound`, so no
-        // redirect offer (correctly: nothing was actually deleted) and `contentActionError` reports
-        // it (#987 — this used to be a silent no-op here too).
-        #expect(model.pendingRedirectOfferRoute == nil)
-        #expect(model.contentActionError?.summary == "This site is no longer available.")
-    }
-
-    // MARK: - ⌘Z for structural content operations (#675)
+    // MARK: - What the window gives `contentActions` (#675)
     //
-    // The one-shot post-delete "Undo" alert (#586) was retired here in favour of the window
-    // `UndoManager`, so its `pendingDeleteUndo`/`dismissDeleteUndo` tests are replaced by the
-    // coverage below. The same seam limit called out on `confirmDeletePostRouteResolvesCleanly`
-    // applies: `ContentCreationWorkflow.native`'s resolver is hardwired to `SiteStore.shared`, so
-    // no test here can drive a *successful* delete or restore. What is reachable — and what these
-    // cover — is the guard/rollback wiring around them; the write paths themselves are covered by
-    // `ContentUndoCoordinatorTests` and `NativeContentOperationsTests`.
-
-    @Test("applyContentUndo reports failure rather than crashing when there is no open site")
-    func applyContentUndoNoSiteFails() async {
-        let model = makeModel()
-
-        let outcome = await model.applyContentUndo(ContentUndoCoordinator.Mutation(
-            relativePath: "src/pages/about.astro", before: "restored", after: nil,
-            actionName: "Delete \u{201C}About\u{201D}"))
-
-        // `.failed` (not a silent `.applied`) is what makes the coordinator re-arm the record, so
-        // a ⌘Z fired at a window whose site went away stays retryable instead of being consumed.
-        #expect(outcome == .failed)
-        #expect(model.contentActionError == nil)
-    }
+    // The actions themselves are in `SiteContentActionsTests`. `ContentCreationWorkflow.native`'s
+    // resolver is hardwired to `SiteStore.shared` here, so no test of the window can drive a
+    // *successful* delete or restore: these cover what the window closes, opens again and drops.
 
     @Test("handleSiteChanged drops pending content-undo records")
     func siteChangeInvalidatesContentUndo() {
@@ -327,7 +233,7 @@ extension SiteWindowModelTests {
         let undoManager = UndoManager()
         undoManager.groupsByEvent = false
         model.windowUndoManager = undoManager
-        model.contentUndoCoordinator.register(ContentUndoCoordinator.Mutation(
+        model.contentActions.undoCoordinator.register(ContentUndoCoordinator.Mutation(
             relativePath: "src/pages/about.astro", before: "old", after: "new",
             actionName: "Rename"))
         #expect(undoManager.canUndo)
@@ -356,6 +262,33 @@ extension SiteWindowModelTests {
         #expect(model.assistants.activeRoute() == "/about/")
     }
 
+    private final class ReloadCounter: WKWebView {
+        private(set) var reloads = 0
+        override func reload() -> WKNavigation? {
+            reloads += 1
+            return nil
+        }
+    }
+
+    @Test("the content actions act on this window's site and show their changes in it")
+    func contentActionsReachTheWindow() async throws {
+        let model = makeModel()
+        #expect(model.contentActions.openSite() == nil)
+        #expect(model.contentActions.navigator() == nil)
+
+        let site = SiteStore.Site(
+            id: "site-a", name: "Test", packageURL: URL(fileURLWithPath: "/tmp/nonexistent.anglesite"),
+            isValid: true, missingSentinels: [], lastSeen: Date(), bookmarkData: nil
+        )
+        model.site = site
+        #expect(model.contentActions.openSite()?.id == site.id)
+
+        let webView = ReloadCounter(frame: .zero, configuration: WKWebViewConfiguration())
+        model.preview.webView = webView
+        await model.contentActions.contentDidChange()
+        #expect(webView.reloads == 1)
+    }
+
     @Test("a failed delete reopens the editor it closed")
     func failedDeleteReopensEditor() async throws {
         let root = FileManager.default.temporaryDirectory
@@ -380,9 +313,9 @@ extension SiteWindowModelTests {
         let editor = FileEditorModel(file: FileRef(url: fileURL, group: .pages, name: "about.astro"))
         model.activeEditor = .text(editor)
         model.mainPaneMode = .editor(editor.file)
-        model.deleteConfirmation = NavigatorItem(id: page.id, title: "About", target: .route("/about"))
+        model.contentActions.deleteConfirmation = NavigatorItem(id: page.id, title: "About", target: .route("/about"))
 
-        await model.confirmDelete()
+        await model.contentActions.confirmDelete()
 
         // `SiteStore.shared` doesn't know "site-a", so the delete resolves `.siteNotFound` and
         // never touches the file. The editor was closed *before* the delete call (so a suspended
@@ -392,130 +325,7 @@ extension SiteWindowModelTests {
         #expect(model.activeEditor != nil)
         #expect(model.mainPaneMode == .editor(editor.file))
         #expect(FileManager.default.fileExists(atPath: fileURL.path))
-        #expect(model.contentActionError?.summary == "This site is no longer available.")
-    }
-}
-
-extension SiteWindowModelTests {
-    // MARK: - #987: content-action failure paths must surface `contentActionError`
-    //
-    // Distinct from the "no open site" no-op already covered above (`duplicateNoSiteIsNoOp`,
-    // `applyContentUndoNoSiteFails`) — that one stays a silent no-op by design (nothing to act
-    // on). These cover the two classes #987 flagged as actually reachable: a Navigator row that
-    // outlived its `SiteContentGraph` entry, and `contentCreation`'s own `.siteNotFound` (the
-    // site left `SiteStore.shared` mid-session).
-
-    private func makeUnregisteredSite() -> SiteStore.Site {
-        SiteStore.Site(
-            id: "site-a", name: "Test", packageURL: URL(fileURLWithPath: "/tmp/nonexistent.anglesite"),
-            isValid: true, missingSentinels: [], lastSeen: Date(), bookmarkData: nil
-        )
-    }
-
-    @Test("duplicate reports an error when the row has no matching page or post")
-    func duplicateUnresolvedRowReportsError() async {
-        let model = makeModel()
-        model.site = makeUnregisteredSite()
-
-        await model.duplicate(id: "site-a:page:/ghost")
-
-        #expect(model.contentActionError?.summary == "This item is no longer part of this site's content.")
-    }
-
-    @Test("publish reports an error when the row has no matching post")
-    func publishUnresolvedRowReportsError() async {
-        let model = makeModel()
-        model.site = makeUnregisteredSite()
-
-        await model.publish(id: "site-a:post:ghost")
-
-        #expect(model.contentActionError?.summary == "This item is no longer part of this site's content.")
-    }
-
-    @Test("unpublish reports an error when the row has no matching post")
-    func unpublishUnresolvedRowReportsError() async {
-        let model = makeModel()
-        model.site = makeUnregisteredSite()
-
-        await model.unpublish(id: "site-a:post:ghost")
-
-        #expect(model.contentActionError?.summary == "This item is no longer part of this site's content.")
-    }
-
-    @Test("duplicate reports an error when contentCreation resolves .siteNotFound")
-    func duplicateSiteNotFoundReportsError() async {
-        let graph = SiteContentGraph()
-        let model = makeModel(contentGraph: graph)
-        model.site = makeUnregisteredSite()
-        let page = SiteContentGraph.Page(
-            id: "site-a:page:/about", siteID: "site-a", route: "/about",
-            filePath: "src/pages/about.astro", title: "About", lastModified: Date())
-        await graph.upsertPage(page)
-
-        await model.duplicate(id: page.id)
-
-        // `SiteStore.shared` doesn't know "site-a" — `duplicatePage` resolves `.siteNotFound`.
-        #expect(model.contentActionError?.summary == "This site is no longer available.")
-    }
-
-    @Test("publish reports an error when contentCreation resolves .siteNotFound")
-    func publishSiteNotFoundReportsError() async {
-        let graph = SiteContentGraph()
-        let model = makeModel(contentGraph: graph)
-        model.site = makeUnregisteredSite()
-        let post = SiteContentGraph.Post(
-            id: "site-a:post:hello-world", siteID: "site-a", collection: "blog", slug: "hello-world",
-            title: "Hello World", draft: true, publishDate: nil, tags: [],
-            filePath: "src/content/blog/hello-world.md", lastModified: Date()
-        )
-        await graph.upsertPost(post)
-
-        await model.publish(id: post.id)
-
-        #expect(model.contentActionError?.summary == "This site is no longer available.")
-    }
-
-    @Test("unpublish reports an error when contentCreation resolves .siteNotFound")
-    func unpublishSiteNotFoundReportsError() async {
-        let graph = SiteContentGraph()
-        let model = makeModel(contentGraph: graph)
-        model.site = makeUnregisteredSite()
-        let post = SiteContentGraph.Post(
-            id: "site-a:post:hello-world", siteID: "site-a", collection: "blog", slug: "hello-world",
-            title: "Hello World", draft: false, publishDate: nil, tags: [],
-            filePath: "src/content/blog/hello-world.md", lastModified: Date()
-        )
-        await graph.upsertPost(post)
-
-        await model.unpublish(id: post.id)
-
-        #expect(model.contentActionError?.summary == "This site is no longer available.")
-    }
-
-    @Test("applyContentUndo's delete branch reports an error when contentCreation resolves .siteNotFound")
-    func applyContentUndoDeleteBranchSiteNotFoundReportsError() async {
-        let model = makeModel()
-        model.site = makeUnregisteredSite()
-
-        let outcome = await model.applyContentUndo(ContentUndoCoordinator.Mutation(
-            relativePath: "src/pages/about.astro", before: nil, after: "<h1>About</h1>",
-            actionName: "Create \u{201C}About\u{201D}"))
-
-        #expect(outcome == .failed)
-        #expect(model.contentActionError?.summary == "This site is no longer available.")
-    }
-
-    @Test("applyContentUndo's restore branch reports an error when contentCreation resolves .siteNotFound")
-    func applyContentUndoRestoreBranchSiteNotFoundReportsError() async {
-        let model = makeModel()
-        model.site = makeUnregisteredSite()
-
-        let outcome = await model.applyContentUndo(ContentUndoCoordinator.Mutation(
-            relativePath: "src/pages/about.astro", before: "<h1>About</h1>", after: nil,
-            actionName: "Delete \u{201C}About\u{201D}"))
-
-        #expect(outcome == .failed)
-        #expect(model.contentActionError?.summary == "This site is no longer available.")
+        #expect(model.contentActions.failure?.summary == "This site is no longer available.")
     }
 }
 
@@ -685,34 +495,6 @@ extension SiteWindowModelTests {
         let packageURL = root.appendingPathComponent("\(name).anglesite", isDirectory: true)
         let (package, _) = try AnglesitePackage.createSkeleton(at: packageURL, displayName: name)
         return (root, packageURL, package)
-    }
-
-    @Test("New Post offers the site's own collections when the site has no blog (#2675)")
-    func newPostWithoutBlogOffersCollections() async throws {
-        let (root, packageURL, package) = try makeSitePackage()
-        defer { try? FileManager.default.removeItem(at: root) }
-        let config = package.sourceURL.appendingPathComponent("src/content.config.ts")
-        try FileManager.default.createDirectory(
-            at: config.deletingLastPathComponent(), withIntermediateDirectories: true)
-        try "export const collections = { projects: defineCollection({}) };"
-            .write(to: config, atomically: true, encoding: .utf8)
-        let model = makeModel()
-        model.site = SiteStore.Site(
-            id: "site-a", name: "Test", packageURL: packageURL,
-            isValid: true, missingSentinels: [], lastSeen: Date(), bookmarkData: nil
-        )
-
-        await model.presentNewPost()
-        #expect(model.newCollectionPresented)
-        #expect(!model.newPostPresented)
-        #expect(model.newEntryTypes.map(\.id) == ["projects"])
-
-        model.newCollectionPresented = false
-        try "export const collections = { blog: defineCollection({}), projects: defineCollection({}) };"
-            .write(to: config, atomically: true, encoding: .utf8)
-        await model.presentNewPost()
-        #expect(model.newPostPresented)
-        #expect(!model.newCollectionPresented)
     }
 
     @Test("canOpenWebsiteSettings requires an open site")

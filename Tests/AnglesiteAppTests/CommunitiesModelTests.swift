@@ -357,7 +357,7 @@ final class CommunitiesModelTests {
     /// `leaveConfirmation != nil`) stayed presentable for the whole in-flight duration, and a
     /// second tap could re-enter `confirmLeave()` and fire a second `unfollow`. Proven here by
     /// holding the unfollow request open and asserting `leaveConfirmation` is already nil while
-    /// it's still in flight — mirroring `SiteWindowModel.confirmDelete()`'s synchronous clear.
+    /// it's still in flight — mirroring `SiteContentActions.confirmDelete()`'s synchronous clear.
     @Test("confirmLeave clears leaveConfirmation synchronously, before the unfollow completes")
     func confirmLeaveClearsConfirmationBeforeNetworkCompletes() async throws {
         let (config, source) = try Self.makeSiteDirectories()

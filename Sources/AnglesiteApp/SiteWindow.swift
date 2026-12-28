@@ -80,7 +80,7 @@ struct SiteWindow: View {
     /// that case), which would strand the panel suspended until the next ⌥⌘J.
     @State private var websiteInspectorSuspended = false
     /// The title shown in the content-delete confirmation dialog. Held separately from
-    /// `model.deleteConfirmation` so the title stays stable through the dismiss animation —
+    /// `model.contentActions.deleteConfirmation` so the title stays stable through the dismiss animation —
     /// mirrors `SiteNavigatorView`'s `candidateToDeleteTitle` for the same reason.
     @State private var contentDeleteTitle: String = ""
     @State private var unsavedEditsTerminationLease: SuddenTerminationController.Lease?
@@ -274,18 +274,17 @@ struct SiteWindow: View {
         var newPost: (@MainActor () -> Void)?
         var newLinkPost: (@MainActor () -> Void)?
         if model.editingSurfaces.typedContent {
-            newCollection = { Task { await model.presentNewCollectionEntry() } }
-            newPost = { Task { await model.presentNewPost() } }
+            newCollection = { Task { await model.contentActions.presentNewCollectionEntry() } }
+            newPost = { Task { await model.contentActions.presentNewPost() } }
             newLinkPost = {
-                model.quickCaptureURL = QuickCapture.clipboardURLString()
-                model.quickCapturePresented = true
+                model.contentActions.presentQuickCapture(url: QuickCapture.clipboardURLString())
             }
         }
         newContentActions = NewContentActions(
-            newPage: { model.newPagePresented = true },
+            newPage: { model.contentActions.newPagePresented = true },
             newCollection: newCollection,
             newPost: newPost,
-            newComponent: { model.newComponentPresented = true },
+            newComponent: { model.contentActions.newComponentPresented = true },
             newLinkPost: newLinkPost
         )
     }
@@ -993,19 +992,19 @@ struct SiteWindow: View {
                 previewHasKeyboardFocus: model.preview.hasKeyboardFocus,
                 onDeleteRequested: { item in
                     contentDeleteTitle = "Delete “\(item.title)”?"
-                    model.deleteConfirmation = item
+                    model.contentActions.deleteConfirmation = item
                 },
                 onDuplicateRequested: { item in
-                    Task { await model.duplicate(id: item.id) }
+                    Task { await model.contentActions.duplicate(id: item.id) }
                 },
                 onRepurposeRequested: { item in
                     Task { await model.assistants.presentRepurpose(postRowID: item.id) }
                 },
                 onPublishRequested: { item in
-                    Task { await model.publish(id: item.id) }
+                    Task { await model.contentActions.publish(id: item.id) }
                 },
                 onUnpublishRequested: { item in
-                    Task { await model.unpublish(id: item.id) }
+                    Task { await model.contentActions.unpublish(id: item.id) }
                 }
             )
                 .onChange(of: navigator.selection) { _, newID in
@@ -1864,13 +1863,13 @@ struct SiteWindow: View {
         .confirmationDialog(
             contentDeleteTitle,
             isPresented: Binding(
-                get: { bindableModel.deleteConfirmation != nil },
+                get: { model.contentActions.deleteConfirmation != nil },
                 set: { _ in }),
             titleVisibility: .visible
         ) {
-            Button("Delete", role: .destructive) { Task { await model.confirmDelete() } }
+            Button("Delete", role: .destructive) { Task { await model.contentActions.confirmDelete() } }
                 .keyboardShortcut(.defaultAction)
-            Button("Cancel", role: .cancel) { model.deleteConfirmation = nil }
+            Button("Cancel", role: .cancel) { model.contentActions.deleteConfirmation = nil }
         } message: {
             Text("This will remove the file from your site. You can bring it back with Edit ▸ Undo.")
         }
@@ -1902,21 +1901,21 @@ struct SiteWindow: View {
             Text(message)
         }
         .alert(
-            model.contentActionKind.failureTitle,
+            model.contentActions.failureKind.failureTitle,
             isPresented: Binding(
-                get: { model.contentActionError != nil },
-                set: { if !$0 { model.contentActionError = nil } }),
-            presenting: model.contentActionError
+                get: { model.contentActions.failure != nil },
+                set: { if !$0 { model.contentActions.failure = nil } }),
+            presenting: model.contentActions.failure
         ) { failure in
             if let detail = failure.detail {
                 Button("Show Details") {
-                    model.contentActionError = nil
+                    model.contentActions.failure = nil
                     // Present on the next main-actor turn, after the alert has started closing:
                     // some macOS releases drop a sheet presented in the same action (#2324 review).
                     Task { @MainActor in shownContentActionDetail = FailureDetailsItem(detail: detail) }
                 }
             }
-            Button("OK", role: .cancel) { model.contentActionError = nil }
+            Button("OK", role: .cancel) { model.contentActions.failure = nil }
         } message: { failure in
             Text(failure.summary)
         }
@@ -1924,8 +1923,8 @@ struct SiteWindow: View {
             FailureDetailsSheet(detail: item.detail)
         }
         .sheet(item: Binding(
-            get: { model.pendingRedirectOfferRoute.map { IdentifiableRoute($0) } },
-            set: { model.pendingRedirectOfferRoute = $0?.value }
+            get: { model.contentActions.pendingRedirectOfferRoute.map { IdentifiableRoute($0) } },
+            set: { model.contentActions.pendingRedirectOfferRoute = $0?.value }
         )) { route in
             if let navigator = model.navigator {
                 AddRedirectSheet(source: route.value) { destination, code in
@@ -1934,9 +1933,9 @@ struct SiteWindow: View {
                 }
             }
         }
-        .sheet(isPresented: $bindableModel.newPagePresented) {
+        .sheet(isPresented: Bindable(model.contentActions).newPagePresented) {
             NewPageSheet(site: site) { title, route, template in
-                await model.createPage(title: title, route: route, template: template)
+                await model.contentActions.createPage(title: title, route: route, template: template)
             }
         }
         // One-time screening-model offer (#2068); Not Now is the cancel role so Escape and a
@@ -1947,44 +1946,44 @@ struct SiteWindow: View {
         } message: {
             Text("Anglesite can check new comments on this Mac before they appear on your site and hold anything that looks like spam for you to review. The screening model stays on your Mac and never sends your comments anywhere. Progress shows in Settings › General, where you can also download or remove it later.")
         }
-        .sheet(isPresented: $bindableModel.newCollectionPresented) {
+        .sheet(isPresented: Bindable(model.contentActions).newCollectionPresented) {
             NewCollectionEntrySheet(
-                descriptors: model.newEntryTypes
+                descriptors: model.contentActions.newEntryTypes
             ) { title, slug, descriptor, fieldValues in
-                await model.createCollectionEntry(
+                await model.contentActions.createCollectionEntry(
                     title: title, slug: slug, descriptor: descriptor, fieldValues: fieldValues)
             }
         }
-        .sheet(isPresented: $bindableModel.newPostPresented) {
+        .sheet(isPresented: Bindable(model.contentActions).newPostPresented) {
             NewPostSheet(
-                checkRestrictedAvailability: { await model.canPublishRestrictedPosts() }
+                checkRestrictedAvailability: { await model.contentActions.canPublishRestrictedPosts() }
             ) { title, visibility, body in
                 switch visibility {
                 case .public:
-                    switch await model.createPost(title: title) {
+                    switch await model.contentActions.createPost(title: title) {
                     case .created: return .success
                     case .siteNotFound: return .siteNotFound
                     case .failed(let reason, let kind):
                         return .contentFailed(ContentActionFailure.failure(.createPost, reason: reason, kind: kind))
                     }
                 case .contacts:
-                    return await model.createRestrictedPost(title: title, body: body)
+                    return await model.contentActions.createRestrictedPost(title: title, body: body)
                 }
             }
         }
-        .sheet(isPresented: $bindableModel.newComponentPresented) {
+        .sheet(isPresented: Bindable(model.contentActions).newComponentPresented) {
             NewComponentSheet { name in
-                await model.createComponent(name: name)
+                await model.contentActions.createComponent(name: name)
             }
         }
-        .sheet(isPresented: $bindableModel.quickCapturePresented) {
+        .sheet(isPresented: Bindable(model.contentActions).quickCapturePresented) {
             QuickCaptureSheet(
                 pickerSites: nil,
                 defaultSiteID: nil,
-                initialURLString: model.quickCaptureURL ?? "",
+                initialURLString: model.contentActions.quickCaptureURL ?? "",
                 fetchMetadata: { try await LinkMetadataFetcher().fetch(url: $0) },
                 onCreate: { _, title, urlString, commentary, imageURL, draft in
-                    let result = await model.createLinkPost(
+                    let result = await model.contentActions.createLinkPost(
                         title: title, urlString: urlString, commentary: commentary,
                         imageURL: imageURL, draft: draft)
                     // Publish = create + the normal deploy path. deploySite() no-ops via its
@@ -2002,8 +2001,7 @@ struct SiteWindow: View {
         .dropDestination(for: URL.self) { urls, _ in
             guard model.editingSurfaces.typedContent,
                   let web = QuickCapture.webURL(from: urls) else { return false }
-            model.quickCaptureURL = web.absoluteString
-            model.quickCapturePresented = true
+            model.contentActions.presentQuickCapture(url: web.absoluteString)
             return true
         }
         // Edit ▸ Paste with a URL on the clipboard, while focus sits in the navigator/preview
@@ -2013,8 +2011,7 @@ struct SiteWindow: View {
         .onPasteCommand(of: [.url]) { _ in
             guard model.editingSurfaces.typedContent,
                   let urlString = QuickCapture.clipboardURLString() else { return }
-            model.quickCaptureURL = urlString
-            model.quickCapturePresented = true
+            model.contentActions.presentQuickCapture(url: urlString)
         }
         // The click-to-place HUD lives here, on the site window itself — NOT inside the Effects
         // gallery sheet, which is window-modal and therefore blocks input to the very preview it
@@ -2593,7 +2590,7 @@ struct SiteWindow: View {
         let duplicateAction: (@MainActor () -> Void)?
         if navigator.canDuplicate(id) {
             duplicateAction = {
-                Task { await model.duplicate(id: id) }
+                Task { await model.contentActions.duplicate(id: id) }
             }
         } else {
             duplicateAction = nil
@@ -2601,7 +2598,7 @@ struct SiteWindow: View {
         let publishAction: (@MainActor () -> Void)?
         if navigator.canPublish(id) {
             publishAction = {
-                Task { await model.publish(id: id) }
+                Task { await model.contentActions.publish(id: id) }
             }
         } else {
             publishAction = nil
@@ -2609,7 +2606,7 @@ struct SiteWindow: View {
         let unpublishAction: (@MainActor () -> Void)?
         if navigator.canUnpublish(id) {
             unpublishAction = {
-                Task { await model.unpublish(id: id) }
+                Task { await model.contentActions.unpublish(id: id) }
             }
         } else {
             unpublishAction = nil

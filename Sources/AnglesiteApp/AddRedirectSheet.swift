@@ -2,7 +2,7 @@ import SwiftUI
 import AnglesiteCore
 
 /// "Add Redirect?" prompt shown after a page or post delete succeeds (#530, #584) —
-/// `SiteWindowModel.confirmDelete()` sets `pendingRedirectOfferRoute` to the deleted item's route
+/// `SiteContentActions.confirmDelete()` sets `pendingRedirectOfferRoute` to the deleted item's route
 /// (a page's `route`, or a post's `postRoute(for:)`), and `SiteWindow` presents this sheet
 /// pre-filled with that route as the source. Saving
 /// appends to `Source/redirects.json` via the injected `onSave` closure
