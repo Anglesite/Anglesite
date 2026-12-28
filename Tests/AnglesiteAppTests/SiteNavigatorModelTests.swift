@@ -575,6 +575,10 @@ struct SiteNavigatorModelPublishGatingTests {
                     id: "site-1:post:event-post", siteID: "site-1", collection: "events", slug: "event-post",
                     title: "Event post", draft: false, publishDate: Date(), tags: [],
                     filePath: "src/content/events/event-post.md", lastModified: Date()),
+                SiteContentGraph.Post(
+                    id: "site-1:post:member-post", siteID: "site-1", collection: "members", slug: "member-post",
+                    title: "Member post", draft: false, publishDate: Date(), tags: [],
+                    filePath: "src/content/members/member-post.md", lastModified: Date()),
             ],
             images: []
         )
@@ -593,12 +597,13 @@ struct SiteNavigatorModelPublishGatingTests {
         #expect(model.canUnpublish("site-1:post:blog-post") == false)
         #expect(model.canPublish("site-1:post:live-blog-post") == false)
         #expect(model.canUnpublish("site-1:post:live-blog-post") == true)
-        // Business types (event/review/announcement/member) are registry-backed but draftless —
-        // explicitly out of #798's scope — so both verbs must stay unavailable (the regression
-        // this test guards: descriptor-presence alone used to gate `canUnpublish`, which wrongly
-        // returned true here since `post.draft` can never be true without a `draft` field).
         #expect(model.canPublish("site-1:post:event-post") == false)
-        #expect(model.canUnpublish("site-1:post:event-post") == false)
+        #expect(model.canUnpublish("site-1:post:event-post") == true)
+        // A member has a content type but no `draft` field, so both verbs must stay unavailable (the
+        // regression this test guards: descriptor-presence alone used to gate `canUnpublish`, which
+        // wrongly returned true here since `post.draft` can never be true without a `draft` field).
+        #expect(model.canPublish("site-1:post:member-post") == false)
+        #expect(model.canUnpublish("site-1:post:member-post") == false)
         model.stop()
     }
 

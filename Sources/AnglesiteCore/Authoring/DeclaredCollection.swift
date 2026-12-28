@@ -294,7 +294,9 @@ public struct DeclaredCollection: Sendable, Equatable {
 
 extension ContentTypeRegistry {
     /// The content types of one site: the built-in ones and the collections the site brought
-    /// itself (#2675). Reads the site's content config, so call it off the main actor.
+    /// itself (#2675). A built-in type has no `draft` field where the site's own collection refuses
+    /// one, because an entry with it would stop the site's build. Reads the site's content config,
+    /// so call it off the main actor.
     ///
     /// - Parameter siteDirectory: The site's `Source/`.
     /// - Returns: The built-in catalog when the site declares nothing else.
@@ -312,7 +314,9 @@ extension ContentTypeRegistry {
                 declaration: collection.isSiteOwn ? collection : nil)
             if collection.isSiteOwn {
                 registry.register(type)
-            } else if registry.descriptor(forCollection: collection.name) == nil {
+            } else if let builtIn = registry.descriptor(forCollection: collection.name) {
+                if collection.refusesField("draft") { registry.register(builtIn.withoutDraftField) }
+            } else {
                 registry.addDraftSwitch(type)
             }
         }

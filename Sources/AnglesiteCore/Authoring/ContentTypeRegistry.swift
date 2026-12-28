@@ -196,6 +196,13 @@ public struct ContentTypeDescriptor: Sendable, Equatable, Identifiable {
         self.declaration = declaration
     }
 
+    /// The same type without the `draft` field, for a site whose own schema refuses it.
+    var withoutDraftField: ContentTypeDescriptor {
+        ContentTypeDescriptor(
+            id: id, displayName: displayName, storage: storage, fields: fields.filter { $0.name != "draft" },
+            projections: projections, declaration: declaration)
+    }
+
     /// The folder this type's entries are in, relative to `Source/`; `nil` for pages and singletons.
     public var entriesDirectory: String? {
         declaration?.directory ?? collection.map { "src/content/\($0)" }
@@ -740,6 +747,7 @@ extension ContentTypeRegistry {
             ContentTypeField("body", .markdown, required: true),
             ContentTypeField("publishDate", .datetime, required: true),
             ContentTypeField("typography", .optionalBool),
+            ContentTypeField("draft", .bool),
         ],
         projections: ContentTypeProjections(
             microformat: "h-entry",
@@ -766,6 +774,7 @@ extension ContentTypeRegistry {
             ContentTypeField("end", .datetime),
             ContentTypeField("location", .string),
             ContentTypeField("typography", .optionalBool),
+            ContentTypeField("draft", .bool),
         ],
         projections: ContentTypeProjections(
             microformat: "h-event",
@@ -794,6 +803,7 @@ extension ContentTypeRegistry {
             ContentTypeField("body", .markdown),
             ContentTypeField("publishDate", .datetime, required: true),
             ContentTypeField("typography", .optionalBool),
+            ContentTypeField("draft", .bool),
         ],
         projections: ContentTypeProjections(
             microformat: "h-review",

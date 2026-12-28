@@ -1,9 +1,10 @@
 import Foundation
 
 /// Lets the entries of an older Markdown site take the `lang` setting (#2766, for a site made
-/// before August 1, 2026) and the `typography` setting (#2741, before December 21, 2026).
+/// before August 1, 2026) and the `typography` setting (#2741, before December 21, 2026). Events,
+/// reviews and announcements also take the `draft` setting, which the other types had from the start.
 ///
-/// Each setting is a field that the template got later (#1191, #2566) in every collection of its
+/// Each setting is a field that the template got later (#1191, #2566) in the collections of its
 /// `src/content.config.ts`. That file is the site's own, so the template's change to it never
 /// reaches a site that already exists, and the collections there refuse a key they don't know:
 /// `typography: false` in one bookmark stops the build of the whole site. So this step adds the
@@ -19,11 +20,17 @@ import Foundation
 /// The site's layouts are its own files too, and those from before August 1 print `lang="en"` on
 /// every page. This step doesn't change them, so there `lang` only stops being an error.
 ///
+/// `draft` is different: without a page that leaves drafts out, it would hide nothing. So a site
+/// whose own entry page doesn't look at the field doesn't get it, and its entries stay without drafts.
+///
 /// Only for a static Markdown site; the caller decides that. Best-effort, like every step of
 /// ``ExistingSiteMigration``.
 public enum EntrySettingsMigration {
     /// The file this step changes, relative to `Source/`.
     public static let configPath = "src/content.config.ts"
+
+    /// The site's page for one entry of each type, relative to `Source/`.
+    static let entryPagePath = "src/pages/[collection]/[...slug].astro"
 
     /// The collections whose entries take the settings: every built-in type with the fields, and
     /// the blog, which isn't one of those types.
@@ -35,7 +42,16 @@ public enum EntrySettingsMigration {
     static let settings = [
         (name: "lang", field: "lang: z.string().optional(),"),
         (name: "typography", field: "typography: z.boolean().optional(),"),
+        (name: "draft", field: "draft: z.boolean().default(false),"),
     ]
+
+    /// The settings that a site can take: all, or all but `draft` where its entry page would
+    /// publish a draft.
+    static func settings(sourceDirectory: URL) -> [(name: String, field: String)] {
+        let page = sourceDirectory.appendingPathComponent(entryPagePath)
+        let hidesDrafts = (try? String(contentsOf: page, encoding: .utf8))?.contains(".draft") == true
+        return hidesDrafts ? settings : settings.filter { $0.name != "draft" }
+    }
 
     /// The template's first lines of a collection's fields.
     private static let fieldsStart = "\n  schema: z.object({\n    ...socialFields,\n"
@@ -52,7 +68,9 @@ public enum EntrySettingsMigration {
 
     /// `contents` with the fields in each collection that can take them. The same text when there
     /// is none.
-    static func updating(_ contents: String) -> String {
+    static func updating(
+        _ contents: String, settings: [(name: String, field: String)] = settings
+    ) -> String {
         let declared = FrontmatterSchemaReader.collections(fromContentConfig: contents)
         return collections.reduce(into: contents) { contents, name in
             guard let start = contents.range(of: "\nconst \(name) = defineCollection({\n"),
@@ -75,7 +93,8 @@ public enum EntrySettingsMigration {
     static func apply(sourceDirectory: URL) throws -> Outcome {
         let file = sourceDirectory.appendingPathComponent(configPath)
         guard let contents = try? String(contentsOf: file, encoding: .utf8) else { return Outcome() }
-        let updated = updating(contents)
+        let settings = settings(sourceDirectory: sourceDirectory)
+        let updated = updating(contents, settings: settings)
         if updated != contents { try updated.write(to: file, atomically: true, encoding: .utf8) }
         let without = FrontmatterSchemaReader.declaredCollections(siteDirectory: sourceDirectory).collections
             .filter { collections.contains($0.name) }

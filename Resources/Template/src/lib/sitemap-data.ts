@@ -36,8 +36,7 @@ const SITEMAP_COLLECTIONS = ["blog", ...ENTRY_COLLECTIONS];
  * The sitemap's URLs for this build. Draft filtering matches the page routes exactly —
  * `import.meta.env.PROD ? !draft : true` — rather than the feeds' unconditional exclusion,
  * because a sitemap must list the pages the build actually produced and nothing else: a `<loc>`
- * that 404s is worse than an omitted one. (Business types carry no `draft` key; `!undefined` is
- * true, so they pass through unfiltered, same as in the routes.)
+ * that 404s is worse than an omitted one.
  */
 export async function getSitemapUrls(site: string): Promise<SitemapUrl[]> {
   const entries: SitemapEntry[] = [];
