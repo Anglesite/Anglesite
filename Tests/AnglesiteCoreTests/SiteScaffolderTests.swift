@@ -415,6 +415,7 @@ struct SiteScaffolderTests {
         let pkgURL = root.appendingPathComponent("acme-co.anglesite")
         let cfg = try String(contentsOf: pkgURL.appendingPathComponent("Source/.site-config"), encoding: .utf8)
         #expect(cfg.contains("LANG=fr-CA"))
+        #expect(cfg.contains("TIME_ZONE=\(TimeZone.current.identifier)\n"))
     }
 
     @Test("a missing template package.json warns but still registers")

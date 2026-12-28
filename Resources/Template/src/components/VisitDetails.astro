@@ -1,0 +1,63 @@
+---
+// When a business is open, where it is and how to call it, from the business fields of the About
+// page or from `src/data/profile.json` (`mergeDetails`). For a home page and a contact page. A site
+// with none of them shows one short line, never a sample.
+//
+// No microformat classes here: the site's h-card has these details (`Hcard.astro`), and a page
+// with two of them would have two owners.
+import { siteProfile } from "../lib/profile.ts";
+import { mergeDetails, visitInfo } from "../lib/visit.ts";
+
+// Not eager: the About page can use this block too, and a module can't wait for itself.
+const about = Object.values(
+  import.meta.glob<{ frontmatter?: Record<string, unknown> }>("../pages/about.{md,mdx}"),
+)[0];
+const { hours, address, directions, telephone, call } = visitInfo(mergeDetails((await about?.())?.frontmatter, siteProfile()));
+const empty = hours.length === 0 && !address && !telephone;
+---
+
+{
+  empty ? (
+    <p>{import.meta.env.DEV
+      ? "Open the About page and fill in your hours, address and telephone. They show here."
+      : "Our hours and address will be here soon."}</p>
+  ) : (
+    <dl class="visit">
+      {hours.length > 0 && (
+        <div>
+          <dt>Hours</dt>
+          {hours.map((line) => <dd>{line}</dd>)}
+        </div>
+      )}
+      {address && (
+        <div>
+          <dt>Address</dt>
+          <dd>{address}</dd>
+          {directions && <dd><a href={directions}>Directions</a></dd>}
+        </div>
+      )}
+      {telephone && (
+        <div>
+          <dt>Phone</dt>
+          <dd><a href={call}>{telephone}</a></dd>
+        </div>
+      )}
+    </dl>
+  )
+}
+
+<style>
+  .visit {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 12rem), 1fr));
+    gap: calc(var(--spacing-unit) * 5);
+  }
+
+  .visit dt {
+    font-weight: 600;
+  }
+
+  .visit dd {
+    margin: 0;
+  }
+</style>

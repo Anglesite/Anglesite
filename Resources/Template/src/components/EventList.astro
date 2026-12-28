@@ -1,0 +1,81 @@
+---
+// The site's events: the ones to come, the next one first, then the past ones. The page at
+// `/events/` is one of these, and a theme's home page can show the next few. Each event links to
+// its own page.
+//
+// The build decides what is past, so an event moves down with the next publish. The heading above
+// the coming ones is the page's own for that reason, and each event shows its full date.
+import { getCollection } from "astro:content";
+import DraftBadge from "./DraftBadge.astro";
+import { eventTimes, splitEvents } from "../lib/events.ts";
+import { siteTimeZone } from "../../scripts/config.ts";
+
+interface Props {
+  /** Only the next events, this many, and none of the past ones. */
+  next?: number;
+}
+
+const { next } = Astro.props;
+const timeZone = siteTimeZone();
+const entries = await getCollection("events", ({ data }) => (import.meta.env.PROD ? !data.draft : true));
+const { coming, past } = splitEvents(entries, new Date(), timeZone);
+const lists = next === undefined
+  ? [{ events: coming }, { heading: "Past events", events: past }]
+  : [{ events: coming.slice(0, next) }];
+---
+
+{
+  coming.length === 0 && (
+    <p>{import.meta.env.DEV ? "Add an event with Page ▸ Collections, and it shows here." : "Nothing is planned right now."}</p>
+  )
+}
+{
+  lists.filter(({ events }) => events.length > 0).map(({ heading, events }) => (
+    <section class="events">
+      {heading && <h2>{heading}</h2>}
+      <ul>
+        {events.map((event) => {
+          const { name, start, end, location, draft } = event.data;
+          const times = eventTimes(event.data, timeZone);
+          return (
+            <li class="h-event">
+              <DraftBadge draft={draft} />
+              <a class="p-name u-url" href={`/events/${event.id}/`}>{name}</a>
+              <p>
+                <time class="dt-start" datetime={start.toISOString()}>{times.start}</time>
+                {end && <>to <time class="dt-end" datetime={end.toISOString()}>{times.end}</time></>}
+              </p>
+              {location && <p class="p-location">{location}</p>}
+            </li>
+          );
+        })}
+      </ul>
+    </section>
+  ))
+}
+
+<style>
+  .events {
+    margin-block-start: calc(var(--spacing-unit) * 8);
+  }
+
+  .events h2 {
+    margin-block-end: calc(var(--spacing-unit) * 3);
+  }
+
+  .events ul {
+    display: grid;
+    gap: calc(var(--spacing-unit) * 5);
+    list-style: none;
+    padding: 0;
+  }
+
+  .p-name {
+    font-weight: 600;
+  }
+
+  .events p {
+    color: var(--color-text-muted);
+    margin: 0;
+  }
+</style>

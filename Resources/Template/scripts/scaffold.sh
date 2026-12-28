@@ -70,6 +70,7 @@ rsync -a \
     --exclude='/src/pages/bookmarks/' \
     --exclude='/src/pages/checkins/' \
     --exclude='/src/pages/community/' \
+    --exclude='/src/pages/events/' \
     --exclude='/src/pages/items/' \
     --exclude='/src/pages/likes/' \
     --exclude='/src/pages/notes/' \
