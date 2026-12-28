@@ -1,4 +1,5 @@
 import SwiftUI
+import AnglesiteCore
 
 /// Determinate dev-server startup indicator: a title line, the phase progress strip, a linear
 /// progress bar driven by `StartupProgressModel.fraction`, a one-line terminal

@@ -105,10 +105,13 @@ public actor RootfsTemplateStore {
         }
         do {
             try await wait(for: job)
-        } catch let error as Stalled {
-            // If it does continue, it ends at its next file and removes what it wrote.
+        } catch {
+            // Only a stall cancels the job. So if another window saw the stall first and the job then
+            // ended as cancelled, this start gets the same error as that one.
+            guard error is Stalled || job.task.isCancelled else { throw error }
+            // If the unpack does continue, it ends at its next file and removes what it wrote.
             job.task.cancel()
-            throw error
+            throw Stalled(limit: stallLimit)
         }
         onOutput(ImagePreparationLog.finished, .stdout)
         return template
