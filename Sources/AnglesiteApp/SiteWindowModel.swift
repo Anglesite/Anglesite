@@ -664,6 +664,8 @@ final class SiteWindowModel {
             } else {
                 deploySound.stop()
                 self?.publishDidEnd()
+                let isOnline = if case .succeeded = phase { true } else { false }
+                self?.publishing.ownerPublishEnded(succeeded: isOnline)
             }
             // #2315: Stop Publishing also stops the background queue, so the stopped changes
             // don't go online a few seconds later anyway. Only an owner-started publish can end
@@ -681,8 +683,7 @@ final class SiteWindowModel {
         audit.onPageWeights = { [weak self] siteID, weights in
             self?.pageWeight.record(weights, from: .audit, siteID: siteID)
         }
-        // Publish Site publishes itself, so background publishing resumes on its normal schedule.
-        deploy.onOwnerStartedPublish = { [weak self] in Task { await self?.publishing.setPublishingPaused(false) } }
+        deploy.onOwnerStartedPublish = { [weak self] in Task { await self?.publishing.ownerPublishStarted() } }
     }
 
     /// Brings an open Site Settings up to date after a publish. The publish may have made the

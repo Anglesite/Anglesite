@@ -1652,6 +1652,10 @@ final class DeployModel {
         case .failed(let reason, let exit):
             workerNameConflictPresented = false
             activityPubHandleRenameConfirmationPresented = false
+            // A first publish can put the site online and still fail, when its address can't be read.
+            if !hasPublishedBefore {
+                hasPublishedBefore = await PublishStatus.hasBeenPublished(configDirectory: configDirectory)
+            }
             transition(siteID: siteID, to: .failed(reason: reason, exitCode: exit))
             guard presentation == .foreground else { return result }
             let capturedLog = logText   // snapshot before the suspension; a later deploy clears logLines
