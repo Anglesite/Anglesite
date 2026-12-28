@@ -112,6 +112,10 @@ struct ThemePicker: View {
         case .digital: String(localized: "Digital")
         case .clear: String(localized: "Clean and clear")
         case .warm: String(localized: "Warm and lively")
+        case .century: String(localized: "1900 to 1979")
+        case .nineties: String(localized: "1980s and 1990s")
+        case .millennium: String(localized: "2000s")
+        case .moods: String(localized: "Moods")
         }
     }
 }
@@ -166,13 +170,21 @@ private struct ThemePreviewCard: View {
     /// The theme as a visitor sees it in the Mac's own mode, light or dark.
     ///
     /// Loaded synchronously — the pictures are small, committed and bundle-local (same assumption
-    /// `WebsiteIconInstaller` makes for site icons), so there's no async/loading state to model.
+    /// `WebsiteIconInstaller` makes for site icons), so there's no async/loading state to model. The
+    /// grid is lazy, so a card reads its picture when it comes into view, and the cache keeps it for
+    /// the next time that the card is drawn (a hover, a scroll, a letter in the search).
     private var thumbnailImage: NSImage? {
         guard let template = theme.templateURL,
               let path = colorScheme == .dark ? theme.thumbnailDark ?? theme.thumbnail : theme.thumbnail
         else { return nil }
-        return NSImage(contentsOf: template.appendingPathComponent(path))
+        let url = template.appendingPathComponent(path)
+        if let image = Self.pictures.object(forKey: url as NSURL) { return image }
+        guard let image = NSImage(contentsOf: url) else { return nil }
+        Self.pictures.setObject(image, forKey: url as NSURL)
+        return image
     }
+
+    private static let pictures = NSCache<NSURL, NSImage>()
 
     private var borderColor: Color {
         if isSelected { return Color.accentColor }

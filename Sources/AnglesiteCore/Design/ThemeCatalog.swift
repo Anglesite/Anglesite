@@ -41,7 +41,8 @@ public struct Theme: Sendable, Identifiable, Equatable {
         public let license: String
     }
 
-    /// The mood that the theme chooser files a theme under, in the order of its headings.
+    /// What the theme chooser files a theme under, in the order of its headings: first the styles for
+    /// any site, then those of a time.
     public enum Group: String, Sendable, CaseIterable {
         /// Screens and light.
         case digital
@@ -49,6 +50,14 @@ public struct Theme: Sendable, Identifiable, Equatable {
         case clear
         /// Color and people.
         case warm
+        /// The years from 1900 to 1979.
+        case century
+        /// The 1980s and the 1990s.
+        case nineties
+        /// The 2000s.
+        case millennium
+        /// A feeling more than a time.
+        case moods
     }
 
     /// The fonts that this theme brings.

@@ -321,6 +321,15 @@
     "%lld effects found" : {
 
     },
+    "1900 to 1979" : {
+      "comment" : "Theme chooser: the heading over themes that look like the years from 1900 to 1979."
+    },
+    "1980s and 1990s" : {
+      "comment" : "Theme chooser: the heading over themes that look like the 1980s and the 1990s."
+    },
+    "2000s" : {
+      "comment" : "Theme chooser: the heading over themes that look like the years from 2000 to 2009."
+    },
     "404: No problems found…" : {
       "comment" : "Joke: the web’s “404 Not Found” error."
     },
@@ -5562,6 +5571,9 @@
     },
     "MCP port" : {
 
+    },
+    "Moods" : {
+      "comment" : "Theme chooser: the heading over themes that give a feeling more than a time, such as Goth."
     },
     "More Formal" : {
       "comment" : "Block editor: suggests the selected text in a more formal tone."

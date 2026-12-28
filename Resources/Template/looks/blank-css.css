@@ -40,6 +40,10 @@
     text-align: start;
   }
 
+  .hero-text > .actions {
+    justify-content: start;
+  }
+
   .hero h1 {
     margin: 0;
     font-size: var(--font-size-h1, 2em);

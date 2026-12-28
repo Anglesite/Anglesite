@@ -9,7 +9,7 @@ export interface ThemeCredit {
   license: string;
 }
 
-export type ThemeGroup = "digital" | "clear" | "warm";
+export type ThemeGroup = "digital" | "clear" | "warm" | "century" | "nineties" | "millennium" | "moods";
 
 export type ThemeCategory = "business" | "personal" | "blog" | "portfolio" | "organization";
 
