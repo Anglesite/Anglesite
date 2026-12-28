@@ -19,8 +19,8 @@ public actor SidecarWYSIWYGHostTransport: WYSIWYGServerInvertibleTransport {
     /// though the sidecar's root id is, in practice, deterministically stable.
     private var rootId: BlockId
 
-    /// - Parameter phoneNumbers: The site's public phone numbers, for a transport that carries what
-    ///   the owner types. `nil` for edits that something else makes, such as a Siri request.
+    /// Creates a transport. Give it `phoneNumbers`, the site's public phone numbers, when it carries what
+    /// the owner types, and leave them out for edits that something else makes, such as a Siri request.
     public init(
         path: String, pageModelClient: PageModelClient, editRouter: any EditRouter, rootId: BlockId,
         phoneNumbers: PublicPhoneNumbers? = nil

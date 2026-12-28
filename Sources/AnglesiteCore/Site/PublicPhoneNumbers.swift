@@ -112,6 +112,7 @@ public struct PublicPhoneNumbers: Sendable {
     /// - Parameters:
     ///   - edit: The edit, before it is applied.
     ///   - block: The content of a new block, which the edit itself doesn't carry.
+    ///   - commit: Commits the list. Tests replace it.
     public func recordTyped(
         in edit: EditMessage, block: BlockNodeContent? = nil, commit: SettingsCommitter.Commit? = nil
     ) async {
