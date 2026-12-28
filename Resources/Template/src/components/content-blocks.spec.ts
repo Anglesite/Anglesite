@@ -187,9 +187,10 @@ describe("every block follows the theme's colours, light and dark", () => {
   // reaches it with no dark-mode CSS of its own (#2348). Two limits shape what a block may do:
   //
   // - Only `--color-background`, `--color-surface`, `--color-text` and `--color-text-muted` change
-  //   in dark mode in every theme. The theme packs keep `--color-primary` and `--color-accent` at
-  //   their light values in dark mode (ThemeApplier rewrites those declarations file-wide) and switch
-  //   a pack-private link colour instead, so on a dark page they can drop to 1.05:1 (Starfolio). A
+  //   in dark mode on every site. The theme packs keep `--color-primary` at its light value in dark
+  //   mode (ThemeApplier rewrites that declaration file-wide) and switch a pack-private link colour
+  //   instead, so on a dark page it can drop to 1.05:1 (Starfolio). The themes' accents have a value
+  //   for each mode, but a site from before that, or one with its owner's own colours, has one. A
   //   block may use them for decoration (a border, a circle, a bar) but never for something a
   //   visitor must see: text (checked by `validateContrast`) or a focus ring (checked below).
   // - A colour written into a block stays the same in dark mode. The one allowed form is the
@@ -213,7 +214,7 @@ describe("every block follows the theme's colours, light and dark", () => {
 
   /** Optional theme tokens: a block may give these a written fallback. */
   const OPTIONAL = new Set(["--color-success", "--color-danger"]);
-  /** Tokens that do not change in a theme pack's dark mode. */
+  /** Tokens that can have one value in both modes. */
   const PINNED = ["--color-primary", "--color-accent"];
   /** Whole values a block may write, each with the reason. */
   const ALLOWED: Partial<Record<Block, string[]>> = {
@@ -909,8 +910,8 @@ describe("FileTree", () => {
 describe("block decoration colours (#2432)", () => {
   // Steps' circles and line, Callout's and Badge's variant borders and Tabs' selected bar are
   // drawn in the brand colours. Theme packs, and the built-in themes on the template's own
-  // palette, keep --color-primary and --color-accent at one value in both schemes, so those
-  // colours alone can fall far under the 3:1 that WCAG 1.4.11 asks of non-text marks. The blocks
+  // palette, keep --color-primary at one value in both schemes, and a site with its owner's own
+  // colours keeps --color-accent at one too, so those colours alone can fall far under the 3:1 that WCAG 1.4.11 asks of non-text marks. The blocks
   // draw with --color-primary-ui and --color-accent-ui instead (src/lib/block-colors.css): the
   // same hue, with its OKLCH lightness clamped dark enough for a light page and light enough for
   // a dark one. This suite works the clamp out the way a browser does and checks it on every
@@ -1016,16 +1017,17 @@ describe("block decoration colours (#2432)", () => {
   interface Palette { name: string; primary: string; accent: string; background: string; surface: string; dark: boolean }
 
   /** The light and dark palettes of a global.css whose dark block is a prefers-color-scheme one. */
-  function palettes(name: string, css: string, theme?: { primary: string; accent: string }): Palette[] {
+  function palettes(name: string, css: string, theme?: { primary: string; accent: string; darkAccent?: string }): Palette[] {
     const uncommented = css.replace(/\/\*[\s\S]*?\*\//g, "");
     const light = tokens(blockAfter(uncommented, ":root {"));
     const darkBlock = uncommented.slice(uncommented.indexOf("@media (prefers-color-scheme: dark)"));
     const dark = new Map([...light, ...tokens(blockAfter(darkBlock, ":root"))]);
-    // ThemeApplier rewrites primary and accent everywhere in the file, the dark block included.
+    // ThemeApplier rewrites primary everywhere in the file, the dark block included, and accent too
+    // for a theme with no dark accent.
     return ([[light, false], [dark, true]] as const).map(([t, isDark]) => ({
       name: `${name} ${isDark ? "dark" : "light"}`,
       primary: theme?.primary ?? t.get("--color-primary")!,
-      accent: theme?.accent ?? t.get("--color-accent")!,
+      accent: (isDark ? theme?.darkAccent : undefined) ?? theme?.accent ?? t.get("--color-accent")!,
       background: t.get("--color-background")!,
       surface: t.get("--color-surface")!,
       dark: isDark,
@@ -1037,7 +1039,7 @@ describe("block decoration colours (#2432)", () => {
   const PACKS = ["astropaper", "astroplate", "astrowind", "cactus", "starfolio"];
   const ALL: Palette[] = [
     ...palettes("template", templateCss),
-    ...themes.flatMap((t) => palettes(`${t.id} on the template`, templateCss, { primary: t.vars["color-primary"], accent: t.vars["color-accent"] })),
+    ...themes.flatMap((t) => palettes(`${t.id} on the template`, templateCss, { primary: t.vars["color-primary"], accent: t.vars["color-accent"], darkAccent: t.vars["dark-color-accent"] })),
     ...PACKS.flatMap((pack) => palettes(`${pack} pack`, readFileSync(`packs/${pack}/src/styles/global.css`, "utf8"))),
   ];
 
