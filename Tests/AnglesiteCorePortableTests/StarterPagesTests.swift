@@ -58,14 +58,19 @@ struct StarterPagesTests {
         }
     }
 
-    /// An integration doesn't replace a page that is there already, so its own page would be missing.
-    @Test("no page has the address of an integration's page", arguments: kinds)
-    func integrationAddresses(_ kind: SiteKind) throws {
+    /// An integration and a page set (``SitePageSets``) keep a page that is there already, so their
+    /// own page would be missing.
+    @Test("no page has the address of an integration's page or of a page that comes later", arguments: kinds)
+    func otherAddresses(_ kind: SiteKind) throws {
         let taken = Set(IntegrationCatalog.all.flatMap(\.operations).compactMap { operation in
             if case .copyFile(_, let file, _) = operation { file.raw } else { nil }
         })
         #expect(taken.contains("src/pages/book.astro"))
-        for page in try pages(kind).pages where !page.sections.isEmpty {
+        let starter = try pages(kind)
+        let sets = Set(SitePageSets.all.map(\.name)).subtracting(starter.pageSets)
+        #expect(sets.contains("resume"))
+        for page in starter.pages where !page.sections.isEmpty {
+            #expect(!sets.contains(page.path.trimmingCharacters(in: ["/"])), "\(page.path)")
             // Contact Form's own page only has the form, and the starter's form follows its settings.
             guard page.path != "/", page.path != "/contact/" else { continue }
             #expect(!taken.contains("src/pages\(page.path.dropLast()).astro"), "\(page.path)")

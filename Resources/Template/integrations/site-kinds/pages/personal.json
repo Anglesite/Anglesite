@@ -91,7 +91,7 @@
     },
     "resume": {
       "id": "resume",
-      "path": "/resume/",
+      "path": "/experience/",
       "label": "{resume}",
       "title": "{resume}",
       "description": "{resume line}",
@@ -101,7 +101,7 @@
         "items": [
           {"name": "Newest first", "text": "For each job: the place, the years, and one thing that got better."},
           {"name": "Leave out", "text": "Your street, your birthday, and your phone number if you don't want calls."},
-          {"name": "A file too?", "text": "Drag a PDF into the sidebar, and link to it here."}
+          {"name": "A file too?", "text": "Is your résumé on the web as a PDF? Link to it here."}
         ]
       }
     },
