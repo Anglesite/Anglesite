@@ -168,5 +168,5 @@ test("Own-site search: names the search page only on a site that has one", () =>
   const search = (hasSearchPage: boolean) =>
     assessIndieMark({ ...baseInputs, hasSearchPage }).find((r) => r.axis === "Own-site search backend")!;
   assert.match(search(true).detail, /has a Pagefind-powered search at \/search\//);
-  assert.match(search(false).detail, /no \/search\/ page yet/);
+  assert.match(search(false).detail, /no \/search\/ page\. Anglesite adds one when/);
 });

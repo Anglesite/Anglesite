@@ -146,7 +146,7 @@ export function assessIndieMark(inputs: IndieMarkInputs): AxisResult[] {
       "Own-site search backend",
       inputs.hasSearchPage
         ? "This site has a Pagefind-powered search at /search/, built from your own content — no third-party service involved. The index only exists after a production build, so this page can't probe it directly."
-        : "Every build makes a Pagefind-powered search index from your own content — no third-party service involved. This site has no /search/ page yet; Anglesite adds it when the site has more posts to search.",
+        : "Every build makes a Pagefind-powered search index from your own content — no third-party service involved. This site has no /search/ page. Anglesite adds one when the site has ten or more posts in its own files.",
     ),
     supported(
       "Microformats2 markup",
