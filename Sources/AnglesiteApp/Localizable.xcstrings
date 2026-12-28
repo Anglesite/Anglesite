@@ -10269,6 +10269,9 @@
     "Your site is published, but Anglesite couldn't turn off Markdown for Agents for %@. It may still be on. Publish again to retry." : {
 
     },
+    "Your site is published, but it can't receive messages from visitors yet: Anglesite couldn't make the storage for them on Cloudflare. Sign in again in Settings ▸ Advanced, then publish again." : {
+
+    },
     "Your site is showing the version from %@. New changes won't be published until you resume." : {
 
     },

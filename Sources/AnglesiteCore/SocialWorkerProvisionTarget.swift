@@ -48,6 +48,8 @@ public actor SocialWorkerProvisionTarget: DeployTarget {
     private let accountIDSource: SocialWorkerProvisionCommand.AccountIDSource
     private let composeInto: ComposeInto?
     public private(set) var resources: WorkerComposition.ProvisionedResources
+    /// Whether the site was provisioned without Inbox Capture, because its storage couldn't be made.
+    public private(set) var inboxStorageFailed = false
 
     /// The secrets that ``provision(context:accountID:)`` kept for the deploy to send, by name
     /// (#2081). Internal, so the
@@ -192,6 +194,7 @@ public actor SocialWorkerProvisionTarget: DeployTarget {
     ///     token's only one.
     public func provision(context: DeployTargetContext, accountID: String?) async -> DeployCommand.Result? {
         deploySecrets = [:]
+        inboxStorageFailed = false
         var environment = context.baseEnvironment
         environment["CLOUDFLARE_API_TOKEN"] = context.credential
         environment["CLOUDFLARE_ACCOUNT_ID"] = accountID
@@ -253,10 +256,17 @@ public actor SocialWorkerProvisionTarget: DeployTarget {
             if resources.inboxKVNamespaceID == nil {
                 switch await create(.namespace, named: "\(siteName)-inbox", context: context, environment: environment, source: source) {
                 case .success(let id): resources.inboxKVNamespaceID = id
-                case .failure(let failure): return failure
+                case .failure:
+                    // A site from a starter with a form has Inbox Capture from its first day, before
+                    // anybody could check the owner's sign-in. The rest of the site is worth a publish
+                    // without it. The caller tells the owner, and the next publish tries again.
+                    inboxStorageFailed = true
+                    await LogCenter.shared.append(
+                        source: source, stream: .stderr,
+                        text: "couldn't make the storage for messages, so this publish goes on without Inbox Capture")
                 }
             }
-            if resources.inboxAccountID == nil {
+            if !inboxStorageFailed, resources.inboxAccountID == nil {
                 resources.inboxAccountID = await accountIDSource(context.credential)
             }
         }
@@ -504,7 +514,7 @@ public actor SocialWorkerProvisionTarget: DeployTarget {
                 workers: workers,
                 routeClaims: routeClaims,
                 resources: resources,
-                inboxCaptureEnabled: inboxCaptureEnabled,
+                inboxCaptureEnabled: inboxCaptureEnabled && !inboxStorageFailed,
                 inboxKVNamespaceID: resources.inboxKVNamespaceID,
                 inboxForwardEmail: inboxForwardEmail,
                 siteURL: siteURL,

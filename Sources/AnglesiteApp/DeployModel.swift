@@ -77,6 +77,9 @@ final class DeployModel {
     /// deploy's `onMarkdownForAgents` observer. `nil` before any deploy has completed this
     /// session, or when the deploy never confirmed a custom domain (no zone to apply it to).
     private(set) var markdownForAgentsStatus: MarkdownForAgentsCommand.Result?
+    /// Whether the most recent publish put the site online without a place for messages from visitors:
+    /// Cloudflare didn't make the storage that its contact form needs. The next publish tries again.
+    private(set) var inboxStorageFailed = false
     /// Whether the most recent successful publish left Bluesky out because the owner must sign in
     /// there again (#1485). Bluesky ends each sign-in after about two weeks, and the site itself
     /// publishes normally, so without this only the Debug pane would say it.
@@ -1573,6 +1576,8 @@ final class DeployModel {
                 reason: "Changing your Fediverse handle from @\(from) to @\(to) disconnects the people who already follow you — confirm to continue")
         }
         if let domainAttach = published.domainAttach { domainAttachStatus = domainAttach }
+        let inboxStorageFailedBefore = inboxStorageFailed
+        inboxStorageFailed = published.inboxStorageFailed
 
         let result = published.result
         // Before the publish counts as finished, because it reads the Worker from Cloudflare.
@@ -1643,6 +1648,7 @@ final class DeployModel {
             // A background publish shows no drawer. When this is the one that found out that the
             // sign-in has ended, show it once; the ones after it would only repeat the news.
             if skippedBluesky, !blueskyNeededSignIn { drawerPresented = true }
+            if inboxStorageFailed, !inboxStorageFailedBefore { drawerPresented = true }
             transition(siteID: siteID, to: .succeeded(url: displayURL, duration: duration))
             // An EmDash site renders its pages on request, so it has no built pages to weigh.
             if !resolvedTarget.rendersOnServer, let executor = containerExecutor as? ContainerDeployExecutor {
