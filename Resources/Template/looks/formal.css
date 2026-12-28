@@ -88,6 +88,7 @@
 
   /* Sections have a number and a rule. */
   main > h2,
+  .section > h2,
   .e-content > h2 {
     counter-increment: section;
     padding-block-start: 1.5rem;
@@ -157,6 +158,45 @@
     }
   }
 
+  /* The photo of the first screen is a print in one ink, on graph paper. */
+  .hero-image {
+    position: relative;
+    padding: 1rem;
+    border: 1px solid var(--look-rule);
+    background:
+      linear-gradient(var(--look-grid) 1px, transparent 1px) 0 0 / 1rem 1rem,
+      linear-gradient(90deg, var(--look-grid) 1px, transparent 1px) 0 0 / 1rem 1rem;
+    isolation: isolate;
+  }
+
+  .hero-image:not(:where(.true-colors, .true-colors *)) {
+    img {
+      filter: grayscale(1) contrast(1.12) brightness(1.06);
+    }
+
+    &::before {
+      content: "";
+      position: absolute;
+      inset: 1rem;
+      z-index: 1;
+      background: color-mix(in oklab, var(--color-primary) 78%, black);
+      mix-blend-mode: lighten;
+      pointer-events: none;
+
+      @media (prefers-color-scheme: dark) {
+        background: var(--color-link);
+        mix-blend-mode: multiply;
+      }
+    }
+  }
+
+  @media (min-width: 56.25rem) {
+    .hero:has(> .hero-image) {
+      grid-template-columns: minmax(0, 3fr) minmax(0, 2fr);
+      align-items: start;
+    }
+  }
+
   /* Cards and lists of posts are rows of a table. */
   .card-grid {
     grid-template-columns: minmax(0, 1fr);
@@ -188,6 +228,21 @@
   .card-body {
     grid-column: 2;
     grid-row: 1 / span 2;
+  }
+
+  .card:has(> .card-price) {
+    grid-template-columns: minmax(0, 15rem) minmax(0, 1fr) max-content;
+  }
+
+  .card-price {
+    grid-column: 3;
+    grid-row: 1;
+    font: 400 0.95rem var(--look-mono);
+  }
+
+  .call-to-action {
+    padding-block-start: 1.5rem;
+    border-block-start: 1px solid var(--look-rule);
   }
 
   .blog-posts {
@@ -244,6 +299,18 @@
     .card-body {
       grid-column: 1;
       grid-row: auto;
+    }
+
+    .card:has(> .card-price) {
+      grid-template-columns: minmax(0, 1fr) max-content;
+    }
+
+    .card-price {
+      grid-column: 2;
+    }
+
+    .card:has(> .card-price) .card-body {
+      grid-column: 1 / -1;
     }
   }
 }

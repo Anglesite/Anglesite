@@ -217,6 +217,71 @@ main:focus {
   margin-inline: auto;
 }
 
+/* The parts of a page that a theme can place: a first screen with a picture, sections, a price on a
+   card, and one call to action. A theme's style file gives them its own layout. The order in the
+   page file is the order for the keyboard and a screen reader, and it is also the one here. */
+.hero:has(> .hero-image) {
+  display: grid;
+  gap: calc(var(--spacing-unit) * 6) calc(var(--spacing-unit) * 12);
+  align-items: center;
+  padding-block: calc(var(--spacing-unit) * 10);
+  text-align: start;
+}
+
+.hero:has(> .hero-image) p {
+  margin-inline: 0;
+}
+
+@media (min-width: 48rem) {
+  .hero:has(> .hero-image) {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+.hero-image img {
+  display: block;
+  width: 100%;
+  height: auto;
+  aspect-ratio: 3 / 2;
+  object-fit: cover;
+  border-radius: var(--radius-lg);
+}
+
+:where(.hero-text, .section, .call-to-action) > :where(* + *) {
+  margin-block-start: 1rem;
+}
+
+:where(main) > :where(.section, .call-to-action) {
+  margin-block-start: calc(var(--spacing-unit) * 16);
+}
+
+:where(.section, .call-to-action) > :where(p, .e-content) {
+  max-width: 46rem;
+}
+
+:where(.hero-text, .call-to-action) > :where(.actions) {
+  display: flex;
+  flex-wrap: wrap;
+  gap: calc(var(--spacing-unit) * 3) calc(var(--spacing-unit) * 6);
+  align-items: center;
+}
+
+:where(.columns) {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(18rem, 100%), 1fr));
+  gap: calc(var(--spacing-unit) * 4);
+}
+
+:where(ul.card-grid) {
+  padding: 0;
+  list-style: none;
+}
+
+:where(.card-price) {
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
 /* Embed cards (#682). Global rather than scoped: the remark plugin injects this markup as an
    HTML string, which Astro's scoped-style attributes never reach. */
 .embed-card {
