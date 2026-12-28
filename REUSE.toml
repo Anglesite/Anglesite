@@ -200,11 +200,42 @@ SPDX-License-Identifier = "Apache-2.0"
 
 [[annotations]]
 path = [
+    "Resources/Template/integrations/site-kinds/pictures/auto-body-shop.avif",
+    "Resources/Template/integrations/site-kinds/pictures/auto-repair.avif",
+    "Resources/Template/integrations/site-kinds/pictures/car-sharing.avif",
+    "Resources/Template/integrations/site-kinds/pictures/csa-farm-share.avif",
+    "Resources/Template/integrations/site-kinds/pictures/dog-walker-and-pet-sitter.avif",
+    "Resources/Template/integrations/site-kinds/pictures/fence-and-deck-builder.avif",
+    "Resources/Template/integrations/site-kinds/pictures/freight-broker.avif",
+    "Resources/Template/integrations/site-kinds/pictures/garage-door-repair.avif",
+    "Resources/Template/integrations/site-kinds/pictures/hardware-store.avif",
+    "Resources/Template/integrations/site-kinds/pictures/home-repair.avif",
+    "Resources/Template/integrations/site-kinds/pictures/hot-shot-trucker.avif",
+    "Resources/Template/integrations/site-kinds/pictures/hvac-tech.avif",
+    "Resources/Template/integrations/site-kinds/pictures/interior-designer.avif",
+    "Resources/Template/integrations/site-kinds/pictures/nail-salon.avif",
+    "Resources/Template/integrations/site-kinds/pictures/online-store.avif",
+    "Resources/Template/integrations/site-kinds/pictures/painter.avif",
+    "Resources/Template/integrations/site-kinds/pictures/party-rental.avif",
+    "Resources/Template/integrations/site-kinds/pictures/pet-supply-store.avif",
+    "Resources/Template/integrations/site-kinds/pictures/property-manager.avif",
     "Resources/Template/integrations/site-kinds/pictures/restaurant.avif",
+    "Resources/Template/integrations/site-kinds/pictures/trucker.avif",
+    "Resources/Template/integrations/site-kinds/pictures/vet.avif",
+    "Resources/Template/integrations/site-kinds/pictures/warehouse-and-fulfillment.avif",
+    "Resources/Template/integrations/site-kinds/pictures/wedding-and-event-planner.avif",
 ]
 precedence = "override"
 SPDX-FileCopyrightText = "The author that Resources/Template/integrations/site-kinds/pictures/credits.json names"
 SPDX-License-Identifier = "CC-BY-2.0"
+
+[[annotations]]
+path = [
+    "Resources/Template/integrations/site-kinds/pictures/pest-control.avif",
+]
+precedence = "override"
+SPDX-FileCopyrightText = "The author that Resources/Template/integrations/site-kinds/pictures/credits.json names"
+SPDX-License-Identifier = "CC-BY-2.5"
 
 [[annotations]]
 path = [
@@ -216,8 +247,14 @@ SPDX-License-Identifier = "CC-BY-4.0"
 
 [[annotations]]
 path = [
+    "Resources/Template/integrations/site-kinds/pictures/engineer.avif",
     "Resources/Template/integrations/site-kinds/pictures/food-truck.avif",
+    "Resources/Template/integrations/site-kinds/pictures/janitorial-service.avif",
+    "Resources/Template/integrations/site-kinds/pictures/law-office.avif",
+    "Resources/Template/integrations/site-kinds/pictures/mall-or-entertainment-district.avif",
     "Resources/Template/integrations/site-kinds/pictures/pop-up.avif",
+    "Resources/Template/integrations/site-kinds/pictures/real-estate-agent.avif",
+    "Resources/Template/integrations/site-kinds/pictures/roofer.avif",
 ]
 precedence = "override"
 SPDX-FileCopyrightText = "The author that Resources/Template/integrations/site-kinds/pictures/credits.json names"
@@ -225,11 +262,100 @@ SPDX-License-Identifier = "CC-BY-SA-2.0"
 
 [[annotations]]
 path = [
+    "Resources/Template/integrations/site-kinds/pictures/security-company.avif",
+]
+precedence = "override"
+SPDX-FileCopyrightText = "The author that Resources/Template/integrations/site-kinds/pictures/credits.json names"
+SPDX-License-Identifier = "CC-BY-SA-2.5"
+
+[[annotations]]
+path = [
+    "Resources/Template/integrations/site-kinds/pictures/bus-charter.avif",
+    "Resources/Template/integrations/site-kinds/pictures/car-wash-and-detailing.avif",
+    "Resources/Template/integrations/site-kinds/pictures/carpenter.avif",
+    "Resources/Template/integrations/site-kinds/pictures/concrete-and-masonry.avif",
+    "Resources/Template/integrations/site-kinds/pictures/construction.avif",
+    "Resources/Template/integrations/site-kinds/pictures/courier.avif",
+    "Resources/Template/integrations/site-kinds/pictures/flooring-and-tile.avif",
+    "Resources/Template/integrations/site-kinds/pictures/home-inspector.avif",
+    "Resources/Template/integrations/site-kinds/pictures/junk-removal.avif",
+    "Resources/Template/integrations/site-kinds/pictures/laundry-and-dry-cleaner.avif",
+    "Resources/Template/integrations/site-kinds/pictures/mover.avif",
+    "Resources/Template/integrations/site-kinds/pictures/pet-groomer.avif",
+    "Resources/Template/integrations/site-kinds/pictures/plumber.avif",
+    "Resources/Template/integrations/site-kinds/pictures/pool-service.avif",
+    "Resources/Template/integrations/site-kinds/pictures/self-storage.avif",
+    "Resources/Template/integrations/site-kinds/pictures/solar-installer.avif",
+    "Resources/Template/integrations/site-kinds/pictures/tailor.avif",
+    "Resources/Template/integrations/site-kinds/pictures/tax-preparer.avif",
+    "Resources/Template/integrations/site-kinds/pictures/tour-guide.avif",
+    "Resources/Template/integrations/site-kinds/pictures/toy-shop.avif",
+    "Resources/Template/integrations/site-kinds/pictures/translator.avif",
+    "Resources/Template/integrations/site-kinds/pictures/travel-agent.avif",
+]
+precedence = "override"
+SPDX-FileCopyrightText = "The author that Resources/Template/integrations/site-kinds/pictures/credits.json names"
+SPDX-License-Identifier = "CC-BY-SA-3.0"
+
+[[annotations]]
+path = [
+    "Resources/Template/integrations/site-kinds/pictures/appliance-repair.avif",
+    "Resources/Template/integrations/site-kinds/pictures/auto-parts-and-tires.avif",
     "Resources/Template/integrations/site-kinds/pictures/bakery.avif",
     "Resources/Template/integrations/site-kinds/pictures/bar.avif",
     "Resources/Template/integrations/site-kinds/pictures/cafe.avif",
     "Resources/Template/integrations/site-kinds/pictures/caterer.avif",
+    "Resources/Template/integrations/site-kinds/pictures/cleaner.avif",
+    "Resources/Template/integrations/site-kinds/pictures/drywall-and-insulation.avif",
+    "Resources/Template/integrations/site-kinds/pictures/electrician.avif",
+    "Resources/Template/integrations/site-kinds/pictures/grocery.avif",
+    "Resources/Template/integrations/site-kinds/pictures/it-support.avif",
+    "Resources/Template/integrations/site-kinds/pictures/personal-trainer.avif",
+    "Resources/Template/integrations/site-kinds/pictures/phone-and-computer-repair.avif",
+    "Resources/Template/integrations/site-kinds/pictures/pressure-washing.avif",
+    "Resources/Template/integrations/site-kinds/pictures/tool-and-equipment-rental.avif",
+    "Resources/Template/integrations/site-kinds/pictures/tree-service.avif",
 ]
 precedence = "override"
 SPDX-FileCopyrightText = "The author that Resources/Template/integrations/site-kinds/pictures/credits.json names"
 SPDX-License-Identifier = "CC-BY-SA-4.0"
+
+[[annotations]]
+path = [
+    "Resources/Template/integrations/site-kinds/pictures/architect.avif",
+    "Resources/Template/integrations/site-kinds/pictures/bookkeeper.avif",
+    "Resources/Template/integrations/site-kinds/pictures/clothing.avif",
+    "Resources/Template/integrations/site-kinds/pictures/consultant.avif",
+    "Resources/Template/integrations/site-kinds/pictures/copywriter.avif",
+    "Resources/Template/integrations/site-kinds/pictures/device-maker.avif",
+    "Resources/Template/integrations/site-kinds/pictures/funeral-home.avif",
+    "Resources/Template/integrations/site-kinds/pictures/gifts-and-flowers.avif",
+    "Resources/Template/integrations/site-kinds/pictures/landscaper.avif",
+    "Resources/Template/integrations/site-kinds/pictures/market-researcher.avif",
+    "Resources/Template/integrations/site-kinds/pictures/marketing-agency.avif",
+    "Resources/Template/integrations/site-kinds/pictures/medical-courier.avif",
+    "Resources/Template/integrations/site-kinds/pictures/pet-waste-removal.avif",
+    "Resources/Template/integrations/site-kinds/pictures/pr-agency.avif",
+    "Resources/Template/integrations/site-kinds/pictures/social-media-manager.avif",
+    "Resources/Template/integrations/site-kinds/pictures/software-developer.avif",
+    "Resources/Template/integrations/site-kinds/pictures/thrift-and-vintage.avif",
+    "Resources/Template/integrations/site-kinds/pictures/virtual-assistant.avif",
+    "Resources/Template/integrations/site-kinds/pictures/web-designer.avif",
+]
+precedence = "override"
+SPDX-FileCopyrightText = "The author that Resources/Template/integrations/site-kinds/pictures/credits.json names"
+SPDX-License-Identifier = "CC0-1.0"
+
+[[annotations]]
+path = [
+    "Resources/Template/integrations/site-kinds/pictures/beauty-and-health.avif",
+    "Resources/Template/integrations/site-kinds/pictures/driver.avif",
+    "Resources/Template/integrations/site-kinds/pictures/skin-care-studio.avif",
+    "Resources/Template/integrations/site-kinds/pictures/smart-home-installer.avif",
+    "Resources/Template/integrations/site-kinds/pictures/staffing-agency.avif",
+    "Resources/Template/integrations/site-kinds/pictures/towing.avif",
+    "Resources/Template/integrations/site-kinds/pictures/vacation-rental.avif",
+]
+precedence = "override"
+SPDX-FileCopyrightText = "The author that Resources/Template/integrations/site-kinds/pictures/credits.json names"
+SPDX-License-Identifier = "LicenseRef-Public-Domain"

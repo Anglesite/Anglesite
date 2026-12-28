@@ -227,6 +227,33 @@ struct PublishSequenceTests {
 
     // MARK: What goes out afterward
 
+    @Test("a site goes online without its form's storage when Cloudflare doesn't make it, and the next publish tries again")
+    func formWithoutStorage() async throws {
+        let create = "cf kv namespaces create --title news-inbox"
+        let site = try await Fixture(
+            settings: SiteSettings(inboxCaptureEnabled: true), workers: [],
+            outputs: [create: .init(exitCode: 1, output: "Authentication error [code: 10000]")])
+        defer { site.remove() }
+        guard case .finished(let published) = await site.publish(), case .succeeded = published.result else {
+            Issue.record("expected the publish to succeed")
+            return
+        }
+        #expect(published.inboxStorageFailed)
+        #expect(try await site.settings.load().provisionedWorkerResources?.inboxKVNamespaceID == nil)
+        #expect(try await site.settings.load().inboxCaptureEnabled == true)
+        let config = try String(contentsOf: CloudflareConfigFile.url(configDirectory: site.config), encoding: .utf8)
+        #expect(!config.contains("INBOX_KV") && !config.contains("/inbox"))
+
+        site.executor.set(create, .init(exitCode: 0, output: #"{"id":"inbox-id"}"#))
+        guard case .finished(let again) = await site.publish(), case .succeeded = again.result else {
+            Issue.record("expected the publish to succeed")
+            return
+        }
+        #expect(!again.inboxStorageFailed)
+        #expect(try await site.settings.load().provisionedWorkerResources?.inboxKVNamespaceID == "inbox-id")
+        #expect(try String(contentsOf: CloudflareConfigFile.url(configDirectory: site.config), encoding: .utf8).contains("inbox-id"))
+    }
+
     @Test("only a site with a live hub tells it about the new version", arguments: [true, false])
     func hub(hasQueue: Bool) async throws {
         let site = try await Fixture(

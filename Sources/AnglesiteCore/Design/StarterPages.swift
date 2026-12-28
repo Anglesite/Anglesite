@@ -407,10 +407,13 @@ public struct StarterPages: Sendable, Equatable {
         let imports = components.sorted().map { name in
             "import \(name) from \"../\(name == "BaseLayout" ? "layouts" : "components")/\(name).astro\";"
         }
+        // The form goes where the owner's Contact Form settings say, as on that integration's page.
+        let config = components.contains("ContactForm")
+            ? ["import { readConfig, asContactProvider } from \"../../scripts/config\";"] : []
         let marker = page.path == "/" ? ["// anglesite:imports — integration component imports are injected here on setup"] : []
         return """
             ---
-            \((imports + marker).joined(separator: "\n"))
+            \((imports + config + marker).joined(separator: "\n"))
             ---
 
             <BaseLayout \(ContentScaffold.componentProp("title", page.title)) \(ContentScaffold.componentProp("description", page.description))>
@@ -462,7 +465,14 @@ public struct StarterPages: Sendable, Equatable {
             return (block(#"class="section" data-section="hours""#, ["<h2>\(Self.markup(heading))</h2>", "<VisitDetails />"]), "VisitDetails")
         case .form(let heading, let text, let button):
             return (block(#"class="section" data-section="form""#, ["<h2>\(Self.markup(heading))</h2>"] + paragraphs(text)
-                + ["<ContactForm provider=\"cloudflare\" \(ContentScaffold.componentProp("buttonText", button)) />"]), "ContactForm")
+                + ["""
+                    <ContactForm
+                      provider={asContactProvider(readConfig("CONTACT_PROVIDER"))}
+                      formEndpoint={readConfig("CONTACT_FORM_ENDPOINT")}
+                      email={readConfig("CONTACT_EMAIL")}
+                      \(ContentScaffold.componentProp("buttonText", button))
+                    />
+                    """]), "ContactForm")
         }
     }
 

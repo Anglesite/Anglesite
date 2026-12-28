@@ -87,6 +87,29 @@ struct NewSiteStartersTests {
         #expect(model.query.isEmpty)
     }
 
+    @Test("each kind's name, typed letter by letter, chooses that kind")
+    func typedNames() throws {
+        let kinds = try SiteKindCatalog.load(templateDirectory: Self.template).kinds
+        for kind in kinds {
+            let model = try model()
+            for length in 1...kind.name.count { model.query = String(kind.name.prefix(length)) }
+            #expect(model.choice == .kind(kind.id), "\(kind.name)")
+        }
+    }
+
+    @Test("the same text again keeps the result that was clicked")
+    func sameText() throws {
+        let model = try model()
+        model.query = "food"
+        let other = try #require(model.choices.last)
+        #expect(other != model.choice)
+        model.choose(other)
+        model.query = "food"
+        #expect(model.choice == other)
+        model.query = "food t"
+        #expect(model.choice == model.choices.first)
+    }
+
     @Test("a ready-made design has its own look, so it skips the themes")
     func design() throws {
         let model = try model()

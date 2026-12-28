@@ -54,8 +54,35 @@ struct StarterPagesTests {
             #expect(page.path.hasPrefix("/") && page.path.hasSuffix("/"))
             #expect(page.path == "/" || page.label != nil)
             #expect(page.note != nil, "\(page.id)")
-            #expect(!text.contains("{") || text.contains("limit={") || text.contains("next={"), "\(page.id)")
+            #expect(!text.contains("{") || text.contains("limit={") || text.contains("next={") || text.contains("<ContactForm"), "\(page.id)")
         }
+    }
+
+    /// An integration doesn't replace a page that is there already, so its own page would be missing.
+    @Test("no page has the address of an integration's page", arguments: kinds)
+    func integrationAddresses(_ kind: SiteKind) throws {
+        let taken = Set(IntegrationCatalog.all.flatMap(\.operations).compactMap { operation in
+            if case .copyFile(_, let file, _) = operation { file.raw } else { nil }
+        })
+        #expect(taken.contains("src/pages/book.astro"))
+        for page in try pages(kind).pages where !page.sections.isEmpty {
+            // Contact Form's own page only has the form, and the starter's form follows its settings.
+            guard page.path != "/", page.path != "/contact/" else { continue }
+            #expect(!taken.contains("src/pages\(page.path.dropLast()).astro"), "\(page.path)")
+        }
+    }
+
+    @Test("the form follows the site's Contact Form settings")
+    func formSettings() throws {
+        let kind = try #require(Self.kinds.first { $0.id == "restaurant" })
+        let starter = try pages(kind)
+        let page = try #require(starter.pages.first { $0.sections.contains { if case .form = $0 { true } else { false } } })
+        let text = starter.render(page)
+        #expect(text.contains(#"import { readConfig, asContactProvider } from "../../scripts/config";"#))
+        #expect(text.contains(#"provider={asContactProvider(readConfig("CONTACT_PROVIDER"))}"#))
+        #expect(text.contains(#"formEndpoint={readConfig("CONTACT_FORM_ENDPOINT")}"#))
+        #expect(text.contains(#"email={readConfig("CONTACT_EMAIL")}"#))
+        #expect(text.contains("buttonText="))
     }
 
     /// What nobody entered can't be on the site: a price, a phone number, a time, a street, a year.

@@ -1,0 +1,293 @@
+{
+  "from": "service",
+  "kinds": {
+    "law-office": {
+      "words": {
+        "heading": "Plain answers, in writing",
+        "intro": "Tell us what happened, and what you need.",
+        "safety": "Do you have a date in court? Call. Don't use the form.",
+        "book": "Book a Time",
+        "go": "Ask for a first meeting",
+        "ask line": "What is it about? Writing to us doesn't make you a client yet. Please leave out secret details.",
+        "questions": "What must I bring? Who pays if I lose? Can you help in another state?",
+        "safety heading": "Is it urgent?"
+      },
+      "items": [
+        {"name": "First meeting", "price": "$60", "text": "Thirty minutes, by phone or here."},
+        {"name": "Will", "price": "$450", "text": "For one person, two meetings."},
+        {"name": "Contract check", "price": "from $300", "text": "Up to ten pages, in three days."}
+      ]
+    },
+    "consultant": {
+      "words": {
+        "heading": "A second pair of eyes",
+        "intro": "You know your business. I ask the odd questions.",
+        "book": "Book a Call",
+        "go": "Ask for a call",
+        "ask line": "What do you want to change, and by when?",
+        "questions": "Who have you helped before? What do you need from us?"
+      },
+      "items": [
+        {"name": "First hour", "price": "Free", "text": "You talk, I listen."},
+        {"name": "Three-week review", "price": "from $6,000", "text": "Money, people, time."},
+        {"name": "One day a month", "price": "$1,200", "text": "For a year."}
+      ]
+    },
+    "bookkeeper": {
+      "words": {
+        "heading": "Your receipts, in order",
+        "intro": "Send the shoebox.",
+        "book": "Book a Call",
+        "go": "Ask for a call",
+        "ask line": "How many receipts a month? Please don't send bank numbers or tax numbers with this form.",
+        "questions": "Which program do you use? Do you also do my taxes?"
+      },
+      "items": [
+        {"name": "Each month", "price": "$280", "text": "Up to 100 lines, with a one-page report."},
+        {"name": "Catch up", "price": "from $900", "text": "The year that you don't want to talk about."},
+        {"name": "Payroll", "price": "$140", "text": "For up to ten people."}
+      ]
+    },
+    "tax-preparer": {
+      "words": {
+        "heading": "Done before you worry about it",
+        "intro": "For people, small shops and freelancers.",
+        "book": "Book a Time",
+        "go": "Ask for a time",
+        "ask line": "For a person or for a company? Please don't send your tax number with this form.",
+        "questions": "Which papers must I bring? What if I get a letter?"
+      },
+      "items": [
+        {"name": "One person", "price": "$140", "text": "One job, one state."},
+        {"name": "Freelancer", "price": "from $320", "text": "With costs and quarterly payments."},
+        {"name": "Small company", "price": "from $780", "text": "With payroll."}
+      ]
+    },
+    "architect": {
+      "words": {
+        "heading": "A house that knows where the sun is",
+        "intro": "New houses, additions and difficult corners.",
+        "services": "Work and Prices",
+        "book": "Book a Visit",
+        "go": "Ask for a first visit",
+        "ask line": "What would you like to build, and where?",
+        "questions": "Do you get the permit? What does it cost to build?",
+        "see services": "See the work"
+      },
+      "items": [
+        {"name": "First visit", "price": "$250", "text": "Two hours at your place, with sketches."},
+        {"name": "Plans for a permit", "price": "from $6,800", "text": "For an addition."},
+        {"name": "Whole project", "price": "% of the cost", "text": "Until the key is in the door."}
+      ]
+    },
+    "engineer": {
+      "words": {
+        "heading": "It has to stand",
+        "intro": "Beams, walls, slopes and small bridges.",
+        "safety": "Did something move or crack today? Leave the room first.",
+        "book": "Book a Visit",
+        "go": "Ask for an inspection",
+        "ask line": "What is it, where is it, and what did you see?",
+        "questions": "Will the city accept it? How fast can you come?"
+      },
+      "items": [
+        {"name": "Can this wall go?", "price": "$550", "text": "Visit and a signed letter."},
+        {"name": "Beam or foundation", "price": "from $1,400", "text": "Drawings for the permit."},
+        {"name": "After a storm", "price": "from $400", "text": "We look the same day."}
+      ]
+    },
+    "marketing-agency": {
+      "words": {
+        "heading": "More of the right people",
+        "intro": "Search, ads and what happens after the click.",
+        "book": "Book a Call",
+        "go": "Ask for a call",
+        "ask line": "What do you sell, and what did you try already?",
+        "questions": "How do you count success? Do you ask for a long contract?"
+      },
+      "items": [
+        {"name": "Find the leak", "price": "$1,800", "text": "Two weeks, one list of repairs."},
+        {"name": "Search", "price": "from $900 a month", "text": "Pages that answer real questions."},
+        {"name": "Ads", "price": "from $1,200 a month", "text": "You own the account, always."}
+      ]
+    },
+    "pr-agency": {
+      "words": {
+        "heading": "Say it once, and say it well",
+        "intro": "Your news, for the people who write about it.",
+        "book": "Book a Call",
+        "go": "Ask for a call",
+        "ask line": "What is your news, and when does it come out?",
+        "questions": "Can you promise an article? Do you know our field?"
+      },
+      "items": [
+        {"name": "One story", "price": "$1,900", "text": "Text, list and calls."},
+        {"name": "Each month", "price": "from $2,800", "text": "Two stories and quick answers."},
+        {"name": "Bad news", "price": "Call us", "text": "We write the first answer with you today."}
+      ]
+    },
+    "social-media-manager": {
+      "words": {
+        "heading": "You make it. I show it.",
+        "intro": "Posts that sound like you.",
+        "book": "Book a Call",
+        "go": "Ask for a call",
+        "ask line": "What do you make, and where do you post now?",
+        "questions": "Who answers the angry ones? Do I see each post first?"
+      },
+      "items": [
+        {"name": "Setup", "price": "$600", "text": "One look, one voice, one plan."},
+        {"name": "Three posts a week", "price": "$950 a month", "text": "With pictures and answers."},
+        {"name": "One day of photos", "price": "$700", "text": "Enough for two months."}
+      ]
+    },
+    "copywriter": {
+      "words": {
+        "heading": "Words that people finish",
+        "intro": "Websites, emails and the sign on the door.",
+        "ask line": "What is the text for, who reads it, and how long is it?",
+        "questions": "Do you use AI? Who owns the text?"
+      },
+      "items": [
+        {"name": "One page", "price": "$350", "text": "Two rounds of changes."},
+        {"name": "Whole site", "price": "from $2,200", "text": "Up to eight pages."},
+        {"name": "Fix it", "price": "$90 an hour", "text": "You send a text, I cut a third."}
+      ]
+    },
+    "web-designer": {
+      "words": {
+        "heading": "A site that you can change yourself",
+        "intro": "New sites, and old ones that need care.",
+        "ask line": "What should your site do? Do you have one now?",
+        "questions": "Do I own the site? Can people with a screen reader use it?"
+      },
+      "items": [
+        {"name": "Small site", "price": "from $2,800", "text": "Five pages, three weeks."},
+        {"name": "Shop", "price": "from $5,500", "text": "Up to 50 products."},
+        {"name": "Look after it", "price": "$90 a month", "text": "Updates and one hour of changes."}
+      ]
+    },
+    "software-developer": {
+      "words": {
+        "heading": "The program that your spreadsheet wants to be",
+        "intro": "Tools for the work that you do each day.",
+        "book": "Book a Call",
+        "go": "Ask for a call",
+        "ask line": "What do you do by hand today?",
+        "questions": "Who owns the code? What if you disappear?"
+      },
+      "items": [
+        {"name": "First screen", "price": "$6,000", "text": "Two weeks. Keep it or stop."},
+        {"name": "Build", "price": "$5,200 a week", "text": "By the week, you see it each Friday."},
+        {"name": "Keep it running", "price": "from $400 a month", "text": "Updates and a person to call."}
+      ]
+    },
+    "it-support": {
+      "words": {
+        "heading": "Someone who picks up",
+        "intro": "Computers, networks and the printer.",
+        "safety": "Do you think that someone got in? Pull the network cable, and leave the computer on.",
+        "book": "Book a Call",
+        "go": "Ask for a call",
+        "ask line": "What doesn't work, and for how long? Never send a password with this form.",
+        "questions": "How fast do you answer? Where are our backups?",
+        "safety heading": "Is it urgent?"
+      },
+      "items": [
+        {"name": "Each person", "price": "$85 a month", "text": "Help, updates and backups."},
+        {"name": "Security check", "price": "$950", "text": "You get a list, with the worst thing first."},
+        {"name": "New office", "price": "from $2,400", "text": "Network, phones, printers."}
+      ]
+    },
+    "ai-consultant": {
+      "words": {
+        "heading": "Let the machine do the copying",
+        "intro": "Find the task that wastes your week.",
+        "book": "Book a Call",
+        "go": "Ask for a call",
+        "ask line": "Which task takes too long? Please send no customer data with this form.",
+        "questions": "Where does our data go? What if it is wrong?"
+      },
+      "items": [
+        {"name": "One day with you", "price": "$1,400", "text": "We watch the work, then make a list."},
+        {"name": "First automation", "price": "from $4,000", "text": "One task, tested for a month."},
+        {"name": "Teach the team", "price": "$900", "text": "Half a day, with your own files."}
+      ]
+    },
+    "interior-designer": {
+      "words": {
+        "heading": "Your rooms, but finished",
+        "intro": "One room, or the whole house.",
+        "book": "Book a Visit",
+        "go": "Ask for a first visit",
+        "ask line": "Which room, who lives there, and what stays?",
+        "questions": "May I buy the things myself? Do you work with my old sofa?"
+      },
+      "items": [
+        {"name": "Two hours at home", "price": "$320", "text": "You get a plan for one room."},
+        {"name": "One room", "price": "from $1,800", "text": "Drawings, list and samples."},
+        {"name": "Sell your house", "price": "from $2,200", "text": "Ready for the photos in a week."}
+      ]
+    },
+    "translator": {
+      "words": {
+        "heading": "The same joke, in another language",
+        "intro": "Letters, websites, contracts and conversations.",
+        "ask line": "From which language to which, how many pages, and by when? Please don't send the document here.",
+        "questions": "Is it accepted by the office? How fast is a rush job?"
+      },
+      "items": [
+        {"name": "Text", "price": "$0.18 a word", "text": "Read by a second person."},
+        {"name": "Certified document", "price": "$45 a page", "text": "Birth, marriage, school."},
+        {"name": "Interpreter", "price": "$95 an hour", "text": "Court, clinic, meeting."}
+      ]
+    },
+    "market-researcher": {
+      "words": {
+        "heading": "Stop guessing. Ask people.",
+        "intro": "Interviews, surveys and your own numbers.",
+        "book": "Book a Call",
+        "go": "Ask for a call",
+        "ask line": "Which decision do you have to make?",
+        "questions": "Whom do you ask? May we listen in?"
+      },
+      "items": [
+        {"name": "Twelve interviews", "price": "$5,400", "text": "Three weeks, with quotes."},
+        {"name": "Survey", "price": "from $3,900", "text": "400 answers."},
+        {"name": "Your own numbers", "price": "$1,600", "text": "We read what you already have."}
+      ]
+    },
+    "virtual-assistant": {
+      "words": {
+        "heading": "Hand me the small things",
+        "intro": "Mail, calendar, travel and the form that you avoid.",
+        "book": "Book a Call",
+        "go": "Ask for a call",
+        "ask line": "What would you like to hand over? Never send a password with this form.",
+        "questions": "Which hours do you work? How do I give you access?"
+      },
+      "items": [
+        {"name": "Five hours a week", "price": "$190 a week", "text": "Monday to Friday."},
+        {"name": "Ten hours a week", "price": "$360 a week", "text": "With a phone number."},
+        {"name": "One messy job", "price": "Ask me", "text": "A price before I start."}
+      ]
+    },
+    "staffing-agency": {
+      "words": {
+        "heading": "The right person for the job",
+        "intro": "For people who look for work, and people who have it.",
+        "services": "Jobs and Services",
+        "book": "Book a Call",
+        "go": "Ask for a call",
+        "ask line": "Do you look for work, or for people? Which kind of work, and where?",
+        "questions": "Do workers pay you? How do you check people?",
+        "see services": "See the jobs"
+      },
+      "items": [
+        {"name": "Short-term help", "price": "by the hour", "text": "From one day."},
+        {"name": "Try, then hire", "price": "by the hour", "text": "Three months."},
+        {"name": "We search for you", "price": "% of the year", "text": "You pay when they start."}
+      ]
+    }
+  }
+}
