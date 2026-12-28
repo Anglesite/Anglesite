@@ -47,11 +47,11 @@ struct HomepageWriterTests {
     // DRIFT GUARD: each home page that the app can scaffold must still contain the exact strings
     // HomepageWriter replaces. If the template changes them, fill() would silently no-op
     // and ship template copy instead of the owner's content.
-    @Test("the home page of the template and of each theme pack has all its placeholders",
-          arguments: ["", "packs/astropaper/", "packs/astroplate/", "packs/astrowind/", "packs/cactus/", "packs/starfolio/"])
+    @Test("the home page of the template, of an EmDash site and of each theme pack has all its placeholders",
+          arguments: ["", "emdash/first-pages/", "packs/astropaper/", "packs/astroplate/", "packs/astrowind/", "packs/cactus/", "packs/starfolio/"])
     func realIndexAstroContainsAllPlaceholders(folder: String) throws {
-        let src = try String(contentsOf: Self.templateURL().appendingPathComponent("\(folder)src/pages/index.astro"), encoding: .utf8)
-        let placeholders = folder.isEmpty ? HomepageWriter.template : HomepageWriter.pack
+        let src = try String(contentsOf: Self.templateURL().appendingPathComponent(folder.hasSuffix("first-pages/") ? "\(folder)pages/index.astro" : "\(folder)src/pages/index.astro"), encoding: .utf8)
+        let placeholders = folder.hasPrefix("packs/") ? HomepageWriter.pack : HomepageWriter.template
         #expect(src.contains(placeholders.title))
         #expect(src.contains(placeholders.heading))
         #expect(src.contains(placeholders.description))

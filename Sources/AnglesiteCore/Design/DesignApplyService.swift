@@ -31,18 +31,23 @@ public struct DesignApplyInput: Sendable {
     /// such as one colour changed in Design Settings, so the brand log records designs, not
     /// every adjustment (#2555).
     public let recordsBrandEntry: Bool
+    /// The font that the applied theme brings. A site that lacks its files or its `@font-face`
+    /// rule gets them, or its headings would show in another font.
+    public let font: Theme.WebFont?
 
     /// Memberwise initializer — public so both design flows (theme wizard and interview) can
     /// build inputs from outside this file. `designContextMarkdown`/`productContextMarkdown`
     /// default to `nil` so existing call sites that don't render those documents are unaffected.
     public init(
         cssVars: [String: String], rationaleMarkdown: String?, brandSummary: String, sourceLabel: String,
-        designContextMarkdown: String? = nil, productContextMarkdown: String? = nil, recordsBrandEntry: Bool = true
+        designContextMarkdown: String? = nil, productContextMarkdown: String? = nil, recordsBrandEntry: Bool = true,
+        font: Theme.WebFont? = nil
     ) {
         self.cssVars = cssVars; self.rationaleMarkdown = rationaleMarkdown
         self.brandSummary = brandSummary; self.sourceLabel = sourceLabel
         self.designContextMarkdown = designContextMarkdown; self.productContextMarkdown = productContextMarkdown
         self.recordsBrandEntry = recordsBrandEntry
+        self.font = font
     }
 }
 
@@ -103,6 +108,8 @@ public enum DesignApplyService {
 
     /// The `Source/`-relative files ``apply(_:to:fileManager:)-(_,URL,_)`` may write for `input`, so a
     /// caller can snapshot them first (an accepted assistant theme is one ⌘Z step, #2330).
+    /// A theme's font files are left out: a snapshot holds text, and a font that nothing uses
+    /// changes nothing on the site.
     public static func relativePaths(writtenBy input: DesignApplyInput) -> [String] {
         var paths: [String] = []
         if !input.cssVars.isEmpty { paths.append(globalCSSRelativePath) }
@@ -157,9 +164,10 @@ public enum DesignApplyService {
             guard let original = try? String(contentsOf: cssURL, encoding: .utf8) else {
                 return .failure(.missingGlobalCSS)
             }
-            guard let updatedCSS = upsertRootVars(input.cssVars, in: original) else {
+            guard var updatedCSS = upsertRootVars(input.cssVars, in: original) else {
                 return .failure(.missingRootBlock)
             }
+            if let font = input.font { updatedCSS = addingFontFace(font, to: updatedCSS) }
             do {
                 try updatedCSS.write(to: cssURL, atomically: true, encoding: .utf8)
             } catch {
@@ -170,6 +178,9 @@ public enum DesignApplyService {
         var written: [String] = input.cssVars.isEmpty ? [] : [globalCSSRelativePath]
         var notices: [String] = []
         do {
+            if let font = input.font, !input.cssVars.isEmpty {
+                written += try installFiles(of: font, in: sourceDirectory, fileManager: fileManager)
+            }
             if let rationaleMarkdown = input.rationaleMarkdown {
                 let rationaleURL = sourceDirectory.appendingPathComponent(rationaleRelativePath)
                 try fileManager.createDirectory(at: rationaleURL.deletingLastPathComponent(), withIntermediateDirectories: true)
@@ -229,6 +240,44 @@ public enum DesignApplyService {
         }
 
         return .success(AppliedDesign(updatedVars: input.cssVars, writtenFiles: written, skippedNotices: notices))
+    }
+
+    /// `css` with the `@font-face` rule of `font` at its end, or unchanged when it has one for that
+    /// family. At the end, because an `@import` must stay ahead of every other rule.
+    static func addingFontFace(_ font: Theme.WebFont, to css: String) -> String {
+        let stripped = css.replacingOccurrences(of: #"/\*[\s\S]*?\*/"#, with: "", options: .regularExpression)
+        let family = NSRegularExpression.escapedPattern(for: font.family)
+        let rule = #"@font-face\s*\{[^}]*font-family\s*:\s*["']?\#(family)["']?\s*[;}]"#
+        guard stripped.range(of: rule, options: [.regularExpression, .caseInsensitive]) == nil else { return css }
+        return css + (css.hasSuffix("\n") ? "" : "\n") + """
+
+        /* The heading font of the theme. */
+        @font-face {
+          font-family: "\(font.family)";
+          src: url("\(font.file.replacingOccurrences(of: "public/", with: "/"))") format("woff2");
+          font-weight: \(font.weight);
+          font-display: swap;
+        }
+
+        """
+    }
+
+    /// Copies the files of `font` that the site doesn't have from the template.
+    ///
+    /// - Returns: The files that this wrote, relative to `Source/`.
+    private static func installFiles(
+        of font: Theme.WebFont, in sourceDirectory: URL, fileManager: FileManager
+    ) throws -> [String] {
+        guard let templateURL = font.templateURL else { return [] }
+        var written: [String] = []
+        for path in [font.file, font.license] {
+            let destination = sourceDirectory.appendingPathComponent(path)
+            guard !fileManager.fileExists(atPath: destination.path) else { continue }
+            try fileManager.createDirectory(at: destination.deletingLastPathComponent(), withIntermediateDirectories: true)
+            try fileManager.copyItem(at: templateURL.appendingPathComponent(path), to: destination)
+            written.append(path)
+        }
+        return written
     }
 
     /// Removes `docs/DESIGN.md` when it is a rationale Anglesite wrote (it starts with

@@ -4,6 +4,12 @@
     "displayName": "Neon",
     "description": "Spray paint by day, neon light by night",
     "bestFor": ["personal", "creative", "new-site"],
+    "font": {
+      "family": "Syne Mono",
+      "weight": "400 700",
+      "file": "public/fonts/SyneMono-Regular.woff2",
+      "license": "public/fonts/SyneMono-OFL.txt"
+    },
     "vars": {
       "color-primary": "#0a5bd3",
       "color-accent": "#c2186b",

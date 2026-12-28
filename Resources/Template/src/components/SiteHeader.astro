@@ -1,15 +1,16 @@
 ---
-// The site's name and the links to its first pages. A page that the owner deletes loses its link.
+// The site's name and the links to its first pages (`src/data/first-links.json`; an EmDash site has
+// its own). Only a page that the site has gets its link: the timeline comes with the first notes and
+// photos, and the owner can delete each page. An owner who sets up a menu gets that menu and not
+// these links.
 // The slot takes what BaseLayout has at the `<!-- anglesite:nav -->` anchor, such as the menu.
 import { readConfig } from "../../scripts/config";
+import firstLinks from "../data/first-links.json";
 import { hasPage } from "../lib/site-pages.ts";
 
 const siteName = readConfig("SITE_NAME") ?? "Home";
-const links = [
-  { path: "/blog/", label: "Blog" },
-  { path: "/about/", label: "About" },
-  { path: "/indiemark/", label: "IndieWeb" },
-].filter(({ path }) => hasPage(path));
+const hasMenu = [1, 2, 3, 4].some((n) => readConfig(`MENU_ITEM_${n}_LABEL`) && readConfig(`MENU_ITEM_${n}_PATH`));
+const links = hasMenu ? [] : firstLinks.filter(({ path }) => hasPage(path));
 const here = Astro.url.pathname;
 ---
 

@@ -27,6 +27,29 @@ public struct Theme: Sendable, Identifiable, Equatable {
         }
     }
 
+    /// A font that a theme brings, because a visitor's computer doesn't have it.
+    ///
+    /// A new site has the file and its `@font-face` rule from the template. A site that takes the
+    /// theme later, or one with a theme pack's own stylesheet, gets them from
+    /// ``DesignApplyService``.
+    public struct WebFont: Sendable, Equatable, Decodable {
+        /// The CSS family name, as the theme's `font-` values say it.
+        public let family: String
+        /// The rule's `font-weight`.
+        public let weight: String
+        /// The WOFF2 file, relative to the template and to a site's `Source/`.
+        public let file: String
+        /// The license text that stays beside the file.
+        public let license: String
+        /// The template that the files come from; `nil` for a catalog that was not read from one.
+        public internal(set) var templateURL: URL?
+
+        private enum CodingKeys: String, CodingKey { case family, weight, file, license }
+    }
+
+    /// The font that this theme brings, if any.
+    public let font: WebFont?
+
     /// Chooser category (`business|personal|blog|portfolio|organization`); `nil` = Blank
     /// (the base chassis in different palettes — all built-ins).
     public let category: String?
@@ -40,9 +63,10 @@ public struct Theme: Sendable, Identifiable, Equatable {
     /// Memberwise creation — normally themes come from ``ThemeCatalog/parse(themesJSON:)``, but
     /// tests build them directly.
     public init(id: String, name: String, blurb: String, swatch: [String], cssVars: [String: String],
-                category: String? = nil, pack: String? = nil, thumbnail: String? = nil, credit: Credit? = nil) {
+                category: String? = nil, pack: String? = nil, thumbnail: String? = nil, credit: Credit? = nil,
+                font: WebFont? = nil) {
         self.id = id; self.name = name; self.blurb = blurb; self.swatch = swatch; self.cssVars = cssVars
-        self.category = category; self.pack = pack; self.thumbnail = thumbnail; self.credit = credit
+        self.category = category; self.pack = pack; self.thumbnail = thumbnail; self.credit = credit; self.font = font
     }
 }
 
@@ -79,12 +103,13 @@ public struct ThemeCatalog: Sendable {
     /// file the template's `scripts/themes.ts` imports, so both sides share one source of truth.
     public static func load(templateURL: URL) throws -> ThemeCatalog {
         let url = templateURL.appendingPathComponent("scripts/themes.json")
-        return ThemeCatalog(themes: try parse(themesJSON: Data(contentsOf: url)))
+        return ThemeCatalog(themes: try parse(themesJSON: Data(contentsOf: url), templateURL: templateURL))
     }
 
     /// The shared catalog is an ordered JSON array of theme records; decoding preserves
     /// the array order (the first entry is the fallback default theme).
-    public static func parse(themesJSON data: Data) throws -> [Theme] {
+    /// `templateURL` is where a theme's font files come from.
+    public static func parse(themesJSON data: Data, templateURL: URL? = nil) throws -> [Theme] {
         struct Record: Decodable {
             let id: String
             let displayName: String
@@ -95,9 +120,12 @@ public struct ThemeCatalog: Sendable {
             let pack: String?
             let thumbnail: String?
             let credit: Theme.Credit?
+            let font: Theme.WebFont?
         }
         return try JSONDecoder().decode([Record].self, from: data).map { record in
-            Theme(
+            var font = record.font
+            font?.templateURL = templateURL
+            return Theme(
                 id: record.id,
                 name: record.displayName,
                 blurb: record.description,
@@ -106,7 +134,8 @@ public struct ThemeCatalog: Sendable {
                 category: record.category,
                 pack: record.pack,
                 thumbnail: record.thumbnail,
-                credit: record.credit
+                credit: record.credit,
+                font: font
             )
         }
     }

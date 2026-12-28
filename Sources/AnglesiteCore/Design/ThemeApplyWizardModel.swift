@@ -473,7 +473,8 @@ public final class ThemeApplyWizardModel: Identifiable {
                     businessType: businessType,
                     siteType: SiteConfigValues.siteType(sourceDirectory: package.sourceURL),
                     audienceAndIntentNotes: []
-                )
+                ),
+                font: theme.font
             )
             await finish(DesignApplyService.apply(input, to: package))
         case .freedesignmd:

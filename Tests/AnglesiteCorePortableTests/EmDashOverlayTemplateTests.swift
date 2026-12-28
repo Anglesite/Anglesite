@@ -62,6 +62,37 @@ struct EmDashOverlayTemplateTests {
         #expect(o["overrides"] as? NSDictionary == t["overrides"] as? NSDictionary)
     }
 
+    @Test("the first pages point to the articles, and are the template's in all else")
+    func firstPagesPointToTheArticles() throws {
+        func text(_ root: URL, _ path: String) throws -> String {
+            try String(contentsOf: root.appendingPathComponent(path), encoding: .utf8)
+        }
+        let firstPages = Self.overlay.appendingPathComponent(EmDashScaffold.firstPagesDirectoryName)
+        for (path, pairs) in [
+            "pages/index.astro": [("<a href=\"/blog/\">Read the blog</a>", "<a href=\"/articles/\">Read the articles</a>")],
+            "data/first-links.json": [("/blog/", "/articles/"), ("Blog", "Articles")],
+        ] {
+            let expected = try pairs.reduce(text(Self.template, "src/\(path)")) {
+                $0.replacingOccurrences(of: $1.0, with: $1.1)
+            }
+            #expect(try text(firstPages, path) == expected, "\(path)")
+        }
+        // The app writes no posts on an EmDash site, so the blog's note can't tell the owner to.
+        let note = try text(firstPages, "owner-notes/blog.md")
+        #expect(note.contains("Open EmDash"))
+        #expect(!note.contains("New Post") && !note.contains("Publish Post"))
+        let site = FileManager.default.temporaryDirectory.appendingPathComponent("first-pages-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: site) }
+        try FileManager.default.createDirectory(at: site, withIntermediateDirectories: true)
+        try Data().write(to: site.appendingPathComponent("astro.config.ts"))
+        try EmDashScaffold.applyTemplateOverlay(templateURL: Self.template, siteDirectory: site)
+        #expect(try text(site, "src/owner-notes/blog.md") == note)
+        #expect(!FileManager.default.fileExists(atPath: site.appendingPathComponent("first-pages").path))
+        // The owner changes these, so the app must never put them back.
+        let kept = Set(TemplateScriptsManifest.emdashOverlayFiles(templateRoot: Self.template).map(\.sitePath))
+        #expect(kept.isDisjoint(with: ["src/pages/index.astro", "src/data/first-links.json", "src/owner-notes/blog.md"]))
+    }
+
     @Test("the overlay's scripts are the template's, apart from build output and tests")
     func scriptsTrackTemplate() throws {
         let t = Self.section(try Self.json(Self.template.appendingPathComponent("package.json")), "scripts")

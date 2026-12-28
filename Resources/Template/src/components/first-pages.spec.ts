@@ -50,6 +50,37 @@ describe("the first pages' blocks", () => {
   });
 });
 
+describe("the header", () => {
+  async function header(config: Record<string, string>): Promise<string> {
+    vi.resetModules();
+    vi.doMock("../../scripts/config", async (original) => ({
+      ...(await original<object>()),
+      readConfig: (key: string) => config[key],
+    }));
+    try {
+      return await render("SiteHeader");
+    } finally {
+      vi.doUnmock("../../scripts/config");
+      vi.resetModules();
+    }
+  }
+
+  it("links to the first pages", async () => {
+    const html = await header({ SITE_NAME: "Blue Bottle" });
+    expect(html).toContain("Blue Bottle");
+    for (const path of ["/blog/", "/timeline/", "/about/", "/indiemark/"]) expect(html).toContain(`href="${path}"`);
+    expect(findings(html)).toEqual([]);
+  });
+
+  it("leaves its links out when the owner has a menu", async () => {
+    const html = await header({ MENU_ITEM_2_LABEL: "Prices", MENU_ITEM_2_PATH: "/prices/" });
+    expect(html).toContain('href="/"');
+    expect(html).not.toContain("/blog/");
+    // A label with no address gives no menu.
+    expect(await header({ MENU_ITEM_1_LABEL: "Prices" })).toContain("/blog/");
+  });
+});
+
 describe("the notes for the owner", () => {
   it("each file is on its page", () => {
     expect(readdirSync("src/owner-notes").sort()).toEqual(Object.keys(NOTES).map((name) => `${name}.md`).sort());
