@@ -306,7 +306,7 @@
       gap: 0;
     }
 
-    .hero-text {
+    .hero:has(> .hero-image) > .hero-text {
       grid-column: 1 / 9;
       grid-row: 1;
       padding-inline-end: 9rem;

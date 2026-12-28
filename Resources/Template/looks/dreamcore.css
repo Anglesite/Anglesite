@@ -222,7 +222,7 @@
       }
     }
 
-    .hero-text {
+    .hero:has(> .hero-image) > .hero-text {
       position: relative;
       margin-block-start: -1.25rem;
       padding-inline: var(--look-gutter);
@@ -252,11 +252,11 @@
       grid-column: span 2;
 
       &:nth-child(3n + 1) {
-        translate: 0 2rem;
+        margin-block-start: 2rem;
       }
 
       &:nth-child(3n) {
-        translate: 0 4rem;
+        margin-block-start: 4rem;
       }
 
       &:nth-child(3n + 1):last-child {
@@ -271,7 +271,6 @@
 
     .card-grid {
       align-items: start;
-      padding-block-end: 4.4rem;
     }
 
     .section > .contact-form {

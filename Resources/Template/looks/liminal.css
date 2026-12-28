@@ -79,8 +79,7 @@
     position: relative;
   }
 
-  .neon-sign + .hero,
-  .hero-text {
+  :is(.neon-sign + .hero, .hero:has(> .hero-image) > .hero-text) {
     z-index: 1;
     max-width: 45rem;
     margin: -4.4rem auto 0;
@@ -93,7 +92,7 @@
     }
   }
 
-  .hero-text {
+  .hero:has(> .hero-image) > .hero-text {
     position: relative;
     width: calc(100% - 2rem);
   }

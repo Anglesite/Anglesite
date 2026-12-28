@@ -309,7 +309,7 @@
       }
     }
 
-    .hero-text {
+    .hero:has(> .hero-image) > .hero-text {
       margin-inline-start: -1.9rem;
       padding-inline-start: 4.6rem;
 
