@@ -35,6 +35,7 @@ Architecture decision records (ADRs): specs named `…-decision.md` / `…-decis
 
 | Date | Title | Issue | Status |
 |---|---|---|---|
+| 2026-12-27 | [Help for each industry](2026-12-27-industry-help-design.md) | — | current |
 | 2026-12-25 | [Spike: what the Siri AI Developer Preview offers Anglesite (27.3)](2026-12-25-siri-ai-developer-preview-spike.md) | [#2188](https://github.com/Anglesite/Anglesite/issues/2188), [#128](https://github.com/Anglesite/Anglesite/issues/128), [#235](https://github.com/Anglesite/Anglesite/issues/235), [#237](https://github.com/Anglesite/Anglesite/issues/237), [#239](https://github.com/Anglesite/Anglesite/issues/239), [#357](https://github.com/Anglesite/Anglesite/issues/357), [#1432](https://github.com/Anglesite/Anglesite/issues/1432), [#2604](https://github.com/Anglesite/Anglesite/issues/2604) | current |
 | 2026-12-01 | [Going back to an earlier published version](2026-12-01-going-back-to-an-earlier-published-version.md) | [#2213](https://github.com/Anglesite/Anglesite/issues/2213), [#357](https://github.com/Anglesite/Anglesite/issues/357), [#2212](https://github.com/Anglesite/Anglesite/issues/2212), [#2211](https://github.com/Anglesite/Anglesite/issues/2211), [#2255](https://github.com/Anglesite/Anglesite/issues/2255), [#72](https://github.com/Anglesite/Anglesite/issues/72) | draft |
 | 2026-10-01 | [Worker error reports — privacy review](2026-10-01-worker-issues-privacy-review.md) | [#2095](https://github.com/Anglesite/Anglesite/issues/2095) | draft |

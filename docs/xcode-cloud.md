@@ -44,7 +44,8 @@ Everything else the app build needs is already handled without Xcode Cloud-speci
   the resulting build's local-container preview won't work.)
 - **JS engine build** (`scripts/build-wysiwyg-engine.sh`) and **Help index build**
   (`scripts/build-help-index.sh`) are both best-effort: they warn and exit `0` when `npm`/`hiutil`
-  isn't available, rather than failing the build.
+  isn't available, rather than failing the build. The one exception: a Release build stops when
+  the Help Book's industry pages can't be built (`scripts/build-industry-help.py`, needs `python3`).
 
 ## One-time setup (Xcode / App Store Connect)
 
