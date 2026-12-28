@@ -48,6 +48,7 @@ extension SiteToolbarItemID {
         case .publishStatus: String(localized: "Publish Status")
         case .setupTasks: String(localized: "Setup Tasks")
         case .pageWeight: String(localized: "Page Weight")
+        case .previewAppearance: String(localized: "Preview Appearance")
         }
     }
 }
