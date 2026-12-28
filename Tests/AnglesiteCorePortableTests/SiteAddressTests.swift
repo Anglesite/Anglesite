@@ -111,7 +111,10 @@ struct SiteAddressTests {
         #expect(PublishedHeaders.load(from: config) == nil)
         #expect(try value("SITE_URL", site) == "https://example.com")
 
-        // The upload finished, so the version is live, but its output has no URL.
+        // The upload finished, so the version is live, but its output has no URL. That counts as
+        // published, also when it is the site's first time.
+        try await SiteConfigStore(configDirectory: config).update { $0.workerDeployed = nil }
+        #expect(await !PublishStatus.hasBeenPublished(configDirectory: config))
         let noURL = EmDashDeployTargetTests.FakeExecutor(
             ["deploy": .init(exitCode: 0, output: "Deployed news")], headers: "/*\n  X-Frame-Options: SAMEORIGIN\n")
         guard case .failed = await target.publish(context: DeployTargetContext(
@@ -119,6 +122,7 @@ struct SiteAddressTests {
             baseEnvironment: [:], executor: noURL, onDomainAttach: nil, onMarkdownForAgents: nil, onProgress: nil))
         else { Issue.record("expected a failure"); return }
         #expect(PublishedHeaders.load(from: config) == "/*\n  X-Frame-Options: SAMEORIGIN\n")
+        #expect(await PublishStatus.hasBeenPublished(configDirectory: config))
     }
 
     @Test("the values a publish wrote reach the next publish's checkout, uncommitted; the owner's edits don't")
