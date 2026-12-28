@@ -15,13 +15,15 @@ const { hours, address, directions, telephone, call } = visitInfo(details);
 const business = localBusiness(details, new URL("/", Astro.site ?? Astro.url).href);
 const empty = hours.length === 0 && !address && !telephone;
 // Only the owner sees this line, in the preview.
-const missing = [hours.length === 0 && "hours", !address && "address", !telephone && "phone number"].filter(Boolean);
+const missing = new Intl.ListFormat("en").format(
+  [hours.length === 0 && "hours", !address && "address", !telephone && "phone number"].filter((name) => name !== false),
+);
 ---
 
 {business && <Schema item={business as any} />}
 {
-  import.meta.env.DEV && missing.length > 0 && (
-    <p>Open Website Settings, and add your {missing.join(" and ")} under Business Details. Only you see this line.</p>
+  import.meta.env.DEV && missing && (
+    <p>Open Website Settings, and add your {missing} under Business Details. Only you see this line.</p>
   )
 }
 {

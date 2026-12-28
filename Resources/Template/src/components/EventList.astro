@@ -15,21 +15,28 @@ import { siteTimeZone } from "../../scripts/config.ts";
 interface Props {
   /** Only the next events, this many, and none of the past ones. */
   next?: number;
+  /** A heading above the coming events, where the page has other parts too. */
+  heading?: string;
+  /** What visitors read while nothing is planned. */
+  empty?: string;
 }
 
-const { next } = Astro.props;
+const { next, heading: comingHeading, empty = "Nothing is planned right now." } = Astro.props;
 const timeZone = siteTimeZone();
 const entries = await getCollection("events", ({ data }) => (import.meta.env.PROD ? !data.draft : true));
 const events = entries.map((entry) => ({ id: entry.id, data: eventData(entry) }));
 const { coming, past } = splitEvents(events, new Date(), timeZone);
 const lists = next === undefined
-  ? [{ events: coming }, { heading: "Past events", events: past }]
-  : [{ events: coming.slice(0, next) }];
+  ? [{ heading: comingHeading, events: coming }, { heading: "Past events", events: past }]
+  : [{ heading: comingHeading, events: coming.slice(0, next) }];
 ---
 
 {
   coming.length === 0 && (
-    <p>{import.meta.env.DEV ? "Add an event with Page ▸ Collections, and it shows here." : "Nothing is planned right now."}</p>
+    <section class="section events">
+      {comingHeading && <h2>{comingHeading}</h2>}
+      <p>{import.meta.env.DEV ? "Add an event with Page ▸ Collections, and it shows here." : empty}</p>
+    </section>
   )
 }
 {
@@ -66,9 +73,11 @@ const lists = next === undefined
     margin-block-end: calc(var(--spacing-unit) * 3);
   }
 
-  :where(.card-grid) {
+  /* For a site whose own stylesheet has no card grid, such as an older one. This has no weight, so the
+     rule of a theme or of the site wins. */
+  :global(:where(ul.card-grid)) {
     display: grid;
-    gap: calc(var(--spacing-unit) * 5);
+    gap: calc(var(--spacing-unit) * 4);
     list-style: none;
     padding: 0;
   }

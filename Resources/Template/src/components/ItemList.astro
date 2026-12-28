@@ -13,12 +13,21 @@ import { groupItems } from "../lib/items.ts";
 interface Props {
   /** The sections that come first, in this order. The others follow (`groupItems`). */
   sections?: string[];
+  /** Only the first items, this many, in one list under this heading: for a home page. */
+  heading?: string;
+  limit?: number;
+  /** What visitors read while there is nothing in the list. */
+  empty?: string;
 }
 
-const { sections } = Astro.props;
+const { sections, heading, limit, empty = "There is nothing here yet." } = Astro.props;
 const entries = await getCollection("items", ({ data }) => (import.meta.env.PROD ? !data.draft : true));
+const sorted = groupItems(entries, sections);
+const shown = heading === undefined || entries.length === 0
+  ? sorted
+  : [{ name: heading, items: sorted.flatMap(({ items }) => items).slice(0, limit) }];
 const groups = await Promise.all(
-  groupItems(entries, sections).map(async ({ name, items }) => ({
+  shown.map(async ({ name, items }) => ({
     name,
     items: await Promise.all(items.map(async (item) => ({ item, Content: (await render(item)).Content }))),
   })),
@@ -27,7 +36,10 @@ const groups = await Promise.all(
 
 {
   groups.length === 0 ? (
-    <p>{import.meta.env.DEV ? "Add an item with Page ▸ New Item…, and it shows here." : "There is nothing here yet."}</p>
+    <section class="section items">
+      {heading && <h2>{heading}</h2>}
+      <p>{import.meta.env.DEV ? "Add an item with Page ▸ New Item…, and it shows here." : empty}</p>
+    </section>
   ) : (
     groups.map(({ name, items }) => (
       <section class="section items">
@@ -60,9 +72,11 @@ const groups = await Promise.all(
     margin-block-end: calc(var(--spacing-unit) * 3);
   }
 
-  :where(.card-grid) {
+  /* For a site whose own stylesheet has no card grid, such as an older one. This has no weight, so the
+     rule of a theme or of the site wins. */
+  :global(:where(ul.card-grid)) {
     display: grid;
-    gap: calc(var(--spacing-unit) * 5);
+    gap: calc(var(--spacing-unit) * 4);
     list-style: none;
     padding: 0;
   }

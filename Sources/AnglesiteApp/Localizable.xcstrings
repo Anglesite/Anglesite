@@ -511,6 +511,9 @@
     "A few questions so copy suggestions sound like you. Leave anything blank to skip it." : {
 
     },
+    "A few pages for you to fill in." : {
+
+    },
     "A file loaded from another service isn't checked for tampering before it runs." : {
 
     },
@@ -591,6 +594,12 @@
 
     },
     "A team, in EmDash" : {
+
+    },
+    "A website for a team of writers" : {
+
+    },
+    "A ready-made design with pages of its own." : {
 
     },
     "ACP Agents" : {
@@ -2384,6 +2393,9 @@
     "Bluesky was skipped. Sign in there again, and your next publish sends what was skipped." : {
 
     },
+    "Blank website" : {
+
+    },
     "Body" : {
 
     },
@@ -2923,9 +2935,6 @@
     "Choose a License" : {
 
     },
-    "Choose a Template" : {
-
-    },
     "Choose a WordPress export (WXR) file to import." : {
 
     },
@@ -2951,6 +2960,9 @@
 
     },
     "Choose a video file, such as an MP4 or MOV file." : {
+
+    },
+    "Choose a Theme" : {
 
     },
     "Choose an Anglesite site package." : {
@@ -5869,6 +5881,9 @@
     "Next, Anglesite publishes your site and checks it. Nothing moves until you start the move yourself." : {
 
     },
+    "Next" : {
+
+    },
     "No AI company currently honors this standard; it records your terms — the license and AI usage settings above — in machine-readable form (rsl.xml, a robots.txt License: line, and a matching Link header)." : {
 
     },
@@ -6046,9 +6061,6 @@
     "No theme matches your search." : {
       "comment" : "Theme chooser: shown in place of the themes."
     },
-    "No themes in this category yet" : {
-
-    },
     "No themes were available, so the site uses the default look." : {
 
     },
@@ -6065,6 +6077,9 @@
 
     },
     "No website details" : {
+
+    },
+    "No kind of website matches your search. Try another word, or start with a blank website." : {
 
     },
     "Nobody can open this draft, because it has no link." : {
@@ -7702,6 +7717,9 @@
     "Search themes" : {
       "comment" : "Theme chooser: the search field over the pictures of the themes."
     },
+    "Search kinds of websites" : {
+
+    },
     "Search, price, and register a domain through Cloudflare." : {
 
     },
@@ -8324,6 +8342,9 @@
     "Started installing" : {
 
     },
+    "Starters" : {
+
+    },
     "Starting your test…" : {
 
     },
@@ -8744,6 +8765,9 @@
 
     },
     "The file is unchanged." : {
+
+    },
+    "The first pages for your kind of site weren't added, so the site starts with a blank page." : {
 
     },
     "The folder you chose is unchanged." : {
@@ -9770,6 +9794,9 @@
     "What we've learned" : {
 
     },
+    "What is your website for?" : {
+
+    },
     "What's New in Anglesite" : {
 
     },
@@ -9906,6 +9933,9 @@
 
     },
     "You can still chat." : {
+
+    },
+    "You can change it later." : {
 
     },
     "You can't undo a move" : {
