@@ -1078,6 +1078,7 @@ final class ComponentEditorModel {
     /// use this to avoid compounding a failure and to know a fresh `model` is available.
     @discardableResult
     private func applyComponentStyleEdit(_ message: EditMessage) async -> Bool {
+        await PublicPhoneNumbers(sourceDirectory: context.sourceRoot).recordTyped(in: message)
         guard await applyReportingReply(message) != nil else { return false }
         // Not undoable, so older undo steps now carry a stale content hash.
         undoCoordinator.invalidateAll()
@@ -1126,6 +1127,7 @@ final class ComponentEditorModel {
     /// Applies a structure write and, when the sidecar's reply carries its reversal, registers it
     /// as one undo step named `actionName`. Returns the applied reply, or `nil`.
     private func applyUndoable(_ message: EditMessage, actionName: String) async -> EditReply? {
+        await PublicPhoneNumbers(sourceDirectory: context.sourceRoot).recordTyped(in: message)
         guard let reply = await applyReportingReply(message) else { return nil }
         if let inverse = Self.wireInverse(of: reply), let component = message.component {
             undoCoordinator.registerApplied(

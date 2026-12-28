@@ -102,6 +102,8 @@ const CONFIG_FILE = join(process.cwd(), ".site-config");
 const ANGLESITE_CONFIG_FILE = join(process.cwd(), "anglesite.json");
 /** The site's identity, which `Hcard.astro` shows in the footer (`src/lib/profile.ts`). */
 const PROFILE_PATH = "src/data/profile.json";
+/** The phone numbers that the owner typed in Anglesite, or allowed after this check found them. */
+const PUBLIC_PHONES_PATH = "public-phone-numbers.json";
 const SOURCE_CONTENT_DIR = join(process.cwd(), "src", "content");
 
 async function* walk(dir: string): AsyncGenerator<string> {
@@ -1223,19 +1225,41 @@ const VENDORED_PII_CATEGORIES = new Set(["pii-email", "pii-phone"]);
  * `checkPII` for one public file, with the vendored relaxation applied: a chunk the build manifest
  * lists as wholly dependency code (EmDash's admin UI) skips the email and phone patterns, which
  * match its placeholder addresses and minified numeric constants. Its SSN check, and every other
- * check, still run. `published` is what `profileContacts` read from the site's profile.
+ * check, still run. `published` is what `profileContacts` and `publicPhones` read from the site.
  */
 export function checkPublicPII(content: string, rel: string, vendored: boolean, published?: PublishedContacts): Issue[] {
   const issues = checkPII(content, rel, published);
   if (vendored) return issues.filter((i) => !VENDORED_PII_CATEGORIES.has(i.category));
-  return issues.map((i) => (PUBLIC_CONTACT_REMEDIATIONS[i.category] ? { ...i, remediation: PUBLIC_CONTACT_REMEDIATIONS[i.category] } : i));
+  return issues.map((i) => {
+    const remediation = PUBLIC_CONTACT_REMEDIATIONS[i.category];
+    if (remediation === undefined) return i;
+    return { ...i, remediation, ...(i.category === "pii-phone" ? { fix: "allow-phone" as const } : {}) };
+  });
 }
 
 /** How the owner says an address or a number is meant to be public. */
 const PUBLIC_CONTACT_REMEDIATIONS: Record<string, string | undefined> = {
   "pii-email": `If you want everyone to see this address, open Website ▸ Website Settings… and enter it under Business Details.`,
-  "pii-phone": `If you want everyone to see this number, open Website ▸ Website Settings… and enter it under Business Details.`,
+  "pii-phone": `If you want everyone to see this number, choose Allow This Number in the message about this publish. Anglesite allows a number by itself when you type it on a page.`,
 };
+
+/**
+ * The phone numbers in `public-phone-numbers.json`: an array of them, compared by their last ten
+ * digits. The app adds a number that the owner types on a page or allows after this check found it.
+ * It doesn't add one that an import, a sync or the assistant brought in, so those still stop a
+ * publish. A list that is missing or doesn't parse allows nothing.
+ */
+export function publicPhones(raw: string | null): Set<string> {
+  let list: unknown = null;
+  try {
+    list = raw === null ? null : JSON.parse(raw);
+  } catch {
+    // Not JSON: nothing is allowed.
+  }
+  if (!Array.isArray(list)) return new Set();
+  const digits = list.filter((entry) => typeof entry === "string").map((entry) => entry.replace(/\D/g, ""));
+  return new Set(digits.filter((entry) => entry.length >= 10).map((entry) => entry.slice(-10)));
+}
 
 /**
  * The email and phone number in the site's profile (`src/data/profile.json`). The owner put them
@@ -1502,7 +1526,9 @@ async function scan(): Promise<Issue[]> {
   let controlHtmlContent: string | null = null;
   let variantHtmlContent: string | null = null;
 
-  const published = profileContacts(await readOrNull(join(process.cwd(), PROFILE_PATH)));
+  const profile = profileContacts(await readOrNull(join(process.cwd(), PROFILE_PATH)));
+  const allowedPhones = publicPhones(await readOrNull(join(process.cwd(), PUBLIC_PHONES_PATH)));
+  const published = { ...profile, phones: new Set([...profile.phones, ...allowedPhones]) };
   const relPaths: string[] = [];
 
   for await (const file of walk(publicDir)) {

@@ -203,7 +203,7 @@ public struct PublishChanges: Equatable, Sendable {
             if name.contains(".test.") || name.contains(".spec.") { return true }
             if parts.count == 1 {
                 return name.hasSuffix(".md") || [
-                    "blocks.manifest.json", "keystatic.config.ts", "tsconfig.json", "vitest.astro.config.ts",
+                    "blocks.manifest.json", "keystatic.config.ts", PublicPhoneNumbers.relativePath, "tsconfig.json", "vitest.astro.config.ts",
                     "vitest.config.ts",
                 ].contains(name)
             }

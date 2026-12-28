@@ -893,10 +893,19 @@
     "Allow" : {
 
     },
+    "Allow %@" : {
+
+    },
     "Allow apps with a less secure sign-in" : {
 
     },
+    "Allow This Number…" : {
+
+    },
     "Allowed MX hosts" : {
+
+    },
+    "Allowed. This number no longer stops a publish." : {
 
     },
     "Already on your site" : {
@@ -950,6 +959,9 @@
     "Anglesite can't share a draft of a site that uses EmDash yet. EmDash adds the articles when someone opens a page, so a copy of the site doesn't have them." : {
 
     },
+    "Anglesite couldn't allow this number. Try again." : {
+
+    },
     "Anglesite couldn't check whether %@ renews automatically." : {
 
     },
@@ -957,6 +969,9 @@
 
     },
     "Anglesite couldn't find a Cloudflare account for this sign-in. Your EmDash sites are unchanged. In Settings ▸ Advanced, sign in with the account that has your EmDash site. Then click Try Again." : {
+
+    },
+    "Anglesite couldn't find this number in your site's files. Choose Show the Page, then type the number there yourself or delete it." : {
 
     },
     "Anglesite couldn't finish forwarding for %@." : {
@@ -2518,6 +2533,9 @@
 
     },
     "Email address" : {
+
+    },
+    "Everyone can read a number that you allow, on every page of your site." : {
 
     },
     "Everyone can see these on your site. Fill in only what you want visitors to have." : {
@@ -4901,6 +4919,9 @@
 
     },
     "Importing…" : {
+
+    },
+    "In %@" : {
 
     },
     "In Apple Business, open Settings, then Domains, then Add Domain. Choose Copy next to the code." : {
@@ -7451,6 +7472,9 @@
 
     },
     "Show" : {
+
+    },
+    "Shows the phone number, and lets you make it public." : {
 
     },
     "Sign in again in Settings ▸ Advanced, then try again." : {

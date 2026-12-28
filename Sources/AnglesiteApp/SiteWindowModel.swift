@@ -2361,6 +2361,32 @@ final class SiteWindowModel {
         return outcome
     }
 
+    /// "Allow This Number…" on a phone number that stopped a publish or a backup.
+    @MainActor
+    var phoneNumberActions: AllowPhoneNumberButton.Actions? {
+        guard let site else { return nil }
+        let numbers = PublicPhoneNumbers(sourceDirectory: site.sourceDirectory)
+        return .init(
+            find: { excerpt in
+                await Task.detached(priority: .userInitiated) { numbers.candidates(excerpt: excerpt) }.value
+            },
+            allow: { candidate in
+                do {
+                    let isAllowed = try await numbers.allow(candidate.digits)
+                    // Not the number: the log can leave the Mac in a bug report.
+                    await LogCenter.shared.append(
+                        source: "safety-check", stream: isAllowed ? .stdout : .stderr,
+                        text: "Allow This Number: a number in \(candidate.file) \(isAllowed ? "is now public" : "wasn't added")")
+                    return isAllowed
+                } catch {
+                    await LogCenter.shared.append(
+                        source: "safety-check", stream: .stderr,
+                        text: "Allow This Number: couldn't change \(PublicPhoneNumbers.relativePath): \(error)")
+                    return false
+                }
+            })
+    }
+
     /// Asks the preview page to find, mark and select the finding (#2306). The page never returns
     /// the value, so the log line records only what was found.
     @MainActor

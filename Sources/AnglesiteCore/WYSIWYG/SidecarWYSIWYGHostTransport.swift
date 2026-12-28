@@ -8,6 +8,7 @@ public actor SidecarWYSIWYGHostTransport: WYSIWYGServerInvertibleTransport {
     private let path: String
     private let pageModelClient: PageModelClient
     private let editRouter: any EditRouter
+    private let phoneNumbers: PublicPhoneNumbers?
     private var listeners: [UUID: @Sendable (BlockModel) -> Void] = [:]
     /// The current model's real root-fragment id (`PageModel.tree.id`, e.g. `"n0"`) —
     /// substituted for the app-side `rootParentID` sentinel when translating an `Op` (final-review
@@ -18,7 +19,13 @@ public actor SidecarWYSIWYGHostTransport: WYSIWYGServerInvertibleTransport {
     /// though the sidecar's root id is, in practice, deterministically stable.
     private var rootId: BlockId
 
-    public init(path: String, pageModelClient: PageModelClient, editRouter: any EditRouter, rootId: BlockId) {
+    /// - Parameter phoneNumbers: The site's public phone numbers, for a transport that carries what
+    ///   the owner types. `nil` for edits that something else makes, such as a Siri request.
+    public init(
+        path: String, pageModelClient: PageModelClient, editRouter: any EditRouter, rootId: BlockId,
+        phoneNumbers: PublicPhoneNumbers? = nil
+    ) {
+        self.phoneNumbers = phoneNumbers
         self.path = path
         self.pageModelClient = pageModelClient
         self.editRouter = editRouter
@@ -47,6 +54,9 @@ public actor SidecarWYSIWYGHostTransport: WYSIWYGServerInvertibleTransport {
                 insertBlockContent = block
             }
         }
+        // Before the edit, while the file still has its old text: and the site can publish by itself
+        // as soon as the edit is saved.
+        await phoneNumbers?.recordTyped(in: message, block: insertBlockContent)
         return await applyMessageAndAdapt(
             message, insertBlockContent: insertBlockContent, noInverseMessage: noInverseMessage, requestId: envelope.id)
     }
