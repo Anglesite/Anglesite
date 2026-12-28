@@ -2,6 +2,7 @@
 import { getCollection } from "astro:content";
 import BaseLayout from "../../layouts/BaseLayout.astro";
 import DraftBadge from "../../components/DraftBadge.astro";
+import { hasPage } from "../../lib/site-pages.ts";
 import { typeset } from "../../../scripts/typography.ts";
 
 const posts = (
@@ -11,7 +12,7 @@ const posts = (
 
 <BaseLayout title="Blog" description="Read the latest posts and updates.">
   <h1>Blog</h1>
-  <p><a href="/blog/rss.xml">Subscribe (RSS)</a> · <a href="/search/">Search the archive</a></p>
+  <p><a href="/blog/rss.xml">Subscribe (RSS)</a>{hasPage("/search/") && <> · <a href="/search/">Search the archive</a></>}</p>
   {
     posts.length === 0 ? (
       <p>No posts yet. Add a Markdown file in <code>src/content/blog/</code> to get started.</p>

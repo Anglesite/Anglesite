@@ -4,6 +4,7 @@
 // (the same singleton Hcard.astro reads) and appear only once it exists — a brand-new site
 // shows just its subscribe links rather than placeholder profiles pointing nowhere.
 import { siteProfile, profileExists } from "../lib/profile.ts";
+import { hasPage } from "../lib/site-pages.ts";
 
 const profile = profileExists() ? siteProfile() : undefined;
 const homepage = typeof profile?.url === "string" && profile.url.length > 0 ? profile.url : undefined;
@@ -16,7 +17,7 @@ const email = typeof profile?.email === "string" && profile.email.length > 0 ? p
     {homepage && <li><a rel="me" href={homepage}>Homepage</a></li>}
     {email && <li><a rel="me" href={`mailto:${email}`}>Email</a></li>}
     <li><a href="/rss.xml">RSS</a></li>
-    <li><a href="/blogroll/">Blogroll</a></li>
+    {hasPage("/blogroll/") && <li><a href="/blogroll/">Blogroll</a></li>}
   </ul>
 </section>
 

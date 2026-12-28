@@ -600,11 +600,15 @@ enum SiteActions {
                                                problems: extractionProblems + downloadProblems)
                 let sourceDirectory = site.sourceDirectory
                 let configDirectory = site.configDirectory
+                let templateURL = context.templateURL
                 let report = try await Task.detached {
-                    try ImportTransform.run(
+                    let report = try ImportTransform.run(
                         resolved: resolved, assets: assets, assetsDirectory: assetsDirectory,
                         sourceDirectory: sourceDirectory, configDirectory: configDirectory,
                         now: now, onStep: { _ in })
+                    // The lists for the post types that came with the import.
+                    try SitePageSets.addNeeded(sourceDirectory: sourceDirectory, templateDirectory: templateURL)
+                    return report
                 }.value
 
                 try await commitGit(site.sourceDirectory)

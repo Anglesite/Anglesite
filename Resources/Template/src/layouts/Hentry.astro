@@ -7,6 +7,7 @@ import { ownerName } from "../lib/profile.ts";
 import { licenseFor } from "../lib/licensing-data.ts";
 import { shareImageIn } from "../lib/share-image.ts";
 import { tagSlug } from "../lib/tags.ts";
+import { hasPage } from "../lib/site-pages.ts";
 import BaseLayout from "./BaseLayout.astro";
 import SyndicationLinks from "../components/SyndicationLinks.astro";
 import DraftBadge from "../components/DraftBadge.astro";
@@ -134,7 +135,9 @@ const repostCite = cited(d.repostOf);
             tag — it's the mf2 `p-category` value and must remain human-readable. The trailing
             slash matches this site's directory-style build output (see `blog/index.astro`'s
             `/blog/${post.id}/` links). */}
-        {tags.map((t) => <li><a class="p-category" href={`/tags/${tagSlug(t)}/`}>{t}</a></li>)}
+        {tags.map((t) => (
+          <li>{hasPage("/tags/") ? <a class="p-category" href={`/tags/${tagSlug(t)}/`}>{t}</a> : <span class="p-category">{t}</span>}</li>
+        ))}
       </ul>
     )}
     <LicenseLink license={license} />

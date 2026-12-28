@@ -9,6 +9,7 @@
 // owner's configured menu items dock alongside the built-in links instead of floating above
 // the page. The wrapper is a <div>, not a <nav>, so the two never nest as landmarks.
 import { readConfig } from "../../scripts/config";
+import { hasPage } from "../lib/site-pages.ts";
 
 const siteName = readConfig("SITE_NAME") ?? "Home";
 ---
@@ -19,7 +20,7 @@ const siteName = readConfig("SITE_NAME") ?? "Home";
       <a class="sf-dock-brand" href="/">{siteName}</a>
       <a href="/about/">About</a>
       <a href="/blog/">Blog</a>
-      <a href="/search/">Search</a>
+      {hasPage("/search/") && <a href="/search/">Search</a>}
     </nav>
     <slot />
   </div>

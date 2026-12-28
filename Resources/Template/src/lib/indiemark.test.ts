@@ -7,6 +7,7 @@ const baseInputs: IndieMarkInputs = {
   hasProfile: false,
   postTypeCounts: {},
   homeIndexable: false,
+  hasSearchPage: false,
   webmentionReceiveEnabled: false,
   micropubEnabled: false,
   websubEnabled: false,
@@ -133,12 +134,13 @@ test("assessIndieMark: syndication (POSSE) reflects hasSyndicatedPosts", () => {
   assert.match(on.detail, /has been POSSEd/);
 });
 
-test("assessIndieMark: the six platform-supported axes are fixed regardless of inputs", () => {
+test("assessIndieMark: the six platform-supported axes are fixed whatever the site turned on", () => {
   const withNothing = assessIndieMark(baseInputs).slice(7);
   const withEverything = assessIndieMark({
     hasProfile: true,
     postTypeCounts: { blog: 5, notes: 5, articles: 5, photos: 5, albums: 5, bookmarks: 5, replies: 5, likes: 5 },
     homeIndexable: true,
+    hasSearchPage: false,
     webmentionReceiveEnabled: true,
     micropubEnabled: true,
     websubEnabled: true,
@@ -160,4 +162,11 @@ test("assessIndieMark: platform-supported axes name the gating mechanism", () =>
   assert.match(supported[3].detail, /HTTPS/);
   assert.match(supported[4].detail, /Pagefind/);
   assert.match(supported[5].detail, /microformats2/i);
+});
+
+test("Own-site search: names the search page only on a site that has one", () => {
+  const search = (hasSearchPage: boolean) =>
+    assessIndieMark({ ...baseInputs, hasSearchPage }).find((r) => r.axis === "Own-site search backend")!;
+  assert.match(search(true).detail, /has a Pagefind-powered search at \/search\//);
+  assert.match(search(false).detail, /no \/search\/ page yet/);
 });

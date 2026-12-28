@@ -6,6 +6,7 @@
 // of floating above it.
 import ThemeToggle from "./ThemeToggle.astro";
 import { readConfig } from "../../scripts/config";
+import { hasPage } from "../lib/site-pages.ts";
 
 const siteName = readConfig("SITE_NAME") ?? "Home";
 ---
@@ -16,7 +17,7 @@ const siteName = readConfig("SITE_NAME") ?? "Home";
     <div class="cactus-header-end">
       <nav aria-label="Site">
         <a href="/blog/">Posts</a>
-        <a href="/notes/">Notes</a>
+        {hasPage("/notes/") && <a href="/notes/">Notes</a>}
         <a href="/now/">Now</a>
         <a href="/about/">About</a>
       </nav>

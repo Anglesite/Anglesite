@@ -8,6 +8,7 @@
 // `/<collection>/<id>/` page.
 import type { IndexItem } from "../lib/collection-index-astro.ts";
 import { tagSlug } from "../lib/tags.ts";
+import { hasPage } from "../lib/site-pages.ts";
 import DraftBadge from "./DraftBadge.astro";
 
 interface Props {
@@ -60,7 +61,7 @@ const human = item.date.toLocaleDateString("en-US", {
       <ul class="tags">
         {item.tags.map((t) => (
           <li>
-            <a class="p-category" href={`/tags/${tagSlug(t)}/`}>{t}</a>
+            {hasPage("/tags/") ? <a class="p-category" href={`/tags/${tagSlug(t)}/`}>{t}</a> : <span class="p-category">{t}</span>}
           </li>
         ))}
       </ul>

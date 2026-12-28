@@ -1,7 +1,7 @@
 import { defineCollection } from "astro:content";
-import { glob } from "astro/loaders";
 import { z } from "astro/zod";
 import { readConfig } from "../scripts/config.ts";
+import { glob } from "./lib/content-glob.ts";
 import { createContentAPILoader } from "./lib/content-loader";
 import { socialFields, notesSchema, articlesSchema } from "./lib/content-schemas.ts";
 

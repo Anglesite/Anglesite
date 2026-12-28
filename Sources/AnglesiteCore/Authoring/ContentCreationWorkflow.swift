@@ -47,6 +47,9 @@ public struct ContentCreationWorkflow: ContentOperationsService {
     public typealias ComponentCreator = @Sendable (_ siteID: String, _ name: String) async -> ContentCreateResult
     /// Copies the component at `relativePath` under a derived name.
     public typealias ComponentDuplicator = @Sendable (_ siteID: String, _ relativePath: String) async -> ContentCreateResult
+    /// Adds the pages that the site at this `Source/` root needs for the content it now has
+    /// (``SitePageSets``), such as the list of notes with the first note.
+    public typealias PageSetAdder = @Sendable (_ projectRoot: URL) async -> Void
 
     private let operations: any ContentOperationsService
     private let contentGraph: SiteContentGraph?
@@ -62,6 +65,7 @@ public struct ContentCreationWorkflow: ContentOperationsService {
     private let postUnpublisher: PostUnpublisher?
     private let componentCreator: ComponentCreator?
     private let componentDuplicator: ComponentDuplicator?
+    private let pageSetAdder: PageSetAdder?
 
     /// Memberwise initializer. Any operation closure left `nil` makes that operation report
     /// `.failed("… not configured …")` rather than trap — a workflow only supports what its
@@ -82,7 +86,8 @@ public struct ContentCreationWorkflow: ContentOperationsService {
         postPublisher: PostPublisher? = nil,
         postUnpublisher: PostUnpublisher? = nil,
         componentCreator: ComponentCreator? = nil,
-        componentDuplicator: ComponentDuplicator? = nil
+        componentDuplicator: ComponentDuplicator? = nil,
+        pageSetAdder: PageSetAdder? = nil
     ) {
         self.operations = operations
         self.contentGraph = contentGraph
@@ -98,6 +103,7 @@ public struct ContentCreationWorkflow: ContentOperationsService {
         self.postUnpublisher = postUnpublisher
         self.componentCreator = componentCreator
         self.componentDuplicator = componentDuplicator
+        self.pageSetAdder = pageSetAdder
     }
 
     /// The production wiring: `NativeContentOperations` (with the settings-gated page-copy
@@ -162,6 +168,9 @@ public struct ContentCreationWorkflow: ContentOperationsService {
             },
             componentDuplicator: { siteID, relativePath in
                 await native.duplicateComponent(siteID: siteID, relativePath: relativePath)
+            },
+            pageSetAdder: { projectRoot in
+                await SitePageSets.addNeededAndCommit(sourceDirectory: projectRoot)
             }
         )
     }
@@ -319,6 +328,8 @@ public struct ContentCreationWorkflow: ContentOperationsService {
 
     private func refreshContentGraphIfCreated(_ result: ContentCreateResult, siteID: String) async {
         guard case let .created(filePath, _) = result else { return }
+        // Before the rescan, so the Navigator shows the new pages with the new entry.
+        if let pageSetAdder, let root = await siteDirectory(siteID) { await pageSetAdder(root) }
         await refreshContentGraph(siteID: siteID, indexFilePath: filePath)
     }
 

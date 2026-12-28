@@ -295,7 +295,7 @@ test("validateDist: a resume-only site (zero entries in every ENTRY_DIRS collect
   }
 });
 
-test("validateDist: a bare site with only the always-emitted timeline page does not trip the empty-scan guard", () => {
+test("validateDist: a bare site with only a timeline page does not trip the empty-scan guard", () => {
   const dir = mkdtempSync(join(tmpdir(), "microformats-test-"));
   try {
     mkdirSync(join(dir, "timeline"), { recursive: true });
@@ -305,4 +305,30 @@ test("validateDist: a bare site with only the always-emitted timeline page does 
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
+});
+
+/** A `dist/` with these files, and what `validateDist` says about it. */
+function problemsOf(files: Record<string, string>): string[] {
+  const dir = mkdtempSync(join(tmpdir(), "microformats-test-"));
+  try {
+    for (const [path, html] of Object.entries(files)) {
+      mkdirSync(join(dir, path), { recursive: true });
+      writeFileSync(join(dir, path, "index.html"), html);
+    }
+    return validateDist(dir);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+}
+
+test("validateDist: a site needs no events and no reviews, and a new one needs no post", () => {
+  assert.deepEqual(problemsOf({ ".": "<h1>Welcome</h1>" }), []);
+  assert.deepEqual(problemsOf({ ".": "<h1>Welcome</h1>", "notes/hi": NAMELESS_NOTE }), []);
+});
+
+test("validateDist: a collection's entries must carry the collection's own microformat", () => {
+  assert.deepEqual(problemsOf({ "events/fair": GOOD_EVENT, "reviews/lamp": GOOD_REVIEW }), []);
+  const problems = problemsOf({ "events/fair": NAMELESS_NOTE });
+  assert.equal(problems.length, 1, problems.join("; "));
+  assert.match(problems[0], /coverage: no h-event page found/);
 });
