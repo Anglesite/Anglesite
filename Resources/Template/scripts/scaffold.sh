@@ -42,11 +42,22 @@ mkdir -p "$TARGET"
 # A new site must never inherit the template's stale build artifacts, and in
 # `swift test` the render-smoke suites build into and `rm -rf` Resources/Template/dist/
 # concurrently — rsync walking into a directory being deleted fails with exit 23 (#1955).
+#
+# The `/src/pages/` and `/src/content/` lines keep a new site small: home, About, the blog with one
+# post, and the IndieWeb page. The template keeps the other pages, and the app copies one from
+# here when the site has content for it (`SitePageSets` in AnglesiteCore, whose list must match
+# this one; `SitePageSetsTests` compares them).
+#
+# `looks/`, `public/fonts/` and `public/images/theme/` hold each theme's style file, fonts and
+# pictures. The app copies those of the site's own theme (`ThemeFiles` in AnglesiteCore).
 rsync -a \
     --exclude='scripts/scaffold.sh' \
     --exclude='scripts/themes.ts' \
     --exclude='scripts/themes.json' \
     --exclude='packs/' \
+    --exclude='/looks/' \
+    --exclude='/public/fonts/' \
+    --exclude='/public/images/theme/' \
     --exclude='emdash/' \
     --exclude='scripts/check-pack.ts' \
     --exclude='scripts/build-packs.sh' \
@@ -59,7 +70,34 @@ rsync -a \
     --exclude='reports/' \
     --exclude='coverage/' \
     --exclude='.DS_Store' \
+    --exclude='/src/pages/albums/' \
+    --exclude='/src/pages/articles/' \
+    --exclude='/src/pages/blogroll/' \
+    --exclude='/src/pages/bookmarks/' \
+    --exclude='/src/pages/checkins/' \
+    --exclude='/src/pages/community/' \
+    --exclude='/src/pages/items/index.astro' \
+    --exclude='/src/pages/likes/' \
+    --exclude='/src/pages/notes/' \
+    --exclude='/src/pages/photos/' \
+    --exclude='/src/pages/replies/' \
+    --exclude='/src/pages/reposts/' \
+    --exclude='/src/pages/rsvps/' \
+    --exclude='/src/pages/tags/' \
+    --exclude='/src/pages/timeline/' \
+    --exclude='/src/pages/blogroll.opml.ts' \
+    --exclude='/src/pages/resume.astro' \
+    --exclude='/src/pages/search.astro' \
+    --exclude='/src/content/*/hello-*.md' \
     "$TEMPLATE_ROOT/" "$TARGET/"
+
+# A folder for each collection, so an owner sees where the entries of a type go, also in git.
+if [[ -d "$TARGET/src/content" ]]; then
+    mkdir -p "$TARGET/src/content/blogroll" "$TARGET/src/content/members"
+    for collection in "$TARGET"/src/content/*(/N); do
+        [[ -n "$(ls -A "$collection")" ]] || : > "$collection/.gitkeep"
+    done
+fi
 
 # Stamp the scaffolded site with the Anglesite version and document config keys.
 #
@@ -79,6 +117,8 @@ printf '%s\n' \
     "# TLS_RPT_RUA=tls-reports@example.com  — optional RFC 8460 report mailbox" \
     "# HSTS_PRELOAD=true                    — opt-in HSTS preload submission (hard to reverse)" \
     "# SCRIPT_ALLOW=example.com             — additional CSP script-src domains (comma-separated)" \
+    "# PAGE_SETS: the lists and pages that Anglesite added to this site. It adds each one only once." \
+    "PAGE_SETS=blog" \
     > "$TARGET/.site-config"
 
 echo "==> Scaffolded Anglesite site in $TARGET"

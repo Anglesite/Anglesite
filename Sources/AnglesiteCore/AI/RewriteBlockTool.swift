@@ -151,6 +151,7 @@ public struct RewriteBlockTool: Tool, Sendable {
         case .unavailable(let message):
             return RewriteBlockReply.confirmation(for: .unavailable(message))
         case .rewritten(let newText, _):
+            PublicPhoneNumbers(sourceDirectory: siteDirectory).noteSuggestion(newText, for: text)
             guard let reviewer else {
                 return RewriteBlockReply.confirmation(for: await submit(newText) ? .success : .submitFailed)
             }

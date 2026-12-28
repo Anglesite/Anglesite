@@ -41,6 +41,8 @@ public enum ContentTypeAppEnum: String, AppEnum, Sendable, CaseIterable {
     case event
     /// A rated review of a named item (h-review → schema.org `Review`).
     case review
+    /// Something the owner sells or offers, with a price (h-product → no schema.org type).
+    case item
 
     // Identity and directory types (h-card collections, #462).
 
@@ -58,7 +60,7 @@ public enum ContentTypeAppEnum: String, AppEnum, Sendable, CaseIterable {
     public static let caseDisplayRepresentations: [ContentTypeAppEnum: DisplayRepresentation] = [
         .note: "Note", .article: "Article", .photo: "Photo", .album: "Album",
         .bookmark: "Bookmark", .reply: "Reply", .like: "Like", .rsvp: "RSVP", .checkin: "Check-in", .repost: "Repost",
-        .announcement: "Announcement", .event: "Event", .review: "Review",
+        .announcement: "Announcement", .event: "Event", .review: "Review", .item: "Item",
         .member: "Member", .blogroll: "Blogroll entry",
     ]
 

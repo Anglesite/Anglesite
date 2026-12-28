@@ -5,6 +5,7 @@ import { entrySchema } from "../lib/schema.ts";
 import { licenseFor } from "../lib/licensing-data.ts";
 import BaseLayout from "./BaseLayout.astro";
 import SyndicationLinks from "../components/SyndicationLinks.astro";
+import DraftBadge from "../components/DraftBadge.astro";
 import LicenseLink from "../components/LicenseLink.astro";
 import Interactions from "../components/Interactions.astro";
 
@@ -35,6 +36,7 @@ const endHuman = endDate?.toLocaleString("en-US");
 >
   {jsonLd && <Schema slot="head" item={jsonLd} />}
   <article class="h-event">
+    <DraftBadge draft={d.draft} />
     <h1 class="p-name">{d.name}</h1>
     {/* The permalink (u-url) is unconditional; the dt-start time renders inside it when present. */}
     <a class="u-url" href={Astro.url.pathname}>

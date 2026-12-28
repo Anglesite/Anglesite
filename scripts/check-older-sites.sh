@@ -70,6 +70,13 @@ make_sites() {
         for entry_file in "$files"/src/content/*/*.md; do
             awk '{ print } NR == 1 { print "typography: false\nlang: de" }' "$entry_file" > "${entry_file%.md}-as-written.md"
         done
+        # Events, reviews and announcements had no drafts then.
+        for collection in events reviews announcements; do
+            for entry_file in "$files/src/content/$collection"/*-as-written.md; do
+                [[ -f $entry_file ]] || continue
+                awk '{ print } NR == 1 { print "draft: true" }' "$entry_file" > "${entry_file%-as-written.md}-draft.md"
+            done
+        done
         echo "made $site from ${commit:0:8}"
     done
 }
@@ -84,6 +91,13 @@ build_site() {
         return
     fi
     npm run build
+    # The drafts from `make` must not be in what visitors get.
+    local drafts
+    drafts=$(find dist -path '*-draft*')
+    if [[ -n $drafts ]]; then
+        echo "A published site has drafts: $drafts" >&2
+        return 1
+    fi
     # The Worker as a publish bundles it, with every social endpoint on.
     "$(dirname "$SELF")/check-static-worker.sh" "$PWD"
 }

@@ -353,7 +353,7 @@ public struct AddPostIntent: AppIntent {
         Summary("Add post \(\.$title2) to \(\.$site)")
     }
 
-    /// Asks first where the collection has no drafts, such as announcements: visitors would see the
+    /// Asks first where the collection has no drafts, such as members: visitors would see the
     /// post at once (#2755). Then runs the create through the service (test override first), speaks
     /// the outcome and returns the created entity — or a cancellation dialog when the user hit
     /// Cancel mid-run.

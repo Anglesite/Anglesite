@@ -1,0 +1,308 @@
+---
+/**
+ * A sign on a brick wall: spray paint in light mode, neon in dark mode. It is decoration, so a
+ * screen reader skips it.
+ *
+ * Every color comes from the theme: the paint is `--color-link`, which a theme sets for both modes,
+ * and the small mark is `--color-accent`.
+ */
+---
+
+<div class="neon-sign">
+  <svg viewBox="60 0 800 470" aria-hidden="true" focusable="false">
+      <defs>
+        <filter id="neon-spray" filterUnits="userSpaceOnUse" x="60" y="-40" width="820" height="560">
+          <feTurbulence type="fractalNoise" baseFrequency=".55" numOctaves="2" seed="4"/>
+          <feDisplacementMap in="SourceGraphic" scale="15" xChannelSelector="R" yChannelSelector="G"/>
+        </filter>
+        <filter id="neon-soft" x="-60%" y="-40%" width="220%" height="180%">
+          <feGaussianBlur stdDeviation="22"/>
+        </filter>
+        <filter id="neon-edge" x="-20%" y="-20%" width="140%" height="140%">
+          <feGaussianBlur stdDeviation="2.2"/>
+        </filter>
+      </defs>
+      <g class="tag">
+        <g filter="url(#neon-spray)">
+          <path d="M762 346 C780 342 800 348 826 343"/>
+        </g>
+        <g class="dots">
+          <circle cx="798" cy="360" r="1.0"/><circle cx="751" cy="355" r="2.3"/><circle cx="771" cy="340" r="3.9"/>
+          <circle cx="832" cy="355" r="1.3"/><circle cx="742" cy="325" r="1.7"/><circle cx="780" cy="347" r="1.2"/>
+          <circle cx="745" cy="372" r="1.3"/><circle cx="764" cy="327" r="1.4"/><circle cx="729" cy="334" r="1.4"/>
+          <circle cx="793" cy="348" r="3.3"/><circle cx="765" cy="331" r="1.6"/><circle cx="824" cy="322" r="1.4"/>
+          <circle cx="890" cy="394" r="0.9"/><circle cx="838" cy="355" r="2.2"/><circle cx="823" cy="354" r="1.4"/>
+          <circle cx="816" cy="334" r="0.8"/><circle cx="736" cy="348" r="2.7"/><circle cx="731" cy="368" r="1.1"/>
+          <circle cx="740" cy="353" r="1.7"/><circle cx="767" cy="331" r="2.2"/><circle cx="756" cy="344" r="1.7"/>
+          <circle cx="818" cy="310" r="1.0"/>
+        </g>
+      </g>
+      <g class="spots">
+        <circle cx="483" cy="78" r="0.9"/><circle cx="317" cy="341" r="6.7"/><circle cx="505" cy="54" r="2.3"/>
+        <circle cx="518" cy="82" r="1.7"/><circle cx="599" cy="346" r="0.9"/><circle cx="777" cy="202" r="3.0"/>
+        <circle cx="189" cy="210" r="1.8"/><circle cx="275" cy="48" r="2.8"/><circle cx="644" cy="309" r="1.5"/>
+        <circle cx="253" cy="200" r="0.8"/><circle cx="568" cy="115" r="2.7"/><circle cx="615" cy="329" r="2.2"/>
+        <circle cx="782" cy="265" r="2.7"/><circle cx="637" cy="159" r="1.7"/><circle cx="427" cy="190" r="1.5"/>
+        <circle cx="202" cy="241" r="3.6"/><circle cx="461" cy="246" r="2.2"/><circle cx="401" cy="403" r="1.0"/>
+        <circle cx="447" cy="296" r="1.4"/><circle cx="345" cy="413" r="2.0"/><circle cx="329" cy="150" r="0.8"/>
+        <circle cx="737" cy="197" r="1.5"/><circle cx="751" cy="198" r="2.2"/><circle cx="154" cy="182" r="1.4"/>
+        <circle cx="238" cy="224" r="0.9"/><circle cx="248" cy="356" r="2.5"/><circle cx="320" cy="336" r="1.6"/>
+        <circle cx="733" cy="199" r="1.4"/><circle cx="327" cy="459" r="3.7"/><circle cx="516" cy="102" r="1.5"/>
+        <circle cx="357" cy="438" r="1.3"/><circle cx="521" cy="0" r="0.7"/><circle cx="288" cy="352" r="1.1"/>
+        <circle cx="533" cy="320" r="0.8"/><circle cx="520" cy="308" r="1.2"/><circle cx="310" cy="63" r="1.0"/>
+        <circle cx="290" cy="26" r="2.2"/><circle cx="736" cy="96" r="1.5"/><circle cx="480" cy="166" r="2.1"/>
+        <circle cx="730" cy="209" r="3.0"/><circle cx="297" cy="116" r="1.9"/><circle cx="749" cy="217" r="2.0"/>
+        <circle cx="389" cy="249" r="1.6"/><circle cx="525" cy="23" r="0.9"/><circle cx="604" cy="48" r="1.3"/>
+        <circle cx="571" cy="42" r="2.2"/><circle cx="411" cy="413" r="3.4"/><circle cx="524" cy="277" r="1.7"/>
+        <circle cx="582" cy="57" r="1.5"/><circle cx="123" cy="209" r="1.3"/><circle cx="478" cy="367" r="2.8"/>
+        <circle cx="337" cy="360" r="3.7"/><circle cx="382" cy="459" r="2.0"/><circle cx="537" cy="65" r="3.3"/>
+        <circle cx="522" cy="124" r="1.7"/><circle cx="593" cy="352" r="3.5"/><circle cx="754" cy="224" r="2.2"/>
+        <circle cx="286" cy="87" r="1.5"/><circle cx="506" cy="32" r="3.8"/><circle cx="420" cy="389" r="1.0"/>
+        <circle cx="640" cy="36" r="0.9"/><circle cx="184" cy="250" r="2.5"/><circle cx="614" cy="81" r="0.8"/>
+        <circle cx="609" cy="94" r="3.3"/><circle cx="686" cy="118" r="2.6"/><circle cx="698" cy="228" r="1.7"/>
+        <circle cx="774" cy="266" r="2.5"/><circle cx="195" cy="204" r="1.7"/><circle cx="526" cy="57" r="3.2"/>
+        <circle cx="278" cy="303" r="1.2"/><circle cx="509" cy="0" r="4.2"/><circle cx="263" cy="358" r="1.1"/>
+        <circle cx="602" cy="107" r="1.8"/><circle cx="635" cy="288" r="1.8"/><circle cx="749" cy="170" r="1.7"/>
+        <circle cx="527" cy="39" r="5.0"/><circle cx="649" cy="288" r="0.9"/><circle cx="369" cy="352" r="2.3"/>
+        <circle cx="324" cy="309" r="2.0"/><circle cx="414" cy="208" r="1.8"/><circle cx="436" cy="229" r="2.5"/>
+        <circle cx="402" cy="363" r="1.0"/><circle cx="557" cy="81" r="1.0"/><circle cx="312" cy="341" r="0.9"/>
+        <circle cx="198" cy="370" r="1.0"/><circle cx="84" cy="176" r="2.1"/><circle cx="639" cy="78" r="2.9"/>
+        <circle cx="576" cy="372" r="2.6"/><circle cx="570" cy="367" r="2.7"/><circle cx="656" cy="79" r="3.1"/>
+        <circle cx="365" cy="311" r="1.0"/><circle cx="501" cy="-0" r="0.8"/><circle cx="562" cy="325" r="2.4"/>
+        <circle cx="534" cy="335" r="2.8"/><circle cx="361" cy="382" r="2.2"/><circle cx="203" cy="150" r="0.7"/>
+        <circle cx="676" cy="166" r="2.7"/><circle cx="644" cy="303" r="2.3"/><circle cx="445" cy="29" r="1.1"/>
+        <circle cx="329" cy="145" r="2.2"/><circle cx="411" cy="430" r="0.8"/><circle cx="609" cy="55" r="0.8"/>
+        <circle cx="592" cy="310" r="2.4"/><circle cx="422" cy="78" r="2.8"/><circle cx="482" cy="377" r="2.2"/>
+        <circle cx="809" cy="219" r="3.8"/><circle cx="141" cy="208" r="3.0"/><circle cx="691" cy="248" r="1.6"/>
+        <circle cx="364" cy="366" r="1.2"/><circle cx="516" cy="123" r="1.4"/><circle cx="305" cy="147" r="0.8"/>
+        <circle cx="182" cy="216" r="2.1"/><circle cx="311" cy="380" r="1.1"/><circle cx="421" cy="214" r="1.0"/>
+        <circle cx="493" cy="-14" r="0.9"/><circle cx="620" cy="382" r="3.2"/><circle cx="503" cy="34" r="1.8"/>
+        <circle cx="500" cy="178" r="3.9"/><circle cx="549" cy="43" r="1.8"/><circle cx="602" cy="63" r="1.3"/>
+      </g>
+      <g class="mark mark-left">
+        <path class="halo" d="M306 82 C262 122 214 166 172 211 C212 252 258 296 304 338"/>
+        <g class="drip">
+          <path d="M182 232 q2 46 0 92"/>
+          <circle cx="182" cy="324" r="5.5"/>
+          <path d="M288 326 q2 29 0 58"/>
+          <circle cx="288" cy="384" r="5.5"/>
+        </g>
+        <path class="body" d="M306 82 C262 122 214 166 172 211 C212 252 258 296 304 338"/>
+        <path class="tube" d="M306 82 C262 122 214 166 172 211 C212 252 258 296 304 338"/>
+        <path class="core" d="M306 82 C262 122 214 166 172 211 C212 252 258 296 304 338"/>
+        <path class="gas" d="M306 82 C262 122 214 166 172 211 C212 252 258 296 304 338"/>
+      </g>
+      <g class="mark mark-slash">
+        <path class="halo" d="M514 48 C478 150 436 262 398 372"/>
+        <g class="drip">
+          <path d="M402 368 q2 17 0 34"/>
+          <circle cx="402" cy="402" r="5.5"/>
+          <path d="M428 300 q2 48 0 96"/>
+          <circle cx="428" cy="396" r="5.5"/>
+        </g>
+        <path class="body" d="M514 48 C478 150 436 262 398 372"/>
+        <path class="tube" d="M514 48 C478 150 436 262 398 372"/>
+        <path class="core" d="M514 48 C478 150 436 262 398 372"/>
+        <path class="gas" d="M514 48 C478 150 436 262 398 372"/>
+      </g>
+      <g class="mark mark-right">
+        <path class="halo" d="M596 82 C640 122 688 166 730 211 C690 252 644 296 598 338"/>
+        <g class="drip">
+          <path d="M716 236 q2 35 0 70"/>
+          <circle cx="716" cy="306" r="5.5"/>
+          <path d="M620 322 q2 42 0 84"/>
+          <circle cx="620" cy="406" r="5.5"/>
+        </g>
+        <path class="body" d="M596 82 C640 122 688 166 730 211 C690 252 644 296 598 338"/>
+        <path class="tube" d="M596 82 C640 122 688 166 730 211 C690 252 644 296 598 338"/>
+        <path class="core" d="M596 82 C640 122 688 166 730 211 C690 252 644 296 598 338"/>
+        <path class="gas" d="M596 82 C640 122 688 166 730 211 C690 252 644 296 598 338"/>
+      </g>
+    </svg>
+</div>
+
+<style>
+  /* As wide as the window. The rule on the body keeps a scroll bar from making the page scroll sideways. */
+  :global(body:has(.neon-sign)) {
+    overflow-x: clip;
+  }
+  :global(main:has(> .neon-sign:first-child)) {
+    padding-block-start: 0;
+  }
+  :global(.neon-sign + .hero) {
+    padding-block: calc(var(--spacing-unit) * 2) 0;
+  }
+  .neon-sign {
+    --paint: var(--color-link);
+    --sheen: color-mix(in oklab, var(--paint) 45%, white);
+    --glow: 12%;
+    position: relative;
+    display: grid;
+    place-items: center;
+    width: 100vw;
+    height: clamp(260px, 44vw, 500px);
+    margin-inline: calc(50% - 50vw);
+    background:
+      radial-gradient(52% 62% at 50% 46%, color-mix(in oklab, var(--paint) var(--glow), transparent), transparent 72%),
+      url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='120' height='64'%3E%3Cpath d='M0 1H120M0 33H120M30 1V33M90 33V64' stroke='%23808aa0' stroke-opacity='.17' stroke-width='2'/%3E%3C/svg%3E"),
+      color-mix(in oklab, var(--color-background) 93%, var(--color-text));
+  }
+  .neon-sign::after {
+    content: "";
+    position: absolute;
+    inset: auto 0 0;
+    height: 22%;
+    background: linear-gradient(transparent, var(--color-background));
+  }
+  svg {
+    position: relative;
+    z-index: 1;
+    width: min(88vw, 800px);
+    height: 94%;
+    overflow: visible;
+  }
+  path {
+    fill: none;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+  }
+  .halo {
+    stroke: var(--paint);
+    stroke-width: 46;
+    opacity: 0.22;
+    filter: url(#neon-soft);
+  }
+  .body {
+    stroke: var(--paint);
+    stroke-width: 35;
+    filter: url(#neon-spray);
+  }
+  .tube,
+  .gas {
+    display: none;
+  }
+  .core {
+    stroke: var(--sheen);
+    stroke-width: 7;
+    opacity: 0.6;
+    transform: translate(-5px, -7px);
+    filter: url(#neon-edge);
+  }
+  .drip path {
+    stroke: var(--paint);
+    stroke-width: 6;
+  }
+  .drip circle,
+  .spots {
+    fill: var(--paint);
+  }
+  .tag path {
+    stroke: var(--color-accent);
+    stroke-width: 24;
+  }
+  .dots {
+    fill: var(--color-accent);
+  }
+
+  /* In dark mode the paint is a neon tube. */
+  @media (prefers-color-scheme: dark) {
+    .neon-sign {
+      --paint: oklch(from var(--color-link) clamp(0.42, calc(l - 0.24), 0.56) calc(c * (1 + l * 1.6)) calc(h + 15));
+      --lit: oklch(from var(--color-link) max(l, 0.62) c h);
+      --glow: 46%;
+    }
+    .halo {
+      stroke-width: 58;
+      opacity: 0.8;
+    }
+    .tube {
+      display: inline;
+      stroke: var(--lit);
+      stroke-width: 19;
+      filter: url(#neon-edge);
+    }
+    .core {
+      stroke: color-mix(in oklab, var(--lit) 22%, white);
+      stroke-width: 8;
+      opacity: 1;
+      transform: none;
+      filter: none;
+    }
+    .gas {
+      display: inline;
+      stroke: #fff;
+      stroke-width: 5;
+      stroke-dasharray: 26 120;
+      opacity: 0;
+    }
+  }
+
+  /* Once, when the page opens. Light mode sprays the paint on in 2 seconds. Dark mode turns the
+     tubes on in 4 seconds, with at most three flashes in one second (WCAG 2.3.1). */
+  @media (prefers-color-scheme: light) and (prefers-reduced-motion: no-preference) {
+    .mark {
+      --at: 0s;
+    }
+    .mark-slash {
+      --at: 0.45s;
+    }
+    .mark-right {
+      --at: 0.85s;
+    }
+    .body {
+      stroke-dasharray: 500;
+      animation: spray 0.5s var(--at) linear backwards;
+    }
+    .halo,
+    .core,
+    .drip {
+      animation: appear 0.6s calc(var(--at) + 0.5s) backwards;
+    }
+    .spots {
+      animation: appear 0.5s 0.6s backwards;
+    }
+    .tag {
+      animation: appear 0.3s 1.6s backwards;
+    }
+  }
+  @media (prefers-color-scheme: dark) and (prefers-reduced-motion: no-preference) {
+    .mark-slash {
+      animation: turn-on 1.4s steps(1);
+    }
+    .mark-left {
+      animation: turn-on 1.4s 0.12s steps(1) backwards;
+    }
+    .mark-right {
+      animation: bad-contact 4s steps(1);
+    }
+    .gas {
+      animation: gas 4s linear;
+    }
+  }
+  @keyframes spray {
+    from { stroke-dashoffset: 500; }
+  }
+  @keyframes appear {
+    from { opacity: 0; }
+  }
+  @keyframes turn-on {
+    0% { opacity: 0.18; }
+    14% { opacity: 1; }
+    24% { opacity: 0.35; }
+    42% { opacity: 1; }
+  }
+  @keyframes bad-contact {
+    0% { opacity: 0.18; }
+    16% { opacity: 1; }
+    58% { opacity: 0.4; }
+    61% { opacity: 1; }
+    80% { opacity: 0.4; }
+    83% { opacity: 1; }
+  }
+  @keyframes gas {
+    0% { opacity: 0; stroke-dashoffset: 0; }
+    15% { opacity: 0.9; }
+    80% { opacity: 0.9; }
+    100% { opacity: 0; stroke-dashoffset: -438; }
+  }
+</style>

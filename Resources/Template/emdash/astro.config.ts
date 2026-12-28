@@ -39,6 +39,7 @@ import { d1, r2, sandbox } from "@emdash-cms/cloudflare";
 import anglesiteBuildManifest from "./scripts/anglesite-build-manifest.ts";
 import templateConfig from "./astro.anglesite.config.ts";
 import { sendsOriginalOnFailure } from "./src/lib/main-image.ts";
+import { sitePageNames } from "./src/lib/site-pages.ts";
 import { cloudflareConfigCacheEnabled } from "./src/lib/worker-cache.ts";
 
 const anglesite: AstroUserConfig = templateConfig;
@@ -148,7 +149,8 @@ function templateAliases(): Array<{ find: string | RegExp; replacement: string }
  * The copy is taken when this config loads, so it is only a fallback: a dev server, and the
  * `astro build` prerender, still read the files themselves, and a Worker sees an edit after the
  * next build and deploy. Each module that reads a value declares its global (`declare const` in
- * `scripts/config.ts`, `scripts/typography-settings.ts` and `src/lib/utm-codes.ts`), so
+ * `scripts/config.ts`, `scripts/typography-settings.ts`, `src/lib/utm-codes.ts` and
+ * `src/lib/site-pages.ts`), so
  * `astro check` passes in the site too.
  */
 function bundledSiteFiles(): Record<string, string> {
@@ -156,6 +158,8 @@ function bundledSiteFiles(): Record<string, string> {
     __ANGLESITE_SITE_CONFIG__: siteFile(".site-config"),
     __ANGLESITE_UTM_CODES__: siteFile("utm-codes.json"),
     __ANGLESITE_TYPOGRAPHY__: typographySettingText(),
+    // The names of the pages, for a link to a page that a site can be without (`hasPage`).
+    __ANGLESITE_PAGES__: sitePageNames(fileURLToPath(new URL(".", import.meta.url))).join("\n"),
     // Not a file: when this build was made. An article page links to its Standard.site record only
     // if the article was live by then, because Publish Site writes the records right after the
     // deploy (`hasStandardSiteRecord` in `src/lib/standard-site-articles.ts`).
@@ -188,6 +192,10 @@ const config: AstroUserConfig = {
   adapter: cloudflare(),
   vite: {
     ...anglesite.vite,
+    // Vite warns about each chunk over 500 kB, because a browser would have to load it. The ones
+    // here are the Worker's and EmDash's admin, which visitors never load, and an owner can't make
+    // them smaller.
+    build: { ...anglesite.vite?.build, chunkSizeWarningLimit: 10_000 },
     define: { ...anglesite.vite?.define, ...bundledSiteFiles(), ...imageCopiesDefine() },
     resolve: { ...anglesite.vite?.resolve, alias: [...templateAliases(), ...polytypoAlias()] },
   },

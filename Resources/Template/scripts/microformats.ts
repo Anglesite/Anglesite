@@ -65,6 +65,16 @@ export function validateFeedHtml(html: string, label: string, baseUrl = BASE_URL
   return validateFeedRoots(findRoots(html, baseUrl), label);
 }
 
+/**
+ * Validate the page at a list's address (`/photos/`, `/timeline/`). A site gets the template's list
+ * with its first entry, so before that the owner can have an ordinary page there, and that page is
+ * no feed: it is only validated when it has an h-feed root, like `validateResumeHtml` does.
+ */
+function validateListPage(html: string, label: string): string[] {
+  const roots = findRoots(html);
+  return roots.some((i) => i.type.includes(FEED_TYPE)) ? validateFeedRoots(roots, label) : [];
+}
+
 /** Validate a single entry item's properties — shared by a standalone entry-root page and by
  * each h-entry child of an h-feed. */
 function validateEntryItem(item: Mf2Item, label: string): string[] {
@@ -209,11 +219,15 @@ function walkHtml(dir: string): string[] {
   return out;
 }
 
+/** The microformat that the entries of a collection carry. */
+const entryTypeOf = (dir: string): EntryType =>
+  dir === "events" ? "h-event" : dir === "reviews" ? "h-review" : "h-entry";
+
 /**
- * Validate every built entry page under `distDir` and assert vocabulary coverage:
- * each of h-entry / h-review / h-event appears in at least one valid page. Also validates
- * the h-feed list pages: each `FEED_COLLECTION_DIRS` collection's own index.html, plus the
- * combined `/timeline/` stream.
+ * Validate every built entry page under `distDir` and assert vocabulary coverage: a collection
+ * that has entries has at least one page with that collection's own microformat. A site needs no
+ * events and no reviews, and a new one has neither. Also validates the h-feed list pages: each
+ * `FEED_COLLECTION_DIRS` collection's own index.html, plus the combined `/timeline/` stream.
  *
  * Scanning zero built pages at all is itself reported as a problem rather than silently
  * returning `[]`: this script only ever runs chained after `astro build` (`npm run build`,
@@ -222,16 +236,13 @@ function walkHtml(dir: string): string[] {
  * wrong `distDir` argument), not a legitimate empty site. Mirrors the fail-open-on-empty fix
  * `markup-validate.ts`'s `validateDist` applies to the HTML5 conformance gate (#957, PR #1286).
  *
- * The "did we scan anything" check counts `ENTRY_DIRS` pages plus `timeline/index.html` and
- * `resume/index.html` — both fixed Astro routes that a real `astro build` always emits (see
- * `src/pages/timeline/index.astro`, `src/pages/resume.astro`), regardless of whether any
- * collection has entries or a resume has been configured. That keeps a legitimate entry-less
- * site (e.g. resume-only, or a bare homepage) from tripping the guard, while a wholesale
- * missing/empty `dist/` still has none of these three page kinds and correctly fails loudly.
+ * The "did we scan anything" check counts `ENTRY_DIRS` pages plus the home page and the two
+ * pages below that are validated on their own, `timeline/index.html` and `resume/index.html`,
+ * which a site can be without. That keeps a legitimate entry-less site (a bare homepage) from
+ * tripping the guard, while a wholesale missing/empty `dist/` has none of them and fails loudly.
  */
 export function validateDist(distDir: string): string[] {
   const problems: string[] = [];
-  const seenAny = new Set<string>(); // type appeared on some page (valid or not)
   let filesScanned = 0;
 
   for (const sub of ENTRY_DIRS) {
@@ -239,45 +250,46 @@ export function validateDist(distDir: string): string[] {
     const isFeedCollection = (FEED_COLLECTION_DIRS as readonly string[]).includes(sub);
     const files = walkHtml(base);
     filesScanned += files.length;
+    const expected = entryTypeOf(sub);
+    let entryPages = 0;
+    let seen = false; // the type appeared on some page (valid or not)
     for (const file of files) {
       const rel = file.slice(base.length + 1); // "welcome/index.html" or "index.html"
       const label = file.slice(distDir.length + 1);
       if (!rel.includes("/")) {
         // The collection's own list page. Feed collections render it as an h-feed of h-entry
         // children (validated below); the rest (e.g. blog/index.html) carry no mf2 at all.
-        if (isFeedCollection) problems.push(...validateFeedHtml(readFileSync(file, "utf8"), label));
+        if (isFeedCollection) problems.push(...validateListPage(readFileSync(file, "utf8"), label));
         continue;
       }
       const roots = findRoots(readFileSync(file, "utf8")); // parse once; reuse below
-      const types = entryTypesOf(roots);
-      for (const t of types) seenAny.add(t);
+      entryPages += 1;
+      seen ||= entryTypesOf(roots).includes(expected);
       problems.push(...validateEntryRoots(roots, label));
     }
+    // Only when the type is entirely absent. If pages of that type exist but all failed
+    // validation, the per-page problems above already explain it — a redundant "no … page" line
+    // reads as a separate root cause.
+    if (entryPages > 0 && !seen) problems.push(`coverage: no ${expected} page found in ${join(distDir, sub)}`);
   }
 
   // /timeline/ combines all eleven feed collections into one h-feed page. It has no per-entry
   // subpages of its own, so it isn't walked via ENTRY_DIRS above — check its single file directly.
   const timelineFile = join(distDir, "timeline", "index.html");
   const resumeFile = join(distDir, "resume", "index.html");
+  const homeFile = join(distDir, "index.html");
 
-  if (filesScanned === 0 && !existsSync(timelineFile) && !existsSync(resumeFile)) {
+  if (filesScanned === 0 && ![homeFile, timelineFile, resumeFile].some((file) => existsSync(file))) {
     return [
-      `${distDir}: no built pages found (no ENTRY_DIRS pages, timeline/index.html, or resume/index.html) — nothing was validated (missing/empty dist/, or the wrong distDir argument)`,
+      `${distDir}: no built pages found (no ENTRY_DIRS pages, index.html, timeline/index.html, or resume/index.html) — nothing was validated (missing/empty dist/, or the wrong distDir argument)`,
     ];
   }
 
   try {
     const timelineHtml = readFileSync(timelineFile, "utf8");
-    problems.push(...validateFeedHtml(timelineHtml, "timeline/index.html"));
+    problems.push(...validateListPage(timelineHtml, "timeline/index.html"));
   } catch {
     // dist/timeline/index.html absent — not an error here (mirrors walkHtml's dir-absent case)
-  }
-
-  // Only report a coverage gap when a type is entirely absent. If pages of that type
-  // exist but all failed validation, the per-page problems above already explain it —
-  // a redundant "no valid …" line reads as a separate root cause.
-  for (const t of ENTRY_TYPES) {
-    if (!seenAny.has(t)) problems.push(`coverage: no ${t} page found in ${distDir}`);
   }
 
   if (existsSync(resumeFile)) {

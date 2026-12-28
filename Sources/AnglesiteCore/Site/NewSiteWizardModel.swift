@@ -61,7 +61,7 @@ public final class NewSiteWizardModel {
     public let emdashSearch: EmDashInstallSearch
 
     /// The sidebar category currently selected. Starts on ``SiteType/blank`` — today's
-    /// default: all eight built-in CSS-var themes, no site type recorded.
+    /// default: all built-in CSS-var themes, no site type recorded.
     public private(set) var selectedCategory: SiteType = .blank
 
     /// Creates the model with a fully-defaulted Untitled draft.
@@ -122,14 +122,14 @@ public final class NewSiteWizardModel {
         connectsToExistingInstall ? emdashSearch.connectableSelection : nil
     }
 
-    /// Catalog themes matching ``selectedCategory``: themes whose `category` equals the
+    /// The offered themes (``ThemeCatalog/offered``) matching ``selectedCategory``: themes whose `category` equals the
     /// selection's raw value, or — for ``SiteType/blank`` — themes with no `category` at all
-    /// (the eight built-in CSS-var themes today; pack schema per spec §1).
+    /// (the built-in CSS-var themes today; pack schema per spec §1).
     public var filteredThemes: [Theme] { Self.themes(in: catalog, matching: selectedCategory) }
 
     private static func themes(in catalog: ThemeCatalog, matching category: SiteType) -> [Theme] {
-        if category == .blank { return catalog.themes.filter { $0.category == nil } }
-        return catalog.themes.filter { $0.category == category.rawValue }
+        if category == .blank { return catalog.offered.filter { $0.category == nil } }
+        return catalog.offered.filter { $0.category == category.rawValue }
     }
 
     /// Switches the sidebar to `category`: records it on ``NewSiteDraft/siteType`` and

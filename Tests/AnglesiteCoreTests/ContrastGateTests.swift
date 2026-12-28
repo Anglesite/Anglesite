@@ -41,7 +41,7 @@ struct ContrastGateTests {
 
         let findings = try ContrastGate.analyze(model: model, context: context)
 
-        #expect(findings.first?.message.hasPrefix("Links and buttons is hard to read") == true)
+        #expect(findings.first?.message.hasPrefix("Links and buttons are hard to read") == true)
     }
 
     @Test("does not flag a token pair that meets AA")

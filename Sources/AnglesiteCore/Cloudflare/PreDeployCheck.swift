@@ -296,6 +296,8 @@ public actor PreDeployCheck {
         /// Fix the plain punctuation in a Markdown file's source (#2557): the opt-in
         /// ``ScanWarning/Category/typographySource`` advisory's repair (``TypesetSourceRepair``).
         case typesetSource = "typeset-source"
+        /// Add a phone number that the owner wants everyone to see to ``PublicPhoneNumbers``.
+        case allowPhone = "allow-phone"
         /// A repair this build doesn't know.
         case unsupported
 

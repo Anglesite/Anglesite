@@ -3,13 +3,12 @@
    Astroplate (https://github.com/zeon-studio/astroplate, MIT © Zeon Studio) — the design,
    rebuilt on the chassis's vanilla-CSS token system; none of the original's Tailwind
    comes along. Pack-internal extras use the `--ap-` prefix (ThemeApplier never
-   rewrites them). Section rhythm is testimonial-first (member/donor quotes lead,
-   ahead of the mission pillars), distinct from the AstroWind pack's features-first,
-   stats-heavy order. */
+   rewrites them). Section rhythm is mission-first (what the organization is
+   for leads, then its news), distinct from the AstroWind pack's features-first order. */
 
 :root {
   --color-primary: #1f6f5c;
-  --color-accent: #e07a5f;
+  --color-accent: #ba4324;
   --color-background: #ffffff;
   --color-surface: #f4f1ea;
   --color-text: #1c2521;
@@ -41,11 +40,14 @@
   --content-width: 68rem;
 }
 
-/* Dark palette. Only tokens *outside* the catalog entry's `vars` may differ per scheme
-   (see the --ap-link note above). All pairs meet WCAG AA on --color-background:
+/* Dark palette. The brand primary stays one value (see the --ap-link note above); the
+   accent has a value for each scheme, `color-accent` and `dark-color-accent` in the catalog
+   entry's `vars`, each 4.5:1 or better on the background and the surface. All
+   pairs meet WCAG AA on --color-background:
    text 14.9:1, muted 6.9:1 (6.2:1 on surface), links 6.6:1. */
 @media (prefers-color-scheme: dark) {
   :root {
+    --color-accent: #e07a5f;
     --color-background: #121a17;
     --color-surface: #1b2521;
     --color-text: #e7ece9;
@@ -227,75 +229,11 @@ main:focus {
   margin-block-end: calc(var(--spacing-unit) * 2);
 }
 
-/* Testimonials — the pack's lead section (testimonial-first rhythm), a static three-up
-   grid of member/donor quote cards. No slider script; the port contract rides the
-   chassis's existing dependency tree only. */
-.ap-testimonials {
-  padding-block: calc(var(--spacing-unit) * 18) calc(var(--spacing-unit) * 14);
-  text-align: center;
-}
-
-.ap-testimonials h2 {
-  font-size: clamp(1.75rem, 4vw, 2.375rem);
-  margin-block-end: calc(var(--spacing-unit) * 2);
-}
-
-.ap-testimonials > p {
-  color: var(--color-text-muted);
-  max-width: 34rem;
-  margin-inline: auto;
-  margin-block-end: calc(var(--spacing-unit) * 10);
-}
-
-.ap-quote-grid {
-  list-style: none;
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 17rem), 1fr));
-  gap: calc(var(--spacing-unit) * 5);
-  text-align: start;
-}
-
-.ap-quote-card {
-  padding: calc(var(--spacing-unit) * 7);
-  border: 1px solid var(--ap-border);
-  border-radius: var(--radius-md);
-  background-color: var(--color-surface);
-  display: flex;
-  flex-direction: column;
-  gap: calc(var(--spacing-unit) * 5);
-}
-
-.ap-quote-mark {
-  font-family: Georgia, "Times New Roman", serif;
-  font-size: 2.5rem;
-  line-height: 1;
-  color: var(--color-accent);
-}
-
-.ap-quote-card blockquote {
-  color: var(--color-text);
-  flex: 1;
-}
-
-.ap-quote-attribution {
-  display: flex;
-  flex-direction: column;
-  font-size: 0.9375rem;
-}
-
-.ap-quote-name {
-  font-weight: 700;
-}
-
-.ap-quote-role {
-  color: var(--color-text-muted);
-}
-
 /* Mission pillars — the reframed "features" band: what the organization does, told as
    three short pillars rather than a six-card benefits grid. */
 .ap-mission {
   padding-block: calc(var(--spacing-unit) * 14);
-  border-block: 1px solid var(--ap-border);
+  border-block-end: 1px solid var(--ap-border);
 }
 
 .ap-mission-intro {

@@ -34,10 +34,10 @@ test("markdown-mirror routes emit .md siblings for blog and entry-collection pag
 
     // blog
     {
-      const md = await readFile(join(fixtureDir, "dist/blog/welcome-to-your-blog.md"), "utf8");
+      const md = await readFile(join(fixtureDir, "dist/blog/hello-post.md"), "utf8");
       assert.match(md, /^---\ntitle: "Welcome to your blog"\ndate: 2026-01-01T00:00:00\.000Z\n---\n\n/);
       assert.match(md, /This is your blog's first post\./);
-      assert.equal((await readFile(join(fixtureDir, "dist/blog/welcome-to-your-blog.md"))).length > 0, true);
+      assert.equal((await readFile(join(fixtureDir, "dist/blog/hello-post.md"))).length > 0, true);
     }
 
     // events: name -> title, start -> date (seed content's actual name is "Hello, event" —

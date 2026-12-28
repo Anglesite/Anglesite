@@ -164,7 +164,7 @@ public enum AnglesiteOperations {
             resultShape: .entity("PageEntity")
         ),
         OperationDescriptor(
-            // Asks only where the collection has no drafts, such as announcements (#2755).
+            // Asks only where the collection has no drafts, such as members (#2755).
             operationID: "add-post", displayName: "Add Post",
             intentTypeName: "AddPostIntent", sideEffect: .createsContent,
             requiresConfirmation: true, isCancellable: true,

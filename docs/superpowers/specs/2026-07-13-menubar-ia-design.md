@@ -163,9 +163,10 @@ no demonstrated demand in a website builder. May revisit if data tables grow com
 |---|---|---|
 | New Page… ⌘N | shipped | The everyday create action gets ⌘N (relocates from File ▸ New) |
 | New Post… | shipped | Typed-content creation (#516); relocates from File ▸ New |
+| New Item… | shipped | A product, a dish, a service or a plan, with its price. Replaces the planned New Inventory… |
 | Edit Header / Edit Footer | editor | Opens site-chrome header/footer layout zones in the editor |
 | Styles… | editor | Page/site style editor: theme tokens, type scale — the design-system surface |
-| Collections ▸ New Blog… · New Podcast… · New Inventory… | app | Typed collections from the content-type registry (#335) |
+| Collections ▸ New Blog… · New Podcast… | app | Typed collections from the content-type registry (#335) |
 | Collections ▸ Add RSS Feed to Directory / Remove RSS Feed | subsystem §4.6 | Site's public feed directory (blogroll) |
 
 Page deletion/duplication stays in **Edit ▸ Delete / Duplicate** acting on the navigator
@@ -212,6 +213,7 @@ flow content = wrap selection in a container element**, enabled everywhere. All 
 | Inspector ▸ Style · Animation · Attributes · — · Show Next/Previous Inspector Tab · — · Hide Inspector ⌥⌘I | shipped/app | Dynamic per selection. **Attributes tab** hosts element-attribute editing (id, classes, data-*, ARIA) with advanced attributes behind disclosures |
 | Show/Hide Sidebar (system default shortcut) · Customize Toolbar… | shipped | #510/#519 — shortcuts owned by SwiftUI `SidebarCommands`/`ToolbarCommands` |
 | Reload ⌘R · Back ⌃⌘← · Forward ⌃⌘→ · Actual Size ⌘0 · Zoom In ⌘+ · Zoom Out ⌘− | shipped | Back/Forward **re-keyed** from ⌘[/⌘] (§3) |
+| Preview Appearance ▸ System · Light · Dark | shipped | The preview only; the site doesn't change. Also a toolbar item |
 | Enter Full Screen | shipped | Standard |
 | Show Debug Pane ⌥⌘D | shipped | Debug hidden in Release unless enabled. Show Web Inspector ⇧⌥⌘I removed in #1099 — it only worked through private WebKit API that's compiled out in the shipping (MAS) target |
 

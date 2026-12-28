@@ -9,7 +9,7 @@
 
 :root {
   --color-primary: #006cac;
-  --color-accent: #ff6b01;
+  --color-accent: #b34b00;
   --color-background: #fdfdfd;
   --color-surface: #f2f2f2;
   --color-text: #282728;
@@ -24,10 +24,7 @@
   /* Text links. Light mode reads straight from the brand primary; dark mode swaps in
      AstroPaper's orange below — the primary itself must stay one value in both schemes
      because the catalog entry's `vars` pin it (ThemeApplier rewrites `--color-primary:`
-     declarations file-wide, so a dark override would be flattened on theme re-apply).
-     Same reason `--color-accent` is decorative here (section tick, rules) rather than a
-     text color: at 2.8:1 on the paper ground (2.6:1 on the surface) it could never
-     carry text. */
+     declarations file-wide, so a dark override would be flattened on theme re-apply). */
   --ap-link: var(--color-primary);
   --ap-border: #ece9e9;
   /* AstroPaper's single narrow column (the original's `max-w-3xl`). It follows
@@ -47,11 +44,14 @@
   --content-width: 48rem;
 }
 
-/* Dark palette. Only tokens *outside* the catalog entry's `vars` may differ per scheme
-   (see the --ap-link note above). All pairs meet WCAG AA on --color-background:
+/* Dark palette. The brand primary stays one value (see the --ap-link note above); the
+   accent has a value for each scheme, `color-accent` and `dark-color-accent` in the catalog
+   entry's `vars`, each 4.5:1 or better on the background and the surface. All
+   pairs meet WCAG AA on --color-background:
    text 12.7:1, muted 7.5:1 (6.4:1 on surface), links 6.1:1 (5.2:1 on surface). */
 @media (prefers-color-scheme: dark) {
   :root {
+    --color-accent: #ff8534;
     --color-background: #212737;
     --color-surface: #2b3348;
     --color-text: #eaedf3;

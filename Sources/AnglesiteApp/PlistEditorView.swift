@@ -96,7 +96,9 @@ struct PlistEditorView: View {
             }
         }
         .onChange(of: selectedTab) { oldValue, _ in
-            if oldValue == .analytics {
+            if oldValue == .website {
+                Task { await model.saveBusinessDetails() }
+            } else if oldValue == .analytics {
                 Task {
                     await model.saveAnalytics()
                     await model.saveUTMCodes()
@@ -213,6 +215,11 @@ struct PlistEditorView: View {
                     }
                     if selectedTab != .website, let langError = model.langError {
                         Label(langError, systemImage: "exclamationmark.triangle.fill")
+                            .labelStyle(.status(.warning))
+                            .font(.callout)
+                    }
+                    if selectedTab != .website, let businessDetailsError = model.businessDetailsError {
+                        Label(businessDetailsError, systemImage: "exclamationmark.triangle.fill")
                             .labelStyle(.status(.warning))
                             .font(.callout)
                     }
@@ -339,6 +346,7 @@ struct PlistEditorView: View {
                     .font(.callout)
                 if let detail = model.iconErrorDetail { FailureDetailsView(detail: detail) }
             }
+            BusinessDetailsBox(model: model)
             publishingSection
             auditsSection
             if model.isLinkArchiveAvailable { linkArchiveSection }

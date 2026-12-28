@@ -451,6 +451,53 @@ extension MicropubContentSyncTests {
         #expect(try String(contentsOf: file, encoding: .utf8).contains("draft: true"))
     }
 
+    /// A site whose own schema for events has no `draft` and refuses other keys.
+    private static func eventsClient(_ status: String) -> MicropubPostD1Client {
+        let body = d1Body("""
+        {"url": "https://me.example/events/open-day/", "type": "h-event",
+         "properties": "{\\"name\\":[\\"Open day\\"],\\"start\\":[\\"2026-07-24T12:00:00Z\\"]\(status)}",
+         "deleted": 0, "updated_at": 1753300000}
+        """)
+        return MicropubPostD1Client(
+            accountID: "acct1", databaseID: "db1", apiToken: "token", transport: { _ in (body, response(200)) })
+    }
+
+    @Test("pullAndCommit writes no draft line where the site's events refuse one, and leaves out a draft event")
+    func pullAndCommitOnASiteWithoutEventDrafts() async throws {
+        let (siteDirectory, _) = try Self.makeThrowawaySite()
+        defer { try? FileManager.default.removeItem(at: siteDirectory.deletingLastPathComponent()) }
+        let configDirectory = siteDirectory.deletingLastPathComponent().appendingPathComponent("Config")
+        let file = siteDirectory.appendingPathComponent("src/content/events/open-day.md")
+        let config = siteDirectory.appendingPathComponent("src/content.config.ts")
+        try FileManager.default.createDirectory(at: config.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try """
+            import { defineCollection, z } from "astro:content";
+            import { glob } from "astro/loaders";
+
+            const events = defineCollection({
+              loader: glob({ pattern: "**/*.md", base: "./src/content/events" }),
+              schema: z.object({
+                name: z.string(),
+                start: z.coerce.date(),
+              }).strict(),
+            });
+
+            export const collections = { events };
+
+            """.write(to: config, atomically: true, encoding: .utf8)
+
+        _ = await MicropubContentSync.pullAndCommit(
+            client: Self.eventsClient(",\\\"post-status\\\":[\\\"draft\\\"]"),
+            siteDirectory: siteDirectory, configDirectory: configDirectory)
+        #expect(!FileManager.default.fileExists(atPath: file.path))
+
+        _ = await MicropubContentSync.pullAndCommit(
+            client: Self.eventsClient(""), siteDirectory: siteDirectory, configDirectory: configDirectory)
+        let text = try String(contentsOf: file, encoding: .utf8)
+        #expect(text.contains("Open day"))
+        #expect(!text.contains("draft"))
+    }
+
     @Test("pullAndCommit returns 0 without touching git when the D1 query fails")
     func pullAndCommitD1FailureIsNoOp() async {
         let client = MicropubPostD1Client(

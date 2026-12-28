@@ -304,6 +304,16 @@ struct TypedContentEditorTests {
         #expect(read["rsvp"] == .text(""))
     }
 
+    @Test("clearing an optional number removes the key, because the schema refuses an empty text")
+    func clearedOptionalNumber() throws {
+        let item = try #require(ContentTypeRegistry().descriptor(id: "item"))
+        let source = "---\nname: \"Soup\"\norder: 2\n---\n"
+        var values = TypedContentEditor.read(source, descriptor: item)
+        #expect(values["order"] == .number(2))
+        values["order"] = .number(nil)
+        #expect(TypedContentEditor.write(values, into: source, descriptor: item) == "---\nname: \"Soup\"\n---\n")
+    }
+
     // MARK: Optional flags (#2566)
 
     @Test("an optional flag reads a missing key as unset, distinct from an explicit false")

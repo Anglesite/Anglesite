@@ -53,6 +53,11 @@ export function installComponentCanvas(): void {
   if (win[INSTALLED_FLAG]) return;
   win[INSTALLED_FLAG] = true;
   document.addEventListener("click", onClick, true);
+  // The app can switch the canvas between light and dark (Preview Appearance), and so can the Mac,
+  // with no reload. The clicked element's colors may then be different, so report them again.
+  window.matchMedia?.("(prefers-color-scheme: dark)").addEventListener("change", () => {
+    if (reportedElement?.isConnected) reportComputedStyles(reportedElement);
+  });
   (window as unknown as Record<string, unknown>).anglesiteCanvas = {
     highlight(line: number, column: number): void {
       clearRing();
@@ -175,7 +180,11 @@ function onClick(event: MouseEvent): void {
   drawRing(target);
 }
 
+/** The element whose computed styles the inspector shows: the last one clicked. */
+let reportedElement: Element | null = null;
+
 function reportComputedStyles(el: Element): void {
+  reportedElement = el;
   const computed = getComputedStyle(el);
   const styles: Record<string, string> = {};
   for (const property of REPORTED_PROPERTIES) {

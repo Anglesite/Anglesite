@@ -32,6 +32,10 @@ final class DeployModel {
     }
 
     private(set) var phase: Phase = .idle
+    /// Whether the running publish, or the last one, came from the automatic-publish queue. It
+    /// follows an edit, so nothing should draw the owner's attention while it runs. Resume
+    /// Publishing hands its changes to the same queue, so that publish counts as automatic too.
+    @ObservationIgnored private(set) var isAutomaticPublish = false
     /// True while the running publish is one the owner started and can still stop (#2315): bound
     /// to a `PublishCancellation` gate that hasn't committed to the upload yet. Cleared the moment
     /// the gate commits (its `onCommit`), not when the upload milestone arrives, which can follow
@@ -485,6 +489,9 @@ final class DeployModel {
     /// Also never raises the Keychain's own authorization dialog: the credential presence check
     /// runs through the store's `withoutUserInteraction` face, deferring instead when a stored
     /// credential would need the user's OK to read (#1717).
+    ///
+    /// Defers until the owner has published the site once: whether a site goes online at all is
+    /// their decision, and every edit, also one the app makes itself, starts this.
     func deployAutomatically(
         siteID: String,
         siteDirectory: URL,
@@ -494,6 +501,9 @@ final class DeployModel {
         isOtherWorkRunning: @escaping @MainActor () -> Bool = { false },
         siteName: String? = nil
     ) async -> InvisiblePublishQueue.Result {
+        guard await PublishStatus.hasBeenPublished(configDirectory: configDirectory) else {
+            return .deferred(reason: "the site hasn't been published yet")
+        }
         // No gate: Cancel is for a publish the owner asked for. Bound to `nil` because a task that
         // starts as another publish ends inherits that publish's gate.
         let outcome = await PublishCancellation.$current.withValue(nil) {
@@ -1455,6 +1465,7 @@ final class DeployModel {
             cancelRequested = false
             stopCameTooLate = false
         }
+        isAutomaticPublish = publishOrigin == .edit
         transition(siteID: siteID, to: .running(siteID: siteID, since: Date()))
         wasFirstDeploy = await !CloudflareDeployTarget.hasDeployedBefore(configDirectory: configDirectory)
         logLines = []
@@ -1483,6 +1494,10 @@ final class DeployModel {
                 self?.logLines.append(line)
             }
         }
+
+        // The pages for content that the app didn't write itself, or that got its first tag in the
+        // editor. The publish builds the site's saved history, so they have to be in it now.
+        await SitePageSets.addNeededAndCommit(sourceDirectory: siteDirectory)
 
         // Resolved here, at the moment this deploy attempt actually runs, rather than threaded in
         // as a pre-resolved value (#823) — a token-prompt/rename retry re-invokes the same
@@ -1646,6 +1661,10 @@ final class DeployModel {
         case .failed(let reason, let exit):
             workerNameConflictPresented = false
             activityPubHandleRenameConfirmationPresented = false
+            // A first publish can put the site online and still fail, when its address can't be read.
+            if !hasPublishedBefore {
+                hasPublishedBefore = await PublishStatus.hasBeenPublished(configDirectory: configDirectory)
+            }
             transition(siteID: siteID, to: .failed(reason: reason, exitCode: exit))
             guard presentation == .foreground else { return result }
             let capturedLog = logText   // snapshot before the suspension; a later deploy clears logLines

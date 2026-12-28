@@ -1,4 +1,4 @@
-import type { APIContext } from "astro";
+import type { GetStaticPaths } from "astro";
 import { getCollection } from "astro:content";
 import { readAnglesiteConfig } from "../../scripts/anglesite-config.ts";
 import {
@@ -10,15 +10,17 @@ import {
 /**
  * Build-time JSON search index for the MCP `search_posts` tool (#1576) — same shape/precedent as
  * `sitemap.xml.ts`, fetched at request time by `worker/mcp-server.ts` via the `ASSETS` binding
- * and filtered server-side. Returns a plain 404 when `experimental.mcp` is off, matching every
+ * and filtered server-side. When `experimental.mcp` is off, there is no such file, matching every
  * other inert-when-disabled artifact this feature adds.
+ *
+ * That is why the name is a parameter: a route with a fixed name always has a page, and Astro logs
+ * a warning on each build when the page has nothing in it.
  */
-export async function GET(_context: APIContext) {
-  const enabled = readAnglesiteConfig(process.cwd()).experimental?.mcp === true;
-  if (!enabled) {
-    return new Response(null, { status: 404 });
-  }
+export const getStaticPaths = (() =>
+  readAnglesiteConfig(process.cwd()).experimental?.mcp === true ? [{ params: { index: "mcp-search-index" } }] : []
+) satisfies GetStaticPaths;
 
+export async function GET() {
   const entries: SearchableEntry[] = [];
   for (const collection of SEARCH_INDEX_COLLECTIONS) {
     const posts = await getCollection(collection, ({ data }) =>

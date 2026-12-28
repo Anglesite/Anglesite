@@ -203,6 +203,11 @@ public enum ContentScaffold {
         """ + "\n"
     }
 
+    /// The names a collection's schema can give the date of a post, the preferred one first.
+    /// ``renderPost(title:now:description:declaredFields:)`` writes the first that the schema has,
+    /// and a first Publish stamps the same one.
+    static let postDateKeys = ["pubDate", "publishDate", "date"]
+
     /// Markdown source for a new post: quoted, escaped frontmatter with the publish date set to
     /// `now` (ISO-8601 with fractional seconds, matching the sidecar's `toISOString()` output
     /// byte-for-byte) and `draft: true` — new entries start unpublished.
@@ -231,7 +236,7 @@ public enum ContentScaffold {
             if let key = ["description", "summary"].first(where: declared.contains) {
                 lines.append("\(key): \"\(escapeYAML(description))\"")
             }
-            if let key = ["pubDate", "publishDate", "date"].first(where: declared.contains) {
+            if let key = postDateKeys.first(where: declared.contains) {
                 lines.append("\(key): \(publishDate)")
             }
             if declared.contains("draft") { lines.append("draft: true") }
@@ -299,8 +304,9 @@ public enum ContentScaffold {
                 if let supplied = fieldValues[field.name], supplied == "true" || supplied == "false" {
                     lines.append("\(field.name): \(supplied)")
                 }
+            // Like an optional date: 0 would be a value the owner never gave.
             case .number:
-                lines.append("\(field.name): 0")
+                lines.append("\(field.required ? "" : "# ")\(field.name): 0")
             case .stringArray, .imageArray, .objectArray:
                 lines.append("\(field.name): []")
             case .enum(let cases):

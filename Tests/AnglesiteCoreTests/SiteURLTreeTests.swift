@@ -45,6 +45,12 @@ struct SiteURLTreeTests {
         #expect(nodes[0].target == .route("/"))
     }
 
+    @Test("the not-found page isn't one of the owner's pages")
+    func notFoundPageIsLeftOut() {
+        let nodes = build(pages: [page("/", title: "Home"), page("/404", title: "Not found"), page("/404-club", title: "Club")])
+        #expect(nodes.map(\.route) == ["/", "/404-club"])
+    }
+
     @Test("collection directory carries hasFeed from the probe set and its collection name")
     func feedBadge() throws {
         let nodes = build(posts: [post("notes", "n1", "A"), post("photos", "p1", "B")],

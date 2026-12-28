@@ -17,4 +17,5 @@ export LIVE_MODEL_TEST_SUITES=(
   AnglesiteCoreTests.FoundationModelAssistantTests            # Tests/AnglesiteCoreTests/FoundationModelAssistantTests.swift
   AnglesiteCoreTests.GenerableTypesTests                      # Tests/AnglesiteCoreTests/GenerableTypesTests.swift
   AnglesiteCoreTests.FoundationModelAssistantToolWiringTests  # Tests/AnglesiteCoreTests/OnDeviceToolsTests.swift
+  AnglesiteCorePortableTests.SiteKindModelTests               # Tests/AnglesiteCorePortableTests/SiteKindModelTests.swift
 )

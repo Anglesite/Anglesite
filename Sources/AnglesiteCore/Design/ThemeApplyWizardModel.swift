@@ -134,6 +134,8 @@ public final class ThemeApplyWizardModel: Identifiable {
     /// The built-in theme catalog to offer — held by the model so the gallery view and
     /// ``selectedBuiltInTheme`` resolve against the same catalog instance.
     public let catalog: ThemeCatalog
+    /// The themes of the built-in step.
+    public var builtInThemes: [Theme] { catalog.offeredForExistingSite }
     private let package: AnglesitePackage
     private let session: URLSession
     /// The site's dark palette as `global.css` had it when the wizard opened, by its names in the
@@ -277,12 +279,13 @@ public final class ThemeApplyWizardModel: Identifiable {
     private var darkAuditPalette: (palette: [String: String], designed: Set<String>, pairs: [DesignTokenContrastAudit.Pair]) {
         let prefix = DesignDocumentTokenMapping.darkKeyPrefix
         var designed: [String: String] = [:]
-        for (key, value) in effectiveCSSVars where key.hasPrefix(prefix) {
+        // The design's dark accent and link colour count only beside dark colours of its own: a
+        // built-in theme sets those two alone, for the template's dark palette.
+        let hasOwnPalette = DesignApplyService.hasDarkPalette(effectiveCSSVars)
+        for (key, value) in effectiveCSSVars where hasOwnPalette && key.hasPrefix(prefix) {
             designed[String(key.dropFirst(prefix.count))] = value
         }
-        // The design's dark link colour counts only beside dark colours of its own: a built-in
-        // theme sets `color-link-dark` alone, for the template's dark palette.
-        if !designed.isEmpty, let link = effectiveCSSVars["color-link-dark"] {
+        if hasOwnPalette, let link = effectiveCSSVars["color-link-dark"] {
             designed["color-link-dark"] = link
         }
         let palette = siteDarkPalette.merging(designed) { _, design in design }
@@ -457,7 +460,8 @@ public final class ThemeApplyWizardModel: Identifiable {
                 return
             }
             // A whole design: the dark palette goes back to the template's unless it sets its own.
-            let cssVars = DesignApplyService.wholeDesignVars(effectiveCSSVars, sourceDirectory: package.sourceURL)
+            let cssVars = DesignApplyService.wholeDesignVars(
+                effectiveCSSVars, sourceDirectory: package.sourceURL, theme: theme)
             let input = DesignApplyInput(
                 cssVars: cssVars,
                 rationaleMarkdown: nil,
@@ -473,7 +477,8 @@ public final class ThemeApplyWizardModel: Identifiable {
                     businessType: businessType,
                     siteType: SiteConfigValues.siteType(sourceDirectory: package.sourceURL),
                     audienceAndIntentNotes: []
-                )
+                ),
+                theme: theme
             )
             await finish(DesignApplyService.apply(input, to: package))
         case .freedesignmd:

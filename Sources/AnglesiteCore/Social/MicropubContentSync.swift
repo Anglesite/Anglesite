@@ -188,8 +188,7 @@ public enum MicropubContentSync {
             // extension's `post-status` property (`@dwk/micropub` validates this is either
             // "draft" or "published"/absent before storing it).
             if field.name == "draft" {
-                let status = properties["post-status"]?.first.flatMap(plainText)
-                out["draft"] = .flag(status == "draft")
+                out["draft"] = .flag(isDraft(properties))
                 continue
             }
 
@@ -231,15 +230,28 @@ public enum MicropubContentSync {
         return out
     }
 
+    private static func isDraft(_ properties: [String: [JSONValue]]) -> Bool {
+        properties["post-status"]?.first.flatMap(plainText) == "draft"
+    }
+
     /// Resolves one D1 row to a `ResolvedPost`, or `nil` (skip — the caller logs this) when its
     /// URL's collection isn't one this bridge maps to a registered content type, or a required
     /// field can't be resolved from its mf2 properties.
+    ///
+    /// A draft of a type that has no `draft` field on this site is skipped too. Without the field its
+    /// file would be an ordinary entry, and visitors would see it.
+    ///
+    /// - Parameter registry: The site's own types (``ContentTypeRegistry/site(siteDirectory:)``), so
+    ///   that no entry gets a `draft` line that the site's schema refuses. Only the built-in types
+    ///   count: a collection that the site brought itself has no mf2 properties to fill it from.
     static func resolve(
         post: MicropubPostD1Client.Post,
         registry: ContentTypeRegistry = .default
     ) -> ResolvedPost? {
         guard let (collection, slug) = collectionAndSlug(from: post.url),
-              let descriptor = registry.descriptor(forCollection: collection),
+              ContentTypeRegistry.default.descriptor(forCollection: collection) != nil,
+              let descriptor = registry.descriptor(forCollection: collection), descriptor.declaration == nil,
+              descriptor.fields.contains(where: { $0.name == "draft" }) || !isDraft(post.properties),
               let values = values(
                 for: descriptor, properties: post.properties, updatedAt: post.updatedAt, slug: slug)
         else { return nil }
@@ -266,8 +278,8 @@ public enum MicropubContentSync {
     /// and unresolvable posts are simply absent from the resolved set passed to the committer — a
     /// previously-synced post whose row later became unresolvable (soft-deleted, or an edit that
     /// broke a required field) is removed from git the same way a truly-deleted post is. A live
-    /// post that `resolve(post:)` can't map (unknown collection, or a required field with no
-    /// resolvable value even after the fallbacks above) is logged to `LogCenter`, per the design
+    /// post that `resolve(post:registry:)` can't map (unknown collection, a draft where the site's type
+    /// has no drafts, or a required field with no resolvable value even after the fallbacks above) is logged to `LogCenter`, per the design
     /// doc's Error Handling section, rather than silently vanishing.
     /// A post that isn't for everyone is left out without a log line, and its file is removed if it
     /// was public before (see `isForEveryone`).
@@ -275,15 +287,16 @@ public enum MicropubContentSync {
         client: MicropubPostD1Client, siteDirectory: URL, configDirectory: URL
     ) async -> Int {
         guard let posts = try? await client.listAllPosts() else { return 0 }
+        let registry = ContentTypeRegistry.site(siteDirectory: siteDirectory)
         var resolved: [ResolvedPost] = []
         for post in posts where !post.deleted && isForEveryone(post) {
-            if let resolvedPost = resolve(post: post) {
+            if let resolvedPost = resolve(post: post, registry: registry) {
                 resolved.append(resolvedPost)
             } else {
                 await LogCenter.shared.append(
                     source: "MicropubContentSync", stream: .stderr,
-                    text: "Skipping unresolvable Micropub post \(post.url): unknown collection "
-                        + "or a required field with no resolvable mf2 value.")
+                    text: "Skipping unresolvable Micropub post \(post.url): unknown collection, "
+                        + "a draft of a type with no drafts on this site, or a required field with no resolvable mf2 value.")
             }
         }
         return await MicropubContentCommitter.commit(

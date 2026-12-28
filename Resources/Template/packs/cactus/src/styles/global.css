@@ -22,11 +22,11 @@
   --radius-lg: 0.5rem;
   color-scheme: light dark;
 
-  /* Text links and the accent ink. Both read from the brand tokens in light mode and swap
-     to lighter values in dark mode below — `--color-primary`/`--color-accent` themselves
-     must stay one value per scheme because the catalog entry's `vars` pin them
-     (ThemeApplier rewrites `--color-primary:` declarations file-wide, so a dark override
-     would be flattened on theme re-apply). */
+  /* Text links and the accent ink. Links read the brand primary in light mode and swap to a
+     lighter value in dark mode below — `--color-primary` itself must stay one value because the
+     catalog entry's `vars` pin it (ThemeApplier rewrites `--color-primary:` declarations
+     file-wide, so a dark override would be flattened on theme re-apply). The accent has a value
+     for each scheme there, `color-accent` and `dark-color-accent`. */
   --cactus-link: var(--color-primary);
   --cactus-accent-ink: var(--color-accent);
   --cactus-rule: #e2e2de;
@@ -50,30 +50,31 @@
 }
 
 /* Dark palette. Only tokens *outside* the catalog entry's `vars` may differ per scheme (see
-   the --cactus-link note above). Split across two selectors so the toggle wins in both
-   directions: system-dark applies unless the visitor explicitly picked light, and an
-   explicit dark pick applies regardless of the system setting. All pairs meet WCAG AA on
+   the --cactus-link note above). The site has no light/dark switch by default, so the system
+   setting decides. Split across two selectors so a switch that an owner adds (one that sets
+   `data-theme` on <html>) wins in both directions: system-dark applies unless the visitor
+   explicitly picked light, and an explicit dark pick applies regardless of the system setting. All pairs meet WCAG AA on
    --color-background: text 11.1:1, muted 6.1:1 (5.4:1 on surface), links 10.1:1. */
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme="light"]) {
+    --color-accent: #e2a17a;
     --color-background: #0f141a;
     --color-surface: #182029;
     --color-text: #c4c9d4;
     --color-text-muted: #8b95a5;
     --cactus-link: #4fd6a0;
-    --cactus-accent-ink: #e2a17a;
     --cactus-rule: #26303c;
     color-scheme: dark;
   }
 }
 
 :root[data-theme="dark"] {
+  --color-accent: #e2a17a;
   --color-background: #0f141a;
   --color-surface: #182029;
   --color-text: #c4c9d4;
   --color-text-muted: #8b95a5;
   --cactus-link: #4fd6a0;
-  --cactus-accent-ink: #e2a17a;
   --cactus-rule: #26303c;
   color-scheme: dark;
 }

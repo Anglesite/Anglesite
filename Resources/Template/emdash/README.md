@@ -9,7 +9,11 @@ After that, everything under `src/` and `astro.config.ts` stays the app's (#2177
 template's `worker/`, which `src/worker.ts` imports. Opening an existing EmDash site brings those
 files up to date with this directory, and publishing restores any that were changed. Edit them
 here, not in a site. `package.json` and its lockfile are kept current by dependency sync;
-`seed/` is used once, when the site is made.
+`seed/` and `first-pages/` are used once, when the site is made.
+
+`first-pages/` goes over the new site's `src/`. It has the template's home page and header links
+with the articles in place of the blog, and a note for the owner about where to write. After that
+these files are the owner's.
 
 The overlay turns the template into a server-rendered Astro site on Cloudflare Workers, with
 EmDash as the source of every article
