@@ -1468,7 +1468,8 @@ struct SiteWindow: View {
                         model.deploy.dismissBlocked()
                     },
                     onRemoveFile: { await model.removeFindingFile($0) },
-                    onFixPunctuation: { await model.fixFindingPunctuation($0) }
+                    onFixPunctuation: { await model.fixFindingPunctuation($0) },
+                    phoneNumbers: model.phoneNumberActions
                 ) {
                     model.deploy.dismissBlocked()
                 }
@@ -1615,7 +1616,8 @@ struct SiteWindow: View {
                     },
                     onRemoveFile: { await model.removeFindingFile($0) },
                     onSnapshot: { model.publish.publishCurrentFilesOnly() },
-                    onFixPunctuation: { await model.fixFindingPunctuation($0) }
+                    onFixPunctuation: { await model.fixFindingPunctuation($0) },
+                    phoneNumbers: model.phoneNumberActions
                 ) {
                     model.publish.dismissBlocked()
                 }
@@ -1632,7 +1634,8 @@ struct SiteWindow: View {
                     },
                     onRemoveFile: { await model.removeFindingFile($0) },
                     onSnapshot: { model.backup.backupCurrentFilesOnly() },
-                    onFixPunctuation: { await model.fixFindingPunctuation($0) }
+                    onFixPunctuation: { await model.fixFindingPunctuation($0) },
+                    phoneNumbers: model.phoneNumberActions
                 ) {
                     model.backup.dismissBlocked()
                 }
