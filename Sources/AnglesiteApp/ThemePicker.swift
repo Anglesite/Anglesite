@@ -1,5 +1,6 @@
 import SwiftUI
 import AppKit
+import UniformTypeIdentifiers
 import AnglesiteCore
 
 /// The theme chooser: a picture of each theme, under a few headings, with a search. The New Site
@@ -8,7 +9,7 @@ import AnglesiteCore
 /// The headings come from the catalog (`Theme.group`), so a new theme needs no change here.
 struct ThemePicker: View {
     let themes: [Theme]
-    /// The search field, which also takes a description of a theme.
+    /// The search field, which also takes a description of a theme, and the logo that themes must fit.
     @Bindable var search: ThemeSearch
     let selection: ThemeChoice?
     /// Called with `nil` when a search has no result, so that nothing is chosen that can't be seen.
@@ -16,13 +17,24 @@ struct ThemePicker: View {
     /// Double-click: choose the theme and go on.
     let onOpen: (ThemeChoice) -> Void
 
+    @State private var isChoosingLogo = false
+
     /// A short list, such as one category's packs, needs no search.
     private static let searchableCount = 7
 
     var body: some View {
         let sections = ThemeCatalog.sections(of: themes, matching: search.query)
         VStack(alignment: .leading, spacing: 12) {
-            if themes.count >= Self.searchableCount { searchField }
+            if themes.count >= Self.searchableCount {
+                HStack(spacing: 8) {
+                    searchField
+                    if search.readsLogos { logoControl }
+                }
+                if let problem = search.logoProblem {
+                    Text(Self.text(for: problem)).font(.callout).foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+            }
             if search.suggestion == nil, sections.isEmpty {
                 emptyState
             } else {
@@ -33,15 +45,26 @@ struct ThemePicker: View {
                                   colors: suggestion.colors)
                         }
                         ForEach(sections) { section in
-                            group(section.group.map { Self.title($0) }, of: section.themes)
+                            // With a logo, the suggested themes already have the colors that these have.
+                            let others = section.themes.filter {
+                                !search.isSuggested(ThemeChoice(id: $0.id, colors: search.colors))
+                            }
+                            if !others.isEmpty {
+                                group(section.group.map { Self.title($0) }, of: others, colors: search.colors)
+                            }
                         }
                     }
                     .padding(.vertical, 4)
                 }
             }
         }
+        .dropDestination(for: URL.self) { files, _ in
+            guard search.readsLogos, themes.count >= Self.searchableCount, let file = files.first else { return false }
+            useLogo(file)
+            return true
+        }
         // Restarts on every keystroke, so a description is read only once the owner pauses.
-        .task(id: search.query) {
+        .task(id: Question(words: search.query, logo: search.logoURL)) {
             do { try await Task.sleep(for: .milliseconds(600)) } catch { return }
             guard let choice = await search.findSuggestion(in: themes) else { return }
             onSelect(choice)
@@ -60,9 +83,68 @@ struct ThemePicker: View {
             }
         }
         .textFieldStyle(.roundedBorder)
-        .onChange(of: search.query) {
-            let choice = search.queryDidChange(in: themes, current: selection)
-            if choice != selection { onSelect(choice) }
+        .onChange(of: search.query) { questionDidChange() }
+    }
+
+    /// What the chooser finds themes for.
+    private struct Question: Equatable {
+        let words: String
+        let logo: URL?
+    }
+
+    private func questionDidChange() {
+        let choice = search.queryDidChange(in: themes, current: selection)
+        if choice != selection { onSelect(choice) }
+    }
+
+    // MARK: - The logo
+
+    private var logoControl: some View {
+        Group {
+            if search.isReadingLogo {
+                ProgressView().controlSize(.small)
+            } else if let logoURL = search.logoURL {
+                HStack(spacing: 4) {
+                    if let logo = NSImage(contentsOf: logoURL) {
+                        Image(nsImage: logo).resizable().scaledToFit().frame(width: 28, height: 22)
+                            .accessibilityLabel("Your logo")
+                    }
+                    Button("Remove Logo", systemImage: "xmark.circle.fill") {
+                        search.removeLogo()
+                        ThemeLogoFile.remove(logoURL)
+                        questionDidChange()
+                    }
+                    .labelStyle(.iconOnly).buttonStyle(.borderless)
+                    .help("Show the themes in their own colors again")
+                }
+            } else {
+                Button("Match a Logo…") { isChoosingLogo = true }
+                    .help("Choose a picture of your logo, or drop it here. The themes get its colors. It isn't added to the website.")
+            }
+        }
+        .fileImporter(isPresented: $isChoosingLogo, allowedContentTypes: [.image, .pdf]) { result in
+            if case .success(let file) = result { useLogo(file) }
+        }
+    }
+
+    private func useLogo(_ file: URL) {
+        let copy = ThemeLogoFile.copy(of: file)
+        Task {
+            let earlier = search.logoURL
+            // Without a copy the file has no picture, and the search says so.
+            if await search.useLogo(copy ?? file) {
+                ThemeLogoFile.remove(earlier)
+                questionDidChange()
+            } else {
+                ThemeLogoFile.remove(copy)
+            }
+        }
+    }
+
+    private static func text(for problem: ThemeSearch.LogoProblem) -> String {
+        switch problem {
+        case .unreadable: String(localized: "Anglesite couldn't read a logo in that file. Choose another picture.")
+        case .wellKnown: String(localized: "This looks like the logo of a well-known brand, so Anglesite doesn't match a theme to it. Choose any theme below.")
         }
     }
 
@@ -84,7 +166,7 @@ struct ThemePicker: View {
         .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
 
-    /// One heading with its themes. `colors` are the ones that a description gave to them.
+    /// One heading with its themes. `colors` are the ones that a description or a logo gave to them.
     private func group(_ title: String?, of themes: [Theme], colors: ThemeColors = ThemeColors()) -> some View {
         VStack(alignment: .leading, spacing: 8) {
             if let title {
@@ -96,7 +178,7 @@ struct ThemePicker: View {
                 ForEach(themes) { theme in
                     let choice = ThemeChoice(id: theme.id, colors: colors)
                     ThemeCard(
-                        theme: theme,
+                        theme: theme.recolored(colors),
                         showsColors: !colors.isEmpty,
                         isSelected: selection == choice,
                         onSelect: { search.didChoose(choice); onSelect(choice) },
@@ -145,7 +227,7 @@ private struct ThemeCard: View {
         .animation(reduceMotion ? nil : .easeInOut(duration: 0.12), value: isHoverActive)
         .accessibilityElement(children: .combine)
         .accessibilityLabel("\(theme.name). \(theme.blurb)")
-        .accessibilityValue(showsColors ? Text("With the colors that you described") : Text(verbatim: ""))
+        .accessibilityValue(showsColors ? Text("With your colors") : Text(verbatim: ""))
         .accessibilityAddTraits(isSelected ? .isSelected : [])
     }
 }

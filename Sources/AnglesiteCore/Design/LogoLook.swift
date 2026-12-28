@@ -192,6 +192,11 @@ private struct Picture {
     }
 }
 
+extension LogoLook {
+    /// The logo's strongest colors, for a theme's links and accents.
+    public var themeColors: ThemeColors { ThemeColors(main: colors.first, accent: colors.dropFirst().first) }
+}
+
 // Gated on canImport: ImageIO and CoreGraphics exist only on Apple platforms (cross-platform port
 // design §5).
 #if canImport(ImageIO)

@@ -995,6 +995,9 @@
     "Anglesite couldn't look up the Bluesky account “%@”." : {
 
     },
+    "Anglesite couldn't read a logo in that file. Choose another picture." : {
+      "comment" : "Theme chooser: the chosen file has no picture, or an empty one."
+    },
     "Anglesite couldn't read what that site stores, so nothing was published. If it's this site, try again. With a new name, what it stores stays behind." : {
 
     },
@@ -2534,6 +2537,9 @@
     },
     "Choose a Mailbox Service…" : {
 
+    },
+    "Choose a picture of your logo, or drop it here. The themes get its colors. It isn't added to the website." : {
+      "comment" : "Theme chooser: tooltip of Match a Logo."
     },
     "City" : {
 
@@ -5548,6 +5554,9 @@
     "Make Shorter" : {
       "comment" : "Block editor: suggests a shorter version of the selected text."
     },
+    "Match a Logo…" : {
+      "comment" : "Theme chooser: button that lets the owner choose a picture of their logo, to find themes that fit it."
+    },
     "MCP port" : {
 
     },
@@ -7070,6 +7079,9 @@
     "Quote" : {
       "comment" : "Block editor / menu: a block for words that someone else said or wrote."
     },
+    "Remove Logo" : {
+      "comment" : "Theme chooser: button that forgets the owner's logo."
+    },
     "Renew %@ automatically every year?" : {
 
     },
@@ -7524,6 +7536,9 @@
     },
     "Show" : {
 
+    },
+    "Show the themes in their own colors again" : {
+      "comment" : "Theme chooser: tooltip of the button that removes the logo."
     },
     "Shows the phone number, and lets you make it public." : {
 
@@ -8544,6 +8559,9 @@
     },
     "This form can't show all of this value. Change it in the file yourself." : {
 
+    },
+    "This looks like the logo of a well-known brand, so Anglesite doesn't match a theme to it. Choose any theme below." : {
+      "comment" : "Theme chooser: shown instead of suggestions for a famous company's logo."
     },
     "This site already keeps its history somewhere Anglesite doesn't know." : {
 
@@ -9854,8 +9872,8 @@
     "Will activate on next publish." : {
 
     },
-    "With the colors that you described" : {
-      "comment" : "Theme chooser: VoiceOver says it for a theme that has the colors from the owner's description."
+    "With your colors" : {
+      "comment" : "Theme chooser: VoiceOver says it for a theme that has the colors from the owner's description or logo."
     },
     "Without it, mail sent to your address doesn't arrive." : {
 
@@ -10021,6 +10039,9 @@
     },
     "Your GitHub account already has a repository with this site's name." : {
 
+    },
+    "Your logo" : {
+      "comment" : "Theme chooser: VoiceOver label of the small picture of the owner's logo."
     },
     "Your Mac doesn't have enough free space for the screening model (%@)." : {
 

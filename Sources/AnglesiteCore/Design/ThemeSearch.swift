@@ -19,7 +19,8 @@ public struct ThemeChoice: Sendable, Equatable {
 /// "an old library in green".
 ///
 /// The search by name answers at once. A text that it can't answer, or that names a color, goes to
-/// ``ThemeFinder``, which gives one pick and two others.
+/// ``ThemeFinder``, which gives one pick and two others. So does a logo, and then all themes come in
+/// the logo's colors.
 @MainActor @Observable
 public final class ThemeSearch {
     /// What the owner typed.
@@ -29,7 +30,30 @@ public final class ThemeSearch {
     /// Whether an answer to a description is on its way.
     public private(set) var isLooking = false
 
+    /// Why a logo gives no themes.
+    public enum LogoProblem: Sendable {
+        /// The file has no picture, or a picture with nothing in it.
+        case unreadable
+        /// It belongs to a well-known company, team, product or character.
+        case wellKnown
+    }
+
+    /// Measures the logo in a picture file, and makes a finder that sees it. `nil` for a file that it
+    /// can't read.
+    public typealias LogoReader = @Sendable (URL) async -> (look: LogoLook, finder: ThemeFinder)?
+
+    /// The picture file of the logo that the themes must fit.
+    public private(set) var logoURL: URL?
+    /// Why the last logo wasn't taken.
+    public private(set) var logoProblem: LogoProblem?
+    /// Whether a logo is being read.
+    public private(set) var isReadingLogo = false
+
     private let finder: ThemeFinder?
+    private let readLogo: LogoReader?
+    private var logo: (look: LogoLook, finder: ThemeFinder)?
+    /// Goes up when a logo that is being read is no longer wanted.
+    private var logoGeneration = 0
     /// The theme that the owner had before they typed, or pressed since. A search goes back to it
     /// when it can, and it stays when the words name only colors. A result of the search is not one.
     private var chosenID: String?
@@ -42,13 +66,28 @@ public final class ThemeSearch {
 
     /// Creates a search.
     ///
-    /// - Parameter finder: Reads descriptions. `nil` leaves the search by name.
-    public init(finder: ThemeFinder? = nil) {
+    /// - Parameters:
+    ///   - finder: Reads descriptions. `nil` leaves the search by name.
+    ///   - readLogo: Reads logos. `nil` takes none.
+    public init(finder: ThemeFinder? = nil, readLogo: LogoReader? = nil) {
         self.finder = finder
+        self.readLogo = readLogo
     }
 
     /// Whether the field also takes a description.
     public var readsDescriptions: Bool { finder != nil }
+
+    /// Whether the chooser also takes a logo.
+    public var readsLogos: Bool { readLogo != nil }
+
+    /// The colors that each theme of the chooser gets: the logo's, or none.
+    public var colors: ThemeColors { logo?.look.themeColors ?? ThemeColors() }
+
+    /// Whether `choice` is one of the suggested themes.
+    public func isSuggested(_ choice: ThemeChoice) -> Bool {
+        guard let suggestion, suggestion.colors == choice.colors else { return false }
+        return ([suggestion.theme] + suggestion.others).contains { $0.id == choice.id }
+    }
 
     /// Starts again, for another list of themes.
     public func reset() {
@@ -56,7 +95,40 @@ public final class ThemeSearch {
         suggestion = nil
         chosenID = nil
         isSearching = false
+        removeLogo()
         dropAnswer(settled: false)
+    }
+
+    /// Takes the logo in a picture file. Call ``queryDidChange(in:current:)`` when it returns `true`.
+    ///
+    /// - Returns: Whether the themes must fit the logo now. If not, ``logoProblem`` says why, unless
+    ///   another logo came meanwhile.
+    public func useLogo(_ url: URL) async -> Bool {
+        guard let readLogo else { return false }
+        logoGeneration += 1
+        let asked = logoGeneration
+        logoProblem = nil
+        isReadingLogo = true
+        let read = await readLogo(url)
+        let isKnown = await read?.finder.isKnownLogo() ?? false
+        guard logoGeneration == asked else { return false }
+        isReadingLogo = false
+        guard let read, !isKnown else {
+            logoProblem = read == nil ? .unreadable : .wellKnown
+            return false
+        }
+        logo = read
+        logoURL = url
+        return true
+    }
+
+    /// Forgets the logo. Call ``queryDidChange(in:current:)`` after it.
+    public func removeLogo() {
+        logoGeneration += 1
+        isReadingLogo = false
+        logoProblem = nil
+        logo = nil
+        logoURL = nil
     }
 
     /// Keeps the theme that the owner pressed. An answer that is still on its way is dropped.
@@ -71,33 +143,33 @@ public final class ThemeSearch {
         isSettled = settled
     }
 
-    /// Call after each change of ``query``.
+    /// Call after each change of ``query`` and of the logo.
     ///
     /// - Parameters:
     ///   - themes: The themes of the chooser.
     ///   - current: The choice until now.
-    /// - Returns: The choice from now on: a theme that the search by name shows, as it is. `nil` when
-    ///   it shows none, or when the field is empty again and nothing was chosen before.
+    /// - Returns: The choice from now on: a theme that the search by name shows, as it is or in the
+    ///   logo's colors. `nil` when it shows none, or when the field is empty again and nothing was chosen before.
     public func queryDidChange(in themes: [Theme], current: ThemeChoice?) -> ThemeChoice? {
         if !isSearching { chosenID = current?.id }
-        isSearching = !query.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+        isSearching = logo != nil || !query.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
         suggestion = nil
         dropAnswer(settled: false)
         isLooking = wantsSuggestion(in: themes)
         guard isSearching || chosenID != nil else { return nil }
-        return ThemeCatalog.selection(chosenID, in: themes, matching: query).map { ThemeChoice(id: $0.id) }
+        return ThemeCatalog.selection(chosenID, in: themes, matching: query).map { ThemeChoice(id: $0.id, colors: colors) }
     }
 
-    /// Finds themes for the description. The answer is dropped if the owner typed on or pressed a
+    /// Finds themes for the description and the logo. The answer is dropped if the owner typed on or pressed a
     /// theme meanwhile.
     ///
     /// - Parameter themes: The themes of the chooser.
     /// - Returns: The pick, or `nil` when the choice stays as it is.
     public func findSuggestion(in themes: [Theme]) async -> ThemeChoice? {
-        guard let finder, suggestion == nil, !isSettled, wantsSuggestion(in: themes) else { return nil }
+        guard let finder = logo?.finder ?? finder, suggestion == nil, !isSettled, wantsSuggestion(in: themes) else { return nil }
         let asked = generation
         isLooking = true
-        let found = await finder.suggestion(for: query, current: themes.first { $0.id == chosenID })
+        let found = await finder.suggestion(for: query, current: themes.first { $0.id == chosenID }, logo: logo?.look)
         guard !Task.isCancelled, generation == asked else { return nil }
         isLooking = false
         suggestion = found
@@ -107,7 +179,34 @@ public final class ThemeSearch {
     /// Whether the text needs more than the search by name.
     private func wantsSuggestion(in themes: [Theme]) -> Bool {
         let text = query.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard let finder, text.count >= 3 else { return false }
+        if logo != nil, text.isEmpty { return true }
+        guard let finder = logo?.finder ?? finder, text.count >= 3 else { return false }
         return finder.namesColors(text) || ThemeCatalog.sections(of: themes, matching: text).isEmpty
     }
 }
+
+// Gated on canImport: ImageIO exists only on Apple platforms (cross-platform port design §5).
+#if canImport(ImageIO)
+extension ThemeSearch {
+    /// The search for this Mac: it reads descriptions, and logos too.
+    ///
+    /// - Parameters:
+    ///   - catalog: The themes, as read from the template.
+    ///   - siteID: The site that the search is for.
+    ///   - siteDirectory: The site's source folder, or the folder that a new site goes into.
+    ///   - log: Where a swallowed failure leaves a trace.
+    public static func onThisMac(
+        catalog: ThemeCatalog, siteID: String, siteDirectory: URL, log: @escaping @Sendable (String) async -> Void
+    ) -> ThemeSearch {
+        guard let finder = ThemeFinder.onThisMac(
+            catalog: catalog, siteID: siteID, siteDirectory: siteDirectory, log: log) else { return ThemeSearch() }
+        return ThemeSearch(finder: finder) { url in
+            guard let look = await Task.detached(operation: { LogoLook.measure(contentsOf: url) }).value,
+                  let finder = ThemeFinder.onThisMac(
+                    catalog: catalog, siteID: siteID, siteDirectory: siteDirectory, logoURL: url, log: log)
+            else { return nil }
+            return (look, finder)
+        }
+    }
+}
+#endif

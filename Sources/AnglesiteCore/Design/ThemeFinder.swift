@@ -195,14 +195,17 @@ extension ThemeFinder {
     ///   - siteID: The site that the request is for.
     ///   - siteDirectory: The site's source folder, or the folder that a new site goes into.
     ///   - log: Where a swallowed failure leaves a trace.
+    ///   - logoURL: The owner's logo, which the model looks at.
     /// - Returns: `nil` when the template has no word list, as one from an older version.
     public static func onThisMac(
-        catalog: ThemeCatalog, siteID: String, siteDirectory: URL, log: @escaping @Sendable (String) async -> Void
+        catalog: ThemeCatalog, siteID: String, siteDirectory: URL, logoURL: URL? = nil,
+        log: @escaping @Sendable (String) async -> Void
     ) -> ThemeFinder? {
         guard let template = catalog.themes.first?.templateURL,
               let words = try? ThemeWordList.load(templateDirectory: template) else { return nil }
         return ThemeFinder(
             catalog: catalog, words: words,
-            choose: EffectClosestMatcher.onDeviceChooser(siteID: siteID, siteDirectory: siteDirectory), log: log)
+            choose: EffectClosestMatcher.onDeviceChooser(
+                siteID: siteID, siteDirectory: siteDirectory, imageURL: logoURL), log: log)
     }
 }
