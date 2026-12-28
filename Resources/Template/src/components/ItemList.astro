@@ -1,0 +1,92 @@
+---
+// The site's items (products, dishes, services, plans) with their prices, under their section
+// headings. The page at `/items/` is one of these, and a theme's shop, menu or price list can be
+// another. Each item links to its own page.
+import { getCollection, render } from "astro:content";
+import DraftBadge from "./DraftBadge.astro";
+import { groupItems } from "../lib/items.ts";
+
+interface Props {
+  /** The sections that come first, in this order. The others follow (`groupItems`). */
+  sections?: string[];
+}
+
+const { sections } = Astro.props;
+const entries = await getCollection("items", ({ data }) => (import.meta.env.PROD ? !data.draft : true));
+const groups = await Promise.all(
+  groupItems(entries, sections).map(async ({ name, items }) => ({
+    name,
+    items: await Promise.all(items.map(async (item) => ({ item, Content: (await render(item)).Content }))),
+  })),
+);
+---
+
+{
+  groups.length === 0 ? (
+    <p>{import.meta.env.DEV ? "Add an item with Page ▸ New Item…, and it shows here." : "There is nothing here yet."}</p>
+  ) : (
+    groups.map(({ name, items }) => (
+      <section class="items">
+        {name && <h2>{name}</h2>}
+        <ul>
+          {items.map(({ item, Content }) => (
+            <li class="h-product">
+              <DraftBadge draft={item.data.draft} />
+              {item.data.image && (
+                <img class="u-photo" src={item.data.image} alt={item.data.imageAlt || undefined} loading="lazy" decoding="async" />
+              )}
+              <p class="item-line">
+                <a class="p-name u-url" href={`/items/${item.id}/`}>{item.data.name}</a>
+                {item.data.price && <span class="p-price">{item.data.price}</span>}
+              </p>
+              {item.data.section && <data class="p-category" value={item.data.section} />}
+              {item.body?.trim() && <div class="e-description"><Content /></div>}
+            </li>
+          ))}
+        </ul>
+      </section>
+    ))
+  )
+}
+
+<style>
+  .items {
+    margin-block-start: calc(var(--spacing-unit) * 8);
+  }
+
+  .items h2 {
+    margin-block-end: calc(var(--spacing-unit) * 3);
+  }
+
+  .items ul {
+    display: grid;
+    gap: calc(var(--spacing-unit) * 5);
+    list-style: none;
+    padding: 0;
+  }
+
+  .u-photo {
+    display: block;
+    max-width: 100%;
+    height: auto;
+    border-radius: var(--radius-md);
+    margin-block-end: calc(var(--spacing-unit) * 2);
+  }
+
+  /* The price stays on the line of the name, and goes under it when both don't fit. */
+  .item-line {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    gap: 0 calc(var(--spacing-unit) * 4);
+    font-weight: 600;
+  }
+
+  .p-price {
+    font-variant-numeric: tabular-nums;
+  }
+
+  .e-description {
+    color: var(--color-text-muted);
+  }
+</style>

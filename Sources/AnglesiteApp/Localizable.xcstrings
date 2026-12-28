@@ -569,6 +569,9 @@
     "A safety check stopped your latest changes from going live. Visitors still see the version before them." : {
 
     },
+    "A section is a heading in your list, such as Starters or Haircuts." : {
+
+    },
     "A service or one-off" : {
 
     },
@@ -5731,7 +5734,10 @@
     "New followers" : {
 
     },
-    "New Inventory…" : {
+    "New Item" : {
+
+    },
+    "New Item…" : {
 
     },
     "New Link Post" : {
@@ -6669,6 +6675,9 @@
 
     },
     "Preview width" : {
+
+    },
+    "Price" : {
 
     },
     "Primary color" : {

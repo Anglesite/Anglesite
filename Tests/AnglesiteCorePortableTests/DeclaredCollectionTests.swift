@@ -344,6 +344,27 @@ struct DeclaredCollectionTests {
 
     // MARK: New, Duplicate, Publish
 
+    @Test("a site's own items collection stays its own, and Anglesite's is the built-in type")
+    func ownItems() throws {
+        func types(_ schema: String) throws -> [ContentTypeDescriptor] {
+            let root = try projectsSite(["src/content.config.ts": """
+                const items = defineCollection({
+                  loader: glob({ pattern: "**/*.md", base: "./src/content/items" }),
+                  schema: \(schema),
+                });
+                export const collections = { items };
+                """])
+            defer { try? FileManager.default.removeItem(at: root) }
+            return ContentTypeRegistry.newEntryTypes(siteDirectory: root)
+        }
+        let known = try types("z.object({ name: z.string(), price: z.string().optional(), section: z.string().optional(), extra: z.string().optional() })")
+        #expect(known.map(\.id) == ["item"])
+        let own = try types("z.object({ title: z.string(), year: z.number() })")
+        #expect(own.map(\.id) == ["items"])
+        #expect(own.first?.fields.map(\.name).prefix(2) == ["title", "year"])
+        #expect(try types("makeSchema()").map(\.id) == ["items"])
+    }
+
     @Test("New offers the declared collections, and only those")
     func newEntryTypes() throws {
         #expect(ContentTypeRegistry.newEntryTypes(siteDirectory: try projectsSite()).map(\.id) == ["projects"])

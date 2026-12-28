@@ -143,6 +143,16 @@ struct SitePageSetsTests {
         #expect(try addNeeded(site, requested: ["community"]).contains("src/pages/community/members.astro"))
     }
 
+    @Test("the first item brings the list of items and the page of one, and no timeline or tags")
+    func firstItem() throws {
+        let site = try makeSite(ledger: "blog,notes")
+        defer { try? FileManager.default.removeItem(at: site) }
+        try write(Self.note, to: "src/content/notes/hi.md", in: site)
+        try write("---\nname: Soup\nprice: \"$6\"\n---\n", to: "src/content/items/soup.md", in: site)
+        #expect(try addNeeded(site) == ["src/pages/items/[...slug].astro", "src/pages/items/index.astro", ".site-config"])
+        #expect(try ledger(site) == "blog,notes,items")
+    }
+
     @Test("a page that the owner deleted stays deleted")
     func deletedPageStaysDeleted() throws {
         let site = try makeSite()

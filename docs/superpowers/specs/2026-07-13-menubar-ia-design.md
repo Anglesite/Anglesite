@@ -163,9 +163,10 @@ no demonstrated demand in a website builder. May revisit if data tables grow com
 |---|---|---|
 | New Page… ⌘N | shipped | The everyday create action gets ⌘N (relocates from File ▸ New) |
 | New Post… | shipped | Typed-content creation (#516); relocates from File ▸ New |
+| New Item… | shipped | A product, a dish, a service or a plan, with its price. Replaces the planned New Inventory… |
 | Edit Header / Edit Footer | editor | Opens site-chrome header/footer layout zones in the editor |
 | Styles… | editor | Page/site style editor: theme tokens, type scale — the design-system surface |
-| Collections ▸ New Blog… · New Podcast… · New Inventory… | app | Typed collections from the content-type registry (#335) |
+| Collections ▸ New Blog… · New Podcast… | app | Typed collections from the content-type registry (#335) |
 | Collections ▸ Add RSS Feed to Directory / Remove RSS Feed | subsystem §4.6 | Site's public feed directory (blogroll) |
 
 Page deletion/duplication stays in **Edit ▸ Delete / Duplicate** acting on the navigator

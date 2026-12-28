@@ -1,0 +1,16 @@
+---
+// One item's own page. Items are not in `ENTRY_COLLECTIONS` (`src/lib/collections.ts`): that list
+// reaches every site with an app update, and these pages are only on a site that has items.
+import { getCollection, render } from "astro:content";
+import Hproduct from "../../layouts/Hproduct.astro";
+
+export async function getStaticPaths() {
+  const items = await getCollection("items", ({ data }) => (import.meta.env.PROD ? !data.draft : true));
+  return items.map((entry) => ({ params: { slug: entry.id }, props: { entry } }));
+}
+
+const { entry } = Astro.props;
+const { Content } = await render(entry);
+---
+
+<Hproduct entry={entry}><Content /></Hproduct>

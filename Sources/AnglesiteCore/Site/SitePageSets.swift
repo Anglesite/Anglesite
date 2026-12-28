@@ -40,6 +40,7 @@ public enum SitePageSets {
 
     /// Every set. `scaffold.sh` leaves out exactly these paths (`SitePageSetsTests`).
     static let all: [PageSet] = listedCollections.map { PageSet($0) } + [
+        PageSet("items"),
         PageSet("blogroll", ["src/pages/blogroll", "src/pages/blogroll.opml.ts"]),
         PageSet("community"),
         PageSet("resume", ["src/pages/resume.astro"]),
@@ -135,7 +136,10 @@ public enum SitePageSets {
         needed.formUnion(lists)
         // One type has its own list. The timeline puts several together.
         if lists.count > 1 { needed.insert("timeline") }
-        if !markdownFiles(in: content.appendingPathComponent("blogroll")).isEmpty { needed.insert("blogroll") }
+        // Not post types: these two are not in the timeline and have no feed of new entries.
+        for name in ["blogroll", "items"] where !markdownFiles(in: content.appendingPathComponent(name)).isEmpty {
+            needed.insert(name)
+        }
         // Only these collections have a `tags` field (`TAGGED_COLLECTIONS` in `src/lib/collections.ts`).
         if names.contains("tags"), ["notes", "articles", "photos", "albums", "bookmarks"].contains(where: { collection in
             markdownFiles(in: content.appendingPathComponent(collection)).contains(where: hasTags)

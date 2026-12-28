@@ -299,8 +299,9 @@ public enum ContentScaffold {
                 if let supplied = fieldValues[field.name], supplied == "true" || supplied == "false" {
                     lines.append("\(field.name): \(supplied)")
                 }
+            // Like an optional date: 0 would be a value the owner never gave.
             case .number:
-                lines.append("\(field.name): 0")
+                lines.append("\(field.required ? "" : "# ")\(field.name): 0")
             case .stringArray, .imageArray, .objectArray:
                 lines.append("\(field.name): []")
             case .enum(let cases):

@@ -346,6 +346,27 @@ struct SiteContentActionsTests {
         }
     }
 
+    @Test("New Item offers an item, and the site's own collections when the site has no items")
+    func newItem() async throws {
+        try await withWindow { window, _ in
+            let config = window.site.sourceDirectory.appendingPathComponent("src/content.config.ts")
+            let template = "export const collections = { items: defineCollection({}), notes: defineCollection({}) };"
+            try template.write(to: config, atomically: true, encoding: .utf8)
+            await window.actions.presentNewItem()
+            #expect(window.actions.newCollectionPresented)
+            #expect(window.actions.newItemType?.id == "item")
+
+            await window.actions.presentNewCollectionEntry()
+            #expect(window.actions.newItemType == nil)
+
+            try "export const collections = { projects: defineCollection({}) };"
+                .write(to: config, atomically: true, encoding: .utf8)
+            await window.actions.presentNewItem()
+            #expect(window.actions.newItemType == nil)
+            #expect(window.actions.newEntryTypes.map(\.id) == ["projects"])
+        }
+    }
+
     @Test("New Link Post starts with the link it was opened with, and without the last one")
     func quickCapture() {
         let actions = SiteContentActions(
