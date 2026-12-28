@@ -203,7 +203,8 @@ public enum SitePageSets {
                 queue.append(path)
             } else {
                 let children = fileManager.enumerator(atPath: url.path)?.compactMap { $0 as? String } ?? []
-                queue += children.map { "\(path)/\($0)" }
+                // Windows gives a file in a subfolder with a backslash. The template has none in a name.
+                queue += children.map { "\(path)/\($0.replacingOccurrences(of: "\\", with: "/"))" }
                     .filter { exists($0, in: templateDirectory) && !$0.hasSuffix(".DS_Store") }
             }
         }
