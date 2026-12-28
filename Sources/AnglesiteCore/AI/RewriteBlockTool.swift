@@ -115,6 +115,7 @@ public struct RewriteBlockTool: Tool, Sendable {
         case .unavailable(let message):
             return RewriteBlockReply.confirmation(for: .unavailable(message))
         case .rewritten(let newText, _):
+            PublicPhoneNumbers(sourceDirectory: siteDirectory).noteSuggestion(newText, for: text)
             guard let reviewer else {
                 let applied = await access.submitRewrite(blockId: blockId, newText: newText)
                 return RewriteBlockReply.confirmation(for: applied ? .success : .submitFailed)

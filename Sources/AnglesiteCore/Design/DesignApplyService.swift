@@ -31,9 +31,9 @@ public struct DesignApplyInput: Sendable {
     /// such as one colour changed in Design Settings, so the brand log records designs, not
     /// every adjustment (#2555).
     public let recordsBrandEntry: Bool
-    /// The font that the applied theme brings. A site that lacks its files or its `@font-face`
-    /// rule gets them, or its headings would show in another font.
-    public let font: Theme.WebFont?
+    /// The theme that ``cssVars`` come from, for its fonts and its style file. `nil` for a design
+    /// that is not a theme's: the site then keeps the style file that it has.
+    public let theme: Theme?
 
     /// Memberwise initializer — public so both design flows (theme wizard and interview) can
     /// build inputs from outside this file. `designContextMarkdown`/`productContextMarkdown`
@@ -41,13 +41,13 @@ public struct DesignApplyInput: Sendable {
     public init(
         cssVars: [String: String], rationaleMarkdown: String?, brandSummary: String, sourceLabel: String,
         designContextMarkdown: String? = nil, productContextMarkdown: String? = nil, recordsBrandEntry: Bool = true,
-        font: Theme.WebFont? = nil
+        theme: Theme? = nil
     ) {
         self.cssVars = cssVars; self.rationaleMarkdown = rationaleMarkdown
         self.brandSummary = brandSummary; self.sourceLabel = sourceLabel
         self.designContextMarkdown = designContextMarkdown; self.productContextMarkdown = productContextMarkdown
         self.recordsBrandEntry = recordsBrandEntry
-        self.font = font
+        self.theme = theme
     }
 }
 
@@ -112,7 +112,10 @@ public enum DesignApplyService {
     /// changes nothing on the site.
     public static func relativePaths(writtenBy input: DesignApplyInput) -> [String] {
         var paths: [String] = []
-        if !input.cssVars.isEmpty { paths.append(globalCSSRelativePath) }
+        if !input.cssVars.isEmpty {
+            paths.append(globalCSSRelativePath)
+            if input.theme != nil { paths.append(ThemeFiles.lookRelativePath) }
+        }
         if input.rationaleMarkdown != nil { paths += [rationaleRelativePath, legacyRationaleRelativePath] }
         if input.recordsBrandEntry { paths.append(brandRelativePath) }
         // DESIGN.md is (re)generated when the caller renders one, and an existing one has its
@@ -135,9 +138,9 @@ public enum DesignApplyService {
     /// agent-facing summary of the site's *current* design (#1947).
     ///
     /// Returns `Result` rather than throwing so the partial-write list travels with the failure
-    /// (see ``DesignApplyError/writeFailed(message:partiallyWritten:)``). The CSS write happens
-    /// first: it's the one step that can fail *before* writing anything, so a failure there
-    /// leaves the site untouched.
+    /// (see ``DesignApplyError/writeFailed(message:partiallyWritten:)``). The CSS step comes
+    /// first: it's the one that can fail *before* writing anything, so a stylesheet that can't take
+    /// the values leaves the site untouched.
     public static func apply(
         _ input: DesignApplyInput,
         to sourceDirectory: URL,
@@ -159,28 +162,30 @@ public enum DesignApplyService {
             GeneratedDesignDocument.isOwned($0) && DesignDocumentSync.matches($0, cssVars: siteVars(in: cssBefore))
         } ?? true
 
+        var written: [String] = []
         if !input.cssVars.isEmpty {
             let cssURL = sourceDirectory.appendingPathComponent(globalCSSRelativePath)
             guard let original = try? String(contentsOf: cssURL, encoding: .utf8) else {
                 return .failure(.missingGlobalCSS)
             }
-            guard var updatedCSS = upsertRootVars(input.cssVars, in: original) else {
+            guard let upserted = upsertRootVars(input.cssVars, in: original) else {
                 return .failure(.missingRootBlock)
             }
-            if let font = input.font { updatedCSS = addingFontFace(font, to: updatedCSS) }
+            let updatedCSS = input.theme.map { ThemeFiles.stylesheet(upserted, taking: $0) } ?? upserted
             do {
+                // Ahead of the stylesheet, so that a preview never reads one that names a missing file.
+                if let theme = input.theme {
+                    written += try ThemeFiles.install(theme, css: updatedCSS, in: sourceDirectory, fileManager: fileManager)
+                }
                 try updatedCSS.write(to: cssURL, atomically: true, encoding: .utf8)
+                written.append(globalCSSRelativePath)
             } catch {
-                return .failure(.writeFailed(message: (error as NSError).localizedDescription, partiallyWritten: []))
+                return .failure(.writeFailed(message: (error as NSError).localizedDescription, partiallyWritten: written))
             }
         }
 
-        var written: [String] = input.cssVars.isEmpty ? [] : [globalCSSRelativePath]
         var notices: [String] = []
         do {
-            if let font = input.font, !input.cssVars.isEmpty {
-                written += try installFiles(of: font, in: sourceDirectory, fileManager: fileManager)
-            }
             if let rationaleMarkdown = input.rationaleMarkdown {
                 let rationaleURL = sourceDirectory.appendingPathComponent(rationaleRelativePath)
                 try fileManager.createDirectory(at: rationaleURL.deletingLastPathComponent(), withIntermediateDirectories: true)
@@ -240,44 +245,6 @@ public enum DesignApplyService {
         }
 
         return .success(AppliedDesign(updatedVars: input.cssVars, writtenFiles: written, skippedNotices: notices))
-    }
-
-    /// `css` with the `@font-face` rule of `font` at its end, or unchanged when it has one for that
-    /// family. At the end, because an `@import` must stay ahead of every other rule.
-    static func addingFontFace(_ font: Theme.WebFont, to css: String) -> String {
-        let stripped = css.replacingOccurrences(of: #"/\*[\s\S]*?\*/"#, with: "", options: .regularExpression)
-        let family = NSRegularExpression.escapedPattern(for: font.family)
-        let rule = #"@font-face\s*\{[^}]*font-family\s*:\s*["']?\#(family)["']?\s*[;}]"#
-        guard stripped.range(of: rule, options: [.regularExpression, .caseInsensitive]) == nil else { return css }
-        return css + (css.hasSuffix("\n") ? "" : "\n") + """
-
-        /* The heading font of the theme. */
-        @font-face {
-          font-family: "\(font.family)";
-          src: url("\(font.file.replacingOccurrences(of: "public/", with: "/"))") format("woff2");
-          font-weight: \(font.weight);
-          font-display: swap;
-        }
-
-        """
-    }
-
-    /// Copies the files of `font` that the site doesn't have from the template.
-    ///
-    /// - Returns: The files that this wrote, relative to `Source/`.
-    private static func installFiles(
-        of font: Theme.WebFont, in sourceDirectory: URL, fileManager: FileManager
-    ) throws -> [String] {
-        guard let templateURL = font.templateURL else { return [] }
-        var written: [String] = []
-        for path in [font.file, font.license] {
-            let destination = sourceDirectory.appendingPathComponent(path)
-            guard !fileManager.fileExists(atPath: destination.path) else { continue }
-            try fileManager.createDirectory(at: destination.deletingLastPathComponent(), withIntermediateDirectories: true)
-            try fileManager.copyItem(at: templateURL.appendingPathComponent(path), to: destination)
-            written.append(path)
-        }
-        return written
     }
 
     /// Removes `docs/DESIGN.md` when it is a rationale Anglesite wrote (it starts with
@@ -357,6 +324,34 @@ public enum DesignApplyService {
         "color-danger": "#f87171",
     ]
 
+    /// The template's own light colors, shapes and sizes (`Resources/Template/src/styles/global.css`).
+    /// A test keeps it equal to the template's file.
+    static let templateLightValues: [String: String] = [
+        "color-background": "#ffffff",
+        "color-surface": "#f8fafc",
+        "color-text": "#1e293b",
+        "color-text-muted": "#64748b",
+        "color-success": "#15803d",
+        "color-danger": "#b91c1c",
+        "radius-sm": "0.25rem",
+        "radius-md": "0.5rem",
+        "radius-lg": "1rem",
+        "font-size-body": "1rem",
+        "line-height-body": "1.6",
+        "font-size-h1": "2em",
+        "font-size-h2": "1.5em",
+        "font-size-h3": "1.17em",
+        "shadow-sm": "none",
+        "shadow-md": "none",
+        "content-width": "72rem",
+    ]
+
+    /// What a theme made for the template's pages gives to a site with other pages, such as a theme
+    /// pack's: every theme sets these, so the next theme always replaces them.
+    static let valuesForAnyPage: Set<String> = [
+        "color-primary", "color-accent", "color-link-dark", "dark-color-accent", "font-heading", "font-body",
+    ]
+
     /// The design key for a dark-block name: `color-link-dark` as itself, any other name with
     /// the `dark-` prefix (``DesignDocumentTokenMapping/darkKeyPrefix``).
     static func darkPaletteKey(_ name: String) -> String {
@@ -391,19 +386,43 @@ public enum DesignApplyService {
     /// so is a theme pack's dark palette, apart from its accent. That one becomes the new accent, made
     /// light enough to read on the pack's dark cards.
     ///
+    /// On such a page a theme made for the template gives only its primary, its accent and its fonts
+    /// (`valuesForAnyPage`). Its page colors, corners and sizes fit the template's pages, and a
+    /// later theme that doesn't set them could not take them away.
+    ///
+    /// A theme with a style file (``Theme/look``) also sets a light palette, shapes and sizes that
+    /// belong to it. When `theme` has one, or the site's theme before did, those that `applied`
+    /// doesn't set go back to the template's (`templateLightValues`).
+    ///
     /// - Parameters:
     ///   - applied: The template values a whole-design apply is about to write.
     ///   - sourceDirectory: The site's `Source/` folder.
-    /// - Returns: `applied`, with the template's dark values added where the site's differ.
-    public static func wholeDesignVars(_ applied: [String: String], sourceDirectory: URL) -> [String: String] {
-        guard !applied.isEmpty, !hasDarkPalette(applied) else { return applied }
+    ///   - theme: The theme that `applied` comes from, if it is a theme's.
+    /// - Returns: `applied`, with the template's values added where the site's differ.
+    public static func wholeDesignVars(
+        _ applied: [String: String], sourceDirectory: URL, theme: Theme? = nil
+    ) -> [String: String] {
+        guard !applied.isEmpty else { return applied }
         let css = (try? String(contentsOf: sourceDirectory.appendingPathComponent(globalCSSRelativePath), encoding: .utf8)) ?? ""
-        let dark = darkRootVars(in: css)
+        let isTemplatePage = ThemeFiles.takesLook(css)
+        var applied = applied
+        if let theme, theme.pack == nil, !isTemplatePage {
+            applied = applied.filter {
+                // A caller's theme can have the names with the CSS `--`.
+                theme.cssVars[$0.key] == nil || valuesForAnyPage.contains(String($0.key.drop { $0 == "-" }))
+            }
+        }
         var vars = applied
-        guard dark["color-link"]?.replacingOccurrences(of: " ", with: "") == "var(--color-link-dark)" else {
+        if let theme, isTemplatePage, theme.look != nil || ThemeFiles.hasLook(sourceDirectory: sourceDirectory) {
+            let light = rootVars(in: css)
+            vars.merge(templateLightValues.filter { key, value in light[key].map { $0.lowercased() != value } ?? false }) { own, _ in own }
+        }
+        guard !hasDarkPalette(applied) else { return vars }
+        let dark = darkRootVars(in: css)
+        guard isTemplatePage else {
             // A theme pack's dark palette is its own and stays, but its accent belongs to the theme
             // that this design replaces.
-            if let accent = applied["color-accent"], applied["dark-color-accent"] == nil, dark["color-accent"] != nil,
+            if let accent = applied["dark-color-accent"] ?? applied["color-accent"], dark["color-accent"] != nil,
                let ground = dark["color-surface"] ?? dark["color-background"] {
                 vars["dark-color-accent"] = WCAGContrast.suggestReadable(fg: accent, bg: ground)
             }
@@ -527,10 +546,12 @@ public enum DesignApplyService {
             // declare the same custom property twice, and CSS gives the *last* declaration
             // precedence — leaving an earlier duplicate stale would silently keep the old value
             // in effect even though this function reports the var as updated.
-            let pattern = #"(--\#(NSRegularExpression.escapedPattern(for: key))\s*:\s*)[^;]*;"#
+            // A comment can name a property too ("--color-primary:"). It matches as a whole and stays,
+            // or the replacement would run past its end and take the next declaration with it.
+            let pattern = #"/\*[\s\S]*?\*/|(--\#(NSRegularExpression.escapedPattern(for: key))\s*:\s*)[^;]*;"#
             guard let re = try? NSRegularExpression(pattern: pattern) else { continue }
             let range = NSRange(body.startIndex..<body.endIndex, in: body)
-            let matches = re.matches(in: body, range: range)
+            let matches = re.matches(in: body, range: range).filter { $0.range(at: 1).location != NSNotFound }
             guard !matches.isEmpty else { continue }
             for match in matches.reversed() {
                 guard let matchRange = Range(match.range, in: body) else { continue }

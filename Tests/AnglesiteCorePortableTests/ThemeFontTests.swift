@@ -2,8 +2,8 @@ import Foundation
 import Testing
 @testable import AnglesiteCore
 
-/// A theme can bring a font. A site that takes the theme after it was made has neither the file nor
-/// the rule that loads it, so an apply adds both.
+/// A theme can bring fonts. A site has neither the files nor the rules that load them until it takes
+/// the theme, so an apply adds both.
 @Suite("Theme fonts")
 struct ThemeFontTests {
     private static let template = URL(fileURLWithPath: #filePath)
@@ -17,7 +17,7 @@ struct ThemeFontTests {
     private static func apply(_ theme: Theme, to site: URL) throws -> AppliedDesign {
         try DesignApplyService.apply(DesignApplyInput(
             cssVars: theme.cssVars, rationaleMarkdown: nil, brandSummary: "x", sourceLabel: "x",
-            recordsBrandEntry: false, font: theme.font), to: site).get()
+            recordsBrandEntry: false, theme: theme), to: site).get()
     }
 
     private static func fontRules(in css: String) -> Int { css.components(separatedBy: "@font-face").count - 1 }
@@ -33,7 +33,7 @@ struct ThemeFontTests {
             at: Self.template.appendingPathComponent("packs/\(pack)/src/styles/global.css"), to: css)
         let rules = Self.fontRules(in: try String(contentsOf: css, encoding: .utf8))
         let neon = try Self.neon()
-        let font = try #require(neon.font)
+        let font = try #require(neon.fonts.first)
 
         let first = try Self.apply(neon, to: site)
         #expect(Set([font.file, font.license]).isSubset(of: first.writtenFiles), "so they are in the same commit")
@@ -49,23 +49,27 @@ struct ThemeFontTests {
         #expect(Self.fontRules(in: try String(contentsOf: css, encoding: .utf8)) == rules + 1)
     }
 
-    @Test("the rule is the one of the template, which has the font already")
-    func matchesTheTemplate() throws {
-        let css = try String(contentsOf: Self.template.appendingPathComponent("src/styles/global.css"), encoding: .utf8)
-        let font = try #require(try Self.neon().font)
-        #expect(DesignApplyService.addingFontFace(font, to: css) == css)
-        let added = DesignApplyService.addingFontFace(font, to: "")
-        let rule = try #require(added.range(of: #"@font-face \{[^}]*\}"#, options: .regularExpression))
-        #expect(css.contains(added[rule]))
+    @Test("a family with two weights gets a rule for each, one time")
+    func addsEachWeight() throws {
+        let formal = try #require(ThemeCatalog.load(templateURL: Self.template).theme(id: "formal"))
+        #expect(Set(formal.fonts.map(\.family)).count < formal.fonts.count, "the fixture needs a family with two weights")
+        let once = formal.fonts.reduce(":root {}\n") { ThemeFiles.addingFontFace($1, to: $0) }
+        #expect(Self.fontRules(in: once) == formal.fonts.count)
+        #expect(formal.fonts.reduce(once) { ThemeFiles.addingFontFace($1, to: $0) } == once)
     }
 
     @Test("each font of the catalog is in the template, and its theme uses it")
     func filesExist() throws {
         for theme in try ThemeCatalog.load(templateURL: Self.template).themes {
-            guard let font = theme.font else { continue }
-            #expect(theme.cssVars.contains { $0.key.hasPrefix("font-") && $0.value.contains(font.family) })
-            for path in [font.file, font.license] {
-                #expect(FileManager.default.fileExists(atPath: Self.template.appendingPathComponent(path).path), "\(path)")
+            let look = try theme.look.map {
+                try String(contentsOf: Self.template.appendingPathComponent($0), encoding: .utf8)
+            } ?? ""
+            for font in theme.fonts {
+                #expect(look.contains("\"\(font.family)\"")
+                    || theme.cssVars.contains { $0.key.hasPrefix("font-") && $0.value.contains(font.family) })
+                for path in [font.file, font.license] {
+                    #expect(FileManager.default.fileExists(atPath: Self.template.appendingPathComponent(path).path), "\(path)")
+                }
             }
         }
     }

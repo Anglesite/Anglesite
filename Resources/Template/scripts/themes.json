@@ -4,12 +4,18 @@
     "displayName": "Cyberpunk",
     "description": "Spray paint by day, neon light by night",
     "bestFor": ["personal", "creative", "new-site"],
-    "font": {
-      "family": "Syne Mono",
-      "weight": "400 700",
-      "file": "public/fonts/SyneMono-Regular.woff2",
-      "license": "public/fonts/SyneMono-OFL.txt"
-    },
+    "group": "digital",
+    "thumbnail": "looks/thumbnails/neon.webp",
+    "thumbnailDark": "looks/thumbnails/neon-dark.webp",
+    "look": "looks/cyberpunk.css",
+    "fonts": [
+      {
+        "family": "Syne Mono",
+        "weight": "400 700",
+        "file": "public/fonts/SyneMono-Regular.woff2",
+        "license": "public/fonts/SyneMono-OFL.txt"
+      }
+    ],
     "vars": {
       "color-primary": "#0a5bd3",
       "color-accent": "#c2186b",
@@ -25,10 +31,319 @@
     }
   },
   {
+    "id": "memphis",
+    "displayName": "3D Corporate Memphis",
+    "description": "Rounded 3D people and big soft shapes in warm color",
+    "bestFor": ["service", "startup", "nonprofit"],
+    "group": "warm",
+    "thumbnail": "looks/thumbnails/memphis.webp",
+    "thumbnailDark": "looks/thumbnails/memphis-dark.webp",
+    "look": "looks/memphis.css",
+    "fonts": [
+      {
+        "family": "Plus Jakarta Sans",
+        "weight": "200 800",
+        "file": "public/fonts/PlusJakartaSans.woff2",
+        "license": "public/fonts/PlusJakartaSans-OFL.txt"
+      }
+    ],
+    "images": [
+      "public/images/theme/memphis-people.webp",
+      "public/images/theme/memphis-people-accent.webp",
+      "public/images/theme/memphis-people-primary.webp",
+      "public/images/theme/memphis-spot.webp",
+      "public/images/theme/memphis-spot-primary.webp"
+    ],
+    "vars": {
+      "color-primary": "#3d2bb0",
+      "color-accent": "#ae4033",
+      "color-background": "#ffffff",
+      "color-surface": "#fff4ee",
+      "color-text": "#241a5e",
+      "color-text-muted": "#57508a",
+      "color-link-dark": "#a091ff",
+      "dark-color-primary": "#8f7dff",
+      "dark-color-accent": "#ff7d66",
+      "dark-color-background": "#1c1338",
+      "dark-color-surface": "#2a1f50",
+      "dark-color-text": "#f6f1ff",
+      "dark-color-text-muted": "#c5b9e6",
+      "font-heading": "'Plus Jakarta Sans', system-ui, -apple-system, sans-serif",
+      "font-body": "'Plus Jakarta Sans', system-ui, -apple-system, sans-serif",
+      "radius-sm": "0.75rem",
+      "radius-md": "1.75rem",
+      "radius-lg": "2.25rem",
+      "font-size-body": "1.0625rem",
+      "font-size-h1": "clamp(2.3rem, 1.6rem + 3vw, 4rem)",
+      "font-size-h2": "clamp(1.55rem, 1.24rem + 1.33vw, 2.3rem)",
+      "content-width": "70rem"
+    }
+  },
+  {
+    "id": "glass",
+    "displayName": "Glassmorphism",
+    "description": "Frosted panes over soft color",
+    "bestFor": ["app", "startup", "agency"],
+    "group": "digital",
+    "thumbnail": "looks/thumbnails/glass.webp",
+    "thumbnailDark": "looks/thumbnails/glass-dark.webp",
+    "look": "looks/glass.css",
+    "fonts": [
+      {
+        "family": "Manrope",
+        "weight": "200 800",
+        "file": "public/fonts/Manrope.woff2",
+        "license": "public/fonts/Manrope-OFL.txt"
+      }
+    ],
+    "vars": {
+      "color-primary": "#1e44b3",
+      "color-accent": "#802b5d",
+      "color-background": "#e6ecfb",
+      "color-surface": "#ffffff",
+      "color-text": "#0c1228",
+      "color-text-muted": "#2c3553",
+      "color-link-dark": "#9fbcff",
+      "dark-color-primary": "#9fbcff",
+      "dark-color-accent": "#ff9fd1",
+      "dark-color-background": "#0a0e20",
+      "dark-color-surface": "#0b1024",
+      "dark-color-text": "#ffffff",
+      "dark-color-text-muted": "#dde4f7",
+      "font-heading": "Manrope, system-ui, -apple-system, sans-serif",
+      "font-body": "Manrope, system-ui, -apple-system, sans-serif",
+      "radius-sm": "0.75rem",
+      "radius-md": "1.5rem",
+      "radius-lg": "2rem",
+      "font-size-body": "1.0625rem",
+      "font-size-h1": "clamp(2.3rem, 1.7rem + 2.56vw, 3.75rem)",
+      "font-size-h2": "clamp(1.5rem, 1.25rem + 1.06vw, 2.1rem)",
+      "content-width": "69rem"
+    }
+  },
+  {
+    "id": "formal",
+    "displayName": "Formal / Technical",
+    "description": "Numbered sections, thin rules and figures, like a good specification",
+    "bestFor": ["engineering", "legal", "consulting"],
+    "group": "clear",
+    "thumbnail": "looks/thumbnails/formal.webp",
+    "thumbnailDark": "looks/thumbnails/formal-dark.webp",
+    "look": "looks/formal.css",
+    "fonts": [
+      {
+        "family": "Spectral",
+        "weight": "400",
+        "file": "public/fonts/Spectral-Regular.woff2",
+        "license": "public/fonts/Spectral-OFL.txt"
+      },
+      {
+        "family": "Spectral",
+        "weight": "600 700",
+        "file": "public/fonts/Spectral-SemiBold.woff2",
+        "license": "public/fonts/Spectral-OFL.txt"
+      },
+      {
+        "family": "JetBrains Mono",
+        "weight": "400 700",
+        "file": "public/fonts/JetBrainsMono-Regular.woff2",
+        "license": "public/fonts/JetBrainsMono-OFL.txt"
+      }
+    ],
+    "vars": {
+      "color-primary": "#0b4a8f",
+      "color-accent": "#8a4b00",
+      "color-background": "#ffffff",
+      "color-surface": "#f3f6f9",
+      "color-text": "#16202b",
+      "color-text-muted": "#4b5866",
+      "color-link-dark": "#a5d0ff",
+      "dark-color-primary": "#a5d0ff",
+      "dark-color-accent": "#ffd27a",
+      "dark-color-background": "#0c2340",
+      "dark-color-surface": "#133052",
+      "dark-color-text": "#f0f6fd",
+      "dark-color-text-muted": "#b9cce2",
+      "font-heading": "Spectral, Georgia, serif",
+      "font-body": "Spectral, Georgia, serif",
+      "font-size-body": "1.125rem",
+      "font-size-h1": "clamp(2.1rem, 1.63rem + 1.97vw, 3.2rem)",
+      "font-size-h2": "clamp(1.4rem, 1.24rem + 0.65vw, 1.75rem)",
+      "radius-sm": "0rem",
+      "radius-md": "0rem",
+      "radius-lg": "0rem",
+      "content-width": "65rem"
+    }
+  },
+  {
+    "id": "structured",
+    "displayName": "Structured / Conceptual",
+    "description": "A visible grid, very large type and one strong color",
+    "bestFor": ["architecture", "design", "museum"],
+    "group": "clear",
+    "thumbnail": "looks/thumbnails/structured.webp",
+    "thumbnailDark": "looks/thumbnails/structured-dark.webp",
+    "look": "looks/structured.css",
+    "fonts": [
+      {
+        "family": "Archivo",
+        "weight": "400 800",
+        "file": "public/fonts/Archivo.woff2",
+        "license": "public/fonts/Archivo-OFL.txt"
+      }
+    ],
+    "vars": {
+      "color-primary": "#d1200a",
+      "color-accent": "#d1200a",
+      "color-background": "#ffffff",
+      "color-surface": "#f0f0ee",
+      "color-text": "#0a0a0a",
+      "color-text-muted": "#4a4a48",
+      "color-link-dark": "#ff7a5c",
+      "dark-color-primary": "#ff7a5c",
+      "dark-color-accent": "#ff7a5c",
+      "dark-color-background": "#0a0a0a",
+      "dark-color-surface": "#1b1b1a",
+      "dark-color-text": "#ffffff",
+      "dark-color-text-muted": "#bdbdb8",
+      "font-heading": "Archivo, system-ui, -apple-system, sans-serif",
+      "font-body": "Archivo, system-ui, -apple-system, sans-serif",
+      "radius-sm": "0rem",
+      "radius-md": "0rem",
+      "radius-lg": "0rem",
+      "font-size-body": "1.0625rem",
+      "font-size-h1": "clamp(2.6rem, 1.29rem + 5.58vw, 5.75rem)",
+      "font-size-h2": "clamp(1.7rem, 1.33rem + 1.59vw, 2.6rem)",
+      "content-width": "77.5rem"
+    }
+  },
+  {
+    "id": "friendly",
+    "displayName": "Friendly / Approachable",
+    "description": "Round letters, soft corners and a sunny hill",
+    "bestFor": ["care", "family", "community"],
+    "group": "warm",
+    "thumbnail": "looks/thumbnails/friendly.webp",
+    "thumbnailDark": "looks/thumbnails/friendly-dark.webp",
+    "look": "looks/friendly.css",
+    "fonts": [
+      {
+        "family": "Nunito",
+        "weight": "200 1000",
+        "file": "public/fonts/Nunito.woff2",
+        "license": "public/fonts/Nunito-OFL.txt"
+      }
+    ],
+    "vars": {
+      "color-primary": "#0b6470",
+      "color-accent": "#a0553c",
+      "color-background": "#ffffff",
+      "color-surface": "#e9f6f5",
+      "color-text": "#24313a",
+      "color-text-muted": "#4f5f69",
+      "color-link-dark": "#7fd6dc",
+      "dark-color-primary": "#7fd6dc",
+      "dark-color-accent": "#ffa27e",
+      "dark-color-background": "#13242b",
+      "dark-color-surface": "#1e353e",
+      "dark-color-text": "#f3f8f7",
+      "dark-color-text-muted": "#b9ccd0",
+      "font-heading": "Nunito, system-ui, -apple-system, sans-serif",
+      "font-body": "Nunito, system-ui, -apple-system, sans-serif",
+      "radius-sm": "0.75rem",
+      "radius-md": "1.6rem",
+      "radius-lg": "2.5rem",
+      "font-size-body": "1.125rem",
+      "font-size-h1": "clamp(2.3rem, 1.6rem + 3vw, 4rem)",
+      "font-size-h2": "clamp(1.55rem, 1.24rem + 1.33vw, 2.3rem)",
+      "content-width": "70rem"
+    }
+  },
+  {
+    "id": "playful",
+    "displayName": "Playful / Expressive",
+    "description": "Fat letters, tilted cards, hard shadows and stars",
+    "bestFor": ["shop", "events", "kids"],
+    "group": "warm",
+    "thumbnail": "looks/thumbnails/playful.webp",
+    "thumbnailDark": "looks/thumbnails/playful-dark.webp",
+    "look": "looks/playful.css",
+    "fonts": [
+      {
+        "family": "Bagel Fat One",
+        "weight": "400",
+        "file": "public/fonts/BagelFatOne.woff2",
+        "license": "public/fonts/BagelFatOne-OFL.txt"
+      },
+      {
+        "family": "DM Sans",
+        "weight": "100 1000",
+        "file": "public/fonts/DMSans.woff2",
+        "license": "public/fonts/DMSans-OFL.txt"
+      }
+    ],
+    "vars": {
+      "color-primary": "#2a2fe0",
+      "color-accent": "#993266",
+      "color-background": "#ffc4e3",
+      "color-surface": "#ffffff",
+      "color-text": "#140a26",
+      "color-text-muted": "#43345e",
+      "color-link-dark": "#c6f135",
+      "dark-color-primary": "#c6f135",
+      "dark-color-accent": "#ff8fc7",
+      "dark-color-background": "#1d0f3f",
+      "dark-color-surface": "#2c1a5a",
+      "dark-color-text": "#fdf7ff",
+      "dark-color-text-muted": "#cdbfe8",
+      "font-heading": "'Bagel Fat One', system-ui, -apple-system, sans-serif",
+      "font-body": "'DM Sans', system-ui, -apple-system, sans-serif",
+      "radius-sm": "0.75rem",
+      "radius-md": "1.25rem",
+      "radius-lg": "2.75rem",
+      "font-size-body": "1.0625rem",
+      "font-size-h1": "clamp(2.5rem, 1.5rem + 4.3vw, 4.9rem)",
+      "font-size-h2": "clamp(1.9rem, 1.36rem + 2.3vw, 3.2rem)",
+      "content-width": "70rem"
+    }
+  },
+  {
+    "id": "blank-css",
+    "displayName": "Blank CSS",
+    "description": "Almost no style, for your own CSS",
+    "bestFor": ["developer", "designer"],
+    "group": "clear",
+    "thumbnail": "looks/thumbnails/blank-css.webp",
+    "thumbnailDark": "looks/thumbnails/blank-css-dark.webp",
+    "look": "looks/blank-css.css",
+    "vars": {
+      "color-primary": "#0000ee",
+      "color-accent": "#551a8b",
+      "color-background": "#ffffff",
+      "color-surface": "#ffffff",
+      "color-text": "#000000",
+      "color-text-muted": "#404040",
+      "color-link-dark": "#9e9eff",
+      "dark-color-primary": "#9e9eff",
+      "dark-color-accent": "#d0adf0",
+      "dark-color-background": "#121212",
+      "dark-color-surface": "#121212",
+      "dark-color-text": "#ffffff",
+      "dark-color-text-muted": "#c0c0c0",
+      "font-heading": "system-ui, sans-serif",
+      "font-body": "system-ui, sans-serif",
+      "radius-sm": "0rem",
+      "radius-md": "0rem",
+      "radius-lg": "0rem",
+      "content-width": "46rem"
+    }
+  },
+  {
     "id": "classic",
     "displayName": "Classic",
     "description": "Traditional, trustworthy, professional",
     "bestFor": ["legal", "finance", "consulting"],
+    "retired": true,
     "vars": {
       "color-primary": "#1e3a5f",
       "color-accent": "#846d2a",
@@ -43,6 +358,7 @@
     "displayName": "Elegant",
     "description": "Refined and sophisticated with a modern edge",
     "bestFor": ["photography", "luxury", "personal"],
+    "retired": true,
     "vars": {
       "color-primary": "#2d2d2d",
       "color-accent": "#886b40",
@@ -57,6 +373,7 @@
     "displayName": "Warm",
     "description": "Friendly, inviting, approachable",
     "bestFor": ["blog", "cafe", "bakery", "lifestyle"],
+    "retired": true,
     "vars": {
       "color-primary": "#8b4513",
       "color-accent": "#a45e2f",
@@ -71,6 +388,7 @@
     "displayName": "Bold",
     "description": "High contrast, confident, striking",
     "bestFor": ["portfolio", "agency", "startup"],
+    "retired": true,
     "vars": {
       "color-primary": "#1a1a2e",
       "color-accent": "#dc1a3a",
@@ -85,6 +403,7 @@
     "displayName": "Community",
     "description": "Open, inclusive, collaborative",
     "bestFor": ["nonprofit", "organization", "club"],
+    "retired": true,
     "vars": {
       "color-primary": "#2e7d32",
       "color-accent": "#a85e00",
@@ -99,6 +418,7 @@
     "displayName": "Studio",
     "description": "Dark mode for creative coders",
     "bestFor": ["generative-art", "developer", "creative"],
+    "retired": true,
     "vars": {
       "color-primary": "#007a4d",
       "color-accent": "#007f44",
@@ -113,6 +433,7 @@
     "displayName": "Coastal",
     "description": "Calm, breezy, ocean-inspired",
     "bestFor": ["wellness", "travel", "retreat"],
+    "retired": true,
     "vars": {
       "color-primary": "#1a5276",
       "color-accent": "#257c6b",
@@ -127,6 +448,7 @@
     "displayName": "Minimal",
     "description": "Clean, focused, distraction-free",
     "bestFor": ["writer", "researcher", "documentation"],
+    "retired": true,
     "vars": {
       "color-primary": "#333333",
       "color-accent": "#0066cc",
@@ -139,7 +461,7 @@
   {
     "id": "astrowind",
     "displayName": "AstroWind",
-    "description": "Bold marketing site with hero, features, and stats",
+    "description": "Bold marketing site with hero, features, and steps",
     "bestFor": ["services", "startups", "local shops"],
     "vars": {
       "color-primary": "#0161ef",
@@ -223,7 +545,7 @@
   {
     "id": "astroplate",
     "displayName": "Astroplate",
-    "description": "Community-first site with member quotes, mission, and news",
+    "description": "Community-first site with mission, news, and ways to get involved",
     "bestFor": ["nonprofit", "association", "club"],
     "vars": {
       "color-primary": "#1f6f5c",

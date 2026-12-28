@@ -66,6 +66,74 @@ precedence = "override"
 SPDX-FileCopyrightText = "2017 The Syne Project Authors (https://gitlab.com/bonjour-monde/fonderie/syne-typeface)"
 SPDX-License-Identifier = "OFL-1.1"
 
+# Spectral and JetBrains Mono, the fonts of the Formal / Technical theme, from Google Fonts (ofl/spectral,
+# ofl/jetbrainsmono): WOFF2 with the Latin, punctuation, currency and arrow characters, and JetBrains
+# Mono in its regular weight. Neither has a reserved font name.
+[[annotations]]
+path = "Resources/Template/public/fonts/Spectral-*"
+precedence = "override"
+SPDX-FileCopyrightText = "2017 The Spectral Project Authors (https://github.com/productiontype/Spectral)"
+SPDX-License-Identifier = "OFL-1.1"
+
+[[annotations]]
+path = "Resources/Template/public/fonts/JetBrainsMono-*"
+precedence = "override"
+SPDX-FileCopyrightText = "2020 The JetBrains Mono Project Authors (https://github.com/JetBrains/JetBrainsMono)"
+SPDX-License-Identifier = "OFL-1.1"
+
+# Manrope and Archivo, the fonts of the Glassmorphism and Structured / Conceptual themes, from Google
+# Fonts (ofl/manrope, ofl/archivo): variable WOFF2 with the same characters as above, and Archivo in
+# its normal width. Neither has a reserved font name.
+[[annotations]]
+path = ["Resources/Template/public/fonts/Manrope.woff2", "Resources/Template/public/fonts/Manrope-*"]
+precedence = "override"
+SPDX-FileCopyrightText = "2018 The Manrope Project Authors (https://github.com/googlefonts/manrope)"
+SPDX-License-Identifier = "OFL-1.1"
+
+[[annotations]]
+path = ["Resources/Template/public/fonts/Archivo.woff2", "Resources/Template/public/fonts/Archivo-*"]
+precedence = "override"
+SPDX-FileCopyrightText = "2020 The Archivo Project Authors (https://github.com/Omnibus-Type/Archivo)"
+SPDX-License-Identifier = "OFL-1.1"
+
+# Nunito (Friendly / Approachable), Bagel Fat One and DM Sans (Playful / Expressive), from Google Fonts
+# (ofl/nunito, ofl/bagelfatone, ofl/dmsans): WOFF2 with the same characters as above, and DM Sans at one
+# optical size. None has a reserved font name.
+[[annotations]]
+path = ["Resources/Template/public/fonts/Nunito.woff2", "Resources/Template/public/fonts/Nunito-*"]
+precedence = "override"
+SPDX-FileCopyrightText = "2014 The Nunito Project Authors (https://github.com/googlefonts/nunito)"
+SPDX-License-Identifier = "OFL-1.1"
+
+[[annotations]]
+path = ["Resources/Template/public/fonts/BagelFatOne.woff2", "Resources/Template/public/fonts/BagelFatOne-*"]
+precedence = "override"
+SPDX-FileCopyrightText = "2022 The Bagel Fat Project Authors (https://github.com/JAMO-TYPEFACE/BagelFat)"
+SPDX-License-Identifier = "OFL-1.1"
+
+[[annotations]]
+path = ["Resources/Template/public/fonts/DMSans.woff2", "Resources/Template/public/fonts/DMSans-*"]
+precedence = "override"
+SPDX-FileCopyrightText = "2014 The DM Sans Project Authors (https://github.com/googlefonts/dm-fonts)"
+SPDX-License-Identifier = "OFL-1.1"
+
+# Plus Jakarta Sans, the font of the 3D Corporate Memphis theme, from Google Fonts (ofl/plusjakartasans):
+# variable WOFF2 with the same characters as above. No reserved font name.
+[[annotations]]
+path = ["Resources/Template/public/fonts/PlusJakartaSans.woff2", "Resources/Template/public/fonts/PlusJakartaSans-*"]
+precedence = "override"
+SPDX-FileCopyrightText = "2020 The Plus Jakarta Sans Project Authors (https://github.com/tokotype/PlusJakartaSans)"
+SPDX-License-Identifier = "OFL-1.1"
+
+# The 3D people of the same theme: "Background Posed Humans" by Quaternius
+# (https://quaternius.com/packs/backgroundposedhumans.html) and palm trees from "Nature Kit" by Kenney
+# (https://kenney.nl/assets/nature-kit), both CC0, posed and rendered for Anglesite.
+[[annotations]]
+path = "Resources/Template/public/images/theme/memphis-*"
+precedence = "override"
+SPDX-FileCopyrightText = "Quaternius and Kenney"
+SPDX-License-Identifier = "CC0-1.0"
+
 # Theme pack ported from AstroWind (#1649). The code is a from-scratch vanilla-CSS
 # adaptation, but the design it derives from is MIT-licensed, so the pack carries the
 # original's license and attribution (the pack's own LICENSE file holds the full text).

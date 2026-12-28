@@ -1,11 +1,9 @@
 ---
-// Astroplate pack (#1653) homepage: testimonials lead (member/donor quotes), then mission
-// pillars, a news teaser, and a closing "get involved" CTA — with the chassis's
+// Astroplate pack (#1653) homepage: mission pillars lead, then a news teaser and a closing "get involved" CTA — with the chassis's
 // HomepageWriter sentinels kept byte-for-byte (title/description below, and the hero's
 // <h1>/<p>). The `<section class="hero">` open tag is also load-bearing: HeroImage/LogoAsset
 // insert the site logo and generated hero image right after it.
 import BaseLayout from "../layouts/BaseLayout.astro";
-import HomeTestimonials from "../components/HomeTestimonials.astro";
 import HomeMission from "../components/HomeMission.astro";
 import HomeNews from "../components/HomeNews.astro";
 import HomeCallToAction from "../components/HomeCallToAction.astro";
@@ -25,7 +23,6 @@ import HomeCallToAction from "../components/HomeCallToAction.astro";
     </p>
     <!-- anglesite:hero-cta -->
   </section>
-  <HomeTestimonials />
   <HomeMission />
   <HomeNews />
   <HomeCallToAction />

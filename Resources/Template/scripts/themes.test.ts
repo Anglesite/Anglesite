@@ -8,7 +8,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { THEMES, THEME_RECORDS } from "./themes";
 import themesData from "./themes.json";
-import { readFileSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { CONTRAST_AA, contrastRatio, parseOpaqueColor } from "./a11y-validate";
@@ -18,6 +18,13 @@ const TEMPLATE_ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
 
 const EXPECTED_IDS = [
   "neon",
+  "memphis",
+  "glass",
+  "formal",
+  "structured",
+  "friendly",
+  "playful",
+  "blank-css",
   "classic",
   "elegant",
   "warm",
@@ -35,7 +42,7 @@ const EXPECTED_IDS = [
 
 const REQUIRED_VARS = ["color-primary", "color-accent", "dark-color-accent", "font-heading", "font-body"];
 
-test("THEMES exposes the 9 built-in themes and the ported packs under their expected ids", () => {
+test("THEMES exposes the 16 built-in themes and the ported packs under their expected ids", () => {
   assert.deepEqual(Object.keys(THEMES), EXPECTED_IDS);
 });
 
@@ -97,5 +104,42 @@ test("pack entries are complete: category, thumbnail, and credit are all present
       assert.ok(theme.credit?.name && theme.credit?.url && theme.credit?.license,
         `${theme.id}: pack entry missing credit name/url/license`);
     }
+  }
+});
+
+test("each theme that the chooser offers has a group and a picture for light and for dark", () => {
+  const plain = THEME_RECORDS.filter((theme) => !theme.pack);
+  for (const theme of plain) {
+    if (theme.retired) {
+      assert.equal(theme.look, undefined, `${theme.id}: a retired theme has no style file`);
+      continue;
+    }
+    assert.ok(["digital", "clear", "warm"].includes(theme.group ?? ""), `${theme.id}: group "${theme.group}"`);
+    for (const file of [theme.thumbnail, theme.thumbnailDark]) {
+      assert.ok(file && existsSync(join(TEMPLATE_ROOT, file)), `${theme.id}: picture "${file}"`);
+    }
+  }
+  assert.ok(!THEME_RECORDS[0]!.retired, "the default theme is one that the chooser offers");
+});
+
+// A theme's primary can be light in dark mode, so white words on it are not always easy to read.
+test("the words on a button that is filled with the primary follow the primary", () => {
+  const css = readFileSync(join(TEMPLATE_ROOT, "src/styles/global.css"), "utf8");
+  const limit = Number(/clamp\(0, \(([\d.]+) - y\) \* \d+, 1\)/.exec(css)?.[1]);
+  // At the limit, where both are at their worst: white on it, and black on it.
+  assert.ok(1.05 / (limit + 0.05) >= CONTRAST_AA, `white on a luminance of ${limit}`);
+  assert.ok((limit + 0.05) / 0.05 >= CONTRAST_AA, `black on a luminance of ${limit}`);
+
+  const folder = join(TEMPLATE_ROOT, "integrations/components");
+  const filled = readdirSync(folder, { recursive: true, encoding: "utf8" })
+    .filter((name) => name.endsWith(".astro"))
+    .flatMap((name) =>
+      [...readFileSync(join(folder, name), "utf8").matchAll(/\{([^{}]*background(?:-color)?:\s*var\(--color-primary[^{}]*)\}/g)].map(
+        ([, rule]) => ({ name, rule }),
+      ),
+    );
+  assert.ok(filled.length >= 8, `${filled.length} filled buttons`);
+  for (const { name, rule } of filled) {
+    assert.match(rule!, /[\s;]color:\s*var\(--color-on-primary, #fff\)/, name);
   }
 });

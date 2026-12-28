@@ -174,7 +174,7 @@ private struct P2PSessionPreview: View {
 
     var body: some View {
         let onVisibleElements: WYSIWYGOpsDispatcher.VisibleElementsHandler? = annotationProvider.map { provider in
-            { @Sendable elements in await provider.update(elements) }
+            { @Sendable report in await provider.update(report) }
         }
         let handler = WYSIWYGScriptHandler(transport: nil, handlers: .init(onVisibleElements: onVisibleElements))
         RemotePreviewWebView(

@@ -235,7 +235,8 @@ final class PreviewModel {
         // root-level insert/move (final-review Finding 1); see
         // `WYSIWYGOpTranslator.translate`'s `rootId` doc comment.
         let transport = SidecarWYSIWYGHostTransport(
-            path: path, pageModelClient: pageModelClient, editRouter: editRouter, rootId: pageModel.tree.id)
+            path: path, pageModelClient: pageModelClient, editRouter: editRouter, rootId: pageModel.tree.id,
+            phoneNumbers: openSiteDirectory.map(PublicPhoneNumbers.init(sourceDirectory:)))
         let canvas = WYSIWYGCanvasController(
             initialModel: seedModel, transport: transport, manifest: await Self.loadBlockManifest(siteDirectory: openSiteDirectory))
         canvas.undoCoordinator.undoManager = undoManager

@@ -18,8 +18,8 @@ extension PreviewAnnotationProvider {
     /// Shape annotations into `[AppEntityUIElement]` for `NSView`/`WKWebView`'s
     /// `appEntityUIElementProvider` (B.4 / #148). The system asks for either
     /// `.visible(rect:)` — return everything whose stored rect intersects `rect` — or
-    /// `.selected`. We don't track an in-page selection model (the page's hover/click
-    /// states are transient), so `.selected` yields `[]`.
+    /// `.selected`, the element that the owner selected in the block editor. With nothing selected,
+    /// `.selected` yields `[]`.
     public func uiElements(for context: AppEntityUIElementsContext) -> [AppEntityUIElement] {
         uiElements(forRequests: context.requests)
     }
@@ -30,17 +30,25 @@ extension PreviewAnnotationProvider {
         forRequests requests: Set<AppEntityUIElementsContext.ElementsRequest>
     ) -> [AppEntityUIElement] {
         var out: [AppEntityUIElement] = []
+        var wantsSelected = false
         for request in requests {
             switch request {
             case .visible(let rect):
                 for (annoRect, entity) in annotations() where annoRect.intersects(rect) {
+                    // The selected element goes in once, below.
+                    if let selected, (entity as? ElementEntity)?.id == selected.entity.id { continue }
                     out.append(makeUIElement(entity: entity, bounds: annoRect))
                 }
+                if let selected, selected.rect.intersects(rect) { wantsSelected = true }
             case .selected:
-                continue
+                wantsSelected = true
             @unknown default:
                 continue
             }
+        }
+        if wantsSelected, let selected {
+            out.insert(
+                AppEntityUIElement(selected.entity, bounds: selected.rect, state: .init(isSelected: true)), at: 0)
         }
         return out
     }

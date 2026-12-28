@@ -44,11 +44,19 @@ export interface VisibleElement {
 
 export interface VisibleElementReport {
   type: "anglesite:visible-elements";
+  /** Rises with each report, on the next page too. The host handles messages in no fixed order, so it
+   *  leaves out one that is older than the newest it has seen. */
+  revision: number;
   elements: VisibleElement[];
+  /** The element that the owner selected in the block editor, whatever its kind. Absent when nothing
+   *  is selected. Its `text` and its selector's `textContent` are longer than the others', because
+   *  the owner can ask for a change to all of it. */
+  selected?: VisibleElement;
 }
 
 const MAX_ELEMENTS = 50;
 const MAX_TEXT = 120;
+const MAX_SELECTED_TEXT = 2000;
 const SCROLL_DEBOUNCE_MS = 200;
 const MUTATION_DEBOUNCE_MS = 500;
 const RESIZE_DEBOUNCE_MS = 200;
@@ -117,10 +125,10 @@ function idFor(el: Element): string {
   return generated;
 }
 
-function condenseText(raw: string): string {
+function condenseText(raw: string, max = MAX_TEXT): string {
   const normalized = raw.replace(/\s+/g, " ").trim();
-  if (normalized.length <= MAX_TEXT) return normalized;
-  return normalized.slice(0, MAX_TEXT - 1) + "…";
+  if (normalized.length <= max) return normalized;
+  return normalized.slice(0, max - 1) + "…";
 }
 
 function shape(el: Element, pagePath: string): VisibleElement {
@@ -144,6 +152,32 @@ function shape(el: Element, pagePath: string): VisibleElement {
   if (ariaLabel) out.ariaLabel = ariaLabel;
   if (role) out.role = role;
   return out;
+}
+
+/** The selected element. The site finds the text to replace by the selector's `textContent`, so a
+ *  text that is cut can't be replaced. */
+function shapeSelected(el: Element, pagePath: string): VisibleElement {
+  const out = shape(el, pagePath);
+  const text = condenseText(el.textContent ?? "", MAX_SELECTED_TEXT);
+  if (text) {
+    out.text = text;
+    out.selector.textContent = text;
+  }
+  return out;
+}
+
+let lastRevision = 0;
+let findSelected: () => Element | null = () => null;
+let emitReport: () => void = () => {};
+
+/**
+ * Has each report from now on include the element that `find` gives, and sends one now. `find` runs
+ * again for each report, because an edit can put another element in the place of the one it gave
+ * before. Pass `null` when the block editor goes away.
+ */
+export function reportSelectedElement(find: (() => Element | null) | null): void {
+  findSelected = find ?? (() => null);
+  emitReport();
 }
 
 /**
@@ -218,9 +252,11 @@ export function installVisibleElementsReporter(): void {
 
   const visible = new Set<Element>();
   const observed = new Set<Element>();
-  // Dedup key for the last-sent report — the sorted, joined `id` list. Avoids redundant IPC
-  // when the user scrolls slowly within a region whose visible set doesn't change.
+  // Dedup key for the last-sent report — the sorted, joined `id` list, and the selected element.
+  // Avoids redundant IPC when the user scrolls slowly within a region whose visible set doesn't
+  // change.
   let lastEmittedKey = "";
+  let sentSelected = false;
 
   const observer = new IntersectionObserver((entries) => {
     let changed = false;
@@ -264,18 +300,30 @@ export function installVisibleElementsReporter(): void {
   }
 
   function emit(): void {
-    if (visible.size === 0) return;
+    const selected = findSelected();
+    // A report without the last selection is the only sign that it is gone.
+    if (visible.size === 0 && !selected && !sentSelected) return;
     const elements = collectVisibleElements(Array.from(visible), location.pathname);
-    if (elements.length === 0) return;
+    if (elements.length === 0 && !selected && !sentSelected) return;
     // Dedup against the previous report's id set (sorted so visible-set permutations don't
     // count as changes). Rects-only changes between reports don't trigger a re-emit; the
-    // next mutation / resize will get a fresh batch when geometry actually matters.
-    const key = elements.map((e) => e.id).sort().join(",");
+    // next mutation / resize will get a fresh batch when geometry actually matters. The selected
+    // element counts with its rect and text: Siri asks for it by itself.
+    const report: VisibleElementReport = {
+      type: "anglesite:visible-elements",
+      revision: Math.max(lastRevision + 1, Date.now()),
+      elements,
+    };
+    if (selected) report.selected = shapeSelected(selected, location.pathname);
+    const key = elements.map((e) => e.id).sort().join(",") + JSON.stringify(report.selected ?? null);
     if (key === lastEmittedKey) return;
     lastEmittedKey = key;
-    const report: VisibleElementReport = { type: "anglesite:visible-elements", elements };
+    lastRevision = report.revision;
+    sentSelected = !!selected;
     postVisibleElements(report);
   }
+
+  emitReport = emit;
 
   // Initial reconcile. The observer's first callback (async, on next layout) populates
   // `visible` and triggers the initial-load emit — no explicit `emit()` needed here.
