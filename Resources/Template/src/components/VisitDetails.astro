@@ -18,14 +18,19 @@ const details = mergeDetails((await about?.())?.frontmatter, siteProfile());
 const { hours, address, directions, telephone, call } = visitInfo(details);
 const business = localBusiness(details, new URL("/", Astro.site ?? Astro.url).href);
 const empty = hours.length === 0 && !address && !telephone;
+// Only the owner sees this line, in the preview.
+const missing = [hours.length === 0 && "hours", !address && "address", !telephone && "telephone"].filter(Boolean);
 ---
 
 {business && <Schema item={business as any} />}
 {
+  import.meta.env.DEV && missing.length > 0 && (
+    <p>Open your About page and fill in: {missing.join(", ")}. Only you see this line.</p>
+  )
+}
+{
   empty ? (
-    <p>{import.meta.env.DEV
-      ? "Open the About page and fill in your hours, address and telephone. They show here."
-      : "Our hours and address will be here soon."}</p>
+    <p>Our hours and address will be here soon.</p>
   ) : (
     <dl class="visit">
       {hours.length > 0 && (

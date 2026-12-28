@@ -51,6 +51,7 @@ test("events and business details build for visitors, with nothing made up", asy
     assert.match(await page("sitemap.xml"), /\/events\/</);
 
     assert.match(await page("visit/index.html"), /Our hours and address will be here soon\./);
+    assert.doesNotMatch(await page("visit/index.html"), /About page|Only you/);
     assert.doesNotMatch(await page("visit/index.html"), /LocalBusiness/);
 
     const about = join(site, "src/pages/about.md");

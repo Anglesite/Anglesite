@@ -17,6 +17,12 @@ export interface VisitInfo {
 
 const text = (value: unknown): string => (typeof value === "string" ? value.trim() : "");
 
+/** `(209) 555-0142 ext. 5` as `tel:2095550142;ext=5` (RFC 3966), so a phone doesn't call 20955501425. */
+function callAddress(telephone: string): string {
+  const [, number, extension] = telephone.match(/^(.*?)(?:(?:x|ext|#)\D*(\d+)\D*)?$/i) ?? [];
+  return `tel:${(number ?? telephone).replace(/(?!^\+)\D/g, "")}${extension ? `;ext=${extension}` : ""}`;
+}
+
 /** Reads the business fields of a profile. Pure, so that `node:test` can run it. */
 export function visitInfo(profile: Record<string, unknown>): VisitInfo {
   const [street, locality, region, postalCode] =
@@ -29,7 +35,7 @@ export function visitInfo(profile: Record<string, unknown>): VisitInfo {
     // A town alone is not a place to go to.
     directions: street ? `https://maps.apple.com/?daddr=${encodeURIComponent(address)}` : undefined,
     telephone: telephone || undefined,
-    call: telephone ? `tel:${telephone.replace(/(?!^\+)[^\d,;]/g, "")}` : undefined,
+    call: telephone ? callAddress(telephone) : undefined,
   };
 }
 

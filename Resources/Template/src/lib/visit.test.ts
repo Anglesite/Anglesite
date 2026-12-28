@@ -57,3 +57,13 @@ test("localBusiness needs a real name, and gives all the hours or none", () => {
   for (const name of ["", "Your Business Name"]) assert.equal(localBusiness({ ...details, name }, "https://example.com/"), undefined);
   assert.equal(localBusiness({ name: "Juniper Table" }, "https://example.com/"), undefined);
 });
+
+test("a number with an extension calls the number, in each usual form", () => {
+  const forms = {
+    "209-555-0142": "tel:2095550142",
+    "209.555.0142 ext. 56": "tel:2095550142;ext=56",
+    "(209) 555-0142 x5": "tel:2095550142;ext=5",
+    "+1 209 555 0142 #7": "tel:+12095550142;ext=7",
+  };
+  for (const [telephone, call] of Object.entries(forms)) assert.equal(visitInfo({ telephone }).call, call, telephone);
+});
