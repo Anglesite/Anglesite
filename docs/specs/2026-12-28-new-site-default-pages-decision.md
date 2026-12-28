@@ -17,8 +17,9 @@ tags, the timeline, the blogroll, the resume, the community and search. Most own
 and an owner had to delete the samples one at a time.
 
 The site also keeps files that are not pages to its owner: the not-found page (`404.astro`, which the
-sidebar does not show), the feeds, the sitemap and the page that shows one entry
-(`src/pages/[collection]/`). Each collection keeps its folder in `src/content/`, which is empty.
+sidebar does not show), the feeds, the sitemap and the pages that show one entry
+(`src/pages/[collection]/`, and `src/pages/items/[...slug].astro` for an item). A new entry is a draft,
+and these pages let its owner see it in the preview. Each collection keeps its folder in `src/content/`, which is empty.
 
 ## How the other pages come back
 
@@ -33,6 +34,7 @@ The template keeps all its pages. Two lists name the ones that a new site starts
 | `notes`, `photos` and each other post type with a list | an entry of that type |
 | `timeline` | an entry of one of those types, because the timeline puts them together with the blog |
 | `tags` | an entry with a tag |
+| `items` | an item: a product, a dish, a service or a plan |
 | `blogroll` | a blogroll entry |
 | `resume` | a resume (`src/data/resume.json`) |
 | `community` | members or shared posts, or the site was made as a community |

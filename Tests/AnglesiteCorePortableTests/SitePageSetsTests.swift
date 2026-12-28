@@ -69,7 +69,8 @@ struct SitePageSetsTests {
     func templatePagesAreKnown() throws {
         let kept: Set<String> = [
             "404", "[collection]", "about", "atom.xml", "blog", "feed.json", "index",
-            "indiemark", "[index].json", "rss.xml", "sitemap.xml",
+            // `items` has the page of one item. Its list is in a set.
+            "indiemark", "[index].json", "items", "rss.xml", "sitemap.xml",
         ]
         func name(_ path: String) -> String { ((path as NSString).lastPathComponent as NSString).deletingPathExtension }
         let sets = Set(SitePageSets.all.flatMap(\.paths).map(name))
@@ -245,14 +246,47 @@ struct SitePageSetsTests {
         #expect(try addNeeded(site, requested: ["community"]).contains("src/pages/community/members.astro"))
     }
 
-    @Test("the first item brings the list of items and the page of one, and no timeline or tags")
+    @Test("the first item that visitors can see brings the list of items, and no timeline or tags")
     func firstItem() throws {
         let site = try makeSite(ledger: "blog,notes,timeline")
         defer { try? FileManager.default.removeItem(at: site) }
         try write(Self.note, to: "src/content/notes/hi.md", in: site)
+        try write("---\nname: Soup\nprice: \"$6\"\ndraft: true\n---\n", to: "src/content/items/soup.md", in: site)
+        #expect(try addNeeded(site).isEmpty)
         try write("---\nname: Soup\nprice: \"$6\"\n---\n", to: "src/content/items/soup.md", in: site)
-        #expect(try addNeeded(site) == ["src/pages/items/[...slug].astro", "src/pages/items/index.astro", ".site-config"])
+        #expect(try addNeeded(site) == ["src/pages/items/index.astro", ".site-config"])
         #expect(try ledger(site) == "blog,notes,timeline,items")
+    }
+
+    @Test("a site's own collection with the name items gets no list of Anglesite's items")
+    func ownItems() throws {
+        let site = try makeSite(ledger: "blog,notes,timeline")
+        defer { try? FileManager.default.removeItem(at: site) }
+        try write("---\ntitle: Vase\nyear: 1962\n---\n", to: "src/content/items/vase.md", in: site)
+        func config(_ fields: String) -> String {
+            """
+            import { defineCollection, z } from "astro:content";
+            import { glob } from "astro/loaders";
+
+            const items = defineCollection({
+              loader: glob({ pattern: "**/*.md", base: "./src/content/items" }),
+              schema: z.object({
+                \(fields)
+              }),
+            });
+
+            export const collections = { items };
+
+            """
+        }
+        try write(config("title: z.string(), year: z.number(),"), to: "src/content.config.ts", in: site)
+        #expect(try addNeeded(site).isEmpty)
+        #expect(!exists("src/pages/items/index.astro", in: site))
+        // Anglesite's own collection is still one after its owner added a field.
+        try write(
+            config("name: z.string(), price: z.string().optional(), section: z.string().optional(), year: z.number(),"),
+            to: "src/content.config.ts", in: site)
+        #expect(try addNeeded(site).contains("src/pages/items/index.astro"))
     }
 
     @Test("a page that the owner deleted stays deleted")
