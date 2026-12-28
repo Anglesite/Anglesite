@@ -52,19 +52,24 @@ public struct ThemeFinder: Sendable {
     /// - Parameters:
     ///   - description: What the owner typed.
     ///   - current: The theme that the site has. It stays when the words name only colors.
+    ///   - logo: The owner's logo. Its colors win over colors in the words. Its forms choose the
+    ///     theme when `description` is empty. Give the finder a chooser that sees the same logo.
     /// - Returns: `nil` when nothing fits, or when the request was cancelled.
-    public func suggestion(for description: String, current: Theme? = nil) async -> ThemeSuggestion? {
+    public func suggestion(
+        for description: String, current: Theme? = nil, logo: LogoLook? = nil
+    ) async -> ThemeSuggestion? {
         let text = String(description.trimmingCharacters(in: .whitespacesAndNewlines).prefix(Self.maximumDescriptionLength))
-        guard !text.isEmpty else { return nil }
+        guard !text.isEmpty || logo != nil else { return nil }
         var ids = words.looks(in: text)
-        var colors = words.colors(in: text)
+        if text.isEmpty, let logo { ids = words.looks(for: logo) }
+        var colors = logo?.colors ?? words.colors(in: text).map(\.hex)
         var page = words.pages(in: text).first
         if let choose {
             do {
-                ids = try await pickThemes(for: text, choose: choose) + ids
+                ids = try await pickThemes(for: text, hasLogo: logo != nil, choose: choose) + ids
                 // A color that the owner names needs no interpretation.
-                if colors.isEmpty { colors = try await pickColors(for: text, choose: choose) }
-                if page == nil { page = try await pickPage(for: text, choose: choose) }
+                if colors.isEmpty { colors = try await pickColors(for: text, choose: choose).map(\.hex) }
+                if page == nil, !text.isEmpty { page = try await pickPage(for: text, choose: choose) }
             } catch is CancellationError {
                 return nil
             } catch {
@@ -75,7 +80,7 @@ public struct ThemeFinder: Sendable {
         }
 
         let wanted = ThemeColors(
-            main: colors.first?.hex, accent: colors.dropFirst().first?.hex, paper: page?.paper, night: page?.night)
+            main: colors.first, accent: colors.dropFirst().first, paper: page?.paper, night: page?.night)
         var seen = Set<String>()
         var fitting = ids.filter { seen.insert($0).inserted }.compactMap { id in themes.first { $0.id == id } }
         if fitting.isEmpty, !wanted.isEmpty, let current { fitting = [current] }
@@ -86,19 +91,45 @@ public struct ThemeFinder: Sendable {
             colors: wanted)
     }
 
+    /// Whether the logo belongs to a well-known company, team, product or character.
+    ///
+    /// Then the app suggests no theme from it, and shows all the themes. Only the model can tell, so
+    /// this is `false` without one, and it can be wrong.
+    public func isKnownLogo() async -> Bool {
+        guard let choose else { return false }
+        let known = "well-known"
+        do {
+            let answer = try await choose(
+                """
+                The picture is a logo. Is it the logo of a well-known company, team, product or \
+                character, or a close copy of one? Answer \(known) only when you can name it. A logo \
+                that you don't know, or a small business with a common picture, is unknown.
+                """, [known, "unknown"], 1)
+            return answer == [known]
+        } catch {
+            if !(error is CancellationError), !Task.isCancelled { await log("couldn't ask the model about the logo: \(error)") }
+            return false
+        }
+    }
+
     // MARK: - The questions for the model
 
-    private func pickThemes(for text: String, choose: Chooser) async throws -> [String] {
-        let list = themes.map { theme in
-            let look = words.looks.first { $0.id == theme.id }?.words ?? []
-            return "\(theme.id): \(theme.name). \(theme.blurb). \(look.joined(separator: ", "))"
+    private func pickThemes(for text: String, hasLogo: Bool, choose: Chooser) async throws -> [String] {
+        let list = themes.compactMap { theme in
+            words.looks.first { $0.id == theme.id }.map { look in
+                "\(theme.id): \(theme.name). \(theme.blurb). \(look.letters) letters, \(look.shape.rawValue) and "
+                    + "\(look.weight.rawValue) forms. \(look.words.joined(separator: ", "))"
+            }
         }
+        let source = hasLogo
+            ? "The picture is an owner's logo, and the website must fit it. Look at its letters, its forms and its mood."
+                + (text.isEmpty ? "" : " The owner also describes the look. Where the two differ, the description decides.")
+            : "An owner describes how a website must look."
         return try await ask(
             """
-            An owner describes how a website must look. The text can be in any language. Choose the \
-            themes whose letters, shapes and mood are closest, best first. The colors don't matter: \
-            they can change. When the text names a company, a film or a person, think only of the \
-            general look.
+            \(source) A text can be in any language. Choose the themes whose letters, shapes and \
+            mood are closest, best first. The colors don't matter: they can change. When the text \
+            names a company, a film or a person, think only of the general look.
             """,
             list: list, text: text, options: themes.map(\.id), limit: Self.limit, choose: choose)
     }
@@ -135,10 +166,7 @@ public struct ThemeFinder: Sendable {
 
             The list:
             \(list.joined(separator: "\n"))
-
-            The owner's text:
-            \(text)
-            """, options, limit)
+            """ + (text.isEmpty ? "" : "\n\nThe owner's text:\n\(text)"), options, limit)
         // The chooser runs to its end when the owner types on, so stop here: requests share one queue.
         try Task.checkCancellation()
         return answer

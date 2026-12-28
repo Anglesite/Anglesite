@@ -339,12 +339,13 @@ public actor FoundationModelAssistant: ConversationalAssistant {
     ///   - options: The allowed answers. Must be unique and not empty.
     ///   - limit: The most entries to pick.
     ///   - prompt: What to choose by.
+    ///   - imageURL: A picture that the prompt is about, such as a logo.
     ///   - context: The site the request is for.
     /// - Returns: The picked options, best first; empty when the model finds that none fits.
     /// - Throws: ``AssistantError/unavailable(_:)`` when the on-device model can't run here, or the
     ///   framework's own error for a refused or failed request.
     public func choose(
-        from options: [String], limit: Int, prompt: String, context: AssistantContext
+        from options: [String], limit: Int, prompt: String, imageURL: URL? = nil, context: AssistantContext
     ) async throws -> [String] {
         let option = DynamicGenerationSchema(name: "Option", anyOf: options)
         let choice = DynamicGenerationSchema(name: "Choice", properties: [
@@ -356,6 +357,14 @@ public actor FoundationModelAssistant: ConversationalAssistant {
         ])
         let schema = try GenerationSchema(root: choice, dependencies: [option])
         let oneShotSession = try makeSession(context: context)
+        if let imageURL {
+            let image = Attachment(imageURL: imageURL)
+            let response = try await oneShotSession.respond(schema: schema) {
+                prompt
+                image
+            }
+            return try response.content.value([String].self, forProperty: "best")
+        }
         let response = try await oneShotSession.respond(to: prompt, schema: schema)
         return try response.content.value([String].self, forProperty: "best")
     }

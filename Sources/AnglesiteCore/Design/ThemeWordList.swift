@@ -10,6 +10,14 @@ public struct ThemeWordList: Sendable {
     public struct Look: Sendable, Decodable {
         /// The ``Theme/id``.
         public let id: String
+        /// The letter style, for example `serif`. For the model, because it can't be measured.
+        public let letters: String
+        /// The shape of its forms.
+        public let shape: LogoLook.Shape
+        /// The weight of its forms.
+        public let weight: LogoLook.Weight
+        /// The kinds of colors that suit it, best first.
+        public let palettes: [LogoLook.Palette]
         /// The words, in English.
         public let words: [String]
     }
@@ -76,6 +84,23 @@ public struct ThemeWordList: Sendable {
             if score > 0 { found.insert((look.id, score), at: found.firstIndex { $0.score < score } ?? found.endIndex) }
         }
         return found.map(\.id)
+    }
+
+    /// The ids of all the themes, the ones closest to `logo` first.
+    func looks(for logo: LogoLook) -> [String] {
+        let scored = looks.enumerated().map { offset, look in
+            var score = look.weight == logo.weight ? 1.0 : 0
+            for (rank, palette) in look.palettes.enumerated() where logo.palettes.contains(palette) {
+                score += rank == 0 ? 3 : 1.5
+            }
+            if look.shape == logo.shape {
+                score += 2
+            } else if look.shape != .mixed, logo.shape != .mixed {
+                score -= 1.5
+            }
+            return (id: look.id, score: score, offset: offset)
+        }
+        return scored.sorted { $0.score != $1.score ? $0.score > $1.score : $0.offset < $1.offset }.map(\.id)
     }
 
     /// The colors that `text` names, in the order of the text.
