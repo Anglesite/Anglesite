@@ -369,7 +369,7 @@ public enum DesignApplyService {
     }
 
     /// `applied`, made a whole design for dark mode too (#2555): when it sets no dark colours of
-    /// its own (`hasDarkPalette(_:)`), the site's dark palette goes back to the template's, so a theme
+    /// its own (`hasDarkPalette`), the site's dark palette goes back to the template's, so a theme
     /// or interview applied after a design with `colors.dark` doesn't keep that design's dark
     /// background, text and primary under its own light colours. A `color-link-dark` or
     /// `dark-color-accent` that `applied` sets (a built-in theme's, chosen for the template's dark

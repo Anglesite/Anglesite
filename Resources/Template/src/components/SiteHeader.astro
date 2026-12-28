@@ -4,13 +4,20 @@
 // photos, and the owner can delete each page. An owner who sets up a menu gets that menu and not
 // these links.
 // The slot takes what BaseLayout has at the `<!-- anglesite:nav -->` anchor, such as the menu.
+// A link that `needs` a collection comes with its first published entry.
+import { getCollection, type CollectionKey } from "astro:content";
 import { readConfig } from "../../scripts/config";
 import firstLinks from "../data/first-links.json";
 import { hasPage } from "../lib/site-pages.ts";
 
 const siteName = readConfig("SITE_NAME") ?? "Home";
 const hasMenu = [1, 2, 3, 4].some((n) => readConfig(`MENU_ITEM_${n}_LABEL`) && readConfig(`MENU_ITEM_${n}_PATH`));
-const links = hasMenu ? [] : firstLinks.filter(({ path }) => hasPage(path));
+const links: { path: string; label: string }[] = [];
+for (const link of hasMenu ? [] : (firstLinks as { path: string; label: string; needs?: CollectionKey }[])) {
+  if (!hasPage(link.path)) continue;
+  if (link.needs && (await getCollection(link.needs, ({ data }) => !("draft" in data && data.draft))).length === 0) continue;
+  links.push(link);
+}
 const here = Astro.url.pathname;
 ---
 

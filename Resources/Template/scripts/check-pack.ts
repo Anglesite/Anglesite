@@ -170,6 +170,57 @@ export function decorationColorErrors(css: string, bounds: DecorationBounds = de
   return [...errors];
 }
 
+/** Figures that read as a fact about the owner: "500+", "4.9★", "98%", "10k", "1,200", "10 years". */
+const FIGURE = /\b\d[\d.,]*\s?(?:[+★%]|k\b|stars?\b|(?:years?|customers?|clients?|members?|donors?|volunteers?|projects?|reviews?)\b)|\b\d{1,3}(?:,\d{3})+\b/gi;
+const YEAR = /\b(?:19|20)\d{2}\b/g;
+
+/** The contents of the string literals in a piece of script, without its comments. */
+function stringLiterals(code: string): string[] {
+  const bare = code.replace(/\/\*[\s\S]*?\*\//g, " ").replace(/(^|\s)\/\/.*$/gm, " ");
+  return [...bare.matchAll(/(["'`])((?:\\.|(?!\1)[^\\\n])*)\1/g)].map((match) => match[2]!);
+}
+
+/**
+ * Claims a pack's page or component makes on the owner's behalf. A new site can be published
+ * before its owner has replaced the placeholder copy, and a visitor would read "500+ customers",
+ * "Since 2021" or a member's quote as true. So placeholder copy says what to write and never
+ * states a figure, a year or a quotation. Read are the page's text, the string literals of the
+ * frontmatter and of `{expressions}`, and the props of components; not comments, styles, scripts
+ * or an element's own attributes. It can't know every wording, so a curator still reads the copy.
+ */
+export function inventedClaims(source: string): string[] {
+  const [, frontmatter = "", body] = /^(?:---\n([\s\S]*?)\n---\n)?([\s\S]*)$/.exec(source)!;
+  // Every removal leaves a space, so what stood on either side of it can't join up.
+  let markup = body!
+    .replace(/<!--[\s\S]*?-->/g, " ")
+    .replace(/<(style|script)\b[\s\S]*?<\/\1>/g, " ");
+  const strings = stringLiterals(frontmatter);
+  // Innermost braces first, so an expression that holds others goes too.
+  for (let before = ""; before !== markup;) {
+    before = markup;
+    markup = markup.replace(/\{([^{}]*)\}/g, (_, code: string) => {
+      strings.push(...stringLiterals(code));
+      return " ";
+    });
+  }
+  for (const [tag] of markup.matchAll(/<[A-Z][^>]*>/g)) strings.push(...stringLiterals(tag));
+
+  const claims: string[] = [];
+  const words = (html: string) => html.replace(/<[^>]*>/g, " ").replace(/\s+/g, " ").trim();
+  for (const [, , quote] of markup.matchAll(/<(blockquote|q)\b[^>]*>([\s\S]*?)<\/\1>/g)) {
+    if (words(quote!)) claims.push(`a quotation, "${words(quote!)}"`);
+  }
+  const texts = [...markup.replace(/<[^>]*>/g, "\n").split("\n"), ...strings];
+  for (const text of texts) {
+    for (const [, quote] of text.matchAll(/“([^”]{20,})”/g)) claims.push(`a quotation, "${quote}"`);
+    for (const [figure] of text.matchAll(FIGURE)) claims.push(`a figure, "${figure}"`);
+    for (const [year] of text.matchAll(YEAR)) claims.push(`a year, "${year}"`);
+    // A number that stands alone is a statistic, unless it's a year, which is named above.
+    if (/^\s*\d{2,}\s*$/.test(text) && !new RegExp(YEAR.source).test(text)) claims.push(`a figure, "${text.trim()}"`);
+  }
+  return claims;
+}
+
 /** Marker anchors required per file, when the pack overrides that file. */
 const REQUIRED_MARKERS: Record<string, string[]> = {
   "src/layouts/BaseLayout.astro": [
@@ -321,6 +372,14 @@ export function validatePack(packDir: string, entry: ThemeRecord | undefined, ch
       if (statSync(join(path, name)).isDirectory()) {
         errors.push(`${dir}/${name}: subdirectories not allowed (component-canvas resolver assumes flat dirs)`);
       }
+    }
+  }
+
+  const srcDir = join(packDir, "src");
+  const sources = existsSync(srcDir) ? readdirSync(srcDir, { recursive: true, encoding: "utf8" }) : [];
+  for (const file of sources.filter((name) => name.endsWith(".astro")).sort()) {
+    for (const claim of inventedClaims(readFileSync(join(srcDir, file), "utf8"))) {
+      errors.push(`src/${file}: placeholder copy states ${claim} as fact`);
     }
   }
 

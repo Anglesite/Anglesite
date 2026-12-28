@@ -77,7 +77,7 @@ public enum FrontmatterSchemaReader {
     /// `src/lib/content-schemas.ts`, which ``read(siteDirectory:)`` leaves out. Used to ask "does
     /// this site's schema accept key X?" before writing an optional key into a `.strict()`
     /// collection (#2566): an existing site's config predates fields added to the registry later,
-    /// and the app adds only two of them to it, where it can (`EntrySettingsMigration`).
+    /// and the app adds only some of them to it, where it can (`EntrySettingsMigration`).
     /// `nil` when the schema can't be read (no config, no such collection, or a shape this scan
     /// doesn't recognize) — callers treat that as "not declared".
     public static func declaredFields(forCollection collection: String, siteDirectory: URL) -> [String]? {

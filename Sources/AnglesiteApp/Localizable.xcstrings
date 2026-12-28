@@ -502,6 +502,9 @@
     "A few questions so copy suggestions sound like you. Leave anything blank to skip it." : {
 
     },
+    "A few pages for you to fill in." : {
+
+    },
     "A file loaded from another service isn't checked for tampering before it runs." : {
 
     },
@@ -569,6 +572,9 @@
     "A safety check stopped your latest changes from going live. Visitors still see the version before them." : {
 
     },
+    "A section is a heading in your list, such as Starters or Haircuts." : {
+
+    },
     "A service or one-off" : {
 
     },
@@ -579,6 +585,12 @@
 
     },
     "A team, in EmDash" : {
+
+    },
+    "A website for a team of writers" : {
+
+    },
+    "A ready-made design with pages of its own." : {
 
     },
     "ACP Agents" : {
@@ -893,10 +905,19 @@
     "Allow" : {
 
     },
+    "Allow %@" : {
+
+    },
     "Allow apps with a less secure sign-in" : {
 
     },
+    "Allow This Number…" : {
+
+    },
     "Allowed MX hosts" : {
+
+    },
+    "Allowed. This number no longer stops a publish." : {
 
     },
     "Already on your site" : {
@@ -950,6 +971,9 @@
     "Anglesite can't share a draft of a site that uses EmDash yet. EmDash adds the articles when someone opens a page, so a copy of the site doesn't have them." : {
 
     },
+    "Anglesite couldn't allow this number. Try again." : {
+
+    },
     "Anglesite couldn't check whether %@ renews automatically." : {
 
     },
@@ -957,6 +981,9 @@
 
     },
     "Anglesite couldn't find a Cloudflare account for this sign-in. Your EmDash sites are unchanged. In Settings ▸ Advanced, sign in with the account that has your EmDash site. Then click Try Again." : {
+
+    },
+    "Anglesite couldn't find this number in your site's files. Choose Show the Page, then type the number there yourself or delete it." : {
 
     },
     "Anglesite couldn't finish forwarding for %@." : {
@@ -987,6 +1014,9 @@
 
     },
     "Anglesite couldn't save a new password for your site." : {
+
+    },
+    "Anglesite couldn't save your business details." : {
 
     },
     "Anglesite couldn't save your handle. Try again." : {
@@ -1872,6 +1902,9 @@
     "Anglesite didn't change your mail security settings. The policy only works after these records are published." : {
 
     },
+    "Anglesite didn't save your business details. Correct the phone number or the email address first." : {
+
+    },
     "Anglesite doesn't add these profiles to your home page, because its layout is your own. For each one, add a link with rel=\"me\" there." : {
 
     },
@@ -2351,6 +2384,9 @@
     "Bluesky was skipped. Sign in there again, and your next publish sends what was skipped." : {
 
     },
+    "Blank website" : {
+
+    },
     "Body" : {
 
     },
@@ -2435,6 +2471,9 @@
     "Bumps to %@" : {
 
     },
+    "Business Details" : {
+
+    },
     "Business Outside the US" : {
 
     },
@@ -2494,6 +2533,9 @@
 
     },
     "Choose a Mailbox Service…" : {
+
+    },
+    "City" : {
 
     },
     "Click Save again to finish." : {
@@ -2884,9 +2926,6 @@
     "Choose a License" : {
 
     },
-    "Choose a Template" : {
-
-    },
     "Choose a WordPress export (WXR) file to import." : {
 
     },
@@ -2912,6 +2951,9 @@
 
     },
     "Choose a video file, such as an MP4 or MOV file." : {
+
+    },
+    "Choose a Theme" : {
 
     },
     "Choose an Anglesite site package." : {
@@ -3672,6 +3714,9 @@
     "Couldn't read the GitHub token from the Keychain: %@" : {
 
     },
+    "Couldn't read this site's business details. The file that holds them may be damaged." : {
+
+    },
     "Couldn't read the dropped file" : {
       "comment" : "Block editor notice: the dropped file could not be opened."
     },
@@ -4140,6 +4185,9 @@
     "Email" : {
 
     },
+    "Email address" : {
+
+    },
     "Email Setup…" : {
 
     },
@@ -4221,6 +4269,12 @@
     "Enter one like you.bsky.social or example.com." : {
 
     },
+    "Enter one phone number, such as (209) 555-0142." : {
+
+    },
+    "Enter one email address, such as hello@example.com." : {
+
+    },
     "Enter the address to manage" : {
 
     },
@@ -4249,6 +4303,12 @@
 
     },
     "Events" : {
+
+    },
+    "Everyone can read a number that you allow, on every page of your site." : {
+
+    },
+    "Everyone can see these on your site. Fill in only what you want visitors to have." : {
 
     },
     "Everything else is in your new site." : {
@@ -4771,6 +4831,9 @@
     "Hosting" : {
 
     },
+    "Hours" : {
+
+    },
     "How many products?" : {
 
     },
@@ -4886,6 +4949,9 @@
 
     },
     "Importing…" : {
+
+    },
+    "In %@" : {
 
     },
     "In Apple Business, open Settings, then Domains, then Add Domain. Choose Copy next to the code." : {
@@ -5420,6 +5486,9 @@
     "Logs…" : {
 
     },
+    "Looking for a theme…" : {
+      "comment" : "Theme chooser: shown while the description is read."
+    },
     "Looking for close matches…" : {
 
     },
@@ -5743,7 +5812,10 @@
     "New followers" : {
 
     },
-    "New Inventory…" : {
+    "New Item" : {
+
+    },
+    "New Item…" : {
 
     },
     "New Link Post" : {
@@ -5797,6 +5869,9 @@
     "Next, Anglesite publishes your site and checks it. Nothing moves until you start the move yourself." : {
 
     },
+    "Next" : {
+
+    },
     "No AI company currently honors this standard; it records your terms — the license and AI usage settings above — in machine-readable form (rsl.xml, a robots.txt License: line, and a matching Link header)." : {
 
     },
@@ -5826,6 +5901,9 @@
     },
     "No Suggestions" : {
 
+    },
+    "No theme fits these words. Try a mood, a place or a color." : {
+      "comment" : "Theme chooser: shown when a description gives no theme."
     },
     "No UTM codes yet. Add one below." : {
 
@@ -5974,9 +6052,6 @@
     "No theme matches your search." : {
       "comment" : "Theme chooser: shown in place of the themes."
     },
-    "No themes in this category yet" : {
-
-    },
     "No themes were available, so the site uses the default look." : {
 
     },
@@ -5993,6 +6068,9 @@
 
     },
     "No website details" : {
+
+    },
+    "No kind of website matches your search. Try another word, or start with a blank website." : {
 
     },
     "Nobody can open this draft, because it has no link." : {
@@ -6164,6 +6242,9 @@
 
     },
     "On the free plan, keeping copies would use up the plan's daily limit of visits sooner, so Anglesite leaves it off. If you're not sure, choose Free Plan. You can change this later in the Website inspector." : {
+
+    },
+    "One line for each group of days, such as “Tuesday to Friday, 9 AM to 5 PM”." : {
 
     },
     "One more setting from your email provider keeps your email out of spam folders." : {
@@ -6451,6 +6532,9 @@
     "PDF (print)" : {
 
     },
+    "Phone number" : {
+
+    },
     "picture, photo" : {
       "comment" : "Block editor / menu: other words that find Image. Give the words an owner may type in your language, with commas."
     },
@@ -6599,7 +6683,7 @@
     "Play dial-up sound while loading" : {
 
     },
-    "Plays one nostalgic dial-up modem call while the preview starts up or a publish is running, then goes quiet. Purely decorative — off by default." : {
+    "Plays one nostalgic dial-up modem call while the preview starts up or while you publish, then goes quiet. Purely decorative — off by default." : {
 
     },
     "Point at a checkout of the plugin (e.g. `../anglesite`) to iterate without rebuilding the app." : {
@@ -6687,6 +6771,9 @@
 
     },
     "Preview width" : {
+
+    },
+    "Price" : {
 
     },
     "Primary color" : {
@@ -7405,6 +7492,9 @@
     "Runs one read-only check of the live preview in Safari — console errors, failed network requests, a page-content summary, and a screenshot. It never changes your site." : {
 
     },
+    "Search or describe a theme, such as “an old library in green”" : {
+      "comment" : "Theme chooser: the field over the pictures of the themes. It finds a theme by name or by a description."
+    },
     "See the price on Cloudflare" : {
 
     },
@@ -7433,6 +7523,9 @@
 
     },
     "Show" : {
+
+    },
+    "Shows the phone number, and lets you make it public." : {
 
     },
     "Sign in again in Settings ▸ Advanced, then try again." : {
@@ -7468,8 +7561,20 @@
     "Standard" : {
 
     },
+    "State or region" : {
+
+    },
+    "Street" : {
+
+    },
     "Subheading" : {
       "comment" : "Block editor / menu: a smaller heading, under a Heading."
+    },
+    "Suggested theme: %@" : {
+      "comment" : "Theme chooser: VoiceOver says it when a theme for the owner's description is found. The value is the theme's name."
+    },
+    "Suggested themes" : {
+      "comment" : "Theme chooser: heading over the themes that fit the owner's description."
     },
     "SVG (web)" : {
 
@@ -7611,6 +7716,9 @@
     },
     "Search themes" : {
       "comment" : "Theme chooser: the search field over the pictures of the themes."
+    },
+    "Search kinds of websites" : {
+
     },
     "Search, price, and register a domain through Cloudflare." : {
 
@@ -8234,6 +8342,9 @@
     "Started installing" : {
 
     },
+    "Starters" : {
+
+    },
     "Starting your test…" : {
 
     },
@@ -8651,6 +8762,9 @@
 
     },
     "The file is unchanged." : {
+
+    },
+    "The first pages for your kind of site weren't added, so the site starts with a blank page." : {
 
     },
     "The folder you chose is unchanged." : {
@@ -9677,6 +9791,9 @@
     "What we've learned" : {
 
     },
+    "What is your website for?" : {
+
+    },
     "What's New in Anglesite" : {
 
     },
@@ -9736,6 +9853,9 @@
     },
     "Will activate on next publish." : {
 
+    },
+    "With the colors that you described" : {
+      "comment" : "Theme chooser: VoiceOver says it for a theme that has the colors from the owner's description."
     },
     "Without it, mail sent to your address doesn't arrive." : {
 
@@ -9813,6 +9933,9 @@
 
     },
     "You can still chat." : {
+
+    },
+    "You can change it later." : {
 
     },
     "You can't undo a move" : {
@@ -10182,6 +10305,9 @@
     "Your site on this Mac is unchanged." : {
 
     },
+    "Your site shows this number at the bottom of every page." : {
+
+    },
     "Your site wasn't backed up" : {
 
     },
@@ -10207,6 +10333,9 @@
 
     },
     "Your site's settings can't be read" : {
+
+    },
+    "Your site's files have this in a form that Anglesite can't show here. It stays as it is." : {
 
     },
     "Your sites' files are unchanged." : {
@@ -10252,6 +10381,9 @@
 
     },
     "Your writers sign in to EmDash in their browser to write, edit, and publish articles. You keep the website's design here, and Anglesite sets up EmDash for you the first time you publish the website." : {
+
+    },
+    "ZIP or postal code" : {
 
     },
     "Zone" : {

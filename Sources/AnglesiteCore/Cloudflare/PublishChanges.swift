@@ -207,7 +207,7 @@ public struct PublishChanges: Equatable, Sendable {
                     "vitest.config.ts",
                 ].contains(name)
             }
-            return ["docs", "integrations", "packs", "reports"].contains(parts[0])
+            return ["docs", "integrations", "packs", PublicPhoneNumbers.relativePath, "reports"].contains(parts[0])
         }
     }
 

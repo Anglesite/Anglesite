@@ -221,6 +221,47 @@ struct SiteScaffolderTests {
         #expect(cfg.contains("SITE_TYPE=business"))
     }
 
+    @Test("a site for a kind of business starts with that kind's pages, and one that is blank doesn't")
+    func starterPages() async throws {
+        let template = URL(fileURLWithPath: #filePath)
+            .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
+            .appendingPathComponent("Resources/Template", isDirectory: true)
+        func scaffold(_ kind: SiteKind?) async throws -> (source: URL, config: URL, steps: [SiteScaffolder.ScaffoldStep]) {
+            let root = tmpDir()
+            let scaffolder = SiteScaffolder(
+                sitesRoot: root, templateURL: template, catalog: ThemeCatalog(themes: [theme]),
+                run: fakeRunner(calls: CallRecorder()), gitInit: { _ in }, gitCommit: { _ in },
+                register: { pkg in try SiteStore.Site.make(package: pkg) })
+            var steps: [SiteScaffolder.ScaffoldStep] = []
+            for await step in scaffolder.scaffold(NewSiteDraft(
+                siteType: .blank, name: "Juniper", themeID: "classic", headline: "", starter: kind)) { steps.append(step) }
+            let package = AnglesitePackage(url: root.appendingPathComponent("juniper.anglesite"))
+            return (package.sourceURL, package.configURL, steps)
+        }
+        func exists(_ path: String, in folder: URL) -> Bool {
+            FileManager.default.fileExists(atPath: folder.appendingPathComponent(path).path)
+        }
+        let catalog = try SiteKindCatalog.load(templateDirectory: template)
+        let bakery = try await scaffold(try #require(catalog.kinds.first { $0.id == "bakery" }))
+        if case .done = bakery.steps.last {} else { Issue.record("\(String(describing: bakery.steps.last))") }
+        #expect(!bakery.steps.contains { if case .warning(_, .starterNotAdded, _) = $0 { true } else { false } })
+        let home = try String(contentsOf: bakery.source.appendingPathComponent("src/pages/index.astro"), encoding: .utf8)
+        #expect(home.contains("<h1>Fresh from the oven</h1>"))
+        for path in ["src/pages/menu.astro", "src/components/ContactForm.astro", "public/images/bakery.avif"] {
+            #expect(exists(path, in: bakery.source), "\(path)")
+        }
+        #expect(try FileManager.default.contentsOfDirectory(
+            atPath: bakery.source.appendingPathComponent("public/images").path) == ["bakery.avif"])
+        let siteConfig = try String(contentsOf: bakery.source.appendingPathComponent(".site-config"), encoding: .utf8)
+        #expect(siteConfig.contains("SITE_KIND=bakery\n"))
+        // The contact form's messages have a place to go.
+        #expect(try SiteConfigStore.read(from: bakery.config).inboxCaptureEnabled == true)
+
+        let blank = try await scaffold(nil)
+        #expect(!exists("src/pages/menu.astro", in: blank.source))
+        #expect(try !String(contentsOf: blank.source.appendingPathComponent(".site-config"), encoding: .utf8).contains("SITE_KIND"))
+    }
+
     @Test("a custom color scheme and logo are applied")
     func customColorSchemeAndLogoAreApplied() async throws {
         let root = tmpDir()
@@ -415,6 +456,7 @@ struct SiteScaffolderTests {
         let pkgURL = root.appendingPathComponent("acme-co.anglesite")
         let cfg = try String(contentsOf: pkgURL.appendingPathComponent("Source/.site-config"), encoding: .utf8)
         #expect(cfg.contains("LANG=fr-CA"))
+        #expect(cfg.contains("TIME_ZONE=\(TimeZone.current.identifier)\n"))
     }
 
     @Test("a missing template package.json warns but still registers")
@@ -569,6 +611,19 @@ struct SiteScaffolderTests {
         #expect(log.exitCode == 0, "git log failed — no initial commit was created: \(log.stderr)")
         #expect(!log.stdout.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
                        "expected at least one commit in the freshly scaffolded Source/ repo")
+    }
+
+    @Test("a described theme is scaffolded with its colors")
+    func describedColorsAreScaffolded() async throws {
+        let root = tmpDir()
+        let scaffolder = try makePackScaffolder(root: root)
+        var draft = makeDraft()
+        draft.themeID = "paper"
+        draft.themeColors = ThemeColors(main: "#0b5d3b")
+        for await _ in scaffolder.scaffold(draft) {}
+        let css = try String(
+            contentsOf: root.appendingPathComponent("acme-co.anglesite/Source/src/styles/global.css"), encoding: .utf8)
+        #expect(css.contains("--color-primary: #0b5d3b;"))
     }
 
     @Test("a pack theme overlays files and copies the LICENSE")

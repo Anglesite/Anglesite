@@ -189,6 +189,28 @@ struct SocialPublishPlanTests {
         #expect(plan.isEmpty)
     }
 
+    @Test("excludes items, which are not posts, but not a site's own collection of that name")
+    func excludesItems() throws {
+        let entry = "---\nname: Soup\nprice: $6\ntitle: Soup\n---\nWith bread from https://bakery.example/bread.\n"
+        func plan(schema: String) throws -> SocialPublishPlan.Plan {
+            let root = try writeSiteTree(prefix: "social-plan", [
+                "src/content/items/soup.md": entry,
+                "src/content.config.ts": """
+                const items = defineCollection({
+                  loader: glob({ pattern: "**/*.md", base: "./src/content/items" }),
+                  schema: z.object({ \(schema) }),
+                });
+                export const collections = { items };
+                """,
+            ])
+            defer { try? FileManager.default.removeItem(at: root) }
+            return try SocialPublishPlan.build(
+                projectRoot: root, siteBase: URL(string: "https://mysite.test")!, referenceDate: referenceDate)
+        }
+        #expect(try plan(schema: "name: z.string(), price: z.string().optional(), section: z.string().optional()").isEmpty)
+        #expect(try plan(schema: "title: z.string()").entries.count == 1)
+    }
+
     @Test("skips future-dated content")
     func skipsFutureDatedContent() throws {
         let root = try writeSiteTree(prefix: "social-plan", [

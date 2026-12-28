@@ -114,6 +114,9 @@ public struct NewSiteDraft: Sendable, Equatable {
     /// The chosen catalog theme id, or ``CustomTheme/id`` when the owner picked their own
     /// colors. Empty until the Look step is visited.
     public var themeID: String
+    /// The colors that the owner's description of a theme gives to the theme. Empty keeps the
+    /// theme's own.
+    public var themeColors: ThemeColors
     /// The owner-picked primary color, kept even while a catalog theme is selected so
     /// switching back to Custom doesn't lose the choice.
     public var customPrimaryColor: String
@@ -141,6 +144,9 @@ public struct NewSiteDraft: Sendable, Equatable {
     /// the new site publishes to it instead of having a new one set up. `nil` sets up a new one.
     /// Ignored for an Anglesite site.
     public var emdashInstall: EmDashInstall?
+    /// What the site is for, such as a bakery: it decides the first pages (``StarterPages``). `nil`
+    /// is a blank site. Ignored for an EmDash site, whose pages come from EmDash.
+    public var starter: SiteKind?
 
     /// Creates a draft with everything but ``siteType`` and ``name`` defaulted, matching how
     /// the wizard starts: those two are the only values the first steps require. Passing
@@ -154,6 +160,7 @@ public struct NewSiteDraft: Sendable, Equatable {
         saveDirectory: URL? = nil,
         saveFileName: String = "",
         themeID: String = "",
+        themeColors: ThemeColors = ThemeColors(),
         customPrimaryColor: String = CustomTheme.defaultPrimary,
         customAccentColor: String = CustomTheme.defaultAccent,
         logoURL: URL? = nil,
@@ -162,7 +169,8 @@ public struct NewSiteDraft: Sendable, Equatable {
         heroImagePrompt: String = "",
         heroImageURL: URL? = nil,
         siteKind: AnglesitePackage.SiteKind = .anglesite,
-        emdashInstall: EmDashInstall? = nil
+        emdashInstall: EmDashInstall? = nil,
+        starter: SiteKind? = nil
     ) {
         self.siteType = siteType
         self.name = name
@@ -172,6 +180,7 @@ public struct NewSiteDraft: Sendable, Equatable {
         self.saveDirectory = saveDirectory
         self.saveFileName = saveFileName
         self.themeID = themeID
+        self.themeColors = themeColors
         self.customPrimaryColor = customPrimaryColor
         self.customAccentColor = customAccentColor
         self.logoURL = logoURL
@@ -182,6 +191,7 @@ public struct NewSiteDraft: Sendable, Equatable {
         self.heroImageURL = heroImageURL
         self.siteKind = siteKind
         self.emdashInstall = emdashInstall
+        self.starter = starter
     }
 }
 

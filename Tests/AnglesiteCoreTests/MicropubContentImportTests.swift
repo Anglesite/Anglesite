@@ -322,7 +322,7 @@ struct MicropubContentImportTests {
     @Test("import then export round-trips a .number field (rating)")
     func importExportRoundTripsNumberField() async throws {
         // `review` is the only built-in descriptor with a `.number`-kind field (`rating`,
-        // required) and has no `draft` field at all — covers both gaps `articles` above doesn't.
+        // required), and this entry has no `draft` line — covers both gaps `articles` above doesn't.
         try await assertRoundTrips(
             collection: "reviews", slug: "great-gatsby",
             contents: """

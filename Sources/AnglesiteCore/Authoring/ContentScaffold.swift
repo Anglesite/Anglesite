@@ -304,8 +304,9 @@ public enum ContentScaffold {
                 if let supplied = fieldValues[field.name], supplied == "true" || supplied == "false" {
                     lines.append("\(field.name): \(supplied)")
                 }
+            // Like an optional date: 0 would be a value the owner never gave.
             case .number:
-                lines.append("\(field.name): 0")
+                lines.append("\(field.required ? "" : "# ")\(field.name): 0")
             case .stringArray, .imageArray, .objectArray:
                 lines.append("\(field.name): []")
             case .enum(let cases):
@@ -405,6 +406,18 @@ public enum ContentScaffold {
     }
 
     // MARK: - Escaping (order matters: `&` first)
+
+    /// `name="text"` for a component in an `.astro` page. Astro gives a component the characters
+    /// between the quotes as they are, so an entity such as `&amp;` would be shown on the page. Text
+    /// with both kinds of quotes becomes an expression.
+    static func componentProp(_ name: String, _ text: String) -> String {
+        if !text.contains("\"") { return "\(name)=\"\(text)\"" }
+        if !text.contains("'") { return "\(name)='\(text)'" }
+        let encoder = JSONEncoder()
+        encoder.outputFormatting = .withoutEscapingSlashes
+        let string = (try? encoder.encode(text)).map { String(decoding: $0, as: UTF8.self) } ?? "\"\""
+        return "\(name)={\(string)}"
+    }
 
     static func escapeAttr(_ s: String) -> String {
         s.replacingOccurrences(of: "&", with: "&amp;")

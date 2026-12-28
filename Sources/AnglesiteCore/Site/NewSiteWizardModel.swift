@@ -2,30 +2,50 @@ import AnglesiteSiteModel
 import Foundation
 import Observation
 
-/// Observable state behind the New Site template chooser (#1071): theme selection, Untitled
+/// Observable state behind the New Site window (#1071): what the site is for, its theme, Untitled
 /// naming, and scaffold progress. All rules (when Create is enabled, what the site is named,
 /// when the finished site may open) live here rather than in the views, so they can be
 /// unit-tested without SwiftUI.
 ///
-/// The chooser deliberately asks exactly one question — which template — the iWork model.
-/// Name ("Untitled"), save location (the sites root), domain (deferred to publish), and
+/// The window asks two questions, each with an answer already chosen: which starter, and which
+/// theme. Name ("Untitled"), save location (the sites root), domain (deferred to publish), and
 /// homepage content (the template's placeholder copy) are all defaulted, not asked.
 @MainActor
 @Observable
 public final class NewSiteWizardModel {
-    /// The chooser's two states; ``NewSiteWizardModel/build(using:)`` is the only transition.
+    /// What the window shows.
     public enum Step: Int, CaseIterable {
-        /// The template grid — the only step with user input.
+        /// The starters: what the site is for, and who writes for it.
         case chooser
+        /// The themes: how the site looks. A ready-made design has a look of its own, so it skips this.
+        case theme
         /// Terminal step while ``NewSiteWizardModel/build(using:)`` runs; ``canCreate`` is
         /// always `false` here.
         case building
     }
 
-    /// The step currently shown. Mutated only by ``build(using:)``.
+    /// A row of the sidebar.
+    public enum Category: Hashable, Sendable {
+        /// The blank site.
+        case blank
+        /// A ``SiteKindCatalog/Starter``, by its id.
+        case starter(String)
+    }
+
+    /// What the owner starts with.
+    public enum Choice: Hashable, Sendable {
+        /// The blank site.
+        case blank
+        /// A ``SiteKind``, by its id. The site starts with that kind's pages.
+        case kind(String)
+        /// A ready-made design with pages of its own, by the id of its ``Theme``.
+        case design(String)
+    }
+
+    /// The step currently shown. Mutated only by ``showThemes()``, ``back()`` and ``build(using:)``.
     public private(set) var step: Step = .chooser
-    /// The answers handed to the scaffolder at build time. Only ``NewSiteDraft/themeID`` is
-    /// user-set (via the grid); everything else keeps the Untitled defaults from init.
+    /// The answers handed to the scaffolder at build time. The owner sets the theme, the starter and
+    /// who writes; everything else keeps the Untitled defaults from init.
     public var draft: NewSiteDraft
     /// Every ``SiteScaffolder/ScaffoldStep`` emitted so far, in order — the Building step's
     /// live checklist. Append-only; never trimmed, so warnings stay visible after completion.
@@ -37,14 +57,21 @@ public final class NewSiteWizardModel {
     /// failure). Gate opening the site on ``didCompleteCleanly``, not just this being non-nil.
     public private(set) var completedSiteID: String?
 
-    /// The full theme set the grid filters from via ``filteredThemes``; not shown directly.
+    /// The full theme set that ``themes`` and the ready-made designs come from; not shown directly.
     public let catalog: ThemeCatalog
 
-    /// The six chooser sidebar categories, in the order the sidebar lists them (design spec
-    /// `docs/superpowers/specs/2026-07-31-curated-theme-ports-design.md` §4).
-    /// ``SiteType/community`` is excluded — hosted communities are a separate creation flow
-    /// (`NewCommunityWizardModel`), not a chooser category.
-    public static let chooserCategories: [SiteType] = [.business, .personal, .blog, .portfolio, .organization, .blank]
+    /// The kinds of site that have pages to start with.
+    private let kinds: [SiteKind]
+    /// The word search over all the kinds; `nil` when the app has none.
+    private let kindCatalog: SiteKindCatalog?
+
+    /// The sidebar's starters, in the catalog's order: each one that has something to offer.
+    public let starters: [SiteKindCatalog.Starter]
+
+    /// The ready-made designs that a starter offers after its kinds, by the starter's id.
+    private nonisolated static let designs = [
+        "digital": ["astrowind"], "organization": ["astroplate"], "personal": ["starfolio", "cactus", "astropaper"],
+    ]
 
     /// The site kinds the chooser offers (#2050), in menu order: an Anglesite site (the default)
     /// or an EmDash site, for a team of writers who work in the browser. Owner-facing copy lives
@@ -60,26 +87,57 @@ public final class NewSiteWizardModel {
     /// The search for those installs, and the owner's pick.
     public let emdashSearch: EmDashInstallSearch
 
-    /// The sidebar category currently selected. Starts on ``SiteType/blank`` — today's
-    /// default: all built-in CSS-var themes, no site type recorded.
-    public private(set) var selectedCategory: SiteType = .blank
+    /// The selected row of the sidebar.
+    public private(set) var category: Category = .blank
+    /// What the owner starts with. Starts on the blank site.
+    public private(set) var choice: Choice = .blank
+    /// The owner's words in the search field. A search looks in every starter. It chooses its first
+    /// result when the earlier choice is not one of them, so that nothing is chosen that can't be seen.
+    public var query = "" {
+        didSet {
+            let choices = choices
+            if !choices.contains(choice), let first = choices.first { choose(first) }
+        }
+    }
+
+    /// The search field over the themes, which also takes a description of one.
+    public let themeSearch: ThemeSearch
+
+    /// The chosen theme with its colors. `nil` when nothing is chosen.
+    public var themeChoice: ThemeChoice? {
+        get { draft.themeID.isEmpty ? nil : ThemeChoice(id: draft.themeID, colors: draft.themeColors) }
+        set { chooseTheme(id: newValue?.id ?? "", colors: newValue?.colors ?? ThemeColors()) }
+    }
 
     /// Creates the model with a fully-defaulted Untitled draft.
     ///
     /// - Parameters:
-    ///   - catalog: The full theme set; filtered per category for the grid (``filteredThemes``)
-    ///     and for seeding the initial ``NewSiteDraft/themeID`` below.
+    ///   - catalog: The full theme set, with the ready-made designs.
+    ///   - kindCatalog: The starters and their kinds. `nil` leaves the blank site alone.
+    ///   - kindsWithPages: The ids of the kinds that the app has pages for
+    ///     (``StarterPages/kinds(of:templateDirectory:)``). No other kind is offered.
     ///   - isNameTaken: Availability check for a candidate display name (e.g. "Untitled 2").
     ///     The caller decides what "taken" means — the launcher checks both the recents
     ///     registry and the sites root on disk. Non-escaping: consulted only here, at init.
     ///   - emdashSearch: The search behind "Connect One I Already Have" for an EmDash site
     ///     (#2106). Tests inject one with stubbed sources.
+    ///   - themeSearch: The search field over the themes. The default one finds names only.
     public init(
         catalog: ThemeCatalog,
+        kindCatalog: SiteKindCatalog? = nil,
+        kindsWithPages: Set<String> = [],
         isNameTaken: (String) -> Bool,
-        emdashSearch: EmDashInstallSearch = EmDashInstallSearch()
+        emdashSearch: EmDashInstallSearch = EmDashInstallSearch(),
+        themeSearch: ThemeSearch = ThemeSearch()
     ) {
         self.catalog = catalog
+        self.themeSearch = themeSearch
+        self.kindCatalog = kindCatalog
+        let kinds = kindCatalog?.kinds.filter { kindsWithPages.contains($0.id) } ?? []
+        self.kinds = kinds
+        starters = kindCatalog?.starters.filter { starter in
+            kinds.contains { $0.starter == starter.id } || !Self.designs(of: starter.id, in: catalog).isEmpty
+        } ?? []
         self.emdashSearch = emdashSearch
         let name = Self.untitledName(isTaken: isNameTaken)
         // headline "" on purpose (overriding NewSiteDraft's default of `name`): the scaffolder
@@ -87,10 +145,7 @@ public final class NewSiteWizardModel {
         // copy for the owner to edit in the preview (#1071).
         var draft = NewSiteDraft(siteType: .blank, name: name,
                                  saveFileName: "\(name).anglesite", headline: "")
-        // Pre-select from the Blank-filtered set (matching selectedCategory's .blank default),
-        // not the raw catalog — otherwise a categorized pack theme ordered ahead of the
-        // built-ins could get pre-selected while the (Blank-filtered) grid shows no selection.
-        draft.themeID = Self.themes(in: catalog, matching: .blank).first?.id ?? catalog.themes.first?.id ?? ""
+        draft.themeID = Self.defaultThemeID(in: catalog)
         self.draft = draft
     }
 
@@ -106,11 +161,13 @@ public final class NewSiteWizardModel {
         return "Untitled \(UUID().uuidString.prefix(8))"
     }
 
-    /// Gate for the chooser's Create button (and double-click): a real catalog theme is
-    /// selected, no build is running, and an EmDash site connecting to an existing install has
-    /// one picked that can be connected.
+    /// Gate for Next and Create (and double-click): a real catalog theme is selected, no build is
+    /// running, and an EmDash site connecting to an existing install has one picked that can be
+    /// connected.
     public var canCreate: Bool {
-        guard step == .chooser, catalog.theme(id: draft.themeID) != nil else { return false }
+        guard step != .building, catalog.theme(id: draft.themeID) != nil else { return false }
+        // A search with no result hides the choice.
+        if step == .chooser, draft.siteKind != .emdash, !choices.contains(choice) { return false }
         return emdashInstallToConnect != nil || !connectsToExistingInstall
     }
 
@@ -122,28 +179,121 @@ public final class NewSiteWizardModel {
         connectsToExistingInstall ? emdashSearch.connectableSelection : nil
     }
 
-    /// The offered themes (``ThemeCatalog/offered``) matching ``selectedCategory``: themes whose `category` equals the
-    /// selection's raw value, or — for ``SiteType/blank`` — themes with no `category` at all
-    /// (the built-in CSS-var themes today; pack schema per spec §1).
-    public var filteredThemes: [Theme] { Self.themes(in: catalog, matching: selectedCategory) }
+    // MARK: - Starters
 
-    private static func themes(in catalog: ThemeCatalog, matching category: SiteType) -> [Theme] {
-        if category == .blank { return catalog.offered.filter { $0.category == nil } }
-        return catalog.offered.filter { $0.category == category.rawValue }
+    /// What the owner can start with, below the sidebar's selection: the kinds, then the ready-made
+    /// designs. While there is a search, the matches from every starter, best first.
+    public var choices: [Choice] {
+        if !query.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+            let offered = Set(kinds.map(\.id))
+            let found = (kindCatalog?.search(query) ?? []).map(\.kind.id).filter(offered.contains)
+            let named = starters.flatMap { Self.designs(of: $0.id, in: catalog) }
+                .filter { $0.name.localizedStandardContains(query.trimmingCharacters(in: .whitespacesAndNewlines)) }
+            return found.map(Choice.kind) + named.map { .design($0.id) }
+        }
+        switch category {
+        case .blank: return [.blank]
+        case .starter(let id):
+            return kinds.filter { $0.starter == id }.map { .kind($0.id) }
+                + Self.designs(of: id, in: catalog).map { .design($0.id) }
+        }
     }
 
-    /// Switches the sidebar to `category`: records it on ``NewSiteDraft/siteType`` and
-    /// pre-selects a theme from the filtered set — the category's flagship pack
-    /// (``ThemeCatalog/defaultThemeID(for:)``) when present in the filtered set, else the
-    /// filtered set's first entry, else no selection (a category with no ported themes yet
-    /// shows an empty grid; ``canCreate`` is false until one exists).
-    public func selectCategory(_ category: SiteType) {
-        selectedCategory = category
-        draft.siteType = category
-        let candidates = Self.themes(in: catalog, matching: category)
-        let preferred = catalog.defaultThemeID(for: category)
-        draft.themeID = candidates.contains { $0.id == preferred } ? preferred : (candidates.first?.id ?? "")
+    /// The kind with this id, if it is offered.
+    public func kind(id: String) -> SiteKind? { kinds.first { $0.id == id } }
+
+    /// Shows `category` and chooses its first card, so there is always an answer.
+    public func select(_ category: Category) {
+        query = ""
+        self.category = category
+        if let first = choices.first { choose(first) }
     }
+
+    /// Records what the owner starts with. One that isn't offered changes nothing.
+    public func choose(_ choice: Choice) {
+        switch choice {
+        case .blank:
+            category = .blank
+            draft.starter = nil
+        case .kind(let id):
+            guard let kind = kind(id: id) else { return }
+            category = .starter(kind.starter)
+            draft.starter = kind
+        case .design(let id):
+            guard let starter = starters.first(where: { Self.designs(of: $0.id, in: catalog).contains { $0.id == id } })
+            else { return }
+            category = .starter(starter.id)
+            draft.starter = nil
+            chooseTheme(id: id)
+            self.choice = choice
+            return
+        }
+        self.choice = choice
+        dropDesign()
+    }
+
+    private static func designs(of starter: String, in catalog: ThemeCatalog) -> [Theme] {
+        (designs[starter] ?? []).compactMap { id in catalog.offered.first { $0.id == id } }
+    }
+
+    // MARK: - Themes
+
+    /// The themes that go with the choice. A theme with a `category` is a ready-made design with
+    /// pages of its own, so only an EmDash site, which has no starter, can have it here.
+    public var themes: [Theme] {
+        draft.siteKind == .emdash ? catalog.offered : Self.looks(in: catalog)
+    }
+
+    /// Whether the site gets its theme in a step of its own.
+    public var asksForTheme: Bool {
+        if draft.siteKind != .emdash, case .design = choice { return false }
+        return true
+    }
+
+    /// Goes on to the themes.
+    public func showThemes() {
+        guard step == .chooser, asksForTheme, canCreate else { return }
+        if draft.siteKind != .emdash { dropDesign() }
+        step = .theme
+    }
+
+    /// Goes back to the starters.
+    public func back() {
+        guard step == .theme else { return }
+        step = .chooser
+        // A search with no result chose no theme.
+        if draft.themeID.isEmpty { chooseDefaultTheme() }
+    }
+
+    /// Records the theme and the colors that a description gave to it; an empty id for none. A
+    /// ready-made design also says what sort of site it is for.
+    public func chooseTheme(id: String, colors: ThemeColors = ThemeColors()) {
+        draft.themeID = id
+        draft.themeColors = colors
+        draft.siteType = catalog.theme(id: id)?.category.flatMap(SiteType.init(rawValue:)) ?? .blank
+    }
+
+    /// Goes back to the default theme when the draft still has a ready-made design.
+    private func dropDesign() {
+        if catalog.theme(id: draft.themeID)?.category != nil { chooseDefaultTheme() }
+    }
+
+    /// The search over the themes starts again, because it can hide the default theme.
+    private func chooseDefaultTheme() {
+        themeSearch.reset()
+        chooseTheme(id: Self.defaultThemeID(in: catalog))
+    }
+
+    /// The themes that change only how a site looks.
+    private static func looks(in catalog: ThemeCatalog) -> [Theme] { catalog.offered.filter { $0.category == nil } }
+
+    private static func defaultThemeID(in catalog: ThemeCatalog) -> String {
+        let looks = looks(in: catalog)
+        let preferred = catalog.defaultThemeID(for: .blank)
+        return looks.first { $0.id == preferred }?.id ?? looks.first?.id ?? catalog.themes.first?.id ?? ""
+    }
+
+    // MARK: - Building
 
     /// The technical detail of each non-fatal build warning (#229) — for Show Details and logs
     /// only, never a row's text: the wizard words each warning from its `ScaffoldProblem` (#2292).
@@ -157,9 +307,18 @@ public final class NewSiteWizardModel {
     /// Site registered with no warnings — only then may the chooser open it immediately (else it stays put so warnings are read) (#229).
     public var didCompleteCleanly: Bool { completedSiteID != nil && !hasWarnings }
 
+    /// A design brings its own theme. The owner can have picked another one for an EmDash site before
+    /// they went back to this design.
+    func settleTheme() {
+        if draft.siteKind != .emdash, case .design(let id) = choice { chooseTheme(id: id) }
+    }
+
     /// Runs the scaffolder, accumulating progress. Returns the new site id on success.
     public func build(using scaffolder: SiteScaffolder) async -> String? {
         draft.emdashInstall = emdashInstallToConnect
+        // The articles of an EmDash site come from EmDash, so it gets no starter pages.
+        if draft.siteKind == .emdash { draft.starter = nil }
+        settleTheme()
         step = .building
         for await s in scaffolder.scaffold(draft) {
             progress.append(s)

@@ -18,8 +18,9 @@ tags, the timeline, the blogroll, the resume, the community and search. Most own
 and an owner had to delete the samples one at a time.
 
 The site also keeps files that are not pages to its owner: the not-found page (`404.astro`, which the
-sidebar does not show), the feeds, the sitemap and the page that shows one entry
-(`src/pages/[collection]/`). Each collection keeps its folder in `src/content/`, which is empty.
+sidebar does not show), the feeds, the sitemap and the pages that show one entry
+(`src/pages/[collection]/`, and `src/pages/items/[...slug].astro` for an item). A new entry is a draft,
+and these pages let its owner see it in the preview. Each collection keeps its folder in `src/content/`, which is empty.
 
 ## How the other pages come back
 
@@ -34,6 +35,8 @@ The template keeps all its pages. Two lists name the ones that a new site starts
 | `notes`, `photos` and each other post type with a list | an entry of that type |
 | `timeline` | an entry of one of those types, because the timeline puts them together with the blog |
 | `tags` | an entry with a tag |
+| `events` | an event |
+| `items` | an item: a product, a dish, a service or a plan |
 | `blogroll` | a blogroll entry |
 | `resume` | a resume (`src/data/resume.json`) |
 | `community` | members or shared posts, or the site was made as a community |
@@ -46,8 +49,12 @@ The app looks after it writes an entry, after a site opens, after an import, aft
 other apps through Micropub, and as each publish of the site starts. So it does not matter which way
 an entry came, and a tag that the owner adds in the editor has its page when it goes online.
 
+With the first event, the app also writes `TIME_ZONE` in `.site-config` on a site that has none: an
+event's times are in UTC in its file, and visitors read them in the owner's time zone.
+
 The home page links to the timeline, and the timeline links to every entry. So visitors can find each
-list's entries without a menu.
+list's entries without a menu. A site that starts from a starter has other links on its home page, so
+its header has them: the timeline when the site has that page, and the blog when it has a post.
 
 The search page does not come to an EmDash site. Its articles are in EmDash and are rendered on
 request, and Pagefind indexes only pages that the build makes.

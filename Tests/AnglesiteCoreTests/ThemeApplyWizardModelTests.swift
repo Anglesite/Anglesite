@@ -95,6 +95,25 @@ private final class WizardFreedesignmdStubURLProtocol: URLProtocol, @unchecked S
         #expect(productMD.contains("website of a bakery"))
     }
 
+    @Test("a described theme is applied with its colors, and other colors discard the contrast fixes")
+    @MainActor func appliesDescribedColors() async throws {
+        let package = try makeSite()
+        let model = ThemeApplyWizardModel(catalog: testCatalog, businessType: "bakery", package: package)
+        model.source = .builtIn
+        model.builtInChoice = ThemeChoice(id: "warm", colors: ThemeColors(main: "#0b5d3b"))
+        #expect(model.selectedBuiltInID == "warm")
+        #expect(model.effectiveCSSVars["color-primary"] == "#0b5d3b")
+        #expect(model.contrastFindings.isEmpty && model.darkContrastFindings.isEmpty)
+        await model.apply()
+        guard case .success(let applied) = model.applyResult else { Issue.record("expected success"); return }
+        #expect(applied.updatedVars["color-primary"] == "#0b5d3b")
+
+        model.selectedBuiltInID = "warm"
+        #expect(model.builtInChoice?.colors.main == "#0b5d3b", "the same theme keeps its colors")
+        model.builtInChoice = ThemeChoice(id: "warm")
+        #expect(model.effectiveCSSVars["color-primary"] == "#a11111")
+    }
+
     @Test @MainActor func canContinueRequiresSourceChoiceFirst() {
         let model = ThemeApplyWizardModel(catalog: testCatalog, businessType: "bakery",
                                           package: AnglesitePackage(url: FileManager.default.temporaryDirectory))

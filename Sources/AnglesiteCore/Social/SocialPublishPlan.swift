@@ -72,13 +72,15 @@ public enum SocialPublishPlan {
 
     static let entryExtensions: Set<String> = ["md", "mdx", "mdoc", "markdown"]
     /// Collections that produce `Entry`/document-plan candidates under `src/content` but aren't
-    /// real content pages with a canonical URL of their own. Currently just `blogroll` (#1483):
+    /// posts. `blogroll`'s (#1483) aren't even real content pages with a canonical URL of their own:
     /// its entries describe sites the owner follows, published via
     /// `site.standard.graph.subscription` (see `StandardSiteGraphPublishCommand`) instead of a
     /// Webmention/POSSE/`site.standard.document` path — the app only ever generates a `/blogroll/`
     /// index page and a `/blogroll.opml` feed, never a per-entry `/blogroll/<slug>/` page. Shared
     /// with `StandardSiteDocumentPlan` so the two planners can't drift on what to exclude.
-    static let excludedCollections: Set<String> = ["blogroll"]
+    ///
+    /// `items` has a page for each entry, but a product with its price is not a post.
+    static let excludedCollections: Set<String> = ["blogroll", "items"]
     private static let outboundURLPattern: NSRegularExpression = {
         do {
             return try NSRegularExpression(
@@ -152,7 +154,9 @@ public enum SocialPublishPlan {
         for relPath: String, frontmatter: [String: FrontmatterValue], addresses: EntryAddresses
     ) -> String? {
         let parts = relPath.split(separator: "/")
-        guard parts.count >= 4, !excludedCollections.contains(String(parts[2])) else { return nil }
+        guard parts.count >= 4 else { return nil }
+        // A site's own collection can have the same name and hold posts.
+        if excludedCollections.contains(String(parts[2])), addresses.collection(ofFile: relPath)?.isSiteOwn != true { return nil }
         return addresses.path(ofFile: relPath, frontmatter: frontmatter)
     }
 

@@ -260,7 +260,8 @@ The collections in such a site's `src/content.config.ts`, also its own file, did
 the field to each collection there that still starts its fields as the template does
 (`EntrySettingsMigration`, #2741). A collection written in another way still refuses the key:
 the app's editor doesn't show the setting for it, and the site log says what to add.
-A site made before August 1, 2026 gets the `lang` field in the same way (#2766).
+A site made before August 1, 2026 gets the `lang` field in the same way (#2766), and the events,
+reviews and announcements of an older site get `draft`, if the site's own entry page leaves drafts out.
 
 An EmDash site's articles get the same rules as they render, in the site's language
 (`scripts/typeset-portable-text.ts`): the article page's title, summary and body, and the titles

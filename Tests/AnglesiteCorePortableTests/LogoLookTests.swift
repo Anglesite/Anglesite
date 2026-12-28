@@ -113,6 +113,14 @@ struct LogoLookTests {
         #expect(result.colors.paper == "#f6ecdc")
     }
 
+    @Test("words that name only colors change the logo's colors, and its forms choose the theme")
+    func colorsAndLogo() async throws {
+        let logo = try #require(Self.blocks)
+        let current = try #require(ThemeCatalog.load(templateURL: SiteKindDescriptions.templateDirectory).theme(id: "glass"))
+        let result = try #require(await Self.finder().suggestion(for: "make it purple", current: current, logo: logo))
+        #expect(result.theme.id == "structured" && result.colors.main == "#6d28d9")
+    }
+
     @Test("the model sees the logo's question, and isn't asked for colors or a page")
     func model() async throws {
         let logo = try #require(Self.blocks)

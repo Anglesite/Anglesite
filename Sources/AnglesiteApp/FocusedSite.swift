@@ -8,13 +8,14 @@ private struct FocusedNewContentActionsKey: FocusedValueKey { typealias Value = 
 private struct FocusedNavigatorSelectionActionsKey: FocusedValueKey { typealias Value = NavigatorSelectionActions }
 private struct FocusedSiteSearchActionsKey: FocusedValueKey { typealias Value = SiteSearchActions }
 
-/// The focused site window's create actions. The typed-content ones (`newCollection`, `newPost`,
-/// `newLinkPost`) are `nil` on a site whose posts live elsewhere — an EmDash site (#2050,
+/// The focused site window's create actions. The typed-content ones (`newCollection`, `newItem`,
+/// `newPost`, `newLinkPost`) are `nil` on a site whose posts live elsewhere — an EmDash site (#2050,
 /// `SiteEditingSurfaces.typedContent`) — so their menu items disable without the menus knowing
 /// about site kinds, the same optional-closure shape as `NavigatorSelectionActions`.
 struct NewContentActions {
     let newPage: @MainActor () -> Void
     let newCollection: (@MainActor () -> Void)?
+    let newItem: (@MainActor () -> Void)?
     let newPost: (@MainActor () -> Void)?
     let newComponent: @MainActor () -> Void
     let newLinkPost: (@MainActor () -> Void)?

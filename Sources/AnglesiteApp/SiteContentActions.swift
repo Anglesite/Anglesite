@@ -48,6 +48,8 @@ final class SiteContentActions {
     var newPostPresented = false
     /// What the New Collection sheet offers, read from the site when it opens (#2675).
     private(set) var newEntryTypes: [ContentTypeDescriptor] = []
+    /// The type for the New Item sheet, or `nil` when the sheet to show is New Collection.
+    private(set) var newItemType: ContentTypeDescriptor?
     var newComponentPresented = false
     /// The quick-capture sheet, New Link Post (#531). Open it with ``presentQuickCapture(url:)``.
     var quickCapturePresented = false
@@ -174,10 +176,21 @@ final class SiteContentActions {
 
     /// Opens the New Collection sheet with the types that this site's content config declares.
     func presentNewCollectionEntry() async {
+        await presentNewEntry(typeID: nil)
+    }
+
+    /// Opens the New Item sheet or, on a site whose content config has no items, the New Collection
+    /// sheet: a site from before items keeps its price list in a collection of its own, if anywhere.
+    func presentNewItem() async {
+        await presentNewEntry(typeID: "item")
+    }
+
+    private func presentNewEntry(typeID: String?) async {
         guard let sourceDirectory = openSite()?.sourceDirectory else { return }
         newEntryTypes = await Task.detached(priority: .userInitiated) {
             ContentTypeRegistry.newEntryTypes(siteDirectory: sourceDirectory)
         }.value
+        newItemType = newEntryTypes.first { $0.id == typeID }
         newCollectionPresented = true
     }
 

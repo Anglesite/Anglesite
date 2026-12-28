@@ -511,8 +511,9 @@ public final class AppSettings: @unchecked Sendable {
     }
 
     /// Whether Anglesite plays a synthesized dial-up modem handshake sound while the dev server
-    /// starts up (`StartupProgressModel`) or a deploy runs (`DeployModel`). Purely decorative —
-    /// off by default, so `false` when absent needs no inversion trick.
+    /// starts up (`StartupProgressModel`) or a publish the owner asked for runs (`DeployModel`), but
+    /// not during an automatic publish. Purely decorative — off by default, so `false` when absent
+    /// needs no inversion trick.
     public var playsDialupSoundEffect: Bool {
         get { defaults.bool(forKey: Key.playsDialupSoundEffect) }
         set { defaults.set(newValue, forKey: Key.playsDialupSoundEffect) }

@@ -43,6 +43,8 @@ public actor SiteScaffolder {
         case noThemes
         /// The homepage headline/blurb wasn't written.
         case homepageNotWritten
+        /// The first pages for the owner's kind of site weren't written, so the site is a blank one.
+        case starterNotAdded
         /// The logo wasn't installed.
         case logoNotAdded
         /// `Config/cloudflare.config.ts` wasn't written.
@@ -243,7 +245,14 @@ public actor SiteScaffolder {
             : draft.tagline
         let hasHomepageContent = !draft.headline.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
             || !draft.blurb.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
-        if hasHomepageContent {
+        let starter: StarterPages?
+        do {
+            starter = try await addStarter(draft, siteDir: siteDir, configDir: configDir)
+        } catch {
+            starter = nil
+            emit(.warning(step: "writingContent", problem: .starterNotAdded, detail: "Starter pages not written: \(humanize(error))"))
+        }
+        if hasHomepageContent, starter == nil {
             do { try HomepageWriter.write(headline: draft.headline, blurb: draft.blurb,
                                           tagline: metadataDescription, siteDirectory: siteDir, fileManager: fileManager) }
             catch { emit(.warning(step: "writingContent", problem: .homepageNotWritten, detail: humanize(error))) }
@@ -346,6 +355,27 @@ public actor SiteScaffolder {
         }
     }
 
+    /// Writes the first pages for the owner's kind of site, over the template's.
+    ///
+    /// - Returns: The pages, or `nil` for a site that starts blank.
+    private func addStarter(
+        _ draft: NewSiteDraft, siteDir: URL, configDir: URL
+    ) async throws -> StarterPages? {
+        guard draft.siteKind != .emdash, let kind = draft.starter,
+              let starter = try StarterPages.load(kind: kind.id, starter: kind.starter, templateDirectory: templateURL)
+        else { return nil }
+        // An unanswered headline is the site's name, which the header has already.
+        try starter.write(
+            into: siteDir, templateDirectory: templateURL, headline: draft.headline == draft.name ? "" : draft.headline,
+            blurb: draft.blurb, withPicture: draft.heroImageURL == nil)
+        try SiteConfigFile.update(in: siteDir) { SitePageSets.markAdded(starter.pageSets, in: &$0) }
+        try appendSiteConfigValues(starter.configValues, siteDir: siteDir)
+        if starter.hasForm {
+            _ = try await SiteConfigStore(configDirectory: configDir).update { $0.inboxCaptureEnabled = true }
+        }
+        return starter
+    }
+
     /// Append owner answers without clobbering existing lines (e.g. ANGLESITE_VERSION).
     private func appendSiteConfig(_ draft: NewSiteDraft, logoPublicPath: String?,
                                   metadataDescription: String, siteDir: URL, cfProjectName: String) throws {
@@ -357,6 +387,7 @@ public actor SiteScaffolder {
             ("DOMAIN_CHOICE", draft.domainChoice.rawValue),
             ("CF_PROJECT_NAME", cfProjectName),
             ("LANG", hostLanguage()),
+            (SitePageSets.timeZoneKey, TimeZone.current.identifier),
         ])
         if draft.domainChoice == .transfer && !draft.domain.isEmpty { values.append(("DOMAIN", draft.domain)) }
         if draft.themeID == CustomTheme.id {
@@ -396,7 +427,7 @@ public actor SiteScaffolder {
         if draft.themeID == CustomTheme.id {
             return CustomTheme.make(primary: draft.customPrimaryColor, accent: draft.customAccentColor)
         }
-        return catalog.theme(id: draft.themeID) ?? catalog.themes.first
+        return catalog.theme(id: draft.themeID)?.recolored(draft.themeColors) ?? catalog.themes.first
     }
 
     private func packageFileName(for draft: NewSiteDraft) -> String {

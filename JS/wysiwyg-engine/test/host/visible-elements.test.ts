@@ -3,6 +3,7 @@ import { describe, it, expect, beforeAll, beforeEach } from "vitest";
 import {
   collectVisibleElements,
   installVisibleElementsReporter,
+  reportSelectedElement,
   type VisibleElement,
   type VisibleElementReport,
 } from "../../src/host/visible-elements.js";
@@ -261,6 +262,78 @@ describe("installVisibleElementsReporter", () => {
     // First report: just h1. Second: h1 + h2 — different id key, emits.
     expect(reports.length).toBe(2);
     expect(reports[1]!.elements.map((e) => e.tag).sort()).toEqual(["H1", "H2"]);
+  });
+});
+
+describe("reportSelectedElement", () => {
+  type Callback = (entries: { target: Element; isIntersecting: boolean }[]) => void;
+  let show: Callback = () => {};
+
+  beforeEach(() => {
+    class FakeIntersectionObserver {
+      constructor(callback: Callback) { show = callback; }
+      observe(): void { /* no-op */ }
+      unobserve(): void { /* no-op */ }
+      disconnect(): void { /* no-op */ }
+    }
+    (globalThis as unknown as { IntersectionObserver: unknown }).IntersectionObserver = FakeIntersectionObserver;
+    delete (window as unknown as Record<string, unknown>).__anglesiteVisibleElementsInstalled;
+    reportSelectedElement(null);
+    installVisibleElementsReporter();
+    sent = [];
+  });
+
+  const reports = () => sent as VisibleElementReport[];
+
+  it("sends the selected element, whatever its kind, with all its words", () => {
+    const text = "Fresh bread every morning. ".repeat(20).trim();
+    const paragraph = makeEl(document.body, "p", {}, text);
+    stubRect(paragraph, 1, 2, 3, 4);
+    reportSelectedElement(() => paragraph);
+    expect(reports()).toHaveLength(1);
+    expect(reports()[0]!.elements).toEqual([]);
+    const selected = reports()[0]!.selected!;
+    expect(selected.tag).toBe("P");
+    expect(selected.text).toBe(text);
+    expect(selected.selector.textContent).toBe(text);
+    expect(selected.rect).toEqual({ x: 1, y: 2, width: 3, height: 4 });
+  });
+
+  it("gives the selected element the id that it has among the visible ones", () => {
+    const h1 = makeEl(document.body, "h1", {}, "Title");
+    stubRect(h1);
+    show([{ target: h1, isIntersecting: true }]);
+    expect(reports()[0]!.selected).toBeUndefined();
+    reportSelectedElement(() => h1);
+    expect(reports()).toHaveLength(2);
+    expect(reports()[1]!.selected!.id).toBe(reports()[1]!.elements[0]!.id);
+  });
+
+  it("sends the element again when it moves or its words change, and not when nothing did", () => {
+    const h1 = makeEl(document.body, "h1", {}, "Title");
+    const find = () => h1;
+    stubRect(h1, 0, 100);
+    reportSelectedElement(find);
+    reportSelectedElement(find);
+    expect(reports()).toHaveLength(1);
+    stubRect(h1, 0, 40);
+    reportSelectedElement(find);
+    h1.textContent = "New title";
+    reportSelectedElement(find);
+    expect(reports().map((r) => [r.selected!.rect.y, r.selected!.text])).toEqual([
+      [100, "Title"], [40, "Title"], [40, "New title"],
+    ]);
+  });
+
+  it("says once that nothing is selected any more", () => {
+    const paragraph = makeEl(document.body, "p", {}, "Words");
+    stubRect(paragraph);
+    reportSelectedElement(() => paragraph);
+    reportSelectedElement(null);
+    reportSelectedElement(null);
+    expect(reports()).toHaveLength(2);
+    expect(reports()[1]).toEqual({ type: "anglesite:visible-elements", revision: expect.any(Number), elements: [] });
+    expect(reports()[1]!.revision).toBeGreaterThan(reports()[0]!.revision);
   });
 });
 

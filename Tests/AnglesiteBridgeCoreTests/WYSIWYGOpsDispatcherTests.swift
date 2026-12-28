@@ -417,7 +417,7 @@ struct WYSIWYGOpsDispatcherPageBridgeTests {
         let collector = ElementCollector()
         let result = await WYSIWYGOpsDispatcher.dispatch(
             body: Self.validVisibleElementsBody(), via: nil,
-            handlers: .init(onVisibleElements: { elements in await collector.append(elements) }))
+            handlers: .init(onVisibleElements: { report in await collector.append(report.elements) }))
         guard case .visibleElementsHandled = result else {
             Issue.record("expected .visibleElementsHandled, got \(result)")
             return
@@ -442,7 +442,7 @@ struct WYSIWYGOpsDispatcherPageBridgeTests {
         body.removeValue(forKey: "elements")
         let collector = ElementCollector()
         let result = await WYSIWYGOpsDispatcher.dispatch(
-            body: body, via: nil, handlers: .init(onVisibleElements: { elements in await collector.append(elements) }))
+            body: body, via: nil, handlers: .init(onVisibleElements: { report in await collector.append(report.elements) }))
         guard case .rejected(.visibleElementsDecode(.missingField("elements"))) = result else {
             Issue.record("expected .rejected(.visibleElementsDecode(.missingField(elements))), got \(result)")
             return
