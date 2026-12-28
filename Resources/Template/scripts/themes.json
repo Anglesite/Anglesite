@@ -28,6 +28,45 @@
     }
   },
   {
+    "id": "glass",
+    "displayName": "Glassmorphism",
+    "description": "Frosted panes over soft color",
+    "bestFor": ["app", "startup", "agency"],
+    "look": "looks/glass.css",
+    "fonts": [
+      {
+        "family": "Manrope",
+        "weight": "200 800",
+        "file": "public/fonts/Manrope.woff2",
+        "license": "public/fonts/Manrope-OFL.txt"
+      }
+    ],
+    "vars": {
+      "color-primary": "#1e44b3",
+      "color-accent": "#802b5d",
+      "color-background": "#e6ecfb",
+      "color-surface": "#ffffff",
+      "color-text": "#0c1228",
+      "color-text-muted": "#2c3553",
+      "color-link-dark": "#9fbcff",
+      "dark-color-primary": "#9fbcff",
+      "dark-color-accent": "#ff9fd1",
+      "dark-color-background": "#0a0e20",
+      "dark-color-surface": "#141a33",
+      "dark-color-text": "#ffffff",
+      "dark-color-text-muted": "#dde4f7",
+      "font-heading": "Manrope, system-ui, -apple-system, sans-serif",
+      "font-body": "Manrope, system-ui, -apple-system, sans-serif",
+      "radius-sm": "0.75rem",
+      "radius-md": "1.5rem",
+      "radius-lg": "2rem",
+      "font-size-body": "1.0625rem",
+      "font-size-h1": "clamp(2.3rem, 5vw, 3.75rem)",
+      "font-size-h2": "clamp(1.5rem, 3vw, 2.1rem)",
+      "content-width": "69rem"
+    }
+  },
+  {
     "id": "formal",
     "displayName": "Formal / Technical",
     "description": "Numbered sections, thin rules and figures, like a good specification",
@@ -76,6 +115,45 @@
       "radius-md": "0rem",
       "radius-lg": "0rem",
       "content-width": "65rem"
+    }
+  },
+  {
+    "id": "structured",
+    "displayName": "Structured / Conceptual",
+    "description": "A visible grid, very large type and one strong color",
+    "bestFor": ["architecture", "design", "museum"],
+    "look": "looks/structured.css",
+    "fonts": [
+      {
+        "family": "Archivo",
+        "weight": "400 800",
+        "file": "public/fonts/Archivo.woff2",
+        "license": "public/fonts/Archivo-OFL.txt"
+      }
+    ],
+    "vars": {
+      "color-primary": "#d1200a",
+      "color-accent": "#d1200a",
+      "color-background": "#ffffff",
+      "color-surface": "#f0f0ee",
+      "color-text": "#0a0a0a",
+      "color-text-muted": "#4a4a48",
+      "color-link-dark": "#ff7a5c",
+      "dark-color-primary": "#ff7a5c",
+      "dark-color-accent": "#ff7a5c",
+      "dark-color-background": "#0a0a0a",
+      "dark-color-surface": "#1b1b1a",
+      "dark-color-text": "#ffffff",
+      "dark-color-text-muted": "#bdbdb8",
+      "font-heading": "Archivo, system-ui, -apple-system, sans-serif",
+      "font-body": "Archivo, system-ui, -apple-system, sans-serif",
+      "radius-sm": "0rem",
+      "radius-md": "0rem",
+      "radius-lg": "0rem",
+      "font-size-body": "1.0625rem",
+      "font-size-h1": "clamp(2.6rem, 7.5vw, 5.75rem)",
+      "font-size-h2": "clamp(1.7rem, 3.4vw, 2.6rem)",
+      "content-width": "77.5rem"
     }
   },
   {

@@ -160,4 +160,26 @@ struct ThemeLookTests {
             #expect(Set(light).subtracting(own).isSubset(of: givenBack), "\(theme.id) sets a value that no other theme takes away")
         }
     }
+
+    /// In Glassmorphism, text is on a pane that lets some of what is behind it through. The worst
+    /// case is black behind the light pane and white behind the dark one.
+    @Test("text on a glass pane is easy to read over any color")
+    func glassPane() throws {
+        let look = try Self.text("looks/glass.css")
+        let panes = look.matches(of: #/--look-pane: color-mix\(in srgb, (#[0-9a-f]{6}) (\d+)%, transparent\)/#)
+        let css = ThemeApplier.apply(try Self.theme("glass"), toCSS: try Self.text("src/styles/global.css"))
+        let modes = [(DesignApplyService.rootVars(in: css), "color-primary", 0.0),
+                     (DesignApplyService.darkRootVars(in: css), "color-link-dark", 255.0)]
+        #expect(panes.count == modes.count)
+        for (pane, (vars, link, behind)) in zip(panes, modes) {
+            let opacity = try #require(Double(pane.2)) / 100
+            let value = try #require(Int(pane.1.dropFirst(), radix: 16))
+            let ground = "#" + [16, 8, 0].map { shift in
+                String(format: "%02x", Int((Double(value >> shift & 0xff) * opacity + behind * (1 - opacity)).rounded()))
+            }.joined()
+            for name in ["color-text", "color-text-muted", "color-accent", link] {
+                #expect(WCAGContrast.contrastRatio(try #require(vars[name]), ground) >= 4.5, "\(name) on \(ground)")
+            }
+        }
+    }
 }

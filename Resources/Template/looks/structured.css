@@ -1,0 +1,213 @@
+/* Structured / Conceptual: a grid that you can see, very large type and one strong color.
+   Website ▸ Apply a Theme… replaces this file, so put your own rules in global.css.
+
+   Colors, fonts and sizes are the values in global.css, and light and dark mode come with them. The
+   first line below makes each rule stronger than the same one in global.css or in a component. */
+:root:root body {
+  --look-line: color-mix(in srgb, var(--color-text) 13%, transparent);
+
+  /* Twelve columns, as wide as the text of the page. */
+  &::before {
+    content: "";
+    position: fixed;
+    inset: 0;
+    z-index: -1;
+    width: calc(min(100%, var(--content-width, 77.5rem)) - var(--spacing-unit) * 12);
+    margin-inline: auto;
+    border-inline-end: 1px solid var(--look-line);
+    background: repeating-linear-gradient(90deg, var(--look-line) 0 1px, transparent 1px calc(100% / 12));
+    pointer-events: none;
+  }
+
+  h1,
+  h2,
+  h3 {
+    font-weight: 800;
+    text-wrap: balance;
+  }
+
+  h1 {
+    letter-spacing: -0.05em;
+    line-height: 0.92;
+  }
+
+  h2 {
+    letter-spacing: -0.035em;
+    line-height: 1;
+  }
+
+  .site-header {
+    border-block-start: 0.75rem solid var(--color-primary);
+
+    &::after {
+      content: none;
+    }
+
+    a {
+      font-weight: 700;
+    }
+
+    nav a {
+      color: var(--color-text);
+    }
+  }
+
+  main {
+    padding-block-start: 2rem;
+  }
+
+  main:has(> .neon-sign:first-child) {
+    padding-block-start: 0;
+  }
+
+  main > * {
+    max-width: none;
+  }
+
+  main > :is(p, ul, ol),
+  .e-content > :is(p, ul, ol, h3) {
+    max-width: 46rem;
+  }
+
+  main > h1 {
+    margin-block-end: 2rem;
+  }
+
+  main > h2,
+  .e-content > h2 {
+    margin-block-start: 3.5rem;
+    padding-block-start: 1rem;
+    border-block-start: 6px solid var(--color-text);
+  }
+
+  /* The sign on the wall becomes four shapes on the grid. */
+  .neon-sign {
+    width: auto;
+    height: auto;
+    aspect-ratio: 4;
+    margin: 0;
+    background:
+      linear-gradient(var(--color-primary) 0 0) 0 0 / 25% 100%,
+      radial-gradient(circle at 0 100%, var(--color-text) 70.6%, transparent 71%) 33.333% 0 / 25% 100%,
+      radial-gradient(circle closest-side, var(--color-primary) 99%, var(--color-surface) 100%) 66.667% 0 / 25% 100%,
+      linear-gradient(45deg, var(--color-text) 50%, transparent 50.3%) 100% 0 / 25% 100%;
+    background-repeat: no-repeat;
+
+    &::after,
+    svg {
+      display: none;
+    }
+  }
+
+  .hero {
+    display: grid;
+    grid-template-columns: repeat(12, minmax(0, 1fr));
+    gap: 1.25rem 0;
+    padding-block: 2rem 1rem;
+    text-align: start;
+  }
+
+  .hero > * {
+    grid-column: 7 / -1;
+    margin: 0;
+  }
+
+  .hero > h1 {
+    grid-column: 1 / -1;
+    margin-block-end: 1rem;
+    font-size: clamp(2.9rem, 10.4vw, 8.4rem);
+    letter-spacing: -0.06em;
+    line-height: 0.88;
+  }
+
+  .card-grid {
+    gap: 0;
+  }
+
+  .card {
+    padding: 1rem 1.25rem 2rem 0;
+    border-block-start: 1px solid var(--color-text);
+    background: var(--color-background);
+  }
+
+  .card-image {
+    inline-size: 100%;
+    margin: 0;
+  }
+
+  .card-title {
+    font-weight: 800;
+    letter-spacing: -0.02em;
+  }
+
+  .blog-posts {
+    gap: 0;
+  }
+
+  .blog-posts li {
+    padding: 1rem 0 1.75rem;
+    border: 0;
+    border-block-start: 1px solid var(--color-text);
+    border-radius: 0;
+    background: var(--color-background);
+  }
+
+  /* Pictures are posters in black and the one color. */
+  .under-construction {
+    isolation: isolate;
+    margin-inline: 0;
+
+    img {
+      filter: grayscale(1) contrast(1.4);
+    }
+
+    &::before {
+      content: "";
+      position: absolute;
+      inset: 0;
+      z-index: 1;
+      background: var(--color-primary);
+      mix-blend-mode: multiply;
+      pointer-events: none;
+    }
+  }
+
+  :is(.button, .booking-button, .buy-button, .paddle-checkout-button, .newsletter-form button, .contact-form button) {
+    padding: 0.9rem 1.75rem;
+    border: 0;
+    border-radius: 0;
+    background: var(--color-link);
+    color: var(--color-background);
+    font: 700 1rem var(--font-body);
+    text-decoration: none;
+    cursor: pointer;
+  }
+
+  :is(.site-identity, .site-rights) {
+    width: 100%;
+    padding: 1.5rem max(var(--spacing-unit) * 6, (100% - var(--content-width, 77.5rem)) / 2 + var(--spacing-unit) * 6);
+    background: var(--color-text);
+    color: var(--color-background);
+
+    a {
+      color: inherit;
+      text-decoration: underline;
+    }
+  }
+
+  @media (max-width: 48rem) {
+    .hero > * {
+      grid-column: 1 / -1;
+    }
+
+    .neon-sign {
+      aspect-ratio: 2;
+      background-size: 50% 50%;
+      background-position:
+        0 0,
+        100% 0,
+        0 100%,
+        100% 100%;
+    }
+  }
+}

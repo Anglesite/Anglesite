@@ -1,0 +1,186 @@
+/* Glassmorphism: frosted panes over soft color.
+   Website ▸ Apply a Theme… replaces this file, so put your own rules in global.css.
+
+   Colors, fonts and sizes are the values in global.css, and light and dark mode come with them. The
+   first line below makes each rule stronger than the same one in global.css or in a component. */
+:root:root body {
+  /* The pane is 76% opaque. Below that, text is hard to read when dark or bright color is behind it. */
+  --look-pane: color-mix(in srgb, #ffffff 76%, transparent);
+  --look-edge: #ffffffb3;
+  --look-one: oklch(from var(--color-primary) 0.62 0.2 h);
+  --look-two: oklch(from var(--color-accent) 0.66 0.21 h);
+  --look-three: oklch(from var(--color-primary) 0.7 0.13 calc(h - 80));
+
+  @media (prefers-color-scheme: dark) {
+    --look-pane: color-mix(in srgb, #0b1024 76%, transparent);
+    --look-edge: #ffffff38;
+  }
+
+  /* The color behind the panes. */
+  &::before {
+    content: "";
+    position: fixed;
+    inset: 0;
+    z-index: -1;
+    background:
+      radial-gradient(34vmax 34vmax at 14% 16%, var(--look-one), transparent 70%),
+      radial-gradient(30vmax 30vmax at 88% 12%, var(--look-two), transparent 70%),
+      radial-gradient(36vmax 36vmax at 70% 92%, var(--look-three), transparent 70%),
+      radial-gradient(26vmax 26vmax at 6% 94%, var(--look-two), transparent 70%);
+    opacity: 0.72;
+    pointer-events: none;
+  }
+
+  /* All text is on a pane. */
+  :is(.site-header, main, .site-identity, .site-rights) {
+    width: calc(100% - 2rem);
+    max-width: calc(var(--content-width, 72rem) - 2rem);
+    margin-inline: auto;
+    border: 1px solid var(--look-edge);
+    background: var(--look-pane);
+    box-shadow:
+      0 1.1rem 2.75rem -1.1rem #0a10304d,
+      inset 0 1px 0 var(--look-edge);
+    -webkit-backdrop-filter: blur(22px) saturate(1.6);
+    backdrop-filter: blur(22px) saturate(1.6);
+  }
+
+  h1,
+  h2,
+  h3 {
+    letter-spacing: -0.03em;
+  }
+
+  .site-header {
+    position: sticky;
+    inset-block-start: 0.75rem;
+    z-index: 3;
+    margin-block-start: 1rem;
+    border-radius: 2rem;
+
+    &::after {
+      content: none;
+    }
+
+    .site-header-inner {
+      padding-block: 0.375rem;
+    }
+
+    .site-header-inner .site-header-name {
+      font-weight: 700;
+    }
+
+    nav a {
+      color: var(--color-text);
+    }
+  }
+
+  main {
+    margin-block: 1rem;
+    padding: clamp(1.5rem, 4vw, 3.5rem);
+    border-radius: 2rem;
+    scroll-margin-block-start: 6rem;
+  }
+
+  /* The sign on the wall becomes three glass balls. */
+  main:has(> .neon-sign:first-child) {
+    padding-block-start: 0;
+  }
+
+  .neon-sign {
+    width: auto;
+    height: clamp(13rem, 30vw, 21rem);
+    margin: 0;
+    background: none;
+
+    svg {
+      display: none;
+    }
+
+    &,
+    &::before,
+    &::after {
+      --look-ball:
+        radial-gradient(circle at 32% 26%, #fff 0 4%, #ffffff70 12%, #ffffff1f 42%, #ffffff52 78%, #ffffffa6) no-repeat;
+    }
+
+    &::before,
+    &::after {
+      content: "";
+      position: absolute;
+      inset: auto;
+      border-radius: 50%;
+      background: var(--look-ball);
+      box-shadow:
+        0 1.9rem 3.75rem -1.25rem #0a103066,
+        inset -0.9rem -1.25rem 2.9rem color-mix(in oklab, var(--look-one) 60%, transparent),
+        inset 0.9rem 0.75rem 2.5rem color-mix(in oklab, var(--look-two) 45%, transparent);
+    }
+
+    &::before {
+      height: 82%;
+      aspect-ratio: 1;
+      inset-block-start: 12%;
+      inset-inline-start: 26%;
+    }
+
+    &::after {
+      height: 46%;
+      aspect-ratio: 1;
+      inset-block-start: 44%;
+      inset-inline-end: 24%;
+    }
+  }
+
+  :is(.card, .callout, .embed-card, .blog-posts li, .owner-note) {
+    border-radius: var(--radius-md);
+    background: color-mix(in srgb, var(--color-surface) 82%, transparent);
+  }
+
+  :is(.card, .embed-card, .blog-posts li) {
+    border: 1px solid var(--look-edge);
+    box-shadow: 0 0.6rem 1.6rem -0.9rem #0a10304d;
+  }
+
+  /* Pictures have a glass frame and more color. */
+  .under-construction img {
+    border: 0.6rem solid var(--look-edge);
+    border-radius: var(--radius-md);
+    filter: saturate(1.4) brightness(1.05);
+  }
+
+  :is(.button, .booking-button, .buy-button, .paddle-checkout-button, .newsletter-form button, .contact-form button) {
+    padding: 0.8rem 1.75rem;
+    border: 0;
+    border-radius: 99rem;
+    background: var(--color-link);
+    box-shadow: 0 0.6rem 1.5rem -0.6rem var(--color-link);
+    color: var(--color-background);
+    font: 700 1rem var(--font-body);
+    text-decoration: none;
+    cursor: pointer;
+  }
+
+  :is(.site-identity, .site-rights) {
+    margin-block-end: 1rem;
+    padding: 1rem clamp(1.5rem, 4vw, 3.5rem);
+    border-radius: 1.5rem;
+    color: var(--color-text-muted);
+  }
+
+  @media (prefers-reduced-transparency: reduce) {
+    --look-pane: #ffffff;
+
+    &::before {
+      content: none;
+    }
+  }
+
+  @media (prefers-reduced-transparency: reduce) and (prefers-color-scheme: dark) {
+    --look-pane: #0b1024;
+  }
+
+  @media (prefers-contrast: more) {
+    --look-edge: var(--color-text);
+  }
+}
