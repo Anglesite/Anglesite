@@ -293,12 +293,47 @@ extension AppIntentsTests {
             #expect(elements.map(\.bounds.minX).sorted() == [0, 90])
         }
 
-        @Test(".selected request returns empty (no selection model)")
+        @Test(".selected request returns empty when nothing is selected")
         func uiElements_selectedRequestIsEmpty() async {
             let graph = SiteContentGraph()
             let provider = PreviewAnnotationProvider(siteID: AppIntentsTests.aSite, graph: graph)
             await provider.update([AppIntentsTests.makeVisibleElement(id: "v-a", tag: "H1")])
             #expect(provider.uiElements(forRequests: [.selected]).isEmpty)
+        }
+
+        @Test("the selected element answers .selected as itself, on a page that the graph knows")
+        func uiElements_selected() async throws {
+            let graph = await makeGraph(loadingPages: [AppIntentsTests.gPage(route: "/about/")])
+            let provider = PreviewAnnotationProvider(siteID: AppIntentsTests.aSite, graph: graph)
+            let heading = AppIntentsTests.makeVisibleElement(id: "v-a", tag: "H1")
+            let selected = AppIntentsTests.makeVisibleElement(id: "v-b", tag: "P", text: "Open daily", x: 50, y: 60)
+            await provider.update(VisibleElementReport(elements: [heading], selected: selected))
+
+            #expect(provider.annotations()[0].entity is PageEntity)
+            let elements = provider.uiElements(forRequests: [.selected])
+            #expect(elements.count == 1)
+            #expect(elements.first?.state.isSelected == true)
+            #expect(elements.first?.bounds.origin == CGPoint(x: 50, y: 60))
+            let id = ElementEntity.makeID(siteID: AppIntentsTests.aSite, elementID: "v-b")
+            #expect(provider.selected?.entity.id == id)
+            #expect(try #require(provider.elementEntity(forID: id)).text == "Open daily")
+            #expect(provider.suggestedElementEntities().first?.id == id)
+        }
+
+        @Test("the selected element is there once when it is also visible, and gone with the next report")
+        func uiElements_selectedAndVisible() async {
+            let provider = PreviewAnnotationProvider(siteID: AppIntentsTests.aSite, graph: SiteContentGraph())
+            let heading = AppIntentsTests.makeVisibleElement(id: "v-a", tag: "H1")
+            let other = AppIntentsTests.makeVisibleElement(id: "v-b", tag: "H2")
+            await provider.update(VisibleElementReport(elements: [heading, other], selected: heading))
+            let requests: Set<AppEntityUIElementsContext.ElementsRequest> = [
+                .visible(rect: CGRect(x: 0, y: 0, width: 1000, height: 1000)), .selected,
+            ]
+            #expect(provider.uiElements(forRequests: requests).map(\.state.isSelected) == [true, false])
+
+            await provider.update([heading, other])
+            #expect(provider.selected == nil)
+            #expect(provider.uiElements(forRequests: requests).map(\.state.isSelected) == [false, false])
         }
 
         @Test("Mixed .visible + .selected returns only visible matches")

@@ -20,6 +20,7 @@ import { renderHoverOutline } from "./hover-outline.js";
 import { wireImageDrop } from "./image-drop.js";
 import { bootPageBridge } from "./page-bridge.js";
 import { ensureAnnouncer, showToast } from "./toast.js";
+import { reportSelectedElement } from "./visible-elements.js";
 import { setStrings, t } from "../strings.js";
 import { computeHandleRect, findBlockElement } from "../selection.js";
 import { BLOCK_ID_ATTR } from "../hit-test.js";
@@ -115,6 +116,23 @@ function wireScrollIntoView(engine: WysiwygEngine): () => void {
     // mount-scroll.test.ts's header comment for the confirmed jsdom gap.
     findBlockElement(event.blockId)?.scrollIntoView?.({ block: "nearest", inline: "nearest" });
   });
+}
+
+/**
+ * Tells Siri's reporter which element is selected (`visible-elements.ts`), so that "make this shorter"
+ * can mean it. An edit can change the element's words with no change of the selection, so an applied
+ * op sends it again.
+ */
+function wireSelectedElement(engine: WysiwygEngine): () => void {
+  const find = () => (engine.selection.current === null ? null : findBlockElement(engine.selection.current));
+  reportSelectedElement(find);
+  const unsubscribe = engine.onEvent((event) => {
+    if (event.type === "selection-changed" || event.type === "applied") reportSelectedElement(find);
+  });
+  return () => {
+    unsubscribe();
+    reportSelectedElement(null);
+  };
 }
 
 /** A press on the handle that moves less than this is a click. */
@@ -317,7 +335,7 @@ function renderDropIndicator(): { update: (target: DropTarget | null) => void; d
 // window globals mount() sets) — mirrors no existing precedent in this file because mount.ts had
 // no internal functions worth unit-testing before this task; kept to the functions that need it
 // rather than exporting everything.
-export const __testables = { wireSelection, wireScrollIntoView, renderSelectionHandle, renderDropIndicator, wireTypingFailure };
+export const __testables = { wireSelection, wireSelectedElement, wireScrollIntoView, renderSelectionHandle, renderDropIndicator, wireTypingFailure };
 
 let disposeStamping: (() => void) | null = null;
 let disposeSetAside: (() => void) | null = null;
@@ -327,6 +345,7 @@ let codeTyping: CodeTyping | null = null;
 let markdownTyping: MarkdownTyping | null = null;
 let disposeTypingFailure: (() => void) | null = null;
 let disposeScroll: (() => void) | null = null;
+let disposeSelectedElement: (() => void) | null = null;
 let disposeHandle: (() => void) | null = null;
 let disposeHover: (() => void) | null = null;
 let disposeImageDrop: (() => void) | null = null;
@@ -371,6 +390,8 @@ function disposeMounted(): void {
   disposeHandle = null;
   disposeHover?.();
   disposeHover = null;
+  disposeSelectedElement?.();
+  disposeSelectedElement = null;
   disposeImageDrop?.();
   disposeImageDrop = null;
   // Tears down `dragReorder`'s own `pointermove`/`pointerup` document listeners (drag-drop.ts).
@@ -655,6 +676,8 @@ window.__anglesiteWysiwygMount = {
     // Hover outline on the live page (#1957 parity item 1 — the retired click-to-edit overlay's
     // `attachHover`, at block granularity).
     disposeHover = renderHoverOutline(engine);
+    // After the outline, whose class on the element must be gone when the element is described.
+    disposeSelectedElement = wireSelectedElement(engine);
     // Finder file dropped onto an existing `<img>` replaces it (#1957 parity item 2 — the retired
     // overlay's `attachImageDrop`). Same `transport` instance again: `NativeHostTransport` also
     // implements `ImageReplaceTransport`. A drop anywhere else stays with the native drop target

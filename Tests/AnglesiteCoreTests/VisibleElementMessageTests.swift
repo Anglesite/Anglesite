@@ -59,6 +59,17 @@ struct VisibleElementMessageTests {
         #expect(dict["tag"] == .string("H1"))
     }
 
+    @Test("Decodes the selected element, and a report without one") func decodesSelection() throws {
+        var body = validReport(elements: [])
+        let unselected = try VisibleElementReport.decode(from: body).get()
+        #expect(unselected.selected == nil)
+        body["selected"] = validElement(overrides: ["id": "v-9", "tag": "P"])
+        let report = try VisibleElementReport.decode(from: body).get()
+        #expect(report.selected?.id == "v-9")
+        body["selected"] = ["id": "v-9"]
+        #expect(VisibleElementReport.decode(from: body) == .failure(.malformedSelection(.missingField("tag"))))
+    }
+
     @Test("Decodes an element with only required fields") func decodesMinimalElement() {
         var minimal = validElement()
         minimal.removeValue(forKey: "text")

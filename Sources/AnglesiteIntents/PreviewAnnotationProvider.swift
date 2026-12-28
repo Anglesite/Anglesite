@@ -22,6 +22,9 @@ import Foundation
 ///   3. `pagePath` matches a `PageEntity.route` → `PageEntity`
 ///   4. Otherwise → transient `ElementEntity`
 ///
+/// The element that the owner selected in the block editor is always an `ElementEntity`: they ask for
+/// a change to that element, not to its page, and only an `ElementEntity` can take one.
+///
 /// As written in the issue, rules 2 and 3 are swapped; every visible element has a `pagePath`,
 /// so rule 3 would make the PostEntity rule unreachable. The corrected order has data-id (an
 /// explicit author annotation) outrank generic-page fallback.
@@ -33,6 +36,8 @@ public final class PreviewAnnotationProvider: ElementEntityProviding, Sendable {
     private let graph: SiteContentGraph
     private var annotated: [(rect: CGRect, entity: any AppEntity)] = []
     private var elementsByID: [String: ElementEntity] = [:]
+    /// The element that the owner selected in the block editor, whether or not it is in `annotated`.
+    public private(set) var selected: (rect: CGRect, entity: ElementEntity)?
 
     /// Creates a provider bound to one site window. `graph` is the shared `SiteContentGraph`
     /// actor — injected (rather than reaching for a singleton) so tests can supply an isolated
@@ -46,6 +51,12 @@ public final class PreviewAnnotationProvider: ElementEntityProviding, Sendable {
     /// full snapshot — the JS reporter sends complete batches, so partial updates would
     /// require tracking removals we don't otherwise need.
     public func update(_ elements: [VisibleElement]) async {
+        await update(VisibleElementReport(elements: elements))
+    }
+
+    /// Replace the annotation set and the selected element with those of `report`.
+    public func update(_ report: VisibleElementReport) async {
+        let elements = report.elements
         let resolvedGraph = ContentGraphOverride.scoped ?? graph
         // Hoist the per-site image list out of the per-element loop. Each `resolve` call only
         // reads it; doing it once cuts O(n) actor hops to one, regardless of how many IMG
@@ -56,21 +67,24 @@ public final class PreviewAnnotationProvider: ElementEntityProviding, Sendable {
         nextAnnotated.reserveCapacity(elements.count)
 
         for element in elements {
-            let rect = CGRect(
-                x: element.rect.x,
-                y: element.rect.y,
-                width: element.rect.width,
-                height: element.rect.height
-            )
-            let entity = await resolve(element, graph: resolvedGraph, siteImages: siteImages)
-            nextAnnotated.append((rect: rect, entity: entity))
+            let entity: any AppEntity
+            if let selected = report.selected, selected.id == element.id {
+                entity = elementEntity(for: selected)
+            } else {
+                entity = await resolve(element, graph: resolvedGraph, siteImages: siteImages)
+            }
+            nextAnnotated.append((rect: Self.rect(of: element), entity: entity))
             if let elementEntity = entity as? ElementEntity {
                 nextElements[elementEntity.id] = elementEntity
             }
         }
 
+        let nextSelected = report.selected.map { (rect: Self.rect(of: $0), entity: elementEntity(for: $0)) }
+        if let entity = nextSelected?.entity { nextElements[entity.id] = entity }
+
         annotated = nextAnnotated
         elementsByID = nextElements
+        selected = nextSelected
     }
 
     /// Returns the entity at this element id, or `nil` if the id isn't in the latest report.
@@ -100,7 +114,9 @@ public final class PreviewAnnotationProvider: ElementEntityProviding, Sendable {
     /// flood the picker. 10 is a comfortable Shortcuts-UI ceiling — same order of magnitude
     /// as the `IndexedEntity` queries' `suggestedEntities()`.
     public func suggestedElementEntities() -> [ElementEntity] {
-        Array(elementsByID.values.prefix(suggestedEntityCap))
+        // The selected one first: it is what the owner most likely means.
+        let others = elementsByID.values.filter { $0.id != selected?.entity.id }
+        return Array(([selected?.entity].compactMap { $0 } + others).prefix(suggestedEntityCap))
     }
 
     // MARK: mapping
@@ -138,14 +154,24 @@ public final class PreviewAnnotationProvider: ElementEntityProviding, Sendable {
                 return PageEntity(page)
             }
         }
-        // Rule 4: transient ElementEntity. Captures the structured selector for B.5 routing.
-        return ElementEntity(
+        // Rule 4: transient ElementEntity.
+        return elementEntity(for: element)
+    }
+
+    /// Captures the structured selector for B.5 routing.
+    private func elementEntity(for element: VisibleElement) -> ElementEntity {
+        ElementEntity(
             id: ElementEntity.makeID(siteID: siteID, elementID: element.id),
             displayName: ElementEntity.makeDisplayName(tag: element.tag, hint: element.text),
             siteID: siteID,
             selector: ElementEntity.encodeSelector(element.selector),
-            pagePath: element.pagePath ?? "/"
+            pagePath: element.pagePath ?? "/",
+            text: element.text ?? ""
         )
+    }
+
+    private static func rect(of element: VisibleElement) -> CGRect {
+        CGRect(x: element.rect.x, y: element.rect.y, width: element.rect.width, height: element.rect.height)
     }
 }
 

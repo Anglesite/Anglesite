@@ -29,6 +29,8 @@ public struct ElementEntity: AppEntity, Identifiable, Sendable {
     /// Source path of the page the element was observed on (e.g. `src/pages/about.astro`) —
     /// the file an `apply_edit` patch targets.
     public let pagePath: String
+    /// The words in the element. A property, so that Siri can answer a question about them.
+    @Property(title: "Text") public var text: String
 
     /// Kind name Siri/Shortcuts shows for this entity type.
     public static var typeDisplayRepresentation: TypeDisplayRepresentation { "Element" }
@@ -44,12 +46,15 @@ public struct ElementEntity: AppEntity, Identifiable, Sendable {
 
     /// Memberwise initializer; public because entities are constructed outside this target
     /// (by ``PreviewAnnotationProvider``'s mapping and by tests).
-    public init(id: String, displayName: String, siteID: String, selector: String, pagePath: String) {
+    public init(
+        id: String, displayName: String, siteID: String, selector: String, pagePath: String, text: String = ""
+    ) {
         self.id = id
         self.displayName = displayName
         self.siteID = siteID
         self.selector = selector
         self.pagePath = pagePath
+        self.text = text
     }
 }
 

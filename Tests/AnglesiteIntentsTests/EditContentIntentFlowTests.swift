@@ -69,6 +69,30 @@ struct EditContentIntentFlowTests {
         #expect(await r.applies == 1)
     }
 
+    @Test("the interpreter gets all the words of the selected element, not the selector's short hint")
+    func wholeText() async throws {
+        actor TextInterpreter: EditInterpreting {
+            private(set) var text: String?
+            func interpret(instruction: String, element: InterpretedElementContext) async throws -> InterpretedEdit {
+                text = element.currentText
+                return EditContentIntentFlowTests.textEdit()
+            }
+        }
+        let interpreter = TextInterpreter()
+        let intent = Self.fixtureIntent()
+        intent.element = ElementEntity(
+            id: "s:element:1", displayName: "p \u{2014} Hi", siteID: "s", selector: intent.element.selector,
+            pagePath: "/about/", text: "Hi, and welcome to the bakery.")
+        try await IntentEditBridgeOverride.$scoped.withValue(Self.bridge(PhaseRouter())) {
+            try await EditInterpreterOverride.$scoped.withValue(interpreter) {
+                try await ConfirmationOverride.$scoped.withValue(.decline) {
+                    _ = try await intent.perform()
+                }
+            }
+        }
+        #expect(await interpreter.text == "Hi, and welcome to the bakery.")
+    }
+
     @Test("decline path: dry-run happens, apply never does")
     func declinePath() async throws {
         let r = PhaseRouter()

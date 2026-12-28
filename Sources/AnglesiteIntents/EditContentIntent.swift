@@ -64,8 +64,16 @@ public struct EditContentIntent: AppIntent {
         if case .object(let d) = selector { selectorDict = d } else { selectorDict = [:] }
         let tag: String
         if case .string(let t) = selectorDict["tag"] { tag = t } else { tag = "" }
-        let textContent: String?
-        if case .string(let t) = selectorDict["textContent"] { textContent = t } else { textContent = nil }
+        // The selector's text is a short hint. The selected element brings all of its words, which
+        // "make this shorter" needs.
+        let currentText: String?
+        if !element.text.isEmpty {
+            currentText = element.text
+        } else if case .string(let t) = selectorDict["textContent"] {
+            currentText = t
+        } else {
+            currentText = nil
+        }
 
         let siteDirectory = await SiteStore.shared.find(id: element.siteID)?.sourceDirectory
         let interpreted: InterpretedEdit
@@ -74,7 +82,7 @@ public struct EditContentIntent: AppIntent {
                 instruction: instruction,
                 element: InterpretedElementContext(
                     tag: tag,
-                    currentText: textContent,
+                    currentText: currentText,
                     pagePath: element.pagePath,
                     displayName: element.displayName,
                     siteID: element.siteID,

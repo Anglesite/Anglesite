@@ -76,7 +76,7 @@ public struct VisibleElement: Sendable, Equatable {
     }
 }
 
-/// The full `anglesite:visible-elements` payload — type tag plus the element list.
+/// The full `anglesite:visible-elements` payload — type tag, the element list and the selection.
 public struct VisibleElementReport: Sendable, Equatable {
     /// The `type` discriminator the JS reporter stamps on every payload; ``decode(from:)`` rejects
     /// anything else so one script handler can route multiple message families.
@@ -84,10 +84,14 @@ public struct VisibleElementReport: Sendable, Equatable {
 
     /// The elements visible at report time, in the order the JS layer enumerated them.
     public let elements: [VisibleElement]
+    /// The element that the owner selected in the block editor, whatever its kind, or `nil` when
+    /// nothing is selected. When it is also one of ``elements``, both have the same id.
+    public let selected: VisibleElement?
 
     /// Wraps an element list — used by tests and by ``decode(from:)`` on success.
-    public init(elements: [VisibleElement]) {
+    public init(elements: [VisibleElement], selected: VisibleElement? = nil) {
         self.elements = elements
+        self.selected = selected
     }
 
     /// Report-level decode failure shape. Each case pins down *where* a malformed payload went
@@ -105,6 +109,8 @@ public struct VisibleElementReport: Sendable, Equatable {
         /// One element in the batch failed to decode; the whole report is rejected rather than
         /// silently dropping the bad element, so the JS bug surfaces instead of hiding.
         case malformedElement(index: Int, error: VisibleElement.DecodeError)
+        /// The selected element failed to decode.
+        case malformedSelection(VisibleElement.DecodeError)
     }
 
     /// Validate every field at the JS boundary; never throw. Same flat `Result` shape as
@@ -130,7 +136,13 @@ public struct VisibleElementReport: Sendable, Equatable {
             case .failure(let err): return .failure(.malformedElement(index: i, error: err))
             }
         }
-        return .success(VisibleElementReport(elements: elements))
+        guard let rawSelected = dict["selected"], !(rawSelected is NSNull) else {
+            return .success(VisibleElementReport(elements: elements))
+        }
+        switch VisibleElement.decode(from: rawSelected) {
+        case .success(let selected): return .success(VisibleElementReport(elements: elements, selected: selected))
+        case .failure(let error): return .failure(.malformedSelection(error))
+        }
     }
 }
 
