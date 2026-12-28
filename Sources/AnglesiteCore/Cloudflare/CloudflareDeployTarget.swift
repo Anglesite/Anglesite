@@ -238,6 +238,7 @@ public struct CloudflareDeployTarget: DeployTarget {
             return .failed(reason: "cf deploy exited with code \(code)", exitCode: code)
         }
         // The new version is live from here on, also when its URL can't be read below.
+        await Self.persistWorkerDeployed(configDirectory: context.configDirectory)
         if !serverRendered { await Self.recordPublishedHeaders(context: context) }
         let configDirectory = context.configDirectory
         func recordInHistory() async {
@@ -277,7 +278,6 @@ public struct CloudflareDeployTarget: DeployTarget {
             context.onMarkdownForAgents?(markdownOutcome)
         }
         Self.persistSiteURL(url, siteDirectory: context.siteDirectory)
-        await Self.persistWorkerDeployed(configDirectory: configDirectory)
         if isCurrentWork {
             await Self.uploadSourceBundleIfConfigured(
                 siteDirectory: context.siteDirectory, configDirectory: configDirectory,
