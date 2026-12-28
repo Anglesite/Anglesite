@@ -5533,6 +5533,9 @@
     "Make Shorter" : {
       "comment" : "Block editor: suggests a shorter version of the selected text."
     },
+    "Match photos to the theme" : {
+      "comment" : "Design Settings: a switch. On, the theme changes the colors of photos."
+    },
     "MCP port" : {
 
     },
@@ -8565,6 +8568,9 @@
     },
     "Turn On Automatic Renewal…" : {
 
+    },
+    "Turn this off to show your photos in their own colors." : {
+      "comment" : "Design Settings: below the switch Match photos to the theme."
     },
     "Turning <blink> on. Turning <blink> off…" : {
       "comment" : "Joke: the HTML tag that made text blink. Don’t translate the tag."
