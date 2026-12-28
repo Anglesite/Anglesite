@@ -1,0 +1,170 @@
+/* Cyberpunk: spray paint by day, neon light by night. The sign on the wall is NeonSign.astro.
+   Website ▸ Apply a Theme… replaces this file, so put your own rules in global.css.
+
+   Colors, fonts and sizes are the values in global.css, and light and dark mode come with them. The
+   first line below makes each rule stronger than the same one in global.css or in a component. */
+:root:root body {
+  --look-edge: color-mix(in oklab, var(--color-link) 45%, transparent);
+  --look-glow: 0 0 1.4rem color-mix(in oklab, var(--color-link) 22%, transparent);
+
+  /* Neon tubes go round the parts of a page. */
+  :is(.card, .callout, .embed-card, .blog-posts li) {
+    border: 1px solid var(--look-edge);
+  }
+
+  .callout {
+    border-inline-start: 4px solid var(--callout-color);
+  }
+
+  .card-image {
+    border-block-end: 1px solid var(--look-edge);
+  }
+
+  .under-construction img {
+    outline: 2px solid var(--look-edge);
+  }
+
+  :is(.button, .booking-button, .buy-button, .paddle-checkout-button, .newsletter-form button, .contact-form button) {
+    padding: 0.75rem 1.5rem;
+    border: 2px solid var(--color-link);
+    border-radius: var(--radius-sm);
+    background: var(--color-link);
+    color: var(--color-background);
+    font: 400 1.05rem var(--font-heading);
+    text-decoration: none;
+    cursor: pointer;
+
+    &:hover {
+      background: var(--color-background);
+      color: var(--color-link);
+      opacity: 1;
+    }
+  }
+
+  /* A photo in two inks: blue paint by day, cyan and violet neon by night. */
+  .hero-image {
+    position: relative;
+    overflow: clip;
+    isolation: isolate;
+    border: 2px solid var(--color-link);
+    border-radius: var(--radius-md);
+
+    img {
+      border-radius: 0;
+    }
+  }
+
+  .hero-image:not(:where(.true-colors, .true-colors *, :has(.true-colors))) {
+    img {
+      filter: grayscale(1) contrast(1.2);
+    }
+
+    &::before,
+    &::after {
+      content: "";
+      position: absolute;
+      inset: 0;
+      z-index: 1;
+      pointer-events: none;
+    }
+
+    &::after {
+      background: color-mix(in oklab, var(--color-link) 82%, black);
+      mix-blend-mode: lighten;
+    }
+
+    @media (prefers-color-scheme: dark) {
+      &::before {
+        background: color-mix(in oklab, var(--color-link) 88%, white);
+        mix-blend-mode: multiply;
+      }
+
+      &::after {
+        background: oklch(from var(--color-link) 0.3 0.17 calc(h + 62));
+      }
+    }
+  }
+
+  :is(.site-identity, .site-rights) {
+    width: calc(100% - var(--spacing-unit) * 12);
+    max-width: calc(var(--content-width, 72rem) - var(--spacing-unit) * 12);
+    margin-inline: auto;
+    padding-block: 1.25rem;
+    border-block-start: 1px solid var(--look-edge);
+    color: var(--color-text-muted);
+  }
+
+  /* On a wide window, the photo goes to the edge and has a cut at an angle, and the cards are one panel. */
+  @media (min-width: 56.25rem) {
+    overflow-x: clip;
+
+    main:has(> .hero:first-child > .hero-image) {
+      padding-block-start: 0;
+    }
+
+    .hero:has(> .hero-image) {
+      grid-template-columns: minmax(0, 1fr) minmax(0, 1.1fr);
+      gap: 0;
+      align-items: stretch;
+      width: 100vw;
+      margin-inline: calc(50% - 50vw);
+      padding-block: 0;
+    }
+
+    .hero-text {
+      align-self: center;
+      padding: 4.5rem 3rem 4.5rem
+        max(var(--spacing-unit) * 6, 50vw - var(--content-width, 72rem) / 2 + var(--spacing-unit) * 6);
+    }
+
+    .hero-image {
+      min-height: 34rem;
+      border: 0;
+      border-radius: 0;
+      clip-path: polygon(13% 0, 100% 0, 100% 100%, 0 100%);
+    }
+
+    .hero-image img {
+      position: absolute;
+      inset: 0;
+      height: 100%;
+      aspect-ratio: auto;
+    }
+
+    .card-grid {
+      grid-template-columns: repeat(auto-fit, minmax(min(16rem, 100%), 1fr));
+      gap: 0;
+      overflow: clip;
+      border: 1px solid var(--look-edge);
+      border-radius: var(--radius-md);
+    }
+
+    .card-grid > .card {
+      margin: 0 -1px -1px 0;
+      border-width: 0 1px 1px 0;
+      border-radius: 0;
+    }
+
+    /* The panel has no room for a ring round a card, so the ring is inside the card. */
+    .card-grid > .card--link:has(.card-link:focus-visible) {
+      outline-offset: -4px;
+    }
+  }
+
+  @media (prefers-color-scheme: dark) {
+    :is(
+      .card,
+      .embed-card,
+      .blog-posts li,
+      .under-construction img,
+      .button,
+      .booking-button,
+      .buy-button,
+      .paddle-checkout-button,
+      .newsletter-form button,
+      .contact-form button
+    ) {
+      box-shadow: var(--look-glow);
+    }
+  }
+}

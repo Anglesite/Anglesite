@@ -2971,6 +2971,9 @@
     "Chrome" : {
 
     },
+    "Clean and clear" : {
+      "comment" : "Theme chooser: the heading over themes with order, thin rules and much room."
+    },
     "Cleanup" : {
 
     },
@@ -3923,6 +3926,9 @@
     },
     "Dialog" : {
 
+    },
+    "Digital" : {
+      "comment" : "Theme chooser: the heading over themes that look like screens and light."
     },
     "Digital downloads" : {
 
@@ -5971,6 +5977,9 @@
     "No stylesheets" : {
 
     },
+    "No theme matches your search." : {
+      "comment" : "Theme chooser: shown in place of the themes."
+    },
     "No themes in this category yet" : {
 
     },
@@ -7608,6 +7617,9 @@
     },
     "Search graph" : {
 
+    },
+    "Search themes" : {
+      "comment" : "Theme chooser: the search field over the pictures of the themes."
     },
     "Search, price, and register a domain through Cloudflare." : {
 
@@ -9592,6 +9604,9 @@
     },
     "Waking up the dancing hamsters…" : {
       "comment" : "Joke: a web page of dancing hamsters, 1998."
+    },
+    "Warm and lively" : {
+      "comment" : "Theme chooser: the heading over themes with much color and with people."
     },
     "Warning: %@" : {
 

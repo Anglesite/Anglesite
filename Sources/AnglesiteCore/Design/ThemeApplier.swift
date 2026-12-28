@@ -82,7 +82,8 @@ public enum ThemeApplier {
         return bodies
     }
 
-    /// Rewrites `siteDirectory`'s `src/styles/global.css` in place via ``apply(_:toCSS:)``.
+    /// Rewrites `siteDirectory`'s `src/styles/global.css` in place via ``apply(_:toCSS:)``, and adds
+    /// the theme's fonts and style file.
     /// Throws ``ApplyError/cssNotFound(_:)`` rather than creating the file — a missing
     /// `global.css` means this isn't a template-shaped site, and writing one wouldn't be loaded
     /// by anything.
@@ -92,7 +93,8 @@ public enum ThemeApplier {
             throw ApplyError.cssNotFound(cssURL)
         }
         let css = try String(contentsOf: cssURL, encoding: .utf8)
-        let updated = apply(theme, toCSS: css)
+        let updated = ThemeFiles.stylesheet(apply(theme, toCSS: css), taking: theme)
+        _ = try ThemeFiles.install(theme, css: updated, in: siteDirectory, fileManager: fileManager)
         try updated.write(to: cssURL, atomically: true, encoding: .utf8)
     }
 }

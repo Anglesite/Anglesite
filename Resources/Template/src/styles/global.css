@@ -1,11 +1,5 @@
-/* The heading font of the Cyberpunk theme. A browser gets the file only when a page uses the font. It has
-   one weight, so the range keeps a browser from making a false bold. */
-@font-face {
-  font-family: "Syne Mono";
-  src: url("/fonts/SyneMono-Regular.woff2") format("woff2");
-  font-weight: 400 700;
-  font-display: swap;
-}
+/* The style of the theme (src/styles/look.css). An import must come first. */
+@import "./look.css";
 
 :root {
   --color-primary: #2563eb;
@@ -65,6 +59,21 @@
     --color-link: var(--color-link-dark);
     --color-success: #4ade80;
     --color-danger: #f87171;
+  }
+}
+
+/* --color-on-primary, for the words on a button that is filled with --color-primary: white on a
+   dark primary, black on a light one. A browser that can't do this shows white. `y` is the
+   luminance of the primary, and at 0.179 white and black have the same contrast, 4.58:1. So the
+   words have 4.5:1 or more on any primary: a theme's, or one from Design Settings or a DESIGN.md.
+   The numbers are D65 white. The rule is on `html`, because `:root` rules are palettes. */
+@supports (color: color(from red xyz-d65 x y z)) {
+  html {
+    --on-primary-white: clamp(0, (0.179 - y) * 100000, 1);
+    --color-on-primary: color(
+      from var(--color-primary) xyz-d65 calc(0.9505 * var(--on-primary-white)) var(--on-primary-white)
+        calc(1.089 * var(--on-primary-white))
+    );
   }
 }
 
@@ -206,6 +215,95 @@ main:focus {
   color: var(--color-text-muted);
   max-width: 40rem;
   margin-inline: auto;
+}
+
+/* The parts of a page that a theme can place: a first screen with a picture, sections, a price on a
+   card, and one call to action. A theme's style file gives them its own layout. The order in the
+   page file is the order for the keyboard and a screen reader, and it is also the one here. */
+.hero:has(> .hero-image) {
+  display: grid;
+  gap: calc(var(--spacing-unit) * 6) calc(var(--spacing-unit) * 12);
+  align-items: center;
+  padding-block: calc(var(--spacing-unit) * 10);
+  text-align: start;
+}
+
+.hero:has(> .hero-image) p {
+  margin-inline: 0;
+}
+
+@media (min-width: 48rem) {
+  .hero:has(> .hero-image) {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+.hero-image img {
+  display: block;
+  width: 100%;
+  height: auto;
+  aspect-ratio: 3 / 2;
+  object-fit: cover;
+  border-radius: var(--radius-lg);
+}
+
+:where(.hero-text, .section, .call-to-action) > :where(* + *) {
+  margin-block-start: 1rem;
+}
+
+:where(main) > :where(.section, .call-to-action) {
+  margin-block-start: calc(var(--spacing-unit) * 16);
+}
+
+:where(.section, .call-to-action) > :where(p, .e-content) {
+  max-width: 46rem;
+}
+
+:where(.hero-text, .call-to-action) > :where(.actions) {
+  display: flex;
+  flex-wrap: wrap;
+  gap: calc(var(--spacing-unit) * 3) calc(var(--spacing-unit) * 6);
+  align-items: center;
+}
+
+:where(.columns) {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(18rem, 100%), 1fr));
+  gap: calc(var(--spacing-unit) * 4);
+}
+
+:where(.card-grid) {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(16rem, 100%), 1fr));
+  gap: calc(var(--spacing-unit) * 4);
+}
+
+:where(ul.card-grid) {
+  max-width: none;
+  padding: 0;
+  list-style: none;
+}
+
+/* A card that a page writes in plain HTML. Card.astro has the same in its own styles. */
+:where(.card-grid, .columns) > :where(.card) {
+  display: flex;
+  flex-direction: column;
+  gap: calc(var(--spacing-unit) * 3);
+  padding: calc(var(--spacing-unit) * 5);
+  border-radius: var(--radius-md);
+  background: var(--color-surface);
+  color: var(--color-text);
+  box-shadow: var(--shadow-md, none);
+}
+
+:where(.card-title) {
+  font-family: var(--font-heading);
+  font-weight: 700;
+}
+
+:where(.card-price) {
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
 }
 
 /* Embed cards (#682). Global rather than scoped: the remark plugin injects this markup as an

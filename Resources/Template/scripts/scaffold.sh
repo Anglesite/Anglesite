@@ -47,11 +47,17 @@ mkdir -p "$TARGET"
 # post, and the IndieWeb page. The template keeps the other pages, and the app copies one from
 # here when the site has content for it (`SitePageSets` in AnglesiteCore, whose list must match
 # this one; `SitePageSetsTests` compares them).
+#
+# `looks/`, `public/fonts/` and `public/images/theme/` hold each theme's style file, fonts and
+# pictures. The app copies those of the site's own theme (`ThemeFiles` in AnglesiteCore).
 rsync -a \
     --exclude='scripts/scaffold.sh' \
     --exclude='scripts/themes.ts' \
     --exclude='scripts/themes.json' \
     --exclude='packs/' \
+    --exclude='/looks/' \
+    --exclude='/public/fonts/' \
+    --exclude='/public/images/theme/' \
     --exclude='emdash/' \
     --exclude='scripts/check-pack.ts' \
     --exclude='scripts/build-packs.sh' \

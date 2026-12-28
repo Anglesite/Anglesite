@@ -9,10 +9,12 @@ export interface ThemeCredit {
   license: string;
 }
 
+export type ThemeGroup = "digital" | "clear" | "warm";
+
 export type ThemeCategory = "business" | "personal" | "blog" | "portfolio" | "organization";
 
-/** A font that a theme brings. A site that takes the theme later gets the file and its
- * `@font-face` rule (`Theme.WebFont` in AnglesiteCore); a new site has both already. */
+/** A font that a theme brings. The site gets the file and its `@font-face` rule from the app
+ * (`Theme.WebFont` in AnglesiteCore). */
 export interface ThemeFont {
   family: string;
   weight: string;
@@ -27,14 +29,25 @@ export interface Theme {
   description: string;
   bestFor: string[];
   vars: Record<string, string>;
-  /** The font behind a `font-` var, when it isn't one that each computer has. */
-  font?: ThemeFont;
+  /** The fonts that the theme uses and that not each computer has. */
+  fonts?: ThemeFont[];
+  /** Template-root-relative path to the theme's style file, which becomes the site's
+   * `src/styles/look.css`. Absent = colors and fonts only. */
+  look?: string;
+  /** The pictures that the style file uses, template-root-relative and under `public/images/theme/`. */
+  images?: string[];
   /** Chooser category; absent = Blank (base chassis). Pack entries must set one. */
   category?: ThemeCategory;
   /** Pack directory name under packs/; absent = plain CSS-var theme. */
   pack?: string;
-  /** Template-root-relative path to the committed thumbnail (pack entries only). */
+  /** Template-root-relative path to the committed thumbnail: the theme's page in light mode. */
   thumbnail?: string;
+  /** The same page in dark mode; absent = `thumbnail` for both. */
+  thumbnailDark?: string;
+  /** Where the theme chooser files the theme; absent for a pack. */
+  group?: ThemeGroup;
+  /** The chooser no longer offers this theme. It stays here for the sites that have it. */
+  retired?: boolean;
   /** Original-theme attribution (pack entries only). */
   credit?: ThemeCredit;
 }
