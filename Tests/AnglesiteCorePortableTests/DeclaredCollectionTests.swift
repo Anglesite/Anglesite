@@ -287,7 +287,11 @@ struct DeclaredCollectionTests {
         let parsed = FrontmatterSchemaReader.declaredCollections(siteDirectory: root)
         #expect(parsed.isComplete)
         #expect(parsed.collections.filter(\.isSiteOwn).isEmpty)
-        #expect(ContentTypeRegistry.site(siteDirectory: root) == ContentTypeRegistry())
+        let registry = ContentTypeRegistry.site(siteDirectory: root)
+        #expect(registry.all == ContentTypeRegistry().all)
+        // `blog` is no content type, but its posts can be drafts.
+        #expect(registry.descriptor(forCollection: "blog") == nil)
+        #expect(registry.draftSwitchDescriptor(forCollection: "blog") != nil)
         // Every built-in collection type is still offered, in the same order.
         #expect(ContentTypeRegistry.newEntryTypes(siteDirectory: root).map(\.id)
             == ContentTypeRegistry().collectionBackedTypeIDs)
@@ -471,6 +475,105 @@ struct DeclaredCollectionTests {
         #expect(result == .created(filePath: "docs/one/index.md", identifier: "docs/one"))
         #expect(try text("docs/one/index.md", in: root) == "---\ntitle: One\ndraft: false\n---\n![](./img/a.png)\n")
         #expect(await messages.all == ["anglesite: publish docs one"])
+    }
+
+    /// A new post in the template's `blog` starts as a draft, so Publish must take it live.
+    @Test("a post in the template's blog can be published and moved back to the drafts")
+    func publishesTemplateBlogPost() async throws {
+        let root = try writeSiteTree(prefix: "declared-collections", [
+            "src/content.config.ts": try String(contentsOf: templateConfig, encoding: .utf8),
+        ])
+        let messages = CommitMessages()
+        let operations = NativeContentOperations(
+            siteDirectory: { _ in root },
+            gitCommit: { _, _, message in await messages.add(message); return "abc" },
+            gitHasCommit: { _, message in await messages.all.contains(message) },
+            now: { Date(timeIntervalSince1970: 1_800_000_000) })
+        let path = "src/content/blog/hello.md"
+        let created = await operations.createPost(siteID: siteID, title: "Hello", collection: nil, slug: nil)
+        #expect(created == .created(filePath: path, identifier: "hello"))
+        let draft = try text(path, in: root)
+            .replacingOccurrences(of: "2027-01-15T08:00:00.000Z", with: "2026-01-01")
+        try draft.write(to: root.appendingPathComponent(path), atomically: true, encoding: .utf8)
+
+        let published = await operations.publish(siteID: siteID, relativePath: path, collection: "blog")
+        #expect(published == .created(filePath: path, identifier: "hello"))
+        let live = try text(path, in: root)
+        #expect(live == draft
+            .replacingOccurrences(of: "draft: true", with: "draft: false")
+            .replacingOccurrences(of: "pubDate: 2026-01-01", with: "pubDate: 2027-01-15T08:00:00.000Z"))
+
+        let unpublished = await operations.unpublish(siteID: siteID, relativePath: path, collection: "blog")
+        #expect(unpublished == .created(filePath: path, identifier: "hello"))
+        #expect(try text(path, in: root) == live.replacingOccurrences(of: "draft: false", with: "draft: true"))
+        #expect(await messages.all == [
+            "anglesite: add blog hello", "anglesite: publish blog hello", "anglesite: unpublish blog hello",
+        ])
+    }
+
+    /// The Welcome post, an import and an edit of the file go live without Publish.
+    @Test("a post that was live before Publish keeps its date after a time in the drafts")
+    func republishKeepsDate() async throws {
+        let post = "---\ntitle: Old\npubDate: 2019-05-01\n---\nHello\n"
+        let root = try writeSiteTree(prefix: "declared-collections", [
+            "src/content.config.ts": try String(contentsOf: templateConfig, encoding: .utf8),
+            "src/content/blog/old.md": post,
+        ])
+        let messages = CommitMessages()
+        let operations = NativeContentOperations(
+            siteDirectory: { _ in root },
+            gitCommit: { _, _, message in await messages.add(message); return "abc" },
+            gitHasCommit: { _, message in await messages.all.contains(message) })
+        let path = "src/content/blog/old.md"
+        _ = await operations.unpublish(siteID: siteID, relativePath: path, collection: "blog")
+        #expect(try text(path, in: root).contains("draft: true"))
+        _ = await operations.publish(siteID: siteID, relativePath: path, collection: "blog")
+        #expect(try text(path, in: root) == "---\ntitle: Old\npubDate: 2019-05-01\ndraft: false\n---\nHello\n")
+    }
+
+    @Test("the first publish stamps the date field that New Post wrote", arguments: [
+        ("date: z.coerce.date()", "date"),
+        ("publishDate: z.coerce.date().optional(), pubDate: z.coerce.date()", "pubDate"),
+    ])
+    func publishStampsNewPostDate(dates: String, key: String) async throws {
+        let root = try writeSiteTree(prefix: "declared-collections", [
+            "src/content.config.ts": """
+            const posts = defineCollection({
+              schema: z.object({ title: z.string(), \(dates), draft: z.boolean().default(false) }).strict(),
+            });
+            export const collections = { posts };
+            """,
+        ])
+        let path = "src/content/posts/two-weeks.md"
+        _ = await operations(root).createPost(siteID: siteID, title: "Two weeks", collection: nil, slug: nil)
+        let draft = try text(path, in: root)
+        #expect(draft.contains("\n\(key): 2027-01-15T08:00:00.000Z\n"))
+        let later = NativeContentOperations(
+            siteDirectory: { _ in root },
+            gitCommit: { _, _, _ in "abc" },
+            gitHasCommit: { _, _ in false },
+            now: { Date(timeIntervalSince1970: 1_800_000_000 + 14 * 86_400) })
+        _ = await later.publish(siteID: siteID, relativePath: path, collection: "posts")
+        #expect(try text(path, in: root) == draft
+            .replacingOccurrences(of: "2027-01-15", with: "2027-01-29")
+            .replacingOccurrences(of: "draft: true", with: "draft: false"))
+    }
+
+    @Test("a blog whose schema has no draft field is left as it is")
+    func blogWithoutDraft() async throws {
+        let post = "---\ntitle: One\n---\n"
+        let root = try writeSiteTree(prefix: "declared-collections", [
+            "src/content.config.ts": """
+            const blog = defineCollection({ schema: z.object({ title: z.string() }).strict() });
+            export const collections = { blog };
+            """,
+            "src/content/blog/one.md": post,
+        ])
+        #expect(ContentTypeRegistry.site(siteDirectory: root).draftSwitchDescriptor(forCollection: "blog") == nil)
+        let result = await operations(root).unpublish(
+            siteID: siteID, relativePath: "src/content/blog/one.md", collection: "blog")
+        guard case .failed = result else { Issue.record("expected a refusal"); return }
+        #expect(try text("src/content/blog/one.md", in: root) == post)
     }
 
     private actor CommitMessages {

@@ -90,6 +90,7 @@ final class InvisiblePublishCoordinator {
         connectivityMonitor = nil
         if let queue { Task { await queue.stop() } }
         queue = nil
+        ownerPublish = nil
         isPaused = false
     }
 
@@ -123,6 +124,24 @@ final class InvisiblePublishCoordinator {
     func retryPendingIfDeployable() {
         guard let queue else { return }
         Task { await queue.retryPending() }
+    }
+
+    /// What the owner's publish that runs now includes, from ``ownerPublishStarted()``.
+    private var ownerPublish: InvisiblePublishQueue.EditMark?
+
+    /// The owner's own publish starts: notes which edits it includes.
+    func ownerPublishStarted() async {
+        ownerPublish = await queue?.editMark()
+    }
+
+    /// The owner's own publish ended. When it put the site online, the edits it included no longer
+    /// wait, and the ones made while it ran are published next. Does nothing for a publish that
+    /// this queue ran.
+    func ownerPublishEnded(succeeded: Bool) {
+        guard let mark = ownerPublish else { return }
+        ownerPublish = nil
+        guard succeeded, let queue else { return }
+        Task { await queue.ownerPublished(upTo: mark) }
     }
 
     /// Whether a batch of file-system changes under `sourceDirectory` should mark the invisible
