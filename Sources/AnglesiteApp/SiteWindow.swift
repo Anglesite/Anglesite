@@ -826,7 +826,7 @@ struct SiteWindow: View {
                     onAskAssistant: {
                         guard let chat = model.chat else { return }
                         model.chatPresented = true
-                        chat.send(SiteWindowModel.healthAssistantPrompt)
+                        chat.send(SiteWindowModel.healthAssistantPrompt, includesSelection: false)
                     },
                     onFixPunctuation: { await model.fixFindingPunctuation($0) }
                 )

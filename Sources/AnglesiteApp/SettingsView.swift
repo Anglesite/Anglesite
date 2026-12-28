@@ -430,7 +430,7 @@ private struct ACPAgentEditorSheet: View {
             // `Source/` as its working directory; a `.remote` one receives the chat over the network.
             Text(kind == .local
                  ? "This agent runs alongside your site and can read and change its files while it works. Only add agents you trust with your site's content."
-                 : "Your chat messages are sent to this address over the network while the agent is the active model. Only add agents you trust with your site's content.")
+                 : "While the agent is the active model, your chat messages, the address of the page you're on, and the element you selected are sent to this address over the network. Only add agents you trust with your site's content.")
                 .font(.caption)
                 .foregroundStyle(.secondary)
 

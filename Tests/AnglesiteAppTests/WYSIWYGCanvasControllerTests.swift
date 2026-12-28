@@ -608,6 +608,7 @@ private final class FakeInvertibleTransport: WYSIWYGServerInvertibleTransport, @
     /// Test-only override for `applyServerInverse`'s result — `nil` means "just report `.applied`
     /// against the current `model`" (the default every test but the stale-replay one wants).
     var nextApplyServerInverseResult: OpResult?
+    private(set) var replayed: [WireInverse] = []
 
     init(model: BlockModel) {
         self.model = model
@@ -626,6 +627,7 @@ private final class FakeInvertibleTransport: WYSIWYGServerInvertibleTransport, @
     }
 
     func applyServerInverse(_ inverse: WireInverse, requestId: String) async -> (result: OpResult, serverInverse: WireInverse?) {
+        replayed.append(inverse)
         if let nextApplyServerInverseResult {
             return (nextApplyServerInverseResult, nil)
         }
@@ -719,5 +721,69 @@ extension WYSIWYGCanvasControllerTests {
 
         let lines = await LogCenter.shared.snapshot()
         #expect(lines.contains { $0.source == "wysiwyg" && $0.stream == .stderr && $0.text.contains(marker) })
+    }
+}
+
+/// What the chat does to the element that the owner selected.
+extension WYSIWYGCanvasControllerTests {
+    private static func page(class name: String?) -> BlockModel {
+        let heading = BlockNode(
+            id: "n1", kind: .text, componentName: "h1", props: name.map { ["class": .string($0)] } ?? [:], slots: [:],
+            sourceSpan: [0, 0], richText: [RichTextRun(kind: .text, text: "Hello")])
+        return BlockModel(path: "src/pages/index.astro", version: "v0", rootIds: ["n1"], blocks: ["n1": heading])
+    }
+
+    @Test("a style gives the element a class of its own, then a rule for that class, and no undo step")
+    func styleAddsOwnClassAndRule() async throws {
+        let page = Self.page(class: "title")
+        let transport = FakeInvertibleTransport(model: page)
+        let controller = WYSIWYGCanvasController(initialModel: page, transport: transport)
+        var undoSteps = 0
+        controller.addOpAppliedListener { _, _, _ in undoSteps += 1 }
+
+        #expect(await controller.submitStyle(blockId: "n1", property: "color", value: "blue"))
+
+        let marker = try #require(controller.model.ownStyleClass(of: "n1"))
+        #expect(controller.model.blocks["n1"]?.props["class"] == .string("title \(marker)"))
+        let rule = try #require(transport.replayed.first)
+        #expect(rule.op == EditMessage.Op.addStyleRule)
+        guard case .object(let component) = rule.component else {
+            Issue.record("expected an object, got \(rule.component)"); return
+        }
+        #expect(component["path"] == .string("src/pages/index.astro"))
+        #expect(component["selector"] == .string(".\(marker)"))
+        #expect(undoSteps == 0)
+    }
+
+    @Test("a second style uses the class that the element has")
+    func styleReusesOwnClass() async {
+        let page = Self.page(class: "ang-1a2b3c")
+        let transport = FakeInvertibleTransport(model: page)
+        let controller = WYSIWYGCanvasController(initialModel: page, transport: transport)
+        #expect(await controller.submitStyle(blockId: "n1", property: "color", value: "blue"))
+        #expect(controller.model.blocks["n1"]?.props["class"] == .string("ang-1a2b3c"))
+        #expect(transport.replayed.count == 1)
+    }
+
+    @Test("a style that the site refuses leaves no class behind")
+    func refusedStyleTakesClassBack() async {
+        let page = Self.page(class: "title")
+        let transport = FakeInvertibleTransport(model: page)
+        transport.nextApplyServerInverseResult = .rejected(reason: .hostError, message: "no", freshModel: nil)
+        let controller = WYSIWYGCanvasController(initialModel: page, transport: transport)
+        #expect(await !controller.submitStyle(blockId: "n1", property: "color", value: "blue"))
+        #expect(controller.model.blocks["n1"]?.props["class"] == .string("title"))
+    }
+
+    @Test("an attribute is one undoable edit, and the assistant then sees it")
+    func attribute() async {
+        let page = Self.page(class: nil)
+        let controller = WYSIWYGCanvasController(initialModel: page, transport: StubWYSIWYGHostTransport(model: page))
+        var undoSteps = 0
+        controller.addOpAppliedListener { _, _, _ in undoSteps += 1 }
+        #expect(await controller.submitAttribute(blockId: "n1", name: "id", value: "top"))
+        #expect(undoSteps == 1)
+        #expect(await controller.element("n1")?.attribute("id") == "top")
+        #expect(await !controller.submitAttribute(blockId: "gone", name: "id", value: "top"))
     }
 }

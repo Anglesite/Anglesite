@@ -1151,4 +1151,57 @@ extension WYSIWYGCanvasController: WYSIWYGBlockTextAccess {
         if case .applied = result { return true }
         return false
     }
+
+    func element(_ id: String) async -> SelectedElement? { model.selectedElement(id) }
+
+    func submitAttribute(blockId: String, name: String, value: String) async -> Bool {
+        guard let node = model.blocks[blockId] else { return false }
+        let result = await submit(.setProp(
+            blockId: blockId, propName: name, value: .string(value), previousValue: node.props[name] ?? .null))
+        if case .applied = result { return true }
+        return false
+    }
+
+    /// A rule for the element's own class, in the page's `<style>`. The element gets a class when it
+    /// has none that is only its own: a rule for a shared class would change other elements too.
+    ///
+    /// Both edits go through `apply(_:)`, which registers no undo step. The chat's suggestion takes a
+    /// snapshot of the page's file, and that is the one ⌘Z step.
+    func submitStyle(blockId: String, property: String, value: String) async -> Bool {
+        guard let node = model.blocks[blockId], model.selectedElement(blockId)?.isPlainElement == true else { return false }
+        let previous = node.props["class"] ?? .null
+        let marker: String
+        var addedMarker = false
+        if let own = model.ownStyleClass(of: blockId) {
+            marker = own
+        } else {
+            marker = BlockModel.newStyleClass()
+            let classes: String
+            switch previous {
+            case .string(let current): classes = "\(current) \(marker)"
+            case .null: classes = marker
+            default: return false
+            }
+            guard case .applied = await apply(.op(.setProp(
+                blockId: blockId, propName: "class", value: .string(classes), previousValue: previous))).result
+            else { return false }
+            addedMarker = true
+        }
+        let rule = ComponentStyleEditBuilder.addStyleRule(
+            id: UUID().uuidString, path: model.path, baseVersion: model.version, selector: ".\(marker)", media: nil,
+            declarations: [(property: property, value: value)])
+        // The transport sends a `.wire` payload to the site as it is, which is what this edit needs too.
+        if let component = rule.component,
+           case .applied = await apply(.wire(WireInverse(op: rule.op, component: component))).result {
+            hasUncommittedOps = true
+            return true
+        }
+        if addedMarker {
+            // Don't leave a class that no rule uses.
+            _ = await apply(.op(.setProp(
+                blockId: blockId, propName: "class", value: previous,
+                previousValue: model.blocks[blockId]?.props["class"] ?? .null)))
+        }
+        return false
+    }
 }

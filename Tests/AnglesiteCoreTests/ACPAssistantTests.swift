@@ -8,6 +8,7 @@ import AnglesiteTestSupport
         private var continuation: AsyncStream<JSONValue>.Continuation?
         private let stream: AsyncStream<JSONValue>
         private(set) var closeCallCount = 0
+        private(set) var prompts: [JSONValue] = []
 
         init() {
             var cont: AsyncStream<JSONValue>.Continuation!
@@ -31,6 +32,7 @@ import AnglesiteTestSupport
             case "session/new":
                 continuation?.yield(.object(["jsonrpc": .string("2.0"), "id": .int(id), "result": .object(["sessionId": .string("sess-1")])]))
             case "session/prompt":
+                if let params = obj["params"] { prompts.append(params) }
                 continuation?.yield(.object(["jsonrpc": .string("2.0"), "method": .string("session/update"), "params": .object([
                     "sessionId": .string("sess-1"),
                     "update": .object(["sessionUpdate": .string("agent_message_chunk"), "content": .object(["type": .string("text"), "text": .string("Hi there")])]),
@@ -59,6 +61,24 @@ import AnglesiteTestSupport
         var collected = ""
         for try await chunk in stream { collected += chunk }
         #expect(collected == "Hi there")
+    }
+
+    @Test("the agent gets the page and the selected element with the owner's message")
+    func sendsTheSelection() async throws {
+        let transport = FakeACPAgentTransport()
+        let assistant = ACPAssistant(
+            connection: ACPAgentConnection(id: UUID(), name: "Test Agent", transport: .remote(url: URL(string: "https://example.com")!)),
+            siteID: "site-1", sourceDirectory: URL(fileURLWithPath: "/tmp/site-1"), transportFactory: { transport })
+        let context = AssistantContext(
+            siteID: "site-1", siteDirectory: URL(fileURLWithPath: "/tmp/site-1"), currentPageRoute: "/about",
+            selectedElement: SelectedElement(id: "n1", file: "src/pages/about.astro", tag: "h1", text: "Fresh bread"))
+        for await _ in try await assistant.converse(prompt: "Make this shorter", context: context) {}
+
+        let sent = try #require(await transport.prompts.first)
+        let text = String(describing: sent)
+        #expect(text.contains("/about"))
+        #expect(text.contains("Fresh bread"))
+        #expect(text.contains("Make this shorter"))
     }
 
     @Test func capabilitiesReportsTheConnectionName() {

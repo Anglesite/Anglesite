@@ -10,6 +10,10 @@ public enum RewriteBlockReply {
         case canvasNotOpen
         /// The owner dismissed the suggested rewrite (#2318). Nothing changed.
         case dismissed
+        /// The message came with no selected element, or the owner left it out.
+        case nothingSelected
+        /// The selected element can't be rewritten; the text says why.
+        case notRewritable(String)
     }
 
     public static func confirmation(for outcome: Outcome) -> String {
@@ -26,6 +30,10 @@ public enum RewriteBlockReply {
             return "Turn on Site ▸ Edit Page first, then ask me to rewrite a block."
         case .dismissed:
             return "You dismissed the suggested rewrite, so the block is unchanged."
+        case .nothingSelected:
+            return "Nothing was selected when the message was sent. Ask the owner to select the text on the page, then ask again."
+        case .notRewritable(let reason):
+            return reason
         }
     }
 }
@@ -76,12 +84,17 @@ public struct RewriteBlockTool: Tool, Sendable {
     private let siteDirectory: URL
     /// Shows the rewrite to the owner before it reaches the page (#2318). `nil` applies directly.
     private let reviewer: AssistantProposalReviewer?
+    /// The element that the running chat turn is about. `nil` outside chat, where the tool uses the
+    /// canvas's selection at the time of the call.
+    private let turnSelection: AssistantTurnSelection?
 
     public init(
         accessProvider: @escaping @Sendable () async -> (any WYSIWYGBlockTextAccess)?,
         writingHelp: (any WritingHelpAssisting)?, siteID: String, siteDirectory: URL,
-        reviewer: AssistantProposalReviewer? = nil
+        reviewer: AssistantProposalReviewer? = nil,
+        turnSelection: AssistantTurnSelection? = nil
     ) {
+        self.turnSelection = turnSelection
         self.accessProvider = accessProvider
         self.writingHelp = writingHelp
         self.siteID = siteID
@@ -96,17 +109,38 @@ public struct RewriteBlockTool: Tool, Sendable {
         guard let writingHelp else {
             return RewriteBlockReply.confirmation(for: .unavailable(ContentHelpDialogs.assistantUnavailable(feature: "Writing help")))
         }
-        let resolvedBlockId: String?
-        if let blockId = arguments.blockId {
-            resolvedBlockId = blockId
+        let blockId: String
+        // The element that this message is about, when that is what the tool rewrites.
+        var pinned: SelectedElement?
+        if let given = arguments.blockId, await access.blockText(given) != nil {
+            blockId = given
+        } else if let turnSelection {
+            // No block id reaches the model, so an id that names no block is a made-up one.
+            guard let element = turnSelection.current else {
+                return RewriteBlockReply.confirmation(for: .nothingSelected)
+            }
+            guard element.editor == .page else {
+                return RewriteBlockReply.confirmation(for: .notRewritable(SelectedElementReply.inComponentEditor))
+            }
+            guard await access.element(element.id) == element else {
+                return RewriteBlockReply.confirmation(for: .notRewritable(SelectedElementReply.changed))
+            }
+            pinned = element
+            blockId = element.id
+        } else if arguments.blockId == nil, let selected = await access.selectedBlockId() {
+            blockId = selected
         } else {
-            resolvedBlockId = await access.selectedBlockId()
-        }
-        guard let blockId = resolvedBlockId else {
             return RewriteBlockReply.confirmation(for: .blockNotFound)
         }
         guard let text = await access.blockText(blockId) else {
-            return RewriteBlockReply.confirmation(for: .blockNotFound)
+            return RewriteBlockReply.confirmation(
+                for: pinned == nil ? .blockNotFound : .notRewritable(SelectedElementReply.noText))
+        }
+        let submit: @Sendable (String) async -> Bool = { [turnSelection, pinned] chosen in
+            if let pinned, await access.element(blockId) != pinned { return false }
+            let landed = await access.submitRewrite(blockId: blockId, newText: chosen)
+            if landed, pinned != nil { turnSelection?.set(await access.element(blockId)) }
+            return landed
         }
         let outcome = await writingHelp.rewrite(
             text: text, instruction: arguments.instruction, preamble: nil,
@@ -116,13 +150,12 @@ public struct RewriteBlockTool: Tool, Sendable {
             return RewriteBlockReply.confirmation(for: .unavailable(message))
         case .rewritten(let newText, _):
             guard let reviewer else {
-                let applied = await access.submitRewrite(blockId: blockId, newText: newText)
-                return RewriteBlockReply.confirmation(for: applied ? .success : .submitFailed)
+                return RewriteBlockReply.confirmation(for: await submit(newText) ? .success : .submitFailed)
             }
             // #2318: the rewrite waits as a suggestion. The canvas submit registers its own ⌘Z
             // step, so no file snapshot is needed (no `filePaths`).
             let proposal = AssistantProposal(kind: .blockRewrite(original: text), text: newText)
-            switch await reviewer(proposal, { chosen in await access.submitRewrite(blockId: blockId, newText: chosen) }) {
+            switch await reviewer(proposal, submit) {
             case .applied: return RewriteBlockReply.confirmation(for: .success)
             case .failed: return RewriteBlockReply.confirmation(for: .submitFailed)
             case .dismissed: return RewriteBlockReply.confirmation(for: .dismissed)

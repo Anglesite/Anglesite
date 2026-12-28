@@ -17,4 +17,20 @@ public protocol WYSIWYGBlockTextAccess: Sendable {
     /// (or no canvas is mounted). Lets a chat tool target "whatever's selected" when the model has
     /// no other way to learn a block id (#1227 PR 2 final review, Finding 3).
     func selectedBlockId() async -> String?
+    /// The block as it is on the page now, or `nil` when there is none with this id. A chat tool
+    /// compares it with the element the owner selected when they sent the message, because an edit
+    /// elsewhere can give the id to another block.
+    func element(_ id: String) async -> SelectedElement?
+    /// Sets an attribute of the block, as one undo step. Returns whether it landed.
+    func submitAttribute(blockId: String, name: String, value: String) async -> Bool
+    /// Gives the block, and no other element, one CSS declaration in the page's own stylesheet. The
+    /// caller makes it one undo step: it is two edits of the page's file. Returns whether it landed.
+    func submitStyle(blockId: String, property: String, value: String) async -> Bool
+}
+
+/// For an access that only rewrites text, such as a test's.
+extension WYSIWYGBlockTextAccess {
+    public func element(_ id: String) async -> SelectedElement? { nil }
+    public func submitAttribute(blockId: String, name: String, value: String) async -> Bool { false }
+    public func submitStyle(blockId: String, property: String, value: String) async -> Bool { false }
 }

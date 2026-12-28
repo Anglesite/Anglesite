@@ -114,6 +114,23 @@ final class PreviewModel {
     /// spells the path in its reply. `nil` while no canvas is mounted.
     private(set) var editModePath: String?
 
+    /// The page that the preview shows, after its load finished. It differs from ``activeRoute`` when
+    /// the owner followed a link in the page, and from ``editModePath`` while the canvas for the page
+    /// is still on its way, or when the page can't be edited.
+    struct ShownPage: Equatable {
+        let route: String
+        /// The page's file, relative to `Source/`, as `PageSourcePath` resolved it.
+        let sourcePath: String
+    }
+
+    private(set) var shownPage: ShownPage?
+
+    /// Called for each finished navigation, before the canvas follows it.
+    func didShowPage(route: String, sourcePath: String) {
+        let page = ShownPage(route: route, sourcePath: sourcePath)
+        if shownPage != page { shownPage = page }
+    }
+
     /// The window's `UndoManager`, forwarded from `SiteWindowModel.windowUndoManager` so a
     /// canvas built by ``syncEditMode(toPath:)`` — which fires from a navigation callback, with
     /// no menu action in the loop to pass one — still lands its edits on the undo stack. Weak +
@@ -729,6 +746,7 @@ final class PreviewModel {
     func detachWebView(_ dismantled: WKWebView) {
         guard webView === dismantled || webView == nil else { return }
         webView = nil
+        shownPage = nil
         observeNavigationState()
         isDomExploderOpen = false
         wysiwygCanvas?.closeFloatingPanels()
@@ -802,6 +820,9 @@ final class PreviewModel {
     /// would leave the title on Collapse DOM (#2543 review).
     func previewDidCommitNavigation() {
         isDomExploderOpen = false
+        // Another page is coming in. A reload of the same page keeps it, so that the selection that
+        // the chat shows doesn't blink after each edit.
+        if let shownPage, webView?.url?.path != shownPage.route { self.shownPage = nil }
     }
 
     /// (Re)install the KVO mirrors of the web view's history state. `canGoBack`/`canGoForward`
