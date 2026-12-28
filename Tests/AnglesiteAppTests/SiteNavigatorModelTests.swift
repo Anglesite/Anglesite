@@ -536,11 +536,17 @@ final class SiteNavigatorRedirectCommitSpy: @unchecked Sendable {
 @Suite("SiteNavigatorModel publish/unpublish gating (#798)", .timeLimit(.minutes(1)))
 @MainActor
 struct SiteNavigatorModelPublishGatingTests {
-    @Test("canPublish/canUnpublish are mutually exclusive for a typed post, false for pages and blog posts")
+    @Test("canPublish/canUnpublish are mutually exclusive for a typed or blog post, false for one without `draft`")
     func publishGating() async throws {
         let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: root) }
+        try FileManager.default.createDirectory(
+            at: root.appendingPathComponent("src"), withIntermediateDirectories: true)
+        try """
+        const blog = defineCollection({ schema: z.object({ title: z.string(), draft: z.boolean().default(false) }).strict() });
+        export const collections = { blog };
+        """.write(to: root.appendingPathComponent("src/content.config.ts"), atomically: true, encoding: .utf8)
         let graph = SiteContentGraph()
         // No `generation:` — nil (the default) applies unconditionally, matching every other
         // test-caller of `load` in this codebase; a non-nil value is guarded against a
@@ -562,6 +568,10 @@ struct SiteNavigatorModelPublishGatingTests {
                     title: "Blog post", draft: true, publishDate: nil, tags: [],
                     filePath: "src/content/blog/blog-post.md", lastModified: Date()),
                 SiteContentGraph.Post(
+                    id: "site-1:post:live-blog-post", siteID: "site-1", collection: "blog", slug: "live-blog-post",
+                    title: "Live blog post", draft: false, publishDate: Date(), tags: [],
+                    filePath: "src/content/blog/live-blog-post.md", lastModified: Date()),
+                SiteContentGraph.Post(
                     id: "site-1:post:event-post", siteID: "site-1", collection: "events", slug: "event-post",
                     title: "Event post", draft: false, publishDate: Date(), tags: [],
                     filePath: "src/content/events/event-post.md", lastModified: Date()),
@@ -577,8 +587,12 @@ struct SiteNavigatorModelPublishGatingTests {
         #expect(model.canUnpublish("site-1:post:draft-note") == false)
         #expect(model.canPublish("site-1:post:live-note") == false)
         #expect(model.canUnpublish("site-1:post:live-note") == true)
-        #expect(model.canPublish("site-1:post:blog-post") == false)
+        // `blog` has no content type, so #798 left it out. But New Post makes a draft there, and the
+        // app offered no way to take it live.
+        #expect(model.canPublish("site-1:post:blog-post") == true)
         #expect(model.canUnpublish("site-1:post:blog-post") == false)
+        #expect(model.canPublish("site-1:post:live-blog-post") == false)
+        #expect(model.canUnpublish("site-1:post:live-blog-post") == true)
         // Business types (event/review/announcement/member) are registry-backed but draftless —
         // explicitly out of #798's scope — so both verbs must stay unavailable (the regression
         // this test guards: descriptor-presence alone used to gate `canUnpublish`, which wrongly

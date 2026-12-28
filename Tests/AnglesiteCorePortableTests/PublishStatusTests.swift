@@ -64,6 +64,39 @@ struct PublishStatusTests {
         #expect(status(.idle, last: nil, publishedBefore: false) == .notPublishedYet)
     }
 
+    @Test("until the first publish, nothing the queue holds changes \"Not published yet\"")
+    func neverPublished() {
+        let states: [InvisiblePublishQueue.State] = [
+            .idle, .debouncing, .queuedOffline, .publishing, .blocked(failureCount: 1), .failed(reason: "x"),
+            .deferred(reason: "the site hasn't been published yet"), .paused,
+        ]
+        for state in states {
+            #expect(status(state, last: nil) == .notPublishedYet, "\(state)")
+            #expect(status(state, last: nil, paused: true) == .notPublishedYet, "\(state)")
+        }
+        // The owner's own first publish still shows.
+        #expect(status(.deferred(reason: "x"), publishing: true, last: nil) == .publishing)
+    }
+
+    @Test("a site counts as published from its record, or from a publish before there was a record")
+    func hasBeenPublished() async throws {
+        let config = FileManager.default.temporaryDirectory.appendingPathComponent("publish-status-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: config) }
+        try FileManager.default.createDirectory(at: config, withIntermediateDirectories: true)
+        #expect(await !PublishStatus.hasBeenPublished(configDirectory: config))
+
+        let store = SiteConfigStore(configDirectory: config)
+        try await store.save(SiteSettings(displayName: "Bakery"))
+        #expect(await !PublishStatus.hasBeenPublished(configDirectory: config))
+
+        try await store.update { @Sendable in $0.workerDeployed = true }
+        #expect(await PublishStatus.hasBeenPublished(configDirectory: config))
+
+        try await store.update { @Sendable in $0.workerDeployed = nil }
+        await PublishStatus.recordPublished(url: URL(string: "https://bakery.example")!, configDirectory: config)
+        #expect(await PublishStatus.hasBeenPublished(configDirectory: config))
+    }
+
     @Test("VoiceOver hears problems when they begin and Live only when it ends one, never a routine edit")
     func announcements() {
         let announce = PublishStatus.shouldAnnounce

@@ -59,6 +59,41 @@ struct InvisiblePublishQueuePauseTests {
 
     private func recordFile(_ dir: URL) -> URL { dir.appendingPathComponent(InvisiblePublishQueue.filename) }
 
+    @Test("the owner's own publish ends the wait of the edits that it included")
+    func ownerPublishIncludesEarlierEdits() async throws {
+        let dir = try directory()
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let probe = Probe()
+        let q = queue(dir, probe)
+        await q.start(isOnline: true)
+        await q.recordEdit()
+        await q.ownerPublished(upTo: q.editMark())
+
+        #expect(await q.currentState() == .idle)
+        #expect(await !q.hasPendingPublish())
+        #expect(!FileManager.default.fileExists(atPath: recordFile(dir).path), "the next open publishes nothing again")
+        #expect(await probe.calls == 0)
+    }
+
+    @Test("an edit made while the owner's own publish ran goes online next")
+    func editDuringOwnerPublish() async throws {
+        let dir = try directory()
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let q = InvisiblePublishQueue(
+            configDirectory: dir,
+            publisher: { .deferred(reason: "another site operation is running") },
+            sleep: { _ in try await Task.sleep(for: .seconds(3600)) })  // sleep-is-subject
+        await q.start(isOnline: true)
+        let mark = await q.editMark()
+        await q.recordEdit()
+        await q.retryPending()
+        try await settle(q) { await q.currentState() == .deferred(reason: "another site operation is running") }
+
+        await q.ownerPublished(upTo: mark)
+        #expect(await q.currentState() == .debouncing)
+        #expect(await q.hasPendingPublish())
+    }
+
     @Test("while paused, edits only wait: no debounce, and reconnecting or retrying doesn't publish")
     func pausedEditsWait() async throws {
         let dir = try directory()
