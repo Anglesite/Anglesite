@@ -204,6 +204,10 @@ public final class DesignSettingsModel: Identifiable {
     /// inside `@media` or `@layer`, or a `font` shorthand Anglesite can't read, set them, so the
     /// size-rules block left them out and the pane hides their choices.
     public internal(set) var heldBackSizeTokens: Set<String>
+    /// `true` when the theme changes the colors of photos, so that the pane offers ``matchesPhotos``.
+    public let offersPhotoColors: Bool
+    /// Whether photos take the colors of the theme. `false` shows them in their own colors.
+    public var matchesPhotos: Bool
     /// Outcome of the last ``save()``; `nil` until then.
     public internal(set) var saveResult: Result<AppliedDesign, DesignApplyError>?
 
@@ -229,6 +233,7 @@ public final class DesignSettingsModel: Identifiable {
     private let originalSummary: String
     private let originalAlways: [String]
     private let originalNever: [String]
+    private let originalMatchesPhotos: Bool
 
     /// Opens the pane on `package`'s current design.
     ///
@@ -260,6 +265,9 @@ public final class DesignSettingsModel: Identifiable {
         let corners = Corners.matching(sm: vars["radius-sm"], md: vars["radius-md"], lg: vars["radius-lg"])
         self.corners = corners
         offersCustomCorners = corners == .custom
+        offersPhotoColors = PhotoColorRules.applies(to: package.sourceURL)
+        originalMatchesPhotos = !PhotoColorRules.keepsTrueColors(css)
+        matchesPhotos = originalMatchesPhotos
         offersSizes = Self.readsSizeTokens(css)
         heldBackSizeTokens = Self.heldBackSizeTokens(in: css)
         let textSize = TextSize.matching(vars["font-size-body"])
@@ -472,6 +480,7 @@ public final class DesignSettingsModel: Identifiable {
             || name.trimmingCharacters(in: .whitespaces) != originalName
             || summary.trimmingCharacters(in: .whitespacesAndNewlines) != originalSummary
             || !changedRules.isEmpty
+            || matchesPhotos != originalMatchesPhotos
     }
 
     /// Writes the changed values into `global.css` and the new `DESIGN.md`, landing the outcome in
@@ -493,13 +502,22 @@ public final class DesignSettingsModel: Identifiable {
         // Bring DESIGN.md into step with global.css as it is now — this save's values over
         // whatever the site has since the pane opened — not with the values the pane opened on:
         // those would undo an edit made to DESIGN.md (and followed into global.css) meanwhile.
-        let css = (try? String(
-            contentsOf: package.sourceURL.appendingPathComponent(DesignApplyService.globalCSSRelativePath),
-            encoding: .utf8)) ?? ""
+        let cssURL = package.sourceURL.appendingPathComponent(DesignApplyService.globalCSSRelativePath)
+        let css = (try? String(contentsOf: cssURL, encoding: .utf8)) ?? ""
         // Read it as the pane does: the dark block and the size-rules block count too.
         let siteVars = Self.currentVars(design: [:], css: css).merging(changedVars) { _, changed in changed }
         let markdown = designMarkdown(from: current ?? baseMarkdown, syncingTo: siteVars)
         do {
+            let withPhotos = PhotoColorRules.stylesheet(css, keepingTrueColors: !matchesPhotos)
+            if matchesPhotos != originalMatchesPhotos, withPhotos != css {
+                try withPhotos.write(to: cssURL, atomically: true, encoding: .utf8)
+                if !applied.writtenFiles.contains(DesignApplyService.globalCSSRelativePath) {
+                    applied = AppliedDesign(
+                        updatedVars: applied.updatedVars,
+                        writtenFiles: applied.writtenFiles + [DesignApplyService.globalCSSRelativePath],
+                        skippedNotices: applied.skippedNotices)
+                }
+            }
             if markdown != (try? String(contentsOf: designURL, encoding: .utf8)) {
                 try markdown.write(to: designURL, atomically: true, encoding: .utf8)
                 if !applied.writtenFiles.contains(DesignApplyService.designContextRelativePath) {
