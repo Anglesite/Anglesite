@@ -65,6 +65,16 @@ export function validateFeedHtml(html: string, label: string, baseUrl = BASE_URL
   return validateFeedRoots(findRoots(html, baseUrl), label);
 }
 
+/**
+ * Validate the page at a list's address (`/photos/`, `/timeline/`). A site gets the template's list
+ * with its first entry, so before that the owner can have an ordinary page there, and that page is
+ * no feed: it is only validated when it has an h-feed root, like `validateResumeHtml` does.
+ */
+function validateListPage(html: string, label: string): string[] {
+  const roots = findRoots(html);
+  return roots.some((i) => i.type.includes(FEED_TYPE)) ? validateFeedRoots(roots, label) : [];
+}
+
 /** Validate a single entry item's properties — shared by a standalone entry-root page and by
  * each h-entry child of an h-feed. */
 function validateEntryItem(item: Mf2Item, label: string): string[] {
@@ -216,8 +226,8 @@ const entryTypeOf = (dir: string): EntryType =>
 /**
  * Validate every built entry page under `distDir` and assert vocabulary coverage: a collection
  * that has entries has at least one page with that collection's own microformat. A site needs no
- * events and no reviews, and a new one has neither. Also validates the h-feed list pages: each `FEED_COLLECTION_DIRS` collection's own index.html, plus the
- * combined `/timeline/` stream.
+ * events and no reviews, and a new one has neither. Also validates the h-feed list pages: each
+ * `FEED_COLLECTION_DIRS` collection's own index.html, plus the combined `/timeline/` stream.
  *
  * Scanning zero built pages at all is itself reported as a problem rather than silently
  * returning `[]`: this script only ever runs chained after `astro build` (`npm run build`,
@@ -249,7 +259,7 @@ export function validateDist(distDir: string): string[] {
       if (!rel.includes("/")) {
         // The collection's own list page. Feed collections render it as an h-feed of h-entry
         // children (validated below); the rest (e.g. blog/index.html) carry no mf2 at all.
-        if (isFeedCollection) problems.push(...validateFeedHtml(readFileSync(file, "utf8"), label));
+        if (isFeedCollection) problems.push(...validateListPage(readFileSync(file, "utf8"), label));
         continue;
       }
       const roots = findRoots(readFileSync(file, "utf8")); // parse once; reuse below
@@ -277,7 +287,7 @@ export function validateDist(distDir: string): string[] {
 
   try {
     const timelineHtml = readFileSync(timelineFile, "utf8");
-    problems.push(...validateFeedHtml(timelineHtml, "timeline/index.html"));
+    problems.push(...validateListPage(timelineHtml, "timeline/index.html"));
   } catch {
     // dist/timeline/index.html absent — not an error here (mirrors walkHtml's dir-absent case)
   }

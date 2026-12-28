@@ -39,7 +39,7 @@ test("the search-index endpoint iterates SEARCH_INDEX_COLLECTIONS, not bare ENTR
   // Drift guard for the actual wiring: a unit test of buildSearchEntry("blog") passes even when
   // the endpoint never hands blog entries in (which is exactly how #1576's bug shipped).
   const endpoint = readFileSync(
-    join(dirname(fileURLToPath(import.meta.url)), "..", "pages", "mcp-search-index.json.ts"),
+    join(dirname(fileURLToPath(import.meta.url)), "..", "pages", "[index].json.ts"),
     "utf8",
   );
   assert.match(endpoint, /for \(const collection of SEARCH_INDEX_COLLECTIONS\)/);

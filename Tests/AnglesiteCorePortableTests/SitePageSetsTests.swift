@@ -69,7 +69,7 @@ struct SitePageSetsTests {
     func templatePagesAreKnown() throws {
         let kept: Set<String> = [
             "404", "[collection]", "about", "atom.xml", "blog", "feed.json", "index",
-            "indiemark", "mcp-search-index.json", "rss.xml", "sitemap.xml",
+            "indiemark", "[index].json", "rss.xml", "sitemap.xml",
         ]
         func name(_ path: String) -> String { ((path as NSString).lastPathComponent as NSString).deletingPathExtension }
         let sets = Set(SitePageSets.all.flatMap(\.paths).map(name))
@@ -95,9 +95,9 @@ struct SitePageSetsTests {
         defer { try? FileManager.default.removeItem(at: site) }
         try write(Self.note, to: "src/content/notes/hi.md", in: site)
         #expect(try addNeeded(site) == [
-            "src/pages/notes/atom.xml.ts", "src/pages/notes/feed.json.ts", "src/pages/notes/index.astro",
-            "src/pages/notes/rss.xml.ts", "src/pages/timeline/index.astro", ".site-config",
-        ])
+            "src/pages/notes/atom.xml.ts", "src/pages/notes/feed.json.ts", "src/pages/notes/rss.xml.ts",
+            "src/pages/notes/index.astro", "src/pages/timeline/index.astro", ".site-config",
+        ], "the page itself is written after its feeds")
         #expect(try ledger(site) == "blog,notes,timeline")
         #expect(try addNeeded(site).isEmpty, "a second look adds nothing")
     }
@@ -148,6 +148,52 @@ struct SitePageSetsTests {
             sourceDirectory: site, templateDirectory: Self.template, gitCommitBatch: { _, _, _ in "abc" })
         #expect(exists("src/pages/notes/index.astro", in: site))
         #expect(try ledger(site) == "blog,notes,timeline")
+    }
+
+    @Test("pages that the app added and didn't commit before it quit are committed by the next pass")
+    func quitBeforeTheCommit() async throws {
+        let site = try makeSite()
+        defer { try? FileManager.default.removeItem(at: site) }
+        func git(_ arguments: String...) async throws -> String {
+            let result = try await ProcessSupervisor.shared.run(
+                source: "test", executable: URL(fileURLWithPath: "/usr/bin/env"),
+                arguments: ["git", "-c", "user.name=T", "-c", "user.email=t@example.com"] + arguments, currentDirectoryURL: site)
+            #expect(result.exitCode == 0, "\(arguments): \(result.stderr)")
+            return result.stdout
+        }
+        _ = try await git("init", "-q")
+        _ = try await git("add", "-A")
+        _ = try await git("commit", "-q", "-m", "first")
+        try write(Self.note, to: "src/content/notes/hi.md", in: site)
+        #expect(try !addNeeded(site).isEmpty, "the app quits after this")
+        try write("My own work\n", to: "src/pages/timeline/index.astro", in: site)
+        try write("My own work\n", to: "src/pages/notes/mine.md", in: site)
+
+        let commits = Commits()
+        func pass() async {
+            await SitePageSets.addNeededAndCommit(
+                sourceDirectory: site, templateDirectory: Self.template,
+                gitCommitBatch: { _, paths, _ in await commits.add(paths) })
+        }
+        await pass()
+        #expect(await commits.all == [[
+            ".site-config", "src/pages/notes/atom.xml.ts", "src/pages/notes/feed.json.ts",
+            "src/pages/notes/index.astro", "src/pages/notes/rss.xml.ts",
+        ]], "only the app's own files")
+
+        _ = try await git("add", "-A")
+        _ = try await git("commit", "-q", "-m", "second")
+        await pass()
+        #expect(await commits.all.count == 1, "nothing is left to commit")
+    }
+
+    /// The paths of each commit that a pass asked for.
+    private actor Commits {
+        private(set) var all: [[String]] = []
+        func add(_ paths: [String]) -> String? {
+            all.append(paths)
+            return "abc"
+        }
     }
 
     @Test("two passes at once don't leave a set without its files")
