@@ -357,6 +357,7 @@ public actor SiteScaffolder {
             ("DOMAIN_CHOICE", draft.domainChoice.rawValue),
             ("CF_PROJECT_NAME", cfProjectName),
             ("LANG", hostLanguage()),
+            (SitePageSets.timeZoneKey, TimeZone.current.identifier),
         ])
         if draft.domainChoice == .transfer && !draft.domain.isEmpty { values.append(("DOMAIN", draft.domain)) }
         if draft.themeID == CustomTheme.id {

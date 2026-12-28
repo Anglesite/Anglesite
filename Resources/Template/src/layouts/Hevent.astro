@@ -3,6 +3,9 @@ import type { CollectionEntry } from "astro:content";
 import { Schema } from "astro-seo-schema";
 import { entrySchema } from "../lib/schema.ts";
 import { licenseFor } from "../lib/licensing-data.ts";
+import { eventData, eventTimes, machineDate } from "../lib/events.ts";
+import { hasPage } from "../lib/site-pages.ts";
+import { siteTimeZone } from "../../scripts/config.ts";
 import BaseLayout from "./BaseLayout.astro";
 import SyndicationLinks from "../components/SyndicationLinks.astro";
 import DraftBadge from "../components/DraftBadge.astro";
@@ -14,17 +17,11 @@ interface Props {
 }
 
 const { entry } = Astro.props;
-const d = entry.data;
+const d = eventData(entry);
 const canonical = new URL(Astro.url.pathname, Astro.site ?? Astro.url).href;
-const jsonLd = entrySchema("events", entry.data, { url: canonical, site: Astro.site });
+const jsonLd = entrySchema("events", d, { url: canonical, site: Astro.site });
 const license = licenseFor("events");
-// Compute each Date once; pin the locale so static output is deterministic across build hosts.
-const startDate = d.start ? new Date(d.start) : undefined;
-const startISO = startDate?.toISOString();
-const startHuman = startDate?.toLocaleString("en-US");
-const endDate = d.end ? new Date(d.end) : undefined;
-const endISO = endDate?.toISOString();
-const endHuman = endDate?.toLocaleString("en-US");
+const times = eventTimes(d, siteTimeZone());
 ---
 
 <BaseLayout
@@ -38,13 +35,13 @@ const endHuman = endDate?.toLocaleString("en-US");
   <article class="h-event">
     <DraftBadge draft={d.draft} />
     <h1 class="p-name">{d.name}</h1>
-    {/* The permalink (u-url) is unconditional; the dt-start time renders inside it when present. */}
-    <a class="u-url" href={Astro.url.pathname}>
-      {startISO && <time class="dt-start" datetime={startISO}>{startHuman}</time>}
-    </a>
-    {endISO && <time class="dt-end" datetime={endISO}>{endHuman}</time>}
+    <p>
+      <a class="u-url" href={Astro.url.pathname}><time class="dt-start" datetime={machineDate(d.start, d)}>{times.start}</time></a>
+      {d.end && times.end && <>to <time class="dt-end" datetime={machineDate(d.end, d)}>{times.end}</time></>}
+    </p>
     {d.location && <p class="p-location">{d.location}</p>}
     <div class="e-content"><slot /></div>
+    {hasPage("/events/") && <p><a href="/events/">All events</a></p>}
     <LicenseLink license={license} />
     <SyndicationLinks urls={d.syndication} />
     <Interactions canonical={canonical} />
