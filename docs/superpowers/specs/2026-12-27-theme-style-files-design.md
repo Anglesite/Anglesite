@@ -62,6 +62,10 @@ change of theme, and `ThemeLookTests` checks that both give the same files.
   part its own column.
 - **Drawings.** The drawing of the blank site fits in its place by width and by height (`contain`), because a column is
   narrow in a window of 900 pixels.
+- **No picture.** An owner can delete the picture of the first screen. So each rule that puts the words on it, beside it or in
+  a pane starts with `.hero:has(> .hero-image)`, and the words stand alone without it.
+- **Events.** The card of an event has two `.card-body` parts, the date and the place. A theme that puts the parts of a card
+  in one row gives the second one the row below.
 - **Fonts are open.** Each one has the SIL Open Font License or the Apache License, and its text ships beside the file. The
   files hold only the letters of the Latin languages. A font with a reserved name must not be changed under that name, so
   its file is whole.

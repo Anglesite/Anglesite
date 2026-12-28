@@ -286,7 +286,7 @@
         auto;
     }
 
-    :is(.neon-sign + .hero, .hero-text) {
+    :is(.neon-sign + .hero, .hero:has(> .hero-image) > .hero-text) {
       position: relative;
       z-index: 1;
       width: fit-content;

@@ -283,6 +283,7 @@
       .site-header-inner .site-header-name {
         justify-content: center;
         min-height: 4.4rem;
+        font-size: 0.95rem;
         text-align: center;
         overflow-wrap: anywhere;
       }

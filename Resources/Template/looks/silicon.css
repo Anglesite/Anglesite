@@ -295,7 +295,7 @@
       }
     }
 
-    .hero-text {
+    .hero:has(> .hero-image) > .hero-text {
       display: grid;
       grid-template-columns: 1.2fr 1fr;
       column-gap: 2.5rem;
