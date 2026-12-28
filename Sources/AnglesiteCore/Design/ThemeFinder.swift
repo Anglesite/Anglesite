@@ -22,6 +22,9 @@ public struct ThemeFinder: Sendable {
 
     /// The most themes to show: the pick and two others.
     public static let limit = 3
+    /// How many words of each theme the model reads. All the words of 31 themes are too much for the
+    /// on-device model's window. The word search reads them all.
+    private static let wordsInQuestion = 10
     /// The longest description sent to the model, whose whole window is small.
     static let maximumDescriptionLength = 300
 
@@ -129,8 +132,9 @@ public struct ThemeFinder: Sendable {
     private func pickThemes(for text: String, hasLogo: Bool, choose: Chooser) async throws -> [String] {
         let list = themes.compactMap { theme in
             words.looks.first { $0.id == theme.id }.map { look in
-                "\(theme.id): \(theme.name). \(theme.blurb). \(look.letters) letters, \(look.shape.rawValue) and "
-                    + "\(look.weight.rawValue) forms. \(look.words.joined(separator: ", "))"
+                "\(theme.id): \(theme.name). \(look.letters) letters, \(look.shape.rawValue) and "
+                    + "\(look.weight.rawValue) forms. "
+                    + look.words.prefix(Self.wordsInQuestion).joined(separator: ", ")
             }
         }
         let source = hasLogo
