@@ -239,6 +239,24 @@ struct StarterPagesTests {
         }
     }
 
+    @Test("a photo of a real place asks the owner for one of their own, and its text names no place")
+    func realPlaces() throws {
+        let kind = try #require(Self.kinds.first { $0.id == "city" })
+        let starter = try pages(kind)
+        for withPicture in [true, false] {
+            let site = FileManager.default.temporaryDirectory.appendingPathComponent("StarterPages-\(UUID().uuidString)")
+            defer { try? FileManager.default.removeItem(at: site) }
+            _ = try starter.write(into: site, templateDirectory: Self.template, withPicture: withPicture)
+            let note = try String(contentsOf: site.appendingPathComponent("src/owner-notes/index.md"), encoding: .utf8)
+            #expect(note.contains("It shows San Jose City Hall.") == withPicture)
+            let home = try String(contentsOf: site.appendingPathComponent("src/pages/index.astro"), encoding: .utf8)
+            #expect(!home.contains("San Jose"))
+        }
+        for (kind, picture) in try StarterPages.pictures(templateDirectory: Self.template) where picture.shows != nil {
+            #expect(picture.alt.range(of: "San|Santa|Mountain View|Sacramento|Berkeley|Palo Alto|Oakland|California|Mendocino", options: .regularExpression) == nil, "\(kind)")
+        }
+    }
+
     @Test("the app's credits have each photo, with its author and links")
     func photoCredits() throws {
         let credits = try StarterPhotoCredit.load(templateDirectory: Self.template)

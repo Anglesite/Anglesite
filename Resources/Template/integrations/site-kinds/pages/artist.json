@@ -110,7 +110,7 @@
           {"name": "How", "text": "How do you make it, and from what?"},
           {
             "name": "The form",
-            "text": "Your site receives the messages on Cloudflare, free. It works after the first publish."
+            "text": "Your site receives the messages on Cloudflare, free. It works after the first publish. Anglesite then keeps them in the site's folder and in its history."
           }
         ]
       }

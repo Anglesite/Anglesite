@@ -97,7 +97,7 @@
         "items": [
           {
             "name": "The form",
-            "text": "Your site receives the messages on Cloudflare, free. It works after the first publish."
+            "text": "Your site receives the messages on Cloudflare, free. It works after the first publish. Anglesite then keeps them in the site's folder and in its history."
           },
           {"name": "Say when you answer", "text": "Write only the time that you can keep."},
           {

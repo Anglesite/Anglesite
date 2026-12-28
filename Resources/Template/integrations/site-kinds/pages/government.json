@@ -136,7 +136,7 @@
           },
           {
             "name": "The form",
-            "text": "Your site receives the messages on Cloudflare, free. It works after the first publish."
+            "text": "Your site receives the messages on Cloudflare, free. It works after the first publish. Anglesite then keeps them in the site's folder and in its history."
           },
           {"name": "Public records", "text": "A message can be a public record. Say so here, if your law says so."}
         ]
@@ -266,7 +266,7 @@
               "type": "cards",
               "heading": "{tasks}",
               "cards": [
-                {"title": "Pay property tax", "text": "By card, check or in person.", "page": "list"},
+                {"title": "Pay property tax", "text": "How to pay, and by when.", "page": "list"},
                 {"title": "Vote", "text": "Register, find your place, see results.", "page": "list"},
                 {"title": "Get a certificate", "text": "Birth, death or marriage.", "page": "list"},
                 {"title": "Record a deed", "text": "And look up an old one.", "page": "list"},
@@ -339,8 +339,8 @@
                 {"title": "File taxes", "text": "And find your refund.", "page": "list"},
                 {"title": "Get help", "text": "Food, rent, heat and health.", "page": "list"},
                 {"title": "Start a business", "text": "Name, number and permits.", "page": "list"},
-                {"title": "Find a law", "text": "Bills, votes and rules.", "page": "dates"},
-                {"title": "Find an agency", "text": "From A to Z.", "page": "contact"}
+                {"title": "Follow a law", "text": "Hearings and votes.", "page": "dates"},
+                {"title": "Not sure where to go?", "text": "Write to us.", "page": "contact"}
               ]
             },
             {"type": "events", "heading": "{next}", "empty": "{next empty}", "limit": 3},
@@ -409,9 +409,9 @@
                 {"title": "Next bus", "text": "Times for each stop.", "page": "list"},
                 {"title": "See the map", "text": "All routes on one page.", "page": "list"},
                 {"title": "Buy a ticket", "text": "How to pay.", "page": "list"},
-                {"title": "Ride with a wheelchair", "text": "Ramps, lifts and door-to-door rides.", "page": "access"},
+                {"title": "Ride with a wheelchair", "text": "How to ride, and how to ask for help.", "page": "list"},
                 {"title": "Lost something?", "text": "Tell us the route and the time.", "page": "contact"},
-                {"title": "Get alerts", "text": "When something changes.", "page": "news"}
+                {"title": "See alerts", "text": "What changes, and when.", "page": "news"}
               ]
             },
             {"type": "events", "heading": "{next}", "empty": "{next empty}", "limit": 3},
@@ -441,7 +441,8 @@
         {"name": "Route 12, Harbor", "price": "$2", "text": "Every 15 minutes, 5 AM to midnight."},
         {"name": "Route 4, Hospital", "price": "$2", "text": "Every 30 minutes, 6 AM to 10 PM."},
         {"name": "Day pass", "price": "$5", "text": "All routes, one day."},
-        {"name": "Under 18 and over 65", "price": "Free", "text": "Show a card."}
+        {"name": "Under 18 and over 65", "price": "Free", "text": "Show a card."},
+        {"name": "Ride with a wheelchair", "text": "Which buses have a ramp, and whom to call before the first ride."}
       ],
       "events": [
         {"name": "Transit board", "location": "Main station", "inDays": 9, "hour": 17, "hours": 2},
@@ -479,8 +480,8 @@
               "type": "cards",
               "heading": "{tasks}",
               "cards": [
-                {"title": "Pay a bill", "text": "Card, bank or cash.", "page": "list"},
-                {"title": "Report an outage", "text": "Power, water or internet.", "page": "news"},
+                {"title": "Pay a bill", "text": "How to pay, and by when.", "page": "list"},
+                {"title": "Report an outage", "text": "Tell us what is off, and where.", "page": "contact"},
                 {"title": "Start or stop service", "text": "When you move.", "page": "list"},
                 {"title": "Pickup days", "text": "Trash, recycling and yard waste.", "page": "list"},
                 {"title": "What goes where", "text": "Batteries, paint, glass, plastic.", "page": "list"},
@@ -635,7 +636,7 @@
               "type": "cards",
               "heading": "{tasks}",
               "cards": [
-                {"title": "Find a book", "text": "Search the shelves.", "page": "list"},
+                {"title": "Find a book", "text": "How to look for one.", "page": "list"},
                 {"title": "Get a card", "text": "What to bring.", "page": "list"},
                 {"title": "Read on your phone", "text": "E-books and audiobooks.", "page": "list"},
                 {"title": "Reserve a room", "text": "For a group.", "page": "list"},
@@ -688,7 +689,8 @@
         "dates": "Calendar",
         "next": "Next dates",
         "next empty": "The next dates will be here soon.",
-        "dates line": "Holidays, tests and meetings."
+        "dates line": "Holidays, tests and meetings.",
+        "ask line": "What is it about? Please leave out your child's name, and write nothing about health."
       },
       "pages": [
         {
@@ -711,12 +713,12 @@
               "type": "cards",
               "heading": "{tasks}",
               "cards": [
-                {"title": "Report an absence", "text": "Whom to tell, and by when.", "page": "contact"},
+                {"title": "Report an absence", "text": "Whom to tell, and by when.", "page": "list"},
                 {"title": "See the calendar", "text": "Holidays, tests, trips.", "page": "dates"},
                 {"title": "Today's lunch", "text": "Menu, prices and allergies.", "page": "list"},
                 {"title": "Find the bus", "text": "Routes, stops and times.", "page": "list"},
                 {"title": "Join the school", "text": "Dates and papers.", "page": "list"},
-                {"title": "Find your school", "text": "By your address.", "page": "contact"}
+                {"title": "Find your school", "text": "Which one is yours.", "page": "list"}
               ]
             },
             {"type": "events", "heading": "{next}", "empty": "{next empty}", "limit": 3},
@@ -746,7 +748,8 @@
         {"name": "Lunch", "price": "$2.75", "text": "Rice, beans, orange."},
         {"name": "Free lunch", "price": "Free", "text": "Ask the office. Nobody else sees it."},
         {"name": "Bus", "price": "Free", "text": "Two stops for each route."},
-        {"name": "Join", "price": "Free", "text": "Bring proof of age, address and vaccines."}
+        {"name": "Join", "price": "Free", "text": "Bring proof of age, address and vaccines."},
+        {"name": "Absence", "price": "Before 8:30 AM", "text": "Call the office of the school, or write to it."}
       ],
       "events": [
         {"name": "No school", "location": "Holiday", "inDays": 9, "hour": 12, "hours": 2},
@@ -792,8 +795,8 @@
                 {"title": "Can I burn today?", "text": "See the rule for today.", "page": "news"},
                 {"title": "Get a permit", "text": "Fires, fireworks and big tents.", "page": "list"},
                 {"title": "Ask for an inspection", "text": "For a shop, a rental or a new stove.", "page": "list"},
-                {"title": "Visit the station", "text": "Schools, birthdays, curious adults.", "page": "contact"},
-                {"title": "Join us", "text": "As a volunteer.", "page": "dates"}
+                {"title": "Visit the station", "text": "Ask us for a day.", "page": "contact"},
+                {"title": "Join us", "text": "Ask us how.", "page": "contact"}
               ]
             },
             {"type": "events", "heading": "{next}", "empty": "{next empty}", "limit": 3},
@@ -863,13 +866,9 @@
                 {"title": "Report something", "text": "Theft, damage or a lost thing.", "page": "contact"},
                 {"title": "Get a copy of a report", "text": "For your insurance.", "page": "list"},
                 {"title": "Traffic and parking", "text": "Pay or question a ticket.", "page": "list"},
-                {
-                  "title": "Praise or complain",
-                  "text": "About an officer. You can leave out your name.",
-                  "page": "contact"
-                },
+                {"title": "Praise or complain", "text": "About an officer.", "page": "contact"},
                 {"title": "See the numbers", "text": "Calls, stops and use of force.", "page": "news"},
-                {"title": "Get safe help", "text": "For violence at home or stalking.", "page": "contact"}
+                {"title": "Come and talk", "text": "Meet us, and ask.", "page": "dates"}
               ]
             },
             {"type": "events", "heading": "{next}", "empty": "{next empty}", "limit": 3},
@@ -886,6 +885,10 @@
               {
                 "name": "Something urgent?",
                 "text": "A closed road, no water: say it at the top of this page, with the date and the hour."
+              },
+              {
+                "name": "Violence at home",
+                "text": "Say on this page whom to call, day and night. Give a number, not a form: somebody else may read the answer."
               },
               {
                 "name": "Replace the samples",

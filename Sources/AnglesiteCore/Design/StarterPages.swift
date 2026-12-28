@@ -84,6 +84,9 @@ public struct StarterPages: Sendable, Equatable {
     struct Picture: Sendable, Equatable, Decodable {
         /// What the photo shows, for people who can't see it.
         let alt: String
+        /// The real place that people can recognize on the photo, such as a city hall. The owner's
+        /// note then asks for one of their own.
+        var shows: String?
         let title: String
         let author: String
         let license: String
@@ -301,7 +304,10 @@ public struct StarterPages: Sendable, Equatable {
         let picture = withPicture ? picture : nil
         for page in pages.map({ $0.path == "/" ? $0.with(headline: headline, blurb: blurb) : $0 }) where !page.sections.isEmpty {
             files["src/pages/\(Self.fileName(of: page)).astro"] = render(page, picture: picture)
-            if let note = page.note { files["src/owner-notes/\(Self.fileName(of: page)).md"] = Self.render(note) }
+            if let note = page.note {
+                let place = page.path == "/" ? picture?.shows : nil
+                files["src/owner-notes/\(Self.fileName(of: page)).md"] = Self.render(note, place: place)
+            }
         }
         for (index, item) in items.enumerated() {
             files["src/content/items/\(Self.slug(item.name)).md"] = Self.render(item, order: index + 1)
@@ -493,8 +499,9 @@ public struct StarterPages: Sendable, Equatable {
         return ["<p class=\"actions\">\(links.joined(separator: " "))</p>"]
     }
 
-    private static func render(_ note: Note) -> String {
-        let items = note.items.map { "- **\($0.name)** \($0.text)" }
+    private static func render(_ note: Note, place: String?) -> String {
+        let photo = place.map { ["- **Change the photo** It shows \($0). Put one of your own place there before you publish."] } ?? []
+        let items = photo + note.items.map { "- **\($0.name)** \($0.text)" }
         return "---\ntitle: \(json(note.title))\n---\n\n" + items.joined(separator: "\n") + "\n"
     }
 

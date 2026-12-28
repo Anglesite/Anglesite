@@ -18,8 +18,7 @@
     "daily": "Families",
     "daily text": "What families ask for each week will be here soon.",
     "daily line": "What families ask for each week.",
-    "hours": "Hours and address",
-    "ask2": "Write to us"
+    "hours": "Hours and address"
   },
   "pages": [
     {
@@ -117,7 +116,7 @@
           },
           {
             "name": "The form",
-            "text": "Your site receives the messages on Cloudflare, free. It works after the first publish."
+            "text": "Your site receives the messages on Cloudflare, free. It works after the first publish. Anglesite then keeps them in the site's folder and in its history."
           }
         ]
       }
@@ -215,7 +214,7 @@
       "events": [
         {
           "name": "Spring classes start",
-          "location": "You can join until January 22",
+          "location": "You can still join",
           "inDays": 9,
           "hour": 12,
           "hours": 2

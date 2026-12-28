@@ -145,7 +145,7 @@
           },
           {
             "name": "The form",
-            "text": "Your site receives the messages on Cloudflare, free. It works after the first publish."
+            "text": "Your site receives the messages on Cloudflare, free. It works after the first publish. Anglesite then keeps them in the site's folder and in its history."
           },
           {"name": "Say when you answer", "text": "Write only the time that you can keep."}
         ]
@@ -173,7 +173,7 @@
           },
           {
             "name": "This site",
-            "text": "It has no ads and no trackers, if you don't add them. The form's messages are on your own Cloudflare account."
+            "text": "It has no ads and no trackers, if you don't add them. The form's messages come to your own Cloudflare account. When you open the site in Anglesite, they move into the site's folder on your Mac. They stay in its history and its backup, also after you delete one."
           },
           {"name": "Ask somebody", "text": "Anglesite can't tell you if you meet the law. Somebody who knows it can."}
         ]
@@ -284,7 +284,7 @@
         "go": "Book a ride",
         "ask": "Book a ride",
         "urgent": "In an emergency",
-        "ask line": "Which day, from where to where, and with a wheelchair? Please write nothing about your health here."
+        "ask line": "Which day, and how do we reach you? We ask about the rest later. Please write nothing about your health here."
       },
       "items": [
         {"name": "Emergency", "price": "Always", "text": "For the north side of the county."},

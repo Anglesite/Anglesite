@@ -96,6 +96,7 @@
   },
   "mall-or-entertainment-district": {
     "alt": "A street for walking, with trees and shops",
+    "shows": "Santana Row in San Jose",
     "title": "Santana Row (534642844)",
     "author": "Architecture, Food & One Little Beautiful Girl from USA",
     "license": "CC BY-SA 2.0",
@@ -144,6 +145,7 @@
   },
   "food-truck": {
     "alt": "A lit food truck at night, with people in front",
+    "shows": "a real food truck",
     "title": "Taco El Gallito taco truck",
     "author": "SWF Photography from United States",
     "license": "CC BY-SA 2.0",
@@ -865,7 +867,8 @@
     "source": "https://commons.wikimedia.org/wiki/File:Skye_Massage_Table_.jpg"
   },
   "university": {
-    "alt": "The bell tower of the University of California, Berkeley",
+    "alt": "A bell tower on a campus",
+    "shows": "the University of California, Berkeley",
     "title": "UCBerkeleyCampus",
     "author": "brainchildvn on Flickr",
     "license": "CC BY 2.0",
@@ -882,6 +885,7 @@
   },
   "high-school": {
     "alt": "A school with a tower and a red tile roof",
+    "shows": "a high school in Palo Alto",
     "title": "Palo Alto High School",
     "author": "David Sawyer",
     "license": "CC BY-SA 2.0",
@@ -1093,6 +1097,7 @@
   },
   "museum": {
     "alt": "A light museum hall with bronze statues",
+    "shows": "the Legion of Honor in San Francisco",
     "title": "Bretteville Spreckels Gallery, Legion of Honor",
     "author": "Frank Schulenburg",
     "license": "CC BY-SA 4.0",
@@ -1101,6 +1106,7 @@
   },
   "movie-theater": {
     "alt": "The gold ceiling of an old movie palace",
+    "shows": "the Paramount Theatre in Oakland",
     "title": "Paramount Theatre interior 1, Oakland, CA",
     "author": "Brian",
     "license": "CC BY 2.0",
@@ -1109,6 +1115,7 @@
   },
   "theater": {
     "alt": "A theater stage with a red curtain",
+    "shows": "the Fox Oakland Theater",
     "title": "Fox Oakland Theater interior",
     "author": "ECTran71",
     "license": "CC BY-SA 4.0",
@@ -1117,6 +1124,7 @@
   },
   "roadside-attraction": {
     "alt": "The way through a giant redwood tree",
+    "shows": "the Chandelier Tree in California",
     "title": "Chandelier Drive-Thru Tree, California",
     "author": "Tony Webster from Minneapolis, Minnesota, United States",
     "license": "CC BY-SA 2.0",
@@ -1202,7 +1210,8 @@
     "source": "https://commons.wikimedia.org/wiki/File:Working_on_a_planning_session_with_stationery_items,_notebook,_and_colorful_pencils_on_a_wooden_desk.jpg"
   },
   "faith-group": {
-    "alt": "A white church above the cliffs of Mendocino",
+    "alt": "A white church above the sea",
+    "shows": "a church in Mendocino",
     "title": "Mendocino coast, late sunset",
     "author": "Nelson Minar",
     "license": "CC BY-SA 2.0",
@@ -1273,7 +1282,8 @@
     "source": "https://commons.wikimedia.org/wiki/File:Temescal_Community_Garden.jpg"
   },
   "city": {
-    "alt": "The round hall in front of San Jose City Hall",
+    "alt": "A round glass hall in front of a tall building",
+    "shows": "San Jose City Hall",
     "title": "SJ City Hall Rotunda",
     "author": "JaGa",
     "license": "CC BY-SA 4.0",
@@ -1281,7 +1291,8 @@
     "source": "https://commons.wikimedia.org/wiki/File:SJ_City_Hall_Rotunda.jpg"
   },
   "county": {
-    "alt": "Hills and a lake in Santa Clara County",
+    "alt": "Hills and a lake",
+    "shows": "a park in Santa Clara County",
     "title": "USA-San Jose-Almaden Quicksilver Park-Almaden Reservoir",
     "author": "Eugene Zelenko",
     "license": "CC BY-SA 4.0",
@@ -1289,7 +1300,8 @@
     "source": "https://commons.wikimedia.org/wiki/File:USA-San_Jose-Almaden_Quicksilver_Park-Almaden_Reservoir.jpg"
   },
   "state": {
-    "alt": "The State Capitol in Sacramento, between palm trees",
+    "alt": "A state capitol between palm trees",
+    "shows": "the State Capitol in Sacramento",
     "title": "California State Capitol from Capitol Mall - Sacramento",
     "author": "Tony Webster from Minneapolis, Minnesota, United States",
     "license": "CC BY-SA 2.0",
@@ -1298,6 +1310,7 @@
   },
   "transit": {
     "alt": "A light rail station",
+    "shows": "a light rail station in Santa Clara",
     "title": "Great America VTA station",
     "author": "Mitchazenia",
     "license": "CC BY-SA 4.0",
@@ -1306,6 +1319,7 @@
   },
   "utility": {
     "alt": "A white water tower",
+    "shows": "a water tower in San Jose",
     "title": "USA-San Jose-Agnews Developmental Center-Water Tower-3",
     "author": "EugeneZelenko",
     "license": "CC BY-SA 4.0",
@@ -1314,6 +1328,7 @@
   },
   "parks-and-recreation": {
     "alt": "Shoreline Lake after sunset",
+    "shows": "Shoreline Park in Mountain View",
     "title": "Early Lake Reflection Shoreline Park Mountain View, California",
     "author": "John Loo",
     "license": "CC BY 2.0",
@@ -1321,7 +1336,8 @@
     "source": "https://commons.wikimedia.org/wiki/File:Early_Lake_Reflection_Shoreline_Park_Mountain_View,_California.jpg"
   },
   "library": {
-    "alt": "The public library in Mountain View",
+    "alt": "The front of a public library",
+    "shows": "the public library in Mountain View",
     "title": "City of Mountain View Public Library exterior",
     "author": "Runner1928",
     "license": "CC BY-SA 3.0",
@@ -1330,6 +1346,7 @@
   },
   "school-district": {
     "alt": "An empty school yard with trees",
+    "shows": "a high school in San Jose",
     "title": "LynbrookHighSchoolSanJoseCalifornia",
     "author": "DanielPenfield",
     "license": "CC BY-SA 4.0",
@@ -1338,6 +1355,7 @@
   },
   "fire-department": {
     "alt": "A fire station with two large doors",
+    "shows": "a real fire station",
     "title": "Fire Station 33 Closed (cropped)",
     "author": "Don DeBold from San Jose, CA, USA",
     "license": "CC BY 2.0",
@@ -1346,6 +1364,7 @@
   },
   "police": {
     "alt": "Police cars on a wide street",
+    "shows": "cars of the San Jose police",
     "title": "San Jose Police Ford CVPIs x4",
     "author": "Jasson Steffan",
     "license": "CC BY-SA 2.0",

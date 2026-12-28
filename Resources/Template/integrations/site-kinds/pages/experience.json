@@ -13,7 +13,7 @@
     "find": "Hours and Directions",
     "visit line": "When we are open, and the way here.",
     "ask": "Bring a group",
-    "ask line": "Which day, how many people, and what does somebody in your group need?",
+    "ask line": "Which day, and how many people?",
     "about": "This place has a story. You can read it here soon.",
     "about line": "The story of this place."
   },
@@ -100,7 +100,7 @@
           {"name": "Directions", "text": "The link opens in Apple Maps. Your site loads no map from another company."},
           {
             "name": "The form",
-            "text": "Your site receives the messages on Cloudflare, free. It works after the first publish."
+            "text": "Your site receives the messages on Cloudflare, free. It works after the first publish. Anglesite then keeps them in the site's folder and in its history."
           }
         ]
       }
