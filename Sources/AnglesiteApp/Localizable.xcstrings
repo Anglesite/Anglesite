@@ -6328,6 +6328,9 @@
     "Open Cloudflare Domains" : {
 
     },
+    "Open Cloudflare's transfer page" : {
+
+    },
     "Open Community Anyway" : {
 
     },
@@ -9933,6 +9936,9 @@
 
     },
     "You can go back to your last 100 publishes." : {
+
+    },
+    "You can leave the domain with the company you bought it from. If you'd rather pay Cloudflare each year, move it there after your site opens at this address. Cloudflare charges for the move, which usually adds one year, and gives no refunds." : {
 
     },
     "You can still apply this design as it is." : {
