@@ -8,7 +8,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { THEMES, THEME_RECORDS } from "./themes";
 import themesData from "./themes.json";
-import { readFileSync } from "node:fs";
+import { readdirSync, readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { CONTRAST_AA, contrastRatio, parseOpaqueColor } from "./a11y-validate";
@@ -100,5 +100,27 @@ test("pack entries are complete: category, thumbnail, and credit are all present
       assert.ok(theme.credit?.name && theme.credit?.url && theme.credit?.license,
         `${theme.id}: pack entry missing credit name/url/license`);
     }
+  }
+});
+
+// A theme's primary can be light in dark mode, so white words on it are not always easy to read.
+test("the words on a button that is filled with the primary follow the primary", () => {
+  const css = readFileSync(join(TEMPLATE_ROOT, "src/styles/global.css"), "utf8");
+  const limit = Number(/clamp\(0, \(([\d.]+) - y\) \* \d+, 1\)/.exec(css)?.[1]);
+  // At the limit, where both are at their worst: white on it, and black on it.
+  assert.ok(1.05 / (limit + 0.05) >= CONTRAST_AA, `white on a luminance of ${limit}`);
+  assert.ok((limit + 0.05) / 0.05 >= CONTRAST_AA, `black on a luminance of ${limit}`);
+
+  const folder = join(TEMPLATE_ROOT, "integrations/components");
+  const filled = readdirSync(folder, { recursive: true, encoding: "utf8" })
+    .filter((name) => name.endsWith(".astro"))
+    .flatMap((name) =>
+      [...readFileSync(join(folder, name), "utf8").matchAll(/\{([^{}]*background(?:-color)?:\s*var\(--color-primary[^{}]*)\}/g)].map(
+        ([, rule]) => ({ name, rule }),
+      ),
+    );
+  assert.ok(filled.length >= 8, `${filled.length} filled buttons`);
+  for (const { name, rule } of filled) {
+    assert.match(rule!, /[\s;]color:\s*var\(--color-on-primary, #fff\)/, name);
   }
 });
