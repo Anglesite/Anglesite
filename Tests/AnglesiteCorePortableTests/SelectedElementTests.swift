@@ -118,7 +118,7 @@ struct SelectedElementTests {
 
     @Test("the word for the selection, or its own tag in its own file, means the selected element", arguments: [
         ("selected", "x"), ("'selected'", ""), ("This", ""), ("", ""), ("h1", "src/pages/index.astro"),
-        ("main > h1.title", "src/pages/index.astro"),
+        ("`H1`", "src/pages/index.astro"),
     ])
     func targets(selector: String, file: String) {
         #expect(SelectedElementEdit.targets(Self.h1, selector: selector, filePath: file))
@@ -126,7 +126,8 @@ struct SelectedElementTests {
 
     @Test("another element or another page is not the selected element", arguments: [
         ("h2", "src/pages/index.astro"), ("h1", "src/pages/about.astro"), ("h1 > span", "src/pages/index.astro"),
-        ("h", "src/pages/index.astro"),
+        ("h", "src/pages/index.astro"), ("h1:nth-of-type(3)", "src/pages/index.astro"),
+        ("h1.footer-note", "src/pages/index.astro"), ("main > h1", "src/pages/index.astro"), ("h1#other", "src/pages/index.astro"),
     ])
     func otherTargets(selector: String, file: String) {
         #expect(!SelectedElementEdit.targets(Self.h1, selector: selector, filePath: file))
@@ -136,12 +137,13 @@ struct SelectedElementTests {
     func attributes() {
         #expect(SelectedElementEdit.attribute(from: "alt=A red bicycle") == .attribute(name: "alt", value: "A red bicycle"))
         #expect(SelectedElementEdit.attribute(from: #"href = "/a?b=c""#) == .attribute(name: "href", value: "/a?b=c"))
+        #expect(SelectedElementEdit.attribute(from: "xlink:href=#leaf") == .attribute(name: "xlink:href", value: "#leaf"))
         #expect(SelectedElementEdit.attribute(from: "alt=") == .attribute(name: "alt", value: ""))
     }
 
     @Test("refuses an attribute that can run code, or that isn't one", arguments: [
         "onclick=alert(1)", "ONLOAD=x", "style=color:red", "srcdoc=<b>", "href=javascript:alert(1)",
-        "href= java\tscript:alert(1)", "href=data:text/html,x", "A red bicycle", "=x", "a b=c",
+        "href= java\tscript:alert(1)", "href=data:text/html,x", "set:html=<b>x</b>", "class:list=a", "client:load=", "is:inline=", "A red bicycle", "=x", "a b=c",
     ])
     func badAttributes(value: String) {
         #expect(SelectedElementEdit.attribute(from: value) == nil)
@@ -182,5 +184,46 @@ struct SelectedElementTests {
         #expect(stamp.selection.current == Self.h1)
         stamp.set(UUID())
         #expect(stamp.selection.current == nil)
+    }
+
+    @Test("a turn knows the element after its own changes, and not after anyone else's")
+    func ownChanges() {
+        func heading(_ text: String) -> SelectedElement { SelectedElement(id: "n1", file: "a.astro", tag: "h1", text: text) }
+        let turn = AssistantTurnSelection(heading("Hi"))
+        #expect(turn.isKnown(heading("Hi"), onPage: heading("Hi")))
+        #expect(!turn.isKnown(heading("Hi"), onPage: heading("Hello")))
+        turn.didChange(to: heading("Hello"))
+        #expect(turn.current == heading("Hello"))
+        #expect(turn.isKnown(heading("Hi"), onPage: heading("Hello")))
+        #expect(!turn.isKnown(heading("Hi"), onPage: heading("Typed by the owner")))
+        #expect(!turn.isKnown(heading("Hi"), onPage: nil))
+        // The next message starts from what the page has then. An older suggestion doesn't fit it.
+        turn.set(heading("Hello"))
+        #expect(!turn.isKnown(heading("Hi"), onPage: heading("Hello")))
+    }
+
+    // MARK: - The owner's code
+
+    @Test("an attribute that is text can be set, and so can a new one", arguments: [
+        #"<h1 class="title">Hi</h1>"#, "<h1>Hi {name}</h1>", "<img alt='{x}' class=title />", "<h1 hidden class>Hi</h1>",
+        "<h1 title={name} class = \"a > b\">Hi</h1>", "<br/>",
+    ])
+    func literalClass(markup: String) {
+        #expect(AstroMarkup.canSetAttribute("class", onTagOf: markup))
+    }
+
+    @Test("an attribute that is the owner's code can't be set", arguments: [
+        "<h1 class={cls}>Hi</h1>", #"<h1 id="a" class={ok ? "a}" : 'b'}>Hi</h1>"#, "<h1 class=`a ${b}`>Hi</h1>", "<h1 {class}>Hi</h1>",
+        "<h1 {...props}>Hi</h1>", "<h1 class:list={[a, b]}>Hi</h1>", "<h1 title={`a ${b}`}>Hi</h1>", "<h1 class=", "Hi", "",
+    ])
+    func dynamicClass(markup: String) {
+        #expect(!AstroMarkup.canSetAttribute("class", onTagOf: markup))
+    }
+
+    @Test("the code of one attribute doesn't stop another")
+    func otherDynamicAttribute() {
+        let markup = #"<a href={url} class="link">Go</a>"#
+        #expect(!AstroMarkup.canSetAttribute("href", onTagOf: markup))
+        #expect(AstroMarkup.canSetAttribute("title", onTagOf: markup))
     }
 }

@@ -733,11 +733,32 @@ extension WYSIWYGCanvasControllerTests {
         return BlockModel(path: "src/pages/index.astro", version: "v0", rootIds: ["n1"], blocks: ["n1": heading])
     }
 
+    /// A canvas whose site answers with `markup` for the heading's source, and with a page that has a
+    /// rule for each of `ruleSelectors`.
+    private static func canvas(
+        _ page: BlockModel, transport: any WYSIWYGHostTransport, markup: String, ruleSelectors: [String] = []
+    ) -> WYSIWYGCanvasController {
+        let controller = WYSIWYGCanvasController(initialModel: page, transport: transport)
+        let rules = ruleSelectors.enumerated().map { index, selector in
+            #"{"selector":"\#(selector)","media":null,"span":[\#(index * 10),\#(index * 10 + 9)],"declarations":[]}"#
+        }
+        let model = """
+        {"version":"\(page.version)","path":"\(page.path)","template":{"id":"n0","kind":"fragment"},
+         "frontmatter":null,"styles":[\(rules.joined(separator: ","))],"clientScript":null}
+        """
+        controller.nodeSourceClient = ComponentModelClient(toolCaller: { name, _ in
+            let source = try JSONEncoder().encode(["markup": markup])
+            let text = name == "get_node_source" ? String(decoding: source, as: UTF8.self) : model
+            return MCPClient.ToolCallResult(content: [.init(type: "text", text: text)], isError: false)
+        })
+        return controller
+    }
+
     @Test("a style gives the element a class of its own, then a rule for that class, and no undo step")
     func styleAddsOwnClassAndRule() async throws {
         let page = Self.page(class: "title")
         let transport = FakeInvertibleTransport(model: page)
-        let controller = WYSIWYGCanvasController(initialModel: page, transport: transport)
+        let controller = Self.canvas(page, transport: transport, markup: #"<h1 class="title">Hello</h1>"#)
         var undoSteps = 0
         controller.addOpAppliedListener { _, _, _ in undoSteps += 1 }
 
@@ -755,14 +776,33 @@ extension WYSIWYGCanvasControllerTests {
         #expect(undoSteps == 0)
     }
 
-    @Test("a second style uses the class that the element has")
-    func styleReusesOwnClass() async {
+    @Test("a second style changes the rule of the class that the element has")
+    func styleReusesOwnClass() async throws {
         let page = Self.page(class: "ang-1a2b3c")
         let transport = FakeInvertibleTransport(model: page)
-        let controller = WYSIWYGCanvasController(initialModel: page, transport: transport)
+        let controller = Self.canvas(
+            page, transport: transport, markup: #"<h1 class="ang-1a2b3c">Hello</h1>"#, ruleSelectors: ["h1", ".ang-1a2b3c"])
         #expect(await controller.submitStyle(blockId: "n1", property: "color", value: "blue"))
         #expect(controller.model.blocks["n1"]?.props["class"] == .string("ang-1a2b3c"))
-        #expect(transport.replayed.count == 1)
+        #expect(transport.replayed.map(\.op) == [EditMessage.Op.setStyleProperty])
+        guard case .object(let component)? = transport.replayed.first?.component else {
+            Issue.record("expected an object"); return
+        }
+        #expect(component["ruleSpan"] == .array([.int(10), .int(19)]))
+    }
+
+    @Test("a class or an attribute that is the owner's code is never written over", arguments: [
+        "<h1 class={cls}>Hello</h1>", "<h1 {...props}>Hello</h1>",
+    ])
+    func keepsExpressions(markup: String) async {
+        // The page model gives an expression as text, the same as a quoted value.
+        let page = Self.page(class: "cls")
+        let transport = FakeInvertibleTransport(model: page)
+        let controller = Self.canvas(page, transport: transport, markup: markup)
+        #expect(await !controller.submitStyle(blockId: "n1", property: "color", value: "blue"))
+        #expect(await !controller.submitAttribute(blockId: "n1", name: "class", value: "big"))
+        #expect(controller.model == page)
+        #expect(transport.replayed.isEmpty)
     }
 
     @Test("a style that the site refuses leaves no class behind")
@@ -770,7 +810,7 @@ extension WYSIWYGCanvasControllerTests {
         let page = Self.page(class: "title")
         let transport = FakeInvertibleTransport(model: page)
         transport.nextApplyServerInverseResult = .rejected(reason: .hostError, message: "no", freshModel: nil)
-        let controller = WYSIWYGCanvasController(initialModel: page, transport: transport)
+        let controller = Self.canvas(page, transport: transport, markup: #"<h1 class="title">Hello</h1>"#)
         #expect(await !controller.submitStyle(blockId: "n1", property: "color", value: "blue"))
         #expect(controller.model.blocks["n1"]?.props["class"] == .string("title"))
     }
@@ -778,7 +818,7 @@ extension WYSIWYGCanvasControllerTests {
     @Test("an attribute is one undoable edit, and the assistant then sees it")
     func attribute() async {
         let page = Self.page(class: nil)
-        let controller = WYSIWYGCanvasController(initialModel: page, transport: StubWYSIWYGHostTransport(model: page))
+        let controller = Self.canvas(page, transport: StubWYSIWYGHostTransport(model: page), markup: "<h1>Hello</h1>")
         var undoSteps = 0
         controller.addOpAppliedListener { _, _, _ in undoSteps += 1 }
         #expect(await controller.submitAttribute(blockId: "n1", name: "id", value: "top"))

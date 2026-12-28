@@ -13,14 +13,13 @@ enum SelectedElementEdit: Equatable, Sendable {
 
     /// Whether the model means the selected element. A message sent with an element selected can
     /// still be about another one ("change the title on the About page"), and a wrong guess would
-    /// change the selection instead. So a tag counts only together with the selection's own file.
+    /// change the selection instead. So a tag counts only alone, and together with the selection's own
+    /// file: `p:nth-of-type(3)` is another paragraph.
     static func targets(_ element: SelectedElement, selector: String, filePath: String) -> Bool {
         let selector = selector.trimmingCharacters(in: CharacterSet(charactersIn: " \n\t\"'`")).lowercased()
         if selectors.contains(selector) { return true }
-        guard filePath.trimmingCharacters(in: .whitespacesAndNewlines) == element.file else { return false }
-        // The tag of the last part of a selector: `h1` in `main > h1.title`.
-        let last = selector.split { " >+~".contains($0) }.last ?? ""
-        return last.prefix { $0.isLetter || $0.isNumber || $0 == "-" } == element.tag.lowercased()
+        return selector == element.tag.lowercased()
+            && filePath.trimmingCharacters(in: .whitespacesAndNewlines) == element.file
     }
 
     /// Reads "alt=A red bicycle". `nil` when it isn't one, or when the attribute can run code.
@@ -29,6 +28,8 @@ enum SelectedElementEdit: Equatable, Sendable {
               let first = name.first, first.isLetter,
               name.allSatisfy({ $0.isASCII && ($0.isLetter || $0.isNumber || "-_:".contains($0)) }),
               !name.lowercased().hasPrefix("on"), !["style", "srcdoc"].contains(name.lowercased()),
+              // Astro runs the others itself: `set:html` puts its value on the page as HTML.
+              !name.contains(":") || name.hasPrefix("xlink:") || name.hasPrefix("xml:"),
               !runsCode(value)
         else { return nil }
         return .attribute(name: name, value: value)
@@ -83,6 +84,9 @@ enum SelectedElementReply {
         + "Ask the owner to select the text itself."
     static let badAttribute =
         "That isn't an attribute I can set. Write it as name=value, for example alt=A red bicycle. Nothing was changed."
+    static let dynamicAttribute =
+        "The page's own code decides that part of the selected element, so I can't change it from chat. "
+        + "Nothing was changed. The owner can change it in the code editor."
     static let badStyle =
         "That isn't a style I can set. Write one declaration, for example color: blue. Nothing was changed."
     static let componentStyle =

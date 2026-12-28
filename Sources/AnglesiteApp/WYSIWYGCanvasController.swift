@@ -1154,8 +1154,18 @@ extension WYSIWYGCanvasController: WYSIWYGBlockTextAccess {
 
     func element(_ id: String) async -> SelectedElement? { model.selectedElement(id) }
 
+    func canSetAttribute(blockId: String, name: String) async -> Bool {
+        let version = model.version
+        guard let nodeSourceClient,
+              let source = try? await nodeSourceClient.fetchNodeSource(
+                path: model.path, nodeId: blockId, baseVersion: version),
+              model.version == version
+        else { return false }
+        return AstroMarkup.canSetAttribute(name, onTagOf: source.markup)
+    }
+
     func submitAttribute(blockId: String, name: String, value: String) async -> Bool {
-        guard let node = model.blocks[blockId] else { return false }
+        guard await canSetAttribute(blockId: blockId, name: name), let node = model.blocks[blockId] else { return false }
         let result = await submit(.setProp(
             blockId: blockId, propName: name, value: .string(value), previousValue: node.props[name] ?? .null))
         if case .applied = result { return true }
@@ -1168,12 +1178,18 @@ extension WYSIWYGCanvasController: WYSIWYGBlockTextAccess {
     /// Both edits go through `apply(_:)`, which registers no undo step. The chat's suggestion takes a
     /// snapshot of the page's file, and that is the one ⌘Z step.
     func submitStyle(blockId: String, property: String, value: String) async -> Bool {
-        guard let node = model.blocks[blockId], model.selectedElement(blockId)?.isPlainElement == true else { return false }
+        guard model.selectedElement(blockId)?.isPlainElement == true,
+              await canSetAttribute(blockId: blockId, name: "class"), let node = model.blocks[blockId]
+        else { return false }
         let previous = node.props["class"] ?? .null
         let marker: String
         var addedMarker = false
+        var rule: ComponentModel.StyleRule?
         if let own = model.ownStyleClass(of: blockId) {
             marker = own
+            guard let page = try? await nodeSourceClient?.fetch(path: model.path), page.version == model.version
+            else { return false }
+            rule = page.styles.last { $0.selector == ".\(own)" && $0.media == nil }
         } else {
             marker = BlockModel.newStyleClass()
             let classes: String
@@ -1187,12 +1203,18 @@ extension WYSIWYGCanvasController: WYSIWYGBlockTextAccess {
             else { return false }
             addedMarker = true
         }
-        let rule = ComponentStyleEditBuilder.addStyleRule(
-            id: UUID().uuidString, path: model.path, baseVersion: model.version, selector: ".\(marker)", media: nil,
-            declarations: [(property: property, value: value)])
+        let edit = if let rule {
+            ComponentStyleEditBuilder.setStyleProperty(
+                id: UUID().uuidString, path: model.path, baseVersion: model.version,
+                ruleSpan: [rule.span.start, rule.span.end], property: property, value: value)
+        } else {
+            ComponentStyleEditBuilder.addStyleRule(
+                id: UUID().uuidString, path: model.path, baseVersion: model.version, selector: ".\(marker)", media: nil,
+                declarations: [(property: property, value: value)])
+        }
         // The transport sends a `.wire` payload to the site as it is, which is what this edit needs too.
-        if let component = rule.component,
-           case .applied = await apply(.wire(WireInverse(op: rule.op, component: component))).result {
+        if let component = edit.component,
+           case .applied = await apply(.wire(WireInverse(op: edit.op, component: component))).result {
             hasUncommittedOps = true
             return true
         }

@@ -21,6 +21,9 @@ public protocol WYSIWYGBlockTextAccess: Sendable {
     /// compares it with the element the owner selected when they sent the message, because an edit
     /// elsewhere can give the id to another block.
     func element(_ id: String) async -> SelectedElement?
+    /// Whether an edit can set the attribute and lose none of the owner's code, such as
+    /// `class={name}`. The block's model doesn't say, because it gives each value as text.
+    func canSetAttribute(blockId: String, name: String) async -> Bool
     /// Sets an attribute of the block, as one undo step. Returns whether it landed.
     func submitAttribute(blockId: String, name: String, value: String) async -> Bool
     /// Gives the block, and no other element, one CSS declaration in the page's own stylesheet. The
@@ -31,6 +34,7 @@ public protocol WYSIWYGBlockTextAccess: Sendable {
 /// For an access that only rewrites text, such as a test's.
 extension WYSIWYGBlockTextAccess {
     public func element(_ id: String) async -> SelectedElement? { nil }
+    public func canSetAttribute(blockId: String, name: String) async -> Bool { false }
     public func submitAttribute(blockId: String, name: String, value: String) async -> Bool { false }
     public func submitStyle(blockId: String, property: String, value: String) async -> Bool { false }
 }

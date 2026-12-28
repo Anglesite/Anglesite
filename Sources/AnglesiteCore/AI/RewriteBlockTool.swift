@@ -54,11 +54,11 @@ import FoundationModels
 public struct RewriteBlockTool: Tool, Sendable {
     public static let toolName = "rewriteBlock"
     public let name = RewriteBlockTool.toolName
-    public let description = "Rewrite an existing block's text per the owner's instruction (e.g. 'make the hero heading punchier'). If the owner has a block selected in the canvas, you can omit blockId to target it; otherwise you need the block's id."
+    public let description = "Rewrite an existing block's text per the owner's instruction (e.g. 'make the hero heading punchier'). It rewrites the block that the owner has selected, so leave blockId out. If nothing is selected, ask the owner to select the text."
 
     @Generable
     public struct Arguments {
-        @Guide(description: "The id of the block to rewrite. May be omitted to target whatever block is currently selected in the canvas.")
+        @Guide(description: "Leave this out: the tool uses the block that the owner has selected.")
         public var blockId: String?
         @Guide(description: "The owner's rewrite instruction, in their own words.")
         public var instruction: String
@@ -112,22 +112,23 @@ public struct RewriteBlockTool: Tool, Sendable {
         let blockId: String
         // The element that this message is about, when that is what the tool rewrites.
         var pinned: SelectedElement?
-        if let given = arguments.blockId, await access.blockText(given) != nil {
-            blockId = given
-        } else if let turnSelection {
-            // No block id reaches the model, so an id that names no block is a made-up one.
+        if let turnSelection {
+            // No block id reaches the chat's model, so an id from it is a made-up one, also when it
+            // happens to name a block.
             guard let element = turnSelection.current else {
                 return RewriteBlockReply.confirmation(for: .nothingSelected)
             }
             guard element.editor == .page else {
                 return RewriteBlockReply.confirmation(for: .notRewritable(SelectedElementReply.inComponentEditor))
             }
-            guard await access.element(element.id) == element else {
+            guard turnSelection.isKnown(element, onPage: await access.element(element.id)) else {
                 return RewriteBlockReply.confirmation(for: .notRewritable(SelectedElementReply.changed))
             }
             pinned = element
             blockId = element.id
-        } else if arguments.blockId == nil, let selected = await access.selectedBlockId() {
+        } else if let given = arguments.blockId {
+            blockId = given
+        } else if let selected = await access.selectedBlockId() {
             blockId = selected
         } else {
             return RewriteBlockReply.confirmation(for: .blockNotFound)
@@ -137,9 +138,10 @@ public struct RewriteBlockTool: Tool, Sendable {
                 for: pinned == nil ? .blockNotFound : .notRewritable(SelectedElementReply.noText))
         }
         let submit: @Sendable (String) async -> Bool = { [turnSelection, pinned] chosen in
-            if let pinned, await access.element(blockId) != pinned { return false }
+            if let pinned, let turnSelection,
+               !turnSelection.isKnown(pinned, onPage: await access.element(blockId)) { return false }
             let landed = await access.submitRewrite(blockId: blockId, newText: chosen)
-            if landed, pinned != nil { turnSelection?.set(await access.element(blockId)) }
+            if landed, pinned != nil { turnSelection?.didChange(to: await access.element(blockId)) }
             return landed
         }
         let outcome = await writingHelp.rewrite(

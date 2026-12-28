@@ -12,9 +12,13 @@ struct SelectedElementToolsTests {
     /// A page with one heading, that a test can change behind the tool's back.
     private actor FakePage: WYSIWYGBlockTextAccess {
         private var element: SelectedElement?
+        private let canSetAttributes: Bool
         private(set) var changes: [String] = []
 
-        init(_ element: SelectedElement?) { self.element = element }
+        init(_ element: SelectedElement?, canSetAttributes: Bool = true) {
+            self.element = element
+            self.canSetAttributes = canSetAttributes
+        }
 
         func set(_ element: SelectedElement?) { self.element = element }
         private func replaceText(_ text: String) {
@@ -25,6 +29,7 @@ struct SelectedElementToolsTests {
         func blockText(_ id: String) async -> String? { id == element?.id ? element?.text : nil }
         func selectedBlockId() async -> String? { "a later click" }
         func element(_ id: String) async -> SelectedElement? { id == element?.id ? element : nil }
+        func canSetAttribute(blockId: String, name: String) async -> Bool { canSetAttributes }
         func submitRewrite(blockId: String, newText: String) async -> Bool {
             changes.append("text \(blockId) \(newText)")
             replaceText(newText)
@@ -121,6 +126,32 @@ struct SelectedElementToolsTests {
         #expect(try await Self.editTool(nil, selected: Self.heading).call(arguments: command) == SelectedElementReply.canvasNotOpen)
     }
 
+    @Test("an attribute or a class that is the owner's code stays", arguments: [
+        (EditOperation.replaceAttr, "href=/new"), (EditOperation.setStyle, "color: blue"),
+    ])
+    func ownersCode(operation: EditOperation, value: String) async throws {
+        let page = FakePage(Self.heading, canSetAttributes: false)
+        let reply = try await Self.editTool(page, selected: Self.heading).call(arguments: Self.command(operation, value))
+        #expect(reply == SelectedElementReply.dynamicAttribute)
+        #expect(await page.changes.isEmpty)
+    }
+
+    @Test("the owner can accept two suggestions of one turn for the same element")
+    func twoSuggestions() async throws {
+        let page = FakePage(Self.heading)
+        let turn = AssistantTurnSelection(Self.heading)
+        // The style's card waits, and the rewrite is made and accepted meanwhile.
+        let tool = ApplyEditTool(
+            bridge: IntentEditBridge(routerProvider: { _ in nil }), siteID: "s", contextSelector: nil,
+            selection: .init(turn: turn, access: { page }),
+            reviewer: { proposal, apply in
+                _ = try? await Self.rewriteTool(page, turn: turn).call(arguments: .init(instruction: "shorter"))
+                return await apply(proposal.text) ? .applied(proposal.text) : .failed
+            })
+        #expect(try await tool.call(arguments: Self.command(.setStyle, "color: blue")) == SelectedElementReply.applied)
+        #expect(await page.changes == ["text n1 Short", "style n1 color: blue"])
+    }
+
     @Test("an element in the component editor, and a style that isn't one, are refused with a reason")
     func refusals() async throws {
         let page = FakePage(Self.heading)
@@ -159,7 +190,7 @@ struct SelectedElementToolsTests {
         let page = FakePage(Self.heading)
         let turn = AssistantTurnSelection(Self.heading)
         // The model makes up an id: none reaches it.
-        let reply = try await Self.rewriteTool(page, turn: turn).call(arguments: .init(blockId: "heading-1", instruction: "shorter"))
+        let reply = try await Self.rewriteTool(page, turn: turn).call(arguments: .init(blockId: "n0", instruction: "shorter"))
         #expect(reply == RewriteBlockReply.confirmation(for: .success))
         #expect(await page.changes == ["text n1 Short"])
         #expect(turn.current?.text == "Short")
@@ -168,7 +199,9 @@ struct SelectedElementToolsTests {
     @Test("a rewrite of nothing, or of an element that changed, does nothing and says so")
     func rewriteRefusals() async throws {
         let page = FakePage(Self.heading)
-        let nothing = try await Self.rewriteTool(page, turn: AssistantTurnSelection()).call(arguments: .init(instruction: "shorter"))
+        // An id that names a block is a made-up one too: the owner sent no element.
+        let nothing = try await Self.rewriteTool(page, turn: AssistantTurnSelection())
+            .call(arguments: .init(blockId: "n1", instruction: "shorter"))
         #expect(nothing == RewriteBlockReply.confirmation(for: .nothingSelected))
         let old = SelectedElement(id: "n1", file: "src/pages/index.astro", tag: "h1", text: "Older words")
         let changed = try await Self.rewriteTool(page, turn: AssistantTurnSelection(old)).call(arguments: .init(instruction: "shorter"))

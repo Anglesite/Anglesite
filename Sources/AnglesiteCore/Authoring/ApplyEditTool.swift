@@ -261,17 +261,24 @@ public struct ApplyEditTool: Tool, Sendable {
         }
         guard parse(arguments.value) != nil else { return refusal }
         guard let access = await selection.access() else { return SelectedElementReply.canvasNotOpen }
-        guard await access.element(element.id) == element else { return SelectedElementReply.changed }
+        let turn = selection.turn
+        guard turn.isKnown(element, onPage: await access.element(element.id)) else { return SelectedElementReply.changed }
+        if case .attribute(let name, _)? = parse(arguments.value),
+           await !access.canSetAttribute(blockId: element.id, name: name) {
+            return SelectedElementReply.dynamicAttribute
+        }
+        if arguments.operation == .setStyle, await !access.canSetAttribute(blockId: element.id, name: "class") {
+            return SelectedElementReply.dynamicAttribute
+        }
         var kind = AssistantProposal.Kind.pageEdit(Self.pageChange(for: arguments.operation))
         if arguments.operation == .replaceText {
             guard let original = await access.blockText(element.id) else { return SelectedElementReply.noText }
             kind = .blockRewrite(original: original)
         }
 
-        let turn = selection.turn
         let apply: @Sendable (String) async -> Bool = { chosen in
             // The card can wait a long time, so look at the page again.
-            guard let change = parse(chosen), await access.element(element.id) == element else { return false }
+            guard let change = parse(chosen), turn.isKnown(element, onPage: await access.element(element.id)) else { return false }
             let landed = switch change {
             case .text(let text): await access.submitRewrite(blockId: element.id, newText: text)
             case .attribute(let name, let value):
@@ -279,7 +286,7 @@ public struct ApplyEditTool: Tool, Sendable {
             case .style(let property, let value):
                 await access.submitStyle(blockId: element.id, property: property, value: value)
             }
-            if landed { turn.set(await access.element(element.id)) }
+            if landed { turn.didChange(to: await access.element(element.id)) }
             return landed
         }
         guard let reviewer else {

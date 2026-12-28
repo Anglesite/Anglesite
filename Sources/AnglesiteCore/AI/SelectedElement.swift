@@ -233,14 +233,27 @@ extension AssistantContext {
 /// Tools are built once per model session and live across turns, so they can't take the element at
 /// construction. ``AssistantChatTurnStamp`` holds one of these and sets it when a turn starts.
 public final class AssistantTurnSelection: Sendable {
-    private let element: Mutex<SelectedElement?>
+    /// The element as the turn found it, then as each of the turn's own changes left it.
+    private let states: Mutex<[SelectedElement]>
 
-    public init(_ element: SelectedElement? = nil) { self.element = Mutex(element) }
+    public init(_ element: SelectedElement? = nil) { states = Mutex(element.map { [$0] } ?? []) }
 
-    /// The turn's element, or `nil` when the owner sent the message with none.
-    public var current: SelectedElement? { element.withLock { $0 } }
+    /// The turn's element as it is now, or `nil` when the owner sent the message with none.
+    public var current: SelectedElement? { states.withLock { $0.last } }
 
-    /// Call when a turn starts, and after a tool changed the element, so that the turn's next tool
-    /// doesn't take its own change for someone else's.
-    public func set(_ element: SelectedElement?) { self.element.withLock { $0 = element } }
+    /// Call when a turn starts.
+    public func set(_ element: SelectedElement?) { states.withLock { $0 = element.map { [$0] } ?? [] } }
+
+    /// Call after a tool of this turn changed the element.
+    func didChange(to element: SelectedElement?) {
+        guard let element else { return set(nil) }
+        states.withLock { $0.append(element) }
+    }
+
+    /// Whether the page still has `element`, or what this turn's own changes made of it. A turn can
+    /// have two suggestions for one element, and the owner can accept both.
+    func isKnown(_ element: SelectedElement, onPage now: SelectedElement?) -> Bool {
+        guard let now else { return false }
+        return now == element || states.withLock { $0.contains(element) && $0.contains(now) }
+    }
 }
