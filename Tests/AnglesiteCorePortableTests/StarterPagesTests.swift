@@ -322,7 +322,9 @@ struct StarterPagesTests {
         try "in the way".write(to: site.appendingPathComponent("src/content"), atomically: true, encoding: .utf8)
         let bakery = try #require(try StarterPages.load(kind: "bakery", starter: "food", templateDirectory: Self.template))
         #expect(throws: (any Error).self) { try bakery.write(into: site, templateDirectory: Self.template) }
+        // Windows gives a file in a folder with a backslash.
         let files = FileManager.default.enumerator(atPath: site.path)?.compactMap { $0 as? String }
+            .map { $0.replacingOccurrences(of: "\\", with: "/") }
             .filter { ["astro", "md", "json", "avif"].contains(($0 as NSString).pathExtension) } ?? []
         #expect(files.sorted() == ["src/owner-notes/home.md", "src/pages/about.astro", "src/pages/index.astro"])
         for file in files {
