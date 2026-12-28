@@ -22,6 +22,8 @@ enum ScaffoldProblemCopy {
             return String(localized: "No themes were available, so the site uses the default look.")
         case .homepageNotWritten:
             return String(localized: "Your homepage text wasn't added. You can add it after the site opens.")
+        case .starterNotAdded:
+            return String(localized: "The first pages for your kind of site weren't added, so the site starts with a blank page.")
         case .logoNotAdded:
             return String(localized: "Your logo wasn't added. You can add it after the site opens.")
         case .publishSettingsNotWritten:

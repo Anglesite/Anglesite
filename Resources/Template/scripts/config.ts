@@ -63,6 +63,27 @@ export function siteLang(): string {
   return resolveLang(readConfig("LANG"));
 }
 
+/** Applies the UTC fallback used by {@link siteTimeZone}, also for a name that isn't a time zone:
+ * `Intl` throws on one, which would stop the build. */
+export function resolveTimeZone(value: string | undefined): string {
+  const name = value?.trim();
+  if (!name) return "UTC";
+  try {
+    return new Intl.DateTimeFormat("en-US", { timeZone: name }).resolvedOptions().timeZone;
+  } catch {
+    return "UTC";
+  }
+}
+
+/**
+ * The time zone that the site's visitors read an event's times in, for example
+ * `America/Los_Angeles`. The app writes it on a new site, from the owner's Mac. UTC on a site from
+ * before this key existed, so a time on a page always names its time zone.
+ */
+export function siteTimeZone(): string {
+  return resolveTimeZone(readConfig("TIME_ZONE"));
+}
+
 // Config values are free-form strings, but the booking/donation widgets accept a
 // closed set of provider literals. These narrow at runtime so an unrecognized
 // `.site-config` value (e.g. a typo) becomes `undefined` — which the widgets

@@ -7,8 +7,8 @@
  * and this projection can't drift from `content.config.ts`.
  *
  * Coverage mirrors the collections that exist today. `LocalBusiness` (the `businessProfile`
- * singleton, #388) and `Recipe` (no V-1 content type) are intentionally absent — wire them in
- * when those types land. `likes` emit no JSON-LD: a like is an interaction, not a CreativeWork
+ * singleton, #388) is in `visit.ts`, beside the block that shows the same details. `Recipe` (no V-1
+ * content type) is intentionally absent — wire it in when that type lands. `likes` emit no JSON-LD: a like is an interaction, not a CreativeWork
  * with a meaningful schema.org rich-result type.
  */
 import type {
@@ -65,6 +65,8 @@ export interface EventData {
   start?: Date;
   end?: Date;
   location?: string;
+  /** The event has days and no times (`isAllDay` in `events.ts`). */
+  allDay?: boolean;
 }
 
 export interface ReviewData {
@@ -250,8 +252,8 @@ function eventSchema(d: EventData, ctx: SchemaContext): WithContext<Event> {
     "@context": CONTEXT,
     "@type": "Event",
     name: d.name,
-    startDate: iso(d.start),
-    endDate: iso(d.end),
+    startDate: d.allDay ? iso(d.start)?.slice(0, 10) : iso(d.start),
+    endDate: d.allDay ? iso(d.end)?.slice(0, 10) : iso(d.end),
     location: d.location ? { "@type": "Place", name: d.location } : undefined,
     url: ctx.url,
   });
