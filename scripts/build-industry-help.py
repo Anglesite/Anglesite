@@ -48,6 +48,7 @@ OFFICIAL_HOSTS = {
 LONGEST_SENTENCE = 25
 INDUSTRY_OVERRIDES = {"customers", "goods", "lead", "tasks", "ask", "check"}
 
+HOME = ("../index.html", "Help home")
 STYLE = """	<link rel="stylesheet" href="../shrd/help.css">"""
 
 
@@ -217,6 +218,12 @@ def example(item):
     return "\t<div class=\"example\">\n\t\t<p>Example: <strong>%s</strong></p>\n%s\n\t</div>" % (esc(item["title"]), inside)
 
 
+def related(*links):
+    """The "See also" line at the end of a page, from (address, title) pairs."""
+    lines = "\n".join("\t\t<a href=\"%s\">%s</a>" % (address, esc(title)) for address, title in links)
+    return "\t<p class=\"related\">\n\t\t<strong>See also:</strong>\n%s\n\t</p>" % lines
+
+
 def industry_page(industry_id, industry, tasks, lproj=LPROJ):
     chosen = [(item, tasks[item["task"]]) for item in industry["tasks"]]
     titles = [fill(item.get("title", task["title"]), industry) for item, task in chosen]
@@ -236,10 +243,8 @@ def industry_page(industry_id, industry, tasks, lproj=LPROJ):
     if rule:
         body += ["", "\t<h2>%s</h2>" % esc(rule["title"]), "\t<p>%s</p>" % esc(rule["text"]),
                  "\t<p><a href=\"%s\">%s</a></p>" % (html.escape(rule["url"]), esc(rule["link"]))]
-    body += ["", "\t<p class=\"related\">\n\t\t<strong>See also:</strong>\n"
-             "\t\t<a href=\"../pages/deploying.html\">Deploying your site</a>\n"
-             "\t\t<a href=\"../pages/help-by-industry.html\">Help by industry</a>\n"
-             "\t\t<a href=\"../index.html\">Help home</a>\n\t</p>"]
+    body += ["", related(("../pages/deploying.html", "Deploying your site"),
+                         ("../pages/help-by-industry.html", "Help by industry"), HOME)]
     title = "Help for " + industry["plural"]
     return document(title, title + ": tasks and examples for this kind of website.", "ANCHORS", "\n".join(body))
 
@@ -248,9 +253,7 @@ def task_page(task, general, lproj=LPROJ):
     title = fill(task["title"], general)
     body = ["\t<h1>%s</h1>" % esc(title), steps(task),
             "\t<p>For examples, open the page of your industry in <a href=\"../pages/help-by-industry.html\">Help by industry</a>.</p>",
-            "", "\t<p class=\"related\">\n\t\t<strong>See also:</strong>\n"
-            "\t\t<a href=\"../pages/%s.html\">%s</a>\n\t\t<a href=\"../index.html\">Help home</a>\n\t</p>" % (
-                task["see"], esc(page_title(task["see"], lproj)))]
+            "", related(("../pages/%s.html" % task["see"], page_title(task["see"], lproj)), HOME)]
     return document(title, title + ", step by step.", None, "\n".join(body))
 
 
@@ -261,7 +264,7 @@ def list_page(kinds_file):
         items = "\n".join("\t\t<li><a href=\"../industry/%s.html\">%s</a></li>" % (kind["id"], esc(kind["name"]))
                           for kind in kinds_file["kinds"] if kind["starter"] == starter["id"])
         body += ["", "\t<h2>%s</h2>" % esc(starter["name"]), "\t<ul class=\"columns\">\n%s\n\t</ul>" % items]
-    body += ["", "\t<p class=\"related\">\n\t\t<strong>See also:</strong>\n\t\t<a href=\"../index.html\">Help home</a>\n\t</p>"]
+    body += ["", related(HOME)]
     return document("Help by industry", "Help with tasks and examples for your kind of website.", None, "\n".join(body))
 
 
