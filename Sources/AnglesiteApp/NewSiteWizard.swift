@@ -2,8 +2,8 @@ import SwiftUI
 import AppKit
 import AnglesiteCore
 
-/// The New Site template chooser (#1071) — the iWork model: one question (which template),
-/// then the site scaffolds as "Untitled" into the default location and opens in the preview.
+/// The New Site window (#1071): what the site is for, then its theme. Both have an answer already
+/// chosen. The site scaffolds as "Untitled" into the default location and opens in the preview.
 /// Presented from SitesLauncherView; calls `onComplete(siteID)` when the site is scaffolded
 /// and registered.
 struct NewSiteWizard: View {
@@ -11,6 +11,8 @@ struct NewSiteWizard: View {
     /// The Cloudflare sign-in behind connecting an existing EmDash site (#2308).
     let emdashSignIn: EmDashSignInModel
     let scaffolder: SiteScaffolder
+    /// The app's template, which has the photos of the starters.
+    let templateURL: URL
     let onComplete: (String) -> Void
     let onCancel: () -> Void
 
@@ -41,83 +43,48 @@ struct NewSiteWizard: View {
     @ViewBuilder private var content: some View {
         switch model.step {
         case .chooser:  chooserStep
+        case .theme:    themeStep
         case .building: buildingStep
         }
     }
 
-    private var chooserStep: some View {
-        HStack(alignment: .top, spacing: 0) {
-            categorySidebar
-            Divider()
+    /// What the site is for. An EmDash site has no starter, because its articles come from EmDash, so
+    /// its owner reads here what EmDash does and goes on to the design.
+    @ViewBuilder private var chooserStep: some View {
+        if model.draft.siteKind == .emdash {
             VStack(alignment: .leading, spacing: 12) {
-                Text("Choose a Template").font(.title2.bold())
-                if model.draft.siteKind == .emdash {
-                    // Consequences for the owner's site, not mechanics (decision D1, #2050).
-                    if model.connectsExistingEmDash {
-                        Text("Your writers keep signing in to your EmDash site as they do now. Its articles stay in EmDash, and the website shows them with the design you choose here, starting the first time you publish it.")
-                            .font(.callout).foregroundStyle(.secondary)
-                            .fixedSize(horizontal: false, vertical: true)
-                    } else {
-                        Text("Your writers sign in to EmDash in their browser to write, edit, and publish articles. You keep the website's design here, and Anglesite sets up EmDash for you the first time you publish the website.")
-                            .font(.callout).foregroundStyle(.secondary)
-                            .fixedSize(horizontal: false, vertical: true)
-                    }
-                    EmDashSetupRow(model: model, signIn: emdashSignIn)
-                }
-                if model.filteredThemes.isEmpty {
-                    emptyCategoryState
+                Text("A website for a team of writers").font(.title2.bold())
+                // Consequences for the owner's site, not mechanics (decision D1, #2050).
+                if model.connectsExistingEmDash {
+                    Text("Your writers keep signing in to your EmDash site as they do now. Its articles stay in EmDash, and the website shows them with the design you choose here, starting the first time you publish it.")
+                        .font(.callout).foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
                 } else {
-                    ThemePicker(
-                        themes: model.filteredThemes,
-                        selection: model.draft.themeID,
-                        onSelect: { model.draft.themeID = $0?.id ?? "" },
-                        onOpen: { model.draft.themeID = $0.id; create() }
-                    )
-                    // Another category is another list, so its search starts empty.
-                    .id(model.selectedCategory)
+                    Text("Your writers sign in to EmDash in their browser to write, edit, and publish articles. You keep the website's design here, and Anglesite sets up EmDash for you the first time you publish the website.")
+                        .font(.callout).foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
                 }
-            }.padding(24)
-        }
-    }
-
-    /// The six chooser categories (`NewSiteWizardModel.chooserCategories`), presented as a
-    /// standard macOS sidebar `List` (matching `IntegrationWizard`'s picker convention) rather
-    /// than hand-rolled buttons — `List(selection:)` gives arrow-key navigation, the system
-    /// sidebar selection appearance, and VoiceOver container semantics for free, and makes each
-    /// row's clickable area and visible highlight the same rect by construction.
-    private var categorySidebar: some View {
-        List(NewSiteWizardModel.chooserCategories, id: \.self, selection: categorySelection) { category in
-            Label(category.label, systemImage: category.symbol)
-        }
-        .listStyle(.sidebar)
-        .frame(width: 160)
-    }
-
-    /// Adapts `model.selectedCategory` (non-optional, always has a value) to the
-    /// `Binding<SiteType?>` `List(selection:)` requires, routing every change through
-    /// `model.selectCategory(_:)` so category switches keep applying the model's pre-selection
-    /// rules. `List` only ever sets this to a row's value or `nil` (deselect); a `nil` write is
-    /// ignored so the sidebar always shows a selected category, matching this chooser's
-    /// always-one-category-active design.
-    private var categorySelection: Binding<SiteType?> {
-        Binding(
-            get: { model.selectedCategory },
-            set: { newValue in
-                guard let newValue else { return }
-                model.selectCategory(newValue)
+                EmDashSetupRow(model: model, signIn: emdashSignIn)
             }
-        )
+            .padding(24)
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+        } else {
+            StarterPicker(model: model, templateURL: templateURL, onOpen: goOn)
+        }
     }
 
-    /// Shown when a category has no matching themes yet (every non-Blank category, until
-    /// #1179 slice 4 ports real themes into it) — an empty grid with no explanation would
-    /// read as a bug.
-    private var emptyCategoryState: some View {
-        VStack {
-            Spacer()
-            Text("No themes in this category yet").font(.callout).foregroundStyle(.secondary)
-            Spacer()
-        }.frame(maxWidth: .infinity, maxHeight: .infinity)
+    private var themeStep: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            Text("Choose a Theme").font(.title2.bold())
+            Text("You can change it later.").font(.callout).foregroundStyle(.secondary)
+            ThemePicker(
+                themes: model.themes,
+                selection: model.draft.themeID,
+                onSelect: { model.chooseTheme(id: $0?.id ?? "") },
+                onOpen: { model.chooseTheme(id: $0.id); create() }
+            )
+        }
+        .padding(24)
     }
 
     private var buildingStep: some View {
@@ -190,16 +157,17 @@ struct NewSiteWizard: View {
 
     @ViewBuilder private var footer: some View {
         HStack {
-            if model.step != .chooser { Spacer() }
+            if model.step == .building { Spacer() }
             // No Cancel once building starts: the scaffold pipeline isn't cancellable and
             // always reaches .done or .failed (failure shows Close below), so cancelling
             // mid-build would leak the in-flight work and the MAS security scope.
-            if model.step == .chooser {
-                siteKindPicker
+            if model.step != .building {
+                if model.step == .chooser { siteKindPicker }
                 Spacer()
                 Button("Cancel") { onCancel() }
                     .keyboardShortcut(.cancelAction)
-                Button("Create") { create() }
+                if model.step == .theme { Button("Back") { model.back() } }
+                Button(isLastStep ? String(localized: "Create") : String(localized: "Next")) { goOn() }
                     .keyboardShortcut(.defaultAction).disabled(!model.canCreate)
             } else if let id = model.completedSiteID, model.hasWarnings {
                 Button("Open Website Anyway") { onComplete(id) }.keyboardShortcut(.defaultAction)
@@ -207,6 +175,13 @@ struct NewSiteWizard: View {
                 Button("Close") { onCancel() }
             }
         }.padding(.horizontal, 16).padding(.vertical, 10)
+    }
+
+    /// Whether the main button makes the site.
+    private var isLastStep: Bool { model.step == .theme || !model.asksForTheme }
+
+    private func goOn() {
+        if isLastStep { create() } else { model.showThemes() }
     }
 
     private func create() {

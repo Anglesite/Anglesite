@@ -231,6 +231,23 @@ enum SiteActions {
         let sitesRootAccess: URL?
     }
 
+    /// The kinds of site that the New Site window offers, with the ids of those that have pages.
+    ///
+    /// - Returns: `nil` when the files can't be read. The window then offers the blank site alone, so
+    ///   the owner can still make one, and the error is in the Debug pane's log.
+    static func siteKinds(templateURL: URL) async -> (catalog: SiteKindCatalog, withPages: Set<String>)? {
+        do {
+            return try await Task.detached(priority: .userInitiated) {
+                let catalog = try SiteKindCatalog.load(templateDirectory: templateURL)
+                return (catalog, try StarterPages.kinds(of: catalog, templateDirectory: templateURL))
+            }.value
+        } catch {
+            await LogCenter.shared.append(
+                source: "new-site", stream: .stderr, text: "couldn't read the kinds of site: \(error)")
+            return nil
+        }
+    }
+
     /// Resolves everything `ScaffoldingContext` needs: loads the template/theme catalog, resolves
     /// (and, under MAS, grants access to) the sites root, and builds a `SiteScaffolder` wired to
     /// production `ProcessSupervisor`/`GitInitRunner`/`RepoBootstrap`/`SiteStore`.

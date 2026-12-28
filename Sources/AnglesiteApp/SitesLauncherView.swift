@@ -63,6 +63,7 @@ struct SitesLauncherView: View {
         /// Lives as long as the wizard, so a sign-in survives the chooser's view updates (#2308).
         let emdashSignIn: EmDashSignInModel
         let scaffolder: SiteScaffolder
+        let templateURL: URL
     }
     /// Non-nil while the New Site wizard is showing; nil dismisses it.
     @State private var newSiteSession: NewSiteSession?
@@ -148,6 +149,7 @@ struct SitesLauncherView: View {
                 model: session.model,
                 emdashSignIn: session.emdashSignIn,
                 scaffolder: session.scaffolder,
+                templateURL: session.templateURL,
                 onComplete: { siteID in
                     newSiteSession = nil
                     Task {
@@ -600,10 +602,13 @@ struct SitesLauncherView: View {
         await AppKitConstraintStormMitigation.settle()
         guard let context = await SiteActions.resolveScaffoldingContext(onFailure: { loadError = $0 }) else { return }
         sitesRootScopedURL = context.sitesRootAccess
-        let model = NewSiteWizardModel(catalog: context.catalog, isNameTaken: context.isNameTaken)
+        let kinds = await SiteActions.siteKinds(templateURL: context.templateURL)
+        let model = NewSiteWizardModel(
+            catalog: context.catalog, kindCatalog: kinds?.catalog, kindsWithPages: kinds?.withPages ?? [],
+            isNameTaken: context.isNameTaken)
         newSiteSession = NewSiteSession(
             model: model, emdashSignIn: EmDashSignInModel(search: model.emdashSearch),
-            scaffolder: context.scaffolder)
+            scaffolder: context.scaffolder, templateURL: context.templateURL)
     }
 
     @MainActor

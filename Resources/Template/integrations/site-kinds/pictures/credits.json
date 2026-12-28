@@ -1,0 +1,66 @@
+{
+  "takeout": {
+    "alt": "A bowl of ramen with seaweed",
+    "title": "Bowl of ramen",
+    "author": "Douglas Perkins",
+    "license": "CC BY 4.0",
+    "licenseURL": "https://creativecommons.org/licenses/by/4.0/",
+    "source": "https://commons.wikimedia.org/wiki/File:Bowl_of_ramen.jpg"
+  },
+  "restaurant": {
+    "alt": "A wooden table that is set for dinner",
+    "title": "Dining setup at a restaurant with glasses and utensils on tables",
+    "author": "Shixart1985",
+    "license": "CC BY 2.0",
+    "licenseURL": "https://creativecommons.org/licenses/by/2.0/",
+    "source": "https://commons.wikimedia.org/wiki/File:Dining_setup_at_a_restaurant_with_glasses_and_utensils_on_tables.jpg"
+  },
+  "cafe": {
+    "alt": "A cup of coffee with a leaf drawn in the milk",
+    "title": "Cup of coffee with latte art 2016",
+    "author": "Abdulrohmatt",
+    "license": "CC BY-SA 4.0",
+    "licenseURL": "https://creativecommons.org/licenses/by-sa/4.0/",
+    "source": "https://commons.wikimedia.org/wiki/File:Cup_of_coffee_with_latte_art_2016.jpg"
+  },
+  "bar": {
+    "alt": "A bar with blue and purple light",
+    "title": "DSC 7093 A cozy dimly lit cocktail bar with purple and blue mood lighting a glassware-studded ceiling and a row of plush bar stools lining a glossy counter",
+    "author": "PattayaPatrol",
+    "license": "CC BY-SA 4.0",
+    "licenseURL": "https://creativecommons.org/licenses/by-sa/4.0/",
+    "source": "https://commons.wikimedia.org/wiki/File:DSC_7093_A_cozy_dimly_lit_cocktail_bar_with_purple_and_blue_mood_lighting_a_glassware-studded_ceiling_and_a_row_of_plush_bar_stools_lining_a_glossy_counter.jpg"
+  },
+  "caterer": {
+    "alt": "Plates of small sandwiches on a blue and yellow table",
+    "title": "ATC Buffet Table",
+    "author": "Narek75",
+    "license": "CC BY-SA 4.0",
+    "licenseURL": "https://creativecommons.org/licenses/by-sa/4.0/",
+    "source": "https://commons.wikimedia.org/wiki/File:ATC_Buffet_Table.jpg"
+  },
+  "food-truck": {
+    "alt": "A lit food truck at night, with people in front",
+    "title": "Taco El Gallito taco truck",
+    "author": "SWF Photography from United States",
+    "license": "CC BY-SA 2.0",
+    "licenseURL": "https://creativecommons.org/licenses/by-sa/2.0/",
+    "source": "https://commons.wikimedia.org/wiki/File:Taco_El_Gallito_taco_truck_(%37136772529).jpg"
+  },
+  "bakery": {
+    "alt": "The dark crust of a round loaf",
+    "title": "Closeup of two loaves of rustic sourdough bread",
+    "author": "Nadav Spiegelman",
+    "license": "CC BY-SA 4.0",
+    "licenseURL": "https://creativecommons.org/licenses/by-sa/4.0/",
+    "source": "https://commons.wikimedia.org/wiki/File:Closeup_of_two_loaves_of_rustic_sourdough_bread.jpg"
+  },
+  "pop-up": {
+    "alt": "Pan-fried buns with herbs and sesame in a wide iron pan",
+    "title": "Sheng Jian Bao on a pan",
+    "author": "Brian Harrington Spier",
+    "license": "CC BY-SA 2.0",
+    "licenseURL": "https://creativecommons.org/licenses/by-sa/2.0/",
+    "source": "https://commons.wikimedia.org/wiki/File:Sheng_Jian_Bao_on_a_pan.jpg"
+  }
+}
