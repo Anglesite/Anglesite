@@ -138,7 +138,9 @@ struct StarterPagesTests {
         let written = try bakery.write(
             into: site, templateDirectory: Self.template, headline: "Rye & \"friends\"", blurb: " We bake {rye}. ")
         let home = try String(contentsOf: site.appendingPathComponent("src/pages/index.astro"), encoding: .utf8)
-        #expect(home.contains(#"title="Rye &amp; &quot;friends&quot;" description="We bake {rye}.""#))
+        // Astro gives a component the characters between the quotes as they are, and escapes them itself.
+        #expect(home.contains(#"<BaseLayout title='Rye & "friends"' description="We bake {rye}.">"#))
+        #expect(ContentScaffold.componentProp("title", #"The baker's "rye" / day"#) == #"title={"The baker's \"rye\" / day"}"#)
         #expect(home.contains("<h1>Rye &amp; \"friends\"</h1>\n      <p>We bake &#123;rye&#125;.</p>"))
         // The menu page is the list of items, so the site gets no other list.
         #expect(bakery.pageSets == ["items"])
@@ -250,7 +252,13 @@ struct StarterPagesTests {
         let blog = try String(contentsOf: site.appendingPathComponent("src/pages/blog/index.astro"), encoding: .utf8)
         #expect(blog.contains(#"title="Outages""#) && blog.contains("<h1>Outages</h1>") && !blog.contains("first post"))
         let menu = try String(contentsOf: site.appendingPathComponent("src/data/first-links.json"), encoding: .utf8)
-        #expect(menu.contains(#"{ "path": "/blog/", "label": "Outages" }"#))
+        #expect(menu == """
+            [
+              { "path": "/blog/", "label": "Outages" },
+              { "path": "/timeline/", "label": "Timeline" }
+            ]
+
+            """)
     }
 
     @Test("the blank site's own pages go, also the one at an address that the starter doesn't have")
@@ -269,6 +277,57 @@ struct StarterPagesTests {
         #expect(pages == (own + ["404.astro"]).sorted())
         let about = try? String(contentsOf: site.appendingPathComponent("src/pages/about.astro"), encoding: .utf8)
         #expect(about != "blank")
+        // The blog and the timeline have their links from the day that the owner writes something.
+        let menu = try String(contentsOf: site.appendingPathComponent("src/data/first-links.json"), encoding: .utf8)
+        #expect(menu.hasSuffix("""
+              { "path": "/blog/", "label": "Blog", "needs": "blog" },
+              { "path": "/timeline/", "label": "Timeline" }
+            ]
+
+            """))
+    }
+
+    @Test("each note that stays is on a page")
+    func notesOnPages() throws {
+        let site = FileManager.default.temporaryDirectory.appendingPathComponent("StarterPages-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: site) }
+        try FileManager.default.createDirectory(at: site.appendingPathComponent("src/pages"), withIntermediateDirectories: true)
+        for path in ["src/owner-notes", "src/pages/index.astro", "src/pages/about.astro", "src/pages/indiemark.astro", "src/pages/blog"] {
+            try FileManager.default.copyItem(
+                at: Self.template.appendingPathComponent(path), to: site.appendingPathComponent(path))
+        }
+        let bakery = try #require(try StarterPages.load(kind: "bakery", starter: "food", templateDirectory: Self.template))
+        try bakery.write(into: site, templateDirectory: Self.template)
+        let pages = site.appendingPathComponent("src/pages")
+        let texts = (FileManager.default.enumerator(atPath: pages.path)?.compactMap { $0 as? String } ?? [])
+            .filter { $0.hasSuffix(".astro") }
+            .compactMap { try? String(contentsOf: pages.appendingPathComponent($0), encoding: .utf8) }
+        let notes = try FileManager.default.contentsOfDirectory(atPath: site.appendingPathComponent("src/owner-notes").path)
+        #expect(!notes.isEmpty)
+        for note in notes {
+            #expect(texts.contains { $0.contains("note=\"\(note.dropLast(3))\"") }, "\(note)")
+        }
+    }
+
+    @Test("a write that fails leaves the blank site as it was")
+    func failedWrite() throws {
+        let site = FileManager.default.temporaryDirectory.appendingPathComponent("StarterPages-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: site) }
+        for path in ["src/pages/index.astro", "src/pages/about.astro", "src/owner-notes/home.md"] {
+            let file = site.appendingPathComponent(path)
+            try FileManager.default.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
+            try "blank".write(to: file, atomically: true, encoding: .utf8)
+        }
+        // A file where the folder of the samples has to be.
+        try "in the way".write(to: site.appendingPathComponent("src/content"), atomically: true, encoding: .utf8)
+        let bakery = try #require(try StarterPages.load(kind: "bakery", starter: "food", templateDirectory: Self.template))
+        #expect(throws: (any Error).self) { try bakery.write(into: site, templateDirectory: Self.template) }
+        let files = FileManager.default.enumerator(atPath: site.path)?.compactMap { $0 as? String }
+            .filter { ["astro", "md", "json", "avif"].contains(($0 as NSString).pathExtension) } ?? []
+        #expect(files.sorted() == ["src/owner-notes/home.md", "src/pages/about.astro", "src/pages/index.astro"])
+        for file in files {
+            #expect(try String(contentsOf: site.appendingPathComponent(file), encoding: .utf8) == "blank", "\(file)")
+        }
     }
 
     @Test("a kind that has no pages yet gets none")

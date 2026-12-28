@@ -72,6 +72,26 @@ describe("the header", () => {
     expect(findings(html)).toEqual([]);
   });
 
+  it("links to a list that needs entries when it has one that is published", async () => {
+    vi.doMock("../data/first-links.json", () => ({
+      default: [{ path: "/blog/", label: "Blog", needs: "blog" }, { path: "/about/", label: "About" }],
+    }));
+    let posts: { data: { draft: boolean } }[] = [];
+    vi.doMock("astro:content", () => ({
+      getCollection: async (_: string, filter: (entry: unknown) => boolean) => posts.filter(filter),
+    }));
+    try {
+      expect(await header({})).not.toContain("/blog/");
+      posts = [{ data: { draft: true } }];
+      expect(await header({})).not.toContain("/blog/");
+      posts = [{ data: { draft: true } }, { data: { draft: false } }];
+      expect(await header({})).toContain('href="/blog/"');
+    } finally {
+      vi.doUnmock("../data/first-links.json");
+      vi.doUnmock("astro:content");
+    }
+  });
+
   it("leaves its links out when the owner has a menu", async () => {
     const html = await header({ MENU_ITEM_2_LABEL: "Prices", MENU_ITEM_2_PATH: "/prices/" });
     expect(html).toContain('href="/"');
