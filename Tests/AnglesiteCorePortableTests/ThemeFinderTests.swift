@@ -85,7 +85,32 @@ struct ThemeFinderTests {
         #expect(result.colors == ThemeColors(main: "#6d28d9"))
         #expect(result.theme.cssVars["color-primary"] != current.cssVars["color-primary"])
         #expect(result.others.isEmpty)
-        #expect(await (try Self.wordsOnly()).suggestion(for: "make it purple") == nil)
+    }
+
+    @Test("a model that answers all the same can't replace the theme for a color", arguments: [
+        "make it purple", "Navy and gold, please", "a darker scarlet", "cream", "black and white",
+    ])
+    func onlyColorsWithModel(text: String) async throws {
+        let current = try #require(Self.template().catalog.theme(id: "glass"))
+        let recorder = Recorder()
+        let finder = try Self.finder(themes: ["neon", "formal"], pages: ["mist and navy"], recorder: recorder)
+        let result = try #require(await finder.suggestion(for: text, current: current))
+        #expect(result.theme.id == "glass" && result.others.isEmpty && !result.colors.isEmpty)
+        #expect(await recorder.requests.isEmpty)
+    }
+
+    @Test("a thing or a place that has a color says something about a look", arguments: [
+        "a pine forest", "red velvet", "purple and very serious", "surf", "light",
+    ])
+    func notOnlyColors(text: String) throws {
+        #expect(!(try Self.template().words.namesOnlyColors(text)))
+    }
+
+    @Test("with no theme to keep, a color gives the first themes in that color")
+    func onlyColorsWithoutTheme() async throws {
+        let result = try #require(await Self.finder(themes: ["formal"]).suggestion(for: "make it purple"))
+        #expect(result.theme.id == "neon" && result.others.count == 2)
+        #expect(result.colors == ThemeColors(main: "#6d28d9"))
     }
 
     @Test("nothing that fits gives nothing")

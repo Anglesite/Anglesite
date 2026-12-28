@@ -53,15 +53,18 @@ public struct ThemeFinder: Sendable {
     ///
     /// - Parameters:
     ///   - description: What the owner typed.
-    ///   - current: The theme that the site has. It stays when the words name only colors.
+    ///   - current: The theme that the owner has. It stays when the words name only colors. With
+    ///     `nil`, such words give the first themes of the list in these colors.
     /// - Returns: `nil` when nothing fits, or when the request was cancelled.
     public func suggestion(for description: String, current: Theme? = nil) async -> ThemeSuggestion? {
         let text = String(description.trimmingCharacters(in: .whitespacesAndNewlines).prefix(Self.maximumDescriptionLength))
         guard !text.isEmpty else { return nil }
-        var ids = words.looks(in: text)
+        // The model is not asked about a look when there is none in the text: it can answer all the same.
+        let onlyColors = words.namesOnlyColors(text)
+        var ids = onlyColors && current != nil ? [] : words.looks(in: text)
         var colors = words.colors(in: text)
         var page = words.pages(in: text).first
-        if let choose {
+        if let choose, !onlyColors {
             do {
                 ids = try await pickThemes(for: text, choose: choose) + ids
                 // A color that the owner names needs no interpretation.
@@ -80,7 +83,7 @@ public struct ThemeFinder: Sendable {
             main: colors.first?.hex, accent: colors.dropFirst().first?.hex, paper: page?.paper, night: page?.night)
         var seen = Set<String>()
         var fitting = ids.filter { seen.insert($0).inserted }.compactMap { id in themes.first { $0.id == id } }
-        if fitting.isEmpty, !wanted.isEmpty, let current { fitting = [current] }
+        if fitting.isEmpty, !wanted.isEmpty { fitting = current.map { [$0] } ?? themes }
         guard let first = fitting.first else { return nil }
         return ThemeSuggestion(
             theme: first.recolored(wanted),
@@ -105,7 +108,7 @@ public struct ThemeFinder: Sendable {
             An owner describes how a website must look. The text can be in any language. Choose the \
             themes whose letters, shapes and mood are closest, best first. The colors don't matter: \
             they can change. When the text names a company, a film or a person, think only of the \
-            general look.
+            general look. Choose none if the text says nothing about a look, a mood or a place.
             """,
             list: list, text: text, options: themes.map(\.id), limit: Self.limit, choose: choose)
     }
@@ -117,7 +120,7 @@ public struct ThemeFinder: Sendable {
             color for the links and buttons, then one for small accents. Choose none if the text \
             says nothing about color, a place, a material or a time of day.
             """,
-            list: words.colors.map { "\($0.name): \($0.words.joined(separator: ", "))" },
+            list: words.colors.map { "\($0.name): \($0.phrases.dropFirst().joined(separator: ", "))" },
             text: text, options: words.colors.map(\.name), limit: 2, choose: choose)
         return names.compactMap { name in words.colors.first { $0.name == name } }
     }
@@ -128,7 +131,7 @@ public struct ThemeFinder: Sendable {
             An owner describes how a website must look. The text can be in any language. Choose the \
             background of the pages, by day and by night. Choose none if the text doesn't point to one.
             """,
-            list: words.pages.map { "\($0.name): \($0.words.joined(separator: ", "))" },
+            list: words.pages.map { "\($0.name): \($0.phrases.joined(separator: ", "))" },
             text: text, options: words.pages.map(\.name), limit: 1, choose: choose)
         return names.first.flatMap { name in words.pages.first { $0.name == name } }
     }

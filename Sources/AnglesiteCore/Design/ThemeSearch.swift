@@ -30,9 +30,15 @@ public final class ThemeSearch {
     public private(set) var isLooking = false
 
     private let finder: ThemeFinder?
-    /// The theme that the owner had before they typed. A search goes back to it when it can, and it
-    /// stays when the words name only colors.
+    /// The theme that the owner had before they typed, or pressed since. A search goes back to it
+    /// when it can, and it stays when the words name only colors. A result of the search is not one.
     private var chosenID: String?
+    /// Whether there is text in the field, so that ``chosenID`` is known.
+    private var isSearching = false
+    /// Goes up when an answer that is on its way is no longer wanted.
+    private var generation = 0
+    /// Whether the owner pressed a theme since they typed, so that no answer replaces it.
+    private var isSettled = false
 
     /// Creates a search.
     ///
@@ -48,13 +54,21 @@ public final class ThemeSearch {
     public func reset() {
         query = ""
         suggestion = nil
-        isLooking = false
         chosenID = nil
+        isSearching = false
+        dropAnswer(settled: false)
     }
 
-    /// Keeps the theme that the owner pressed.
+    /// Keeps the theme that the owner pressed. An answer that is still on its way is dropped.
     public func didChoose(_ choice: ThemeChoice) {
         chosenID = choice.id
+        dropAnswer(settled: true)
+    }
+
+    private func dropAnswer(settled: Bool) {
+        generation += 1
+        isLooking = false
+        isSettled = settled
     }
 
     /// Call after each change of ``query``.
@@ -63,24 +77,28 @@ public final class ThemeSearch {
     ///   - themes: The themes of the chooser.
     ///   - current: The choice until now.
     /// - Returns: The choice from now on: a theme that the search by name shows, as it is. `nil` when
-    ///   it shows none.
+    ///   it shows none, or when the field is empty again and nothing was chosen before.
     public func queryDidChange(in themes: [Theme], current: ThemeChoice?) -> ThemeChoice? {
-        if chosenID == nil { chosenID = current?.id }
+        if !isSearching { chosenID = current?.id }
+        isSearching = !query.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
         suggestion = nil
+        dropAnswer(settled: false)
         isLooking = wantsSuggestion(in: themes)
+        guard isSearching || chosenID != nil else { return nil }
         return ThemeCatalog.selection(chosenID, in: themes, matching: query).map { ThemeChoice(id: $0.id) }
     }
 
-    /// Finds themes for the description. The answer is dropped if the owner typed on meanwhile.
+    /// Finds themes for the description. The answer is dropped if the owner typed on or pressed a
+    /// theme meanwhile.
     ///
     /// - Parameter themes: The themes of the chooser.
     /// - Returns: The pick, or `nil` when the choice stays as it is.
     public func findSuggestion(in themes: [Theme]) async -> ThemeChoice? {
-        guard let finder, suggestion == nil, wantsSuggestion(in: themes) else { return nil }
-        let asked = query
+        guard let finder, suggestion == nil, !isSettled, wantsSuggestion(in: themes) else { return nil }
+        let asked = generation
         isLooking = true
-        let found = await finder.suggestion(for: asked, current: themes.first { $0.id == chosenID })
-        guard !Task.isCancelled, query == asked else { return nil }
+        let found = await finder.suggestion(for: query, current: themes.first { $0.id == chosenID })
+        guard !Task.isCancelled, generation == asked else { return nil }
         isLooking = false
         suggestion = found
         return found.map { ThemeChoice(id: $0.theme.id, colors: $0.colors) }

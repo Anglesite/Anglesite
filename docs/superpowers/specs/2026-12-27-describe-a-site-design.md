@@ -48,7 +48,9 @@ model on request, on a Mac with Apple Intelligence.
   `ThemeSearch` answers a name at once. A text that fits no name, or that names a color, goes to
   `ThemeFinder` when the owner stops typing. The suggested themes come above the others, each with
   its new colors, and the pick is selected. An empty field shows all themes as they are.
-- When the words name only colors, the theme that the owner had stays.
+- When the words name only colors ("make it navy and gold"), the theme that the owner had stays, and
+  the model is not asked. With no theme chosen, the first three themes come in these colors.
+- A theme that the owner presses stays. An answer that comes later is dropped.
 - `Theme.recolored(_:)` changes colors only, and makes each one darker or lighter until it is easy
   to read on every ground that a style file makes. `ThemeRecoloringTests` checks this for each
   offered theme in light and in dark.

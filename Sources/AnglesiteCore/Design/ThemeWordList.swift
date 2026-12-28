@@ -20,8 +20,12 @@ public struct ThemeWordList: Sendable {
         public let name: String
         /// The value, as `#rrggbb`.
         public let hex: String
-        /// Other words for it.
+        /// Other names for it, for example `burgundy`.
+        public var names: [String]?
+        /// Things that have it, for example `red velvet`. They say something about a look too.
         public let words: [String]
+
+        var phrases: [String] { [name] + (names ?? []) + words }
     }
 
     /// The ground of a page, for light mode and for dark mode.
@@ -32,8 +36,12 @@ public struct ThemeWordList: Sendable {
         public let paper: String
         /// The page in dark mode, as `#rrggbb`.
         public let night: String
-        /// Words that ask for it.
+        /// Colors that ask for it, for example `cream`.
+        public var names: [String]?
+        /// Other words that ask for it. They say something about a look too.
         public let words: [String]
+
+        var phrases: [String] { (names ?? []) + words }
     }
 
     /// The looks, one for each theme that a description can give.
@@ -80,13 +88,37 @@ public struct ThemeWordList: Sendable {
 
     /// The colors that `text` names, in the order of the text.
     func colors(in text: String) -> [NamedColor] {
-        Self.named(in: text, from: colors) { [$0.name] + $0.words }
+        Self.named(in: text, from: colors, phrases: \.phrases)
     }
 
     /// The grounds of a page that `text` names, in the order of the text.
     func pages(in text: String) -> [Page] {
-        Self.named(in: text, from: pages) { $0.words }
+        Self.named(in: text, from: pages, phrases: \.phrases)
     }
+
+    /// Whether `text` names colors and says nothing about a look, such as "make it navy and gold".
+    func namesOnlyColors(_ text: String) -> Bool {
+        var said = PlainWords.words(in: text)
+        let names = colors.flatMap { [$0.name] + ($0.names ?? []) } + pages.flatMap { $0.names ?? [] }
+        var isNamed = false
+        for name in names.map({ PlainWords.words(in: $0) }).sorted(by: { $0.count > $1.count }) {
+            while let start = PlainWords.index(of: name, in: said) {
+                isNamed = true
+                // Not removed, so that the words around it don't become a phrase.
+                for index in name.indices { said[start + index] = "" }
+            }
+        }
+        return isNamed && said.allSatisfy { $0.isEmpty || Self.wordsWithoutLook.contains($0) }
+    }
+
+    /// Words that say nothing about a look when they are next to a color.
+    private static let wordsWithoutLook = Set(PlainWords.words(in: """
+        a an the and or but with in on of to for from my our me we i it is be are was this that all some any only just \
+        make turn paint use give have want need would should could can like love prefer please mostly mainly lots much \
+        more less very really bit little touch something anything everything site website page web theme design look \
+        color colour colored coloured shade tone hue accent link button background light lighter dark darker bright \
+        brighter pale deep
+        """))
 
     /// Longer phrases win, so "red velvet" is wine red and not also red.
     private static func named<Item>(in text: String, from items: [Item], phrases: (Item) -> [String]) -> [Item] {

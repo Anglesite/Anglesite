@@ -63,6 +63,41 @@ struct ThemeSearchTests {
         #expect(choice?.id == "structured" && choice?.colors.main != nil)
     }
 
+    @Test("a color works with no theme chosen before, pasted or typed, and choosing nothing stays possible")
+    func colorWithNothingChosen() async throws {
+        let themes = try Self.catalog().offeredForExistingSite
+        let pasted = ThemeSearch(finder: try Self.finder()), typed = ThemeSearch(finder: try Self.finder())
+        let first = await Self.type("purple", in: pasted, themes: themes, current: nil)
+        #expect(first?.colors.main != nil && pasted.suggestion?.others.count == 2)
+        var choice: ThemeChoice?
+        for length in 1...6 {
+            choice = await Self.type(String("purple".prefix(length)), in: typed, themes: themes, current: choice)
+        }
+        #expect(choice == first && typed.suggestion == pasted.suggestion)
+        #expect(await Self.type("", in: typed, themes: themes, current: choice) == nil)
+    }
+
+    @Test("a theme that the owner presses stays, also when an answer comes later")
+    func pressWhileLooking() async throws {
+        let themes = try Self.catalog().offeredForExistingSite
+        let (asked, didAsk) = AsyncStream<Void>.makeStream()
+        let (gate, open) = AsyncStream<Void>.makeStream()
+        let search = ThemeSearch(finder: try Self.finder { _, options, _ in
+            didAsk.finish()
+            for await _ in gate {}
+            return Array(options.prefix(1))
+        })
+        search.query = "An old library in green"
+        _ = search.queryDidChange(in: themes, current: nil)
+        let answer = Task { await search.findSuggestion(in: themes) }
+        for await _ in asked {}
+        search.didChoose(ThemeChoice(id: "structured"))
+        #expect(!search.isLooking)
+        open.finish()
+        #expect(await answer.value == nil && search.suggestion == nil)
+        #expect(await search.findSuggestion(in: themes) == nil, "nor does one that starts later")
+    }
+
     @Test("an empty field goes back to the theme that the owner had, as it is")
     func clearing() async throws {
         let themes = try Self.catalog().offeredForExistingSite
