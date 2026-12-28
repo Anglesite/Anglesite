@@ -151,7 +151,10 @@
 
   .card-image {
     inline-size: calc(100% + 4rem);
+    max-inline-size: none;
     margin: -2rem -2rem 0;
+    aspect-ratio: 16 / 9;
+    object-fit: cover;
   }
 
   .card--link:has(.card-link:focus-visible) {

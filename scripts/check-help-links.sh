@@ -7,6 +7,9 @@
 # (http/https/mailto) and pure "#anchor" refs, strips any "#fragment" suffix, resolves the
 # remainder relative to the HTML file's directory, and asserts the target exists.
 #
+# It first builds the industry pages from their data and runs their tests, so that a fault in the
+# data, or a step that names a menu command the app doesn't have, fails here too.
+#
 # Exit 0 = all links resolve. Exit 1 = at least one dead link (prints each).
 
 set -euo pipefail
@@ -19,6 +22,9 @@ if [[ ! -d "$LPROJ" ]]; then
     echo "error: help book lproj not found at $LPROJ" >&2
     exit 1
 fi
+
+python3 "$SCRIPT_DIR/test-build-industry-help.py"
+python3 "$SCRIPT_DIR/build-industry-help.py"
 
 # Tally dead links in a temp file (the `while | read` subshell can't mutate a parent
 # variable). mktemp avoids polluting the repo and leaves no stale state across runs.

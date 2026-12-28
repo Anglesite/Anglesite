@@ -1,0 +1,6172 @@
+{
+  "grocery": {
+    "plural": "grocery stores"
+  },
+  "gifts-and-flowers": {
+    "plural": "gift and flower shops"
+  },
+  "clothing": {
+    "plural": "clothing stores"
+  },
+  "online-store": {
+    "plural": "online stores",
+    "lead": "Start with these tasks. They answer what {customers} ask first: what you sell, when it arrives, and how to send it back.",
+    "tasks": [
+      {
+        "task": "prices",
+        "example": {
+          "title": "Products",
+          "rows": [
+            [
+              "Best seller",
+              "your price",
+              "Say why people like it"
+            ],
+            [
+              "New this month",
+              "your price",
+              "While we have it"
+            ],
+            [
+              "Set of three",
+              "from your price",
+              "In one box"
+            ]
+          ]
+        }
+      },
+      {
+        "task": "page",
+        "title": "Say how you send and take back",
+        "example": {
+          "title": "Shipping and Returns",
+          "lines": [
+            "When an order leaves, and how long it takes",
+            "Where you send to",
+            "How many days people have to send it back"
+          ]
+        }
+      },
+      {
+        "task": "buy",
+        "example": {
+          "title": "Text on the button",
+          "lines": [
+            "Buy it"
+          ]
+        }
+      },
+      {
+        "task": "photos",
+        "title": "Show your products",
+        "example": {
+          "title": "Photos that work",
+          "lines": [
+            "One product on a plain background",
+            "The same product in a hand, to show the size",
+            "The box, as it arrives"
+          ]
+        }
+      },
+      {
+        "task": "form",
+        "example": {
+          "title": "Above the form",
+          "lines": [
+            "For a question about an order, give us the order number."
+          ]
+        }
+      },
+      {
+        "task": "qr",
+        "title": "Put a code in the box",
+        "example": {
+          "title": "Where to put it",
+          "lines": [
+            "On a card in each box",
+            "Text under the code: How to use it"
+          ]
+        }
+      }
+    ],
+    "ask": [
+      "Make the page about returns easier to read.",
+      "Write one sentence for each product, with facts only.",
+      "Add a buy button."
+    ]
+  },
+  "beauty-and-health": {
+    "plural": "beauty and health stores"
+  },
+  "hardware-store": {
+    "plural": "hardware stores"
+  },
+  "toy-shop": {
+    "plural": "toy shops"
+  },
+  "csa-farm-share": {
+    "plural": "CSA farms",
+    "customers": "members",
+    "lead": "Start with these tasks. They answer what {customers} ask first: what is in a share, what it costs, and where to pick it up.",
+    "tasks": [
+      {
+        "task": "prices",
+        "title": "Show your shares and prices",
+        "example": {
+          "title": "Shares",
+          "rows": [
+            [
+              "Small share",
+              "your price",
+              "For two people"
+            ],
+            [
+              "Full share",
+              "your price",
+              "For four people"
+            ],
+            [
+              "Eggs",
+              "from your price",
+              "Each week"
+            ]
+          ]
+        }
+      },
+      {
+        "task": "page",
+        "title": "Say where and when to pick up",
+        "example": {
+          "title": "Pickup",
+          "lines": [
+            "The day and the time",
+            "The place, and where to park",
+            "What to do if you can't come"
+          ]
+        }
+      },
+      {
+        "task": "post",
+        "title": "Write what is in the box this week",
+        "example": {
+          "title": "In the box this week",
+          "lines": [
+            "The list",
+            "What to eat first",
+            "One easy recipe of your own"
+          ]
+        }
+      },
+      {
+        "task": "event",
+        "title": "Add a day on the farm",
+        "example": {
+          "title": "Farm day",
+          "rows": [
+            [
+              "Start",
+              "Saturday, 10 AM"
+            ],
+            [
+              "End",
+              "2 PM"
+            ],
+            [
+              "Location",
+              "At the red barn"
+            ]
+          ]
+        }
+      },
+      {
+        "task": "photos",
+        "title": "Show the farm",
+        "example": {
+          "title": "Photos that work",
+          "lines": [
+            "One full box, from above",
+            "The field in the morning",
+            "The people who grow it, if they agree"
+          ]
+        }
+      },
+      {
+        "task": "form",
+        "title": "Let {customers} ask for a share",
+        "example": {
+          "title": "Above the form",
+          "lines": [
+            "Tell us which share you want and which pickup place."
+          ]
+        }
+      }
+    ],
+    "ask": [
+      "Write a list for this week's box: chard, carrots, eggs.",
+      "Make the page about pickup shorter.",
+      "Add a contact form for new members."
+    ]
+  },
+  "thrift-and-vintage": {
+    "plural": "thrift and vintage shops"
+  },
+  "pet-supply-store": {
+    "plural": "pet supply stores"
+  },
+  "auto-parts-and-tires": {
+    "plural": "auto parts and tire stores"
+  },
+  "device-maker": {
+    "plural": "device makers",
+    "lead": "Start with these tasks. They answer what {customers} ask first: what it does, where to buy it, and how to get help.",
+    "tasks": [
+      {
+        "task": "page",
+        "title": "Say what it does, in one sentence",
+        "example": {
+          "title": "What It Does",
+          "lines": [
+            "One sentence that says what it does",
+            "What is in the box",
+            "What it needs to work"
+          ]
+        }
+      },
+      {
+        "task": "prices",
+        "example": {
+          "title": "Products",
+          "rows": [
+            [
+              "The small one",
+              "your price",
+              "For one room"
+            ],
+            [
+              "The large one",
+              "your price",
+              "For the full home"
+            ],
+            [
+              "Spare parts",
+              "from your price",
+              "Say for how many years"
+            ]
+          ]
+        }
+      },
+      {
+        "task": "page",
+        "title": "Say where people can buy it",
+        "example": {
+          "title": "Where to Buy",
+          "lines": [
+            "Shops, by town",
+            "Shops on the web",
+            "Where to ask for a price for many"
+          ]
+        }
+      },
+      {
+        "task": "page",
+        "title": "Answer the first questions",
+        "example": {
+          "title": "Support",
+          "lines": [
+            "How to start",
+            "What to do when it does not start",
+            "How to reach a person"
+          ]
+        }
+      },
+      {
+        "task": "photos",
+        "title": "Show the product in use",
+        "example": {
+          "title": "Photos that work",
+          "lines": [
+            "The product on a plain background",
+            "In a room, to show the size",
+            "The back, with the connectors"
+          ]
+        }
+      },
+      {
+        "task": "qr",
+        "title": "Put a code in the box",
+        "example": {
+          "title": "Where to put it",
+          "lines": [
+            "On the first card in the box",
+            "Turn on Change the page later, because the box stays longer than the page",
+            "Text under the code: Start here"
+          ]
+        }
+      }
+    ],
+    "ask": [
+      "Make the first sentence on the home page shorter.",
+      "Write five questions and answers for the Support page.",
+      "Write a short notice about a new version."
+    ]
+  },
+  "vehicle-maker": {
+    "plural": "vehicle makers",
+    "lead": "Start with these tasks. They answer what {customers} ask first: what it does, where to buy it, and how to get help.",
+    "tasks": [
+      {
+        "task": "page",
+        "title": "Say what it does, in one sentence",
+        "example": {
+          "title": "What It Does",
+          "lines": [
+            "One sentence that says for whom it is",
+            "What it runs on: fuel or a battery",
+            "What it can carry"
+          ]
+        }
+      },
+      {
+        "task": "prices",
+        "example": {
+          "title": "Models",
+          "rows": [
+            [
+              "City model",
+              "your price",
+              "Say how far it goes"
+            ],
+            [
+              "Family model",
+              "your price",
+              "Say how many seats"
+            ],
+            [
+              "Work model",
+              "Ask us",
+              "For companies"
+            ]
+          ]
+        }
+      },
+      {
+        "task": "page",
+        "title": "Say where people can buy it",
+        "example": {
+          "title": "Where to Buy",
+          "lines": [
+            "Shops, by town",
+            "Shops on the web",
+            "Where to ask for a price for many"
+          ]
+        }
+      },
+      {
+        "task": "page",
+        "title": "Answer the first questions",
+        "example": {
+          "title": "Support",
+          "lines": [
+            "How to start",
+            "What to do when it does not start",
+            "How to reach a person"
+          ]
+        }
+      },
+      {
+        "task": "photos",
+        "title": "Show the vehicle",
+        "example": {
+          "title": "Photos that work",
+          "lines": [
+            "From the side, in daylight",
+            "The seats and the controls",
+            "The space for bags, with bags in it"
+          ]
+        }
+      }
+    ],
+    "ask": [
+      "Make the first sentence on the home page shorter.",
+      "Write five questions and answers for the Support page.",
+      "Write a short notice about a new version."
+    ]
+  },
+  "mall-or-entertainment-district": {
+    "plural": "malls and entertainment districts",
+    "customers": "visitors",
+    "lead": "Start with these tasks. They answer what {customers} ask first: which shops you have, when they are open, and what happens this week.",
+    "tasks": [
+      {
+        "task": "page",
+        "title": "List the shops and the food",
+        "example": {
+          "title": "Directory",
+          "lines": [
+            "One line for each shop: the name, what it sells, and where it is",
+            "Food in a list of its own",
+            "Restrooms, elevators and parking"
+          ]
+        }
+      },
+      {
+        "task": "event",
+        "title": "Add an evening for everyone",
+        "example": {
+          "title": "Music in the yard",
+          "rows": [
+            [
+              "Start",
+              "Friday, 6 PM"
+            ],
+            [
+              "End",
+              "9 PM"
+            ],
+            [
+              "Location",
+              "In the yard"
+            ]
+          ]
+        }
+      },
+      {
+        "task": "notice",
+        "title": "Tell visitors about a change",
+        "example": {
+          "title": "The north parking is closed on Saturday",
+          "lines": [
+            "Use the entrance on the south side."
+          ]
+        }
+      },
+      {
+        "task": "photos",
+        "title": "Show the place",
+        "example": {
+          "title": "Photos that work",
+          "lines": [
+            "The main entrance, from the street",
+            "The yard with the lights on",
+            "One shop, if the owner agrees"
+          ]
+        }
+      },
+      {
+        "task": "page",
+        "title": "Say which spaces are free",
+        "example": {
+          "title": "Open a Shop",
+          "lines": [
+            "The size of each free space",
+            "From when it is free",
+            "Whom to write to"
+          ]
+        }
+      },
+      {
+        "task": "qr",
+        "title": "Put the directory at each door",
+        "example": {
+          "title": "Where to put it",
+          "lines": [
+            "At each entrance",
+            "Text under the code: Find a shop"
+          ]
+        }
+      }
+    ],
+    "ask": [
+      "Write a short notice: the north parking is closed on Saturday.",
+      "Sort this list of shops by name.",
+      "Add a contact form for free spaces."
+    ]
+  },
+  "takeout": {
+    "plural": "takeout kitchens",
+    "replace": {
+      "form": {
+        "task": "form",
+        "title": "Let groups order before they come",
+        "example": {
+          "title": "Above the form",
+          "lines": [
+            "For ten meals or more, tell us the day, the time and what you need."
+          ]
+        }
+      },
+      "event": null,
+      "qr": {
+        "task": "qr",
+        "title": "Put your menu on the bag",
+        "example": {
+          "title": "Where to put it",
+          "lines": [
+            "On the bag and beside the door",
+            "Page: `/menu`",
+            "Text under the code: Scan for the menu"
+          ]
+        }
+      }
+    },
+    "ask": [
+      "Write a short notice: we are closed on Monday.",
+      "Make the text about our soup shorter.",
+      "Add a contact form for large orders."
+    ]
+  },
+  "restaurant": {
+    "plural": "restaurants"
+  },
+  "cafe": {
+    "plural": "cafés"
+  },
+  "bar": {
+    "plural": "bars",
+    "replace": {
+      "prices": {
+        "task": "prices",
+        "title": "Put your menu on a page",
+        "example": {
+          "title": "Menu",
+          "rows": [
+            [
+              "House beer",
+              "your price",
+              "From a brewery in town"
+            ],
+            [
+              "Glass of wine",
+              "your price",
+              "Red or white"
+            ],
+            [
+              "Small plate",
+              "from your price",
+              "Until 10 PM"
+            ]
+          ]
+        }
+      },
+      "photos": {
+        "task": "photos",
+        "title": "Show the place",
+        "example": {
+          "title": "Photos that work",
+          "lines": [
+            "The room in the evening, with the lights on",
+            "One glass, from near",
+            "Guests, only if they agree"
+          ]
+        }
+      }
+    },
+    "ask": [
+      "Write a short notice: we are closed on Monday.",
+      "Make the text about our beers shorter.",
+      "Add a contact form for large groups."
+    ]
+  },
+  "caterer": {
+    "plural": "caterers",
+    "customers": "clients",
+    "lead": "Start with these tasks. They answer what {customers} ask first: what you cook, for how many people, and what it costs.",
+    "tasks": [
+      {
+        "task": "prices",
+        "title": "Show your menus and prices",
+        "example": {
+          "title": "Menus and Prices",
+          "rows": [
+            [
+              "Lunch, cold",
+              "your price",
+              "For each person"
+            ],
+            [
+              "Dinner, three courses",
+              "from your price",
+              "Ten people or more"
+            ],
+            [
+              "Your own menu",
+              "Ask us",
+              "We cook a sample first"
+            ]
+          ]
+        }
+      },
+      {
+        "task": "form",
+        "title": "Let {customers} ask for a date",
+        "example": {
+          "title": "Above the form",
+          "lines": [
+            "Tell us the date, the place, the number of people, and what people can't eat."
+          ]
+        }
+      },
+      {
+        "task": "photos",
+        "title": "Show a table",
+        "example": {
+          "title": "Photos that work",
+          "lines": [
+            "One full table, before the guests come",
+            "One plate, from near",
+            "Your people at work, if they agree"
+          ]
+        }
+      },
+      {
+        "task": "page",
+        "title": "Say how it works",
+        "example": {
+          "title": "How It Works",
+          "lines": [
+            "You tell us the date and the number of people",
+            "You get a menu and a price in writing",
+            "We bring it, serve it and clean up"
+          ]
+        }
+      },
+      {
+        "task": "qr",
+        "title": "Put a code on the table card",
+        "example": {
+          "title": "Where to put it",
+          "lines": [
+            "On the card beside the food",
+            "Text under the code: See our menus"
+          ]
+        }
+      }
+    ],
+    "ask": [
+      "Write a cold lunch menu for a meeting, with four dishes.",
+      "Make a list of what the price includes.",
+      "Add a contact form for dates."
+    ]
+  },
+  "food-truck": {
+    "plural": "food trucks",
+    "lead": "Start with these tasks. They answer what {customers} ask first: where you are today, what you serve, and if you come to parties.",
+    "tasks": [
+      {
+        "task": "event",
+        "title": "Say where the truck is",
+        "example": {
+          "title": "Library square",
+          "rows": [
+            [
+              "Start",
+              "Tuesday, 11 AM"
+            ],
+            [
+              "End",
+              "2 PM"
+            ],
+            [
+              "Location",
+              "On the north side, beside the trees"
+            ]
+          ]
+        }
+      },
+      {
+        "task": "prices",
+        "title": "Put your menu on a page",
+        "example": {
+          "title": "Menu",
+          "rows": [
+            [
+              "Two tacos",
+              "your price",
+              "Fish or beans"
+            ],
+            [
+              "Full plate",
+              "your price",
+              "With rice"
+            ],
+            [
+              "Lemonade",
+              "your price",
+              "Made today"
+            ]
+          ]
+        }
+      },
+      {
+        "task": "notice",
+        "title": "Tell guests about a change",
+        "example": {
+          "title": "No truck today because of the wind",
+          "lines": [
+            "We are at the station on Thursday at 5 PM."
+          ]
+        }
+      },
+      {
+        "task": "form",
+        "title": "Let people book the truck",
+        "example": {
+          "title": "Above the form",
+          "lines": [
+            "Tell us the date, the place and the number of people. Say if the truck can park there."
+          ]
+        }
+      },
+      {
+        "task": "photos",
+        "title": "Show the truck and the food",
+        "example": {
+          "title": "Photos that work",
+          "lines": [
+            "The truck, from the front, so that people find it",
+            "One dish, in daylight",
+            "The line at noon, from behind"
+          ]
+        }
+      },
+      {
+        "task": "qr",
+        "title": "Put a code on the truck",
+        "example": {
+          "title": "Where to put it",
+          "lines": [
+            "Beside the window",
+            "Text under the code: Where we are this week"
+          ]
+        }
+      }
+    ],
+    "ask": [
+      "Write a short notice: no truck today because of the wind.",
+      "Make the menu shorter.",
+      "Add a contact form for parties."
+    ]
+  },
+  "bakery": {
+    "plural": "bakeries",
+    "lead": "Start with these tasks. They answer what a customer asks first: what you bake, when you are open, and how to order.",
+    "tasks": [
+      {
+        "task": "prices",
+        "title": "Show what you bake, and the price",
+        "example": {
+          "title": "Menu",
+          "rows": [
+            [
+              "Country loaf",
+              "your price",
+              "Each day"
+            ],
+            [
+              "Morning bun",
+              "your price",
+              "Until we have no more"
+            ],
+            [
+              "Birthday cake",
+              "from your price",
+              "Order three days before"
+            ]
+          ]
+        }
+      },
+      {
+        "task": "form",
+        "title": "Take orders for cakes",
+        "example": {
+          "title": "Above the form",
+          "lines": [
+            "Tell us the day, the size and the words on the cake. We answer before we bake."
+          ]
+        }
+      },
+      {
+        "task": "notice",
+        "title": "Say when you are closed",
+        "example": {
+          "title": "Closed for Thanksgiving",
+          "lines": [
+            "We bake again on Friday at 6 AM. Order pies by Monday."
+          ]
+        }
+      },
+      {
+        "task": "photos",
+        "title": "Show today's bread",
+        "example": {
+          "title": "Photos that work",
+          "lines": [
+            "The full shelf, before you open the door",
+            "One loaf, cut, so that people see the inside",
+            "Your hands in the dough"
+          ]
+        }
+      },
+      {
+        "task": "qr",
+        "title": "Put your menu on the cake box",
+        "example": {
+          "title": "Where to put it",
+          "lines": [
+            "On the cake box and beside the register",
+            "Page: `/menu`",
+            "Text under the code: Scan for the menu"
+          ]
+        }
+      }
+    ],
+    "ask": [
+      "Write a short notice: we are closed on Monday.",
+      "Make the first text on the home page shorter and warmer.",
+      "Add a contact form for cake orders."
+    ]
+  },
+  "pop-up": {
+    "plural": "pop-up kitchens",
+    "lead": "Start with these tasks. They answer what {customers} ask first: when and where the next one is, and what you cook.",
+    "tasks": [
+      {
+        "task": "event",
+        "title": "Add the next date",
+        "example": {
+          "title": "Dinner for one night",
+          "rows": [
+            [
+              "Start",
+              "Saturday, 6 PM"
+            ],
+            [
+              "End",
+              "10 PM"
+            ],
+            [
+              "Location",
+              "In the room behind the bookshop"
+            ]
+          ]
+        }
+      },
+      {
+        "task": "prices",
+        "title": "Show the menu for the night",
+        "example": {
+          "title": "Menu",
+          "rows": [
+            [
+              "Four courses",
+              "your price",
+              "For each person"
+            ],
+            [
+              "Without meat",
+              "your price",
+              "Tell us before"
+            ],
+            [
+              "Drinks",
+              "from your price",
+              "Pay there"
+            ]
+          ]
+        }
+      },
+      {
+        "task": "form",
+        "title": "Let {customers} ask for a seat",
+        "example": {
+          "title": "Above the form",
+          "lines": [
+            "Tell us how many people you are, and what you can't eat."
+          ]
+        }
+      },
+      {
+        "task": "photos",
+        "title": "Show the last one",
+        "example": {
+          "title": "Photos that work",
+          "lines": [
+            "The table, before the guests come",
+            "One dish, from near",
+            "The room with the lights low"
+          ]
+        }
+      },
+      {
+        "task": "post",
+        "title": "Tell people what you try next",
+        "example": {
+          "title": "What we cook in May",
+          "lines": [
+            "One dish that you test now",
+            "Where it comes from",
+            "When people can eat it"
+          ]
+        }
+      }
+    ],
+    "ask": [
+      "Write a short text about the next dinner.",
+      "Make the menu easier to read.",
+      "Add a contact form for seats."
+    ]
+  },
+  "plumber": {
+    "plural": "plumbers",
+    "lead": "Start with these tasks. They answer what a customer asks first: when you can come, what it costs, and if you come to their town.",
+    "tasks": [
+      {
+        "task": "booking",
+        "title": "Let customers ask for a visit",
+        "example": {
+          "title": "Two visits to offer",
+          "lines": [
+            "Repair visit, one hour",
+            "Look at a larger job, 30 minutes"
+          ]
+        }
+      },
+      {
+        "task": "prices",
+        "example": {
+          "title": "Services and Prices",
+          "rows": [
+            [
+              "Leaking tap",
+              "your price",
+              "Parts included"
+            ],
+            [
+              "Blocked drain",
+              "from your price",
+              "Kitchen, bath or outdoor"
+            ],
+            [
+              "Water heater",
+              "Ask us",
+              "We look first"
+            ]
+          ]
+        }
+      },
+      {
+        "task": "page",
+        "title": "Say which towns you go to",
+        "example": {
+          "title": "Hours and Area",
+          "lines": [
+            "We work in San Jose, Campbell and Santa Clara.",
+            "If your town is near, ask us."
+          ]
+        }
+      },
+      {
+        "task": "photos",
+        "title": "Show a repair, before and after",
+        "example": {
+          "title": "Photos that work",
+          "lines": [
+            "The pipe before, and the same pipe after",
+            "Your van, with the name on it",
+            "Ask the customer first, and leave the home out of the picture"
+          ]
+        }
+      },
+      {
+        "task": "qr",
+        "title": "Put a code on the van",
+        "example": {
+          "title": "Where to put it",
+          "lines": [
+            "On the van and on the invoice",
+            "Page: `/book`",
+            "Text under the code: Ask for a visit"
+          ]
+        }
+      }
+    ],
+    "ask": [
+      "Write a page for the towns that I go to.",
+      "Make the text about water heaters easier to read.",
+      "Add a booking page."
+    ]
+  },
+  "electrician": {
+    "plural": "electricians"
+  },
+  "hvac-tech": {
+    "plural": "HVAC techs"
+  },
+  "construction": {
+    "plural": "construction companies"
+  },
+  "home-repair": {
+    "plural": "home repair services"
+  },
+  "roofer": {
+    "plural": "roofers"
+  },
+  "painter": {
+    "plural": "painters"
+  },
+  "carpenter": {
+    "plural": "carpenters"
+  },
+  "flooring-and-tile": {
+    "plural": "flooring and tile companies"
+  },
+  "concrete-and-masonry": {
+    "plural": "concrete and masonry companies"
+  },
+  "drywall-and-insulation": {
+    "plural": "drywall and insulation companies"
+  },
+  "fence-and-deck-builder": {
+    "plural": "fence and deck builders"
+  },
+  "window-and-glass": {
+    "plural": "window and glass companies"
+  },
+  "garage-door-repair": {
+    "plural": "garage door repair companies"
+  },
+  "solar-installer": {
+    "plural": "solar installers"
+  },
+  "smart-home-installer": {
+    "plural": "smart home installers"
+  },
+  "appliance-repair": {
+    "plural": "appliance repair services",
+    "check": null
+  },
+  "cleaner": {
+    "plural": "cleaners"
+  },
+  "landscaper": {
+    "plural": "landscapers"
+  },
+  "janitorial-service": {
+    "plural": "janitorial services"
+  },
+  "tree-service": {
+    "plural": "tree services",
+    "replace": {
+      "prices": {
+        "task": "prices",
+        "example": {
+          "title": "Services and Prices",
+          "rows": [
+            [
+              "One small tree",
+              "your price",
+              "We take the wood away"
+            ],
+            [
+              "Large tree",
+              "from your price",
+              "We look first"
+            ],
+            [
+              "After a storm",
+              "Ask us",
+              "Call us now"
+            ]
+          ]
+        }
+      }
+    },
+    "ask": [
+      "Write a short text about the best time to cut a tree.",
+      "Make the first text on the home page shorter.",
+      "Add a contact form for large jobs."
+    ]
+  },
+  "junk-removal": {
+    "plural": "junk removal services",
+    "replace": {
+      "prices": {
+        "task": "prices",
+        "example": {
+          "title": "Services and Prices",
+          "rows": [
+            [
+              "One thing",
+              "your price",
+              "We carry it out"
+            ],
+            [
+              "Half a truck",
+              "from your price",
+              "Two people"
+            ],
+            [
+              "Full truck",
+              "Ask us",
+              "We look first"
+            ]
+          ]
+        }
+      }
+    },
+    "ask": [
+      "Make a list of what we take, and what we don't.",
+      "Make the first text on the home page shorter.",
+      "Add a contact form for large jobs."
+    ]
+  },
+  "pressure-washing": {
+    "plural": "pressure washing services",
+    "replace": {
+      "prices": {
+        "task": "prices",
+        "example": {
+          "title": "Services and Prices",
+          "rows": [
+            [
+              "Driveway",
+              "your price",
+              "Say up to which size"
+            ],
+            [
+              "House",
+              "from your price",
+              "All sides"
+            ],
+            [
+              "Large property",
+              "Ask us",
+              "We look first"
+            ]
+          ]
+        }
+      }
+    },
+    "ask": [
+      "Write a short text about how to prepare for a visit.",
+      "Make the first text on the home page shorter.",
+      "Add a contact form for large jobs."
+    ]
+  },
+  "pest-control": {
+    "plural": "pest control companies",
+    "replace": {
+      "photos": {
+        "task": "photos",
+        "title": "Show how you work",
+        "example": {
+          "title": "Photos that work",
+          "lines": [
+            "Your van, with the name on it",
+            "The tools that you use",
+            "No photo of a customer's home"
+          ]
+        }
+      }
+    }
+  },
+  "pool-service": {
+    "plural": "pool services"
+  },
+  "security-company": {
+    "plural": "security companies",
+    "lead": "Start with these tasks. They answer what {customers} ask first: what you protect, how you work, and how to reach you.",
+    "tasks": [
+      {
+        "task": "page",
+        "title": "Say what you protect",
+        "example": {
+          "title": "Our Services",
+          "lines": [
+            "Shops and offices",
+            "Events",
+            "Building sites, at night"
+          ]
+        }
+      },
+      {
+        "task": "form",
+        "title": "Let {customers} ask for a price",
+        "example": {
+          "title": "Above the form",
+          "lines": [
+            "Tell us the town, the kind of place and the hours. Don't write how the place is protected now."
+          ]
+        }
+      },
+      {
+        "task": "page",
+        "title": "Say how you choose your people",
+        "example": {
+          "title": "Our People",
+          "lines": [
+            "How you train them",
+            "Which licenses they have",
+            "Who answers the phone at night"
+          ]
+        }
+      },
+      {
+        "task": "photos",
+        "title": "Show your people",
+        "example": {
+          "title": "Photos that work",
+          "lines": [
+            "One person in uniform, if they agree",
+            "A vehicle with the name on it",
+            "No cameras, doors or plans of a customer"
+          ]
+        }
+      },
+      {
+        "task": "booking",
+        "example": {
+          "title": "Two times to offer",
+          "lines": [
+            "First call, 20 minutes",
+            "See the place, one hour"
+          ]
+        }
+      }
+    ],
+    "ask": [
+      "Make the page about our services easier to read.",
+      "Write three questions that a new customer asks, with short answers.",
+      "Add a contact form for prices."
+    ]
+  },
+  "real-estate-agent": {
+    "plural": "real estate agents",
+    "replace": {
+      "prices": {
+        "task": "prices",
+        "title": "Show homes for sale, and the price",
+        "example": {
+          "title": "Homes for Sale",
+          "rows": [
+            [
+              "Small house",
+              "your price",
+              "Two bedrooms"
+            ],
+            [
+              "Large house",
+              "your price",
+              "Four bedrooms and a yard"
+            ],
+            [
+              "Land",
+              "Ask us",
+              "Say how large it is"
+            ]
+          ]
+        }
+      },
+      "form": {
+        "task": "form",
+        "example": {
+          "title": "Above the form",
+          "lines": [
+            "Tell us if you want to buy or to sell, in which town, and by when."
+          ]
+        }
+      }
+    },
+    "lead": "Start with these tasks. They answer what {customers} ask first: which homes are for sale, what they cost, and when they can see them.",
+    "ask": [
+      "Write a short text about this home, with facts only.",
+      "Make a list of questions to ask at an open house.",
+      "Add a booking page for visits."
+    ]
+  },
+  "property-manager": {
+    "plural": "property managers",
+    "replace": {
+      "event": null
+    }
+  },
+  "vacation-rental": {
+    "plural": "vacation rentals",
+    "customers": "guests",
+    "replace": {
+      "event": null,
+      "prices": {
+        "task": "prices",
+        "title": "Show your nights and prices",
+        "example": {
+          "title": "Stay and Prices",
+          "rows": [
+            [
+              "Weekend",
+              "your price",
+              "Two nights"
+            ],
+            [
+              "Week",
+              "from your price",
+              "Seven nights"
+            ],
+            [
+              "Extra person",
+              "your price",
+              "Each night"
+            ]
+          ]
+        }
+      },
+      "booking": null,
+      "photos": {
+        "task": "photos",
+        "title": "Show the place",
+        "example": {
+          "title": "Photos that work",
+          "lines": [
+            "Each room, from the door, in daylight",
+            "What guests see from the window",
+            "The path to the door"
+          ]
+        }
+      },
+      "qr": {
+        "task": "qr",
+        "title": "Put a code in the house",
+        "example": {
+          "title": "Where to put it",
+          "lines": [
+            "On the table, beside the keys",
+            "Text under the code: How everything works"
+          ]
+        }
+      }
+    },
+    "ask": [
+      "Write a short text about the house, with facts only.",
+      "Make a list of what is in the kitchen.",
+      "Add a contact form for dates."
+    ],
+    "check": null
+  },
+  "home-inspector": {
+    "plural": "home inspectors",
+    "lead": "Start with these tasks. They answer what {customers} ask first: what you look at, what it costs, and when they get the report.",
+    "tasks": [
+      {
+        "task": "page",
+        "title": "Say what you look at",
+        "example": {
+          "title": "What We Look At",
+          "lines": [
+            "Roof, walls and floors",
+            "Water, power and heat",
+            "What is not included"
+          ]
+        }
+      },
+      {
+        "task": "prices",
+        "example": {
+          "title": "Services and Prices",
+          "rows": [
+            [
+              "Small home",
+              "your price",
+              "About two hours"
+            ],
+            [
+              "Large home",
+              "from your price",
+              "About four hours"
+            ],
+            [
+              "Second visit",
+              "your price",
+              "After the repairs"
+            ]
+          ]
+        },
+        "title": "Show your inspections and prices"
+      },
+      {
+        "task": "booking",
+        "title": "Let {customers} choose a time",
+        "example": {
+          "title": "Two times to offer",
+          "lines": [
+            "Inspection, three hours",
+            "Call about your report, 20 minutes"
+          ]
+        }
+      },
+      {
+        "task": "photos",
+        "title": "Show how you work",
+        "example": {
+          "title": "Photos that work",
+          "lines": [
+            "You, on a ladder or with a light",
+            "One page of a sample report, with no names",
+            "No photo that shows whose home it is"
+          ]
+        }
+      },
+      {
+        "task": "form",
+        "example": {
+          "title": "Above the form",
+          "lines": [
+            "Tell us the town, the size and the year of the home."
+          ]
+        }
+      }
+    ],
+    "ask": [
+      "Make a list of what an inspection includes.",
+      "Explain this part of a report in plain words.",
+      "Add a booking page."
+    ],
+    "check": null
+  },
+  "tool-and-equipment-rental": {
+    "plural": "tool and equipment rental shops",
+    "customers": "customers",
+    "lead": "Start with these tasks. They answer what {customers} ask first: what they can rent, what it costs, and how to get it.",
+    "tasks": [
+      {
+        "task": "prices",
+        "title": "Show what people can rent, and the price",
+        "example": {
+          "title": "What You Can Rent",
+          "rows": [
+            [
+              "Small tool",
+              "your price",
+              "Each day"
+            ],
+            [
+              "Large machine",
+              "from your price",
+              "Each day, with fuel"
+            ],
+            [
+              "Weekend",
+              "your price",
+              "Friday to Monday"
+            ]
+          ]
+        }
+      },
+      {
+        "task": "form",
+        "title": "Let {customers} ask for a day",
+        "example": {
+          "title": "Above the form",
+          "lines": [
+            "Tell us what you want to do, and on which day. We tell you which tool fits."
+          ]
+        }
+      },
+      {
+        "task": "page",
+        "title": "Say how renting works",
+        "example": {
+          "title": "How Renting Works",
+          "lines": [
+            "What to bring",
+            "When to pick it up, and when to bring it back",
+            "What happens if it breaks"
+          ]
+        }
+      },
+      {
+        "task": "photos",
+        "title": "Show the tools",
+        "example": {
+          "title": "Photos that work",
+          "lines": [
+            "One tool on a plain background",
+            "The same tool in use, with the safety gear on",
+            "The shop, from the street"
+          ]
+        }
+      },
+      {
+        "task": "qr",
+        "title": "Put a code on the machine",
+        "example": {
+          "title": "Where to put it",
+          "lines": [
+            "On the machine itself",
+            "Text under the code: How to use it safely"
+          ]
+        }
+      }
+    ],
+    "ask": [
+      "Write a list: what to bring when you rent.",
+      "Make the page about large machines shorter.",
+      "Add a contact form for dates."
+    ],
+    "check": null
+  },
+  "car-sharing": {
+    "plural": "car sharing services",
+    "customers": "members",
+    "lead": "Start with these tasks. They answer what {customers} ask first: where the cars are, what it costs, and how to start.",
+    "tasks": [
+      {
+        "task": "page",
+        "title": "Say how it works",
+        "example": {
+          "title": "How It Works",
+          "lines": [
+            "How to join",
+            "How to open the car",
+            "Where to leave it after the trip"
+          ]
+        }
+      },
+      {
+        "task": "prices",
+        "title": "Show your cars and prices",
+        "example": {
+          "title": "Our Cars",
+          "rows": [
+            [
+              "Small car",
+              "your price",
+              "Each hour"
+            ],
+            [
+              "Van",
+              "from your price",
+              "Each hour"
+            ],
+            [
+              "Full day",
+              "your price",
+              "Say how many miles"
+            ]
+          ]
+        }
+      },
+      {
+        "task": "page",
+        "title": "Say where the cars are",
+        "example": {
+          "title": "Where the Cars Are",
+          "lines": [
+            "One line for each place",
+            "How many cars are there",
+            "How to get there by bus"
+          ]
+        }
+      },
+      {
+        "task": "photos",
+        "title": "Show the cars",
+        "example": {
+          "title": "Photos that work",
+          "lines": [
+            "One car, clean, from the side",
+            "The sign at the parking place",
+            "The space for bags"
+          ]
+        }
+      },
+      {
+        "task": "notice",
+        "example": {
+          "title": "The cars at the station move on Monday",
+          "lines": [
+            "You find them on the other side of the street."
+          ]
+        }
+      },
+      {
+        "task": "form",
+        "example": {
+          "title": "Above the form",
+          "lines": [
+            "For questions about joining. In an accident, call first."
+          ]
+        }
+      }
+    ],
+    "ask": [
+      "Write the steps for a first trip.",
+      "Write a short notice: the cars at the station move on Monday.",
+      "Add a contact form."
+    ],
+    "check": null
+  },
+  "self-storage": {
+    "plural": "self storage companies",
+    "customers": "customers",
+    "lead": "Start with these tasks. They answer what {customers} ask first: which sizes you have, what they cost, and when they can get in.",
+    "tasks": [
+      {
+        "task": "prices",
+        "title": "Show your units and prices",
+        "example": {
+          "title": "Units and Prices",
+          "rows": [
+            [
+              "Small",
+              "your price",
+              "For boxes, each month"
+            ],
+            [
+              "Medium",
+              "your price",
+              "For one room"
+            ],
+            [
+              "Large",
+              "Ask us",
+              "For a full home"
+            ]
+          ]
+        }
+      },
+      {
+        "task": "page",
+        "title": "Help people choose a size",
+        "example": {
+          "title": "Which Size Do I Need",
+          "lines": [
+            "What fits in each size",
+            "How to pack it",
+            "What you can't store here"
+          ]
+        }
+      },
+      {
+        "task": "form",
+        "title": "Let {customers} ask for a unit",
+        "example": {
+          "title": "Above the form",
+          "lines": [
+            "Tell us the size, and from which day."
+          ]
+        }
+      },
+      {
+        "task": "photos",
+        "title": "Show the place",
+        "example": {
+          "title": "Photos that work",
+          "lines": [
+            "One open unit, empty",
+            "The gate and the lights at night",
+            "The space to park a truck"
+          ]
+        }
+      },
+      {
+        "task": "notice",
+        "example": {
+          "title": "The gate opens late on Sunday",
+          "lines": [
+            "From 10 AM, because we paint it."
+          ]
+        }
+      }
+    ],
+    "ask": [
+      "Make a list of what fits in a small unit.",
+      "Write a short notice: the gate opens late on Sunday.",
+      "Add a contact form for units."
+    ],
+    "check": null
+  },
+  "law-office": {
+    "plural": "law offices",
+    "check": {
+      "title": "Advertisements",
+      "text": "California has rules for what lawyers say about their services. Read the official page, and make sure of what applies to you.",
+      "link": "State Bar of California: information about legal services",
+      "url": "https://www.calbar.ca.gov/legal-professionals/rules/rules-professional-conduct/current-rules-professional-conduct/chapter-7-information-about-legal-services"
+    }
+  },
+  "consultant": {
+    "plural": "consultants"
+  },
+  "bookkeeper": {
+    "plural": "bookkeepers"
+  },
+  "tax-preparer": {
+    "plural": "tax preparers"
+  },
+  "architect": {
+    "plural": "architects"
+  },
+  "engineer": {
+    "plural": "engineers"
+  },
+  "marketing-agency": {
+    "plural": "marketing agencies"
+  },
+  "pr-agency": {
+    "plural": "PR agencies"
+  },
+  "social-media-manager": {
+    "plural": "social media managers"
+  },
+  "copywriter": {
+    "plural": "copywriters"
+  },
+  "web-designer": {
+    "plural": "web designers"
+  },
+  "software-developer": {
+    "plural": "software developers"
+  },
+  "it-support": {
+    "plural": "IT support companies"
+  },
+  "ai-consultant": {
+    "plural": "AI consultants"
+  },
+  "interior-designer": {
+    "plural": "interior designers"
+  },
+  "translator": {
+    "plural": "translators"
+  },
+  "market-researcher": {
+    "plural": "market researchers"
+  },
+  "virtual-assistant": {
+    "plural": "virtual assistants"
+  },
+  "staffing-agency": {
+    "plural": "staffing agencies"
+  },
+  "hair-salon": {
+    "plural": "hair salons"
+  },
+  "nail-salon": {
+    "plural": "nail salons"
+  },
+  "skin-care-studio": {
+    "plural": "skin care studios"
+  },
+  "personal-trainer": {
+    "plural": "personal trainers",
+    "replace": {
+      "qr": {
+        "task": "qr",
+        "title": "Put a code on your card",
+        "example": {
+          "title": "Where to put it",
+          "lines": [
+            "On your card and on the wall of the gym",
+            "Page: `/book`",
+            "Text under the code: Book your first hour"
+          ]
+        }
+      }
+    }
+  },
+  "tailor": {
+    "plural": "tailors",
+    "replace": {
+      "booking": {
+        "task": "booking",
+        "example": {
+          "title": "Two times to offer",
+          "lines": [
+            "Measure for a new suit, 45 minutes",
+            "Try it on, 20 minutes"
+          ]
+        }
+      },
+      "prices": {
+        "task": "prices",
+        "example": {
+          "title": "Services and Prices",
+          "rows": [
+            [
+              "Make pants shorter",
+              "your price",
+              "Three days"
+            ],
+            [
+              "New zipper",
+              "your price",
+              "One week"
+            ],
+            [
+              "New suit",
+              "from your price",
+              "Three visits"
+            ]
+          ]
+        }
+      },
+      "page": null
+    }
+  },
+  "laundry-and-dry-cleaner": {
+    "plural": "laundries and dry cleaners",
+    "customers": "customers",
+    "lead": "Start with these tasks. They answer what {customers} ask first: when you are open, what it costs, and when it is ready.",
+    "tasks": [
+      {
+        "task": "prices",
+        "example": {
+          "title": "Services and Prices",
+          "rows": [
+            [
+              "Shirt",
+              "your price",
+              "Ready in two days"
+            ],
+            [
+              "Coat",
+              "your price",
+              "Ready in one week"
+            ],
+            [
+              "Wash and fold",
+              "from your price",
+              "By weight"
+            ]
+          ]
+        }
+      },
+      {
+        "task": "page",
+        "title": "Say how it works",
+        "example": {
+          "title": "How It Works",
+          "lines": [
+            "Bring it, or ask us to come",
+            "When it is ready",
+            "What to do about a stain"
+          ]
+        }
+      },
+      {
+        "task": "notice",
+        "title": "Say when you are closed",
+        "example": {
+          "title": "Closed on Monday",
+          "lines": [
+            "If you need your things before, come on Saturday."
+          ]
+        }
+      },
+      {
+        "task": "photos",
+        "title": "Show the shop",
+        "example": {
+          "title": "Photos that work",
+          "lines": [
+            "The front, from the street",
+            "Clean shirts in a row",
+            "No names on the tickets"
+          ]
+        }
+      },
+      {
+        "task": "form",
+        "example": {
+          "title": "Above the form",
+          "lines": [
+            "To ask for a pickup, tell us your town, the day and what you have."
+          ]
+        }
+      },
+      {
+        "task": "qr",
+        "title": "Put a code on the ticket",
+        "example": {
+          "title": "Where to put it",
+          "lines": [
+            "On the ticket and on the bag",
+            "Text under the code: When we are open"
+          ]
+        }
+      }
+    ],
+    "ask": [
+      "Write a short notice: closed on Monday.",
+      "Make the text about stains easier to read.",
+      "Add a contact form for pickups."
+    ]
+  },
+  "phone-and-computer-repair": {
+    "plural": "phone and computer repair shops",
+    "customers": "customers",
+    "lead": "Start with these tasks. They answer what {customers} ask first: what you repair, what it costs, and how long it takes.",
+    "tasks": [
+      {
+        "task": "prices",
+        "example": {
+          "title": "Repairs and Prices",
+          "rows": [
+            [
+              "New screen",
+              "your price",
+              "Same day"
+            ],
+            [
+              "New battery",
+              "your price",
+              "One hour"
+            ],
+            [
+              "Water damage",
+              "Ask us",
+              "We look first"
+            ]
+          ]
+        }
+      },
+      {
+        "task": "page",
+        "title": "Say what to do before a repair",
+        "example": {
+          "title": "Before You Come",
+          "lines": [
+            "Make a copy of your photos and files",
+            "Bring the charger",
+            "Don't tell us your password here"
+          ]
+        }
+      },
+      {
+        "task": "form",
+        "title": "Let {customers} ask about a repair",
+        "example": {
+          "title": "Above the form",
+          "lines": [
+            "Tell us the model and what is wrong. Don't send a password."
+          ]
+        }
+      },
+      {
+        "task": "booking",
+        "example": {
+          "title": "Two times to offer",
+          "lines": [
+            "Small repair, one hour",
+            "Bring it and leave it, 10 minutes"
+          ]
+        }
+      },
+      {
+        "task": "photos",
+        "title": "Show a repair, before and after",
+        "example": {
+          "title": "Photos that work",
+          "lines": [
+            "The broken screen, and the new one",
+            "Your table, with the tools on it",
+            "No photo of what is on a customer's screen"
+          ]
+        }
+      },
+      {
+        "task": "qr",
+        "title": "Put a code on the counter",
+        "example": {
+          "title": "Where to put it",
+          "lines": [
+            "On the counter and on the receipt",
+            "Text under the code: What we repair"
+          ]
+        }
+      }
+    ],
+    "ask": [
+      "Make a list of what to do before a repair.",
+      "Write a short notice: closed next week.",
+      "Add a booking page."
+    ]
+  },
+  "vet": {
+    "plural": "vets",
+    "replace": {
+      "photos": {
+        "task": "photos",
+        "title": "Show the place",
+        "example": {
+          "title": "Photos that work",
+          "lines": [
+            "The front door, so that people find it",
+            "A room, clean and with the lights on",
+            "An animal, if the owner agrees"
+          ]
+        }
+      },
+      "notice": {
+        "task": "notice",
+        "title": "Say when you are closed",
+        "example": {
+          "title": "Closed on Monday",
+          "lines": [
+            "If your animal can't wait, call the animal hospital.",
+            "Below this text, give its name and number."
+          ]
+        }
+      }
+    },
+    "ask": [
+      "Write a short notice: closed on Monday.",
+      "Make a list of what a first visit includes.",
+      "Add a booking page."
+    ]
+  },
+  "pet-groomer": {
+    "plural": "pet groomers"
+  },
+  "dog-walker-and-pet-sitter": {
+    "plural": "dog walkers and pet sitters",
+    "replace": {
+      "booking": {
+        "task": "booking",
+        "example": {
+          "title": "Two times to offer",
+          "lines": [
+            "Meet us first, 30 minutes",
+            "A walk, 45 minutes"
+          ]
+        }
+      },
+      "prices": {
+        "task": "prices",
+        "example": {
+          "title": "Services and Prices",
+          "rows": [
+            [
+              "One walk",
+              "your price",
+              "45 minutes"
+            ],
+            [
+              "Visit at your home",
+              "your price",
+              "30 minutes"
+            ],
+            [
+              "Holiday",
+              "from your price",
+              "Each day"
+            ]
+          ]
+        }
+      },
+      "photos": {
+        "task": "photos",
+        "title": "Show a walk",
+        "example": {
+          "title": "Photos that work",
+          "lines": [
+            "One happy dog, if the owner agrees",
+            "You, with the leash in your hand",
+            "No house numbers and no keys"
+          ]
+        }
+      },
+      "qr": {
+        "task": "qr",
+        "title": "Put a code on your card",
+        "example": {
+          "title": "Where to put it",
+          "lines": [
+            "On your card and at the pet shop, if they agree",
+            "Text under the code: Meet us first"
+          ]
+        }
+      }
+    },
+    "ask": [
+      "Write a short notice: closed next week.",
+      "Make a list of what a visit includes.",
+      "Add a booking page."
+    ]
+  },
+  "pet-waste-removal": {
+    "plural": "pet waste removal services",
+    "customers": "customers",
+    "replace": {
+      "booking": null,
+      "prices": {
+        "task": "prices",
+        "example": {
+          "title": "Services and Prices",
+          "rows": [
+            [
+              "One dog",
+              "your price",
+              "Each week"
+            ],
+            [
+              "Two or three dogs",
+              "from your price",
+              "Each week"
+            ],
+            [
+              "One time",
+              "Ask us",
+              "After the winter"
+            ]
+          ]
+        }
+      },
+      "photos": {
+        "task": "photos",
+        "title": "Show how you work",
+        "example": {
+          "title": "Photos that work",
+          "lines": [
+            "A clean yard",
+            "Your van, with the name on it",
+            "No house numbers"
+          ]
+        }
+      },
+      "page": {
+        "task": "page",
+        "title": "Say how it works",
+        "example": {
+          "title": "How It Works",
+          "lines": [
+            "Which day we come",
+            "How we get in",
+            "What to do with the dogs"
+          ]
+        }
+      },
+      "qr": {
+        "task": "qr",
+        "title": "Put a code on the van",
+        "example": {
+          "title": "Where to put it",
+          "lines": [
+            "On the van and on your card",
+            "Text under the code: Start next week"
+          ]
+        }
+      }
+    },
+    "ask": [
+      "Write three questions that a new customer asks, with short answers.",
+      "Make a list of what one visit includes.",
+      "Add a contact form."
+    ]
+  },
+  "auto-repair": {
+    "plural": "auto repair shops",
+    "lead": "Start with these tasks. They answer what {customers} ask first: what you repair, what it costs, and when it is ready.",
+    "tasks": [
+      {
+        "task": "prices",
+        "example": {
+          "title": "Services and Prices",
+          "rows": [
+            [
+              "Oil and filter",
+              "your price",
+              "One hour"
+            ],
+            [
+              "Brakes",
+              "from your price",
+              "Same day"
+            ],
+            [
+              "Strange noise",
+              "Ask us",
+              "We look first"
+            ]
+          ]
+        }
+      },
+      {
+        "task": "booking",
+        "example": {
+          "title": "Two times to offer",
+          "lines": [
+            "Bring it and leave it, 15 minutes",
+            "Small job, wait here, one hour"
+          ]
+        }
+      },
+      {
+        "task": "page",
+        "title": "Say what to do when the car stops",
+        "example": {
+          "title": "If Your Car Stops",
+          "lines": [
+            "Go to a safe place first",
+            "Whom to call",
+            "What to tell us: where you are, and what you hear"
+          ]
+        }
+      },
+      {
+        "task": "photos",
+        "title": "Show the shop",
+        "example": {
+          "title": "Photos that work",
+          "lines": [
+            "The front, from the street",
+            "One car on the lift",
+            "No license plates of customers"
+          ]
+        }
+      },
+      {
+        "task": "form",
+        "example": {
+          "title": "Above the form",
+          "lines": [
+            "Tell us the make, the year and what you hear or see."
+          ]
+        }
+      },
+      {
+        "task": "qr",
+        "title": "Put a code on the receipt",
+        "example": {
+          "title": "Where to put it",
+          "lines": [
+            "On the receipt and beside the counter",
+            "Page: `/book`",
+            "Text under the code: Book the next service"
+          ]
+        }
+      }
+    ],
+    "ask": [
+      "Make the text about brakes easier to read.",
+      "Write a short notice: closed next week.",
+      "Add a booking page."
+    ]
+  },
+  "car-wash-and-detailing": {
+    "plural": "car washes and detailing shops",
+    "like": "auto-repair",
+    "replace": {
+      "prices": {
+        "task": "prices",
+        "example": {
+          "title": "Services and Prices",
+          "rows": [
+            [
+              "Outside",
+              "your price",
+              "20 minutes"
+            ],
+            [
+              "Inside and outside",
+              "your price",
+              "One hour"
+            ],
+            [
+              "Full detail",
+              "from your price",
+              "Half a day"
+            ]
+          ]
+        }
+      },
+      "page": null,
+      "form": {
+        "task": "form",
+        "example": {
+          "title": "Above the form",
+          "lines": [
+            "Tell us the size of the car, and what must go away."
+          ]
+        }
+      },
+      "qr": {
+        "task": "qr",
+        "title": "Put a code on the mirror tag",
+        "example": {
+          "title": "Where to put it",
+          "lines": [
+            "On the tag for the mirror",
+            "Page: `/book`",
+            "Text under the code: Book the next one"
+          ]
+        }
+      },
+      "photos": {
+        "task": "photos",
+        "title": "Show a car, before and after",
+        "example": {
+          "title": "Photos that work",
+          "lines": [
+            "The same seat, before and after",
+            "Water on clean paint",
+            "No license plates of customers"
+          ]
+        }
+      },
+      "booking": {
+        "task": "booking",
+        "example": {
+          "title": "Two times to offer",
+          "lines": [
+            "Inside and outside, one hour",
+            "Full detail, half a day"
+          ]
+        }
+      }
+    },
+    "ask": [
+      "Make a list of what a full detail includes.",
+      "Write a short notice: closed because of the rain.",
+      "Add a booking page."
+    ],
+    "lead": "Start with these tasks. They answer what {customers} ask first: what you clean, what it costs, and how long it takes."
+  },
+  "auto-body-shop": {
+    "plural": "auto body shops",
+    "like": "auto-repair",
+    "replace": {
+      "prices": {
+        "task": "prices",
+        "example": {
+          "title": "Services and Prices",
+          "rows": [
+            [
+              "Small dent",
+              "your price",
+              "Same day"
+            ],
+            [
+              "Door or bumper",
+              "from your price",
+              "One week"
+            ],
+            [
+              "After an accident",
+              "Ask us",
+              "We look first"
+            ]
+          ]
+        }
+      },
+      "page": {
+        "task": "page",
+        "title": "Say what to do after an accident",
+        "example": {
+          "title": "After an Accident",
+          "lines": [
+            "Make sure that all people are safe",
+            "Take photos of both cars",
+            "What to bring to us"
+          ]
+        }
+      }
+    },
+    "ask": [
+      "Make a list of what to bring after an accident.",
+      "Write a short notice: closed next week.",
+      "Add a booking page."
+    ]
+  },
+  "towing": {
+    "plural": "towing companies",
+    "lead": "Start with these tasks. They answer what {customers} ask first: how to reach you now, where you go, and what it costs.",
+    "tasks": [
+      {
+        "task": "page",
+        "title": "Say what to do first",
+        "example": {
+          "title": "If Your Car Stops",
+          "lines": [
+            "Go to a safe place first",
+            "If somebody is hurt, call 911",
+            "Tell us where you are, and which way you drove"
+          ]
+        }
+      },
+      {
+        "task": "prices",
+        "example": {
+          "title": "Services and Prices",
+          "rows": [
+            [
+              "In town",
+              "your price",
+              "Up to ten miles"
+            ],
+            [
+              "Longer way",
+              "from your price",
+              "For each mile"
+            ],
+            [
+              "Flat tire or empty battery",
+              "your price",
+              "Where you are"
+            ]
+          ]
+        }
+      },
+      {
+        "task": "page",
+        "title": "Say where you go",
+        "example": {
+          "title": "Where We Go",
+          "lines": [
+            "We work in Stockton, Lodi and Tracy.",
+            "Day and night"
+          ]
+        }
+      },
+      {
+        "task": "photos",
+        "title": "Show the truck",
+        "example": {
+          "title": "Photos that work",
+          "lines": [
+            "The truck, from the side, with the name",
+            "The truck at night, with the lights on",
+            "No license plates of customers"
+          ]
+        }
+      },
+      {
+        "task": "qr",
+        "title": "Put a code on your card",
+        "example": {
+          "title": "Where to put it",
+          "lines": [
+            "On your card and on the truck",
+            "Text under the code: What to do first"
+          ]
+        }
+      }
+    ],
+    "ask": [
+      "Make the first text on the home page shorter.",
+      "Write the steps for a person whose car stopped.",
+      "Write a page for the towns that we go to."
+    ]
+  },
+  "trucker": {
+    "plural": "truckers"
+  },
+  "courier": {
+    "plural": "couriers"
+  },
+  "mover": {
+    "plural": "movers"
+  },
+  "driver": {
+    "plural": "drivers",
+    "replace": {
+      "prices": {
+        "task": "prices",
+        "example": {
+          "title": "Rides and Prices",
+          "rows": [
+            [
+              "To the airport",
+              "your price",
+              "With time to wait"
+            ],
+            [
+              "One hour",
+              "your price",
+              "In town"
+            ],
+            [
+              "Full day",
+              "from your price",
+              "Say how many miles"
+            ]
+          ]
+        }
+      }
+    },
+    "ask": [
+      "Write a page for the places that we go to.",
+      "Make the text about rides to the airport shorter.",
+      "Add a contact form for prices."
+    ]
+  },
+  "bus-charter": {
+    "plural": "bus charter companies",
+    "replace": {
+      "prices": {
+        "task": "prices",
+        "title": "Show your buses and prices",
+        "example": {
+          "title": "Our Buses",
+          "rows": [
+            [
+              "Small bus",
+              "your price",
+              "Up to 20 people"
+            ],
+            [
+              "Large bus",
+              "from your price",
+              "Up to 50 people"
+            ],
+            [
+              "More than one day",
+              "Ask us",
+              "With a plan for the driver"
+            ]
+          ]
+        }
+      },
+      "form": {
+        "task": "form",
+        "title": "Let {customers} ask for a price",
+        "example": {
+          "title": "Above the form",
+          "lines": [
+            "Tell us the date, from where to where, and the number of people."
+          ]
+        }
+      }
+    }
+  },
+  "freight-broker": {
+    "plural": "freight brokers",
+    "customers": "clients",
+    "replace": {
+      "photos": {
+        "task": "photos",
+        "title": "Show who you are",
+        "example": {
+          "title": "Photos that work",
+          "lines": [
+            "The people who answer the phone, if they agree",
+            "A truck on the road",
+            "No names of clients"
+          ]
+        }
+      },
+      "qr": {
+        "task": "qr",
+        "title": "Put a code on your card",
+        "example": {
+          "title": "Where to put it",
+          "lines": [
+            "On your card and in your mail",
+            "Text under the code: Ask for a price"
+          ]
+        }
+      },
+      "page": {
+        "task": "page",
+        "title": "Say how you work",
+        "example": {
+          "title": "How We Work",
+          "lines": [
+            "You tell us what must move, and by when",
+            "We find the truck",
+            "You get a message when it arrives"
+          ]
+        }
+      }
+    },
+    "ask": [
+      "Make the page about how we work easier to read.",
+      "Write three questions that a new client asks, with short answers.",
+      "Add a contact form for prices."
+    ]
+  },
+  "medical-courier": {
+    "plural": "medical couriers",
+    "replace": {
+      "form": {
+        "task": "form",
+        "title": "Let {customers} ask for a price",
+        "example": {
+          "title": "Above the form",
+          "lines": [
+            "Tell us the day, from where to where, and how cold it must stay. Don't send names of patients."
+          ]
+        }
+      },
+      "photos": {
+        "task": "photos",
+        "title": "Show how you carry it",
+        "example": {
+          "title": "Photos that work",
+          "lines": [
+            "The box that keeps it cold, open and empty",
+            "One vehicle, clean, from the side",
+            "No labels with names"
+          ]
+        }
+      }
+    }
+  },
+  "hot-shot-trucker": {
+    "plural": "hot shot truckers"
+  },
+  "warehouse-and-fulfillment": {
+    "plural": "warehouses and fulfillment centers",
+    "lead": "Start with these tasks. They answer what {customers} ask first: what you store, what it costs, and how fast you send.",
+    "tasks": [
+      {
+        "task": "page",
+        "title": "Say how it works",
+        "example": {
+          "title": "How It Works",
+          "lines": [
+            "You send your products to us",
+            "We store and count them",
+            "We pack and send each order"
+          ]
+        }
+      },
+      {
+        "task": "prices",
+        "example": {
+          "title": "Services and Prices",
+          "rows": [
+            [
+              "Storage",
+              "from your price",
+              "Each month"
+            ],
+            [
+              "One order",
+              "your price",
+              "Packed and sent"
+            ],
+            [
+              "Returns",
+              "your price",
+              "Checked and put back"
+            ]
+          ]
+        }
+      },
+      {
+        "task": "form",
+        "title": "Let {customers} ask for a price",
+        "example": {
+          "title": "Above the form",
+          "lines": [
+            "Tell us what you sell, how large it is, and how many orders you have each month."
+          ]
+        }
+      },
+      {
+        "task": "photos",
+        "title": "Show the place",
+        "example": {
+          "title": "Photos that work",
+          "lines": [
+            "A long row of shelves",
+            "One order on the packing table, with no address",
+            "The door for the trucks"
+          ]
+        }
+      },
+      {
+        "task": "booking",
+        "example": {
+          "title": "Two times to offer",
+          "lines": [
+            "First call, 20 minutes",
+            "See the place, one hour"
+          ]
+        }
+      }
+    ],
+    "ask": [
+      "Make the page about how it works easier to read.",
+      "Write three questions that a new customer asks, with short answers.",
+      "Add a booking page for first calls."
+    ]
+  },
+  "tour-guide": {
+    "plural": "tour guides",
+    "customers": "guests",
+    "lead": "Start with these tasks. They answer what {customers} ask first: where you go, when the next tour is, and what it costs.",
+    "tasks": [
+      {
+        "task": "prices",
+        "title": "Show your tours and prices",
+        "example": {
+          "title": "Tours and Prices",
+          "rows": [
+            [
+              "Morning walk",
+              "your price",
+              "Two hours"
+            ],
+            [
+              "Private group",
+              "from your price",
+              "Up to ten people"
+            ],
+            [
+              "Your own plan",
+              "Ask us",
+              "Tell us the date"
+            ]
+          ]
+        }
+      },
+      {
+        "task": "event",
+        "title": "Add the next tour",
+        "example": {
+          "title": "Harbor walk",
+          "rows": [
+            [
+              "Start",
+              "Saturday, 9 AM"
+            ],
+            [
+              "End",
+              "11 AM"
+            ],
+            [
+              "Location",
+              "At the clock on the pier"
+            ]
+          ]
+        }
+      },
+      {
+        "task": "page",
+        "title": "Tell guests how to prepare",
+        "example": {
+          "title": "What to Bring",
+          "lines": [
+            "Shoes for walking",
+            "Water",
+            "A coat, because the fog comes fast"
+          ]
+        }
+      },
+      {
+        "task": "photos",
+        "title": "Show a tour",
+        "example": {
+          "title": "Photos that work",
+          "lines": [
+            "One place, with nobody in it",
+            "The group from behind, so that nobody is easy to know",
+            "You, where the tour starts"
+          ]
+        }
+      },
+      {
+        "task": "form",
+        "title": "Let {customers} ask for a date",
+        "example": {
+          "title": "Above the form",
+          "lines": [
+            "Tell us the date, the language and the number of people."
+          ]
+        }
+      },
+      {
+        "task": "qr",
+        "title": "Put a code on your card",
+        "example": {
+          "title": "Where to put it",
+          "lines": [
+            "On your card and at the hotel, if they agree",
+            "Text under the code: See the next tours"
+          ]
+        }
+      }
+    ],
+    "ask": [
+      "Write a short text about the morning walk.",
+      "Make a list of what the price includes.",
+      "Add a contact form for private groups."
+    ]
+  },
+  "travel-agent": {
+    "plural": "travel agents",
+    "check": {
+      "title": "Registration",
+      "text": "California has rules for people and companies that sell travel. Read the official page, and make sure of what applies to you.",
+      "link": "California Attorney General: seller of travel",
+      "url": "https://oag.ca.gov/travel"
+    },
+    "replace": {
+      "prices": {
+        "task": "prices",
+        "title": "Show your trips and prices",
+        "example": {
+          "title": "Trips",
+          "rows": [
+            [
+              "Long weekend",
+              "from your price",
+              "Say what is included"
+            ],
+            [
+              "One week",
+              "from your price",
+              "Say from which city"
+            ],
+            [
+              "Your own trip",
+              "Ask us",
+              "Tell us your dates"
+            ]
+          ]
+        }
+      },
+      "photos": {
+        "task": "photos",
+        "title": "Show the places",
+        "example": {
+          "title": "Photos that work",
+          "lines": [
+            "One place, early in the day",
+            "A photo that you took yourself",
+            "No photo from another company without a yes"
+          ]
+        }
+      },
+      "form": {
+        "task": "form",
+        "title": "Let {customers} plan a trip with you",
+        "example": {
+          "title": "Above the form",
+          "lines": [
+            "Tell us your dates, the number of people, and what you like. Don't send passport numbers."
+          ]
+        }
+      }
+    },
+    "ask": [
+      "Write a short text about a week at the sea.",
+      "Make a list of what the price includes.",
+      "Add a contact form for trips."
+    ]
+  },
+  "wedding-and-event-planner": {
+    "plural": "wedding and event planners",
+    "replace": {
+      "photos": {
+        "task": "photos",
+        "title": "Show an event",
+        "example": {
+          "title": "Photos that work",
+          "lines": [
+            "The room, ready for the guests",
+            "One detail of the table",
+            "People, only if they agree"
+          ]
+        }
+      }
+    }
+  },
+  "party-rental": {
+    "plural": "party rental companies",
+    "customers": "customers",
+    "replace": {
+      "prices": {
+        "task": "prices",
+        "title": "Show what people can rent, and the price",
+        "example": {
+          "title": "What You Can Rent",
+          "rows": [
+            [
+              "Table and eight chairs",
+              "your price",
+              "One day"
+            ],
+            [
+              "Tent",
+              "from your price",
+              "We set it up"
+            ],
+            [
+              "Lights",
+              "your price",
+              "One evening"
+            ]
+          ]
+        }
+      },
+      "form": {
+        "task": "form",
+        "title": "Let {customers} ask for a date",
+        "example": {
+          "title": "Above the form",
+          "lines": [
+            "Tell us the date, the town, the number of people, and if there is grass or stone."
+          ]
+        }
+      },
+      "photos": {
+        "task": "photos",
+        "title": "Show what you rent",
+        "example": {
+          "title": "Photos that work",
+          "lines": [
+            "One tent, set up",
+            "Tables, ready for the guests",
+            "One chair on a plain background"
+          ]
+        }
+      },
+      "page": {
+        "task": "page",
+        "title": "Say how it works",
+        "example": {
+          "title": "How It Works",
+          "lines": [
+            "You tell us the date and the number of people",
+            "We bring it and set it up",
+            "We take it back the next day"
+          ]
+        }
+      }
+    },
+    "ask": [
+      "Make a list of what 50 guests need.",
+      "Write a short text about how renting works.",
+      "Add a contact form for dates."
+    ]
+  },
+  "funeral-home": {
+    "plural": "funeral homes",
+    "customers": "families",
+    "lead": "Start with these tasks. They answer what {customers} ask first: how to reach you at any hour, what to do first, and what you can do for them.",
+    "tasks": [
+      {
+        "task": "page",
+        "title": "Say what to do first",
+        "example": {
+          "title": "When Someone Dies",
+          "lines": [
+            "Whom to call first",
+            "What we do in the first hours",
+            "What can wait until tomorrow"
+          ]
+        }
+      },
+      {
+        "task": "page",
+        "title": "Say what you do",
+        "example": {
+          "title": "Our Services",
+          "lines": [
+            "Burial",
+            "Cremation",
+            "Help with papers and letters"
+          ]
+        }
+      },
+      {
+        "task": "event",
+        "title": "Add a service, if the family agrees",
+        "example": {
+          "title": "The name of the person",
+          "rows": [
+            [
+              "Start",
+              "Thursday, 11 AM"
+            ],
+            [
+              "End",
+              "Noon"
+            ],
+            [
+              "Location",
+              "In the chapel"
+            ]
+          ]
+        }
+      },
+      {
+        "task": "form",
+        "title": "Let families write to you",
+        "example": {
+          "title": "Above the form",
+          "lines": [
+            "For questions that can wait. At any other time, call us. A person answers day and night."
+          ]
+        }
+      },
+      {
+        "task": "photos",
+        "title": "Show the place, with care",
+        "example": {
+          "title": "Photos that work",
+          "lines": [
+            "The front door, in soft light",
+            "A quiet room, with nobody in it",
+            "No photo of a service or a family"
+          ]
+        }
+      },
+      {
+        "task": "draft",
+        "example": {
+          "title": "Who reads it",
+          "lines": [
+            "A person who talks with families each day",
+            "The family, before you publish a name"
+          ]
+        }
+      }
+    ],
+    "ask": [
+      "Make this page shorter and calmer.",
+      "Write the first steps in plain words.",
+      "Add a contact form for questions that can wait."
+    ],
+    "check": {
+      "title": "Prices",
+      "text": "A federal rule, the Funeral Rule, is about the prices that a funeral home gives. Read the official page, and make sure of what applies to you.",
+      "link": "Federal Trade Commission: complying with the Funeral Rule",
+      "url": "https://www.ftc.gov/business-guidance/resources/complying-funeral-rule"
+    }
+  },
+  "doctor": {
+    "plural": "doctors"
+  },
+  "dentist": {
+    "plural": "dentists"
+  },
+  "physical-therapist": {
+    "plural": "physical therapists"
+  },
+  "therapist": {
+    "plural": "therapists"
+  },
+  "optometrist": {
+    "plural": "optometrists"
+  },
+  "urgent-care": {
+    "plural": "urgent care clinics"
+  },
+  "hospital": {
+    "plural": "hospitals",
+    "lead": "Start with these tasks. They answer what {customers} ask first: where to go, how to visit a person, and how to get an appointment.",
+    "tasks": [
+      {
+        "task": "page",
+        "title": "Say where to go",
+        "example": {
+          "title": "Where to Go",
+          "lines": [
+            "In an emergency, call 911",
+            "Which door is open at night",
+            "Where to park"
+          ]
+        }
+      },
+      {
+        "task": "page",
+        "title": "Help people who visit a patient",
+        "example": {
+          "title": "Visiting Hours",
+          "lines": [
+            "The hours, for each part of the hospital",
+            "How many people can come",
+            "What not to bring"
+          ]
+        }
+      },
+      {
+        "task": "notice",
+        "title": "Tell {customers} about a change",
+        "example": {
+          "title": "The north door is closed this week",
+          "lines": [
+            "Use the main door. The emergency door stays open."
+          ]
+        }
+      },
+      {
+        "task": "page",
+        "title": "Say what you do, in plain words",
+        "example": {
+          "title": "Our Services",
+          "lines": [
+            "One line for each service, in words that people use",
+            "Which languages you speak",
+            "Whom to call for an appointment"
+          ]
+        }
+      },
+      {
+        "task": "form",
+        "title": "Let {customers} ask about visits and directions",
+        "example": {
+          "title": "Above the form",
+          "lines": [
+            "For questions about visits and directions only. Don't send health information here."
+          ]
+        }
+      },
+      {
+        "task": "draft",
+        "example": {
+          "title": "Who reads it",
+          "lines": [
+            "A person who works with patients",
+            "The person who is responsible for privacy"
+          ]
+        }
+      }
+    ],
+    "ask": [
+      "Write a short notice: the north door is closed this week.",
+      "Make this page easier for people who are new to English.",
+      "Turn this text into numbered steps."
+    ]
+  },
+  "ambulance": {
+    "plural": "ambulance services",
+    "customers": "people",
+    "lead": "Start with these tasks. They answer what {customers} ask first: how to call for help, how to book a ride that is not urgent, and who you are.",
+    "tasks": [
+      {
+        "task": "page",
+        "title": "Say how to call for help",
+        "example": {
+          "title": "Call for Help",
+          "lines": [
+            "In an emergency, call 911. Don't use a form.",
+            "What to tell the person who answers",
+            "What to do until help comes"
+          ]
+        }
+      },
+      {
+        "task": "form",
+        "title": "Let people ask for a planned ride",
+        "example": {
+          "title": "Above the form",
+          "lines": [
+            "For rides that are not urgent only. In an emergency, call 911. Don't send health information here."
+          ]
+        }
+      },
+      {
+        "task": "page",
+        "title": "Say which rides you do",
+        "example": {
+          "title": "Planned Rides",
+          "lines": [
+            "From the hospital to your home",
+            "To an appointment, with a wheelchair",
+            "How many days before to ask"
+          ]
+        }
+      },
+      {
+        "task": "photos",
+        "title": "Show your team",
+        "example": {
+          "title": "Photos that work",
+          "lines": [
+            "One vehicle, from the side",
+            "Your people, if they agree",
+            "No patients and no homes"
+          ]
+        }
+      },
+      {
+        "task": "draft",
+        "example": {
+          "title": "Who reads it",
+          "lines": [
+            "A person who drives",
+            "The person who is responsible for privacy"
+          ]
+        }
+      }
+    ],
+    "ask": [
+      "Make this page easier for people who are new to English.",
+      "Write the steps to book a planned ride.",
+      "Write a short notice about a new phone number."
+    ]
+  },
+  "pharmacy": {
+    "plural": "pharmacies",
+    "lead": "Start with these tasks. They answer what {customers} ask first: when you are open, how to get more of a medicine, and what else you do.",
+    "tasks": [
+      {
+        "task": "page",
+        "title": "Say how to get more of a medicine",
+        "example": {
+          "title": "Refills",
+          "lines": [
+            "What to have ready when you call",
+            "How long it takes",
+            "What to do if there are none left on the label"
+          ]
+        }
+      },
+      {
+        "task": "notice",
+        "title": "Say when you are closed",
+        "example": {
+          "title": "Closed on Monday",
+          "lines": [
+            "Below this text, say which pharmacy near you is open."
+          ]
+        }
+      },
+      {
+        "task": "page",
+        "title": "Say what else you do",
+        "example": {
+          "title": "Our Services",
+          "lines": [
+            "Vaccines",
+            "Questions about a medicine, with a person",
+            "Which languages you speak"
+          ]
+        }
+      },
+      {
+        "task": "photos",
+        "title": "Show the place",
+        "example": {
+          "title": "Photos that work",
+          "lines": [
+            "The front, so that people find it",
+            "The counter, with nobody in front",
+            "No labels and no names"
+          ]
+        }
+      },
+      {
+        "task": "form",
+        "title": "Let {customers} ask about hours and directions",
+        "example": {
+          "title": "Above the form",
+          "lines": [
+            "For questions about hours and directions only. Don't send the name of a medicine here."
+          ]
+        }
+      },
+      {
+        "task": "qr",
+        "title": "Put a code on the bag",
+        "example": {
+          "title": "Where to put it",
+          "lines": [
+            "On the bag and beside the door",
+            "Text under the code: When we are open"
+          ]
+        }
+      }
+    ],
+    "ask": [
+      "Write a short notice: closed on Monday.",
+      "Make this page easier for people who are new to English.",
+      "Write the steps for a refill, in plain words."
+    ]
+  },
+  "home-care": {
+    "plural": "home care agencies",
+    "customers": "families",
+    "lead": "Start with these tasks. They answer what {customers} ask first: what you do at home, how to start, and whom they can trust.",
+    "tasks": [
+      {
+        "task": "page",
+        "title": "Say what you do at home",
+        "example": {
+          "title": "What We Do at Home",
+          "lines": [
+            "Help with meals and with getting dressed",
+            "Company, and rides to an appointment",
+            "What a nurse does, if you have nurses"
+          ]
+        }
+      },
+      {
+        "task": "page",
+        "title": "Say how to start",
+        "example": {
+          "title": "How to Start",
+          "lines": [
+            "First call: you tell us what your family needs",
+            "A visit at home, to make a plan",
+            "The first day with the person who comes"
+          ]
+        }
+      },
+      {
+        "task": "page",
+        "title": "Say how you choose your people",
+        "example": {
+          "title": "Our People",
+          "lines": [
+            "How you check and train them",
+            "What happens when one of them is ill",
+            "Whom to call at night"
+          ]
+        }
+      },
+      {
+        "task": "photos",
+        "title": "Show your people",
+        "example": {
+          "title": "Photos that work",
+          "lines": [
+            "A person from your team, if they agree",
+            "The office, so that people find it",
+            "No homes and no patients"
+          ]
+        }
+      },
+      {
+        "task": "form",
+        "title": "Let {customers} write to you",
+        "example": {
+          "title": "Above the form",
+          "lines": [
+            "Tell us your town and which days you need help. Don't send health information here."
+          ]
+        }
+      }
+    ],
+    "ask": [
+      "Make this page easier for families who are new to English.",
+      "Write three questions that a new family asks, with short answers.",
+      "Add a contact form."
+    ]
+  },
+  "massage-therapist": {
+    "plural": "massage therapists",
+    "customers": "clients"
+  },
+  "university": {
+    "plural": "universities",
+    "customers": "students"
+  },
+  "college": {
+    "plural": "colleges",
+    "customers": "students"
+  },
+  "high-school": {
+    "plural": "high schools",
+    "customers": "students"
+  },
+  "middle-school": {
+    "plural": "middle schools"
+  },
+  "elementary-school": {
+    "plural": "elementary schools",
+    "tasks": [
+      {
+        "task": "event",
+        "title": "Add a school date",
+        "example": {
+          "title": "Winter concert",
+          "rows": [
+            [
+              "Start",
+              "Thursday, 6 PM"
+            ],
+            [
+              "End",
+              "7:30 PM"
+            ],
+            [
+              "Location",
+              "School hall"
+            ]
+          ]
+        }
+      },
+      {
+        "task": "notice",
+        "title": "Tell families that school is closed",
+        "example": {
+          "title": "No school on Monday",
+          "lines": [
+            "The office is closed too. We see you on Tuesday at 8:15 AM."
+          ]
+        }
+      },
+      {
+        "task": "page",
+        "title": "Tell new families how to join",
+        "example": {
+          "title": "How to Join",
+          "lines": [
+            "When you can apply",
+            "What to bring to the office",
+            "Who answers your questions"
+          ]
+        }
+      },
+      {
+        "task": "form",
+        "title": "Let families write to the office",
+        "example": {
+          "title": "Above the form",
+          "lines": [
+            "To say that your child is away today, call the office. Use this form for all other questions."
+          ]
+        }
+      },
+      {
+        "task": "draft",
+        "title": "Let the principal read it first",
+        "example": {
+          "title": "Who reads it",
+          "lines": [
+            "The principal, before a large change",
+            "The office, before a change to dates"
+          ]
+        }
+      },
+      {
+        "task": "photos",
+        "title": "Show the school",
+        "example": {
+          "title": "Photos that work",
+          "lines": [
+            "The garden, the library and the front door",
+            "Work on the wall, with no names",
+            "For photos with children, read the note at the end first"
+          ]
+        }
+      }
+    ],
+    "ask": [
+      "Write a short notice: no school on Monday.",
+      "Make this page easier for families who are new to English.",
+      "Add a contact form for the office."
+    ]
+  },
+  "kindergarten": {
+    "plural": "kindergartens"
+  },
+  "preschool": {
+    "plural": "preschools",
+    "replace": {
+      "photos": {
+        "task": "photos",
+        "title": "Show the place",
+        "example": {
+          "title": "Photos that work",
+          "lines": [
+            "The room where the children play",
+            "The garden and the front door",
+            "A child, only with a yes from the parents"
+          ]
+        }
+      }
+    },
+    "check": null
+  },
+  "day-care": {
+    "plural": "day care centers",
+    "replace": {
+      "photos": {
+        "task": "photos",
+        "title": "Show the place",
+        "example": {
+          "title": "Photos that work",
+          "lines": [
+            "The room where the children play",
+            "The garden and the front door",
+            "A child, only with a yes from the parents"
+          ]
+        }
+      }
+    },
+    "check": null
+  },
+  "tutor-or-music-teacher": {
+    "plural": "tutors and music teachers",
+    "customers": "students",
+    "lead": "Start with these tasks. They answer what {customers} ask first: what you teach, when you have time, and what it costs.",
+    "tasks": [
+      {
+        "task": "prices",
+        "title": "Show your lessons and prices",
+        "example": {
+          "title": "Lessons",
+          "rows": [
+            [
+              "First lesson",
+              "your price",
+              "30 minutes"
+            ],
+            [
+              "One lesson",
+              "your price",
+              "One hour"
+            ],
+            [
+              "Ten lessons",
+              "from your price",
+              "Same day each week"
+            ]
+          ]
+        }
+      },
+      {
+        "task": "booking",
+        "example": {
+          "title": "Two times to offer",
+          "lines": [
+            "First lesson, 30 minutes",
+            "Regular lesson, one hour"
+          ]
+        }
+      },
+      {
+        "task": "event",
+        "title": "Add a concert or a show of work",
+        "example": {
+          "title": "Spring concert",
+          "rows": [
+            [
+              "Start",
+              "Sunday, 3 PM"
+            ],
+            [
+              "End",
+              "4 PM"
+            ],
+            [
+              "Location",
+              "In the library"
+            ]
+          ]
+        }
+      },
+      {
+        "task": "page",
+        "title": "Say how you teach",
+        "example": {
+          "title": "How I Teach",
+          "lines": [
+            "For which ages",
+            "What to bring",
+            "How to practice at home"
+          ]
+        }
+      },
+      {
+        "task": "photos",
+        "title": "Show where you teach",
+        "example": {
+          "title": "Photos that work",
+          "lines": [
+            "The piano or the desk, with nobody there",
+            "You, with your instrument or your books",
+            "A student, only with a yes from the parents"
+          ]
+        }
+      },
+      {
+        "task": "form",
+        "example": {
+          "title": "Above the form",
+          "lines": [
+            "Tell me the age, what you want to learn, and which days fit."
+          ]
+        }
+      }
+    ],
+    "ask": [
+      "Write a short text about the first lesson.",
+      "Make a list of what to bring.",
+      "Add a booking page."
+    ],
+    "check": null
+  },
+  "designer": {
+    "plural": "designers",
+    "lead": "Start with these tasks. They answer what {customers} ask first: what you made, how you work, and how to start.",
+    "tasks": [
+      {
+        "task": "page",
+        "title": "Show one project",
+        "example": {
+          "title": "One Project",
+          "lines": [
+            "What the client needed",
+            "What you made",
+            "What changed after it"
+          ]
+        }
+      },
+      {
+        "task": "photos",
+        "title": "Show your work",
+        "example": {
+          "title": "Photos that work",
+          "lines": [
+            "The finished thing, in use",
+            "One early drawing",
+            "Only work that the client lets you show"
+          ]
+        }
+      },
+      {
+        "task": "page",
+        "title": "Say how you work",
+        "example": {
+          "title": "How I Work",
+          "lines": [
+            "First call",
+            "Two ideas, then one",
+            "What you get at the end"
+          ]
+        }
+      },
+      {
+        "task": "booking",
+        "example": {
+          "title": "Two times to offer",
+          "lines": [
+            "First call, 20 minutes",
+            "Meeting, one hour"
+          ]
+        }
+      },
+      {
+        "task": "post",
+        "title": "Write about work in progress",
+        "example": {
+          "title": "Three colors that did not work",
+          "lines": [
+            "One photo",
+            "What you do now"
+          ]
+        }
+      },
+      {
+        "task": "form",
+        "example": {
+          "title": "Above the form",
+          "lines": [
+            "Tell me what you need and by when."
+          ]
+        }
+      }
+    ],
+    "ask": [
+      "Write two sentences about this project, with facts only.",
+      "Make my About page shorter.",
+      "Add a booking page for first calls."
+    ],
+    "customers": "clients"
+  },
+  "visual-artist": {
+    "plural": "visual artists"
+  },
+  "writer": {
+    "plural": "writers",
+    "lead": "Start with these tasks. They answer what {customers} ask first: what you wrote, where to read it, and when you read from it.",
+    "tasks": [
+      {
+        "task": "page",
+        "title": "Show your books or texts",
+        "example": {
+          "title": "Books",
+          "lines": [
+            "The title and the year",
+            "What it is about, in two sentences",
+            "Where people can buy it"
+          ]
+        }
+      },
+      {
+        "task": "page",
+        "title": "Let people read one page",
+        "example": {
+          "title": "Read a Page",
+          "lines": [
+            "One page that you choose",
+            "Only text that is yours to publish"
+          ]
+        }
+      },
+      {
+        "task": "event",
+        "title": "Add a reading",
+        "example": {
+          "title": "Reading",
+          "rows": [
+            [
+              "Start",
+              "Thursday, 7 PM"
+            ],
+            [
+              "End",
+              "8 PM"
+            ],
+            [
+              "Location",
+              "In the bookshop"
+            ]
+          ]
+        }
+      },
+      {
+        "task": "post",
+        "title": "Write about what you work on",
+        "example": {
+          "title": "What I cut this week",
+          "lines": [
+            "One sentence that you liked",
+            "Why it had to go"
+          ]
+        }
+      },
+      {
+        "task": "photos",
+        "title": "Add a photo of you and your books",
+        "example": {
+          "title": "Photos that work",
+          "lines": [
+            "You, in daylight, looking at the camera",
+            "The cover of the book",
+            "Your desk, with no letters on it"
+          ]
+        }
+      },
+      {
+        "task": "form",
+        "example": {
+          "title": "Above the form",
+          "lines": [
+            "For readings, interviews and permissions."
+          ]
+        }
+      }
+    ],
+    "ask": [
+      "Write two sentences about this book, with facts only.",
+      "Make my About page shorter.",
+      "Add a contact form for readings."
+    ]
+  },
+  "filmmaker": {
+    "plural": "filmmakers",
+    "lead": "Start with these tasks. They answer what {customers} ask first: what you made, where to see it, and how to work with you.",
+    "tasks": [
+      {
+        "task": "page",
+        "title": "Show your films",
+        "example": {
+          "title": "Films",
+          "lines": [
+            "The title, the year and the length",
+            "What it is about, in one sentence",
+            "Where people can see it"
+          ]
+        }
+      },
+      {
+        "task": "event",
+        "title": "Add a screening",
+        "example": {
+          "title": "Screening",
+          "rows": [
+            [
+              "Start",
+              "Friday, 8 PM"
+            ],
+            [
+              "End",
+              "10 PM"
+            ],
+            [
+              "Location",
+              "In the small room of the cinema"
+            ]
+          ]
+        }
+      },
+      {
+        "task": "photos",
+        "title": "Show one picture from each film",
+        "example": {
+          "title": "Photos that work",
+          "lines": [
+            "One frame from the film",
+            "You at work, if the others agree",
+            "The poster, if it is yours to use"
+          ]
+        }
+      },
+      {
+        "task": "page",
+        "title": "Name the people who worked on it",
+        "example": {
+          "title": "Cast and Crew",
+          "lines": [
+            "The names, as people want to see them",
+            "What each person did"
+          ]
+        }
+      },
+      {
+        "task": "post",
+        "title": "Write about the work",
+        "example": {
+          "title": "What we film in May",
+          "lines": [
+            "One photo",
+            "What went wrong today"
+          ]
+        }
+      },
+      {
+        "task": "form",
+        "example": {
+          "title": "Above the form",
+          "lines": [
+            "For screenings and new projects."
+          ]
+        }
+      }
+    ],
+    "ask": [
+      "Write one sentence about this film, with facts only.",
+      "Make my About page shorter.",
+      "Add a contact form for screenings."
+    ]
+  },
+  "performer": {
+    "plural": "performers",
+    "lead": "Start with these tasks. They answer what {customers} ask first: when and where they can see you, and how to book you.",
+    "tasks": [
+      {
+        "task": "event",
+        "title": "Add your next show",
+        "example": {
+          "title": "Evening show",
+          "rows": [
+            [
+              "Start",
+              "Saturday, 8 PM"
+            ],
+            [
+              "End",
+              "9:30 PM"
+            ],
+            [
+              "Location",
+              "At the club"
+            ]
+          ]
+        }
+      },
+      {
+        "task": "photos",
+        "title": "Show you on the stage",
+        "example": {
+          "title": "Photos that work",
+          "lines": [
+            "You on the stage, from near",
+            "One photo in color that a newspaper can use",
+            "The name of the person who took the photo"
+          ]
+        }
+      },
+      {
+        "task": "page",
+        "title": "Help people who want to book you",
+        "example": {
+          "title": "Book Me",
+          "lines": [
+            "What you do, in two sentences",
+            "How long it takes",
+            "What you need: light, sound and space"
+          ]
+        }
+      },
+      {
+        "task": "form",
+        "title": "Let people ask for a date",
+        "example": {
+          "title": "Above the form",
+          "lines": [
+            "Tell me the date, the place and the kind of evening."
+          ]
+        }
+      },
+      {
+        "task": "notice",
+        "title": "Tell people about a change",
+        "example": {
+          "title": "The show on Saturday starts at 9 PM",
+          "lines": [
+            "The same place. Your ticket is still good."
+          ]
+        }
+      },
+      {
+        "task": "qr",
+        "title": "Put a code on the poster",
+        "example": {
+          "title": "Where to put it",
+          "lines": [
+            "On the poster and at the door",
+            "Text under the code: See the next dates"
+          ]
+        }
+      }
+    ],
+    "ask": [
+      "Write two sentences about the show, with facts only.",
+      "Write a short notice: the show starts at 9 PM.",
+      "Add a contact form for dates."
+    ]
+  },
+  "photographer": {
+    "plural": "photographers",
+    "lead": "Start with these tasks. They answer what {customers} ask first: what your photos look like, what you take, and what it costs.",
+    "tasks": [
+      {
+        "task": "photos",
+        "title": "Show your best ten photos",
+        "example": {
+          "title": "Photos that work",
+          "lines": [
+            "Ten photos, not a hundred",
+            "People, only if they agree",
+            "The strongest one first"
+          ]
+        }
+      },
+      {
+        "task": "prices",
+        "title": "Show your sessions and prices",
+        "example": {
+          "title": "Sessions and Prices",
+          "rows": [
+            [
+              "Portrait",
+              "your price",
+              "One hour"
+            ],
+            [
+              "Event",
+              "from your price",
+              "Half a day"
+            ],
+            [
+              "Prints",
+              "from your price",
+              "Ready in one week"
+            ]
+          ]
+        }
+      },
+      {
+        "task": "booking",
+        "example": {
+          "title": "Two times to offer",
+          "lines": [
+            "First call, 20 minutes",
+            "Portrait, one hour"
+          ]
+        }
+      },
+      {
+        "task": "page",
+        "title": "Say how a session goes",
+        "example": {
+          "title": "Before the Session",
+          "lines": [
+            "What to wear",
+            "How long it takes",
+            "When you get the photos"
+          ]
+        }
+      },
+      {
+        "task": "form",
+        "title": "Let {customers} ask for a date",
+        "example": {
+          "title": "Above the form",
+          "lines": [
+            "Tell me the date, the place and the number of people."
+          ]
+        }
+      },
+      {
+        "task": "qr",
+        "title": "Put a code on your card",
+        "example": {
+          "title": "Where to put it",
+          "lines": [
+            "On your card and behind each print",
+            "Text under the code: See more photos"
+          ]
+        }
+      }
+    ],
+    "ask": [
+      "Make a list: what to wear for a portrait.",
+      "Make my About page shorter.",
+      "Add a booking page."
+    ],
+    "customers": "clients"
+  },
+  "potter": {
+    "plural": "potters"
+  },
+  "woodworker": {
+    "plural": "woodworkers"
+  },
+  "blacksmith": {
+    "plural": "blacksmiths"
+  },
+  "jeweler": {
+    "plural": "jewelers"
+  },
+  "leatherworker": {
+    "plural": "leatherworkers"
+  },
+  "clothing-maker": {
+    "plural": "clothing makers"
+  },
+  "craft-supplies": {
+    "plural": "craft supply shops",
+    "customers": "customers",
+    "lead": "Start with these tasks. They answer what {customers} ask first: what you sell, what they can make with it, and when it arrives.",
+    "tasks": [
+      {
+        "task": "prices",
+        "title": "Show your products and prices",
+        "example": {
+          "title": "Products",
+          "rows": [
+            [
+              "Yarn, one ball",
+              "your price",
+              "12 colors"
+            ],
+            [
+              "Starter set",
+              "from your price",
+              "With the first steps"
+            ],
+            [
+              "Classes",
+              "Ask us",
+              "Up to six people"
+            ]
+          ]
+        }
+      },
+      {
+        "task": "photos",
+        "title": "Show the products",
+        "example": {
+          "title": "Photos that work",
+          "lines": [
+            "One product on a plain background",
+            "All the colors in one photo",
+            "A finished piece that somebody made with it"
+          ]
+        }
+      },
+      {
+        "task": "post",
+        "title": "Show what people can make",
+        "example": {
+          "title": "A hat in one evening",
+          "lines": [
+            "What you need",
+            "The steps, in short lines",
+            "One photo of the end"
+          ]
+        }
+      },
+      {
+        "task": "buy",
+        "example": {
+          "title": "Text on the button",
+          "lines": [
+            "Buy the set"
+          ]
+        }
+      },
+      {
+        "task": "page",
+        "title": "Say how you send and take back",
+        "example": {
+          "title": "Shipping and Returns",
+          "lines": [
+            "When an order leaves",
+            "Where you send to",
+            "How to send it back"
+          ]
+        }
+      },
+      {
+        "task": "form",
+        "example": {
+          "title": "Above the form",
+          "lines": [
+            "Tell us what you want to make. We tell you how much you need."
+          ]
+        }
+      }
+    ],
+    "ask": [
+      "Write the first steps for a beginner.",
+      "Make the page about returns easier to read.",
+      "Add a buy button."
+    ]
+  },
+  "paper-goods": {
+    "plural": "paper goods makers",
+    "replace": {
+      "page": {
+        "task": "page",
+        "title": "Tell the story of one card",
+        "example": {
+          "title": "About One Card",
+          "lines": [
+            "How it is printed",
+            "The size, and which envelope fits",
+            "Who drew it"
+          ]
+        }
+      }
+    }
+  },
+  "toy-maker": {
+    "plural": "toy makers"
+  },
+  "web-artist": {
+    "plural": "web artists",
+    "lead": "Start with these tasks. They answer what {customers} ask first: what you made, where to open it, and who you are.",
+    "tasks": [
+      {
+        "task": "page",
+        "title": "Show your work",
+        "example": {
+          "title": "Works",
+          "lines": [
+            "The title and the year",
+            "One sentence on what to do there",
+            "A link that opens it"
+          ]
+        }
+      },
+      {
+        "task": "photos",
+        "title": "Show a picture of each work",
+        "example": {
+          "title": "Photos that work",
+          "lines": [
+            "One picture of the work in a browser",
+            "The same work on a phone",
+            "No names of real people in the picture"
+          ]
+        }
+      },
+      {
+        "task": "page",
+        "title": "Say what a visitor needs",
+        "example": {
+          "title": "Before You Open It",
+          "lines": [
+            "Which browser it needs",
+            "If it has sound or fast movement",
+            "How long it takes"
+          ]
+        }
+      },
+      {
+        "task": "post",
+        "title": "Write about how you made it",
+        "example": {
+          "title": "How the clouds move",
+          "lines": [
+            "One picture",
+            "What you tried first",
+            "What you use now"
+          ]
+        }
+      },
+      {
+        "task": "form",
+        "example": {
+          "title": "Above the form",
+          "lines": [
+            "For shows, and to say that something is broken."
+          ]
+        }
+      }
+    ],
+    "ask": [
+      "Write two sentences about this work, with facts only.",
+      "Make my About page shorter.",
+      "Add a contact form for shows."
+    ]
+  },
+  "theater-stage": {
+    "plural": "stage shows",
+    "customers": "guests",
+    "lead": "Start with these tasks. They answer what {customers} ask first: when it plays, what it costs, and how to get there.",
+    "tasks": [
+      {
+        "task": "event",
+        "title": "Add the dates",
+        "example": {
+          "title": "Evening show",
+          "rows": [
+            [
+              "Start",
+              "Friday, 8 PM"
+            ],
+            [
+              "End",
+              "10 PM"
+            ],
+            [
+              "Location",
+              "On the main stage"
+            ]
+          ]
+        }
+      },
+      {
+        "task": "page",
+        "title": "Say how to get tickets",
+        "example": {
+          "title": "Tickets",
+          "lines": [
+            "What they cost",
+            "Where to buy them",
+            "What to do if you can't come"
+          ]
+        }
+      },
+      {
+        "task": "page",
+        "title": "Name the people",
+        "example": {
+          "title": "Cast and Crew",
+          "lines": [
+            "The names, as people want to see them",
+            "What each person does"
+          ]
+        }
+      },
+      {
+        "task": "photos",
+        "title": "Show the show",
+        "example": {
+          "title": "Photos that work",
+          "lines": [
+            "One strong photo, wide",
+            "People on the stage, if they agree",
+            "The name of the person who took it"
+          ]
+        }
+      },
+      {
+        "task": "notice",
+        "title": "Tell {customers} about a change",
+        "example": {
+          "title": "Saturday's show is full",
+          "lines": [
+            "There are still seats on Sunday at 3 PM."
+          ]
+        }
+      },
+      {
+        "task": "qr",
+        "title": "Put a code on the poster",
+        "example": {
+          "title": "Where to put it",
+          "lines": [
+            "On the poster and on the program",
+            "Text under the code: Dates and tickets"
+          ]
+        }
+      }
+    ],
+    "ask": [
+      "Write two sentences about the show, with facts only.",
+      "Write a short notice: Saturday's show is full.",
+      "Make the page about tickets easier to read."
+    ]
+  },
+  "theater-music": {
+    "plural": "music shows",
+    "like": "theater-stage",
+    "tasks": [
+      {
+        "task": "event",
+        "title": "Add the dates",
+        "example": {
+          "title": "Evening concert",
+          "rows": [
+            [
+              "Start",
+              "Friday, 8 PM"
+            ],
+            [
+              "End",
+              "10 PM"
+            ],
+            [
+              "Location",
+              "In the great hall"
+            ]
+          ]
+        }
+      },
+      {
+        "task": "page",
+        "title": "Say how to get tickets",
+        "example": {
+          "title": "Tickets",
+          "lines": [
+            "What they cost",
+            "Where to buy them",
+            "What to do if you can't come"
+          ]
+        }
+      },
+      {
+        "task": "page",
+        "title": "Name the musicians",
+        "example": {
+          "title": "The Musicians",
+          "lines": [
+            "The names, as people want to see them",
+            "What each person plays"
+          ]
+        }
+      },
+      {
+        "task": "photos",
+        "title": "Show the show",
+        "example": {
+          "title": "Photos that work",
+          "lines": [
+            "One strong photo, wide",
+            "People on the stage, if they agree",
+            "The name of the person who took it"
+          ]
+        }
+      },
+      {
+        "task": "notice",
+        "title": "Tell {customers} about a change",
+        "example": {
+          "title": "Saturday's show is full",
+          "lines": [
+            "There are still seats on Sunday at 3 PM."
+          ]
+        }
+      },
+      {
+        "task": "qr",
+        "title": "Put a code on the poster",
+        "example": {
+          "title": "Where to put it",
+          "lines": [
+            "On the poster and on the program",
+            "Text under the code: Dates and tickets"
+          ]
+        }
+      }
+    ]
+  },
+  "theater-film": {
+    "plural": "films",
+    "like": "theater-stage",
+    "lead": "Start with these tasks. They answer what {customers} ask first: what the film is about, where it plays, and who made it.",
+    "tasks": [
+      {
+        "task": "event",
+        "title": "Add the screenings",
+        "example": {
+          "title": "Screening",
+          "rows": [
+            [
+              "Start",
+              "Friday, 8 PM"
+            ],
+            [
+              "End",
+              "10 PM"
+            ],
+            [
+              "Location",
+              "In the small room of the cinema"
+            ]
+          ]
+        }
+      },
+      {
+        "task": "page",
+        "title": "Say what the film is about",
+        "example": {
+          "title": "The Story",
+          "lines": [
+            "Two sentences, with no secret from the end",
+            "The length and the languages",
+            "For which age"
+          ]
+        }
+      },
+      {
+        "task": "page",
+        "title": "Name the people",
+        "example": {
+          "title": "Cast and Crew",
+          "lines": [
+            "The names, as people want to see them",
+            "What each person did"
+          ]
+        }
+      },
+      {
+        "task": "photos",
+        "title": "Show the film",
+        "example": {
+          "title": "Photos that work",
+          "lines": [
+            "One frame from the film",
+            "The poster",
+            "The team at work, if they agree"
+          ]
+        }
+      },
+      {
+        "task": "form",
+        "title": "Let people ask for a screening",
+        "example": {
+          "title": "Above the form",
+          "lines": [
+            "Tell us the place, the date and the size of the room."
+          ]
+        }
+      },
+      {
+        "task": "qr",
+        "title": "Put a code on the poster",
+        "example": {
+          "title": "Where to put it",
+          "lines": [
+            "On the poster",
+            "Text under the code: Where to see it"
+          ]
+        }
+      }
+    ],
+    "ask": [
+      "Write one sentence about the film, with facts only.",
+      "Make the page about the story shorter.",
+      "Add a contact form for screenings."
+    ]
+  },
+  "working-farm": {
+    "plural": "working farms"
+  },
+  "museum": {
+    "plural": "museums"
+  },
+  "movie-theater": {
+    "plural": "movie theaters",
+    "like": "theater-stage",
+    "lead": "Start with these tasks. They answer what {customers} ask first: what plays tonight, what it costs, and how to get there.",
+    "ask": [
+      "Write two sentences about this film, with facts only.",
+      "Write a short notice: tonight's film is full.",
+      "Make the page about tickets easier to read."
+    ],
+    "tasks": [
+      {
+        "task": "event",
+        "title": "Say what plays this week",
+        "example": {
+          "title": "The title of the film",
+          "rows": [
+            [
+              "Start",
+              "Friday, 7:30 PM"
+            ],
+            [
+              "End",
+              "9:40 PM"
+            ],
+            [
+              "Location",
+              "Screen 2"
+            ]
+          ]
+        }
+      },
+      {
+        "task": "prices",
+        "title": "Show your tickets and prices",
+        "example": {
+          "title": "Tickets",
+          "rows": [
+            [
+              "Adult",
+              "your price",
+              "All films"
+            ],
+            [
+              "Child",
+              "your price",
+              "Say up to which age"
+            ],
+            [
+              "Matinee",
+              "your price",
+              "Before 4 PM"
+            ]
+          ]
+        }
+      },
+      {
+        "task": "notice",
+        "title": "Tell {customers} about a change",
+        "example": {
+          "title": "Tonight's film is full",
+          "lines": [
+            "The same film plays tomorrow at 5 PM."
+          ]
+        }
+      },
+      {
+        "task": "page",
+        "title": "Help guests plan the evening",
+        "example": {
+          "title": "Plan Your Visit",
+          "lines": [
+            "Where to park",
+            "Which seats have space for a wheelchair",
+            "Which films have captions"
+          ]
+        }
+      },
+      {
+        "task": "photos",
+        "title": "Show the place",
+        "example": {
+          "title": "Photos that work",
+          "lines": [
+            "The front at night, with the lights on",
+            "An empty room with red seats",
+            "Posters only if the film company lets you"
+          ]
+        }
+      },
+      {
+        "task": "form",
+        "title": "Let groups rent a room",
+        "example": {
+          "title": "Above the form",
+          "lines": [
+            "Tell us the date, the film and the number of people."
+          ]
+        }
+      }
+    ]
+  },
+  "theater": {
+    "plural": "theaters",
+    "like": "theater-stage"
+  },
+  "roadside-attraction": {
+    "plural": "roadside attractions"
+  },
+  "factory-tour": {
+    "plural": "factory tours"
+  },
+  "app": {
+    "plural": "apps"
+  },
+  "game": {
+    "plural": "games",
+    "replace": {
+      "prices": {
+        "task": "prices",
+        "title": "Show what it costs",
+        "example": {
+          "title": "Pricing",
+          "rows": [
+            [
+              "First level",
+              "Free",
+              "To try it"
+            ],
+            [
+              "Full game",
+              "your price",
+              "One time"
+            ],
+            [
+              "Extra levels",
+              "your price",
+              "Say how many"
+            ]
+          ]
+        }
+      },
+      "photos": {
+        "task": "photos",
+        "title": "Show the game",
+        "example": {
+          "title": "Pictures that work",
+          "lines": [
+            "One moment that shows what you do in it",
+            "One place from the game, wide",
+            "No real names of players in the picture"
+          ]
+        }
+      }
+    }
+  },
+  "online-course": {
+    "plural": "online courses",
+    "customers": "students",
+    "lead": "Start with these tasks. They answer what {customers} ask first: what they learn, for whom it is, and what it costs.",
+    "tasks": [
+      {
+        "task": "page",
+        "title": "Say what people learn",
+        "example": {
+          "title": "What You Learn",
+          "lines": [
+            "Three things that people can do at the end",
+            "For whom it is, and for whom it is not",
+            "How many hours it takes"
+          ]
+        }
+      },
+      {
+        "task": "prices",
+        "title": "Show your courses and prices",
+        "example": {
+          "title": "Courses",
+          "rows": [
+            [
+              "First lesson",
+              "your price",
+              "To see if it fits"
+            ],
+            [
+              "Full course",
+              "your price",
+              "Ten lessons"
+            ],
+            [
+              "Class with a teacher",
+              "Ask us",
+              "Up to 12 people"
+            ]
+          ]
+        }
+      },
+      {
+        "task": "buy",
+        "example": {
+          "title": "Text on the button",
+          "lines": [
+            "Start the course"
+          ]
+        }
+      },
+      {
+        "task": "photos",
+        "title": "Show one lesson",
+        "example": {
+          "title": "Photos that work",
+          "lines": [
+            "You, as people see you in a lesson",
+            "One page of the exercises",
+            "No names of students"
+          ]
+        }
+      },
+      {
+        "task": "page",
+        "title": "Answer the questions that you get by mail",
+        "example": {
+          "title": "Help",
+          "lines": [
+            "How to start",
+            "What to do if you miss a week",
+            "How to get your money back"
+          ]
+        }
+      },
+      {
+        "task": "post",
+        "title": "Give one lesson for free",
+        "example": {
+          "title": "One small exercise",
+          "lines": [
+            "What you need",
+            "The steps",
+            "What comes next in the course"
+          ]
+        }
+      }
+    ],
+    "ask": [
+      "Make the text about the first lesson shorter.",
+      "Write five questions and answers for the Help page.",
+      "Add a buy button."
+    ]
+  },
+  "web-service": {
+    "plural": "web services"
+  },
+  "e-book": {
+    "plural": "e-books",
+    "customers": "readers",
+    "lead": "Start with these tasks. They answer what {customers} ask first: what it is about, for whom it is, and where to get it.",
+    "tasks": [
+      {
+        "task": "page",
+        "title": "Say what the book is about",
+        "example": {
+          "title": "The Book",
+          "lines": [
+            "Two sentences that say what it is about",
+            "For whom it is",
+            "The number of pages and the year"
+          ]
+        }
+      },
+      {
+        "task": "page",
+        "title": "Let people read one part",
+        "example": {
+          "title": "Read the First Part",
+          "lines": [
+            "The first part of the book",
+            "Then a line that says where to buy it"
+          ]
+        }
+      },
+      {
+        "task": "buy",
+        "example": {
+          "title": "Text on the button",
+          "lines": [
+            "Buy the book"
+          ]
+        }
+      },
+      {
+        "task": "photos",
+        "title": "Show the book",
+        "example": {
+          "title": "Photos that work",
+          "lines": [
+            "The cover, straight from the front",
+            "One page on a tablet"
+          ]
+        }
+      },
+      {
+        "task": "page",
+        "title": "Say how to open it",
+        "example": {
+          "title": "How to Read It",
+          "lines": [
+            "Which file fits which device",
+            "How to send it to an e-reader",
+            "How to reach you"
+          ]
+        }
+      },
+      {
+        "task": "post",
+        "title": "Tell readers what is new",
+        "example": {
+          "title": "New in the second edition",
+          "lines": [
+            "What you added",
+            "What you corrected"
+          ]
+        }
+      }
+    ],
+    "ask": [
+      "Write two sentences about the book, with facts only.",
+      "Make the page about devices easier to read.",
+      "Add a buy button."
+    ]
+  },
+  "audio": {
+    "plural": "audio makers",
+    "customers": "listeners",
+    "lead": "Start with these tasks. They answer what {customers} ask first: what they hear, where to listen, and what it costs.",
+    "tasks": [
+      {
+        "task": "podcast",
+        "example": {
+          "title": "What to have ready",
+          "lines": [
+            "The show ID",
+            "One sentence that says what the show is about"
+          ]
+        }
+      },
+      {
+        "task": "post",
+        "title": "Write a page for each episode",
+        "example": {
+          "title": "Episode 12: the title",
+          "lines": [
+            "What it is about, in two sentences",
+            "Who speaks",
+            "Links that you talk about"
+          ]
+        }
+      },
+      {
+        "task": "page",
+        "title": "Say where to listen",
+        "example": {
+          "title": "Where to Listen",
+          "lines": [
+            "One line for each app",
+            "The length, and when a new one comes"
+          ]
+        }
+      },
+      {
+        "task": "buy",
+        "example": {
+          "title": "Text on the button",
+          "lines": [
+            "Buy the recording"
+          ]
+        }
+      },
+      {
+        "task": "photos",
+        "title": "Show who speaks",
+        "example": {
+          "title": "Photos that work",
+          "lines": [
+            "The cover, as people see it in the app",
+            "You, with the microphone",
+            "Guests, only if they agree"
+          ]
+        }
+      },
+      {
+        "task": "form",
+        "example": {
+          "title": "Above the form",
+          "lines": [
+            "Send us a question for the show. Say if we can use your name."
+          ]
+        }
+      }
+    ],
+    "ask": [
+      "Write two sentences about this episode, with facts only.",
+      "Make a list of links from this text.",
+      "Add a buy button."
+    ]
+  },
+  "web-comic": {
+    "plural": "web comics",
+    "customers": "readers",
+    "lead": "Start with these tasks. They answer what {customers} ask first: where the story starts, when the next page comes, and who made it.",
+    "tasks": [
+      {
+        "task": "page",
+        "title": "Say where to start",
+        "example": {
+          "title": "Start Here",
+          "lines": [
+            "What the story is about, in two sentences",
+            "The people in it, one line each",
+            "A link to page one"
+          ]
+        }
+      },
+      {
+        "task": "post",
+        "title": "Add the next page",
+        "example": {
+          "title": "Page 48",
+          "lines": [
+            "The picture",
+            "A text that says what happens, for readers who can't see it",
+            "The day of the next page"
+          ]
+        }
+      },
+      {
+        "task": "photos",
+        "title": "Add pictures that are easy to read",
+        "example": {
+          "title": "Photos that work",
+          "lines": [
+            "One panel is enough for a phone",
+            "Letters that are large enough",
+            "The strongest panel on the home page"
+          ]
+        }
+      },
+      {
+        "task": "notice",
+        "title": "Tell readers about a pause",
+        "example": {
+          "title": "No page this week",
+          "lines": [
+            "The next one comes on Tuesday."
+          ]
+        }
+      },
+      {
+        "task": "buy",
+        "example": {
+          "title": "Text on the button",
+          "lines": [
+            "Buy the printed book"
+          ]
+        }
+      },
+      {
+        "task": "form",
+        "example": {
+          "title": "Above the form",
+          "lines": [
+            "To say hello, or to ask for a print."
+          ]
+        }
+      }
+    ],
+    "ask": [
+      "Write a text that says what happens in this picture.",
+      "Write a short notice: no page this week.",
+      "Add a buy button."
+    ]
+  },
+  "3d-models": {
+    "plural": "3D model makers",
+    "lead": "Start with these tasks. They answer what {customers} ask first: what it looks like, which files they get, and what they can do with it.",
+    "tasks": [
+      {
+        "task": "photos",
+        "title": "Show the model",
+        "example": {
+          "title": "Photos that work",
+          "lines": [
+            "The printed thing in a hand, to show the size",
+            "The model from three sides",
+            "The part that is hard to print"
+          ]
+        }
+      },
+      {
+        "task": "page",
+        "title": "Say which files people get",
+        "example": {
+          "title": "What You Get",
+          "lines": [
+            "The kinds of files",
+            "The size of the thing",
+            "Which printer you used"
+          ]
+        }
+      },
+      {
+        "task": "page",
+        "title": "Say what people can do with it",
+        "example": {
+          "title": "License",
+          "lines": [
+            "If people can sell what they print",
+            "If they must say your name",
+            "How to ask for more"
+          ]
+        }
+      },
+      {
+        "task": "prices",
+        "title": "Show your models and prices",
+        "example": {
+          "title": "Models",
+          "rows": [
+            [
+              "One model",
+              "your price",
+              "All files"
+            ],
+            [
+              "Set of five",
+              "from your price",
+              "One download"
+            ],
+            [
+              "Made for you",
+              "Ask us",
+              "Tell us the size"
+            ]
+          ]
+        }
+      },
+      {
+        "task": "buy",
+        "example": {
+          "title": "Text on the button",
+          "lines": [
+            "Buy the files"
+          ]
+        }
+      },
+      {
+        "task": "post",
+        "title": "Tell customers what is new",
+        "example": {
+          "title": "A stronger hook",
+          "lines": [
+            "What you changed",
+            "Who needs to print it again"
+          ]
+        }
+      }
+    ],
+    "ask": [
+      "Write two sentences about this model, with facts only.",
+      "Make the page about the license easier to read.",
+      "Add a buy button."
+    ]
+  },
+  "downloads": {
+    "plural": "download shops",
+    "replace": {
+      "photos": {
+        "task": "photos",
+        "title": "Show it in use",
+        "example": {
+          "title": "Photos that work",
+          "lines": [
+            "The thing in use, not only its name",
+            "One page or one screen, from near",
+            "No real names in the picture"
+          ]
+        }
+      },
+      "prices": {
+        "task": "prices",
+        "title": "Show your files and prices",
+        "example": {
+          "title": "Pricing",
+          "rows": [
+            [
+              "One file",
+              "your price",
+              "One download"
+            ],
+            [
+              "Set of ten",
+              "from your price",
+              "One download"
+            ],
+            [
+              "For a company",
+              "Ask us",
+              "More than ten people"
+            ]
+          ]
+        }
+      }
+    }
+  },
+  "faith-group": {
+    "plural": "faith groups",
+    "replace": {
+      "event": {
+        "task": "event",
+        "title": "Add your next service",
+        "example": {
+          "title": "Service",
+          "rows": [
+            [
+              "Start",
+              "Your usual day, 10 AM"
+            ],
+            [
+              "End",
+              "11 AM"
+            ],
+            [
+              "Location",
+              "In the main hall"
+            ]
+          ]
+        }
+      }
+    },
+    "lead": "Start with these tasks. They answer what {customers} ask first: when you meet, what to expect, and how to help."
+  },
+  "school-or-parent-group": {
+    "plural": "school and parent groups"
+  },
+  "club": {
+    "plural": "clubs"
+  },
+  "nonprofit": {
+    "plural": "nonprofits",
+    "customers": "people"
+  },
+  "neighborhood-group": {
+    "plural": "neighborhood groups",
+    "customers": "neighbors"
+  },
+  "campaign": {
+    "plural": "campaigns",
+    "check": {
+      "title": "Who paid for it",
+      "text": "Websites of federal campaigns have rules about a notice that says who paid for them. A state or a city can have its own rules. Read the official page, and make sure of what applies to you.",
+      "link": "Federal Election Commission: advertising and disclaimers",
+      "url": "https://www.fec.gov/help-candidates-and-committees/advertising-and-disclaimers/"
+    },
+    "customers": "voters",
+    "lead": "Start with these tasks. They answer what {customers} ask first: who you are, what you want to change, and how to help.",
+    "tasks": [
+      {
+        "task": "page",
+        "title": "Say what you want to change",
+        "example": {
+          "title": "Three Plans",
+          "lines": [
+            "One sentence for each plan",
+            "How it helps a person here",
+            "Where to read more"
+          ]
+        }
+      },
+      {
+        "task": "event",
+        "title": "Add a meeting",
+        "example": {
+          "title": "Meet the candidate",
+          "rows": [
+            [
+              "Start",
+              "Sunday, 2 PM"
+            ],
+            [
+              "End",
+              "4 PM"
+            ],
+            [
+              "Location",
+              "In the park, beside the playground"
+            ]
+          ]
+        }
+      },
+      {
+        "task": "form",
+        "title": "Let people help",
+        "example": {
+          "title": "Above the form",
+          "lines": [
+            "Tell us your town and what you like to do: talk, call or write."
+          ]
+        }
+      },
+      {
+        "task": "page",
+        "title": "Say when and how to vote",
+        "example": {
+          "title": "How to Vote",
+          "lines": [
+            "A link to your election office, for the dates and the places",
+            "What you can bring"
+          ]
+        }
+      },
+      {
+        "task": "donate",
+        "example": {
+          "title": "Text on the button",
+          "lines": [
+            "Give to the campaign"
+          ]
+        }
+      },
+      {
+        "task": "photos",
+        "title": "Show the work",
+        "example": {
+          "title": "Photos that work",
+          "lines": [
+            "The candidate with neighbors, if they agree",
+            "The people who help",
+            "No photo that a newspaper owns"
+          ]
+        }
+      }
+    ],
+    "ask": [
+      "Make these three plans easier to read.",
+      "Write a short text about the meeting on Sunday.",
+      "Add a contact form for people who want to help."
+    ]
+  },
+  "theater-troupe": {
+    "plural": "theater troupes",
+    "customers": "guests",
+    "lead": "Start with these tasks. They answer what {customers} ask first: when you play, what it costs, and how to join.",
+    "replace": {
+      "event": {
+        "task": "event",
+        "title": "Add the next show",
+        "example": {
+          "title": "Evening show",
+          "rows": [
+            [
+              "Start",
+              "Friday, 8 PM"
+            ],
+            [
+              "End",
+              "10 PM"
+            ],
+            [
+              "Location",
+              "In the school hall"
+            ]
+          ]
+        }
+      },
+      "notice": {
+        "task": "notice",
+        "title": "Tell {customers} about a change",
+        "example": {
+          "title": "Saturday's show is full",
+          "lines": [
+            "There are still seats on Sunday at 3 PM."
+          ]
+        }
+      },
+      "photos": {
+        "task": "photos",
+        "title": "Show the troupe",
+        "example": {
+          "title": "Photos that work",
+          "lines": [
+            "One strong photo from the last show",
+            "A rehearsal, if the people agree",
+            "The name of the person who took it"
+          ]
+        }
+      }
+    },
+    "ask": [
+      "Write two sentences about the show, with facts only.",
+      "Write a short notice: Saturday's show is full.",
+      "Add a donation button."
+    ]
+  },
+  "sports-team": {
+    "plural": "sports teams",
+    "replace": {
+      "event": {
+        "task": "event",
+        "title": "Add the next game",
+        "example": {
+          "title": "Home game",
+          "rows": [
+            [
+              "Start",
+              "Saturday, 10 AM"
+            ],
+            [
+              "End",
+              "Noon"
+            ],
+            [
+              "Location",
+              "Field 3"
+            ]
+          ]
+        }
+      },
+      "notice": {
+        "task": "notice",
+        "title": "Tell {customers} about a change",
+        "example": {
+          "title": "No training today because of the rain",
+          "lines": [
+            "We train on Thursday at 5 PM."
+          ]
+        }
+      },
+      "photos": {
+        "task": "photos",
+        "title": "Show the team",
+        "example": {
+          "title": "Photos that work",
+          "lines": [
+            "The team from far, in the game",
+            "The field in the morning",
+            "A child, only with a yes from the parents"
+          ]
+        }
+      }
+    },
+    "ask": [
+      "Write a short notice: no training today because of the rain.",
+      "Make a list of what to bring to a first training.",
+      "Add a donation button."
+    ]
+  },
+  "community-garden": {
+    "plural": "community gardens",
+    "replace": {
+      "event": {
+        "task": "event",
+        "title": "Add your next work day",
+        "example": {
+          "title": "Work day",
+          "rows": [
+            [
+              "Start",
+              "Saturday, 9 AM"
+            ],
+            [
+              "End",
+              "Noon"
+            ],
+            [
+              "Location",
+              "At the garden gate"
+            ]
+          ]
+        }
+      },
+      "notice": {
+        "task": "notice",
+        "title": "Tell {customers} about a change",
+        "example": {
+          "title": "The water is off on Tuesday",
+          "lines": [
+            "From 8 AM to noon. Water your plants on Monday."
+          ]
+        }
+      },
+      "photos": {
+        "task": "photos",
+        "title": "Show the garden",
+        "example": {
+          "title": "Photos that work",
+          "lines": [
+            "One bed, from near",
+            "The full garden, early in the day",
+            "People, only if they agree"
+          ]
+        }
+      }
+    },
+    "ask": [
+      "Write a short notice: the water is off on Tuesday.",
+      "Make a list of ways to help.",
+      "Add a donation button."
+    ]
+  },
+  "city": {
+    "plural": "cities"
+  },
+  "county": {
+    "plural": "counties"
+  },
+  "state": {
+    "plural": "states",
+    "replace": {
+      "notice": {
+        "task": "notice",
+        "title": "Tell {customers} about a change",
+        "example": {
+          "title": "Our offices are closed on Friday",
+          "lines": [
+            "You can still use the services on this website."
+          ]
+        }
+      }
+    },
+    "ask": [
+      "Write a short notice: our offices are closed on Friday.",
+      "Make this page easier for people who are new to English.",
+      "Turn this text into numbered steps."
+    ]
+  },
+  "transit": {
+    "plural": "transit agencies",
+    "customers": "riders",
+    "lead": "Start with these tasks. They answer what {customers} ask first: when the next bus comes, what a ride costs, and what is different today.",
+    "tasks": [
+      {
+        "task": "notice",
+        "title": "Tell riders about a change",
+        "example": {
+          "title": "Bus 22 takes another way on Saturday",
+          "lines": [
+            "It does not stop at Oak Street. Use the stop at Main Street."
+          ]
+        }
+      },
+      {
+        "task": "prices",
+        "title": "Show what a ride costs",
+        "example": {
+          "title": "Fares",
+          "rows": [
+            [
+              "One ride",
+              "your price",
+              "Two hours"
+            ],
+            [
+              "One day",
+              "your price",
+              "All lines"
+            ],
+            [
+              "Older people and students",
+              "your price",
+              "Say what to bring"
+            ]
+          ]
+        }
+      },
+      {
+        "task": "page",
+        "title": "Say how to ride for the first time",
+        "example": {
+          "title": "Your First Ride",
+          "lines": [
+            "Where to buy a ticket",
+            "How to pay",
+            "Where to sit with a wheelchair or a stroller"
+          ]
+        }
+      },
+      {
+        "task": "event",
+        "title": "Add a public meeting",
+        "example": {
+          "title": "Public meeting",
+          "rows": [
+            [
+              "Start",
+              "Wednesday, 6 PM"
+            ],
+            [
+              "End",
+              "8 PM"
+            ],
+            [
+              "Location",
+              "Council room"
+            ]
+          ]
+        }
+      },
+      {
+        "task": "form",
+        "title": "Let {customers} write to the office",
+        "example": {
+          "title": "Above the form",
+          "lines": [
+            "For lost things, tell us the line, the day and the time."
+          ]
+        }
+      },
+      {
+        "task": "qr",
+        "title": "Put a code at each stop",
+        "example": {
+          "title": "Where to put it",
+          "lines": [
+            "At the stop",
+            "Turn on Change the page later, because a sign stays for years",
+            "Text under the code: What is different today"
+          ]
+        }
+      }
+    ],
+    "ask": [
+      "Write a short notice: bus 22 takes another way on Saturday.",
+      "Make this page easier for people who are new to English.",
+      "Turn this text into numbered steps."
+    ]
+  },
+  "utility": {
+    "plural": "utilities",
+    "customers": "customers",
+    "lead": "Start with these tasks. They answer what {customers} ask first: what to do when it stops, how to pay, and how to start or end a service.",
+    "tasks": [
+      {
+        "task": "page",
+        "title": "Say what to do when it stops",
+        "example": {
+          "title": "No Water or No Power",
+          "lines": [
+            "What to look at first",
+            "Whom to call, day and night",
+            "Stay away from wires on the ground, and call 911"
+          ]
+        }
+      },
+      {
+        "task": "notice",
+        "title": "Tell {customers} about planned work",
+        "example": {
+          "title": "No water on Oak Street on Tuesday",
+          "lines": [
+            "From 8 AM to noon. Keep some water for the morning."
+          ]
+        }
+      },
+      {
+        "task": "page",
+        "title": "Explain the bill",
+        "example": {
+          "title": "How to Read Your Bill",
+          "lines": [
+            "What each line means",
+            "How to pay",
+            "Whom to call if you can't pay"
+          ]
+        }
+      },
+      {
+        "task": "event",
+        "title": "Add a public meeting",
+        "example": {
+          "title": "Public meeting",
+          "rows": [
+            [
+              "Start",
+              "Wednesday, 6 PM"
+            ],
+            [
+              "End",
+              "8 PM"
+            ],
+            [
+              "Location",
+              "Board room"
+            ]
+          ]
+        }
+      },
+      {
+        "task": "page",
+        "title": "Say how to start or end a service",
+        "example": {
+          "title": "Start or End a Service",
+          "lines": [
+            "What to have ready",
+            "How many days it takes"
+          ]
+        }
+      },
+      {
+        "task": "form",
+        "title": "Let {customers} write to the office",
+        "example": {
+          "title": "Above the form",
+          "lines": [
+            "For questions that are not urgent. Don't send account or card numbers here."
+          ]
+        }
+      }
+    ],
+    "ask": [
+      "Write a short notice: no water on Oak Street on Tuesday.",
+      "Make the page about the bill easier to read.",
+      "Turn this text into numbered steps."
+    ]
+  },
+  "parks-and-recreation": {
+    "plural": "parks and recreation departments",
+    "lead": "Start with these tasks. They answer what {customers} ask first: what is open, what they can do there, and how to sign up.",
+    "tasks": [
+      {
+        "task": "event",
+        "title": "Add a class or a walk",
+        "example": {
+          "title": "Bird walk",
+          "rows": [
+            [
+              "Start",
+              "Saturday, 8 AM"
+            ],
+            [
+              "End",
+              "10 AM"
+            ],
+            [
+              "Location",
+              "At the north gate"
+            ]
+          ]
+        }
+      },
+      {
+        "task": "notice",
+        "title": "Say when a park is closed",
+        "example": {
+          "title": "The pool is closed on Monday",
+          "lines": [
+            "We clean it. It opens again on Tuesday at 9 AM."
+          ]
+        }
+      },
+      {
+        "task": "page",
+        "title": "Make a page for one park",
+        "example": {
+          "title": "Oak Park",
+          "lines": [
+            "What is there: water, tables, restrooms",
+            "Which paths have no steps",
+            "If dogs can come"
+          ]
+        }
+      },
+      {
+        "task": "form",
+        "title": "Let people ask for a place for a party",
+        "example": {
+          "title": "Above the form",
+          "lines": [
+            "Tell us the park, the day and the number of people."
+          ]
+        }
+      },
+      {
+        "task": "photos",
+        "title": "Show the parks",
+        "example": {
+          "title": "Photos that work",
+          "lines": [
+            "One park, early in the day",
+            "The playground, with nobody in it",
+            "People, only if they agree"
+          ]
+        }
+      },
+      {
+        "task": "qr",
+        "title": "Put a code at the gate",
+        "example": {
+          "title": "Where to put it",
+          "lines": [
+            "At the gate and on the map",
+            "Text under the code: What you can do here"
+          ]
+        }
+      }
+    ],
+    "ask": [
+      "Write a short notice: the pool is closed on Monday.",
+      "Make this page easier for people who are new to English.",
+      "Add a contact form for parties in the park."
+    ]
+  },
+  "library": {
+    "plural": "libraries",
+    "customers": "readers",
+    "lead": "Start with these tasks. They answer what {customers} ask first: when you are open, what happens this week, and how to get a card.",
+    "tasks": [
+      {
+        "task": "event",
+        "title": "Add a story hour or a class",
+        "example": {
+          "title": "Story hour",
+          "rows": [
+            [
+              "Start",
+              "Saturday, 10 AM"
+            ],
+            [
+              "End",
+              "10:45 AM"
+            ],
+            [
+              "Location",
+              "In the children's room"
+            ]
+          ]
+        }
+      },
+      {
+        "task": "notice",
+        "title": "Say when you are closed",
+        "example": {
+          "title": "Closed on Monday",
+          "lines": [
+            "You can bring books back at the door on the side."
+          ]
+        }
+      },
+      {
+        "task": "page",
+        "title": "Say how to get a card",
+        "example": {
+          "title": "Get a Card",
+          "lines": [
+            "Who can have one",
+            "What to bring",
+            "What it lets you do"
+          ]
+        }
+      },
+      {
+        "task": "page",
+        "title": "Help people who speak another language",
+        "example": {
+          "title": "In Other Languages",
+          "lines": [
+            "Which books you have, in which languages",
+            "On which days a person can help"
+          ]
+        }
+      },
+      {
+        "task": "photos",
+        "title": "Show the library",
+        "example": {
+          "title": "Photos that work",
+          "lines": [
+            "The front, so that people find it",
+            "One room with nobody in it",
+            "People, only if they agree"
+          ]
+        }
+      },
+      {
+        "task": "post",
+        "title": "Write about three books",
+        "example": {
+          "title": "Three books for the rain",
+          "lines": [
+            "The title and one sentence for each",
+            "Where they are in the library"
+          ]
+        }
+      }
+    ],
+    "ask": [
+      "Write a short notice: closed on Monday.",
+      "Write one sentence about each of these three books.",
+      "Make this page easier for people who are new to English."
+    ]
+  },
+  "school-district": {
+    "plural": "school districts",
+    "customers": "families",
+    "lead": "Start with these tasks. They answer what {customers} ask first: the dates, what is new, and which school is theirs.",
+    "tasks": [
+      {
+        "task": "notice",
+        "title": "Tell families that schools are closed",
+        "example": {
+          "title": "No school on Friday because of the smoke",
+          "lines": [
+            "All schools and all buses. We write again at 6 PM."
+          ]
+        }
+      },
+      {
+        "task": "event",
+        "title": "Add a public meeting",
+        "example": {
+          "title": "Board meeting",
+          "rows": [
+            [
+              "Start",
+              "Wednesday, 6 PM"
+            ],
+            [
+              "End",
+              "8 PM"
+            ],
+            [
+              "Location",
+              "Board room"
+            ]
+          ]
+        }
+      },
+      {
+        "task": "page",
+        "title": "Say how to sign up for school",
+        "example": {
+          "title": "Sign Up",
+          "lines": [
+            "Which age",
+            "What to bring",
+            "Which school is yours"
+          ]
+        }
+      },
+      {
+        "task": "page",
+        "title": "List your schools",
+        "example": {
+          "title": "Our Schools",
+          "lines": [
+            "One line for each: the name, the ages and the town",
+            "A link to its website"
+          ]
+        }
+      },
+      {
+        "task": "draft",
+        "example": {
+          "title": "Who reads it",
+          "lines": [
+            "A principal",
+            "A parent who is new to English"
+          ]
+        }
+      },
+      {
+        "task": "form",
+        "title": "Let {customers} write to the office",
+        "example": {
+          "title": "Above the form",
+          "lines": [
+            "For questions about sign up and dates. For your child today, call the school."
+          ]
+        }
+      }
+    ],
+    "ask": [
+      "Write a short notice: no school on Friday because of the smoke.",
+      "Make this page easier for families who are new to English.",
+      "Turn this text into numbered steps."
+    ]
+  },
+  "fire-department": {
+    "plural": "fire departments",
+    "lead": "Start with these tasks. They answer what {customers} ask first: how to call for help, how to be ready, and how to visit you.",
+    "tasks": [
+      {
+        "task": "page",
+        "title": "Say how to be ready",
+        "example": {
+          "title": "Be Ready",
+          "lines": [
+            "One bag for each person",
+            "Two ways out of the home",
+            "Where the family meets"
+          ]
+        }
+      },
+      {
+        "task": "notice",
+        "title": "Warn people about fire weather",
+        "example": {
+          "title": "Red flag warning until Thursday",
+          "lines": [
+            "Don't burn anything outside. Get your bag ready."
+          ]
+        }
+      },
+      {
+        "task": "page",
+        "title": "Explain one permit",
+        "example": {
+          "title": "Get a Permit",
+          "lines": [
+            "Who needs it",
+            "What to bring",
+            "How long it takes"
+          ]
+        }
+      },
+      {
+        "task": "event",
+        "title": "Add an open day",
+        "example": {
+          "title": "Open day at the station",
+          "rows": [
+            [
+              "Start",
+              "Saturday, 10 AM"
+            ],
+            [
+              "End",
+              "1 PM"
+            ],
+            [
+              "Location",
+              "Station 2"
+            ]
+          ]
+        }
+      },
+      {
+        "task": "photos",
+        "title": "Show the team",
+        "example": {
+          "title": "Photos that work",
+          "lines": [
+            "One truck, from the front",
+            "Your people, if they agree",
+            "No photo of a person who needed help"
+          ]
+        }
+      },
+      {
+        "task": "form",
+        "title": "Let {customers} write to the office",
+        "example": {
+          "title": "Above the form",
+          "lines": [
+            "For questions that are not urgent. In an emergency, call 911."
+          ]
+        }
+      }
+    ],
+    "ask": [
+      "Write a list: what goes in the bag.",
+      "Make this page easier for people who are new to English.",
+      "Turn this text into numbered steps."
+    ]
+  },
+  "police": {
+    "plural": "police departments",
+    "lead": "Start with these tasks. They answer what {customers} ask first: how to call, how to get a report, and what is new.",
+    "tasks": [
+      {
+        "task": "page",
+        "title": "Say which number to call",
+        "example": {
+          "title": "Whom to Call",
+          "lines": [
+            "In an emergency, call 911",
+            "For everything else, your other number",
+            "For people who can't hear or speak"
+          ]
+        }
+      },
+      {
+        "task": "page",
+        "title": "Say how to get a report",
+        "example": {
+          "title": "Get a Report",
+          "lines": [
+            "Who can ask for it",
+            "What to bring",
+            "How long it takes"
+          ]
+        }
+      },
+      {
+        "task": "notice",
+        "title": "Tell {customers} about a change",
+        "example": {
+          "title": "Main Street is closed on Sunday",
+          "lines": [
+            "For the parade, from 8 AM to 2 PM."
+          ]
+        }
+      },
+      {
+        "task": "event",
+        "title": "Add a public meeting",
+        "example": {
+          "title": "Coffee with the police",
+          "rows": [
+            [
+              "Start",
+              "Thursday, 9 AM"
+            ],
+            [
+              "End",
+              "10:30 AM"
+            ],
+            [
+              "Location",
+              "At the café on Main Street"
+            ]
+          ]
+        }
+      },
+      {
+        "task": "page",
+        "title": "Help people who speak another language",
+        "example": {
+          "title": "In Other Languages",
+          "lines": [
+            "The languages that you can help in",
+            "The number to call for each one"
+          ]
+        }
+      },
+      {
+        "task": "form",
+        "title": "Let {customers} write to the office",
+        "example": {
+          "title": "Above the form",
+          "lines": [
+            "For questions that are not urgent. In an emergency, call 911. Don't report a crime here."
+          ]
+        }
+      }
+    ],
+    "ask": [
+      "Write a short notice: Main Street is closed on Sunday.",
+      "Make this page easier for people who are new to English.",
+      "Turn this text into numbered steps."
+    ]
+  },
+  "job-seeker": {
+    "plural": "job seekers"
+  },
+  "freelancer": {
+    "plural": "freelancers"
+  },
+  "student": {
+    "plural": "students"
+  },
+  "blogger": {
+    "plural": "bloggers"
+  },
+  "hobby": {
+    "plural": "hobby sites"
+  },
+  "wedding": {
+    "plural": "weddings",
+    "customers": "guests",
+    "lead": "Start with these tasks. They answer what {customers} ask first: when and where it is, how to get there, and how to answer.",
+    "tasks": [
+      {
+        "task": "event",
+        "title": "Add the day",
+        "example": {
+          "title": "The wedding",
+          "rows": [
+            [
+              "Start",
+              "Saturday, 3 PM"
+            ],
+            [
+              "End",
+              "11 PM"
+            ],
+            [
+              "Location",
+              "At the old mill"
+            ]
+          ]
+        }
+      },
+      {
+        "task": "page",
+        "title": "Help guests plan the trip",
+        "example": {
+          "title": "How to Get There",
+          "lines": [
+            "Where to park",
+            "Where to sleep near it",
+            "The last train or bus"
+          ]
+        }
+      },
+      {
+        "task": "form",
+        "title": "Let guests answer",
+        "example": {
+          "title": "Above the form",
+          "lines": [
+            "Tell us your names, how many you are, and what you can't eat."
+          ]
+        }
+      },
+      {
+        "task": "photos",
+        "title": "Add photos of the two of you",
+        "example": {
+          "title": "Photos that work",
+          "lines": [
+            "One photo that both of you like",
+            "The place",
+            "No photo of children without a yes from the parents"
+          ]
+        }
+      },
+      {
+        "task": "page",
+        "title": "Answer the questions of the family",
+        "example": {
+          "title": "Questions",
+          "lines": [
+            "What to wear",
+            "If children can come",
+            "What to bring, or not"
+          ]
+        }
+      },
+      {
+        "task": "qr",
+        "title": "Put a code on the invitation",
+        "example": {
+          "title": "Where to put it",
+          "lines": [
+            "On the invitation",
+            "Turn on Change the page later, so that it can show the photos after the day",
+            "Text under the code: Tell us if you come"
+          ]
+        }
+      }
+    ],
+    "ask": [
+      "Make the text about the trip shorter.",
+      "Write a warm sentence for the home page.",
+      "Add a contact form for the answers."
+    ]
+  },
+  "influencer": {
+    "plural": "influencers",
+    "replace": {
+      "form": {
+        "task": "form",
+        "title": "Let brands write to you",
+        "example": {
+          "title": "Above the form",
+          "lines": [
+            "For work with a brand, tell me what it is, the dates and the price. I say when a post is paid."
+          ]
+        }
+      }
+    }
+  }
+}

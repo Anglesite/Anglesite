@@ -238,8 +238,8 @@ test("text and links are easy to read on the color that a style file mixes for i
   assert.ok(checked >= 6);
 });
 
-/** The characters that a WOFF2 file has: the `cmap` table, which WOFF2 never transforms. */
-function fontCharacters(file: string): Set<number> {
+/** The characters that a WOFF2 file has (the `cmap` table, which WOFF2 never transforms), and whether its weight can change. */
+function readFont(file: string): { characters: Set<number>; variable: boolean } {
   const data = readFileSync(file);
   let at = 48;
   const length = () => {
@@ -253,6 +253,7 @@ function fontCharacters(file: string): Set<number> {
   };
   let offset = 0;
   let cmap = -1;
+  let variable = false;
   for (let i = 0; i < data.readUInt16BE(12); i++) {
     const flags = data[at++];
     const tag = flags & 63;
@@ -261,6 +262,7 @@ function fontCharacters(file: string): Set<number> {
     // glyf (10) and loca (11) are transformed unless the version is 3; the others only when it isn't 0.
     const transformed = tag === 10 || tag === 11 ? flags >> 6 !== 3 : flags >> 6 !== 0;
     if (tag === 0) cmap = offset;
+    if (tag === 47) variable = true; // fvar
     offset += transformed ? length() : plain;
   }
   assert.ok(cmap >= 0, `${file} has no cmap`);
@@ -281,7 +283,7 @@ function fontCharacters(file: string): Set<number> {
       }
     }
   }
-  return found;
+  return { characters: found, variable };
 }
 
 test("each font of a theme has the letters with accents and the curly quotes, so a word has one font", () => {
@@ -289,8 +291,19 @@ test("each font of a theme has the letters with accents and the curly quotes, so
   const files = new Set(THEME_RECORDS.flatMap((theme) => theme.fonts ?? []).map((font) => font.file));
   assert.ok(files.size > 10);
   for (const file of files) {
-    const found = fontCharacters(join(TEMPLATE_ROOT, file));
-    const missing = [...letters].filter((letter) => !found.has(letter.codePointAt(0)!));
+    const { characters } = readFont(join(TEMPLATE_ROOT, file));
+    const missing = [...letters].filter((letter) => !characters.has(letter.codePointAt(0)!));
     assert.equal(missing.join(""), "", file);
+  }
+});
+
+test("bold text looks bold: a body font with one weight doesn't claim to have the others", () => {
+  for (const theme of THEME_RECORDS) {
+    const family = theme.vars["font-body"]?.split(",")[0].replace(/['"]/g, "");
+    for (const font of (theme.fonts ?? []).filter((f) => f.family === family)) {
+      const [from, to = from] = font.weight.split(" ").map(Number);
+      const both = from < 600 && to > 600;
+      assert.ok(!both || readFont(join(TEMPLATE_ROOT, font.file)).variable, `${theme.id}: ${font.file} has ${font.weight}`);
+    }
   }
 });

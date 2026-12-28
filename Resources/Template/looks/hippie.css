@@ -55,8 +55,9 @@
   /* The sign on the wall becomes a tie-dye with daisies. */
   .neon-sign {
     height: clamp(15rem, 42vw, 26rem);
+    padding: 1.25rem 1rem;
     background:
-      url("/images/theme/hippie.svg") center / auto calc(100% - 2rem) no-repeat,
+      url("/images/theme/hippie.svg") center / contain no-repeat content-box,
       var(--look-field);
 
     svg {
@@ -137,7 +138,10 @@
 
   .card-image {
     inline-size: calc(100% + 3.5rem);
+    max-inline-size: none;
     margin: -1.75rem -1.75rem 0;
+    aspect-ratio: 16 / 9;
+    object-fit: cover;
   }
 
   .card--link:has(.card-link:focus-visible) {
@@ -255,6 +259,13 @@
       max-width: 58rem;
       margin-inline: auto;
       text-align: center;
+
+      > .card {
+        display: flex;
+        flex-direction: column;
+        align-items: stretch;
+        gap: 0.5rem;
+      }
     }
 
     .section > :is(h2, p) {

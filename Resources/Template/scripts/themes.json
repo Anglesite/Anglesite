@@ -361,7 +361,7 @@
       },
       {
         "family": "Sorts Mill Goudy",
-        "weight": "400 700",
+        "weight": "400",
         "file": "public/fonts/SortsMillGoudy.woff2",
         "license": "public/fonts/SortsMillGoudy-OFL.txt"
       }

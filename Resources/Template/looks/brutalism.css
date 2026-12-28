@@ -142,6 +142,8 @@
   .card-image {
     inline-size: 100%;
     margin: 0;
+    aspect-ratio: 16 / 9;
+    object-fit: cover;
     border-radius: 0;
   }
 
@@ -238,6 +240,28 @@
 
       > .card-image {
         grid-column: 1 / -1;
+        grid-row: 1;
+        aspect-ratio: 3;
+      }
+
+      > .card-title {
+        grid-column: 1;
+      }
+
+      > .card-body {
+        grid-column: 2;
+      }
+
+      > .card-price {
+        grid-column: 3;
+      }
+
+      > :is(.card-title, .card-body, .card-price) {
+        grid-row: 1;
+      }
+
+      &:has(> .card-image) > :is(.card-title, .card-body, .card-price) {
+        grid-row: 2;
       }
     }
   }

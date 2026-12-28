@@ -57,8 +57,9 @@
   /* The sign on the wall becomes a window of art glass. */
   .neon-sign {
     height: clamp(14rem, 40vw, 24rem);
+    padding: 1.25rem 1rem;
     background:
-      url("/images/theme/craftsman.svg") center / auto calc(100% - 2.5rem) no-repeat,
+      url("/images/theme/craftsman.svg") center / contain no-repeat content-box,
       var(--look-field);
 
     svg {
@@ -133,7 +134,10 @@
 
   .card-image {
     inline-size: calc(100% + 3rem);
+    max-inline-size: none;
     margin: -1.5rem -1.5rem 0;
+    aspect-ratio: 16 / 9;
+    object-fit: cover;
   }
 
   .card-grid {
@@ -282,6 +286,10 @@
       outline: 0;
       padding: 2rem 1.6rem;
       text-align: center;
+      display: flex;
+      flex-direction: column;
+      align-items: stretch;
+      gap: 0.5rem;
 
       &:nth-child(3n + 1):last-child {
         grid-column: 1 / -1;
