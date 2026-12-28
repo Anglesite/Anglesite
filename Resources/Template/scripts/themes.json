@@ -698,7 +698,7 @@
       },
       {
         "family": "Share Tech Mono",
-        "weight": "400 700",
+        "weight": "400",
         "file": "public/fonts/ShareTechMono.woff2",
         "license": "public/fonts/ShareTechMono-OFL.txt"
       }

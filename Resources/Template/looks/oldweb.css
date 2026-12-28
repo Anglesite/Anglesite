@@ -178,7 +178,10 @@
 
   .card-image {
     inline-size: calc(100% + 2rem);
+    max-inline-size: none;
     margin: -1rem -1rem 0;
+    aspect-ratio: 16 / 9;
+    object-fit: cover;
   }
 
   .card--link:has(.card-link:focus-visible) {
@@ -275,6 +278,28 @@
 
       > .card-image {
         grid-column: 1 / -1;
+        grid-row: 1;
+        aspect-ratio: 3;
+      }
+
+      > .card-title {
+        grid-column: 1;
+      }
+
+      > .card-body {
+        grid-column: 2;
+      }
+
+      > .card-price {
+        grid-column: 3;
+      }
+
+      > :is(.card-title, .card-body, .card-price) {
+        grid-row: 1;
+      }
+
+      &:has(> .card-image) > :is(.card-title, .card-body, .card-price) {
+        grid-row: 2;
       }
     }
   }

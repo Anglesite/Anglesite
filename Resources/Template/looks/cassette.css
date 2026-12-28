@@ -66,8 +66,9 @@
   /* The sign on the wall becomes a cassette player. */
   .neon-sign {
     height: clamp(14rem, 40vw, 25rem);
+    padding: 1.25rem 1rem;
     background:
-      url("/images/theme/cassette.svg") center / auto calc(100% - 2.5rem) no-repeat,
+      url("/images/theme/cassette.svg") center / contain no-repeat content-box,
       var(--look-field);
 
     svg {
@@ -150,6 +151,10 @@
 
   /* Each card is a module with a lamp. */
   .card {
+    display: flex;
+    flex-direction: column;
+    align-items: stretch;
+    gap: 0.5rem;
     padding: 1.25rem;
     overflow: clip;
 
@@ -183,7 +188,10 @@
 
   .card-image {
     inline-size: calc(100% + 2.5rem);
+    max-inline-size: none;
     margin: -1.25rem -1.25rem 0;
+    aspect-ratio: 16 / 9;
+    object-fit: cover;
   }
 
   .card--link:has(.card-link:focus-visible) {
@@ -334,15 +342,34 @@
       padding: 1.25rem 1.5rem;
 
       &::before {
+        grid-row: 1;
         align-self: center;
-      }
-
-      &:has(> .card-image) {
-        grid-template-columns: 15rem minmax(0, 1fr) max-content;
       }
 
       > .card-image {
         grid-column: 1 / -1;
+        grid-row: 1;
+        aspect-ratio: 3;
+      }
+
+      > .card-title {
+        grid-column: 2;
+      }
+
+      > .card-body {
+        grid-column: 3;
+      }
+
+      > .card-price {
+        grid-column: 4;
+      }
+
+      > :is(.card-title, .card-body, .card-price) {
+        grid-row: 1;
+      }
+
+      &:has(> .card-image) > :is(.card-title, .card-body, .card-price) {
+        grid-row: 2;
       }
     }
   }

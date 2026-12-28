@@ -54,8 +54,9 @@
   /* The sign on the wall becomes a woodcut of a sun and a cup. */
   .neon-sign {
     height: clamp(16rem, 42vw, 27rem);
+    padding: 1.25rem 1rem;
     background:
-      url("/images/theme/coffeehouse.svg") center 40% / auto calc(100% - 4rem) no-repeat,
+      url("/images/theme/coffeehouse.svg") center / contain no-repeat content-box,
       var(--look-field);
 
     svg {
@@ -65,6 +66,7 @@
     &::after {
       content: none;
     }
+    padding-block: 1.25rem 2.75rem;
     mask: var(--look-teeth);
   }
 
@@ -135,7 +137,10 @@
 
   .card-image {
     inline-size: calc(100% + 2.8rem);
+    max-inline-size: none;
     margin: -1.4rem -1.4rem 0;
+    aspect-ratio: 16 / 9;
+    object-fit: cover;
   }
 
   .card--link:has(.card-link:focus-visible) {
@@ -213,8 +218,8 @@
       margin: 0;
       box-shadow: 0 0 0 100vmax var(--look-field);
       clip-path: inset(0 -100vmax);
+      padding-block: 1.75rem;
       mask: none;
-      background-position: center;
     }
 
     main > .neon-sign:first-child + .hero {
@@ -277,12 +282,18 @@
         grid-column: 1 / -1;
         inline-size: 100%;
         margin: 0 0 0.75rem;
+        aspect-ratio: 3;
+        object-fit: cover;
       }
 
       > .card-title {
         grid-column: 1;
         max-width: 34rem;
         font-size: 1.9rem;
+
+        a {
+          color: inherit;
+        }
       }
 
       > .card-price {
@@ -293,8 +304,9 @@
       > .card-body {
         grid-column: 1 / -1;
         order: 1;
+        color: inherit;
 
-        a {
+        a:not(.button, .booking-button, .buy-button, .paddle-checkout-button) {
           color: inherit;
         }
       }

@@ -150,7 +150,10 @@
 
   .card-image {
     inline-size: calc(100% + 3rem);
+    max-inline-size: none;
     margin: -1.35rem -1.5rem 0;
+    aspect-ratio: 16 / 9;
+    object-fit: cover;
     border-radius: 0;
   }
 

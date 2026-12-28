@@ -52,8 +52,9 @@
   /* The sign on the wall becomes brush marks and squiggles. */
   .neon-sign {
     height: clamp(15rem, 40vw, 25rem);
+    padding: 1.25rem 1rem;
     background:
-      url("/images/theme/foodcourt.svg") center / auto calc(100% - 2.5rem) no-repeat,
+      url("/images/theme/foodcourt.svg") center / contain no-repeat content-box,
       var(--look-field);
 
     svg {
@@ -65,7 +66,7 @@
     }
 
     @media (prefers-color-scheme: dark) {
-      background-image: url("/images/theme/foodcourt-dark.svg");
+      background-image: url("/images/theme/foodcourt-dark.svg"), none;
     }
   }
 
@@ -150,7 +151,10 @@
 
   .card-image {
     inline-size: calc(100% + 2.8rem);
+    max-inline-size: none;
     margin: -1.25rem -1.4rem 0;
+    aspect-ratio: 16 / 9;
+    object-fit: cover;
     border-radius: 0;
   }
 
