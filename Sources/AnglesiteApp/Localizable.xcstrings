@@ -989,6 +989,9 @@
     "Anglesite couldn't save a new password for your site." : {
 
     },
+    "Anglesite couldn't save your business details." : {
+
+    },
     "Anglesite couldn't save your handle. Try again." : {
 
     },
@@ -2435,6 +2438,9 @@
     "Bumps to %@" : {
 
     },
+    "Business Details" : {
+
+    },
     "Business Outside the US" : {
 
     },
@@ -2496,6 +2502,9 @@
     "Choose a Mailbox Service…" : {
 
     },
+    "City" : {
+
+    },
     "Click Save again to finish." : {
 
     },
@@ -2503,6 +2512,18 @@
 
     },
     "Close this sheet, then open it again to see whether automatic renewal is on." : {
+
+    },
+    "Couldn't read this site's business details. The file that holds them may be damaged." : {
+
+    },
+    "Email address" : {
+
+    },
+    "Everyone can see these on your site. Fill in only what you want visitors to have." : {
+
+    },
+    "Hours" : {
 
     },
     "If you pay Cloudflare for usage, it can email you when those charges pass an amount you choose. The email comes about a day later and doesn't stop your sites." : {
@@ -6157,6 +6178,9 @@
     "On the free plan, keeping copies would use up the plan's daily limit of visits sooner, so Anglesite leaves it off. If you're not sure, choose Free Plan. You can change this later in the Website inspector." : {
 
     },
+    "One line for each group of days, such as “Tuesday to Friday, 9 AM to 5 PM”." : {
+
+    },
     "One more setting from your email provider keeps your email out of spam folders." : {
 
     },
@@ -6440,6 +6464,9 @@
 
     },
     "PDF (print)" : {
+
+    },
+    "Phone number" : {
 
     },
     "picture, photo" : {
@@ -7457,6 +7484,12 @@
       "comment" : "Block editor notice, also read by VoiceOver: a new paragraph, or two joined paragraphs, maybe didn't reach the site's files, and the page shows its saved version again."
     },
     "Standard" : {
+
+    },
+    "State or region" : {
+
+    },
+    "Street" : {
 
     },
     "Subheading" : {
@@ -10167,6 +10200,9 @@
     "Your site on this Mac is unchanged." : {
 
     },
+    "Your site shows this number at the bottom of every page." : {
+
+    },
     "Your site wasn't backed up" : {
 
     },
@@ -10237,6 +10273,9 @@
 
     },
     "Your writers sign in to EmDash in their browser to write, edit, and publish articles. You keep the website's design here, and Anglesite sets up EmDash for you the first time you publish the website." : {
+
+    },
+    "ZIP or postal code" : {
 
     },
     "Zone" : {

@@ -1518,7 +1518,7 @@ test("a feed's author address passes only when it is the one in the site's profi
   for (const profile of [null, '{"name":"Jo"}', '{"name":"Jo","email":"other@example.com"}']) {
     const failures = await feedAuthorFindings(profile);
     assert.deepEqual(failures.map((f) => [f.category, f.file]), [["pii-email", "dist/atom.xml"]], String(profile));
-    assert.match(failures[0].remediation ?? "", /src\/data\/profile\.json/);
+    assert.match(failures[0].remediation ?? "", /Website Settings… and enter it under Business Details/);
   }
 });
 
@@ -1528,7 +1528,7 @@ test("the profile's phone number passes in the footer that shows it, and no othe
   assert.deepEqual(await feedAuthorFindings('{"email":"me@example.com","telephone":"408-555-1234"}', footer), []);
   const failures = await feedAuthorFindings('{"email":"me@example.com","telephone":"408-555-9999"}', footer);
   assert.deepEqual(failures.map((f) => [f.category, f.file]), [["pii-phone", "dist/index.html"]]);
-  assert.match(failures[0].remediation ?? "", /"telephone" in src\/data\/profile\.json/);
+  assert.match(failures[0].remediation ?? "", /Website Settings… and enter it under Business Details/);
 });
 
 test("server-rendered build: a missing Worker entry fails instead of falling back to static checks", async () => {

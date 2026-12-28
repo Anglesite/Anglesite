@@ -1233,8 +1233,8 @@ export function checkPublicPII(content: string, rel: string, vendored: boolean, 
 
 /** How the owner says an address or a number is meant to be public. */
 const PUBLIC_CONTACT_REMEDIATIONS: Record<string, string | undefined> = {
-  "pii-email": `If you want everyone to see this address, set it as "email" in ${PROFILE_PATH}.`,
-  "pii-phone": `If you want everyone to see this number, set it as "telephone" in ${PROFILE_PATH}.`,
+  "pii-email": `If you want everyone to see this address, open Website ▸ Website Settings… and enter it under Business Details.`,
+  "pii-phone": `If you want everyone to see this number, open Website ▸ Website Settings… and enter it under Business Details.`,
 };
 
 /**

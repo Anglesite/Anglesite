@@ -91,6 +91,22 @@ final class PlistEditorModel {
     var langError: String? { langFailure?.summary }
     var langErrorDetail: String? { langFailure?.detail }
     private(set) var isSavingLang = false
+    /// How visitors reach the business (`src/data/profile.json`).
+    var businessDetails = BusinessDetails()
+    private(set) var savedBusinessDetails = BusinessDetails()
+    private(set) var businessDetailsFailure: OwnerFacingCopy.Failure?
+    /// The owner summary of `businessDetailsFailure`; `businessDetailsErrorDetail` holds its Show Details text.
+    var businessDetailsError: String? { businessDetailsFailure?.summary }
+    var businessDetailsErrorDetail: String? { businessDetailsFailure?.detail }
+    private(set) var isSavingBusinessDetails = false
+    /// Set when the profile exists but can't be read. The fields are then empty and disabled, so
+    /// a save can't replace what is in the file.
+    private(set) var businessDetailsLoadFailed = false
+    /// The opening hours as one text, a line for each group of days.
+    var businessHoursText: String {
+        get { businessDetails.hours.joined(separator: "\n") }
+        set { businessDetails.hours = newValue.components(separatedBy: "\n") }
+    }
     var redirectEntries: [RedirectsStore.RedirectEntry] = []
     private(set) var savedRedirectEntries: [RedirectsStore.RedirectEntry] = []
     private(set) var redirectsFailure: OwnerFacingCopy.Failure?
@@ -399,6 +415,9 @@ final class PlistEditorModel {
     var isDirty: Bool { entries != savedEntries && loadError == nil && !isLoading }
     var isAnalyticsDirty: Bool { analyticsSettings != savedAnalyticsSettings && loadError == nil && !isLoading }
     var isLangDirty: Bool { langSettings != savedLangSettings && loadError == nil && !isLoading }
+    var isBusinessDetailsDirty: Bool {
+        businessDetails.trimmed != savedBusinessDetails && loadError == nil && !isLoading && !businessDetailsLoadFailed
+    }
     var isLinkArchiveDirty: Bool {
         linkArchiveExcludedSites != savedLinkArchiveExcludedSites && loadError == nil && !isLoading
     }
@@ -587,6 +606,19 @@ final class PlistEditorModel {
                 logLoadFailure(file: "licensing.json", error: error)
                 licensingLoadFailed = true
             }
+            do {
+                let details = try BusinessDetailsStore(sourceDirectory: sourceDirectory).load().trimmed
+                businessDetails = details
+                savedBusinessDetails = details
+                businessDetailsFailure = nil
+                businessDetailsLoadFailed = false
+            } catch {
+                businessDetails = BusinessDetails()
+                savedBusinessDetails = BusinessDetails()
+                businessDetailsFailure = OwnerFacingCopy.failure(String(localized: "Couldn't read this site's business details. The file that holds them may be damaged."))
+                logLoadFailure(file: "profile.json", error: error)
+                businessDetailsLoadFailed = true
+            }
             if let configDirectory {
                 let settings = (try? await SiteConfigStore(configDirectory: configDirectory).load()) ?? SiteSettings()
                 markdownForAgentsEnabled = !(settings.markdownForAgentsDisabled ?? false)
@@ -673,6 +705,9 @@ final class PlistEditorModel {
         }
         if isLangDirty {
             guard await saveLang() else { return false }
+        }
+        if isBusinessDetailsDirty {
+            guard await saveBusinessDetails() else { return false }
         }
         if isLinkArchiveDirty {
             guard await saveLinkArchiveExcludedSites() else { return false }
@@ -964,6 +999,32 @@ final class PlistEditorModel {
         } catch {
             langFailure = OwnerFacingCopy.failure(
                 String(localized: "Anglesite couldn't save your website's language."),
+                safe: String(localized: "Your published site is unchanged."),
+                next: String(localized: "Try again."),
+                error: error)
+            return false
+        }
+    }
+
+    @discardableResult
+    func saveBusinessDetails() async -> Bool {
+        guard isBusinessDetailsDirty else { return true }
+        guard !isSavingBusinessDetails else { return false }
+        isSavingBusinessDetails = true
+        businessDetailsFailure = nil
+        defer { isSavingBusinessDetails = false }
+        let sourceDirectory = sourceDirectory
+        let details = businessDetails.trimmed
+        do {
+            try await Task.detached(priority: .userInitiated) {
+                try BusinessDetailsStore(sourceDirectory: sourceDirectory).save(details)
+            }.value
+            savedBusinessDetails = details
+            await commitSettings([BusinessDetailsStore.relativePath], "anglesite: update business details").value
+            return true
+        } catch {
+            businessDetailsFailure = OwnerFacingCopy.failure(
+                String(localized: "Anglesite couldn't save your business details."),
                 safe: String(localized: "Your published site is unchanged."),
                 next: String(localized: "Try again."),
                 error: error)
@@ -2477,6 +2538,9 @@ final class PlistEditorModel {
             DirtyFacet(isDirty: isDirty, isSaving: isSaving) { await self.save() },
             DirtyFacet(isDirty: isAnalyticsDirty, isSaving: isSavingAnalytics) { await self.saveAnalytics() },
             DirtyFacet(isDirty: isLangDirty, isSaving: isSavingLang) { await self.saveLang() },
+            DirtyFacet(isDirty: isBusinessDetailsDirty, isSaving: isSavingBusinessDetails) {
+                await self.saveBusinessDetails()
+            },
             DirtyFacet(isDirty: isLinkArchiveDirty, isSaving: isSavingLinkArchive) {
                 await self.saveLinkArchiveExcludedSites()
             },
