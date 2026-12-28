@@ -1,10 +1,11 @@
 ---
 // Astro Cactus pack (#1650): the original's minimal header — brand on the left, a short
-// monospaced nav and the theme toggle on the right, no background, no border. The slot
+// monospaced nav on the right, no background, no border. The original's light/dark switch is
+// left out: the site follows each visitor's own setting, and `global.css` still reads
+// `data-theme`, so an owner can add a switch later. The slot
 // receives whatever BaseLayout places at the `<!-- anglesite:nav -->` anchor (e.g. the menu
 // integration's injected <Nav />), so integration nav items land inside this header instead
 // of floating above it.
-import ThemeToggle from "./ThemeToggle.astro";
 import { readConfig } from "../../scripts/config";
 
 const siteName = readConfig("SITE_NAME") ?? "Home";
@@ -21,7 +22,6 @@ const siteName = readConfig("SITE_NAME") ?? "Home";
         <a href="/about/">About</a>
       </nav>
       <slot />
-      <ThemeToggle />
     </div>
   </div>
 </header>

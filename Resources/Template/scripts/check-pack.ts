@@ -242,6 +242,24 @@ export function layoutParityErrors(chassis: string, pack: string): string[] {
   return errors;
 }
 
+/** Code that sets `data-theme` on the page: what a light/dark switch does. */
+const SETS_DATA_THEME = /\bdataset\.theme\s*=(?!=)|\b(?:set|toggle)Attribute\(\s*["'`]data-theme["'`]/;
+
+/**
+ * Errors for files under `<dir>/src` that put a light/dark switch on the site. A new site never
+ * has one: it follows each visitor's own setting, and the owner previews both modes from the
+ * app's toolbar. CSS may still read `data-theme`, so an owner can add a switch later.
+ */
+export function themeSwitchErrors(dir: string): string[] {
+  const src = join(dir, "src");
+  if (!existsSync(src)) return [];
+  return (readdirSync(src, { recursive: true }) as string[])
+    .filter((name) => /\.(astro|html|[cm]?[jt]sx?)$/.test(name) && !/\.(test|spec)\./.test(name))
+    .sort()
+    .filter((name) => SETS_DATA_THEME.test(readFileSync(join(src, name), "utf8")))
+    .map((name) => `src/${name}: sets data-theme; a site has no light/dark switch by default`);
+}
+
 /** Dirs that must stay flat (component-canvas resolver assumption). */
 const FLAT_DIRS = ["src/components", "src/layouts"];
 
@@ -308,6 +326,8 @@ export function validatePack(packDir: string, entry: ThemeRecord | undefined, ch
     errors.push(...statusColorErrors(css));
     errors.push(...decorationColorErrors(css));
   }
+
+  errors.push(...themeSwitchErrors(packDir));
 
   return errors;
 }

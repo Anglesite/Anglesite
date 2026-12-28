@@ -60,6 +60,11 @@ public enum SiteToolbarItemID: String, CaseIterable, Sendable {
     /// The SwiftUI toolbar puts it next to `publishStatus`. In the AppKit shell it comes last, after
     /// `setupTasks`, for the same reason and accepted the same way.
     case pageWeight
+    /// Shows the preview in the Mac's mode, in light, or in dark. A view setting: the site itself
+    /// doesn't change, and no site gets a switch of its own by default.
+    /// The SwiftUI toolbar puts it next to `openInBrowser`. In the AppKit shell it comes last, for
+    /// the same reason as `setupTasks` and accepted the same way.
+    case previewAppearance
 
     /// Whether this item starts in the toolbar's curated default set, vs. hidden in the palette
     /// until a user adds it via View ▸ Customize Toolbar… (#510). `SiteWindow` drives each item's
@@ -73,7 +78,8 @@ public enum SiteToolbarItemID: String, CaseIterable, Sendable {
              .aiSearch, .domain, .integration, .siriReadiness, .relatedPages, .github, .styleGuide:
             return false
         case .openInBrowser, .insert, .deploy, .chat, .inspector, .wysiwygPalette, .sync,
-             .securityReports, .websiteInspector, .saveStatus, .publishStatus, .setupTasks, .pageWeight:
+             .securityReports, .websiteInspector, .saveStatus, .publishStatus, .setupTasks, .pageWeight,
+             .previewAppearance:
             return true
         }
     }

@@ -10,7 +10,7 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "nod
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { layoutParityErrors, validatePack, statusColorErrors, decorationColorErrors, decorationBounds, schemedPalettes, clampLightness, resolveColor, REQUIRED_ROOT_VARS } from "./check-pack";
+import { layoutParityErrors, validatePack, statusColorErrors, decorationColorErrors, decorationBounds, schemedPalettes, clampLightness, resolveColor, themeSwitchErrors, REQUIRED_ROOT_VARS } from "./check-pack";
 import { THEME_RECORDS, type ThemeRecord } from "./themes";
 import { contrastRatio } from "./a11y-validate";
 
@@ -328,4 +328,41 @@ test("decoration is held to 3:1 however the browser maps an out-of-gamut colour"
   const hex = `#${page.toString(16).padStart(2, "0").repeat(3)}`;
   const css = `:root { --color-primary: #0000ff; --color-accent: #0000ff; --color-background: ${hex}; --color-surface: ${hex}; --ui-lightness-min: 0.72; --ui-lightness-max: 1; }`;
   assert.ok(decorationColorErrors(css).length > 0);
+});
+
+test("a pack that puts a light/dark switch on the site is flagged", () => {
+  for (const code of [
+    'document.documentElement.dataset.theme = "dark";',
+    "root.setAttribute('data-theme', next);",
+    'root.toggleAttribute("data-theme");',
+  ]) {
+    const dir = makePack((d) => writeFileSync(join(d, "src", "components", "Switch.astro"), `<script>${code}</script>`));
+    try {
+      const errors = validatePack(dir, ENTRY);
+      assert.equal(errors.length, 1, code);
+      assert.match(errors[0]!, /^src\/components\/Switch\.astro: sets data-theme/);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  }
+});
+
+test("reading data-theme is fine, in CSS and in a script", () => {
+  const dir = makePack((d) => {
+    writeFileSync(join(d, "src", "components", "Reader.astro"),
+      '<script>if (root.dataset.theme === "dark") draw(); watch({ attributeFilter: ["data-theme"] });</script>\n<style>:root[data-theme="dark"] { color: red; }</style>');
+  });
+  try {
+    assert.deepEqual(validatePack(dir, ENTRY), []);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("neither the chassis nor any pack has a light/dark switch", () => {
+  const templateRoot = join(here, "..");
+  assert.deepEqual(themeSwitchErrors(templateRoot), []);
+  for (const { pack } of THEME_RECORDS) {
+    if (pack) assert.deepEqual(themeSwitchErrors(join(templateRoot, "packs", pack)), [], pack);
+  }
 });
