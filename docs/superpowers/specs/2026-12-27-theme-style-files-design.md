@@ -103,4 +103,7 @@ no Swift:
 - The eight older themes, which are colors and fonts only, are retired. A site that has one keeps it.
 - The five packs are a choice for a new site only. They have pages of their own, and a site that exists would get only
   their colors.
-- Siri and the assistant find a theme by its id, its name or one part of its name (`ThemeCatalog.theme(named:)`).
+- Siri and the assistant find a theme by its id, its name or one part of its name
+  (`ThemeCatalog.themeForExistingSite(named:)`). They change a site that exists, so they offer no packs.
+- After a search, the selected theme is always one of the results (`ThemeCatalog.selection`). With no result, nothing is
+  selected, and **Create** and **Continue** are off.

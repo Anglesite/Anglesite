@@ -102,7 +102,7 @@ struct ThemeCatalogTests {
     @Test("the chooser offers the eight styles and the packs, and keeps the older themes for their sites")
     func offeredThemes() throws {
         let catalog = ThemeCatalog(themes: try ThemeCatalog.parse(themesJSON: Data(contentsOf: Self.realThemesURL())))
-        #expect(catalog.offered.filter { $0.pack == nil }.map(\.id) == [
+        #expect(catalog.offeredForExistingSite.map(\.id) == [
             "neon", "memphis", "glass", "formal", "structured", "friendly", "playful", "blank-css",
         ])
         #expect(catalog.offered.filter { $0.pack != nil }.count == 5)
@@ -126,15 +126,35 @@ struct ThemeCatalogTests {
         #expect(ids("bakery thin") == [])
     }
 
+    @Test("after a search, the selected theme is always one of the results")
+    func selectionAfterSearch() {
+        let themes = [
+            Theme(id: "a", name: "Alpha", blurb: "Round", swatch: [], cssVars: [:], group: .warm),
+            Theme(id: "b", name: "Beta", blurb: "Thin", swatch: [], cssVars: [:], group: .digital),
+            Theme(id: "c", name: "Gamma", blurb: "Round", swatch: [], cssVars: [:]),
+        ]
+        func selected(_ current: String?, _ query: String) -> String? {
+            ThemeCatalog.selection(current, in: themes, matching: query)?.id
+        }
+        #expect(selected("c", "round") == "c")
+        #expect(selected("b", "round") == "a")
+        #expect(selected("b", "nothing like this") == nil)
+        #expect(selected(nil, "") == "b")
+    }
+
     @Test("a theme is found by its id, its name or one part of its name")
     func themeNamed() throws {
         let catalog = ThemeCatalog(themes: try ThemeCatalog.parse(themesJSON: Data(contentsOf: Self.realThemesURL())))
         for (name, id) in ["neon": "neon", "Cyberpunk": "neon", " glassmorphism ": "glass", "Friendly": "friendly",
                            "expressive": "playful", "Formal / Technical": "formal", "Warm": "warm"] {
-            #expect(catalog.theme(named: name)?.id == id, "\(name)")
+            #expect(catalog.themeForExistingSite(named: name)?.id == id, "\(name)")
         }
-        #expect(catalog.theme(named: "nothing") == nil)
-        #expect(catalog.theme(named: "") == nil)
+        #expect(catalog.themeForExistingSite(named: "nothing") == nil)
+        #expect(catalog.themeForExistingSite(named: "") == nil)
+        for pack in catalog.offered.filter({ $0.pack != nil }) {
+            #expect(catalog.themeForExistingSite(named: pack.name) == nil, "a pack is for a new site only: \(pack.id)")
+            #expect(catalog.themeForExistingSite(named: pack.id) == nil)
+        }
     }
 
     // DRIFT GUARD: decode the REAL bundled themes.json from the in-repo template.

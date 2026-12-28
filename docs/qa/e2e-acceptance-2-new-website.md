@@ -54,7 +54,8 @@ One screen (fixed 720×480 sheet; footer **Cancel / Create**):
   **Warm and lively** (3D Corporate Memphis, Friendly / Approachable, Playful / Expressive). Each card
   is a picture of the theme's page with name + description; in dark mode it is the dark page.
   "Cyberpunk" is pre-selected. The search field keeps the themes that have each word in their name,
-  description or purpose.
+  description or purpose. The selected theme is always one of the results (search for "kids": Playful /
+  Expressive is selected), and **Create** is off when nothing matches.
 - **Ported packs** (#1179): a pack's card renders its committed `thumbnail.png` — a real
   screenshot of the pack's homepage — instead of the synthesized two-color mock, and
   switching to that pack's category pre-selects it. All five chooser categories now have a

@@ -70,7 +70,7 @@ struct NewSiteWizard: View {
                     ThemePicker(
                         themes: model.filteredThemes,
                         selection: model.draft.themeID,
-                        onSelect: { model.draft.themeID = $0.id },
+                        onSelect: { model.draft.themeID = $0?.id ?? "" },
                         onOpen: { model.draft.themeID = $0.id; create() }
                     )
                     // Another category is another list, so its search starts empty.

@@ -68,7 +68,7 @@ struct ThemeApplyWizard: View {
         ThemePicker(
             themes: model.builtInThemes,
             selection: model.selectedBuiltInID,
-            onSelect: { model.selectedBuiltInID = $0.id },
+            onSelect: { model.selectedBuiltInID = $0?.id },
             onOpen: { theme in
                 model.selectedBuiltInID = theme.id
                 Task { await model.advance() }

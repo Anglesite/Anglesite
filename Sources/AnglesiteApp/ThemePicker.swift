@@ -10,7 +10,8 @@ struct ThemePicker: View {
     let themes: [Theme]
     /// The id of the chosen theme.
     let selection: String?
-    let onSelect: (Theme) -> Void
+    /// Called with `nil` when a search has no result, so that nothing is chosen that can't be seen.
+    let onSelect: (Theme?) -> Void
     /// Double-click: choose the theme and go on.
     let onOpen: (Theme) -> Void
 
@@ -25,6 +26,10 @@ struct ThemePicker: View {
             if themes.count >= Self.searchableCount {
                 TextField("Search themes", text: $query)
                     .textFieldStyle(.roundedBorder)
+                    .onChange(of: query) { _, query in
+                        let theme = ThemeCatalog.selection(selection, in: themes, matching: query)
+                        if theme?.id != selection { onSelect(theme) }
+                    }
             }
             if sections.isEmpty {
                 Text("No theme matches your search.")

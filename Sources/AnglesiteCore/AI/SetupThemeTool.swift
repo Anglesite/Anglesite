@@ -79,8 +79,8 @@ public struct SetupThemeTool: Tool, Sendable {
     /// reply listing the available themes, and apply failures are worded by
     /// `SetupThemeArguments.reply(for:themeName:)`.
     public func call(arguments: Arguments) async throws -> String {
-        guard let theme = catalog.theme(named: arguments.themeID) else {
-            let names = catalog.offered.map(\.name).joined(separator: ", ")
+        guard let theme = catalog.themeForExistingSite(named: arguments.themeID) else {
+            let names = catalog.offeredForExistingSite.map(\.name).joined(separator: ", ")
             return "I don't recognize that theme. Available themes: \(names)."
         }
         let businessType = SiteBusinessType.read(sourceDirectory: sourceDirectory)

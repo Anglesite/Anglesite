@@ -134,9 +134,8 @@ public final class ThemeApplyWizardModel: Identifiable {
     /// The built-in theme catalog to offer — held by the model so the gallery view and
     /// ``selectedBuiltInTheme`` resolve against the same catalog instance.
     public let catalog: ThemeCatalog
-    /// The themes of the built-in step. A pack is not one of them: it has pages of its own, so it is
-    /// a choice for a new website only.
-    public var builtInThemes: [Theme] { catalog.offered.filter { $0.pack == nil } }
+    /// The themes of the built-in step.
+    public var builtInThemes: [Theme] { catalog.offeredForExistingSite }
     private let package: AnglesitePackage
     private let session: URLSession
     /// The site's dark palette as `global.css` had it when the wizard opened, by its names in the

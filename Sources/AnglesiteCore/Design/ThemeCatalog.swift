@@ -108,13 +108,19 @@ public struct ThemeCatalog: Sendable {
     /// The themes that an owner can choose: all but the retired ones.
     public var offered: [Theme] { themes.filter { !$0.isRetired } }
 
-    /// The theme that a person or the assistant names: by its id, its full name, or one part of a
-    /// name such as "Friendly / Approachable". Upper and lower case are the same.
-    public func theme(named name: String) -> Theme? {
+    /// The themes that an owner can choose for a site that exists. A pack is not one of them: it has
+    /// pages of its own, and a site that exists would get only its colors.
+    public var offeredForExistingSite: [Theme] { offered.filter { $0.pack == nil } }
+
+    /// The theme for a site that exists, as a person or the assistant names it: by its id, its full
+    /// name, or one part of a name such as "Friendly / Approachable". Upper and lower case are the
+    /// same. A retired theme is found too, and a pack is not.
+    public func themeForExistingSite(named name: String) -> Theme? {
         let name = name.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
-        return theme(id: name)
-            ?? themes.first { $0.name.lowercased() == name }
-            ?? offered.first { $0.name.lowercased().components(separatedBy: " / ").contains(name) }
+        let plain = themes.filter { $0.pack == nil }
+        return plain.first { $0.id == name }
+            ?? plain.first { $0.name.lowercased() == name }
+            ?? offeredForExistingSite.first { $0.name.lowercased().components(separatedBy: " / ").contains(name) }
     }
 
     /// One heading of the theme chooser, with the themes under it.
@@ -139,6 +145,14 @@ public struct ThemeCatalog: Sendable {
             let own = found.filter { $0.group == group }
             return own.isEmpty ? nil : Section(group: group, themes: own)
         }
+    }
+
+    /// The theme that is selected after a search: the same one while the results have it, the first
+    /// result when they don't, and none when there is no result. A theme that the owner can't see is
+    /// never the one that Create or Continue uses.
+    public static func selection(_ current: String?, in themes: [Theme], matching query: String) -> Theme? {
+        let found = sections(of: themes, matching: query).flatMap(\.themes)
+        return found.first { $0.id == current } ?? found.first
     }
 
     /// App-side default theme per broad site type. Falls back to the first available theme

@@ -46,8 +46,8 @@ public struct ApplyThemeIntent: AppIntent {
     private func run() async throws -> String {
         // Tests bind ThemeCatalogOverride.scoped; production goes through @Dependency.
         let themeCatalog = ThemeCatalogOverride.scoped ?? catalog
-        guard let theme = themeCatalog.theme(named: themeID) else {
-            let names = themeCatalog.offered.map(\.name).joined(separator: ", ")
+        guard let theme = themeCatalog.themeForExistingSite(named: themeID) else {
+            let names = themeCatalog.offeredForExistingSite.map(\.name).joined(separator: ", ")
             return "I don't recognize that theme. Available: \(names)."
         }
         guard let packageURL = site.directory else {
