@@ -8,7 +8,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { THEMES, THEME_RECORDS } from "./themes";
 import themesData from "./themes.json";
-import { readdirSync, readFileSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { CONTRAST_AA, contrastRatio, parseOpaqueColor } from "./a11y-validate";
@@ -105,6 +105,21 @@ test("pack entries are complete: category, thumbnail, and credit are all present
         `${theme.id}: pack entry missing credit name/url/license`);
     }
   }
+});
+
+test("each theme that the chooser offers has a group and a picture for light and for dark", () => {
+  const plain = THEME_RECORDS.filter((theme) => !theme.pack);
+  for (const theme of plain) {
+    if (theme.retired) {
+      assert.equal(theme.look, undefined, `${theme.id}: a retired theme has no style file`);
+      continue;
+    }
+    assert.ok(["digital", "clear", "warm"].includes(theme.group ?? ""), `${theme.id}: group "${theme.group}"`);
+    for (const file of [theme.thumbnail, theme.thumbnailDark]) {
+      assert.ok(file && existsSync(join(TEMPLATE_ROOT, file)), `${theme.id}: picture "${file}"`);
+    }
+  }
+  assert.ok(!THEME_RECORDS[0]!.retired, "the default theme is one that the chooser offers");
 });
 
 // A theme's primary can be light in dark mode, so white words on it are not always easy to read.

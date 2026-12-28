@@ -87,3 +87,23 @@ The parts that a starter's pages add, each a direct child of `main`, with no wra
 | The last step | `section.call-to-action` with `h2`, `p` and `p.actions`, one on a page |
 
 `global.css` has a plain layout for these parts. A new part that more than one theme changes gets a name here.
+
+## 6. The chooser
+
+The New Site window and **Website ▸ Apply a Theme…** show the same view, `ThemePicker`: a picture of each theme under a
+few headings, with a search over name, description and purpose. All of it comes from `themes.json`, so a new theme needs
+no Swift:
+
+| Field | Use |
+|---|---|
+| `group` | The heading: `digital`, `clear` or `warm`. A new heading needs one case in `Theme.Group` and its name in `ThemePicker`. |
+| `thumbnail`, `thumbnailDark` | Pictures of the blank site's first page, 480 by 300 pixels, in `looks/thumbnails/`. The card follows the Mac's mode. |
+| `retired` | The chooser leaves the theme out. The catalog keeps it, for the sites that have it. |
+
+- The eight older themes, which are colors and fonts only, are retired. A site that has one keeps it.
+- The five packs are a choice for a new site only. They have pages of their own, and a site that exists would get only
+  their colors.
+- Siri and the assistant find a theme by its id, its name or one part of its name
+  (`ThemeCatalog.themeForExistingSite(named:)`). They change a site that exists, so they offer no packs.
+- After a search, the selected theme is always one of the results (`ThemeCatalog.selection`). With no result, nothing is
+  selected, and **Create** and **Continue** are off.

@@ -5,14 +5,15 @@
    first line below makes each rule stronger than the same one in global.css or in a component. */
 :root:root body {
   /* The pane is 76% opaque. Below that, text is hard to read when dark or bright color is behind it. */
-  --look-pane: color-mix(in srgb, #ffffff 76%, transparent);
+  --look-pane: color-mix(in srgb, var(--color-surface) 76%, transparent);
+  --look-card: color-mix(in srgb, var(--color-surface) 82%, transparent);
   --look-edge: #ffffffb3;
   --look-one: oklch(from var(--color-primary) 0.62 0.2 h);
   --look-two: oklch(from var(--color-accent) 0.66 0.21 h);
   --look-three: oklch(from var(--color-primary) 0.7 0.13 calc(h - 80));
 
   @media (prefers-color-scheme: dark) {
-    --look-pane: color-mix(in srgb, #0b1024 76%, transparent);
+    --look-card: color-mix(in srgb, color-mix(in srgb, var(--color-surface), var(--color-text) 5%) 82%, transparent);
     --look-edge: #ffffff38;
   }
 
@@ -134,7 +135,7 @@
 
   :is(.card, .callout, .embed-card, .blog-posts li, .owner-note) {
     border-radius: var(--radius-md);
-    background: color-mix(in srgb, var(--color-surface) 82%, transparent);
+    background: var(--look-card);
   }
 
   :is(.card, .embed-card, .blog-posts li) {
@@ -149,12 +150,16 @@
     filter: saturate(1.4) brightness(1.05);
   }
 
+  .hero h1 {
+    font-size: var(--font-size-h1, 2em);
+  }
+
   /* A photo fills the first screen, behind the pane with the words. */
   .hero-image img {
     border: 0.6rem solid var(--look-edge);
   }
 
-  .hero-image:not(:where(.true-colors, .true-colors *)) img {
+  .hero-image:not(:where(.true-colors, .true-colors *, :has(.true-colors))) img {
     filter: saturate(1.3) contrast(1.04);
   }
 
@@ -162,9 +167,12 @@
     .hero:has(> .hero-image) {
       grid-template-columns: minmax(0, 6fr) minmax(0, 7fr);
       min-height: 34rem;
-      margin: calc(-1 * clamp(1.5rem, 4vw, 3.5rem) + 0.75rem);
-      margin-block-end: 0;
+      margin-inline: calc(-1 * clamp(1.5rem, 4vw, 3.5rem) + 0.75rem);
       padding: 3rem;
+
+      &:first-child {
+        margin-block-start: calc(-1 * clamp(1.5rem, 4vw, 3.5rem) + 0.75rem);
+      }
     }
 
     .hero:has(> .hero-image) > * {
@@ -180,6 +188,12 @@
       background: var(--look-pane);
       -webkit-backdrop-filter: blur(22px) saturate(1.6);
       backdrop-filter: blur(22px) saturate(1.6);
+
+      /* The panel is narrow, and a word such as "Photographers" must fit in it. */
+      > h1 {
+        font-size: min(var(--font-size-h1, 2em), 3.4vw, 2.6rem);
+        overflow-wrap: break-word;
+      }
     }
 
     .hero-image {
@@ -211,7 +225,7 @@
       }
 
       &:nth-child(4n + 3):last-child,
-      &:only-child {
+      &:nth-child(4n + 1):last-child {
         grid-column: 1 / -1;
       }
     }
@@ -246,15 +260,11 @@
   }
 
   @media (prefers-reduced-transparency: reduce) {
-    --look-pane: #ffffff;
+    --look-pane: var(--color-surface);
 
     &::before {
       content: none;
     }
-  }
-
-  @media (prefers-reduced-transparency: reduce) and (prefers-color-scheme: dark) {
-    --look-pane: #0b1024;
   }
 
   @media (prefers-contrast: more) {

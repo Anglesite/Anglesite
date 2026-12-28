@@ -169,7 +169,7 @@
     isolation: isolate;
   }
 
-  .hero-image:not(:where(.true-colors, .true-colors *)) {
+  .hero-image:not(:where(.true-colors, .true-colors *, :has(.true-colors))) {
     img {
       filter: grayscale(1) contrast(1.12) brightness(1.06);
     }

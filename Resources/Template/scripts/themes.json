@@ -4,6 +4,9 @@
     "displayName": "Cyberpunk",
     "description": "Spray paint by day, neon light by night",
     "bestFor": ["personal", "creative", "new-site"],
+    "group": "digital",
+    "thumbnail": "looks/thumbnails/neon.webp",
+    "thumbnailDark": "looks/thumbnails/neon-dark.webp",
     "look": "looks/cyberpunk.css",
     "fonts": [
       {
@@ -32,6 +35,9 @@
     "displayName": "3D Corporate Memphis",
     "description": "Rounded 3D people and big soft shapes in warm color",
     "bestFor": ["service", "startup", "nonprofit"],
+    "group": "warm",
+    "thumbnail": "looks/thumbnails/memphis.webp",
+    "thumbnailDark": "looks/thumbnails/memphis-dark.webp",
     "look": "looks/memphis.css",
     "fonts": [
       {
@@ -78,6 +84,9 @@
     "displayName": "Glassmorphism",
     "description": "Frosted panes over soft color",
     "bestFor": ["app", "startup", "agency"],
+    "group": "digital",
+    "thumbnail": "looks/thumbnails/glass.webp",
+    "thumbnailDark": "looks/thumbnails/glass-dark.webp",
     "look": "looks/glass.css",
     "fonts": [
       {
@@ -98,7 +107,7 @@
       "dark-color-primary": "#9fbcff",
       "dark-color-accent": "#ff9fd1",
       "dark-color-background": "#0a0e20",
-      "dark-color-surface": "#141a33",
+      "dark-color-surface": "#0b1024",
       "dark-color-text": "#ffffff",
       "dark-color-text-muted": "#dde4f7",
       "font-heading": "Manrope, system-ui, -apple-system, sans-serif",
@@ -117,6 +126,9 @@
     "displayName": "Formal / Technical",
     "description": "Numbered sections, thin rules and figures, like a good specification",
     "bestFor": ["engineering", "legal", "consulting"],
+    "group": "clear",
+    "thumbnail": "looks/thumbnails/formal.webp",
+    "thumbnailDark": "looks/thumbnails/formal-dark.webp",
     "look": "looks/formal.css",
     "fonts": [
       {
@@ -168,6 +180,9 @@
     "displayName": "Structured / Conceptual",
     "description": "A visible grid, very large type and one strong color",
     "bestFor": ["architecture", "design", "museum"],
+    "group": "clear",
+    "thumbnail": "looks/thumbnails/structured.webp",
+    "thumbnailDark": "looks/thumbnails/structured-dark.webp",
     "look": "looks/structured.css",
     "fonts": [
       {
@@ -207,6 +222,9 @@
     "displayName": "Friendly / Approachable",
     "description": "Round letters, soft corners and a sunny hill",
     "bestFor": ["care", "family", "community"],
+    "group": "warm",
+    "thumbnail": "looks/thumbnails/friendly.webp",
+    "thumbnailDark": "looks/thumbnails/friendly-dark.webp",
     "look": "looks/friendly.css",
     "fonts": [
       {
@@ -246,6 +264,9 @@
     "displayName": "Playful / Expressive",
     "description": "Fat letters, tilted cards, hard shadows and stars",
     "bestFor": ["shop", "events", "kids"],
+    "group": "warm",
+    "thumbnail": "looks/thumbnails/playful.webp",
+    "thumbnailDark": "looks/thumbnails/playful-dark.webp",
     "look": "looks/playful.css",
     "fonts": [
       {
@@ -291,6 +312,9 @@
     "displayName": "Blank CSS",
     "description": "Almost no style, for your own CSS",
     "bestFor": ["developer", "designer"],
+    "group": "clear",
+    "thumbnail": "looks/thumbnails/blank-css.webp",
+    "thumbnailDark": "looks/thumbnails/blank-css-dark.webp",
     "look": "looks/blank-css.css",
     "vars": {
       "color-primary": "#0000ee",
@@ -319,6 +343,7 @@
     "displayName": "Classic",
     "description": "Traditional, trustworthy, professional",
     "bestFor": ["legal", "finance", "consulting"],
+    "retired": true,
     "vars": {
       "color-primary": "#1e3a5f",
       "color-accent": "#846d2a",
@@ -333,6 +358,7 @@
     "displayName": "Elegant",
     "description": "Refined and sophisticated with a modern edge",
     "bestFor": ["photography", "luxury", "personal"],
+    "retired": true,
     "vars": {
       "color-primary": "#2d2d2d",
       "color-accent": "#886b40",
@@ -347,6 +373,7 @@
     "displayName": "Warm",
     "description": "Friendly, inviting, approachable",
     "bestFor": ["blog", "cafe", "bakery", "lifestyle"],
+    "retired": true,
     "vars": {
       "color-primary": "#8b4513",
       "color-accent": "#a45e2f",
@@ -361,6 +388,7 @@
     "displayName": "Bold",
     "description": "High contrast, confident, striking",
     "bestFor": ["portfolio", "agency", "startup"],
+    "retired": true,
     "vars": {
       "color-primary": "#1a1a2e",
       "color-accent": "#dc1a3a",
@@ -375,6 +403,7 @@
     "displayName": "Community",
     "description": "Open, inclusive, collaborative",
     "bestFor": ["nonprofit", "organization", "club"],
+    "retired": true,
     "vars": {
       "color-primary": "#2e7d32",
       "color-accent": "#a85e00",
@@ -389,6 +418,7 @@
     "displayName": "Studio",
     "description": "Dark mode for creative coders",
     "bestFor": ["generative-art", "developer", "creative"],
+    "retired": true,
     "vars": {
       "color-primary": "#007a4d",
       "color-accent": "#007f44",
@@ -403,6 +433,7 @@
     "displayName": "Coastal",
     "description": "Calm, breezy, ocean-inspired",
     "bestFor": ["wellness", "travel", "retreat"],
+    "retired": true,
     "vars": {
       "color-primary": "#1a5276",
       "color-accent": "#257c6b",
@@ -417,6 +448,7 @@
     "displayName": "Minimal",
     "description": "Clean, focused, distraction-free",
     "bestFor": ["writer", "researcher", "documentation"],
+    "retired": true,
     "vars": {
       "color-primary": "#333333",
       "color-accent": "#0066cc",
