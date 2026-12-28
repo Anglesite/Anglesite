@@ -190,6 +190,22 @@ const reviews = defineCollection({
   }).strict(),
 });
 
+const items = defineCollection({
+  loader: glob({ pattern: "**/*.md", base: "./src/content/items" }),
+  schema: z.object({
+    ...socialFields,
+    lang: z.string().optional(),
+    name: z.string(),
+    price: z.string().optional(),
+    section: z.string().optional(),
+    order: z.number().optional(),
+    image: z.string().optional(),
+    imageAlt: z.string().optional(),
+    typography: z.boolean().optional(),
+    draft: z.boolean().default(false),
+  }).strict(),
+});
+
 const members = defineCollection({
   loader: glob({ pattern: "**/*.md", base: "./src/content/members" }),
   schema: z.object({
@@ -213,4 +229,4 @@ const blogroll = defineCollection({
   }).strict(),
 });
 
-export const collections = { blog, notes, articles, photos, albums, bookmarks, replies, likes, rsvps, checkins, reposts, announcements, events, reviews, members, blogroll };
+export const collections = { blog, notes, articles, photos, albums, bookmarks, replies, likes, rsvps, checkins, reposts, announcements, events, reviews, items, members, blogroll };

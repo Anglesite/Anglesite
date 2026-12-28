@@ -74,9 +74,15 @@ public struct DeclaredCollection: Sendable, Equatable {
 
     /// Whether the site brought this collection itself. A name Anglesite knows, in the folder it
     /// knows it by, isn't: those keep working as they do on a site made with Anglesite.
+    ///
+    /// `items` is a common name, and sites had collections of that name before Anglesite did. So one
+    /// without the fields that an item of Anglesite's has is the site's own, like any other.
     var isSiteOwn: Bool {
         guard let directory else { return false }
-        return !ContentScanner.knownCollections.contains(name) || directory != "src/content/\(name)"
+        if !ContentScanner.knownCollections.contains(name) || directory != "src/content/\(name)" { return true }
+        guard name == "items", schema != .none else { return false }
+        guard case .fields(let fields, _) = schema else { return true }
+        return !Set(["name", "price", "section"]).isSubset(of: fields.map(\.name))
     }
 
     /// Whether the entries' addresses can't be known, because the site works out their ids in code.

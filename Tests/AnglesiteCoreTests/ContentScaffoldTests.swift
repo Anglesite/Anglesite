@@ -253,6 +253,26 @@ struct ContentScaffoldTests {
         #expect(!likeOut.contains("Write your"))
     }
 
+    @Test("a new item is a draft with the values the owner gave, and no order and no placeholder text")
+    func renderEntryItem() throws {
+        let item = try #require(ContentTypeRegistry().descriptor(id: "item"))
+        let out = ContentScaffold.renderEntry(
+            descriptor: item, title: "Soup", now: Date(timeIntervalSince1970: 0),
+            fieldValues: ["price": "$6", "section": "Starters", "body": ""])
+        #expect(out == """
+            ---
+            name: "Soup"
+            price: "$6"
+            section: "Starters"
+            # order: 0
+            image: ""
+            imageAlt: ""
+            draft: true
+            ---
+
+            """)
+    }
+
     @Test("renderEntry only emits schema-declared display fields")
     func renderEntryReviewUsesItemReviewedWithoutExtraKeys() {
         let review = try! #require(ContentTypeRegistry().descriptor(id: "review"))

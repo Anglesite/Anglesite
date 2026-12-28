@@ -728,7 +728,7 @@ extension ContentTypeRegistry {
 
     // MARK: Business (collection types, #345 / §4.1)
 
-    static let businessTypes: [ContentTypeDescriptor] = [announcement, event, review]
+    static let businessTypes: [ContentTypeDescriptor] = [announcement, event, review, item]
 
     static let announcement = ContentTypeDescriptor(
         id: "announcement",
@@ -804,6 +804,41 @@ extension ContentTypeRegistry {
                 "publishDate": "dt-published",
             ],
             schemaType: "Review"
+        )
+    )
+
+    /// Something the owner sells or offers: a product, a dish, a service or a plan.
+    static let item = ContentTypeDescriptor(
+        id: "item",
+        displayName: "Item",
+        storage: .collection("items"),
+        fields: [
+            ContentTypeField("lang", .language),
+            ContentTypeField("name", .string, required: true),
+            // Text, not a number: "$4 / $6", "from $80" and "market price" are prices too.
+            ContentTypeField("price", .string),
+            // The heading that the item is under in the list: "Starters", "Haircuts".
+            ContentTypeField("section", .string),
+            // The place in the whole list. Items with none come after the numbered ones, by name.
+            ContentTypeField("order", .number),
+            ContentTypeField("image", .image),
+            ContentTypeField("imageAlt", .string),
+            ContentTypeField("body", .markdown),
+            ContentTypeField("typography", .optionalBool),
+            ContentTypeField("draft", .bool),
+        ],
+        projections: ContentTypeProjections(
+            microformat: "h-product",
+            microformatProperties: [
+                "name": "p-name",
+                "price": "p-price",
+                "section": "p-category",
+                "image": "u-photo",
+                "body": "e-description",
+            ],
+            // Only the owner knows whether an item is a `Product`, a `MenuItem` or a `Service`, and
+            // search engines report a wrong or incomplete one as an error.
+            schemaType: nil
         )
     )
 

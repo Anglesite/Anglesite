@@ -271,10 +271,12 @@ struct SiteWindow: View {
         // is more than the type checker can solve in one expression (it crashed the Xcode 27
         // compile with "failed to produce diagnostic").
         var newCollection: (@MainActor () -> Void)?
+        var newItem: (@MainActor () -> Void)?
         var newPost: (@MainActor () -> Void)?
         var newLinkPost: (@MainActor () -> Void)?
         if model.editingSurfaces.typedContent {
             newCollection = { Task { await model.contentActions.presentNewCollectionEntry() } }
+            newItem = { Task { await model.contentActions.presentNewItem() } }
             newPost = { Task { await model.contentActions.presentNewPost() } }
             newLinkPost = {
                 model.contentActions.presentQuickCapture(url: QuickCapture.clipboardURLString())
@@ -283,10 +285,30 @@ struct SiteWindow: View {
         newContentActions = NewContentActions(
             newPage: { model.contentActions.newPagePresented = true },
             newCollection: newCollection,
+            newItem: newItem,
             newPost: newPost,
             newComponent: { model.contentActions.newComponentPresented = true },
             newLinkPost: newLinkPost
         )
+    }
+
+    /// The sheet of Page ▸ New Item… or, for every other type and on a site with no items, of
+    /// Collections ▸ New Collection….
+    @ViewBuilder
+    private var newEntrySheet: some View {
+        if let item = model.contentActions.newItemType {
+            NewItemSheet { name, fieldValues in
+                await model.contentActions.createCollectionEntry(
+                    title: name, slug: nil, descriptor: item, fieldValues: fieldValues)
+            }
+        } else {
+            NewCollectionEntrySheet(
+                descriptors: model.contentActions.newEntryTypes
+            ) { title, slug, descriptor, fieldValues in
+                await model.contentActions.createCollectionEntry(
+                    title: title, slug: slug, descriptor: descriptor, fieldValues: fieldValues)
+            }
+        }
     }
 
     /// Publishes all `focusedSceneValue`s onto `content`. Factored out of `body` as its own
@@ -1955,14 +1977,7 @@ struct SiteWindow: View {
         } message: {
             Text("Anglesite can check new comments on this Mac before they appear on your site and hold anything that looks like spam for you to review. The screening model stays on your Mac and never sends your comments anywhere. Progress shows in Settings › General, where you can also download or remove it later.")
         }
-        .sheet(isPresented: Bindable(model.contentActions).newCollectionPresented) {
-            NewCollectionEntrySheet(
-                descriptors: model.contentActions.newEntryTypes
-            ) { title, slug, descriptor, fieldValues in
-                await model.contentActions.createCollectionEntry(
-                    title: title, slug: slug, descriptor: descriptor, fieldValues: fieldValues)
-            }
-        }
+        .sheet(isPresented: Bindable(model.contentActions).newCollectionPresented) { newEntrySheet }
         .sheet(isPresented: Bindable(model.contentActions).newPostPresented) {
             NewPostSheet(
                 checkRestrictedAvailability: { await model.contentActions.canPublishRestrictedPosts() }

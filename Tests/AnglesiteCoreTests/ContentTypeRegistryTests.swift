@@ -303,6 +303,19 @@ struct ContentTypeRegistryTests {
         #expect(repost.requiredURLFields.map(\.name) == ["repostOf"])
     }
 
+    @Test("an item is an h-product with a text price, a draft switch and no schema.org type")
+    func itemDescriptor() throws {
+        let item = try #require(ContentTypeRegistry().descriptor(id: "item"))
+        #expect(item.collection == "items")
+        #expect(item.fields.filter(\.required).map(\.name) == ["name"])
+        #expect(item.titleField?.name == "name")
+        #expect(item.fields.first { $0.name == "price" }?.kind == .string)
+        #expect(item.fields.last?.name == "draft")
+        #expect(item.projections.microformat == "h-product")
+        #expect(item.projections.microformatProperties["price"] == "p-price")
+        #expect(item.projections.schemaType == nil)
+    }
+
     @Test("blogroll is an h-card directory entry with no draft field and no schema.org type")
     func blogrollDescriptor() {
         let blogroll = try! #require(ContentTypeRegistry().descriptor(id: "blogroll"))
@@ -384,7 +397,7 @@ struct ContentTypeRegistryTests {
     func collectionBackedIDs() {
         #expect(ContentTypeRegistry.default.collectionBackedTypeIDs == [
             "note", "article", "photo", "album", "bookmark", "reply", "like", "rsvp", "checkin", "repost",
-            "announcement", "event", "review", "member", "blogroll",
+            "announcement", "event", "review", "item", "member", "blogroll",
         ])
     }
 
@@ -490,9 +503,9 @@ struct ContentTypeRegistryTests {
 
     // MARK: lang field (per-entry language override, #956 follow-up)
 
-    @Test("every ENTRY_COLLECTIONS-backed descriptor declares a lang field")
+    @Test("every descriptor whose entries have a page declares a lang field")
     func entryCollectionDescriptorsHaveLang() {
-        let idsExpectingLang = ["note", "article", "photo", "album", "bookmark", "reply", "like", "rsvp", "checkin", "repost", "announcement", "event", "review"]
+        let idsExpectingLang = ["note", "article", "photo", "album", "bookmark", "reply", "like", "rsvp", "checkin", "repost", "announcement", "event", "review", "item"]
         let registry = ContentTypeRegistry()
         for id in idsExpectingLang {
             let descriptor = registry.descriptor(id: id)
@@ -532,7 +545,7 @@ struct ContentTypeRegistryTests {
             let expected = names.last == "draft" ? names.count - 2 : names.count - 1
             #expect(index == expected, "\(descriptor.id): typography should sit just before draft, or last")
         }
-        #expect(checked == 13)
+        #expect(checked == 14)
     }
 
     @Test("descriptors without lang have no typography field")
