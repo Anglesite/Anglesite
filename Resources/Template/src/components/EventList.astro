@@ -9,7 +9,7 @@
 // The class names and the weight of the styles are as in `ItemList.astro`.
 import { getCollection } from "astro:content";
 import DraftBadge from "./DraftBadge.astro";
-import { eventTimes, splitEvents } from "../lib/events.ts";
+import { eventData, eventTimes, machineDate, splitEvents } from "../lib/events.ts";
 import { siteTimeZone } from "../../scripts/config.ts";
 
 interface Props {
@@ -20,7 +20,8 @@ interface Props {
 const { next } = Astro.props;
 const timeZone = siteTimeZone();
 const entries = await getCollection("events", ({ data }) => (import.meta.env.PROD ? !data.draft : true));
-const { coming, past } = splitEvents(entries, new Date(), timeZone);
+const events = entries.map((entry) => ({ id: entry.id, data: eventData(entry) }));
+const { coming, past } = splitEvents(events, new Date(), timeZone);
 const lists = next === undefined
   ? [{ events: coming }, { heading: "Past events", events: past }]
   : [{ events: coming.slice(0, next) }];
@@ -44,8 +45,8 @@ const lists = next === undefined
               <DraftBadge draft={draft} />
               <p class="card-title p-name"><a class="u-url" href={`/events/${event.id}/`}>{name}</a></p>
               <p class="card-body">
-                <time class="dt-start" datetime={start.toISOString()}>{times.start}</time>
-                {end && <>{" "}to <time class="dt-end" datetime={end.toISOString()}>{times.end}</time></>}
+                <time class="dt-start" datetime={machineDate(start, event.data)}>{times.start}</time>
+                {end && times.end && <>{" "}to <time class="dt-end" datetime={machineDate(end, event.data)}>{times.end}</time></>}
               </p>
               {location && <p class="card-body p-location">{location}</p>}
             </li>

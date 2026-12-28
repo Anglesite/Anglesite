@@ -32,6 +32,7 @@ test("events and business details build for visitors, with nothing made up", asy
     await rm(join(events, "hello-event.md"));
     await writeFile(join(events, "market.md"), '---\nname: "Market"\nstart: 2999-01-10T02:00:00.000Z\nend: 2999-01-10T04:00:00.000Z\nlocation: "Main hall"\n---\n\nCome by.\n');
     await writeFile(join(events, "old.md"), '---\nname: "Old fair"\nstart: 2020-01-10T02:00:00.000Z\n---\n');
+    await writeFile(join(events, "fair.md"), '---\nname: "Fair"\nstart: 2999-02-10\n---\n');
     await writeFile(join(events, "secret.md"), '---\nname: "Secret party"\nstart: 2999-01-01T02:00:00.000Z\ndraft: true\n---\n');
     await writeFile(join(site, ".site-config"), "SITE_NAME=Test\nTIME_ZONE=America/Los_Angeles\n");
     await writeFile(join(site, "src/pages/visit.astro"), '---\nimport BaseLayout from "../layouts/BaseLayout.astro";\nimport VisitDetails from "../components/VisitDetails.astro";\n---\n<BaseLayout title="Visit" description="Hours and directions."><h1>Visit</h1><VisitDetails /></BaseLayout>\n');
@@ -41,6 +42,7 @@ test("events and business details build for visitors, with nothing made up", asy
     const found = mf2(list, { baseUrl: "https://example.com" }).items.filter(({ type }) => type?.includes("h-event"));
     assert.deepEqual(found.map(({ properties: p }) => [p.name, p.url, p.location]), [
       [["Market"], ["https://example.com/events/market/"], ["Main hall"]],
+      [["Fair"], ["https://example.com/events/fair/"], undefined],
       [["Old fair"], ["https://example.com/events/old/"], undefined],
     ]);
     for (const html of [list, await page("events/market/index.html")]) {
@@ -48,6 +50,10 @@ test("events and business details build for visitors, with nothing made up", asy
       assert.match(html, />8:00 PM PST</);
     }
     assert.match(list, /PST<\/time> to <time/);
+    const fair = await page("events/fair/index.html");
+    assert.match(fair, /datetime="2999-02-10">[^<]*February 10, 2999</);
+    assert.match(fair, /"startDate":"2999-02-10"/);
+    assert.match(fair, /href="\/events\/">All events</);
     for (const path of ["events/index.html", "sitemap.xml"]) assert.doesNotMatch(await page(path), /secret/i);
     assert.match(await page("sitemap.xml"), /\/events\/</);
 

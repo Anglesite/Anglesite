@@ -21,6 +21,13 @@ test("visitInfo makes one address line, the way there and a number to call", () 
   });
 });
 
+test("visitInfo reads a phone number and a ZIP code without quotes", () => {
+  const { address, telephone, call } = visitInfo({ streetAddress: "12 Example Street", postalCode: 95202, telephone: 2095550142 });
+  assert.equal(address, "12 Example Street, 95202");
+  assert.equal(telephone, "2095550142");
+  assert.equal(call, "tel:2095550142");
+});
+
 test("a town with no street is an address, but not a place to go to", () => {
   const { address, directions } = visitInfo({ locality: "Mendocino", region: "CA" });
   assert.equal(address, "Mendocino, CA");
@@ -47,6 +54,13 @@ test("localBusiness needs a real name, and gives all the hours or none", () => {
   assert.deepEqual(business?.openingHours, ["Fr 17:00-22:00"]);
   assert.equal(business?.address && business.address.addressLocality, "Stockton");
   assert.equal(localBusiness({ ...details, hours: [...details.hours, "Sat by chance"] }, "https://example.com/")?.openingHours, undefined);
+  // Each of these says more than "closed", so it is no line to leave out.
+  for (const line of ["Sat 10 AM to 2 PM, Sun closed", "Weekends by appointment, holidays closed"]) {
+    assert.equal(localBusiness({ ...details, hours: ["Mon-Fri 9 AM to 5 PM", line] }, "https://example.com/")?.openingHours, undefined, line);
+  }
+  for (const line of ["Sat, Sun closed", "Mondays closed.", "Sat to Mon: Closed", "Sun and Mon, closed"]) {
+    assert.deepEqual(localBusiness({ ...details, hours: ["Fri 5 PM to 10 PM", line] }, "https://example.com/")?.openingHours, ["Fr 17:00-22:00"], line);
+  }
   for (const name of ["", "Your Business Name"]) assert.equal(localBusiness({ ...details, name }, "https://example.com/"), undefined);
   assert.equal(localBusiness({ name: "Juniper Table" }, "https://example.com/"), undefined);
 });
@@ -57,6 +71,8 @@ test("a number with an extension calls the number, in each usual form", () => {
     "209.555.0142 ext. 56": "tel:2095550142;ext=56",
     "(209) 555-0142 x5": "tel:2095550142;ext=5",
     "+1 209 555 0142 #7": "tel:+12095550142;ext=7",
+    "+44 (0)20 7946 0958": "tel:+442079460958",
+    "+1 (209) 555-0142": "tel:+12095550142",
   };
   for (const [telephone, call] of Object.entries(forms)) assert.equal(visitInfo({ telephone }).call, call, telephone);
 });
