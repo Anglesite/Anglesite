@@ -158,18 +158,13 @@ struct ContentScannerTests {
         #expect(pages.first?.title == "&lt;")
     }
 
-    @Test("round-trip: single-quoted .astro title with special chars survives rewrite → scan")
-    func astroSingleQuoteRoundTrip() {
-        // PageTitleEditor.attrEscaped (writer) must be symmetric with decodeHTMLEntities (reader),
-        // including the single-quote delimiter branch (&#39;).
-        let original = "Ben & Jerry's <Best> 'Picks'"
-        let written = PageTitleEditor.rewrite(
-            contents: "<Layout title='Old' />", fileExtension: "astro", newTitle: original)
-        guard case let .success(content) = written else {
-            Issue.record("rewrite failed: \(written)"); return
+    @Test("round-trip: a title survives rewrite → scan", arguments: [
+        "Ben & Jerry's <Best> 'Picks'", "Joe's \"Best\" Blog", "\"Best\" & more", "How to write &amp; and '&lt;'", "C:\\new \"it's\"",
+    ], ["astro", "html"])
+    func titleRoundTrip(_ original: String, _ ext: String) throws {
+        for old in ["title='Old'", "title=\"Old\"", "title={\"Old\"}"] {
+            let content = try PageTitleEditor.rewrite(contents: "<Layout \(old) />", fileExtension: ext, newTitle: original).get()
+            #expect(ContentScanner.pageTitle(inText: content) == original, "\(content)")
         }
-        let root = try! writeSiteTree(prefix: "content-scan", ["src/pages/rt.astro": content])
-        let pages = ContentScanner.scan(projectRoot: root, siteID: siteID).pages
-        #expect(pages.first?.title == original)
     }
 }

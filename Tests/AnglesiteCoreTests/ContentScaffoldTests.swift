@@ -53,7 +53,7 @@ struct ContentScaffoldTests {
     func renderPage() {
         let out = ContentScaffold.renderPage(title: "A & \"B\"", layoutImport: "../layouts/BaseLayout.astro")
         #expect(out.contains("import BaseLayout from \"../layouts/BaseLayout.astro\";"))
-        #expect(out.contains("<BaseLayout title=\"A &amp; &quot;B&quot;\" description=\"A &amp; &quot;B&quot;.\">"))
+        #expect(out.contains("<BaseLayout title='A & \"B\"' description='A & \"B\".'>"))
         #expect(out.contains("<h1>A &amp; \"B\"</h1>"))
         #expect(out.hasSuffix("</BaseLayout>\n"))
     }
