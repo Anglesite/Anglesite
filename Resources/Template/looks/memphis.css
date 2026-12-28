@@ -58,13 +58,13 @@
     }
   }
 
-  /* The sign on the wall becomes 3D people. The blue and the coral of their clothes are the colors of
-     the site, laid over the picture where a mask says. */
   .hero h1 {
     font-size: var(--font-size-h1, 2em);
     overflow-wrap: break-word;
   }
 
+  /* The sign on the wall becomes 3D people. The blue and the coral of their clothes are the colors of
+     the site, laid over the picture where a mask says. */
   .neon-sign {
     height: clamp(13rem, 36vw, 27rem);
     background: var(--look-hill), var(--look-field);
