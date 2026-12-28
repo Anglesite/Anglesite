@@ -1,0 +1,184 @@
+// The model is a fake here: `FoundationModelAssistant.choose` needs Apple Intelligence.
+import Foundation
+import Testing
+@testable import AnglesiteCore
+
+/// What owners may write about a look, and the themes that count as a right first pick.
+enum ThemeDescriptions {
+    static let all: [(text: String, right: Set<String>)] = [
+        ("A concert hall at night: dark wood, brass and red velvet", ["formal"]),
+        ("Calm and cheap to read, like a good manual", ["formal", "structured"]),
+        ("A surf shop in 1969", ["playful"]),
+        ("Neon signs in the rain", ["neon"]),
+        ("Soft pink clouds", ["glass", "friendly"]),
+        ("A Swiss poster with one red square", ["structured"]),
+        ("My grandmother's kitchen garden", ["friendly"]),
+        ("Black and white, very clean, much empty space", ["structured"]),
+        ("Like a candy store for kids", ["playful"]),
+        ("An old library", ["formal"]),
+        ("Cheerful 3D people for our startup", ["memphis"]),
+        ("Frozen lake in the morning", ["glass"]),
+        ("Una panadería de pueblo, cálida y sencilla", ["friendly"]),
+        ("Haunted mansion", ["neon", "formal"]),
+        ("Plain HTML, I bring my own CSS", ["blank-css"]),
+        ("Serious enough for a bank", ["formal", "structured"]),
+    ]
+}
+
+@Suite("ThemeFinder")
+struct ThemeFinderTests {
+    private actor Recorder {
+        var requests: [(prompt: String, options: [String], limit: Int)] = []
+        var lines: [String] = []
+        func record(_ prompt: String, _ options: [String], _ limit: Int) { requests.append((prompt, options, limit)) }
+        func log(_ line: String) { lines.append(line) }
+    }
+
+    private struct Boom: Error {}
+
+    private static func template() throws -> (catalog: ThemeCatalog, words: ThemeWordList) {
+        let directory = SiteKindDescriptions.templateDirectory
+        return (try ThemeCatalog.load(templateURL: directory), try ThemeWordList.load(templateDirectory: directory))
+    }
+
+    /// A finder on the template's data whose model answers from `answers`, by the kind of question.
+    private static func finder(
+        themes: [String] = [], colors: [String] = [], pages: [String] = [], recorder: Recorder = Recorder()
+    ) throws -> ThemeFinder {
+        let (catalog, words) = try template()
+        return ThemeFinder(catalog: catalog, words: words, choose: { prompt, options, limit in
+            await recorder.record(prompt, options, limit)
+            if options.contains("formal") { return themes }
+            return options.contains("navy") ? colors : pages
+        })
+    }
+
+    private static func wordsOnly() throws -> ThemeFinder {
+        let (catalog, words) = try template()
+        return ThemeFinder(catalog: catalog, words: words, choose: nil)
+    }
+
+    @Test("the words give a theme, its colors in their order, and the page")
+    func words() async throws {
+        let result = try #require(await Self.wordsOnly().suggestion(for: ThemeDescriptions.all[0].text))
+        #expect(result.theme.id == "formal")
+        #expect(result.colors == ThemeColors(main: "#6b3f22", accent: "#b8862d", paper: "#f6ecdc", night: "#1d0d0b"))
+        #expect(result.theme.cssVars["color-background"] == "#f6ecdc")
+        #expect(result.others.count <= 2)
+        #expect(!result.others.contains { $0.id == "formal" })
+    }
+
+    @Test("a longer color name wins over a shorter one in it")
+    func longColorNames() throws {
+        let words = try Self.template().words
+        #expect(words.colors(in: "red velvet").map(\.name) == ["wine red"])
+        #expect(words.colors(in: "dark green and red").map(\.name) == ["forest green", "red"])
+        #expect(words.colors(in: "no color here").isEmpty)
+    }
+
+    @Test("only colors keep the theme that the site has")
+    func onlyColors() async throws {
+        let catalog = try Self.template().catalog
+        let current = try #require(catalog.theme(id: "glass"))
+        let result = try #require(await Self.wordsOnly().suggestion(for: "make it purple", current: current))
+        #expect(result.theme.id == "glass")
+        #expect(result.colors == ThemeColors(main: "#6d28d9"))
+        #expect(result.theme.cssVars["color-primary"] != current.cssVars["color-primary"])
+        #expect(result.others.isEmpty)
+        #expect(await (try Self.wordsOnly()).suggestion(for: "make it purple") == nil)
+    }
+
+    @Test("nothing that fits gives nothing")
+    func nothing() async throws {
+        #expect(await (try Self.wordsOnly()).suggestion(for: "asdf qwer") == nil)
+        #expect(await (try Self.wordsOnly()).suggestion(for: "  \n") == nil)
+    }
+
+    @Test("the model's theme comes first, and it isn't asked for what the words say")
+    func modelFirst() async throws {
+        let recorder = Recorder()
+        let finder = try Self.finder(themes: ["friendly", "casino"], pages: ["mist and navy"], recorder: recorder)
+        let result = try #require(await finder.suggestion(for: "A law journal in purple"))
+        #expect(result.theme.id == "friendly")
+        #expect(result.others.map(\.id) == ["formal"])
+        #expect(result.colors == ThemeColors(main: "#6d28d9", paper: "#eaf2f8", night: "#0b1a30"))
+        let requests = await recorder.requests
+        #expect(requests.count == 2)
+        #expect(requests.first?.prompt.hasSuffix("A law journal in purple") == true)
+    }
+
+    @Test("the model reads what the words don't have, and an invented color is dropped")
+    func modelOnly() async throws {
+        let finder = try Self.finder(themes: ["playful"], colors: ["url(evil)", "teal"], pages: ["void"])
+        let result = try #require(await finder.suggestion(for: "asdf"))
+        #expect(result.theme.id == "playful")
+        #expect(result.colors == ThemeColors(main: "#0b7285"))
+    }
+
+    @Test("a failure leaves the words' answer and a line in the log")
+    func failure() async throws {
+        let recorder = Recorder()
+        let (catalog, words) = try Self.template()
+        let finder = ThemeFinder(
+            catalog: catalog, words: words, choose: { _, _, _ in throw Boom() }, log: { await recorder.log($0) })
+        #expect(await finder.suggestion(for: "An old library")?.theme.id == "formal")
+        #expect(await recorder.lines.count == 1)
+    }
+
+    @Test("a cancel gives nothing, and asks nothing more")
+    func cancel() async throws {
+        let recorder = Recorder()
+        let (catalog, words) = try Self.template()
+        let finder = ThemeFinder(catalog: catalog, words: words, choose: { prompt, options, limit in
+            await recorder.record(prompt, options, limit)
+            withUnsafeCurrentTask { $0?.cancel() }
+            return ["formal"]
+        }, log: { await recorder.log($0) })
+        #expect(await Task { await finder.suggestion(for: "An old library") }.value == nil)
+        #expect(await recorder.requests.count == 1)
+        #expect(await recorder.lines.isEmpty)
+    }
+
+    // MARK: - The template's own words
+
+    @Test("each theme with a style file has words, and each color is a hex color")
+    func templateWords() throws {
+        let (catalog, words) = try Self.template()
+        #expect(Set(words.looks.map(\.id)) == Set(catalog.themes.filter { $0.look != nil }.map(\.id)))
+        for hex in words.colors.map(\.hex) + words.pages.flatMap({ [$0.paper, $0.night] }) {
+            #expect(hex.count == 7 && WCAGContrast.hexToRGB(hex) != nil, "\(hex)")
+        }
+        for names in [words.colors.map(\.name), words.pages.map(\.name)] {
+            #expect(Set(names).count == names.count)
+        }
+        for page in words.pages {
+            #expect(WCAGContrast.hexToRGB(page.paper)?.asPage(dark: false).hex == page.paper, "\(page.name)")
+            #expect(WCAGContrast.hexToRGB(page.night)?.asPage(dark: true).hex == page.night, "\(page.name)")
+        }
+    }
+
+    /// The word search alone. The rest of the list needs the model.
+    @Test("the word search finds at least 12 of the 16 descriptions")
+    func templateDescriptions() async throws {
+        let finder = try Self.wordsOnly()
+        var missed: [String] = []
+        for description in ThemeDescriptions.all {
+            let id = await finder.suggestion(for: description.text)?.theme.id
+            if !(id.map(description.right.contains) ?? false) { missed.append("\(description.text): \(id ?? "nothing")") }
+        }
+        #expect(ThemeDescriptions.all.count == 16)
+        #expect(missed.count <= 4, "missed: \(missed)")
+    }
+
+    @Test("each question stays well inside the model's window")
+    func promptSize() async throws {
+        let recorder = Recorder()
+        _ = await (try Self.finder(recorder: recorder)).suggestion(for: String(repeating: "x", count: 500))
+        let requests = await recorder.requests
+        #expect(requests.count == 3)
+        for request in requests {
+            let text = request.prompt + request.options.joined(separator: "\n")
+            #expect(FoundationModelContextBudget.estimatedTokens(for: text) < FoundationModelContextBudget.onDeviceTokenBudget / 2)
+        }
+    }
+}
