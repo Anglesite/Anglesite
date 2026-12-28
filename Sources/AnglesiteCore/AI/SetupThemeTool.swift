@@ -86,7 +86,7 @@ public struct SetupThemeTool: Tool, Sendable {
         let businessType = SiteBusinessType.read(sourceDirectory: sourceDirectory)
         // A whole design: the dark palette goes back to the template's (#2555).
         let cssVars = DesignApplyService.wholeDesignVars(
-            DesignTokenWriter.templateCSSVars(for: theme), sourceDirectory: sourceDirectory)
+            DesignTokenWriter.templateCSSVars(for: theme), sourceDirectory: sourceDirectory, theme: theme)
         let input = DesignApplyInput(
             cssVars: cssVars,
             rationaleMarkdown: nil,
@@ -103,7 +103,7 @@ public struct SetupThemeTool: Tool, Sendable {
                 siteType: SiteConfigValues.siteType(sourceDirectory: sourceDirectory),
                 audienceAndIntentNotes: []
             ),
-            font: theme.font
+            theme: theme
         )
         guard let reviewer else {
             let result = DesignApplyService.apply(input, to: sourceDirectory)

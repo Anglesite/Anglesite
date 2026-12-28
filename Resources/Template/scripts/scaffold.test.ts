@@ -26,6 +26,10 @@ test("scaffold.sh copies the site tree but excludes packs/, scaffold infrastruct
     writeFileSync(join(template, "scripts", "build-packs.sh"), "#!/usr/bin/env zsh\n");
     writeFileSync(join(template, "src", "pages", "index.astro"), "<h1>Welcome</h1>");
     writeFileSync(join(template, "packs", "demo", "src", "x.css"), ":root {}");
+    for (const dir of ["looks", join("public", "fonts")]) {
+      mkdirSync(join(template, dir), { recursive: true });
+      writeFileSync(join(template, dir, "demo"), "of one theme");
+    }
     // Gitignored build output the template tree carries after a local `astro build` / `cf`
     // run. Nested dist/.prerender/ mirrors the exact path the #1955 CI failure tripped on.
     for (const dir of [join("dist", ".prerender", "chunks"), ".astro", ".cloudflare", "reports"]) {
@@ -39,6 +43,8 @@ test("scaffold.sh copies the site tree but excludes packs/, scaffold infrastruct
     assert.ok(existsSync(join(target, "src", "pages", "index.astro")), "site tree copied");
     assert.ok(existsSync(join(target, ".site-config")), ".site-config written");
     assert.ok(!existsSync(join(target, "packs")), "packs/ must not ship in sites");
+    assert.ok(!existsSync(join(target, "looks")), "the app copies the style file of the site's theme");
+    assert.ok(!existsSync(join(target, "public", "fonts")), "the app copies the fonts of the site's theme");
     assert.ok(!existsSync(join(target, "scripts", "scaffold.sh")), "scaffold.sh excluded");
     assert.ok(!existsSync(join(target, "scripts", "themes.json")), "themes.json excluded");
     assert.ok(!existsSync(join(target, "scripts", "check-pack.ts")), "check-pack.ts excluded");

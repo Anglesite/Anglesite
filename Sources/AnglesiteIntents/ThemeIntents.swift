@@ -63,7 +63,7 @@ public struct ApplyThemeIntent: AppIntent {
         let businessType = SiteBusinessType.read(sourceDirectory: package.sourceURL)
         // A whole design: the dark palette goes back to the template's (#2555).
         let cssVars = DesignApplyService.wholeDesignVars(
-            DesignTokenWriter.templateCSSVars(for: theme), sourceDirectory: package.sourceURL)
+            DesignTokenWriter.templateCSSVars(for: theme), sourceDirectory: package.sourceURL, theme: theme)
         let input = DesignApplyInput(
             cssVars: cssVars,
             rationaleMarkdown: nil,
@@ -80,7 +80,7 @@ public struct ApplyThemeIntent: AppIntent {
                 siteType: SiteConfigValues.siteType(sourceDirectory: package.sourceURL),
                 audienceAndIntentNotes: []
             ),
-            font: theme.font
+            theme: theme
         )
         let result = DesignApplyService.apply(input, to: package)
         // A publish leaves out what isn't committed (#2679).

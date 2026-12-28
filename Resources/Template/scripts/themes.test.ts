@@ -18,6 +18,7 @@ const TEMPLATE_ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
 
 const EXPECTED_IDS = [
   "neon",
+  "formal",
   "classic",
   "elegant",
   "warm",
@@ -35,7 +36,7 @@ const EXPECTED_IDS = [
 
 const REQUIRED_VARS = ["color-primary", "color-accent", "dark-color-accent", "font-heading", "font-body"];
 
-test("THEMES exposes the 9 built-in themes and the ported packs under their expected ids", () => {
+test("THEMES exposes the 10 built-in themes and the ported packs under their expected ids", () => {
   assert.deepEqual(Object.keys(THEMES), EXPECTED_IDS);
 });
 

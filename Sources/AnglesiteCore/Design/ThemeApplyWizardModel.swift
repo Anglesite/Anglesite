@@ -458,7 +458,8 @@ public final class ThemeApplyWizardModel: Identifiable {
                 return
             }
             // A whole design: the dark palette goes back to the template's unless it sets its own.
-            let cssVars = DesignApplyService.wholeDesignVars(effectiveCSSVars, sourceDirectory: package.sourceURL)
+            let cssVars = DesignApplyService.wholeDesignVars(
+                effectiveCSSVars, sourceDirectory: package.sourceURL, theme: theme)
             let input = DesignApplyInput(
                 cssVars: cssVars,
                 rationaleMarkdown: nil,
@@ -475,7 +476,7 @@ public final class ThemeApplyWizardModel: Identifiable {
                     siteType: SiteConfigValues.siteType(sourceDirectory: package.sourceURL),
                     audienceAndIntentNotes: []
                 ),
-                font: theme.font
+                theme: theme
             )
             await finish(DesignApplyService.apply(input, to: package))
         case .freedesignmd:

@@ -1,11 +1,5 @@
-/* The heading font of the Cyberpunk theme. A browser gets the file only when a page uses the font. It has
-   one weight, so the range keeps a browser from making a false bold. */
-@font-face {
-  font-family: "Syne Mono";
-  src: url("/fonts/SyneMono-Regular.woff2") format("woff2");
-  font-weight: 400 700;
-  font-display: swap;
-}
+/* The style of the theme (src/styles/look.css). An import must come first. */
+@import "./look.css";
 
 :root {
   --color-primary: #2563eb;

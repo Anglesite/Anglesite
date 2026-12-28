@@ -4,12 +4,14 @@
     "displayName": "Cyberpunk",
     "description": "Spray paint by day, neon light by night",
     "bestFor": ["personal", "creative", "new-site"],
-    "font": {
-      "family": "Syne Mono",
-      "weight": "400 700",
-      "file": "public/fonts/SyneMono-Regular.woff2",
-      "license": "public/fonts/SyneMono-OFL.txt"
-    },
+    "fonts": [
+      {
+        "family": "Syne Mono",
+        "weight": "400 700",
+        "file": "public/fonts/SyneMono-Regular.woff2",
+        "license": "public/fonts/SyneMono-OFL.txt"
+      }
+    ],
     "vars": {
       "color-primary": "#0a5bd3",
       "color-accent": "#c2186b",
@@ -22,6 +24,57 @@
       "dark-color-text-muted": "#a9b6cc",
       "font-heading": "'Syne Mono', ui-monospace, monospace",
       "font-body": "system-ui, -apple-system, sans-serif"
+    }
+  },
+  {
+    "id": "formal",
+    "displayName": "Formal / Technical",
+    "description": "Numbered sections, thin rules and figures, like a good specification",
+    "bestFor": ["engineering", "legal", "consulting"],
+    "look": "looks/formal.css",
+    "fonts": [
+      {
+        "family": "Spectral",
+        "weight": "400",
+        "file": "public/fonts/Spectral-Regular.woff2",
+        "license": "public/fonts/Spectral-OFL.txt"
+      },
+      {
+        "family": "Spectral",
+        "weight": "600 700",
+        "file": "public/fonts/Spectral-SemiBold.woff2",
+        "license": "public/fonts/Spectral-OFL.txt"
+      },
+      {
+        "family": "JetBrains Mono",
+        "weight": "400 700",
+        "file": "public/fonts/JetBrainsMono-Regular.woff2",
+        "license": "public/fonts/JetBrainsMono-OFL.txt"
+      }
+    ],
+    "vars": {
+      "color-primary": "#0b4a8f",
+      "color-accent": "#8a4b00",
+      "color-background": "#ffffff",
+      "color-surface": "#f3f6f9",
+      "color-text": "#16202b",
+      "color-text-muted": "#4b5866",
+      "color-link-dark": "#a5d0ff",
+      "dark-color-primary": "#a5d0ff",
+      "dark-color-accent": "#ffd27a",
+      "dark-color-background": "#0c2340",
+      "dark-color-surface": "#133052",
+      "dark-color-text": "#f0f6fd",
+      "dark-color-text-muted": "#b9cce2",
+      "font-heading": "Spectral, Georgia, serif",
+      "font-body": "Spectral, Georgia, serif",
+      "font-size-body": "1.125rem",
+      "font-size-h1": "clamp(2.1rem, 4.4vw, 3.2rem)",
+      "font-size-h2": "clamp(1.4rem, 2.3vw, 1.75rem)",
+      "radius-sm": "0rem",
+      "radius-md": "0rem",
+      "radius-lg": "0rem",
+      "content-width": "65rem"
     }
   },
   {
