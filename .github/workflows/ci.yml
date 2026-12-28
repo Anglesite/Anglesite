@@ -1353,8 +1353,8 @@ jobs:
     #      compiling the same library for the iOS SDK.
     #   3. AppIntents schema conformance (was `appintents-schema`): see that step.
     #
-    # No SwiftPM `.build` cache here: xcodebuild resolves and builds packages under DerivedData,
-    # never `.build`, so the cache this lane used to declare saved nothing (it logged "Cache not
+    # No SwiftPM `.build` cache here: xcodebuild builds packages under DerivedData, never
+    # `.build`, so the cache this lane used to declare saved nothing (it logged "Cache not
     # found" on every run and had no cache entries to its name).
     needs: changes
     if: needs.changes.outputs.swiftMac == 'true'
@@ -1418,8 +1418,15 @@ jobs:
         # was first added; this lane is what makes that verification continuous. Ad-hoc Debug
         # signing (xcconfig/Signing-Debug.xcconfig) is already CI-safe — no extra
         # CODE_SIGNING_ALLOWED override needed.
+        #
+        # `-clonedSourcePackagesDirPath`, here and in the next step: the packages go to this job's
+        # own folder. By default they go to DerivedData, which stays on the self-hosted Mac from
+        # job to job. A job cancelled while Xcode unpacked them there left part of a binary package
+        # missing, and Xcode did not get it again, so each later job on that runner failed. The
+        # runner empties RUNNER_TEMP for each job. The build products stay in DerivedData.
         run: |
           xcodebuild -project Anglesite.xcodeproj -scheme AnglesiteMobile \
+            -clonedSourcePackagesDirPath "$RUNNER_TEMP/xcode-packages" \
             -configuration Debug -destination 'generic/platform=iOS Simulator' build
 
       # The AppIntents metadata processor (`appintentsmetadataprocessor --validate-assistant-intents`)
@@ -1438,7 +1445,10 @@ jobs:
           # product while the xcodegen-generated project still declares a dependency on it —
           # failing at project load.
           ANGLESITE_SKIP_CONTAINER: '0'
-        run: xcodebuild -project Anglesite.xcodeproj -scheme AnglesiteIntents -configuration Debug build
+        run: |
+          xcodebuild -project Anglesite.xcodeproj -scheme AnglesiteIntents \
+            -clonedSourcePackagesDirPath "$RUNNER_TEMP/xcode-packages" \
+            -configuration Debug build
 
   concurrency-tsan:
     name: Concurrency suites (ThreadSanitizer)

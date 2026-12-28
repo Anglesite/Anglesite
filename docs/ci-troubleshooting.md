@@ -353,9 +353,18 @@ sync check and the AppIntents check were the separate `xcodeproj-sync` and
 `appintents-schema` jobs until #1865 — 12-second scripts that each queued
 up to 100 minutes for a macOS runner. This is the one lane that needs the
 generated `Anglesite.xcodeproj`, so everything project-shaped lives here.
-There is no SwiftPM `.build` cache: `xcodebuild` resolves and builds
-packages under DerivedData, so the cache this lane once declared never
-saved anything.
+There is no SwiftPM `.build` cache: `xcodebuild` builds packages under
+DerivedData, so the cache this lane once declared never saved anything.
+
+**Where the packages go:** both builds get their Swift packages into
+`$RUNNER_TEMP/xcode-packages`, a folder that belongs to one job. The runner
+empties `$RUNNER_TEMP` for each job. Before, they went to DerivedData, which
+the self-hosted Mac keeps from job to job. A job that was cancelled while Xcode
+unpacked the packages left a part of `WebRTC.xcframework` missing there. Xcode
+did not get it again, so each later job on that runner failed with "Cannot open
+file handle for file at path: …/SourcePackages/artifacts/…" (2026-12-27). The
+build products are still in DerivedData. If you see that error again, look at
+whether a step has lost its `-clonedSourcePackagesDirPath`.
 
 **Why the AnglesiteMobile build exists:** no other lane ever compiles an iOS app target —
 the sync check only verifies source-file membership in the generated
