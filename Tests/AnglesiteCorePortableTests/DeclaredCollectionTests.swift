@@ -531,6 +531,34 @@ struct DeclaredCollectionTests {
         #expect(try text(path, in: root) == "---\ntitle: Old\npubDate: 2019-05-01\ndraft: false\n---\nHello\n")
     }
 
+    @Test("the first publish stamps the date field that New Post wrote", arguments: [
+        ("date: z.coerce.date()", "date"),
+        ("publishDate: z.coerce.date().optional(), pubDate: z.coerce.date()", "pubDate"),
+    ])
+    func publishStampsNewPostDate(dates: String, key: String) async throws {
+        let root = try writeSiteTree(prefix: "declared-collections", [
+            "src/content.config.ts": """
+            const posts = defineCollection({
+              schema: z.object({ title: z.string(), \(dates), draft: z.boolean().default(false) }).strict(),
+            });
+            export const collections = { posts };
+            """,
+        ])
+        let path = "src/content/posts/two-weeks.md"
+        _ = await operations(root).createPost(siteID: siteID, title: "Two weeks", collection: nil, slug: nil)
+        let draft = try text(path, in: root)
+        #expect(draft.contains("\n\(key): 2027-01-15T08:00:00.000Z\n"))
+        let later = NativeContentOperations(
+            siteDirectory: { _ in root },
+            gitCommit: { _, _, _ in "abc" },
+            gitHasCommit: { _, _ in false },
+            now: { Date(timeIntervalSince1970: 1_800_000_000 + 14 * 86_400) })
+        _ = await later.publish(siteID: siteID, relativePath: path, collection: "posts")
+        #expect(try text(path, in: root) == draft
+            .replacingOccurrences(of: "2027-01-15", with: "2027-01-29")
+            .replacingOccurrences(of: "draft: true", with: "draft: false"))
+    }
+
     @Test("a blog whose schema has no draft field is left as it is")
     func blogWithoutDraft() async throws {
         let post = "---\ntitle: One\n---\n"

@@ -420,15 +420,17 @@ public struct NativeContentOperations: ContentOperationsService {
         return .created(filePath: relativePath, identifier: relativePath)
     }
 
-    /// "Publish" (#798): flip `draft: false`, re-stamping `publishDate` (`pubDate` in the template's
-    /// `blog`) to now only when this entry has never been published before — a fresh draft's date is
-    /// already stamped to its creation time by `ContentScaffold`, and `unpublish` doesn't clear it,
-    /// so "never published" is detected via `gitHasCommit` rather than the frontmatter itself:
+    /// "Publish" (#798): flip `draft: false`, re-stamping the post's date (`pubDate` in the
+    /// template's `blog`, `publishDate` in the typed collections) to now only when this entry has
+    /// never been published before — a fresh draft's date is already stamped to its creation time
+    /// by `ContentScaffold`, and `unpublish` doesn't clear it, so "never published" is detected via
+    /// `gitHasCommit` rather than the frontmatter itself:
     /// history has neither this publish message nor an `unpublish` one. The second counts because
     /// an entry can go live without Publish (an import, an edit of the file). A republish (published
     /// → unpublished → published again) keeps its original date, per the design doc's "an explicitly
     /// user-edited date is respected" rule — a previously-published date counts as user-visible, not
-    /// provisional.
+    /// provisional. A draft's date is provisional also when the owner typed it: the first Publish
+    /// replaces it.
     public func publish(
         siteID: String,
         relativePath: String,
@@ -450,8 +452,9 @@ public struct NativeContentOperations: ContentOperationsService {
         var values = TypedContentEditor.read(raw, descriptor: descriptor)
         values["draft"] = .flag(false)
         // A site's own schema can have a `publishDate` that is text, which a date would break. Its
-        // `pubDate` stays as the owner wrote it: only a collection that Anglesite knows is stamped.
-        let dateKeys = descriptor.declaration == nil ? ["publishDate", "pubDate"] : ["publishDate"]
+        // other dates can mean anything: only in a collection that Anglesite knows is `pubDate` or
+        // `date` the day of the post.
+        let dateKeys = descriptor.declaration == nil ? ContentScaffold.postDateKeys : ["publishDate"]
         let dateKey = dateKeys.first { key in
             descriptor.fields.contains { $0.name == key && ($0.kind == .date || $0.kind == .datetime) }
         }
