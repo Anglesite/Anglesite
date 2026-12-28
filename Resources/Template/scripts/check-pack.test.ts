@@ -330,13 +330,17 @@ test("decoration is held to 3:1 however the browser maps an out-of-gamut colour"
   assert.ok(decorationColorErrors(css).length > 0);
 });
 
-test("a pack that puts a light/dark switch on the site is flagged", () => {
+test("a pack that puts a light/dark switch on the site, or fixes its mode, is flagged", () => {
   for (const code of [
-    'document.documentElement.dataset.theme = "dark";',
-    "root.setAttribute('data-theme', next);",
-    'root.toggleAttribute("data-theme");',
+    '<script>document.documentElement.dataset.theme = "dark";</script>',
+    '<script>root.dataset["theme"] = "dark";</script>',
+    '<script>root.dataset.theme ??= "dark";</script>',
+    "<script>root.setAttribute('data-theme', next);</script>",
+    '<script>root.toggleAttribute("data-theme");</script>',
+    '<html lang="en" data-theme="dark">',
+    '<html\n  lang={lang}\n  data-theme={mode}>',
   ]) {
-    const dir = makePack((d) => writeFileSync(join(d, "src", "components", "Switch.astro"), `<script>${code}</script>`));
+    const dir = makePack((d) => writeFileSync(join(d, "src", "components", "Switch.astro"), code));
     try {
       const errors = validatePack(dir, ENTRY);
       assert.equal(errors.length, 1, code);
@@ -350,7 +354,7 @@ test("a pack that puts a light/dark switch on the site is flagged", () => {
 test("reading data-theme is fine, in CSS and in a script", () => {
   const dir = makePack((d) => {
     writeFileSync(join(d, "src", "components", "Reader.astro"),
-      '<script>if (root.dataset.theme === "dark") draw(); watch({ attributeFilter: ["data-theme"] });</script>\n<style>:root[data-theme="dark"] { color: red; }</style>');
+      '<script>if (root.dataset.theme === "dark") draw(); watch({ attributeFilter: ["data-theme"] });</script>\n<html lang="en"><div data-theme="light"></div>\n<style>:root[data-theme="dark"] { color: red; }</style>');
   });
   try {
     assert.deepEqual(validatePack(dir, ENTRY), []);
