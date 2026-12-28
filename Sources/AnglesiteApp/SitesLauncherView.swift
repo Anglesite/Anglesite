@@ -608,6 +608,11 @@ struct SitesLauncherView: View {
             log: { await LogCenter.shared.append(source: "themes", stream: .stderr, text: $0) })
         let model = NewSiteWizardModel(
             catalog: context.catalog, kindCatalog: kinds?.catalog, kindsWithPages: kinds?.withPages ?? [],
+            makeKindFinder: { offered in
+                SiteKindFinder.onThisMac(
+                    catalog: offered, siteDirectory: context.templateURL,
+                    log: { await LogCenter.shared.append(source: "new-site", stream: .stderr, text: $0) })
+            },
             isNameTaken: context.isNameTaken, themeSearch: ThemeSearch(finder: themeFinder))
         newSiteSession = NewSiteSession(
             model: model, emdashSignIn: EmDashSignInModel(search: model.emdashSearch),

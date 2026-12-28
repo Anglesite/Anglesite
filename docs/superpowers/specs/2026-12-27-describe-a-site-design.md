@@ -35,6 +35,9 @@ With the assistant off, or with no Apple Intelligence, step 1 answers alone. Not
   short lists fit the model's window. One list of all the kinds and their other names would not
   leave much room.
 - When the owner writes a kind's own name ("my bakery"), the model is not asked.
+- The field under "What is your website for?" in New Site uses both. The word search answers while the
+  owner types. When they stop, the model reads the words, and its kinds come before the others. Only
+  kinds that have pages are offered to it. A card that the owner presses stays.
 
 `SiteKindDescriptions` in the tests is a fixed list of 24 descriptions with the kinds that count as
 right. The word search must keep at least 16. `SiteKindModelTests` runs the same list through Apple's
@@ -61,7 +64,7 @@ least 12.
 ## The steps
 
 1. The word list, the picker and the test list. No new window.
-2. "What is your site for?" in New Site. It waits for the starters.
+2. "What is your site for?" in New Site.
 3. "Describe a theme" in New Site and in Apply a Theme.
 4. A theme from a logo and its colors.
 5. Siri and the chat use the same code.

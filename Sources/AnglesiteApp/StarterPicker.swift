@@ -22,8 +22,15 @@ struct StarterPicker: View {
             VStack(alignment: .leading, spacing: 12) {
                 Text("What is your website for?").font(.title2.bold())
                 if !model.starters.isEmpty {
-                    TextField("Search kinds of websites", text: $model.query)
+                    TextField("Say it in your own words, such as “I tune pianos”", text: $model.query)
                         .textFieldStyle(.roundedBorder)
+                        // Restarts on every keystroke, so the words are read only once the owner pauses.
+                        .task(id: model.query) {
+                            do { try await Task.sleep(for: .milliseconds(600)) } catch { return }
+                            guard let kind = await model.findKinds() else { return }
+                            AccessibilityNotification.Announcement(
+                                String(localized: "Suggested kind of website: \(kind.name)")).post()
+                        }
                 }
                 cards
             }
@@ -53,7 +60,15 @@ struct StarterPicker: View {
     }
 
     @ViewBuilder private var cards: some View {
-        if model.choices.isEmpty {
+        if model.choices.isEmpty, model.isReadingWords {
+            HStack(spacing: 6) {
+                ProgressView().controlSize(.small)
+                Text("Looking for a kind of website…")
+            }
+            .font(.callout)
+            .foregroundStyle(.secondary)
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+        } else if model.choices.isEmpty {
             Text("No kind of website matches your search. Try another word, or start with a blank website.")
                 .font(.callout)
                 .foregroundStyle(.secondary)

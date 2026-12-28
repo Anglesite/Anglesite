@@ -72,11 +72,13 @@ public struct SiteKindCatalog: Sendable {
     private let nameWords: [[String]]
     private let alsoWords: [[[String]]]
     private let phrases: [(words: [String], kinds: [Int])]
+    private let entries: [WordEntry]
 
     /// Creates a catalog. An entry's unknown kind id is ignored, so a newer word file still works.
     public init(starters: [Starter], kinds: [SiteKind], entries: [WordEntry]) {
         self.starters = starters
         self.kinds = kinds
+        self.entries = entries
         nameWords = kinds.map { PlainWords.words(in: $0.name) }
         alsoWords = kinds.map { $0.also.map { Self.meaningful(PlainWords.words(in: $0)) }.filter { !$0.isEmpty } }
         let index = Dictionary(kinds.enumerated().map { ($0.element.id, $0.offset) }, uniquingKeysWith: { first, _ in first })
@@ -104,6 +106,14 @@ public struct SiteKindCatalog: Sendable {
         let kinds: KindsFile = try read("kinds.json")
         let words: WordsFile = try read("words.json")
         return SiteKindCatalog(starters: kinds.starters, kinds: kinds.kinds, entries: words.entries)
+    }
+
+    /// The catalog with only the kinds in `ids`, and only the starters that have one of them.
+    func offering(_ ids: Set<String>) -> SiteKindCatalog {
+        let kinds = kinds.filter { ids.contains($0.id) }
+        return SiteKindCatalog(
+            starters: starters.filter { starter in kinds.contains { $0.starter == starter.id } },
+            kinds: kinds, entries: entries)
     }
 
     // MARK: - Search

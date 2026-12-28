@@ -5486,6 +5486,9 @@
     "Logs…" : {
 
     },
+    "Looking for a kind of website…" : {
+      "comment" : "New Site: shown while the owner's words are read."
+    },
     "Looking for a theme…" : {
       "comment" : "Theme chooser: shown while the description is read."
     },
@@ -7495,6 +7498,9 @@
     "Runs one read-only check of the live preview in Safari — console errors, failed network requests, a page-content summary, and a screenshot. It never changes your site." : {
 
     },
+    "Say it in your own words, such as “I tune pianos”" : {
+      "comment" : "New Site: the field under “What is your website for?”. It finds a kind of website by name or by a description."
+    },
     "Search or describe a theme, such as “an old library in green”" : {
       "comment" : "Theme chooser: the field over the pictures of the themes. It finds a theme by name or by a description."
     },
@@ -7572,6 +7578,9 @@
     },
     "Subheading" : {
       "comment" : "Block editor / menu: a smaller heading, under a Heading."
+    },
+    "Suggested kind of website: %@" : {
+      "comment" : "New Site: VoiceOver says it when a kind for the owner's words is found. The value is the kind's name."
     },
     "Suggested theme: %@" : {
       "comment" : "Theme chooser: VoiceOver says it when a theme for the owner's description is found. The value is the theme's name."
@@ -7719,9 +7728,6 @@
     },
     "Search themes" : {
       "comment" : "Theme chooser: the search field over the pictures of the themes."
-    },
-    "Search kinds of websites" : {
-
     },
     "Search, price, and register a domain through Cloudflare." : {
 
