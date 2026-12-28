@@ -115,7 +115,9 @@ extension DeployTargetContext {
 /// A publishable destination for a site's built static output — the seam that lets
 /// `DeployCommand` support hosts beyond Cloudflare (#1015). Each conformer owns everything
 /// specific to its provider: credential resolution, any target-specific pre-checks, the actual
-/// upload, and post-publish effects. `CloudflareDeployTarget` is the only conformer today.
+/// upload, and post-publish effects. `DeployTargetSelection` picks ``CloudflareDeployTarget`` or
+/// ``GitHubPagesDeployTarget`` for a site; `EmDashDeployTarget` and `SocialWorkerProvisionTarget` wrap
+/// the Cloudflare one.
 ///
 /// `DeployCommand.deploy` calls `authorize(siteDirectory:configDirectory:)` before the shared well-known-scan and
 /// build steps run, then `publish(context:)` only after those and the non-bypassable
