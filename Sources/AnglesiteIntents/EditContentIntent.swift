@@ -64,8 +64,16 @@ public struct EditContentIntent: AppIntent {
         if case .object(let d) = selector { selectorDict = d } else { selectorDict = [:] }
         let tag: String
         if case .string(let t) = selectorDict["tag"] { tag = t } else { tag = "" }
-        let textContent: String?
-        if case .string(let t) = selectorDict["textContent"] { textContent = t } else { textContent = nil }
+        // The selector's text is a short hint. The selected element brings all of its words, which
+        // "make this shorter" needs.
+        let currentText: String?
+        if !element.text.isEmpty {
+            currentText = element.text
+        } else if case .string(let t) = selectorDict["textContent"] {
+            currentText = t
+        } else {
+            currentText = nil
+        }
 
         let siteDirectory = await SiteStore.shared.find(id: element.siteID)?.sourceDirectory
         let interpreted: InterpretedEdit
@@ -74,7 +82,7 @@ public struct EditContentIntent: AppIntent {
                 instruction: instruction,
                 element: InterpretedElementContext(
                     tag: tag,
-                    currentText: textContent,
+                    currentText: currentText,
                     pagePath: element.pagePath,
                     displayName: element.displayName,
                     siteID: element.siteID,
@@ -92,12 +100,21 @@ public struct EditContentIntent: AppIntent {
             return .result(dialog: IntentDialog(stringLiteral:
                 ContentDialogs.editAmbiguous(displayName: element.displayName)))
         }
+        // For an attribute, the site takes the selector's text as the text to replace, and would put
+        // the attribute's value in the place of the element's words. Without it, the site looks up the
+        // attribute's own value.
+        let target: JSONValue
+        if resolved.op == EditMessage.Op.replaceAttr {
+            target = .object(selectorDict.filter { $0.key != "textContent" })
+        } else {
+            target = selector
+        }
 
         // 2. Dry-run: compute the would-be change without writing.
         let preview = await bridge.applyEdit(
             siteID: element.siteID,
             filePath: element.pagePath,
-            selector: selector,
+            selector: target,
             op: resolved.op,
             value: resolved.value,
             dryRun: true
@@ -148,7 +165,7 @@ public struct EditContentIntent: AppIntent {
         let reply = await bridge.applyEdit(
             siteID: element.siteID,
             filePath: element.pagePath,
-            selector: selector,
+            selector: target,
             op: resolved.op,
             value: resolved.value
         )

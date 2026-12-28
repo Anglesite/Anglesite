@@ -168,7 +168,7 @@ struct PreviewView: NSViewRepresentable {
             // SwiftUI's NSViewRepresentable lifecycle; the provider is owned by SiteWindow's
             // `@State`, which outlives the WKWebView. The closure becomes unreachable when the
             // WKWebView is torn down, releasing the strong reference.
-            { @Sendable elements in await provider.update(elements) }
+            { @Sendable report in await provider.update(report) }
         }
         let handlers = WYSIWYGOpsDispatcher.Handlers(
             writingHelp: writingHelpSiteContext.map { context in
