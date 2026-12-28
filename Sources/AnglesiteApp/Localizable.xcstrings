@@ -2529,9 +2529,6 @@
     "Close this sheet, then open it again to see whether automatic renewal is on." : {
 
     },
-    "Everyone can see these on your site. Fill in only what you want visitors to have." : {
-
-    },
     "If you pay Cloudflare for usage, it can email you when those charges pass an amount you choose. The email comes about a day later and doesn't stop your sites." : {
 
     },
@@ -4279,6 +4276,9 @@
 
     },
     "Everyone can read a number that you allow, on every page of your site." : {
+
+    },
+    "Everyone can see these on your site. Fill in only what you want visitors to have." : {
 
     },
     "Everything else is in your new site." : {
