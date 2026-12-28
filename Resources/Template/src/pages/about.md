@@ -3,7 +3,7 @@ layout: ../layouts/BaseLayout.astro
 title: "About"
 type: businessProfile
 name: "Your Business Name"
-description: "Who we are, what we do, and how to reach us."
+description: "About this site and how to get in touch."
 telephone: ""
 email: ""
 streetAddress: ""
