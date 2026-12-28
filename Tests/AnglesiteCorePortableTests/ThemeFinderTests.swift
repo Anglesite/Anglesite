@@ -115,6 +115,19 @@ struct ThemeFinderTests {
         #expect(result.colors == ThemeColors(main: "#0b7285"))
     }
 
+    @Test("a retired theme and a pack are never suggested, and the site's own theme can stay")
+    func offeredOnly() async throws {
+        let (catalog, words) = try Self.template()
+        let looks = ["classic", "cactus", "formal"].map { ThemeWordList.Look(id: $0, words: ["old library"]) }
+        let list = ThemeWordList(looks: looks, colors: words.colors, pages: [])
+        let finder = ThemeFinder(catalog: catalog, words: list, choose: nil)
+        let result = try #require(await finder.suggestion(for: "An old library"))
+        #expect(result.theme.id == "formal" && result.others.isEmpty)
+        let classic = try #require(catalog.theme(id: "classic"))
+        #expect(classic.isRetired)
+        #expect(await finder.suggestion(for: "purple", current: classic)?.theme.id == "classic")
+    }
+
     @Test("a failure leaves the words' answer and a line in the log")
     func failure() async throws {
         let recorder = Recorder()
@@ -144,7 +157,7 @@ struct ThemeFinderTests {
     @Test("each theme with a style file has words, and each color is a hex color")
     func templateWords() throws {
         let (catalog, words) = try Self.template()
-        #expect(Set(words.looks.map(\.id)) == Set(catalog.themes.filter { $0.look != nil }.map(\.id)))
+        #expect(Set(words.looks.map(\.id)) == Set(catalog.offeredForExistingSite.map(\.id)))
         for hex in words.colors.map(\.hex) + words.pages.flatMap({ [$0.paper, $0.night] }) {
             #expect(hex.count == 7 && WCAGContrast.hexToRGB(hex) != nil, "\(hex)")
         }

@@ -33,7 +33,8 @@ public struct ThemeFinder: Sendable {
     /// Creates a finder.
     ///
     /// - Parameters:
-    ///   - catalog: The themes. Only those that `words` describes can be suggested.
+    ///   - catalog: The themes. A retired theme, a pack, and a theme that `words` doesn't
+    ///     describe are never suggested.
     ///   - words: The words for looks, colors and pages.
     ///   - choose: Asks the model. `nil` leaves the word search on its own.
     ///   - log: Where a swallowed failure leaves a trace. Production passes the Debug pane's log.
@@ -41,7 +42,8 @@ public struct ThemeFinder: Sendable {
         catalog: ThemeCatalog, words: ThemeWordList, choose: Chooser?,
         log: @escaping @Sendable (String) async -> Void = { _ in }
     ) {
-        self.themes = words.looks.compactMap { catalog.theme(id: $0.id) }
+        let offered = catalog.offeredForExistingSite
+        self.themes = words.looks.compactMap { look in offered.first { $0.id == look.id } }
         self.words = words
         self.choose = choose
         self.log = log
