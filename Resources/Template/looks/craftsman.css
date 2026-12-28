@@ -108,16 +108,13 @@
 
   /* Two small tiles stand before each heading. */
   :is(main, .section, .e-content) > h2 {
-    display: flex;
-    align-items: center;
-    gap: 0.875rem;
-
     &::before {
       content: "";
-      flex: none;
+      display: inline-block;
       width: 0.8rem;
       height: 0.8rem;
-      margin-inline-end: 1.1rem;
+      margin-inline-end: 1.975rem;
+      vertical-align: 0.06em;
       background: var(--color-accent);
       box-shadow: 1.1rem 0 0 var(--color-link);
     }
@@ -259,14 +256,15 @@
     }
 
     .section > h2 {
-      justify-content: center;
+      text-align: center;
 
       &::after {
         content: "";
-        flex: none;
+        display: inline-block;
         width: 0.8rem;
         height: 0.8rem;
-        margin-inline-start: 1.1rem;
+        margin-inline-start: 1.975rem;
+        vertical-align: 0.06em;
         background: var(--color-link);
         box-shadow: -1.1rem 0 0 var(--color-accent);
       }

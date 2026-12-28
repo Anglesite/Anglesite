@@ -523,10 +523,10 @@
     "look": "looks/spaceage.css",
     "fonts": [
       {
-        "family": "Gugi",
+        "family": "Righteous",
         "weight": "400 700",
-        "file": "public/fonts/Gugi.woff2",
-        "license": "public/fonts/Gugi-OFL.txt"
+        "file": "public/fonts/Righteous.woff2",
+        "license": "public/fonts/Righteous-OFL.txt"
       },
       {
         "family": "Josefin Sans",
@@ -552,7 +552,7 @@
       "dark-color-surface": "#2f1f1a",
       "dark-color-text": "#fff5ec",
       "dark-color-text-muted": "#dcc3b4",
-      "font-heading": "Gugi, system-ui, -apple-system, sans-serif",
+      "font-heading": "Righteous, system-ui, -apple-system, sans-serif",
       "font-body": "'Josefin Sans', system-ui, -apple-system, sans-serif",
       "radius-sm": "1rem",
       "radius-md": "2.75rem",
@@ -798,7 +798,7 @@
   {
     "id": "astrowind",
     "displayName": "AstroWind",
-    "description": "Bold marketing site with hero, features, and steps",
+    "description": "Bold marketing site with hero, features, and stats",
     "bestFor": ["services", "startups", "local shops"],
     "vars": {
       "color-primary": "#0161ef",
@@ -882,7 +882,7 @@
   {
     "id": "astroplate",
     "displayName": "Astroplate",
-    "description": "Community-first site with mission, news, and ways to get involved",
+    "description": "Community-first site with member quotes, mission, and news",
     "bestFor": ["nonprofit", "association", "club"],
     "vars": {
       "color-primary": "#1f6f5c",

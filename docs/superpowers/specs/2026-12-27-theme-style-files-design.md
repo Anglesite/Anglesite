@@ -52,6 +52,11 @@ change of theme, and `ThemeLookTests` checks that both give the same files.
   the middle also lets the text grow when a visitor zooms the text.
 - **Contrast.** Text and links have 4.5:1 or more on the page and on a card, in both modes. A test reads each theme
   that has a style file.
+  The template's tests also mix the color of the first screen (`--look-field`) and measure the text on it.
+- **Letters.** Each font has the letters with accents of Western Europe and the curly quotes, which a test reads
+  from the file. A font without them (such as Gugi) shows "Café" in two fonts.
+- **Headings.** A mark before a heading is an `inline-block` in the text. A heading that is a flex box breaks apart
+  when it has a link or emphasis in it.
 - **Fonts are open.** Each one has the SIL Open Font License or the Apache License, and its text ships beside the file. The
   files hold only the letters of the Latin languages. A font with a reserved name must not be changed under that name, so
   its file is whole.

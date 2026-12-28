@@ -117,6 +117,64 @@ precedence = "override"
 SPDX-FileCopyrightText = "2014 The DM Sans Project Authors (https://github.com/googlefonts/dm-fonts)"
 SPDX-License-Identifier = "OFL-1.1"
 
+# The fonts of the themes under "1900 to 1979" in the chooser, from Google Fonts, as WOFF2: Goudy
+# Bookletter 1911, Sorts Mill Goudy, Limelight, Josefin Sans, Oleo Script, Righteous, Shrikhand, Anton
+# and Work Sans. Limelight, Josefin Sans, Oleo Script and Righteous have reserved names, so nothing else
+# is changed in them. The others have the Latin characters only.
+[[annotations]]
+path = ["Resources/Template/public/fonts/GoudyBookletter1911.woff2", "Resources/Template/public/fonts/GoudyBookletter1911-*"]
+precedence = "override"
+SPDX-FileCopyrightText = "2010 Barry Schwartz"
+SPDX-License-Identifier = "OFL-1.1"
+
+[[annotations]]
+path = ["Resources/Template/public/fonts/SortsMillGoudy.woff2", "Resources/Template/public/fonts/SortsMillGoudy-*"]
+precedence = "override"
+SPDX-FileCopyrightText = "2010 Barry Schwartz"
+SPDX-License-Identifier = "OFL-1.1"
+
+[[annotations]]
+path = ["Resources/Template/public/fonts/Limelight.woff2", "Resources/Template/public/fonts/Limelight-*"]
+precedence = "override"
+SPDX-FileCopyrightText = "2011 Sorkin Type Co"
+SPDX-License-Identifier = "OFL-1.1"
+
+[[annotations]]
+path = ["Resources/Template/public/fonts/JosefinSans.woff2", "Resources/Template/public/fonts/JosefinSans-*"]
+precedence = "override"
+SPDX-FileCopyrightText = "2010 The Josefin Sans Project Authors (https://github.com/ThomasJockin/JosefinSansFont-master)"
+SPDX-License-Identifier = "OFL-1.1"
+
+[[annotations]]
+path = ["Resources/Template/public/fonts/OleoScript.woff2", "Resources/Template/public/fonts/OleoScript-*"]
+precedence = "override"
+SPDX-FileCopyrightText = "2012 Soytutype"
+SPDX-License-Identifier = "OFL-1.1"
+
+[[annotations]]
+path = ["Resources/Template/public/fonts/Righteous.woff2", "Resources/Template/public/fonts/Righteous-*"]
+precedence = "override"
+SPDX-FileCopyrightText = "2011 Brian J. Bonislawsky DBA Astigmatic (AOETI)"
+SPDX-License-Identifier = "OFL-1.1"
+
+[[annotations]]
+path = ["Resources/Template/public/fonts/Shrikhand.woff2", "Resources/Template/public/fonts/Shrikhand-*"]
+precedence = "override"
+SPDX-FileCopyrightText = "2015 Jonny Pinhorn"
+SPDX-License-Identifier = "OFL-1.1"
+
+[[annotations]]
+path = ["Resources/Template/public/fonts/Anton.woff2", "Resources/Template/public/fonts/Anton-*"]
+precedence = "override"
+SPDX-FileCopyrightText = "2020 The Anton Project Authors (https://github.com/googlefonts/AntonFont)"
+SPDX-License-Identifier = "OFL-1.1"
+
+[[annotations]]
+path = ["Resources/Template/public/fonts/WorkSans.woff2", "Resources/Template/public/fonts/WorkSans-*"]
+precedence = "override"
+SPDX-FileCopyrightText = "2019 The Work Sans Project Authors (https://github.com/weiweihuanghuang/Work-Sans)"
+SPDX-License-Identifier = "OFL-1.1"
+
 # Plus Jakarta Sans, the font of the 3D Corporate Memphis theme, from Google Fonts (ofl/plusjakartasans):
 # variable WOFF2 with the same characters as above. No reserved font name.
 [[annotations]]

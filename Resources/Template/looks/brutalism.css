@@ -25,12 +25,12 @@
   h1 {
     font-size: min(var(--font-size-h1, 2em), calc((100vw - 4rem) / 6.2));
     overflow-wrap: break-word;
-    line-height: 1;
+    line-height: 1.24;
     text-transform: uppercase;
   }
 
   h2 {
-    line-height: 1.05;
+    line-height: 1.24;
     text-transform: uppercase;
   }
 

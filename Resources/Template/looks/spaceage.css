@@ -5,7 +5,7 @@
    first line below makes each rule stronger than the same one in global.css or in a component. */
 :root:root body {
   --look-orange: oklch(from var(--color-primary) 0.77 0.17 calc(h + 26));
-  --look-field: color-mix(in oklab, var(--look-orange) 31%, var(--color-background));
+  --look-field: color-mix(in oklab, var(--look-orange) 24%, var(--color-background));
   --look-gutter: max(var(--spacing-unit) * 6, 50vw - var(--content-width, 72rem) / 2 + var(--spacing-unit) * 6);
   overflow-x: clip;
 
@@ -23,7 +23,7 @@
 
   /* A long word, such as "Photographers", fits on a small phone. */
   h1 {
-    font-size: min(var(--font-size-h1, 2em), calc((100vw - 7.5rem) / 7.4));
+    font-size: min(var(--font-size-h1, 2em), calc((100vw - 7.5rem) / 7.2));
     overflow-wrap: break-word;
     line-height: 1.08;
   }
@@ -115,16 +115,14 @@
 
   /* A ring stands before each heading. */
   :is(main, .section, .e-content) > h2 {
-    display: flex;
-    align-items: center;
-    gap: 1rem;
-
     &::before {
       content: "";
-      flex: none;
+      display: inline-block;
       box-sizing: border-box;
       width: 2.1rem;
       height: 2.1rem;
+      margin-inline-end: 1rem;
+      vertical-align: -0.3em;
       border: 9px solid var(--look-orange);
       border-radius: 50%;
     }
