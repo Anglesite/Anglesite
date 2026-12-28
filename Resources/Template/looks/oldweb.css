@@ -95,6 +95,21 @@
     text-align: center;
   }
 
+  .section > p {
+    width: fit-content;
+    margin-inline: auto;
+  }
+
+  .section > .contact-form {
+    margin-inline: auto;
+  }
+
+  dl.visit {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
+  }
+
   /* The sign on the wall becomes a small globe of pixels. */
   .neon-sign {
     height: 14rem;
