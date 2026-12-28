@@ -123,7 +123,7 @@ final class WYSIWYGCanvasController {
     /// Bridges this canvas's applied ops into the window's `UndoManager` for real ⌘Z/⇧⌘Z (#1225,
     /// Task 9). Wired via `addOpAppliedListener` below at `init` time, so callers (`PreviewModel`)
     /// don't need to know about undo at all — they only set `undoCoordinator.undoManager`. `lazy`,
-    /// same reason as `SiteWindowModel.contentUndoCoordinator`: its `perform` closure captures
+    /// same reason as `SiteContentActions.undoCoordinator`: its `perform` closure captures
     /// `self`, which isn't available yet inside `init` before all stored properties are set.
     /// `@ObservationIgnored`: not view-relevant state, same as `SiteWindowModel`'s coordinators.
     ///
