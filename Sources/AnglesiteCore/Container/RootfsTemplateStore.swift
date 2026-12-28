@@ -303,7 +303,7 @@ public actor RootfsTemplateStore {
 
     /// An exclusive lock on a file, until this is released or the process ends.
     final class FileLock: Sendable {
-        private let descriptor: Int32
+        let descriptor: Int32
 
         /// Takes the lock without waiting. Returns `nil` if somebody has it.
         init?(_ file: URL, create: Bool) {
@@ -317,7 +317,12 @@ public actor RootfsTemplateStore {
             self.descriptor = descriptor
         }
 
-        deinit { close(descriptor) }
+        deinit {
+            // Closing alone isn't enough: a process that starts at this moment has a copy of the
+            // descriptor until its program runs, and the copy would keep the lock.
+            flock(descriptor, LOCK_UN)
+            close(descriptor)
+        }
     }
 }
 #endif

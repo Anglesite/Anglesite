@@ -61,3 +61,13 @@ figure img {
 	border: 1px solid var(--rule); border-radius: 10px;
 }
 figcaption { font-size: 13px; color: var(--fg-dim); margin-top: 0.5em; }
+.example {
+	background: var(--card); border: 1px solid var(--rule); border-radius: 10px;
+	padding: 2px 16px 12px; margin: 1.2em 0;
+}
+.example ul { margin: 0.4em 0; }
+table { border-collapse: collapse; width: 100%; }
+th, td { text-align: left; vertical-align: top; padding: 0.45em 0.8em 0.45em 0; border-top: 1px solid var(--rule); }
+th { font-weight: 600; }
+ul.columns { columns: 13em auto; list-style: none; padding-left: 0; }
+ul.columns li { break-inside: avoid; margin: 0; padding: 0.15em 0; }
