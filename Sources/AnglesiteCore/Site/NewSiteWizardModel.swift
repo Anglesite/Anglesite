@@ -91,14 +91,17 @@ public final class NewSiteWizardModel {
     public private(set) var category: Category = .blank
     /// What the owner starts with. Starts on the blank site.
     public private(set) var choice: Choice = .blank
-    /// The owner's words in the search field. A search looks in every starter. It chooses its first
-    /// result when the earlier choice is not one of them, so that nothing is chosen that can't be seen.
+    /// The owner's words in the search field. A search looks in every starter and chooses its best
+    /// result, so that Return takes it.
     public var query = "" {
         didSet {
+            // A text field can write the same text again, which must not undo a click on another result.
+            guard query != oldValue else { return }
             let choices = choices
-            if !choices.contains(choice), let first = choices.first { choose(first) }
+            if isSearching || !choices.contains(choice), let first = choices.first { choose(first) }
         }
     }
+    private var isSearching: Bool { !query.allSatisfy(\.isWhitespace) }
 
     /// The search field over the themes, which also takes a description of one.
     public let themeSearch: ThemeSearch
@@ -184,9 +187,9 @@ public final class NewSiteWizardModel {
     /// What the owner can start with, below the sidebar's selection: the kinds, then the ready-made
     /// designs. While there is a search, the matches from every starter, best first.
     public var choices: [Choice] {
-        if !query.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+        if isSearching {
             let offered = Set(kinds.map(\.id))
-            let found = (kindCatalog?.search(query) ?? []).map(\.kind.id).filter(offered.contains)
+            let found = (kindCatalog?.kinds(typing: query) ?? []).map(\.id).filter(offered.contains)
             let named = starters.flatMap { Self.designs(of: $0.id, in: catalog) }
                 .filter { $0.name.localizedStandardContains(query.trimmingCharacters(in: .whitespacesAndNewlines)) }
             return found.map(Choice.kind) + named.map { .design($0.id) }

@@ -23,6 +23,8 @@ struct EmDashDeployTargetTests {
             self.headers = headers
         }
 
+        func set(_ key: String, _ output: DeployStepResult) { lock.withLock { outputs[key] = output } }
+
         func builtHeaders(source: String) async -> String? { headers }
 
         func assetManifest(siteDirectory: URL, source: String) async -> AssetManifest? { manifest }

@@ -226,11 +226,13 @@ struct SiteScaffolderTests {
         let template = URL(fileURLWithPath: #filePath)
             .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
             .appendingPathComponent("Resources/Template", isDirectory: true)
-        func scaffold(_ kind: SiteKind?) async throws -> (source: URL, config: URL, steps: [SiteScaffolder.ScaffoldStep]) {
+        func scaffold(
+            _ kind: SiteKind?, prepare: @escaping @Sendable (URL) throws -> Void = { _ in }
+        ) async throws -> (source: URL, config: URL, steps: [SiteScaffolder.ScaffoldStep]) {
             let root = tmpDir()
             let scaffolder = SiteScaffolder(
                 sitesRoot: root, templateURL: template, catalog: ThemeCatalog(themes: [theme]),
-                run: fakeRunner(calls: CallRecorder()), gitInit: { _ in }, gitCommit: { _ in },
+                run: fakeRunner(calls: CallRecorder()), gitInit: { try prepare($0) }, gitCommit: { _ in },
                 register: { pkg in try SiteStore.Site.make(package: pkg) })
             var steps: [SiteScaffolder.ScaffoldStep] = []
             for await step in scaffolder.scaffold(NewSiteDraft(
@@ -260,6 +262,27 @@ struct SiteScaffolderTests {
         let blank = try await scaffold(nil)
         #expect(!exists("src/pages/menu.astro", in: blank.source))
         #expect(try !String(contentsOf: blank.source.appendingPathComponent(".site-config"), encoding: .utf8).contains("SITE_KIND"))
+
+        // When a setting or a page can't be written, the site is the blank one, with its settings.
+        let kind = catalog.kinds.first { $0.id == "bakery" }
+        let noSettings = try await scaffold(kind) { source in
+            try FileManager.default.createDirectory(
+                at: source.deletingLastPathComponent().appendingPathComponent("Config/settings.plist"),
+                withIntermediateDirectories: true)
+        }
+        let noPage = try await scaffold(kind) { source in
+            try FileManager.default.createDirectory(
+                at: source.appendingPathComponent("src/pages/menu.astro/in-the-way"), withIntermediateDirectories: true)
+        }
+        for site in [noSettings, noPage] {
+            #expect(site.steps.contains { if case .warning(_, .starterNotAdded, _) = $0 { true } else { false } })
+            #expect(!exists("src/pages/visit.astro", in: site.source))
+            #expect(!exists("src/components/ContactForm.astro", in: site.source))
+            let config = try String(contentsOf: site.source.appendingPathComponent(".site-config"), encoding: .utf8)
+            #expect(!config.contains("SITE_KIND"))
+            #expect(!config.contains("CONTACT_PROVIDER"))
+        }
+        #expect(try SiteConfigStore.read(from: noPage.config).inboxCaptureEnabled == nil)
     }
 
     @Test("a custom color scheme and logo are applied")

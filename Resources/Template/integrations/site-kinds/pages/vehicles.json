@@ -1,0 +1,222 @@
+{
+  "from": "service",
+  "kinds": {
+    "auto-repair": {
+      "words": {
+        "heading": "Know what is wrong first",
+        "intro": "Brakes, oil, and that noise.",
+        "safety": "A red light on the dashboard? Stop the car where it is safe.",
+        "book": "Book a Time",
+        "go": "Ask for a time",
+        "ask line": "Which car, which year, and what does it do?",
+        "questions": "May I bring my own parts? Do you give me a ride?"
+      },
+      "items": [
+        {"name": "Oil and filter", "price": "$59", "text": "While you wait."},
+        {"name": "Brakes", "price": "from $240", "text": "One axle, parts included."},
+        {"name": "What is that noise?", "price": "$85", "text": "We drive it with you."}
+      ]
+    },
+    "car-wash-and-detailing": {
+      "words": {
+        "heading": "Like the day you bought it",
+        "intro": "Inside, outside, or after the dog.",
+        "safety": "Paint or tar on it? Don't rub.",
+        "book": "Book a Time",
+        "go": "Ask for a time",
+        "ask line": "Which car, and what happened to it?",
+        "questions": "Do you need my water? What about old scratches?",
+        "safety heading": "Before you come"
+      },
+      "items": [
+        {"name": "Inside and outside", "price": "$120", "text": "Two hours."},
+        {"name": "The dog was in it", "price": "$180", "text": "Hair, sand, smell."},
+        {"name": "Wax", "price": "$220", "text": "Six months of rain."}
+      ]
+    },
+    "auto-body-shop": {
+      "words": {
+        "heading": "Back in shape",
+        "intro": "Dents, bumpers and paint.",
+        "safety": "Is somebody hurt? Call {emergency} first. Then take photos of both cars.",
+        "ask line": "Which car, which year, and what is damaged?",
+        "questions": "Must I use the shop that insurance names? How long without my car?"
+      },
+      "items": [
+        {"name": "Small dent", "price": "from $120", "text": "Without paint."},
+        {"name": "Bumper", "price": "from $480", "text": "Repair and paint."},
+        {"name": "After a crash", "price": "Free quote", "text": "We write the list for the insurance."}
+      ]
+    },
+    "towing": {
+      "words": {
+        "heading": "Stay safe. Then call.",
+        "intro": "A tow, a flat tire, a battery or a lost key.",
+        "safety": "On a highway? Get out on the safe side, and stand behind the rail.",
+        "services": "Prices",
+        "go": "Call us",
+        "contact": "Hours and Area",
+        "hours": "Hours and phone",
+        "questions": "How long does it take? Where is my car?"
+      },
+      "with": ["area", "call-first"],
+      "without": ["book"],
+      "items": [
+        {"name": "Tow in town", "price": "$95", "text": "The first five miles."},
+        {"name": "Flat, battery, lockout", "price": "$65", "text": "We try to fix it there."},
+        {"name": "Longer way", "price": "$4.50", "text": "Each mile."}
+      ]
+    },
+    "trucker": {
+      "words": {
+        "heading": "From your door to theirs",
+        "intro": "Full loads, part loads and regular routes.",
+        "go": "Ask for a rate",
+        "ask line": "What is it, how heavy, from where to where, and when?",
+        "contact": "Hours and Area",
+        "hours": "Hours and phone",
+        "questions": "Which states do you drive to? How is my load insured?"
+      },
+      "with": ["area"],
+      "items": [
+        {"name": "Full load", "price": "per mile", "text": "Up to 44,000 pounds."},
+        {"name": "Part load", "price": "Ask us", "text": "We share the trailer."},
+        {"name": "Regular route", "price": "Ask us", "text": "Each week, same day, same driver."}
+      ]
+    },
+    "courier": {
+      "words": {
+        "heading": "From hand to hand",
+        "intro": "Across town, today.",
+        "book": "Send Something",
+        "go": "Send something",
+        "ask line": "What is it, from where to where, and by when?",
+        "contact": "Hours and Area",
+        "hours": "Hours and phone",
+        "questions": "How do I follow it? What if nobody is home?"
+      },
+      "with": ["area"],
+      "items": [
+        {"name": "Same day", "price": "from $14", "text": "Inside the city."},
+        {"name": "One hour", "price": "$28", "text": "Up to 20 pounds."},
+        {"name": "Each day", "price": "by the week", "text": "The same route for your shop."}
+      ]
+    },
+    "mover": {
+      "words": {
+        "heading": "New keys, same sofa",
+        "intro": "An apartment, a house, or only the packing.",
+        "ask line": "How many rooms, from where to where, and which day?",
+        "contact": "Hours and Area",
+        "hours": "Hours and phone",
+        "questions": "What if something breaks? Do you move a piano?"
+      },
+      "with": ["area"],
+      "items": [
+        {"name": "Small apartment", "price": "from $480", "text": "Two people, four hours."},
+        {"name": "House", "price": "from $1,600", "text": "We count the rooms with you."},
+        {"name": "Only pack", "price": "$55 an hour", "text": "Boxes included."}
+      ]
+    },
+    "driver": {
+      "words": {
+        "heading": "Get in. Sit back.",
+        "intro": "The airport, a wedding, or your mother on Sunday.",
+        "book": "Ask for a Ride",
+        "go": "Ask for a ride",
+        "ask line": "From where to where, which day, and how many people?",
+        "contact": "Hours and Area",
+        "hours": "Hours and phone",
+        "questions": "Is there a child seat? What if my flight is late?"
+      },
+      "with": ["area"],
+      "items": [
+        {"name": "Airport", "price": "$75", "text": "One way, with waiting time."},
+        {"name": "By the hour", "price": "$68", "text": "Two hours or more."},
+        {"name": "Wedding", "price": "from $380", "text": "Ribbon, water and no music that you hate."}
+      ]
+    },
+    "bus-charter": {
+      "words": {
+        "heading": "Everybody on one bus",
+        "intro": "Trips, teams and weddings.",
+        "ask line": "How many people, from where to where, and which day?",
+        "contact": "Hours and Area",
+        "hours": "Hours and phone",
+        "questions": "Is there a toilet? May we eat on the bus?"
+      },
+      "with": ["area"],
+      "items": [
+        {"name": "Small bus", "price": "from $780", "text": "24 seats, one day."},
+        {"name": "Coach", "price": "from $1,350", "text": "52 seats, one day."},
+        {"name": "Shuttle", "price": "from $620", "text": "Hotel to party, all evening."}
+      ]
+    },
+    "freight-broker": {
+      "words": {
+        "heading": "Your load, a good truck",
+        "intro": "For people who ship, and people who drive.",
+        "go": "Ask for a rate",
+        "ask line": "What is it, how heavy, from where to where, and when?",
+        "contact": "Hours and Area",
+        "hours": "Hours and phone",
+        "questions": "How do you check carriers? Who pays when it is late?"
+      },
+      "with": ["area"],
+      "items": [
+        {"name": "Full load", "price": "Ask us", "text": "Dry, cold or flat."},
+        {"name": "Part load", "price": "Ask us", "text": "We fill the rest."},
+        {"name": "For carriers", "price": "Join us", "text": "Paid in seven days."}
+      ]
+    },
+    "medical-courier": {
+      "words": {
+        "heading": "From the clinic to the lab",
+        "intro": "One box, or a route for each day.",
+        "book": "Set Up a Route",
+        "go": "Set up a route",
+        "ask line": "Which places, how often, and at which temperature? Please don't write a patient's name or details.",
+        "contact": "Hours and Area",
+        "hours": "Hours and phone",
+        "questions": "How do you train drivers? What happens when a car stops?"
+      },
+      "with": ["area"],
+      "items": [
+        {"name": "Each day", "price": "by the route", "text": "Clinic to lab."},
+        {"name": "Right now", "price": "from $55", "text": "In the city, in 60 minutes."},
+        {"name": "Overnight", "price": "Ask us", "text": "Temperature on paper."}
+      ]
+    },
+    "hot-shot-trucker": {
+      "words": {
+        "heading": "It can't wait",
+        "intro": "Parts, tools and machines, right now.",
+        "go": "Ask for a rate",
+        "ask line": "What is it, how heavy, and where does it have to be?",
+        "contact": "Hours and Area",
+        "hours": "Hours and phone",
+        "questions": "How heavy may it be? Is it insured?"
+      },
+      "with": ["area"],
+      "items": [
+        {"name": "Up to 200 miles", "price": "from $450", "text": "Same day."},
+        {"name": "Longer", "price": "$2.40", "text": "By the mile."},
+        {"name": "Wait and return", "price": "$60", "text": "By the hour."}
+      ]
+    },
+    "warehouse-and-fulfillment": {
+      "words": {
+        "heading": "You sell it. We send it.",
+        "intro": "Shelves, boxes and returns.",
+        "go": "Ask for a price",
+        "ask line": "What do you sell, and how many orders a month?",
+        "questions": "Which shops do you connect to? May we come and see?"
+      },
+      "items": [
+        {"name": "One order", "price": "from $3.10", "text": "Pick, pack, label."},
+        {"name": "One shelf", "price": "$18", "text": "By the month."},
+        {"name": "Returns", "price": "$2.60", "text": "We check, and put it back."}
+      ]
+    }
+  }
+}

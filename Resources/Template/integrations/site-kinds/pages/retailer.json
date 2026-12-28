@@ -1,0 +1,668 @@
+{
+  "words": {
+    "heading": "Come in and look around",
+    "intro": "Something here has your name on it.",
+    "list": "Products",
+    "see list": "See the products",
+    "list line": "What is on the shelf, and what it costs.",
+    "list text": "What is on the shelf now. Ask us about the rest.",
+    "some": "On the shelf",
+    "empty": "The first products are on their way.",
+    "find": "Hours and Directions",
+    "visit line": "When we are open, and the way here.",
+    "hours": "Hours and address",
+    "ask": "Write to us",
+    "ask line": "Do you look for one thing? Ask us before you come.",
+    "about": "This shop has a story. You can read it here soon.",
+    "about line": "The people behind the counter."
+  },
+  "pages": [
+    {
+      "id": "home",
+      "path": "/",
+      "title": "{heading}",
+      "description": "{intro}",
+      "sections": [
+        {
+          "type": "hero",
+          "heading": "{heading}",
+          "text": ["{intro}"],
+          "actions": [
+            {"label": "{see list}", "page": "list"},
+            {"label": "{find}", "page": "visit"}
+          ]
+        },
+        {"type": "items", "heading": "{some}", "limit": 3, "empty": "{empty}"},
+        {"type": "visit", "heading": "{hours}"}
+      ],
+      "note": {
+        "title": "Make it your shop",
+        "items": [
+          {"name": "Name it", "text": "Choose **Website ▸ Website Settings…** and type the **Title**."},
+          {
+            "name": "Hours, address and phone",
+            "text": "They are in the same window, under **Business Details**. Visitors look for these first."
+          },
+          {
+            "name": "Replace the samples",
+            "text": "Click one in the sidebar and change it. Visitors see it when you turn off **Draft**."
+          },
+          {"name": "Use your own words", "text": "Click the headline and type."}
+        ]
+      }
+    },
+    {
+      "id": "list",
+      "path": "/catalog/",
+      "label": "{list}",
+      "title": "{list}",
+      "description": "{list line}",
+      "sections": [
+        {"type": "intro", "heading": "{list}", "text": ["{list text}"]},
+        {"type": "items", "empty": "{empty}"}
+      ],
+      "note": {
+        "title": "Your list",
+        "items": [
+          {"name": "Add one", "text": "Choose **Page ▸ New Item…**. Give it a name, a price and a section."},
+          {
+            "name": "Replace the samples",
+            "text": "Click one in the sidebar and change it. Visitors see it when you turn off **Draft**."
+          },
+          {"name": "Sold out?", "text": "Turn on **Draft**, and it leaves the list with the next publish."},
+          {"name": "Sell it here", "text": "Choose **Website ▸ Add Integration…** to connect a store. It makes a page: link to it from here."}
+        ]
+      }
+    },
+    {
+      "id": "visit",
+      "path": "/visit/",
+      "label": "{find}",
+      "title": "{find}",
+      "description": "{visit line}",
+      "sections": [
+        {"type": "intro", "heading": "{find}", "text": []},
+        {"type": "visit", "heading": "{hours}"},
+        {"type": "form", "heading": "{ask}", "text": ["{ask line}"], "button": "Send"}
+      ],
+      "note": {
+        "title": "Help people find you",
+        "items": [
+          {
+            "name": "Hours, address and phone",
+            "text": "Choose **Website ▸ Website Settings…** and fill in **Business Details** once. This page and the home page use them."
+          },
+          {"name": "Directions", "text": "The link opens in Apple Maps. Your site loads no map from another company."},
+          {
+            "name": "The form",
+            "text": "Your site receives the messages on Cloudflare, free. It works after the first publish. Anglesite then keeps them in the site's folder and in its history."
+          }
+        ]
+      }
+    },
+    {
+      "id": "about",
+      "path": "/about/",
+      "label": "About",
+      "title": "About",
+      "description": "{about line}",
+      "sections": [{"type": "intro", "heading": "About", "text": ["{about}"]}],
+      "note": {
+        "title": "Three things to say",
+        "items": [
+          {"name": "Who", "text": "Who is behind the counter? Give a name and a photo."},
+          {"name": "Why", "text": "Why did you open this shop?"},
+          {"name": "Where", "text": "What do you buy close by?"}
+        ]
+      }
+    }
+  ],
+  "extras": {
+    "home-without-hours": {
+      "id": "home",
+      "path": "/",
+      "title": "{heading}",
+      "description": "{intro}",
+      "sections": [
+        {
+          "type": "hero",
+          "heading": "{heading}",
+          "text": ["{intro}"],
+          "actions": [
+            {"label": "{see list}", "page": "list"},
+            {"label": "{find}", "page": "visit"}
+          ]
+        },
+        {"type": "items", "heading": "{some}", "limit": 4, "empty": "{empty}"}
+      ],
+      "note": {
+        "title": "Make it your shop",
+        "items": [
+          {"name": "Name it", "text": "Choose **Website ▸ Website Settings…** and type the **Title**."},
+          {
+            "name": "Replace the samples",
+            "text": "Click one in the sidebar and change it. Visitors see it when you turn off **Draft**."
+          },
+          {"name": "Use your own words", "text": "Click the headline and type."},
+          {
+            "name": "Sell it here",
+            "text": "Choose **Website ▸ Add Integration…** to connect a store. It makes a page: link to it from here. Your site itself takes no payments."
+          }
+        ]
+      }
+    },
+    "support": {
+      "id": "support",
+      "path": "/support/",
+      "label": "Support",
+      "title": "Support",
+      "description": "Manuals, repair and warranty.",
+      "sections": [
+        {
+          "type": "intro",
+          "heading": "Support",
+          "text": ["Manuals and answers will be here soon. Until then, write to us."]
+        },
+        {
+          "type": "form",
+          "heading": "Ask us",
+          "text": ["Name the product, and the number on its back."],
+          "button": "Send"
+        }
+      ],
+      "note": {
+        "title": "Owners come here most",
+        "items": [
+          {"name": "Manuals", "text": "Put each one on a page, not only in a PDF. Keep the old ones."},
+          {"name": "Warranty and repair", "text": "Say how long, what it covers, and who can repair it."},
+          {
+            "name": "Updates",
+            "text": "Does it connect to the internet? Say until when it gets security updates. In the UK, the law asks for that date."
+          },
+          {
+            "name": "A recall?",
+            "text": "Put it at the top of each page, with the numbers that it is about. In the US, report it too: to the [CPSC](https://www.cpsc.gov) for products, to [NHTSA](https://www.nhtsa.gov) for vehicles."
+          }
+        ]
+      }
+    },
+    "where-to-buy": {
+      "id": "visit",
+      "path": "/where-to-buy/",
+      "label": "{find}",
+      "title": "{find}",
+      "description": "Shops, and how to sell it in yours.",
+      "sections": [
+        {"type": "intro", "heading": "{find}", "text": ["The list of shops will be here soon."]},
+        {
+          "type": "form",
+          "heading": "Sell it in your shop",
+          "text": ["Which town, and what do you sell today?"],
+          "button": "Ask"
+        },
+        {"type": "visit", "heading": "Call us"}
+      ],
+      "note": {
+        "title": "Where to buy",
+        "items": [
+          {"name": "Shops", "text": "Write each one with its town and a link."},
+          {"name": "Copies", "text": "Name the only places that you supply. It helps people to see a copy."},
+          {
+            "name": "The form",
+            "text": "Your site receives the messages on Cloudflare, free. It works after the first publish. Anglesite then keeps them in the site's folder and in its history."
+          }
+        ]
+      }
+    },
+    "about-the-makers": {
+      "id": "about",
+      "path": "/about/",
+      "label": "About",
+      "title": "About",
+      "description": "The people who make it.",
+      "sections": [{"type": "intro", "heading": "About", "text": ["{about}"]}],
+      "note": {
+        "title": "Show the work",
+        "items": [
+          {"name": "Who", "text": "Name the people who design it and the people who build it."},
+          {"name": "Where", "text": "Say where it is made, also the parts. \"Made in\" has rules in many countries."},
+          {"name": "After", "text": "What happens to it at the end? Do you take it back?"}
+        ]
+      }
+    }
+  },
+  "kinds": {
+    "grocery": {
+      "words": {"heading": "Good food, close to home", "intro": "Come in, look around and take something home."},
+      "items": [
+        {"name": "Apples", "price": "$2.40 a pound", "section": "Fruit and vegetables", "text": "From one orchard."},
+        {"name": "Country loaf", "price": "$6.50", "section": "Bread", "text": "Baked in the morning."},
+        {"name": "Whole milk", "price": "$4.80", "section": "Cold", "text": "In a glass bottle."},
+        {"name": "Plum jam", "price": "$7", "section": "Pantry", "text": "Made in small pots."}
+      ]
+    },
+    "gifts-and-flowers": {
+      "words": {
+        "heading": "Something nice for someone",
+        "intro": "Tell us who it is for. We help you choose.",
+        "ask line": "Who is it for, and which day do you need it?"
+      },
+      "items": [
+        {
+          "name": "Hand-tied flowers",
+          "price": "$28",
+          "section": "Flowers",
+          "text": "What the growers had this morning."
+        },
+        {"name": "Potted plant", "price": "$16", "section": "Plants", "text": "It forgives you when you forget it."},
+        {"name": "Blue vase", "price": "$34", "section": "For the table", "text": "Glazed by hand."},
+        {"name": "Card", "price": "$5", "section": "Paper", "text": "Blank inside, with an envelope."}
+      ]
+    },
+    "clothing": {
+      "words": {"heading": "Something new to wear", "intro": "Try it on. Take your time."},
+      "items": [
+        {"name": "Cotton T-shirt", "price": "$26", "section": "Tops", "text": "Heavy cotton, five sizes."},
+        {"name": "Summer dress", "price": "$68", "section": "Dresses", "text": "It has pockets."},
+        {"name": "Straight jeans", "price": "$74", "section": "Pants", "text": "Three lengths."},
+        {"name": "Leather boots", "price": "$145", "section": "Shoes", "text": "They can get new soles."}
+      ]
+    },
+    "online-store": {
+      "words": {
+        "heading": "Small shop, big mailbox",
+        "intro": "Look around. There is no closing time.",
+        "list": "Shop",
+        "see list": "See what is new",
+        "some": "New",
+        "list line": "Everything in the shop, with prices.",
+        "list text": "Everything that we have now.",
+        "find": "Shipping and Returns"
+      },
+      "with": ["home-without-hours"],
+      "pages": [
+        {
+          "id": "visit",
+          "path": "/shipping/",
+          "label": "Shipping and Returns",
+          "title": "Shipping and Returns",
+          "description": "What it costs to send, and how to send it back.",
+          "sections": [
+            {
+              "type": "intro",
+              "heading": "Shipping and Returns",
+              "text": ["The costs and the days will be here soon. Until then, write to us."]
+            },
+            {
+              "type": "form",
+              "heading": "Write to us",
+              "text": ["Is it about an order? Give its number."],
+              "button": "Send"
+            }
+          ],
+          "note": {
+            "title": "Say it before they ask",
+            "items": [
+              {
+                "name": "Shipping",
+                "text": "What does it cost, on which days do you pack, and which countries do you send to?"
+              },
+              {"name": "Returns", "text": "How many days, who pays, and in which state must it be?"},
+              {
+                "name": "Online sellers have rules",
+                "text": "In many places you must show a name, an address and a way to reach you."
+              },
+              {
+                "name": "The form",
+                "text": "Your site receives the messages on Cloudflare, free. It works after the first publish. Anglesite then keeps them in the site's folder and in its history."
+              }
+            ]
+          }
+        }
+      ],
+      "items": [
+        {"name": "Mug", "price": "$24", "section": "For the kitchen", "text": "Holds one good coffee."},
+        {"name": "Candle", "price": "$19", "section": "For the house", "text": "Beeswax."},
+        {"name": "T-shirt", "price": "$32", "section": "To wear", "text": "Heavy cotton, six sizes."},
+        {"name": "Card", "price": "$6", "section": "Paper", "text": "With an envelope."}
+      ]
+    },
+    "beauty-and-health": {
+      "words": {"heading": "Small things that feel good", "intro": "Smell it, try it, ask what is in it."},
+      "items": [
+        {"name": "Rose soap", "price": "$8", "section": "Soap", "text": "Cut from a long bar."},
+        {"name": "Hand lotion", "price": "$18", "section": "Skin", "text": "No perfume."},
+        {"name": "Wood comb", "price": "$14", "section": "Hair", "text": "Wide teeth."},
+        {"name": "Candle", "price": "$22", "section": "For the house", "text": "Beeswax."}
+      ]
+    },
+    "hardware-store": {
+      "words": {
+        "heading": "The right part for the job",
+        "intro": "Tell us what broke. We help you find the part.",
+        "ask line": "What do you need? Give the size, or the number on the old part."
+      },
+      "items": [
+        {"name": "Claw hammer", "price": "$18", "section": "Tools", "text": "16 ounces, wood handle."},
+        {"name": "Wall paint", "price": "$36", "section": "Paint", "text": "One gallon."},
+        {"name": "Paint brush", "price": "$8.50", "section": "Paint", "text": "2 inches, angled."},
+        {"name": "Wood screws", "price": "$7.20", "section": "Screws and nails", "text": "A box of 100."}
+      ]
+    },
+    "toy-shop": {
+      "words": {
+        "heading": "Come in and play",
+        "intro": "Toys to hold, build and pass on.",
+        "ask line": "How old is the child, and what do they like?"
+      },
+      "items": [
+        {
+          "name": "Tin robot",
+          "price": "$24",
+          "section": "Wind it up",
+          "text": "Not for children under 3: small parts."
+        },
+        {"name": "Big ball", "price": "$9", "section": "Outside", "text": "For the garden, not the kitchen."},
+        {"name": "Wood blocks", "price": "$32", "section": "Build", "text": "Thirty pieces in a cotton bag."},
+        {"name": "Bath duck", "price": "$6", "section": "In the water", "text": "It floats the right way up."}
+      ]
+    },
+    "csa-farm-share": {
+      "words": {
+        "heading": "A box from the field",
+        "intro": "Pay for a share of the season. Eat what the farm grows.",
+        "list": "Shares",
+        "see list": "See the shares",
+        "some": "This season",
+        "list line": "The shares of this season, with prices.",
+        "list text": "You pay for a part of the harvest. In a good week the box is heavy. In a poor week it is light.",
+        "empty": "The shares of the next season will be here soon.",
+        "find": "Pickup",
+        "visit line": "Where to get your box, and when.",
+        "hours": "Pickup days and places",
+        "ask": "Ask for a share",
+        "ask line": "Which share would you like, and for how many people?",
+        "about": "People grow this food. You can meet them here soon.",
+        "about line": "The people who farm."
+      },
+      "pages": [
+        {
+          "id": "list",
+          "path": "/shares/",
+          "label": "{list}",
+          "title": "{list}",
+          "description": "{list line}",
+          "sections": [
+            {"type": "intro", "heading": "{list}", "text": ["{list text}"]},
+            {"type": "items", "empty": "{empty}"}
+          ],
+          "note": {
+            "title": "Your shares",
+            "items": [
+              {
+                "name": "Add one",
+                "text": "Choose **Page ▸ New Item…**. Give its size, its price and the number of weeks."
+              },
+              {
+                "name": "Replace the samples",
+                "text": "Click one in the sidebar and change it. Visitors see it when you turn off **Draft**."
+              },
+              {
+                "name": "Say how it works",
+                "text": "What happens in a poor week? When someone is on vacation? Write it here."
+              }
+            ]
+          }
+        },
+        {
+          "id": "about",
+          "path": "/about/",
+          "label": "About",
+          "title": "About",
+          "description": "{about line}",
+          "sections": [{"type": "intro", "heading": "About", "text": ["{about}"]}],
+          "note": {
+            "title": "Three things to say",
+            "items": [
+              {"name": "Who", "text": "Who farms, and since when?"},
+              {"name": "How", "text": "Do you spray? Do you have a certificate? Say only what is true today."},
+              {"name": "Visit", "text": "May members come and see the field?"}
+            ]
+          }
+        }
+      ],
+      "items": [
+        {"name": "Full share", "price": "$640", "section": "Boxes", "text": "For four people, 20 weeks."},
+        {"name": "Half share", "price": "$360", "section": "Boxes", "text": "For two people, 20 weeks."},
+        {"name": "Egg share", "price": "$120", "section": "With it", "text": "A dozen each week."},
+        {"name": "Honey", "price": "$14", "section": "With it", "text": "One jar."}
+      ]
+    },
+    "thrift-and-vintage": {
+      "words": {
+        "heading": "New to you",
+        "intro": "When it is gone, it is gone.",
+        "some": "Just in",
+        "list text": "There is one of each.",
+        "ask line": "Do you look for something? Tell us the size and the age."
+      },
+      "items": [
+        {"name": "Dress, 1970s", "price": "$38", "section": "Clothes", "text": "Size 8. One small repair."},
+        {"name": "Boots", "price": "$55", "section": "Shoes", "text": "Size 10, new soles."},
+        {"name": "Blue vase", "price": "$16", "section": "For the house", "text": "No chips."},
+        {"name": "Jeans", "price": "$28", "section": "Clothes", "text": "Worn in, by someone else."}
+      ]
+    },
+    "pet-supply-store": {
+      "words": {
+        "heading": "For the one who waits at the door",
+        "intro": "Food, toys and a good collar.",
+        "ask line": "What animal, how old, and how heavy?"
+      },
+      "items": [
+        {"name": "Dog food", "price": "$48", "section": "Food", "text": "Fish and rice, 20 pounds."},
+        {"name": "Ball", "price": "$9", "section": "Toys", "text": "It floats, and it squeaks."},
+        {"name": "Cat toys", "price": "$12", "section": "Toys", "text": "Three, with catnip."},
+        {"name": "Collar", "price": "$18", "section": "To wear", "text": "With room for a tag."}
+      ]
+    },
+    "auto-parts-and-tires": {
+      "words": {
+        "heading": "The part for your car",
+        "intro": "Bring the old one, or the number behind your windshield.",
+        "list text": "The parts that people ask for most. Ask us about the rest.",
+        "ask line": "Which car, which year, and which part?"
+      },
+      "items": [
+        {"name": "Tires", "price": "from $420", "section": "Tires", "text": "Four, put on and balanced."},
+        {"name": "Battery", "price": "from $130", "section": "Under the hood", "text": "We test the old one."},
+        {"name": "Motor oil", "price": "$27", "section": "Under the hood", "text": "Five quarts."},
+        {"name": "Wiper blades", "price": "$22", "section": "Glass", "text": "A pair."}
+      ]
+    },
+    "device-maker": {
+      "words": {
+        "heading": "Made to be used",
+        "intro": "See what we make, and how to keep it working.",
+        "some": "What we make",
+        "list line": "What we make, with prices and sizes.",
+        "list text": "What is in the box, and what it does.",
+        "find": "Where to Buy",
+        "about": "People design and build these things. You can meet them here soon."
+      },
+      "with": ["home-without-hours", "support", "where-to-buy", "about-the-makers"],
+      "items": [
+        {"name": "Lamp", "price": "$149", "section": "For the house", "text": "18 hours at low light."},
+        {"name": "Heat dial", "price": "$189", "section": "For the house", "text": "Works without the internet."},
+        {"name": "Door chime", "price": "$79", "section": "For the door", "text": "It has no camera."},
+        {"name": "Hub", "price": "$99", "section": "To connect them", "text": "You don't need it. It joins the others."}
+      ]
+    },
+    "vehicle-maker": {
+      "words": {
+        "heading": "Made to move",
+        "intro": "See what we build, and how to look after it.",
+        "some": "What we build",
+        "list line": "What we build, with prices and distances.",
+        "list text": "Cold weather and hills change each distance.",
+        "find": "Where to Buy",
+        "about": "People design and build these vehicles. You can meet them here soon."
+      },
+      "with": ["home-without-hours", "support", "where-to-buy", "about-the-makers"],
+      "items": [
+        {"name": "Cargo bike", "price": "$4,900", "section": "Bikes", "text": "For two children. 60 miles."},
+        {"name": "Long bike", "price": "$5,600", "section": "Bikes", "text": "For three children. 45 miles."},
+        {"name": "Second battery", "price": "$690", "section": "With it", "text": "For the way home."},
+        {"name": "Rain roof", "price": "$240", "section": "With it", "text": "The children stay dry."}
+      ]
+    },
+    "mall-or-entertainment-district": {
+      "words": {
+        "heading": "Stay a little longer",
+        "intro": "Shops, food and something to see.",
+        "list": "Directory",
+        "see list": "See who is here",
+        "some": "Who is here",
+        "list line": "Each shop and kitchen, with its door.",
+        "list text": "Look for the number at the door.",
+        "empty": "The list of shops will be here soon.",
+        "hours": "Hours and address",
+        "ask": "Lost something?",
+        "ask line": "What is it, and when were you here?",
+        "about": "This place has a story. You can read it here soon."
+      },
+      "pages": [
+        {
+          "id": "home",
+          "path": "/",
+          "title": "{heading}",
+          "description": "{intro}",
+          "sections": [
+            {
+              "type": "hero",
+              "heading": "{heading}",
+              "text": ["{intro}"],
+              "actions": [
+                {"label": "{see list}", "page": "list"},
+                {"label": "{find}", "page": "visit"}
+              ]
+            },
+            {"type": "events", "heading": "What's on", "limit": 3, "empty": "The next dates will be here soon."},
+            {"type": "items", "heading": "{some}", "limit": 6, "empty": "{empty}"},
+            {"type": "visit", "heading": "{hours}"}
+          ],
+          "note": {
+            "title": "Make it your place",
+            "items": [
+              {"name": "Name it", "text": "Choose **Website ▸ Website Settings…** and type the **Title**."},
+              {
+                "name": "Hours, address and phone",
+                "text": "They are in the same window, under **Business Details**. The place has hours, and each shop has its own: say so."
+              },
+              {
+                "name": "Replace the samples",
+                "text": "Click one in the sidebar and change it. Visitors see it when you turn off **Draft**."
+              }
+            ]
+          }
+        },
+        {
+          "id": "list",
+          "path": "/directory/",
+          "label": "{list}",
+          "title": "{list}",
+          "description": "{list line}",
+          "sections": [
+            {"type": "intro", "heading": "{list}", "text": ["{list text}"]},
+            {"type": "items", "empty": "{empty}"}
+          ],
+          "note": {
+            "title": "Your shops",
+            "items": [
+              {
+                "name": "Add one",
+                "text": "Choose **Page ▸ New Item…**. The section is the kind of shop. The price field can hold the door number."
+              },
+              {"name": "Ask first", "text": "Use a shop's name, logo and hours only as the shop gives them to you."},
+              {"name": "A shop leaves?", "text": "Delete it on its last day. A closed door on the list wastes a trip."}
+            ]
+          }
+        },
+        {
+          "id": "events",
+          "path": "/whats-on/",
+          "label": "What's On",
+          "title": "What's On",
+          "description": "The next dates.",
+          "sections": [
+            {"type": "intro", "heading": "What's On", "text": []},
+            {"type": "events", "heading": "Next", "empty": "The next dates will be here soon."}
+          ],
+          "note": {
+            "title": "Add a date",
+            "items": [
+              {
+                "name": "New",
+                "text": "Choose **Page ▸ Collections ▸ New Collection…** and the type **Event**. Give it a place, a start and an end."
+              },
+              {"name": "Rain?", "text": "Change the event, and publish before people leave home."}
+            ]
+          }
+        },
+        {
+          "id": "about",
+          "path": "/open-a-shop/",
+          "label": "Open a Shop",
+          "title": "Open a Shop",
+          "description": "Free spaces, and how to ask for one.",
+          "sections": [
+            {
+              "type": "intro",
+              "heading": "Open a Shop",
+              "text": ["The free spaces will be here soon. You can ask now."]
+            },
+            {
+              "type": "form",
+              "heading": "Tell us your idea",
+              "text": ["What do you sell, and how much room does it need?"],
+              "button": "Send"
+            }
+          ],
+          "note": {
+            "title": "Free spaces",
+            "items": [
+              {"name": "Say it all", "text": "Give the size, the price and the first free day of each one."},
+              {
+                "name": "The whole price",
+                "text": "Say what comes on top: power, trash, cleaning, a part of the sales."
+              },
+              {
+                "name": "The form",
+                "text": "Your site receives the messages on Cloudflare, free. It works after the first publish. Anglesite then keeps them in the site's folder and in its history."
+              }
+            ]
+          }
+        }
+      ],
+      "items": [
+        {"name": "Second Socket", "price": "Door 4", "section": "Shops", "text": "Lamps, old and new."},
+        {"name": "Paper Weather", "price": "Door 7", "section": "Shops", "text": "Cards, pens and maps."},
+        {"name": "Noodle Permit", "price": "Door 21", "section": "Food and drink", "text": "Six soups."},
+        {"name": "Crumb Office", "price": "Door 23", "section": "Food and drink", "text": "Bread and coffee."},
+        {"name": "Upstairs Pictures", "price": "Door 30", "section": "Things to do", "text": "Four screens."}
+      ],
+      "events": [
+        {"name": "Friday band", "location": "The yard", "inDays": 10, "hour": 19, "hours": 2},
+        {
+          "name": "Repair table",
+          "location": "The yard",
+          "text": "Bring one broken thing.",
+          "inDays": 12,
+          "hour": 11,
+          "hours": 3
+        },
+        {"name": "Night market", "location": "The yard", "inDays": 18, "hour": 17, "hours": 5}
+      ]
+    }
+  }
+}

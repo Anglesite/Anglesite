@@ -71,7 +71,7 @@ public struct SiteKindCatalog: Sendable {
     /// The words of each name, stop words included: without them "Home care" is only "care".
     private let nameWords: [[String]]
     private let alsoWords: [[[String]]]
-    private let phrases: [(words: [String], kinds: [Int])]
+    let phrases: [(words: [String], kinds: [Int])]
 
     /// Creates a catalog. An entry's unknown kind id is ignored, so a newer word file still works.
     public init(starters: [Starter], kinds: [SiteKind], entries: [WordEntry]) {

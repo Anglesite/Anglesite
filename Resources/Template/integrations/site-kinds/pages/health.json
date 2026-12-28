@@ -1,0 +1,334 @@
+{
+  "words": {
+    "list": "Care",
+    "see list": "See what we do",
+    "some": "What we do",
+    "empty": "The list will be here soon.",
+    "list line": "What we do, and for whom.",
+    "go": "Ask for a time",
+    "urgent": "Is it urgent?",
+    "safety": "Call {emergency} when somebody is in danger.",
+    "hours": "Hours and address",
+    "find": "Hours, Insurance, Directions",
+    "visit line": "When we are open, what we accept, and the way here.",
+    "pay": "Insurance and costs",
+    "pay text": "The plans that we accept will be here soon. Call us with the name on your card.",
+    "people": "People",
+    "people text": "The people who work here will be here soon.",
+    "people line": "The people who look after you.",
+    "ask": "Ask for a time",
+    "ask line": "Which days suit you, and how do we reach you? Please write nothing about your health here."
+  },
+  "pages": [
+    {
+      "id": "home",
+      "path": "/",
+      "title": "{heading}",
+      "description": "{intro}",
+      "sections": [
+        {
+          "type": "hero",
+          "heading": "{heading}",
+          "text": ["{intro}"],
+          "actions": [
+            {"label": "{go}", "page": "contact"},
+            {"label": "{find}", "page": "visit"}
+          ]
+        },
+        {"type": "text", "heading": "{urgent}", "text": ["{safety}"]},
+        {"type": "items", "heading": "{some}", "limit": 4, "empty": "{empty}"},
+        {"type": "visit", "heading": "{hours}"}
+      ],
+      "note": {
+        "title": "Make it yours",
+        "items": [
+          {"name": "Name it", "text": "Choose **Website ▸ Website Settings…** and type the **Title**."},
+          {
+            "name": "Hours, address and phone",
+            "text": "They are in the same window, under **Business Details**. Visitors look for these first."
+          },
+          {
+            "name": "What to do when it is urgent",
+            "text": "Read this text with somebody who knows, before you publish. The number is the one of your country."
+          },
+          {
+            "name": "Replace the samples",
+            "text": "Click one in the sidebar and change it. Visitors see it when you turn off **Draft**."
+          }
+        ]
+      }
+    },
+    {
+      "id": "list",
+      "path": "/care/",
+      "label": "{list}",
+      "title": "{list}",
+      "description": "{list line}",
+      "sections": [
+        {"type": "intro", "heading": "{list}", "text": []},
+        {"type": "items", "empty": "{empty}"}
+      ],
+      "note": {
+        "title": "What you do",
+        "items": [
+          {
+            "name": "Add one",
+            "text": "Choose **Page ▸ New Item…**. Use the words that patients use: \"ear pain\", not \"otitis\"."
+          },
+          {
+            "name": "Prices",
+            "text": "In the US, a person without insurance can ask for a price in writing before the visit. Say how."
+          },
+          {
+            "name": "Replace the samples",
+            "text": "Click one in the sidebar and change it. Visitors see it when you turn off **Draft**."
+          }
+        ]
+      }
+    },
+    {
+      "id": "visit",
+      "path": "/visit/",
+      "label": "{find}",
+      "title": "{find}",
+      "description": "{visit line}",
+      "sections": [
+        {"type": "intro", "heading": "{find}", "text": []},
+        {"type": "visit", "heading": "{hours}"},
+        {"type": "text", "heading": "{pay}", "text": ["{pay text}"]}
+      ],
+      "note": {
+        "title": "Before they come",
+        "items": [
+          {
+            "name": "Hours, address and phone",
+            "text": "Choose **Website ▸ Website Settings…** and fill in **Business Details** once."
+          },
+          {"name": "Insurance", "text": "Name each plan. It is the question that people call for most."},
+          {"name": "What to bring", "text": "Papers, a list of medicines, a person who helps to remember."},
+          {"name": "Access", "text": "Parking, steps, an elevator, and languages that you speak."}
+        ]
+      }
+    },
+    {
+      "id": "people",
+      "path": "/people/",
+      "label": "{people}",
+      "title": "{people}",
+      "description": "{people line}",
+      "sections": [{"type": "intro", "heading": "{people}", "text": ["{people text}"]}],
+      "note": {
+        "title": "Show faces",
+        "items": [
+          {"name": "Who", "text": "A name, a photo, a license, and one line that is not about work."},
+          {"name": "Languages", "text": "Name each one."}
+        ]
+      }
+    },
+    {
+      "id": "contact",
+      "path": "/contact/",
+      "label": "Contact",
+      "title": "Contact",
+      "description": "How to reach us.",
+      "sections": [
+        {"type": "intro", "heading": "Contact", "text": []},
+        {"type": "text", "heading": "{urgent}", "text": ["{safety}"]},
+        {"type": "form", "heading": "{ask}", "text": ["{ask line}"], "button": "Send"}
+      ],
+      "note": {
+        "title": "Keep health out of the form",
+        "items": [
+          {
+            "name": "Only a day and a phone number",
+            "text": "The form is not made for health details. Do you need them before a visit? Use the portal of your records system, and link to it."
+          },
+          {
+            "name": "The form",
+            "text": "Your site receives the messages on Cloudflare, free. It works after the first publish. Anglesite then keeps them in the site's folder and in its history."
+          },
+          {"name": "Say when you answer", "text": "Write only the time that you can keep."}
+        ]
+      }
+    },
+    {
+      "id": "privacy",
+      "path": "/privacy/",
+      "label": "Privacy",
+      "title": "Privacy",
+      "description": "How we keep what you tell us.",
+      "sections": [
+        {
+          "type": "intro",
+          "heading": "Privacy",
+          "text": ["How we keep what you tell us will be here soon. Until then, ask us."]
+        }
+      ],
+      "note": {
+        "title": "Say what is true",
+        "items": [
+          {
+            "name": "In the US",
+            "text": "A practice that falls under HIPAA must put its Notice of Privacy Practices on its website. Put yours here."
+          },
+          {
+            "name": "This site",
+            "text": "It has no ads and no trackers, if you don't add them. The form's messages come to your own Cloudflare account. When you open the site in Anglesite, they move into the site's folder on your Mac. They stay in its history and its backup, also after you delete one."
+          },
+          {"name": "Ask somebody", "text": "Anglesite can't tell you if you meet the law. Somebody who knows it can."}
+        ]
+      }
+    }
+  ],
+  "kinds": {
+    "doctor": {
+      "words": {
+        "heading": "Time to listen",
+        "intro": "Care for children, adults and grandparents.",
+        "safety": "Chest pain, trouble breathing or heavy bleeding? Call {emergency} now."
+      },
+      "items": [
+        {"name": "Yearly check-up", "price": "Ask us", "text": "For adults and children."},
+        {"name": "Same-day visit", "price": "Ask us", "text": "Fever, ear, throat, a cut."},
+        {"name": "Vaccines", "price": "Ask us", "text": "Flu, travel and school."}
+      ]
+    },
+    "dentist": {
+      "words": {
+        "heading": "You can raise your hand at any time",
+        "intro": "For teeth that hurt, and teeth that don't.",
+        "safety": "Is a tooth out? Keep it in milk, and call a dentist at once. Is it hard to breathe or to swallow? Call {emergency}."
+      },
+      "items": [
+        {"name": "Cleaning and check", "price": "from $120", "text": "With pictures when you need them."},
+        {"name": "Filling", "price": "from $180", "text": "Same color as the tooth."},
+        {"name": "Crown", "price": "from $1,100", "text": "Two visits."}
+      ]
+    },
+    "physical-therapist": {
+      "words": {
+        "heading": "Back to the stairs, the garden, the game",
+        "intro": "Step by step.",
+        "safety": "You can't feel or move an arm or a leg? Call {emergency} now."
+      },
+      "items": [
+        {"name": "First hour", "price": "$140", "text": "We test, you tell."},
+        {"name": "Next visits", "price": "$95", "text": "Forty-five minutes."},
+        {"name": "Home plan", "price": "Included", "text": "Five exercises, with pictures."}
+      ]
+    },
+    "therapist": {
+      "words": {
+        "heading": "Say it out loud here",
+        "intro": "A quiet room, and a person who listens.",
+        "safety": "Don't wait for us: {crisis}, day or night.",
+        "go": "Ask for a first talk",
+        "urgent": "In a crisis"
+      },
+      "items": [
+        {"name": "First talk", "price": "Free", "text": "Twenty minutes, to see if we fit."},
+        {"name": "One person", "price": "$140", "text": "Fifty minutes, here or online."},
+        {"name": "Couples", "price": "$190", "text": "Seventy-five minutes."}
+      ]
+    },
+    "optometrist": {
+      "words": {
+        "heading": "Better one, or better two?",
+        "intro": "Eye tests, glasses and contact lenses.",
+        "safety": "A chemical in the eye? Rinse it with clean water, and call {emergency}. Sudden flashes, or a dark curtain? See an eye doctor today."
+      },
+      "items": [
+        {"name": "Eye test", "price": "$95", "text": "Forty minutes, for all ages."},
+        {"name": "Contact lenses", "price": "from $60", "text": "A fitting, and a pair to try."},
+        {"name": "Glasses", "price": "from $120", "text": "Frames and lenses, ready in a week."}
+      ]
+    },
+    "urgent-care": {
+      "words": {
+        "heading": "Come in",
+        "intro": "For things that can't wait, but don't need a hospital.",
+        "safety": "Chest pain, signs of a stroke, or a wound that doesn't stop bleeding? Call {emergency} now."
+      },
+      "items": [
+        {"name": "Visit", "price": "from $150", "text": "With a doctor or a nurse practitioner."},
+        {"name": "Stitches", "price": "from $90", "text": "Up to two inches."},
+        {"name": "X-ray", "price": "$110", "text": "You see the picture before you leave."}
+      ]
+    },
+    "hospital": {
+      "words": {
+        "heading": "Close to home",
+        "intro": "Find a department, a person or the way in.",
+        "safety": "Is somebody in danger? Call {emergency} now.",
+        "list": "Departments",
+        "some": "Departments",
+        "see list": "See the departments",
+        "go": "Write to us",
+        "ask": "Write to us",
+        "ask line": "What is it about? Please write nothing about your health here."
+      },
+      "items": [
+        {"name": "Emergency", "price": "Always open", "text": "Red door."},
+        {"name": "Birth center", "text": "Third floor. Tours on Sunday."},
+        {"name": "Surgery", "text": "Second floor."},
+        {"name": "X-ray and lab", "price": "No appointment", "text": "Ground floor."}
+      ]
+    },
+    "ambulance": {
+      "words": {
+        "heading": "Say where you are first",
+        "intro": "Then say what happened.",
+        "safety": "Is it an emergency? Call {emergency}. Don't use this site.",
+        "list": "Services",
+        "find": "Hours and Directions",
+        "go": "Book a ride",
+        "ask": "Book a ride",
+        "urgent": "In an emergency",
+        "ask line": "Which day, and how do we reach you? We ask about the rest later. Please write nothing about your health here."
+      },
+      "items": [
+        {"name": "Emergency", "price": "Always", "text": "For the north side of the county."},
+        {"name": "Ride to a clinic", "price": "from $85", "text": "Wheelchair or stretcher."},
+        {"name": "First aid at your event", "price": "$70 an hour", "text": "Two people and a tent."},
+        {"name": "CPR class", "price": "$40", "text": "Three hours, with a card."}
+      ]
+    },
+    "pharmacy": {
+      "words": {
+        "heading": "Ask the pharmacist",
+        "intro": "About your medicine, and about the cheaper one.",
+        "safety": "Too much medicine, or the wrong one? Call a poison center or {emergency} now.",
+        "go": "Write to us",
+        "ask": "Write to us",
+        "ask line": "May we call you back? Please don't name your medicine here."
+      },
+      "items": [
+        {"name": "Refills", "price": "Your plan's price", "text": "We ask your doctor when none is left."},
+        {"name": "Vaccines", "price": "Ask us", "text": "Flu, tetanus, travel."},
+        {"name": "Pill box", "price": "$10 a month", "text": "Packed for each week."},
+        {"name": "Delivery", "price": "Free", "text": "Weekdays, before 6 PM."}
+      ]
+    },
+    "home-care": {
+      "words": {
+        "heading": "Stay in the house you love",
+        "intro": "Help with meals, a bath, a walk, and good company.",
+        "safety": "A bad fall? Call {emergency} first."
+      },
+      "items": [
+        {"name": "Company and meals", "price": "$34 an hour", "text": "Three hours or more."},
+        {"name": "Bath and dressing", "price": "$38 an hour", "text": "With a trained person."},
+        {"name": "Nurse visit", "price": "$95", "text": "Wounds, medicine, blood pressure."},
+        {"name": "Night", "price": "$260", "text": "So that the family can sleep."}
+      ]
+    },
+    "massage-therapist": {
+      "words": {"heading": "Put your shoulders down", "intro": "An hour for your back.", "safety": ""},
+      "items": [
+        {"name": "One hour", "price": "$90", "text": "You choose where, and how strong."},
+        {"name": "Ninety minutes", "price": "$125", "text": "The whole back, slowly."},
+        {"name": "At your office", "price": "$220", "text": "A chair, ten people, two hours."}
+      ]
+    }
+  }
+}

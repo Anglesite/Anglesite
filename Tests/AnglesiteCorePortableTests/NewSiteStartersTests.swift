@@ -87,6 +87,53 @@ struct NewSiteStartersTests {
         #expect(model.query.isEmpty)
     }
 
+    @Test("each kind's name, typed letter by letter, chooses that kind")
+    func typedNames() throws {
+        let kinds = try SiteKindCatalog.load(templateDirectory: Self.template).kinds
+        for kind in kinds {
+            let model = try model()
+            for length in 1...kind.name.count { model.query = String(kind.name.prefix(length)) }
+            #expect(model.choice == .kind(kind.id), "\(kind.name)")
+        }
+    }
+
+    /// What owners type first, and the kind that has to be chosen.
+    @Test("a word of a name, or its beginning, finds the kinds with that name", arguments: [
+        ("hair", "hair-salon"), ("dog", "dog-walker-and-pet-sitter"), ("law", "law-office"), ("roof", "roofer"),
+        ("hvac", "hvac-tech"), ("nail", "nail-salon"), ("solar", "solar-installer"), ("car", "car-sharing"),
+        ("car w", "car-wash-and-detailing"), ("truck", "trucker"), ("cafe", "cafe"), ("salon", "hair-salon"),
+        ("flori", "gifts-and-flowers"), ("dog groomer", "pet-groomer"), ("car repair", "auto-repair"),
+    ])
+    func firstWords(_ text: String, _ kind: String) throws {
+        let model = try model()
+        model.query = text
+        #expect(model.choice == .kind(kind), "\(model.choices.prefix(5))")
+    }
+
+    @Test("the search shows all the kinds with the typed word")
+    func allWithWord() throws {
+        let model = try model()
+        model.query = "truck"
+        #expect(model.choices.contains(.kind("food-truck")))
+        model.query = "car"
+        #expect(Set([.kind("car-wash-and-detailing"), .kind("carpenter"), .kind("auto-repair")]).isSubset(of: model.choices))
+        model.query = "salon"
+        #expect(model.choices.contains(.kind("nail-salon")))
+    }
+
+    @Test("the same text again keeps the result that was clicked")
+    func sameText() throws {
+        let model = try model()
+        model.query = "food"
+        let other = try #require(model.choices.last)
+        #expect(other != model.choice)
+        model.choose(other)
+        model.query = "food"
+        #expect(model.choice == other)
+        model.query = "food t"
+        #expect(model.choice == model.choices.first)
+    }
+
     @Test("a ready-made design has its own look, so it skips the themes")
     func design() throws {
         let model = try model()
