@@ -54,7 +54,7 @@ struct JsonLdRenderSmokeTests {
             #expect(review.contains("\"@type\":\"Review\""))
             #expect(review.contains("\"reviewRating\""))
 
-            let blog = try html("blog/welcome-to-your-blog/index.html")
+            let blog = try html("blog/hello-post/index.html")
             #expect(blog.contains("\"@type\":\"BlogPosting\""))
             #expect(blog.contains("\"author\""))
 

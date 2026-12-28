@@ -102,7 +102,8 @@ public struct SetupThemeTool: Tool, Sendable {
                 businessType: businessType,
                 siteType: SiteConfigValues.siteType(sourceDirectory: sourceDirectory),
                 audienceAndIntentNotes: []
-            )
+            ),
+            font: theme.font
         )
         guard let reviewer else {
             let result = DesignApplyService.apply(input, to: sourceDirectory)

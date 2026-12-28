@@ -11,11 +11,24 @@ export interface ThemeCredit {
 
 export type ThemeCategory = "business" | "personal" | "blog" | "portfolio" | "organization";
 
+/** A font that a theme brings. A site that takes the theme later gets the file and its
+ * `@font-face` rule (`Theme.WebFont` in AnglesiteCore); a new site has both already. */
+export interface ThemeFont {
+  family: string;
+  weight: string;
+  /** Template-root-relative path to the WOFF2 file. */
+  file: string;
+  /** Template-root-relative path to the license text, which stays beside the font. */
+  license: string;
+}
+
 export interface Theme {
   displayName: string;
   description: string;
   bestFor: string[];
   vars: Record<string, string>;
+  /** The font behind a `font-` var, when it isn't one that each computer has. */
+  font?: ThemeFont;
   /** Chooser category; absent = Blank (base chassis). Pack entries must set one. */
   category?: ThemeCategory;
   /** Pack directory name under packs/; absent = plain CSS-var theme. */

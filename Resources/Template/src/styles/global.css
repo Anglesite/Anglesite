@@ -1,3 +1,12 @@
+/* The heading font of the Cyberpunk theme. A browser gets the file only when a page uses the font. It has
+   one weight, so the range keeps a browser from making a false bold. */
+@font-face {
+  font-family: "Syne Mono";
+  src: url("/fonts/SyneMono-Regular.woff2") format("woff2");
+  font-weight: 400 700;
+  font-display: swap;
+}
+
 :root {
   --color-primary: #2563eb;
   --color-accent: #f59e0b;
@@ -140,6 +149,32 @@ main {
   max-width: var(--content-width, 72rem);
   margin-inline: auto;
   padding-inline: calc(var(--spacing-unit) * 6);
+}
+
+/* Space between the parts of a page, and lines that are not too long to read. `:where()` keeps
+   these weaker than any rule of a component. */
+:where(main) {
+  padding-block: calc(var(--spacing-unit) * 14) calc(var(--spacing-unit) * 18);
+}
+
+:where(main, .hero, .e-content) > :where(* + *) {
+  margin-block-start: 1rem;
+}
+
+:where(main, .e-content) > :where(* + :is(h2, h3)) {
+  margin-block-start: 2.25rem;
+}
+
+:where(main) > :where(h1, h2, h3, p, ul, ol, article) {
+  max-width: 46rem;
+}
+
+:where(main, .e-content) > :where(ul, ol) {
+  padding-inline-start: 1.25rem;
+}
+
+:where(main, .e-content) :where(p, li) > :where(a) {
+  text-decoration: underline;
 }
 
 /* The skip link's target: it takes programmatic focus (tabindex="-1") so assistive tech

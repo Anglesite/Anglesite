@@ -10,7 +10,8 @@ A new blank site has these pages and no others:
 1. Home
 2. About
 3. Blog, with one post
-4. IndieWeb (`src/pages/indiemark.astro`, the IndieMark self-assessment)
+4. IndieWeb (`src/pages/indiemark.astro`: what the site does with no social network. The owner also
+   sees which features are on.)
 
 Before, a new site had a page for each post type, one sample entry in each collection, and pages for
 tags, the timeline, the blogroll, the resume, the community and search. Most owners need few of them,

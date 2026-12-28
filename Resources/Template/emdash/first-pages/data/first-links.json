@@ -1,0 +1,6 @@
+[
+  { "path": "/articles/", "label": "Articles" },
+  { "path": "/timeline/", "label": "Timeline" },
+  { "path": "/about/", "label": "About" },
+  { "path": "/indiemark/", "label": "IndieWeb" }
+]

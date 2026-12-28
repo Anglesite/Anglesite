@@ -181,7 +181,7 @@ test("BaseLayout emits Open Graph and Twitter Card tags", async (t) => {
     });
 
     await t.test("a blog post carries article:published_time; other pages carry no article: tag", async () => {
-      const post = await page(fixtureDir, "blog/welcome-to-your-blog");
+      const post = await page(fixtureDir, "blog/hello-post");
       assert.equal(meta(post, "article:published_time"), "2026-01-01T00:00:00.000Z");
       const home = await page(fixtureDir, "");
       assert.doesNotMatch(home, /property="article:/);
@@ -195,7 +195,7 @@ test("BaseLayout emits Open Graph and Twitter Card tags", async (t) => {
       assert.equal(meta(article, "og:type"), "article");
       assert.equal(meta(article, "article:published_time"), "2026-01-03T00:00:00.000Z");
       assert.equal(meta(article, "article:modified_time"), "2026-06-08T00:00:00.000Z");
-      const neverUpdated = await page(fixtureDir, "blog/welcome-to-your-blog");
+      const neverUpdated = await page(fixtureDir, "blog/hello-post");
       assert.equal(meta(neverUpdated, "article:modified_time"), undefined);
     });
 

@@ -16,7 +16,7 @@ function collectionLoader(name: string) {
 }
 
 // Blog posts live as Markdown in src/content/blog/. The glob loader derives each
-// entry's `id` from its filename (e.g. welcome-to-your-blog.md -> "welcome-to-your-blog"),
+// entry's `id` from its filename (e.g. hello-post.md -> "hello-post"),
 // which becomes the /blog/<id>/ URL.
 const blog = defineCollection({
   loader: collectionLoader("blog"),

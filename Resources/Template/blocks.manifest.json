@@ -575,6 +575,50 @@
       "placement": {
         "allowedParents": null
       }
+    },
+    {
+      "path": "src/components/NeonSign.astro",
+      "export": "NeonSign",
+      "kind": "astro",
+      "name": "Neon Sign",
+      "description": "The sign on a brick wall: spray paint in light mode, neon in dark mode.",
+      "icon": null,
+      "propEditors": [],
+      "slots": [],
+      "placement": {
+        "allowedParents": null
+      }
+    },
+    {
+      "path": "src/components/UnderConstruction.astro",
+      "export": "UnderConstruction",
+      "kind": "astro",
+      "name": "Under Construction",
+      "description": "A robot that builds, for a page that is not ready. Visitors can pause it.",
+      "icon": null,
+      "propEditors": [],
+      "slots": [],
+      "placement": {
+        "allowedParents": null
+      }
+    },
+    {
+      "path": "src/components/OwnerNote.astro",
+      "export": "OwnerNote",
+      "kind": "astro",
+      "name": "Owner Note",
+      "description": "A note for you with tips for this page. Visitors do not see it.",
+      "icon": null,
+      "propEditors": [
+        {
+          "prop": "note",
+          "editor": "text"
+        }
+      ],
+      "slots": [],
+      "placement": {
+        "allowedParents": null
+      }
     }
   ]
 }

@@ -79,7 +79,8 @@ public struct ApplyThemeIntent: AppIntent {
                 businessType: businessType,
                 siteType: SiteConfigValues.siteType(sourceDirectory: package.sourceURL),
                 audienceAndIntentNotes: []
-            )
+            ),
+            font: theme.font
         )
         let result = DesignApplyService.apply(input, to: package)
         // A publish leaves out what isn't committed (#2679).

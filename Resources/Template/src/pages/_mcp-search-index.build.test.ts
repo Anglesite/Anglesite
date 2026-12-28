@@ -47,7 +47,7 @@ test("mcp-search-index.json includes the seed blog post when experimental.mcp is
     // The regression this file exists for: blog must be represented.
     const blog = index.filter((e) => e.collection === "blog");
     assert.ok(blog.length > 0, "no blog entries in the built search index");
-    const welcome = blog.find((e) => e.url === "/blog/welcome-to-your-blog");
+    const welcome = blog.find((e) => e.url === "/blog/hello-post");
     assert.ok(welcome, `seed blog post missing; got ${JSON.stringify(blog.map((e) => e.url))}`);
     assert.equal(welcome?.title, "Welcome to your blog");
 

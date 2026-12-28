@@ -143,6 +143,26 @@ import Foundation
         #expect(outcome.skippedMissingComponentPaths == [Self.auroraGradient])
     }
 
+    @Test func aSiteThatWasMadeBeforeTheFirstPagesDoesNotGetTheirBlocks() throws {
+        let roots = makeRoots()
+        let templateManifest = Self.templateURL.appendingPathComponent("blocks.manifest.json")
+        let shipped = try String(contentsOf: templateManifest, encoding: .utf8)
+        let outcome = try BlockManifestSync.sync(
+            templateBlocksManifest: templateManifest,
+            siteBlocksManifest: roots.site.appendingPathComponent("blocks.manifest.json"))
+        #expect(outcome.addedPaths.contains(Self.particleField))
+        #expect(!BlockManifestSync.newSiteBlocks.isEmpty)
+        for path in BlockManifestSync.newSiteBlocks {
+            #expect(shipped.contains(path), "a new site can still delete it: \(path)")
+            #expect(!outcome.addedPaths.contains(path))
+            #expect(!FileManager.default.fileExists(atPath: roots.site.appendingPathComponent(path).path))
+        }
+    }
+
+    private static let templateURL = URL(fileURLWithPath: #filePath)
+        .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
+        .appendingPathComponent("Resources/Template")
+
     // MARK: - No-op writes (#768 final review, Finding 7)
 
     @Test func leavesTheOwnersManifestByteIdenticalWhenNothingIsMissing() throws {

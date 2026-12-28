@@ -51,6 +51,7 @@ mv "$SITE/astro.config.ts" "$SITE/astro.anglesite.config.ts"
 # Must match EmDashScaffold.overlaySkippedNames (top level only, hence the leading slash);
 # EmDashOverlayTemplateTests fails if they drift apart.
 rsync -a \
+    --exclude='/first-pages' \
     --exclude='/README.md' \
     --exclude='/node_modules' \
     --exclude='/dist' \
@@ -58,6 +59,7 @@ rsync -a \
     --exclude='/.cloudflare' \
     --exclude='/.DS_Store' \
     "$OVERLAY/" "$SITE/"
+rsync -a "$OVERLAY/first-pages/" "$SITE/src/"
 
 cd "$SITE"
 git init -q
