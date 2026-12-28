@@ -40,7 +40,8 @@ struct HomepageWriterTests {
     func escapesAttributeAndMarkup() {
         let out = HomepageWriter.fill(astro, headline: "Tom & \"Jerry\"", blurb: "1 < 2 & 3", tagline: "")
         // Astro gives a component these characters as they are, and escapes them itself.
-        #expect(out.contains(#"title='Tom & "Jerry"' description="1 < 2 & 3""#))
+        #expect(out.contains(#"title='Tom & "Jerry"'"#))
+        #expect(out.contains(#"description="1 < 2 & 3""#))
         #expect(out.contains("<h1>Tom &amp; &quot;Jerry&quot;</h1>"))
         #expect(out.contains("<p>1 &lt; 2 &amp; 3</p>"))
     }
