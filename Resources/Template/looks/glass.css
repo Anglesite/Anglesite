@@ -191,7 +191,7 @@
 
       /* The panel is narrow, and a word such as "Photographers" must fit in it. */
       > h1 {
-        font-size: min(var(--font-size-h1, 2em), 4.4vw, 3rem);
+        font-size: min(var(--font-size-h1, 2em), 3.4vw, 2.6rem);
         overflow-wrap: break-word;
       }
     }
