@@ -12,30 +12,31 @@ import { resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { readAnglesiteConfig, type AnglesiteConfig } from "./anglesite-config.ts";
 import { FEED_COLLECTIONS } from "../src/lib/feeds.ts";
+import { hasPage } from "../src/lib/site-pages.ts";
 import type { McpConfigArtifact } from "../worker/mcp-config.ts";
 
-/** The static list of feed URLs this template unconditionally generates: three root-level
- *  formats (the site's primary feed, unprefixed) plus three formats per `FEED_COLLECTIONS`
- *  entry — matches the file layout under `src/pages/` byte-for-byte. */
-export function buildFeedPaths(): string[] {
+/** The feed URLs of the site at `siteRoot`: three root-level formats (the site's primary feed,
+ *  unprefixed) plus three formats per `FEED_COLLECTIONS` entry, without the ones that have no file
+ *  in `src/pages/`. A site gets a collection's feeds with its first entry (`site-pages.ts`). */
+export function buildFeedPaths(siteRoot: string = process.cwd()): string[] {
   const root = ["/rss.xml", "/atom.xml", "/feed.json"];
   const perCollection = Object.keys(FEED_COLLECTIONS).flatMap((collection) => [
     `/${collection}/rss.xml`,
     `/${collection}/atom.xml`,
     `/${collection}/feed.json`,
   ]);
-  return [...root, ...perCollection];
+  return [...root, ...perCollection].filter((path) => hasPage(path, siteRoot));
 }
 
-export function buildMcpConfigArtifact(config: AnglesiteConfig): McpConfigArtifact {
+export function buildMcpConfigArtifact(config: AnglesiteConfig, siteRoot: string = process.cwd()): McpConfigArtifact {
   return {
     enabled: config.experimental?.mcp === true,
-    feedPaths: buildFeedPaths(),
+    feedPaths: buildFeedPaths(siteRoot),
   };
 }
 
 function writeMcpConfigArtifact(siteRoot: string): void {
-  const artifact = buildMcpConfigArtifact(readAnglesiteConfig(siteRoot));
+  const artifact = buildMcpConfigArtifact(readAnglesiteConfig(siteRoot), siteRoot);
   const outDir = resolve(siteRoot, "worker");
   mkdirSync(outDir, { recursive: true });
   writeFileSync(resolve(outDir, "mcp-config.json"), JSON.stringify(artifact, null, 2) + "\n", "utf-8");

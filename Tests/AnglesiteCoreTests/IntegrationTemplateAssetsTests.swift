@@ -217,9 +217,11 @@ import AnglesiteTestSupport
         // coverage/ is its gitignored vitest `--coverage` output (#2523).
         // `/src/pages/` and `/src/content/` are the pages and samples that a new site starts without;
         // `SitePageSetsTests` compares that list with the one the app adds from.
+        // `/looks/` and `/public/fonts/` hold the files of all themes: a site gets those of its own from the app.
         let allowedExcludes = ["scaffold.sh", "themes.ts", "themes.json", "packs/", "emdash/", "check-pack.ts", "build-packs.sh", "*.test.ts", "node_modules", ".DS_Store", "integrations",
                                "dist/", ".astro/", ".cloudflare/", "reports/", "coverage/",
-                               "'/src/pages/", "'/src/content/*/hello-*.md'"]
+                               "'/src/pages/", "'/src/content/*/hello-*.md'",
+                               "'/looks/'", "'/public/fonts/'"]
         let excludeLines = s.components(separatedBy: "\n").filter { $0.contains("--exclude=") }
         for line in excludeLines {
             #expect(allowedExcludes.contains { line.contains($0) }, "unexpected exclude in scaffold.sh: \(line)")

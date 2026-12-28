@@ -407,7 +407,10 @@ public enum DesignApplyService {
         let isTemplatePage = ThemeFiles.takesLook(css)
         var applied = applied
         if let theme, theme.pack == nil, !isTemplatePage {
-            applied = applied.filter { theme.cssVars[$0.key] == nil || valuesForAnyPage.contains($0.key) }
+            applied = applied.filter {
+                // A caller's theme can have the names with the CSS `--`.
+                theme.cssVars[$0.key] == nil || valuesForAnyPage.contains(String($0.key.drop { $0 == "-" }))
+            }
         }
         var vars = applied
         if let theme, isTemplatePage, theme.look != nil || ThemeFiles.hasLook(sourceDirectory: sourceDirectory) {

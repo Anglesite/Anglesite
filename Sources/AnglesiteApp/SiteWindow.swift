@@ -629,6 +629,10 @@ struct SiteWindow: View {
             .help("Open the live preview in your default browser")
             .accessibilityIdentifier(AXID.toolbar(.openInBrowser))
 
+        case .previewAppearance:
+            PreviewAppearanceMenu(preview: model.preview)
+                .accessibilityIdentifier(AXID.toolbar(.previewAppearance))
+
         case .graph:
             Button {
                 Task { await model.showGraph() }
@@ -1299,6 +1303,11 @@ struct SiteWindow: View {
 
                     ToolbarItem(id: SiteToolbarItemID.openInBrowser.rawValue, placement: .primaryAction) {
                         toolbarItemContent(.openInBrowser, site: site)
+                    }
+
+                    // System / Light / Dark for the preview only; the site has no switch by default.
+                    ToolbarItem(id: SiteToolbarItemID.previewAppearance.rawValue, placement: .primaryAction) {
+                        toolbarItemContent(.previewAppearance, site: site)
                     }
 
                     // — Palette-only items (View ▸ Customize Toolbar…) —
@@ -2167,6 +2176,8 @@ struct SiteWindow: View {
                     onCanvasWebView: { componentCanvasWebView = $0 },
                     onDone: { model.returnToCanvas() }
                 )
+                    // The component canvas follows the same light/dark choice as the preview.
+                    .environment(\.previewAppearance, model.preview.appearance)
                     // Re-fires on file change AND on the dev server becoming ready (nil→non-nil
                     // readyURL) — the same identity the old view-local LoadKey watched — so the
                     // hoisted model rebuilds exactly when the old @State model did. It ALSO
