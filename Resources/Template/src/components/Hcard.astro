@@ -4,6 +4,7 @@
 // shows no footer identity. microformats2 only — the Person vs LocalBusiness schema.org @type is
 // V-1.8.
 import { siteProfile, profileExists } from "../lib/profile.ts";
+import { hasPage } from "../lib/site-pages.ts";
 const profile = profileExists() ? (siteProfile() as Record<string, any>) : undefined;
 const hasAddress = profile && (profile.streetAddress || profile.locality || profile.region || profile.postalCode);
 const hours: string[] = Array.isArray(profile?.hours) ? profile.hours : [];
@@ -13,9 +14,11 @@ const hours: string[] = Array.isArray(profile?.hours) ? profile.hours : [];
 // "resume" property, and the resume's own page carries the real h-resume markup.
 const resumeMods = import.meta.glob<{ default: Record<string, any> }>("../data/resume.json", { eager: true });
 const resume = Object.values(resumeMods)[0]?.default;
+// An owner can delete the resume page and keep the data.
+const linksToResume = Boolean(resume?.name && resume?.summary) && hasPage("/resume/");
 ---
 
-{(profile || (resume?.name && resume?.summary)) && (
+{(profile || linksToResume) && (
   // This is the site's contentinfo landmark. A theme that renders its own <footer>
   // should coordinate with this so the page has a single landmark footer (HTML allows
   // multiple <footer> elements, but duplicate contentinfo landmarks confuse a11y trees).
@@ -41,6 +44,6 @@ const resume = Object.values(resumeMods)[0]?.default;
         )}
       </div>
     )}
-    {resume?.name && resume?.summary && <a href="/resume/">Resume</a>}
+    {linksToResume && <a href="/resume/">Resume</a>}
   </footer>
 )}
