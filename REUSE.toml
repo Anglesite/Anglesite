@@ -192,3 +192,44 @@ path = "Tests/AnglesiteCorePortableTests/Fixtures/Kev/**"
 precedence = "override"
 SPDX-FileCopyrightText = ["2026 David W. Keith", "2024 Alibaba Cloud (Qwen2 tokenizer tables)"]
 SPDX-License-Identifier = "Apache-2.0"
+
+# The photos that a new site starts with, one for each kind of business, from Wikimedia Commons: cropped
+# and made smaller, nothing else. `credits.json` beside them has the title, the author, the license and the
+# source of each one, a site shows them under the photo, and `StarterPagesTests` compares that file with
+# these lists.
+
+[[annotations]]
+path = [
+    "Resources/Template/integrations/site-kinds/pictures/restaurant.avif",
+]
+precedence = "override"
+SPDX-FileCopyrightText = "The author that Resources/Template/integrations/site-kinds/pictures/credits.json names"
+SPDX-License-Identifier = "CC-BY-2.0"
+
+[[annotations]]
+path = [
+    "Resources/Template/integrations/site-kinds/pictures/takeout.avif",
+]
+precedence = "override"
+SPDX-FileCopyrightText = "The author that Resources/Template/integrations/site-kinds/pictures/credits.json names"
+SPDX-License-Identifier = "CC-BY-4.0"
+
+[[annotations]]
+path = [
+    "Resources/Template/integrations/site-kinds/pictures/food-truck.avif",
+    "Resources/Template/integrations/site-kinds/pictures/pop-up.avif",
+]
+precedence = "override"
+SPDX-FileCopyrightText = "The author that Resources/Template/integrations/site-kinds/pictures/credits.json names"
+SPDX-License-Identifier = "CC-BY-SA-2.0"
+
+[[annotations]]
+path = [
+    "Resources/Template/integrations/site-kinds/pictures/bakery.avif",
+    "Resources/Template/integrations/site-kinds/pictures/bar.avif",
+    "Resources/Template/integrations/site-kinds/pictures/cafe.avif",
+    "Resources/Template/integrations/site-kinds/pictures/caterer.avif",
+]
+precedence = "override"
+SPDX-FileCopyrightText = "The author that Resources/Template/integrations/site-kinds/pictures/credits.json names"
+SPDX-License-Identifier = "CC-BY-SA-4.0"

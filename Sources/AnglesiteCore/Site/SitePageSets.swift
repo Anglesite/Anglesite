@@ -16,6 +16,11 @@ public enum SitePageSets {
     /// commas. `scaffold.sh` writes it.
     public static let ledgerKey = "PAGE_SETS"
 
+    /// The `.site-config` key with the time zone that visitors read an event's times in, for example
+    /// `America/Los_Angeles` (`siteTimeZone` in the template's `scripts/config.ts`). An entry has its
+    /// times in UTC, and the container that builds the site is in UTC too, so only this Mac knows.
+    public static let timeZoneKey = "TIME_ZONE"
+
     /// How many entries a site has before it gets the search page. With fewer, the lists on the
     /// site show everything there is.
     public static let entriesForSearch = 10
@@ -40,6 +45,7 @@ public enum SitePageSets {
 
     /// Every set. `scaffold.sh` leaves out exactly these paths (`SitePageSetsTests`).
     static let all: [PageSet] = listedCollections.map { PageSet($0) } + [
+        PageSet("events"),
         // Only the list. The page of one item is on every site, so that a new item, which is a draft,
         // has a page in the preview.
         PageSet("items", ["src/pages/items/index.astro"]),
@@ -110,7 +116,12 @@ public enum SitePageSets {
             guard !recorded.isEmpty else { return nil }
             try SiteConfigFile.update(in: sourceDirectory) { contents in
                 let names = (ledger(in: contents) ?? []) + recorded
-                contents = SiteConfigFile.upsert([(ledgerKey, names.joined(separator: ","))], into: contents)
+                var entries = [(key: ledgerKey, value: names.joined(separator: ","))]
+                // A site from before this key existed gets it with its first event.
+                if recorded.contains("events"), SiteConfigFile.value(forKey: timeZoneKey, in: contents) == nil {
+                    entries.append((key: timeZoneKey, value: TimeZone.current.identifier))
+                }
+                contents = SiteConfigFile.upsert(entries, into: contents)
             }
         } catch {
             remove(written, from: sourceDirectory)
@@ -184,6 +195,14 @@ public enum SitePageSets {
         return Set(paths).filter(isUnsaved).sorted()
     }
 
+    /// Counts sets as added, for a site whose own pages have what those sets are for.
+    static func markAdded(_ names: [String], in config: inout String) {
+        guard !names.isEmpty else { return }
+        let earlier = ledger(in: config) ?? []
+        let all = earlier + names.filter { !earlier.contains($0) }
+        config = SiteConfigFile.upsert([(key: ledgerKey, value: all.joined(separator: ","))], into: config)
+    }
+
     /// The sets that a site got, or `nil` for a site that doesn't keep count.
     private static func ledger(in config: String) -> [String]? {
         SiteConfigFile.value(forKey: ledgerKey, in: config).map {
@@ -203,14 +222,16 @@ public enum SitePageSets {
         // The timeline puts the blog and the other types together. The home page links to it, so
         // visitors find the first list too.
         if !lists.isEmpty { needed.insert("timeline") }
-        // Not post types: these two are not in the timeline and have no feed of new entries.
-        for name in ["blogroll", "items"] where !entries(in: content.appendingPathComponent(name)).isEmpty {
+        // Not post types: these are not in the timeline and have no feed of new entries.
+        for name in ["blogroll", "events", "items"] where !entries(in: content.appendingPathComponent(name)).isEmpty {
             needed.insert(name)
         }
         // A site's own collection of that name has other fields, and Anglesite's list can't show them.
-        if needed.contains("items"), FrontmatterSchemaReader.declaredCollections(siteDirectory: sourceDirectory)
-            .collections.contains(where: { $0.name == "items" && $0.isSiteOwn }) {
-            needed.remove("items")
+        if !needed.isDisjoint(with: ["events", "items"]) {
+            for collection in FrontmatterSchemaReader.declaredCollections(siteDirectory: sourceDirectory).collections
+            where collection.isSiteOwn || (collection.name == "events" && collection.isWithoutField("start")) {
+                needed.remove(collection.name)
+            }
         }
         // Only these collections have a `tags` field (`TAGGED_COLLECTIONS` in `src/lib/collections.ts`).
         if names.contains("tags"), ["notes", "articles", "photos", "albums", "bookmarks"].contains(where: { collection in

@@ -111,6 +111,38 @@ struct ThemeSearchTests {
         #expect(search.suggestion == nil && search.isLooking)
     }
 
+    // MARK: - In the New Site window
+
+    private static func newSite() throws -> NewSiteWizardModel {
+        NewSiteWizardModel(catalog: try catalog(), isNameTaken: { _ in false }, themeSearch: ThemeSearch(finder: try finder()))
+    }
+
+    @Test("the new site gets the colors of a description, and loses them with another theme")
+    func newSiteColors() async throws {
+        let model = try Self.newSite()
+        model.showThemes()
+        model.themeChoice = await Self.type(
+            "An old library in green", in: model.themeSearch, themes: model.themes, current: model.themeChoice)
+        #expect(model.draft.themeID == "formal" && model.draft.themeColors.main != nil)
+        #expect(model.canCreate)
+        model.back()
+        #expect(model.themeSearch.suggestion != nil && model.themeChoice?.colors.isEmpty == false)
+        model.chooseTheme(id: "friendly")
+        #expect(model.draft.themeColors.isEmpty)
+    }
+
+    @Test("back from words that fit nothing gives the default theme and an empty field")
+    func newSiteBack() async throws {
+        let model = try Self.newSite()
+        let first = model.themeChoice
+        model.showThemes()
+        model.themeChoice = await Self.type(
+            "qwertz uiop", in: model.themeSearch, themes: model.themes, current: model.themeChoice)
+        #expect(model.themeChoice == nil && !model.canCreate)
+        model.back()
+        #expect(model.themeChoice == first && model.themeSearch.query.isEmpty)
+    }
+
     @Test("the finder for this Mac needs the template's word list")
     func onThisMac() throws {
         let folder = FileManager.default.temporaryDirectory

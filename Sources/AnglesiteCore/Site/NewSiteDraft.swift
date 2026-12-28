@@ -144,6 +144,9 @@ public struct NewSiteDraft: Sendable, Equatable {
     /// the new site publishes to it instead of having a new one set up. `nil` sets up a new one.
     /// Ignored for an Anglesite site.
     public var emdashInstall: EmDashInstall?
+    /// What the site is for, such as a bakery: it decides the first pages (``StarterPages``). `nil`
+    /// is a blank site. Ignored for an EmDash site, whose pages come from EmDash.
+    public var starter: SiteKind?
 
     /// Creates a draft with everything but ``siteType`` and ``name`` defaulted, matching how
     /// the wizard starts: those two are the only values the first steps require. Passing
@@ -166,7 +169,8 @@ public struct NewSiteDraft: Sendable, Equatable {
         heroImagePrompt: String = "",
         heroImageURL: URL? = nil,
         siteKind: AnglesitePackage.SiteKind = .anglesite,
-        emdashInstall: EmDashInstall? = nil
+        emdashInstall: EmDashInstall? = nil,
+        starter: SiteKind? = nil
     ) {
         self.siteType = siteType
         self.name = name
@@ -187,6 +191,7 @@ public struct NewSiteDraft: Sendable, Equatable {
         self.heroImageURL = heroImageURL
         self.siteKind = siteKind
         self.emdashInstall = emdashInstall
+        self.starter = starter
     }
 }
 

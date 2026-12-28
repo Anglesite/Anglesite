@@ -11,78 +11,6 @@ struct NewSiteWizardModelTests {
         ])
     }
 
-    /// Two Blank (uncategorized) themes plus one Business and one Personal — enough to prove
-    /// filtering, pre-selection, and the empty-category case without needing a real pack.
-    private func categorizedCatalog() -> ThemeCatalog {
-        ThemeCatalog(themes: [
-            Theme(id: "classic", name: "Classic", blurb: "", swatch: [], cssVars: [:]),
-            Theme(id: "warm", name: "Warm", blurb: "", swatch: [], cssVars: [:]),
-            Theme(id: "astrowind", name: "AstroWind", blurb: "", swatch: [], cssVars: [:], category: "business"),
-            Theme(id: "cactus", name: "Astro Cactus", blurb: "", swatch: [], cssVars: [:], category: "personal"),
-        ])
-    }
-
-    // MARK: Category sidebar (#1452)
-
-    @Test("starts on the blank category showing uncategorized themes")
-    func startsOnBlankCategoryShowingUncategorizedThemes() {
-        let m = NewSiteWizardModel(catalog: categorizedCatalog(), isNameTaken: { _ in false })
-        #expect(m.selectedCategory == .blank)
-        #expect(m.filteredThemes.map(\.id) == ["classic", "warm"])
-    }
-
-    @Test("selecting a category filters the grid and records the site type")
-    func selectingCategoryFiltersGridAndRecordsSiteType() {
-        let m = NewSiteWizardModel(catalog: categorizedCatalog(), isNameTaken: { _ in false })
-        m.selectCategory(.business)
-        #expect(m.selectedCategory == .business)
-        #expect(m.draft.siteType == .business)
-        #expect(m.filteredThemes.map(\.id) == ["astrowind"])
-        #expect(m.draft.themeID == "astrowind")
-    }
-
-    @Test("selecting a category with no themes leaves an empty selection")
-    func selectingCategoryWithNoThemesLeavesEmptySelection() {
-        let m = NewSiteWizardModel(catalog: categorizedCatalog(), isNameTaken: { _ in false })
-        m.selectCategory(.portfolio)
-        #expect(m.filteredThemes.isEmpty)
-        #expect(m.draft.themeID == "")
-        #expect(!m.canCreate)
-    }
-
-    @Test("switching back to blank restores the uncategorized grid and pre-selects")
-    func switchingBackToBlankRestoresUncategorizedGridAndPreSelects() {
-        let m = NewSiteWizardModel(catalog: categorizedCatalog(), isNameTaken: { _ in false })
-        m.selectCategory(.business)
-        m.selectCategory(.blank)
-        #expect(m.draft.siteType == .blank)
-        #expect(m.filteredThemes.map(\.id) == ["classic", "warm"])
-        #expect(m.draft.themeID == "classic")   // no Neon in this catalog, so the first of the grid
-    }
-
-    @Test("chooserCategories excludes community")
-    func chooserCategoriesExcludesCommunity() {
-        #expect(NewSiteWizardModel.chooserCategories ==
-                       [.business, .personal, .blog, .portfolio, .organization, .blank])
-    }
-
-    /// Regression for the init pre-selection bug: a categorized theme ordered FIRST in the
-    /// catalog must not get pre-selected just because it's `catalog.themes.first`. The initial
-    /// draft (like ``selectedCategory``) starts on Blank, so pre-selection must come from the
-    /// Blank-filtered set, matching what the (initially-shown) grid displays.
-    @Test("init pre-selects from the blank-filtered set even when a categorized theme is first in the catalog")
-    func initPreSelectsFromBlankFilteredSetEvenWhenACategorizedThemeIsFirstInCatalog() {
-        let catalog = ThemeCatalog(themes: [
-            Theme(id: "astrowind", name: "AstroWind", blurb: "", swatch: [], cssVars: [:], category: "business"),
-            Theme(id: "classic", name: "Classic", blurb: "", swatch: [], cssVars: [:]),
-            Theme(id: "warm", name: "Warm", blurb: "", swatch: [], cssVars: [:]),
-        ])
-        let m = NewSiteWizardModel(catalog: catalog, isNameTaken: { _ in false })
-        #expect(m.selectedCategory == .blank)
-        #expect(m.draft.themeID == "classic")   // first Blank (uncategorized) theme, not "astrowind"
-        #expect(m.filteredThemes.contains { $0.id == m.draft.themeID })
-    }
-
     // MARK: Chooser state (#1071)
 
     @Test("starts on chooser with the first theme and an untitled draft")
@@ -125,20 +53,6 @@ struct NewSiteWizardModelTests {
 
     /// A scaffolder whose `scaffold.sh` writes the template files the appliers expect, then emits a
     /// non-fatal `git init` warning.
-    @Test("a described theme gives its colors to the draft, and another category takes them away")
-    func describedThemeKeepsItsColors() {
-        let m = NewSiteWizardModel(catalog: categorizedCatalog(), isNameTaken: { _ in false })
-        let green = ThemeColors(main: "#0b5d3b")
-        m.themeChoice = ThemeChoice(id: "classic", colors: green)
-        #expect(m.draft.themeID == "classic" && m.draft.themeColors == green)
-        m.themeSearch.query = "an old library in green"
-        m.selectCategory(.business)
-        #expect(m.themeChoice == ThemeChoice(id: "astrowind"))
-        #expect(m.themeSearch.query.isEmpty)
-        m.themeChoice = nil
-        #expect(m.draft.themeID.isEmpty && !m.canCreate)
-    }
-
     private func warningScaffolder(root: URL) -> SiteScaffolder {
         SiteScaffolder(
             sitesRoot: root,
