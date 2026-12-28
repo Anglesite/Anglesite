@@ -10,7 +10,7 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "nod
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { layoutParityErrors, validatePack, statusColorErrors, decorationColorErrors, decorationBounds, schemedPalettes, clampLightness, resolveColor, REQUIRED_ROOT_VARS } from "./check-pack";
+import { inventedClaims, layoutParityErrors, validatePack, statusColorErrors, decorationColorErrors, decorationBounds, schemedPalettes, clampLightness, resolveColor, REQUIRED_ROOT_VARS } from "./check-pack";
 import { THEME_RECORDS, type ThemeRecord } from "./themes";
 import { contrastRatio } from "./a11y-validate";
 
@@ -107,6 +107,30 @@ test("a global.css missing a base token is reported", () => {
       GLOBAL_CSS.replace("--radius-lg: initial;", "")));
   try { assert.ok(validatePack(dir, ENTRY).some((e) => e.includes("--radius-lg"))); }
   finally { rmSync(dir, { recursive: true, force: true }); }
+});
+
+test("placeholder copy that states a figure, a year or a quotation as fact is reported", () => {
+  assert.deepEqual(inventedClaims(`<dl><dd>500+</dd><dt>Happy customers</dt><dd>4.9★</dd><dd>98%</dd><dd>1,200</dd></dl>
+<blockquote>I give <em>every</em> year.</blockquote><p>Since 2021</p>`), [
+    'a quotation, "I give every year."',
+    'a figure, "500+"', 'a figure, "4.9★"', 'a figure, "98%"', 'a figure, "1,200"',
+    'a year, "2021"',
+  ]);
+  const dir = makePack((d) => writeFileSync(join(d, "src", "components", "HomeStats.astro"), "<p>1,200+ projects</p>"));
+  try {
+    assert.deepEqual(validatePack(dir, ENTRY), ['src/components/HomeStats.astro: placeholder copy states a figure, "1,200+" as fact']);
+  } finally { rmSync(dir, { recursive: true, force: true }); }
+});
+
+test("copy that tells the owner what to write, and the site's own content, are not claims", () => {
+  assert.deepEqual(inventedClaims(`---
+const since = 2021; // 500+
+---
+<!-- 4.9★ --><p>Tell visitors how long you have been in business.</p>
+<li data-year="2024">Step 1 of 3</li>
+{posts.map((post) => <time>{post.year ?? "2024"}</time>)}
+<blockquote>{quote.text}</blockquote>
+<style>p { width: 98%; }</style>`), []);
 });
 
 test("missing LICENSE and thumbnail are reported", () => {

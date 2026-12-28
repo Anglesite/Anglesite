@@ -242,6 +242,34 @@ export function layoutParityErrors(chassis: string, pack: string): string[] {
   return errors;
 }
 
+/**
+ * Claims a pack's page or component makes on the owner's behalf. A new site can be published
+ * before its owner has replaced the placeholder copy, and a visitor would read "500+ customers",
+ * "Since 2021" or a member's quote as true. So placeholder copy says what to write and never
+ * states a figure, a year or a quotation. Only literal text counts: the frontmatter, comments,
+ * styles, scripts, attributes and `{expressions}` are skipped.
+ */
+export function inventedClaims(source: string): string[] {
+  let markup = source
+    .replace(/^---\n[\s\S]*?\n---\n/, "")
+    .replace(/<!--[\s\S]*?-->/g, "")
+    .replace(/<(style|script)\b[\s\S]*?<\/\1>/g, "");
+  // Innermost braces first, so an expression that holds others goes too.
+  for (let before = ""; before !== markup;) {
+    before = markup;
+    markup = markup.replace(/\{[^{}]*\}/g, "");
+  }
+  const claims: string[] = [];
+  for (const [, , quote] of markup.matchAll(/<(blockquote|q)\b[^>]*>([\s\S]*?)<\/\1>/g)) {
+    const words = quote.replace(/<[^>]*>/g, "").trim();
+    if (words) claims.push(`a quotation, "${words}"`);
+  }
+  const text = markup.replace(/<[^>]*>/g, "\n");
+  for (const [figure] of text.matchAll(/\b\d[\d.,]*\s?(?:[+★%]|stars?\b)|\b\d{1,3}(?:,\d{3})+\b/g)) claims.push(`a figure, "${figure}"`);
+  for (const [year] of text.matchAll(/\b(?:19|20)\d{2}\b/g)) claims.push(`a year, "${year}"`);
+  return claims;
+}
+
 /** Dirs that must stay flat (component-canvas resolver assumption). */
 const FLAT_DIRS = ["src/components", "src/layouts"];
 
@@ -296,6 +324,14 @@ export function validatePack(packDir: string, entry: ThemeRecord | undefined, ch
       if (statSync(join(path, name)).isDirectory()) {
         errors.push(`${dir}/${name}: subdirectories not allowed (component-canvas resolver assumes flat dirs)`);
       }
+    }
+  }
+
+  const srcDir = join(packDir, "src");
+  const sources = existsSync(srcDir) ? readdirSync(srcDir, { recursive: true, encoding: "utf8" }) : [];
+  for (const file of sources.filter((name) => name.endsWith(".astro")).sort()) {
+    for (const claim of inventedClaims(readFileSync(join(srcDir, file), "utf8"))) {
+      errors.push(`src/${file}: placeholder copy states ${claim} as fact`);
     }
   }
 
