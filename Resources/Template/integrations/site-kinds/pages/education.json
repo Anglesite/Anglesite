@@ -1,0 +1,341 @@
+{
+  "words": {
+    "list": "Learning",
+    "see list": "See what we learn",
+    "some": "What we learn",
+    "empty": "The list will be here soon.",
+    "list line": "What we learn here.",
+    "dates": "Calendar",
+    "next": "Next dates",
+    "next empty": "The next dates will be here soon.",
+    "dates line": "Holidays, tests, and evenings to remember.",
+    "join": "Join and Costs",
+    "go": "Come and see",
+    "join line": "How to start, and what it costs.",
+    "join text": "The steps and the costs will be here soon. Until then, come and see, or write to us.",
+    "ask": "Come and see",
+    "ask line": "How old is your child, and from when do you need a place? You don't have to give your child's name.",
+    "daily": "Families",
+    "daily text": "What families ask for each week will be here soon.",
+    "daily line": "What families ask for each week.",
+    "hours": "Hours and address",
+    "ask2": "Write to us"
+  },
+  "pages": [
+    {
+      "id": "home",
+      "path": "/",
+      "title": "{heading}",
+      "description": "{intro}",
+      "sections": [
+        {
+          "type": "hero",
+          "heading": "{heading}",
+          "text": ["{intro}"],
+          "actions": [
+            {"label": "{go}", "page": "join"},
+            {"label": "{dates}", "page": "dates"}
+          ]
+        },
+        {"type": "events", "heading": "{next}", "empty": "{next empty}", "limit": 3},
+        {"type": "items", "heading": "{some}", "limit": 3, "empty": "{empty}"},
+        {"type": "visit", "heading": "{hours}"}
+      ],
+      "note": {
+        "title": "Make it your school",
+        "items": [
+          {"name": "Name it", "text": "Choose **Website ▸ Website Settings…** and type the **Title**."},
+          {"name": "Hours, address and phone", "text": "They are in the same window, under **Business Details**."},
+          {"name": "Closed today?", "text": "Say it at the top of this page, before seven in the morning."},
+          {
+            "name": "Replace the samples",
+            "text": "Click one in the sidebar and change it. Visitors see it when you turn off **Draft**."
+          }
+        ]
+      }
+    },
+    {
+      "id": "list",
+      "path": "/learn/",
+      "label": "{list}",
+      "title": "{list}",
+      "description": "{list line}",
+      "sections": [
+        {"type": "intro", "heading": "{list}", "text": []},
+        {"type": "items", "empty": "{empty}"}
+      ],
+      "note": {
+        "title": "What you teach",
+        "items": [
+          {"name": "Add one", "text": "Choose **Page ▸ New Item…**. Give it a name, an age or a price, and one line."},
+          {
+            "name": "Replace the samples",
+            "text": "Click one in the sidebar and change it. Visitors see it when you turn off **Draft**."
+          }
+        ]
+      }
+    },
+    {
+      "id": "dates",
+      "path": "/calendar/",
+      "label": "{dates}",
+      "title": "{dates}",
+      "description": "{dates line}",
+      "sections": [
+        {"type": "intro", "heading": "{dates}", "text": []},
+        {"type": "events", "heading": "{next}", "empty": "{next empty}"}
+      ],
+      "note": {
+        "title": "Your calendar",
+        "items": [
+          {
+            "name": "Add a date",
+            "text": "Choose **Page ▸ Collections ▸ New Collection…** and the type **Event**. Give it a place and a time."
+          },
+          {"name": "Holidays first", "text": "Families plan their work around them."},
+          {"name": "Old dates", "text": "They move to a list of past ones by themselves, with the next publish."}
+        ]
+      }
+    },
+    {
+      "id": "join",
+      "path": "/join/",
+      "label": "{join}",
+      "title": "{join}",
+      "description": "{join line}",
+      "sections": [
+        {"type": "intro", "heading": "{join}", "text": ["{join text}"]},
+        {"type": "form", "heading": "{ask}", "text": ["{ask line}"], "button": "Send"}
+      ],
+      "note": {
+        "title": "How to join",
+        "items": [
+          {"name": "Steps", "text": "Write them in order: visit, form, first day."},
+          {
+            "name": "The whole cost",
+            "text": "Also lunch, books and clothes. Say who gets help with it, and how to ask."
+          },
+          {
+            "name": "The form",
+            "text": "Your site receives the messages on Cloudflare, free. It works after the first publish."
+          }
+        ]
+      }
+    },
+    {
+      "id": "daily",
+      "path": "/families/",
+      "label": "{daily}",
+      "title": "{daily}",
+      "description": "{daily line}",
+      "sections": [{"type": "intro", "heading": "{daily}", "text": ["{daily text}"]}],
+      "note": {
+        "title": "Each week",
+        "items": [
+          {"name": "Ill", "text": "Whom to call, and by when. When may a child come back?"},
+          {"name": "Lunch", "text": "What there is, and how to say that a child can't eat something."},
+          {
+            "name": "Photos of children",
+            "text": "Ask each family before you show one, and never put a full name under it."
+          }
+        ]
+      }
+    },
+    {
+      "id": "contact",
+      "path": "/contact/",
+      "label": "Contact",
+      "title": "Contact",
+      "description": "How to reach us.",
+      "sections": [
+        {"type": "intro", "heading": "Contact", "text": []},
+        {"type": "visit", "heading": "{hours}"}
+      ],
+      "note": {
+        "title": "Help people reach you",
+        "items": [
+          {
+            "name": "Hours, address and phone",
+            "text": "Choose **Website ▸ Website Settings…** and fill in **Business Details** once."
+          },
+          {"name": "Directions", "text": "The link opens in Apple Maps. Your site loads no map from another company."},
+          {"name": "Who answers what", "text": "The office, the nurse, the bus: name each one."}
+        ]
+      }
+    }
+  ],
+  "kinds": {
+    "university": {
+      "words": {
+        "heading": "Ask a better question",
+        "intro": "Study, try, and meet people who think otherwise.",
+        "list": "Study",
+        "some": "What you can study",
+        "see list": "See the programs",
+        "join": "Apply and Costs",
+        "daily": "Students",
+        "ask line": "What would you like to study, and when do you want to visit?",
+        "daily text": "What students ask for each week will be here soon.",
+        "daily line": "What students ask for each week."
+      },
+      "items": [
+        {
+          "name": "Marine biology",
+          "price": "School of Science",
+          "text": "Bachelor, 4 years. First dive in week three."
+        },
+        {"name": "Civil engineering", "price": "School of Engineering", "text": "Bachelor, 4 years."},
+        {"name": "Public history", "price": "School of Arts", "text": "Master, 2 years, also in the evening."},
+        {"name": "Nursing", "price": "School of Health", "text": "Bachelor, 4 years."}
+      ],
+      "events": [
+        {"name": "Spring term starts", "location": "All campuses", "inDays": 9, "hour": 12, "hours": 2},
+        {"name": "Open campus day", "location": "Main hall", "inDays": 17, "hour": 10, "hours": 2},
+        {"name": "Last day to apply", "location": "For August", "inDays": 25, "hour": 12, "hours": 2}
+      ]
+    },
+    "college": {
+      "words": {
+        "heading": "Learn it, then use it",
+        "intro": "Classes for people who also work.",
+        "list": "Programs",
+        "some": "Programs",
+        "join": "Apply and Costs",
+        "daily": "Students",
+        "ask line": "What would you like to learn, and which hours do you work?",
+        "daily text": "What students ask for each week will be here soon.",
+        "daily line": "What students ask for each week."
+      },
+      "items": [
+        {"name": "Welding", "price": "$1,250", "text": "Certificate, 10 weeks, evenings."},
+        {"name": "Nursing assistant", "price": "$980", "text": "Certificate, 12 weeks."},
+        {"name": "Bookkeeping", "price": "$1,400", "text": "Certificate, two terms, online."},
+        {"name": "General studies", "price": "$78 a credit", "text": "Two years, then move to a university."}
+      ],
+      "events": [
+        {
+          "name": "Spring classes start",
+          "location": "You can join until January 22",
+          "inDays": 9,
+          "hour": 12,
+          "hours": 2
+        },
+        {"name": "Meet the employers", "location": "Main hall", "inDays": 17, "hour": 16, "hours": 2}
+      ]
+    },
+    "high-school": {
+      "words": {
+        "heading": "Make a mess, then make something",
+        "intro": "Classes, clubs and a band.",
+        "list": "Classes and Clubs",
+        "some": "Classes and clubs"
+      },
+      "items": [
+        {"name": "Mathematics", "price": "All years", "text": "From algebra to statistics."},
+        {"name": "Robotics", "price": "Club", "text": "Tuesday and Thursday, room 12."},
+        {"name": "Music", "price": "All years", "text": "Band, choir and a small studio."},
+        {"name": "Car repair", "price": "Years 3 and 4", "text": "Your own car, in the last year."}
+      ],
+      "events": [
+        {"name": "Open evening", "location": "For eighth grade families", "inDays": 9, "hour": 18, "hours": 2},
+        {"name": "Winter concert", "location": "Gym", "inDays": 17, "hour": 19, "hours": 2},
+        {"name": "No school", "location": "Closed", "inDays": 25, "hour": 12, "hours": 2}
+      ]
+    },
+    "middle-school": {
+      "words": {"heading": "It is loud. It works.", "intro": "For the years between small and tall."},
+      "items": [
+        {"name": "Science", "price": "All grades", "text": "A volcano is still the best first week."},
+        {"name": "Language", "price": "From grade 6", "text": "Spanish or Mandarin."},
+        {"name": "Making", "price": "Two hours a week", "text": "Wood, code, clay."}
+      ],
+      "events": [
+        {"name": "Meet the teachers", "location": "Main hall", "inDays": 9, "hour": 19, "hours": 2},
+        {"name": "Science evening", "location": "Lab. Bring old clothes", "inDays": 17, "hour": 18, "hours": 2}
+      ]
+    },
+    "elementary-school": {
+      "words": {"heading": "Good morning", "intro": "Reading, running and counting."},
+      "items": [
+        {"name": "Grades 1 and 2", "price": "Age 6 to 8", "text": "We learn to read, and then we read to learn."},
+        {"name": "Grades 3 and 4", "price": "Age 8 to 10", "text": "Fractions, maps, first long project."},
+        {"name": "Grade 5", "price": "Age 10 to 11", "text": "They run the garden shop."}
+      ],
+      "events": [
+        {"name": "No school", "location": "Closed", "inDays": 9, "hour": 12, "hours": 2},
+        {"name": "Family reading night", "location": "Library", "inDays": 17, "hour": 17, "hours": 2},
+        {"name": "Science night", "location": "All classrooms", "inDays": 25, "hour": 17, "hours": 2}
+      ]
+    },
+    "kindergarten": {
+      "words": {"heading": "The first year with a backpack", "intro": "Letters, turns, zippers and friends."},
+      "items": [
+        {"name": "Letters and sounds", "price": "Each day", "text": "Ten minutes, many times."},
+        {"name": "Numbers", "price": "Each day", "text": "We count everything, also the stairs."},
+        {"name": "Together", "price": "All the time", "text": "Wait, share, say sorry."}
+      ],
+      "events": [
+        {"name": "Come and see", "location": "For next year's families", "inDays": 9, "hour": 9, "hours": 2},
+        {"name": "Soup day", "location": "Bring one vegetable", "inDays": 17, "hour": 12, "hours": 2}
+      ]
+    },
+    "preschool": {
+      "words": {
+        "heading": "Paint first. Shoes later.",
+        "intro": "For small hands.",
+        "list": "Our Groups",
+        "some": "Our groups"
+      },
+      "items": [
+        {"name": "Little Boats", "price": "$310 a month", "text": "Age 3. Three mornings."},
+        {"name": "Big Boats", "price": "$460 a month", "text": "Age 4. Five mornings."},
+        {"name": "All day", "price": "+ $280 a month", "text": "Until 3 PM, with lunch."}
+      ],
+      "events": [
+        {"name": "Open morning", "location": "Come in old clothes", "inDays": 9, "hour": 9, "hours": 2},
+        {"name": "Paint a wall", "location": "Families too", "inDays": 17, "hour": 15, "hours": 2}
+      ]
+    },
+    "day-care": {
+      "words": {
+        "heading": "You go to work. We play.",
+        "intro": "A good day, from breakfast to pickup.",
+        "list": "Our Rooms",
+        "some": "Our rooms"
+      },
+      "items": [
+        {"name": "Babies", "price": "$1,450 a month", "text": "3 to 18 months. One adult for four."},
+        {"name": "Walkers", "price": "$1,280 a month", "text": "18 months to 3 years. One for six."},
+        {"name": "Talkers", "price": "$1,120 a month", "text": "3 to 5 years. One for ten."}
+      ],
+      "events": [
+        {"name": "Closed", "location": "We learn first aid again", "inDays": 9, "hour": 12, "hours": 2},
+        {"name": "Family breakfast", "location": "Main hall", "inDays": 17, "hour": 7, "hours": 2}
+      ]
+    },
+    "tutor-or-music-teacher": {
+      "words": {
+        "heading": "Play one song that you like",
+        "intro": "Lessons for children, and for adults who always wanted to.",
+        "list": "Lessons",
+        "some": "Lessons",
+        "join": "Start",
+        "go": "Ask for a first lesson",
+        "ask": "Ask for a first lesson",
+        "daily": "At Home",
+        "daily text": "How to practice, and for how long, will be here soon.",
+        "daily line": "How to practice.",
+        "ask line": "How old is the student, and what would they like to play or learn?"
+      },
+      "items": [
+        {"name": "Children", "price": "$32", "text": "From age six, 30 minutes."},
+        {"name": "Adults", "price": "$46", "text": "45 minutes, also at 8 PM."},
+        {"name": "Two together", "price": "$56", "text": "Friends or sisters, 45 minutes."}
+      ],
+      "events": [
+        {"name": "Small recital", "location": "Eight people, no judges", "inDays": 9, "hour": 15, "hours": 2},
+        {"name": "No lessons", "location": "I am at a wedding", "inDays": 17, "hour": 12, "hours": 2}
+      ]
+    }
+  }
+}

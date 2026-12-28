@@ -784,6 +784,158 @@
     "licenseURL": "https://creativecommons.org/publicdomain/zero/1.0/",
     "source": "https://commons.wikimedia.org/wiki/File:Morning_Light_Along_a_Forest_Trail.jpg"
   },
+  "doctor": {
+    "alt": "A black stethoscope on a white table",
+    "title": "Doctors stethoscope 2",
+    "author": "Stethoscopes",
+    "license": "CC BY-SA 3.0",
+    "licenseURL": "https://creativecommons.org/licenses/by-sa/3.0/",
+    "source": "https://commons.wikimedia.org/wiki/File:Doctors_stethoscope_2.jpg"
+  },
+  "dentist": {
+    "alt": "A dentist's chair with its lamp and tools",
+    "title": "Dental Chair",
+    "author": "User:Nizil Shah",
+    "license": "CC BY-SA 3.0",
+    "licenseURL": "https://creativecommons.org/licenses/by-sa/3.0/",
+    "source": "https://commons.wikimedia.org/wiki/File:Dental_Chair.jpg"
+  },
+  "physical-therapist": {
+    "alt": "A treatment table",
+    "title": "Skye Massage Table ",
+    "author": "Cardonrehab",
+    "license": "CC BY-SA 4.0",
+    "licenseURL": "https://creativecommons.org/licenses/by-sa/4.0/",
+    "source": "https://commons.wikimedia.org/wiki/File:Skye_Massage_Table_.jpg"
+  },
+  "therapist": {
+    "alt": "A chair and a lamp in a quiet corner",
+    "title": "Reading corner with armchair and lamp",
+    "author": "Kotivalo",
+    "license": "CC BY-SA 3.0",
+    "licenseURL": "https://creativecommons.org/licenses/by-sa/3.0/",
+    "source": "https://commons.wikimedia.org/wiki/File:Reading_corner_with_armchair_and_lamp.jpg"
+  },
+  "optometrist": {
+    "alt": "Glasses in front of a chart with letters",
+    "title": "Glasses&Chart",
+    "author": "Borlip",
+    "license": "CC0",
+    "licenseURL": "https://creativecommons.org/publicdomain/zero/1.0/",
+    "source": "https://commons.wikimedia.org/wiki/File:Glasses%26Chart.jpg"
+  },
+  "urgent-care": {
+    "alt": "The hands of a doctor with a stethoscope",
+    "title": "The Stethoscope, Peru",
+    "author": "Alex Proimos",
+    "license": "CC BY 2.0",
+    "licenseURL": "https://creativecommons.org/licenses/by/2.0/",
+    "source": "https://commons.wikimedia.org/wiki/File:The_Stethoscope,_Peru.jpg"
+  },
+  "hospital": {
+    "alt": "A hand holds the hand of an older person",
+    "title": "Holding my grandmother's hand when she was 87 and I was 27",
+    "author": "Levi Clancy",
+    "license": "CC BY-SA 4.0",
+    "licenseURL": "https://creativecommons.org/licenses/by-sa/4.0/",
+    "source": "https://commons.wikimedia.org/wiki/File:Holding_my_grandmother%27s_hand_when_she_was_87_and_I_was_27.jpg"
+  },
+  "pharmacy": {
+    "alt": "Shelves of old white medicine jars",
+    "title": "Former pharmacy, shelves with medicines",
+    "author": "Zalasem1",
+    "license": "CC BY 4.0",
+    "licenseURL": "https://creativecommons.org/licenses/by/4.0/",
+    "source": "https://commons.wikimedia.org/wiki/File:Former_pharmacy,_shelves_with_medicines.jpg"
+  },
+  "home-care": {
+    "alt": "Two older people walk hand in hand, from behind",
+    "title": "Senior-3336451 1920",
+    "author": "pasja1000",
+    "license": "CC0",
+    "licenseURL": "https://creativecommons.org/publicdomain/zero/1.0/",
+    "source": "https://commons.wikimedia.org/wiki/File:Senior-3336451_1920.jpg"
+  },
+  "massage-therapist": {
+    "alt": "A massage table",
+    "title": "Skye Massage Table ",
+    "author": "Cardonrehab",
+    "license": "CC BY-SA 4.0",
+    "licenseURL": "https://creativecommons.org/licenses/by-sa/4.0/",
+    "source": "https://commons.wikimedia.org/wiki/File:Skye_Massage_Table_.jpg"
+  },
+  "university": {
+    "alt": "The bell tower of the University of California, Berkeley",
+    "title": "UCBerkeleyCampus",
+    "author": "brainchildvn on Flickr",
+    "license": "CC BY 2.0",
+    "licenseURL": "https://creativecommons.org/licenses/by/2.0/",
+    "source": "https://commons.wikimedia.org/wiki/File:UCBerkeleyCampus.jpg"
+  },
+  "college": {
+    "alt": "A brass lamp on a long library table",
+    "title": "Doe Memorial Library North Reading Room lamp",
+    "author": "BrokenSphere",
+    "license": "CC BY-SA 3.0",
+    "licenseURL": "https://creativecommons.org/licenses/by-sa/3.0/",
+    "source": "https://commons.wikimedia.org/wiki/File:Doe_Memorial_Library_North_Reading_Room_lamp.JPG"
+  },
+  "high-school": {
+    "alt": "A school with a tower and a red tile roof",
+    "title": "Palo Alto High School",
+    "author": "David Sawyer",
+    "license": "CC BY-SA 2.0",
+    "licenseURL": "https://creativecommons.org/licenses/by-sa/2.0/",
+    "source": "https://commons.wikimedia.org/wiki/File:Palo_Alto_High_School.jpg"
+  },
+  "middle-school": {
+    "alt": "A classroom with many green plants",
+    "title": "Summer empty classroom, blackboard and flowers on tables, 2023",
+    "author": "AKA MBG",
+    "license": "CC0",
+    "licenseURL": "https://creativecommons.org/publicdomain/zero/1.0/",
+    "source": "https://commons.wikimedia.org/wiki/File:Summer_empty_classroom,_blackboard_and_flowers_on_tables,_2023.jpg"
+  },
+  "elementary-school": {
+    "alt": "Colored pencils in a circle",
+    "title": "Colouring pencils",
+    "author": "MichaelMaggs",
+    "license": "CC BY-SA 3.0",
+    "licenseURL": "https://creativecommons.org/licenses/by-sa/3.0/",
+    "source": "https://commons.wikimedia.org/wiki/File:Colouring_pencils.jpg"
+  },
+  "kindergarten": {
+    "alt": "Colored pencils side by side",
+    "title": "Coloured colored pencils (2016-05-02 Michael Gaylard www.mgaylard.co.uk Flickr Gallery of Things - Art at Home 2025) - Coluring Pencils",
+    "author": "www.mgaylard.co.uk and thanks for looking",
+    "license": "CC BY 4.0",
+    "licenseURL": "https://creativecommons.org/licenses/by/4.0/",
+    "source": "https://commons.wikimedia.org/wiki/File:Coloured_colored_pencils_(2016-05-02_Michael_Gaylard_www.mgaylard.co.uk_Flickr_Gallery_of_Things_-_Art_at_Home_2025)_-_Coluring_Pencils.jpg"
+  },
+  "preschool": {
+    "alt": "Wooden rings on a wooden game board",
+    "title": "Games wooden games wood old games toy library old of pions-614681",
+    "author": "Nadine Doerle",
+    "license": "CC0",
+    "licenseURL": "https://creativecommons.org/publicdomain/zero/1.0/",
+    "source": "https://commons.wikimedia.org/wiki/File:Games_wooden_games_wood_old_games_toy_library_old_of_pions-614681.jpg"
+  },
+  "day-care": {
+    "alt": "An empty playground under a blue sky",
+    "title": "Playground in Middle Harbor Shoreline Park in the Port of Oakland",
+    "author": "Oleg Alexandrov",
+    "license": "CC BY-SA 3.0",
+    "licenseURL": "https://creativecommons.org/licenses/by-sa/3.0/",
+    "source": "https://commons.wikimedia.org/wiki/File:Playground_in_Middle_Harbor_Shoreline_Park_in_the_Port_of_Oakland.JPG"
+  },
+  "tutor-or-music-teacher": {
+    "alt": "The keys of a wooden piano",
+    "title": "Piano keys close up",
+    "author": "Puikstekend",
+    "license": "CC BY-SA 4.0",
+    "licenseURL": "https://creativecommons.org/licenses/by-sa/4.0/",
+    "source": "https://commons.wikimedia.org/wiki/File:Piano_keys_close_up.jpg"
+  },
   "designer": {
     "alt": "Wooden letters for printing",
     "title": "Wood letterpress type",
@@ -932,6 +1084,52 @@
     "licenseURL": "https://creativecommons.org/licenses/by/2.0/",
     "source": "https://commons.wikimedia.org/wiki/File:Bridge_disappearing_into_the_fog_bank._(%33815924883).jpg"
   },
+  "working-farm": {
+    "alt": "Farm fields from the air",
+    "title": "Aerial view of fields in central California",
+    "author": "Scott Bauer",
+    "license": "Public domain",
+    "source": "https://commons.wikimedia.org/wiki/File:Aerial_view_of_fields_in_central_California.jpg"
+  },
+  "museum": {
+    "alt": "A light museum hall with bronze statues",
+    "title": "Bretteville Spreckels Gallery, Legion of Honor",
+    "author": "Frank Schulenburg",
+    "license": "CC BY-SA 4.0",
+    "licenseURL": "https://creativecommons.org/licenses/by-sa/4.0/",
+    "source": "https://commons.wikimedia.org/wiki/File:Bretteville_Spreckels_Gallery,_Legion_of_Honor.jpg"
+  },
+  "movie-theater": {
+    "alt": "The gold ceiling of an old movie palace",
+    "title": "Paramount Theatre interior 1, Oakland, CA",
+    "author": "Brian",
+    "license": "CC BY 2.0",
+    "licenseURL": "https://creativecommons.org/licenses/by/2.0/",
+    "source": "https://commons.wikimedia.org/wiki/File:Paramount_Theatre_interior_1,_Oakland,_CA.jpg"
+  },
+  "theater": {
+    "alt": "A theater stage with a red curtain",
+    "title": "Fox Oakland Theater interior",
+    "author": "ECTran71",
+    "license": "CC BY-SA 4.0",
+    "licenseURL": "https://creativecommons.org/licenses/by-sa/4.0/",
+    "source": "https://commons.wikimedia.org/wiki/File:Fox_Oakland_Theater_interior.jpg"
+  },
+  "roadside-attraction": {
+    "alt": "The way through a giant redwood tree",
+    "title": "Chandelier Drive-Thru Tree, California",
+    "author": "Tony Webster from Minneapolis, Minnesota, United States",
+    "license": "CC BY-SA 2.0",
+    "licenseURL": "https://creativecommons.org/licenses/by-sa/2.0/",
+    "source": "https://commons.wikimedia.org/wiki/File:Chandelier_Drive-Thru_Tree,_California_(%332706764602).jpg"
+  },
+  "factory-tour": {
+    "alt": "People at work in a small factory, about 1900",
+    "title": "Workers bottling olive oil, San Fernando Valley, Los Angeles, ca.1900 (CHS-5358)",
+    "author": "an unknown photographer",
+    "license": "Public domain",
+    "source": "https://commons.wikimedia.org/wiki/File:Workers_bottling_olive_oil,_San_Fernando_Valley,_Los_Angeles,_ca.1900_(CHS-5358).jpg"
+  },
   "app": {
     "alt": "A hand holds a phone with a map",
     "title": "Smartphone with navigation map app",
@@ -1073,6 +1271,86 @@
     "license": "CC0",
     "licenseURL": "https://creativecommons.org/publicdomain/zero/1.0/",
     "source": "https://commons.wikimedia.org/wiki/File:Temescal_Community_Garden.jpg"
+  },
+  "city": {
+    "alt": "The round hall in front of San Jose City Hall",
+    "title": "SJ City Hall Rotunda",
+    "author": "JaGa",
+    "license": "CC BY-SA 4.0",
+    "licenseURL": "https://creativecommons.org/licenses/by-sa/4.0/",
+    "source": "https://commons.wikimedia.org/wiki/File:SJ_City_Hall_Rotunda.jpg"
+  },
+  "county": {
+    "alt": "Hills and a lake in Santa Clara County",
+    "title": "USA-San Jose-Almaden Quicksilver Park-Almaden Reservoir",
+    "author": "Eugene Zelenko",
+    "license": "CC BY-SA 4.0",
+    "licenseURL": "https://creativecommons.org/licenses/by-sa/4.0/",
+    "source": "https://commons.wikimedia.org/wiki/File:USA-San_Jose-Almaden_Quicksilver_Park-Almaden_Reservoir.jpg"
+  },
+  "state": {
+    "alt": "The State Capitol in Sacramento, between palm trees",
+    "title": "California State Capitol from Capitol Mall - Sacramento",
+    "author": "Tony Webster from Minneapolis, Minnesota, United States",
+    "license": "CC BY-SA 2.0",
+    "licenseURL": "https://creativecommons.org/licenses/by-sa/2.0/",
+    "source": "https://commons.wikimedia.org/wiki/File:California_State_Capitol_from_Capitol_Mall_-_Sacramento_(%326429122855).jpg"
+  },
+  "transit": {
+    "alt": "A light rail station",
+    "title": "Great America VTA station",
+    "author": "Mitchazenia",
+    "license": "CC BY-SA 4.0",
+    "licenseURL": "https://creativecommons.org/licenses/by-sa/4.0/",
+    "source": "https://commons.wikimedia.org/wiki/File:Great_America_VTA_station.jpg"
+  },
+  "utility": {
+    "alt": "A white water tower",
+    "title": "USA-San Jose-Agnews Developmental Center-Water Tower-3",
+    "author": "EugeneZelenko",
+    "license": "CC BY-SA 4.0",
+    "licenseURL": "https://creativecommons.org/licenses/by-sa/4.0/",
+    "source": "https://commons.wikimedia.org/wiki/File:USA-San_Jose-Agnews_Developmental_Center-Water_Tower-3.jpg"
+  },
+  "parks-and-recreation": {
+    "alt": "Shoreline Lake after sunset",
+    "title": "Early Lake Reflection Shoreline Park Mountain View, California",
+    "author": "John Loo",
+    "license": "CC BY 2.0",
+    "licenseURL": "https://creativecommons.org/licenses/by/2.0/",
+    "source": "https://commons.wikimedia.org/wiki/File:Early_Lake_Reflection_Shoreline_Park_Mountain_View,_California.jpg"
+  },
+  "library": {
+    "alt": "The public library in Mountain View",
+    "title": "City of Mountain View Public Library exterior",
+    "author": "Runner1928",
+    "license": "CC BY-SA 3.0",
+    "licenseURL": "https://creativecommons.org/licenses/by-sa/3.0/",
+    "source": "https://commons.wikimedia.org/wiki/File:City_of_Mountain_View_Public_Library_exterior.jpg"
+  },
+  "school-district": {
+    "alt": "An empty school yard with trees",
+    "title": "LynbrookHighSchoolSanJoseCalifornia",
+    "author": "DanielPenfield",
+    "license": "CC BY-SA 4.0",
+    "licenseURL": "https://creativecommons.org/licenses/by-sa/4.0/",
+    "source": "https://commons.wikimedia.org/wiki/File:LynbrookHighSchoolSanJoseCalifornia.jpg"
+  },
+  "fire-department": {
+    "alt": "A fire station with two large doors",
+    "title": "Fire Station 33 Closed (cropped)",
+    "author": "Don DeBold from San Jose, CA, USA",
+    "license": "CC BY 2.0",
+    "licenseURL": "https://creativecommons.org/licenses/by/2.0/",
+    "source": "https://commons.wikimedia.org/wiki/File:Fire_Station_33_Closed_(%35483064475)_(cropped).jpg"
+  },
+  "police": {
+    "alt": "Police cars on a wide street",
+    "title": "San Jose Police Ford CVPIs x4",
+    "author": "Jasson Steffan",
+    "license": "CC BY-SA 2.0",
+    "licenseURL": "https://creativecommons.org/licenses/by-sa/2.0/",
+    "source": "https://commons.wikimedia.org/wiki/File:San_Jose_Police_Ford_CVPIs_x4.jpg"
   },
   "job-seeker": {
     "alt": "The Bay Bridge under a red morning sky",
