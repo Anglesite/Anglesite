@@ -1,0 +1,349 @@
+/* Cassette Futurism: beige plastic, big keys and a small screen from 1982.
+   Website ▸ Apply a Theme… replaces this file, so put your own rules in global.css.
+
+   Colors, fonts and sizes are the values in global.css, and light and dark mode come with them. The
+   first line below makes each rule stronger than the same one in global.css or in a component. */
+:root:root body {
+  --look-lamp: oklch(from var(--color-accent) 0.76 0.15 calc(h + 33));
+  --look-field: color-mix(in oklab, var(--color-text) 8%, var(--color-background));
+  --look-light: #fff9;
+  --look-shade: #0003;
+  --look-stripes: linear-gradient(#a83e0c 0 33%, #e8a02a 0 66%, #5f7a3a 0);
+  --look-case: inset 2px 2px 0 var(--look-light), inset -2px -3px 0 var(--look-shade);
+  --look-gutter: max(var(--spacing-unit) * 6, 50vw - var(--content-width, 72rem) / 2 + var(--spacing-unit) * 6);
+  overflow-x: clip;
+
+  @media (prefers-color-scheme: dark) {
+    --look-lamp: var(--color-accent);
+    --look-field: color-mix(in oklab, black 21%, var(--color-background));
+    --look-light: #ffffff14;
+    --look-shade: #000;
+  }
+
+  h1,
+  h2,
+  h3 {
+    font-weight: 400;
+    text-wrap: balance;
+  }
+
+  /* A long word, such as "Photographers", fits on a small phone. */
+  h1 {
+    font-size: min(var(--font-size-h1, 2em), calc((100vw - 4rem) / 9.7));
+    overflow-wrap: break-word;
+    line-height: 1.2;
+  }
+
+  h2 {
+    line-height: 1.3;
+  }
+
+  @media (prefers-color-scheme: dark) {
+    :is(h1, h2) {
+      text-shadow: 0 0 0.875rem color-mix(in oklab, var(--color-accent) 40%, transparent);
+    }
+  }
+
+  .site-header {
+    padding-block-end: 0.75rem;
+    background: var(--look-stripes) bottom / 100% 0.75rem no-repeat;
+
+    &::after {
+      content: none;
+    }
+
+    .site-header-inner .site-header-name {
+      font-weight: 400;
+      font-size: 1.05rem;
+    }
+
+    nav a {
+      color: var(--color-text);
+      font-family: var(--font-body);
+    }
+  }
+
+  /* The sign on the wall becomes a cassette player. */
+  .neon-sign {
+    height: clamp(14rem, 40vw, 25rem);
+    background:
+      url("/images/theme/cassette.svg") center / auto calc(100% - 2.5rem) no-repeat,
+      var(--look-field);
+
+    svg {
+      display: none;
+    }
+
+    &::after {
+      content: none;
+    }
+  }
+
+  .neon-sign + .hero {
+    padding-block-start: 2.5rem;
+  }
+
+  main:has(> .hero:first-child > .hero-image) {
+    padding-block-start: 0;
+  }
+
+  .hero:has(> .hero-image) {
+    width: 100vw;
+    margin-inline: calc(50% - 50vw);
+    padding: 2.5rem var(--look-gutter);
+    background: var(--look-field);
+  }
+
+  /* The photo is on a small screen: in color by day, in amber by night. */
+  .hero-image {
+    position: relative;
+    isolation: isolate;
+    overflow: clip;
+    border: 1.25rem solid color-mix(in oklab, var(--color-surface) 82%, var(--color-text));
+    border-block-end-width: 2.6rem;
+    border-radius: 1rem;
+    box-shadow: 0 0 0 1px #0004;
+
+    img {
+      aspect-ratio: 1.3;
+      border-radius: 0;
+    }
+  }
+
+  .hero-image:not(:where(.true-colors, .true-colors *, :has(.true-colors))) {
+    img {
+      filter: sepia(0.35) saturate(0.85) contrast(1.1);
+
+      @media (prefers-color-scheme: dark) {
+        filter: grayscale(1) contrast(1.35);
+      }
+    }
+
+    @media (prefers-color-scheme: dark) {
+      &::before {
+        content: "";
+        position: absolute;
+        inset: 0;
+        z-index: 1;
+        background: var(--color-accent);
+        mix-blend-mode: multiply;
+        pointer-events: none;
+      }
+
+      &::after {
+        content: "";
+        position: absolute;
+        inset: 0;
+        z-index: 1;
+        background: color-mix(in oklab, var(--color-accent) 12%, black);
+        mix-blend-mode: lighten;
+        pointer-events: none;
+      }
+    }
+  }
+
+  :is(.card, .embed-card, .blog-posts li) {
+    border: 1px solid var(--look-shade);
+    border-radius: 0.5rem;
+    box-shadow: var(--look-case);
+  }
+
+  /* Each card is a module with a lamp. */
+  .card {
+    padding: 1.25rem;
+    overflow: clip;
+
+    &:not(:has(> .card-image))::before {
+      content: "";
+      align-self: flex-end;
+      width: 0.7rem;
+      height: 0.7rem;
+      border-radius: 50%;
+      background: #e2401a;
+      box-shadow:
+        0 0 0 3px #0004,
+        0 0 10px #ff6a3a;
+    }
+
+    &:nth-child(3n + 2)::before {
+      background: #e8a02a;
+      box-shadow: 0 0 0 3px #0004;
+    }
+
+    &:nth-child(3n)::before {
+      background: #6fae3a;
+      box-shadow: 0 0 0 3px #0004;
+    }
+  }
+
+  .card-title {
+    font-size: 1rem;
+    line-height: 1.5;
+  }
+
+  .card-image {
+    inline-size: calc(100% + 2.5rem);
+    margin: -1.25rem -1.25rem 0;
+  }
+
+  .card--link:has(.card-link:focus-visible) {
+    outline-offset: -4px;
+  }
+
+  .under-construction img {
+    border-radius: 0.5rem;
+    filter: sepia(0.5) saturate(1.2);
+  }
+
+  .call-to-action {
+    padding: 2rem;
+    border: 1px solid var(--look-shade);
+    border-radius: 0.75rem;
+    background: var(--color-surface);
+    box-shadow: var(--look-case);
+  }
+
+  /* A key goes down when you press it. */
+  :is(.button, .booking-button, .buy-button, .paddle-checkout-button, .newsletter-form button, .contact-form button) {
+    padding: 0.8rem 1.5rem 1.2rem;
+    border: 0;
+    border-radius: 0.45rem;
+    background: var(--color-link);
+    color: var(--color-background);
+    font: 700 1rem var(--font-body);
+    text-decoration: none;
+    cursor: pointer;
+    box-shadow:
+      inset 0 -0.45rem 0 #0005,
+      0 3px 0 #0003;
+
+    &:active {
+      padding-block: 1.1rem 0.9rem;
+      box-shadow: inset 0 -2px 0 #0005;
+    }
+  }
+
+  :is(.site-identity, .site-rights) {
+    width: 100%;
+    max-width: var(--content-width, 72rem);
+    margin-inline: auto;
+    padding: 1.25rem calc(var(--spacing-unit) * 6);
+    color: var(--color-text-muted);
+  }
+
+  main + :is(.site-identity, .site-rights) {
+    max-width: none;
+    padding: 2rem var(--look-gutter) 1.25rem;
+    background: var(--look-stripes) top / 100% 0.75rem no-repeat;
+  }
+
+  /* On a wide window, the page is a control panel: the menu is a row of keys, and the modules are in a rack. */
+  @media (min-width: 56.25rem) {
+    .site-header .site-header-inner {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr);
+      padding-block: 1rem 0.75rem;
+    }
+
+    .site-header nav {
+      display: grid;
+      grid-auto-flow: column;
+      grid-auto-columns: 1fr;
+      gap: 0.5rem;
+
+      a {
+        justify-content: center;
+        min-height: 3.25rem;
+        border: 1px solid var(--look-shade);
+        border-radius: 0.4rem;
+        background: var(--color-surface);
+        box-shadow:
+          inset 2px 2px 0 var(--look-light),
+          inset -2px -5px 0 var(--look-shade);
+
+        &[aria-current] {
+          box-shadow: inset 0 -3px 0 var(--color-accent);
+          text-decoration: none;
+        }
+      }
+    }
+
+    main:has(> .neon-sign:first-child) {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+      column-gap: 4rem;
+      align-content: start;
+
+      > * {
+        grid-column: 1 / -1;
+      }
+    }
+
+    /* The shadow is the color of the first screen, from one side of the window to the other. */
+    main > .neon-sign:first-child {
+      grid-column: 1;
+      width: auto;
+      height: auto;
+      min-height: 25rem;
+      margin: 0;
+      box-shadow: 0 0 0 100vmax var(--look-field);
+      clip-path: inset(0 -100vmax);
+    }
+
+    main > .neon-sign:first-child + .hero {
+      position: relative;
+      grid-column: 2;
+      grid-row: 1;
+      align-self: center;
+      margin: 0;
+      padding-block: 3rem;
+      text-align: start;
+
+      p {
+        margin-inline: 0;
+      }
+
+      h1 {
+        font-size: min(var(--font-size-h1, 2em), 3.7vw, 2.9rem);
+      }
+    }
+
+    .hero:has(> .hero-image) {
+      width: auto;
+      margin-inline: 0;
+      padding: 2.5rem;
+      border: 1.4rem solid color-mix(in oklab, var(--color-surface) 82%, var(--color-text));
+      border-radius: 1.6rem;
+      grid-template-columns: minmax(0, 6fr) minmax(0, 5fr);
+    }
+
+    .hero-text > h1 {
+      font-size: min(var(--font-size-h1, 2em), 3.7vw, 2.7rem);
+    }
+
+    .card-grid {
+      grid-template-columns: minmax(0, 1fr);
+      gap: 0.625rem;
+    }
+
+    .card-grid > .card {
+      display: grid;
+      grid-template-columns: 1rem 15rem minmax(0, 1fr) max-content;
+      gap: 0.25rem 1.25rem;
+      align-items: baseline;
+      padding: 1.25rem 1.5rem;
+
+      &::before {
+        align-self: center;
+      }
+
+      &:has(> .card-image) {
+        grid-template-columns: 15rem minmax(0, 1fr) max-content;
+      }
+
+      > .card-image {
+        grid-column: 1 / -1;
+      }
+    }
+  }
+}

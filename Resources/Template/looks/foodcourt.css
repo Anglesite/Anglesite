@@ -1,0 +1,286 @@
+/* Food Court: brush marks, squiggles and confetti from a 1990s mall table.
+   Website ▸ Apply a Theme… replaces this file, so put your own rules in global.css.
+
+   Colors, fonts and sizes are the values in global.css, and light and dark mode come with them. The
+   first line below makes each rule stronger than the same one in global.css or in a component. */
+:root:root body {
+  --look-yellow: oklch(from var(--color-accent) 0.85 0.17 calc(h + 58));
+  --look-field: color-mix(in oklab, var(--look-yellow) 26%, var(--color-background));
+  --look-confetti:
+    radial-gradient(circle, var(--color-accent) 0 4px, transparent 5px) 14px 6px / 64px 40px,
+    radial-gradient(circle, var(--color-primary) 0 6px, transparent 7px) 40px 22px / 88px 44px,
+    linear-gradient(58deg, transparent 44%, #1f1b3d 44% 56%, transparent 56%) 6px 20px / 52px 22px, var(--look-yellow);
+  --look-gutter: max(var(--spacing-unit) * 6, 50vw - var(--content-width, 72rem) / 2 + var(--spacing-unit) * 6);
+  overflow-x: clip;
+
+  @media (prefers-color-scheme: dark) {
+    --look-field: color-mix(in oklab, var(--color-link) 11%, var(--color-background));
+  }
+
+  h1,
+  h2,
+  h3 {
+    font-weight: 400;
+    text-wrap: balance;
+  }
+
+  /* A long word, such as "Photographers", fits on a small phone. */
+  h1 {
+    font-size: min(var(--font-size-h1, 2em), calc((100vw - 4rem) / 6.9));
+    overflow-wrap: break-word;
+    color: var(--color-link);
+    line-height: 1.04;
+  }
+
+  .site-header {
+    &::after {
+      content: none;
+    }
+
+    .site-header-inner .site-header-name {
+      font-weight: 400;
+      font-size: 1.7rem;
+    }
+
+    nav a {
+      color: var(--color-text);
+      font-family: var(--font-body);
+      font-weight: 700;
+    }
+  }
+
+  /* The sign on the wall becomes brush marks and squiggles. */
+  .neon-sign {
+    height: clamp(15rem, 40vw, 25rem);
+    background:
+      url("/images/theme/foodcourt.svg") center / auto calc(100% - 2.5rem) no-repeat,
+      var(--look-field);
+
+    svg {
+      display: none;
+    }
+
+    &::after {
+      content: none;
+    }
+
+    @media (prefers-color-scheme: dark) {
+      background-image: url("/images/theme/foodcourt-dark.svg");
+    }
+  }
+
+  /* A strip of confetti closes the first screen. */
+  .neon-sign + .hero {
+    padding-block-start: 2.5rem;
+  }
+
+  main:has(> .hero:first-child > .hero-image) {
+    padding-block-start: 0;
+  }
+
+  .hero:has(> .hero-image) {
+    width: 100vw;
+    margin-inline: calc(50% - 50vw);
+    padding: 2.5rem var(--look-gutter) 5rem;
+    background: var(--look-field);
+    position: relative;
+  }
+
+  .hero:has(> .hero-image)::after {
+    content: "";
+    position: absolute;
+    inset: auto 0 0;
+    height: 2.75rem;
+    background: var(--look-confetti);
+  }
+
+  .hero-image {
+    overflow: clip;
+    margin: 0.875rem 1.1rem 1rem;
+    border: 4px solid var(--color-text);
+    border-radius: 0.625rem;
+    box-shadow:
+      -1rem 1rem 0 var(--look-yellow),
+      1rem -0.875rem 0 -2px var(--color-link);
+
+    img {
+      aspect-ratio: 1.15;
+      border-radius: 0;
+    }
+  }
+
+  .hero-image:not(:where(.true-colors, .true-colors *, :has(.true-colors))) {
+    img {
+      filter: saturate(1.45) contrast(1.12);
+
+      @media (prefers-color-scheme: dark) {
+        filter: saturate(1.35) contrast(1.08) brightness(0.92);
+      }
+    }
+  }
+
+  /* A dry brush goes under each heading. */
+  :is(main, .section, .e-content, .call-to-action) > h2 {
+    width: fit-content;
+    padding-block-end: 1rem;
+    background: repeating-linear-gradient(var(--color-accent) 0 3px, transparent 3px 4.5px) bottom / 100% 0.75rem
+      no-repeat;
+  }
+
+  :is(.card, .embed-card, .blog-posts li) {
+    border: 3px solid var(--color-text);
+    border-radius: 0.875rem;
+  }
+
+  .card {
+    padding: 2.5rem 1.4rem 1.4rem;
+    background:
+      linear-gradient(var(--look-stripe, var(--look-yellow)) 0 0) top / 100% 1.25rem no-repeat,
+      var(--color-surface);
+    overflow: clip;
+
+    &:nth-child(3n + 2) {
+      --look-stripe: var(--color-accent);
+    }
+
+    &:nth-child(3n) {
+      --look-stripe: var(--color-link);
+    }
+  }
+
+  .card-image {
+    inline-size: calc(100% + 2.8rem);
+    margin: -1.25rem -1.4rem 0;
+    border-radius: 0;
+  }
+
+  .card--link:has(.card-link:focus-visible) {
+    outline-offset: -4px;
+  }
+
+  .under-construction img {
+    border-radius: 0.5rem;
+  }
+
+  .call-to-action {
+    padding: 2rem;
+    border: 3px solid var(--color-text);
+    border-radius: 1.1rem;
+    background: var(--look-field);
+  }
+
+  :is(.button, .booking-button, .buy-button, .paddle-checkout-button, .newsletter-form button, .contact-form button) {
+    padding: 0.8rem 1.6rem;
+    border: 0;
+    border-radius: 0.5rem;
+    background: var(--color-link);
+    color: var(--color-background);
+    font: 700 1rem var(--font-body);
+    text-decoration: none;
+    cursor: pointer;
+    border: 3px solid var(--color-text);
+    transform: skewX(-9deg);
+  }
+
+  :is(.site-identity, .site-rights) {
+    width: 100%;
+    max-width: var(--content-width, 72rem);
+    margin-inline: auto;
+    padding: 1.25rem calc(var(--spacing-unit) * 6);
+    color: var(--color-text-muted);
+  }
+
+  main + :is(.site-identity, .site-rights) {
+    max-width: none;
+    padding-inline: var(--look-gutter);
+    border-block-start: 3px solid var(--color-text);
+  }
+
+  /* On a wide window, the menu is on a stripe, and the trays step down. */
+  @media (min-width: 56.25rem) {
+    .site-header nav {
+      padding-inline: 1.9rem;
+      border: 3px solid var(--color-text);
+      border-block-end: 0.55rem solid var(--look-yellow);
+      background: var(--color-surface);
+      transform: skewX(-9deg);
+    }
+
+    main:has(> .neon-sign:first-child) {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+      column-gap: 3rem;
+      align-content: start;
+
+      > * {
+        grid-column: 1 / -1;
+      }
+    }
+
+    /* The shadow is the color of the first screen, from one side of the window to the other. */
+    main > .neon-sign:first-child {
+      grid-column: 2;
+      width: auto;
+      height: auto;
+      min-height: 27rem;
+      margin: 0;
+      box-shadow: 0 0 0 100vmax var(--look-field);
+      clip-path: inset(0 -100vmax);
+    }
+
+    main > .neon-sign:first-child + .hero {
+      position: relative;
+      grid-column: 1;
+      grid-row: 1;
+      align-self: center;
+      margin: 0;
+      padding-block: 3rem;
+      text-align: start;
+
+      p {
+        margin-inline: 0;
+      }
+
+      h1 {
+        font-size: min(var(--font-size-h1, 2em), 5.9vw, 4.3rem);
+      }
+    }
+
+    .hero:has(> .hero-image) {
+      grid-template-columns: minmax(0, 7fr) minmax(0, 6fr);
+    }
+
+    .hero-text > h1 {
+      font-size: min(var(--font-size-h1, 2em), 7vw, 4.9rem);
+    }
+
+    .card-grid {
+      grid-template-columns: repeat(auto-fit, minmax(15rem, 1fr));
+      align-items: start;
+      gap: 1.6rem;
+    }
+
+    .card-grid > .card {
+      &:nth-child(3n + 2) {
+        margin-block-start: 2.2rem;
+      }
+
+      &:nth-child(3n) {
+        margin-block-start: 4.4rem;
+      }
+
+      &:only-child {
+        max-width: none;
+      }
+    }
+
+    .call-to-action {
+      text-align: end;
+
+      > * {
+        justify-content: flex-end;
+        margin-inline-start: auto;
+      }
+    }
+  }
+}

@@ -51,8 +51,9 @@ One screen (fixed 720×480 sheet; footer **Cancel / Create**):
 - **Right: the grid** — title **"Choose a Template"**; theme cards filtered to the selected
   category. On Blank the styles appear under headings: **Digital** (Cyberpunk, Glassmorphism),
   **Clean and clear** (Formal / Technical, Structured / Conceptual, Blank CSS), **Warm and lively**
-  (3D Corporate Memphis, Friendly / Approachable, Playful / Expressive) and **1900 to 1979** (Arts and
-  Crafts, Raygun Gothic, Atompunk, Space Age, Hippie, Brutalism). Each card
+  (3D Corporate Memphis, Friendly / Approachable, Playful / Expressive), **1900 to 1979** (Arts and
+  Crafts, Raygun Gothic, Atompunk, Space Age, Hippie, Brutalism) and **1980s and 1990s** (Cassette
+  Futurism, Silicon Dreams, Global Village Coffeehouse, Old Web, Food Court). Each card
   is a picture of the theme's page with name + description; in dark mode it is the dark page.
   "Cyberpunk" is pre-selected. The search field keeps the themes that have each word in their name,
   description or purpose. The selected theme is always one of the results (search for "kids": Playful /

@@ -105,6 +105,7 @@ struct ThemeCatalogTests {
         #expect(catalog.offeredForExistingSite.map(\.id) == [
             "neon", "memphis", "glass", "formal", "structured", "friendly", "playful", "blank-css",
             "craftsman", "raygun", "atompunk", "spaceage", "hippie", "brutalism",
+            "cassette", "silicon", "coffeehouse", "oldweb", "foodcourt",
         ])
         #expect(catalog.offered.filter { $0.pack != nil }.count == 5)
         for id in ["classic", "elegant", "warm", "bold", "community", "studio", "coastal", "minimal"] {
@@ -161,7 +162,7 @@ struct ThemeCatalogTests {
     // DRIFT GUARD: decode the REAL bundled themes.json from the in-repo template.
     @Test func realThemesFileParsesToCompleteThemes() throws {
         let themes = try ThemeCatalog.parse(themesJSON: Data(contentsOf: Self.realThemesURL()))
-        #expect(themes.count == 27, "expected 22 built-in themes + 5 ported packs (astrowind, starfolio, cactus, astropaper, astroplate)")
+        #expect(themes.count == 32, "expected 27 built-in themes + 5 ported packs (astrowind, starfolio, cactus, astropaper, astroplate)")
         // A duplicate id would silently collide in theme(id:)'s first{} lookup (and in the
         // template's Object.fromEntries) — enforce uniqueness at the source.
         let ids = themes.map(\.id)

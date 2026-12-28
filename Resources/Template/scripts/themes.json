@@ -676,6 +676,273 @@
     }
   },
   {
+    "id": "cassette",
+    "displayName": "Cassette Futurism",
+    "description": "Beige plastic, big keys and a small screen from 1982",
+    "bestFor": [
+      "electronics",
+      "repair",
+      "podcast",
+      "1980s"
+    ],
+    "group": "nineties",
+    "thumbnail": "looks/thumbnails/cassette.webp",
+    "thumbnailDark": "looks/thumbnails/cassette-dark.webp",
+    "look": "looks/cassette.css",
+    "fonts": [
+      {
+        "family": "Michroma",
+        "weight": "400 700",
+        "file": "public/fonts/Michroma.woff2",
+        "license": "public/fonts/Michroma-OFL.txt"
+      },
+      {
+        "family": "Share Tech Mono",
+        "weight": "400 700",
+        "file": "public/fonts/ShareTechMono.woff2",
+        "license": "public/fonts/ShareTechMono-OFL.txt"
+      }
+    ],
+    "images": [
+      "public/images/theme/cassette.svg"
+    ],
+    "vars": {
+      "color-primary": "#7a2f12",
+      "color-accent": "#a53d0c",
+      "color-background": "#e4dcc8",
+      "color-surface": "#f0eadb",
+      "color-text": "#26221b",
+      "color-text-muted": "#4f483b",
+      "color-link-dark": "#ffb347",
+      "dark-color-primary": "#ffb347",
+      "dark-color-accent": "#ffb347",
+      "dark-color-background": "#14120e",
+      "dark-color-surface": "#1f1c16",
+      "dark-color-text": "#ffd9a0",
+      "dark-color-text-muted": "#d9ad70",
+      "font-heading": "Michroma, system-ui, -apple-system, sans-serif",
+      "font-body": "'Share Tech Mono', ui-monospace, monospace",
+      "radius-sm": "0.25rem",
+      "radius-md": "0.5rem",
+      "radius-lg": "0.75rem",
+      "font-size-body": "1.125rem",
+      "font-size-h1": "clamp(1.6rem, 0.82rem + 3.11vw, 3rem)",
+      "font-size-h2": "clamp(1.15rem, 0.9rem + 1vw, 1.6rem)",
+      "content-width": "70rem"
+    }
+  },
+  {
+    "id": "silicon",
+    "displayName": "Silicon Dreams",
+    "description": "Chrome balls and checkered floors from early computer graphics",
+    "bestFor": [
+      "software",
+      "consulting",
+      "museum",
+      "1980s"
+    ],
+    "group": "nineties",
+    "thumbnail": "looks/thumbnails/silicon.webp",
+    "thumbnailDark": "looks/thumbnails/silicon-dark.webp",
+    "look": "looks/silicon.css",
+    "fonts": [
+      {
+        "family": "Libre Bodoni",
+        "weight": "400 700",
+        "file": "public/fonts/LibreBodoni.woff2",
+        "license": "public/fonts/LibreBodoni-OFL.txt"
+      }
+    ],
+    "images": [
+      "public/images/theme/silicon.webp"
+    ],
+    "vars": {
+      "color-primary": "#2b2f9e",
+      "color-accent": "#93246b",
+      "color-background": "#f3f1f7",
+      "color-surface": "#ffffff",
+      "color-text": "#17152b",
+      "color-text-muted": "#4c4966",
+      "color-link-dark": "#b0b8ff",
+      "dark-color-primary": "#b0b8ff",
+      "dark-color-accent": "#ff9fd2",
+      "dark-color-background": "#0c0a1f",
+      "dark-color-surface": "#1a1737",
+      "dark-color-text": "#f5f2ff",
+      "dark-color-text-muted": "#c4bfe0",
+      "font-heading": "'Libre Bodoni', Georgia, serif",
+      "font-body": "'Libre Bodoni', Georgia, serif",
+      "radius-sm": "2px",
+      "radius-md": "0px",
+      "radius-lg": "0px",
+      "font-size-body": "1.125rem",
+      "font-size-h1": "clamp(2.4rem, 1.18rem + 4.89vw, 4.6rem)",
+      "font-size-h2": "clamp(1.6rem, 1.21rem + 1.56vw, 2.3rem)",
+      "content-width": "70rem"
+    }
+  },
+  {
+    "id": "coffeehouse",
+    "displayName": "Global Village Coffeehouse",
+    "description": "Woodcut suns, swirls and earth colors from the 1990s coffee shop",
+    "bestFor": [
+      "cafe",
+      "bakery",
+      "bookstore",
+      "1990s"
+    ],
+    "group": "nineties",
+    "thumbnail": "looks/thumbnails/coffeehouse.webp",
+    "thumbnailDark": "looks/thumbnails/coffeehouse-dark.webp",
+    "look": "looks/coffeehouse.css",
+    "fonts": [
+      {
+        "family": "Londrina Solid",
+        "weight": "400 700",
+        "file": "public/fonts/LondrinaSolid.woff2",
+        "license": "public/fonts/LondrinaSolid-OFL.txt"
+      },
+      {
+        "family": "Londrina Solid",
+        "weight": "800 900",
+        "file": "public/fonts/LondrinaSolid-Black.woff2",
+        "license": "public/fonts/LondrinaSolid-OFL.txt"
+      },
+      {
+        "family": "Cabin",
+        "weight": "400 700",
+        "file": "public/fonts/Cabin.woff2",
+        "license": "public/fonts/Cabin-OFL.txt"
+      }
+    ],
+    "images": [
+      "public/images/theme/coffeehouse.svg"
+    ],
+    "vars": {
+      "color-primary": "#1c5f5a",
+      "color-accent": "#a83a1b",
+      "color-background": "#f6ead0",
+      "color-surface": "#fff7e4",
+      "color-text": "#2a170c",
+      "color-text-muted": "#5d432e",
+      "color-link-dark": "#7fd0c2",
+      "dark-color-primary": "#7fd0c2",
+      "dark-color-accent": "#f59a63",
+      "dark-color-background": "#2a170f",
+      "dark-color-surface": "#3b2317",
+      "dark-color-text": "#fdf0d8",
+      "dark-color-text-muted": "#e0c7a4",
+      "font-heading": "'Londrina Solid', system-ui, -apple-system, sans-serif",
+      "font-body": "Cabin, system-ui, -apple-system, sans-serif",
+      "radius-sm": "0.75rem",
+      "radius-md": "1rem",
+      "radius-lg": "1.75rem",
+      "font-size-body": "1.125rem",
+      "font-size-h1": "clamp(2.9rem, 1.51rem + 5.56vw, 5.4rem)",
+      "font-size-h2": "clamp(2rem, 1.44rem + 2.22vw, 3rem)",
+      "content-width": "70rem"
+    }
+  },
+  {
+    "id": "oldweb",
+    "displayName": "Old Web",
+    "description": "A home page from 1996: tiles, ridges, blue links and pixel art",
+    "bestFor": [
+      "fan-site",
+      "hobby",
+      "personal",
+      "1990s"
+    ],
+    "group": "nineties",
+    "thumbnail": "looks/thumbnails/oldweb.webp",
+    "thumbnailDark": "looks/thumbnails/oldweb-dark.webp",
+    "look": "looks/oldweb.css",
+    "images": [
+      "public/images/theme/oldweb.webp"
+    ],
+    "vars": {
+      "color-primary": "#0000cc",
+      "color-accent": "#b00000",
+      "color-background": "#ffffff",
+      "color-surface": "#ececec",
+      "color-text": "#000000",
+      "color-text-muted": "#3d3d3d",
+      "color-link-dark": "#7fd4ff",
+      "dark-color-primary": "#7fd4ff",
+      "dark-color-accent": "#ffe14d",
+      "dark-color-background": "#000022",
+      "dark-color-surface": "#14143c",
+      "dark-color-text": "#ffffff",
+      "dark-color-text-muted": "#d5d5ff",
+      "font-heading": "'Times New Roman', Tinos, serif",
+      "font-body": "'Times New Roman', Tinos, serif",
+      "radius-sm": "0px",
+      "radius-md": "0px",
+      "radius-lg": "0px",
+      "font-size-body": "1.125rem",
+      "font-size-h1": "clamp(2.1rem, 1.49rem + 2.44vw, 3.2rem)",
+      "font-size-h2": "clamp(1.4rem, 1.18rem + 0.89vw, 1.8rem)",
+      "content-width": "51rem"
+    }
+  },
+  {
+    "id": "foodcourt",
+    "displayName": "Food Court",
+    "description": "Brush marks, squiggles and confetti from a 1990s mall table",
+    "bestFor": [
+      "food-truck",
+      "kids",
+      "shop",
+      "1990s"
+    ],
+    "group": "nineties",
+    "thumbnail": "looks/thumbnails/foodcourt.webp",
+    "thumbnailDark": "looks/thumbnails/foodcourt-dark.webp",
+    "look": "looks/foodcourt.css",
+    "fonts": [
+      {
+        "family": "Knewave",
+        "weight": "400 700",
+        "file": "public/fonts/Knewave.woff2",
+        "license": "public/fonts/Knewave-OFL.txt"
+      },
+      {
+        "family": "Lexend",
+        "weight": "400 700",
+        "file": "public/fonts/Lexend.woff2",
+        "license": "public/fonts/Lexend-OFL.txt"
+      }
+    ],
+    "images": [
+      "public/images/theme/foodcourt.svg",
+      "public/images/theme/foodcourt-dark.svg"
+    ],
+    "vars": {
+      "color-primary": "#3a3fb8",
+      "color-accent": "#d6322b",
+      "color-background": "#fffaf0",
+      "color-surface": "#ffffff",
+      "color-text": "#1f1b3d",
+      "color-text-muted": "#524d74",
+      "color-link-dark": "#a9b4ff",
+      "dark-color-primary": "#a9b4ff",
+      "dark-color-accent": "#ff8d7e",
+      "dark-color-background": "#1a1736",
+      "dark-color-surface": "#29244f",
+      "dark-color-text": "#fff8ec",
+      "dark-color-text-muted": "#cfc8ea",
+      "font-heading": "Knewave, system-ui, -apple-system, sans-serif",
+      "font-body": "Lexend, system-ui, -apple-system, sans-serif",
+      "radius-sm": "0.5rem",
+      "radius-md": "0.875rem",
+      "radius-lg": "1.1rem",
+      "font-size-body": "1.0625rem",
+      "font-size-h1": "clamp(2.5rem, 1.17rem + 5.33vw, 4.9rem)",
+      "font-size-h2": "clamp(1.8rem, 1.24rem + 2.22vw, 2.8rem)",
+      "content-width": "70rem"
+    }
+  },
+  {
     "id": "classic",
     "displayName": "Classic",
     "description": "Traditional, trustworthy, professional",

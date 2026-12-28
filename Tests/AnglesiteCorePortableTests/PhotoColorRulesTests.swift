@@ -115,8 +115,8 @@ struct PhotoColorRulesTests {
             }
         }
         #expect(treated.sorted() == [
-            "atompunk", "brutalism", "craftsman", "formal", "friendly", "glass", "hippie", "memphis", "neon", "playful",
-            "raygun", "spaceage", "structured",
+            "atompunk", "brutalism", "cassette", "coffeehouse", "craftsman", "foodcourt", "formal", "friendly", "glass",
+            "hippie", "memphis", "neon", "oldweb", "playful", "raygun", "silicon", "spaceage", "structured",
         ])
     }
 
