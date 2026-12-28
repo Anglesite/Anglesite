@@ -1,3 +1,4 @@
+#if os(macOS)
 import AppIntents
 import AnglesiteCore
 import Foundation
@@ -6,7 +7,8 @@ import Foundation
 /// site's kind. It needs no Apple Intelligence, because it reads the text that ships in the app.
 ///
 /// Not registered in `AnglesiteShortcuts`, for the reason that `ReviewCopyIntent` gives: the phrases
-/// are all in use. It is in the Shortcuts app.
+/// are all in use. It is in the Shortcuts app, on the Mac only: the app for iPhone and iPad has no
+/// help book.
 public struct SiteHelpIntent: AppIntent {
     /// Action name in the Shortcuts library.
     public static let title: LocalizedStringResource = "Get Help with a Site"
@@ -30,18 +32,23 @@ public struct SiteHelpIntent: AppIntent {
 
     /// Returns the steps as text for the next action of a Shortcut, and as the dialog.
     public func perform() async throws -> some IntentResult & ProvidesDialog & ReturnsValue<String> {
-        let answer = answer(book: SiteHelpTopics.book())
+        let answer = await answer(book: SiteHelpTopics.book())
         return .result(value: answer, dialog: IntentDialog(stringLiteral: answer))
     }
 
     /// The answer from this book. Tests pass a book of their own.
-    func answer(book: URL?) -> String {
+    func answer(book: URL?) async -> String {
         // `SiteEntity.directory` is the package, not its `Source/` folder. See `ReviewCopyIntent`.
         guard let package = site.directory else {
             return ContentHelpDialogs.siteFolderUnavailable(siteName: site.displayName)
         }
-        guard let book, let help = try? SiteHelpTopics.load(forSiteAt: AnglesitePackage(url: package).sourceURL, book: book)
-        else { return ContentHelpDialogs.helpUnavailable }
-        return help.answer(to: question)
+        do {
+            guard let book else { throw CocoaError(.fileNoSuchFile) }
+            return try SiteHelpTopics.load(forSiteAt: AnglesitePackage(url: package).sourceURL, book: book).answer(to: question)
+        } catch {
+            await LogCenter.shared.append(source: "help", stream: .stderr, text: "couldn't read the help topics: \(error)")
+            return ContentHelpDialogs.helpUnavailable
+        }
     }
 }
+#endif

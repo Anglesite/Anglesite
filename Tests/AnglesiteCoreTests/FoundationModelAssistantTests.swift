@@ -181,7 +181,7 @@ struct FoundationModelAssistantTests {
         defer { try? FileManager.default.removeItem(at: site) }
         try "SITE_KIND=food-truck\n".write(to: site.appendingPathComponent(".site-config"), atomically: true, encoding: .utf8)
         let context = AssistantContext(siteID: "site-1", siteDirectory: site)
-        #expect(FoundationModelAssistant.instructions(for: context, includePageContext: false).contains("food truck"))
+        #expect(FoundationModelAssistant.instructions(for: context, includePageContext: false).lowercased().contains("food truck"))
     }
 
     // MARK: WYSIWYG rewrite tool (#1227 PR 2) — no model required

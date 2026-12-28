@@ -15,14 +15,14 @@ struct SiteHelpTopicsTests {
         let steps = #""steps": ["Choose Page ▸ New Page….", "Fill in the table."]"#
         try """
             {"topics": [
-              {"title": "Show what you bake, and the price", "words": ["price", "menu"], \(steps),
+              {"task": "prices", "title": "Show what you bake, and the price", "words": ["price", "menu"], \(steps),
                "example": {"title": "Menu", "lines": ["Country loaf: your price, Each day"]}},
-              {"title": "Say when you are closed", "words": ["closed", "holiday"], \(steps),
+              {"task": "notice", "title": "Say when you are closed", "words": ["closed", "holiday"], \(steps),
                "example": {"title": "Closed for Thanksgiving", "lines": ["We bake again on Friday."]}},
-              {"title": "Ask for donations", "words": ["donation"], \(steps)}
+              {"task": "donate", "title": "Ask for donations", "words": ["donation"], \(steps)}
             ]}
             """.write(to: topics.appendingPathComponent("bakery.json"), atomically: true, encoding: .utf8)
-        try #"{"topics": [{"title": "Show your products and prices", "words": ["price"], \#(steps)}]}"#
+        try #"{"topics": [{"task": "prices", "title": "Show your products and prices", "words": ["price"], \#(steps)}]}"#
             .write(to: topics.appendingPathComponent("general.json"), atomically: true, encoding: .utf8)
         try config?.write(to: site.appendingPathComponent(".site-config"), atomically: true, encoding: .utf8)
         try body(site, root.appendingPathComponent("Anglesite.help"))
@@ -58,6 +58,8 @@ struct SiteHelpTopicsTests {
         ("we close for the holidays", "Say when you are closed"),
         ("thanksgiving", "Say when you are closed"),
         ("I want a donation button", "Ask for donations"),
+        ("How do I let people see the menus?", "Show what you bake, and the price"),
+        ("our pricing", "Show what you bake, and the price"),
     ])
     func finds(question: String, title: String) throws {
         try withBook(site: "SITE_KIND=bakery\n") { site, book in
@@ -66,7 +68,7 @@ struct SiteHelpTopicsTests {
         }
     }
 
-    @Test("names the topics when none fits", arguments: ["", "How do I do it on my site?", "What is a galaxy?"])
+    @Test("names the topics when none fits", arguments: ["", "How do I do it on my site?", "What is a galaxy?", "How do I delete a price?"])
     func namesTheTopics(question: String) throws {
         try withBook(site: "SITE_KIND=bakery\n") { site, book in
             let help = try SiteHelpTopics.load(forSiteAt: site, book: book)

@@ -33,10 +33,14 @@ public struct SiteHelpTool: Tool, Sendable {
         self.book = book
     }
 
-    /// The best topic's steps and example, or the topics that the help has.
+    /// The closest topic's steps and example, or the topics that the help has. The search compares words,
+    /// so the result tells the model to check that the topic fits.
     public func call(arguments: Arguments) async throws -> String {
         do {
-            return try SiteHelpTopics.load(forSiteAt: siteDirectory, book: book).answer(to: arguments.question)
+            let help = try SiteHelpTopics.load(forSiteAt: siteDirectory, book: book)
+            let answer = help.answer(to: arguments.question)
+            guard help.topic(for: arguments.question) != nil else { return answer }
+            return "Closest help topic. If it doesn't fit the question, say that the help has no steps for it.\n" + answer
         } catch {
             await LogCenter.shared.append(source: "help", stream: .stderr, text: "couldn't read the help topics: \(error)")
             return "The help can't be read. Tell the user to choose Help ▸ Anglesite Help."

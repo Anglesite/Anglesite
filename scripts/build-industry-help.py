@@ -331,9 +331,9 @@ def pages(kinds_file, tasks_file, groups, industries, lproj=LPROJ):
     return result
 
 
-def topic(title, task, item=None):
+def topic(title, task_id, task, item=None):
     """One task as plain text, with an example where there is one."""
-    result = {"title": title, "words": task["words"], "steps": [re.sub(r"\*\*|`", "", step) for step in task["steps"]]}
+    result = {"task": task_id, "title": title, "words": task["words"], "steps": [re.sub(r"\*\*|`", "", step) for step in task["steps"]]}
     if item:
         example_ = item["example"]
         lines = ["%s: %s" % (row[0], ", ".join(row[1:])) for row in example_["rows"]] if "rows" in example_ else example_["lines"]
@@ -347,11 +347,11 @@ def topics(kinds_file, tasks_file, groups, industries):
     tasks, general = tasks_file["tasks"], tasks_file["general"]
 
     def rest(used, words):
-        return [topic(fill(task["title"], {**general, **words}), task) for task_id, task in tasks.items() if task_id not in used]
+        return [topic(fill(task["title"], {**general, **words}), task_id, task) for task_id, task in tasks.items() if task_id not in used]
     result = {"topics/general.json": {"topics": rest(set(), {})}}
     for kind in kinds_file["kinds"]:
         help_text = merged(kind, groups, industries)
-        own = [topic(fill(item.get("title", tasks[item["task"]]["title"]), help_text), tasks[item["task"]], item)
+        own = [topic(fill(item.get("title", tasks[item["task"]]["title"]), help_text), item["task"], tasks[item["task"]], item)
                for item in help_text["tasks"]]
         words = {"customers": help_text["customers"]}
         result["topics/%s.json" % kind["id"]] = {
@@ -362,6 +362,7 @@ def topics(kinds_file, tasks_file, groups, industries):
 def main():
     parser = argparse.ArgumentParser(description="Build the industry pages of the Help Book.")
     parser.add_argument("--check", action="store_true", help="check the data and write nothing")
+    parser.add_argument("--topics", type=Path, metavar="FOLDER", help="write only the topics, to this folder")
     options = parser.parse_args()
     data = load()
     problems = check(*data)
@@ -371,6 +372,11 @@ def main():
     built = pages(*data)
     if options.check:
         print("OK: %d pages from the industry help data." % len(built))
+        return 0
+    if options.topics:
+        options.topics.mkdir(parents=True, exist_ok=True)
+        for name, text in topics(*data).items():
+            (options.topics / Path(name).name).write_text(text, encoding="utf-8")
         return 0
     for folder in ("industry", "tasks", "topics"):
         shutil.rmtree(LPROJ / folder, ignore_errors=True)

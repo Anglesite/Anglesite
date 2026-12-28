@@ -11,6 +11,7 @@
         "cost",
         "charge",
         "fee",
+        "rate",
         "menu",
         "product",
         "service",
@@ -26,9 +27,17 @@
     "page": {
       "title": "Add a page that answers one question",
       "words": [
-        "page",
-        "information",
-        "text"
+        "new page",
+        "add page",
+        "make page",
+        "create page",
+        "need page",
+        "want page",
+        "write page",
+        "page about",
+        "page for",
+        "add text",
+        "add information"
       ],
       "steps": [
         "Choose **Page ▸ New Page…**, type the title and click **Create**.",
@@ -40,6 +49,7 @@
       "title": "Add photos of your work",
       "words": [
         "photo",
+        "photograph",
         "picture",
         "image",
         "gallery"
@@ -57,9 +67,10 @@
         "contact",
         "form",
         "message",
-        "email",
-        "question",
-        "reach"
+        "email me",
+        "email us",
+        "write to",
+        "question from"
       ],
       "steps": [
         "Choose **Website ▸ Add Integration…**, then **Contact Form**.",
@@ -74,8 +85,9 @@
         "booking",
         "appointment",
         "reservation",
-        "schedule",
-        "calendar"
+        "reserve",
+        "choose time",
+        "pick time"
       ],
       "steps": [
         "Make an account at Cal.com or Calendly, and set the times that you offer.",
@@ -92,8 +104,8 @@
         "hours",
         "holiday",
         "announcement",
-        "news",
-        "tell"
+        "announce",
+        "news"
       ],
       "steps": [
         "Choose **Page ▸ Collections ▸ New Collection…**. For **Type**, choose **Announcement**.",
@@ -108,10 +120,11 @@
         "event",
         "date",
         "calendar",
-        "show",
         "class",
         "concert",
-        "meeting"
+        "meeting",
+        "performance",
+        "gig"
       ],
       "steps": [
         "Choose **Page ▸ Collections ▸ New Collection…**. For **Type**, choose **Event**.",
@@ -126,7 +139,7 @@
         "post",
         "blog",
         "article",
-        "write"
+        "story"
       ],
       "steps": [
         "Choose **Page ▸ New Post…**, type the title and click **Create**.",
@@ -138,11 +151,12 @@
     "qr": {
       "title": "Print a code that opens your site",
       "words": [
-        "code",
-        "print",
+        "qr",
         "scan",
-        "sign",
-        "poster"
+        "poster",
+        "flyer",
+        "sticker",
+        "print code"
       ],
       "steps": [
         "Publish your site first. Then open the page that the code must show.",
@@ -156,10 +170,12 @@
       "title": "Let another person read it first",
       "words": [
         "draft",
-        "review",
-        "share",
         "approve",
-        "check"
+        "approval",
+        "proofread",
+        "check first",
+        "read first",
+        "look first"
       ],
       "steps": [
         "This works after you published your site to Cloudflare one time.",
@@ -174,10 +190,12 @@
       "words": [
         "sell",
         "buy",
-        "shop",
+        "online shop",
+        "online store",
         "payment",
         "pay",
-        "order"
+        "order",
+        "checkout"
       ],
       "steps": [
         "Make a payment link in your Stripe or Polar account.",
@@ -191,8 +209,8 @@
       "words": [
         "donation",
         "donate",
-        "give",
-        "gift"
+        "contribution",
+        "fundraiser"
       ],
       "steps": [
         "Make a payment link in your Stripe account, or a page at Liberapay or GitHub Sponsors.",

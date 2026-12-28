@@ -1,6 +1,7 @@
 // Tests/AnglesiteCoreTests/BrandVoiceGuidanceTests.swift
 import Testing
 import Foundation
+import AnglesiteTestSupport
 @testable import AnglesiteCore
 
 @Suite struct BrandVoiceGuidanceTests {
@@ -56,9 +57,11 @@ import Foundation
     }
 
     @Test(arguments: [
-        ("SITE_KIND=food-truck\n", "food truck"),
+        ("SITE_KIND=pr-agency\n", "PR agency"),
+        ("SITE_KIND=downloads\n", "Downloads"),
+        ("SITE_KIND=not-a-kind\n", "not a kind"),
         ("SITE_KIND=food-truck\nBUSINESS_TYPE=taco stand\n", "taco stand"),
-        ("BUSINESS_TYPE=\nSITE_KIND=bakery\n", "bakery"),
+        ("BUSINESS_TYPE=\nSITE_KIND=bakery\n", "Bakery"),
         ("SITE_NAME=Kettle\n", nil),
     ])
     func theKindSaysTheBusinessType(config: String, expected: String?) throws {
@@ -66,6 +69,20 @@ import Foundation
         try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: dir) }
         try config.write(to: dir.appendingPathComponent(".site-config"), atomically: true, encoding: .utf8)
-        #expect(SiteBusinessType.read(sourceDirectory: dir) == expected)
+        let template = try templateRoot()
+        #expect(SiteBusinessType.read(sourceDirectory: dir, template: { template }) == expected)
+    }
+
+    @Test func aKindFindsItsRowInTheTables() {
+        #expect(DesignAxesCatalog.defaults(forBusinessType: "Bakery") == DesignAxesCatalog.defaults(forBusinessType: "bakery"))
+        #expect(SocialPlatformCatalog.recommended(businessType: "Food truck").map(\.platform)
+            == SocialPlatformCatalog.recommended(businessType: "food-truck").map(\.platform))
+        #expect(SocialPlatformCatalog.recommended(businessType: "Café").map(\.platform)
+            == SocialPlatformCatalog.recommended(businessType: "cafe").map(\.platform))
+    }
+
+    @Test func aKindThatIsNoBusinessFitsTheSentence() {
+        let preamble = BrandVoiceGuidance.preamble(conventions: nil, businessType: "Downloads")
+        #expect(preamble?.contains("Kind of website: Downloads.") == true)
     }
 }

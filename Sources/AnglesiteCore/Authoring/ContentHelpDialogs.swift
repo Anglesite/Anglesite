@@ -29,7 +29,7 @@ public enum ContentHelpDialogs {
     }
 
     /// The help book isn't in this app, or can't be read.
-    public static let helpUnavailable = "Anglesite can't read its help here. On your Mac, open Anglesite and choose Help \u{25B8} Anglesite Help."
+    public static let helpUnavailable = "Anglesite can't read its help. Open Anglesite and choose Help \u{25B8} Anglesite Help."
 
     /// No post with the asked-for name exists. Nothing was read or written.
     public static func postNotFound(slug: String, siteName: String) -> String {
