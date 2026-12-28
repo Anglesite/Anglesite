@@ -4,18 +4,22 @@
 // with none of them shows one short line, never a sample.
 //
 // No microformat classes here: the site's h-card has these details (`Hcard.astro`), and a page
-// with two of them would have two owners.
+// with two of them would have two owners. Search engines get the details as schema.org data.
+import { Schema } from "astro-seo-schema";
 import { siteProfile } from "../lib/profile.ts";
-import { mergeDetails, visitInfo } from "../lib/visit.ts";
+import { localBusiness, mergeDetails, visitInfo } from "../lib/visit.ts";
 
 // Not eager: the About page can use this block too, and a module can't wait for itself.
 const about = Object.values(
   import.meta.glob<{ frontmatter?: Record<string, unknown> }>("../pages/about.{md,mdx}"),
 )[0];
-const { hours, address, directions, telephone, call } = visitInfo(mergeDetails((await about?.())?.frontmatter, siteProfile()));
+const details = mergeDetails((await about?.())?.frontmatter, siteProfile());
+const { hours, address, directions, telephone, call } = visitInfo(details);
+const business = localBusiness(details, new URL("/", Astro.site ?? Astro.url).href);
 const empty = hours.length === 0 && !address && !telephone;
 ---
 
+{business && <Schema item={business as any} />}
 {
   empty ? (
     <p>{import.meta.env.DEV

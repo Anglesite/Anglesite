@@ -7,8 +7,8 @@
  * and this projection can't drift from `content.config.ts`.
  *
  * Coverage mirrors the collections that exist today. `LocalBusiness` (the `businessProfile`
- * singleton, #388) and `Recipe` (no V-1 content type) are intentionally absent — wire them in
- * when those types land. `likes` emit no JSON-LD: a like is an interaction, not a CreativeWork
+ * singleton, #388) is in `visit.ts`, beside the block that shows the same details. `Recipe` (no V-1
+ * content type) is intentionally absent — wire it in when that type lands. `likes` emit no JSON-LD: a like is an interaction, not a CreativeWork
  * with a meaningful schema.org rich-result type.
  */
 import type {

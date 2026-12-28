@@ -51,16 +51,19 @@ test("events and business details build for visitors, with nothing made up", asy
     assert.match(await page("sitemap.xml"), /\/events\/</);
 
     assert.match(await page("visit/index.html"), /Our hours and address will be here soon\./);
+    assert.doesNotMatch(await page("visit/index.html"), /LocalBusiness/);
 
     const about = join(site, "src/pages/about.md");
     await writeFile(about, (await readFile(about, "utf8"))
-      .replace('streetAddress: ""', 'streetAddress: "12 Example Street"').replace("hours: []", 'hours: ["Saturday, 9 AM to 1 PM"]'));
+      .replace('"Your Business Name"', '"Juniper Table"').replace('streetAddress: ""', 'streetAddress: "12 Example Street"').replace("hours: []", 'hours: ["Saturday, 9 AM to 1 PM"]'));
     await rm(events, { recursive: true });
     build();
     const visit = await page("visit/index.html");
     assert.match(visit, /Saturday, 9 AM to 1 PM/);
     assert.match(visit, /href="https:\/\/maps\.apple\.com\/\?daddr=12%20Example%20Street"/);
     assert.doesNotMatch(visit, /here soon|Phone/);
+    assert.match(visit, /"@type":"LocalBusiness","name":"Juniper Table"/);
+    assert.match(visit, /"openingHours":\["Sa 09:00-13:00"\]/);
     const empty = await page("events/index.html");
     assert.match(empty, /Nothing is planned right now\./);
     assert.doesNotMatch(empty, /src\/content|Collections|Past events/);

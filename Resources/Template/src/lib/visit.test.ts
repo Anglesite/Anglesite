@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { mergeDetails, visitInfo } from "./visit.ts";
+import { localBusiness, mergeDetails, openingHours, visitInfo } from "./visit.ts";
 
 test("visitInfo leaves out what the owner left empty", () => {
   assert.deepEqual(visitInfo({ telephone: "", streetAddress: " ", hours: [], locality: "" }), {
@@ -32,4 +32,28 @@ test("the About page's fields win over the profile's, and its empty ones don't",
     mergeDetails({ telephone: "2", locality: "", hours: [""] }, { telephone: "1", locality: "Stockton", hours: ["Monday"] }),
     { telephone: "2", locality: "Stockton", hours: ["Monday"] },
   );
+});
+
+test("openingHours reads a clear line, and leaves out one that can mean two things", () => {
+  const lines = {
+    "Tuesday to Friday, 5 PM to 10 PM": "Tu-Fr 17:00-22:00",
+    "Mon-Fri 9:30am - 5pm": "Mo-Fr 09:30-17:00",
+    "Sat: 12 PM to 12 AM": "Sa 12:00-00:00",
+    "Thurs 9:00-17:00": "Th 09:00-17:00",
+    "Every day, 8 a.m. to 6 p.m.": "Mo-Su 08:00-18:00",
+  };
+  for (const [line, expected] of Object.entries(lines)) assert.equal(openingHours(line), expected, line);
+  for (const line of ["Mon-Fri 9-5", "Mon 5-10", "Fri 9 to 5 PM", "Sunday closed", "By appointment", "Mon 9 AM to 25 PM", "Mon 9:75-17:00", ""]) {
+    assert.equal(openingHours(line), undefined, line);
+  }
+});
+
+test("localBusiness needs a real name, and gives all the hours or none", () => {
+  const details = { name: "Juniper Table", streetAddress: "12 Example Street", locality: "Stockton", hours: ["Fri 5 PM to 10 PM", "Monday: closed"] };
+  const business = localBusiness(details, "https://example.com/");
+  assert.deepEqual(business?.openingHours, ["Fr 17:00-22:00"]);
+  assert.equal(business?.address && business.address.addressLocality, "Stockton");
+  assert.equal(localBusiness({ ...details, hours: [...details.hours, "Sat by chance"] }, "https://example.com/")?.openingHours, undefined);
+  for (const name of ["", "Your Business Name"]) assert.equal(localBusiness({ ...details, name }, "https://example.com/"), undefined);
+  assert.equal(localBusiness({ name: "Juniper Table" }, "https://example.com/"), undefined);
 });
