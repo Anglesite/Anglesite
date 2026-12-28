@@ -1,0 +1,68 @@
+# Help for each industry
+
+**Date:** 2026-12-27
+**Status:** current
+**Issue:** — (owner decision)
+
+The owner asked: "wherever possible the help files should be industry specific". A bakery, a plumber
+and a school have different first tasks, and different examples help them. This record says how the
+Help Book does that for the 183 kinds of the site starters, and why nobody writes 183 books.
+
+## Decision
+
+- **One help book.** It stays the classic Apple Help Book of the
+  [first design](2026-05-28-apple-help-design.md), with one more page for each industry. The app opens
+  the page of a site's kind with
+  [`openHelpAnchor(_:inBook:)`](https://developer.apple.com/documentation/appkit/nshelpmanager/openhelpanchor(_:inbook:)).
+- **Rejected: a help window in the app.** Each example on each page could follow the industry, but the
+  app would need its own window, history and
+  [search](https://developer.apple.com/documentation/appkit/nsuserinterfaceitemsearching). The data
+  is the same, so this can come later.
+- **General pages stay general.** An example for one industry is only on that industry's page.
+
+## Data
+
+`Resources/Anglesite.help/Contents/Resources/en.lproj/data/` has three files. They ship in the book, so
+the chat and Siri can read the same text later. A translation is a second `.lproj` with its own data.
+
+| File | What it holds |
+|---|---|
+| `help-tasks.json` | The steps of each task, written once. `**bold**` is the name of a control in the app. |
+| `help-groups.json` | 17 groups of industries, the same as the starters' groups. Each has its words, its tasks in order, an example for each task, and an official source for a rule. |
+| `help-industries.json` | Each industry: its name, its plural, its group, and any part of the group that it replaces. |
+
+`scripts/build-industry-help.py` makes the pages at build time. They are gitignored, like the search index.
+The ids are the ids of the starters' kinds.
+
+## Add an industry
+
+Add its id, `name`, `plural` and `group` to `help-industries.json`. Its page then has the help of its group.
+Add `tasks`, `ask`, `lead`, `customers`, `goods` or `check` only where its own text is better.
+
+## Search
+
+Industry pages have the ROBOTS value `ANCHORS`. Apple's guide says that such a page is
+[indexed for its anchors only](https://developer.apple.com/library/archive/documentation/Carbon/Conceptual/ProvidingUserAssitAppleHelp/authoring_help/authoring_help_book.html),
+so a search for "prices" finds the general task page one time and not 183 times. A search for "plumber" finds
+the page Help by industry.
+
+## What keeps the help true
+
+`scripts/test-build-industry-help.py` runs in CI's Help Book lane. It fails when:
+
+- an industry has no group, no plural or no page, or a group has no words, tasks or examples,
+- a step, or a menu path on a general page, names a command that the Mac app's code does not have,
+- a link to a rule goes to a host that is not on the list of official sources,
+- a sentence has more than 25 words, or a dash.
+
+It can't see that a command moved to a different menu. The text describes only features that are on main: hours and
+address, and a phone number on a page, come when the starters ship them. A page never states a rule of law, tax,
+health or licensing. It names the subject, links to the official source, and says that the owner must check.
+Example prices read "your price".
+
+## Next
+
+1. The Help menu follows the site in the front window, and older sites are asked for their industry one time.
+   This waits for the starter that saves the kind with the site.
+2. The chat and Siri read the same data.
+3. Own words for more industries, and samples in New Page and New Collection.

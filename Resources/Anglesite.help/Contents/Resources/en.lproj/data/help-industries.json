@@ -1,0 +1,1184 @@
+{
+  "grocery": {
+    "name": "Grocery",
+    "plural": "grocery stores",
+    "group": "retailer"
+  },
+  "gifts-and-flowers": {
+    "name": "Gifts and flowers",
+    "plural": "gift and flower shops",
+    "group": "retailer"
+  },
+  "clothing": {
+    "name": "Clothing",
+    "plural": "clothing stores",
+    "group": "retailer"
+  },
+  "online-store": {
+    "name": "Online store",
+    "plural": "online stores",
+    "group": "retailer"
+  },
+  "beauty-and-health": {
+    "name": "Beauty and health",
+    "plural": "beauty and health stores",
+    "group": "retailer"
+  },
+  "hardware-store": {
+    "name": "Hardware store",
+    "plural": "hardware stores",
+    "group": "retailer"
+  },
+  "toy-shop": {
+    "name": "Toy shop",
+    "plural": "toy shops",
+    "group": "retailer"
+  },
+  "csa-farm-share": {
+    "name": "CSA farm share",
+    "plural": "CSA farms",
+    "group": "retailer"
+  },
+  "thrift-and-vintage": {
+    "name": "Thrift and vintage",
+    "plural": "thrift and vintage shops",
+    "group": "retailer"
+  },
+  "pet-supply-store": {
+    "name": "Pet supply store",
+    "plural": "pet supply stores",
+    "group": "retailer"
+  },
+  "auto-parts-and-tires": {
+    "name": "Auto parts and tires",
+    "plural": "auto parts and tire stores",
+    "group": "retailer"
+  },
+  "device-maker": {
+    "name": "Device maker",
+    "plural": "device makers",
+    "group": "retailer"
+  },
+  "vehicle-maker": {
+    "name": "Vehicle maker",
+    "plural": "vehicle makers",
+    "group": "retailer"
+  },
+  "mall-or-entertainment-district": {
+    "name": "Mall or entertainment district",
+    "plural": "malls and entertainment districts",
+    "group": "retailer"
+  },
+  "takeout": {
+    "name": "Takeout",
+    "plural": "takeout kitchens",
+    "group": "food"
+  },
+  "restaurant": {
+    "name": "Restaurant",
+    "plural": "restaurants",
+    "group": "food"
+  },
+  "cafe": {
+    "name": "Café",
+    "plural": "cafés",
+    "group": "food"
+  },
+  "bar": {
+    "name": "Bar",
+    "plural": "bars",
+    "group": "food"
+  },
+  "caterer": {
+    "name": "Caterer",
+    "plural": "caterers",
+    "group": "food"
+  },
+  "food-truck": {
+    "name": "Food truck",
+    "plural": "food trucks",
+    "group": "food"
+  },
+  "bakery": {
+    "name": "Bakery",
+    "plural": "bakeries",
+    "group": "food",
+    "customers": "customers",
+    "goods": "breads and cakes",
+    "lead": "Start with these tasks. They answer what a customer asks first: what you bake, when you are open, and how to order.",
+    "tasks": [
+      {
+        "task": "prices",
+        "title": "Show what you bake, and the price",
+        "example": {
+          "title": "Menu",
+          "rows": [
+            [
+              "Country loaf",
+              "your price",
+              "Each day"
+            ],
+            [
+              "Morning bun",
+              "your price",
+              "Until we have no more"
+            ],
+            [
+              "Birthday cake",
+              "from your price",
+              "Order three days before"
+            ]
+          ]
+        }
+      },
+      {
+        "task": "form",
+        "title": "Take orders for cakes",
+        "example": {
+          "title": "Above the form",
+          "lines": [
+            "Tell us the day, the size and the words on the cake. We answer before we bake."
+          ]
+        }
+      },
+      {
+        "task": "notice",
+        "title": "Say when you are closed",
+        "example": {
+          "title": "Closed for Thanksgiving",
+          "lines": [
+            "We bake again on Friday at 6 AM. Order pies by Monday."
+          ]
+        }
+      },
+      {
+        "task": "photos",
+        "title": "Show today's bread",
+        "example": {
+          "title": "Photos that work",
+          "lines": [
+            "The full shelf, before you open the door",
+            "One loaf, cut, so that people see the inside",
+            "Your hands in the dough"
+          ]
+        }
+      },
+      {
+        "task": "qr",
+        "title": "Put your menu on the cake box",
+        "example": {
+          "title": "Where to put it",
+          "lines": [
+            "On the cake box and beside the register",
+            "Page: `/menu`",
+            "Text under the code: Scan for the menu"
+          ]
+        }
+      }
+    ],
+    "ask": [
+      "Write a short notice: we are closed on Monday.",
+      "Make the first text on the home page shorter and warmer.",
+      "Add a contact form for cake orders."
+    ]
+  },
+  "pop-up": {
+    "name": "Pop-up",
+    "plural": "pop-up kitchens",
+    "group": "food"
+  },
+  "plumber": {
+    "name": "Plumber",
+    "plural": "plumbers",
+    "group": "trades",
+    "lead": "Start with these tasks. They answer what a customer asks first: when you can come, what it costs, and if you come to their town.",
+    "tasks": [
+      {
+        "task": "booking",
+        "title": "Let customers ask for a visit",
+        "example": {
+          "title": "Two visits to offer",
+          "lines": [
+            "Repair visit, one hour",
+            "Look at a larger job, 30 minutes"
+          ]
+        }
+      },
+      {
+        "task": "prices",
+        "example": {
+          "title": "Services and Prices",
+          "rows": [
+            [
+              "Leaking tap",
+              "your price",
+              "Parts included"
+            ],
+            [
+              "Blocked drain",
+              "from your price",
+              "Kitchen, bath or outdoor"
+            ],
+            [
+              "Water heater",
+              "Ask us",
+              "We look first"
+            ]
+          ]
+        }
+      },
+      {
+        "task": "page",
+        "title": "Say which towns you go to",
+        "example": {
+          "title": "Hours and Area",
+          "lines": [
+            "We work in San Jose, Campbell and Santa Clara.",
+            "If your town is near, ask us."
+          ]
+        }
+      },
+      {
+        "task": "photos",
+        "title": "Show a repair, before and after",
+        "example": {
+          "title": "Photos that work",
+          "lines": [
+            "The pipe before, and the same pipe after",
+            "Your van, with the name on it",
+            "Ask the customer first, and leave the home out of the picture"
+          ]
+        }
+      },
+      {
+        "task": "qr",
+        "title": "Put a code on the van",
+        "example": {
+          "title": "Where to put it",
+          "lines": [
+            "On the van and on the invoice",
+            "Page: `/book`",
+            "Text under the code: Ask for a visit"
+          ]
+        }
+      }
+    ],
+    "ask": [
+      "Write a page for the towns that I go to.",
+      "Make the text about water heaters easier to read.",
+      "Add a booking page."
+    ]
+  },
+  "electrician": {
+    "name": "Electrician",
+    "plural": "electricians",
+    "group": "trades"
+  },
+  "hvac-tech": {
+    "name": "HVAC tech",
+    "plural": "HVAC techs",
+    "group": "trades"
+  },
+  "construction": {
+    "name": "Construction",
+    "plural": "construction companies",
+    "group": "trades"
+  },
+  "home-repair": {
+    "name": "Home repair",
+    "plural": "home repair services",
+    "group": "trades"
+  },
+  "roofer": {
+    "name": "Roofer",
+    "plural": "roofers",
+    "group": "trades"
+  },
+  "painter": {
+    "name": "Painter",
+    "plural": "painters",
+    "group": "trades"
+  },
+  "carpenter": {
+    "name": "Carpenter",
+    "plural": "carpenters",
+    "group": "trades"
+  },
+  "flooring-and-tile": {
+    "name": "Flooring and tile",
+    "plural": "flooring and tile companies",
+    "group": "trades"
+  },
+  "concrete-and-masonry": {
+    "name": "Concrete and masonry",
+    "plural": "concrete and masonry companies",
+    "group": "trades"
+  },
+  "drywall-and-insulation": {
+    "name": "Drywall and insulation",
+    "plural": "drywall and insulation companies",
+    "group": "trades"
+  },
+  "fence-and-deck-builder": {
+    "name": "Fence and deck builder",
+    "plural": "fence and deck builders",
+    "group": "trades"
+  },
+  "window-and-glass": {
+    "name": "Window and glass",
+    "plural": "window and glass companies",
+    "group": "trades"
+  },
+  "garage-door-repair": {
+    "name": "Garage door repair",
+    "plural": "garage door repair companies",
+    "group": "trades"
+  },
+  "solar-installer": {
+    "name": "Solar installer",
+    "plural": "solar installers",
+    "group": "trades"
+  },
+  "smart-home-installer": {
+    "name": "Smart home installer",
+    "plural": "smart home installers",
+    "group": "trades"
+  },
+  "appliance-repair": {
+    "name": "Appliance repair",
+    "plural": "appliance repair services",
+    "group": "trades"
+  },
+  "cleaner": {
+    "name": "Cleaner",
+    "plural": "cleaners",
+    "group": "property"
+  },
+  "landscaper": {
+    "name": "Landscaper",
+    "plural": "landscapers",
+    "group": "property"
+  },
+  "janitorial-service": {
+    "name": "Janitorial service",
+    "plural": "janitorial services",
+    "group": "property"
+  },
+  "tree-service": {
+    "name": "Tree service",
+    "plural": "tree services",
+    "group": "property"
+  },
+  "junk-removal": {
+    "name": "Junk removal",
+    "plural": "junk removal services",
+    "group": "property"
+  },
+  "pressure-washing": {
+    "name": "Pressure washing",
+    "plural": "pressure washing services",
+    "group": "property"
+  },
+  "pest-control": {
+    "name": "Pest control",
+    "plural": "pest control companies",
+    "group": "property"
+  },
+  "pool-service": {
+    "name": "Pool service",
+    "plural": "pool services",
+    "group": "property"
+  },
+  "security-company": {
+    "name": "Security company",
+    "plural": "security companies",
+    "group": "property"
+  },
+  "real-estate-agent": {
+    "name": "Real estate agent",
+    "plural": "real estate agents",
+    "group": "realty"
+  },
+  "property-manager": {
+    "name": "Property manager",
+    "plural": "property managers",
+    "group": "realty"
+  },
+  "vacation-rental": {
+    "name": "Vacation rental",
+    "plural": "vacation rentals",
+    "group": "realty"
+  },
+  "home-inspector": {
+    "name": "Home inspector",
+    "plural": "home inspectors",
+    "group": "realty"
+  },
+  "tool-and-equipment-rental": {
+    "name": "Tool and equipment rental",
+    "plural": "tool and equipment rental shops",
+    "group": "realty"
+  },
+  "car-sharing": {
+    "name": "Car sharing",
+    "plural": "car sharing services",
+    "group": "realty"
+  },
+  "self-storage": {
+    "name": "Self storage",
+    "plural": "self storage companies",
+    "group": "realty"
+  },
+  "law-office": {
+    "name": "Law office",
+    "plural": "law offices",
+    "group": "professional",
+    "check": {
+      "title": "Advertisements",
+      "text": "California has rules for what lawyers say about their services. Read the official page, and make sure of what applies to you.",
+      "link": "State Bar of California: information about legal services",
+      "url": "https://www.calbar.ca.gov/legal-professionals/rules/rules-professional-conduct/current-rules-professional-conduct/chapter-7-information-about-legal-services"
+    }
+  },
+  "consultant": {
+    "name": "Consultant",
+    "plural": "consultants",
+    "group": "professional"
+  },
+  "bookkeeper": {
+    "name": "Bookkeeper",
+    "plural": "bookkeepers",
+    "group": "professional"
+  },
+  "tax-preparer": {
+    "name": "Tax preparer",
+    "plural": "tax preparers",
+    "group": "professional"
+  },
+  "architect": {
+    "name": "Architect",
+    "plural": "architects",
+    "group": "professional"
+  },
+  "engineer": {
+    "name": "Engineer",
+    "plural": "engineers",
+    "group": "professional"
+  },
+  "marketing-agency": {
+    "name": "Marketing agency",
+    "plural": "marketing agencies",
+    "group": "professional"
+  },
+  "pr-agency": {
+    "name": "PR agency",
+    "plural": "PR agencies",
+    "group": "professional"
+  },
+  "social-media-manager": {
+    "name": "Social media manager",
+    "plural": "social media managers",
+    "group": "professional"
+  },
+  "copywriter": {
+    "name": "Copywriter",
+    "plural": "copywriters",
+    "group": "professional"
+  },
+  "web-designer": {
+    "name": "Web designer",
+    "plural": "web designers",
+    "group": "professional"
+  },
+  "software-developer": {
+    "name": "Software developer",
+    "plural": "software developers",
+    "group": "professional"
+  },
+  "it-support": {
+    "name": "IT support",
+    "plural": "IT support companies",
+    "group": "professional"
+  },
+  "ai-consultant": {
+    "name": "AI consultant",
+    "plural": "AI consultants",
+    "group": "professional"
+  },
+  "interior-designer": {
+    "name": "Interior designer",
+    "plural": "interior designers",
+    "group": "professional"
+  },
+  "translator": {
+    "name": "Translator",
+    "plural": "translators",
+    "group": "professional"
+  },
+  "market-researcher": {
+    "name": "Market researcher",
+    "plural": "market researchers",
+    "group": "professional"
+  },
+  "virtual-assistant": {
+    "name": "Virtual assistant",
+    "plural": "virtual assistants",
+    "group": "professional"
+  },
+  "staffing-agency": {
+    "name": "Staffing agency",
+    "plural": "staffing agencies",
+    "group": "professional"
+  },
+  "hair-salon": {
+    "name": "Hair salon",
+    "plural": "hair salons",
+    "group": "care"
+  },
+  "nail-salon": {
+    "name": "Nail salon",
+    "plural": "nail salons",
+    "group": "care"
+  },
+  "skin-care-studio": {
+    "name": "Skin care studio",
+    "plural": "skin care studios",
+    "group": "care"
+  },
+  "personal-trainer": {
+    "name": "Personal trainer",
+    "plural": "personal trainers",
+    "group": "care"
+  },
+  "tailor": {
+    "name": "Tailor",
+    "plural": "tailors",
+    "group": "care"
+  },
+  "laundry-and-dry-cleaner": {
+    "name": "Laundry and dry cleaner",
+    "plural": "laundries and dry cleaners",
+    "group": "care"
+  },
+  "phone-and-computer-repair": {
+    "name": "Phone and computer repair",
+    "plural": "phone and computer repair shops",
+    "group": "care"
+  },
+  "vet": {
+    "name": "Vet",
+    "plural": "vets",
+    "group": "care"
+  },
+  "pet-groomer": {
+    "name": "Pet groomer",
+    "plural": "pet groomers",
+    "group": "care"
+  },
+  "dog-walker-and-pet-sitter": {
+    "name": "Dog walker and pet sitter",
+    "plural": "dog walkers and pet sitters",
+    "group": "care"
+  },
+  "pet-waste-removal": {
+    "name": "Pet waste removal",
+    "plural": "pet waste removal services",
+    "group": "care"
+  },
+  "auto-repair": {
+    "name": "Auto repair",
+    "plural": "auto repair shops",
+    "group": "vehicles"
+  },
+  "car-wash-and-detailing": {
+    "name": "Car wash and detailing",
+    "plural": "car washes and detailing shops",
+    "group": "vehicles"
+  },
+  "auto-body-shop": {
+    "name": "Auto body shop",
+    "plural": "auto body shops",
+    "group": "vehicles"
+  },
+  "towing": {
+    "name": "Towing",
+    "plural": "towing companies",
+    "group": "vehicles"
+  },
+  "trucker": {
+    "name": "Trucker",
+    "plural": "truckers",
+    "group": "vehicles"
+  },
+  "courier": {
+    "name": "Courier",
+    "plural": "couriers",
+    "group": "vehicles"
+  },
+  "mover": {
+    "name": "Mover",
+    "plural": "movers",
+    "group": "vehicles"
+  },
+  "driver": {
+    "name": "Driver",
+    "plural": "drivers",
+    "group": "vehicles"
+  },
+  "bus-charter": {
+    "name": "Bus charter",
+    "plural": "bus charter companies",
+    "group": "vehicles"
+  },
+  "freight-broker": {
+    "name": "Freight broker",
+    "plural": "freight brokers",
+    "group": "vehicles"
+  },
+  "medical-courier": {
+    "name": "Medical courier",
+    "plural": "medical couriers",
+    "group": "vehicles"
+  },
+  "hot-shot-trucker": {
+    "name": "Hot shot trucker",
+    "plural": "hot shot truckers",
+    "group": "vehicles"
+  },
+  "warehouse-and-fulfillment": {
+    "name": "Warehouse and fulfillment",
+    "plural": "warehouses and fulfillment centers",
+    "group": "vehicles"
+  },
+  "tour-guide": {
+    "name": "Tour guide",
+    "plural": "tour guides",
+    "group": "occasions"
+  },
+  "travel-agent": {
+    "name": "Travel agent",
+    "plural": "travel agents",
+    "group": "occasions",
+    "check": {
+      "title": "Registration",
+      "text": "California has rules for people and companies that sell travel. Read the official page, and make sure of what applies to you.",
+      "link": "California Attorney General: seller of travel",
+      "url": "https://oag.ca.gov/travel"
+    }
+  },
+  "wedding-and-event-planner": {
+    "name": "Wedding and event planner",
+    "plural": "wedding and event planners",
+    "group": "occasions"
+  },
+  "party-rental": {
+    "name": "Party rental",
+    "plural": "party rental companies",
+    "group": "occasions"
+  },
+  "funeral-home": {
+    "name": "Funeral home",
+    "plural": "funeral homes",
+    "group": "occasions"
+  },
+  "doctor": {
+    "name": "Doctor",
+    "plural": "doctors",
+    "group": "health"
+  },
+  "dentist": {
+    "name": "Dentist",
+    "plural": "dentists",
+    "group": "health"
+  },
+  "physical-therapist": {
+    "name": "Physical therapist",
+    "plural": "physical therapists",
+    "group": "health"
+  },
+  "therapist": {
+    "name": "Therapist",
+    "plural": "therapists",
+    "group": "health"
+  },
+  "optometrist": {
+    "name": "Optometrist",
+    "plural": "optometrists",
+    "group": "health"
+  },
+  "urgent-care": {
+    "name": "Urgent care",
+    "plural": "urgent care clinics",
+    "group": "health"
+  },
+  "hospital": {
+    "name": "Hospital",
+    "plural": "hospitals",
+    "group": "health"
+  },
+  "ambulance": {
+    "name": "Ambulance",
+    "plural": "ambulance services",
+    "group": "health"
+  },
+  "pharmacy": {
+    "name": "Pharmacy",
+    "plural": "pharmacies",
+    "group": "health"
+  },
+  "home-care": {
+    "name": "Home care",
+    "plural": "home care agencies",
+    "group": "health"
+  },
+  "massage-therapist": {
+    "name": "Massage therapist",
+    "plural": "massage therapists",
+    "group": "health"
+  },
+  "university": {
+    "name": "University",
+    "plural": "universities",
+    "group": "education",
+    "customers": "students"
+  },
+  "college": {
+    "name": "College",
+    "plural": "colleges",
+    "group": "education",
+    "customers": "students"
+  },
+  "high-school": {
+    "name": "High school",
+    "plural": "high schools",
+    "group": "education",
+    "customers": "students"
+  },
+  "middle-school": {
+    "name": "Middle school",
+    "plural": "middle schools",
+    "group": "education"
+  },
+  "elementary-school": {
+    "name": "Elementary school",
+    "plural": "elementary schools",
+    "group": "education",
+    "tasks": [
+      {
+        "task": "event",
+        "title": "Add a school date",
+        "example": {
+          "title": "Winter concert",
+          "rows": [
+            [
+              "Start",
+              "Thursday, 6 PM"
+            ],
+            [
+              "End",
+              "7:30 PM"
+            ],
+            [
+              "Location",
+              "School hall"
+            ]
+          ]
+        }
+      },
+      {
+        "task": "notice",
+        "title": "Tell families that school is closed",
+        "example": {
+          "title": "No school on Monday",
+          "lines": [
+            "The office is closed too. We see you on Tuesday at 8:15 AM."
+          ]
+        }
+      },
+      {
+        "task": "page",
+        "title": "Tell new families how to join",
+        "example": {
+          "title": "How to Join",
+          "lines": [
+            "When you can apply",
+            "What to bring to the office",
+            "Who answers your questions"
+          ]
+        }
+      },
+      {
+        "task": "form",
+        "title": "Let families write to the office",
+        "example": {
+          "title": "Above the form",
+          "lines": [
+            "To say that your child is away today, call the office. Use this form for all other questions."
+          ]
+        }
+      },
+      {
+        "task": "draft",
+        "title": "Let the principal read it first",
+        "example": {
+          "title": "Who reads it",
+          "lines": [
+            "The principal, before the first publish",
+            "The office, before a change to dates"
+          ]
+        }
+      },
+      {
+        "task": "photos",
+        "title": "Show the school",
+        "example": {
+          "title": "Photos that work",
+          "lines": [
+            "The garden, the library and the front door",
+            "Work on the wall, with no names",
+            "For photos with children, read the note at the end first"
+          ]
+        }
+      }
+    ],
+    "ask": [
+      "Write a short notice: no school on Monday.",
+      "Make this page easier for families who are new to English.",
+      "Add a contact form for the office."
+    ]
+  },
+  "kindergarten": {
+    "name": "Kindergarten",
+    "plural": "kindergartens",
+    "group": "education"
+  },
+  "preschool": {
+    "name": "Preschool",
+    "plural": "preschools",
+    "group": "education"
+  },
+  "day-care": {
+    "name": "Day care",
+    "plural": "day care centers",
+    "group": "education"
+  },
+  "tutor-or-music-teacher": {
+    "name": "Tutor or music teacher",
+    "plural": "tutors and music teachers",
+    "group": "education",
+    "customers": "students"
+  },
+  "designer": {
+    "name": "Designer",
+    "plural": "designers",
+    "group": "artist"
+  },
+  "visual-artist": {
+    "name": "Visual artist",
+    "plural": "visual artists",
+    "group": "artist"
+  },
+  "writer": {
+    "name": "Writer",
+    "plural": "writers",
+    "group": "artist"
+  },
+  "filmmaker": {
+    "name": "Filmmaker",
+    "plural": "filmmakers",
+    "group": "artist"
+  },
+  "performer": {
+    "name": "Performer",
+    "plural": "performers",
+    "group": "artist"
+  },
+  "photographer": {
+    "name": "Photographer",
+    "plural": "photographers",
+    "group": "artist"
+  },
+  "potter": {
+    "name": "Potter",
+    "plural": "potters",
+    "group": "artist"
+  },
+  "woodworker": {
+    "name": "Woodworker",
+    "plural": "woodworkers",
+    "group": "artist"
+  },
+  "blacksmith": {
+    "name": "Blacksmith",
+    "plural": "blacksmiths",
+    "group": "artist"
+  },
+  "jeweler": {
+    "name": "Jeweler",
+    "plural": "jewelers",
+    "group": "artist"
+  },
+  "leatherworker": {
+    "name": "Leatherworker",
+    "plural": "leatherworkers",
+    "group": "artist"
+  },
+  "clothing-maker": {
+    "name": "Clothing maker",
+    "plural": "clothing makers",
+    "group": "artist"
+  },
+  "craft-supplies": {
+    "name": "Craft supplies",
+    "plural": "craft supply shops",
+    "group": "artist"
+  },
+  "paper-goods": {
+    "name": "Paper goods",
+    "plural": "paper goods makers",
+    "group": "artist"
+  },
+  "toy-maker": {
+    "name": "Toy maker",
+    "plural": "toy makers",
+    "group": "artist"
+  },
+  "web-artist": {
+    "name": "Web artist",
+    "plural": "web artists",
+    "group": "artist"
+  },
+  "theater-stage": {
+    "name": "Theater: stage",
+    "plural": "stage shows",
+    "group": "artist",
+    "customers": "guests"
+  },
+  "theater-music": {
+    "name": "Theater: music",
+    "plural": "music shows",
+    "group": "artist",
+    "customers": "guests"
+  },
+  "theater-film": {
+    "name": "Theater: film",
+    "plural": "films",
+    "group": "artist",
+    "customers": "guests"
+  },
+  "working-farm": {
+    "name": "Working farm",
+    "plural": "working farms",
+    "group": "experience"
+  },
+  "museum": {
+    "name": "Museum",
+    "plural": "museums",
+    "group": "experience"
+  },
+  "movie-theater": {
+    "name": "Movie theater",
+    "plural": "movie theaters",
+    "group": "experience",
+    "customers": "guests"
+  },
+  "theater": {
+    "name": "Theater",
+    "plural": "theaters",
+    "group": "experience",
+    "customers": "guests"
+  },
+  "roadside-attraction": {
+    "name": "Roadside attraction",
+    "plural": "roadside attractions",
+    "group": "experience"
+  },
+  "factory-tour": {
+    "name": "Factory tour",
+    "plural": "factory tours",
+    "group": "experience"
+  },
+  "app": {
+    "name": "App",
+    "plural": "apps",
+    "group": "digital"
+  },
+  "game": {
+    "name": "Game",
+    "plural": "games",
+    "group": "digital"
+  },
+  "online-course": {
+    "name": "Online course",
+    "plural": "online courses",
+    "group": "digital"
+  },
+  "web-service": {
+    "name": "Web service",
+    "plural": "web services",
+    "group": "digital"
+  },
+  "e-book": {
+    "name": "E-book",
+    "plural": "e-books",
+    "group": "digital"
+  },
+  "audio": {
+    "name": "Audio",
+    "plural": "audio makers",
+    "group": "digital"
+  },
+  "web-comic": {
+    "name": "Web comic",
+    "plural": "web comics",
+    "group": "digital"
+  },
+  "3d-models": {
+    "name": "3D models",
+    "plural": "3D model makers",
+    "group": "digital"
+  },
+  "downloads": {
+    "name": "Downloads",
+    "plural": "download shops",
+    "group": "digital"
+  },
+  "faith-group": {
+    "name": "Faith group",
+    "plural": "faith groups",
+    "group": "organization"
+  },
+  "school-or-parent-group": {
+    "name": "School or parent group",
+    "plural": "school and parent groups",
+    "group": "organization"
+  },
+  "club": {
+    "name": "Club",
+    "plural": "clubs",
+    "group": "organization"
+  },
+  "nonprofit": {
+    "name": "Nonprofit",
+    "plural": "nonprofits",
+    "group": "organization"
+  },
+  "neighborhood-group": {
+    "name": "Neighborhood group",
+    "plural": "neighborhood groups",
+    "group": "organization"
+  },
+  "campaign": {
+    "name": "Campaign",
+    "plural": "campaigns",
+    "group": "organization",
+    "customers": "voters",
+    "check": {
+      "title": "Who paid for it",
+      "text": "Websites of federal campaigns have rules about a notice that says who paid for them. A state or a city can have its own rules. Read the official page, and make sure of what applies to you.",
+      "link": "Federal Election Commission: advertising and disclaimers",
+      "url": "https://www.fec.gov/help-candidates-and-committees/advertising-and-disclaimers/"
+    }
+  },
+  "theater-troupe": {
+    "name": "Theater troupe",
+    "plural": "theater troupes",
+    "group": "organization",
+    "customers": "guests"
+  },
+  "sports-team": {
+    "name": "Sports team",
+    "plural": "sports teams",
+    "group": "organization"
+  },
+  "community-garden": {
+    "name": "Community garden",
+    "plural": "community gardens",
+    "group": "organization"
+  },
+  "city": {
+    "name": "City",
+    "plural": "cities",
+    "group": "government"
+  },
+  "county": {
+    "name": "County",
+    "plural": "counties",
+    "group": "government"
+  },
+  "state": {
+    "name": "State",
+    "plural": "states",
+    "group": "government"
+  },
+  "transit": {
+    "name": "Transit",
+    "plural": "transit agencies",
+    "group": "government"
+  },
+  "utility": {
+    "name": "Utility",
+    "plural": "utilities",
+    "group": "government"
+  },
+  "parks-and-recreation": {
+    "name": "Parks and recreation",
+    "plural": "parks and recreation departments",
+    "group": "government"
+  },
+  "library": {
+    "name": "Library",
+    "plural": "libraries",
+    "group": "government"
+  },
+  "school-district": {
+    "name": "School district",
+    "plural": "school districts",
+    "group": "government"
+  },
+  "fire-department": {
+    "name": "Fire department",
+    "plural": "fire departments",
+    "group": "government"
+  },
+  "police": {
+    "name": "Police",
+    "plural": "police departments",
+    "group": "government"
+  },
+  "job-seeker": {
+    "name": "Job seeker",
+    "plural": "job seekers",
+    "group": "personal"
+  },
+  "freelancer": {
+    "name": "Freelancer",
+    "plural": "freelancers",
+    "group": "personal"
+  },
+  "student": {
+    "name": "Student",
+    "plural": "students",
+    "group": "personal"
+  },
+  "blogger": {
+    "name": "Blogger",
+    "plural": "bloggers",
+    "group": "personal"
+  },
+  "hobby": {
+    "name": "Hobby",
+    "plural": "hobby sites",
+    "group": "personal"
+  },
+  "wedding": {
+    "name": "Wedding",
+    "plural": "weddings",
+    "group": "personal"
+  },
+  "influencer": {
+    "name": "Influencer",
+    "plural": "influencers",
+    "group": "personal"
+  }
+}

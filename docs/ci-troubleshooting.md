@@ -584,8 +584,9 @@ cancels a publish; a red there prints the preview server's log under
 `--- astro preview log ---`, and reproduces with
 `scripts/check-emdash-overlay.sh /tmp/emdash-site` (keep the work dir, then
 re-run only the boot with
-`node scripts/check-emdash-gate-runtime.mjs /tmp/emdash-site/Source`). `help-book-links` is a
-plain-bash link checker (`scripts/check-help-links.sh`) kept as its own
+`node scripts/check-emdash-gate-runtime.mjs /tmp/emdash-site/Source`). `help-book-links` builds
+the Help Book's industry pages from their data, tests them, and checks each link
+(`scripts/check-help-links.sh`, bash and `python3` only). It is kept as its own
 lane so a Help Book-only change doesn't pay for a full npm
 install/lint/typecheck/test cycle just to reach it.
 
