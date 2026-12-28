@@ -49,9 +49,10 @@ One screen (fixed 720×480 sheet; footer **Cancel / Create**):
   separate creation flow). The chooser opens on **Blank website**. Arrow keys move the
   selection; a category can never be deselected.
 - **Right: the grid** — title **"Choose a Template"**; theme cards filtered to the selected
-  category. On Blank the eight styles appear under three headings: **Digital** (Cyberpunk,
-  Glassmorphism), **Clean and clear** (Formal / Technical, Structured / Conceptual, Blank CSS) and
-  **Warm and lively** (3D Corporate Memphis, Friendly / Approachable, Playful / Expressive). Each card
+  category. On Blank the styles appear under headings: **Digital** (Cyberpunk, Glassmorphism),
+  **Clean and clear** (Formal / Technical, Structured / Conceptual, Blank CSS), **Warm and lively**
+  (3D Corporate Memphis, Friendly / Approachable, Playful / Expressive) and **1900 to 1979** (Arts and
+  Crafts, Raygun Gothic, Atompunk, Space Age, Hippie, Brutalism). Each card
   is a picture of the theme's page with name + description; in dark mode it is the dark page.
   "Cyberpunk" is pre-selected. The search field keeps the themes that have each word in their name,
   description or purpose. The selected theme is always one of the results (search for "kids": Playful /
@@ -65,7 +66,7 @@ One screen (fixed 720×480 sheet; footer **Cancel / Create**):
   whose homepage matches the thumbnail's layout, not the base chassis.
 - **Categories with no pack:** none — every non-Blank category now has a flagship pack, so
   the empty-grid / "No themes in this category yet" state described in earlier revisions of
-  this doc no longer applies to any of them; Blank has the eight styles.
+  this doc no longer applies to any of them; Blank has the styles.
 - Single click selects (accent ring); **double-click creates immediately**.
 - **Create** is the default button (Return). No name field, no domain question, no separate
   site-type step, no content step, no save panel (#1071) — the category choice *is* the

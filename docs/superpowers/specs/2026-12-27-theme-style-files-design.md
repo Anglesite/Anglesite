@@ -1,4 +1,4 @@
-# Theme style files: eight visual styles for each site — design
+# Theme style files: visual styles for each site — design
 
 **Date:** 2026-12-27
 **Status:** current
@@ -9,9 +9,10 @@ A theme was a set of colors and fonts. Now it can also have a **style file**: CS
 cards, the buttons and the first screen look. The page files don't change, so an owner can change the theme at any
 time and keeps each word and each page.
 
-The theme chooser will offer eight themes: Cyberpunk (the default), 3D Corporate Memphis, Glassmorphism,
-Formal / Technical, Structured / Conceptual, Friendly / Approachable, Playful / Expressive and Blank CSS. Each one
-works with each starter, in light mode and in dark mode.
+The theme chooser offers eight themes for any site: Cyberpunk (the default), 3D Corporate Memphis, Glassmorphism,
+Formal / Technical, Structured / Conceptual, Friendly / Approachable, Playful / Expressive and Blank CSS. After them come
+the styles of a time or a mood, such as Arts and Crafts or Space Age. Each one works with each starter, in light mode and
+in dark mode.
 
 ## 2. The parts
 
@@ -51,7 +52,11 @@ change of theme, and `ThemeLookTests` checks that both give the same files.
   the middle also lets the text grow when a visitor zooms the text.
 - **Contrast.** Text and links have 4.5:1 or more on the page and on a card, in both modes. A test reads each theme
   that has a style file.
-- **Fonts are open.** Each one has the SIL Open Font License, and its text ships beside the file.
+- **Fonts are open.** Each one has the SIL Open Font License or the Apache License, and its text ships beside the file. The
+  files hold only the letters of the Latin languages. A font with a reserved name must not be changed under that name, so
+  its file is whole.
+- **One drawing for each style of a time.** The blank site shows it in place of the sign on the wall. It is an SVG file, or
+  WebP where that is smaller, and it is Anglesite's own work.
 
 ## 4. Each theme has its own layout
 
@@ -99,7 +104,7 @@ no Swift:
 
 | Field | Use |
 |---|---|
-| `group` | The heading: `digital`, `clear` or `warm`. A new heading needs one case in `Theme.Group` and its name in `ThemePicker`. |
+| `group` | The heading: `digital`, `clear`, `warm`, `century`, `nineties`, `millennium` or `moods`. A heading with no theme doesn't show. A new heading needs one case in `Theme.Group` and its name in `ThemePicker`. |
 | `thumbnail`, `thumbnailDark` | Pictures of the blank site's first page, 480 by 300 pixels, in `looks/thumbnails/`. The card follows the Mac's mode. |
 | `retired` | The chooser leaves the theme out. The catalog keeps it, for the sites that have it. |
 

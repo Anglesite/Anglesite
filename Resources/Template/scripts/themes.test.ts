@@ -25,6 +25,12 @@ const EXPECTED_IDS = [
   "friendly",
   "playful",
   "blank-css",
+  "craftsman",
+  "raygun",
+  "atompunk",
+  "spaceage",
+  "hippie",
+  "brutalism",
   "classic",
   "elegant",
   "warm",
@@ -40,9 +46,12 @@ const EXPECTED_IDS = [
   "astroplate",
 ];
 
+// The headings of the chooser: each case of `Theme.Group` in the app.
+const THEME_GROUPS = ["digital", "clear", "warm", "century", "nineties", "millennium", "moods"];
+
 const REQUIRED_VARS = ["color-primary", "color-accent", "dark-color-accent", "font-heading", "font-body"];
 
-test("THEMES exposes the 16 built-in themes and the ported packs under their expected ids", () => {
+test("THEMES exposes the built-in themes and the ported packs under their expected ids", () => {
   assert.deepEqual(Object.keys(THEMES), EXPECTED_IDS);
 });
 
@@ -114,7 +123,7 @@ test("each theme that the chooser offers has a group and a picture for light and
       assert.equal(theme.look, undefined, `${theme.id}: a retired theme has no style file`);
       continue;
     }
-    assert.ok(["digital", "clear", "warm"].includes(theme.group ?? ""), `${theme.id}: group "${theme.group}"`);
+    assert.ok(THEME_GROUPS.includes(theme.group ?? ""), `${theme.id}: group "${theme.group}"`);
     for (const file of [theme.thumbnail, theme.thumbnailDark]) {
       assert.ok(file && existsSync(join(TEMPLATE_ROOT, file)), `${theme.id}: picture "${file}"`);
     }

@@ -1,0 +1,292 @@
+/* Raygun Gothic: rockets, fins and sunbursts, the future as people saw it in 1935.
+   Website ▸ Apply a Theme… replaces this file, so put your own rules in global.css.
+
+   Colors, fonts and sizes are the values in global.css, and light and dark mode come with them. The
+   first line below makes each rule stronger than the same one in global.css or in a component. */
+:root:root body {
+  --look-gold: oklch(from var(--color-accent) 0.67 0.12 calc(h + 54));
+  --look-field: color-mix(in oklab, var(--color-link) 12%, var(--color-background));
+  --look-rays: repeating-conic-gradient(
+    from 0deg at 78% 100%,
+    color-mix(in oklab, var(--color-link) 9%, transparent) 0 6deg,
+    transparent 6deg 12deg
+  );
+  --look-gutter: max(var(--spacing-unit) * 6, 50vw - var(--content-width, 72rem) / 2 + var(--spacing-unit) * 6);
+  overflow-x: clip;
+
+  @media (prefers-color-scheme: dark) {
+    --look-field: color-mix(in oklab, var(--color-link) 6%, var(--color-background));
+  }
+
+  h1,
+  h2,
+  h3 {
+    font-weight: 400;
+    text-wrap: balance;
+  }
+
+  /* A long word, such as "Photographers", fits on a small phone. */
+  h1 {
+    font-size: min(var(--font-size-h1, 2em), calc((100vw - 4rem) / 8.1));
+    overflow-wrap: break-word;
+    line-height: 1.06;
+  }
+
+  .site-header {
+    margin-block-end: 0.8rem;
+    border-block-end: 2px solid var(--look-gold);
+    box-shadow:
+      0 5px 0 var(--color-background),
+      0 7px 0 var(--look-gold),
+      0 12px 0 var(--color-background),
+      0 13px 0 var(--look-gold);
+
+    &::after {
+      content: none;
+    }
+
+    .site-header-inner .site-header-name {
+      font-weight: 400;
+      font-size: 1.6rem;
+    }
+
+    nav a {
+      color: var(--color-text);
+      font-family: var(--font-body);
+      font-weight: 600;
+    }
+  }
+
+  /* The sign on the wall becomes a rocket on a poster. */
+  .neon-sign {
+    height: clamp(16rem, 44vw, 26rem);
+    background:
+      url("/images/theme/raygun.svg") center / auto calc(100% - 1.5rem) no-repeat,
+      repeating-conic-gradient(
+        from -90deg at 50% 100%,
+        color-mix(in oklab, var(--color-link) 11%, transparent) 0 6deg,
+        transparent 6deg 12deg
+      ),
+      var(--look-field);
+
+    svg {
+      display: none;
+    }
+
+    &::after {
+      content: none;
+    }
+  }
+
+  .neon-sign + .hero {
+    padding-block-start: 2.5rem;
+  }
+
+  main:has(> .hero:first-child > .hero-image) {
+    padding-block-start: 0;
+  }
+
+  .hero:has(> .hero-image) {
+    width: 100vw;
+    margin-inline: calc(50% - 50vw);
+    padding: 2.5rem var(--look-gutter);
+    background: var(--look-rays), var(--look-field);
+  }
+
+  .hero-image {
+    overflow: clip;
+    border: 0.625rem solid var(--look-gold);
+    border-radius: 99rem 99rem 0 0;
+
+    img {
+      aspect-ratio: 1;
+      border-radius: 0;
+    }
+  }
+
+  .hero-image:not(:where(.true-colors, .true-colors *, :has(.true-colors))) {
+    img {
+      filter: grayscale(0.85) sepia(0.35) contrast(1.15);
+
+      @media (prefers-color-scheme: dark) {
+        filter: grayscale(0.85) sepia(0.4) brightness(0.86);
+      }
+    }
+  }
+
+  :is(main, .section, .e-content) > h2::after {
+    content: "";
+    display: block;
+    width: min(13.75rem, 60%);
+    height: 9px;
+    margin-block-start: 0.75rem;
+    border-block: 2px solid var(--look-gold);
+    background: linear-gradient(var(--look-gold) 0 0) center / 4.4rem 100% no-repeat;
+  }
+
+  :is(.card, .embed-card, .blog-posts li) {
+    border: 2px solid var(--look-gold);
+    border-inline-start: 0.875rem solid var(--color-accent);
+    border-radius: 0 2.5rem;
+  }
+
+  .card {
+    padding: 1.5rem;
+    overflow: clip;
+  }
+
+  .card-image {
+    inline-size: calc(100% + 3rem);
+    margin: -1.5rem -1.5rem 0;
+  }
+
+  .card--link:has(.card-link:focus-visible) {
+    outline-offset: -4px;
+  }
+
+  .under-construction img {
+    filter: grayscale(1) sepia(0.5);
+  }
+
+  .call-to-action {
+    margin-inline: 7px;
+    padding: 2rem;
+    border: 2px solid var(--look-gold);
+    outline: 2px solid var(--look-gold);
+    outline-offset: 5px;
+    background: var(--color-surface);
+  }
+
+  :is(.button, .booking-button, .buy-button, .paddle-checkout-button, .newsletter-form button, .contact-form button) {
+    padding: 0.9rem 2.9rem 0.9rem 1.75rem;
+    border: 0;
+    border-radius: 99rem 0 0 99rem;
+    background: var(--color-link);
+    color: var(--color-background);
+    font: 700 1rem var(--font-body);
+    text-decoration: none;
+    cursor: pointer;
+    clip-path: polygon(0 0, calc(100% - 1.5rem) 0, 100% 50%, calc(100% - 1.5rem) 100%, 0 100%);
+
+    &:focus-visible {
+      outline: 2px solid currentColor;
+      outline-offset: -5px;
+    }
+  }
+
+  :is(.site-identity, .site-rights) {
+    width: 100%;
+    max-width: var(--content-width, 72rem);
+    margin-inline: auto;
+    padding: 1.25rem calc(var(--spacing-unit) * 6);
+    color: var(--color-text-muted);
+  }
+
+  main + :is(.site-identity, .site-rights) {
+    max-width: none;
+    padding-inline: var(--look-gutter);
+    border-block-start: 2px solid var(--look-gold);
+  }
+
+  /* On a wide window, the page is a poster with two equal halves. */
+  @media (min-width: 56.25rem) {
+    .site-header .site-header-inner {
+      flex-direction: column;
+      gap: 0;
+
+      .site-header-name {
+        font-size: 2.3rem;
+      }
+    }
+
+    .site-header nav {
+      column-gap: 2.5rem;
+    }
+
+    .hero:has(> .hero-image) {
+      grid-template-columns: minmax(0, 1fr);
+      justify-items: center;
+      padding-block-end: 0;
+      background:
+        repeating-conic-gradient(
+          from -90deg at 50% 100%,
+          color-mix(in oklab, var(--color-link) 11%, transparent) 0 6deg,
+          transparent 6deg 12deg
+        ),
+        var(--look-field);
+      text-align: center;
+
+      p {
+        margin-inline: auto;
+      }
+    }
+
+    .hero-text > h1 {
+      max-width: 20ch;
+      margin-inline: auto;
+    }
+
+    .hero-text > .actions {
+      justify-content: center;
+    }
+
+    .hero-image {
+      width: min(100%, 40rem);
+      border-block-end: 0;
+
+      img {
+        aspect-ratio: 1.9;
+      }
+    }
+
+    .card-grid {
+      grid-template-columns: repeat(6, minmax(0, 1fr));
+      gap: 1.25rem;
+    }
+
+    /* The last row is always full. */
+    .card-grid > .card {
+      grid-column: span 2;
+      padding: 1.75rem 1.25rem 2.25rem;
+      border-inline-start-width: 2px;
+      border-block-start: 0.875rem solid var(--color-accent);
+      border-radius: 0 0 2.5rem 2.5rem;
+      text-align: center;
+
+      &:nth-child(3n + 1):last-child {
+        grid-column: 1 / -1;
+      }
+
+      &:nth-child(3n + 1):nth-last-child(2),
+      &:nth-child(3n + 2):last-child {
+        grid-column: span 3;
+      }
+    }
+
+    .section {
+      text-align: center;
+
+      > * {
+        margin-inline: auto;
+      }
+
+      > h2::after {
+        margin-inline: auto;
+      }
+    }
+
+    dl.visit {
+      width: fit-content;
+      text-align: start;
+    }
+
+    :is(.call-to-action) {
+      text-align: center;
+
+      > * {
+        justify-content: center;
+        margin-inline: auto;
+      }
+    }
+  }
+}

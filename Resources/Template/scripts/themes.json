@@ -339,6 +339,343 @@
     }
   },
   {
+    "id": "craftsman",
+    "displayName": "Arts and Crafts",
+    "description": "Oak, sage green and art glass, like a bungalow from 1910",
+    "bestFor": [
+      "woodworking",
+      "home-repair",
+      "history",
+      "1900s"
+    ],
+    "group": "century",
+    "thumbnail": "looks/thumbnails/craftsman.webp",
+    "thumbnailDark": "looks/thumbnails/craftsman-dark.webp",
+    "look": "looks/craftsman.css",
+    "fonts": [
+      {
+        "family": "Goudy Bookletter 1911",
+        "weight": "400 700",
+        "file": "public/fonts/GoudyBookletter1911.woff2",
+        "license": "public/fonts/GoudyBookletter1911-OFL.txt"
+      },
+      {
+        "family": "Sorts Mill Goudy",
+        "weight": "400 700",
+        "file": "public/fonts/SortsMillGoudy.woff2",
+        "license": "public/fonts/SortsMillGoudy-OFL.txt"
+      }
+    ],
+    "images": [
+      "public/images/theme/craftsman.svg"
+    ],
+    "vars": {
+      "color-primary": "#3f5a2e",
+      "color-accent": "#a8480f",
+      "color-background": "#f5ecd8",
+      "color-surface": "#fbf5e6",
+      "color-text": "#2e2013",
+      "color-text-muted": "#5f4a33",
+      "color-link-dark": "#b9cf94",
+      "dark-color-primary": "#b9cf94",
+      "dark-color-accent": "#f2a35e",
+      "dark-color-background": "#241910",
+      "dark-color-surface": "#33251a",
+      "dark-color-text": "#f6ead2",
+      "dark-color-text-muted": "#d3bf9d",
+      "font-heading": "'Goudy Bookletter 1911', Georgia, serif",
+      "font-body": "'Sorts Mill Goudy', Georgia, serif",
+      "radius-sm": "2px",
+      "radius-md": "2px",
+      "radius-lg": "4px",
+      "font-size-body": "1.1875rem",
+      "font-size-h1": "clamp(2.3rem, 1.24rem + 4.22vw, 4.2rem)",
+      "font-size-h2": "clamp(1.6rem, 1.27rem + 1.33vw, 2.2rem)",
+      "content-width": "70rem"
+    }
+  },
+  {
+    "id": "raygun",
+    "displayName": "Raygun Gothic",
+    "description": "Rockets, fins and sunbursts, the future as people saw it in 1935",
+    "bestFor": [
+      "theater",
+      "film",
+      "music",
+      "1930s"
+    ],
+    "group": "century",
+    "thumbnail": "looks/thumbnails/raygun.webp",
+    "thumbnailDark": "looks/thumbnails/raygun-dark.webp",
+    "look": "looks/raygun.css",
+    "fonts": [
+      {
+        "family": "Limelight",
+        "weight": "400 700",
+        "file": "public/fonts/Limelight.woff2",
+        "license": "public/fonts/Limelight-OFL.txt"
+      },
+      {
+        "family": "Josefin Sans",
+        "weight": "100 700",
+        "file": "public/fonts/JosefinSans.woff2",
+        "license": "public/fonts/JosefinSans-OFL.txt"
+      }
+    ],
+    "images": [
+      "public/images/theme/raygun.svg"
+    ],
+    "vars": {
+      "color-primary": "#0f4c6b",
+      "color-accent": "#b3261e",
+      "color-background": "#f3efe4",
+      "color-surface": "#fffdf6",
+      "color-text": "#14232e",
+      "color-text-muted": "#45545e",
+      "color-link-dark": "#8fd3ec",
+      "dark-color-primary": "#8fd3ec",
+      "dark-color-accent": "#ff9a86",
+      "dark-color-background": "#0d1b2a",
+      "dark-color-surface": "#162a3e",
+      "dark-color-text": "#f7f1df",
+      "dark-color-text-muted": "#c3ccd2",
+      "font-heading": "Limelight, Georgia, serif",
+      "font-body": "'Josefin Sans', system-ui, -apple-system, sans-serif",
+      "radius-sm": "4px",
+      "radius-md": "1rem",
+      "radius-lg": "2.5rem",
+      "font-size-body": "1.1875rem",
+      "font-size-h1": "clamp(2.4rem, 1.18rem + 4.89vw, 4.6rem)",
+      "font-size-h2": "clamp(1.6rem, 1.21rem + 1.56vw, 2.3rem)",
+      "content-width": "70rem"
+    }
+  },
+  {
+    "id": "atompunk",
+    "displayName": "Atompunk",
+    "description": "Atoms, boomerangs and diner signs from the 1950s",
+    "bestFor": [
+      "diner",
+      "retro",
+      "science",
+      "1950s"
+    ],
+    "group": "century",
+    "thumbnail": "looks/thumbnails/atompunk.webp",
+    "thumbnailDark": "looks/thumbnails/atompunk-dark.webp",
+    "look": "looks/atompunk.css",
+    "fonts": [
+      {
+        "family": "Oleo Script",
+        "weight": "400 700",
+        "file": "public/fonts/OleoScript.woff2",
+        "license": "public/fonts/OleoScript-OFL.txt"
+      },
+      {
+        "family": "Josefin Sans",
+        "weight": "100 700",
+        "file": "public/fonts/JosefinSans.woff2",
+        "license": "public/fonts/JosefinSans-OFL.txt"
+      }
+    ],
+    "images": [
+      "public/images/theme/atompunk.svg",
+      "public/images/theme/atompunk-dark.svg"
+    ],
+    "vars": {
+      "color-primary": "#0b6b69",
+      "color-accent": "#b83a1a",
+      "color-background": "#fbf3df",
+      "color-surface": "#ffffff",
+      "color-text": "#1f2a2c",
+      "color-text-muted": "#4b5758",
+      "color-link-dark": "#7fe0d8",
+      "dark-color-primary": "#7fe0d8",
+      "dark-color-accent": "#ff9b73",
+      "dark-color-background": "#102a2e",
+      "dark-color-surface": "#183b40",
+      "dark-color-text": "#fff6e0",
+      "dark-color-text-muted": "#c1d3cd",
+      "font-heading": "'Oleo Script', system-ui, -apple-system, sans-serif",
+      "font-body": "'Josefin Sans', system-ui, -apple-system, sans-serif",
+      "radius-sm": "0.5rem",
+      "radius-md": "1.25rem",
+      "radius-lg": "2.25rem",
+      "font-size-body": "1.1875rem",
+      "font-size-h1": "clamp(2.9rem, 1.51rem + 5.56vw, 5.4rem)",
+      "font-size-h2": "clamp(2rem, 1.39rem + 2.44vw, 3.1rem)",
+      "content-width": "70rem"
+    }
+  },
+  {
+    "id": "spaceage",
+    "displayName": "Space Age",
+    "description": "White plastic, orange rooms and round windows from 1968",
+    "bestFor": [
+      "furniture",
+      "design",
+      "events",
+      "1960s"
+    ],
+    "group": "century",
+    "thumbnail": "looks/thumbnails/spaceage.webp",
+    "thumbnailDark": "looks/thumbnails/spaceage-dark.webp",
+    "look": "looks/spaceage.css",
+    "fonts": [
+      {
+        "family": "Gugi",
+        "weight": "400 700",
+        "file": "public/fonts/Gugi.woff2",
+        "license": "public/fonts/Gugi-OFL.txt"
+      },
+      {
+        "family": "Josefin Sans",
+        "weight": "100 700",
+        "file": "public/fonts/JosefinSans.woff2",
+        "license": "public/fonts/JosefinSans-OFL.txt"
+      }
+    ],
+    "images": [
+      "public/images/theme/spaceage.svg"
+    ],
+    "vars": {
+      "color-primary": "#c23a00",
+      "color-accent": "#8f1f5a",
+      "color-background": "#ffffff",
+      "color-surface": "#f4f1ec",
+      "color-text": "#231a16",
+      "color-text-muted": "#5c4e46",
+      "color-link-dark": "#ffa35c",
+      "dark-color-primary": "#ffa35c",
+      "dark-color-accent": "#ff9fcb",
+      "dark-color-background": "#1d1210",
+      "dark-color-surface": "#2f1f1a",
+      "dark-color-text": "#fff5ec",
+      "dark-color-text-muted": "#dcc3b4",
+      "font-heading": "Gugi, system-ui, -apple-system, sans-serif",
+      "font-body": "'Josefin Sans', system-ui, -apple-system, sans-serif",
+      "radius-sm": "1rem",
+      "radius-md": "2.75rem",
+      "radius-lg": "5rem",
+      "font-size-body": "1.1875rem",
+      "font-size-h1": "clamp(2.1rem, 0.99rem + 4.44vw, 4.1rem)",
+      "font-size-h2": "clamp(1.5rem, 1.17rem + 1.33vw, 2.1rem)",
+      "content-width": "70rem"
+    }
+  },
+  {
+    "id": "hippie",
+    "displayName": "Hippie",
+    "description": "Tie-dye, daisies and soft fat letters from 1969",
+    "bestFor": [
+      "music",
+      "festival",
+      "flowers",
+      "1960s"
+    ],
+    "group": "century",
+    "thumbnail": "looks/thumbnails/hippie.webp",
+    "thumbnailDark": "looks/thumbnails/hippie-dark.webp",
+    "look": "looks/hippie.css",
+    "fonts": [
+      {
+        "family": "Shrikhand",
+        "weight": "400 700",
+        "file": "public/fonts/Shrikhand.woff2",
+        "license": "public/fonts/Shrikhand-OFL.txt"
+      },
+      {
+        "family": "Nunito",
+        "weight": "200 1000",
+        "file": "public/fonts/Nunito.woff2",
+        "license": "public/fonts/Nunito-OFL.txt"
+      }
+    ],
+    "images": [
+      "public/images/theme/hippie.svg"
+    ],
+    "vars": {
+      "color-primary": "#7a2a9c",
+      "color-accent": "#b8420a",
+      "color-background": "#fff6df",
+      "color-surface": "#fffdf5",
+      "color-text": "#35163b",
+      "color-text-muted": "#66466b",
+      "color-link-dark": "#e6a8ff",
+      "dark-color-primary": "#e6a8ff",
+      "dark-color-accent": "#ffae66",
+      "dark-color-background": "#28102f",
+      "dark-color-surface": "#3b1b44",
+      "dark-color-text": "#fff3dc",
+      "dark-color-text-muted": "#e2c6dd",
+      "font-heading": "Shrikhand, Georgia, serif",
+      "font-body": "Nunito, system-ui, -apple-system, sans-serif",
+      "radius-sm": "1.1rem",
+      "radius-md": "2rem",
+      "radius-lg": "3rem",
+      "font-size-body": "1.125rem",
+      "font-size-h1": "clamp(2.5rem, 1.11rem + 5.56vw, 5rem)",
+      "font-size-h2": "clamp(1.8rem, 1.3rem + 2vw, 2.7rem)",
+      "content-width": "70rem"
+    }
+  },
+  {
+    "id": "brutalism",
+    "displayName": "Brutalism",
+    "description": "Raw concrete, heavy blocks and very big letters",
+    "bestFor": [
+      "architecture",
+      "gallery",
+      "studio",
+      "1970s"
+    ],
+    "group": "century",
+    "thumbnail": "looks/thumbnails/brutalism.webp",
+    "thumbnailDark": "looks/thumbnails/brutalism-dark.webp",
+    "look": "looks/brutalism.css",
+    "fonts": [
+      {
+        "family": "Anton",
+        "weight": "400 700",
+        "file": "public/fonts/Anton.woff2",
+        "license": "public/fonts/Anton-OFL.txt"
+      },
+      {
+        "family": "Work Sans",
+        "weight": "400 700",
+        "file": "public/fonts/WorkSans.woff2",
+        "license": "public/fonts/WorkSans-OFL.txt"
+      }
+    ],
+    "images": [
+      "public/images/theme/brutalism.webp"
+    ],
+    "vars": {
+      "color-primary": "#1a1a18",
+      "color-accent": "#903303",
+      "color-background": "#c9c6be",
+      "color-surface": "#dedbd3",
+      "color-text": "#111110",
+      "color-text-muted": "#33322e",
+      "color-link-dark": "#f3f1ea",
+      "dark-color-primary": "#f3f1ea",
+      "dark-color-accent": "#ffa066",
+      "dark-color-background": "#2b2a27",
+      "dark-color-surface": "#3a3935",
+      "dark-color-text": "#f3f1ea",
+      "dark-color-text-muted": "#cfccc2",
+      "font-heading": "Anton, Impact, sans-serif",
+      "font-body": "'Work Sans', system-ui, -apple-system, sans-serif",
+      "radius-sm": "0px",
+      "radius-md": "0px",
+      "radius-lg": "0px",
+      "font-size-body": "1.0625rem",
+      "font-size-h1": "clamp(3.2rem, 0.31rem + 11.56vw, 8.4rem)",
+      "font-size-h2": "clamp(2.1rem, 1.16rem + 3.78vw, 3.8rem)",
+      "content-width": "78rem"
+    }
+  },
+  {
     "id": "classic",
     "displayName": "Classic",
     "description": "Traditional, trustworthy, professional",
