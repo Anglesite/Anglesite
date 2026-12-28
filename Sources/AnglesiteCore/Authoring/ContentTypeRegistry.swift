@@ -233,6 +233,11 @@ public struct ContentTypeDescriptor: Sendable, Equatable, Identifiable {
         titleField?.required ?? false
     }
 
+    /// Whether an entry has a `draft` switch, which Publish and Move to Drafts change.
+    public var hasDraftSwitch: Bool {
+        fields.contains { $0.name == "draft" && ($0.kind == .bool || $0.kind == .optionalBool) }
+    }
+
     /// Required `.url` fields, in declaration order. The template schemas these project to are
     /// `z.string().url()`, which rejects an empty string, so the create path must collect a value
     /// for each one before writing rather than scaffolding a placeholder (#916).
@@ -250,6 +255,9 @@ public struct ContentTypeRegistry: Sendable, Equatable {
     /// collection name → type id, for `.collection`-stored types only. Built at insert time
     /// so reverse lookups are O(1) and stay in sync with `byID`.
     private var collectionToID: [String: String]
+    /// Collections that are not content types but whose entries have a `draft` switch, by name.
+    /// The template's `blog` is one: it has no entry form and no place in **New**.
+    private var draftSwitchCollections: [String: ContentTypeDescriptor] = [:]
 
     /// Builds a registry from the given descriptors (default: the built-in catalog). Later
     /// descriptors with a duplicate `id` override earlier ones while keeping first-seen order —
@@ -287,6 +295,20 @@ public struct ContentTypeRegistry: Sendable, Equatable {
     public func descriptor(forCollection collection: String) -> ContentTypeDescriptor? {
         guard let id = collectionToID[collection] else { return nil }
         return byID[id]
+    }
+
+    /// The type to publish an entry of `collection` with, or `nil` when its entries have no `draft`
+    /// switch. Also answers for a collection such as `blog`, which is not a content type.
+    public func draftSwitchDescriptor(forCollection collection: String) -> ContentTypeDescriptor? {
+        let type = descriptor(forCollection: collection) ?? draftSwitchCollections[collection]
+        return type?.hasDraftSwitch == true ? type : nil
+    }
+
+    /// Adds a collection that is not a content type, for
+    /// ``draftSwitchDescriptor(forCollection:)`` only. ``all`` and
+    /// ``descriptor(forCollection:)`` don't have it.
+    mutating func addDraftSwitch(_ type: ContentTypeDescriptor) {
+        if let collection = type.collection { draftSwitchCollections[collection] = type }
     }
 
     /// Ids of the `.collection`-stored types, in registration order. Page-stored types are excluded.

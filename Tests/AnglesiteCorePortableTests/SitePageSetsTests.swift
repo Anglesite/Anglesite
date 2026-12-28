@@ -69,7 +69,7 @@ struct SitePageSetsTests {
     func templatePagesAreKnown() throws {
         let kept: Set<String> = [
             "404", "[collection]", "about", "atom.xml", "blog", "feed.json", "index",
-            "indiemark", "mcp-search-index.json", "rss.xml", "sitemap.xml",
+            "indiemark", "[index].json", "rss.xml", "sitemap.xml",
         ]
         func name(_ path: String) -> String { ((path as NSString).lastPathComponent as NSString).deletingPathExtension }
         let sets = Set(SitePageSets.all.flatMap(\.paths).map(name))
@@ -89,31 +89,133 @@ struct SitePageSetsTests {
         #expect(try ledger(site) == "blog")
     }
 
-    @Test("the first note brings the list and the feeds of notes, and only those")
+    @Test("the first note brings the list and the feeds of notes, and the timeline that the home page links to")
     func firstNote() throws {
         let site = try makeSite()
         defer { try? FileManager.default.removeItem(at: site) }
         try write(Self.note, to: "src/content/notes/hi.md", in: site)
         #expect(try addNeeded(site) == [
-            "src/pages/notes/atom.xml.ts", "src/pages/notes/feed.json.ts", "src/pages/notes/index.astro",
-            "src/pages/notes/rss.xml.ts", ".site-config",
-        ])
-        #expect(try ledger(site) == "blog,notes")
+            "src/pages/notes/atom.xml.ts", "src/pages/notes/feed.json.ts", "src/pages/notes/rss.xml.ts",
+            "src/pages/notes/index.astro", "src/pages/timeline/index.astro", ".site-config",
+        ], "the page itself is written after its feeds")
+        #expect(try ledger(site) == "blog,notes,timeline")
         #expect(try addNeeded(site).isEmpty, "a second look adds nothing")
     }
 
-    @Test("a second type brings the timeline, and a tag brings the tag pages")
-    func timelineAndTags() throws {
-        let site = try makeSite(ledger: "blog,notes")
+    @Test("a second type brings its list, and a tag brings the tag pages")
+    func secondTypeAndTags() throws {
+        let site = try makeSite(ledger: "blog,notes,timeline")
         defer { try? FileManager.default.removeItem(at: site) }
         try write(Self.note, to: "src/content/notes/hi.md", in: site)
         try write("---\ntags: [garden]\nimage: /a.jpg\npublishDate: 2026-12-27\n---\n", to: "src/content/photos/a.md", in: site)
         let added = try addNeeded(site)
         #expect(added.contains("src/pages/photos/index.astro"))
-        #expect(added.contains("src/pages/timeline/index.astro"))
         #expect(added.contains("src/pages/tags/index.astro"))
         #expect(added.contains("src/pages/tags/[tag]/index.astro"))
-        #expect(try ledger(site) == "blog,notes,photos,tags,timeline")
+        #expect(try ledger(site) == "blog,notes,timeline,photos,tags")
+    }
+
+    @Test("a draft brings no page, and the same entry does when it is published")
+    func drafts() throws {
+        let site = try makeSite()
+        defer { try? FileManager.default.removeItem(at: site) }
+        func note(_ number: Int, draft: Bool) throws {
+            try write("---\ntags: [garden]\npublishDate: 2026-12-27\ndraft: \(draft)\n---\nHello\n",
+                      to: "src/content/notes/\(number).md", in: site)
+        }
+        for number in 0..<SitePageSets.entriesForSearch { try note(number, draft: true) }
+        #expect(try addNeeded(site).isEmpty)
+
+        try note(0, draft: false)
+        _ = try addNeeded(site)
+        #expect(try ledger(site) == "blog,notes,tags,timeline")
+    }
+
+    @Test("pages that can't be saved in the site's history are taken out again, and the next pass adds them")
+    func failedCommit() async throws {
+        let site = try makeSite()
+        defer { try? FileManager.default.removeItem(at: site) }
+        try write(Self.note, to: "src/content/notes/hi.md", in: site)
+        let config = try String(contentsOf: site.appendingPathComponent(".site-config"), encoding: .utf8)
+
+        await SitePageSets.addNeededAndCommit(
+            sourceDirectory: site, templateDirectory: Self.template, gitCommitBatch: { _, _, _ in nil })
+        #expect(!exists("src/pages/notes", in: site))
+        #expect(!exists("src/pages/timeline", in: site))
+        #expect(try String(contentsOf: site.appendingPathComponent(".site-config"), encoding: .utf8) == config)
+
+        await SitePageSets.addNeededAndCommit(
+            sourceDirectory: site, templateDirectory: Self.template, gitCommitBatch: { _, _, _ in "abc" })
+        #expect(exists("src/pages/notes/index.astro", in: site))
+        #expect(try ledger(site) == "blog,notes,timeline")
+    }
+
+    @Test("pages that the app added and didn't commit before it quit are committed by the next pass")
+    func quitBeforeTheCommit() async throws {
+        let site = try makeSite()
+        defer { try? FileManager.default.removeItem(at: site) }
+        func git(_ arguments: String...) async throws -> String {
+            let result = try await ProcessSupervisor.shared.run(
+                source: "test", executable: URL(fileURLWithPath: "/usr/bin/env"),
+                arguments: ["git", "-c", "user.name=T", "-c", "user.email=t@example.com"] + arguments, currentDirectoryURL: site)
+            #expect(result.exitCode == 0, "\(arguments): \(result.stderr)")
+            return result.stdout
+        }
+        _ = try await git("init", "-q")
+        _ = try await git("add", "-A")
+        _ = try await git("commit", "-q", "-m", "first")
+        try write(Self.note, to: "src/content/notes/hi.md", in: site)
+        #expect(try !addNeeded(site).isEmpty, "the app quits after this")
+        try write("My own work\n", to: "src/pages/timeline/index.astro", in: site)
+        try write("My own work\n", to: "src/pages/notes/mine.md", in: site)
+
+        let commits = Commits()
+        func pass() async {
+            await SitePageSets.addNeededAndCommit(
+                sourceDirectory: site, templateDirectory: Self.template,
+                gitCommitBatch: { _, paths, _ in await commits.add(paths) })
+        }
+        await pass()
+        #expect(await commits.all == [[
+            ".site-config", "src/pages/notes/atom.xml.ts", "src/pages/notes/feed.json.ts",
+            "src/pages/notes/index.astro", "src/pages/notes/rss.xml.ts",
+        ]], "only the app's own files")
+
+        _ = try await git("add", "-A")
+        _ = try await git("commit", "-q", "-m", "second")
+        await pass()
+        #expect(await commits.all.count == 1, "nothing is left to commit")
+    }
+
+    /// The paths of each commit that a pass asked for.
+    private actor Commits {
+        private(set) var all: [[String]] = []
+        func add(_ paths: [String]) -> String? {
+            all.append(paths)
+            return "abc"
+        }
+    }
+
+    @Test("two passes at once don't leave a set without its files")
+    func passesTakeTurns() async throws {
+        let site = try makeSite()
+        defer { try? FileManager.default.removeItem(at: site) }
+        try write(Self.note, to: "src/content/notes/hi.md", in: site)
+        await withTaskGroup(of: Void.self) { group in
+            for pass in 0..<6 {
+                group.addTask {
+                    await SitePageSets.addNeededAndCommit(
+                        sourceDirectory: site, templateDirectory: Self.template,
+                        gitCommitBatch: { _, _, _ in
+                            await Task.yield()
+                            return pass.isMultiple(of: 2) ? nil : "abc"
+                        })
+                }
+            }
+        }
+        #expect(try ledger(site) == "blog,notes,timeline")
+        #expect(exists("src/pages/notes/index.astro", in: site))
+        #expect(exists("src/pages/timeline/index.astro", in: site))
     }
 
     @Test("search comes with the tenth entry")
@@ -145,12 +247,12 @@ struct SitePageSetsTests {
 
     @Test("the first item brings the list of items and the page of one, and no timeline or tags")
     func firstItem() throws {
-        let site = try makeSite(ledger: "blog,notes")
+        let site = try makeSite(ledger: "blog,notes,timeline")
         defer { try? FileManager.default.removeItem(at: site) }
         try write(Self.note, to: "src/content/notes/hi.md", in: site)
         try write("---\nname: Soup\nprice: \"$6\"\n---\n", to: "src/content/items/soup.md", in: site)
         #expect(try addNeeded(site) == ["src/pages/items/[...slug].astro", "src/pages/items/index.astro", ".site-config"])
-        #expect(try ledger(site) == "blog,notes,items")
+        #expect(try ledger(site) == "blog,notes,timeline,items")
     }
 
     @Test("a page that the owner deleted stays deleted")
@@ -171,7 +273,8 @@ struct SitePageSetsTests {
         defer { try? FileManager.default.removeItem(at: site) }
         try write("My notes\n", to: "src/pages/notes.md", in: site)
         try write(Self.note, to: "src/content/notes/hi.md", in: site)
-        #expect(try addNeeded(site) == [".site-config"])
+        #expect(try addNeeded(site) == ["src/pages/timeline/index.astro", ".site-config"])
+        #expect(try ledger(site) == "blog,notes,timeline")
         #expect(!exists("src/pages/notes/index.astro", in: site))
         #expect(try String(contentsOf: site.appendingPathComponent("src/pages/notes.md"), encoding: .utf8) == "My notes\n")
     }
@@ -195,7 +298,7 @@ struct SitePageSetsTests {
         try write(Self.note, to: "src/content/notes/hi.md", in: site)
         #expect(try addNeeded(site, template: template) == [
             "src/components/NewList.astro", "src/pages/notes/index.astro", ".site-config",
-        ])
+        ], "this template has no timeline")
 
         try write("---\nimport Gone from \"../../components/Gone.astro\";\n---\n", to: "src/pages/likes/index.astro", in: template)
         try write(Self.note, to: "src/content/likes/hi.md", in: site)
@@ -203,21 +306,31 @@ struct SitePageSetsTests {
         #expect(try ledger(site) == "blog,notes", "a set that couldn't be added is tried again later")
     }
 
-    @Test("a new note through the app brings the list of notes before the Navigator is told")
+    @Test("a new note through the app brings the list of notes when it is published, before the Navigator is told")
     func workflowAddsPages() async throws {
         let site = try makeSite()
         defer { try? FileManager.default.removeItem(at: site) }
         let graph = SiteContentGraph()
-        let native = NativeContentOperations(siteDirectory: { _ in site })
+        let native = NativeContentOperations(siteDirectory: { _ in site }, gitCommit: { _, _, _ in "abc" })
         let workflow = ContentCreationWorkflow(
             operations: native, contentGraph: graph, siteDirectory: { _ in site },
+            postPublisher: { siteID, relativePath, collection in
+                await native.publish(siteID: siteID, relativePath: relativePath, collection: collection)
+            },
             pageSetAdder: { root in
                 await SitePageSets.addNeededAndCommit(
                     sourceDirectory: root, templateDirectory: Self.template, gitCommitBatch: { _, _, _ in "abc" })
             })
         let result = await workflow.createTyped(siteID: "s", typeID: "note", title: "Hello")
-        guard case .created = result else {
+        guard case .created(let path, _) = result else {
             Issue.record("expected a note, got \(result)")
+            return
+        }
+        #expect(await !graph.pages(for: "s").contains { $0.route == "/notes" }, "a new note is a draft")
+
+        let published = await workflow.publish(siteID: "s", relativePath: path, collection: "notes")
+        guard case .created = published else {
+            Issue.record("expected the note to be published, got \(published)")
             return
         }
         #expect(await graph.pages(for: "s").contains { $0.route == "/notes" })

@@ -306,17 +306,21 @@ extension ContentTypeRegistry {
     /// - Returns: The built-in catalog when the site declares nothing else.
     public static func site(siteDirectory: URL) -> ContentTypeRegistry {
         var registry = ContentTypeRegistry()
-        for collection in FrontmatterSchemaReader.declaredCollections(siteDirectory: siteDirectory).collections
-        where collection.isSiteOwn {
+        for collection in FrontmatterSchemaReader.declaredCollections(siteDirectory: siteDirectory).collections {
             // A collection can have a built-in type's id (`event`, whose collection is `events`).
             let isTaken = registry.descriptor(id: collection.name) != nil
-            registry.register(ContentTypeDescriptor(
+            let type = ContentTypeDescriptor(
                 id: isTaken ? "\(collection.name)-collection" : collection.name,
                 displayName: collection.displayName,
                 storage: .collection(collection.name),
                 fields: collection.formFields,
                 projections: ContentTypeProjections(microformat: "", microformatProperties: [:], schemaType: nil),
-                declaration: collection))
+                declaration: collection.isSiteOwn ? collection : nil)
+            if collection.isSiteOwn {
+                registry.register(type)
+            } else if registry.descriptor(forCollection: collection.name) == nil {
+                registry.addDraftSwitch(type)
+            }
         }
         return registry
     }

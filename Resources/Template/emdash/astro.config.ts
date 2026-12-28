@@ -192,6 +192,10 @@ const config: AstroUserConfig = {
   adapter: cloudflare(),
   vite: {
     ...anglesite.vite,
+    // Vite warns about each chunk over 500 kB, because a browser would have to load it. The ones
+    // here are the Worker's and EmDash's admin, which visitors never load, and an owner can't make
+    // them smaller.
+    build: { ...anglesite.vite?.build, chunkSizeWarningLimit: 10_000 },
     define: { ...anglesite.vite?.define, ...bundledSiteFiles(), ...imageCopiesDefine() },
     resolve: { ...anglesite.vite?.resolve, alias: [...templateAliases(), ...polytypoAlias()] },
   },

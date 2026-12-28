@@ -2,7 +2,7 @@
  * Pure shaping logic for the MCP `search_posts` tool's build-time index (#1576) — kept free of
  * `astro:content` so it's unit-testable with plain `node:test`, matching this repo's "pure logic
  * in src/lib, import.meta.glob/astro:content stays in the endpoint" convention. The Astro
- * endpoint (`src/pages/mcp-search-index.json.ts`) calls `getCollection` and hands the results in
+ * endpoint (`src/pages/[index].json.ts`) calls `getCollection` and hands the results in
  * as plain `SearchableEntry` objects.
  */
 
@@ -13,7 +13,7 @@ import { ENTRY_COLLECTIONS, type EntryCollectionName } from "./collections.ts";
  * `blog` (it's `HENTRY_COLLECTIONS` plus `events`/`reviews`), so indexing it alone made the
  * template's flagship content type invisible to `search_posts` while `list_feeds` still advertised
  * `/blog/rss.xml`. Same `[...ENTRY_COLLECTIONS, "blog"]` idiom as `licensing.ts`'s
- * `LICENSABLE_COLLECTIONS`; the endpoint (`src/pages/mcp-search-index.json.ts`) iterates this
+ * `LICENSABLE_COLLECTIONS`; the endpoint (`src/pages/[index].json.ts`) iterates this
  * rather than re-deriving the list, so the two can't drift.
  */
 export const SEARCH_INDEX_COLLECTIONS: readonly SearchIndexCollection[] = [...ENTRY_COLLECTIONS, "blog"];

@@ -3798,6 +3798,9 @@
     "DMARC reports go to this address so you'll hear about delivery problems." : {
 
     },
+    "Dark" : {
+
+    },
     "Dashboard" : {
 
     },
@@ -5291,6 +5294,9 @@
     "License" : {
 
     },
+    "Light" : {
+
+    },
     "Likely cause: %@" : {
 
     },
@@ -6656,6 +6662,9 @@
     "Preview ${site}" : {
 
     },
+    "Preview Appearance" : {
+
+    },
     "Preview Box" : {
 
     },
@@ -7414,6 +7423,9 @@
     "SEO" : {
 
     },
+    "Setting up Anglesite…" : {
+
+    },
     "Setting up forwarding…" : {
 
     },
@@ -7895,6 +7907,9 @@
 
     },
     "Show the inspector to review a suggestion" : {
+
+    },
+    "Show the preview in light or dark mode. Your site doesn’t change." : {
 
     },
     "Show the old posts at %@?" : {
@@ -8410,6 +8425,9 @@
     "These rules aren't a simple list, so you can change them only in DESIGN.md." : {
 
     },
+    "This can take a few minutes. It happens one time after you install or update Anglesite." : {
+
+    },
     "This form can't show all of this value. Change it in the file yourself." : {
 
     },
@@ -8474,6 +8492,9 @@
       "comment" : "Joke: the HTML tag that made text blink. Don’t translate the tag."
     },
     "TXT %@" : {
+
+    },
+    "System" : {
 
     },
     "Table" : {
