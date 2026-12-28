@@ -59,7 +59,7 @@ SPDX-FileCopyrightText = "2016 Glenn Jones"
 SPDX-License-Identifier = "MIT"
 
 # Syne Mono, the font of the one-line terminal on the loading screen, unchanged from Google Fonts
-# (ofl/synemono), and of the Neon theme, as WOFF2 with nothing else changed. The license asks for its text beside the font, so SyneMono-OFL.txt ships with it.
+# (ofl/synemono), and of the Cyberpunk theme, as WOFF2 with nothing else changed. The license asks for its text beside the font, so SyneMono-OFL.txt ships with it.
 [[annotations]]
 path = ["Resources/Fonts/SyneMono-*", "Resources/Template/public/fonts/SyneMono-*"]
 precedence = "override"

@@ -50,7 +50,7 @@ One screen (fixed 720×480 sheet; footer **Cancel / Create**):
   selection; a category can never be deselected.
 - **Right: the grid** — title **"Choose a Template"**; theme cards filtered to the selected
   category. On Blank all nine built-in themes appear, each card a miniature page mock in
-  the theme's colors with name + description; the first catalog theme ("Neon") is
+  the theme's colors with name + description; the first catalog theme ("Cyberpunk") is
   pre-selected.
 - **Ported packs** (#1179): a pack's card renders its committed `thumbnail.png` — a real
   screenshot of the pack's homepage — instead of the synthesized two-color mock, and
