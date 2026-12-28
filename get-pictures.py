@@ -26,8 +26,9 @@ def get(url):
     raise RuntimeError("Commons did not answer: " + url)
 
 def save():
+    new = {c["file"] for c in credits}
     t = out / "credits.tmp"
-    t.write_text(json.dumps(dict(pictures=credits + [c for c in old if c["kind"] not in done], skipped=skipped), ensure_ascii=False, indent=1), encoding="utf-8")
+    t.write_text(json.dumps(dict(pictures=credits + [c for c in old if c["kind"] not in done and c["file"] not in new], skipped=skipped), ensure_ascii=False, indent=1), encoding="utf-8")
     t.replace(out / "credits.json")
 
 text = lambda s: re.sub(r"\s+", " ", html.unescape(re.sub(r"<[^>]+>", " ", s or ""))).strip()
@@ -69,6 +70,6 @@ for kind, files in rows:
         credits.append(dict(kind=kind, file=name + ".jpg", title=f, author=m.get("Artist", ""), credit=m.get("Credit", ""), license=lic,
                             licenseUrl=m.get("LicenseUrl", ""), source=info["descriptionurl"], description=m.get("ImageDescription", "")[:400],
                             width=info["width"], height=info["height"], sha1=info.get("sha1", "")))
-        time.sleep(1)
+        save(); time.sleep(1)  # the record goes with each picture
     done.add(kind); save()
 print(len(credits), "pictures,", len(skipped), "skipped,", len({k for k, _ in rows} - {c["kind"] for c in credits}), "kinds with none")
