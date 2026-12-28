@@ -7405,6 +7405,9 @@
     "SEO" : {
 
     },
+    "Setting up Anglesite…" : {
+
+    },
     "Setting up forwarding…" : {
 
     },
@@ -8399,6 +8402,9 @@
 
     },
     "These rules aren't a simple list, so you can change them only in DESIGN.md." : {
+
+    },
+    "This can take a few minutes. It happens one time after you install or update Anglesite." : {
 
     },
     "This form can't show all of this value. Change it in the file yourself." : {
