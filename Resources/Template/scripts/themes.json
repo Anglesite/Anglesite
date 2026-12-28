@@ -157,6 +157,90 @@
     }
   },
   {
+    "id": "friendly",
+    "displayName": "Friendly / Approachable",
+    "description": "Round letters, soft corners and a sunny hill",
+    "bestFor": ["care", "family", "community"],
+    "look": "looks/friendly.css",
+    "fonts": [
+      {
+        "family": "Nunito",
+        "weight": "200 1000",
+        "file": "public/fonts/Nunito.woff2",
+        "license": "public/fonts/Nunito-OFL.txt"
+      }
+    ],
+    "vars": {
+      "color-primary": "#0b6470",
+      "color-accent": "#a0553c",
+      "color-background": "#ffffff",
+      "color-surface": "#e9f6f5",
+      "color-text": "#24313a",
+      "color-text-muted": "#4f5f69",
+      "color-link-dark": "#7fd6dc",
+      "dark-color-primary": "#7fd6dc",
+      "dark-color-accent": "#ffa27e",
+      "dark-color-background": "#13242b",
+      "dark-color-surface": "#1e353e",
+      "dark-color-text": "#f3f8f7",
+      "dark-color-text-muted": "#b9ccd0",
+      "font-heading": "Nunito, system-ui, -apple-system, sans-serif",
+      "font-body": "Nunito, system-ui, -apple-system, sans-serif",
+      "radius-sm": "0.75rem",
+      "radius-md": "1.6rem",
+      "radius-lg": "2.5rem",
+      "font-size-body": "1.125rem",
+      "font-size-h1": "clamp(2.3rem, 1.6rem + 3vw, 4rem)",
+      "font-size-h2": "clamp(1.55rem, 1.24rem + 1.33vw, 2.3rem)",
+      "content-width": "70rem"
+    }
+  },
+  {
+    "id": "playful",
+    "displayName": "Playful / Expressive",
+    "description": "Fat letters, tilted cards, hard shadows and stars",
+    "bestFor": ["shop", "events", "kids"],
+    "look": "looks/playful.css",
+    "fonts": [
+      {
+        "family": "Bagel Fat One",
+        "weight": "400",
+        "file": "public/fonts/BagelFatOne.woff2",
+        "license": "public/fonts/BagelFatOne-OFL.txt"
+      },
+      {
+        "family": "DM Sans",
+        "weight": "100 1000",
+        "file": "public/fonts/DMSans.woff2",
+        "license": "public/fonts/DMSans-OFL.txt"
+      }
+    ],
+    "vars": {
+      "color-primary": "#2a2fe0",
+      "color-accent": "#993266",
+      "color-background": "#ffc4e3",
+      "color-surface": "#ffffff",
+      "color-text": "#140a26",
+      "color-text-muted": "#43345e",
+      "color-link-dark": "#c6f135",
+      "dark-color-primary": "#c6f135",
+      "dark-color-accent": "#ff8fc7",
+      "dark-color-background": "#1d0f3f",
+      "dark-color-surface": "#2c1a5a",
+      "dark-color-text": "#fdf7ff",
+      "dark-color-text-muted": "#cdbfe8",
+      "font-heading": "'Bagel Fat One', system-ui, -apple-system, sans-serif",
+      "font-body": "'DM Sans', system-ui, -apple-system, sans-serif",
+      "radius-sm": "0.75rem",
+      "radius-md": "1.25rem",
+      "radius-lg": "2.75rem",
+      "font-size-body": "1.0625rem",
+      "font-size-h1": "clamp(2.5rem, 1.5rem + 4.3vw, 4.9rem)",
+      "font-size-h2": "clamp(1.9rem, 1.36rem + 2.3vw, 3.2rem)",
+      "content-width": "70rem"
+    }
+  },
+  {
     "id": "classic",
     "displayName": "Classic",
     "description": "Traditional, trustworthy, professional",

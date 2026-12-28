@@ -1,0 +1,270 @@
+/* Playful / Expressive: fat letters, tilted cards, hard shadows and stars.
+   Website ▸ Apply a Theme… replaces this file, so put your own rules in global.css.
+
+   Colors, fonts and sizes are the values in global.css, and light and dark mode come with them. The
+   first line below makes each rule stronger than the same one in global.css or in a component. */
+:root:root body {
+  --look-ink: #140a26;
+  --look-line: var(--look-ink);
+  --look-pop: oklch(from var(--color-accent) 0.72 0.21 h);
+  --look-lime: oklch(from var(--color-accent) 0.9 0.2 calc(h + 125));
+  --look-star: polygon(
+    50% 0, 59% 27%, 80% 8%, 77% 36%, 100% 35%, 81% 55%, 97% 77%, 70% 72%, 66% 100%, 50% 78%, 34% 100%, 30% 72%, 3% 77%,
+    19% 55%, 0 35%, 23% 36%, 20% 8%, 41% 27%
+  );
+  --look-shadow: 0.44rem 0.44rem 0 var(--look-line);
+  overflow-x: clip;
+
+  @media (prefers-color-scheme: dark) {
+    --look-ink: #07030f;
+    --look-line: var(--color-accent);
+  }
+
+  h1,
+  h2,
+  h3 {
+    font-weight: 400;
+    text-wrap: balance;
+  }
+
+  h1 {
+    line-height: 1;
+  }
+
+  .site-header {
+    &::after {
+      content: none;
+    }
+
+    .site-header-inner .site-header-name {
+      font-size: 1.6rem;
+    }
+
+    nav a {
+      color: var(--color-text);
+      font-family: var(--font-body);
+      font-weight: 600;
+    }
+  }
+
+  main {
+    padding-block-start: 2rem;
+  }
+
+  main:has(> .neon-sign:first-child) {
+    padding-block-start: 0;
+  }
+
+  /* The sign on the wall becomes two stars and a striped ball. */
+  .neon-sign {
+    width: auto;
+    height: clamp(12rem, 30vw, 20rem);
+    margin: 0;
+    background: none;
+
+    svg {
+      display: none;
+    }
+
+    &::before,
+    &::after {
+      content: "";
+      position: absolute;
+      inset: auto;
+      aspect-ratio: 1;
+      clip-path: var(--look-star);
+    }
+
+    &::before {
+      height: 96%;
+      inset-block-start: 2%;
+      inset-inline-start: 24%;
+      background:
+        repeating-linear-gradient(45deg, var(--look-pop) 0 9px, #fff 9px 18px) center / 44% 44% no-repeat,
+        var(--look-lime);
+    }
+
+    &::after {
+      height: 52%;
+      inset-block-start: 44%;
+      inset-inline-end: 22%;
+      background: var(--color-primary);
+    }
+  }
+
+  .hero h1 {
+    font-size: clamp(2.8rem, 8.6vw, 6.6rem);
+    line-height: 0.98;
+  }
+
+  .hero:has(> .hero-image) {
+    width: 100vw;
+    margin-inline: calc(50% - 50vw);
+    padding: 1rem max(var(--spacing-unit) * 6, 50vw - var(--content-width, 72rem) / 2 + var(--spacing-unit) * 6) 5.5rem;
+    background: conic-gradient(var(--color-primary) 25%, transparent 0 50%, var(--color-primary) 0 75%, transparent 0) bottom /
+      2.25rem 2.25rem repeat-x;
+  }
+
+  .hero-image {
+    position: relative;
+    overflow: clip;
+    isolation: isolate;
+    border: 3px solid var(--look-line);
+    border-radius: 2.75rem 7.5rem;
+    box-shadow: var(--look-shadow);
+    rotate: 2deg;
+
+    img {
+      border-radius: 0;
+      aspect-ratio: 1.2;
+    }
+  }
+
+  /* Photos are loud comic prints with dots. */
+  .hero-image:not(:where(.true-colors, .true-colors *)) {
+    img {
+      filter: saturate(1.7) contrast(1.22);
+    }
+
+    &::before {
+      content: "";
+      position: absolute;
+      inset: 0;
+      z-index: 1;
+      background: radial-gradient(circle, transparent 38%, color-mix(in oklab, var(--look-pop) 70%, white) 42%) 0 0 / 7px 7px;
+      mix-blend-mode: multiply;
+      pointer-events: none;
+    }
+  }
+
+  :is(.card, .embed-card, .blog-posts li, .callout, .call-to-action) {
+    border: 3px solid var(--look-line);
+    border-radius: var(--radius-md);
+    background: var(--color-surface);
+    box-shadow: var(--look-shadow);
+  }
+
+  .card-grid {
+    gap: 1.75rem;
+  }
+
+  .card {
+    transition: rotate 0.2s;
+
+    &:nth-child(odd) {
+      rotate: -1.6deg;
+    }
+
+    &:nth-child(even) {
+      rotate: 1.4deg;
+    }
+
+    &:is(:hover, :focus-within) {
+      rotate: 0deg;
+    }
+  }
+
+  .card-title {
+    font: 400 1.3rem/1.2 var(--font-heading);
+  }
+
+  .under-construction img {
+    border: 3px solid var(--look-line);
+    border-radius: var(--radius-md);
+    box-shadow: var(--look-shadow);
+    rotate: -1.2deg;
+  }
+
+  .call-to-action {
+    padding: 2rem;
+  }
+
+  :is(.button, .booking-button, .buy-button, .paddle-checkout-button, .newsletter-form button, .contact-form button) {
+    padding: 0.8rem 1.6rem;
+    border: 3px solid var(--look-ink);
+    border-radius: 0.9rem;
+    background: var(--color-link);
+    box-shadow: 4px 4px 0 var(--look-ink);
+    color: var(--color-surface);
+    font: 700 1.05rem var(--font-body);
+    text-decoration: none;
+    cursor: pointer;
+    rotate: -1.5deg;
+
+    &:hover {
+      rotate: 1.5deg;
+    }
+  }
+
+  .site-rights {
+    width: 100%;
+    padding: 1.5rem max(var(--spacing-unit) * 6, (100% - var(--content-width, 72rem)) / 2 + var(--spacing-unit) * 6);
+    background: var(--look-ink);
+    color: #ffffff;
+
+    a {
+      color: inherit;
+      text-decoration: underline;
+    }
+  }
+
+  /* On a wide window, the title goes over the whole width, and things have different sizes. */
+  @media (min-width: 56.25rem) {
+    .hero:has(> .hero-image) {
+      grid-template-columns: repeat(12, minmax(0, 1fr));
+      gap: 0;
+      align-items: start;
+    }
+
+    .hero-text {
+      grid-column: 1 / -1;
+
+      > * {
+        max-width: 26rem;
+      }
+
+      > h1 {
+        max-width: none;
+      }
+    }
+
+    .hero-image {
+      grid-column: 7 / -1;
+      margin-block-start: -6rem;
+    }
+
+    .card-grid {
+      grid-template-columns: repeat(12, minmax(0, 1fr));
+      gap: 2.1rem 1.75rem;
+      align-items: start;
+    }
+
+    .card-grid > .card {
+      grid-column: 1 / 8;
+
+      &:nth-child(4n + 2) {
+        grid-column: 8 / -1;
+        margin-block-start: 2.9rem;
+      }
+
+      &:nth-child(4n + 3) {
+        grid-column: 2 / 7;
+      }
+
+      &:nth-child(4n + 4) {
+        grid-column: 7 / -1;
+        margin-block-start: 1.6rem;
+      }
+    }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .card {
+      transition: none;
+    }
+
+    :is(.button, .booking-button, .buy-button, .paddle-checkout-button, .newsletter-form button, .contact-form button):hover {
+      rotate: -1.5deg;
+    }
+  }
+}

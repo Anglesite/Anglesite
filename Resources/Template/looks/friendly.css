@@ -1,0 +1,230 @@
+/* Friendly / Approachable: round letters, soft corners, a sunny hill and a speech bubble.
+   Website ▸ Apply a Theme… replaces this file, so put your own rules in global.css.
+
+   Colors, fonts and sizes are the values in global.css, and light and dark mode come with them. The
+   first line below makes each rule stronger than the same one in global.css or in a component. */
+:root:root body {
+  --look-sun: oklch(from var(--color-accent) 0.89 0.14 calc(h + 45));
+  --look-field: color-mix(in oklab, var(--look-sun) 36%, var(--color-background));
+  --look-gutter: max(var(--spacing-unit) * 6, 50vw - var(--content-width, 72rem) / 2 + var(--spacing-unit) * 6);
+  overflow-x: clip;
+
+  @media (prefers-color-scheme: dark) {
+    --look-field: color-mix(in oklab, var(--color-link) 15%, var(--color-background));
+  }
+
+  h1,
+  h2,
+  h3 {
+    font-weight: 800;
+    text-wrap: balance;
+  }
+
+  h1 {
+    letter-spacing: -0.02em;
+    line-height: 1.12;
+  }
+
+  .site-header {
+    background: var(--look-field);
+
+    &::after {
+      content: none;
+    }
+
+    .site-header-inner .site-header-name {
+      font-weight: 800;
+    }
+
+    nav a {
+      color: var(--color-text);
+      font-family: var(--font-body);
+      font-weight: 600;
+    }
+  }
+
+  /* The sign on the wall becomes a hill with the sun over it. */
+  .neon-sign {
+    height: clamp(12rem, 28vw, 20rem);
+    background:
+      radial-gradient(56% 96% at 14% 122%, color-mix(in oklab, var(--color-primary) 62%, var(--look-sun)) 99%, transparent),
+      radial-gradient(72% 90% at 88% 128%, var(--color-primary) 99%, transparent),
+      radial-gradient(
+        circle at 62% 44%,
+        var(--look-sun) 0 clamp(2.6rem, 6vw, 4.4rem),
+        color-mix(in oklab, var(--look-sun) 45%, transparent) calc(clamp(2.6rem, 6vw, 4.4rem) + 1px)
+          clamp(3.5rem, 8vw, 5.6rem),
+        transparent calc(clamp(3.5rem, 8vw, 5.6rem) + 1px)
+      ),
+      var(--look-field);
+
+    svg {
+      display: none;
+    }
+
+    &::after {
+      content: none;
+    }
+
+    @media (prefers-color-scheme: dark) {
+      --look-sun: #fff5cf;
+
+      filter: brightness(0.86);
+    }
+  }
+
+  .neon-sign + .hero {
+    padding-block-start: 2.5rem;
+  }
+
+  main:has(> .hero:first-child > .hero-image) {
+    padding-block-start: 0;
+  }
+
+  .hero:has(> .hero-image) {
+    width: 100vw;
+    margin-inline: calc(50% - 50vw);
+    padding: 1.5rem var(--look-gutter) 6.5rem;
+    background:
+      radial-gradient(120% 4.6rem at 50% 100%, var(--color-background) 98%, transparent) bottom / 100% 4.6rem no-repeat,
+      var(--look-field);
+  }
+
+  .hero-image {
+    position: relative;
+
+    img {
+      border-radius: 46% 54% 48% 52% / 54% 48% 52% 46%;
+      aspect-ratio: 1.25;
+      box-shadow: 0 0 0 0.875rem color-mix(in oklab, var(--look-sun) 55%, var(--look-field));
+    }
+  }
+
+  .hero-image:not(:where(.true-colors, .true-colors *)) img {
+    filter: sepia(0.16) saturate(1.28) brightness(1.06);
+
+    @media (prefers-color-scheme: dark) {
+      filter: sepia(0.14) saturate(1.15) brightness(0.92);
+    }
+  }
+
+  :is(.card, .embed-card, .blog-posts li) {
+    border: 2px solid color-mix(in oklab, var(--color-link) 18%, transparent);
+    border-radius: var(--radius-md);
+  }
+
+  .card {
+    padding: 1.6rem;
+    overflow: clip;
+  }
+
+  .card-image {
+    inline-size: calc(100% + 3.2rem);
+    margin: -1.6rem -1.6rem 0;
+  }
+
+  .card-title {
+    font-weight: 800;
+  }
+
+  .under-construction img {
+    border-radius: var(--radius-md);
+    filter: sepia(0.35) saturate(0.95) brightness(1.08);
+  }
+
+  .call-to-action {
+    padding: 2.25rem;
+    border-radius: 2.5rem;
+    background: var(--color-surface);
+  }
+
+  :is(.button, .booking-button, .buy-button, .paddle-checkout-button, .newsletter-form button, .contact-form button) {
+    padding: 0.85rem 1.875rem;
+    border: 0;
+    border-radius: 99rem;
+    background: var(--color-link);
+    box-shadow: 0 0.3rem 0 color-mix(in oklab, var(--color-link) 68%, black);
+    color: var(--color-background);
+    font: 700 1.05rem var(--font-body);
+    text-decoration: none;
+    cursor: pointer;
+
+    &:active {
+      box-shadow: 0 0.1rem 0 color-mix(in oklab, var(--color-link) 68%, black);
+      translate: 0 0.2rem;
+    }
+  }
+
+  :is(.site-identity, .site-rights) {
+    width: 100%;
+    max-width: var(--content-width, 72rem);
+    margin-inline: auto;
+    padding: 1.25rem calc(var(--spacing-unit) * 6);
+    color: var(--color-text-muted);
+  }
+
+  /* On a wide window, the picture says the words: they are in a bubble at its right. */
+  @media (min-width: 56.25rem) {
+    .hero:has(> .hero-image) {
+      grid-template-columns: minmax(0, 5fr) minmax(0, 6fr);
+      gap: 0;
+
+      > * {
+        grid-row: 1;
+      }
+    }
+
+    .hero-image {
+      z-index: 1;
+      grid-column: 1;
+    }
+
+    .hero-text {
+      position: relative;
+      grid-column: 2;
+      margin-inline-start: 2.5rem;
+      padding: clamp(2rem, 4vw, 3.5rem);
+      border-radius: 2.75rem;
+      background: var(--color-background);
+
+      &::before {
+        content: "";
+        position: absolute;
+        inset-block-end: 4rem;
+        inset-inline-start: -1.9rem;
+        width: 3.9rem;
+        height: 3.2rem;
+        background: var(--color-background);
+        clip-path: polygon(100% 0, 62% 26%, 0 58%, 46% 86%, 100% 88%);
+      }
+    }
+
+    .card-grid {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 1.5rem;
+    }
+
+    .card-grid > .card:last-child:nth-child(odd) {
+      grid-column: 1 / -1;
+    }
+
+    .section > h2 {
+      text-align: center;
+    }
+
+    .call-to-action {
+      text-align: center;
+
+      > * {
+        justify-content: center;
+        margin-inline: auto;
+      }
+    }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    :is(.button, .booking-button, .buy-button, .paddle-checkout-button, .newsletter-form button, .contact-form button):active {
+      translate: none;
+    }
+  }
+}
