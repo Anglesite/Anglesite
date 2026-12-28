@@ -52,9 +52,37 @@ change of theme, and `ThemeLookTests` checks that both give the same files.
   that has a style file.
 - **Fonts are open.** Each one has the SIL Open Font License, and its text ships beside the file.
 
-## 4. Names that a style file can use
+## 4. Each theme has its own layout
 
-`.site-header`, `.site-header-inner`, `.site-header-name`, `main`, `.hero`, `.neon-sign`, `.under-construction`,
-`.card-grid`, `.card`, `.card-image`, `.card-title`, `.card-body`, `.blog-posts`, `.e-content`, `.button` and the
-buttons of the integrations, `.site-identity`, `.site-rights`. A new page part that more than one theme changes gets
-a name here.
+A style file also places the parts of a page: where the menu is, how the first screen is built, and how sections and
+cards stand. A starter owns the words, the pictures and the HTML, and a theme owns the layout. So each theme works with
+each starter, and a change of theme changes the layout of a site without a change to a page file.
+
+- **CSS only, on a wide window.** The layout is in `@media (min-width: 56.25rem)`. Below that, all is in one column.
+- **The order stays.** The order in the page file is the order for the keyboard and a screen reader. A style file can
+  put a picture before the words, because nobody goes to a picture with the keyboard. It doesn't move a link or a
+  button to another place in the order.
+- **The owner's own layout wins.** An inline style wins over a style file, and so does a rule in `global.css` that
+  starts with `:root:root:root body`.
+- **Photos take the colors of the theme** with a filter. The class `true-colors` on a picture, on a section or on
+  `<body>` turns that off, for example for products and for people.
+
+The layouts are in the preview that the owner of the project chose from on 2026-12-27.
+
+## 5. Names that a style file can use
+
+The parts of each page: `.site-header`, `.site-header-inner`, `.site-header-name`, `main`, `.hero`, `.neon-sign`,
+`.under-construction`, `.card-grid`, `.card`, `.card-image`, `.card-title`, `.card-body`, `.blog-posts`, `.e-content`,
+`.button` and the buttons of the integrations, `.site-identity`, `.site-rights`.
+
+The parts that a starter's pages add, each a direct child of `main`, with no wrapper and no inline style:
+
+| Part | HTML |
+|---|---|
+| First screen | `section.hero` with `div.hero-text` (`h1`, `p`, `p.actions` with the links, the first one a `.button`), then `figure.hero-image` with the `img`. The picture is optional. |
+| Section | `section.section`, with `h2` first. `data-section` names what it is (`menu`, `hours`, `area`). A style file doesn't read that name, so a starter can add any. |
+| Items, events | `section.section` with `ul.card-grid` and `li.card`: `.card-title`, `.card-body`, `.card-price` |
+| Two or more short texts | `div.columns` with `.card` |
+| The last step | `section.call-to-action` with `h2`, `p` and `p.actions`, one on a page |
+
+`global.css` has a plain layout for these parts. A new part that more than one theme changes gets a name here.

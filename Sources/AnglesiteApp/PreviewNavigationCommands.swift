@@ -12,10 +12,10 @@ extension FocusedValues {
     }
 }
 
-/// Browser-style View-menu commands for the live preview (#514): Reload Preview ⌘R, Back ⌃⌘← / Forward ⌃⌘→, and page zoom (Actual Size ⌘0, Zoom In ⌘+, Zoom Out ⌘−).
+/// Browser-style View-menu commands for the live preview (#514): Reload Preview ⌘R, Back ⌃⌘← / Forward ⌃⌘→, and page zoom (Actual Size ⌘0, Zoom In ⌘+, Zoom Out ⌘−), plus the preview's light/dark choice.
 ///
 /// Reads the focused site window's `PreviewModel` through the `\.preview` focused value above.
-/// Everything is disabled until that window's preview web view exists
+/// Everything but the light/dark choice is disabled until that window's preview web view exists
 /// (the dev server has become ready at least once); Back/Forward additionally track the web view's
 /// history via the model's KVO-fed `canGoBack`/`canGoForward` mirrors, and the zoom items pin at
 /// the `PreviewZoom` detent-ladder bounds. All actions no-op safely if the weak web view has
@@ -71,6 +71,14 @@ struct PreviewNavigationCommands: Commands {
             }
             .keyboardShortcut("-")
             .disabled(focusedPreview?.hasWebView != true || focusedPreview?.canZoomOut != true)
+
+            // Needs only a site window, not a web view: the choice is kept for the preview that
+            // comes up later, and it also reaches the component editor's canvas.
+            PreviewAppearancePicker(selection: Binding(
+                get: { focusedPreview?.appearance ?? .system },
+                set: { focusedPreview?.appearance = $0 }
+            ))
+            .disabled(focusedPreview == nil)
 
             Divider()
 

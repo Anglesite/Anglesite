@@ -89,4 +89,21 @@ struct StartupTerminalLineTests {
         #expect(model.log.map(\.plainText) == ["ready", "warning"])
         model.stop()
     }
+
+    @Test("The model shows the unpack of a new image from its log lines")
+    func modelPreparation() async throws {
+        let scratch = TemporaryUserDefaults()
+        defer { scratch.cleanup() }
+        let center = LogCenter()
+        let model = StartupProgressModel(
+            timingStore: StartupTimingStore(defaults: scratch.defaults), logCenter: center, soundEffect: SilentSound())
+        model.ingest(state: .starting(siteID: "a"))
+        try await waitUntil("the model listens") { await center.subscriberCount() == 1 }
+        await center.append(source: "container:a", stream: .stdout, text: ImagePreparationLog.started)
+        await center.append(source: "container:a", stream: .stdout, text: ImagePreparationLog.progress(30))
+        try await waitUntil("the progress arrives") { model.preparation?.percent == 30 }
+        await center.append(source: "container:a", stream: .stdout, text: ImagePreparationLog.finished)
+        try await waitUntil("the unpack ends") { model.preparation == nil }
+        model.stop()
+    }
 }

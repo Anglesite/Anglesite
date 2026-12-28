@@ -130,6 +130,17 @@ struct ThemeLookTests {
         }
     }
 
+    @Test("a theme whose names have the CSS `--` gives a page that isn't the template's the same values")
+    func namesWithDashes() throws {
+        try Self.withSite(css: ":root {\n  --color-primary: #000000;\n  --color-surface: #ffffff;\n}\n", look: nil) { site in
+            let theme = Theme(
+                id: "x", name: "x", blurb: "x", swatch: [],
+                cssVars: ["--color-primary": "#aa3300", "--color-surface": "#eeeeee"])
+            let vars = DesignApplyService.wholeDesignVars(theme.cssVars, sourceDirectory: site, theme: theme)
+            #expect(vars == ["--color-primary": "#aa3300"])
+        }
+    }
+
     @Test("a pack site keeps the pack's page, and the next theme takes back all of the one before",
           arguments: ["astropaper", "astroplate", "astrowind", "cactus", "starfolio"])
     func packSiteGoesBack(pack: String) throws {

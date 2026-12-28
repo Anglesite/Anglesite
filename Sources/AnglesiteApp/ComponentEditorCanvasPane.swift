@@ -230,6 +230,7 @@ private struct ComponentCanvasView: NSViewRepresentable {
         let configuration = WebViewBridge.localDevConfiguration(handler: handler)
         let webView = WKWebView(frame: .zero, configuration: configuration)
         WebViewBridge.applyPreviewDefaults(to: webView)
+        webView.appearance = context.environment.previewAppearance.nsAppearance
         webView.load(URLRequest(url: url))
         context.coordinator.loadedURL = url
         onWebView(webView)
@@ -237,6 +238,7 @@ private struct ComponentCanvasView: NSViewRepresentable {
     }
 
     func updateNSView(_ webView: WKWebView, context: Context) {
+        webView.appearance = context.environment.previewAppearance.nsAppearance
         guard context.coordinator.loadedURL != url else { return }
         let targetURL = url
         let coordinator = context.coordinator

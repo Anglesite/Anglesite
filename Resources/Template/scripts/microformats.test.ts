@@ -332,3 +332,13 @@ test("validateDist: a collection's entries must carry the collection's own micro
   assert.equal(problems.length, 1, problems.join("; "));
   assert.match(problems[0], /coverage: no h-event page found/);
 });
+
+test("validateDist: an owner's ordinary page at a list's address is no feed, and a feed there is validated", () => {
+  const page = "<main><h1>Photos</h1><p>My favorite pictures.</p></main>";
+  assert.deepEqual(problemsOf({ ".": page, photos: page, timeline: page }), []);
+  const badFeed = `<div class="h-feed"><article class="h-entry"><p class="e-content">Hi</p></article></div>`;
+  for (const path of ["photos", "timeline"]) {
+    const problems = problemsOf({ [path]: badFeed });
+    assert.ok(problems.some((p) => p.includes("missing dt-published")), problems.join("; "));
+  }
+});
