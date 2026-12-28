@@ -851,6 +851,7 @@ struct DeployModelTests {
         let workerNameConflictPresented = model.workerNameConflictPresented
         #expect(workerNameConflictPresented)
 
+        try await recordPublishedBefore(siteDir)
         // The invisible-publish queue (#357) fires an automatic background deploy for the same
         // site while the sheet is still up — resolved via a non-nil container control so it isn't
         // deferred for the unrelated "runtime not ready" reason.
@@ -1774,6 +1775,32 @@ struct DeployModelTests {
         #expect(presentedAgain)
     }
 
+    /// Automatic publishing starts only after the owner's first publish.
+    private func recordPublishedBefore(_ configDirectory: URL) async throws {
+        try await SiteConfigStore(configDirectory: configDirectory).update { @Sendable in $0.workerDeployed = true }
+    }
+
+    @Test("an edit never publishes a site that its owner hasn't published yet")
+    func deployAutomaticallyWaitsForTheFirstPublish() async throws {
+        let control = ScriptedContainerControl()
+        let model = DeployModel(
+            command: DeployCommand(target: CloudflareDeployTarget(tokenSource: { "test-token" }, workerScriptNamesSource: { _ in [] })),
+            logCenter: LogCenter(), tokenAvailabilityOverride: { true })
+        // Everything else that a publish needs is there: a sign-in, a license and a container.
+        let dir = try temporaryDirectory()
+
+        let result = await model.deployAutomatically(
+            siteID: "s", siteDirectory: dir, configDirectory: dir, currentRoutes: [],
+            containerControlProvider: { (siteID: "s", control: control) })
+
+        #expect(result == .deferred(reason: "the site hasn't been published yet"))
+        #expect(await control.builds == 0)
+        guard case .idle = model.phase else {
+            Issue.record("expected nothing to start, got \(model.phase)")
+            return
+        }
+    }
+
     @Test("deployAutomatically defers when a license hasn't been chosen")
     func deployAutomaticallyDefersWithoutLicense() async throws {
         let executor = GatedDeployExecutor()
@@ -1782,6 +1809,7 @@ struct DeployModelTests {
             command: command, logCenter: LogCenter(), keychain: InMemorySecretStore(),
             tokenAvailabilityOverride: { true })
         let directory = try makeLicenseGateSiteDirectory()
+        try await recordPublishedBefore(directory)
 
         let result = await model.deployAutomatically(
             siteID: "s", siteDirectory: directory, configDirectory: directory, currentRoutes: [],
@@ -1806,6 +1834,7 @@ struct DeployModelTests {
             command: DeployCommand(target: CloudflareDeployTarget(tokenSource: { "test-token" }, workerScriptNamesSource: { _ in [] })),
             logCenter: LogCenter(), keychain: keychain, tokenAvailabilityOverride: { true })
         let dir = try temporaryDirectory()
+        try await recordPublishedBefore(dir)
         func publish() async -> InvisiblePublishQueue.Result {
             await model.deployAutomatically(
                 siteID: "s", siteDirectory: dir, configDirectory: dir, currentRoutes: [],
@@ -1907,6 +1936,7 @@ struct DeployModelTests {
             isOtherWorkRunning: { true })
         #expect(asked == .failed(reason: DeployModel.NotReady.operationRunning.ownerReason, exitCode: nil))
 
+        try await recordPublishedBefore(dir)
         let automatic = await model.deployAutomatically(
             siteID: "s", siteDirectory: dir, configDirectory: dir, currentRoutes: [],
             containerControlProvider: { (siteID: "s", control: control) },

@@ -242,6 +242,31 @@ export function layoutParityErrors(chassis: string, pack: string): string[] {
   return errors;
 }
 
+/**
+ * Code or markup that sets `data-theme` on the page: a script, as a light/dark switch does, or an
+ * attribute on `<html>`, which would hold every visitor to one mode.
+ */
+const SETS_DATA_THEME = new RegExp([
+  /\bdataset(?:\.theme|\[["'`]theme["'`]\])\s*(?:\?\?|\|\|)?=(?!=)/,
+  /\b(?:set|toggle)Attribute\(\s*["'`]data-theme["'`]/,
+  /<html\b[^>]*\bdata-theme\b/,
+].map((pattern) => pattern.source).join("|"));
+
+/**
+ * Errors for files under `<dir>/src` that put a light/dark switch on the site, or fix its mode. A new
+ * site never does either: it follows each visitor's own setting, and the owner previews both modes from the
+ * app's toolbar. CSS may still read `data-theme`, so an owner can add a switch later.
+ */
+export function themeSwitchErrors(dir: string): string[] {
+  const src = join(dir, "src");
+  if (!existsSync(src)) return [];
+  return (readdirSync(src, { recursive: true }) as string[])
+    .filter((name) => /\.(astro|html|[cm]?[jt]sx?)$/.test(name) && !/\.(test|spec)\./.test(name))
+    .sort()
+    .filter((name) => SETS_DATA_THEME.test(readFileSync(join(src, name), "utf8")))
+    .map((name) => `src/${name}: sets data-theme; by default a site follows each visitor's own light or dark setting`);
+}
+
 /** Dirs that must stay flat (component-canvas resolver assumption). */
 const FLAT_DIRS = ["src/components", "src/layouts"];
 
@@ -308,6 +333,8 @@ export function validatePack(packDir: string, entry: ThemeRecord | undefined, ch
     errors.push(...statusColorErrors(css));
     errors.push(...decorationColorErrors(css));
   }
+
+  errors.push(...themeSwitchErrors(packDir));
 
   return errors;
 }
