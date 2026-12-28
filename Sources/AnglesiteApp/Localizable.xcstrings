@@ -1890,6 +1890,9 @@
     "Anglesite didn't change your mail security settings. The policy only works after these records are published." : {
 
     },
+    "Anglesite didn't save your business details. Correct the phone number or the email address first." : {
+
+    },
     "Anglesite doesn't add these profiles to your home page, because its layout is your own. For each one, add a link with rel=\"me\" there." : {
 
     },
@@ -4243,6 +4246,12 @@
 
     },
     "Enter one like you.bsky.social or example.com." : {
+
+    },
+    "Enter one phone number, such as (209) 555-0142." : {
+
+    },
+    "Enter one email address, such as hello@example.com." : {
 
     },
     "Enter the address to manage" : {
@@ -10252,6 +10261,9 @@
 
     },
     "Your site's settings can't be read" : {
+
+    },
+    "Your site's files have this in a form that Anglesite can't show here. It stays as it is." : {
 
     },
     "Your sites' files are unchanged." : {

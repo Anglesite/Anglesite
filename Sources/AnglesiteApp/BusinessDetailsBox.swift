@@ -8,9 +8,7 @@ import SwiftUI
 struct BusinessDetailsBox: View {
     @Bindable var model: PlistEditorModel
 
-    private enum Field: Hashable {
-        case name, telephone, email, streetAddress, locality, region, postalCode, hours
-    }
+    private typealias Field = BusinessDetails.Field
 
     @FocusState private var focusedField: Field?
 
@@ -45,10 +43,22 @@ struct BusinessDetailsBox: View {
                 label("Phone number")
                 VStack(alignment: .leading, spacing: 2) {
                     textField("Phone number", text: $model.businessDetails.telephone, field: .telephone)
-                    note("Your site shows this number at the bottom of every page.")
+                    if needsCorrection(.telephone) {
+                        correction("Enter one phone number, such as (209) 555-0142.")
+                    } else {
+                        note("Your site shows this number at the bottom of every page.")
+                    }
                 }
             }
-            row("Email address", text: $model.businessDetails.email, field: .email)
+            GridRow {
+                label("Email address")
+                VStack(alignment: .leading, spacing: 2) {
+                    textField("Email address", text: $model.businessDetails.email, field: .email)
+                    if needsCorrection(.email) {
+                        correction("Enter one email address, such as hello@example.com.")
+                    }
+                }
+            }
             row("Street", text: $model.businessDetails.streetAddress, field: .streetAddress)
             row("City", text: $model.businessDetails.locality, field: .locality)
             row("State or region", text: $model.businessDetails.region, field: .region)
@@ -61,8 +71,13 @@ struct BusinessDetailsBox: View {
                         .frame(minWidth: 260, minHeight: 72)
                         .overlay { RoundedRectangle(cornerRadius: 5).stroke(.secondary.opacity(0.25)) }
                         .focused($focusedField, equals: .hours)
+                        .disabled(isUnsupported(.hours))
                         .accessibilityLabel("Hours")
-                    note("One line for each group of days, such as “Tuesday to Friday, 9 AM to 5 PM”.")
+                    if isUnsupported(.hours) {
+                        unsupportedNote
+                    } else {
+                        note("One line for each group of days, such as “Tuesday to Friday, 9 AM to 5 PM”.")
+                    }
                 }
             }
         }
@@ -81,11 +96,35 @@ struct BusinessDetailsBox: View {
     }
 
     private func textField(_ title: LocalizedStringKey, text: Binding<String>, field: Field) -> some View {
-        TextField(title, text: text, prompt: Text(verbatim: ""))
-            .labelsHidden()
-            .frame(minWidth: 220)
-            .focused($focusedField, equals: field)
-            .onSubmit { Task { await model.saveBusinessDetails() } }
+        VStack(alignment: .leading, spacing: 2) {
+            TextField(title, text: text, prompt: Text(verbatim: ""))
+                .labelsHidden()
+                .frame(minWidth: 220)
+                .focused($focusedField, equals: field)
+                .onSubmit { Task { await model.saveBusinessDetails() } }
+                .disabled(isUnsupported(field))
+            if isUnsupported(field) { unsupportedNote }
+        }
+    }
+
+    /// Whether the publish check would stop the site for what is in the field. Not while the owner
+    /// is typing there.
+    private func needsCorrection(_ field: Field) -> Bool {
+        focusedField != field && model.businessDetails.unpublishableFields.contains(field)
+    }
+
+    private func correction(_ text: LocalizedStringKey) -> some View {
+        Label(text, systemImage: "exclamationmark.triangle.fill")
+            .labelStyle(.status(.warning))
+            .font(.caption)
+    }
+
+    private func isUnsupported(_ field: Field) -> Bool {
+        model.unsupportedBusinessFields.contains(field)
+    }
+
+    private var unsupportedNote: some View {
+        note("Your site's files have this in a form that Anglesite can't show here. It stays as it is.")
     }
 
     private func note(_ text: LocalizedStringKey) -> some View {
