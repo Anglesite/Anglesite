@@ -139,6 +139,9 @@ public enum FindingRepair: Equatable, Sendable {
     /// "Fix Punctuation": typeset the Markdown file at `path` (`Source/`-relative, under `src/`)
     /// with ``TypesetSourceRepair`` (#2557).
     case typesetSource(path: String)
+    /// "Allow This Number": let a phone number be published. `excerpt` is the check's masked copy of
+    /// it, for ``PublicPhoneNumbers/candidates(excerpt:)``.
+    case allowPhone(excerpt: String?)
 
     public init?(fix: PreDeployCheck.Fix?, file: String?, page: String?, reveal: FindingReveal?) {
         switch fix {
@@ -153,6 +156,8 @@ public enum FindingRepair: Equatable, Sendable {
         case .typesetSource:
             guard let path = file.flatMap(TypesetSourceRepair.validatedPath) else { return nil }
             self = .typesetSource(path: path)
+        case .allowPhone:
+            self = .allowPhone(excerpt: reveal?.excerpt)
         case .unsupported, nil:
             return nil
         }

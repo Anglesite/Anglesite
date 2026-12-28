@@ -18,7 +18,7 @@ operation: the dev server starting up, and a deploy running. Purely decorative
 | Audio source | Synthesized procedurally in Swift (no bundled recording, no licensing question), from the signals that the standards define (2026-12-24) |
 | Length | One call of about 19 seconds, played one time; then silence, as with a real modem (2026-12-24, was a loop of 5 seconds) |
 | Handshake flavor | K56flex — the standard Hayes' 56K modems actually spoke (Hayes/Rockwell/Lucent alliance), not the competing USR-backed x2 standard |
-| Triggers | Dev-server startup (`StartupProgressModel`) **and** deploy (`DeployModel.onPhaseTransition`) |
+| Triggers | Dev-server startup (`StartupProgressModel`) **and** a publish that the owner asks for (`DeployModel.onPhaseTransition`); an automatic publish after an edit is silent (2026-12-27) |
 | Overlap across windows | Per-window; two windows loading at once can play independently (no app-wide coordination) |
 | Overlap within one window | Not coordinated either — two independent `DialupSoundEffectPlayer` instances (one for startup, one for deploy); a rare simultaneous case would layer, not break |
 | Default | Off |
@@ -139,9 +139,13 @@ let deployHook = deploy.onPhaseTransition
 deploy.onPhaseTransition = { [weak self] siteID, phase in
     deployHook?(siteID, phase)
     if case .succeeded = phase { self?.sync.deployCompleted() }
-    if case .running = phase { deploySound.play() } else { deploySound.stop() }
+    if case .running = phase { deploySound.play(forPublishOf: deploy) } else { deploySound.stop() }
 }
 ```
+
+`play(forPublishOf:)` does nothing for an automatic publish. That one follows every saved edit, so
+the modem dialed while the owner wrote (2026-12-27). Publish Site, Siri, Shortcuts and AppleScript
+still play the call. Resume Publishing hands its changes to the automatic queue, so it is silent too.
 
 Sound plays only during `.running`; every other phase (`.idle`, `.succeeded`,
 `.failed`, `.blocked`, `.workerNameConflict`,
@@ -162,7 +166,7 @@ section:
 
 - Toggle: **"Play dial-up sound while loading"**
 - Caption: **"Plays one nostalgic dial-up modem call while the preview starts
-  up or a publish is running, then goes quiet. Purely decorative — off by
+  up or while you publish, then goes quiet. Purely decorative — off by
   default."**
 
 One toggle covers both triggers; no per-trigger settings.

@@ -1468,7 +1468,8 @@ struct SiteWindow: View {
                         model.deploy.dismissBlocked()
                     },
                     onRemoveFile: { await model.removeFindingFile($0) },
-                    onFixPunctuation: { await model.fixFindingPunctuation($0) }
+                    onFixPunctuation: { await model.fixFindingPunctuation($0) },
+                    phoneNumbers: model.phoneNumberActions
                 ) {
                     model.deploy.dismissBlocked()
                 }
@@ -1615,7 +1616,8 @@ struct SiteWindow: View {
                     },
                     onRemoveFile: { await model.removeFindingFile($0) },
                     onSnapshot: { model.publish.publishCurrentFilesOnly() },
-                    onFixPunctuation: { await model.fixFindingPunctuation($0) }
+                    onFixPunctuation: { await model.fixFindingPunctuation($0) },
+                    phoneNumbers: model.phoneNumberActions
                 ) {
                     model.publish.dismissBlocked()
                 }
@@ -1632,7 +1634,8 @@ struct SiteWindow: View {
                     },
                     onRemoveFile: { await model.removeFindingFile($0) },
                     onSnapshot: { model.backup.backupCurrentFilesOnly() },
-                    onFixPunctuation: { await model.fixFindingPunctuation($0) }
+                    onFixPunctuation: { await model.fixFindingPunctuation($0) },
+                    phoneNumbers: model.phoneNumberActions
                 ) {
                     model.backup.dismissBlocked()
                 }
@@ -2311,8 +2314,9 @@ struct SiteWindow: View {
                 // The old page, with any open 3D DOM exploder, is gone once a navigation commits
                 // (#1999). Commit rather than finish, so a navigation that fails after commit
                 // still resets View ▸ Collapse DOM to Explode DOM.
-                onPreviewCommitted: { [preview = model.preview] in
+                onPreviewCommitted: { [preview = model.preview, weak annotationProvider = model.annotationProvider] in
                     preview.previewDidCommitNavigation()
+                    annotationProvider?.clear()
                 },
                 // Hidden with the Debug Pane menu: no handler, no exploder messages (#1999).
                 domExploderEnabled: debugPaneEnabled,

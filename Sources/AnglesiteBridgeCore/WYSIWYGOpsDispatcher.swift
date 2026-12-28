@@ -67,9 +67,9 @@ public enum WYSIWYGOpsDispatcher {
     /// lands through the same sidecar path (optimize, strip metadata, one commit) the overlay's
     /// `anglesite:apply-edit` used to.
     public typealias ImageReplacer = @Sendable (EditMessage) async -> EditReply
-    /// Receives the decoded elements of an `anglesite:visible-elements` report. Async so
+    /// Receives a decoded `anglesite:visible-elements` report. Async so
     /// implementations can hop to their model's actor; no reply flows back.
-    public typealias VisibleElementsHandler = @Sendable ([VisibleElement]) async -> Void
+    public typealias VisibleElementsHandler = @Sendable (VisibleElementReport) async -> Void
     /// Receives a decoded `anglesite:canvas-selection` message.
     public typealias CanvasSelectionHandler = @Sendable (CanvasSelectionMessage) async -> Void
     /// Receives a decoded `anglesite:computed-styles` report.
@@ -315,7 +315,7 @@ public enum WYSIWYGOpsDispatcher {
             switch VisibleElementReport.decode(from: body) {
             case .success(let report):
                 guard let handler = handlers.onVisibleElements else { return .visibleElementsDropped }
-                await handler(report.elements)
+                await handler(report)
                 return .visibleElementsHandled
             case .failure(let error):
                 return .rejected(.visibleElementsDecode(error))

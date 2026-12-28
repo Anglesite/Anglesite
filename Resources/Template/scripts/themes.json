@@ -798,7 +798,7 @@
   {
     "id": "astrowind",
     "displayName": "AstroWind",
-    "description": "Bold marketing site with hero, features, and stats",
+    "description": "Bold marketing site with hero, features, and steps",
     "bestFor": ["services", "startups", "local shops"],
     "vars": {
       "color-primary": "#0161ef",
@@ -882,7 +882,7 @@
   {
     "id": "astroplate",
     "displayName": "Astroplate",
-    "description": "Community-first site with member quotes, mission, and news",
+    "description": "Community-first site with mission, news, and ways to get involved",
     "bestFor": ["nonprofit", "association", "club"],
     "vars": {
       "color-primary": "#1f6f5c",

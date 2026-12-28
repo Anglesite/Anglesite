@@ -168,7 +168,7 @@ struct PreviewView: NSViewRepresentable {
             // SwiftUI's NSViewRepresentable lifecycle; the provider is owned by SiteWindow's
             // `@State`, which outlives the WKWebView. The closure becomes unreachable when the
             // WKWebView is torn down, releasing the strong reference.
-            { @Sendable elements in await provider.update(elements) }
+            { @Sendable report in await provider.update(report) }
         }
         let handlers = WYSIWYGOpsDispatcher.Handlers(
             writingHelp: writingHelpSiteContext.map { context in
@@ -180,9 +180,13 @@ struct PreviewView: NSViewRepresentable {
                     let conventions = await context.conventions()
                     let preamble = BrandVoiceGuidance.preamble(
                         conventions: conventions, businessType: businessType, sourceDirectory: context.siteDirectory)
-                    return await assistant.rewrite(
+                    let outcome = await assistant.rewrite(
                         text: text, instruction: instruction, preamble: preamble,
                         siteID: context.siteID, siteDirectory: context.siteDirectory)
+                    if case .rewritten(let rewritten, _) = outcome {
+                        PublicPhoneNumbers(sourceDirectory: context.siteDirectory).noteSuggestion(rewritten, for: text)
+                    }
+                    return outcome
                 }
             },
             // #1957 parity: a file dropped onto an `<img>` on the live page replaces it through the

@@ -104,7 +104,8 @@ final class PageMetadataModel: InspectorEditorModel {
         guard isDirty, !isSaving else { return true }
         isSaving = true
         defer { isSaving = false }
-        let newContents = PageMetadataEditor.write(metadata, into: contents)
+        let before = contents
+        let newContents = PageMetadataEditor.write(metadata, into: before)
         let url = file.url
         do {
             var session = fileSession
@@ -112,6 +113,7 @@ final class PageMetadataModel: InspectorEditorModel {
             fileSession = session
             savedMetadata = metadata
             warnIfNoModificationDate(after: "save")
+            PublicPhoneNumbers(sourceDirectory: sourceDirectory).recordTyped(newContents, before: before)
             let robotsChanged = try hasKnownAddress && RobotsConfigFile.apply(
                 source: robotsSource, noindex: noindexEnabled, disallowCrawl: disallowCrawlEnabled,
                 path: route, under: sourceDirectory

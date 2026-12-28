@@ -8,7 +8,8 @@ import AnglesiteCore
 /// no override button. Its actions only dismiss it ("Later"), go to the problem — a finding on a
 /// page gets a "Show the Page" button that closes the sheet and opens that page (#2288) — or
 /// repair it where the scan says the app may (#2306): "Remove It" keeps an environment file out
-/// of what Anglesite sends, and "Make It a Link" opens the page and makes an email a link. An
+/// of what Anglesite sends, "Make It a Link" opens the page and makes an email a link, and "Allow
+/// This Number" lets a phone number be published. An
 /// advisory can have a repair too: "Fix Punctuation" on the opt-in typography check (#2557). A
 /// repair never retries the publish or backup; the owner does that when ready. The one
 /// exception is the snapshot (#2350): an environment file in earlier saved versions has no
@@ -70,6 +71,8 @@ struct BlockedDeploySheetView: View {
     var onSnapshot: (() -> Void)? = nil
     /// "Fix Punctuation" on the opt-in typography advisory (#2557). `nil` hides the button.
     var onFixPunctuation: ((String) async -> TypesetSourceRepair.Outcome)? = nil
+    /// "Allow This Number…" on a phone number. `nil` hides the button.
+    var phoneNumbers: AllowPhoneNumberButton.Actions? = nil
     let onDismiss: () -> Void
 
     var body: some View {
@@ -84,7 +87,7 @@ struct BlockedDeploySheetView: View {
                         FindingCard(
                             finding: OwnerFacingCopy.gate(failure), severity: .blocker, context: context,
                             onShowPage: onShowPage, onRemoveFile: onRemoveFile, onSnapshot: onSnapshot,
-                            onFixPunctuation: nil)
+                            onFixPunctuation: nil, phoneNumbers: phoneNumbers)
                     }
                     if !warnings.isEmpty {
                         Divider().padding(.vertical, 4)
@@ -97,7 +100,7 @@ struct BlockedDeploySheetView: View {
                             FindingCard(
                                 finding: OwnerFacingCopy.gate(warning), severity: .advisory, context: context,
                                 onShowPage: onShowPage, onRemoveFile: nil, onSnapshot: nil,
-                                onFixPunctuation: onFixPunctuation)
+                                onFixPunctuation: onFixPunctuation, phoneNumbers: nil)
                         }
                     }
                 }
@@ -155,6 +158,7 @@ private struct FindingCard: View {
     let onRemoveFile: ((String) async -> IgnoreFileRepair.Outcome)?
     let onSnapshot: (() -> Void)?
     let onFixPunctuation: ((String) async -> TypesetSourceRepair.Outcome)?
+    let phoneNumbers: AllowPhoneNumberButton.Actions?
 
     /// Where "Remove It" is (#2306). Kept per card: the sheet's findings don't change while it's
     /// open, and the next publish or backup scans again.
@@ -219,6 +223,8 @@ extension FindingCard {
                 if let onRemoveFile { removeControl(path: path, onRemoveFile: onRemoveFile) }
             case .typesetSource(let path)?:
                 if let onFixPunctuation { FixPunctuationButton(path: path, onFix: onFixPunctuation) }
+            case .allowPhone(let excerpt)?:
+                if let phoneNumbers { AllowPhoneNumberButton(excerpt: excerpt, actions: phoneNumbers) }
             case .snapshotBackup?:
                 if let onSnapshot {
                     switch context {
@@ -289,6 +295,9 @@ extension FindingCard {
                 category: .piiEmail, message: "Possible email found", file: "dist/about/index.html",
                 location: .init(line: 12, column: 9, excerpt: "jo…om"), fix: .mailtoLink),
             .init(
+                category: .piiPhone, message: "Possible phone found", file: "dist/contact/index.html",
+                location: .init(line: 20, column: 4, excerpt: "•••-•••-••42"), fix: .allowPhone),
+            .init(
                 category: .exposedToken, message: "Environment file would be published: .env", file: ".env",
                 remediation: "Add .env to .gitignore before publishing.", fix: .ignoreFile),
         ],
@@ -303,6 +312,7 @@ extension FindingCard {
         onShowPage: { _ in },
         onRemoveFile: { _ in .repaired },
         onFixPunctuation: { _ in .repaired },
+        phoneNumbers: .init(find: { _ in [] }, allow: { _ in true }),
         onDismiss: {}
     )
 }
