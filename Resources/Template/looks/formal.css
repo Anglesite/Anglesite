@@ -199,6 +199,7 @@
     padding: 0.875rem 0;
     border: 0;
     border-block-end: 1px solid var(--look-rule);
+    border-radius: 0;
     background: none;
   }
 
@@ -210,6 +211,7 @@
     background: none;
     color: var(--color-link);
     font: 600 1rem var(--font-body);
+    text-decoration: none;
     cursor: pointer;
 
     &:hover {
