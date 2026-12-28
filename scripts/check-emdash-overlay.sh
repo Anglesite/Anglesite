@@ -76,7 +76,14 @@ printf 'ATPROTO_DID=did:plc:overlaycheck\nATPROTO_SITE_ID=11111111-2222-3333-444
 cp "$REPO_ROOT/Tests/AnglesiteCorePortableTests/Fixtures/EmDash/composed-cloudflare.config.ts" cloudflare.config.ts
 printf 'WEBMENTION_RECEIVE_ENABLED=true\n' >> .site-config
 npm ci --no-audit --no-fund
-npm run build:ci
+npm run build:ci 2>&1 | tee "$WORK/build.log"
+# A new site's own build must not tell its owner about a problem (`new-site.build.test.ts` is the
+# same check for a site without EmDash).
+# EmDash's admin gets its font from Google during the build, so a build with no network warns.
+if grep -F '[WARN]' "$WORK/build.log" | grep -vF 'No data found for font family'; then
+    echo "the build of a new EmDash site logs a warning" >&2
+    exit 1
+fi
 
 # @astrojs/cloudflare builds Cloudflare's Build Output v1 (scripts/build-output.ts): the
 # public files and the Worker are in its default Worker, and the build manifest is beside it.

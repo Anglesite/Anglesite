@@ -32,15 +32,25 @@ The template keeps all its pages. Two lists name the ones that a new site starts
 | Set | Added when the site has |
 |---|---|
 | `notes`, `photos` and each other post type with a list | an entry of that type |
-| `timeline` | entries of two or more of those types |
+| `timeline` | an entry of one of those types, because the timeline puts them together with the blog |
 | `tags` | an entry with a tag |
 | `blogroll` | a blogroll entry |
 | `resume` | a resume (`src/data/resume.json`) |
 | `community` | members or shared posts, or the site was made as a community |
 | `search` | ten entries of any type |
 
-The app looks after it writes an entry, after a site opens, after an import, and after posts arrive
-from other apps through Micropub. So it does not matter which way an entry came.
+A draft does not count: visitors do not see it, so its list would be empty for them. The pages come
+when the owner publishes the entry.
+
+The app looks after it writes an entry, after a site opens, after an import, after posts arrive from
+other apps through Micropub, and as each publish of the site starts. So it does not matter which way
+an entry came, and a tag that the owner adds in the editor has its page when it goes online.
+
+The home page links to the timeline, and the timeline links to every entry. So visitors can find each
+list's entries without a menu.
+
+The search page does not come to an EmDash site. Its articles are in EmDash and are rendered on
+request, and Pagefind indexes only pages that the build makes.
 
 `PAGE_SETS` in `.site-config` has the names of the sets that a site got. This has three results:
 

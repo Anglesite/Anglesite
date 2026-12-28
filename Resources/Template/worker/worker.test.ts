@@ -4629,7 +4629,8 @@ test("tools/call search_posts: returns a blog hit from the built search index", 
 test("tools/call search_posts: reports no results rather than throwing on an unparseable index", async () => {
   const config: McpConfigArtifact = { enabled: true, feedPaths: ["/rss.xml"] };
   const handleMcp = createHandleMcp(config);
-  // A disabled build still ships a 0-byte mcp-search-index.json with a 200 status.
+  // With the feature off, a site made with an older template ships a 0-byte mcp-search-index.json
+  // with a 200 status.
   const env = {
     ...testEnv,
     SOCIAL_KV: makeFakeKV(),
