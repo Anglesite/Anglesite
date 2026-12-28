@@ -783,5 +783,351 @@
     "license": "CC0",
     "licenseURL": "https://creativecommons.org/publicdomain/zero/1.0/",
     "source": "https://commons.wikimedia.org/wiki/File:Morning_Light_Along_a_Forest_Trail.jpg"
+  },
+  "designer": {
+    "alt": "Wooden letters for printing",
+    "title": "Wood letterpress type",
+    "author": "Michellecornelison",
+    "license": "CC BY-SA 4.0",
+    "licenseURL": "https://creativecommons.org/licenses/by-sa/4.0/",
+    "source": "https://commons.wikimedia.org/wiki/File:Wood_letterpress_type.jpg"
+  },
+  "visual-artist": {
+    "alt": "A painting of mountains in warm light, by Edgar Payne",
+    "title": "Edgar Payne Sunset on the Foothills of Pasadena",
+    "author": "Edgar Alwin Payne",
+    "license": "Public domain",
+    "source": "https://commons.wikimedia.org/wiki/File:Edgar_Payne_Sunset_on_the_Foothills_of_Pasadena.jpg"
+  },
+  "writer": {
+    "alt": "An old typewriter in soft light",
+    "title": "Old typewriter analog keyboard closeup",
+    "author": "Shixart1985",
+    "license": "CC BY 2.0",
+    "licenseURL": "https://creativecommons.org/licenses/by/2.0/",
+    "source": "https://commons.wikimedia.org/wiki/File:Old_typewriter_analog_keyboard_closeup.jpg"
+  },
+  "filmmaker": {
+    "alt": "The Golden Gate Bridge goes into the fog",
+    "title": "Golden Fog, San Francisco",
+    "author": "runner310",
+    "license": "CC BY 2.0",
+    "licenseURL": "https://creativecommons.org/licenses/by/2.0/",
+    "source": "https://commons.wikimedia.org/wiki/File:Golden_Fog,_San_Francisco.jpg"
+  },
+  "performer": {
+    "alt": "A microphone in front of soft lights",
+    "title": "Gooseneck microphone on podium with stage bokeh lights 02",
+    "author": "A S M Jobaer",
+    "license": "CC BY-SA 4.0",
+    "licenseURL": "https://creativecommons.org/licenses/by-sa/4.0/",
+    "source": "https://commons.wikimedia.org/wiki/File:Gooseneck_microphone_on_podium_with_stage_bokeh_lights_02.jpg"
+  },
+  "photographer": {
+    "alt": "Bixby Bridge on the coast of Big Sur",
+    "title": "Bixby Creek Bridge, California, USA - May 2013",
+    "author": "Diliff",
+    "license": "CC BY-SA 3.0",
+    "licenseURL": "https://creativecommons.org/licenses/by-sa/3.0/",
+    "source": "https://commons.wikimedia.org/wiki/File:Bixby_Creek_Bridge,_California,_USA_-_May_2013.jpg"
+  },
+  "potter": {
+    "alt": "Two hands shape clay on a wheel",
+    "title": "Making pottery",
+    "author": "Jared Sluyter jaredsluyter",
+    "license": "CC0",
+    "licenseURL": "https://creativecommons.org/publicdomain/zero/1.0/",
+    "source": "https://commons.wikimedia.org/wiki/File:Making_pottery_(Unsplash).jpg"
+  },
+  "woodworker": {
+    "alt": "A turned wooden bowl",
+    "title": "Bowl made of Ambrosia Maple, turned on wood lathe",
+    "author": "Jspiess",
+    "license": "CC BY-SA 3.0",
+    "licenseURL": "https://creativecommons.org/licenses/by-sa/3.0/",
+    "source": "https://commons.wikimedia.org/wiki/File:Bowl_made_of_Ambrosia_Maple,_turned_on_wood_lathe.jpg"
+  },
+  "blacksmith": {
+    "alt": "A piece of iron glows in the dark",
+    "title": "Red hot iron is forged with hammer and anvil",
+    "author": "Hi-Res Images of Chemical Elements",
+    "license": "CC BY 3.0",
+    "licenseURL": "https://creativecommons.org/licenses/by/3.0/",
+    "source": "https://commons.wikimedia.org/wiki/File:Red_hot_iron_is_forged_with_hammer_and_anvil.jpg"
+  },
+  "jeweler": {
+    "alt": "The workbench of a jeweler",
+    "title": "Jeweler's Workbench",
+    "author": "Thomas Farley",
+    "license": "CC0",
+    "licenseURL": "https://creativecommons.org/publicdomain/zero/1.0/",
+    "source": "https://commons.wikimedia.org/wiki/File:Jeweler%27s_Workbench.jpg"
+  },
+  "leatherworker": {
+    "alt": "Leather straps with stamped patterns",
+    "title": "Stamping on Leather",
+    "author": "JPotgieter at en.wikipedia",
+    "license": "Public domain",
+    "source": "https://commons.wikimedia.org/wiki/File:Stamping_on_Leather.jpg"
+  },
+  "clothing-maker": {
+    "alt": "Spools of thread on wooden shelves",
+    "title": "Colorful thread spools",
+    "author": "Annie Spratt anniespratt",
+    "license": "CC0",
+    "licenseURL": "https://creativecommons.org/publicdomain/zero/1.0/",
+    "source": "https://commons.wikimedia.org/wiki/File:Colorful_thread_spools_(Unsplash).jpg"
+  },
+  "craft-supplies": {
+    "alt": "Balls of wool in many colors",
+    "title": "Yarn skeins",
+    "author": "Pschemp",
+    "license": "CC BY-SA 3.0",
+    "licenseURL": "https://creativecommons.org/licenses/by-sa/3.0/",
+    "source": "https://commons.wikimedia.org/wiki/File:Yarn_skeins.JPG"
+  },
+  "paper-goods": {
+    "alt": "A hand cuts a pattern for a print",
+    "title": "Making a linocut",
+    "author": "Ivo Kruusamägi",
+    "license": "CC BY-SA 2.5",
+    "licenseURL": "https://creativecommons.org/licenses/by-sa/2.5/",
+    "source": "https://commons.wikimedia.org/wiki/File:Making_a_linocut.JPG"
+  },
+  "toy-maker": {
+    "alt": "A white teddy bear with a red bow",
+    "title": "Handmade teddy bear",
+    "author": "Clément Bucco-Lechat",
+    "license": "CC BY-SA 3.0",
+    "licenseURL": "https://creativecommons.org/licenses/by-sa/3.0/",
+    "source": "https://commons.wikimedia.org/wiki/File:Handmade_teddy_bear.jpg"
+  },
+  "web-artist": {
+    "alt": "Shelves of old computers",
+    "title": "Early Personal Computers",
+    "author": "Michael Holley",
+    "license": "Public domain",
+    "source": "https://commons.wikimedia.org/wiki/File:Early_Personal_Computers.jpg"
+  },
+  "theater-stage": {
+    "alt": "The moon behind dark branches",
+    "title": "Ghost light",
+    "author": "Popperipopp",
+    "license": "Public domain",
+    "source": "https://commons.wikimedia.org/wiki/File:Ghost_light.JPG"
+  },
+  "theater-music": {
+    "alt": "The desk of the conductor, with an open score",
+    "title": "Orchestra pit at the Met Opera 1",
+    "author": "Rhododendrites",
+    "license": "CC BY-SA 4.0",
+    "licenseURL": "https://creativecommons.org/licenses/by-sa/4.0/",
+    "source": "https://commons.wikimedia.org/wiki/File:Orchestra_pit_at_the_Met_Opera_1.jpg"
+  },
+  "theater-film": {
+    "alt": "A bridge in thick fog",
+    "title": "Bridge disappearing into the fog bank.",
+    "author": "Daniel Ramirez from Honolulu, USA",
+    "license": "CC BY 2.0",
+    "licenseURL": "https://creativecommons.org/licenses/by/2.0/",
+    "source": "https://commons.wikimedia.org/wiki/File:Bridge_disappearing_into_the_fog_bank._(%33815924883).jpg"
+  },
+  "app": {
+    "alt": "A hand holds a phone with a map",
+    "title": "Smartphone with navigation map app",
+    "author": "Santeri Viinamäki",
+    "license": "CC BY-SA 4.0",
+    "licenseURL": "https://creativecommons.org/licenses/by-sa/4.0/",
+    "source": "https://commons.wikimedia.org/wiki/File:Smartphone_with_navigation_map_app.jpg"
+  },
+  "game": {
+    "alt": "The buttons of an old arcade game",
+    "title": "Defender control panel arcade",
+    "author": "MattGrommes",
+    "license": "CC BY-SA 2.0",
+    "licenseURL": "https://creativecommons.org/licenses/by-sa/2.0/",
+    "source": "https://commons.wikimedia.org/wiki/File:Defender_control_panel_arcade.jpg"
+  },
+  "online-course": {
+    "alt": "A pencil and its shavings on a notebook",
+    "title": "Pencil shavings on a notebook",
+    "author": "Angelina Litvin linalitvina",
+    "license": "CC0",
+    "licenseURL": "https://creativecommons.org/publicdomain/zero/1.0/",
+    "source": "https://commons.wikimedia.org/wiki/File:Pencil_shavings_on_a_notebook_(Unsplash).jpg"
+  },
+  "web-service": {
+    "alt": "The computer that was the first web server",
+    "title": "First Web Server",
+    "author": "User:Coolcaesar at en.wikipedia",
+    "license": "CC BY-SA 3.0",
+    "licenseURL": "https://creativecommons.org/licenses/by-sa/3.0/",
+    "source": "https://commons.wikimedia.org/wiki/File:First_Web_Server.jpg"
+  },
+  "e-book": {
+    "alt": "A person reads a book in the sun",
+    "title": "Getting cozy with a book",
+    "author": "Alice Hampson alice_hampson",
+    "license": "CC0",
+    "licenseURL": "https://creativecommons.org/publicdomain/zero/1.0/",
+    "source": "https://commons.wikimedia.org/wiki/File:Getting_cozy_with_a_book_(Unsplash).jpg"
+  },
+  "audio": {
+    "alt": "A studio microphone with headphones",
+    "title": "Headphone Microphone Madrid",
+    "author": "WillSpirit SBLN willspirit",
+    "license": "CC0",
+    "licenseURL": "https://creativecommons.org/publicdomain/zero/1.0/",
+    "source": "https://commons.wikimedia.org/wiki/File:Headphone_Microphone_Madrid_(Unsplash).jpg"
+  },
+  "web-comic": {
+    "alt": "A page of Little Nemo in Slumberland, by Winsor McCay",
+    "title": "Little Nemo in Slumberland (1905-10-22)",
+    "author": "Winsor McCay",
+    "license": "Public domain",
+    "source": "https://commons.wikimedia.org/wiki/File:Little_Nemo_in_Slumberland_(1905-10-22).jpeg"
+  },
+  "3d-models": {
+    "alt": "A 3D printer makes three red shapes",
+    "title": "RepRap printing closeup",
+    "author": "Emmanuel Gilloz",
+    "license": "CC BY 2.0",
+    "licenseURL": "https://creativecommons.org/licenses/by/2.0/",
+    "source": "https://commons.wikimedia.org/wiki/File:RepRap_printing_closeup.jpg"
+  },
+  "downloads": {
+    "alt": "An open planner, pencils and glasses",
+    "title": "Working on a planning session with stationery items, notebook, and colorful pencils on a wooden desk",
+    "author": "Shixart1985",
+    "license": "CC BY 2.0",
+    "licenseURL": "https://creativecommons.org/licenses/by/2.0/",
+    "source": "https://commons.wikimedia.org/wiki/File:Working_on_a_planning_session_with_stationery_items,_notebook,_and_colorful_pencils_on_a_wooden_desk.jpg"
+  },
+  "faith-group": {
+    "alt": "A white church above the cliffs of Mendocino",
+    "title": "Mendocino coast, late sunset",
+    "author": "Nelson Minar",
+    "license": "CC BY-SA 2.0",
+    "licenseURL": "https://creativecommons.org/licenses/by-sa/2.0/",
+    "source": "https://commons.wikimedia.org/wiki/File:Mendocino_coast,_late_sunset.jpg"
+  },
+  "school-or-parent-group": {
+    "alt": "An empty classroom with a green board",
+    "title": "Classroom2",
+    "author": "Darklanlan",
+    "license": "CC0",
+    "licenseURL": "https://creativecommons.org/publicdomain/zero/1.0/",
+    "source": "https://commons.wikimedia.org/wiki/File:Classroom2.jpg"
+  },
+  "club": {
+    "alt": "The Golden Gate Bridge in the evening",
+    "title": "GoldenGateBridge-001",
+    "author": "Rich Niewiroski Jr.",
+    "license": "CC BY 2.5",
+    "licenseURL": "https://creativecommons.org/licenses/by/2.5/",
+    "source": "https://commons.wikimedia.org/wiki/File:GoldenGateBridge-001.jpg"
+  },
+  "nonprofit": {
+    "alt": "A table with tomatoes, squash and herbs",
+    "title": "Vegetable harvest",
+    "author": "SA, The Green Ark- Bostanie",
+    "license": "CC BY 4.0",
+    "licenseURL": "https://creativecommons.org/licenses/by/4.0/",
+    "source": "https://commons.wikimedia.org/wiki/File:Vegetable_harvest.jpg"
+  },
+  "neighborhood-group": {
+    "alt": "A row of painted Victorian houses",
+    "title": "Waller Street Painted Ladies, San Francisco",
+    "author": "Waterthedog at English Wikipedia",
+    "license": "Public domain",
+    "source": "https://commons.wikimedia.org/wiki/File:Waller_Street_Painted_Ladies,_San_Francisco.jpg"
+  },
+  "campaign": {
+    "alt": "A sign that says vote here, in English and Spanish",
+    "title": "Vote here, vote aqui",
+    "author": "Erik (HASH) Hersman from Orlando",
+    "license": "CC BY 2.0",
+    "licenseURL": "https://creativecommons.org/licenses/by/2.0/",
+    "source": "https://commons.wikimedia.org/wiki/File:Vote_here,_vote_aqui_(%33004595893).jpg"
+  },
+  "theater-troupe": {
+    "alt": "A lit stage outdoors at night",
+    "title": "Empty stage",
+    "author": "johnkell",
+    "license": "CC BY 2.0",
+    "licenseURL": "https://creativecommons.org/licenses/by/2.0/",
+    "source": "https://commons.wikimedia.org/wiki/File:Empty_stage.jpg"
+  },
+  "sports-team": {
+    "alt": "A white ball on grass",
+    "title": "Soccer ball on ground",
+    "author": "Petey21",
+    "license": "CC0",
+    "licenseURL": "https://creativecommons.org/publicdomain/zero/1.0/",
+    "source": "https://commons.wikimedia.org/wiki/File:Soccer_ball_on_ground.jpg"
+  },
+  "community-garden": {
+    "alt": "Beds of plants in a community garden",
+    "title": "Temescal Community Garden",
+    "author": "Mx. Granger",
+    "license": "CC0",
+    "licenseURL": "https://creativecommons.org/publicdomain/zero/1.0/",
+    "source": "https://commons.wikimedia.org/wiki/File:Temescal_Community_Garden.jpg"
+  },
+  "job-seeker": {
+    "alt": "The Bay Bridge under a red morning sky",
+    "title": "San Francisco-Bay Bridge Sunrise",
+    "author": "Rafaramirez7",
+    "license": "CC BY-SA 4.0",
+    "licenseURL": "https://creativecommons.org/licenses/by-sa/4.0/",
+    "source": "https://commons.wikimedia.org/wiki/File:San_Francisco-Bay_Bridge_Sunrise.jpg"
+  },
+  "freelancer": {
+    "alt": "A white desk with a plant and two cups",
+    "title": "Desk workspace featuring coffee cup, laptop, and plant with artwork in background during a sunny day",
+    "author": "Shixart1985",
+    "license": "CC BY 2.0",
+    "licenseURL": "https://creativecommons.org/licenses/by/2.0/",
+    "source": "https://commons.wikimedia.org/wiki/File:Desk_workspace_featuring_coffee_cup,_laptop,_and_plant_with_artwork_in_background_during_a_sunny_day.jpg"
+  },
+  "student": {
+    "alt": "The reading room of a large library",
+    "title": "Doe Memorial Library North Reading Room 1",
+    "author": "BrokenSphere",
+    "license": "CC BY-SA 3.0",
+    "licenseURL": "https://creativecommons.org/licenses/by-sa/3.0/",
+    "source": "https://commons.wikimedia.org/wiki/File:Doe_Memorial_Library_North_Reading_Room_1.JPG"
+  },
+  "blogger": {
+    "alt": "A field of yellow flowers",
+    "title": "California Gold Field At Antelope Valley (8439055)",
+    "author": "Dawn Endico from Menlo Park, California",
+    "license": "CC BY-SA 2.0",
+    "licenseURL": "https://creativecommons.org/licenses/by-sa/2.0/",
+    "source": "https://commons.wikimedia.org/wiki/File:California_Gold_Field_At_Antelope_Valley_(8439055).jpg"
+  },
+  "hobby": {
+    "alt": "The Milky Way above a Joshua tree",
+    "title": "Joshua Tree Milky Way",
+    "author": "Benjamin Inouye",
+    "license": "CC BY 4.0",
+    "licenseURL": "https://creativecommons.org/licenses/by/4.0/",
+    "source": "https://commons.wikimedia.org/wiki/File:Joshua_Tree_Milky_Way.jpg"
+  },
+  "wedding": {
+    "alt": "White flowers on a wedding table",
+    "title": "Wedding-Flowers",
+    "author": "Djmuenchen s4l",
+    "license": "CC BY-SA 4.0",
+    "licenseURL": "https://creativecommons.org/licenses/by-sa/4.0/",
+    "source": "https://commons.wikimedia.org/wiki/File:Wedding-Flowers.jpg"
+  },
+  "influencer": {
+    "alt": "A hand holds half a burrito",
+    "title": "Mission-style burrio cross section",
+    "author": "RightCowLeftCoast",
+    "license": "CC BY-SA 4.0",
+    "licenseURL": "https://creativecommons.org/licenses/by-sa/4.0/",
+    "source": "https://commons.wikimedia.org/wiki/File:Mission-style_burrio_cross_section.jpg"
   }
 }

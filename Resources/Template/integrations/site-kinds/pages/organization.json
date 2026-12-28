@@ -1,0 +1,242 @@
+{
+  "words": {
+    "dates": "Events",
+    "see dates": "See what is next",
+    "dates line": "When we meet, and where.",
+    "next": "Next",
+    "next empty": "The next date will be here soon.",
+    "join": "Get Involved",
+    "go": "Come along",
+    "join line": "How to take part.",
+    "join text": "You don't need to know anybody here. Write to us, and we tell you more.",
+    "ask": "Say hello",
+    "ask line": "What would you like to do, and which days suit you?",
+    "news": "News",
+    "hours": "Where to find us",
+    "about label": "About",
+    "about": "This group has a story. You can read it here soon.",
+    "about line": "Who we are."
+  },
+  "pages": [
+    {
+      "id": "home",
+      "path": "/",
+      "title": "{heading}",
+      "description": "{intro}",
+      "sections": [
+        {
+          "type": "hero",
+          "heading": "{heading}",
+          "text": ["{intro}"],
+          "actions": [
+            {"label": "{go}", "page": "join"},
+            {"label": "{see dates}", "page": "dates"}
+          ]
+        },
+        {"type": "events", "heading": "{next}", "empty": "{next empty}", "limit": 3},
+        {"type": "visit", "heading": "{hours}"}
+      ],
+      "note": {
+        "title": "Make it yours",
+        "items": [
+          {"name": "Name it", "text": "Choose **Website ▸ Website Settings…** and type the **Title**."},
+          {
+            "name": "Address and phone",
+            "text": "They are in the same window, under **Business Details**. Do you meet at somebody's home? Leave the street out."
+          },
+          {
+            "name": "Replace the samples",
+            "text": "Click one in the sidebar and change it. Visitors see it when you turn off **Draft**."
+          },
+          {"name": "Use your own words", "text": "Click the headline and type."}
+        ]
+      }
+    },
+    {
+      "id": "dates",
+      "path": "/events/",
+      "label": "{dates}",
+      "title": "{dates}",
+      "description": "{dates line}",
+      "sections": [
+        {"type": "intro", "heading": "{dates}", "text": []},
+        {"type": "events", "heading": "{next}", "empty": "{next empty}"}
+      ],
+      "note": {
+        "title": "Your dates",
+        "items": [
+          {
+            "name": "Add a date",
+            "text": "Choose **Page ▸ Collections ▸ New Collection…** and the type **Event**. Give it a place and a time."
+          },
+          {"name": "Old dates", "text": "They move to a list of past ones by themselves, with the next publish."},
+          {"name": "The first time", "text": "Say what a new person should bring, and whom to ask for."}
+        ]
+      }
+    },
+    {
+      "id": "join",
+      "path": "/join/",
+      "label": "{join}",
+      "title": "{join}",
+      "description": "{join line}",
+      "sections": [
+        {"type": "intro", "heading": "{join}", "text": ["{join text}"]},
+        {"type": "form", "heading": "{ask}", "text": ["{ask line}"], "button": "Send"}
+      ],
+      "note": {
+        "title": "Make the first step small",
+        "items": [
+          {"name": "Say how much time", "text": "\"An hour a month\" is easier to say yes to than \"help us\"."},
+          {
+            "name": "Money",
+            "text": "Do you take gifts? Choose **Website ▸ Add Integration…**, and say what you do with them."
+          },
+          {
+            "name": "The form",
+            "text": "Your site receives the messages on Cloudflare, free. It works after the first publish."
+          }
+        ]
+      }
+    },
+    {"id": "news", "path": "/blog/", "label": "{news}", "title": "{news}", "description": "", "sections": []},
+    {
+      "id": "about",
+      "path": "/about/",
+      "label": "{about label}",
+      "title": "{about label}",
+      "description": "{about line}",
+      "sections": [{"type": "intro", "heading": "{about label}", "text": ["{about}"]}],
+      "note": {
+        "title": "Who you are",
+        "items": [
+          {"name": "Who", "text": "Name the people to ask, with their yes."},
+          {"name": "Papers", "text": "Are you a registered charity? Give the number, and link to your last report."}
+        ]
+      }
+    }
+  ],
+  "kinds": {
+    "faith-group": {
+      "words": {
+        "heading": "There is a seat for you",
+        "intro": "Come as you are. Sit where you like.",
+        "dates": "Times and Place",
+        "go": "Visit us",
+        "ask line": "Would you like to visit? Do you have a question?"
+      },
+      "events": [
+        {"name": "Weekly gathering", "location": "Main hall", "inDays": 9, "hour": 10, "hours": 2},
+        {"name": "Shared meal", "location": "Kitchen", "inDays": 17, "hour": 18, "hours": 2},
+        {"name": "Music practice", "location": "Main hall", "inDays": 25, "hour": 19, "hours": 2}
+      ]
+    },
+    "school-or-parent-group": {
+      "words": {
+        "heading": "Better school days, together",
+        "intro": "Parents, teachers and neighbors.",
+        "go": "Help out"
+      },
+      "events": [
+        {"name": "Monthly meeting", "location": "School library", "inDays": 9, "hour": 18, "hours": 2},
+        {"name": "Book swap", "location": "Gym", "inDays": 17, "hour": 9, "hours": 2},
+        {"name": "Science night", "location": "All classrooms", "inDays": 25, "hour": 17, "hours": 2}
+      ]
+    },
+    "club": {
+      "words": {"heading": "Come and join us", "intro": "For people who like the same thing."},
+      "events": [
+        {"name": "Winter sky night", "location": "North field", "inDays": 9, "hour": 20, "hours": 2},
+        {"name": "Lens cleaning", "location": "Library, room 2", "inDays": 17, "hour": 18, "hours": 2},
+        {"name": "First light for children", "location": "North field", "inDays": 25, "hour": 18, "hours": 2}
+      ]
+    },
+    "nonprofit": {
+      "words": {"heading": "Many hands", "intro": "We help, and you can too.", "go": "Give an hour"},
+      "events": [
+        {"name": "Open shelf", "location": "Church hall", "inDays": 9, "hour": 10, "hours": 2},
+        {"name": "Sorting evening", "location": "Back door", "inDays": 17, "hour": 18, "hours": 2},
+        {"name": "Coat swap", "location": "Church hall, noon", "inDays": 25, "hour": 12, "hours": 2}
+      ]
+    },
+    "neighborhood-group": {
+      "words": {
+        "heading": "The street is ours to look after",
+        "intro": "Neighbors who plant, sweep and talk to the city.",
+        "go": "Join us"
+      },
+      "events": [
+        {"name": "Street clean-up", "location": "Meet at the bridge", "inDays": 9, "hour": 9, "hours": 2},
+        {"name": "Talk with the city", "location": "Fire station", "inDays": 17, "hour": 19, "hours": 2},
+        {"name": "Winter market", "location": "Canal Street", "inDays": 25, "hour": 10, "hours": 2}
+      ]
+    },
+    "campaign": {
+      "words": {
+        "heading": "It can change",
+        "intro": "Tell people why it matters to you.",
+        "go": "Help us",
+        "ask line": "What would you like to do: knock on doors, call people, or put up a sign?"
+      },
+      "events": [
+        {"name": "Phone evening", "location": "Branch library", "inDays": 9, "hour": 18, "hours": 2},
+        {"name": "Door knocking", "location": "Meet at the fountain", "inDays": 17, "hour": 10, "hours": 2},
+        {"name": "Council meeting", "location": "City hall", "inDays": 25, "hour": 19, "hours": 2}
+      ]
+    },
+    "theater-troupe": {
+      "words": {
+        "heading": "The stage needs you",
+        "intro": "On it, behind it, or in the first row.",
+        "dates": "Shows",
+        "join": "Auditions",
+        "go": "Come to an audition",
+        "about label": "People",
+        "ask line": "Would you like to act, build, sew or sell tickets?"
+      },
+      "events": [
+        {"name": "Opening night", "location": "The stage", "inDays": 25, "hour": 19, "hours": 2},
+        {"name": "With captions", "location": "The stage", "inDays": 27, "hour": 14, "hours": 2},
+        {"name": "Auditions", "location": "The rehearsal room", "inDays": 60, "hour": 18, "hours": 3}
+      ]
+    },
+    "sports-team": {
+      "words": {
+        "heading": "Come and be loud",
+        "intro": "See us play, or play with us.",
+        "dates": "Schedule",
+        "join": "Join the Team",
+        "go": "Play with us",
+        "about label": "Team",
+        "ask line": "Which team or age group, and did you play before?"
+      },
+      "events": [
+        {"name": "Home game", "location": "Our field", "inDays": 9, "hour": 9, "hours": 2},
+        {"name": "Away game", "location": "Their field", "inDays": 16, "hour": 11, "hours": 2},
+        {"name": "Home game against the Otters", "location": "Our field", "inDays": 30, "hour": 9, "hours": 2}
+      ]
+    },
+    "community-garden": {
+      "words": {
+        "heading": "Dirt is the easy part",
+        "intro": "A place to grow things, with other people.",
+        "dates": "Work Days",
+        "join": "Get a Plot",
+        "go": "Ask for a plot",
+        "news": "Garden Notes",
+        "join text": "Ask for a plot, or come and help on a work day."
+      },
+      "events": [
+        {"name": "Work day: move the mulch", "location": "Bring gloves", "inDays": 9, "hour": 9, "hours": 2},
+        {
+          "name": "Pruning, with a person who knows",
+          "location": "Under the plum tree",
+          "inDays": 17,
+          "hour": 10,
+          "hours": 2
+        },
+        {"name": "Seed swap", "location": "At the long table", "inDays": 25, "hour": 13, "hours": 2}
+      ]
+    }
+  }
+}
