@@ -100,6 +100,15 @@ public final class NewSiteWizardModel {
         }
     }
 
+    /// The search field over the themes, which also takes a description of one.
+    public let themeSearch: ThemeSearch
+
+    /// The chosen theme with its colors. `nil` when nothing is chosen.
+    public var themeChoice: ThemeChoice? {
+        get { draft.themeID.isEmpty ? nil : ThemeChoice(id: draft.themeID, colors: draft.themeColors) }
+        set { chooseTheme(id: newValue?.id ?? "", colors: newValue?.colors ?? ThemeColors()) }
+    }
+
     /// Creates the model with a fully-defaulted Untitled draft.
     ///
     /// - Parameters:
@@ -112,14 +121,17 @@ public final class NewSiteWizardModel {
     ///     registry and the sites root on disk. Non-escaping: consulted only here, at init.
     ///   - emdashSearch: The search behind "Connect One I Already Have" for an EmDash site
     ///     (#2106). Tests inject one with stubbed sources.
+    ///   - themeSearch: The search field over the themes. The default one finds names only.
     public init(
         catalog: ThemeCatalog,
         kindCatalog: SiteKindCatalog? = nil,
         kindsWithPages: Set<String> = [],
         isNameTaken: (String) -> Bool,
-        emdashSearch: EmDashInstallSearch = EmDashInstallSearch()
+        emdashSearch: EmDashInstallSearch = EmDashInstallSearch(),
+        themeSearch: ThemeSearch = ThemeSearch()
     ) {
         self.catalog = catalog
+        self.themeSearch = themeSearch
         self.kindCatalog = kindCatalog
         let kinds = kindCatalog?.kinds.filter { kindsWithPages.contains($0.id) } ?? []
         self.kinds = kinds
@@ -250,18 +262,26 @@ public final class NewSiteWizardModel {
         guard step == .theme else { return }
         step = .chooser
         // A search with no result chose no theme.
-        if draft.themeID.isEmpty { chooseTheme(id: Self.defaultThemeID(in: catalog)) }
+        if draft.themeID.isEmpty { chooseDefaultTheme() }
     }
 
-    /// Records the theme; an empty id for none. A ready-made design also says what sort of site it is for.
-    public func chooseTheme(id: String) {
+    /// Records the theme and the colors that a description gave to it; an empty id for none. A
+    /// ready-made design also says what sort of site it is for.
+    public func chooseTheme(id: String, colors: ThemeColors = ThemeColors()) {
         draft.themeID = id
+        draft.themeColors = colors
         draft.siteType = catalog.theme(id: id)?.category.flatMap(SiteType.init(rawValue:)) ?? .blank
     }
 
     /// Goes back to the default theme when the draft still has a ready-made design.
     private func dropDesign() {
-        if catalog.theme(id: draft.themeID)?.category != nil { chooseTheme(id: Self.defaultThemeID(in: catalog)) }
+        if catalog.theme(id: draft.themeID)?.category != nil { chooseDefaultTheme() }
+    }
+
+    /// The search over the themes starts again, because it can hide the default theme.
+    private func chooseDefaultTheme() {
+        themeSearch.reset()
+        chooseTheme(id: Self.defaultThemeID(in: catalog))
     }
 
     /// The themes that change only how a site looks.

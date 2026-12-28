@@ -77,12 +77,12 @@ public struct SiteKindCatalog: Sendable {
     public init(starters: [Starter], kinds: [SiteKind], entries: [WordEntry]) {
         self.starters = starters
         self.kinds = kinds
-        nameWords = kinds.map { Self.words(in: $0.name) }
-        alsoWords = kinds.map { $0.also.map { Self.meaningful(Self.words(in: $0)) }.filter { !$0.isEmpty } }
+        nameWords = kinds.map { PlainWords.words(in: $0.name) }
+        alsoWords = kinds.map { $0.also.map { Self.meaningful(PlainWords.words(in: $0)) }.filter { !$0.isEmpty } }
         let index = Dictionary(kinds.enumerated().map { ($0.element.id, $0.offset) }, uniquingKeysWith: { first, _ in first })
         phrases = entries.flatMap { entry in
             let targets = entry.kinds.compactMap { index[$0] }
-            return entry.words.map { (words: Self.words(in: $0), kinds: targets) }
+            return entry.words.map { (words: PlainWords.words(in: $0), kinds: targets) }
         }
     }
 
@@ -114,13 +114,13 @@ public struct SiteKindCatalog: Sendable {
     /// chosen by hand for that trade. Then come a kind's name inside a longer text, one of its other
     /// names, and a part of either.
     public func search(_ text: String) -> [Match] {
-        let all = Self.words(in: text)
+        let all = PlainWords.words(in: text)
         let meaningful = Self.meaningful(all)
         guard !meaningful.isEmpty else { return [] }
         let asked = Set(meaningful), said = Set(all)
         var scores = [Double](repeating: 0, count: kinds.count)
 
-        for phrase in phrases where Self.contains(all, phrase.words) {
+        for phrase in phrases where PlainWords.index(of: phrase.words, in: all) != nil {
             for (rank, kind) in phrase.kinds.enumerated() {
                 scores[kind] = max(scores[kind], 7 + Double(phrase.words.count) - Double(rank) * 1.5)
             }
@@ -155,38 +155,13 @@ public struct SiteKindCatalog: Sendable {
     private static let minimumScore = 2.0
 
     /// Words that owners put around the thing that they do.
-    private static let stopWords = Set(words(in: """
+    private static let stopWords = Set(PlainWords.words(in: """
         a am an and are as at be business by company do for from have home i im in is it local m make \
         me mobile my near of on or our own owner page people place run runs s sell service site small that \
         the they to us we website who with work you your
         """))
 
-    /// The words of `text` without case, accents and a plural ending.
-    private static func words(in text: String) -> [String] {
-        text.folding(options: [.caseInsensitive, .diacriticInsensitive], locale: nil)
-            .split(whereSeparator: { !$0.isLetter && !$0.isNumber })
-            .map { singular(String($0)) }
-    }
-
-    /// A rough singular, the same for both sides of a comparison: "movie" and "movies" both become "movy".
-    private static func singular(_ word: String) -> String {
-        guard word.count > 3, word != "news" else { return word }
-        var result = word
-        if ["ches", "shes", "sses", "xes"].contains(where: word.hasSuffix) {
-            result.removeLast(2)
-        } else if word.hasSuffix("s"), !word.hasSuffix("ss") {
-            result.removeLast()
-        }
-        return result.count > 3 && result.hasSuffix("ie") ? result.dropLast(2) + "y" : result
-    }
-
     private static func meaningful(_ words: [String]) -> [String] {
         words.filter { !stopWords.contains($0) }
-    }
-
-    /// Whether `phrase` is in `text` as whole words, in the same order.
-    private static func contains(_ text: [String], _ phrase: [String]) -> Bool {
-        guard !phrase.isEmpty, phrase.count <= text.count else { return false }
-        return (0...(text.count - phrase.count)).contains { text[$0..<($0 + phrase.count)].elementsEqual(phrase) }
     }
 }

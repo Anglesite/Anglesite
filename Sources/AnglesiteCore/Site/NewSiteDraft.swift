@@ -114,6 +114,9 @@ public struct NewSiteDraft: Sendable, Equatable {
     /// The chosen catalog theme id, or ``CustomTheme/id`` when the owner picked their own
     /// colors. Empty until the Look step is visited.
     public var themeID: String
+    /// The colors that the owner's description of a theme gives to the theme. Empty keeps the
+    /// theme's own.
+    public var themeColors: ThemeColors
     /// The owner-picked primary color, kept even while a catalog theme is selected so
     /// switching back to Custom doesn't lose the choice.
     public var customPrimaryColor: String
@@ -157,6 +160,7 @@ public struct NewSiteDraft: Sendable, Equatable {
         saveDirectory: URL? = nil,
         saveFileName: String = "",
         themeID: String = "",
+        themeColors: ThemeColors = ThemeColors(),
         customPrimaryColor: String = CustomTheme.defaultPrimary,
         customAccentColor: String = CustomTheme.defaultAccent,
         logoURL: URL? = nil,
@@ -176,6 +180,7 @@ public struct NewSiteDraft: Sendable, Equatable {
         self.saveDirectory = saveDirectory
         self.saveFileName = saveFileName
         self.themeID = themeID
+        self.themeColors = themeColors
         self.customPrimaryColor = customPrimaryColor
         self.customAccentColor = customAccentColor
         self.logoURL = logoURL

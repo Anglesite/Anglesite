@@ -67,10 +67,11 @@ struct ThemeApplyWizard: View {
     private var pickBuiltInStep: some View {
         ThemePicker(
             themes: model.builtInThemes,
-            selection: model.selectedBuiltInID,
-            onSelect: { model.selectedBuiltInID = $0?.id },
-            onOpen: { theme in
-                model.selectedBuiltInID = theme.id
+            search: model.themeSearch,
+            selection: model.builtInChoice,
+            onSelect: { model.builtInChoice = $0 },
+            onOpen: { choice in
+                model.builtInChoice = choice
                 Task { await model.advance() }
             }
         )

@@ -79,9 +79,10 @@ struct NewSiteWizard: View {
             Text("You can change it later.").font(.callout).foregroundStyle(.secondary)
             ThemePicker(
                 themes: model.themes,
-                selection: model.draft.themeID,
-                onSelect: { model.chooseTheme(id: $0?.id ?? "") },
-                onOpen: { model.chooseTheme(id: $0.id); create() }
+                search: model.themeSearch,
+                selection: model.themeChoice,
+                onSelect: { model.themeChoice = $0 },
+                onOpen: { model.themeChoice = $0; create() }
             )
         }
         .padding(24)

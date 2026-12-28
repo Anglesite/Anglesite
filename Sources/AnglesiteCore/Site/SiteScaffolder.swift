@@ -427,7 +427,7 @@ public actor SiteScaffolder {
         if draft.themeID == CustomTheme.id {
             return CustomTheme.make(primary: draft.customPrimaryColor, accent: draft.customAccentColor)
         }
-        return catalog.theme(id: draft.themeID) ?? catalog.themes.first
+        return catalog.theme(id: draft.themeID)?.recolored(draft.themeColors) ?? catalog.themes.first
     }
 
     private func packageFileName(for draft: NewSiteDraft) -> String {

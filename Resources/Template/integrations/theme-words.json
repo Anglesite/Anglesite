@@ -1,0 +1,46 @@
+{
+  "version": 1,
+  "themes": [
+    {"id": "neon", "words": ["cyberpunk", "neon", "futuristic", "hacker", "night city", "graffiti", "spray paint", "synthwave", "video game", "arcade", "esports", "nightclub", "techno", "electronic music", "science fiction", "glow", "edgy", "punk"]},
+    {"id": "memphis", "words": ["memphis", "corporate memphis", "3d people", "illustrated people", "cheerful", "startup", "big shapes", "geometric shapes", "eighties", "1980s", "80s", "colorful", "upbeat", "optimistic"]},
+    {"id": "glass", "words": ["glass", "frosted", "translucent", "soft gradient", "gradient", "blur", "dreamy", "clouds", "airy", "sleek", "app like", "premium", "silk", "aurora", "underwater", "ice", "misty"]},
+    {"id": "formal", "words": ["formal", "technical", "serious", "traditional", "trustworthy", "manual", "specification", "academic", "library", "old book", "law", "newspaper", "journal", "engraved", "brass", "classic", "elegant", "timeless", "scholarly", "concert hall", "antique", "calm", "official"]},
+    {"id": "structured", "words": ["structured", "conceptual", "grid", "swiss", "big type", "minimal", "minimalist", "modernist", "bauhaus", "architecture", "museum", "gallery", "bold", "clean", "simple", "concrete", "industrial", "brutalist", "empty space", "white space", "black and white", "monochrome", "poster"]},
+    {"id": "friendly", "words": ["friendly", "approachable", "warm", "welcoming", "cozy", "homely", "sunny", "hill", "meadow", "garden", "nature", "family", "gentle", "caring", "handmade", "neighborhood", "farmhouse", "cottage", "beach", "relaxed", "organic", "bakery", "country"]},
+    {"id": "playful", "words": ["playful", "expressive", "fun", "silly", "quirky", "cartoon", "comic", "candy", "kids", "children", "party", "carnival", "circus", "stickers", "stars", "loud", "retro", "seventies", "1970s", "70s", "sixties", "1960s", "60s", "1969", "disco", "groovy", "hippie", "surf", "bubblegum", "toy"]},
+    {"id": "blank-css", "words": ["blank", "unstyled", "no style", "plain html", "my own css", "own css", "bare"]}
+  ],
+  "colors": [
+    {"name": "red", "hex": "#c1121f", "names": ["scarlet", "crimson"], "words": ["ruby", "cherry", "tomato", "fire engine"]},
+    {"name": "wine red", "hex": "#7a1626", "names": ["burgundy", "maroon", "oxblood"], "words": ["wine", "claret", "red velvet"]},
+    {"name": "orange", "hex": "#d9480f", "names": ["tangerine"], "words": ["pumpkin", "mandarin"]},
+    {"name": "coral", "hex": "#e4572e", "names": ["salmon"], "words": ["sunset"]},
+    {"name": "terracotta", "hex": "#a44a2f", "words": ["rust", "brick", "clay", "adobe"]},
+    {"name": "brown", "hex": "#6b3f22", "words": ["chocolate", "coffee", "dark wood", "wood", "walnut", "leather", "mahogany"]},
+    {"name": "gold", "hex": "#b8862d", "names": ["golden"], "words": ["brass", "bronze", "amber", "honey"]},
+    {"name": "yellow", "hex": "#e0a800", "names": ["mustard"], "words": ["lemon", "sunflower", "sunny"]},
+    {"name": "olive", "hex": "#6b7a1e", "names": ["khaki"], "words": ["moss"]},
+    {"name": "green", "hex": "#2b8a3e", "names": ["emerald", "lime"], "words": ["grass", "leaf", "leaves", "meadow"]},
+    {"name": "forest green", "hex": "#1f5135", "names": ["bottle green", "dark green"], "words": ["forest", "pine", "jungle"]},
+    {"name": "teal", "hex": "#0b7285", "names": ["turquoise", "aqua"], "words": ["lagoon", "surf"]},
+    {"name": "sky blue", "hex": "#1c7ed6", "names": ["light blue", "azure"], "words": ["sky"]},
+    {"name": "blue", "hex": "#1d4ed8", "names": ["cobalt", "royal blue", "electric blue"], "words": ["sapphire"]},
+    {"name": "navy", "hex": "#1b2f5b", "names": ["navy blue", "dark blue"], "words": ["midnight", "sailor", "nautical"]},
+    {"name": "purple", "hex": "#6d28d9", "names": ["violet", "royal purple"], "words": ["grape", "amethyst"]},
+    {"name": "plum", "hex": "#7d2f55", "names": ["mauve", "aubergine"], "words": ["berry", "eggplant"]},
+    {"name": "lavender", "hex": "#8570c9", "names": ["lilac"], "words": ["wisteria"]},
+    {"name": "pink", "hex": "#d6336c", "names": ["fuchsia", "magenta", "hot pink"], "words": ["rose", "bubblegum"]},
+    {"name": "silver", "hex": "#5c6773", "names": ["gray", "grey"], "words": ["steel", "slate", "concrete", "fog"]},
+    {"name": "black", "hex": "#17181c", "names": ["black and white", "monochrome"], "words": ["ink", "charcoal"]}
+  ],
+  "pages": [
+    {"name": "white and black", "paper": "#ffffff", "night": "#0c0d10", "names": ["white", "black and white"], "words": ["clean", "empty space", "white space", "snow"]},
+    {"name": "cream and espresso", "paper": "#fff6df", "night": "#22140c", "names": ["cream"], "words": ["vanilla", "coffee", "bakery", "butter", "warm light"]},
+    {"name": "old paper and dark wood", "paper": "#f6ecdc", "night": "#1d0d0b", "words": ["old paper", "parchment", "old book", "dark wood", "antique", "vintage", "library", "candlelight"]},
+    {"name": "blush and plum", "paper": "#fdeef4", "night": "#2a1420", "names": ["blush", "pale pink", "soft pink"], "words": ["pink clouds", "ballet"]},
+    {"name": "mint and forest", "paper": "#ecf7ef", "night": "#0c2116", "words": ["mint", "forest", "leafy", "jungle", "botanical", "spring"]},
+    {"name": "mist and navy", "paper": "#eaf2f8", "night": "#0b1a30", "words": ["mist", "fog", "ocean", "sea", "lake", "rain", "winter", "nautical", "clouds"]},
+    {"name": "lilac and violet", "paper": "#f3eefb", "night": "#190f30", "names": ["lilac", "lavender"], "words": ["twilight", "dusk", "magic"]},
+    {"name": "sand and umber", "paper": "#f5ecdf", "night": "#241a10", "words": ["sand", "desert", "beach", "linen", "adobe", "burlap"]}
+  ]
+}
