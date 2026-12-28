@@ -116,7 +116,7 @@
   .hero > h1 {
     grid-column: 1 / -1;
     margin-block-end: 1rem;
-    font-size: var(--font-size-h1, 2em);
+    font-size: min(var(--font-size-h1, 2em), 11.5vw);
     overflow-wrap: break-word;
     letter-spacing: -0.06em;
     line-height: 0.88;
@@ -227,7 +227,7 @@
 
     > h1 {
       margin-block-end: 1rem;
-      font-size: var(--font-size-h1, 2em);
+      font-size: min(var(--font-size-h1, 2em), 11.5vw);
       overflow-wrap: break-word;
       letter-spacing: -0.06em;
       line-height: 0.88;
