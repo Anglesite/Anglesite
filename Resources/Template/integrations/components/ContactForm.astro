@@ -84,6 +84,29 @@ const kind = provider ?? (formEndpoint.startsWith("http") ? "formspree" : "cloud
 )}
 
 <style>
+  /* Each selector weighs one class, so a theme's rule wins. */
+  :where(form.contact-form) {
+    max-width: 36rem;
+  }
+  :where(form.contact-form label) {
+    display: block;
+    font-weight: 600;
+  }
+  :where(form.contact-form :is(input, textarea)) {
+    display: block;
+    width: 100%;
+    min-height: 2.75rem;
+    margin-block: calc(var(--spacing-unit) * 1) calc(var(--spacing-unit) * 4);
+    padding: calc(var(--spacing-unit) * 2) calc(var(--spacing-unit) * 3);
+    border: 1px solid var(--color-text-muted);
+    border-radius: var(--radius-sm);
+    background-color: var(--color-background);
+    color: var(--color-text);
+    font: inherit;
+  }
+  :where(form.contact-form textarea) {
+    min-height: 9rem;
+  }
   .contact-form__sent {
     display: none;
   }

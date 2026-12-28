@@ -195,6 +195,14 @@ public enum SitePageSets {
         return Set(paths).filter(isUnsaved).sorted()
     }
 
+    /// Counts sets as added, for a site whose own pages have what those sets are for.
+    static func markAdded(_ names: [String], in config: inout String) {
+        guard !names.isEmpty else { return }
+        let earlier = ledger(in: config) ?? []
+        let all = earlier + names.filter { !earlier.contains($0) }
+        config = SiteConfigFile.upsert([(key: ledgerKey, value: all.joined(separator: ","))], into: config)
+    }
+
     /// The sets that a site got, or `nil` for a site that doesn't keep count.
     private static func ledger(in config: String) -> [String]? {
         SiteConfigFile.value(forKey: ledgerKey, in: config).map {
