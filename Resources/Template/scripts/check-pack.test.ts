@@ -10,9 +10,10 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "nod
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { inventedClaims, layoutParityErrors, validatePack, statusColorErrors, decorationColorErrors, decorationBounds, schemedPalettes, clampLightness, resolveColor, REQUIRED_ROOT_VARS } from "./check-pack";
+import { layoutParityErrors, validatePack, statusColorErrors, decorationColorErrors, decorationBounds, schemedPalettes, clampLightness, resolveColor, REQUIRED_ROOT_VARS } from "./check-pack";
 import { THEME_RECORDS, type ThemeRecord } from "./themes";
 import { contrastRatio } from "./a11y-validate";
+import { inventedClaims } from "./check-pack";
 
 const here = dirname(fileURLToPath(import.meta.url));
 
