@@ -171,7 +171,7 @@
       inset: 0;
       z-index: 1;
       border-radius: var(--radius-md);
-      background: color-mix(in oklab, var(--color-primary) 62%, #1a1040);
+      background: color-mix(in oklab, var(--color-primary) 30%, #1a1040);
       mix-blend-mode: lighten;
       pointer-events: none;
     }
