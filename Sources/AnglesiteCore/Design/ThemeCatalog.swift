@@ -60,7 +60,7 @@ public struct Theme: Sendable, Identifiable, Equatable {
     /// Original-theme attribution; pack entries only.
     public let credit: Credit?
 
-    /// Memberwise creation — normally themes come from ``ThemeCatalog/parse(themesJSON:)``, but
+    /// Memberwise creation — normally themes come from ``ThemeCatalog/parse(themesJSON:templateURL:)``, but
     /// tests build them directly.
     public init(id: String, name: String, blurb: String, swatch: [String], cssVars: [String: String],
                 category: String? = nil, pack: String? = nil, thumbnail: String? = nil, credit: Credit? = nil,
