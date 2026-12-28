@@ -5,13 +5,14 @@
 // <footer class="site-identity"> (the single contentinfo landmark; see Hcard.astro's
 // own comment), and this wrapper only gives it and the Rights line the pack's
 // treatment. The chassis components are slotted, so their styling needs :global().
+import { hasPage } from "../lib/site-pages.ts";
 ---
 
 <div class="ap-footer">
   <div class="ap-footer-inner">
     <nav aria-label="Footer">
       <a href="/blog/">Posts</a>
-      <a href="/blogroll/">Blogroll</a>
+      {hasPage("/blogroll/") && <a href="/blogroll/">Blogroll</a>}
       <a href="/rss.xml">RSS</a>
     </nav>
     <slot />

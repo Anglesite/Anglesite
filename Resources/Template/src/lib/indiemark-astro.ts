@@ -9,6 +9,7 @@ import { readConfig } from "../../scripts/config.ts";
 import { readRobotsConfig, isNoindexed } from "./robots-config.ts";
 import { ENTRY_COLLECTIONS } from "./collections.ts";
 import { profileExists } from "./profile.ts";
+import { hasPage } from "./site-pages.ts";
 import type { IndieMarkInputs } from "./indiemark.ts";
 
 // Every routed post-type collection: ENTRY_COLLECTIONS excludes `blog` by construction (see
@@ -38,6 +39,7 @@ export async function gatherIndieMarkInputs(): Promise<IndieMarkInputs> {
     hasProfile,
     postTypeCounts,
     homeIndexable: !isNoindexed("/", readRobotsConfig(process.cwd())),
+    hasSearchPage: hasPage("/search/"),
     webmentionReceiveEnabled: readConfig("WEBMENTION_RECEIVE_ENABLED") === "true",
     micropubEnabled: readConfig("MICROPUB_ENABLED") === "true",
     websubEnabled: readConfig("WEBSUB_ENABLED") === "true",

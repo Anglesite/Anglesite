@@ -4,6 +4,7 @@
 // (e.g. the menu integration's injected <Nav />), so integration nav items land inside
 // this header instead of floating above it.
 import { readConfig } from "../../scripts/config";
+import { hasPage } from "../lib/site-pages.ts";
 
 const siteName = readConfig("SITE_NAME") ?? "Home";
 ---
@@ -14,7 +15,7 @@ const siteName = readConfig("SITE_NAME") ?? "Home";
     <nav aria-label="Site">
       <a href="/about/">About</a>
       <a href="/blog/">Blog</a>
-      <a href="/search/">Search</a>
+      {hasPage("/search/") && <a href="/search/">Search</a>}
     </nav>
     <slot />
   </div>

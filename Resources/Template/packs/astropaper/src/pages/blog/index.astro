@@ -3,10 +3,11 @@
 // archive — page title, a quiet utility row (RSS, search), then the full post list in
 // the same row shape the homepage uses. Search itself is deliberately not ported (the
 // original's Fuse.js island is a runtime dependency the pack contract excludes); the
-// link points at the chassis's own /search/ page.
+// link points at the chassis's own /search/ page, once the site has one.
 import { getCollection } from "astro:content";
 import BaseLayout from "../../layouts/BaseLayout.astro";
 import PostListItem from "../../components/PostListItem.astro";
+import { hasPage } from "../../lib/site-pages.ts";
 
 const posts = (
   await getCollection("blog", ({ data }) => (import.meta.env.PROD ? !data.draft : true))
@@ -18,7 +19,7 @@ const posts = (
     <h1>Blog</h1>
   </header>
   <p class="ap-utility-row">
-    <a href="/blog/rss.xml">Subscribe (RSS)</a> · <a href="/search/">Search the archive</a>
+    <a href="/blog/rss.xml">Subscribe (RSS)</a>{hasPage("/search/") && <> · <a href="/search/">Search the archive</a></>}
   </p>
   {
     posts.length === 0 ? (

@@ -4,6 +4,7 @@
 // <footer class="site-identity"> (the single contentinfo landmark; see Hcard.astro's own
 // comment), and this wrapper only gives it and the Rights line the pack's treatment. The
 // chassis components are slotted, so their styling below needs :global().
+import { hasPage } from "../lib/site-pages.ts";
 ---
 
 <div class="cactus-footer">
@@ -11,8 +12,8 @@
     <slot />
     <nav aria-label="Footer">
       <a href="/rss.xml">RSS</a>
-      <a href="/blogroll/">Blogroll</a>
-      <a href="/search/">Search</a>
+      {hasPage("/blogroll/") && <a href="/blogroll/">Blogroll</a>}
+      {hasPage("/search/") && <a href="/search/">Search</a>}
     </nav>
   </div>
 </div>
