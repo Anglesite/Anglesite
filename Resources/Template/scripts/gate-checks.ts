@@ -37,7 +37,7 @@ export interface Issue {
  * - `typeset-source`: fix the plain punctuation in the Markdown `file` itself
  *   (`scripts/typography-check.ts --fix`, #2557). Only on the opt-in `typography-source` warning.
  * - `allow-phone`: add a phone number that the owner wants everyone to see to the site's list of
- *   public ones (`public-phone-numbers.json`).
+ *   public ones (`public-phone-numbers/`).
  */
 export type IssueFix = "ignore-file" | "mailto-link" | "typeset-source" | "allow-phone";
 

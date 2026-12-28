@@ -9,11 +9,13 @@ import Synchronization
 /// import, a sync, or the assistant can bring in someone's number without the owner seeing it. For
 /// those, the publish check's message has a button that adds the number (``candidates(excerpt:)``).
 ///
-/// The list is `Source/public-phone-numbers.json`, an array of ten-digit numbers, saved with the
-/// site and never published. The template's `scripts/pre-deploy-check.ts` reads it.
+/// The list is the folder `Source/public-phone-numbers/`, with one file for each number, named with
+/// its ten digits. It is saved with the site and never published. The template's
+/// `scripts/pre-deploy-check.ts` reads it. One file for each number, so that two Macs that each add
+/// one never change the same file: the sync merges both, with no question for the owner.
 public struct PublicPhoneNumbers: Sendable {
     /// The list's path in the site's `Source/`.
-    public static let relativePath = "public-phone-numbers.json"
+    public static let relativePath = "public-phone-numbers"
 
     /// A phone number found in the site's files.
     public struct Candidate: Sendable, Equatable, Identifiable {
@@ -27,7 +29,6 @@ public struct PublicPhoneNumbers: Sendable {
     }
 
     private let sourceDirectory: URL
-    private let store: CodableFileStore<[String]>
     /// One change of a list at a time: two editors can save in the same moment.
     private static let changes = Mutex(())
     /// The numbers that Writing Help put in a text by itself, by site. They aren't the owner's until
@@ -37,26 +38,37 @@ public struct PublicPhoneNumbers: Sendable {
     /// - Parameter sourceDirectory: The site's `Source/` directory.
     public init(sourceDirectory: URL) {
         self.sourceDirectory = sourceDirectory
-        store = .json(fileURL: sourceDirectory.appendingPathComponent(Self.relativePath))
     }
+
+    private var folder: URL { sourceDirectory.appendingPathComponent(Self.relativePath, isDirectory: true) }
+
+    /// What each file says, for someone who finds it in the site's folder.
+    private static let fileText = "The owner of this site allows everyone to see this phone number. Delete this file to stop that.\n"
 
     /// The ten-digit numbers in the list; none when the site has no list yet.
     public func load() throws -> Set<String> {
-        Set(try store.load() ?? [])
+        guard FileManager.default.fileExists(atPath: folder.path) else { return [] }
+        return Set(try FileManager.default.contentsOfDirectory(atPath: folder.path).filter(Self.isTenDigits))
+    }
+
+    private static func isTenDigits(_ text: String) -> Bool {
+        text.utf8.count == 10 && text.utf8.allSatisfy { (UInt8(ascii: "0")...UInt8(ascii: "9")).contains($0) }
     }
 
     /// Adds numbers to the list.
     ///
-    /// - Returns: Whether the file changed.
-    /// - Throws: The read or write error. A list that can't be read stays as it is.
+    /// - Returns: The new files, relative to `Source/`. None for numbers that are in the list.
+    /// - Throws: The read or write error.
     @discardableResult
-    public func add(_ digits: Set<String>) throws -> Bool {
+    public func add(_ digits: Set<String>) throws -> [String] {
         try Self.changes.withLock { _ in
-            let known = try load()
-            let all = known.union(digits.filter { $0.count == 10 && $0.allSatisfy(\.isNumber) })
-            guard all != known else { return false }
-            try store.save(all.sorted())
-            return true
+            let new = digits.filter(Self.isTenDigits).subtracting(try load()).sorted()
+            guard !new.isEmpty else { return [] }
+            try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+            for number in new {
+                try Data(Self.fileText.utf8).write(to: folder.appendingPathComponent(number), options: .atomic)
+            }
+            return new.map { "\(Self.relativePath)/\($0)" }
         }
     }
 
@@ -80,8 +92,9 @@ public struct PublicPhoneNumbers: Sendable {
         let suggested = Self.suggested.withLock { $0[Self.key(sourceDirectory)] ?? [] }
         let typed = Self.typedNumbers(in: text, before: before).subtracting(suggested)
         guard !typed.isEmpty else { return Task {} }
+        let files: [String]
         do {
-            guard try add(typed) else { return Task {} }
+            files = try add(typed)
         } catch {
             let reason = "\(error)"
             return Task {
@@ -90,11 +103,11 @@ public struct PublicPhoneNumbers: Sendable {
                     text: "Couldn't add a typed phone number to \(Self.relativePath): \(reason)")
             }
         }
-        return SettingsCommitter.commitChanged(
-            [Self.relativePath], in: sourceDirectory, message: Self.commitMessage, commit: commit)
+        return SettingsCommitter.commitChanged(files, in: sourceDirectory, message: Self.commitMessage, commit: commit)
     }
 
-    /// ``recordTyped(_:before:commit:)`` for an edit in the block or component editor.
+    /// ``recordTyped(_:before:commit:)`` for an edit in the block or component editor. A pasted block
+    /// doesn't count: the owner only moves or copies what is in it, which can come from an import.
     ///
     /// - Parameters:
     ///   - edit: The edit, before it is applied.
@@ -129,10 +142,8 @@ public struct PublicPhoneNumbers: Sendable {
     /// - Returns: Whether the number is in the list now.
     public func allow(_ digits: String, commit: SettingsCommitter.Commit? = nil) async throws -> Bool {
         _ = Self.suggested.withLock { $0[Self.key(sourceDirectory)]?.remove(digits) }
-        if try add([digits]) {
-            await SettingsCommitter.commitChanged(
-                [Self.relativePath], in: sourceDirectory, message: Self.commitMessage, commit: commit).value
-        }
+        await SettingsCommitter.commitChanged(
+            try add([digits]), in: sourceDirectory, message: Self.commitMessage, commit: commit).value
         return try load().contains(digits)
     }
 
@@ -183,6 +194,8 @@ public struct PublicPhoneNumbers: Sendable {
         switch value {
         case .string(let text): return [text]
         case .array(let values): return values.flatMap { strings(in: $0) }
+        // A whole block in its source form: a paste (`ComponentStructureEditBuilder`).
+        case .object(let fields) where fields["kind"] == .string("raw"): return []
         case .object(let fields):
             let skipped: Set<String> = ["path", "baseVersion", "nodeId", "nodeIds", "parentId", "newParentId", "textNodeId"]
             return fields.filter { !skipped.contains($0.key) }.sorted { $0.key < $1.key }.flatMap { strings(in: $0.value) }
@@ -198,8 +211,8 @@ public struct PublicPhoneNumbers: Sendable {
     ]
     /// Folders with nothing the owner wrote, or whose pages the check passes (`old-posts`).
     private static let skippedFolders: Set<String> = ["node_modules", "old-posts"]
-    private static let skippedTopFolders: Set<String> = ["dist", "docs", "integrations", "packs", "reports", "scripts"]
-    private static let skippedFiles: Set<String> = [relativePath, "package-lock.json", "package.json"]
+    private static let skippedTopFolders: Set<String> = ["dist", "docs", "integrations", "packs", relativePath, "reports", "scripts"]
+    private static let skippedFiles: Set<String> = ["package-lock.json", "package.json"]
     private static let largestFile = 4_000_000
 
     /// The numbers in the site's files that the publish check may have found, the best match first.

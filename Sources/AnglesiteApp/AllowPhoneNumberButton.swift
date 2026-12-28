@@ -23,9 +23,9 @@ struct AllowPhoneNumberButton: View {
     @State private var candidates: [PublicPhoneNumbers.Candidate] = []
     @State private var isChoosing = false
 
-    /// More than this many numbers with the same last two digits is rare, and a long list hides the
-    /// right one.
-    private static let shownLimit = 6
+    /// A longer list scrolls, so that the popover fits on the screen. An imported site can have many
+    /// numbers, and the check masks every digit when an allowed number ends the same way.
+    private static let countBeforeScrolling = 6
 
     var body: some View {
         if step == .done {
@@ -65,7 +65,20 @@ struct AllowPhoneNumberButton: View {
             Text("Everyone can read a number that you allow, on every page of your site.")
                 .font(.callout)
                 .fixedSize(horizontal: false, vertical: true)
-            ForEach(candidates.prefix(Self.shownLimit)) { candidate in
+            if candidates.count > Self.countBeforeScrolling {
+                ScrollView { rows.padding(.trailing, 12) }
+                    .frame(height: 300)
+            } else {
+                rows
+            }
+        }
+        .padding(16)
+        .frame(width: 340)
+    }
+
+    private var rows: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            ForEach(candidates) { candidate in
                 HStack(alignment: .firstTextBaseline, spacing: 12) {
                     VStack(alignment: .leading, spacing: 2) {
                         Text(verbatim: candidate.written)
@@ -83,8 +96,6 @@ struct AllowPhoneNumberButton: View {
                 }
             }
         }
-        .padding(16)
-        .frame(width: 340)
     }
 
     private func allow(_ candidate: PublicPhoneNumbers.Candidate) {

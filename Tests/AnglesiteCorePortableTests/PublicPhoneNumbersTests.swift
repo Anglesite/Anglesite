@@ -82,17 +82,51 @@ struct PublicPhoneNumbersTests {
         await confirmation { confirm in
             await numbers.recordTyped("209-555-0142", before: "") { root, paths, message in
                 #expect(root.standardizedFileURL == site.standardizedFileURL)
-                #expect(paths == [PublicPhoneNumbers.relativePath])
+                #expect(paths == ["\(PublicPhoneNumbers.relativePath)/2095550142"])
                 #expect(!message.contains { $0.isNumber })
                 confirm()
                 return "deadbeef"
             }.value
         }
-        let text = try String(contentsOf: site.appendingPathComponent(PublicPhoneNumbers.relativePath), encoding: .utf8)
-        #expect(try JSONDecoder().decode([String].self, from: Data(text.utf8)) == ["2095550142"])
+        // The second time there is nothing to save.
+        await numbers.recordTyped("209-555-0142", before: "") { _, _, _ in
+            Issue.record("a commit with no change")
+            return nil
+        }.value
     }
 
-    @Test("a damaged list stays as it is")
+    @Test("each number has its own file, so two Macs can each add one, and only a number's file counts")
+    func files() throws {
+        defer { try? FileManager.default.removeItem(at: site) }
+        #expect(try numbers.add(["2095550142", "2095550177", "12"])
+            == ["public-phone-numbers/2095550142", "public-phone-numbers/2095550177"])
+        let before = try Data(contentsOf: site.appendingPathComponent("public-phone-numbers/2095550142"))
+        #expect(try numbers.add(["2095550142", "2095550199"]) == ["public-phone-numbers/2095550199"])
+        #expect(try Data(contentsOf: site.appendingPathComponent("public-phone-numbers/2095550142")) == before)
+        for name in [".DS_Store", "2095550111 2", "2095550112.txt"] { try write("", to: "public-phone-numbers/\(name)") }
+        try FileManager.default.removeItem(at: site.appendingPathComponent("public-phone-numbers/2095550177"))
+        #expect(try numbers.load() == ["2095550142", "2095550199"])
+    }
+
+    @Test("a pasted block doesn't allow the numbers in it: the owner only moved it")
+    func pastedBlock() async throws {
+        defer { try? FileManager.default.removeItem(at: site) }
+        // Cut took the paragraph out of the imported page, so the number is nowhere in the file.
+        try write("<p>Welcome</p>", to: "src/pages/contact.astro")
+        func paste(_ node: ComponentStructureEditBuilder.NodeSpec) -> EditMessage {
+            ComponentStructureEditBuilder.insertNode(
+                id: "1", path: "src/pages/contact.astro", baseVersion: "v1", parentId: "n0", index: 1, node: node)
+        }
+        await numbers.recordTyped(in: paste(.raw(markup: "<p>Call 209-555-0199</p>", imports: [])), commit: commit)
+        #expect(try numbers.load().isEmpty)
+        await numbers.recordTyped(
+            in: paste(.element(tag: "p")), block: BlockNodeContent(
+                kind: .text, componentName: "p", props: [:], slots: [:], sourceSpan: [0, 0],
+                richText: [RichTextRun(kind: .text, text: "Call 209-555-0142")]), commit: commit)
+        #expect(try numbers.load() == ["2095550142"])
+    }
+
+    @Test("a list that can't be read stays as it is")
     func damagedList() async throws {
         defer { try? FileManager.default.removeItem(at: site) }
         try write("not json", to: PublicPhoneNumbers.relativePath)

@@ -1494,7 +1494,7 @@ test("profileContacts: the profile's email and phone number, and nothing from a 
 async function feedAuthorFindings(
   profile: string | null,
   footer = "",
-  phones: string | null = null,
+  phone: string | null = null,
 ): Promise<Array<{ category: string; file?: string; remediation?: string; fix?: string }>> {
   const site = await mkdtemp(join(tmpdir(), "pdc-feed-"));
   try {
@@ -1506,7 +1506,7 @@ async function feedAuthorFindings(
       "dist/.well-known/keybase.txt": '{ "ctime": 1715712598, "expire_in": 504576000 }\n',
     };
     if (profile !== null) files["src/data/profile.json"] = profile;
-    if (phones !== null) files["public-phone-numbers.json"] = phones;
+    if (phone !== null) files[`public-phone-numbers/${phone}`] = "";
     for (const [path, content] of Object.entries(files)) {
       await mkdir(join(site, path, ".."), { recursive: true });
       await writeFile(join(site, path), content);
@@ -1537,16 +1537,16 @@ test("the profile's phone number passes in the footer that shows it, and no othe
   assert.match(failures[0].remediation ?? "", /Allow This Number/);
 });
 
-test("publicPhones: the numbers in the site's list, and nothing from a bad file", () => {
-  assert.deepEqual([...publicPhones('["2095550142", "(209) 555-0143", "+1 209 555 0144"]')], ["2095550142", "2095550143", "2095550144"]);
-  for (const raw of [null, "", "{", "null", "{}", '"2095550142"', "[2095550142]", '["555-0142"]']) {
-    assert.deepEqual([...publicPhones(raw)], [], String(raw));
-  }
+test("publicPhones: only a file named with ten digits allows a number", () => {
+  assert.deepEqual(
+    [...publicPhones(["2095550142", "2095550143", ".DS_Store", "2095550144 2", "2095550145.txt", "12095550146", "555-0142"])],
+    ["2095550142", "2095550143"],
+  );
 });
 
 test("a phone number in the site's list passes in each usual format, and another one still stops", async () => {
   const written = ["209-555-0142", "209.555.0142", "2095550142", "(209) 555-0142", "+1 209-555-0142", '<a href="tel:+1-209-555-0142">Call</a>'];
-  const list = '["2095550142"]\n';
+  const list = "2095550142";
   for (const number of written) {
     assert.deepEqual(await feedAuthorFindings('{"email":"me@example.com"}', number, list), [], number);
   }
@@ -1557,7 +1557,7 @@ test("a phone number in the site's list passes in each usual format, and another
   assert.deepEqual((await feedAuthorFindings(profile, `${both} 209-555-0199`, list)).map((f) => f.category), ["pii-phone"]);
   assert.deepEqual((await feedAuthorFindings(profile, both, "not json")).map((f) => f.category), ["pii-phone"]);
   // The list lets a number through, not an SSN or an address.
-  const others = await feedAuthorFindings(profile, "123-45-6789 jo@example.net", '["1234567890"]');
+  const others = await feedAuthorFindings(profile, "123-45-6789 jo@example.net", list);
   assert.deepEqual(others.map((f) => f.category).sort(), ["pii-email", "pii-ssn"]);
 });
 

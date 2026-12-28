@@ -103,7 +103,7 @@ const ANGLESITE_CONFIG_FILE = join(process.cwd(), "anglesite.json");
 /** The site's identity, which `Hcard.astro` shows in the footer (`src/lib/profile.ts`). */
 const PROFILE_PATH = "src/data/profile.json";
 /** The phone numbers that the owner typed in Anglesite, or allowed after this check found them. */
-const PUBLIC_PHONES_PATH = "public-phone-numbers.json";
+const PUBLIC_PHONES_DIR = "public-phone-numbers";
 const SOURCE_CONTENT_DIR = join(process.cwd(), "src", "content");
 
 async function* walk(dir: string): AsyncGenerator<string> {
@@ -1244,21 +1244,13 @@ const PUBLIC_CONTACT_REMEDIATIONS: Record<string, string | undefined> = {
 };
 
 /**
- * The phone numbers in `public-phone-numbers.json`: an array of them, compared by their last ten
+ * The phone numbers in `public-phone-numbers/`: a folder with one file for each, named with its ten
  * digits. The app adds a number that the owner types on a page or allows after this check found it.
  * It doesn't add one that an import, a sync or the assistant brought in, so those still stop a
- * publish. A list that is missing or doesn't parse allows nothing.
+ * publish. Any other file name allows nothing.
  */
-export function publicPhones(raw: string | null): Set<string> {
-  let list: unknown = null;
-  try {
-    list = raw === null ? null : JSON.parse(raw);
-  } catch {
-    // Not JSON: nothing is allowed.
-  }
-  if (!Array.isArray(list)) return new Set();
-  const digits = list.filter((entry) => typeof entry === "string").map((entry) => entry.replace(/\D/g, ""));
-  return new Set(digits.filter((entry) => entry.length >= 10).map((entry) => entry.slice(-10)));
+export function publicPhones(fileNames: string[]): Set<string> {
+  return new Set(fileNames.filter((name) => /^\d{10}$/.test(name)));
 }
 
 /**
@@ -1527,7 +1519,7 @@ async function scan(): Promise<Issue[]> {
   let variantHtmlContent: string | null = null;
 
   const profile = profileContacts(await readOrNull(join(process.cwd(), PROFILE_PATH)));
-  const allowedPhones = publicPhones(await readOrNull(join(process.cwd(), PUBLIC_PHONES_PATH)));
+  const allowedPhones = publicPhones(await readdir(join(process.cwd(), PUBLIC_PHONES_DIR)).catch(() => []));
   const published = { ...profile, phones: new Set([...profile.phones, ...allowedPhones]) };
   const relPaths: string[] = [];
 
