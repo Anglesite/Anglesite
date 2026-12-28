@@ -1413,17 +1413,31 @@ jobs:
       - name: Check Anglesite.xcodeproj ↔ project.yml sync (regenerates the project)
         run: scripts/check-xcodeproj-sync.sh
 
+      # Both builds below get their Swift packages in `$RUNNER_TEMP/xcode-packages`, not in
+      # DerivedData. DerivedData stays on the self-hosted Mac from job to job. A job that was
+      # cancelled while Xcode unpacked the packages there left part of a binary package missing.
+      # Xcode did not get it again, so each later job on that runner failed.
+      #
+      # The runner empties RUNNER_TEMP for each job. A job that passes moves the packages out of it
+      # ("Keep the Swift packages" below), and the next job moves them back in. So a job that is
+      # cancelled or fails keeps nothing, and the job after it gets all packages again. A move keeps
+      # the file times, so Xcode can use the package builds again. New copies made it compile all
+      # packages again, about 1.5 minutes more for each job.
+      - name: Take the Swift packages of the last job that passed (self-hosted only)
+        if: runner.environment == 'self-hosted'
+        run: |
+          if [ -d "$RUNNER_WORKSPACE/xcode-packages" ]; then
+            mv "$RUNNER_WORKSPACE/xcode-packages" "$RUNNER_TEMP/xcode-packages"
+            echo "Took the packages of the last job that passed."
+          else
+            echo "No packages kept: Xcode gets all of them again."
+          fi
+
       - name: Build AnglesiteMobile (iOS Simulator)
         # Matches the invocation PR #886 verified manually ("BUILD SUCCEEDED") when the target
         # was first added; this lane is what makes that verification continuous. Ad-hoc Debug
         # signing (xcconfig/Signing-Debug.xcconfig) is already CI-safe — no extra
         # CODE_SIGNING_ALLOWED override needed.
-        #
-        # `-clonedSourcePackagesDirPath`, here and in the next step: the packages go to this job's
-        # own folder. By default they go to DerivedData, which stays on the self-hosted Mac from
-        # job to job. A job cancelled while Xcode unpacked them there left part of a binary package
-        # missing, and Xcode did not get it again, so each later job on that runner failed. The
-        # runner empties RUNNER_TEMP for each job. The build products stay in DerivedData.
         run: |
           xcodebuild -project Anglesite.xcodeproj -scheme AnglesiteMobile \
             -clonedSourcePackagesDirPath "$RUNNER_TEMP/xcode-packages" \
@@ -1449,6 +1463,12 @@ jobs:
           xcodebuild -project Anglesite.xcodeproj -scheme AnglesiteIntents \
             -clonedSourcePackagesDirPath "$RUNNER_TEMP/xcode-packages" \
             -configuration Debug build
+
+      # No `if: always()`: only a job with two complete builds may keep its packages. See "Take the
+      # Swift packages" above.
+      - name: Keep the Swift packages for the next job (self-hosted only)
+        if: runner.environment == 'self-hosted'
+        run: mv "$RUNNER_TEMP/xcode-packages" "$RUNNER_WORKSPACE/xcode-packages"
 
   concurrency-tsan:
     name: Concurrency suites (ThreadSanitizer)
