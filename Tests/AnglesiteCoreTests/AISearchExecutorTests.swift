@@ -6,7 +6,11 @@ import AnglesiteTestSupport
 private final class StubProvisioner: AISearchProvisioning, @unchecked Sendable {
     private(set) var lastDomain: String?
     private(set) var lastInstanceID: String?
+    private(set) var events: [String] = []
+    private(set) var lastSearchForAgentsLink: (instanceID: String, zoneID: String, zoneName: String, hostname: String)?
     var errorToThrow: (any Error)?
+    var searchForAgentsSettingError: (any Error)?
+    var linkSearchForAgentsError: (any Error)?
     /// The `source` `aiSearchInstanceSource` reports for the existing instance — only consulted
     /// by `AISearchExecutor.provision` after an `.instanceAlreadyExists` create error.
     var existingInstanceSource = ""
@@ -15,11 +19,25 @@ private final class StubProvisioner: AISearchProvisioning, @unchecked Sendable {
         if let errorToThrow { throw errorToThrow }
         lastDomain = domain
         lastInstanceID = instanceID
+        events.append("create")
         return AISearchInstance(id: "inst1", name: instanceID)
     }
 
     func aiSearchInstanceSource(instanceID: String, apiToken: String) async throws -> String {
         existingInstanceSource
+    }
+
+    func setSearchForAgents(zoneID: String, enabled: Bool, apiToken: String) async throws {
+        events.append("set:\(zoneID):\(enabled)")
+        if let searchForAgentsSettingError { throw searchForAgentsSettingError }
+    }
+
+    func linkSearchForAgents(
+        instanceID: String, zoneID: String, zoneName: String, hostname: String, apiToken: String
+    ) async throws {
+        events.append("link:\(instanceID)")
+        lastSearchForAgentsLink = (instanceID, zoneID, zoneName, hostname)
+        if let linkSearchForAgentsError { throw linkSearchForAgentsError }
     }
 }
 
@@ -128,5 +146,69 @@ struct AISearchExecutorTests {
             // "a.b.com" and "a-b.com" both normalize to instance id "a-b-com".
             try await executor.provision(zoneID: "z1", domain: "a.b.com", apiToken: "t")
         }
+    }
+
+    @Test("provision leaves Search for Agents untouched when opt-in is false")
+    func provisionSkipsSearchForAgentsByDefault() async throws {
+        let provisioner = StubProvisioner()
+        let executor = AISearchExecutor(reader: StubCloudflareReader(state: zoneState(botFightMode: false)), provisioner: provisioner)
+        let result = try await executor.provision(zoneID: "z1", domain: "example.com", apiToken: "t")
+        #expect(result.searchForAgentsEnabled == false)
+        #expect(result.searchForAgentsWarning == nil)
+        #expect(provisioner.events == ["create"])
+    }
+
+    @Test("provision turns on the zone setting before linking the instance when Search for Agents is requested")
+    func provisionEnablesSearchForAgentsInOrder() async throws {
+        let provisioner = StubProvisioner()
+        let executor = AISearchExecutor(reader: StubCloudflareReader(state: zoneState(botFightMode: false)), provisioner: provisioner)
+        let result = try await executor.provision(
+            zoneID: "z1", domain: "Example.com", apiToken: "t", enableSearchForAgents: true)
+        #expect(result.searchForAgentsEnabled == true)
+        #expect(result.searchForAgentsWarning == nil)
+        #expect(provisioner.events == ["create", "set:z1:true", "link:inst1"])
+        #expect(provisioner.lastSearchForAgentsLink?.zoneID == "z1")
+        #expect(provisioner.lastSearchForAgentsLink?.zoneName == "example.com")
+        #expect(provisioner.lastSearchForAgentsLink?.hostname == "example.com")
+    }
+
+    @Test("provision degrades to a warning when turning on the Search for Agents zone setting fails")
+    func provisionWarnsWhenSearchForAgentsSettingFails() async throws {
+        let provisioner = StubProvisioner()
+        provisioner.searchForAgentsSettingError = CloudflareError.unauthorized
+        let executor = AISearchExecutor(reader: StubCloudflareReader(state: zoneState(botFightMode: false)), provisioner: provisioner)
+        let result = try await executor.provision(
+            zoneID: "z1", domain: "example.com", apiToken: "t", enableSearchForAgents: true)
+        #expect(result.instance.id == "inst1")
+        #expect(result.searchForAgentsEnabled == false)
+        #expect(result.searchForAgentsWarning?.contains("couldn't turn on") == true)
+        #expect(provisioner.events == ["create", "set:z1:true"])
+    }
+
+    @Test("provision degrades to a warning when linking Search for Agents fails")
+    func provisionWarnsWhenSearchForAgentsLinkFails() async throws {
+        let provisioner = StubProvisioner()
+        provisioner.linkSearchForAgentsError = CloudflareError.http(status: 500)
+        let executor = AISearchExecutor(reader: StubCloudflareReader(state: zoneState(botFightMode: false)), provisioner: provisioner)
+        let result = try await executor.provision(
+            zoneID: "z1", domain: "example.com", apiToken: "t", enableSearchForAgents: true)
+        #expect(result.instance.id == "inst1")
+        #expect(result.searchForAgentsEnabled == false)
+        #expect(result.searchForAgentsWarning?.contains("couldn't connect") == true)
+        #expect(provisioner.events == ["create", "set:z1:true", "link:inst1"])
+    }
+
+    @Test("provision links Search for Agents onto the recovered instance when it already exists")
+    func provisionLinksSearchForAgentsForExistingInstance() async throws {
+        let provisioner = StubProvisioner()
+        provisioner.errorToThrow = AISearchProvisionError.instanceAlreadyExists
+        provisioner.existingInstanceSource = "Example.com"
+        let executor = AISearchExecutor(reader: StubCloudflareReader(state: zoneState(botFightMode: false)), provisioner: provisioner)
+        let result = try await executor.provision(
+            zoneID: "z1", domain: "Example.com", apiToken: "t", enableSearchForAgents: true)
+        #expect(result.instance.id == "example-com")
+        #expect(result.searchForAgentsEnabled == true)
+        #expect(provisioner.lastSearchForAgentsLink?.instanceID == "example-com")
+        #expect(provisioner.lastSearchForAgentsLink?.hostname == "example.com")
     }
 }

@@ -26,6 +26,8 @@ final class AISearchModel {
     private(set) var phase: Phase = .idle
     var sheetPresented: Bool = false
     var domainInput: String = ""
+    /// Off by default — opts into Cloudflare's Search for Agents (`/.well-known/search`) beta (#2780).
+    var enableSearchForAgents: Bool = false
 
     private let reader: any CloudflareReading
     private let provisioner: any AISearchProvisioning
@@ -71,6 +73,7 @@ final class AISearchModel {
         guard !isRunning else { return }
         phase = .idle
         domainInput = ""
+        enableSearchForAgents = false
         sheetPresented = true
     }
 
@@ -99,9 +102,11 @@ final class AISearchModel {
         // still resolving now sees phase already out of `.awaitingCostConfirmation` and no-ops.
         phase = .provisioning(domain: domain)
 
+        let enableSearchForAgents = self.enableSearchForAgents
         inFlight?.cancel()
         inFlight = Task { @MainActor [weak self] in
-            await self?.runProvision(domain: domain, zoneID: zoneID)
+            await self?.runProvision(
+                domain: domain, zoneID: zoneID, enableSearchForAgents: enableSearchForAgents)
         }
     }
 
@@ -185,7 +190,7 @@ final class AISearchModel {
         }
     }
 
-    private func runProvision(domain: String, zoneID: String) async {
+    private func runProvision(domain: String, zoneID: String, enableSearchForAgents: Bool) async {
         guard let token = await apiToken() else {
             setPhase(.failed(reason: CloudflareTokenMessage.notFound))
             return
@@ -193,7 +198,9 @@ final class AISearchModel {
 
         let executor = AISearchExecutor(reader: reader, provisioner: provisioner)
         do {
-            let result = try await executor.provision(zoneID: zoneID, domain: domain, apiToken: token)
+            let result = try await executor.provision(
+                zoneID: zoneID, domain: domain, apiToken: token,
+                enableSearchForAgents: enableSearchForAgents)
             setPhase(.succeeded(result))
         } catch AISearchProvisionError.missingSitemap {
             // Cloudflare 7028: the crawler can't find a sitemap at the domain. The app knows

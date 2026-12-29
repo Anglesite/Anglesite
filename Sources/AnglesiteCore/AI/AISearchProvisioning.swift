@@ -51,4 +51,14 @@ public protocol AISearchProvisioning: Sendable {
     /// the existing instance really was created for the domain being provisioned rather than a
     /// different one that happens to collide under `namespaceID(for:)`'s normalization (#1478).
     func aiSearchInstanceSource(instanceID: String, apiToken: String) async throws -> String
+
+    /// Turns the zone's Search for Agents setting on or off (`search_for_agents`), controlling
+    /// whether Cloudflare exposes `/.well-known/search` for AI assistants on that zone (#2780).
+    func setSearchForAgents(zoneID: String, enabled: Bool, apiToken: String) async throws
+
+    /// Links an existing AI Search instance to a zone hostname so `/.well-known/search` queries
+    /// that instance (#2780).
+    func linkSearchForAgents(
+        instanceID: String, zoneID: String, zoneName: String, hostname: String, apiToken: String
+    ) async throws
 }
