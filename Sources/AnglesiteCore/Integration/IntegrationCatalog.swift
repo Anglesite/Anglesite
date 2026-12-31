@@ -164,11 +164,14 @@ public enum IntegrationCatalog {
     static let donations = IntegrationDescriptor(
         id: .donations,
         displayName: "Donations",
-        summary: "Add a donation button that opens your page at Stripe, Liberapay, GitHub Sponsors, or another donation service.",
+        summary: "Add a donation button that opens your page at Stripe, Liberapay, GitHub Sponsors, or another donation service, or a Funraise form on your site.",
         providers: [
             Provider(id: "stripe", displayName: "Stripe", cspDomains: ["js.stripe.com"]),
             Provider(id: "liberapay", displayName: "Liberapay", cspDomains: ["liberapay.com"]),
             Provider(id: "github-sponsors", displayName: "GitHub Sponsors", cspDomains: ["github.com"]),
+            // No domains: `scripts/csp.ts` permits Funraise on the Donate page only (#2943).
+            Provider(id: "funraise", displayName: "Funraise", cspDomains: [],
+                     note: "The form opens on your Donate page. Funraise gets the IP address of each visitor to that page."),
             // A link needs no permission: the visitor leaves the site to give (#2943).
             Provider(id: "other", displayName: "Another donation service", cspDomains: [],
                      note: "Visitors give on the service's own page."),
@@ -176,6 +179,18 @@ public enum IntegrationCatalog {
         fields: [
             Field(key: "link", label: "Donation link", kind: .url,
                   help: "The address of your donation page at the service, such as your Stripe Payment Link."),
+            Field(key: "funraiseOrg", label: "Funraise Aware Code",
+                  kind: .pastedCode(
+                    matching: #"\b([0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12})\b"#,
+                    missing: "it has no organization ID. Copy the whole code again from Funraise"),
+                  help: "Paste the code from Funraise. Anglesite keeps only the ID of your organization.",
+                  visibleWhen: .providerIs("funraise")),
+            Field(key: "funraiseForm", label: "Funraise form",
+                  kind: .pastedCode(
+                    matching: #"(?:data-formid\s*=\s*["']?|\bform:\s*)(\d{1,10})\b|^\s*(\d{1,10})\s*$"#,
+                    missing: "it has no form number. Copy the button code of your Giving Form again"),
+                  help: "Paste the button code of your Giving Form, or type the number of the form.",
+                  visibleWhen: .providerIs("funraise")),
             Field(key: "buttonText", label: "Button text", kind: .text, isOptional: true, defaultValue: "Donate"),
         ],
         operations: [
@@ -183,11 +198,18 @@ public enum IntegrationCatalog {
                       to: "src/components/DonationButton.astro", when: .always),
             .copyFile(from: TemplateRef("integrations/pages/donate.astro"),
                       to: "src/pages/donate.astro", when: .always),
+            // A new site has this file. One from an older Anglesite doesn't.
+            .copyFile(from: TemplateRef("public/scripts/donate-funraise.js"),
+                      to: "public/scripts/donate-funraise.js", when: .providerIs("funraise")),
             .writeConfig([
                 ConfigEntry(key: "DONATIONS_PROVIDER", value: "{{provider}}"),
                 ConfigEntry(key: "DONATIONS_LINK", value: "{{link}}"),
                 ConfigEntry(key: "DONATIONS_BUTTON_TEXT", value: "{{buttonText}}"),
             ], when: .always),
+            .writeConfig([
+                ConfigEntry(key: "DONATIONS_FUNRAISE_ORG", value: "{{funraiseOrg}}"),
+                ConfigEntry(key: "DONATIONS_FUNRAISE_FORM", value: "{{funraiseForm}}"),
+            ], when: .providerIs("funraise")),
             .addCSPDomains(fromProvider: true, extra: [], fromFieldHost: nil, when: .always),
         ])
 

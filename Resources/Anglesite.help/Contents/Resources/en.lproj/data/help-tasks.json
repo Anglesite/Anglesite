@@ -215,7 +215,7 @@
       "steps": [
         "Make a payment link in your Stripe account, or a donation page at Liberapay, GitHub Sponsors or another service.",
         "Choose **Website ▸ Add Integration…**, then **Donations**.",
-        "Paste the link and click **Set Up**."
+        "Choose your service, paste the link and click **Set Up**. With Funraise, paste its two codes too, and the form opens on your Donate page."
       ],
       "see": "deploying"
     },

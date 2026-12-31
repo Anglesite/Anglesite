@@ -91,7 +91,7 @@ export function siteTimeZone(): string {
 // mismatching the widget's expected provider.
 
 export type BookingProvider = "cal" | "calendly";
-export type DonationsProvider = "stripe" | "liberapay" | "github-sponsors" | "other";
+export type DonationsProvider = "stripe" | "liberapay" | "github-sponsors" | "funraise" | "other";
 export type ContactProvider = "cloudflare" | "formspree" | "mailto";
 export type TrackingProvider = "plausible" | "fathom" | "ga4";
 export type PodcastProvider = "spotify" | "transistor";
@@ -106,9 +106,20 @@ export function asBookingProvider(
 export function asDonationsProvider(
   value: string | undefined,
 ): DonationsProvider | undefined {
-  return value === "stripe" || value === "liberapay" || value === "github-sponsors" || value === "other"
+  return value === "stripe" || value === "liberapay" || value === "github-sponsors" || value === "funraise" || value === "other"
     ? value
     : undefined;
+}
+
+/**
+ * The Funraise form of the donation page (#2943), or `undefined` when the site has none. The two IDs go
+ * into an address and into the page, so only their exact shapes count.
+ */
+export function funraiseForm(read: (key: string) => string | undefined = readConfig): { org: string; form: string } | undefined {
+  const org = read("DONATIONS_FUNRAISE_ORG")?.trim() ?? "";
+  const form = read("DONATIONS_FUNRAISE_FORM")?.trim() ?? "";
+  if (read("DONATIONS_PROVIDER") !== "funraise") return undefined;
+  return /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(org) && /^\d{1,10}$/.test(form) ? { org, form } : undefined;
 }
 
 export function asContactProvider(
