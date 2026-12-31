@@ -40,6 +40,7 @@ const EXPECTED_IDS = [
   "y2k",
   "mcbling",
   "aero",
+  "matanero",
   "webcore",
   "solarpunk",
   "academia",

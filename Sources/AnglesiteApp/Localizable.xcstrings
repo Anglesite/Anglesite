@@ -283,6 +283,16 @@
     "%@ is the address of this site, so it can't show only the old posts." : {
 
     },
+    "%@: %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "%1$@: %2$@"
+          }
+        }
+      }
+    },
     "%@: %lld" : {
       "localizations" : {
         "en" : {
@@ -2571,6 +2581,9 @@
     "Check it on Cloudflare" : {
 
     },
+    "Changes the look of the element you selected." : {
+
+    },
     "Check that the Cloudflare account allows Artifacts, or use GitHub under Other Options." : {
 
     },
@@ -2641,6 +2654,9 @@
 
     },
     "Don't ask for this here. A form isn't made for passwords, card or ID numbers, or health details." : {
+
+    },
+    "Element" : {
 
     },
     "Export…" : {
@@ -5169,6 +5185,9 @@
     "Inbox Capture" : {
 
     },
+    "Include" : {
+
+    },
     "Include this site's change history" : {
 
     },
@@ -5498,6 +5517,12 @@
 
     },
     "Leave" : {
+
+    },
+    "Leave Out" : {
+
+    },
+    "Leave the selected element out of your next message" : {
 
     },
     "Leave this community?" : {
@@ -5986,6 +6011,9 @@
     "New question" : {
 
     },
+    "New style" : {
+
+    },
     "NLWeb enablement is still manual — finish setup in the Cloudflare dashboard:" : {
 
     },
@@ -6350,6 +6378,9 @@
 
     },
     "Not Published Yet" : {
+
+    },
+    "Not sent with your message: %@" : {
 
     },
     "Not Set" : {
@@ -7778,6 +7809,12 @@
 
     },
     "Select a field to change it." : {
+
+    },
+    "Send the selected element with your next message" : {
+
+    },
+    "Sent with your message: %@" : {
 
     },
     "Set a Budget Alert in Billable Usage" : {
@@ -10190,6 +10227,9 @@
     "While Custom Endpoint is the active model, your chat messages, the recent conversation, and the text of the page you're editing are sent to this server with every request — they leave this Mac unless the server is one you run here. Choose a provider you trust with your site's content." : {
 
     },
+    "While the agent is the active model, your chat messages, the address of the page you're on, and the element you selected are sent to this address over the network. Only add agents you trust with your site's content." : {
+
+    },
     "While Workers AI is the active model, your chat messages, the recent conversation, and the text of the page you're editing leave this Mac and go to Cloudflare with every request." : {
 
     },
@@ -10419,9 +10459,6 @@
 
     },
     "Your changes weren't published" : {
-
-    },
-    "Your chat messages are sent to this address over the network while the agent is the active model. Only add agents you trust with your site's content." : {
 
     },
     "Your community was created with warnings. You can open it anyway and fix it from the community window." : {

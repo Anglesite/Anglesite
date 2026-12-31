@@ -4219,7 +4219,7 @@ test("a contact's reader code redeemed at the owner's /token opens none of the o
   }).toString();
   const headers = { Cookie: await sessionCookieFor("https://alice.example/") };
   const consent = await (await fetchWorker(new Request(authorize, { headers }))).text();
-  const allow = /<a href="([^"]+)">Allow/.exec(consent)![1]!.replace(/&amp;/g, "&");
+  const allow = /<a class="button" href="([^"]+)">Allow/.exec(consent)![1]!.replace(/&amp;/g, "&");
   const approval = await fetchWorker(new Request(new URL(allow, authorize), { headers }));
   const code = new URL(approval.headers.get("location")!).searchParams.get("code")!;
 
