@@ -60,6 +60,10 @@ enum AXID {
     /// The Settings tab picker — `PlistEditorView.tabBar`'s accessibility representation, whose
     /// segments are otherwise only addressable by their localized tab names.
     static let settingsTabs = "settings.tabs"
+    /// The Menu tab's list of links and folders (#2945).
+    static let settingsMenuList = "settings.menu.list"
+    /// The Menu tab's Add button.
+    static let settingsMenuAdd = "settings.menu.add"
     /// The Workers tab's Cloudflare-dashboard deep links.
     static let settingsWorkersLogs = "settings.workers.logs"
     /// The Workers tab's "Issues" dashboard link (#2095), shown while Worker error tracking is on.
@@ -198,7 +202,7 @@ enum AXID {
         siteUpdateNoticeBanner, siteUpdateNoticePublish,
         withheldPagesBanner,
         mainPaneTakeoverHeader, mainPaneTakeoverDone,
-        settingsTabs, settingsWorkersLogs, settingsWorkersAnalytics,
+        settingsTabs, settingsMenuList, settingsMenuAdd, settingsWorkersLogs, settingsWorkersAnalytics,
         settingsWorkersIssues, settingsWorkersIssuesSetup, settingsAddServerCode, settingsTypographyToggle,
         settingsLinkArchiveToggle, settingsLinkArchiveExcludedSites,
         settingsMovedFromField, settingsMovedFromAdd, settingsMoveFromMastodon, settingsPostingApps,

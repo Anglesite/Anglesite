@@ -236,6 +236,14 @@ public enum CloudflareInvocation {
     static let staticSiteWorkerMissingReason =
         "This site uses a feature that needs Anglesite's server code, and the site doesn't have it yet. Open the site's settings, choose Workers, and click Add Server Code. Then publish again."
 
+    /// The exit status of ``staticSiteDeployScript`` for ``staticSiteWorkerBuildFailedReason``.
+    static let staticSiteWorkerBuildFailedExitCode: Int32 = 9
+
+    /// Why ``staticSiteDeployScript`` stopped when the site's own `cf build` failed. Without it, this
+    /// looks like an upload that Cloudflare refused. The log before it has the error.
+    static let staticSiteWorkerBuildFailedReason =
+        "The build failed for this site's server code, so nothing was sent to Cloudflare."
+
     /// The reason a publish script of this type printed before it stopped with `exitCode`, or `nil`
     /// when the deploy tool itself failed.
     static func stopReason(exitCode: Int32, output: String) -> String? {
@@ -246,6 +254,7 @@ public enum CloudflareInvocation {
         case staticSiteAdapterExitCode: reason = staticSiteAdapterReason
         case staticSiteBundlerLeftOutExitCode: reason = staticSiteBundlerLeftOutReason
         case staticSiteWorkerMissingExitCode: reason = staticSiteWorkerMissingReason
+        case staticSiteWorkerBuildFailedExitCode: reason = staticSiteWorkerBuildFailedReason
         default: return nil
         }
         return output.contains(reason) ? reason : nil
@@ -267,7 +276,8 @@ public enum CloudflareInvocation {
             if [ -f "$site/package.json" ] && ! grep -q '"@cloudflare/vite-plugin"' "$site/package.json"; then echo "\(staticSiteBundlerLeftOutReason)"; exit \(staticSiteBundlerLeftOutExitCode); fi
             echo "\(cfMissingReason)"; exit \(cfMissingExitCode)
           fi
-          (unset \(deploySecretsEnvironmentKey) CLOUDFLARE_API_TOKEN CLOUDFLARE_ACCOUNT_ID; exec node_modules/.bin/cf build </dev/null 2>&1) || exit $?
+          (unset \(deploySecretsEnvironmentKey) CLOUDFLARE_API_TOKEN CLOUDFLARE_ACCOUNT_ID; exec node_modules/.bin/cf build </dev/null 2>&1) \
+            || { echo "\(staticSiteWorkerBuildFailedReason)"; exit \(staticSiteWorkerBuildFailedExitCode); }
           set -- \(replaceLiveVersionFlag) "$@"
           \(deployPrebuilt)
         fi

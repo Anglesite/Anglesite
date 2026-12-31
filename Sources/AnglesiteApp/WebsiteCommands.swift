@@ -28,6 +28,8 @@ struct WebsiteCommands: Commands {
             Button("Website Settings…") { model?.openWebsiteSettings() }
                 .keyboardShortcut(",", modifiers: [.command, .shift])
                 .disabled(model?.canOpenWebsiteSettings != true)
+            Button("Navigation Menu…") { model?.openWebsiteSettings(landOn: .menu) }
+                .disabled(model?.canOpenWebsiteSettings != true)
             PlannedItem("Analytics…")
             PlannedItem("Logs…")
             // An EmDash site's posts are written in EmDash's admin (#2050), which replaces the

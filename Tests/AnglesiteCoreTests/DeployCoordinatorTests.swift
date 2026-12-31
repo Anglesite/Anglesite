@@ -278,6 +278,7 @@ struct DeployCoordinatorTests {
         let sources = DeployCoordinator.deployLogSources(siteID: "site-1")
 
         #expect(sources.contains("worker-provision:site-1"))
+        #expect(sources.contains("emdash-provision:site-1"))
         #expect(sources.contains("deploy:site-1"))
         #expect(sources.contains("deploy:site-1:build"))
     }

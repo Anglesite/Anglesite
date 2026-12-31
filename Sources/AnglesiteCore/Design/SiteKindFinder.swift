@@ -36,6 +36,9 @@ public struct SiteKindFinder: Sendable {
         self.log = log
     }
 
+    /// Whether a model reads the words too. Without one, the answer is only the word search's.
+    public var hasModel: Bool { choose != nil }
+
     /// The kinds closest to `description`, best first.
     ///
     /// - Returns: At most ``limit`` kinds. Empty when nothing fits, or when the request was cancelled.
