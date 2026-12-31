@@ -22,6 +22,7 @@
 | 6 | Site copy: a site that is too large |  |  |
 | 7 | Site copy: GitHub as the advanced option |  |  |
 | 8 | Contact form: a message arrives in the site |  |  |
+| 8a | Forms: the owner's own fields, their answers and the export |  |  |
 | 9 | Email forwarding: a domain with no email |  |  |
 | 10 | Email forwarding: a domain that has email |  |  |
 | 11 | Workers AI answers in the chat |  |  |
@@ -150,6 +151,18 @@ Expected:
 - The inspector has a pop-up button with the forms.
 - Each send shows the form's own thank-you line, and each message has the questions with the answers.
 - A form with a missing required answer isn't sent.
+
+Then, in **Form Messages**:
+
+1. Send two more answers: one that starts with `=1+1`, and one with quotation marks and two lines.
+2. Choose one form in **Show**. Then choose **Export…** and open the file in Numbers and, if you have it, in Excel.
+3. In **Website ▸ Forms…**, set **Delete answers** to 3 months.
+
+Expected:
+
+- **Show** has one entry for each form that sent a message.
+- The file has one row for each message and one column for each question. `=1+1` shows as text and not as 2.
+- The time limit deletes nothing, because all messages are new. No question about old messages shows.
 
 ## Email forwarding (#2665)
 

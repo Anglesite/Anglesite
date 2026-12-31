@@ -70,16 +70,21 @@ public struct SiteForm: Sendable, Equatable, Identifiable {
     /// What the visitor reads after the form was sent.
     public var thanks: String
     public var fields: [Field]
+    /// How many months the app keeps the answers on the owner's Mac before it deletes them; `nil` to
+    /// keep them. The site doesn't use it.
+    public var deleteAfterMonths: Int?
 
     /// Creates a form.
     public init(
-        id: String, name: String, button: String = "Send", thanks: String = "Thank you. Your message was sent.", fields: [Field]
+        id: String, name: String, button: String = "Send", thanks: String = "Thank you. Your message was sent.",
+        fields: [Field], deleteAfterMonths: Int? = nil
     ) {
         self.id = id
         self.name = name
         self.button = button
         self.thanks = thanks
         self.fields = fields
+        self.deleteAfterMonths = deleteAfterMonths
     }
 
     /// Whether the site can show this form. It leaves out one with no complete field.
@@ -149,7 +154,7 @@ extension SiteForm.Field: Codable {
 }
 
 extension SiteForm: Codable {
-    private enum CodingKeys: String, CodingKey { case id, name, button, thanks, fields }
+    private enum CodingKeys: String, CodingKey { case id, name, button, thanks, fields, deleteAfterMonths }
 
     /// Reads a form. A key that a person left out gets the value that the site uses for it.
     public init(from decoder: any Decoder) throws {
@@ -160,6 +165,7 @@ extension SiteForm: Codable {
             name: try container.decodeIfPresent(String.self, forKey: .name) ?? id,
             button: try container.decodeIfPresent(String.self, forKey: .button) ?? "Send",
             thanks: try container.decodeIfPresent(String.self, forKey: .thanks) ?? "Thank you. Your message was sent.",
-            fields: try container.decodeIfPresent([Field].self, forKey: .fields) ?? [])
+            fields: try container.decodeIfPresent([Field].self, forKey: .fields) ?? [],
+            deleteAfterMonths: try container.decodeIfPresent(Int.self, forKey: .deleteAfterMonths))
     }
 }

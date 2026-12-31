@@ -222,6 +222,14 @@ public final class SiteFormsModel {
         }
     }
 
+    /// How many messages the form that is shown would lose at once if it kept them for `months`. The
+    /// window asks the owner first.
+    public func messagesOlder(than months: Int) async -> Int {
+        guard let config = site?.configDirectory, var form = selectedForm else { return 0 }
+        form.deleteAfterMonths = months
+        return await Self.countExpired(for: form, in: config)
+    }
+
     // MARK: - Saving
 
     /// Saves the last change now and returns when it is written. For leaving the window.
@@ -272,6 +280,10 @@ public final class SiteFormsModel {
 
     private nonisolated static func write(_ forms: [SiteForm], in source: URL) async -> Result<[String], any Error> {
         Result { try SiteFormsStore(sourceDirectory: source).save(forms) }
+    }
+
+    private nonisolated static func countExpired(for form: SiteForm, in config: URL) async -> Int {
+        FormMessageStore.expired(FormMessageStore(configDirectory: config).messages(), forms: [form]).count
     }
 
     private nonisolated static func canReceive(in source: URL) async -> Bool {

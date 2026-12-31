@@ -52,3 +52,15 @@ extension FormAnswer.Value: Codable {
         }
     }
 }
+
+extension InboxKVClient.Submission {
+    /// The id of the form that sent this message. The contact form with the three fixed fields sends none.
+    public var formID: String { form ?? SiteForm.contactID }
+
+    /// The visitor's answers by question. The contact form's three fields count as questions too.
+    var answersByField: [FormAnswer] {
+        if let answers { return answers }
+        let values = ["from": from, "subject": subject, "message": message]
+        return SiteForm.contact().fields.map { FormAnswer(field: $0.id, label: $0.label, value: .text(values[$0.id] ?? "")) }
+    }
+}

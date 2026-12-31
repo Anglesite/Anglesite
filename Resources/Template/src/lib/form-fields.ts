@@ -4,7 +4,8 @@
  * The page (`SiteForm.astro`) and the Worker (`worker/worker.ts`) both use this module. So a form
  * never has a field that the Worker refuses, and the Worker takes no answer to a question that the
  * form doesn't have. It imports nothing, because it also runs in the Worker, where there are no
- * site files. `forms.ts` reads the file for the page.
+ * site files. `forms.ts` reads the file for the page. The app has its own settings in the file too, such
+ * as `deleteAfterMonths`; this module leaves them out.
  */
 
 /** The kinds of field, as `forms.json` names them. The app writes the same words. */

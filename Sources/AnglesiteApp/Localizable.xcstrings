@@ -487,6 +487,9 @@
     "After sending, say" : {
 
     },
+    "All Forms" : {
+
+    },
     "A mailbox service, such as iCloud+ or Fastmail, keeps this mail apart and lets you reply from your new address. Most of them cost money each month." : {
 
     },
@@ -500,6 +503,9 @@
 
     },
     "Anglesite couldn't save the last change." : {
+
+    },
+    "Anglesite deletes them from this Mac. A copy that you sent by email or exported stays." : {
 
     },
     "A part of Anglesite then runs in the background whenever you're logged in. You can see and publish your sites from a paired iPhone or iPad while this Mac is on and awake, even when Anglesite is closed." : {
@@ -2592,16 +2598,31 @@
     "Close this sheet, then open it again to see whether automatic renewal is on." : {
 
     },
+    "Couldn't Save the File" : {
+
+    },
+    "Delete answers" : {
+
+    },
     "Delete Field" : {
 
     },
     "Delete Form…" : {
 
     },
+    "Delete old messages now?" : {
+
+    },
     "Delete this form?" : {
 
     },
     "Don't ask for this here. A form isn't made for passwords, card or ID numbers, or health details." : {
+
+    },
+    "Export…" : {
+
+    },
+    "Export Messages" : {
 
     },
     "Fields" : {
@@ -5662,6 +5683,19 @@
     "MCP port" : {
 
     },
+    "%lld months after they arrive" : {
+
+    },
+    "^[%lld message](inflect: true) from this form arrived more than %lld months ago. There is no other copy, so you can't get them back." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "^[%1$lld message](inflect: true) from this form arrived more than %2$lld months ago. There is no other copy, so you can't get them back."
+          }
+        }
+      }
+    },
     "Moods" : {
       "comment" : "Theme chooser: the heading over themes that give a feeling more than a time, such as Goth."
     },
@@ -5878,6 +5912,9 @@
     "Narrow" : {
 
     },
+    "Never, I do it myself" : {
+
+    },
     "New Form" : {
 
     },
@@ -6002,6 +6039,9 @@
 
     },
     "Next" : {
+
+    },
+    "No" : {
 
     },
     "No AI company currently honors this standard; it records your terms — the license and AI usage settings above — in machine-readable form (rsl.xml, a robots.txt License: line, and a matching Link header)." : {
@@ -7228,6 +7268,9 @@
     },
     "Quote" : {
       "comment" : "Block editor / menu: a block for words that someone else said or wrote."
+    },
+    "Received" : {
+
     },
     "Receive Messages" : {
 
@@ -8716,10 +8759,16 @@
     "The cost of AI Search depends on how many questions readers ask and how much content your site has." : {
 
     },
+    "The file has personal details of your visitors. Anglesite doesn't delete it later." : {
+
+    },
     "The help then has examples for your kind of website. Your pages don't change." : {
 
     },
     "The log has no lines yet." : {
+
+    },
+    "The messages are still here. Choose another place and try again." : {
 
     },
     "The page %@ is in your site now." : {
@@ -10122,6 +10171,9 @@
 
     },
     "Written on this Mac by Apple Intelligence. Check it against the details." : {
+
+    },
+    "Yes" : {
 
     },
     "Yes, mostly Apple" : {

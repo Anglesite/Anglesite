@@ -16,6 +16,13 @@ struct FormsView: View {
     /// What came of the last page that was added.
     @State private var pageMessage: PageMessage?
     @State private var isAddingPage = false
+    /// A time limit that would delete messages at once, until the owner confirms it.
+    @State private var limitConfirmation: LimitConfirmation?
+
+    private struct LimitConfirmation {
+        let months: Int
+        let count: Int
+    }
 
     private struct PageMessage {
         let text: String
@@ -69,6 +76,39 @@ struct FormsView: View {
         } message: { _ in
             Text("Pages with this form show nothing in its place after the next publish. The messages that you have stay in Form Messages.")
         }
+        .confirmationDialog(
+            "Delete old messages now?",
+            isPresented: Binding(get: { limitConfirmation != nil }, set: { if !$0 { limitConfirmation = nil } }),
+            titleVisibility: .visible,
+            presenting: limitConfirmation
+        ) { limit in
+            Button("Delete", role: .destructive) {
+                model.editForm { $0.deleteAfterMonths = limit.months }
+            }
+            Button("Cancel", role: .cancel) {}
+        } message: { limit in
+            Text("^[\(limit.count) message](inflect: true) from this form arrived more than \(limit.months) months ago. There is no other copy, so you can't get them back.")
+        }
+    }
+
+    // MARK: - The time limit
+
+    /// Sets how long the app keeps the answers. Asks first when some are older than that already.
+    private func keepAnswers(forMonths months: Int?) {
+        guard let months else { return model.editForm { $0.deleteAfterMonths = nil } }
+        Task {
+            let count = await model.messagesOlder(than: months)
+            if count > 0 {
+                limitConfirmation = LimitConfirmation(months: months, count: count)
+            } else {
+                model.editForm { $0.deleteAfterMonths = months }
+            }
+        }
+    }
+
+    /// The choices, and the one from the file when a person wrote another number there.
+    private func limits(for form: SiteForm) -> [Int] {
+        Set([3, 6, 12] + (form.deleteAfterMonths.map { [$0] } ?? [])).sorted()
     }
 
     // MARK: - Notices
@@ -165,6 +205,20 @@ struct FormsView: View {
                 TextField("Name", text: text(\.name))
                 TextField("Button", text: text(\.button))
                 TextField("After sending, say", text: text(\.thanks), axis: .vertical)
+                Picker("Delete answers", selection: Binding(
+                    get: { form.deleteAfterMonths }, set: { keepAnswers(forMonths: $0) })
+                ) {
+                    Text("Never, I do it myself").tag(Int?.none)
+                    ForEach(limits(for: form), id: \.self) { months in
+                        Text("\(months) months after they arrive").tag(Optional(months))
+                    }
+                }
+                if form.deleteAfterMonths != nil {
+                    Text("Anglesite deletes them from this Mac. A copy that you sent by email or exported stays.")
+                        .font(.callout)
+                        .foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
             }
             .formStyle(.columns)
             .padding()

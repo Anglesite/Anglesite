@@ -14,6 +14,10 @@ public final class FormMessagesModel {
 
     /// The messages on this Mac, the newest first.
     public private(set) var messages: [Message] = []
+    /// The site's forms, for the names in the filter and the columns of an export.
+    public private(set) var forms: [SiteForm] = []
+    /// The form whose messages the window shows; `nil` for all.
+    public var filter: String?
     /// Whether Cloudflare is being asked for new ones now.
     public private(set) var isChecking = false
     /// What the last check did; `nil` before the first one.
@@ -39,6 +43,8 @@ public final class FormMessagesModel {
     public func configure(configDirectory: URL) {
         self.configDirectory = configDirectory
         messages = []
+        forms = []
+        filter = nil
         deletedIDs = []
         lastCheck = nil
         isAvailable = false
@@ -63,6 +69,40 @@ public final class FormMessagesModel {
         guard self.configDirectory == configDirectory else { return }
         lastCheck = outcome
         await reload()
+    }
+
+    /// The messages of the form that ``filter`` names.
+    public var shownMessages: [Message] { filter.map { id in messages.filter { $0.formID == id } } ?? messages }
+
+    /// A form that sent messages, for the filter and the export.
+    public struct Sender: Identifiable, Equatable, Sendable {
+        /// The form's id (``InboxKVClient/Submission/formID``).
+        public let id: String
+        /// The form's name now, or the one in its newest message when the form is gone.
+        public let name: String
+    }
+
+    /// The forms that have messages, by name.
+    public var senders: [Sender] {
+        var names: [String: String] = [:]
+        for message in messages where names[message.formID] == nil {
+            // The subject of a message from an owner's form is the form's name.
+            names[message.formID] = forms.first { $0.id == message.formID }?.name
+                ?? (message.form == nil ? SiteForm.contact().name : message.subject)
+        }
+        return names.map { Sender(id: $0.key, name: $0.value) }
+            .sorted { ($0.name.localizedLowercase, $0.id) < ($1.name.localizedLowercase, $1.id) }
+    }
+
+    /// The answers to one form as a CSV file.
+    /// - Parameters:
+    ///   - id: The form's id.
+    ///   - received: The title of the column with the time, in the owner's language.
+    ///   - yes: What a check box that is on has in its column.
+    ///   - no: What one that is off has.
+    public func export(form id: String, received: String, yes: String, no: String) -> String {
+        FormAnswersCSV(received: received, yes: yes, no: no)
+            .text(messages.filter { $0.formID == id }, form: forms.first { $0.id == id })
     }
 
     /// Deletes `message` for good. The view asks the owner first.
@@ -106,12 +146,22 @@ public final class FormMessagesModel {
         guard let configDirectory else { return }
         let stored = await Self.stored(in: configDirectory)
         guard self.configDirectory == configDirectory else { return }
-        messages = stored.filter { !deletedIDs.contains($0.id) }
+        forms = stored.forms
+        messages = stored.messages.filter { !deletedIDs.contains($0.id) }
+        if let filter, !messages.contains(where: { $0.formID == filter }) { self.filter = nil }
     }
 
     // `Config/` can be in iCloud Drive, where a read waits for the download: not on the main actor.
-    private nonisolated static func stored(in configDirectory: URL) async -> [Message] {
-        FormMessageStore(configDirectory: configDirectory).messages()
+    /// The messages that stay, and the site's forms. Deletes those that a form doesn't keep any longer.
+    private nonisolated static func stored(in configDirectory: URL) async -> (messages: [Message], forms: [SiteForm]) {
+        // `Source/` is beside `Config/` in the site's package.
+        let source = configDirectory.deletingLastPathComponent().appendingPathComponent("Source", isDirectory: true)
+        // With no list of forms that can be read, no message is too old.
+        let forms = (try? SiteFormsStore(sourceDirectory: source).load()) ?? []
+        let store = FormMessageStore(configDirectory: configDirectory)
+        let messages = store.messages()
+        let expired = Set(FormMessageStore.expired(messages, forms: forms).filter { (try? store.delete(id: $0.id)) != nil }.map(\.id))
+        return (messages.filter { !expired.contains($0.id) }, forms)
     }
 
     private nonisolated static func delete(_ id: String, from configDirectory: URL) async throws {
