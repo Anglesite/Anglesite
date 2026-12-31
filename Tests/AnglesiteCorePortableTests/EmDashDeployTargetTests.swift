@@ -188,7 +188,7 @@ struct EmDashDeployTargetTests {
         defer { try? FileManager.default.removeItem(at: other) }
         outputs["cf workers secrets list --worker news"] = .init(exitCode: 1, output: "[10000] Authentication error")
         let failure = await Self.target().prepare(context: Self.context(other, executor: FakeExecutor(outputs)))
-        #expect(failure == .failed(reason: "[10000] Authentication error", exitCode: 1))
+        #expect(failure == .failed(reason: OwnerPhrasing.cloudflareSetupReason + "[10000] Authentication error", exitCode: 1))
 
         #expect(EmDashDeployTarget.isWorkerNotFound("[10007] This Worker does not exist on your account."))
         #expect(!EmDashDeployTarget.isWorkerNotFound("[10000] Authentication error"))
@@ -333,16 +333,16 @@ struct EmDashDeployTargetTests {
         }
 
         let (unresolved, executor) = try await publish(accountID: nil, d1ListOutput: accountError)
-        #expect(unresolved == .failed(reason: accountError + "\n\n" + EmDashDeployTarget.accountHint, exitCode: 1))
+        #expect(unresolved == .failed(reason: OwnerPhrasing.cloudflareSetupReason + accountError + "\n\n" + EmDashDeployTarget.accountHint, exitCode: 1))
         #expect(executor.environments["cf d1 list --name news-cms"]?["CLOUDFLARE_ACCOUNT_ID"] == nil)
 
         // A failure that isn't about the account keeps cf's own reason only.
         let (otherFailure, _) = try await publish(accountID: nil, d1ListOutput: "[10000] Authentication error")
-        #expect(otherFailure == .failed(reason: "[10000] Authentication error", exitCode: 1))
+        #expect(otherFailure == .failed(reason: OwnerPhrasing.cloudflareSetupReason + "[10000] Authentication error", exitCode: 1))
 
         // With the account known, cf's reason is passed on as it is.
         let (resolved, _) = try await publish(accountID: "acct-1", d1ListOutput: accountError)
-        #expect(resolved == .failed(reason: accountError, exitCode: 1))
+        #expect(resolved == .failed(reason: OwnerPhrasing.cloudflareSetupReason + accountError, exitCode: 1))
     }
 
     @Test("a failed step stops the publish and keeps what was already created")
@@ -355,7 +355,7 @@ struct EmDashDeployTargetTests {
         let context = Self.context(dir, executor: executor)
 
         let failure = await Self.target().prepare(context: context)
-        #expect(failure == .failed(reason: "R2 isn't enabled on this account", exitCode: 1))
+        #expect(failure == .failed(reason: OwnerPhrasing.cloudflareSetupReason + "R2 isn't enabled on this account", exitCode: 1))
         #expect(executor.steps.last == "cf r2 buckets create --name news-cms-media")
         let settings = try await SiteConfigStore(configDirectory: context.configDirectory).load()
         #expect(settings.emdashResources?.d1DatabaseID == "0f2c1d3e-aaaa-bbbb-cccc-1234567890ab")

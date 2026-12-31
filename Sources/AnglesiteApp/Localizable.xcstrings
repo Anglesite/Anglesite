@@ -362,6 +362,9 @@
     "%lld incoming references" : {
 
     },
+    "^[%lld link](inflect: true)" : {
+
+    },
     "^[%lld media file](inflect: true) (%@) will be added too." : {
       "localizations" : {
         "en" : {
@@ -498,6 +501,9 @@
     "A BCP 47 language tag, e.g. \"en\", \"fr-CA\", \"es\". Screen readers and search engines use this to pronounce and index your content correctly." : {
 
     },
+    "A folder in the menu has no title." : {
+
+    },
     "A mailbox service, such as iCloud+ or Fastmail, keeps this mail apart and lets you reply from your new address. Most of them cost money each month." : {
 
     },
@@ -616,6 +622,9 @@
     "A team, in EmDash" : {
 
     },
+    "A visitor can't open the address of the link “%@”." : {
+
+    },
     "A website for a team of writers" : {
 
     },
@@ -626,6 +635,9 @@
 
     },
     "ACP Agents" : {
+
+    },
+    "Add to Menu" : {
 
     },
     "Adding a hit counter. You are visitor 000001…" : {
@@ -994,6 +1006,9 @@
     "Anglesite" : {
 
     },
+    "Anglesite can't add the menu, because this site's layout is your own." : {
+
+    },
     "Anglesite can't publish to it, because it stores data in a way that Anglesite can't keep. With a new name, that site stays as it is." : {
 
     },
@@ -1001,6 +1016,9 @@
 
     },
     "Anglesite can't read this sign-in" : {
+
+    },
+    "Anglesite can't read this site's menu. The menu can't be changed here until its file is repaired." : {
 
     },
     "Anglesite can't share a draft of a site that uses EmDash yet. EmDash adds the articles when someone opens a page, so a copy of the site doesn't have them." : {
@@ -1055,6 +1073,9 @@
 
     },
     "Anglesite couldn't save the kind of website." : {
+
+    },
+    "Anglesite couldn't save the menu." : {
 
     },
     "Anglesite couldn't save this. Try again." : {
@@ -1175,6 +1196,9 @@
     "Anglesite can't publish or back up your sites to GitHub until you sign in again. Your sites and their GitHub repositories don't change. To remove Anglesite's access on GitHub too, go to GitHub's Settings ▸ Applications." : {
 
     },
+    "Anglesite can't publish this site's features together. Nothing was published, and your edits are saved. Turn off the feature that you turned on last, then publish again." : {
+
+    },
     "Anglesite can't publish to GitHub Pages yet. To publish this site, choose Cloudflare." : {
 
     },
@@ -1197,6 +1221,9 @@
 
     },
     "Anglesite checks again in a few minutes." : {
+
+    },
+    "Anglesite checks your website and publishes it at a free address. You can use an address of your own in the next step." : {
 
     },
     "Anglesite connected %@ to your site. It can take a few minutes to start working. If it still doesn't work later, publish your site, then click Publish DNS Records again." : {
@@ -1247,7 +1274,7 @@
     "Anglesite couldn't ban %@." : {
 
     },
-    "Anglesite couldn't build this site. Nothing was published, and your edits are saved." : {
+    "Anglesite couldn't build this site. Nothing was published, and your edits are saved. Check what you changed last, then try again." : {
 
     },
     "Anglesite couldn't build this site. Nothing was shared, and your live site is unchanged." : {
@@ -1424,6 +1451,12 @@
     "Anglesite couldn't get access to “%@” again." : {
 
     },
+    "Anglesite couldn't get this site ready to build on this Mac. Nothing was published, and your edits are saved. Close the site and open it again. When its preview shows, try again." : {
+
+    },
+    "Anglesite couldn't get this site's keys from the Keychain on this Mac. Nothing was published, and your edits are saved. Publish again. If macOS asks to use your keychain, click Allow." : {
+
+    },
     "Anglesite couldn't get your site's Agent Readiness score from Cloudflare." : {
 
     },
@@ -1596,6 +1629,9 @@
 
     },
     "Anglesite couldn't read its own copy of the server code." : {
+
+    },
+    "Anglesite couldn't read or save this site's settings on this Mac. Nothing was published, and your edits are saved. Make sure that this Mac has free storage, then publish again." : {
 
     },
     "Anglesite couldn't read that file. Choose a text or Markdown file." : {
@@ -1877,6 +1913,9 @@
     "Anglesite couldn't set up the site for EmDash. Nothing was added to your list of sites. Try again." : {
 
     },
+    "Anglesite couldn't set up what this site needs on Cloudflare. Nothing was published, and your edits are saved. Try again in a few minutes. If that doesn't help, sign in again in Settings ▸ Hosting." : {
+
+    },
     "Anglesite couldn't sign in to Bluesky." : {
 
     },
@@ -2063,7 +2102,7 @@
     "Anglesite's safety check couldn't run, so nothing was published." : {
 
     },
-    "Anglesite's safety check couldn't run, so nothing was published. Your edits are saved." : {
+    "Anglesite's safety check couldn't run, so nothing was published. Your edits are saved. Try again. If that doesn't help, close the site and open it again." : {
 
     },
     "Anglesite's safety check couldn't run." : {
@@ -2506,7 +2545,7 @@
     "Build, scan, and publish this site to Cloudflare" : {
 
     },
-    "Building this site was interrupted. Nothing was published, and your edits are saved." : {
+    "Building this site was interrupted. Nothing was published, and your edits are saved. Try again." : {
 
     },
     "Building this version again" : {
@@ -2627,7 +2666,16 @@
     "Close this sheet, then open it again to see whether automatic renewal is on." : {
 
     },
+    "Correct the line, then save again." : {
+
+    },
     "Element" : {
+
+    },
+    "Folder" : {
+
+    },
+    "Folder title" : {
 
     },
     "If you pay Cloudflare for usage, it can email you when those charges pass an amount you choose. The email comes about a day later and doesn't stop your sites." : {
@@ -3018,6 +3066,9 @@
     "Choose a WordPress export (WXR) file to import." : {
 
     },
+    "Choose an Address" : {
+
+    },
     "Choose a captions file that ends in .vtt." : {
 
     },
@@ -3255,6 +3306,9 @@
     "Cloudflare" : {
 
     },
+    "Cloudflare Account" : {
+
+    },
     "Cloudflare publishes 20,000 files for each site." : {
 
     },
@@ -3274,13 +3328,16 @@
     "Cloudflare adds its rules above Anglesite's in robots.txt, and only when at least one of those actions blocks or disallows bots. If AI Training is set to Disallow above, choose Disallow for Training there too." : {
 
     },
+    "Cloudflare can't use the name that this site has there. Nothing was published, and your edits are saved." : {
+
+    },
     "Cloudflare couldn't register %@." : {
 
     },
     "Cloudflare didn't accept the sign-in. Nothing was published, and your edits are saved. Try again, or paste a Cloudflare API token in Settings ▸ Hosting." : {
 
     },
-    "Cloudflare didn't accept this publish. Your site online is unchanged, and your edits are saved." : {
+    "Cloudflare didn't accept this publish. Your site online is unchanged, and your edits are saved. Try again in a few minutes. If that doesn't help, sign in again in Settings ▸ Hosting." : {
 
     },
     "Cloudflare didn't accept your sign-in, so the preview can't start." : {
@@ -3542,6 +3599,9 @@
 
     },
     "Continue" : {
+
+    },
+    "Continue Setup…" : {
 
     },
     "Contrast" : {
@@ -3890,6 +3950,9 @@
     "Curly quotes, the right dashes, ellipses and more, by the rules of each page's language. What you typed stays as you typed it. The preview restarts to show a change; your site changes the next time you publish." : {
 
     },
+    "Current step" : {
+
+    },
     "Curly quotes" : {
 
     },
@@ -4218,9 +4281,6 @@
 
     },
     "Each block that shows it becomes a link." : {
-
-    },
-    "Element" : {
 
     },
     "Enthusiasm level: over 9000…" : {
@@ -4748,6 +4808,9 @@
     "Generates recommended platforms, bios, content pillars, and a weekly calendar — saved with your site, never posted for you." : {
 
     },
+    "Get email at your own address, for example hello@%@." : {
+
+    },
     "GitHub" : {
 
     },
@@ -5132,6 +5195,9 @@
     "In the Cloudflare dashboard, go to Security ▸ Settings and filter by Bot traffic. Open AI Crawler and Agent access policies, choose an action for Search, Agents, and Training, turn on Enable Bot Preference Sync, and save." : {
 
     },
+    "In the folder %@" : {
+
+    },
     "In the Google Admin console, open Apps, then Google Workspace, then Gmail, then Authenticate email. Choose Generate new record, then copy the TXT record value. A new key can take up to 72 hours to appear." : {
 
     },
@@ -5390,6 +5456,9 @@
     "Keep the file on this Mac: Show Details names it and says how, then try again." : {
 
     },
+    "Keep the Free Address" : {
+
+    },
     "Keep this site's private copy on GitHub. You need a GitHub account." : {
 
     },
@@ -5470,6 +5539,9 @@
 
     },
     "Layout" : {
+
+    },
+    "Leads you through the steps that are left, one at a time" : {
 
     },
     "Learn more about Atmosphere" : {
@@ -5559,7 +5631,16 @@
     "Link copied" : {
 
     },
+    "Link title" : {
+
+    },
     "Link to" : {
+
+    },
+    "Link to a Page" : {
+
+    },
+    "Link to Another Site" : {
 
     },
     "Linked to a Fediverse follower" : {
@@ -5732,6 +5813,9 @@
     "MCP port" : {
 
     },
+    "Menu" : {
+
+    },
     "Moods" : {
       "comment" : "Theme chooser: the heading over themes that give a feeling more than a time, such as Goth."
     },
@@ -5740,6 +5824,9 @@
     },
     "More Confident" : {
       "comment" : "Block editor: suggests the selected text in a more confident tone."
+    },
+    "Move in Menu" : {
+
     },
     "MTA-STS" : {
 
@@ -5942,6 +6029,12 @@
     "Narrow" : {
 
     },
+    "Navigation Menu" : {
+
+    },
+    "Navigation Menu…" : {
+
+    },
     "New style" : {
 
     },
@@ -5954,6 +6047,9 @@
     "Name Your Community" : {
 
     },
+    "Name Your Website" : {
+
+    },
     "Names to spell exactly: %@" : {
 
     },
@@ -5961,6 +6057,9 @@
 
     },
     "Navigation" : {
+
+    },
+    "Needs an address first" : {
 
     },
     "Needs an address first." : {
@@ -6087,6 +6186,9 @@
 
     },
     "No kind of website matches your search. Try another word." : {
+
+    },
+    "No links yet. Add one below." : {
 
     },
     "No password on this Mac" : {
@@ -6650,6 +6752,9 @@
     "Opening GitHub…" : {
 
     },
+    "Opens" : {
+
+    },
     "Opens %@" : {
 
     },
@@ -6726,6 +6831,9 @@
 
     },
     "Overview of the whole graph — click to jump to a node" : {
+
+    },
+    "Page or web address" : {
 
     },
     "Page width" : {
@@ -7071,6 +7179,9 @@
     "Publish My Newer Changes" : {
 
     },
+    "Publish One More Time" : {
+
+    },
     "Publish Post" : {
 
     },
@@ -7254,6 +7365,9 @@
     "Put the posts of an old account on your site" : {
 
     },
+    "Put Your Website Online" : {
+
+    },
     "Puts your website online" : {
 
     },
@@ -7277,6 +7391,9 @@
     },
     "quote, quotation, citation" : {
       "comment" : "Block editor / menu: other words that find Blockquote. Give the words an owner may type in your language, with commas."
+    },
+    "Remove from Menu" : {
+
     },
     "Remove Logo" : {
       "comment" : "Theme chooser: button that forgets the owner's logo."
@@ -7754,6 +7871,9 @@
     "Show" : {
 
     },
+    "Show Details names the comment that the layout needs." : {
+
+    },
     "Show General Help" : {
 
     },
@@ -8097,6 +8217,9 @@
 
     },
     "Set up email" : {
+
+    },
+    "Set Up Email" : {
 
     },
     "Sets a display name just for Anglesite. Leave blank to use the site's built-in name." : {
@@ -8792,7 +8915,16 @@
     "The help then has examples for your kind of website. Your pages don't change." : {
 
     },
+    "The link to %@ has no title." : {
+
+    },
+    "The link “%@” doesn't open anything yet." : {
+
+    },
     "The log has no lines yet." : {
+
+    },
+    "The menu on your site is unchanged." : {
 
     },
     "The table was pasted as lines of text." : {
@@ -8843,6 +8975,9 @@
     "This site's files changed after Anglesite asked, so it didn't add the server code." : {
 
     },
+    "This site's header is your own, so the menu shows beside what is in it." : {
+
+    },
     "title, section" : {
       "comment" : "Block editor / menu: other words that find Heading 2. Give the words an owner may type in your language, with commas."
     },
@@ -8850,6 +8985,9 @@
 
     },
     "To ask other servers to delete those copies, first run tootctl self-destruct, or ask your host to do it. It deletes every account on your old server, and you can't undo it. Keep the server on until it is done." : {
+
+    },
+    "To do a step that you skipped, choose View ▸ Show Setup Tasks." : {
 
     },
     "To keep your public posts online, choose Website ▸ Keep Old Mastodon Posts…, and add that archive to your site." : {
@@ -9539,6 +9677,9 @@
     "Title" : {
 
     },
+    "Title and Language" : {
+
+    },
     "Title, description, and body can't be edited for this page type yet." : {
 
     },
@@ -9954,6 +10095,9 @@
     "Visitors already see curly quotes and proper dashes, because your site fixes punctuation when it's published. Fix Punctuation changes your file too, so it matches what visitors see." : {
 
     },
+    "Visitors and search engines see the title. Screen readers use the language to read your pages correctly." : {
+
+    },
     "Visitors can only reach it if they already know its address." : {
 
     },
@@ -9964,6 +10108,9 @@
 
     },
     "Visitors see the last version you published. New changes won't be published until you resume." : {
+
+    },
+    "Visitors see these links at the top of every page. A press on a folder's title opens its links." : {
 
     },
     "Visitors see this version now." : {
@@ -10465,6 +10612,9 @@
     "Your latest changes will go live when your Mac is back online." : {
 
     },
+    "Your license tells visitors how they may reuse your content. \"All rights reserved\" means that they must ask you first." : {
+
+    },
     "Your list is unchanged." : {
 
     },
@@ -10703,6 +10853,21 @@
 
     },
     "Your website belongs to you. It’s stored on your Mac, and you can take it anywhere." : {
+
+    },
+    "Your website is online. You can connect a domain that you have, or buy one. Before you buy one, Anglesite shows the price and asks you." : {
+
+    },
+    "Your Website Is Set Up" : {
+
+    },
+    "Your website is stored in your own Cloudflare account. The free plan is enough to start." : {
+
+    },
+    "Your website isn't at its new address yet. Publish it again to put it there." : {
+
+    },
+    "Your website isn't ready to publish yet. Wait until the preview shows it." : {
 
     },
     "Your website was created with warnings. You can open it anyway and fix it from the website window." : {
