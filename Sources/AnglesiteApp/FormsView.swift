@@ -123,7 +123,7 @@ struct FormsView: View {
             }
         }
         if model.access == .notAllowed {
-            notice("Your Cloudflare sign-in doesn't allow Anglesite to store messages. Sign in again in Settings ▸ Advanced, then try again.") {
+            notice("Your Cloudflare sign-in doesn't allow Anglesite to store messages. Sign in again in Settings ▸ Hosting, then try again.") {
                 Button("Try Again") { Task { await model.startReceiving() } }
             }
         } else if !model.isReceiving {
@@ -134,7 +134,7 @@ struct FormsView: View {
             notice("You aren't signed in to Cloudflare. The form starts to work after you sign in and publish.")
         }
         if model.turnstileAccess == .notAllowed, model.selectedForm?.turnstile == true {
-            notice("Your Cloudflare sign-in doesn't allow the check for robots. Sign in again in Settings ▸ Advanced before you publish. Until then the form works without the check.")
+            notice("Your Cloudflare sign-in doesn't allow the check for robots. Sign in again in Settings ▸ Hosting before you publish. Until then the form works without the check.")
         }
     }
 
