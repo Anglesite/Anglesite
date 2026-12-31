@@ -296,6 +296,8 @@ final class SiteWindowModel {
     let domainTools = SiteDomainTools()
     /// Branded QR codes for the site's pages (#2556).
     var qrCodes = QRCodeModel()
+    /// The translations of the page in the inspector (#2947).
+    let translations: TranslationsModel
     /// One on-demand Safari-backed verification pass against the live preview, over the
     /// already-connected Safari MCP bridge from #1910 (#1911).
     var safariVerification = SafariVerificationModel()
@@ -547,6 +549,7 @@ final class SiteWindowModel {
                 contentGraph: contentGraph,
                 knowledgeIndex: knowledgeIndex,
                 siteDirectory: { id in await SiteStore.shared.find(id: id)?.sourceDirectory }))
+        self.translations = TranslationsModel(contentGraph: contentGraph)
         self.graphExplorer = SiteGraphExplorerModel(graph: contentGraph)
         self.relatedPages = RelatedPagesModel(index: knowledgeIndex, ranker: semanticRanker)
         self.search = SiteSearchModel(index: knowledgeIndex, graph: contentGraph)
@@ -570,6 +573,18 @@ final class SiteWindowModel {
         contentActions.contentDidChange = { [weak self] in await self?.refreshAfterContentMutation() }
         contentActions.closeFile = { [weak self] url in self?.closeSurfaces(on: url) ?? ClosedFileSurfaces() }
         contentActions.reopenFile = { [weak self] closed in self?.reopen(closed) }
+        translations.openSite = { [weak self] in
+            guard let self, let site = self.site else { return nil }
+            return (site.id, site.sourceDirectory, self.editingSurfaces.typedContent)
+        }
+        translations.saveEdits = { [weak self] in
+            guard let self else { return false }
+            await self.saveAllEdits()
+            return !self.hasUnsavedEdits
+        }
+        translations.save = { [weak self] changes, layout, connects in
+            await self?.contentActions.saveTranslations(changes, layout: layout, connects: connects)
+        }
         domainTools.openSite = { [weak self] in self?.site }
         social.openSite = { [weak self] in self?.site }
         social.publishSite = { [weak self] siteID in
@@ -1159,6 +1174,20 @@ final class SiteWindowModel {
     func openQRCodes() {
         qrCodes.open(route: nil)
     }
+
+    /// The page in the inspector, when it can have translations: it has an address of its own, and the
+    /// app edits it.
+    var translatablePage: TranslationsModel.Page? {
+        guard let context = inspectorContext, context.hasKnownAddress, !context.isReadOnlyCopy else { return nil }
+        return translations.page(file: context.model.file.url, route: context.route)
+    }
+
+    /// Page ▸ Add Translation… (#2947).
+    func addTranslation() {
+        guard let page = translatablePage else { return }
+        Task { await translations.openSheet(for: page) }
+    }
+
     /// Always enabled while a valid site is open and no pass is already running — mirrors
     /// `SiteDomainTools.canRunAgentReadiness`'s shape. Whether a live preview URL actually exists is
     /// checked inside `runSafariVerification()`/`SafariVerificationModel.run(previewURL:)`, which
@@ -2720,6 +2749,9 @@ final class SiteWindowModel {
         await navigator?.refreshNow()
         await preview.syncContentFromHost()
         preview.reloadPreview()
+        // The change can be in the page that the inspector shows: its language, or an Undo of it.
+        await inspectorContext?.model.checkExternalChange()
+        translations.siteContentDidChange()
     }
 
     /// Closes the editor and the inspector that are open on `url`, for a delete (``contentActions``),

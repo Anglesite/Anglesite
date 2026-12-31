@@ -328,3 +328,21 @@ test("a theme's rules for the menu also reach a folder's title, and not the link
     assert.doesNotMatch(readFileSync(join(folder, file), "utf8"), /\bnav (?:> )?a\s*[,{]/, file);
   }
 });
+
+test("a theme with the menu at the side keeps a row for the links to a page's translations", () => {
+  const folder = join(TEMPLATE_ROOT, "looks");
+  let sideMenus = 0;
+  for (const file of readdirSync(folder).filter((name) => name.endsWith(".css"))) {
+    const css = readFileSync(join(folder, file), "utf8").replace(/\s+/g, " ");
+    // The menu's column is as high as the page: the page itself, the owner's card and the rights line.
+    if (!/> \.site-header \{ grid-column: 1; grid-row: 1 \/ 4;/.test(css)) continue;
+    sideMenus += 1;
+    // Without it, the links take the row that stretches, and the menu's column ends too soon (#2947).
+    assert.match(
+      css,
+      /&:has\(> \.language-links\) \{ grid-template-rows: auto 1fr auto auto; > \.site-header \{ grid-row-end: 5;/,
+      file,
+    );
+  }
+  assert.ok(sideMenus > 0, "no theme has the menu at the side: remove this test");
+});

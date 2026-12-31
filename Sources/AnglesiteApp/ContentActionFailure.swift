@@ -12,6 +12,7 @@ enum ContentActionFailure {
         case createPage, createPost, createEntry, createComponent, saveLinkPost
         case delete, duplicate, publish, unpublish, undo
         case createVariant, endExperiment
+        case translate
 
         var happened: String {
             switch self {
@@ -27,6 +28,7 @@ enum ContentActionFailure {
             case .undo: String(localized: "Anglesite couldn't undo or redo the change.")
             case .createVariant: String(localized: "Anglesite couldn't create the variant page.")
             case .endExperiment: String(localized: "Anglesite couldn't finish ending the experiment.")
+            case .translate: String(localized: "Anglesite couldn't save the translation.")
             }
         }
 
@@ -40,6 +42,7 @@ enum ContentActionFailure {
             case .duplicate: String(localized: "The original is unchanged.")
             case .publish, .unpublish: String(localized: "The post is unchanged.")
             case .createVariant: String(localized: "Your page is unchanged.")
+            case .translate: String(localized: "Your pages are unchanged.")
             case .undo, .endExperiment: nil
             }
         }

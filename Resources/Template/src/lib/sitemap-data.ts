@@ -8,6 +8,7 @@ import {
   type SitemapEntry,
   type SitemapUrl,
 } from "./sitemap.ts";
+import { pageTranslations } from "./translations.ts";
 
 /**
  * The static page files, resolved at build time by Vite. `eager: false` keeps this to a list of
@@ -55,5 +56,9 @@ export async function getSitemapUrls(site: string): Promise<SitemapUrl[]> {
       entries.push({ collection, id: entry.id, data: entry.data });
     }
   }
-  return buildSitemapUrls(site, staticPaths(), entries);
+  return buildSitemapUrls(site, staticPaths(), entries).map((url) => {
+    const { alternates } = pageTranslations(new URL(url.loc).pathname);
+    if (alternates.length === 0) return url;
+    return { ...url, alternates: alternates.map(({ hreflang, path }) => ({ hreflang, href: new URL(path, site).href })) };
+  });
 }

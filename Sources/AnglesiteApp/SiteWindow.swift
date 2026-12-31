@@ -1571,6 +1571,9 @@ struct SiteWindow: View {
         .sheet(isPresented: $bindableModel.qrCodes.sheetPresented) {
             QRCodeSheetView(model: model.qrCodes)
         }
+        .sheet(item: Bindable(model.translations).adding) { page in
+            AddTranslationSheet(model: model.translations, page: page)
+        }
         .sheet(isPresented: Bindable(model.domainTools).aiSearch.sheetPresented) {
             AISearchSheetView(model: model.domainTools.aiSearch, sourceDirectory: site.sourceDirectory)
         }
@@ -2117,6 +2120,7 @@ struct SiteWindow: View {
                     canvasWebView: componentCanvasWebView,
                     previewBaseURL: model.preview.readyURL,
                     onRetrySave: { Task { await model.saveAllEdits() } },
+                    translations: model.translations,
                     tab: $siteInspectorTab
                 )
             }

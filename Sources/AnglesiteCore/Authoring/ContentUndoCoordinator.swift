@@ -190,6 +190,11 @@ public final class ContentUndoCoordinator {
     /// applied in both directions and naming one end would read backwards after a redo.
     public static func renameActionName() -> String { "Rename" }
 
+    /// Menu action name for connecting a page to its translation, and for the opposite (#2947).
+    public static func translationActionName(connects: Bool) -> String {
+        connects ? "Add Translation" : "Disconnect Translation"
+    }
+
     private static func quoted(_ text: String) -> String {
         let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
         return trimmed.isEmpty ? "Item" : "\u{201C}\(trimmed)\u{201D}"

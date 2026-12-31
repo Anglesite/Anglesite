@@ -8,6 +8,7 @@ import AnglesiteCore
 struct TypedEntryForm: View {
     @Bindable var model: TypedEntryEditorModel
     var pageURL: URL?
+    var translations: TranslationsModel?
 
     var body: some View {
         Form {
@@ -25,6 +26,9 @@ struct TypedEntryForm: View {
                 }
             }
             if model.hasKnownAddress {
+                if let translations, !model.isCMSMode {
+                    TranslationsSection(model: translations, file: model.file.url, route: model.route)
+                }
                 RobotsSettingsSection(route: model.route, noindex: model.noindexBinding(), disallowCrawl: model.disallowCrawlBinding())
             }
             SharePreviewSection(pageURL: pageURL)
