@@ -1527,6 +1527,9 @@
     "Anglesite couldn't reach Cloudflare." : {
 
     },
+    "Anglesite couldn't reach Cloudflare. Nothing was published, and your edits are saved. Check your internet connection, then try again." : {
+
+    },
     "Anglesite couldn't reach Cloudflare. Your email protection records are unchanged. Check your internet connection, then try again." : {
 
     },

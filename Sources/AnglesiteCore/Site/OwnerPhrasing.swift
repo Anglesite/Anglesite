@@ -137,6 +137,8 @@ public enum OwnerPhrasing {
         case cloudflareSignInUnreadable
         /// Nobody is signed in to Cloudflare, or Cloudflare refused the stored sign-in.
         case cloudflareSignInNeeded
+        /// The stored Cloudflare sign-in couldn't be renewed now, because Cloudflare didn't answer.
+        case cloudflareUnreachable
         /// The owner canceled.
         case canceled
         /// The reason is already owner-phrased (or unrecognized) — show it as-is.
@@ -153,6 +155,7 @@ public enum OwnerPhrasing {
         let r = reason.lowercased()
         // First, because the site's name and Cloudflare's own words follow, and can hold any of these.
         if r.hasPrefix("couldn't check the worker name") { return .nameCheckUnavailable }
+        if r.hasPrefix("couldn't renew the cloudflare sign-in") { return .cloudflareUnreachable }
         if r.hasPrefix("cloudflare refused the saved sign-in") || r.hasPrefix("no cloudflare_api_token") {
             return .cloudflareSignInNeeded
         }
