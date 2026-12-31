@@ -7212,9 +7212,6 @@
     "quote, quotation, citation" : {
       "comment" : "Block editor / menu: other words that find Blockquote. Give the words an owner may type in your language, with commas."
     },
-    "Quote" : {
-
-    },
     "Renew %@ automatically every year?" : {
 
     },
