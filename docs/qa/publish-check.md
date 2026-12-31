@@ -11,7 +11,8 @@ replaces hand checks of what a publish puts online.
 2. Publish it once from the app. Then the app has your Cloudflare sign-in, and your answer about
    the license of the content.
 3. Optional: turn on webmentions, Fediverse and private posts, and sign in to Bluesky, each with a
-   test account. The script skips the checks of a feature that is off.
+   test account. The script reads the site's settings, and skips a feature only when it is off there.
+   A feature that is on and does not answer is a `FAIL`.
 4. Mark the site as a test site. The script refuses any other site:
 
    ```sh
@@ -34,7 +35,8 @@ scripts/publish-check.py "<path to the site>.anglesite"
 
 Do not edit the site during a run. The script prints `ok`, `FAIL` or `skip` for each check. The exit
 status is 0 when nothing failed, 1 when a check failed, and 2 when it could not run, for example
-because a publish failed that had to succeed.
+because a publish failed that had to succeed. The script then says if test content can still be on
+the live site.
 
 ## What it checks
 

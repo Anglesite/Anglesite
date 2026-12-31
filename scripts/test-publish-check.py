@@ -9,6 +9,7 @@ import importlib.util
 import io
 import json
 import os
+import plistlib
 import re
 import subprocess
 import tarfile
@@ -35,7 +36,12 @@ class FakeApp(check.App):
         super().__init__("/Applications/Anglesite.app", site.package, pause=0)
         self.repo, self.server, self.faults, self.features, self.busy = site, server, faults, features, busy
         self.publishes = 0
-        self.pages = {}
+        self.pages, self.old_pages, self.asked = {}, {}, set()
+        if features:
+            (site.config / "settings.plist").write_bytes(plistlib.dumps(
+                {"activeWorkerIDs": ["webmention", "activitypub"], "lastDeployedWorkerIDs": ["micropub"]}))
+            site.write(check.CONFIG, site.text(check.CONFIG) + "ATPROTO_DID=did:plc:abc\nATPROTO_SITE_ID=key\n")
+            site.save([check.CONFIG], "sign in to Bluesky")
 
     def open(self):
         pass
@@ -44,7 +50,8 @@ class FakeApp(check.App):
         if command.startswith("add page"):
             name, route = arguments
             self.repo.write(f"src/pages/{route}.astro", f"<h1>{name}</h1>")
-            self.repo.save([f"src/pages/{route}.astro"], "the app adds a page")
+            if "the app doesn't save" not in self.faults:
+                self.repo.save([f"src/pages/{route}.astro"], "the app adds a page")
             return True, f"Added a page at /{route} on Test."
         if "allowing unattended" not in command:
             if "no permission needed" in self.faults:
@@ -54,7 +61,7 @@ class FakeApp(check.App):
             self.busy -= 1
             return True, check.TRY_AGAIN[self.busy % 3]
         self.publishes += 1
-        if "Cloudflare refuses" in self.faults:
+        if "Cloudflare refuses" in self.faults or "Cloudflare refuses later" in self.faults and self.publishes > 1:
             return True, "Cloudflare didn't accept this publish. Your site online is unchanged, and your edits are saved."
         pages = self.build()
         allowed = json.loads(self.committed(check.PROFILE) or "{}").get("email")
@@ -63,7 +70,7 @@ class FakeApp(check.App):
         if (check.EMAIL in text and allowed != check.EMAIL or phone) and "nothing stops" not in self.faults:
             return True, f"{check.BLOCKED} 1 issue to fix first. Open the site in Anglesite to see them."
         if "stale" not in self.faults or self.publishes == 1:
-            self.pages = pages
+            self.old_pages, self.pages, self.asked = self.pages, pages, set()
         return True, f"Published to {self.server}."
 
     def committed(self, path, binary=False):
@@ -110,10 +117,21 @@ class FakeApp(check.App):
 
     def answer(self, method, path):
         """(status, headers, body) of the live site."""
+        if "slow rollout" in self.faults and path not in self.asked:
+            # The first request for each address still reaches a place with the version before.
+            self.asked.add(path)
+            return self.answer_from(self.old_pages, method, path)
+        return self.answer_from(self.pages, method, path)
+
+    def answer_from(self, pages, method, path):
         kinds = {".webp": "image/webp", ".opml": "text/x-opml; charset=utf-8", ".png": "image/png"}
-        if path in self.pages:
+        if path in pages:
             kind = kinds.get(os.path.splitext(path)[1], "text/html")
-            return 200, {"Content-Type": kind, "Access-Control-Allow-Origin": "*"}, self.pages[path]
+            return 200, {"Content-Type": kind, "Access-Control-Allow-Origin": "*"}, pages[path]
+        if "features are gone" in self.faults and path != "/users/site":
+            return 404, {}, "Not found"
+        if "features are gone" in self.faults:
+            return 503, {}, "ActivityPub is not configured"
         if self.features:
             if path == "/webmention" and method == "POST":
                 return 503 if "no queue" in self.faults else 400, {}, ""
@@ -182,15 +200,26 @@ class PublishCheckTests(unittest.TestCase):
         return {str(f.relative_to(source)): f.read_bytes() for f in source.rglob("*")
                 if f.is_file() and ".git" not in f.relative_to(source).parts}
 
-    def run_check(self, *faults, workers_dev=None, record=None, **options):
+    def run_check(self, *faults, workers_dev=None, record=None, wait=0, **options):
         self.app = FakeApp(self.site, self.address, faults, **options)
         self.report = check.Report()
         output = io.StringIO()
         with contextlib.redirect_stdout(output), mock.patch.object(check, "fetch_record", return_value=record):
             check.PublishCheck(
-                self.app, self.site, self.report, workers_dev, live_options={"wait": 0, "pause": 0}).run()
+                self.app, self.site, self.report, workers_dev, live_options={"wait": wait, "pause": 0}).run()
         self.output = output.getvalue()
         return self.report.failed
+
+    def run_main(self, *faults):
+        """The command's exit status and what it prints for errors."""
+        self.app = FakeApp(self.site, self.address, faults)
+        errors = io.StringIO()
+        real = check.PublishCheck
+        with mock.patch.object(check, "PublishCheck", side_effect=lambda app, site, report, dev: real(
+                self.app, self.site, report, dev, live_options={"wait": 0, "pause": 0})):
+            with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(errors):
+                status = check.main([str(self.package), "--app", str(self.package)])
+        return status, errors.getvalue()
 
     def assert_site_is_as_it_was(self):
         self.assertEqual(self.snapshot(), self.files)
@@ -204,25 +233,42 @@ class PublishCheckTests(unittest.TestCase):
 
     def test_features_that_are_off_are_skipped(self):
         self.run_check()
-        self.assertIn("skip  The webmention address in the page answers", self.output)
-        self.assertEqual(self.report.skipped, 7)
+        self.assertIn("skip  What the live site answers for private posts", self.output)
+        self.assertEqual(self.report.skipped, 4)
 
     def test_features_that_are_on_are_checked(self):
         self.assertEqual(self.run_check(features=True, workers_dev=self.address, record={"basicTheme": {"a": 1}}), [])
         self.assertEqual(self.report.skipped, 0)
+
+    def test_a_feature_that_a_publish_breaks_fails_and_is_not_skipped(self):
+        failed = self.run_check("features are gone", features=True)
+        for name in ["The webmention address answers", "The private feed asks a visitor to sign in",
+                     "The Fediverse account has a handle and a name", "The site names its Bluesky record"]:
+            self.assertIn(name, failed)
+
+    def test_bluesky_is_off_when_the_owner_turned_its_records_off(self):
+        self.site.write(check.CONFIG, "ATPROTO_DID=did:plc:abc\nATPROTO_SITE_ID=key\n")
+        self.assertIn(check.BLUESKY, self.site.features())
+        (self.site.config / "settings.plist").write_bytes(plistlib.dumps({"publishToAtmosphere": False}))
+        self.assertNotIn(check.BLUESKY, self.site.features())
+
+    def test_a_slow_rollout_is_not_a_failure(self):
+        self.assertEqual(self.run_check("slow rollout", wait=5), [])
 
     def test_each_fault_fails_its_check(self):
         for fault, options, expected in [
             ("no permission needed", {}, ["A script can't publish without `allowing unattended`"]),
             ("no webp", {}, ["The page offers the picture as WebP"]),
             ("drafts are live", {}, ["A draft event isn't live"]),
-            ("no queue", {"features": True, "record": {"basicTheme": {"a": 1}}}, ["The webmention address in the page answers"]),
+            ("the app doesn't save", {}, ["The app adds a page and saves it", "The page that the app added is live"]),
             ("nothing stops", {}, ["An email address that isn't yours stops a publish",
                                    "A phone number that nobody allowed stops a publish"]),
+            # The last one, because the site keeps its features.
+            ("no queue", {"features": True, "record": {"basicTheme": {"a": 1}}}, ["The webmention address answers"]),
         ]:
             with self.subTest(fault):
                 self.assertEqual(self.run_check(fault, **options), expected)
-                self.assert_site_is_as_it_was()
+                self.assertFalse(any((self.site.source / path).exists() for path in check.OWN_FILES))
 
     def test_a_publish_that_changes_nothing_online_fails(self):
         failed = self.run_check("stale")
@@ -236,6 +282,17 @@ class PublishCheckTests(unittest.TestCase):
         with self.assertRaisesRegex(check.CannotRun, "Cloudflare didn't accept"):
             self.run_check("Cloudflare refuses")
         self.assert_site_is_as_it_was()
+
+    def test_a_run_that_stops_says_what_can_still_be_online(self):
+        status, errors = self.run_main("Cloudflare refuses later")
+        self.assertEqual(status, 2)
+        self.assertIn("Publish the site once to take it off", errors)
+        self.assert_site_is_as_it_was()
+
+    def test_a_run_that_published_nothing_does_not_say_so(self):
+        status, errors = self.run_main("Cloudflare refuses")
+        self.assertEqual(status, 2)
+        self.assertNotIn("Publish the site once", errors)
 
     def test_it_waits_while_the_app_is_busy(self):
         self.assertEqual(self.run_check(busy=3), [])
@@ -253,7 +310,7 @@ class PublishCheckTests(unittest.TestCase):
         self.site.save([check.PHOTOS_PAGE, check.OPML], "mine")
         self.files = self.snapshot()
         self.assertEqual(self.run_check(), [])
-        self.assertEqual(self.report.skipped, 9)
+        self.assertEqual(self.report.skipped, 6)
         self.assert_site_is_as_it_was()
 
     def test_what_the_app_writes_during_a_run_stays(self):
@@ -318,6 +375,14 @@ class AppCommandTests(unittest.TestCase):
             "AnglesiteCore/Platform/AppleScriptCommandService.swift"])
         for sentence in [*check.TRY_AGAIN, check.BLOCKED, check.OPT_IN, "Published to "]:
             self.assertIn(sentence, text)
+
+    def test_the_names_of_the_features_are_the_apps_own(self):
+        text = (HERE.parent / "Sources/AnglesiteCore/Cloudflare/WorkerComposition.swift").read_text(encoding="utf-8")
+        for name in [check.WEBMENTION, check.PRIVATE_POSTS, check.FEDIVERSE]:
+            self.assertIn(f'WorkerID = "{name}"', text)
+        store = (HERE.parent / "Sources/AnglesiteCore/Site/SiteConfigStore.swift").read_text(encoding="utf-8")
+        for key in ['"settings.plist"', "var activeWorkerIDs:", "var lastDeployedWorkerIDs:", "var publishToAtmosphere:"]:
+            self.assertIn(key, store)
 
     def test_the_commands_are_in_the_apps_dictionary(self):
         dictionary = (HERE.parent / "Resources/Anglesite.sdef").read_text(encoding="utf-8")

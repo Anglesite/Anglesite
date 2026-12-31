@@ -18,6 +18,7 @@ import argparse
 import html
 import json
 import os
+import plistlib
 import random
 import re
 import struct
@@ -58,6 +59,9 @@ SETTINGS = "anglesite.json"
 PROFILE = "src/data/profile.json"
 STYLES = "src/styles/global.css"
 SHARED_FILES = [CONFIG, SETTINGS, PROFILE, STYLES]
+
+# The app's names for the features (WorkerComposition). Bluesky has no Worker, so its name is ours.
+WEBMENTION, PRIVATE_POSTS, FEDIVERSE, BLUESKY = "webmention", "micropub", "activitypub", "bluesky"
 
 ACTIVITY = {"Accept": "application/activity+json"}
 
@@ -224,6 +228,22 @@ class Site:
             time.sleep(1)
         raise CannotRun(f"Couldn't save the test content in the site's history: {done.stderr.strip()}")
 
+    def is_saved(self, path):
+        """Whether the site's history has `path` now."""
+        return self.git("cat-file", "-e", f"HEAD:{path}").returncode == 0
+
+    def features(self):
+        """The features that the site has on, by its settings and not by what the live site answers.
+        A feature that a publish breaks can answer the same as one that is off."""
+        file = self.config / "settings.plist"
+        settings = plistlib.loads(file.read_bytes()) if file.is_file() else {}
+        on = {*settings.get("activeWorkerIDs", []), *settings.get("lastDeployedWorkerIDs", [])}
+        config = self.text(CONFIG)
+        if (config_value(config, "ATPROTO_DID") and config_value(config, "ATPROTO_SITE_ID")
+                and settings.get("publishToAtmosphere") is not False):
+            on.add(BLUESKY)
+        return on
+
     # ---- Putting the site back
 
     def remember(self):
@@ -339,19 +359,27 @@ class Report:
         self.ok(name) if passed else self.fail(name, why)
 
 
+def has(answer, *parts):
+    return answer.status == 200 and all(part in answer.text for part in parts)
+
+
 class Live:
     def __init__(self, address, wait=90, pause=3):
         self.address, self.wait, self.pause = address.rstrip("/"), wait, pause
 
+    def shows(self, path, *parts):
+        """The answer of `path` once it has all `parts` in its text, or the last one."""
+        return self.until(path, lambda answer: has(answer, *parts))
+
     def get(self, path, **options):
         return fetch(self.address + path, **options)
 
-    def until(self, path, good):
+    def until(self, path, good, **options):
         """The answer of `path` once it is `good`, or the last one: a publish takes some seconds to
-        show at every place."""
+        show at every place, and two requests can reach different places."""
         end = time.monotonic() + self.wait
         while True:
-            answer = self.get(path)
+            answer = self.get(path, **options)
             if good(answer) or time.monotonic() > end:
                 return answer
             time.sleep(self.pause)
@@ -364,7 +392,9 @@ class PublishCheck:
     def __init__(self, app, site, report, workers_dev=None, live_options=None):
         self.app, self.site, self.report, self.workers_dev = app, site, report, workers_dev
         self.live_options = live_options or {}
-        self.live = None
+        self.live = None  # set by the first publish that succeeds
+        self.finished = False
+        self.on = set()
         self.run_id = "pc-%08x" % random.getrandbits(32)
         self.color = "#a1b2%02x" % random.randrange(0xC4, 0xF0)
         self.adds_photos = self.adds_opml = False
@@ -372,6 +402,7 @@ class PublishCheck:
     def run(self):
         self.site.check_setup()
         self.site.put_back()  # what a stopped run left
+        self.on = self.site.features()
         self.site.remember()
         try:
             self.app.open()
@@ -382,6 +413,14 @@ class PublishCheck:
         finally:
             self.site.put_back()
         self.last_publish()
+        self.finished = True
+
+    def advice(self):
+        """What the person has to do after a run that stopped."""
+        if self.live is None or self.finished:
+            return ""
+        return ("The test content is out of the site's files, but it can still be on the live site. "
+                "Publish the site once to take it off.")
 
     def publish(self, what):
         print(f"\n== Publish: {what}", flush=True)
@@ -402,8 +441,11 @@ class PublishCheck:
     def first_publish(self):
         site, run = self.site, self.run_id
         made, answer = self.app.add_page(f"Publish check {run}", "publish-check-app")
+        # In the history, and before the script saves anything: the app says "Added" also when its
+        # own save fails. For the same reason, the script never saves this page itself.
         self.report.check(
-            "The app adds a page and saves it", made and (site.source / APP_PAGE).is_file(), f"The app said: {answer}")
+            "The app adds a page and saves it", made and site.is_saved(APP_PAGE),
+            f"The page isn't in the site's history. The app said: {answer}")
         site.write(PICTURE, png())
         site.write(PAGE, astro_page("Publish check", "\n".join([
             f'  <p id="publish-check-text">First text {run}</p>',
@@ -426,37 +468,37 @@ class PublishCheck:
                              "<title>Following</title></head><body></body></opml>\n")
         site.write(STYLES, (site.text(STYLES) or "")
                    + f"\n/* publish-check */ :root {{ --publish-check-color: {self.color}; }}\n")
-        site.save(OWN_FILES + [STYLES], "add the test content")
+        site.save([path for path in OWN_FILES if path != APP_PAGE] + [STYLES], "add the test content")
 
         self.publish("new content")
         check = self.report.check
-        page = self.live.until("/publish-check/", lambda answer: f"First text {run}" in answer.text)
+        page = self.live.shows("/publish-check/", f"First text {run}")
         if f"First text {run}" not in page.text:
             raise CannotRun(f"The app said that it published to {self.live.address}, but the new page isn't there "
                             f"(status {page.status}).")
         self.report.ok("A page from the site's history is live")
         check("The page that the app added is live",
-              f"Publish check {run}" in self.live.until(
-                  "/publish-check-app/", lambda answer: f"Publish check {run}" in answer.text).text,
+              has(self.live.shows("/publish-check-app/", f"Publish check {run}"), f"Publish check {run}"),
               "/publish-check-app/ doesn't have its title")
         self.report.ok("A map link and a mailto link don't stop a publish")
-        check("A changed color is live", self.has_color(page), f"No stylesheet of the page has {self.color}")
-        picture = self.live.get("/images/publish-check.png")
+        check("A changed color is live", self.has_color(self.live.until("/publish-check/", self.has_color)),
+              f"No stylesheet of the page has {self.color}")
+        picture = self.live.until("/images/publish-check.png", lambda answer: answer.status == 200)
         check("The picture is live", picture.status == 200 and picture.body == (site.source / PICTURE).read_bytes(),
               f"status {picture.status}, {len(picture.body)} bytes")
-        copy = self.live.get("/images/publish-check.png.webp")
+        copy = self.live.until("/images/publish-check.png.webp", lambda answer: answer.status == 200)
         check("The page offers the picture as WebP",
               "/images/publish-check.png.webp" in page.text and copy.status == 200
               and copy.header("Content-Type").startswith("image/webp"),
               f"the WebP copy: status {copy.status}, type {copy.header('Content-Type')!r}")
         check("A draft event isn't live", self.live.get("/events/publish-check/").status == 404
               and f"Event {run}" not in self.live.get("/events/").text, "/events/ has it")
-        items = self.live.get("/items/").text
-        check("An item is in the list, with its section and price",
-              all(part in items for part in [f"Soup {run}", "Starters", "$6"]), "/items/ doesn't have all three")
+        item = [f"Soup {run}", "Starters", "$6"]
+        check("An item is in the list, with its section and price", has(self.live.shows("/items/", *item), *item),
+              "/items/ doesn't have all three")
         self.typography(on=True)
         if self.adds_photos:
-            photos = self.live.get("/photos/")
+            photos = self.live.shows("/photos/", f"My own page {run}")
             check("Your own page at /photos/ is live", f"My own page {run}" in photos.text, f"status {photos.status}")
         else:
             self.report.skip("Your own page at /photos/ is live", "this site has a page there already")
@@ -476,87 +518,83 @@ class PublishCheck:
         if on and is_off:
             self.report.skip(name, "typography is off on this site")
             return
-        page = self.live.get("/items/publish-check/").text
-        text = html.unescape(page.split("<main", 1)[-1])  # not the metadata in the page's head
-        straight = 'said "hello" to' in text
-        self.report.check(name, "The cook said" in text and straight is not on, "/items/publish-check/ has the other form")
+
+        def is_right(answer):
+            text = html.unescape(answer.text.split("<main", 1)[-1])  # not the metadata in the page's head
+            return "The cook said" in text and ('said "hello" to' in text) is not on
+
+        self.report.check(name, is_right(self.live.until("/items/publish-check/", is_right)),
+                          "/items/publish-check/ has the other form")
 
     def opml(self):
         name = "The list of feeds has the right type, for every site to read"
         if not self.adds_opml:
             self.report.skip(name, "this site has a list of its own")
             return
-        answer = self.live.get("/.well-known/following.opml")
+        answer = self.live.until("/.well-known/following.opml", lambda answer: answer.status == 200)
         self.report.check(
             name, answer.status == 200 and answer.header("Content-Type").replace(" ", "") == "text/x-opml;charset=utf-8"
             and answer.header("Access-Control-Allow-Origin") == "*",
             f"status {answer.status}, type {answer.header('Content-Type')!r}, "
             f"origin {answer.header('Access-Control-Allow-Origin')!r}")
 
-    # ---- What the site's features answer. Each is skipped on a site that has it off.
+    # ---- What the site's features answer. Each is skipped on a site that has it off in its settings.
 
     def features(self):
-        self.webmention()
-        self.private_feed()
-        self.fediverse()
-        self.bluesky()
+        for feature, name, check in [
+            (WEBMENTION, "webmentions", self.webmention), (PRIVATE_POSTS, "private posts", self.private_feed),
+            (FEDIVERSE, "Fediverse", self.fediverse), (BLUESKY, "Bluesky", self.bluesky),
+        ]:
+            if feature in self.on:
+                check()
+            else:
+                self.report.skip(f"What the live site answers for {name}", "off in this site's settings")
 
     def webmention(self):
-        name = "The webmention address in the page answers"
-        if not re.search(r'<link[^>]+rel="webmention"', self.live.get("/").text):
-            self.report.skip(name, "webmentions are off, and the page has no link for them")
-            return
-        status = self.live.get("/webmention", data=b"").status  # without a source, so nothing is stored
-        self.report.check(name, status in (400, 422), f"status {status}")
+        link = re.compile(r'<link[^>]+rel="webmention"')
+        home = self.live.until("/", lambda answer: link.search(answer.text))
+        self.report.check(
+            "The page has the webmention address", bool(link.search(home.text)), "the home page has no link for it")
+        # Without a source, so nothing is stored.
+        answer = self.live.until("/webmention", lambda answer: answer.status in (400, 422), data=b"")
+        self.report.check("The webmention address answers", answer.status in (400, 422), f"status {answer.status}")
 
     def private_feed(self):
-        name = "The private feed asks a visitor to sign in"
-        answer = self.live.get("/contacts/feed")
-        if answer.status in (404, 503):
-            self.report.skip(name, "private posts are off")
-            return
+        answer = self.live.until("/contacts/feed", lambda answer: answer.status == 403)
         self.report.check(
-            name, answer.status == 403 and "/contacts/oauth-authorization-server" in answer.header("Link")
+            "The private feed asks a visitor to sign in",
+            answer.status == 403 and "/contacts/oauth-authorization-server" in answer.header("Link")
             and "Sign in required" in answer.text, f"status {answer.status}, Link {answer.header('Link')!r}")
 
     def fediverse(self):
-        names = ["The Fediverse account has a handle and a name", "The AI catalog lists the site's services",
-                 "The workers.dev address gives the same Fediverse account"]
-        answer = self.live.get("/users/site", headers=ACTIVITY)
-        if answer.status in (404, 503):
-            for name in names:
-                self.report.skip(name, "Fediverse is off, or the account has an address of its own")
-            return
+        answer = self.live.until("/users/site", lambda answer: answer.status == 200, headers=ACTIVITY)
         actor = answer.json() or {}
         handle = actor.get("preferredUsername")
-        self.report.check(names[0], answer.status == 200 and bool(handle and actor.get("name")),
+        self.report.check("The Fediverse account has a handle and a name",
+                          answer.status == 200 and bool(handle and actor.get("name")),
                           f"status {answer.status}, handle {handle!r}, name {actor.get('name')!r}")
-        catalog = self.live.get("/.well-known/ai-catalog.json")
-        self.report.check(names[1], catalog.status == 200 and bool((catalog.json() or {}).get("entries")),
-                          f"status {catalog.status}")
+        catalog = self.live.until("/.well-known/ai-catalog.json", lambda answer: answer.status == 200)
+        self.report.check("The AI catalog lists the site's services",
+                          catalog.status == 200 and bool((catalog.json() or {}).get("entries")), f"status {catalog.status}")
+        name = "The workers.dev address gives the same Fediverse account"
         if not self.workers_dev:
-            self.report.skip(names[2], "run with --workers-dev to check it")
+            self.report.skip(name, "run with --workers-dev to check it")
             return
         host = urllib.parse.urlsplit(self.live.address).netloc
-        finger = f"/.well-known/webfinger?resource=acct:{handle}@{host}"
-        other = self.workers_dev.rstrip("/")
-        same = (fetch(other + "/users/site", headers=ACTIVITY).json() or {}).get("id")
-        links = (fetch(other + finger).json() or {}).get("links") or []
-        self.report.check(names[2], bool(actor.get("id")) and same == actor["id"]
+        other = Live(self.workers_dev, **self.live_options)
+        same = (other.until("/users/site", lambda answer: answer.status == 200, headers=ACTIVITY).json() or {}).get("id")
+        links = (other.get(f"/.well-known/webfinger?resource=acct:{handle}@{host}").json() or {}).get("links") or []
+        self.report.check(name, bool(actor.get("id")) and same == actor["id"]
                           and any(link.get("href") == actor["id"] for link in links), f"it gives {same!r}")
 
     def bluesky(self):
-        names = ["The site names its Bluesky record", "The Bluesky record has the site's colors"]
-        answer = self.live.get("/.well-known/site.standard.publication")
-        if answer.status == 404:
-            for name in names:
-                self.report.skip(name, "no Bluesky sign-in on this site")
-            return
-        found = re.fullmatch(r"at://(did:[^/\s]+)/([^/\s]+)/([^/\s]+)", answer.text.strip())
-        self.report.check(names[0], answer.status == 200 and bool(found), f"status {answer.status}")
-        if found:
-            record = fetch_record(*found.groups())
-            self.report.check(names[1], bool((record or {}).get("basicTheme")), "the record isn't there, or has no basicTheme")
+        record = re.compile(r"at://(did:[^/\s]+)/([^/\s]+)/([^/\s]+)")
+        answer = self.live.until("/.well-known/site.standard.publication", lambda answer: answer.status == 200)
+        found = record.fullmatch(answer.text.strip()) if answer.status == 200 else None
+        self.report.check("The site names its Bluesky record", bool(found), f"status {answer.status}")
+        value = fetch_record(*found.groups()) if found else None
+        self.report.check("The Bluesky record has the site's colors", bool((value or {}).get("basicTheme")),
+                          "the record isn't there, or has no basicTheme")
 
     # ---- Publish 2: changes
 
@@ -578,16 +616,16 @@ class PublishCheck:
 
         self.publish("changes")
         check = self.report.check
-        page = self.live.until("/publish-check/", lambda answer: f"Second text {run}" in answer.text)
+        page = self.live.shows("/publish-check/", f"Second text {run}")
         check("A changed text replaces the old one",
               f"Second text {run}" in page.text and f"First text {run}" not in page.text, "the old text is still there")
-        event = self.live.get("/events/publish-check/")
-        check("The event is live when it isn't a draft", event.status == 200 and f"Event {run}" in event.text,
-              f"status {event.status}")
-        check("The list of events has it", f"Event {run}" in self.live.get("/events/").text, "/events/ doesn't have it")
-        home = self.live.get("/").text
-        check("A new website language is live", bool(re.search(rf'<html[^>]*\blang="{language}"', home)),
-              f"the home page isn't in {language!r}")
+        event = self.live.shows("/events/publish-check/", f"Event {run}")
+        check("The event is live when it isn't a draft", has(event, f"Event {run}"), f"status {event.status}")
+        check("The list of events has it", has(self.live.shows("/events/", f"Event {run}"), f"Event {run}"),
+              "/events/ doesn't have it")
+        in_language = re.compile(rf'<html[^>]*\blang="{language}"')
+        home = self.live.until("/", lambda answer: in_language.search(answer.text) and ME_LINK in answer.text).text
+        check("A new website language is live", bool(in_language.search(home)), f"the home page isn't in {language!r}")
         self.typography(on=False)
         check("A profile link is in the home page",
               any("me" in re.findall(r'rel="([^"]*)"', tag)[0].split() for tag in re.findall(r"<link[^>]+>", home)
@@ -622,12 +660,14 @@ class PublishCheck:
 
     def last_publish(self):
         self.publish("the site as it was")
-        gone = self.live.until("/publish-check/", lambda answer: answer.status == 404)
-        self.report.check("What you take out isn't live any more",
-                          gone.status == 404 and self.live.get("/items/publish-check/").status == 404,
-                          f"/publish-check/ has status {gone.status}")
-        home = self.live.get("/")
-        self.report.check("The settings are as they were", ME_LINK not in home.text and not self.has_color(home),
+        still = [path for path in ["/publish-check/", "/items/publish-check/", "/events/publish-check/"]
+                 if self.live.until(path, lambda answer: answer.status == 404).status != 404]
+        self.report.check("What you take out isn't live any more", not still, f"still there: {', '.join(still)}")
+
+        def is_as_it_was(answer):
+            return answer.status == 200 and ME_LINK not in answer.text and not self.has_color(answer)
+
+        self.report.check("The settings are as they were", is_as_it_was(self.live.until("/", is_as_it_was)),
                           "the home page still has a test value")
 
 
@@ -655,6 +695,7 @@ def main(arguments=None):
                         help="only take out what a stopped run left, without a publish")
     options = parser.parse_args(arguments)
     site, report = Site(options.package), Report()
+    check = PublishCheck(App(options.app, site.package), site, report, options.workers_dev)
     try:
         if options.clean_up:
             site.check_setup()
@@ -663,13 +704,12 @@ def main(arguments=None):
             return 0
         if not Path(options.app).is_dir():
             raise CannotRun(f"There is no app at {options.app}.")
-        PublishCheck(App(options.app, site.package), site, report, options.workers_dev).run()
+        check.run()
     except (CannotRun, ValueError, OSError) as error:
-        print(f"\nThe check stopped: {error}", file=sys.stderr)
+        print(f"\nThe check stopped: {error}\n{check.advice()}", file=sys.stderr)
         return 2
     except KeyboardInterrupt:
-        print("\nStopped. The test content is out of the site's files, but it can still be on the live site: "
-              "publish the site once.", file=sys.stderr)
+        print(f"\nStopped. {check.advice()}", file=sys.stderr)
         return 2
     print(f"\n{report.passed} ok, {len(report.failed)} failed, {report.skipped} skipped")
     return 1 if report.failed else 0
