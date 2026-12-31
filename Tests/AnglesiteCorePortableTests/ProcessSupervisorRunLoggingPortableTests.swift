@@ -102,6 +102,24 @@ struct ProcessSupervisorRunLoggingPortableTests {
         #expect(ContinuousClock.now - start < .seconds(2))
     }
 
+    @Test("a finished run leaves no pipe open", .enabled(if: HostPlatform.isPOSIX, "reads /dev/fd"))
+    func finishedRunsLeaveNoPipeOpen() async throws {
+        // Without an explicit close, each run left two pipes open on Linux until the app quit.
+        // The margin is for files that other code in this process opens during the test.
+        let supervisor = ProcessSupervisor()
+        let runs = 40
+        let before = try FileManager.default.contentsOfDirectory(atPath: "/dev/fd").count
+        for _ in 0..<runs {
+            _ = try await supervisor.run(
+                source: "portable-pipes", executable: sh, arguments: ["-c", "printf out"], logCenter: LogCenter())
+            _ = try await supervisor.run(
+                source: "portable-pipes", executable: sh, arguments: ["-c", "printf out"],
+                logging: .redacted(reason: "covers the path that does not stream"), logCenter: LogCenter())
+        }
+        let after = try FileManager.default.contentsOfDirectory(atPath: "/dev/fd").count
+        #expect(after - before < runs, "\(before) open files before \(runs * 2) runs, \(after) after")
+    }
+
     @Test("a missing executable throws and leaves a spawn-failure marker without argv")
     func missingExecutableIsLoggedWithoutArgv() async throws {
         let supervisor = ProcessSupervisor()
