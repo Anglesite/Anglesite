@@ -130,9 +130,15 @@ struct OwnerFacingCopyTests {
     func operationSummariesSayWhatIsSafe() {
         for reason in ["npm run build failed (exit 1)", "cf deploy exited with code 1",
                        "couldn't check the Worker name my-site: http(status: 500)",
-                       "Cloudflare refused the saved sign-in: unauthorized"] {
+                       "Cloudflare refused the saved sign-in: unauthorized",
+                       "couldn't set up this site on Cloudflare: [10000] Authentication error",
+                       "couldn't get the site's saved history ready to publish: exit 128",
+                       "couldn't prepare ActivityPub signing key: denied",
+                       "couldn't write the Worker's configuration: disk full",
+                       "invalid Worker name: -", "worker route claims are invalid: overlap"] {
             let summary = OwnerFacingCopy.operation(reason: reason, exitCode: 1).summary
             #expect(summary.contains("your edits are saved"), "no safe statement: \(summary)")
+            #expect(!Self.usesForbiddenVocabulary(summary), "summary leaked vocabulary: \(summary)")
         }
     }
 

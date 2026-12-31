@@ -25,9 +25,9 @@ public struct DeployFailureSummary: Equatable, Sendable {
 /// gated `AssistantContext`) so the protocol stays compilable on CI. A `nil` return means the
 /// on-device model was unavailable or generation failed — callers fall back to the raw log.
 public protocol DeployFailureSummarizing: Sendable {
-    /// Summarizes an already-digested failure log (callers pass `DeployLogDigest` output, not
-    /// the full raw log) — `nil` per the protocol doc's fallback contract.
-    func summarize(failureLog: String, siteID: String, siteDirectory: URL) async -> DeployFailureSummary?
+    /// Summarizes the step that failed, from its own part of the log. `nil` per the protocol doc's
+    /// fallback contract.
+    func summarize(_ request: DeployFailureSummaryRequest, siteID: String, siteDirectory: URL) async -> DeployFailureSummary?
 }
 
 /// Fallback conformer used when `FoundationModels` isn't compiled in (Linux and Windows).
@@ -36,7 +36,7 @@ public struct NoopDeploySummarizer: DeployFailureSummarizing {
     public init() {}
     /// Always `nil`, which forces callers onto the raw-log fallback — the correct behavior when
     /// no on-device model exists to summarize with.
-    public func summarize(failureLog: String, siteID: String, siteDirectory: URL) async -> DeployFailureSummary? {
+    public func summarize(_ request: DeployFailureSummaryRequest, siteID: String, siteDirectory: URL) async -> DeployFailureSummary? {
         nil
     }
 }

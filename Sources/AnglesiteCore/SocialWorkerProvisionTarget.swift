@@ -435,9 +435,7 @@ public actor SocialWorkerProvisionTarget: DeployTarget {
         let result = await context.executor.run(
             step: step, siteDirectory: context.siteDirectory, environment: environment, source: source)
         guard let exitCode = result.exitCode, exitCode == 0 else {
-            return .failure(.failed(
-                reason: result.output.isEmpty ? "cf exited with code \(String(describing: result.exitCode))" : result.output,
-                exitCode: result.exitCode))
+            return .failure(.failed(reason: result.cloudflareSetupFailureReason, exitCode: result.exitCode))
         }
         return .success(result.output)
     }
