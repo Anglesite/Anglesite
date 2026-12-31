@@ -2200,6 +2200,9 @@
     "Articles" : {
 
     },
+    "As in light" : {
+
+    },
     "As in your design file" : {
 
     },
@@ -2492,6 +2495,9 @@
     "Business in the US" : {
 
     },
+    "Button" : {
+
+    },
     "Button labels may be hard to read at small sizes" : {
 
     },
@@ -2529,6 +2535,9 @@
     "By default, Anglesite saves new and imported site packages to the Anglesite folder in iCloud Drive, falling back to `~/Sites/` when iCloud is unavailable. Override this for development or testing." : {
 
     },
+    "Card" : {
+
+    },
     "Check it on Cloudflare" : {
 
     },
@@ -2547,6 +2556,9 @@
     "Choose a Mailbox Service…" : {
 
     },
+    "Choose another background." : {
+
+    },
     "City" : {
 
     },
@@ -2557,6 +2569,15 @@
 
     },
     "Close this sheet, then open it again to see whether automatic renewal is on." : {
+
+    },
+    "Dark Colors" : {
+
+    },
+    "Dark: %@" : {
+
+    },
+    "Hard to read" : {
 
     },
     "If you pay Cloudflare for usage, it can email you when those charges pass an amount you choose. The email comes about a day later and doesn't stop your sites." : {
@@ -5384,6 +5405,15 @@
     "Light" : {
 
     },
+    "Light and Dark Colors" : {
+
+    },
+    "Light Colors" : {
+
+    },
+    "Light: %@" : {
+
+    },
     "Likely cause: %@" : {
 
     },
@@ -5395,6 +5425,9 @@
     },
     "Lining up the invisible spacer GIFs…" : {
       "comment" : "Joke: early web pages used invisible pictures for layout."
+    },
+    "Link" : {
+
     },
     "Link Post" : {
 
@@ -5414,13 +5447,25 @@
     "Linked to a followed feed" : {
 
     },
+    "Links" : {
+
+    },
     "Links may be hard to read at small sizes" : {
+
+    },
+    "Links on cards" : {
 
     },
     "Links on cards may be hard to read at small sizes" : {
 
     },
     "Links on cards will be hard to read" : {
+
+    },
+    "Links on the page" : {
+
+    },
+    "Links on the page and on cards" : {
 
     },
     "Links to Other Sites" : {
@@ -7525,8 +7570,20 @@
     "Runs one read-only check of the live preview in Safari — console errors, failed network requests, a page-content summary, and a screenshot. It never changes your site." : {
 
     },
+    "Same as main color" : {
+
+    },
     "Search or describe a theme, such as “an old library in green”" : {
       "comment" : "Theme chooser: the field over the pictures of the themes. It finds a theme by name or by a description."
+    },
+    "Secondary text on cards" : {
+
+    },
+    "Secondary text on the page" : {
+
+    },
+    "Secondary text on the page and on cards" : {
+
     },
     "See the price on Cloudflare" : {
 
@@ -8539,6 +8596,15 @@
     "Teaching the baby to dance…" : {
       "comment" : "Joke: an animation of a dancing baby, 1996."
     },
+    "Text on cards" : {
+
+    },
+    "Text on the page" : {
+
+    },
+    "Text on the page and on cards" : {
+
+    },
     "Text size" : {
 
     },
@@ -8563,6 +8629,9 @@
     "The cost of AI Search depends on how many questions readers ask and how much content your site has." : {
 
     },
+    "The dark color did not change." : {
+
+    },
     "The help then has examples for your kind of website. Your pages don't change." : {
 
     },
@@ -8573,6 +8642,9 @@
       "comment" : "Block editor notice, also read by VoiceOver: the owner pasted a table, and each of its rows is a line of text now."
     },
     "The title is too long. This collection takes %lld characters at most." : {
+
+    },
+    "Theme: %@" : {
 
     },
     "These features stop until you turn them on for this site: %@." : {
@@ -9455,6 +9527,9 @@
     "Use a color such as #1a2b3c." : {
 
     },
+    "Use a Dark Version" : {
+
+    },
     "Use a design file" : {
 
     },
@@ -9471,6 +9546,9 @@
 
     },
     "Use only letters, numbers, dots and dashes before the @, for example hello." : {
+
+    },
+    "Use the Theme's Colors" : {
 
     },
     "UTM Codes" : {
@@ -9909,6 +9987,9 @@
 
     },
     "Without it, more of your mail goes to spam folders." : {
+
+    },
+    "Words on buttons" : {
 
     },
     "Words or phrases to avoid" : {
@@ -10413,6 +10494,9 @@
     "Your theme wasn't fully applied, so parts of the site use the default look." : {
 
     },
+    "Your website" : {
+
+    },
     "Your website belongs to you. It’s stored on your Mac, and you can take it anywhere." : {
 
     },
@@ -10429,6 +10513,9 @@
 
     },
     "Your website's own design file was kept, with its colors and fonts updated." : {
+
+    },
+    "Your website's style sheet has no dark mode. Visitors see these colors at all times." : {
 
     },
     "Your writers keep signing in to your EmDash site as they do now. Its articles stay in EmDash, and the website shows them with the design you choose here, starting the first time you publish it." : {

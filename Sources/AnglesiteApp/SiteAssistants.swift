@@ -209,7 +209,8 @@ final class SiteAssistants {
     /// The form reads the site's own `DESIGN.md` and `global.css`.
     func presentDesignSettings() {
         guard designSettingsModel == nil, let site = openSite() else { return }
-        designSettingsModel = DesignSettingsModel(package: AnglesitePackage(url: site.packageURL))
+        designSettingsModel = DesignSettingsModel(
+            package: AnglesitePackage(url: site.packageURL), themes: resolvedThemeCatalog())
     }
 
     /// Starts to fetch the live counts (#1270 §4/§10 slice 4) right after the sheet opens, and doesn't

@@ -37,6 +37,8 @@ change of theme, and `ThemeLookTests` checks that both give the same files.
   This start makes each rule stronger than the same one in `global.css` and in a component's scoped styles.
 - **A style file has no color and no size that Design Settings can change.** It reads `var(--color-…)`,
   `var(--radius-…)` and the others. So a color from a logo, or one that the owner chooses, works in each theme.
+- **The first line starts with the theme's name and a colon.** Design Settings finds the site's theme by it
+  (`ThemeFiles.theme(ofSiteAt:css:in:)`), to put the theme's own colors back. A test checks that.
 - **Sizes go back.** A theme with a style file sets its own page colors, corners and text sizes. When the site leaves
   it, or takes it, the values that the new theme doesn't set go back to the template's
   (`DesignApplyService.templateLightValues`). Between two themes without a style file, the owner's sizes stay, as
