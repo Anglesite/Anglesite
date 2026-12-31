@@ -105,4 +105,71 @@ struct HTTPCloudflareClientAISearchTests {
         let getReq = try #require(spy.requests.first { $0.httpMethod == "GET" && $0.url?.path.contains("ai-search") == true })
         #expect(getReq.url?.path.hasSuffix("/accounts/acct1/ai-search/namespaces/default/instances/example-com") == true)
     }
+
+    @Test("setSearchForAgents PATCHes the zone setting with on/off")
+    func setsSearchForAgentsSetting() async throws {
+        let spy = TransportSpy()
+        let okJSON = #"{"success":true,"errors":[],"result":{"id":"search_for_agents","value":"on"}}"#
+        let client = HTTPCloudflareClient(transport: spyTransport([
+            "/zones/z1/settings/search_for_agents": (200, okJSON),
+        ], spy: spy))
+
+        try await client.setSearchForAgents(zoneID: "z1", enabled: true, apiToken: "test-token")
+        try await client.setSearchForAgents(zoneID: "z1", enabled: false, apiToken: "test-token")
+
+        let patchReqs = spy.requests.filter { $0.httpMethod == "PATCH" }
+        #expect(patchReqs.count == 2)
+        #expect(patchReqs[0].url?.path.hasSuffix("/zones/z1/settings/search_for_agents") == true)
+        let firstBody = try #require(patchReqs[0].httpBody.flatMap { try? JSONSerialization.jsonObject(with: $0) as? [String: Any] })
+        let secondBody = try #require(patchReqs[1].httpBody.flatMap { try? JSONSerialization.jsonObject(with: $0) as? [String: Any] })
+        #expect(firstBody["value"] as? String == "on")
+        #expect(secondBody["value"] as? String == "off")
+    }
+
+    @Test("setSearchForAgents surfaces .unauthorized on a 403")
+    func setSearchForAgentsUnauthorized() async throws {
+        let client = HTTPCloudflareClient(transport: fakeTransport([
+            "/zones/z1/settings/search_for_agents": (403, #"{"success":false,"errors":[{"message":"missing scope"}]}"#),
+        ]))
+        await #expect(throws: CloudflareError.unauthorized) {
+            try await client.setSearchForAgents(zoneID: "z1", enabled: true, apiToken: "t")
+        }
+    }
+
+    @Test("linkSearchForAgents PUTs search_for_agents to the default namespace instance")
+    func linksSearchForAgents() async throws {
+        let spy = TransportSpy()
+        let accountsJSON = #"{"success":true,"errors":[],"result":[{"id":"acct1"}]}"#
+        let okJSON = #"{"success":true,"errors":[],"result":{"id":"example-com"}}"#
+        let client = HTTPCloudflareClient(transport: spyTransport([
+            "/accounts?per_page=1": (200, accountsJSON),
+            "/ai-search/namespaces/default/instances/example-com": (200, okJSON),
+        ], spy: spy))
+
+        try await client.linkSearchForAgents(
+            instanceID: "example-com", zoneID: "z1", zoneName: "example.com",
+            hostname: "example.com", apiToken: "test-token")
+
+        let putReq = try #require(spy.requests.first { $0.httpMethod == "PUT" })
+        #expect(putReq.url?.path.hasSuffix("/accounts/acct1/ai-search/namespaces/default/instances/example-com") == true)
+        let body = try #require(putReq.httpBody.flatMap { try? JSONSerialization.jsonObject(with: $0) as? [String: Any] })
+        let link = try #require(body["search_for_agents"] as? [String: String])
+        #expect(link["zone_id"] == "z1")
+        #expect(link["zone_name"] == "example.com")
+        #expect(link["hostname"] == "example.com")
+    }
+
+    @Test("linkSearchForAgents surfaces .unauthorized on a 403")
+    func linkSearchForAgentsUnauthorized() async throws {
+        let accountsJSON = #"{"success":true,"errors":[],"result":[{"id":"acct1"}]}"#
+        let client = HTTPCloudflareClient(transport: fakeTransport([
+            "/accounts?per_page=1": (200, accountsJSON),
+            "/ai-search/namespaces/default/instances/example-com": (403, #"{"success":false,"errors":[{"message":"missing scope"}]}"#),
+        ]))
+        await #expect(throws: CloudflareError.unauthorized) {
+            try await client.linkSearchForAgents(
+                instanceID: "example-com", zoneID: "z1", zoneName: "example.com",
+                hostname: "example.com", apiToken: "t")
+        }
+    }
 }
