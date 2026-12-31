@@ -704,4 +704,50 @@ struct SiteNavigatorModelPublishGatingTests {
         model.selection = "dir:/notes/"
         #expect(model.row(showing: "/notes/")?.id == "dir:/notes/")
     }
+
+    @Test("another open page opens the folders around its row, and a folder that the owner closes stays closed")
+    func openPageOpensItsFolders() async throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let graph = SiteContentGraph()
+        await graph.load(
+            siteID: "a",
+            pages: ["/", "/docs/guides/setup", "/docs/guides/publish", "/team/history"].map { route in
+                SiteContentGraph.Page(
+                    id: "a:page:\(route)", siteID: "a", route: route, filePath: "src/pages\(route).astro",
+                    title: route, lastModified: Date())
+            },
+            posts: [], images: [])
+        let model = SiteNavigatorModel(graph: graph)
+        model.start(site: CurrentSite(id: "a", packageURL: root, sourceDirectory: root))
+        while model.nodes.isEmpty { await Task.yield() }
+
+        model.openPageDidChange(to: "a:page:/")
+        #expect(model.expandedFolders.isEmpty)
+
+        let before = model.revealToken
+        model.openPageDidChange(to: "a:page:/docs/guides/setup")
+        #expect(model.expandedFolders == ["dir:/docs/", "dir:/docs/guides/"])
+        #expect(model.revealToken == before + 1)
+
+        // The owner closes the folder, and the page loads again after an edit.
+        model.expandedFolders.remove("dir:/docs/guides/")
+        model.openPageDidChange(to: "a:page:/docs/guides/setup")
+        #expect(model.expandedFolders == ["dir:/docs/"])
+        #expect(model.revealToken == before + 1)
+
+        // Another page in that folder opens it again, and leaves the others as they are.
+        model.openPageDidChange(to: "a:page:/docs/guides/publish")
+        #expect(model.expandedFolders == ["dir:/docs/", "dir:/docs/guides/"])
+        model.openPageDidChange(to: "a:page:/team/history")
+        #expect(model.expandedFolders == ["dir:/docs/", "dir:/docs/guides/", "dir:/team/"])
+
+        // A page with no row, then the same page as before.
+        model.expandedFolders = []
+        model.openPageDidChange(to: nil)
+        #expect(model.expandedFolders.isEmpty)
+        model.openPageDidChange(to: "a:page:/team/history")
+        #expect(model.expandedFolders == ["dir:/team/"])
+    }
 }

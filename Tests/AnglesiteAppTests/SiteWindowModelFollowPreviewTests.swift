@@ -86,6 +86,7 @@ struct SiteWindowModelFollowPreviewTests {
             model.followPreview(to: address("/visit/#hours"))
 
             #expect(navigator.selection == Self.visit)
+            #expect(navigator.openPageID == Self.visit)
             while model.inspectorContext?.route != "/visit" { await Task.yield() }
             #expect(model.preview.activeRoute == "/visit")
             #expect(!model.preview.isRequestedPageComing, "the page is there already")
@@ -139,6 +140,19 @@ struct SiteWindowModelFollowPreviewTests {
             model.mainPaneMode = .graph
             model.followPreview(to: address("/visit"))
             #expect(navigator.selection == Self.home)
+        }
+    }
+
+    @Test("a reload after an edit doesn't select a row that the owner deselected")
+    func reloadKeepsNoSelection() async throws {
+        try await withOpenSite { model, navigator in
+            navigator.selection = nil
+            model.followPreview(to: address("/"))
+            #expect(navigator.selection == nil)
+            #expect(model.inspectorContext?.route == "/", "the page's details stay")
+
+            model.followPreview(to: address("/visit"))
+            #expect(navigator.selection == Self.visit)
         }
     }
 }

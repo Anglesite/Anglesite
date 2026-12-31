@@ -1792,7 +1792,10 @@ final class SiteWindowModel {
             row = navigator.row(showing: route)
             preview.follow(toRoute: row?.route ?? route)
         }
-        guard navigator.selection != row?.id else { return }
+        let isAnotherPage = navigator.openPageDidChange(to: row?.id)
+        // A reload of the same page selects nothing that the owner deselected, such as by closing the
+        // folder around it: that would also deselect the element they work on.
+        guard navigator.selection != row?.id, isAnotherPage || navigator.selection != nil else { return }
         navigator.selection = row?.id
         if let row {
             applyNavigatorSelection(row.id)
