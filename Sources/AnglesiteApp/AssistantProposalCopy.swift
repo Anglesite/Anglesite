@@ -74,6 +74,12 @@ enum AssistantProposalCopy {
                 detail: String(localized: "Changes your site’s colors and fonts to the \(name) theme."),
                 text: proposal.text, fieldLabel: "", emptyExplanation: "")
 
+        case .siteColors:
+            return Card(
+                label: String(localized: "Suggested colors"),
+                detail: String(localized: "Changes only your site’s colors. The fonts and shapes stay."),
+                text: proposal.text, fieldLabel: "", emptyExplanation: "")
+
         case .socialCalendar(let weeks, let pillars):
             // One number per string, so the catalog's plural variants ("next week" / "next 4
             // weeks") apply cleanly.

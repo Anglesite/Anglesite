@@ -137,6 +137,26 @@ public struct ThemeFinder: Sendable {
     /// Whether `text` names colors and nothing else, as "make it purple" does.
     func namesOnlyColors(_ text: String) -> Bool { words.namesOnlyColors(text) }
 
+    /// Whether `text` names no look and no color, as "use another theme" does.
+    func saysNothing(_ text: String) -> Bool { words.saysNothing(text) }
+
+    /// The theme that `text` calls by its name or by one part of it, when the rest of the text says nothing
+    /// about another look: "the Cyberpunk theme" and "Glassmorphism in purple", but not "a goth bakery".
+    ///
+    /// - Returns: The theme and the rest of the text.
+    func namedTheme(in text: String) -> (theme: Theme, rest: String)? {
+        let said = PlainWords.words(in: text)
+        let names = themes.flatMap { theme in
+            ([theme.name] + theme.name.components(separatedBy: " / ")).map { (theme, PlainWords.words(in: $0)) }
+        }
+        for (theme, name) in names.sorted(by: { $0.1.count > $1.1.count }) {
+            guard let start = PlainWords.index(of: name, in: said) else { continue }
+            let rest = (said[..<start] + said[(start + name.count)...]).joined(separator: " ")
+            if words.saysNothing(rest) || words.namesOnlyColors(rest) { return (theme, rest) }
+        }
+        return nil
+    }
+
     /// The themes closest to the logo's forms and colors. A style of one decade or mood comes after the
     /// others: measured forms can't tell that a logo belongs there, but the model and the owner can.
     private func looks(for logo: LogoLook) -> [String] {

@@ -81,7 +81,10 @@ least 12.
 2. "What is your site for?" in New Site.
 3. "Describe a theme" in New Site and in Apply a Theme.
 4. A theme from a logo and its colors, in the same chooser.
-5. Siri and the chat use the same code.
+5. Siri and the chat use the same code. "Make it look like an old library in green" in the chat shows
+   the theme on a card first, and Siri asks before it changes the site. Words that name only colors
+   change only the site's colors, and its fonts, corners and style file stay. The "Start a New Site" action in Shortcuts opens New Site with the owner's
+   words in the search field, and only Create makes the site.
 
 ## Not now
 

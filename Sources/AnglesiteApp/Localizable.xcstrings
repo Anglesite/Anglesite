@@ -2957,6 +2957,9 @@
     "Changes waiting" : {
 
     },
+    "Changes only your site’s colors. The fonts and shapes stay." : {
+
+    },
     "Changes your site’s colors and fonts to the %@ theme." : {
 
     },
@@ -9073,6 +9076,9 @@
 
     },
     "Suggested Links" : {
+
+    },
+    "Suggested colors" : {
 
     },
     "Suggested edit" : {

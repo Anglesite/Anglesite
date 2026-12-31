@@ -719,7 +719,10 @@ public actor FoundationModelAssistant: ConversationalAssistant {
                 turnSelection: stamp?.selection))
         }
         if let themeCatalog {
-            tools.append(SetupThemeTool(catalog: themeCatalog, sourceDirectory: context.siteDirectory, reviewer: editReviewer))
+            tools.append(SetupThemeTool(
+                request: .onThisMac(
+                    catalog: themeCatalog, siteID: context.siteID, sourceDirectory: context.siteDirectory),
+                sourceDirectory: context.siteDirectory, reviewer: editReviewer))
         }
         if let helpBook {
             tools.append(SiteHelpTool(siteDirectory: context.siteDirectory, book: helpBook))
