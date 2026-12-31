@@ -3,7 +3,7 @@ import Security
 import AnglesiteCore
 
 /// Owner-facing failure copy for the Settings panes' inline notes (#2292): ACP Agents
-/// (`AgentsSettingsView`) and Anglesite on iPhone/iPad (`DevicePairingSettingsView`). What
+/// (`SiriAndAgentsSettingsView`) and Anglesite on iPhone/iPad (`DevicePairingSettingsView`). What
 /// happened, what is safe, and the next step; the thrown error goes only in `detail` (Show
 /// Details). Both panes reload when they appear (`.task`), so reopening Settings is a retry that
 /// works for a failed load.

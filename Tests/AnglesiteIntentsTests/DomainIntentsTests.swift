@@ -43,13 +43,13 @@ extension AppIntentsTests {
             // and where to fix it.
             #expect(dialog == DomainDialogs.failed(.noToken, action: .list, domain: "example.com"))
             #expect(dialog.contains("signed in to Cloudflare"))
-            #expect(dialog.contains("Settings ▸ Advanced"))
+            #expect(dialog.contains("Settings ▸ Hosting"))
         }
 
         @Test("a sign-in that Cloudflare refuses points at the sign-in in Settings")
         func refusedSignIn() {
             let dialog = DomainDialogs.failed(.cloudflare(.unauthorized), action: .add, domain: "example.com")
-            #expect(dialog.contains("Sign in again in Anglesite's Settings ▸ Advanced"))
+            #expect(dialog.contains("Sign in again in Anglesite's Settings ▸ Hosting"))
         }
 
         @Test("AddDNSRecordIntent adds the record and reports success")

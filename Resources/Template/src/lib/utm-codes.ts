@@ -22,7 +22,10 @@ export interface UTMCampaign {
 }
 
 /// Returns `true` if `entry` has the shape `readUTMCodes` requires: `source`/`medium`/`campaign`
-/// are strings, `term`/`content` are absent or strings, and `appliesTo` is an array of strings.
+/// are strings, `term`/`content` are absent or strings, and `appliesTo` is an array of strings. An
+/// entry with a target also needs text in the first three, as `UTMCodesStore.validate` requires on
+/// the Swift side: without it the links would get `utm_medium=` with no value. An entry with no
+/// target can be empty, because it is never applied.
 export function isValidUTMCampaign(entry: unknown): entry is UTMCampaign {
   if (typeof entry !== "object" || entry === null) return false;
   const e = entry as Record<string, unknown>;
@@ -33,7 +36,8 @@ export function isValidUTMCampaign(entry: unknown): entry is UTMCampaign {
     (e.term === undefined || typeof e.term === "string") &&
     (e.content === undefined || typeof e.content === "string") &&
     Array.isArray(e.appliesTo) &&
-    e.appliesTo.every((t) => typeof t === "string")
+    e.appliesTo.every((t) => typeof t === "string") &&
+    (e.appliesTo.length === 0 || [e.source, e.medium, e.campaign].every((text) => text.trim() !== ""))
   );
 }
 

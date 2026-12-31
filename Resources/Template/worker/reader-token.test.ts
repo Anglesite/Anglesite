@@ -42,7 +42,7 @@ function authorizePath(challenge: string, overrides: Record<string, string> = {}
 
 /** The consent page's Allow link. */
 async function allowLink(response: Response): Promise<string> {
-  const href = /<a href="([^"]+)">Allow<\/a>/.exec(await response.text())?.[1];
+  const href = /<a class="button" href="([^"]+)">Allow<\/a>/.exec(await response.text())?.[1];
   if (href === undefined) throw new Error("no Allow link on the page");
   return href.replace(/&amp;/g, "&");
 }

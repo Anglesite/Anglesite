@@ -80,6 +80,9 @@ public enum CloudflareOAuthError: Error, Equatable, Sendable {
     case missingAuthorizationCode
     /// The token endpoint rejected the exchange or returned something undecodable.
     case tokenExchangeFailed(String)
+    /// A stored sign-in couldn't be renewed now: no connection, or trouble at Cloudflare. It can still
+    /// be good, so trying again later can work.
+    case refreshUnavailable(String)
 }
 
 /// One authorize attempt: the URL to present plus what's needed to complete it once a callback
@@ -226,7 +229,11 @@ public struct CloudflareOAuthClient: Sendable {
 
     /// Exchanges a stored refresh token for a new access token — no discovery, no PKCE, since
     /// those belong to the original interactive authorize/exchange already resolved once by
-    /// ``makeAuthorizationRequest()``/``exchange(code:for:)``. Same error mapping as `exchange`.
+    /// ``makeAuthorizationRequest()``/``exchange(code:for:)``.
+    ///
+    /// - Throws: ``CloudflareOAuthError/tokenExchangeFailed(_:)`` when Cloudflare refuses the refresh
+    ///   token, so that only a new sign-in helps, and ``CloudflareOAuthError/refreshUnavailable(_:)``
+    ///   when there is no usable answer now.
     public func refresh(refreshToken: String, tokenEndpoint: URL) async throws -> OAuthToken {
         var form = URLComponents()
         form.queryItems = [
@@ -243,7 +250,11 @@ public struct CloudflareOAuthClient: Sendable {
         do {
             (data, http) = try await transport(urlRequest)
         } catch {
-            throw CloudflareOAuthError.tokenExchangeFailed(error.localizedDescription)
+            throw CloudflareOAuthError.refreshUnavailable(error.localizedDescription)
+        }
+        // Only these answers are about the refresh token. Any other failure can pass by itself.
+        guard (200..<300).contains(http.statusCode) || [400, 401, 403].contains(http.statusCode) else {
+            throw CloudflareOAuthError.refreshUnavailable("HTTP \(http.statusCode)")
         }
         guard (200..<300).contains(http.statusCode) else {
             throw CloudflareOAuthError.tokenExchangeFailed("HTTP \(http.statusCode): \(String(data: data, encoding: .utf8) ?? "")")
@@ -251,7 +262,7 @@ public struct CloudflareOAuthClient: Sendable {
         do {
             return try JSONDecoder().decode(OAuthToken.self, from: data)
         } catch {
-            throw CloudflareOAuthError.tokenExchangeFailed("bad response: \(error)")
+            throw CloudflareOAuthError.refreshUnavailable("bad response: \(error)")
         }
     }
 

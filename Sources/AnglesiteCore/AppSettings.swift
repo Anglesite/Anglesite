@@ -352,7 +352,7 @@ public final class AppSettings: @unchecked Sendable {
     }
 
     /// Where a site's private copy goes when the owner first keeps one: Cloudflare unless they
-    /// chose GitHub in Settings ▸ Advanced (owner decision, Dec 22, 2026, #1266). Never moves a
+    /// chose GitHub in Settings ▸ Hosting (owner decision, Dec 22, 2026, #1266). Never moves a
     /// site that already has a copy; its `origin` decides.
     public var siteCopyHost: RepoHost {
         get { defaults.string(forKey: Key.siteCopyHost).flatMap(RepoHost.init(rawValue:)) ?? .cloudflareArtifacts }

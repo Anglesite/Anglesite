@@ -64,13 +64,13 @@ struct PublishSequenceTests {
         /// - Parameter whileRunning: Called after the publish has read the site's settings, and before
         ///   it uploads.
         func publish(
-            name: String = "News", whileRunning: @escaping @Sendable () throws -> Void = {}
+            name: String = "News", to otherHost: (any DeployTarget)? = nil, whileRunning: @escaping @Sendable () throws -> Void = {}
         ) async -> PublishSequence.Outcome {
             var sequence = sequence
             sequence.activityPubKeys = { _ in .init(privateKeyPem: "private", publicKeyPem: "public", publishToken: "token") }
             return await sequence.publish(
                 .init(id: "s", name: name, sourceDirectory: source, configDirectory: config, ownerIsPresent: false),
-                to: CloudflareDeployTarget(
+                to: otherHost ?? CloudflareDeployTarget(
                     tokenSource: { "tok" },
                     workerScriptNamesSource: { _ in
                         try whileRunning()
@@ -95,6 +95,18 @@ struct PublishSequenceTests {
     }
 
     // MARK: What stops a publish before it builds
+
+    @Test("a site on another host stops with a reason that doesn't ask for a Cloudflare sign-in")
+    func otherHost() async throws {
+        let site = try await Fixture(settings: SiteSettings(), workers: [])
+        defer { site.remove() }
+
+        guard case .refused(let reason) = await site.publish(to: GitHubPagesDeployTarget(tokenSource: { "gh" })) else {
+            Issue.record("expected the publish to stop")
+            return
+        }
+        #expect(!OwnerPhrasing.operationKind(for: reason).needsCloudflareSignIn)
+    }
 
     @Test("two Workers that claim the same route stop the publish before the build")
     func overlappingRoutes() async throws {
