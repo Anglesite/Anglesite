@@ -1676,15 +1676,14 @@ final class DeployModel {
                 hasPublishedBefore = await PublishStatus.hasBeenPublished(configDirectory: configDirectory)
             }
             transition(siteID: siteID, to: .failed(reason: reason, exitCode: exit))
-            guard presentation == .foreground else { return result }
-            let capturedLog = logText   // snapshot before the suspension; a later deploy clears logLines
+            // Made before the suspension, because a later deploy clears `logLines`. No request means that
+            // the failure text already says all there is to say.
+            guard presentation == .foreground,
+                  let request = DeployFailureSummaryRequest(
+                      reason: reason, exitCode: exit, log: logLines, siteID: siteID)
+            else { return result }
             summarizing = true
-            let summary = await DeployFailureSummaryRequest.run(
-                logText: capturedLog,
-                siteID: siteID,
-                siteDirectory: siteDirectory,
-                using: summarizer
-            )
+            let summary = await summarizer.summarize(request, siteID: siteID, siteDirectory: siteDirectory)
             // Drop the result if another deploy started while we were summarizing — it has already
             // reset failureSummary/summarizing and we must not clobber its state.
             guard summarizationGeneration == myGeneration else { return result }

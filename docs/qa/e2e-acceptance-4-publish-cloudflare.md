@@ -113,6 +113,8 @@ Expected: no sign-in sheet (Keychain hit); same URL; the edit is live after comp
 
 - Stop the dev server and attempt Site ▸ Deploy: it must refuse/disable rather than attempt a host-side deploy ("Container isn't running — open/start the site's preview first." if it reaches exec). There is **no host fallback** (host Node is retired).
 - Force a `cf` failure (e.g. revoke Anglesite's access in the Cloudflare dashboard, then deploy): drawer shows "Deploy failed" + reason, red stderr lines, a **Copy log** button, and the on-device AI failure summary labeled "AI summary — verify against the log below" (summary is device-gated; its absence on non-AI hardware is not a fail).
+- Turn off the Mac's network, then publish a site that was never published: the drawer says that Anglesite couldn't check if another site on the Cloudflare account has this site's name, or that it couldn't reach Cloudflare. It shows **no** AI summary, because no tool ran.
+- Put a mistake in a page's code (e.g. an unclosed `{`), then publish: the drawer says that Anglesite couldn't build the site. The AI summary, if there is one, is about the build and names no other step.
 
 ### 11. Second-site subdomain uniqueness
 

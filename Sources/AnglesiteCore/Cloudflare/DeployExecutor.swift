@@ -49,6 +49,18 @@ public struct DeployStepResult: Sendable, Equatable {
         self.exitCode = exitCode
         self.output = output
     }
+
+    /// How `output` starts when the container stopped answering while a command ran in it.
+    static let lostContactReason = "couldn't exec in the container"
+
+    /// Why a `cf` command that sets up the site on Cloudflare failed. Only what Cloudflare or `cf`
+    /// answered is named as that (``OwnerPhrasing/OperationKind/cloudflareSetupFailed``): a missing
+    /// tool or container has a reason of its own already.
+    var cloudflareSetupFailureReason: String {
+        guard let exitCode else { return output.isEmpty ? "cf was terminated" : output }
+        if let reason = CloudflareInvocation.stopReason(exitCode: exitCode, output: output) { return reason }
+        return OwnerPhrasing.cloudflareSetupReason + (output.isEmpty ? "cf exited with code \(exitCode)" : output)
+    }
 }
 
 // MARK: - Protocol
@@ -348,9 +360,9 @@ public struct ContainerDeployExecutor: DeployExecutor {
                     exitCode: nil,
                     output: "Container isn't running — open/start the site's preview first.")
             }
-            return DeployStepResult(exitCode: nil, output: "couldn't exec in the container: \(error)")
+            return DeployStepResult(exitCode: nil, output: "\(DeployStepResult.lostContactReason): \(error)")
         } catch let error {
-            return DeployStepResult(exitCode: nil, output: "couldn't exec in the container: \(error)")
+            return DeployStepResult(exitCode: nil, output: "\(DeployStepResult.lostContactReason): \(error)")
         }
         // A failed `cf` subcommand can write its error to stderr with empty stdout, e.g. a name
         // conflict on `d1 create`; every other step keeps stdout-only capture.
@@ -478,7 +490,7 @@ public struct ContainerDeployExecutor: DeployExecutor {
                 workingDirectory: guestDirectory, logCenter: logCenter, source: source)
             return DeployStepResult(exitCode: result.exitCode, output: result.stdout)
         } catch {
-            return DeployStepResult(exitCode: nil, output: "couldn't exec in the container: \(error)")
+            return DeployStepResult(exitCode: nil, output: "\(DeployStepResult.lostContactReason): \(error)")
         }
     }
 
@@ -498,7 +510,7 @@ public struct ContainerDeployExecutor: DeployExecutor {
                 ?? CloudflareInvocation.cfFailureText(result.stderr)
             return DeployStepResult(exitCode: result.exitCode, output: reason)
         } catch {
-            return DeployStepResult(exitCode: nil, output: "couldn't exec in the container: \(error)")
+            return DeployStepResult(exitCode: nil, output: "\(DeployStepResult.lostContactReason): \(error)")
         }
     }
 
@@ -675,7 +687,7 @@ public struct ContainerDeployExecutor: DeployExecutor {
             return .cancelled
         } catch {
             return .completed(
-                DeployStepResult(exitCode: nil, output: "couldn't exec in the container: \(error)"),
+                DeployStepResult(exitCode: nil, output: "\(DeployStepResult.lostContactReason): \(error)"),
                 WellKnownBuildSeamResult())
         }
 

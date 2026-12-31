@@ -979,7 +979,7 @@ struct SocialWorkerProvisionCommandTests {
             Issue.record("expected failure, got \(result)")
             return
         }
-        #expect(reason == "KV failed")
+        #expect(reason == OwnerPhrasing.cloudflareSetupReason + "KV failed")
         #expect(exitCode == 1)
         #expect(resources.d1DatabaseID == "d1-id")
         #expect(resources.kvNamespaceID == nil)
@@ -1065,7 +1065,7 @@ struct SocialWorkerProvisionCommandTests {
             Issue.record("expected migration failure, got \(result)")
             return
         }
-        #expect(reason == "Migration failed")
+        #expect(reason == OwnerPhrasing.cloudflareSetupReason + "Migration failed")
         #expect(exitCode == 1)
         #expect(resources.d1DatabaseID == "d1-id")
         #expect(resources.kvNamespaceID == "kv-id")
