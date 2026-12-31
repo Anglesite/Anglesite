@@ -34,7 +34,8 @@ final class PreviewModel {
     var isUpdatingDependencies = false
 
     /// The page route the preview should show, set by `navigate(toRoute:)` (e.g. from
-    /// `PreviewSiteIntent`). `nil` means the site root. Persisted, not consumed, so a dev-server
+    /// `PreviewSiteIntent`), or by `follow(toRoute:)` when the owner goes to a page in the preview
+    /// itself. `nil` means the site root. Persisted, not consumed, so a dev-server
     /// restart that rebinds the port re-derives the target against the new base URL.
     private(set) var activeRoute: String?
 
@@ -727,11 +728,77 @@ final class PreviewModel {
 
     /// Show `route` in the preview. Safe to call before the runtime is `.ready` — `displayURL`
     /// derives the target lazily once a base URL exists (the cold-open Siri case).
-    func navigate(toRoute route: String) { activeRoute = route }
+    func navigate(toRoute route: String) { request(route) }
 
     /// Reset the preview to the site root — a plain "preview my site" issued after a prior page
     /// navigation. Without this, `activeRoute` would persist and keep showing the old page.
-    func clearRoute() { activeRoute = nil }
+    func clearRoute() { request(nil) }
+
+    /// True from a page change that the app asked for until the next page finishes loading, or can't
+    /// load. A page that finishes in between is one that the app already left, or where the site
+    /// redirected to.
+    private(set) var isRequestedPageComing = false
+
+    private func request(_ route: String?) {
+        let before = displayURL
+        activeRoute = route
+        guard let base = readyURL, let target = displayURL else { return }
+        if target != before {
+            // `PreviewView` loads nothing when the web view shows the page already, such as after a
+            // redirect to it. No load then finishes, so there is no page to wait for.
+            isRequestedPageComing = webView?.url.map { !PreviewNavigation.isShowing(target, in: $0) } ?? true
+        } else if !isRequestedPageComing, let webView, let shown = webView.url,
+                  PreviewNavigation.route(of: shown, base: base) == nil {
+            // The owner followed a link to another website and now asks for the page they left.
+            // `displayURL` is the same as before, so `PreviewView` sees no change to load.
+            isRequestedPageComing = true
+            webView.load(URLRequest(url: target))
+        }
+    }
+
+    /// Call once for each load that failed. The page before it stays in the preview, and a link in it
+    /// must work again. A load that was cancelled is one that a newer load replaced, which still comes.
+    func loadDidFail(_ error: any Error) {
+        let error = error as NSError
+        guard error.domain != NSURLErrorDomain || error.code != NSURLErrorCancelled else { return }
+        isRequestedPageComing = false
+    }
+
+    /// Where a finished load left the preview.
+    enum Landing: Equatable {
+        /// A page of the site.
+        case page(route: String)
+        /// Another website: the owner followed a link out of the site.
+        case elsewhere
+    }
+
+    /// Call once for each finished load. `nil` when it says nothing about the page that the owner
+    /// wants to see, because the app has already asked for another one.
+    func landing(at url: URL?) -> Landing? {
+        let wasRequestedPageComing = isRequestedPageComing
+        isRequestedPageComing = false
+        guard let url, let base = readyURL, let displayURL else { return nil }
+        guard let route = PreviewNavigation.route(of: url, base: base) else {
+            return wasRequestedPageComing ? nil : .elsewhere
+        }
+        let requested = PreviewNavigation.route(of: displayURL, base: base) ?? "/"
+        if wasRequestedPageComing, !PreviewNavigation.isSamePage(route, requested) { return nil }
+        return .page(route: route)
+    }
+
+    /// Takes `route` as the page to show, because the web view already shows it: the owner clicked a
+    /// link in the page, or went back. Without this, ``displayURL`` would stay on the page they
+    /// left, and a click on that page's row in the sidebar would do nothing.
+    ///
+    /// - Returns: Whether that is another page than before.
+    @discardableResult
+    func follow(toRoute route: String) -> Bool {
+        guard let base = readyURL, let displayURL,
+              !PreviewNavigation.isSamePage(route, PreviewNavigation.route(of: displayURL, base: base) ?? "/")
+        else { return false }
+        activeRoute = route == "/" ? nil : route
+        return true
+    }
 
     /// The URL the preview WKWebView should load: the active page route against the ready base
     /// URL, or the base URL itself when no route is active. `nil` until the runtime is `.ready`.
