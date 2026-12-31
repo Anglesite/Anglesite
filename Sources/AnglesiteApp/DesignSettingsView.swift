@@ -4,7 +4,7 @@ import AnglesiteCore
 
 /// Website ▸ Design Settings… (#2555): a form over the site's `DESIGN.md` — name, colours, fonts,
 /// text size, corners, shadows, page width and Always/Never rules, the fields a design-system
-/// generator asks for. The logic is in
+/// generator asks for. Each color has a value for light mode and one for dark mode, side by side. The logic is in
 /// `DesignSettingsModel` (AnglesiteCore), so this view only lays out fields.
 struct DesignSettingsView: View {
     @Bindable var model: DesignSettingsModel
@@ -20,10 +20,11 @@ struct DesignSettingsView: View {
                         .lineLimit(1...3)
                 }
                 Section("Colors") {
-                    ForEach($model.colors) { $field in
-                        ColorRow(field: $field, isInvalid: model.invalidColorTokens.contains(field.token))
-                    }
+                    samples
+                    if model.offersDarkColors { columnTitles }
+                    ForEach(rowTokens, id: \.self) { colorRow($0) }
                     readability
+                    themeColors
                 }
                 Section("Fonts") {
                     TextField("Headings", text: $model.headingFont)
@@ -125,7 +126,7 @@ struct DesignSettingsView: View {
             }
             .padding(16)
         }
-        .frame(width: 520, height: 620)
+        .frame(width: 640, height: 680)
     }
 
     /// Shown in place of the text size, shadows and page width fields on a site made before the
@@ -152,63 +153,297 @@ struct DesignSettingsView: View {
             .foregroundStyle(.secondary)
     }
 
+    /// A small page in each mode, because the sheet covers the preview.
+    @ViewBuilder
+    private var samples: some View {
+        HStack(alignment: .top, spacing: 12) {
+            if model.offersDarkColors {
+                DesignSample(title: Text("Light"), colors: model.sampleColors(dark: false))
+                DesignSample(title: Text("Dark"), colors: model.sampleColors(dark: true))
+            } else {
+                DesignSample(title: Text("Your website"), colors: model.sampleColors(dark: false))
+            }
+        }
+        if !model.offersDarkColors {
+            Text("Your website's style sheet has no dark mode. Visitors see these colors at all times.")
+                .font(.callout)
+                .foregroundStyle(.secondary)
+        }
+    }
+
+    private var columnTitles: some View {
+        HStack(spacing: 12) {
+            Spacer()
+            Text("Light").frame(width: ColorCell.width, alignment: .leading)
+            Text("Dark").frame(width: ColorCell.width, alignment: .leading)
+        }
+        .font(.callout)
+        .foregroundStyle(.secondary)
+        // Each field's own label says its mode.
+        .accessibilityHidden(true)
+    }
+
+    /// One row for each color, and one for links in dark mode when they have a color of their own.
+    private var rowTokens: [String] {
+        var tokens = model.colors.map(\.token)
+        if model.darkColors.contains(where: { $0.token == "color-link-dark" }) {
+            tokens.insert("color-link-dark", at: 1)
+        }
+        return tokens
+    }
+
+    @ViewBuilder
+    private func colorRow(_ token: String) -> some View {
+        let name = Self.colorName(token)
+        let light = model.colors.firstIndex { $0.token == token }.map { $model.colors[$0] }
+        let dark = model.darkColors.firstIndex { $0.token == token || $0.token == "dark-\(token)" }
+            .map { $model.darkColors[$0] }
+        let fields = [light, dark].compactMap { $0?.wrappedValue.token }
+        VStack(alignment: .leading, spacing: 6) {
+            HStack(spacing: 12) {
+                Text(name)
+                Spacer()
+                if let light {
+                    ColorCell(
+                        field: light, label: Text("Light: \(name)"),
+                        siteValue: model.siteValue(of: light.wrappedValue.token), lightValue: nil,
+                        isHardToRead: isHardToRead(light.wrappedValue.token))
+                } else {
+                    Text("Same as main color")
+                        .font(.callout)
+                        .foregroundStyle(.secondary)
+                        .frame(width: ColorCell.width, alignment: .leading)
+                }
+                if let dark {
+                    ColorCell(
+                        field: dark, label: Text("Dark: \(name)"),
+                        siteValue: model.siteValue(of: dark.wrappedValue.token), lightValue: light?.wrappedValue.value,
+                        isHardToRead: isHardToRead(dark.wrappedValue.token))
+                }
+            }
+            if !model.invalidColorTokens.isDisjoint(with: fields) {
+                Text("Use a color such as #1a2b3c.")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
+            if let version = model.darkVersion(for: token) {
+                HStack {
+                    Text("The dark color did not change.")
+                        .font(.callout)
+                        .foregroundStyle(.secondary)
+                    Spacer()
+                    Button {
+                        model.useDarkVersion(for: token)
+                    } label: {
+                        Label {
+                            Text("Use a Dark Version")
+                        } icon: {
+                            ColorDot(hex: version)
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    private func isHardToRead(_ token: String) -> Bool {
+        model.colorWarnings.contains { $0.token == token }
+    }
+
+    static func colorName(_ token: String) -> String {
+        switch token {
+        case "color-primary": String(localized: "Main color")
+        case "color-link-dark": String(localized: "Links")
+        case "color-accent": String(localized: "Accent color")
+        case "color-background": String(localized: "Page background")
+        case "color-surface": String(localized: "Card background")
+        case "color-text": String(localized: "Text")
+        case "color-text-muted": String(localized: "Secondary text")
+        default: token
+        }
+    }
+
     /// Advisory readability rows (#2021): never blocks Save.
     @ViewBuilder
     private var readability: some View {
-        if !model.contrastFindings.isEmpty {
+        let warnings = model.colorWarnings
+        if !warnings.isEmpty {
             HStack {
-                Label("Some text will be hard to read with these colors.", systemImage: "exclamationmark.circle")
+                Label("Some text will be hard to read with these colors.", systemImage: "exclamationmark.triangle.fill")
                     .font(.callout)
                 Spacer()
-                if model.contrastFindings.contains(where: { $0.suggestedValue != nil }) {
+                if warnings.filter({ $0.suggestedValue != nil }).count > 1 {
                     Button("Fix All") { model.fixAllContrast() }
                 }
+            }
+            ForEach(warnings) { warning in
+                HStack(spacing: 8) {
+                    ContrastSample(foreground: warning.foreground, background: warning.background)
+                    if warning.isDark {
+                        Text("Dark: \(Self.place(of: warning))")
+                    } else {
+                        Text("Light: \(Self.place(of: warning))")
+                    }
+                    Spacer()
+                    if let value = warning.suggestedValue {
+                        Button {
+                            model.fix(warning)
+                        } label: {
+                            Label {
+                                Text("Fix")
+                            } icon: {
+                                ColorDot(hex: value)
+                            }
+                        }
+                    } else {
+                        Text("Try another background.")
+                            .foregroundStyle(.secondary)
+                    }
+                }
+                .font(.callout)
+            }
+        }
+    }
+
+    /// Whole phrases, so that each one translates as a unit.
+    private static func place(of warning: DesignSettingsModel.ColorWarning) -> String {
+        switch (warning.subject, warning.ground) {
+        case (.text, .page): String(localized: "Text on the page")
+        case (.text, .cards): String(localized: "Text on cards")
+        case (.text, .pageAndCards): String(localized: "Text on the page and on cards")
+        case (.secondaryText, .page): String(localized: "Secondary text on the page")
+        case (.secondaryText, .cards): String(localized: "Secondary text on cards")
+        case (.secondaryText, .pageAndCards): String(localized: "Secondary text on the page and on cards")
+        case (.links, .page): String(localized: "Links on the page")
+        case (.links, .cards): String(localized: "Links on cards")
+        case (.links, .pageAndCards): String(localized: "Links on the page and on cards")
+        case (.buttonLabels, _): String(localized: "Words on buttons")
+        }
+    }
+
+    /// The way back to the colors of the site's theme. It changes the form only, so Cancel still
+    /// leaves the site as it was.
+    @ViewBuilder
+    private var themeColors: some View {
+        if let theme = model.themeName {
+            let light = model.hasThemeColors(dark: false)
+            let dark = model.hasThemeColors(dark: true)
+            LabeledContent {
+                Menu("Use the Theme's Colors") {
+                    Button("Light Colors") { model.useThemeColors(dark: false) }
+                        .disabled(light)
+                    Button("Dark Colors") { model.useThemeColors(dark: true) }
+                        .disabled(dark)
+                    Divider()
+                    Button("Light and Dark Colors") {
+                        model.useThemeColors(dark: false)
+                        model.useThemeColors(dark: true)
+                    }
+                    .disabled(light || dark)
+                }
+                .fixedSize()
+                .disabled(light && dark)
+            } label: {
+                Text("Theme: \(theme)")
             }
         }
     }
 }
 
-/// One colour: a picker and the value as text, which is what `DESIGN.md` and `global.css` hold.
-private struct ColorRow: View {
+/// One color in one mode: the value as text, which is what `DESIGN.md` and `global.css` hold, a color
+/// well, and a sign when text in it or on it is hard to read.
+private struct ColorCell: View {
+    static let width: CGFloat = 164
+
     @Binding var field: DesignSettingsModel.ColorField
-    let isInvalid: Bool
+    let label: Text
+    /// What the site has for this field, which stays when the field is empty.
+    let siteValue: String?
+    /// For a dark field: the light value, which dark mode uses when the site has no dark one.
+    let lightValue: String?
+    let isHardToRead: Bool
+
+    private var prompt: Text? {
+        if let siteValue { return Text(verbatim: siteValue) }
+        return lightValue == nil ? nil : Text("As in light")
+    }
 
     var body: some View {
-        LabeledContent {
-            HStack(spacing: 8) {
-                TextField("Color", text: $field.value)
-                    .labelsHidden()
-                    .frame(width: 120)
-                ColorPicker("Color", selection: Binding(
-                    get: { CSSColor.parse(field.value) ?? .clear },
-                    set: { field.value = CSSColor.format($0) }
-                ), supportsOpacity: false)
+        HStack(spacing: 6) {
+            TextField(text: $field.value, prompt: prompt) { label }
                 .labelsHidden()
-            }
-        } label: {
-            VStack(alignment: .leading, spacing: 2) {
-                label
-                if isInvalid {
-                    Text("Use a color such as #1a2b3c.")
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                }
+                .frame(width: 88)
+            ColorPicker(selection: Binding(
+                get: { CSSColor.parse(field.value.isEmpty ? siteValue ?? lightValue ?? "" : field.value) ?? .clear },
+                set: { field.value = CSSColor.format($0) }
+            ), supportsOpacity: false) { label }
+            .labelsHidden()
+            if isHardToRead {
+                Image(systemName: "exclamationmark.triangle.fill")
+                    .foregroundStyle(.orange)
+                    .accessibilityLabel("Hard to read")
             }
         }
+        .frame(width: Self.width, alignment: .leading)
+    }
+}
+
+/// The color that a button will set.
+private struct ColorDot: View {
+    let hex: String
+
+    var body: some View {
+        RoundedRectangle(cornerRadius: 3)
+            .fill(Color(hex: hex))
+            .overlay(RoundedRectangle(cornerRadius: 3).strokeBorder(Color.secondary.opacity(0.4)))
+            .frame(width: 12, height: 12)
+            .accessibilityHidden(true)
+    }
+}
+
+/// A small page in the site's colors: a heading, quiet text, a link, a button and a card.
+private struct DesignSample: View {
+    let title: Text
+    let colors: DesignSettingsModel.SampleColors
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            title.font(.callout.bold())
+            VStack(alignment: .leading, spacing: 6) {
+                Text("Heading").font(.title3.bold())
+                Text("Secondary text").foregroundStyle(color(colors.secondaryText))
+                if let link = colors.link {
+                    Text("Link").underline().foregroundStyle(color(link))
+                }
+                Text("Button")
+                    .bold()
+                    .foregroundStyle(color(colors.buttonLabel))
+                    .padding(.horizontal, 10)
+                    .padding(.vertical, 4)
+                    .background(RoundedRectangle(cornerRadius: 5).fill(color(colors.button)))
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("Card").bold()
+                    Text("Secondary text").foregroundStyle(color(colors.secondaryText))
+                }
+                .padding(8)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .background(color(colors.card))
+                .overlay(alignment: .leading) { color(colors.accent).frame(width: 3) }
+                .clipShape(RoundedRectangle(cornerRadius: 5))
+            }
+            .font(.callout)
+            .foregroundStyle(color(colors.text))
+            .padding(10)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(RoundedRectangle(cornerRadius: 8).fill(color(colors.page)))
+            .overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(Color.secondary.opacity(0.3)))
+        }
+        // The fields say each color, and the warnings say what is hard to read.
+        .accessibilityHidden(true)
     }
 
-    @ViewBuilder
-    private var label: some View {
-        switch field.token {
-        case "color-primary": Text("Main color")
-        case "color-accent": Text("Accent color")
-        case "color-background": Text("Page background")
-        case "color-surface": Text("Card background")
-        case "color-text": Text("Text")
-        case "color-text-muted": Text("Secondary text")
-        default: Text(verbatim: field.token)
-        }
-    }
+    /// A value that isn't hex can't be drawn here, and shows as gray.
+    private func color(_ value: String) -> Color { CSSColor.parse(value) ?? .gray }
 }
 
 /// The Design Settings sheet: the form, a Cancel button, and — when there are unsaved changes —

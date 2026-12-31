@@ -35,6 +35,7 @@ Verify the app's editing surfaces write to `Source/`, the preview hot-reloads, u
 | 11 | Dev-server controls (Stop/Start/Restart) |  |  |
 | 12 | Git ledger matches the surface rules |  |  |
 | 13 | (Device-gated) Chat edit + unavailable copy |  |  |
+| 14 | Connect a page to its translation (#2947) |  |  |
 
 ## Test Cases
 
@@ -130,6 +131,20 @@ Expected:
 ### 13. (Device-gated) Chat edit + unavailable copy
 
 With Apple Intelligence available: toolbar **Chat** (⌃⌘K), ask for a small copy edit → same `.edit` row + Undo + ⌘Z semantics as case 3. Without it: the assistant surfaces "Apple Intelligence isn't available…" with the System Settings pointer. This case is optional for the run's PASS.
+
+### 14. Connect a page to its translation (#2947)
+
+Make a page "Acerca de" at `/es/acerca-de` (⌘N). Select **About**, then choose **Page ▸ Add Translation…**, select "Acerca de" and click **Connect**.
+
+Expected:
+
+- The sheet suggests Spanish for "Acerca de", from its address. With both languages the same, **Connect** is off and the sheet says why.
+- The inspector's **Translations** section has a Spanish row on About and an English row on "Acerca de". In the preview, both pages have a row with **English** and **Español** under the header.
+- One commit, `anglesite: connect translations`, holds `src/data/translations.json`. On a site from before this version it also holds `src/layouts/BaseLayout.astro`.
+- ⌘Z takes both rows and both links away, and ⇧⌘Z puts them back.
+- Delete "Acerca de": its link goes from About, and the inspector says that the page is no longer in the site. The **×** beside it takes the row away.
+- With the Y2K Futurism theme and a wide window, the links are above the page, beside the menu, and the menu's column is as high as the page. Old Web and Silicon Dreams have the same page plan.
+- After a publish, view the source of the About page and of `/sitemap.xml`: each has an `hreflang` link for `en`, `es` and `x-default`.
 
 ## Exit state for Part 4
 

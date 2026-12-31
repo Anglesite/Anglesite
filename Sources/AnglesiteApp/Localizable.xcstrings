@@ -362,6 +362,9 @@
     "%lld incoming references" : {
 
     },
+    "^[%lld link](inflect: true)" : {
+
+    },
     "^[%lld media file](inflect: true) (%@) will be added too." : {
       "localizations" : {
         "en" : {
@@ -504,6 +507,12 @@
     "Add Field" : {
 
     },
+    "A draft. Visitors see the link after you publish it." : {
+
+    },
+    "A folder in the menu has no title." : {
+
+    },
     "After sending, say" : {
 
     },
@@ -637,6 +646,9 @@
     "A team, in EmDash" : {
 
     },
+    "A visitor can't open the address of the link “%@”." : {
+
+    },
     "A website for a team of writers" : {
 
     },
@@ -647,6 +659,15 @@
 
     },
     "ACP Agents" : {
+
+    },
+    "Add a Translation of “%@”" : {
+
+    },
+    "Add to Menu" : {
+
+    },
+    "Add Translation…" : {
 
     },
     "Adding a hit counter. You are visitor 000001…" : {
@@ -1015,6 +1036,9 @@
     "Anglesite" : {
 
     },
+    "Anglesite can't add the menu, because this site's layout is your own." : {
+
+    },
     "Anglesite can't publish to it, because it stores data in a way that Anglesite can't keep. With a new name, that site stays as it is." : {
 
     },
@@ -1022,6 +1046,9 @@
 
     },
     "Anglesite can't read this sign-in" : {
+
+    },
+    "Anglesite can't read this site's menu. The menu can't be changed here until its file is repaired." : {
 
     },
     "Anglesite can't share a draft of a site that uses EmDash yet. EmDash adds the articles when someone opens a page, so a copy of the site doesn't have them." : {
@@ -1051,7 +1078,13 @@
     "Anglesite couldn't look up the Bluesky account “%@”." : {
 
     },
+    "Anglesite couldn't read a logo in that file. Choose another picture." : {
+      "comment" : "Theme chooser: the chosen file has no picture, or an empty one."
+    },
     "Anglesite couldn't read what that site stores, so nothing was published. If it's this site, try again. With a new name, what it stores stays behind." : {
+
+    },
+    "Anglesite couldn't read which pages are translations of each other." : {
 
     },
     "Anglesite couldn't read your Cloudflare sign-in. Your edits are saved. Sign in again in Settings ▸ Hosting." : {
@@ -1073,6 +1106,12 @@
 
     },
     "Anglesite couldn't save the kind of website." : {
+
+    },
+    "Anglesite couldn't save the menu." : {
+
+    },
+    "Anglesite couldn't save the translation." : {
 
     },
     "Anglesite couldn't save this. Try again." : {
@@ -1193,6 +1232,9 @@
     "Anglesite can't publish or back up your sites to GitHub until you sign in again. Your sites and their GitHub repositories don't change. To remove Anglesite's access on GitHub too, go to GitHub's Settings ▸ Applications." : {
 
     },
+    "Anglesite can't publish this site's features together. Nothing was published, and your edits are saved. Turn off the feature that you turned on last, then publish again." : {
+
+    },
     "Anglesite can't publish to GitHub Pages yet. To publish this site, choose Cloudflare." : {
 
     },
@@ -1215,6 +1257,9 @@
 
     },
     "Anglesite checks again in a few minutes." : {
+
+    },
+    "Anglesite checks your website and publishes it at a free address. You can use an address of your own in the next step." : {
 
     },
     "Anglesite connected %@ to your site. It can take a few minutes to start working. If it still doesn't work later, publish your site, then click Publish DNS Records again." : {
@@ -1265,7 +1310,7 @@
     "Anglesite couldn't ban %@." : {
 
     },
-    "Anglesite couldn't build this site. Nothing was published, and your edits are saved." : {
+    "Anglesite couldn't build this site. Nothing was published, and your edits are saved. Check what you changed last, then try again." : {
 
     },
     "Anglesite couldn't build this site. Nothing was shared, and your live site is unchanged." : {
@@ -1442,6 +1487,12 @@
     "Anglesite couldn't get access to “%@” again." : {
 
     },
+    "Anglesite couldn't get this site ready to build on this Mac. Nothing was published, and your edits are saved. Close the site and open it again. When its preview shows, try again." : {
+
+    },
+    "Anglesite couldn't get this site's keys from the Keychain on this Mac. Nothing was published, and your edits are saved. Publish again. If macOS asks to use your keychain, click Allow." : {
+
+    },
     "Anglesite couldn't get your site's Agent Readiness score from Cloudflare." : {
 
     },
@@ -1614,6 +1665,9 @@
 
     },
     "Anglesite couldn't read its own copy of the server code." : {
+
+    },
+    "Anglesite couldn't read or save this site's settings on this Mac. Nothing was published, and your edits are saved. Make sure that this Mac has free storage, then publish again." : {
 
     },
     "Anglesite couldn't read that file. Choose a text or Markdown file." : {
@@ -1895,6 +1949,9 @@
     "Anglesite couldn't set up the site for EmDash. Nothing was added to your list of sites. Try again." : {
 
     },
+    "Anglesite couldn't set up what this site needs on Cloudflare. Nothing was published, and your edits are saved. Try again in a few minutes. If that doesn't help, sign in again in Settings ▸ Hosting." : {
+
+    },
     "Anglesite couldn't sign in to Bluesky." : {
 
     },
@@ -2081,7 +2138,7 @@
     "Anglesite's safety check couldn't run, so nothing was published." : {
 
     },
-    "Anglesite's safety check couldn't run, so nothing was published. Your edits are saved." : {
+    "Anglesite's safety check couldn't run, so nothing was published. Your edits are saved. Try again. If that doesn't help, close the site and open it again." : {
 
     },
     "Anglesite's safety check couldn't run." : {
@@ -2106,6 +2163,12 @@
 
     },
     "Announcements" : {
+
+    },
+    "Another page" : {
+
+    },
+    "Another page has this language, so visitors don't see this one." : {
 
     },
     "Another QR code already uses this short link. Choose a different one." : {
@@ -2272,6 +2335,9 @@
 
     },
     "Articles" : {
+
+    },
+    "As in light" : {
 
     },
     "As in your design file" : {
@@ -2482,6 +2548,9 @@
     "Bot blocklist managed by" : {
 
     },
+    "Both pages are in %@. Set the language of the translation." : {
+
+    },
     "Bottom" : {
 
     },
@@ -2524,7 +2593,7 @@
     "Build, scan, and publish this site to Cloudflare" : {
 
     },
-    "Building this site was interrupted. Nothing was published, and your edits are saved." : {
+    "Building this site was interrupted. Nothing was published, and your edits are saved. Try again." : {
 
     },
     "Building this version again" : {
@@ -2594,6 +2663,9 @@
     "By Content Type" : {
 
     },
+    "Card" : {
+
+    },
     "By default, Anglesite saves new and imported site packages to the Anglesite folder in iCloud Drive, falling back to `~/Sites/` when iCloud is unavailable. Override this for development or testing." : {
 
     },
@@ -2636,6 +2708,12 @@
     "Choose a Mailbox Service…" : {
 
     },
+    "Choose a picture of your logo, or drop it here. The themes get its colors. It isn't added to the website." : {
+      "comment" : "Theme chooser: tooltip of Match a Logo."
+    },
+    "Choose the page in your site that says the same in another language." : {
+
+    },
     "Citation" : {
 
     },
@@ -2652,6 +2730,9 @@
 
     },
     "Close this sheet, then open it again to see whether automatic renewal is on." : {
+
+    },
+    "Correct the line, then save again." : {
 
     },
     "Couldn't Save the File" : {
@@ -2672,7 +2753,16 @@
     "Delete this form?" : {
 
     },
+    "Disconnect %@" : {
+
+    },
+    "Disconnect this translation. The page itself stays in your site." : {
+
+    },
     "Don't ask for this here. A form isn't made for passwords, card or ID numbers, or health details." : {
+
+    },
+    "Draft" : {
 
     },
     "Element" : {
@@ -2688,6 +2778,12 @@
 
     },
     "First choice" : {
+
+    },
+    "Folder" : {
+
+    },
+    "Folder title" : {
 
     },
     "For example, Volunteer sign-up. It's also the subject of the messages." : {
@@ -3090,6 +3186,9 @@
     "Choose a WordPress export (WXR) file to import." : {
 
     },
+    "Choose an Address" : {
+
+    },
     "Choose a captions file that ends in .vtt." : {
 
     },
@@ -3327,6 +3426,9 @@
     "Cloudflare" : {
 
     },
+    "Cloudflare Account" : {
+
+    },
     "Cloudflare publishes 20,000 files for each site." : {
 
     },
@@ -3346,13 +3448,16 @@
     "Cloudflare adds its rules above Anglesite's in robots.txt, and only when at least one of those actions blocks or disallows bots. If AI Training is set to Disallow above, choose Disallow for Training there too." : {
 
     },
+    "Cloudflare can't use the name that this site has there. Nothing was published, and your edits are saved." : {
+
+    },
     "Cloudflare couldn't register %@." : {
 
     },
     "Cloudflare didn't accept the sign-in. Nothing was published, and your edits are saved. Try again, or paste a Cloudflare API token in Settings ▸ Hosting." : {
 
     },
-    "Cloudflare didn't accept this publish. Your site online is unchanged, and your edits are saved." : {
+    "Cloudflare didn't accept this publish. Your site online is unchanged, and your edits are saved. Try again in a few minutes. If that doesn't help, sign in again in Settings ▸ Hosting." : {
 
     },
     "Cloudflare didn't accept your sign-in, so the preview can't start." : {
@@ -3614,6 +3719,9 @@
 
     },
     "Continue" : {
+
+    },
+    "Continue Setup…" : {
 
     },
     "Contrast" : {
@@ -3962,6 +4070,9 @@
     "Curly quotes, the right dashes, ellipses and more, by the rules of each page's language. What you typed stays as you typed it. The preview restarts to show a change; your site changes the next time you publish." : {
 
     },
+    "Current step" : {
+
+    },
     "Curly quotes" : {
 
     },
@@ -4002,6 +4113,12 @@
 
     },
     "Dark" : {
+
+    },
+    "Dark Colors" : {
+
+    },
+    "Dark: %@" : {
 
     },
     "Dashboard" : {
@@ -4290,9 +4407,6 @@
 
     },
     "Each block that shows it becomes a link." : {
-
-    },
-    "Element" : {
 
     },
     "Enthusiasm level: over 9000…" : {
@@ -4820,6 +4934,9 @@
     "Generates recommended platforms, bios, content pillars, and a weekly calendar — saved with your site, never posted for you." : {
 
     },
+    "Get email at your own address, for example hello@%@." : {
+
+    },
     "GitHub" : {
 
     },
@@ -4912,6 +5029,9 @@
 
     },
     "Hard for search engines to list" : {
+
+    },
+    "Hard to read" : {
 
     },
     "Harden" : {
@@ -5204,6 +5324,9 @@
     "In the Cloudflare dashboard, go to Security ▸ Settings and filter by Bot traffic. Open AI Crawler and Agent access policies, choose an action for Search, Agents, and Training, turn on Enable Bot Preference Sync, and save." : {
 
     },
+    "In the folder %@" : {
+
+    },
     "In the Google Admin console, open Apps, then Google Workspace, then Gmail, then Authenticate email. Choose Generate new record, then copy the TXT record value. A new key can take up to 72 hours to appear." : {
 
     },
@@ -5462,6 +5585,9 @@
     "Keep the file on this Mac: Show Details names it and says how, then try again." : {
 
     },
+    "Keep the Free Address" : {
+
+    },
     "Keep this site's private copy on GitHub. You need a GitHub account." : {
 
     },
@@ -5519,6 +5645,9 @@
     "Language & Region…" : {
 
     },
+    "Language of “%@”" : {
+
+    },
     "Large" : {
 
     },
@@ -5542,6 +5671,9 @@
 
     },
     "Layout" : {
+
+    },
+    "Leads you through the steps that are left, one at a time" : {
 
     },
     "Learn more about Atmosphere" : {
@@ -5610,6 +5742,15 @@
     "Light" : {
 
     },
+    "Light and Dark Colors" : {
+
+    },
+    "Light Colors" : {
+
+    },
+    "Light: %@" : {
+
+    },
     "Likely cause: %@" : {
 
     },
@@ -5631,7 +5772,16 @@
     "Link copied" : {
 
     },
+    "Link title" : {
+
+    },
     "Link to" : {
+
+    },
+    "Link to a Page" : {
+
+    },
+    "Link to Another Site" : {
 
     },
     "Linked to a Fediverse follower" : {
@@ -5640,13 +5790,25 @@
     "Linked to a followed feed" : {
 
     },
+    "Links" : {
+
+    },
     "Links may be hard to read at small sizes" : {
+
+    },
+    "Links on cards" : {
 
     },
     "Links on cards may be hard to read at small sizes" : {
 
     },
     "Links on cards will be hard to read" : {
+
+    },
+    "Links on the page" : {
+
+    },
+    "Links on the page and on cards" : {
 
     },
     "Links to Other Sites" : {
@@ -5746,6 +5908,9 @@
     "Logs…" : {
 
     },
+    "Looking for a kind of website…" : {
+      "comment" : "New Site: shown while the owner's words are read."
+    },
     "Looking for a theme…" : {
       "comment" : "Theme chooser: shown while the description is read."
     },
@@ -5811,10 +5976,19 @@
     "Make Shorter" : {
       "comment" : "Block editor: suggests a shorter version of the selected text."
     },
+    "Make the page in the other language first, with Page ▸ New Page." : {
+
+    },
+    "Match a Logo…" : {
+      "comment" : "Theme chooser: button that lets the owner choose a picture of their logo, to find themes that fit it."
+    },
     "Match photos to the theme" : {
       "comment" : "Design Settings: a switch. On, the theme changes the colors of photos."
     },
     "MCP port" : {
+
+    },
+    "Menu" : {
 
     },
     "Moods" : {
@@ -5833,6 +6007,9 @@
 
     },
     "Move Field Up" : {
+
+    },
+    "Move in Menu" : {
 
     },
     "MTA-STS" : {
@@ -6036,6 +6213,12 @@
     "Narrow" : {
 
     },
+    "Navigation Menu" : {
+
+    },
+    "Navigation Menu…" : {
+
+    },
     "Never, I do it myself" : {
 
     },
@@ -6060,6 +6243,9 @@
     "Name Your Community" : {
 
     },
+    "Name Your Website" : {
+
+    },
     "Names to spell exactly: %@" : {
 
     },
@@ -6067,6 +6253,9 @@
 
     },
     "Navigation" : {
+
+    },
+    "Needs an address first" : {
 
     },
     "Needs an address first." : {
@@ -6199,6 +6388,12 @@
 
     },
     "No kind of website matches your search. Try another word." : {
+
+    },
+    "No links yet. Add one below." : {
+
+    },
+    "No Other Pages" : {
 
     },
     "No password on this Mac" : {
@@ -6768,6 +6963,9 @@
     "Opening GitHub…" : {
 
     },
+    "Opens" : {
+
+    },
     "Opens %@" : {
 
     },
@@ -6844,6 +7042,9 @@
 
     },
     "Overview of the whole graph — click to jump to a node" : {
+
+    },
+    "Page or web address" : {
 
     },
     "Pages with this form show nothing in its place after the next publish. The messages that you have stay in Form Messages." : {
@@ -7192,6 +7393,9 @@
     "Publish My Newer Changes" : {
 
     },
+    "Publish One More Time" : {
+
+    },
     "Publish Post" : {
 
     },
@@ -7375,6 +7579,9 @@
     "Put the posts of an old account on your site" : {
 
     },
+    "Put Your Website Online" : {
+
+    },
     "Puts your website online" : {
 
     },
@@ -7407,6 +7614,12 @@
     },
     "Receive Messages" : {
 
+    },
+    "Remove from Menu" : {
+
+    },
+    "Remove Logo" : {
+      "comment" : "Theme chooser: button that forgets the owner's logo."
     },
     "Renew %@ automatically every year?" : {
 
@@ -7836,8 +8049,17 @@
     "Runs one read-only check of the live preview in Safari — console errors, failed network requests, a page-content summary, and a screenshot. It never changes your site." : {
 
     },
+    "Same as main color" : {
+
+    },
+    "Say it in your own words, such as “I tune pianos”" : {
+      "comment" : "New Site: the field under “What is your website for?”. It finds a kind of website by name or by a description."
+    },
     "Search or describe a theme, such as “an old library in green”" : {
       "comment" : "Theme chooser: the field over the pictures of the themes. It finds a theme by name or by a description."
+    },
+    "Search pages" : {
+
     },
     "Second choice" : {
 
@@ -7866,6 +8088,15 @@
     "Sample Output" : {
 
     },
+    "Secondary text on cards" : {
+
+    },
+    "Secondary text on the page" : {
+
+    },
+    "Secondary text on the page and on cards" : {
+
+    },
     "See Cloudflare's current prices" : {
 
     },
@@ -7887,6 +8118,9 @@
     "Show" : {
 
     },
+    "Show Details names the comment that the layout needs." : {
+
+    },
     "Show General Help" : {
 
     },
@@ -7895,6 +8129,9 @@
     },
     "Shown under the question" : {
 
+    },
+    "Show the themes in their own colors again" : {
+      "comment" : "Theme chooser: tooltip of the button that removes the logo."
     },
     "Shows the phone number, and lets you make it public." : {
 
@@ -7940,6 +8177,9 @@
     },
     "Street" : {
 
+    },
+    "Suggested kind of website: %@" : {
+      "comment" : "New Site: VoiceOver says it when a kind for the owner's words is found. The value is the kind's name."
     },
     "Suggested theme: %@" : {
       "comment" : "Theme chooser: VoiceOver says it when a theme for the owner's description is found. The value is the theme's name."
@@ -8227,6 +8467,9 @@
 
     },
     "Set up email" : {
+
+    },
+    "Set Up Email" : {
 
     },
     "Sets a display name just for Anglesite. Leave blank to use the site's built-in name." : {
@@ -8892,6 +9135,15 @@
     "Teaching the baby to dance…" : {
       "comment" : "Joke: an animation of a dancing baby, 1996."
     },
+    "Text on cards" : {
+
+    },
+    "Text on the page" : {
+
+    },
+    "Text on the page and on cards" : {
+
+    },
     "Text size" : {
 
     },
@@ -8919,13 +9171,28 @@
     "The cost of AI Search depends on how many questions readers ask and how much content your site has." : {
 
     },
+    "The dark color did not change." : {
+
+    },
     "The file has personal details of your visitors. Anglesite doesn't delete it later." : {
 
     },
     "The help then has examples for your kind of website. Your pages don't change." : {
 
     },
+    "The link to %@ has no title." : {
+
+    },
+    "The link “%@” doesn't open anything yet." : {
+
+    },
     "The log has no lines yet." : {
+
+    },
+    "The menu of your old site isn't in the new one." : {
+
+    },
+    "The menu on your site is unchanged." : {
 
     },
     "The messages are still here. Choose another place and try again." : {
@@ -8938,6 +9205,9 @@
       "comment" : "Block editor notice, also read by VoiceOver: the owner pasted a table, and each of its rows is a line of text now."
     },
     "The title is too long. This collection takes %lld characters at most." : {
+
+    },
+    "Theme: %@" : {
 
     },
     "These features stop until you turn them on for this site: %@." : {
@@ -8961,10 +9231,19 @@
     "This form has no fields, so the site doesn't show it." : {
 
     },
+    "This looks like the logo of a well-known brand, so Anglesite doesn't match a theme to it. Choose any theme below." : {
+      "comment" : "Theme chooser: shown instead of suggestions for a famous company's logo."
+    },
     "This is a page of your own site. Add a link to it instead." : {
 
     },
     "This isn't an address or an embed code. Copy it again from the service." : {
+
+    },
+    "This page is no longer in your site." : {
+
+    },
+    "This page sets its own language." : {
 
     },
     "This site already keeps its history somewhere Anglesite doesn't know." : {
@@ -8985,6 +9264,9 @@
     "This site's files changed after Anglesite asked, so it didn't add the server code." : {
 
     },
+    "This site's header is your own, so the menu shows beside what is in it." : {
+
+    },
     "title, section" : {
       "comment" : "Block editor / menu: other words that find Heading 2. Give the words an owner may type in your language, with commas."
     },
@@ -8992,6 +9274,9 @@
 
     },
     "To ask other servers to delete those copies, first run tootctl self-destruct, or ask your host to do it. It deletes every account on your old server, and you can't undo it. Keep the server on until it is done." : {
+
+    },
+    "To do a step that you skipped, choose View ▸ Show Setup Tasks." : {
 
     },
     "To keep your public posts online, choose Website ▸ Keep Old Mastodon Posts…, and add that archive to your site." : {
@@ -9006,7 +9291,13 @@
     "Translating to 1337 5p34k…" : {
       "comment" : "Joke: “leet speak”, which writes letters as digits."
     },
+    "Translations" : {
+
+    },
     "Try again in a few minutes, or use GitHub under Other Options. Show Details has Cloudflare's reason." : {
+
+    },
+    "Try another background." : {
 
     },
     "TTL" : {
@@ -9684,6 +9975,9 @@
     "Title" : {
 
     },
+    "Title and Language" : {
+
+    },
     "Title, description, and body can't be edited for this page type yet." : {
 
     },
@@ -9848,6 +10142,9 @@
 
     },
     "Use a color such as #1a2b3c." : {
+
+    },
+    "Use a Dark Version" : {
 
     },
     "Use a design file" : {
@@ -10027,6 +10324,9 @@
     "Use the exported file below instead." : {
 
     },
+    "Use the Theme's Colors" : {
+
+    },
     "Use this domain as your Bluesky handle" : {
 
     },
@@ -10105,6 +10405,9 @@
     "Visitors already see curly quotes and proper dashes, because your site fixes punctuation when it's published. Fix Punctuation changes your file too, so it matches what visitors see." : {
 
     },
+    "Visitors and search engines see the title. Screen readers use the language to read your pages correctly." : {
+
+    },
     "Visitors can only reach it if they already know its address." : {
 
     },
@@ -10114,7 +10417,13 @@
     "Visitors get a link, because your site can't show %@ yet." : {
 
     },
+    "Visitors see a link to each language at the top of the page, and search engines show each person the page in their language." : {
+
+    },
     "Visitors see the last version you published. New changes won't be published until you resume." : {
+
+    },
+    "Visitors see these links at the top of every page. A press on a folder's title opens its links." : {
 
     },
     "Visitors see this version now." : {
@@ -10336,13 +10645,16 @@
     "Will activate on next publish." : {
 
     },
-    "With the colors that you described" : {
-      "comment" : "Theme chooser: VoiceOver says it for a theme that has the colors from the owner's description."
+    "With your colors" : {
+      "comment" : "Theme chooser: VoiceOver says it for a theme that has the colors from the owner's description or logo."
     },
     "Without it, mail sent to your address doesn't arrive." : {
 
     },
     "Without it, more of your mail goes to spam folders." : {
+
+    },
+    "Words on buttons" : {
 
     },
     "Words or phrases to avoid" : {
@@ -10480,6 +10792,12 @@
     "You signed in, but %@ still doesn't show you this feed." : {
 
     },
+    "Your pages are unchanged." : {
+
+    },
+    "Your site has a layout of its own, so its pages don't show links to other languages. Search engines still find them in the site map." : {
+
+    },
     "You've used today's free Workers AI amount." : {
 
     },
@@ -10524,6 +10842,9 @@
     },
     "Your GitHub account already has a repository with this site's name." : {
 
+    },
+    "Your logo" : {
+      "comment" : "Theme chooser: VoiceOver label of the small picture of the owner's logo."
     },
     "Your Mac doesn't have enough free space for the screening model (%@)." : {
 
@@ -10628,6 +10949,9 @@
     "Your latest changes will go live when your Mac is back online." : {
 
     },
+    "Your license tells visitors how they may reuse your content. \"All rights reserved\" means that they must ask you first." : {
+
+    },
     "Your list is unchanged." : {
 
     },
@@ -10638,6 +10962,9 @@
 
     },
     "Your live site doesn't recognize this Mac." : {
+
+    },
+    "Your menu doesn't have these links, because the new site doesn't have their pages: %@." : {
 
     },
     "Your new address" : {
@@ -10865,7 +11192,25 @@
     "Your theme wasn't fully applied, so parts of the site use the default look." : {
 
     },
+    "Your website" : {
+
+    },
     "Your website belongs to you. It’s stored on your Mac, and you can take it anywhere." : {
+
+    },
+    "Your website is online. You can connect a domain that you have, or buy one. Before you buy one, Anglesite shows the price and asks you." : {
+
+    },
+    "Your Website Is Set Up" : {
+
+    },
+    "Your website is stored in your own Cloudflare account. The free plan is enough to start." : {
+
+    },
+    "Your website isn't at its new address yet. Publish it again to put it there." : {
+
+    },
+    "Your website isn't ready to publish yet. Wait until the preview shows it." : {
 
     },
     "Your website was created with warnings. You can open it anyway and fix it from the website window." : {
@@ -10881,6 +11226,9 @@
 
     },
     "Your website's own design file was kept, with its colors and fonts updated." : {
+
+    },
+    "Your website's style sheet has no dark mode. Visitors see these colors at all times." : {
 
     },
     "Your writers keep signing in to your EmDash site as they do now. Its articles stay in EmDash, and the website shows them with the design you choose here, starting the first time you publish it." : {
@@ -11078,6 +11426,19 @@
     },
     "—" : {
 
+    },
+    "“%@” sets its own language, so Anglesite can't change it here." : {
+
+    },
+    "“%@” is already the page in %@. Disconnect it first, or choose another language." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "“%1$@” is already the page in %2$@. Disconnect it first, or choose another language."
+          }
+        }
+      }
     },
     "“%@”\n\nbecomes\n\n“%@”" : {
       "localizations" : {

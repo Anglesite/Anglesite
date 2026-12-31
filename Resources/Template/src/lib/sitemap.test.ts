@@ -56,6 +56,19 @@ test("renderSitemap escapes XML metacharacters in a loc", async () => {
   assert.match(xml, /<loc>https:\/\/example\.com\/notes\/a&amp;b\/<\/loc>/);
 });
 
+test("renderSitemap lists a page's languages, and names their namespace only then (#2947)", async () => {
+  const alternates = [
+    { hreflang: "en", href: "https://example.com/a&b/" },
+    { hreflang: "x-default", href: "https://example.com/a&b/" },
+  ];
+  const xml = await renderSitemap([{ loc: "https://example.com/a&b/", alternates }]).text();
+  assert.match(xml, /<urlset [^>]*xmlns:xhtml="http:\/\/www\.w3\.org\/1999\/xhtml">/);
+  assert.match(xml, /<\/loc>\n    <xhtml:link rel="alternate" hreflang="en" href="https:\/\/example\.com\/a&amp;b\/"\/>\n/);
+  assert.match(xml, /hreflang="x-default"[^\n]*\n  <\/url>/);
+  const plain = await renderSitemap([{ loc: "https://example.com/", alternates: [] }]).text();
+  assert.equal(plain.includes("xhtml"), false);
+});
+
 test("renderSitemap serves application/xml", () => {
   const response = renderSitemap([{ loc: "https://example.com/" }]);
   assert.equal(response.headers.get("Content-Type"), "application/xml; charset=utf-8");

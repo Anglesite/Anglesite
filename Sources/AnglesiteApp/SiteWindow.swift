@@ -1260,6 +1260,7 @@ struct SiteWindow: View {
         // the stub backend, not a real git-dirty state — see `WindowEditedStateBridge`'s doc comment.
         .background(WindowEditedStateBridge(isEdited: model.preview.wysiwygCanvas?.hasUncommittedOps ?? false))
         .background(WindowSheetBridge(model: model))
+        .modifier(SetupWizardSheet(model: model))
         // Leading title, free center — the document-style layout (Pages/Freeform). No `.principal`
         // item occupies that center anymore: Editor/Graph/Cleanup are drill-in takeovers reached
         // by opening a file or a Website-menu command, not a toolbar-centered mode switch.
@@ -1570,6 +1571,9 @@ struct SiteWindow: View {
         .sheet(isPresented: $bindableModel.qrCodes.sheetPresented) {
             QRCodeSheetView(model: model.qrCodes)
         }
+        .sheet(item: Bindable(model.translations).adding) { page in
+            AddTranslationSheet(model: model.translations, page: page)
+        }
         .sheet(isPresented: Bindable(model.domainTools).aiSearch.sheetPresented) {
             AISearchSheetView(model: model.domainTools.aiSearch, sourceDirectory: site.sourceDirectory)
         }
@@ -1612,7 +1616,7 @@ struct SiteWindow: View {
         .sheet(isPresented: Bindable(model.domainTools).domain.sheetPresented, onDismiss: { model.domainTools.domainSheetDidClose() }) {
             DomainSheetView(model: model.domainTools.domain)
         }
-        .sheet(isPresented: Bindable(model.domainTools).connectDomain.sheetPresented, onDismiss: { model.domainTools.connectDomainSheetDidClose() }) {
+        .sheet(isPresented: Bindable(model.domainTools).connectDomain.sheetPresented, onDismiss: { model.connectDomainSheetDidClose() }) {
             ConnectDomainSheetView(model: model.domainTools.connectDomain)
         }
         .sheet(isPresented: Bindable(model.social).mastodonMove.isPresented) {
@@ -1621,7 +1625,7 @@ struct SiteWindow: View {
         .sheet(isPresented: Bindable(model.social).oldPosts.isPresented) {
             OldPostsSheetView(model: model.social.oldPosts)
         }
-        .sheet(isPresented: Bindable(model.domainTools).buyDomain.sheetPresented) {
+        .sheet(isPresented: Bindable(model.domainTools).buyDomain.sheetPresented, onDismiss: { model.setupStepDidFinish(.connectDomain) }) {
             BuyDomainSheetView(model: model.domainTools.buyDomain)
         }
         .sheet(isPresented: $bindableModel.publish.sheetPresented) {
@@ -1816,7 +1820,7 @@ struct SiteWindow: View {
         .sheet(item: Bindable(model.assistants).repurposeModel) { repurposeModel in
             RepurposeView(model: repurposeModel)
         }
-        .sheet(item: Bindable(model.domainTools).emailSetupModel) { setupModel in
+        .sheet(item: Bindable(model.domainTools).emailSetupModel, onDismiss: { model.setupStepDidFinish(.email) }) { setupModel in
             EmailSetupSheetView(model: setupModel, onDone: { model.domainTools.emailSetupModel = nil })
         }
         .sheet(item: Bindable(model.assistants).experimentStatsModel) { statsModel in
@@ -2116,6 +2120,7 @@ struct SiteWindow: View {
                     canvasWebView: componentCanvasWebView,
                     previewBaseURL: model.preview.readyURL,
                     onRetrySave: { Task { await model.saveAllEdits() } },
+                    translations: model.translations,
                     tab: $siteInspectorTab
                 )
             }

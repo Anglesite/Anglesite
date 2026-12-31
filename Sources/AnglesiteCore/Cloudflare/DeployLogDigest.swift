@@ -36,6 +36,9 @@ public enum DeployLogDigest {
         if trimmed.hasPrefix("✓ ") { return true }                 // Vite "✓ N modules transformed"
         if trimmed.lowercased().hasPrefix("vite v") { return true } // Vite banner
         if trimmed.lowercased().hasPrefix("transforming") { return true }
+        // `sha256sum`'s list of the app's own scripts, which the publish checks first. A summary once
+        // named a file from this list as the cause of a failure that had nothing to do with it.
+        if trimmed.range(of: #"^[0-9a-f]{64} [ *]\S"#, options: .regularExpression) != nil { return true }
         return false
     }
 

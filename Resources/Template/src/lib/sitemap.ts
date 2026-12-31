@@ -13,6 +13,8 @@ export interface SitemapUrl {
   loc: string;
   /** When the page last changed; omitted from the output when absent. */
   lastmod?: Date;
+  /** The page in each of its languages, itself included, with absolute URLs (#2947). */
+  alternates?: { hreflang: string; href: string }[];
 }
 
 /** One routed content entry, in the shape `sitemap-data.ts` reads out of `astro:content`. */
@@ -107,11 +109,17 @@ export function renderSitemap(urls: SitemapUrl[]): Response {
   const entries = urls
     .map((url) => {
       const lastmod = url.lastmod ? `\n    <lastmod>${url.lastmod.toISOString()}</lastmod>` : "";
-      return `  <url>\n    <loc>${escapeXml(url.loc)}</loc>${lastmod}\n  </url>`;
+      const alternates = (url.alternates ?? [])
+        .map(({ hreflang, href }) =>
+          `\n    <xhtml:link rel="alternate" hreflang="${escapeXml(hreflang)}" href="${escapeXml(href)}"/>`)
+        .join("");
+      return `  <url>\n    <loc>${escapeXml(url.loc)}</loc>${lastmod}${alternates}\n  </url>`;
     })
     .join("\n");
+  // The second namespace only where it is used, so that a site with no translations keeps its file.
+  const xhtml = urls.some((url) => url.alternates?.length) ? ' xmlns:xhtml="http://www.w3.org/1999/xhtml"' : "";
   const xml = `<?xml version="1.0" encoding="utf-8"?>
-<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
+<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9"${xhtml}>
 ${entries}
 </urlset>
 `;

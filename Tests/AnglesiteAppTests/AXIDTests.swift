@@ -47,6 +47,8 @@ struct AXIDTests {
     /// them.
     @Test func settingsIdentifiersAreFrozen() {
         #expect(AXID.settingsTabs == "settings.tabs")
+        #expect(AXID.settingsMenuList == "settings.menu.list")
+        #expect(AXID.settingsMenuAdd == "settings.menu.add")
         #expect(AXID.settingsWorkersLogs == "settings.workers.logs")
         #expect(AXID.settingsWorkersAnalytics == "settings.workers.analytics")
         #expect(AXID.settingsWorkersIssues == "settings.workers.issues")

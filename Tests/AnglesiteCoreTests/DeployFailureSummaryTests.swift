@@ -3,13 +3,13 @@ import Testing
 @testable import AnglesiteCore
 
 @Suite struct DeployFailureSummaryTests {
-    @Test func noopSummarizerReturnsNil() async {
-        let summarizer = NoopDeploySummarizer()
-        let result = await summarizer.summarize(
-            failureLog: "anything",
-            siteID: "s",
-            siteDirectory: URL(fileURLWithPath: "/tmp/s")
-        )
+    @Test func noopSummarizerReturnsNil() async throws {
+        let request = try #require(DeployFailureSummaryRequest(
+            reason: "npm run build failed (exit 1)", exitCode: 1,
+            log: [.init(id: 1, timestamp: Date(), source: "deploy:s:build", stream: .stderr, text: "[ERROR] anything")],
+            siteID: "s"))
+        let result = await NoopDeploySummarizer().summarize(
+            request, siteID: "s", siteDirectory: URL(fileURLWithPath: "/tmp/s"))
         #expect(result == nil)
     }
 

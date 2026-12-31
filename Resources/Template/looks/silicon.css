@@ -219,6 +219,15 @@
       grid-column: 2;
     }
 
+    /* The links to a page's translations are one more row, above the page. */
+    &:has(> .language-links) {
+      grid-template-rows: auto 1fr auto auto;
+
+      > .site-header {
+        grid-row-end: 5;
+      }
+    }
+
     > .site-header {
       grid-column: 1;
       grid-row: 1 / 4;

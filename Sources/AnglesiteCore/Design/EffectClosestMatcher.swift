@@ -102,7 +102,8 @@ extension EffectClosestMatcher {
     /// - Parameters:
     ///   - siteID: The site that the request is for.
     ///   - siteDirectory: Its source folder.
-    public static func onDeviceChooser(siteID: String, siteDirectory: URL) -> Chooser? {
+    ///   - imageURL: A picture that each question is about.
+    public static func onDeviceChooser(siteID: String, siteDirectory: URL, imageURL: URL? = nil) -> Chooser? {
         guard AssistantSwitch.isOn(), case .available = SystemLanguageModel.default.availability else { return nil }
         let context = AssistantContext(siteID: siteID, siteDirectory: siteDirectory)
         return { prompt, options, limit in
@@ -111,7 +112,7 @@ extension EffectClosestMatcher {
             // keystroke, so the request runs to its end and the late answer is dropped.
             try await Task {
                 try await FoundationModelAssistant(tier: .onDevice)
-                    .choose(from: options, limit: limit, prompt: prompt, context: context)
+                    .choose(from: options, limit: limit, prompt: prompt, imageURL: imageURL, context: context)
             }.value
         }
     }
@@ -133,6 +134,7 @@ extension EffectClosestMatcher {
     /// - Parameters:
     ///   - siteID: Unused.
     ///   - siteDirectory: Unused.
-    public static func onDeviceChooser(siteID: String, siteDirectory: URL) -> Chooser? { nil }
+    ///   - imageURL: Unused.
+    public static func onDeviceChooser(siteID: String, siteDirectory: URL, imageURL: URL? = nil) -> Chooser? { nil }
 }
 #endif

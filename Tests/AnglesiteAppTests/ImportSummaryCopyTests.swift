@@ -78,4 +78,23 @@ struct ImportSummaryCopyTests {
         #expect(!alert.text.contains("unparseable"))
         #expect(alert.detail == "https://old.example/p: unparseable")
     }
+
+    @Test("a menu link without its page is named, and the import is still complete")
+    func menuLinksLeftOut() {
+        var report = Self.report(writeProblems: [])
+        report.menuLinksLeftOut = ["Shop"]
+        let alert = ImportSummaryCopy.alert(for: report)
+        #expect(alert.title == String(localized: "Import complete"))
+        #expect(alert.text.contains("the new site doesn't have their pages: Shop."))
+        #expect(alert.detail == nil)
+    }
+
+    @Test("a menu that wasn't saved is a problem")
+    func menuNotSaved() {
+        let problem = ImportProblem(sourceURL: SiteMenuStore.path, message: "Could not write the menu: x", kind: .menuNotSaved)
+        let alert = ImportSummaryCopy.alert(for: Self.report(writeProblems: [problem]))
+        #expect(alert.title == String(localized: "Import finished with problems"))
+        #expect(alert.text.contains(String(localized: "The menu of your old site isn't in the new one.")))
+        #expect(!alert.text.contains("post couldn't be saved"))
+    }
 }

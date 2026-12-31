@@ -38,6 +38,9 @@ struct PageCommands: Commands {
             // #2556: a branded QR code for the page in the preview, pointing at its public URL.
             Button("QR Code for This Page…") { model?.openQRCodeForCurrentPage() }
                 .disabled(model?.canMakeQRCode != true)
+            // #2947: the page in the inspector and the same page in another language.
+            Button("Add Translation…") { model?.addTranslation() }
+                .disabled(model?.translatablePage == nil)
 
             Divider()
 

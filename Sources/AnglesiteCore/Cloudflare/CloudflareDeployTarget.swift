@@ -241,7 +241,12 @@ public struct CloudflareDeployTarget: DeployTarget {
             if Task.isCancelled {
                 return .failed(reason: "cf deploy was terminated", exitCode: nil)
             }
-            return .failed(reason: deployResult.output.isEmpty ? "cf deploy was terminated" : deployResult.output, exitCode: nil)
+            // Lost contact with a running `cf deploy`: nobody knows whether the new version is live.
+            if deployResult.output.isEmpty { return .failed(reason: "cf deploy was terminated", exitCode: nil) }
+            if deployResult.output.hasPrefix(DeployStepResult.lostContactReason) {
+                return .failed(reason: "cf deploy was terminated: \(deployResult.output)", exitCode: nil)
+            }
+            return .failed(reason: deployResult.output, exitCode: nil)
         }
         if let reason = CloudflareInvocation.stopReason(exitCode: code, output: deployResult.output) {
             return .failed(reason: reason, exitCode: code)
