@@ -701,7 +701,7 @@ public enum IntegrationCatalog {
     static let inbox = IntegrationDescriptor(
         id: .inbox,
         displayName: "Inbox",
-        summary: "Review and curate visitor messages through a built-in admin UI (Keystatic).",
+        summary: "Keep notes about messages and questions in a built-in admin UI (Keystatic).",
         providers: [],
         fields: [],
         operations: [

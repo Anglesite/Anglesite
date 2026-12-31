@@ -1465,7 +1465,7 @@ struct PlistEditorView: View {
                         StatusLabel(inboxForwardEmailError, tone: .danger)
                             .font(.caption)
                     }
-                    Text("Optional — also sends each submission to this address by email. Leave blank to keep submissions only in your site's inbox.")
+                    Text("Optional — also sends each submission to this address by email. Leave blank to keep submissions only in Form Messages.")
                         .font(.caption)
                         .foregroundStyle(.secondary)
                         .fixedSize(horizontal: false, vertical: true)

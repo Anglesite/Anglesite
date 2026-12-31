@@ -8,14 +8,13 @@ import FoundationNetworking
 /// Cloudflare Workers KV client for the #587 runtime-inbox-capture staging store. The per-site
 /// Worker (`Resources/Template/worker/worker.ts`) stages visitor submissions under `inbox:<id>`
 /// keys in the `INBOX_KV` namespace; this is the app-side counterpart that lists, reads, and
-/// clears those staged entries once they've been committed into the site's git working copy
-/// (`InboxSubmissionSync`). Follows the same injectable-transport DI pattern as
+/// clears those staged entries once they are in the site's `Config/` (`InboxSubmissionSync`). Follows the same injectable-transport DI pattern as
 /// `HTTPCloudflareClient`/`CloudflareCapabilityProber` — no Keychain coupling, token passed in
 /// at init.
 public struct InboxKVClient: Sendable {
     /// A visitor submission as staged by the Worker (`worker.ts`'s `handleInbox`) — field names
     /// and shape must match exactly, since the Worker is the writer and this is the reader.
-    public struct Submission: Sendable, Equatable, Decodable {
+    public struct Submission: Sendable, Equatable, Identifiable, Codable {
         /// Worker-assigned unique id — also the KV key suffix (`inbox:<id>`), which is what
         /// ``InboxKVClient/deleteSubmission(id:)`` reconstructs to clear the entry.
         public let id: String
@@ -26,9 +25,8 @@ public struct InboxKVClient: Sendable {
         public let from: String
         /// Visitor-supplied message body, exactly as staged.
         public let message: String
-        /// Timestamp string as the Worker wrote it. Kept as a string deliberately: it
-        /// round-trips into content front matter rather than being computed on, and parsing it
-        /// here would only add a failure mode.
+        /// Timestamp string as the Worker wrote it. Kept as a string deliberately: it goes into
+        /// the message's file as it is, and parsing it here would only add a failure mode.
         public let receivedAt: String
 
         /// Memberwise initializer, mainly for tests and previews — production values are

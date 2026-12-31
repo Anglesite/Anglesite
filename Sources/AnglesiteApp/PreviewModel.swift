@@ -473,13 +473,12 @@ final class PreviewModel {
             await EditRouterRegistry.shared.register(router, for: siteID)
             await PageModelClientRegistry.shared.register(pageModelClient, for: siteID)
             await runtime.start(siteID: siteID, siteDirectory: siteDirectory)
-            // #587: pull any visitor submissions staged since the site was last open and commit
-            // them into the git working copy. No-ops for sites without inbox capture configured
+            // #587: move the messages that visitors sent since the site was last open to `Config/`,
+            // outside git. No-ops for sites without inbox capture configured
             // (SiteSettings.inboxCapture{AccountID,KVNamespaceID} unset).
             let configDirectory = siteDirectory.deletingLastPathComponent()
                 .appendingPathComponent("Config", isDirectory: true)
-            _ = await InboxSubmissionSync.pullAndCommitIfConfigured(
-                siteDirectory: siteDirectory, configDirectory: configDirectory)
+            _ = await InboxSubmissionSync.pullIfConfigured(configDirectory: configDirectory)
             // #362: pull the webmention Worker's verified inbox from D1 and snapshot it into the
             // git working copy. No-ops for sites without a provisioned D1 database
             // (SiteSettings.provisionedWorkerResources.d1DatabaseID unset). #2059: when a Kev
