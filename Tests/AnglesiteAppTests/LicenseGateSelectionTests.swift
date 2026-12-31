@@ -100,7 +100,7 @@ struct LicenseGateSelectionTests {
     @Test("aiInterpretationLabel gives every case a distinct, non-empty label")
     @MainActor
     func aiInterpretationLabelsAreDistinct() {
-        let view = LicenseGateSheetView(model: DeployModel())
+        let view = LicenseChoiceTable(selection: .constant(.init()))
         let cases = LicenseCatalog.AIInterpretation.allCases
         let labels = cases.map { view.aiInterpretationLabel($0) }
         for label in labels {
@@ -121,7 +121,7 @@ struct LicenseGateSelectionTests {
         // with no matching `case` in `permitsSummary(for:)`'s switch falls through to `default:
         // return LocalizedStringKey(entry.name)`, silently repeating the license name in the
         // Permits column instead of describing what the license actually permits.
-        let view = LicenseGateSheetView(model: DeployModel())
+        let view = LicenseChoiceTable(selection: .constant(.init()))
         for entry in LicenseCatalog.entries {
             let summary = view.permitsSummary(for: entry)
             #expect(

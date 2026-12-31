@@ -10,10 +10,10 @@ import FoundationNetworking
 
 @Suite("The publish sequence")
 struct PublishSequenceTests {
-    private struct Offline: Error {}
+    struct Offline: Error {}
 
     /// A site on disk, and everything a publish of it would reach outside this process.
-    private struct Fixture {
+    struct Fixture {
         let directory: URL
         let executor: EmDashDeployTargetTests.FakeExecutor
         /// The addresses that the hub was told about.
@@ -61,13 +61,18 @@ struct PublishSequenceTests {
                 conformance: { .init(packages: [:]) })
         }
 
-        /// - Parameter whileRunning: Called after the publish has read the site's settings, and before
-        ///   it uploads.
+        /// - Parameters:
+        ///   - keys: Makes the site's Fediverse keys.
+        ///   - whileRunning: Called after the publish has read the site's settings, and before it uploads.
         func publish(
-            name: String = "News", to otherHost: (any DeployTarget)? = nil, whileRunning: @escaping @Sendable () throws -> Void = {}
+            name: String = "News", to otherHost: (any DeployTarget)? = nil,
+            keys: @escaping SocialWorkerProvisionCommand.KeyPairSource = { _ in
+                .init(privateKeyPem: "private", publicKeyPem: "public", publishToken: "token")
+            },
+            whileRunning: @escaping @Sendable () throws -> Void = {}
         ) async -> PublishSequence.Outcome {
             var sequence = sequence
-            sequence.activityPubKeys = { _ in .init(privateKeyPem: "private", publicKeyPem: "public", publishToken: "token") }
+            sequence.activityPubKeys = keys
             return await sequence.publish(
                 .init(id: "s", name: name, sourceDirectory: source, configDirectory: config, ownerIsPresent: false),
                 to: otherHost ?? CloudflareDeployTarget(
@@ -82,13 +87,13 @@ struct PublishSequenceTests {
         func remove() { try? FileManager.default.removeItem(at: directory) }
     }
 
-    private final class Requests: Sendable {
+    final class Requests: Sendable {
         private let urls = Mutex<[String]>([])
         var all: [String] { urls.withLock { $0 } }
         func add(_ url: String?) { if let url { urls.withLock { $0.append(url) } } }
     }
 
-    private static func worker(_ id: String, kv: Bool = false, routes: [WorkerRouteClaim]? = nil) -> WorkerDescriptor {
+    static func worker(_ id: String, kv: Bool = false, routes: [WorkerRouteClaim]? = nil) -> WorkerDescriptor {
         WorkerDescriptor(
             id: id, displayName: id, description: "", group: "social", binding: .settingsActivated,
             resources: .init(needsD1: true, needsKV: kv, needsR2: false), routes: routes)

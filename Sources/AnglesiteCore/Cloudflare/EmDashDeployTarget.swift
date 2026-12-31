@@ -298,9 +298,7 @@ public actor EmDashDeployTarget: DeployTarget {
     static func secretNames(in listed: DeployStepResult) -> (names: Set<String>, failure: DeployCommand.Result?) {
         guard listed.exitCode == 0 else {
             if isWorkerNotFound(listed.output) { return ([], nil) }
-            return ([], .failed(
-                reason: listed.output.isEmpty ? "couldn't read the names of the Worker's secrets" : listed.output,
-                exitCode: listed.exitCode))
+            return ([], .failed(reason: listed.cloudflareSetupFailureReason, exitCode: listed.exitCode))
         }
         guard let secrets = jsonArray(in: listed.output) else {
             return ([], .failed(reason: "couldn't read the names of the Worker's secrets: \(listed.output)", exitCode: 0))
@@ -443,7 +441,7 @@ public actor EmDashDeployTarget: DeployTarget {
         let result = await context.executor.run(
             step: step, siteDirectory: context.siteDirectory, environment: environment, source: source)
         guard let exitCode = result.exitCode, exitCode == 0 else {
-            var reason = result.output.isEmpty ? "cf exited with code \(String(describing: result.exitCode))" : result.output
+            var reason = result.cloudflareSetupFailureReason
             if accountUnresolved, Self.mentionsAccount(result.output) {
                 reason += "\n\n" + Self.accountHint
             }

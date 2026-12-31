@@ -225,6 +225,11 @@ public struct SiteSettings: Sendable, Codable, Equatable {
     /// mailbox. `nil` when nothing waits.
     public var pendingEmailForwarding: EmailForwardingSetup.Request?
 
+    /// The steps of the setup wizard that the owner answered with "keep it as it is" or "go on
+    /// without" (``SetupWizardStep`` raw values), so the wizard doesn't ask again. Strings, so a step
+    /// from a newer Anglesite doesn't make the file unreadable. `nil` until the first such answer.
+    public var answeredSetupSteps: Set<String>?
+
     /// Where and when the site last went live (#2212), from any successful publish, foreground or
     /// background. The site window's publish status shows it. `nil` until the first publish
     /// after this field existed.
@@ -303,6 +308,7 @@ public struct SiteSettings: Sendable, Codable, Equatable {
         workerIssuesRelay: WorkerIssuesRelayState? = nil,
         workerIssuesCloudflareCleanup: WorkerIssuesCloudflareAutomation? = nil,
         pendingEmailForwarding: EmailForwardingSetup.Request? = nil,
+        answeredSetupSteps: Set<String>? = nil,
         lastPublished: LastPublished? = nil,
         lastBlockedPublish: LastBlockedPublish? = nil
     ) {
@@ -339,6 +345,7 @@ public struct SiteSettings: Sendable, Codable, Equatable {
         self.workerIssuesRelay = workerIssuesRelay
         self.workerIssuesCloudflareCleanup = workerIssuesCloudflareCleanup
         self.pendingEmailForwarding = pendingEmailForwarding
+        self.answeredSetupSteps = answeredSetupSteps
         self.lastPublished = lastPublished
         self.lastBlockedPublish = lastBlockedPublish
     }
