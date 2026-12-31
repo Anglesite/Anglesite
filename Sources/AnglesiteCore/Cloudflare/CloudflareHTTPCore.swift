@@ -215,7 +215,7 @@ struct CloudflareHTTPCore: Sendable {
     /// endpoint (Registrar, URL Scanner, AI Search, Workers) needs this.
     func resolveAccountID(apiToken: String) async throws -> String {
         guard let accountID = try await firstAccountID(apiToken: apiToken) else {
-            throw CloudflareError.api(message: "no Cloudflare account visible to this token")
+            throw CloudflareError.api(message: CloudflareError.noAccountMessage)
         }
         return accountID
     }

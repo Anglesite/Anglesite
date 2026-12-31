@@ -129,7 +129,8 @@ struct OwnerFacingCopyTests {
     @Test("publish and build failures say what is safe")
     func operationSummariesSayWhatIsSafe() {
         for reason in ["npm run build failed (exit 1)", "cf deploy exited with code 1",
-                       "couldn't check the Worker name my-site: http(status: 500)"] {
+                       "couldn't check the Worker name my-site: http(status: 500)",
+                       "Cloudflare refused the saved sign-in: unauthorized"] {
             let summary = OwnerFacingCopy.operation(reason: reason, exitCode: 1).summary
             #expect(summary.contains("your edits are saved"), "no safe statement: \(summary)")
         }

@@ -68,6 +68,8 @@ struct OwnerPhrasingTests {
         ("cf deploy was terminated", .publishInterrupted),
         ("pre-deploy scan could not run: node missing", .safetyCheckUnavailable),
         ("couldn't read Cloudflare API token: keychain locked", .cloudflareSignInUnreadable),
+        ("Cloudflare refused the saved sign-in: unauthorized", .cloudflareSignInNeeded),
+        ("no CLOUDFLARE_API_TOKEN — add it in Settings, or set the env var", .cloudflareSignInNeeded),
         ("couldn't check the Worker name canceled-build: api(message: \"Cloudflare API token\")", .nameCheckUnavailable),
         ("audit canceled", .canceled),
         ("Worker name \"site\" is already in use on your Cloudflare account — rename it in the app and publish again.", .unknown),

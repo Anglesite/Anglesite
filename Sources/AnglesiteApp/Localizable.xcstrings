@@ -1953,6 +1953,9 @@
     "Anglesite manages named-bot blocking below. This site is also on Cloudflare — switch to Cloudflare if you'd rather its dashboard-managed Bot Preference Sync keep the blocklist current for you." : {
 
     },
+    "Anglesite needs you to sign in to Cloudflare. Nothing was published, and your edits are saved. Publish again to sign in." : {
+
+    },
     "Anglesite needs your Cloudflare sign-in. Sign in to Cloudflare in Settings ▸ Advanced, then try again." : {
 
     },
@@ -3789,6 +3792,9 @@
     "Create a website" : {
 
     },
+    "Create Account…" : {
+
+    },
     "Create one with **Add Site → Create New Site…**. If you already have one, use **Add Site → Import Existing Site…** for a folder, or **Add Site → Open Site…** for an `.anglesite` package." : {
 
     },
@@ -4039,6 +4045,9 @@
 
     },
     "Domain…" : {
+
+    },
+    "Don't have a Cloudflare account? Create one on Cloudflare's website. It's free. Then come back here and sign in." : {
 
     },
     "Don't use the address of your old server for a new Fediverse server. Anglesite doesn't stop your server or cancel its plan." : {
@@ -6487,6 +6496,9 @@
     "Opens both versions of %@ in Finder to compare before choosing" : {
 
     },
+    "Opens Cloudflare's website" : {
+
+    },
     "Opens the live log of the preview starting up." : {
 
     },
@@ -8750,6 +8762,9 @@
 
     },
     "The changes listed as applied are in place." : {
+
+    },
+    "The Cloudflare sign-in saved on this Mac doesn't work any more. Sign in again, and Anglesite publishes your site." : {
 
     },
     "The code didn't scan at its smallest print size. Try plain squares, turn off the logo, or remove the UTM tags." : {

@@ -152,6 +152,15 @@ struct SiteOperationsTests {
         #expect(dialog.contains("Sign in again in Settings ▸ Advanced"))
     }
 
+    @Test("a sign-in that Cloudflare refused asks the owner to sign in, without the technical reason")
+    func deployRefusedSignInDialog() {
+        let dialog = SiteOperations.dialog(
+            forDeploy: .failed(reason: "Cloudflare refused the saved sign-in: unauthorized", exitCode: nil))
+        #expect(dialog.contains("Nothing was published"))
+        #expect(dialog.hasSuffix("choose Publish Site to sign in."))
+        #expect(!dialog.contains("unauthorized"))
+    }
+
     @Test("an upload Cloudflare refused isn't reported in cf's words (#2616)")
     func deployRejectedDialog() {
         let dialog = SiteOperations.dialog(forDeploy: .failed(reason: "cf deploy exited with code 1", exitCode: 1))

@@ -154,6 +154,9 @@ public struct CloudflareDeployTarget: DeployTarget {
         case .unanswered(let name, let why):
             // `OwnerPhrasing.operationKind(for:)` knows this reason by its start.
             return .blocked(.failed(reason: "couldn't check the Worker name \(name): \(why)", exitCode: nil))
+        case .signInRefused(let why):
+            // `OwnerPhrasing.operationKind(for:)` knows this one by its start too.
+            return .blocked(.failed(reason: "Cloudflare refused the saved sign-in: \(why)", exitCode: nil))
         }
         if let drift = await Self.checkDomainConfigDrift(
             siteDirectory: siteDirectory, apiToken: token, domainConfigDriftSource: domainConfigDriftSource
@@ -506,6 +509,8 @@ public struct CloudflareDeployTarget: DeployTarget {
         case taken(name: String)
         /// Cloudflare didn't answer, so another Worker can have it.
         case unanswered(name: String, why: String)
+        /// Cloudflare doesn't accept the token, so only a new sign-in helps.
+        case signInRefused(why: String)
     }
 
     /// Checks whether the Worker name that this publish goes to collides with an existing Worker on the
@@ -543,7 +548,8 @@ public struct CloudflareDeployTarget: DeployTarget {
             let names = try await workerScriptNamesSource(apiToken)
             return names.contains(candidateName) ? .taken(name: candidateName) : .available
         } catch {
-            return .unanswered(name: candidateName, why: "\(error)")
+            return CloudflareError.isRefusedSignIn(error)
+                ? .signInRefused(why: "\(error)") : .unanswered(name: candidateName, why: "\(error)")
         }
     }
 

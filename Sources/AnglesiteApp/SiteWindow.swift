@@ -1477,7 +1477,9 @@ struct SiteWindow: View {
         }
         .sheet(isPresented: $bindableModel.deploy.tokenPromptPresented) {
             CloudflareOAuthSignInView(
-                reason: String(localized: "Publishing needs a one-time sign-in to your Cloudflare account."),
+                reason: model.deploy.replacesRefusedSignIn
+                    ? String(localized: "The Cloudflare sign-in saved on this Mac doesn't work any more. Sign in again, and Anglesite publishes your site.")
+                    : String(localized: "Publishing needs a one-time sign-in to your Cloudflare account."),
                 tokenVerification: model.deploy.tokenVerification,
                 signInHint: model.deploy.signInHint,
                 onSignIn: { model.deploy.beginSignInWithCloudflare() },

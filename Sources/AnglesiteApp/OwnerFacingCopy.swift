@@ -130,6 +130,8 @@ enum OwnerFacingCopy {
             return Failure(summary: String(localized: "Anglesite's safety check couldn't run, so nothing was published. Your edits are saved."), detail: detail)
         case .cloudflareSignInUnreadable:
             return Failure(summary: String(localized: "Anglesite couldn't read your Cloudflare sign-in. Your edits are saved. Sign in again in Settings ▸ Advanced."), detail: detail)
+        case .cloudflareSignInNeeded:
+            return Failure(summary: String(localized: "Anglesite needs you to sign in to Cloudflare. Nothing was published, and your edits are saved. Publish again to sign in."), detail: detail)
         case .canceled:
             return Failure(summary: String(localized: "Canceled."), detail: nil)
         case .unknown:

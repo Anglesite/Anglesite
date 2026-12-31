@@ -1269,6 +1269,75 @@ struct DeployModelTests {
         }
     }
 
+    /// A sign-in that Cloudflare always grants.
+    private func grantedSignIn() -> CloudflareOAuthSignIn {
+        let client = CloudflareOAuthClient(
+            scope: "workers_scripts",
+            discoveryURL: URL(string: "https://dash.cloudflare.com/.well-known/openid-configuration")!,
+            transport: { req in
+                let response = HTTPURLResponse(url: req.url!, statusCode: 200, httpVersion: nil, headerFields: nil)!
+                let body = req.url?.path == "/.well-known/openid-configuration"
+                    ? #"{"authorization_endpoint":"https://dash.cloudflare.com/oauth2/auth","token_endpoint":"https://dash.cloudflare.com/oauth2/token"}"#
+                    : #"{"access_token":"new-oauth-tok","token_type":"bearer","expires_in":3600,"refresh_token":"new-refresh"}"#
+                return (Data(body.utf8), response)
+            })
+        return CloudflareOAuthSignIn(client: client, present: { authorizeURL in
+            let state = URLComponents(url: authorizeURL, resolvingAgainstBaseURL: false)?
+                .queryItems?.first { $0.name == "state" }?.value ?? ""
+            return URL(string: "https://auth.anglesite.dwk.io/oauth-callback?code=auth-code&state=\(state)")!
+        })
+    }
+
+    @Test("a stored sign-in that Cloudflare refuses opens the sign-in, and the publish goes on after it", arguments: [true, false])
+    func refusedSignInAsksAgain(newSignInWorks: Bool) async throws {
+        let cfToken = await CloudflareAPITokenTestEnvironment.shared.claimClear()
+        defer { cfToken.release() }
+        let keychain = InMemorySecretStore()
+        try keychain.writeCloudflareToken("revoked")
+        let executor = GatedDeployExecutor()
+        let command = DeployCommand(
+            target: CloudflareDeployTarget(
+                tokenSource: { try keychain.readCloudflareOAuthCredential()?.accessToken ?? keychain.readCloudflareToken() },
+                workerScriptNamesSource: { token in
+                    guard newSignInWorks, token == "new-oauth-tok" else { throw CloudflareError.unauthorized }
+                    return []
+                }),
+            executor: executor)
+        let model = DeployModel(
+            command: command, logCenter: LogCenter(), keychain: keychain,
+            verifier: StubTokenVerifying(result: .success(CloudflareAccount(name: "Acme Co.", email: nil))),
+            oauthSignIn: grantedSignIn())
+        // The name check runs only for a site that has a name and was never published.
+        let directory = try makeLicenseGateSiteDirectory()
+        try LicensingStore(sourceDirectory: directory).save(LicensingPolicy(licenseChosen: true))
+        try "CF_PROJECT_NAME=my-site\n".write(
+            to: directory.appendingPathComponent(".site-config"), atomically: true, encoding: .utf8)
+
+        model.deploy(siteID: "s", siteDirectory: directory, configDirectory: directory, currentRoutes: [])
+        try await waitUntil("the sign-in to open") { model.tokenPromptPresented && !model.isRunning }
+        let saysWhy = model.replacesRefusedSignIn
+        #expect(saysWhy)
+        let drawerPresented = model.drawerPresented
+        #expect(!drawerPresented, "the owner gets the sign-in, not an error")
+        guard case .idle = model.phase else { Issue.record("expected .idle, got \(model.phase)"); return }
+
+        await model.signInWithCloudflare()
+        if newSignInWorks {
+            try await executor.waitUntilBuildIsParked()
+            await executor.resumeBuild()
+            try await waitUntil("the publish to finish after the sign-in") { !model.isRunning }
+            guard case .succeeded = model.phase else { Issue.record("expected .succeeded, got \(model.phase)"); return }
+        } else {
+            // A second sheet right after a sign-in would go around in circles.
+            try await waitUntil("the publish to fail") {
+                if case .failed = model.phase { return true }
+                return false
+            }
+            let asksAgain = model.tokenPromptPresented
+            #expect(!asksAgain)
+        }
+    }
+
     @Test("signInWithCloudflare keeps the sheet open with a message on failure")
     func signInFailureStaysOnSheet() async {
         let cfToken = await CloudflareAPITokenTestEnvironment.shared.claimClear()
