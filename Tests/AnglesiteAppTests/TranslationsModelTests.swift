@@ -205,6 +205,17 @@ struct TranslationsModelTests {
         }
     }
 
+    @Test("a deleted page whose language went with it is a row with its address")
+    func deletedPage() async throws {
+        try await withWindow(files: [hola.file: "---\ntitle: Hola\nlang: es\n---\n"]) { window in
+            await window.connect(about, to: hola)
+            try FileManager.default.removeItem(at: window.source.appendingPathComponent(hola.file))
+            await window.model.load(about)
+            #expect(window.model.rows.map(\.name) == ["/blog/hola/"])
+            #expect(window.model.rows.map(\.title) == [nil] && window.model.rows.map(\.obstacle) == [.missing])
+        }
+    }
+
     @Test("a file that can't be read is reported, and never replaced")
     func unreadable() async throws {
         try await withWindow(files: [PageTranslations.relativePath: "oops"]) { window in

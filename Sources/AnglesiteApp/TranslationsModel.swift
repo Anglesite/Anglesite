@@ -23,8 +23,10 @@ final class TranslationsModel {
     /// One row of the inspector: another language of the page.
     struct Row: Identifiable, Equatable {
         let path: String
-        let title: String
-        let languageName: String
+        /// `nil` when the row is named by its address already.
+        let title: String?
+        /// The language, or the address of a deleted page whose language went with it.
+        let name: String
         let obstacle: PageTranslationsEditor.Obstacle?
         var id: String { path }
     }
@@ -88,13 +90,16 @@ final class TranslationsModel {
         switch read {
         case .success(let translations):
             failure = nil
-            let tags = translations.map(\.language) + [own]
+            let tags = translations.compactMap(\.language) + [own]
             rows = translations.map { translation in
-                Row(
+                guard let language = translation.language else {
+                    return Row(path: translation.path, title: nil, name: translation.path, obstacle: translation.obstacle)
+                }
+                return Row(
                     path: translation.path,
                     title: candidates.first { $0.page.file == translation.file || $0.page.path == translation.path }?.title
                         ?? translation.path,
-                    languageName: PageTranslationsEditor.languageName(translation.language, among: tags),
+                    name: PageTranslationsEditor.languageName(language, among: tags),
                     obstacle: translation.obstacle)
             }
         case .failure(let error):

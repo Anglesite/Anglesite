@@ -110,7 +110,7 @@ test("site language: the site default, a per-entry override and connected transl
       const spanish = await readFile(join(fixtureDir, "dist/es/hola/index.html"), "utf8");
       assert.equal(htmlLangOf(spanish), "es", "the connection must give an .astro page its language");
       const other = await readFile(join(fixtureDir, "dist/blog/lang-override/index.html"), "utf8");
-      assert.equal(/hreflang|language-links/.test(other.replace(/<style[\s\S]*?<\/style>/g, "")), false, "a page with no translation must have no language links");
+      assert.equal(/<link [^>]*hreflang=|<nav class="language-links"/.test(other), false, "a page with no translation must have no language links");
       const sitemap = await readFile(join(fixtureDir, "dist/sitemap.xml"), "utf8");
       assert.equal(sitemap.match(/<xhtml:link /g)?.length, 12, "the site map must have the four links of each of the three pages");
     }

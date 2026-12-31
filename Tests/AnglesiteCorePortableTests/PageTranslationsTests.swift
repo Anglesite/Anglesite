@@ -55,7 +55,7 @@ struct PageTranslationsTests {
         func delete(_ page: Page) throws { try FileManager.default.removeItem(at: root.appendingPathComponent(page.file)) }
 
         /// The other pages of `page`, each as its language and address.
-        func links(of page: Page) throws -> [String] { try editor.translations(of: page).map { "\($0.language) \($0.path)" } }
+        func links(of page: Page) throws -> [String] { try editor.translations(of: page).map { "\($0.language ?? "?") \($0.path)" } }
 
         func connectAll() throws {
             try save(editor.connect(about, language: "en", to: acerca, language: "es"))
@@ -71,17 +71,10 @@ struct PageTranslationsTests {
             let changes = try site.editor.connect(Self.about, language: "en", to: Self.acerca, language: "es")
             #expect(changes == [.init(relativePath: "src/data/translations.json", before: nil, after: """
                 {
-                  "groups" : [
+                  "groups": [
                     [
-                      {
-                        "file" : "src/pages/about.astro",
-                        "path" : "/about/"
-                      },
-                      {
-                        "file" : "src/pages/es/acerca-de.astro",
-                        "lang" : "es",
-                        "path" : "/es/acerca-de/"
-                      }
+                      { "path": "/about/", "file": "src/pages/about.astro" },
+                      { "path": "/es/acerca-de/", "file": "src/pages/es/acerca-de.astro", "lang": "es" }
                     ]
                   ]
                 }
@@ -178,6 +171,93 @@ struct PageTranslationsTests {
         }
     }
 
+    // MARK: The file's text
+
+    /// A file that somebody wrote: two groups, one-line entries, and members that the app doesn't know.
+    private static let byHand = """
+        {
+          "note": "Ask Ana, [she] knows: \\"es\\"",
+          "groups": [
+            [
+              { "path": "/about/", "file": "src/pages/about.astro", "by": "Ana" },
+              { "lang": "es", "path": "/es/acerca-de/", "file": "src/pages/es/acerca-de.astro" }
+            ],
+            [ { "path": "/menu/" },   { "path": "/es/carta/", "lang": "es" } ]
+          ]
+        }
+
+        """
+
+    private func text(after change: (Site) throws -> [PageTranslationsEditor.Change], from text: String = byHand) throws -> String {
+        var after = ""
+        try withSite(files: [PageTranslations.relativePath: text]) { site in
+            try site.save(change(site))
+            after = try site.text(PageTranslations.relativePath)
+        }
+        return after
+    }
+
+    @Test("a new language is one new line, and every other line stays as it was written")
+    func addsOneLine() throws {
+        let after = try text { try $0.editor.connect(Self.about, language: "en", to: Self.apropos, language: "fr") }
+        #expect(after == Self.byHand.replacingOccurrences(
+            of: "acerca-de.astro\" }\n",
+            with: "acerca-de.astro\" },\n      { \"path\": \"/fr/a-propos/\", \"file\": \"src/content/pages/fr/a-propos.md\" }\n"))
+    }
+
+    @Test("a new group goes after the others")
+    func addsGroup() throws {
+        let german = Page(path: "/ueber/", file: "src/pages/ueber.astro")
+        let after = try text {
+            try $0.write([german.file: "<BaseLayout></BaseLayout>"])
+            return try $0.editor.connect(german, language: "de", to: Self.apropos, language: "fr")
+        }
+        #expect(after == Self.byHand.replacingOccurrences(of: "\"es\" } ]\n", with: """
+            "es" } ],
+                [
+                  { "path": "/ueber/", "file": "src/pages/ueber.astro", "lang": "de" },
+                  { "path": "/fr/a-propos/", "file": "src/content/pages/fr/a-propos.md" }
+                ]
+
+            """))
+    }
+
+    @Test("a disconnected page takes only its line, or its group when nothing is left to connect")
+    func removesLines() throws {
+        let removed = try text { try $0.editor.disconnect(path: "/es/carta/", from: Page(path: "/menu/", file: "src/pages/menu.astro")) }
+        #expect(removed == Self.byHand.replacingOccurrences(
+            of: "[ { \"path\": \"/menu/\" },   { \"path\": \"/es/carta/\", \"lang\": \"es\" } ]",
+            with: "[\n      { \"path\": \"/es/carta/\", \"lang\": \"es\" }\n    ]"))
+        // The page keeps its language, in a group of its own.
+        let moved = try text { try $0.editor.disconnect(path: "/es/acerca-de/", from: Self.about) }
+        #expect(moved.contains("[ { \"path\": \"/menu/\" },   { \"path\": \"/es/carta/\", \"lang\": \"es\" } ]"))
+        #expect(moved.contains("{ \"lang\": \"es\", \"path\": \"/es/acerca-de/\", \"file\": \"src/pages/es/acerca-de.astro\" }"))
+        #expect(!moved.contains("about.astro"))
+    }
+
+    @Test("a change that changes nothing leaves the file alone")
+    func changesNothing() throws {
+        #expect(try text { try $0.editor.connect(Self.about, language: "en", to: Self.acerca, language: "es") } == Self.byHand)
+        #expect(try text { try $0.editor.disconnect(path: "/gone/", from: Self.about) } == Self.byHand)
+    }
+
+    @Test("a language changes in its own entry, which keeps the rest", arguments: ["\n", "\r\n"])
+    func changesEntry(lineBreak: String) throws {
+        let byHand = Self.byHand.replacingOccurrences(of: "\n", with: lineBreak)
+        let after = try text(after: { try $0.editor.connect(Self.about, language: "it", to: Self.acerca, language: "en") }, from: byHand)
+        #expect(after == byHand.replacingOccurrences(of: "\"by\": \"Ana\" }", with: "\"by\": \"Ana\", \"lang\": \"it\" }")
+            .replacingOccurrences(of: "{ \"lang\": \"es\", \"path\": \"/es/acerca-de/\"", with: "{ \"path\": \"/es/acerca-de/\""))
+    }
+
+    @Test("a file on one line stays on one line")
+    func oneLine() throws {
+        let after = try text(
+            after: { try $0.editor.connect(Self.about, language: "en", to: Self.acerca, language: "es") },
+            from: #"{"groups":[[{"path":"/menu/"},{"path":"/es/carta/","lang":"es"}]]}"#)
+        #expect(!after.contains("\n"))
+        #expect(after.hasPrefix(#"{"groups":[[{"path":"/menu/"},{"path":"/es/carta/","lang":"es"}],"#))
+    }
+
     // MARK: What can't be connected
 
     @Test("two pages in one language can't be connected, and the first one is named")
@@ -227,6 +307,22 @@ struct PageTranslationsTests {
             try site.write([Self.apropos.file: "---\ntitle: À propos\nlang: fr\ndraft: true\n---\n"])
             try site.delete(Self.acerca)
             #expect(try site.editor.translations(of: Self.about).map(\.obstacle) == [.missing, .draft])
+        }
+    }
+
+    @Test("a deleted page that stated its own language has none, and stays connected for its return")
+    func deletedWithItsLanguage() throws {
+        try withSite { site in
+            try site.connectAll()
+            let apropos = try site.text(Self.apropos.file)
+            try site.delete(Self.apropos)
+            #expect(try site.links(of: Self.about) == ["es /es/acerca-de/", "? /fr/a-propos/"])
+
+            let german = Page(path: "/ueber/", file: "src/pages/ueber.astro")
+            try site.write([german.file: "<BaseLayout></BaseLayout>"])
+            try site.save(site.editor.connect(Self.about, language: "en", to: german, language: "de"))
+            try site.write([Self.apropos.file: apropos])
+            #expect(try site.links(of: Self.about) == ["es /es/acerca-de/", "fr /fr/a-propos/", "de /ueber/"])
         }
     }
 

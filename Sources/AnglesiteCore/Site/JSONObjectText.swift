@@ -65,7 +65,7 @@ struct JSONObjectText {
         }
     }
 
-    private static func literal(_ value: String) throws -> String {
+    static func literal(_ value: String) throws -> String {
         let data = try JSONSerialization.data(withJSONObject: value, options: [.fragmentsAllowed, .withoutEscapingSlashes])
         return String(decoding: data, as: UTF8.self)
     }

@@ -10,9 +10,9 @@ import Foundation
 ///
 /// A page's language comes from its own file when that states one. ``Entry/lang`` is for a page that
 /// can't, such as an `.astro` page, whose code the app doesn't rewrite.
-public struct PageTranslations: Codable, Equatable, Sendable {
+public struct PageTranslations: Decodable, Equatable, Sendable {
     /// One page of a group.
-    public struct Entry: Codable, Equatable, Sendable {
+    public struct Entry: Decodable, Equatable, Sendable {
         /// The page's address, with a slash at each end.
         public var path: String
         /// The page's file, relative to `Source/`. An entry that was typed by hand can be without it.
@@ -47,13 +47,6 @@ public struct PageTranslations: Codable, Equatable, Sendable {
         let url = sourceDirectory.appendingPathComponent(relativePath)
         guard FileManager.default.fileExists(atPath: url.path) else { return PageTranslations() }
         return try JSONDecoder().decode(PageTranslations.self, from: Data(contentsOf: url))
-    }
-
-    /// The file's text. The pages keep their order, which is the order of the links on a page.
-    func serialized() throws -> String {
-        let encoder = JSONEncoder()
-        encoder.outputFormatting = [.prettyPrinted, .sortedKeys, .withoutEscapingSlashes]
-        return String(decoding: try encoder.encode(self), as: UTF8.self) + "\n"
     }
 }
 
@@ -101,8 +94,8 @@ public struct PageTranslationsEditor: Sendable {
         public let path: String
         /// The page's file, when the connection names it.
         public let file: String?
-        /// The page's language tag.
-        public let language: String
+        /// The page's language tag, or `nil` when it went with the page's file.
+        public let language: String?
         /// Why visitors don't see it, or `nil` when they do.
         public let obstacle: Obstacle?
     }
@@ -145,12 +138,12 @@ public struct PageTranslationsEditor: Sendable {
         else { return [] }
         var seen: Set<String> = []
         return group.compactMap { entry in
-            let language = language(of: entry)
+            let language = knownLanguage(of: entry)
             let obstacle: Obstacle? = if isMissing(entry) {
                 .missing
             } else if isDraft(entry) {
                 .draft
-            } else if !seen.insert(language.lowercased()).inserted {
+            } else if !seen.insert(self.language(of: entry).lowercased()).inserted {
                 .sameLanguage
             } else {
                 nil
@@ -172,8 +165,13 @@ public struct PageTranslationsEditor: Sendable {
         !Self.isFrontmatterFile(page.file) && statedLanguage(ofFile: page.file) != nil
     }
 
-    private func language(of entry: PageTranslations.Entry) -> String {
-        entry.file.flatMap(statedLanguage) ?? entry.lang.flatMap { $0.isEmpty ? nil : $0 } ?? siteLanguage
+    private func language(of entry: PageTranslations.Entry) -> String { knownLanguage(of: entry) ?? siteLanguage }
+
+    /// `nil` for a page that stated its own language and was deleted. The site's language would be a
+    /// guess, and most of the time a wrong one.
+    private func knownLanguage(of entry: PageTranslations.Entry) -> String? {
+        entry.file.flatMap(statedLanguage) ?? entry.lang.flatMap { $0.isEmpty ? nil : $0 }
+            ?? (isMissing(entry) ? nil : siteLanguage)
     }
 
     private func statedLanguage(ofFile file: String) -> String? {
@@ -227,39 +225,41 @@ public struct PageTranslationsEditor: Sendable {
     public func connect(
         _ page: Page, language pageLanguage: String, to translation: Page, language translationLanguage: String
     ) throws -> [Change] {
-        var connections = try PageTranslations.read(under: sourceDirectory)
+        var connections = try connectionsText()
         var changes: [Change] = []
         let site = siteLanguage
         let chosen = [page.file: pageLanguage, translation.file: translationLanguage].mapValues { $0.isEmpty ? site : $0 }
 
-        var group: [PageTranslations.Entry] = []
-        for page in [page, translation] {
-            group += connections.groups.first(where: page.isIn) ?? []
-            connections.groups.removeAll(where: page.isIn)
-            if let index = group.firstIndex(where: page.has) {
-                group[index].path = page.path
-                group[index].file = page.file
-            } else {
-                group.append(.init(path: page.path, file: page.file))
-            }
+        // The first group that has one of the two pages keeps its place in the file.
+        let known = Set([page, translation].compactMap { connections.groups.firstIndex(where: $0.isIn) }).sorted()
+        if known.isEmpty {
+            try connections.appendGroup([.init(path: page.path, file: page.file)])
+        } else if known.count == 2 {
+            try connections.merge(group: known[1], into: known[0])
         }
+        let group = known.first ?? connections.groups.count - 1
 
         for page in [page, translation] {
-            guard let index = group.firstIndex(where: { $0.file == page.file }), let wanted = chosen[page.file] else { continue }
             let stated = statedLanguage(ofFile: page.file)
-            group[index].lang = nil
-            guard !Self.sameTag(stated ?? site, wanted) else { continue }
-            if let change = stateLanguage(wanted, inFile: page.file) {
-                changes.append(change)
-            } else if stated == nil {
-                group[index].lang = wanted
+            var entry = PageTranslations.Entry(path: page.path, file: page.file)
+            if let wanted = chosen[page.file], !Self.sameTag(stated ?? site, wanted) {
+                if let change = stateLanguage(wanted, inFile: page.file) {
+                    changes.append(change)
+                } else if stated == nil {
+                    entry.lang = wanted
+                } else {
+                    throw ConnectError.statesOtherLanguage(file: page.file)
+                }
+            }
+            if let index = connections.groups[group].firstIndex(where: page.has) {
+                try connections.set(entry, at: index, inGroup: group)
             } else {
-                throw ConnectError.statesOtherLanguage(file: page.file)
+                try connections.append(entry, toGroup: group)
             }
         }
 
         var languages: [String: String?] = [:]
-        for entry in group where !isMissing(entry) {
+        for entry in connections.groups[group] where !isMissing(entry) {
             let tag = entry.file.flatMap { chosen[$0] } ?? language(of: entry)
             if let other = languages[tag.lowercased()] {
                 // Name the page that had the language first, and not the one that is being added.
@@ -267,25 +267,32 @@ public struct PageTranslationsEditor: Sendable {
             }
             languages[tag.lowercased()] = .some(entry.file)
         }
-        let addresses = [page.path, translation.path]
-        group.removeAll {
-            isMissing($0) && (addresses.contains($0.path) || languages.keys.contains(language(of: $0).lowercased()))
+        for (index, entry) in connections.groups[group].enumerated().reversed() where isMissing(entry) {
+            let isReplaced = knownLanguage(of: entry).map { languages.keys.contains($0.lowercased()) } ?? false
+            if isReplaced || [page.path, translation.path].contains(entry.path) {
+                try connections.removeEntry(at: index, fromGroup: group)
+            }
         }
-        connections.groups.append(group)
-        return try changes + [change(to: connections)].compactMap { $0 }
+        return changes + [change(to: connections)].compactMap { $0 }
     }
 
     /// The changes that take the page at `path` out of the group of `page`. The other pages stay
     /// connected, and each page keeps its language.
     public func disconnect(path: String, from page: Page) throws -> [Change] {
-        var connections = try PageTranslations.read(under: sourceDirectory)
-        guard let index = connections.groups.firstIndex(where: page.isIn) else { return [] }
-        let group = connections.groups.remove(at: index)
-        let left = group.filter { $0.path != path }
+        var connections = try connectionsText()
+        guard let group = connections.groups.firstIndex(where: page.isIn),
+              let index = connections.groups[group].firstIndex(where: { $0.path == path }) else { return [] }
         // An entry alone connects nothing, but it can be the only place that has its page's language.
-        let entriesAlone = (left.count > 1 ? [] : left) + group.filter { $0.path == path }
-        connections.groups += (left.count > 1 ? [left] : []) + entriesAlone.filter { $0.lang != nil && !isMissing($0) }.map { [$0] }
-        return try [change(to: connections)].compactMap { $0 }
+        func isNeededAlone(_ entry: PageTranslations.Entry) -> Bool { entry.lang != nil && !isMissing(entry) }
+        if isNeededAlone(connections.groups[group][index]) {
+            try connections.separateEntry(at: index, inGroup: group)
+        } else {
+            try connections.removeEntry(at: index, fromGroup: group)
+        }
+        if connections.groups[group].count < 2, !connections.groups[group].contains(where: isNeededAlone) {
+            try connections.removeGroup(at: group)
+        }
+        return [change(to: connections)].compactMap { $0 }
     }
 
     /// Writes `changes` to the site at `sourceDirectory`: all of them or, when one can't be written, none.
@@ -324,11 +331,16 @@ public struct PageTranslationsEditor: Sendable {
         return Change(relativePath: file, before: before, after: PageMetadataEditor.write(metadata, into: before))
     }
 
-    private func change(to connections: PageTranslations) throws -> Change? {
+    private func connectionsText() throws -> PageTranslationsText {
+        let url = sourceDirectory.appendingPathComponent(PageTranslations.relativePath)
+        guard FileManager.default.fileExists(atPath: url.path) else { return try PageTranslationsText(nil) }
+        return try PageTranslationsText(String(contentsOf: url, encoding: .utf8))
+    }
+
+    private func change(to connections: PageTranslationsText) -> Change? {
         let before = text(of: PageTranslations.relativePath)
-        let after = try connections.serialized()
-        guard before != after else { return nil }
-        return Change(relativePath: PageTranslations.relativePath, before: before, after: after)
+        guard before != connections.text else { return nil }
+        return Change(relativePath: PageTranslations.relativePath, before: before, after: connections.text)
     }
 
     // MARK: - The site's layout

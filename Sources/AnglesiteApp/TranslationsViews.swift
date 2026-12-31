@@ -55,11 +55,13 @@ private struct TranslationRow: View {
     var body: some View {
         HStack(alignment: .firstTextBaseline) {
             VStack(alignment: .leading, spacing: 2) {
-                Text(row.languageName)
-                Text(row.title)
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-                    .lineLimit(2)
+                Text(row.name)
+                if let title = row.title {
+                    Text(title)
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                        .lineLimit(2)
+                }
                 if let note {
                     StatusLabel(note, tone: .warning).font(.caption)
                 }
@@ -67,7 +69,7 @@ private struct TranslationRow: View {
             .accessibilityElement(children: .combine)
             Spacer()
             Button { Task { await onDisconnect() } } label: {
-                Label("Disconnect \(row.languageName)", systemImage: "xmark.circle.fill")
+                Label("Disconnect \(row.name)", systemImage: "xmark.circle.fill")
                     .labelStyle(.iconOnly)
                     .foregroundStyle(.secondary)
             }

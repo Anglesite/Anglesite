@@ -48,7 +48,7 @@ export interface AlternateLink {
 }
 
 export interface PageTranslations {
-  /** The language that the file gives this page. */
+  /** This page's language, from its own file or from the group. */
   lang?: string;
   /** Every public page of the group, this one included; empty when there is no other. */
   links: LanguageLink[];
@@ -136,11 +136,12 @@ export function pageTranslations(pathname: string, options: TranslationOptions =
   const group = readTranslationGroups(root).find((pages) => pages.some(isHere));
   if (!group) return none;
 
-  const lang = group.find(isHere)?.lang || undefined;
   const site = options.siteLang ?? siteLang();
   // `import.meta.env` is Astro's; the unit tests run without it.
   const drafts = options.drafts ?? (import.meta as { env?: { PROD?: boolean } }).env?.PROD === false;
   const pages = publishedPages(group, root, site, drafts);
+  // The same language as in the links, also for a page whose own route doesn't pass it to the layout.
+  const lang = pages.find(isHere)?.lang ?? (group.find(isHere)?.lang || undefined);
   if (pages.length < 2 || !pages.some(isHere)) return { ...none, lang };
 
   const links = pages.map((page) => ({
