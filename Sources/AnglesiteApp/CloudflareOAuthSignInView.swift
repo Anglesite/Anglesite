@@ -39,7 +39,7 @@ struct CloudflareOAuthSignInView: View {
         your Cloudflare account when you ask for one, and run the assistant on Cloudflare if you \
         choose that model. Anglesite buys nothing unless you approve the price first. The \
         sign-in stays on this Mac. To remove it, use Sign Out in Settings ▸ \
-        Advanced ▸ Credentials.
+        Hosting.
         """)
 
     /// Sign-in is waiting on Cloudflare (or the system's sign-in window). The button is disabled

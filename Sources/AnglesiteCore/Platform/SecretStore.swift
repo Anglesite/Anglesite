@@ -281,7 +281,7 @@ public extension SecretStore {
         return try readGitHubPersonalAccessToken()
     }
 
-    /// Read only the pasted GitHub personal access token — what Settings ▸ Advanced ▸ Credentials
+    /// Read only the pasted GitHub personal access token — what Settings ▸ Hosting
     /// shows and edits.
     func readGitHubPersonalAccessToken() throws -> String? {
         try read(account: SecretAccounts.gitHubToken)

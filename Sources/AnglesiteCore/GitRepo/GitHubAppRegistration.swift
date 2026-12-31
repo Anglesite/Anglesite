@@ -15,7 +15,7 @@ import Foundation
 /// - **Repository permissions:** Contents (read and write), Administration (read and write, to
 ///   create the site's repository), Pages (read and write, for GitHub Pages publishing),
 ///   Repository security advisories (read), Dependabot alerts (read). No account permissions.
-///   These match the personal access token Settings ▸ Advanced ▸ Credentials describes.
+///   These match the personal access token Settings ▸ Hosting describes.
 /// - **User-to-server token expiration:** turned off. The app's git pushes and REST calls read
 ///   the token synchronously and can't refresh it mid-call; a non-expiring token keeps them
 ///   working. If expiration stays on, the token is still refreshed before each publish

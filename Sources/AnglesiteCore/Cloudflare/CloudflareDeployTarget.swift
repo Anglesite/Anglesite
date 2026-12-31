@@ -140,7 +140,7 @@ public struct CloudflareDeployTarget: DeployTarget {
         }
         guard let token, !token.isEmpty else {
             return .blocked(.failed(
-                reason: "no CLOUDFLARE_API_TOKEN — add it in Settings → Advanced → Credentials, or set the env var",
+                reason: "no CLOUDFLARE_API_TOKEN — add it in Settings ▸ Hosting, or set the env var",
                 exitCode: nil))
         }
         switch await Self.checkWorkerNameConflict(

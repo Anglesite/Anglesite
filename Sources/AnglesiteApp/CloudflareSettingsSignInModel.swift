@@ -1,7 +1,7 @@
 import SwiftUI
 import AnglesiteCore
 
-/// The Cloudflare sign-in in Settings ▸ Advanced ▸ Credentials. Unlike Publish Site's, nothing waits
+/// The Cloudflare sign-in in Settings ▸ Hosting. Unlike Publish Site's, nothing waits
 /// for it, so signing in here publishes nothing. It also replaces a sign-in that Cloudflare refuses
 /// or that lacks a permission, with no Sign Out first.
 ///
@@ -82,8 +82,8 @@ final class CloudflareSettingsSignInModel {
             return shared
         }
         let next = replacingSignIn
-            ? String(localized: "Try again. If it fails again, click Cancel, then Sign Out, and paste a Cloudflare API token under Credentials.")
-            : String(localized: "Try again, or click Cancel and paste a Cloudflare API token under Credentials.")
+            ? String(localized: "Try again. If it fails again, click Cancel, then Sign Out, and paste a Cloudflare API token under Use an API Token Instead.")
+            : String(localized: "Try again, or click Cancel and paste a Cloudflare API token under Use an API Token Instead.")
         return problem + " " + next
     }
 

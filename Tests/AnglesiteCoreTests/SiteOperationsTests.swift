@@ -149,7 +149,7 @@ struct SiteOperationsTests {
     func deployUnreadableSignInDialog() {
         let dialog = SiteOperations.dialog(
             forDeploy: .failed(reason: "couldn't read Cloudflare API token: keychain locked", exitCode: nil))
-        #expect(dialog.contains("Sign in again in Settings ▸ Advanced"))
+        #expect(dialog.contains("Sign in again in Settings ▸ Hosting"))
     }
 
     @Test("a sign-in that Cloudflare refused asks the owner to sign in, without the technical reason")

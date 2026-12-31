@@ -527,7 +527,7 @@ struct PlistEditorView: View {
                                 }
                                 .labelsHidden()
                                 .frame(minWidth: 220, alignment: .leading)
-                                Text("The host your next publish goes to. Whatever you published before stays online until you publish again. GitHub Pages publishes with the GitHub token in Settings → Advanced → Credentials.")
+                                Text("The host your next publish goes to. Whatever you published before stays online until you publish again. GitHub Pages publishes with the GitHub token in Settings ▸ Hosting.")
                                     .font(.caption)
                                     .foregroundStyle(.secondary)
                                     .fixedSize(horizontal: false, vertical: true)

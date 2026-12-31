@@ -294,7 +294,7 @@ public actor SocialWorkerProvisionCommand {
         }
         guard let token, !token.isEmpty else {
             return .failed(
-                reason: "no CLOUDFLARE_API_TOKEN — add it in Settings → Advanced → Credentials, or set the env var",
+                reason: "no CLOUDFLARE_API_TOKEN — add it in Settings ▸ Hosting, or set the env var",
                 exitCode: nil, resources: resources)
         }
         guard WorkerComposition.isValidSiteName(siteName) else {
