@@ -434,6 +434,7 @@ path = [
     "Resources/Template/integrations/site-kinds/pictures/trucker.avif",
     "Resources/Template/integrations/site-kinds/pictures/university.avif",
     "Resources/Template/integrations/site-kinds/pictures/urgent-care.avif",
+    "Resources/Template/integrations/site-kinds/pictures/vehicle-maker.avif",
     "Resources/Template/integrations/site-kinds/pictures/vet.avif",
     "Resources/Template/integrations/site-kinds/pictures/warehouse-and-fulfillment.avif",
     "Resources/Template/integrations/site-kinds/pictures/wedding-and-event-planner.avif",
@@ -588,6 +589,7 @@ SPDX-License-Identifier = "CC-BY-SA-4.0"
 
 [[annotations]]
 path = [
+    "Resources/Template/integrations/site-kinds/pictures/ai-consultant.avif",
     "Resources/Template/integrations/site-kinds/pictures/architect.avif",
     "Resources/Template/integrations/site-kinds/pictures/audio.avif",
     "Resources/Template/integrations/site-kinds/pictures/bookkeeper.avif",
