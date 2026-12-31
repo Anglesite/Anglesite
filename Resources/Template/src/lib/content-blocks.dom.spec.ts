@@ -1,4 +1,4 @@
-import { describe, it, expect, afterEach } from "vitest";
+import { describe, it, expect, afterEach, vi } from "vitest";
 import { Window } from "happy-dom";
 import { experimental_AstroContainer as AstroContainer } from "astro/container";
 import { enhanceTabs } from "./tabs-enhance";
@@ -62,8 +62,8 @@ describe("SiteForm, enhanced", () => {
     <button type="submit">Send</button><p role="alert"></p>
   </form><p id="form-a-sent" tabindex="-1">Thank you.</p>`;
 
-  function setUp(answer: () => Promise<{ status: number }>) {
-    const { window, document } = page(markup);
+  function setUp(answer: () => Promise<{ status: number }>, html = markup) {
+    const { window, document } = page(html);
     const requests: [string, FormData][] = [];
     enhanceForms(document, (url, body) => {
       requests.push([url, body]);
@@ -74,7 +74,7 @@ describe("SiteForm, enhanced", () => {
       form.dispatchEvent(new (window as unknown as { Event: typeof Event }).Event("submit", { bubbles: true, cancelable: true }));
       await new Promise((resolve) => setTimeout(resolve, 0));
     };
-    return { document, form, submit, requests, problem: form.querySelector("[role=alert]")!, button: form.querySelector("button")! };
+    return { window, document, form, submit, requests, problem: form.querySelector("[role=alert]")!, button: form.querySelector("button")! };
   }
 
   it("sends the form, then shows the thank-you line in its place", async () => {
@@ -103,6 +103,27 @@ describe("SiteForm, enhanced", () => {
       expect(form.hidden).toBe(false);
       expect(button.disabled).toBe(false);
     }
+  });
+
+  it("waits for Turnstile, and asks for a new result after a try that failed", async () => {
+    const checked = markup
+      .replace("data-failed", 'data-unchecked="Wait" data-failed')
+      .replace("<button", '<div class="cf-turnstile"></div><button');
+    const { window, document, form, submit, requests, problem } = setUp(async () => ({ status: 403 }), checked);
+    expect(document.head.querySelector("script")?.getAttribute("src")).toBe("https://challenges.cloudflare.com/turnstile/v0/api.js");
+    const widget = form.querySelector(".cf-turnstile")!;
+    const reset = vi.fn();
+    Object.assign(window, { turnstile: { reset } });
+
+    await submit();
+    expect(requests).toHaveLength(0);
+    expect(problem.textContent).toBe("Wait");
+
+    widget.innerHTML = '<input type="hidden" name="cf-turnstile-response" value="token">';
+    await submit();
+    expect(requests).toHaveLength(1);
+    expect(problem.textContent).toBe("Wait");
+    expect(reset).toHaveBeenCalledWith(widget);
   });
 
   it("asks for at least one of several check boxes", () => {

@@ -2565,6 +2565,9 @@
     "Check for New Messages" : {
 
     },
+    "Check for robots" : {
+
+    },
     "Check it on Cloudflare" : {
 
     },
@@ -8821,6 +8824,9 @@
     "The cake is not a lie…" : {
       "comment" : "Joke: a warning on a wall in a video game, turned round."
     },
+    "The check starts when you publish. Cloudflare Turnstile then looks at the visitor's browser, and it needs JavaScript." : {
+
+    },
     "The contact isn't saved yet." : {
 
     },
@@ -9761,6 +9767,9 @@
     "Use only letters, numbers, dots and dashes before the @, for example hello." : {
 
     },
+    "Use this if you get spam. Cloudflare Turnstile then looks at the visitor's browser, and it needs JavaScript." : {
+
+    },
     "UTM Codes" : {
 
     },
@@ -10317,6 +10326,9 @@
 
     },
     "You must wait 30 days before you can move your old account again." : {
+
+    },
+    "Your Cloudflare sign-in doesn't allow the check for robots. Sign in again in Settings ▸ Advanced before you publish. Until then the form works without the check." : {
 
     },
     "Your email" : {

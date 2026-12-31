@@ -70,6 +70,8 @@ public struct SiteForm: Sendable, Equatable, Identifiable {
     /// What the visitor reads after the form was sent.
     public var thanks: String
     public var fields: [Field]
+    /// Whether Cloudflare Turnstile must find that a person sends the form.
+    public var turnstile: Bool
     /// How many months the app keeps the answers on the owner's Mac before it deletes them; `nil` to
     /// keep them. The site doesn't use it.
     public var deleteAfterMonths: Int?
@@ -77,13 +79,14 @@ public struct SiteForm: Sendable, Equatable, Identifiable {
     /// Creates a form.
     public init(
         id: String, name: String, button: String = "Send", thanks: String = "Thank you. Your message was sent.",
-        fields: [Field], deleteAfterMonths: Int? = nil
+        fields: [Field], turnstile: Bool = false, deleteAfterMonths: Int? = nil
     ) {
         self.id = id
         self.name = name
         self.button = button
         self.thanks = thanks
         self.fields = fields
+        self.turnstile = turnstile
         self.deleteAfterMonths = deleteAfterMonths
     }
 
@@ -154,7 +157,7 @@ extension SiteForm.Field: Codable {
 }
 
 extension SiteForm: Codable {
-    private enum CodingKeys: String, CodingKey { case id, name, button, thanks, fields, deleteAfterMonths }
+    private enum CodingKeys: String, CodingKey { case id, name, button, thanks, fields, turnstile, deleteAfterMonths }
 
     /// Reads a form. A key that a person left out gets the value that the site uses for it.
     public init(from decoder: any Decoder) throws {
@@ -166,6 +169,19 @@ extension SiteForm: Codable {
             button: try container.decodeIfPresent(String.self, forKey: .button) ?? "Send",
             thanks: try container.decodeIfPresent(String.self, forKey: .thanks) ?? "Thank you. Your message was sent.",
             fields: try container.decodeIfPresent([Field].self, forKey: .fields) ?? [],
+            turnstile: try container.decodeIfPresent(Bool.self, forKey: .turnstile) ?? false,
             deleteAfterMonths: try container.decodeIfPresent(Int.self, forKey: .deleteAfterMonths))
+    }
+
+    /// Writes a form. A switch that is off isn't in the file.
+    public func encode(to encoder: any Encoder) throws {
+        var container = encoder.container(keyedBy: CodingKeys.self)
+        try container.encode(id, forKey: .id)
+        try container.encode(name, forKey: .name)
+        try container.encode(button, forKey: .button)
+        try container.encode(thanks, forKey: .thanks)
+        try container.encode(fields, forKey: .fields)
+        if turnstile { try container.encode(true, forKey: .turnstile) }
+        try container.encodeIfPresent(deleteAfterMonths, forKey: .deleteAfterMonths)
     }
 }

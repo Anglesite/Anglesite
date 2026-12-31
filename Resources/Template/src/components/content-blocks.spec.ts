@@ -25,8 +25,15 @@ vi.mock("../lib/forms", () => ({
           { id: "ok", type: "checkbox", label: "Keep my details.", required: true },
         ],
       },
+      { id: "checked", turnstile: true, fields: [{ id: "name", type: "text", label: "Your name" }] },
     ]),
 }));
+
+let siteKey: string | undefined;
+vi.mock("../../scripts/config", async (original) => {
+  const config = await original<typeof import("../../scripts/config")>();
+  return { ...config, readConfig: (key: string) => (key === "TURNSTILE_SITE_KEY" ? siteKey : config.readConfig(key)) };
+});
 
 // First-party content blocks (#2219): plain-HTML components the block editor inserts from
 // blocks.manifest.json. These tests hold each one to the manifest entry that registers it, and
@@ -390,6 +397,25 @@ describe("SiteForm", () => {
     expect(html).toMatch(/<select[^>]*name="answer-day"[^>]*required[^>]*>\s*<option value=""[^>]*>Choose<\/option>/);
     expect(html.match(/\(optional\)/g)).toHaveLength(2);
     expect(html).toMatch(/<p id="form-volunteer-sent"[^>]*>See you soon\.<\/p>/);
+  });
+
+  it("has Turnstile on the published site, when the site has a widget", async () => {
+    expect(await render("SiteForm", { form: "checked" }, "")).toContain("On your published site");
+    vi.stubEnv("DEV", false);
+    try {
+      for (const key of ["0x4AAA", undefined]) {
+        siteKey = key;
+        const html = await render("SiteForm", { form: "checked" }, "");
+        expect(findings(html)).toEqual([]);
+        expect(html).not.toContain("On your published site");
+        expect(html.includes('data-sitekey="0x4AAA"')).toBe(key !== undefined);
+        expect(html.includes("<noscript>")).toBe(key !== undefined);
+        expect(await render("SiteForm", { form: "volunteer" }, "")).not.toContain("cf-turnstile");
+      }
+    } finally {
+      vi.unstubAllEnvs();
+      siteKey = undefined;
+    }
   });
 
   it("shows no form for a name that the site doesn't have", async () => {

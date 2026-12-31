@@ -164,6 +164,7 @@ owner wins when they differ. A new feature picks its row here before it writes a
 | Members and announced posts of a hosted community | Cloudflare | The Worker | The same: a sync writes the full current set to `Source/data/`. |
 | App settings of one site, ids of its Cloudflare resources, deploy markers | The app | `Config/settings.plist` | `SiteConfigStore.update`, never a load and a later save. |
 | The owner's forms: the fields of each one | Git | `Source/forms.json` | The app writes it. The page and the site's Worker read it (`src/lib/form-fields.ts`), so the Worker refuses an answer that the form can't have. |
+| The Turnstile widget for the forms | Cloudflare | `TURNSTILE_SITE_KEY` in `.site-config` | A publish makes the widget when a form asks for it (`TurnstileWidgets`). Its secret goes only to the Worker. Without the secret, the Worker takes the form without the check. |
 | What the owner keeps private: contacts, the chat history, the learned style of the site | The app | `Config/contacts.json`, `chat-history.jsonl`, `conventions.json` | One store for each file. There is no other copy, and it never goes in git. |
 | Messages from the site's forms | The app | `Config/messages/`, one file each | The Worker holds them in KV until the app fetches them (`InboxSubmissionSync`, `FormMessageStore`). Never in git, which keeps a message after the owner deletes it. |
 | Worker configuration | The app | `Config/cloudflare.config.ts` | Generated again at each publish. Don't edit it. |

@@ -52,7 +52,7 @@ struct SiteFormsTests {
         _ site: Site, access: InboxCaptureAccess = .allowed, commits: Commits = Commits()
     ) async -> SiteFormsModel {
         let model = SiteFormsModel(
-            checkAccess: { access }, pause: { throw CancellationError() },
+            checkAccess: { access }, checkTurnstileAccess: { access }, pause: { throw CancellationError() },
             commit: { _, paths, _ in await commits.add(paths); return "sha" })
         model.configure(sourceDirectory: site.source, configDirectory: site.config)
         await model.load()
@@ -273,6 +273,27 @@ struct SiteFormsTests {
         #expect(model.access == access)
         let settings = try await SiteConfigStore(configDirectory: site.config).load()
         #expect((settings.inboxCaptureEnabled ?? false) == isOn)
+    }
+
+    @Test("the check for robots is off at first, and turning it on asks about the sign-in")
+    func turnstile() async throws {
+        let site = try Site()
+        let model = await Self.model(site, access: .notAllowed)
+        model.addForm(named: "Volunteer", fields: [.init(type: .text, label: "Your name")])
+        await model.flush()
+        #expect(site.read("forms.json")?.contains("turnstile") == false)
+        #expect(model.turnstileAccess == nil)
+
+        await model.setTurnstile(true)
+        await model.flush()
+        #expect(site.forms.map(\.turnstile) == [true])
+        #expect(model.turnstileAccess == .notAllowed)
+        #expect(!model.hasTurnstileWidget)
+
+        // A publish wrote the key.
+        try site.write("TURNSTILE_SITE_KEY=0x4AAA\n", ".site-config")
+        await model.load()
+        #expect(model.hasTurnstileWidget)
     }
 
     // MARK: - On a page

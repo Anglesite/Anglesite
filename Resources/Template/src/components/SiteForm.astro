@@ -7,6 +7,7 @@
 // the thank-you line. The class `contact-form` gives it what each theme has for the contact form.
 import { FORM_ID_FIELD, inputName, MAX_LENGTH } from "../lib/form-fields.ts";
 import { readForms } from "../lib/forms.ts";
+import { readConfig } from "../../scripts/config";
 
 interface Props {
   /** The form's name in `forms.json`. */
@@ -16,6 +17,10 @@ interface Props {
 const { form: name = "" } = Astro.props;
 const form = readForms().find(({ id }) => id === name.trim());
 const formId = `form-${form?.id}`;
+/** The key of the site's Turnstile widget, which the app writes at a publish. Without one the form
+ *  has no check, and the Worker asks for none. The check doesn't run in the preview, because it works
+ *  only at the site's own address. */
+const siteKey = form?.turnstile && !import.meta.env.DEV ? readConfig("TURNSTILE_SITE_KEY") : undefined;
 /** More choices than this are a menu, because a long row of buttons hides the rest of the form. */
 const MENU_FROM = 7;
 
@@ -41,6 +46,7 @@ const fields = (form?.fields ?? []).map((field) => {
     data-site-form
     data-too-many="You sent several messages already. Try again in an hour."
     data-invalid="Some answers can't be right. Look at them and send the form again."
+    data-unchecked="Wait until the check for robots is complete. Then send the form again."
     data-failed="Your message wasn't sent. Try again later."
   >
     <input type="hidden" name={FORM_ID_FIELD} value={form.id} />
@@ -109,6 +115,11 @@ const fields = (form?.fields ?? []).map((field) => {
       <label for={`${formId}-website`}>Leave this field empty</label>
       <input id={`${formId}-website`} type="text" name="website" tabindex="-1" autocomplete="off" />
     </div>
+    {siteKey && <div class="cf-turnstile site-form-field" data-sitekey={siteKey} data-size="flexible"></div>}
+    {siteKey && <noscript><p>This form checks for robots, and the check needs JavaScript. Turn on JavaScript to send the form.</p></noscript>}
+    {form.turnstile && import.meta.env.DEV && (
+      <p class="site-form-hint site-form-field">On your published site, Cloudflare Turnstile checks for robots here.</p>
+    )}
     <button type="submit">{form.button}</button>
     <p role="alert"></p>
   </form>

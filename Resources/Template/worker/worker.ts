@@ -84,6 +84,7 @@ import {
   FORM_ID_FIELD,
   parseForms,
   replyAddress,
+  TURNSTILE_FIELD,
   type FormAnswer,
   type SiteForm,
 } from "../src/lib/form-fields.ts";
@@ -167,6 +168,9 @@ export interface WorkerEnv extends IndieAuthEnv {
    */
   SEND_EMAIL?: SendEmail;
   INBOX_FORWARD_EMAIL?: string;
+  /** The secret of the site's Turnstile widget (#2946), sent with a publish. Without it the forms
+   *  work without the check. */
+  TURNSTILE_SECRET_KEY?: string;
   INDIEAUTH_OWNER_PASSWORD: string;
   /**
    * Inbound-Webmention bindings (V-3.1, #359). All optional: a site that hasn't provisioned
@@ -343,6 +347,8 @@ export { SolidPodObject };
 
 const RATE_LIMIT_WINDOW_SECONDS = 3600;
 const RATE_LIMIT_MAX_PER_WINDOW = 5;
+/** For a form with Turnstile: people at one address, such as a school or a library, can then all send it. */
+const CHECKED_RATE_LIMIT_MAX_PER_WINDOW = 30;
 /** App registrations and token requests per address, and sign-outs. One sign-in to a Mastodon app takes two. */
 const MASTODON_SIGN_IN_MAX_PER_WINDOW = 20;
 /** Each start makes several requests to other servers. A visitor can need a few tries at a handle. */
@@ -3055,13 +3061,36 @@ export function validateInboxFields(fields: Record<string, string>): InboxFields
  *  eventual consistency (writes can take up to ~60s to propagate globally) makes this worse under
  *  a distributed burst. This makes the cap soft/best-effort — enough to deter casual abuse — not
  *  a hard guarantee; a true hard limit would need an atomic counter (e.g. a Durable Object). */
-export async function isRateLimited(kv: InboxKV, ip: string): Promise<boolean> {
+export async function isRateLimited(kv: InboxKV, ip: string, max = RATE_LIMIT_MAX_PER_WINDOW): Promise<boolean> {
   const key = `ratelimit:${ip}`;
   const raw = await kv.get(key);
   const count = raw ? Number.parseInt(raw, 10) : 0;
-  if (count >= RATE_LIMIT_MAX_PER_WINDOW) return true;
+  if (count >= max) return true;
   await kv.put(key, String(count + 1), { expirationTtl: RATE_LIMIT_WINDOW_SECONDS });
   return false;
+}
+
+/**
+ * Whether Turnstile found that a person sent the form. A result counts one time only and for five
+ * minutes, and only Cloudflare can say if it is real. No answer from Cloudflare counts as no, and the
+ * visitor can send the form again.
+ * https://developers.cloudflare.com/turnstile/get-started/server-side-validation/
+ */
+async function passesTurnstile(secret: string, token: string | undefined, ip: string | null): Promise<boolean> {
+  if (!token) return false;
+  const body = new URLSearchParams({ secret, response: token });
+  if (ip) body.set("remoteip", ip);
+  try {
+    const response = await fetch("https://challenges.cloudflare.com/turnstile/v0/siteverify", {
+      method: "POST",
+      body,
+      signal: AbortSignal.timeout(10_000),
+    });
+    return ((await response.json()) as { success?: boolean }).success === true;
+  } catch (error) {
+    console.error("inbox: no answer from Turnstile", error);
+    return false;
+  }
 }
 
 /** The values of each field in the request, or null for a content type that no form has. A form sends
@@ -3217,29 +3246,36 @@ function inboxAccepted(request: Request, form?: string): Response {
 
 export async function handleInbox(
   request: Request,
-  env: Pick<WorkerEnv, "INBOX_KV" | "SEND_EMAIL" | "INBOX_FORWARD_EMAIL">,
+  env: Pick<WorkerEnv, "INBOX_KV" | "SEND_EMAIL" | "INBOX_FORWARD_EMAIL" | "TURNSTILE_SECRET_KEY">,
   forms: SiteForm[] = siteForms,
 ): Promise<Response> {
   if (request.method !== "POST") return new Response("Method Not Allowed", { status: 405 });
   if (!env.INBOX_KV) return new Response("Inbox capture not configured", { status: 500 });
 
-  const ip = request.headers.get("CF-Connecting-IP") ?? "unknown";
-  if (await isRateLimited(env.INBOX_KV, ip)) {
-    return new Response(null, { status: 429 });
-  }
-
   const fields = await parseRequestFields(request);
   if (!fields) return new Response("Unsupported Content-Type", { status: 400 });
+  // Only a form of this site, because its id goes into the address that the browser opens.
+  const form = forms.find(({ id }) => id === fields.get(FORM_ID_FIELD)?.at(-1));
+  const turnstileSecret = form?.turnstile ? env.TURNSTILE_SECRET_KEY : undefined;
+
+  const ip = request.headers.get("CF-Connecting-IP");
+  const limit = turnstileSecret ? CHECKED_RATE_LIMIT_MAX_PER_WINDOW : RATE_LIMIT_MAX_PER_WINDOW;
+  if (await isRateLimited(env.INBOX_KV, ip ?? "unknown", limit)) {
+    return new Response(null, { status: 429 });
+  }
 
   // Honeypot: a hidden form field real visitors never fill in. Silently accept-and-drop so bots
   // get no signal they were caught, rather than a 4xx they could learn from.
   if (fields.get("website")?.some((value) => value.trim() !== "")) {
-    // Only a form of this site, because the id goes into the address that the browser opens.
-    return inboxAccepted(request, forms.find(({ id }) => id === fields.get(FORM_ID_FIELD)?.at(-1))?.id);
+    return inboxAccepted(request, form?.id);
   }
 
   const message = readMessage(fields, forms);
   if ("problem" in message) return new Response(message.problem, { status: 400 });
+  // After the answers, because a result of Turnstile counts one time only.
+  if (turnstileSecret && !(await passesTurnstile(turnstileSecret, fields.get(TURNSTILE_FIELD)?.at(-1), ip))) {
+    return new Response("The check for robots wasn't complete. Go back and send the form again.", { status: 403 });
+  }
 
   const id = crypto.randomUUID();
   const submission = { id, ...message, receivedAt: new Date().toISOString() };

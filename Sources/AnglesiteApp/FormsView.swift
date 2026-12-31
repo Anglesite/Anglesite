@@ -133,6 +133,9 @@ struct FormsView: View {
         } else if model.access == .notSignedIn {
             notice("You aren't signed in to Cloudflare. The form starts to work after you sign in and publish.")
         }
+        if model.turnstileAccess == .notAllowed, model.selectedForm?.turnstile == true {
+            notice("Your Cloudflare sign-in doesn't allow the check for robots. Sign in again in Settings ▸ Advanced before you publish. Until then the form works without the check.")
+        }
     }
 
     private func notice(_ message: LocalizedStringKey, detail: String? = nil) -> some View {
@@ -205,6 +208,18 @@ struct FormsView: View {
                 TextField("Name", text: text(\.name))
                 TextField("Button", text: text(\.button))
                 TextField("After sending, say", text: text(\.thanks), axis: .vertical)
+                Toggle("Check for robots", isOn: Binding(
+                    get: { form.turnstile }, set: { isOn in Task { await model.setTurnstile(isOn) } }))
+                Group {
+                    if form.turnstile, !model.hasTurnstileWidget {
+                        Text("The check starts when you publish. Cloudflare Turnstile then looks at the visitor's browser, and it needs JavaScript.")
+                    } else {
+                        Text("Use this if you get spam. Cloudflare Turnstile then looks at the visitor's browser, and it needs JavaScript.")
+                    }
+                }
+                .font(.callout)
+                .foregroundStyle(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
                 Picker("Delete answers", selection: Binding(
                     get: { form.deleteAfterMonths }, set: { keepAnswers(forMonths: $0) })
                 ) {

@@ -31,6 +31,8 @@ export interface SiteForm {
   /** What the visitor reads after the form was sent. */
   thanks: string;
   fields: FormField[];
+  /** Whether Cloudflare Turnstile must find that a person sends the form. */
+  turnstile?: true;
 }
 
 /** One answer, with the question as the visitor saw it. */
@@ -53,6 +55,9 @@ const MAX_OPTIONS = 50;
 
 /** The name of the hidden field that says which form was sent. */
 export const FORM_ID_FIELD = "form";
+
+/** The name of the hidden field that Turnstile adds to a form, with its result. */
+export const TURNSTILE_FIELD = "cf-turnstile-response";
 
 /** The name of a field's input. The prefix keeps a field called "website" or "form" away from the
  *  form's own hidden fields. The brackets say that several check boxes share the name on purpose: the
@@ -111,6 +116,7 @@ export function parseForms(value: unknown): SiteForm[] {
       button: text(entry.button) || "Send",
       thanks: text(entry.thanks) || "Thank you. Your message was sent.",
       fields,
+      ...(entry.turnstile === true ? { turnstile: true } : {}),
     }];
   });
   return unique(forms).slice(0, MAX_FORMS);

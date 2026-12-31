@@ -22,7 +22,7 @@
 | 6 | Site copy: a site that is too large |  |  |
 | 7 | Site copy: GitHub as the advanced option |  |  |
 | 8 | Contact form: a message arrives in the site |  |  |
-| 8a | Forms: the owner's own fields, their answers and the export |  |  |
+| 8a | Forms: the owner's own fields, their answers, the export and the check for robots |  |  |
 | 9 | Email forwarding: a domain with no email |  |  |
 | 10 | Email forwarding: a domain that has email |  |  |
 | 11 | Workers AI answers in the chat |  |  |
@@ -109,7 +109,7 @@ Expected:
 ## Contact form (#2663)
 
 **Makes:** the Inbox Capture part of the site's Worker, with its storage.
-**Remove afterwards:** leave the form on the QA site, or delete the site and its Worker.
+**Remove afterwards:** leave the form on the QA site, or delete the site and its Worker. For case 8a, also delete the widget in the Cloudflare dashboard, under **Turnstile**.
 
 ### 8. A message arrives in the site
 
@@ -163,6 +163,25 @@ Expected:
 - **Show** has one entry for each form that sent a message.
 - The file has one row for each message and one column for each question. `=1+1` shows as text and not as 2.
 - The time limit deletes nothing, because all messages are new. No question about old messages shows.
+
+Then the check for robots:
+
+1. In **Website ▸ Forms…**, turn on **Check for robots** for one form. Look at the form in the preview.
+2. Publish. Send the live form in a usual browser window.
+3. Turn off JavaScript and load the page again.
+4. In a terminal, run `curl -i -d form=<form> -d answer-<field>=x https://<site>/inbox`, with a value for each required field.
+5. Turn **Check for robots** off and publish again.
+
+Expected:
+
+- The preview has a line in place of the check.
+- Cloudflare's box shows above the button on the live site, in light and dark, and the message arrives.
+- Without JavaScript, the form says that it needs JavaScript.
+- `curl` gets status 403, and no message arrives.
+- The Cloudflare dashboard has one widget, "Forms of <site> (Anglesite)", also after a second publish.
+- After the last step the box is gone, and `curl -I https://<site>/` shows no `challenges.cloudflare.com`.
+
+With a Cloudflare sign-in from before Turnstile was in its permissions, **Forms** asks you to sign in again, and a publish succeeds without the check.
 
 ## Email forwarding (#2665)
 

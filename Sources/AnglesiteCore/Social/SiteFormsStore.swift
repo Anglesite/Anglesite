@@ -40,16 +40,25 @@ public struct SiteFormsStore: Sendable {
     /// another service.
     public func unchangedContactForm() -> SiteForm? {
         guard hasPlainContactForm else { return nil }
-        let config = (try? String(contentsOf: sourceDirectory.appendingPathComponent(".site-config"), encoding: .utf8)) ?? ""
-        func value(_ key: String) -> String? {
-            SiteConfigFile.value(forKey: key, in: config).flatMap { $0.isEmpty ? nil : $0 }
-        }
+        let config = self.config
+        func value(_ key: String) -> String? { Self.value(key, in: config) }
         if let provider = value("CONTACT_PROVIDER") {
             guard provider == "cloudflare" else { return nil }
         } else if value("CONTACT_FORM_ENDPOINT") != nil {
             return nil
         }
         return .contact(button: value("CONTACT_BUTTON_TEXT"))
+    }
+
+    /// Whether a publish has made the site's Turnstile widget (#2946).
+    var hasTurnstileWidget: Bool { Self.value(TurnstileWidgets.siteKeyName, in: config) != nil }
+
+    private var config: String {
+        (try? String(contentsOf: sourceDirectory.appendingPathComponent(".site-config"), encoding: .utf8)) ?? ""
+    }
+
+    private static func value(_ key: String, in config: String) -> String? {
+        SiteConfigFile.value(forKey: key, in: config).flatMap { $0.isEmpty ? nil : $0 }
     }
 
     private var contactFormURL: URL { sourceDirectory.appendingPathComponent(Self.contactFormPath) }

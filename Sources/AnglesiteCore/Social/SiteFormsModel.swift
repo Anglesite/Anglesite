@@ -32,6 +32,10 @@ public final class SiteFormsModel {
     public private(set) var isReceiving = false
     /// What the last check of the Cloudflare sign-in found; `nil` before one.
     public private(set) var access: InboxCaptureAccess?
+    /// What the check for Turnstile found, after the owner turned it on for a form; `nil` before one.
+    public private(set) var turnstileAccess: InboxCaptureAccess?
+    /// Whether a publish has made the site's Turnstile widget.
+    public private(set) var hasTurnstileWidget = false
     /// Why the forms can't be read, for Show Details. Then nothing is written, so that a file that a
     /// person or a later version of the app changed isn't lost.
     public private(set) var loadFailure: String?
@@ -47,17 +51,22 @@ public final class SiteFormsModel {
     private var pending: Task<Void, Never>?
     private var lastSave: Task<Void, Never>?
     private let checkAccess: CheckAccess
+    private let checkTurnstileAccess: CheckAccess
     private let pause: Pause
     private let commit: SettingsCommitter.Commit?
 
     /// Creates a model with no site.
     /// - Parameters:
     ///   - checkAccess: Replaceable for tests; asks Cloudflare otherwise.
+    ///   - checkTurnstileAccess: The same, for the permission that Turnstile needs.
     ///   - pause: Replaceable for tests; a moment otherwise.
     ///   - commit: Replaceable for tests; a real commit otherwise.
-    public init(checkAccess: CheckAccess? = nil, pause: Pause? = nil, commit: SettingsCommitter.Commit? = nil) {
+    public init(checkAccess: CheckAccess? = nil, checkTurnstileAccess: CheckAccess? = nil, pause: Pause? = nil, commit: SettingsCommitter.Commit? = nil) {
         self.checkAccess = checkAccess ?? {
             await InboxCaptureAccess.check(token: try? await CloudflareAPICredentials.resolve())
+        }
+        self.checkTurnstileAccess = checkTurnstileAccess ?? {
+            await InboxCaptureAccess.check(.turnstile, token: try? await CloudflareAPICredentials.resolve())
         }
         self.pause = pause ?? { try await Task.sleep(for: .milliseconds(600)) }
         self.commit = commit
@@ -77,6 +86,8 @@ public final class SiteFormsModel {
         isAvailable = false
         isReceiving = false
         access = nil
+        turnstileAccess = nil
+        hasTurnstileWidget = false
         loadFailure = nil
         saveFailure = nil
     }
@@ -97,7 +108,8 @@ public final class SiteFormsModel {
         let result = await Self.read(in: source)
         guard site?.sourceDirectory == source, !isDirty else { return }
         switch result {
-        case .success(let (stored, contact)):
+        case .success(let (stored, contact, hasWidget)):
+            hasTurnstileWidget = hasWidget
             loadFailure = nil
             unchangedContact = stored.contains { $0.id == SiteForm.contactID } ? nil : contact
             forms = (unchangedContact.map { [$0] } ?? []) + stored
@@ -134,6 +146,16 @@ public final class SiteFormsModel {
             guard let index = form.fields.firstIndex(where: { $0.id == id }) else { return }
             change(&form.fields[index])
         }
+    }
+
+    /// Turns the check for robots on or off for the form that is shown. Turning it on also asks
+    /// whether the Cloudflare sign-in allows it: an older one may not.
+    public func setTurnstile(_ isOn: Bool) async {
+        editForm { $0.turnstile = isOn }
+        guard isOn, let site else { return }
+        let access = await checkTurnstileAccess()
+        guard self.site?.configDirectory == site.configDirectory else { return }
+        turnstileAccess = access
     }
 
     /// Makes a form and shows it.
@@ -273,9 +295,9 @@ public final class SiteFormsModel {
     }
 
     // `Source/` can be in iCloud Drive, where a read waits for the download: not on the main actor.
-    private nonisolated static func read(in source: URL) async -> Result<([SiteForm], SiteForm?), any Error> {
+    private nonisolated static func read(in source: URL) async -> Result<([SiteForm], SiteForm?, Bool), any Error> {
         let store = SiteFormsStore(sourceDirectory: source)
-        return Result { try (store.load(), store.unchangedContactForm()) }
+        return Result { try (store.load(), store.unchangedContactForm(), store.hasTurnstileWidget) }
     }
 
     private nonisolated static func write(_ forms: [SiteForm], in source: URL) async -> Result<[String], any Error> {

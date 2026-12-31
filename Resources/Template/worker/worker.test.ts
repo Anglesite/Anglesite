@@ -236,6 +236,63 @@ test("handleInbox: a plain post of an owner's form goes back to that form's than
   }
 });
 
+test("handleInbox: a form with Turnstile takes only what Cloudflare confirms", async () => {
+  const forms = ownerForms.map((form) => ({ ...form, turnstile: true as const }));
+  const values: [string, string][] = [["form", "volunteer"], ["answer-mail", "a@example.com"], ["cf-turnstile-response", "token"]];
+  const send = async (sent: [string, string][], secret?: string) => {
+    const kv = makeFakeKV();
+    const request = ownerFormRequest(sent, { "CF-Connecting-IP": "192.0.2.7" });
+    const { status } = await handleInbox(request, { INBOX_KV: kv, TURNSTILE_SECRET_KEY: secret }, forms);
+    return { status, kept: [...kv.store.keys()].some((key) => key.startsWith("inbox:")) };
+  };
+  const answer = vi.fn(async (_url: string, _init?: RequestInit) => Response.json({ success: true }));
+  vi.stubGlobal("fetch", answer);
+  try {
+    expect(await send(values, "secret")).toEqual({ status: 202, kept: true });
+    const [url, init] = answer.mock.calls[0];
+    expect(url).toBe("https://challenges.cloudflare.com/turnstile/v0/siteverify");
+    expect(Object.fromEntries(init!.body as URLSearchParams)).toEqual({
+      secret: "secret", response: "token", remoteip: "192.0.2.7",
+    });
+
+    expect(await send(values.slice(0, 2), "secret")).toEqual({ status: 403, kept: false });
+    // A wrong answer doesn't use up the result.
+    expect((await send([values[0], values[2]], "secret")).status).toBe(400);
+    expect(answer).toHaveBeenCalledTimes(1);
+
+    answer.mockResolvedValueOnce(Response.json({ success: false }));
+    expect(await send(values, "secret")).toEqual({ status: 403, kept: false });
+    vi.spyOn(console, "error").mockImplementationOnce(() => {});
+    answer.mockRejectedValueOnce(new Error("offline"));
+    expect(await send(values, "secret")).toEqual({ status: 403, kept: false });
+
+    // Before a publish could make the widget, the page has no check either.
+    answer.mockClear();
+    expect(await send(values.slice(0, 2))).toEqual({ status: 202, kept: true });
+    expect(answer).not.toHaveBeenCalled();
+  } finally {
+    vi.unstubAllGlobals();
+  }
+});
+
+test("handleInbox: more people at one address can send a form with Turnstile", async () => {
+  vi.stubGlobal("fetch", async () => Response.json({ success: true }));
+  try {
+    for (const [turnstile, taken] of [[true, 30], [undefined, 5]] as const) {
+      const kv = makeFakeKV();
+      const forms = ownerForms.map((form) => ({ ...form, turnstile }));
+      const statuses: number[] = [];
+      for (let count = 0; count <= taken; count += 1) {
+        const request = ownerFormRequest([["form", "volunteer"], ["answer-mail", "a@example.com"], ["cf-turnstile-response", "t"]]);
+        statuses.push((await handleInbox(request, { INBOX_KV: kv, TURNSTILE_SECRET_KEY: "secret" }, forms)).status);
+      }
+      expect(statuses.indexOf(429)).toBe(taken);
+    }
+  } finally {
+    vi.unstubAllGlobals();
+  }
+});
+
 test("handleInbox: rejects a non-POST method", async () => {
   const kv = makeFakeKV();
   const request = new Request("https://example.com/inbox", { method: "GET" });

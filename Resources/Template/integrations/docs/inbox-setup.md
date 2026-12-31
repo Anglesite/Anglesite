@@ -33,5 +33,10 @@ A form with your own questions is in `forms.json`, and the **Form** block puts i
 answers come to the same place. The Worker checks each answer against `forms.json`, so a form
 receives messages only after you publish the site.
 
+To stop spam, turn on **Check for robots** for a form in **Website ▸ Forms…**. The next publish makes
+a [Cloudflare Turnstile](https://developers.cloudflare.com/turnstile/) widget for your site, which is
+free. The form then loads a script from Cloudflare, and it needs JavaScript. Tell your visitors about
+Cloudflare in your privacy policy if you use the check.
+
 If you'd rather not provision Cloudflare resources for this site, choose another option in the
 Contact Form integration, such as a plain email link.
