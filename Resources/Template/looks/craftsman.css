@@ -1,0 +1,338 @@
+/* Arts and Crafts: oak, sage green and art glass with poppies, like a bungalow from 1910.
+   Website ▸ Apply a Theme… replaces this file, so put your own rules in global.css.
+
+   Colors, fonts and sizes are the values in global.css, and light and dark mode come with them. The
+   first line below makes each rule stronger than the same one in global.css or in a component. */
+:root:root body {
+  --look-oak: oklch(from var(--color-accent) 0.42 0.075 h);
+  --look-field: color-mix(
+    in oklab,
+    oklch(from var(--color-accent) 0.75 0.13 calc(h + 35)) 23%,
+    var(--color-background)
+  );
+  --look-gutter: max(var(--spacing-unit) * 6, 50vw - var(--content-width, 72rem) / 2 + var(--spacing-unit) * 6);
+  overflow-x: clip;
+  border-block-start: 0.875rem solid var(--look-oak);
+
+  @media (prefers-color-scheme: dark) {
+    --look-oak: oklch(from var(--color-accent) 0.6 0.09 h);
+    --look-field: color-mix(in oklab, black 15%, var(--color-background));
+  }
+
+  h1,
+  h2,
+  h3 {
+    font-weight: 400;
+    text-wrap: balance;
+  }
+
+  /* A long word, such as "Photographers", fits on a small phone. */
+  h1 {
+    font-size: min(var(--font-size-h1, 2em), calc((100vw - 4rem) / 5.8));
+    overflow-wrap: break-word;
+    line-height: 1.1;
+  }
+
+  .site-header {
+    border-block-end: 3px solid var(--look-oak);
+    box-shadow:
+      0 3px 0 var(--color-background),
+      0 4px 0 var(--look-oak);
+
+    &::after {
+      content: none;
+    }
+
+    .site-header-inner .site-header-name {
+      font-weight: 400;
+      font-size: 1.6rem;
+    }
+
+    nav a {
+      color: var(--color-text);
+      font-family: var(--font-body);
+    }
+  }
+
+  /* The sign on the wall becomes a window of art glass. */
+  .neon-sign {
+    height: clamp(14rem, 40vw, 24rem);
+    padding: 1.25rem 1rem;
+    background:
+      url("/images/theme/craftsman.svg") center / contain no-repeat content-box,
+      var(--look-field);
+
+    svg {
+      display: none;
+    }
+
+    &::after {
+      content: none;
+    }
+  }
+
+  .neon-sign + .hero {
+    padding-block-start: 2.5rem;
+  }
+
+  main:has(> .hero:first-child > .hero-image) {
+    padding-block-start: 0;
+  }
+
+  .hero:has(> .hero-image) {
+    width: 100vw;
+    margin-inline: calc(50% - 50vw);
+    padding: 2.5rem var(--look-gutter);
+    background: var(--look-field);
+  }
+
+  .hero-image {
+    overflow: clip;
+    border: 1rem solid var(--look-oak);
+    border-radius: 2px;
+
+    img {
+      aspect-ratio: 1.1;
+      border-radius: 0;
+    }
+  }
+
+  .hero-image:not(:where(.true-colors, .true-colors *, :has(.true-colors))) {
+    img {
+      filter: sepia(0.5) saturate(1.1) contrast(1.03);
+
+      @media (prefers-color-scheme: dark) {
+        filter: sepia(0.45) brightness(0.88);
+      }
+    }
+  }
+
+  /* Two small tiles stand before each heading. */
+  :is(main, .section, .e-content) > h2 {
+    &::before {
+      content: "";
+      display: inline-block;
+      width: 0.8rem;
+      height: 0.8rem;
+      margin-inline-end: 1.975rem;
+      vertical-align: 0.06em;
+      background: var(--color-accent);
+      box-shadow: 1.1rem 0 0 var(--color-link);
+    }
+  }
+
+  :is(.card, .embed-card, .blog-posts li) {
+    border: 1px solid var(--look-oak);
+    border-radius: 2px;
+    outline: 1px solid var(--look-oak);
+    outline-offset: 4px;
+  }
+
+  .card {
+    padding: 1.5rem;
+  }
+
+  .card-image {
+    inline-size: calc(100% + 3rem);
+    max-inline-size: none;
+    margin: -1.5rem -1.5rem 0;
+    aspect-ratio: 16 / 9;
+    object-fit: cover;
+  }
+
+  .card-grid {
+    gap: 1.75rem;
+    padding: 5px;
+  }
+
+  .card--link:has(.card-link:focus-visible) {
+    outline: 2px solid var(--color-text);
+    outline-offset: 4px;
+  }
+
+  .under-construction img {
+    border-radius: 2px;
+    filter: sepia(0.6) saturate(0.9);
+  }
+
+  .call-to-action {
+    padding-block: 2.25rem;
+    border-block: 3px double var(--look-oak);
+  }
+
+  :is(.button, .booking-button, .buy-button, .paddle-checkout-button, .newsletter-form button, .contact-form button) {
+    padding: 0.85rem 1.75rem;
+    border: 0;
+    border-radius: 2px;
+    background: var(--color-link);
+    color: var(--color-background);
+    font: 700 1rem var(--font-body);
+    text-decoration: none;
+    cursor: pointer;
+    outline: 2px solid var(--look-oak);
+    outline-offset: 2px;
+
+    &:focus-visible {
+      outline-color: var(--color-text);
+    }
+  }
+
+  :is(.site-identity, .site-rights) {
+    width: 100%;
+    max-width: var(--content-width, 72rem);
+    margin-inline: auto;
+    padding: 1.25rem calc(var(--spacing-unit) * 6);
+    color: var(--color-text-muted);
+  }
+
+  main + :is(.site-identity, .site-rights) {
+    max-width: none;
+    padding-inline: var(--look-gutter);
+    border-block-start: 0.875rem solid var(--look-oak);
+  }
+
+  /* On a wide window, the page is a title page: the name in the middle, and the cards are panels in one frame. */
+  @media (min-width: 56.25rem) {
+    .site-header .site-header-inner {
+      flex-direction: column;
+      gap: 0;
+      padding-block: 1.4rem 0.4rem;
+
+      .site-header-name {
+        font-size: 2.3rem;
+      }
+    }
+
+    .site-header nav {
+      column-gap: 2.75rem;
+      padding-inline: 2rem;
+      border-block-start: 1px solid var(--look-oak);
+    }
+
+    main:has(> .neon-sign:first-child) {
+      display: grid;
+      grid-template-columns: minmax(0, 5fr) minmax(0, 6fr);
+      column-gap: 4rem;
+      align-content: start;
+
+      > * {
+        grid-column: 1 / -1;
+      }
+    }
+
+    /* The shadow is the color of the first screen, from one side of the window to the other. */
+    main > .neon-sign:first-child {
+      grid-column: 1;
+      width: auto;
+      height: auto;
+      min-height: 27rem;
+      margin: 0;
+      box-shadow: 0 0 0 100vmax var(--look-field);
+      clip-path: inset(0 -100vmax);
+    }
+
+    main > .neon-sign:first-child + .hero {
+      position: relative;
+      grid-column: 2;
+      grid-row: 1;
+      align-self: center;
+      margin: 0;
+      padding-block: 3rem;
+      text-align: start;
+
+      p {
+        margin-inline: 0;
+      }
+    }
+
+    .hero:has(> .hero-image) {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 4rem;
+
+      > .hero-image {
+        grid-row: 1;
+        grid-column: 1;
+      }
+
+      > .hero-text {
+        grid-row: 1;
+      }
+    }
+
+    .section > h2 {
+      text-align: center;
+
+      &::after {
+        content: "";
+        display: inline-block;
+        width: 0.8rem;
+        height: 0.8rem;
+        margin-inline-start: 1.975rem;
+        vertical-align: 0.06em;
+        background: var(--color-link);
+        box-shadow: -1.1rem 0 0 var(--color-accent);
+      }
+    }
+
+    .card-grid {
+      grid-template-columns: repeat(6, minmax(0, 1fr));
+      gap: 6px;
+    }
+
+    /* The last row is always full. */
+    .card-grid > .card {
+      grid-column: span 2;
+      border: 0;
+      outline: 0;
+      padding: 2rem 1.6rem;
+      text-align: center;
+      display: flex;
+      flex-direction: column;
+      align-items: stretch;
+      gap: 0.5rem;
+
+      &:nth-child(3n + 1):last-child {
+        grid-column: 1 / -1;
+      }
+
+      &:nth-child(3n + 1):nth-last-child(2),
+      &:nth-child(3n + 2):last-child {
+        grid-column: span 3;
+      }
+    }
+
+    .card-grid {
+      padding: 0;
+      border: 0.625rem solid var(--look-oak);
+      background: var(--look-oak);
+    }
+
+    .card--link:has(.card-link:focus-visible) {
+      outline-offset: -4px;
+    }
+
+    .section > p {
+      width: fit-content;
+      margin-inline: auto;
+    }
+
+    .section > .contact-form {
+      margin-inline: auto;
+    }
+
+    dl.visit {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: center;
+    }
+
+    :is(.call-to-action) {
+      text-align: center;
+
+      > * {
+        justify-content: center;
+        margin-inline: auto;
+      }
+    }
+  }
+}

@@ -1,0 +1,185 @@
+{
+  "from": "service",
+  "kinds": {
+    "hair-salon": {
+      "words": {
+        "heading": "Leave liking your hair",
+        "intro": "A cut, a color, or only a wash.",
+        "book": "Book a Time",
+        "go": "Ask for a time",
+        "ask line": "What would you like, and which days suit you?",
+        "questions": "Can I bring a photo? What if I need to cancel?"
+      },
+      "items": [
+        {"name": "Cut and style", "price": "$58", "text": "With a wash, 45 minutes."},
+        {"name": "Color", "price": "from $95", "text": "We test a small strand first."},
+        {"name": "Children", "price": "$30", "text": "Under 12, with a book to read."}
+      ]
+    },
+    "nail-salon": {
+      "words": {
+        "heading": "Sit. We do the hands.",
+        "intro": "Hands, feet and a color that you choose.",
+        "book": "Book a Time",
+        "go": "Ask for a time",
+        "ask line": "What would you like, and which days suit you?",
+        "questions": "How do you clean the tools? Can I walk in?"
+      },
+      "items": [
+        {"name": "Manicure", "price": "$32", "text": "35 minutes."},
+        {"name": "Pedicure", "price": "$48", "text": "With a warm bath."},
+        {"name": "Gel", "price": "$52", "text": "Two weeks without a chip."}
+      ]
+    },
+    "skin-care-studio": {
+      "words": {
+        "heading": "Your skin, on a good day",
+        "intro": "Take an hour for your face.",
+        "book": "Book a Time",
+        "go": "Ask for a time",
+        "ask line": "What would you like, and which days suit you? Please don't send medical details with this form.",
+        "questions": "I have sensitive skin. Can I come? What do I stop using before?"
+      },
+      "items": [
+        {"name": "First facial", "price": "$95", "text": "With a long look and a plan."},
+        {"name": "Follow-up", "price": "$80", "text": "Fifty minutes."},
+        {"name": "Brows and lashes", "price": "from $35", "text": "Shape and tint."}
+      ]
+    },
+    "personal-trainer": {
+      "words": {
+        "heading": "Start with one push-up",
+        "intro": "Alone with a trainer, or in a small class.",
+        "safety": "Pain in your chest? Stop, and call {emergency}.",
+        "services": "Classes",
+        "book": "Try One Class",
+        "go": "Try one class",
+        "ask line": "What would you like to do, and which days suit you? Please don't send medical details with this form.",
+        "questions": "I am 70. Can I start? What do I bring?",
+        "see services": "See the classes",
+        "some": "Classes"
+      },
+      "items": [
+        {"name": "One class", "price": "$18", "text": "Any class, any day."},
+        {"name": "Each month", "price": "$89", "text": "As often as you want."},
+        {"name": "Only you and a trainer", "price": "$65", "text": "45 minutes."}
+      ]
+    },
+    "tailor": {
+      "words": {
+        "heading": "It fits now",
+        "intro": "Hems, zippers, suits and an old coat.",
+        "book": "Book a Time",
+        "go": "Ask for a time",
+        "ask line": "What is it, what should change, and by when?",
+        "questions": "Can you do it by Friday? Can you make it bigger?"
+      },
+      "items": [
+        {"name": "Hem", "price": "$18", "text": "Pants or skirt, in three days."},
+        {"name": "Suit", "price": "from $65", "text": "Sleeves, waist and length."},
+        {"name": "Made for you", "price": "from $480", "text": "Three fittings."}
+      ]
+    },
+    "laundry-and-dry-cleaner": {
+      "words": {
+        "heading": "Clean, and on a hanger",
+        "intro": "Shirts, suits and the big blanket.",
+        "safety": "A fresh stain? Don't rub it.",
+        "book": "Ask for a Pickup",
+        "go": "Ask for a pickup",
+        "ask line": "What is it, how much, and by when?",
+        "questions": "Can you get wine out? Which soap do you use?",
+        "safety heading": "Before you bring it"
+      },
+      "items": [
+        {"name": "Shirt", "price": "$3.50", "text": "Washed and pressed."},
+        {"name": "Suit", "price": "$17", "text": "Two pieces."},
+        {"name": "Wash and fold", "price": "$1.90", "text": "By the pound."}
+      ]
+    },
+    "phone-and-computer-repair": {
+      "words": {
+        "heading": "Fix it first",
+        "intro": "Screens, batteries and photos that you want back.",
+        "safety": "It fell in water? Turn it off, and don't charge it.",
+        "go": "Ask for a price",
+        "ask line": "Which phone or computer, and what happened?",
+        "questions": "Do I give you my code? Is it still waterproof?",
+        "safety heading": "Before you come"
+      },
+      "items": [
+        {"name": "Phone screen", "price": "from $89", "text": "30 minutes."},
+        {"name": "Battery", "price": "from $49", "text": "20 minutes."},
+        {"name": "Save my photos", "price": "from $120", "text": "You pay only if it works."}
+      ]
+    },
+    "vet": {
+      "words": {
+        "heading": "Care for the whole pack",
+        "intro": "Dogs, cats and small animals.",
+        "safety": "Is it urgent? Call. Don't use the form.",
+        "book": "Book a Visit",
+        "go": "Ask for a visit",
+        "ask line": "Which animal, how old, and what is it about?",
+        "questions": "What must I bring to the first visit? Do you see rabbits?",
+        "safety heading": "Is it urgent?"
+      },
+      "items": [
+        {"name": "Health check", "price": "$75", "text": "Nose to tail, 30 minutes."},
+        {"name": "Vaccines", "price": "from $35", "text": "Dogs, cats and rabbits."},
+        {"name": "Teeth", "price": "from $280", "text": "Clean and check, asleep, home the same day."}
+      ]
+    },
+    "pet-groomer": {
+      "words": {
+        "heading": "Goes in muddy, comes out proud",
+        "intro": "A bath, a brush or a full cut.",
+        "book": "Book a Time",
+        "go": "Ask for a time",
+        "ask line": "Which breed, how old, and when was the last time?",
+        "questions": "My dog is afraid. What do you do? Do you take cats?"
+      },
+      "items": [
+        {"name": "Bath and brush", "price": "$45", "text": "Small dog."},
+        {"name": "Full cut", "price": "from $70", "text": "Small to large."},
+        {"name": "Nails", "price": "$15", "text": "Ten minutes, with a treat."}
+      ]
+    },
+    "dog-walker-and-pet-sitter": {
+      "words": {
+        "heading": "Your dog has a friend",
+        "intro": "Walks, visits and nights at your home.",
+        "book": "Meet Us First",
+        "go": "Meet us first",
+        "ask line": "Which animals, which days, and in which part of town?",
+        "contact": "Hours and Area",
+        "hours": "Hours and phone",
+        "questions": "Who has my key? What if my dog gets sick?"
+      },
+      "with": ["area"],
+      "items": [
+        {"name": "Walk", "price": "$22", "text": "30 minutes, up to three dogs."},
+        {"name": "Visit", "price": "$20", "text": "Food, water, a chat."},
+        {"name": "Night at your home", "price": "$85", "text": "The dog keeps the sofa."}
+      ]
+    },
+    "pet-waste-removal": {
+      "words": {
+        "heading": "You play. We scoop.",
+        "intro": "Each week, or once before the party.",
+        "book": "Start Next Week",
+        "go": "Start next week",
+        "ask line": "How many dogs, how large is the yard, and in which town?",
+        "contact": "Hours and Area",
+        "hours": "Hours and phone",
+        "questions": "Do I have to be home? Where does it go?"
+      },
+      "with": ["area"],
+      "items": [
+        {"name": "One dog, each week", "price": "$17", "text": "Yard up to half an acre."},
+        {"name": "Two or three dogs", "price": "$22", "text": "Each week."},
+        {"name": "First big clean", "price": "from $60", "text": "After the winter."}
+      ]
+    }
+  }
+}

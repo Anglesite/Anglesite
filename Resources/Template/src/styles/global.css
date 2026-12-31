@@ -266,6 +266,11 @@ main:focus {
   align-items: center;
 }
 
+/* With no picture, the words of the first screen are in the middle, and the links too. */
+:where(.hero:not(:has(> .hero-image)) > .hero-text) > :where(.actions) {
+  justify-content: center;
+}
+
 :where(.columns) {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(min(18rem, 100%), 1fr));

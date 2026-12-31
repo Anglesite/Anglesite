@@ -1,0 +1,96 @@
+{
+  "from": "service",
+  "kinds": {
+    "tour-guide": {
+      "words": {
+        "heading": "See it at walking speed",
+        "intro": "Come along. Wear good shoes.",
+        "services": "Tours",
+        "book": "Ask for a Date",
+        "go": "Ask for a date",
+        "ask line": "Which day, and how many people?",
+        "contact": "Hours and Area",
+        "hours": "Hours and phone",
+        "questions": "What if it rains? Is the walk flat? Are there stairs?",
+        "see services": "See the tours",
+        "some": "Tours",
+        "empty": "The first tours will be here soon."
+      },
+      "with": ["area"],
+      "items": [
+        {"name": "Old town walk", "price": "$25", "text": "Two hours, up to ten people."},
+        {"name": "Food walk", "price": "$70", "text": "Five stops, three hours."},
+        {"name": "Your own group", "price": "from $240", "text": "You choose the day and the pace."}
+      ]
+    },
+    "travel-agent": {
+      "words": {
+        "heading": "Somewhere else, soon",
+        "intro": "Trips for two, for a family or for a group.",
+        "services": "Trips",
+        "book": "Plan a Trip",
+        "go": "Plan a trip",
+        "ask line": "Where to, when, and for how many people?",
+        "questions": "Is it cheaper alone? What if a flight is cancelled?",
+        "see services": "See the trips",
+        "some": "Trips",
+        "empty": "The first trips will be here soon."
+      },
+      "items": [
+        {"name": "First talk", "price": "Free", "text": "You dream, I ask."},
+        {"name": "One week, planned", "price": "from $180", "text": "Trains, rooms, one great dinner."},
+        {"name": "Group", "price": "Ask me", "text": "Ten people or more."}
+      ]
+    },
+    "wedding-and-event-planner": {
+      "words": {
+        "heading": "You dance. We count the chairs.",
+        "intro": "For the whole day, or only the last week before it.",
+        "book": "Book a Call",
+        "go": "Ask for a call",
+        "ask line": "Which day, how many guests, and what is ready already?",
+        "questions": "What if it rains? Do you take money from vendors?"
+      },
+      "items": [
+        {"name": "Only the day", "price": "$1,400", "text": "We run it, you sit."},
+        {"name": "Half", "price": "from $2,900", "text": "You choose, we call."},
+        {"name": "All of it", "price": "from $5,800", "text": "From the first idea."}
+      ]
+    },
+    "party-rental": {
+      "words": {
+        "heading": "Bring the people",
+        "intro": "Chairs, tables, tents and lights.",
+        "safety": "Is a tent moving in the wind? Everybody out first.",
+        "services": "What You Can Rent",
+        "ask line": "What do you need, which day, and for how many people?",
+        "questions": "What if there is wind? When do you bring it?",
+        "see services": "See what we have",
+        "some": "What you can rent"
+      },
+      "items": [
+        {"name": "Chair", "price": "$3", "text": "White, for one day."},
+        {"name": "Table", "price": "$12", "text": "For eight."},
+        {"name": "Tent", "price": "$380", "text": "20 by 20 feet, put up."}
+      ]
+    },
+    "funeral-home": {
+      "words": {
+        "heading": "We are here",
+        "intro": "Call when you are ready. There is no rush.",
+        "safety": "Did someone die at home? Call their doctor or {emergency} first. Then sit down for a moment.",
+        "go": "Call us",
+        "questions": "What do we do first? Can we do it at home? What does it cost?",
+        "safety heading": "If it just happened",
+        "some": "What we can do"
+      },
+      "with": ["call-first"],
+      "without": ["book"],
+      "items": [
+        {"name": "Simple cremation", "price": "$1,150", "text": "Everything that the law asks for."},
+        {"name": "Service in our chapel", "price": "from $2,900", "text": "With music and coffee."},
+        {"name": "Burial", "price": "from $3,600", "text": "Without the grave."}
+      ]
+    }
+  }
+}

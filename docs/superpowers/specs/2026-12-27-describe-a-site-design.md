@@ -40,11 +40,29 @@ With the assistant off, or with no Apple Intelligence, step 1 answers alone. Not
 right. The word search must keep at least 16. `SiteKindModelTests` runs the same list through Apple's
 model on request, on a Mac with Apple Intelligence.
 
+## The theme
+
+- `Resources/Template/integrations/theme-words.json` holds words for the look of each offered theme,
+  named colors, and grounds for a page. A site does not get a copy.
+- The search field of the theme chooser also takes a description, in New Site and in Apply a Theme.
+  `ThemeSearch` answers a name at once. A text that fits no name, or that names a color, goes to
+  `ThemeFinder` when the owner stops typing. The suggested themes come above the others, each with
+  its new colors, and the pick is selected. An empty field shows all themes as they are.
+- When the words name only colors ("make it navy and gold"), the theme that the owner had stays, and
+  the model is not asked. With no theme chosen, the first three themes come in these colors.
+- A theme that the owner presses stays. An answer that comes later is dropped.
+- `Theme.recolored(_:)` changes colors only, and makes each one darker or lighter until it is easy
+  to read on every ground that a style file makes. `ThemeRecoloringTests` checks this for each
+  offered theme in light and in dark.
+
+`ThemeDescriptions` in the tests is a fixed list of 16 descriptions. The word search must find at
+least 12.
+
 ## The steps
 
 1. The word list, the picker and the test list. No new window.
 2. "What is your site for?" in New Site. It waits for the starters.
-3. "Describe a theme" in New Site and in Apply a Theme. It waits for the theme style files (#2890).
+3. "Describe a theme" in New Site and in Apply a Theme.
 4. A theme from a logo and its colors.
 5. Siri and the chat use the same code.
 

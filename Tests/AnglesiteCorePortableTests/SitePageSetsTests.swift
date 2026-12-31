@@ -246,6 +246,32 @@ struct SitePageSetsTests {
         #expect(try addNeeded(site, requested: ["community"]).contains("src/pages/community/members.astro"))
     }
 
+    @Test("the first event brings the list of events, and the time zone where the site has none")
+    func firstEvent() throws {
+        let site = try makeSite()
+        defer { try? FileManager.default.removeItem(at: site) }
+        let event = "---\nname: Market\nstart: 2027-01-10T02:00:00.000Z\n---\n"
+        try write(event.replacingOccurrences(of: "\n---\n", with: "\ndraft: true\n---\n"),
+                  to: "src/content/events/market.md", in: site)
+        #expect(try addNeeded(site) == [])
+        try write(event, to: "src/content/events/market.md", in: site)
+        #expect(try addNeeded(site) == ["src/pages/events/index.astro", ".site-config"])
+        #expect(try ledger(site) == "blog,events")
+        #expect(try timeZone(site) == TimeZone.current.identifier)
+
+        let own = try makeSite()
+        defer { try? FileManager.default.removeItem(at: own) }
+        try SiteConfigFile.update(in: own) { $0 += "TIME_ZONE=Pacific/Honolulu\n" }
+        try write(event, to: "src/content/events/market.md", in: own)
+        #expect(try addNeeded(own).contains("src/pages/events/index.astro"))
+        #expect(try timeZone(own) == "Pacific/Honolulu")
+    }
+
+    private func timeZone(_ site: URL) throws -> String? {
+        SiteConfigFile.value(
+            forKey: "TIME_ZONE", in: try String(contentsOf: site.appendingPathComponent(".site-config"), encoding: .utf8))
+    }
+
     @Test("the first item that visitors can see brings the list of items, and no timeline or tags")
     func firstItem() throws {
         let site = try makeSite(ledger: "blog,notes,timeline")
@@ -287,6 +313,28 @@ struct SitePageSetsTests {
             config("name: z.string(), price: z.string().optional(), section: z.string().optional(), year: z.number(),"),
             to: "src/content.config.ts", in: site)
         #expect(try addNeeded(site).contains("src/pages/items/index.astro"))
+    }
+
+    @Test("events with no start get no list, because it puts them in order by their start")
+    func ownEvents() throws {
+        let site = try makeSite()
+        defer { try? FileManager.default.removeItem(at: site) }
+        try write("---\ntitle: Market\n---\n", to: "src/content/events/market.md", in: site)
+        try write("""
+            import { defineCollection, z } from "astro:content";
+            import { glob } from "astro/loaders";
+
+            const events = defineCollection({
+              loader: glob({ pattern: "**/*.md", base: "./src/content/events" }),
+              schema: z.object({
+                title: z.string(),
+              }),
+            });
+
+            export const collections = { events };
+
+            """, to: "src/content.config.ts", in: site)
+        #expect(try addNeeded(site).isEmpty)
     }
 
     @Test("a page that the owner deleted stays deleted")

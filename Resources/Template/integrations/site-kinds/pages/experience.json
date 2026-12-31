@@ -1,0 +1,258 @@
+{
+  "words": {
+    "see": "What's On",
+    "see dates": "See what is on",
+    "dates line": "The next dates.",
+    "next": "Next",
+    "next empty": "The next dates will be here soon.",
+    "tickets": "Tickets",
+    "some": "Tickets",
+    "empty": "The prices will be here soon.",
+    "tickets line": "What it costs, and how to get in.",
+    "hours": "Hours and address",
+    "find": "Hours and Directions",
+    "visit line": "When we are open, and the way here.",
+    "ask": "Bring a group",
+    "ask line": "Which day, and how many people?",
+    "about": "This place has a story. You can read it here soon.",
+    "about line": "The story of this place."
+  },
+  "pages": [
+    {
+      "id": "home",
+      "path": "/",
+      "title": "{heading}",
+      "description": "{intro}",
+      "sections": [
+        {
+          "type": "hero",
+          "heading": "{heading}",
+          "text": ["{intro}"],
+          "actions": [
+            {"label": "{find}", "page": "visit"},
+            {"label": "{see dates}", "page": "dates"}
+          ]
+        },
+        {"type": "visit", "heading": "{hours}"},
+        {"type": "items", "heading": "{some}", "limit": 4, "empty": "{empty}"},
+        {"type": "events", "heading": "{next}", "empty": "{next empty}", "limit": 3}
+      ],
+      "note": {
+        "title": "Make it your place",
+        "items": [
+          {"name": "Name it", "text": "Choose **Website ▸ Website Settings…** and type the **Title**."},
+          {
+            "name": "Hours, address and phone",
+            "text": "They are in the same window, under **Business Details**. Visitors look for these first."
+          },
+          {
+            "name": "Replace the samples",
+            "text": "Click one in the sidebar and change it. Visitors see it when you turn off **Draft**."
+          },
+          {"name": "Use your own words", "text": "Click the headline and type."}
+        ]
+      }
+    },
+    {
+      "id": "dates",
+      "path": "/whats-on/",
+      "label": "{see}",
+      "title": "{see}",
+      "description": "{dates line}",
+      "sections": [
+        {"type": "intro", "heading": "{see}", "text": []},
+        {"type": "events", "heading": "{next}", "empty": "{next empty}"}
+      ],
+      "note": {
+        "title": "What's on",
+        "items": [
+          {
+            "name": "Add a date",
+            "text": "Choose **Page ▸ Collections ▸ New Collection…** and the type **Event**. Give it a place and a time."
+          },
+          {"name": "Old dates", "text": "They move to a list of past ones by themselves, with the next publish."},
+          {"name": "Closed for a day?", "text": "Say it on the home page, before people leave home."}
+        ]
+      }
+    },
+    {
+      "id": "visit",
+      "path": "/visit/",
+      "label": "{find}",
+      "title": "{find}",
+      "description": "{visit line}",
+      "sections": [
+        {"type": "intro", "heading": "{find}", "text": []},
+        {"type": "visit", "heading": "{hours}"},
+        {"type": "form", "heading": "{ask}", "text": ["{ask line}"], "button": "Ask"}
+      ],
+      "note": {
+        "title": "Help people come",
+        "items": [
+          {
+            "name": "Hours, address and phone",
+            "text": "Choose **Website ▸ Website Settings…** and fill in **Business Details** once."
+          },
+          {
+            "name": "Access",
+            "text": "Count the steps. Name the parking, the toilets, and the way in for a wheelchair."
+          },
+          {"name": "Directions", "text": "The link opens in Apple Maps. Your site loads no map from another company."},
+          {
+            "name": "The form",
+            "text": "Your site receives the messages on Cloudflare, free. It works after the first publish. Anglesite then keeps them in the site's folder and in its history."
+          }
+        ]
+      }
+    },
+    {
+      "id": "tickets",
+      "path": "/tickets/",
+      "label": "{tickets}",
+      "title": "{tickets}",
+      "description": "{tickets line}",
+      "sections": [
+        {"type": "intro", "heading": "{tickets}", "text": []},
+        {"type": "items", "empty": "{empty}"}
+      ],
+      "note": {
+        "title": "Tickets",
+        "items": [
+          {"name": "Add a price", "text": "Choose **Page ▸ New Item…**. Give it a name, such as Adults, and a price."},
+          {
+            "name": "Replace the samples",
+            "text": "Click one in the sidebar and change it. Visitors see it when you turn off **Draft**."
+          },
+          {
+            "name": "Sell them online",
+            "text": "Do you use a ticket service? Put its link in the text of the page. Your site itself takes no payments."
+          }
+        ]
+      }
+    },
+    {
+      "id": "about",
+      "path": "/about/",
+      "label": "About",
+      "title": "About",
+      "description": "{about line}",
+      "sections": [{"type": "intro", "heading": "About", "text": ["{about}"]}],
+      "note": {
+        "title": "Tell the story",
+        "items": [
+          {"name": "Who", "text": "Who began it, and who keeps it going today?"},
+          {"name": "One thing", "text": "What should each visitor see, if they see only one thing?"}
+        ]
+      }
+    }
+  ],
+  "kinds": {
+    "working-farm": {
+      "words": {"heading": "Come and get your boots dirty", "intro": "Animals, a wagon, and what grows now."},
+      "items": [
+        {"name": "One person", "price": "$8", "text": "Animals and paths."},
+        {"name": "Wagon ride", "price": "$4", "text": "For one person."},
+        {"name": "Family", "price": "$36", "text": "Two adults and up to four children, with the ride."}
+      ],
+      "events": [
+        {"name": "Pick your own", "location": "The field", "inDays": 16, "hour": 10, "hours": 5},
+        {"name": "Meet the goats", "location": "The barn", "inDays": 23, "hour": 11, "hours": 2}
+      ]
+    },
+    "museum": {
+      "words": {"heading": "Come closer", "intro": "Old things, and the people who used them."},
+      "items": [
+        {"name": "Adults", "price": "$12"},
+        {"name": "Students and over 65", "price": "$8", "text": "Show a card."},
+        {"name": "Under 18", "price": "Free"},
+        {"name": "Members", "price": "$45", "text": "All year, with a guest."}
+      ],
+      "events": [
+        {"name": "New in the hall", "location": "The hall", "inDays": 18, "hour": 17, "hours": 2},
+        {"name": "Drawing for children", "location": "Room 2", "inDays": 25, "hour": 10, "hours": 2}
+      ]
+    },
+    "movie-theater": {
+      "words": {"heading": "Lights down, phones away", "intro": "Films, on a screen that is larger than yours."},
+      "items": [
+        {"name": "Adults", "price": "$9"},
+        {"name": "Under 12", "price": "$6"},
+        {"name": "Tuesday", "price": "$5", "text": "Every seat."},
+        {"name": "The whole room", "price": "from $180", "text": "For a birthday or a school."}
+      ],
+      "events": [
+        {"name": "The Long Way to Barstow", "location": "The large screen", "inDays": 9, "hour": 19, "hours": 2},
+        {"name": "Old film night", "location": "The large screen", "inDays": 16, "hour": 20, "hours": 2}
+      ]
+    },
+    "theater": {
+      "words": {"heading": "Live, in a room with you", "intro": "Plays, music and the odd surprise.", "see": "Season"},
+      "items": [
+        {"name": "Adults", "price": "$24"},
+        {"name": "Students", "price": "$18", "text": "Show a card."},
+        {"name": "Thursday", "price": "from $5", "text": "Pay what you can."},
+        {"name": "Season", "price": "$60", "text": "All three plays."}
+      ],
+      "events": [
+        {"name": "The Lighthouse Inspector", "location": "The stage", "inDays": 20, "hour": 19, "hours": 2},
+        {"name": "With captions", "location": "The stage", "inDays": 22, "hour": 14, "hours": 2}
+      ]
+    },
+    "roadside-attraction": {
+      "words": {
+        "heading": "Yes, it is real",
+        "intro": "Stop, look up, take the picture.",
+        "ask": "Write to us",
+        "ask line": "Did you take a good picture? Is something broken? Tell us."
+      },
+      "without": ["tickets", "dates"],
+      "pages": [
+        {
+          "id": "home",
+          "path": "/",
+          "title": "{heading}",
+          "description": "{intro}",
+          "sections": [
+            {
+              "type": "hero",
+              "heading": "{heading}",
+              "text": ["{intro}"],
+              "actions": [
+                {"label": "Find it", "page": "visit"},
+                {"label": "The story", "page": "about"}
+              ]
+            },
+            {"type": "visit", "heading": "{hours}"}
+          ],
+          "note": {
+            "title": "Make it your place",
+            "items": [
+              {"name": "Name it", "text": "Choose **Website ▸ Website Settings…** and type the **Title**."},
+              {"name": "The way here", "text": "Name the exit, and what people see one mile before it."},
+              {"name": "Show it", "text": "Drag one large picture from Finder onto the page."},
+              {"name": "Use your own words", "text": "Click the headline and type."}
+            ]
+          }
+        }
+      ]
+    },
+    "factory-tour": {
+      "words": {
+        "heading": "See how it is made",
+        "intro": "Walk the floor, and ask everything.",
+        "see": "The Tour",
+        "see dates": "See the tours",
+        "hours": "Hours and address"
+      },
+      "items": [
+        {"name": "Adults", "price": "$10"},
+        {"name": "Children, 6 to 12", "price": "$6"},
+        {"name": "School class", "price": "$90", "text": "Up to 28 children, two guides."}
+      ],
+      "events": [
+        {"name": "Tour", "location": "The front door", "inDays": 9, "hour": 10, "hours": 1},
+        {"name": "Tour for families", "location": "The front door", "inDays": 14, "hour": 13, "hours": 1}
+      ]
+    }
+  }
+}

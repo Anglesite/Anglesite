@@ -77,6 +77,10 @@
     text-align: start;
   }
 
+  .hero-text > .actions {
+    justify-content: start;
+  }
+
   .hero h1 {
     max-width: 46rem;
     font-size: var(--font-size-h1, 2em);
@@ -228,6 +232,17 @@
   .card-body {
     grid-column: 2;
     grid-row: 1 / span 2;
+  }
+
+  /* The place of an event stands below its date. */
+  @media (min-width: 40.01rem) {
+    .card-body:has(+ .card-body) {
+      grid-row: 1;
+    }
+
+    .card-body + .card-body {
+      grid-row: 2;
+    }
   }
 
   .card:has(> .card-price) {

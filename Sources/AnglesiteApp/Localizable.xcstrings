@@ -331,6 +331,15 @@
     "%lld effects found" : {
 
     },
+    "1900 to 1979" : {
+      "comment" : "Theme chooser: the heading over themes that look like the years from 1900 to 1979."
+    },
+    "1980s and 1990s" : {
+      "comment" : "Theme chooser: the heading over themes that look like the 1980s and the 1990s."
+    },
+    "2000s" : {
+      "comment" : "Theme chooser: the heading over themes that look like the years from 2000 to 2009."
+    },
     "404: No problems found…" : {
       "comment" : "Joke: the web’s “404 Not Found” error."
     },
@@ -512,6 +521,9 @@
     "A few questions so copy suggestions sound like you. Leave anything blank to skip it." : {
 
     },
+    "A few pages for you to fill in." : {
+
+    },
     "A file loaded from another service isn't checked for tampering before it runs." : {
 
     },
@@ -592,6 +604,12 @@
 
     },
     "A team, in EmDash" : {
+
+    },
+    "A website for a team of writers" : {
+
+    },
+    "A ready-made design with pages of its own." : {
 
     },
     "ACP Agents" : {
@@ -1015,6 +1033,9 @@
 
     },
     "Anglesite couldn't save a new password for your site." : {
+
+    },
+    "Anglesite couldn't save the kind of website." : {
 
     },
     "Anglesite couldn't save your business details." : {
@@ -2385,6 +2406,9 @@
     "Bluesky was skipped. Sign in there again, and your next publish sends what was skipped." : {
 
     },
+    "Blank website" : {
+
+    },
     "Body" : {
 
     },
@@ -2933,9 +2957,6 @@
     "Choose a License" : {
 
     },
-    "Choose a Template" : {
-
-    },
     "Choose a WordPress export (WXR) file to import." : {
 
     },
@@ -2961,6 +2982,9 @@
 
     },
     "Choose a video file, such as an MP4 or MOV file." : {
+
+    },
+    "Choose a Theme" : {
 
     },
     "Choose an Anglesite site package." : {
@@ -4766,6 +4790,9 @@
     "Headings" : {
 
     },
+    "Help for This Website" : {
+
+    },
     "Hero" : {
 
     },
@@ -5279,6 +5306,9 @@
     "Kind" : {
 
     },
+    "Kind of Website…" : {
+
+    },
     "LAN runtime MCP port" : {
 
     },
@@ -5505,6 +5535,9 @@
     "Logs…" : {
 
     },
+    "Looking for a theme…" : {
+      "comment" : "Theme chooser: shown while the description is read."
+    },
     "Looking for close matches…" : {
 
     },
@@ -5564,8 +5597,14 @@
     "Make Shorter" : {
       "comment" : "Block editor: suggests a shorter version of the selected text."
     },
+    "Match photos to the theme" : {
+      "comment" : "Design Settings: a switch. On, the theme changes the colors of photos."
+    },
     "MCP port" : {
 
+    },
+    "Moods" : {
+      "comment" : "Theme chooser: the heading over themes that give a feeling more than a time, such as Goth."
     },
     "More Formal" : {
       "comment" : "Block editor: suggests the selected text in a more formal tone."
@@ -5888,6 +5927,9 @@
     "Next, Anglesite publishes your site and checks it. Nothing moves until you start the move yourself." : {
 
     },
+    "Next" : {
+
+    },
     "No AI company currently honors this standard; it records your terms — the license and AI usage settings above — in machine-readable form (rsl.xml, a robots.txt License: line, and a matching Link header)." : {
 
     },
@@ -5909,6 +5951,9 @@
     "No EmDash sites were found in your Cloudflare account." : {
 
     },
+    "No kind of website matches your search. Try another word." : {
+
+    },
     "No password on this Mac" : {
 
     },
@@ -5917,6 +5962,9 @@
     },
     "No Suggestions" : {
 
+    },
+    "No theme fits these words. Try a mood, a place or a color." : {
+      "comment" : "Theme chooser: shown when a description gives no theme."
     },
     "No UTM codes yet. Add one below." : {
 
@@ -6065,9 +6113,6 @@
     "No theme matches your search." : {
       "comment" : "Theme chooser: shown in place of the themes."
     },
-    "No themes in this category yet" : {
-
-    },
     "No themes were available, so the site uses the default look." : {
 
     },
@@ -6084,6 +6129,9 @@
 
     },
     "No website details" : {
+
+    },
+    "No kind of website matches your search. Try another word, or start with a blank website." : {
 
     },
     "Nobody can open this draft, because it has no link." : {
@@ -6333,6 +6381,9 @@
 
     },
     "Open Cloudflare Domains" : {
+
+    },
+    "Open Cloudflare's transfer page" : {
 
     },
     "Open Community Anyway" : {
@@ -6673,6 +6724,9 @@
 
     },
     "Photos" : {
+
+    },
+    "Photos for New Sites" : {
 
     },
     "Physical goods" : {
@@ -7508,6 +7562,9 @@
     "Runs one read-only check of the live preview in Safari — console errors, failed network requests, a page-content summary, and a screenshot. It never changes your site." : {
 
     },
+    "Search or describe a theme, such as “an old library in green”" : {
+      "comment" : "Theme chooser: the field over the pictures of the themes. It finds a theme by name or by a description."
+    },
     "See the price on Cloudflare" : {
 
     },
@@ -7542,6 +7599,12 @@
 
     },
     "Show" : {
+
+    },
+    "Show General Help" : {
+
+    },
+    "Show Help" : {
 
     },
     "Shows the phone number, and lets you make it public." : {
@@ -7588,6 +7651,12 @@
     },
     "Subheading" : {
       "comment" : "Block editor / menu: a smaller heading, under a Heading."
+    },
+    "Suggested theme: %@" : {
+      "comment" : "Theme chooser: VoiceOver says it when a theme for the owner's description is found. The value is the theme's name."
+    },
+    "Suggested themes" : {
+      "comment" : "Theme chooser: heading over the themes that fit the owner's description."
     },
     "SVG (web)" : {
 
@@ -7729,6 +7798,9 @@
     },
     "Search themes" : {
       "comment" : "Theme chooser: the search field over the pictures of the themes."
+    },
+    "Search kinds of websites" : {
+
     },
     "Search, price, and register a domain through Cloudflare." : {
 
@@ -8352,6 +8424,9 @@
     "Started installing" : {
 
     },
+    "Starters" : {
+
+    },
     "Starting your test…" : {
 
     },
@@ -8531,6 +8606,9 @@
     "The cost of AI Search depends on how many questions readers ask and how much content your site has." : {
 
     },
+    "The help then has examples for your kind of website. Your pages don't change." : {
+
+    },
     "The log has no lines yet." : {
 
     },
@@ -8608,6 +8686,9 @@
     },
     "Turn On Automatic Renewal…" : {
 
+    },
+    "Turn this off to show your photos in their own colors." : {
+      "comment" : "Design Settings: below the switch Match photos to the theme."
     },
     "Turning <blink> on. Turning <blink> off…" : {
       "comment" : "Joke: the HTML tag that made text blink. Don’t translate the tag."
@@ -8771,6 +8852,9 @@
     "The file is unchanged." : {
 
     },
+    "The first pages for your kind of site weren't added, so the site starts with a blank page." : {
+
+    },
     "The folder you chose is unchanged." : {
 
     },
@@ -8847,6 +8931,9 @@
 
     },
     "The purchase may have gone through. Check the Domains page of your Cloudflare dashboard before you try again." : {
+
+    },
+    "The photos are cropped and made smaller." : {
 
     },
     "The record is still there." : {
@@ -9795,6 +9882,9 @@
     "What we've learned" : {
 
     },
+    "What is your website for?" : {
+
+    },
     "What's New in Anglesite" : {
 
     },
@@ -9857,6 +9947,9 @@
     },
     "Will activate on next publish." : {
 
+    },
+    "With the colors that you described" : {
+      "comment" : "Theme chooser: VoiceOver says it for a theme that has the colors from the owner's description."
     },
     "Without it, mail sent to your address doesn't arrive." : {
 
@@ -9927,6 +10020,9 @@
     "You can go back to your last 100 publishes." : {
 
     },
+    "You can leave the domain with the company you bought it from. If you'd rather pay Cloudflare each year, move it there after your site opens at this address. Cloudflare charges for the move, which usually adds one year, and gives no refunds." : {
+
+    },
     "You can still apply this design as it is." : {
 
     },
@@ -9934,6 +10030,9 @@
 
     },
     "You can still chat." : {
+
+    },
+    "You can change it later." : {
 
     },
     "You can't undo a move" : {
@@ -10274,6 +10373,9 @@
 
     },
     "Your site is published, but Anglesite couldn't turn off Markdown for Agents for %@. It may still be on. Publish again to retry." : {
+
+    },
+    "Your site is published, but it can't receive messages from visitors yet: Anglesite couldn't make the storage for them on Cloudflare. Sign in again in Settings ▸ Advanced, then publish again." : {
 
     },
     "Your site is showing the version from %@. New changes won't be published until you resume." : {

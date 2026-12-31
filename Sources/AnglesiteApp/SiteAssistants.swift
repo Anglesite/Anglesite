@@ -138,10 +138,14 @@ final class SiteAssistants {
     func openThemeApplyWizard(settings: AppSettings = .shared, bundle: Bundle = .main) {
         guard themeApplyWizardModel == nil, let site = openSite(),
               let catalog = resolvedThemeCatalog(settings: settings, bundle: bundle) else { return }
+        let themeFinder = ThemeFinder.onThisMac(
+            catalog: catalog, siteID: site.id, siteDirectory: site.sourceDirectory,
+            log: { await LogCenter.shared.append(source: "themes", stream: .stderr, text: $0) })
         themeApplyWizardModel = ThemeApplyWizardModel(
             catalog: catalog,
             businessType: SiteBusinessType.read(sourceDirectory: site.sourceDirectory) ?? "",
-            package: AnglesitePackage(url: site.packageURL)
+            package: AnglesitePackage(url: site.packageURL),
+            themeSearch: ThemeSearch(finder: themeFinder)
         )
     }
 

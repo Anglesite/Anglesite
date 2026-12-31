@@ -119,7 +119,7 @@ import FoundationModels
         #expect(DesignDocumentParser.parse(designMD).tokens["colors.primary"] != nil)
 
         let productMD = try String(contentsOf: package.sourceURL.appendingPathComponent("PRODUCT.md"), encoding: .utf8)
-        #expect(productMD.contains("website of a bakery"))
+        #expect(productMD.contains("Kind of website: bakery"))
         #expect(productMD.contains("It's a cozy neighborhood bakery for regulars."))
     }
 

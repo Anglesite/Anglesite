@@ -143,6 +143,11 @@ struct DeployDrawerView: View {
                     .font(.caption)
                     .foregroundStyle(.secondary)
                 }
+                if case .succeeded = model.phase, model.inboxStorageFailed {
+                    Label("Your site is published, but it can't receive messages from visitors yet: Anglesite couldn't make the storage for them on Cloudflare. Sign in again in Settings ▸ Advanced, then publish again.", systemImage: "exclamationmark.triangle.fill")
+                        .labelStyle(.status(.warning))
+                        .font(.caption)
+                }
                 if case .succeeded = model.phase, model.skippedBluesky {
                     HStack(spacing: 4) {
                         Text("Bluesky was skipped. Sign in there again, and your next publish sends what was skipped.")

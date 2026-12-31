@@ -78,7 +78,7 @@ public enum ContentScanner {
         return "/" + r
     }
 
-    /// Best-effort page title: frontmatter `title`, else the `title="…"`/`title='…'` prop, else nil.
+    /// Best-effort page title: frontmatter `title`, else the `title="…"`, `title='…'` or `title={"…"}` prop, else nil.
     private static func pageTitle(_ abs: URL) -> String? {
         guard let text = try? String(contentsOf: abs, encoding: .utf8) else { return nil }
         return pageTitle(inText: text)
@@ -90,21 +90,12 @@ public enum ContentScanner {
         return firstTitleAttribute(in: text)
     }
 
-    /// Port of `/\btitle\s*=\s*(?:"([^"]*)"|'([^']*)')/` — the first `title="…"` or `title='…'`.
-    private static var titleAttrRegex: Regex<(Substring, Substring?, Substring?)> {
-        #/\btitle\s*=\s*(?:"([^"]*)"|'([^']*)')/#.matchingSemantics(.unicodeScalar)
-    }
     private static func firstTitleAttribute(in text: String) -> String? {
-        guard let m = text.firstMatch(of: titleAttrRegex) else { return nil }
-        for substring in [m.output.1, m.output.2] {
-            if let substring {
-                return decodeHTMLEntities(String(substring))
-            }
-        }
-        return nil
+        PageTitleEditor.titleAttribute(in: text).map { $0.quote == nil ? $0.text : decodeHTMLEntities($0.text) }
     }
 
-    /// Decode exactly the five HTML entities emitted by `PageTitleEditor.attrEscaped(_:delimiter:)`.
+    /// Decode exactly the five HTML entities that `PageTitleEditor` writes into an `.html` page, and wrote into
+    /// an `.astro` page before.
     /// `&amp;` is decoded last so that `&amp;lt;` becomes `&lt;` rather than `<`.
     private static func decodeHTMLEntities(_ s: String) -> String {
         s.replacingOccurrences(of: "&lt;",   with: "<")

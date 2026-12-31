@@ -34,6 +34,7 @@ struct AcknowledgmentsView: View {
                         }
                     }
                 }
+                if !model.filteredPhotos.isEmpty { PhotoCreditsSection(photos: model.filteredPhotos) }
             }
             .searchable(text: $model.searchText)
             .navigationTitle("Acknowledgments")
@@ -64,6 +65,36 @@ private struct SourceCodeSection: View {
                 Link("View Source Code for This Version", destination: source.url)
             } else {
                 Link("View Source Code on GitHub", destination: source.url)
+            }
+        }
+    }
+}
+
+/// The photos in the New Site window, each with its author and license.
+private struct PhotoCreditsSection: View {
+    let photos: [StarterPhotoCredit]
+
+    var body: some View {
+        Section("Photos for New Sites") {
+            Text("The photos are cropped and made smaller.")
+                .font(.caption)
+                .foregroundStyle(.secondary)
+            ForEach(photos) { photo in
+                VStack(alignment: .leading) {
+                    if let source = photo.source {
+                        Link(photo.title, destination: source)
+                    } else {
+                        Text(photo.title)
+                    }
+                    Text(photo.author)
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                    if let license = photo.licenseURL {
+                        Link(photo.license, destination: license).font(.caption)
+                    } else {
+                        Text(photo.license).font(.caption).foregroundStyle(.secondary)
+                    }
+                }
             }
         }
     }

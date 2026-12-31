@@ -1,4 +1,4 @@
-# Theme style files: eight visual styles for each site — design
+# Theme style files: visual styles for each site — design
 
 **Date:** 2026-12-27
 **Status:** current
@@ -9,9 +9,10 @@ A theme was a set of colors and fonts. Now it can also have a **style file**: CS
 cards, the buttons and the first screen look. The page files don't change, so an owner can change the theme at any
 time and keeps each word and each page.
 
-The theme chooser will offer eight themes: Cyberpunk (the default), 3D Corporate Memphis, Glassmorphism,
-Formal / Technical, Structured / Conceptual, Friendly / Approachable, Playful / Expressive and Blank CSS. Each one
-works with each starter, in light mode and in dark mode.
+The theme chooser offers eight themes for any site: Cyberpunk (the default), 3D Corporate Memphis, Glassmorphism,
+Formal / Technical, Structured / Conceptual, Friendly / Approachable, Playful / Expressive and Blank CSS. After them come
+the styles of a time or a mood, such as Arts and Crafts or Space Age. Each one works with each starter, in light mode and
+in dark mode.
 
 ## 2. The parts
 
@@ -51,7 +52,25 @@ change of theme, and `ThemeLookTests` checks that both give the same files.
   the middle also lets the text grow when a visitor zooms the text.
 - **Contrast.** Text and links have 4.5:1 or more on the page and on a card, in both modes. A test reads each theme
   that has a style file.
-- **Fonts are open.** Each one has the SIL Open Font License, and its text ships beside the file.
+  The template's tests also mix the color of the first screen (`--look-field`) and measure the text on it.
+- **Letters.** Each font has the letters with accents of Western Europe and the curly quotes, which a test reads
+  from the file. A font without them (such as Gugi) shows "Café" in two fonts.
+- **Headings.** A mark before a heading is an `inline-block` in the text. A heading that is a flex box breaks apart
+  when it has a link or emphasis in it.
+- **Cards.** Two components make a card, and their parts come in a different order: `Card.astro` has the title and the
+  text, `ItemList.astro` has the title (a link), the price and the text. A style file that sets cards in rows gives each
+  part its own column.
+- **Drawings.** The drawing of the blank site fits in its place by width and by height (`contain`), because a column is
+  narrow in a window of 900 pixels.
+- **No picture.** An owner can delete the picture of the first screen. So each rule that puts the words on it, beside it or in
+  a pane starts with `.hero:has(> .hero-image)`, and the words stand alone without it.
+- **Events.** The card of an event has two `.card-body` parts, the date and the place. A theme that puts the parts of a card
+  in one row gives the second one the row below.
+- **Fonts are open.** Each one has the SIL Open Font License or the Apache License, and its text ships beside the file. The
+  files hold only the letters of the Latin languages. A font with a reserved name must not be changed under that name, so
+  its file is whole.
+- **One drawing for each style of a time.** The blank site shows it in place of the sign on the wall. It is an SVG file, or
+  WebP where that is smaller, and it is Anglesite's own work.
 
 ## 4. Each theme has its own layout
 
@@ -66,7 +85,10 @@ each starter, and a change of theme changes the layout of a site without a chang
 - **The owner's own layout wins.** An inline style wins over a style file, and so does a rule in `global.css` that
   starts with `:root:root:root body`.
 - **Photos take the colors of the theme** with a filter. The class `true-colors` on a picture, on a section or on
-  `<body>` turns that off, for example for products and for people.
+  `<body>` turns that off, for example for products and for people. For the whole site, **Design Settings ▸ Match photos
+  to the theme** turns it off (`PhotoColorRules`): it adds a marked block at the end of `global.css`, which a change of
+  theme keeps. So a style file changes the colors of a photo only with a `filter` on the `img` and with
+  `.hero-image::before` and `::after`. A test checks that.
 
 The layouts are in the preview that the owner of the project chose from on 2026-12-27.
 
@@ -96,7 +118,7 @@ no Swift:
 
 | Field | Use |
 |---|---|
-| `group` | The heading: `digital`, `clear` or `warm`. A new heading needs one case in `Theme.Group` and its name in `ThemePicker`. |
+| `group` | The heading: `digital`, `clear`, `warm`, `century`, `nineties`, `millennium` or `moods`. A heading with no theme doesn't show. A new heading needs one case in `Theme.Group` and its name in `ThemePicker`. |
 | `thumbnail`, `thumbnailDark` | Pictures of the blank site's first page, 480 by 300 pixels, in `looks/thumbnails/`. The card follows the Mac's mode. |
 | `retired` | The chooser leaves the theme out. The catalog keeps it, for the sites that have it. |
 

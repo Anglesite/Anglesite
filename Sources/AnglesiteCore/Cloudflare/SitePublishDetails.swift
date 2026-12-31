@@ -108,6 +108,7 @@ extension SocialWorkerProvisionCommand {
         onPreflight: DeployCommand.PreflightObserver? = nil,
         onDomainAttach: DeployCommand.DomainAttachObserver? = nil,
         onMarkdownForAgents: DeployCommand.MarkdownForAgentsObserver? = nil,
+        onInboxStorageFailed: (@Sendable () -> Void)? = nil,
         onProgress: ProgressHandler? = nil,
         publishOrigin: PublishHistoryEntry.Origin = .manual
     ) async -> Result {
@@ -143,6 +144,7 @@ extension SocialWorkerProvisionCommand {
             onPreflight: onPreflight,
             onDomainAttach: onDomainAttach,
             onMarkdownForAgents: onMarkdownForAgents,
+            onInboxStorageFailed: onInboxStorageFailed,
             onProgress: onProgress,
             publishOrigin: publishOrigin
         )

@@ -1570,6 +1570,9 @@ struct SiteWindow: View {
         .sheet(isPresented: Bindable(model.domainTools).onionRouting.sheetPresented) {
             OnionRoutingSheetView(model: model.domainTools.onionRouting)
         }
+        .sheet(isPresented: $bindableModel.kindPicker.isPresented) {
+            SiteKindSheetView(model: model.kindPicker)
+        }
         .sheet(isPresented: $bindableModel.safariVerification.sheetPresented) {
             SafariVerificationSheetView(
                 model: model.safariVerification,
