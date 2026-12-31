@@ -229,6 +229,9 @@ struct SiteWindow: View {
         // The third input to `websiteInspectorVisible`. `suspendWebsiteInspector(_:)` already syncs
         // in its own transaction; this is the same catch-all backstop as the two above.
         .onChange(of: websiteInspectorSuspended) { _, _ in syncWebsiteInspectorPresented() }
+        .onChange(of: model.preview.wysiwygCanvas?.selectedBlockId) { _, blockID in
+            inspectSelectedElement(blockID)
+        }
         .onChange(of: model.preview.state) { _, newState in
             model.previewStateChanged(newState)
         }
@@ -400,6 +403,22 @@ struct SiteWindow: View {
         activeInspector = outcome.active
         inspectorShown = outcome.shown
         syncWebsiteInspectorPresented()
+        // The website is now what the panel is about, so nothing on the page stays selected.
+        if websiteInspectorVisible { model.preview.wysiwygCanvas?.clearSelection() }
+    }
+
+    /// The owner selected an element on the page: Metadata shows that element, also when it showed the
+    /// website until now.
+    @MainActor
+    private func inspectSelectedElement(_ blockID: BlockId?) {
+        guard model.mainPaneMode == .preview, !websiteInspectorSuspended,
+              InspectorActivationPolicy.followsSelection(
+                current: activeInspector, shown: inspectorShown, hasSelectedElement: blockID != nil)
+        else { return }
+        // A field of the website saves when it loses the focus. Here it goes away instead.
+        if let website = model.websiteInspector { Task { await website.saveAll() } }
+        siteInspectorTab = .metadata
+        activateInspector(.selection)
     }
 
     /// Withholds the website inspector across a main-pane swap, then puts it back — the
@@ -852,7 +871,7 @@ struct SiteWindow: View {
                     onAskAssistant: {
                         guard let chat = model.chat else { return }
                         model.chatPresented = true
-                        chat.send(SiteWindowModel.healthAssistantPrompt)
+                        chat.send(SiteWindowModel.healthAssistantPrompt, includesSelection: false)
                     },
                     onFixPunctuation: { await model.fixFindingPunctuation($0) }
                 )
@@ -1036,6 +1055,7 @@ struct SiteWindow: View {
                 .onChange(of: navigator.selection) { _, newID in
                     model.applyNavigatorSelection(newID)
                 }
+                .onChange(of: navigator.routeIDs) { _, _ in model.navigatorRowsDidChange() }
         } else {
             ProgressView().frame(maxWidth: .infinity, maxHeight: .infinity)
         }
@@ -2263,6 +2283,8 @@ struct SiteWindow: View {
                 contacts: model.social.contacts,
                 candidateFollowerURLs: { await model.social.candidateFollowerURLsForContactsMatching() }
             )
+        case .formMessages:
+            FormMessagesView(model: model.social.formMessages)
         case .preview:
             previewPane(for: site)
         }
@@ -2316,6 +2338,7 @@ struct SiteWindow: View {
                     model.syncEditMode(afterNavigationTo: url)
                     model.pageWeight.showPage(at: url?.path ?? model.preview.activeRoute ?? "/")
                 },
+                onPreviewLoadFailed: { [preview = model.preview] error in preview.loadDidFail(error) },
                 // The old page, with any open 3D DOM exploder, is gone once a navigation commits
                 // (#1999). Commit rather than finish, so a navigation that fails after commit
                 // still resets View ▸ Collapse DOM to Explode DOM.

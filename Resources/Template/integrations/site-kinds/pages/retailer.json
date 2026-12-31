@@ -95,7 +95,7 @@
           {"name": "Directions", "text": "The link opens in Apple Maps. Your site loads no map from another company."},
           {
             "name": "The form",
-            "text": "Your site receives the messages on Cloudflare, free. It works after the first publish. Anglesite then keeps them in the site's folder and in its history."
+            "text": "Your site receives the messages on Cloudflare, free. It works after the first publish. Read them in **Website ▸ Form Messages…**. They stay private, outside the site's files."
           }
         ]
       }
@@ -209,7 +209,7 @@
           {"name": "Copies", "text": "Name the only places that you supply. It helps people to see a copy."},
           {
             "name": "The form",
-            "text": "Your site receives the messages on Cloudflare, free. It works after the first publish. Anglesite then keeps them in the site's folder and in its history."
+            "text": "Your site receives the messages on Cloudflare, free. It works after the first publish. Read them in **Website ▸ Form Messages…**. They stay private, outside the site's files."
           }
         ]
       }
@@ -314,7 +314,7 @@
               },
               {
                 "name": "The form",
-                "text": "Your site receives the messages on Cloudflare, free. It works after the first publish. Anglesite then keeps them in the site's folder and in its history."
+                "text": "Your site receives the messages on Cloudflare, free. It works after the first publish. Read them in **Website ▸ Form Messages…**. They stay private, outside the site's files."
               }
             ]
           }
@@ -638,7 +638,7 @@
               },
               {
                 "name": "The form",
-                "text": "Your site receives the messages on Cloudflare, free. It works after the first publish. Anglesite then keeps them in the site's folder and in its history."
+                "text": "Your site receives the messages on Cloudflare, free. It works after the first publish. Read them in **Website ▸ Form Messages…**. They stay private, outside the site's files."
               }
             ]
           }

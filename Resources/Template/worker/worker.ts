@@ -99,6 +99,7 @@ import {
   READER_TOKEN_PATH,
 } from "./reader-token.ts";
 import { handleGatedFallback, handlePrivateFeed } from "./gated-content.ts";
+import { withSiteLook } from "./sign-in-look.ts";
 import { handleMcp } from "./mcp-server.ts";
 import {
   createPrivateFeedFetch,
@@ -117,8 +118,8 @@ import { EmailMessage } from "cloudflare:email";
  * endpoint (#587) that does NOT depend on any @dwk/* package — Webmention's link-verification
  * shape and Micropub's IndieAuth-gated shape don't fit a public "visitor sends us a message"
  * form, so this route is bespoke. It stages submissions into the `INBOX_KV` namespace for the
- * app to pull and commit into the site's git working copy the next time it opens
- * (Sources/AnglesiteCore/InboxSubmissionSync.swift).
+ * app to move to the owner's Mac, outside the site's git repository
+ * (Sources/AnglesiteCore/Social/InboxSubmissionSync.swift).
  *
  * Static assets are served by the assets that cloudflare.config.ts sets; this Worker handles the
  * social + inbox endpoint paths, a running A/B experiment's routes, and (#1576) the read-only
@@ -3136,7 +3137,7 @@ export function buildInboxForwardRaw(
 }
 
 /** Best-effort — callers must swallow rejections; see `handleInbox`'s comment on why an email
- *  failure must never affect the KV/git capture path. */
+ *  failure must never affect the KV capture path. */
 async function forwardInboxSubmissionByEmail(
   sendEmail: SendEmail,
   toAddress: string,
@@ -3195,7 +3196,7 @@ export async function handleInbox(
   await env.INBOX_KV.put(`inbox:${id}`, JSON.stringify(submission));
 
   // #1570: additionally forwards to the owner's email, reconciling #587 with the email-as-DM
-  // decision — KV above (→ git commit-back via `InboxSubmissionSync`) stays the structured
+  // decision — KV above (→ the owner's Mac via `InboxSubmissionSync`) stays the structured
   // record regardless of whether this succeeds. Best-effort only: a bounced/misconfigured
   // destination address or an Email Routing binding that isn't fully verified yet must never
   // roll back the KV write or turn a successfully captured submission into an error response.
@@ -3366,6 +3367,8 @@ export interface WorkerRoute {
    *  claims enforce the same GET pairing app-side). */
   methods: readonly string[];
   handler: (request: Request, env: WorkerEnv, ctx: ExecutionContext) => Promise<Response> | Response;
+  /** A person signs in or approves an app here, so its pages get the site's look (`sign-in-look.ts`). */
+  signIn?: true;
 }
 
 export const ROUTES: readonly WorkerRoute[] = [
@@ -3402,6 +3405,7 @@ export const ROUTES: readonly WorkerRoute[] = [
     // profile information (IndieAuth authorization-endpoint code exchange).
     path: "/authorize",
     match: "exact",
+    signIn: true,
     methods: ["GET", "POST"],
     handler: (request, env, ctx) => indieAuthHandler(request, env)(request, env, ctx),
   },
@@ -3421,6 +3425,7 @@ export const ROUTES: readonly WorkerRoute[] = [
   {
     path: "/indieauth/consent",
     match: "exact",
+    signIn: true,
     methods: ["POST"],
     handler: (request, env) => handleIndieAuthConsent(request, env),
   },
@@ -3449,6 +3454,7 @@ export const ROUTES: readonly WorkerRoute[] = [
   {
     path: "/oidc/authorize",
     match: "exact",
+    signIn: true,
     methods: ["GET"],
     handler: (request, env, ctx) => handleSolidOidc(request, env, ctx),
   },
@@ -3461,6 +3467,7 @@ export const ROUTES: readonly WorkerRoute[] = [
   {
     path: "/oidc/consent",
     match: "exact",
+    signIn: true,
     methods: ["POST"],
     handler: (request, env) => handleSolidOidcConsent(request, env),
   },
@@ -3558,12 +3565,14 @@ export const ROUTES: readonly WorkerRoute[] = [
   {
     path: "/oauth/authorize",
     match: "exact",
+    signIn: true,
     methods: ["GET"],
     handler: (request, env, ctx) => handleMastodonApi(request, env, ctx),
   },
   {
     path: "/oauth/consent",
     match: "exact",
+    signIn: true,
     methods: ["POST"],
     handler: (request, env) => handleMastodonConsent(request, env),
   },
@@ -3584,12 +3593,14 @@ export const ROUTES: readonly WorkerRoute[] = [
   {
     path: INTERACTION_PATH,
     match: "exact",
+    signIn: true,
     methods: ["GET", "POST"],
     handler: (request, env) => handleRemoteInteraction(request, env),
   },
   {
     path: `${INTERACTION_PATH}/sign-in`,
     match: "exact",
+    signIn: true,
     methods: ["POST"],
     handler: (request, env) => handleInteractionSignIn(request, env),
   },
@@ -3627,6 +3638,7 @@ export const ROUTES: readonly WorkerRoute[] = [
     // redirects there. See gated-content.ts's design doc for the full flow.
     path: "/contacts/signin",
     match: "exact",
+    signIn: true,
     methods: ["GET"],
     handler: (request, env) => handleReaderSignin(request, env),
   },
@@ -3635,6 +3647,7 @@ export const ROUTES: readonly WorkerRoute[] = [
     // the pushed allowlist, and starts a reader session (#1568).
     path: "/contacts/callback",
     match: "exact",
+    signIn: true,
     methods: ["GET"],
     handler: (request, env) => handleReaderCallback(request, env),
   },
@@ -3649,12 +3662,14 @@ export const ROUTES: readonly WorkerRoute[] = [
   {
     path: "/atproto/login",
     match: "exact",
+    signIn: true,
     methods: ["POST"],
     handler: (request, env, ctx) => handleAccountSignIn(request, env, ctx),
   },
   {
     path: "/atproto/callback",
     match: "exact",
+    signIn: true,
     methods: ["GET"],
     handler: (request, env, ctx) => handleAccountSignIn(request, env, ctx),
   },
@@ -3681,6 +3696,7 @@ export const ROUTES: readonly WorkerRoute[] = [
   {
     path: READER_AUTHORIZE_PATH,
     match: "exact",
+    signIn: true,
     methods: ["GET"],
     handler: (request, env, ctx) => handleReaderAuthorizationServer(request, env, ctx),
   },
@@ -3798,6 +3814,7 @@ export default {
 
     let response: Response;
     const route = matchRoute(pathname);
+    let asksForSignIn = route?.signIn === true;
     if (route) {
       const mirrorsGet = request.method === "HEAD" && route.methods.includes("HEAD") && route.methods.includes("GET");
       if (mirrorsGet) {
@@ -3838,8 +3855,10 @@ export default {
       if (response.status === 404) {
         const gated = await handleGatedFallback(request, env, pathname);
         if (gated !== null) response = gated;
+        asksForSignIn = gated?.status === 403;
       }
     }
+    if (asksForSignIn) response = await withSiteLook(request, env, response);
 
     // Goal-signal conversion counting (#1270 slice 1): applied to whatever response the branches
     // above produced, so a pageview goal still renders its page normally and a route goal still

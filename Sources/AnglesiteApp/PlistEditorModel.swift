@@ -12,7 +12,9 @@ final class PlistEditorModel {
     /// `PlistEditorView`. The view applies it and clears it back to `nil` — see its
     /// `onChange(of: model.requestedTab)`.
     var requestedTab: SettingsTab?
-    private let initialWebsiteTitle: String
+    /// The site's name, as the Title field shows it after a load. ``siteWasRenamed(to:)`` keeps it
+    /// current when the owner renames the site elsewhere while Settings is open.
+    private var initialWebsiteTitle: String
     private let analyticsProvider: any CloudflareWebAnalyticsProviding
     private let rumAnalyticsProvider: any CloudflareRUMAnalyticsProviding
     private let customAnalyticsValidator: any CustomAnalyticsHTMLValidating
@@ -424,7 +426,10 @@ final class PlistEditorModel {
         linkArchiveExcludedSites != savedLinkArchiveExcludedSites && loadError == nil && !isLoading
     }
     var isRedirectsDirty: Bool { redirectEntries != savedRedirectEntries && loadError == nil && !isLoading }
-    var isUTMCodesDirty: Bool { utmCampaigns != savedUTMCampaigns && loadError == nil && !isLoading }
+    /// A blank entry is nothing to save, so it doesn't count.
+    var isUTMCodesDirty: Bool {
+        utmCampaigns.filter { !$0.isBlank } != savedUTMCampaigns && loadError == nil && !isLoading
+    }
     var isLicensingDirty: Bool { licensingPolicy != savedLicensingPolicy && loadError == nil && !isLoading }
     var isMtaStsDirty: Bool { mtaStsSettings != savedMtaStsSettings && loadError == nil && !isLoading }
     var isSecurityReportingDirty: Bool {
@@ -451,9 +456,21 @@ final class PlistEditorModel {
         }
         set {
             guard let index = entries.firstIndex(where: Self.isWebsiteTitleEntry) else { return }
-            if entries[index].value != .string(newValue) { titleAwaitingRename = true }
+            // Nothing is owed when the owner types the site's present name again.
+            if entries[index].value != .string(newValue) { titleAwaitingRename = newValue != initialWebsiteTitle }
             entries[index].value = .string(newValue)
         }
+    }
+
+    /// Shows a name that the site got elsewhere (the Website inspector, the Sites list), so that Title
+    /// is the same value in each place. A title that the owner is changing here stays.
+    func siteWasRenamed(to name: String) {
+        initialWebsiteTitle = name
+        guard let index = entries.firstIndex(where: Self.isWebsiteTitleEntry),
+              let savedIndex = savedEntries.firstIndex(where: Self.isWebsiteTitleEntry) else { return }
+        if entries[index] == savedEntries[savedIndex] { entries[index].value = .string(name) }
+        savedEntries[savedIndex].value = .string(name)
+        if websiteTitle == name { titleAwaitingRename = false }
     }
 
     init(file: FileRef, websiteTitle: String, sourceDirectory: URL,
@@ -903,8 +920,10 @@ final class PlistEditorModel {
         }
     }
 
+    /// Saves the UTM codes. An entry that was added and never filled in leaves the list first.
     @discardableResult
     func saveUTMCodes() async -> Bool {
+        if !isSavingUTMCodes { utmCampaigns.removeAll(where: \.isBlank) }
         guard isUTMCodesDirty else {
             utmCodesFailure = nil
             return true

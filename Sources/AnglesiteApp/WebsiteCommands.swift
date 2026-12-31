@@ -101,6 +101,9 @@ struct WebsiteCommands: Commands {
             Button("Followers…") { model?.presentFollowers() }
                 .disabled(model == nil)
 
+            Button("Form Messages…") { model?.presentFormMessages() }
+                .disabled(model?.social.formMessages.isAvailable != true)
+
             Button("Contacts…") { model?.presentContacts() }
                 .disabled(model == nil)
 

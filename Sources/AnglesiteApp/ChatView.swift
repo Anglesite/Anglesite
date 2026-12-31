@@ -172,6 +172,19 @@ struct ChatView: View {
     // MARK: Input
 
     private var inputBar: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            if let element = model.selectedElement {
+                SelectedElementRow(element: element, isLeftOut: model.isSelectionLeftOut) { leftOut in
+                    model.setSelectionLeftOut(leftOut)
+                }
+            }
+            messageRow
+        }
+        .padding(.horizontal, 12)
+        .padding(.vertical, 10)
+    }
+
+    private var messageRow: some View {
         HStack(alignment: .bottom, spacing: 8) {
             kindFilterMenu
             TextField("Ask the assistant…", text: $draft, axis: .vertical)
@@ -200,8 +213,6 @@ struct ChatView: View {
                 .disabled(draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
             }
         }
-        .padding(.horizontal, 12)
-        .padding(.vertical, 10)
     }
 
     private var kindFilterMenu: some View {
@@ -262,6 +273,47 @@ struct ChatView: View {
         if let cost = u.costUSD { parts.append(String(format: "$%.4f", cost)) }
         if let ms = u.durationMs { parts.append("\(ms / 1000).\(String(format: "%01d", (ms % 1000) / 100))s") }
         return parts.joined(separator: "  ·  ")
+    }
+}
+
+// MARK: - Selected element
+
+/// Names the element that goes with the next message, above the message field, with a button that
+/// leaves it out of that one message.
+private struct SelectedElementRow: View {
+    let element: SelectedElement
+    let isLeftOut: Bool
+    let onLeaveOut: (Bool) -> Void
+
+    var body: some View {
+        HStack(spacing: 6) {
+            Image(systemName: SelectedElementCopy.symbolName(for: element))
+                .foregroundStyle(.secondary)
+                .accessibilityHidden(true)
+            Text(SelectedElementCopy.title(of: element))
+                .lineLimit(1)
+                .truncationMode(.tail)
+                .strikethrough(isLeftOut)
+                .foregroundStyle(isLeftOut ? .secondary : .primary)
+                .accessibilityLabel(isLeftOut
+                    ? Text("Not sent with your message: \(SelectedElementCopy.title(of: element))")
+                    : Text("Sent with your message: \(SelectedElementCopy.title(of: element))"))
+            Spacer(minLength: 0)
+            if isLeftOut {
+                Button("Include") { onLeaveOut(false) }
+                    .help("Send the selected element with your next message")
+            } else {
+                Button("Leave Out", systemImage: "xmark") { onLeaveOut(true) }
+                    .labelStyle(.iconOnly)
+                    .help("Leave the selected element out of your next message")
+            }
+        }
+        .font(.callout)
+        .buttonStyle(.borderless)
+        .padding(.horizontal, 8)
+        .padding(.vertical, 4)
+        .background(.quaternary, in: RoundedRectangle(cornerRadius: 6, style: .continuous))
+        .accessibilityElement(children: .contain)
     }
 }
 

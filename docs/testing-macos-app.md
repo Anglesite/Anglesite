@@ -216,7 +216,7 @@ step; `navigator.list` and `navigator.renameField` are the two identifiers
 involved. The one premise that *can* be checked in-process — that `.focused`
 on the `List` stays true while the descendant rename `TextField` is first
 responder — is a ~60-line `NSHostingView` probe of the same
-List › OutlineGroup › TextField nesting; the click-to-focus gap is not
+List › DisclosureGroup › TextField nesting; the click-to-focus gap is not
 reproducible that way.
 
 ### Cloudflare sign-in (Publish) needs a company-team-signed build
