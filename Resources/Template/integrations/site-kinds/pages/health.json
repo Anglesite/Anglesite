@@ -145,7 +145,7 @@
           },
           {
             "name": "The form",
-            "text": "Your site receives the messages on Cloudflare, free. It works after the first publish. Anglesite then keeps them in the site's folder and in its history."
+            "text": "Your site receives the messages on Cloudflare, free. It works after the first publish. Read them in **Website ▸ Form Messages…**. They stay private, outside the site's files."
           },
           {"name": "Say when you answer", "text": "Write only the time that you can keep."}
         ]
@@ -173,7 +173,7 @@
           },
           {
             "name": "This site",
-            "text": "It has no ads and no trackers, if you don't add them. The form's messages come to your own Cloudflare account. When you open the site in Anglesite, they move into the site's folder on your Mac. They stay in its history and its backup, also after you delete one."
+            "text": "It has no ads and no trackers, if you don't add them. The form's messages come to your own Cloudflare account. When you open the site in Anglesite, they move to your Mac, outside the site's files and its history. A message that you delete there is gone."
           },
           {"name": "Ask somebody", "text": "Anglesite can't tell you if you meet the law. Somebody who knows it can."}
         ]

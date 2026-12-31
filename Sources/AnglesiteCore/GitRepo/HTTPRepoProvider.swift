@@ -109,7 +109,7 @@ public struct HTTPRepoProvider: RepoProvider {
             throw RepoBootstrapError(reason: "Couldn't read the GitHub token from the Keychain: \(error)", kind: .noToken)
         }
         guard let token, !token.isEmpty else {
-            throw RepoBootstrapError(reason: "No GitHub token found — add one in Settings → Advanced → Credentials.", kind: .noToken)
+            throw RepoBootstrapError(reason: "No GitHub token found — add one in Settings ▸ Hosting.", kind: .noToken)
         }
         return token
     }
@@ -130,7 +130,7 @@ public struct HTTPRepoProvider: RepoProvider {
     private static func message(for error: GitHubRepoAPIError) -> String {
         switch error {
         case .network: return "Couldn’t reach GitHub. Check your connection and try again."
-        case .unauthorized: return "GitHub rejected the token — update it in Settings → Advanced → Credentials."
+        case .unauthorized: return "GitHub rejected the token — update it in Settings ▸ Hosting."
         case .nameAlreadyExists: return "A repository with that name already exists on your GitHub account."
         case .http(let status): return "GitHub returned an unexpected error (HTTP \(status))."
         case .api(let message): return message

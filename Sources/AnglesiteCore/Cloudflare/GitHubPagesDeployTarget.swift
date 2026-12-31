@@ -45,7 +45,7 @@ public struct GitHubPagesDeployTarget: DeployTarget {
         }
         guard let token, !token.isEmpty else {
             return .blocked(.failed(
-                reason: "no GitHub token — add one in Settings → Advanced → Credentials",
+                reason: "no GitHub token — add one in Settings ▸ Hosting",
                 exitCode: nil))
         }
         return .ready(credential: token)
@@ -159,7 +159,7 @@ public struct GitHubPagesDeployTarget: DeployTarget {
     private static func message(for error: GitHubRepoAPIError) -> String {
         switch error {
         case .network: return "couldn't reach GitHub — check your connection and try again"
-        case .unauthorized: return "GitHub rejected the token — update it in Settings → Advanced → Credentials"
+        case .unauthorized: return "GitHub rejected the token — update it in Settings ▸ Hosting"
         case .nameAlreadyExists: return "a repository with that name already exists on your GitHub account"
         case .http(let status): return "GitHub returned an unexpected error (HTTP \(status))"
         case .api(let message): return message
@@ -170,8 +170,8 @@ public struct GitHubPagesDeployTarget: DeployTarget {
     // MARK: Default seams
 
     /// Default `TokenSource` for production: the app-owned Keychain slot, matching
-    /// `InProcessGit.defaultTokenProvider`/`HTTPRepoProvider`'s default exactly — Settings →
-    /// Advanced → Credentials and the in-process git push path all share this one slot.
+    /// `InProcessGit.defaultTokenProvider`/`HTTPRepoProvider`'s default exactly — Settings ▸
+    /// Hosting and the in-process git push path all share this one slot.
     public static let keychainTokenSource: TokenSource = {
         try PlatformSecretStore.make().readGitHubToken()
     }

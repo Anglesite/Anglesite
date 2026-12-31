@@ -158,7 +158,7 @@ public struct CloudflareRUMAnalyticsClient: CloudflareRUMAnalyticsProviding {
         if !(200..<300).contains(response.statusCode) {
             let message = (try? JSONDecoder().decode(ErrorEnvelope.self, from: data).errors.first?.message)
                 ?? "Cloudflare API request failed with HTTP \(response.statusCode)."
-            throw CloudflareWebAnalyticsError.api(message)
+            throw CloudflareWebAnalyticsError.forResponse(status: response.statusCode, message: message)
         }
         do {
             return try JSONDecoder().decode(T.self, from: data)

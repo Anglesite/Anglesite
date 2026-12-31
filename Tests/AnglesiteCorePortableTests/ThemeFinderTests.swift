@@ -224,6 +224,7 @@ struct ThemeFinderTests {
         ("Liquid metal for the new millennium", "y2k"),
         ("Rhinestones and glitter for my nail salon", "mcbling"),
         ("Glossy bubbles and a dolphin", "aero"),
+        ("A gaming computer with LED lights", "matanero"),
         ("A retro game shop", "webcore"),
         ("A sustainable farm with solar panels", "solarpunk"),
         ("Poetry, tweed and candlelight", "academia"),

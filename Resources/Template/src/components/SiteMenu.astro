@@ -1,0 +1,286 @@
+---
+// The links of the site's menu, with folders one level deep (#2945). The page header shows it.
+//
+// A folder is a button that opens a popover, so it opens without a script: the browser closes it with
+// Escape, with a press outside it, or when another folder opens. It follows the W3C pattern for site
+// navigation, which has buttons and lists and no `menu` role:
+// https://www.w3.org/WAI/ARIA/apg/patterns/disclosure/examples/disclosure-navigation/
+//
+// On a phone, a menu with a folder or with more than four links is one Menu button. It opens a list
+// with every link in it.
+//
+// A theme's style file can use these names: `nav`, `.nav-item` (a link or the title of a folder),
+// `.nav-folder` (the open folder), `--nav-folder-area` (where a folder opens) and `--nav-list-area`
+// (where the phone's list opens), both a value of `position-area`.
+import { collapses, currentState, isFolder, type MenuEntry } from "../lib/site-menu.ts";
+
+interface Props {
+  links: MenuEntry[];
+}
+
+const { links } = Astro.props;
+const here = Astro.url.pathname;
+const collapsed = collapses(links);
+---
+
+{links.length > 0 && (
+  <nav class="site-menu" aria-label="Site">
+    {collapsed && (
+      <button type="button" class="nav-item nav-open" popovertarget="site-menu">
+        Menu<svg class="nav-arrow" viewBox="0 0 10 10" aria-hidden="true"><path d="M1 3l4 4 4-4" /></svg>
+      </button>
+    )}
+    <ul class="nav-menu" id="site-menu" popover={collapsed ? "auto" : undefined}>
+      {links.map((entry, index) => isFolder(entry) ? (
+        <li>
+          <button
+            type="button"
+            class="nav-item"
+            popovertarget={`site-menu-${index + 1}`}
+            aria-current={entry.links.some(({ path }) => currentState(path, here)) ? "true" : undefined}
+          >
+            {entry.label}<svg class="nav-arrow" viewBox="0 0 10 10" aria-hidden="true"><path d="M1 3l4 4 4-4" /></svg>
+          </button>
+          <span class="nav-title">{entry.label}</span>
+          <ul class="nav-folder" id={`site-menu-${index + 1}`} popover="auto">
+            {entry.links.map(({ path, label }) => (
+              <li><a href={path} aria-current={currentState(path, here)}>{label}</a></li>
+            ))}
+          </ul>
+        </li>
+      ) : (
+        <li><a class="nav-item" href={entry.path} aria-current={currentState(entry.path, here)}>{entry.label}</a></li>
+      ))}
+    </ul>
+    {collapsed && (
+      <script>
+        // The menu opens and closes without this. It closes an open list in two cases where the browser
+        // leaves it open: after a press on a link to a place on this page, which loads no page, and when
+        // the window becomes wide enough for the row of links.
+        const lists = document.querySelectorAll<HTMLElement>(".site-menu [popover]");
+        const close = (list: HTMLElement) => list.matches(":popover-open") && list.hidePopover();
+        for (const list of lists) {
+          list.addEventListener("click", (event) => {
+            const link = event.target instanceof Element && event.target.closest("a");
+            if (link && link.hash && link.pathname === location.pathname) close(list);
+          });
+        }
+        matchMedia("(min-width: 48rem)").addEventListener("change", () => lists.forEach(close));
+      </script>
+    )}
+  </nav>
+)}
+
+<style>
+  .site-menu {
+    --nav-corner: min(var(--radius-md, 0.5rem), 0.9rem);
+
+    display: flex;
+    flex-wrap: wrap;
+    column-gap: calc(var(--spacing-unit, 0.25rem) * 5.5);
+  }
+
+  /* The list takes the layout that the theme gives to `nav`: a row, a column or a grid. The other
+     values take away what a browser gives to a popover. */
+  .nav-menu {
+    position: static;
+    inset: auto;
+    display: inherit;
+    flex: 1 1 auto;
+    flex-flow: inherit;
+    grid-auto-flow: inherit;
+    grid-auto-columns: inherit;
+    justify-content: inherit;
+    gap: inherit;
+    width: auto;
+    height: auto;
+    margin: 0;
+    padding: 0;
+    border: 0;
+    background: none;
+    color: inherit;
+    list-style: none;
+    overflow: visible;
+  }
+
+  .nav-menu > li {
+    display: grid;
+  }
+
+  .nav-item {
+    display: inline-flex;
+    align-items: center;
+    min-height: 44px;
+  }
+
+  button.nav-item {
+    appearance: none;
+    padding: 0;
+    border: 0;
+    background: none;
+    color: var(--color-link);
+    font: inherit;
+    letter-spacing: inherit;
+    cursor: pointer;
+  }
+
+  .nav-item:hover {
+    text-decoration: underline;
+  }
+
+  .site-menu [aria-current] {
+    text-decoration: underline;
+    text-decoration-thickness: 2px;
+    text-underline-offset: 7px;
+  }
+
+  .nav-arrow {
+    flex: none;
+    width: 0.6em;
+    height: 0.6em;
+    margin-inline-start: 0.45em;
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 2;
+  }
+
+  li:has(> .nav-folder:popover-open) .nav-arrow,
+  .site-menu:has(> .nav-menu:popover-open) > .nav-open .nav-arrow {
+    rotate: 180deg;
+  }
+
+  .nav-open,
+  .nav-title {
+    display: none;
+  }
+
+  .nav-folder,
+  .nav-menu:popover-open {
+    border: 1px solid color-mix(in oklab, var(--color-text) 28%, var(--color-surface));
+    border-radius: var(--nav-corner);
+    background: var(--color-surface);
+    color: var(--color-text);
+    box-shadow: 0 1rem 2rem -0.75rem rgb(0 0 0 / 45%);
+  }
+
+  /* A browser that can't place a popover beside its button shows it at the top of the window. */
+  .nav-folder {
+    position-anchor: auto;
+    position-area: var(--nav-folder-area, block-end span-inline-end);
+    position-try-fallbacks: flip-inline, flip-block;
+    inset: 4.5rem auto auto 1rem;
+    width: max-content;
+    min-width: 12rem;
+    max-width: min(20rem, 100vw - 2rem);
+    max-height: calc(100dvh - 6rem);
+    margin: 0.3rem 0;
+    padding: 0.3rem;
+    list-style: none;
+  }
+
+  @supports (position-area: block-end) {
+    .nav-folder {
+      inset: auto;
+      /* 100% is the space on the side of the title where the folder opens. */
+      max-height: calc(100% - 0.6rem);
+    }
+  }
+
+  .nav-folder a {
+    display: flex;
+    align-items: center;
+    min-height: 44px;
+    padding-inline: 1rem;
+    border-radius: calc(var(--nav-corner) - 0.3rem);
+    color: var(--color-text);
+    font-family: var(--font-body);
+    font-weight: 500;
+    line-height: 1.3;
+  }
+
+  .nav-folder a:hover {
+    background: color-mix(in oklab, var(--color-link) 14%, transparent);
+    text-decoration: none;
+  }
+
+  @media (max-width: 47.99rem) {
+    .nav-open {
+      display: inline-flex;
+    }
+
+    .nav-menu[popover] {
+      position: fixed;
+      position-anchor: auto;
+      position-area: var(--nav-list-area, block-end span-all);
+      position-try-fallbacks: none;
+      inset: 4.5rem 0 auto;
+      display: none;
+      justify-self: stretch;
+      max-height: calc(100dvh - 6rem);
+      margin: 0.5rem 1rem;
+      padding: 0.6rem 1.1rem 1rem;
+      overflow: auto;
+    }
+
+    .nav-menu:popover-open {
+      display: grid;
+      gap: 0;
+    }
+
+    @supports (position-area: block-end) {
+      .nav-menu[popover] {
+        inset: 0;
+        max-height: calc(100% - 1rem);
+      }
+    }
+
+    /* The list has the color of a card, and its entries look alike. So the colors, buttons, lines
+       and brackets that some themes give to a row of links stay out of it. */
+    .nav-menu[popover] > li > .nav-item {
+      justify-content: flex-start !important;
+      padding: 0 !important;
+      border: 0 !important;
+      border-radius: 0 !important;
+      background: none !important;
+      color: var(--color-text) !important;
+      text-shadow: none !important;
+      box-shadow: none !important;
+      translate: none !important;
+
+      &::before,
+      &::after {
+        content: none !important;
+      }
+    }
+
+    .nav-menu > li > button.nav-item {
+      display: none;
+    }
+
+    .nav-title {
+      display: flex;
+      align-items: center;
+      min-height: 44px;
+      font-family: var(--font-body);
+      font-weight: 700;
+    }
+
+    .nav-folder {
+      position: static;
+      display: grid;
+      width: auto;
+      max-width: none;
+      height: auto;
+      max-height: none;
+      margin: 0 0 0.5rem;
+      padding: 0;
+      border: 0;
+      border-inline-start: 2px solid color-mix(in oklab, var(--color-link) 45%, transparent);
+      border-radius: 0;
+      background: none;
+      color: inherit;
+      box-shadow: none;
+      overflow: visible;
+    }
+  }
+</style>

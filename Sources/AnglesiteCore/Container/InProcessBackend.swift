@@ -99,9 +99,19 @@ public actor InProcessBackend: SupervisorBackend {
         }
     }
 
+    /// Reads `pipe` to EOF, then closes it.
+    ///
+    /// The close is explicit because a `Pipe` cannot be relied on to close itself here. On Linux,
+    /// swift-corelibs-foundation adds each `Process` to a run loop of the thread that spawned it,
+    /// and no run loop turns on those threads. So the `Process` stays in memory after its exit, and
+    /// so do its two pipes. The Linux tests had about 1,450 pipes open at the end, and
+    /// `Process.run()` crashes at about that number: it reads the names in `/proc/self/fd` past the
+    /// end of a buffer.
     private static func readToEnd(_ pipe: Pipe) async -> Data {
         await Task.detached(priority: .userInitiated) {
-            (try? pipe.fileHandleForReading.readToEnd()) ?? Data()
+            let handle = pipe.fileHandleForReading
+            defer { try? handle.close() }
+            return (try? handle.readToEnd()) ?? Data()
         }.value
     }
 
@@ -114,12 +124,14 @@ public actor InProcessBackend: SupervisorBackend {
     /// swift-corelibs-foundation never delivers EOF through that handler for a `Process` pipe, so
     /// on Linux a one-shot drained that way waits forever (the portable suite's
     /// `runStreamsBothPipes` hung there). A blocking read loop is what `readToEnd` already
-    /// relied on, and it behaves the same on Darwin and Glibc.
+    /// relied on, and it behaves the same on Darwin and Glibc. It closes the pipe at EOF, as
+    /// `readToEnd` does.
     private static func streamToEnd(
         _ pipe: Pipe, source: String, stream: LogCenter.Stream, logCenter: LogCenter
     ) async -> Data {
         await Task.detached(priority: .userInitiated) {
             let handle = pipe.fileHandleForReading
+            defer { try? handle.close() }
             let buffer = LineBuffer()
             var captured = Data()
             while let chunk = try? handle.read(upToCount: 65_536), !chunk.isEmpty {

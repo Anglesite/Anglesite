@@ -115,10 +115,15 @@ final class DeployModel {
     /// Bound to a `.sheet` in `SiteWindow` for the `.blocked` outcome. The sheet has no
     /// override button — per CLAUDE.md, the app cannot bypass plugin security hooks.
     var blockedPresented: Bool = false
-    /// Bound to a `.sheet` in `SiteWindow` for the first-deploy "paste your Cloudflare token"
-    /// flow. Set when `deploy(...)` is invoked without a token in either the env or the
-    /// Keychain; cleared when the user saves a token (which then retries the deploy) or cancels.
+    /// Bound to a `.sheet` in `SiteWindow` for the Cloudflare sign-in. Set when `deploy(...)` finds no
+    /// credential, or when Cloudflare refuses the stored one before the site is built; cleared when
+    /// the owner signs in (which then retries the deploy) or cancels.
     var tokenPromptPresented: Bool = false
+    /// The sign-in sheet replaces a stored credential that doesn't work any more, so it says so.
+    private(set) var replacesRefusedSignIn = false
+    /// The next foreground publish follows a sign-in made for it. When Cloudflare refuses that one
+    /// too, another sheet can't help, so the drawer shows the reason instead.
+    @ObservationIgnored private var hasJustSignedIn = false
     /// Bound to a `.sheet` in `SiteWindow` for the first-publish license gate (#999). Set when
     /// `deploy(...)` is invoked and the site's `licensing.json` has never recorded an explicit
     /// license choice. Reuses `pendingDeploy` to park and retry, same as the token-prompt flow.
@@ -438,6 +443,7 @@ final class DeployModel {
         if !hasUsableToken() {
             pendingDeploy = (siteID, siteDirectory, configDirectory, currentRoutes, containerControlProvider, siteName)
             tokenVerification = .idle
+            replacesRefusedSignIn = false
             tokenPromptPresented = true
             return
         }
@@ -743,6 +749,9 @@ final class DeployModel {
         let token: String?
         do {
             token = try await target.tokenSource()
+        } catch CloudflareOAuthError.refreshUnavailable(let why) {
+            await logCenter.append(source: source, stream: .stderr, text: "couldn't go back: renewing the Cloudflare sign-in failed: \(why)")
+            return .offline
         } catch {
             await logCenter.append(source: source, stream: .stderr, text: "couldn't go back: reading the Cloudflare sign-in failed: \(error)")
             token = nil
@@ -916,11 +925,15 @@ final class DeployModel {
             token: signInResult.token.accessToken,
             siteDirectory: pending.siteDirectory,
             persist: { _ in
-                try keychain.writeCloudflareOAuthCredential(CloudflareOAuthCredential(
-                    accessToken: signInResult.token.accessToken,
-                    refreshToken: signInResult.token.refreshToken,
-                    expiresAt: signInResult.token.expiresIn.map { Date().addingTimeInterval(TimeInterval($0)) },
-                    tokenEndpoint: signInResult.tokenEndpoint))
+                // Through the coordinator, because it can replace a sign-in that Cloudflare refused,
+                // and a refresh of that one may be in flight.
+                try await CloudflareOAuthRefreshCoordinator.shared.signIn(
+                    CloudflareOAuthCredential(
+                        accessToken: signInResult.token.accessToken,
+                        refreshToken: signInResult.token.refreshToken,
+                        expiresAt: signInResult.token.expiresIn.map { Date().addingTimeInterval(TimeInterval($0)) },
+                        tokenEndpoint: signInResult.tokenEndpoint),
+                    in: keychain)
             },
             onConnected: { tokenVerification = .connected(accountName: $0.name) },
             delay: { try? await Task.sleep(for: .milliseconds(700)) },
@@ -932,6 +945,7 @@ final class DeployModel {
             pendingDeploy = nil
             tokenPromptPresented = false
             tokenVerification = .idle
+            hasJustSignedIn = true
             deploy(
                 siteID: pending.siteID, siteDirectory: pending.siteDirectory,
                 configDirectory: pending.configDirectory, currentRoutes: pending.currentRoutes,
@@ -1464,6 +1478,8 @@ final class DeployModel {
             cancelRequested = false
             stopCameTooLate = false
         }
+        let mayAskForSignIn = presentation == .foreground && !hasJustSignedIn
+        if presentation == .foreground { hasJustSignedIn = false }
         transition(siteID: siteID, to: .running(siteID: siteID, since: Date()))
         wasFirstDeploy = await !CloudflareDeployTarget.hasDeployedBefore(configDirectory: configDirectory)
         logLines = []
@@ -1659,6 +1675,19 @@ final class DeployModel {
                     }
                 }
             }
+        case .failed(let reason, _) where mayAskForSignIn && resolvedTarget is CloudflareDeployTarget
+            && OwnerPhrasing.operationKind(for: reason).needsCloudflareSignIn
+            && !CloudflareStoredAccess.hasEnvironmentToken():
+            // Nothing was built or sent. The owner gets the sign-in, not an error, and this publish
+            // goes on by itself after it. (A token in the environment outranks any sign-in.)
+            pendingDeploy = (siteID, siteDirectory, configDirectory, currentRoutes, containerControlProvider, siteName)
+            drawerPresented = false
+            workerNameConflictPresented = false
+            activityPubHandleRenameConfirmationPresented = false
+            tokenVerification = .idle
+            replacesRefusedSignIn = true
+            tokenPromptPresented = true
+            transition(siteID: siteID, to: .idle)
         case .failed(let reason, let exit):
             workerNameConflictPresented = false
             activityPubHandleRenameConfirmationPresented = false
