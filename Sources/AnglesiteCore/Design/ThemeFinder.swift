@@ -100,8 +100,9 @@ public struct ThemeFinder: Sendable {
 
     private func pickThemes(for text: String, choose: Chooser) async throws -> [String] {
         let list = themes.map { theme in
-            let look = words.looks.first { $0.id == theme.id }?.words ?? []
-            return "\(theme.id): \(theme.name). \(theme.blurb). \(look.joined(separator: ", "))"
+            // The most typical words come first in the list, and the model's window has room for these only.
+            let look = words.looks.first { $0.id == theme.id }?.words.prefix(10) ?? []
+            return "\(theme.id): \(theme.name). \(look.joined(separator: ", "))"
         }
         return try await ask(
             """

@@ -19,7 +19,7 @@ enum ThemeDescriptions {
         ("Cheerful 3D people for our startup", ["memphis"]),
         ("Frozen lake in the morning", ["glass"]),
         ("Una panadería de pueblo, cálida y sencilla", ["friendly"]),
-        ("Haunted mansion", ["neon", "formal"]),
+        ("Haunted mansion", ["neon", "formal", "goth"]),
         ("Plain HTML, I bring my own CSS", ["blank-css"]),
         ("Serious enough for a bank", ["formal", "structured"]),
     ]
