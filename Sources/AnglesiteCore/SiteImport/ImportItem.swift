@@ -16,6 +16,8 @@ public struct ImportProblem: Codable, Sendable, Equatable {
         case redirectsNotSaved
         /// The imported site name and settings weren't written to `.site-config`.
         case settingsNotSaved
+        /// The old site's menu wasn't written, so the new site shows the links to its first pages.
+        case menuNotSaved
     }
 
     /// The URL where the problem occurred.

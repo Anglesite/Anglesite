@@ -34,6 +34,23 @@ struct SiteActionsImportWXRTests {
         <wp:status>publish</wp:status>
         <wp:post_type>post</wp:post_type>
       </item>
+      <item>
+        <title><![CDATA[First post]]></title>
+        <link>https://old-blog.example/12/</link>
+        <wp:post_id>12</wp:post_id>
+        <wp:status>publish</wp:status>
+        <wp:menu_order>1</wp:menu_order>
+        <wp:post_type>nav_menu_item</wp:post_type>
+        <category domain="nav_menu" nicename="main"><![CDATA[Main]]></category>
+        <wp:postmeta>
+          <wp:meta_key><![CDATA[_menu_item_type]]></wp:meta_key>
+          <wp:meta_value><![CDATA[custom]]></wp:meta_value>
+        </wp:postmeta>
+        <wp:postmeta>
+          <wp:meta_key><![CDATA[_menu_item_url]]></wp:meta_key>
+          <wp:meta_value><![CDATA[https://old-blog.example/hello/]]></wp:meta_value>
+        </wp:postmeta>
+      </item>
     </channel>
     </rss>
     """
@@ -123,6 +140,9 @@ struct SiteActionsImportWXRTests {
         let written = try String(
             contentsOf: site.sourceDirectory.appendingPathComponent("src/content/blog/hello.md"), encoding: .utf8)
         #expect(written.contains("Hi there."))
+        let menu = try SiteMenuStore(sourceDirectory: site.sourceDirectory, templateDirectory: nil).load()
+        #expect(menu.items.map(\.label) == ["First post"])
+        #expect(menu.items.map(\.path) == ["/blog/hello/"])
 
         // The returned ImportReport is what a caller (the panel-driving importWXR() wrapper)
         // builds the owner-facing import summary from — assert it's actually populated rather

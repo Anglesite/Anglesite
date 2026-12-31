@@ -107,6 +107,10 @@ public struct ImportReport: Codable, Sendable, Equatable {
     /// which covers extraction problems found before any write happened.
     public var writeProblems: [ImportProblem]
 
+    /// The words of each link that the old site's menu had and the new one doesn't, because its page
+    /// isn't in the new site (#2945). `nil` when there are none, and in a report from before this field.
+    public var menuLinksLeftOut: [String]?
+
     /// Creates an import report.
     /// - Parameters:
     ///   - plan: The plan the report was generated from.
