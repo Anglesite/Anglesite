@@ -13,7 +13,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        width: ['none', '256', '64', '32', '16', '8']
+        width: ['none', '16', '1']
     container:
       image: swift:6.3.3-noble
     defaults:
@@ -40,25 +40,21 @@ jobs:
           nproc; ulimit -n
           source scripts/lib/timing-sensitive-tests.sh
           [ "$WIDTH" = none ] || export SWT_EXPERIMENTAL_MAXIMUM_PARALLELIZATION_WIDTH="$WIDTH"
-          for round in 1 2 3; do
-            rm -f /tmp/stop /tmp/max
-            ( max=0; maxp=0
-              while [ ! -e /tmp/stop ]; do
-                for p in /proc/[0-9]*; do
-                  grep -qa 'swiftpm-testing\|PackageTests' "$p/cmdline" 2>/dev/null || continue
-                  n=$(ls "$p/fd" 2>/dev/null | wc -l); [ "$n" -gt "$max" ] && max=$n
-                done
-                k=$(ls -d /proc/[0-9]* | wc -l); [ "$k" -gt "$maxp" ] && maxp=$k
-                echo "$max $maxp" > /tmp/max
-                sleep 0.2
-              done ) &
-            s=$(date +%s.%N)
-            swift test -c debug --parallel --enable-code-coverage --skip-build --skip "$TIMING_SENSITIVE_TEST_FILTER" > /tmp/log 2>&1
-            rc=$?
-            e=$(date +%s.%N)
-            touch /tmp/stop; wait
-            echo "RESULT width=$WIDTH round=$round rc=$rc seconds=$(awk "BEGIN{printf \"%.1f\", $e-$s}") max_open_files_max_processes=$(cat /tmp/max)"
-            grep -aE "Test run with|Executed [0-9]+ tests|Program crashed" /tmp/log | tail -4
-            grep -aE "✘ Test .* failed after" /tmp/log | cut -c1-160 | head -8
-          done
+          rm -f /tmp/stop; : > /tmp/series
+          ( best=0; t0=$(date +%s)
+            while [ ! -e /tmp/stop ]; do
+              for p in /proc/[0-9]*; do
+                grep -qa 'swiftpm-testing\|PackageTests' "$p/cmdline" 2>/dev/null || continue
+                find "$p/fd" -type l -printf '%l\n' 2>/dev/null > /tmp/fds.new
+                n=$(wc -l < /tmp/fds.new)
+                [ "$n" -gt 20 ] && echo "$(( $(date +%s) - t0 )) $n" >> /tmp/series
+                [ "$n" -gt "$best" ] && best=$n && cp /tmp/fds.new /tmp/fds.best
+              done
+              sleep 0.5
+            done ) &
+          swift test -c debug --parallel --enable-code-coverage --skip-build --skip "$TIMING_SENSITIVE_TEST_FILTER" > /tmp/log 2>&1
+          echo "RESULT width=$WIDTH rc=$?"
+          touch /tmp/stop; wait
+          echo "SERIES seconds:files"; awk '{m[$1]=$2>m[$1]?$2:m[$1]} END{for(k in m) print k, m[k]}' /tmp/series | sort -n | awk '{printf "%s:%s ", $1,$2} END{print ""}'
+          echo "KINDS"; sed -E 's/\[[0-9]+\]//; s/[0-9a-fA-F]{8}-[0-9a-fA-F-]{27}/UUID/g; s/[0-9]{3,}/N/g' /tmp/fds.best | sort | uniq -c | sort -rn | head -40
           true
