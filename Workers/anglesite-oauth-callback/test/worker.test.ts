@@ -61,6 +61,22 @@ describe("GET /atproto/client-metadata.json", () => {
     expect(body.redirect_uris).toEqual([`${ORIGIN}/atproto-callback`]);
   });
 
+  it("keeps every address that is tied to the client_id on the client_id's origin", async () => {
+    const response = await get("/atproto/client-metadata.json");
+    const body = (await response.json()) as {
+      client_id: string;
+      client_uri?: string;
+      redirect_uris: string[];
+    };
+    // An authorization server refuses the whole document for a `client_uri` on another origin,
+    // and a native client's HTTPS redirect must be on it too (https://atproto.com/specs/oauth).
+    const tied = [...body.redirect_uris, ...(body.client_uri ? [body.client_uri] : [])];
+    expect(tied.length).toBeGreaterThan(0);
+    for (const address of tied) {
+      expect(new URL(address).origin).toBe(new URL(body.client_id).origin);
+    }
+  });
+
   it("declares dpop_bound_access_tokens", async () => {
     const response = await get("/atproto/client-metadata.json");
     const body = (await response.json()) as { dpop_bound_access_tokens: boolean };

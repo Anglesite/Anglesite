@@ -58,6 +58,20 @@ struct ATProtoOAuthClientMetadataTests {
         #expect(ATProtoOAuthConfiguration.callbackPath == "/atproto-callback")
     }
 
+    /// A `client_uri` on another origin made Bluesky refuse the whole document (HTTP 400,
+    /// `invalid_client_metadata`), which failed every sign-in. The field is optional.
+    @Test("the callback Worker names no client_uri away from the client ID's origin")
+    func workerClientURISharesClientIDOrigin() throws {
+        let source = try Self.workerSource()
+        let origin = try #require(try Self.workerConstant("ORIGIN", in: source))
+        let pattern = try NSRegularExpression(pattern: #"\bclient_uri:\s*["'`]([^"'`]*)["'`]"#)
+        for match in pattern.matches(in: source, range: NSRange(source.startIndex..., in: source)) {
+            let range = try #require(Range(match.range(at: 1), in: source))
+            let address = source[range].replacingOccurrences(of: "${ORIGIN}", with: origin)
+            #expect(address == origin || address.hasPrefix(origin + "/"))
+        }
+    }
+
     @Test("requested scope is atproto, the written collections, and image blobs")
     func requestedString() {
         #expect(ATProtoOAuthScope.requested.split(separator: " ").map(String.init) == [
