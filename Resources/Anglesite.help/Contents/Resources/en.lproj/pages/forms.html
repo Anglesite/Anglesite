@@ -1,0 +1,64 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+	<meta charset="utf-8">
+	<meta name="viewport" content="width=device-width, initial-scale=1">
+	<meta name="robots" content="anchor">
+	<meta name="description" content="How to make a form with your own questions, put it on a page, read and export the answers, and stop spam.">
+	<title>Forms — Anglesite Help</title>
+	<link rel="stylesheet" href="../shrd/help.css">
+</head>
+<body>
+	<h1>Forms</h1>
+	<p class="lead">A form asks visitors your own questions, for example for a volunteer sign-up. Your site can have several forms. The answers come to Anglesite on your Mac.</p>
+
+	<h2>Before you start</h2>
+	<p>Forms work on a site that you publish to Cloudflare, and Cloudflare's free plan is enough. A form starts to work after you publish.</p>
+	<p>If <strong>Forms</strong> shows <strong>Receive Messages</strong> at the top, click it. Your site then keeps each message until Anglesite moves it to your Mac.</p>
+
+	<h2>Making a form</h2>
+	<ol>
+		<li>Choose <strong>Website ▸ Forms…</strong>.</li>
+		<li>Click <strong>New Form…</strong> (the plus sign), and type a name.</li>
+		<li>Click <strong>Add Field</strong> and choose a kind. Then type the question on the right.</li>
+		<li>Turn on <strong>Required</strong> for a question that each visitor must answer.</li>
+		<li>Drag the fields to change their order.</li>
+	</ol>
+	<p>The kinds of field are:</p>
+	<ul>
+		<li><strong>Short text</strong> — one line, for example a name.</li>
+		<li><strong>Long text</strong> — several lines, for example a message.</li>
+		<li><strong>Email</strong> — an address that you can answer to.</li>
+		<li><strong>One choice</strong> — the visitor chooses one of your answers.</li>
+		<li><strong>More than one choice</strong> — the visitor can choose several.</li>
+		<li><strong>Check box</strong> — a yes, for example "You can keep my address".</li>
+	</ul>
+	<p>To change the questions of your contact form, select <strong>Contact</strong> in the list. If you changed its code before, it is not in the list, and Anglesite does not touch it.</p>
+	<p>Ask only for what you need. Do not ask for passwords, card or ID numbers, or health details. A form is not made for them.</p>
+
+	<h2>Putting a form on a page</h2>
+	<ul>
+		<li>For a new page, click <strong>Add a Page with This Form</strong>.</li>
+		<li>For a page that you have, turn on <strong>Edit Page</strong>, choose <strong>Insert ▸ Form</strong>, and choose the form.</li>
+	</ul>
+	<p>One form can be on several pages. Changes to its questions show on all of them after you publish.</p>
+
+	<h2>Reading and exporting the answers</h2>
+	<p>Choose <strong>Website ▸ Form Messages…</strong>. Each answer is under its question. To see one form only, choose it in <strong>Show</strong>.</p>
+	<p>To open the answers in Numbers or Excel, click <strong>Export…</strong>. The file is a table, with one row for each message. An answer that starts like a formula has an apostrophe in front, so that your spreadsheet does not run it.</p>
+
+	<h2>Deleting old answers</h2>
+	<p>Anglesite keeps the answers until you delete them. To delete them by themselves, choose a number of months in <strong>Delete answers</strong>. This does not delete a copy that you exported or sent by email.</p>
+
+	<h2>Stopping spam</h2>
+	<p>If you get spam, turn on <strong>Check for robots</strong> for the form, and publish. Cloudflare Turnstile then looks at each visitor's browser. Most visitors do nothing, and some click a box. The check is free, and it needs JavaScript.</p>
+	<p>The form then loads a part from Cloudflare. Say so in your privacy policy, if you have one.</p>
+	<p>If Anglesite says that your Cloudflare sign-in does not allow the check, sign in again in <strong>Settings ▸ Hosting</strong>.</p>
+
+	<p class="related">
+		See also:
+		<a href="website-settings.html">Website settings</a>
+		<a href="deploying.html">Deploying your site</a>
+	</p>
+</body>
+</html>

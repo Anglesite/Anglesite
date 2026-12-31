@@ -70,6 +70,25 @@ public struct FormMessageStore: Sendable {
         }
     }
 
+    /// The messages that are older than their form keeps them (``SiteForm/deleteAfterMonths``). One whose
+    /// time can't be read never is.
+    ///
+    /// - Parameters:
+    ///   - messages: The messages to look at.
+    ///   - forms: The site's forms.
+    ///   - now: The present time.
+    static func expired(_ messages: [Message], forms: [SiteForm], now: Date = Date()) -> [Message] {
+        let limits = Dictionary(
+            forms.compactMap { form in form.deleteAfterMonths.flatMap { $0 > 0 ? (form.id, $0) : nil } },
+            uniquingKeysWith: { first, _ in first })
+        guard !limits.isEmpty else { return [] }
+        return messages.filter { message in
+            guard let months = limits[message.formID], let received = FormMessagesModel.date(of: message),
+                  let end = Calendar.current.date(byAdding: .month, value: months, to: received) else { return false }
+            return end <= now
+        }
+    }
+
     /// Forgets the ids of deleted messages that Cloudflare doesn't have any more.
     ///
     /// - Parameters:

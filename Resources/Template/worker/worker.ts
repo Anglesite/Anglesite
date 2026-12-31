@@ -77,6 +77,17 @@ import {
 import experimentsArtifact from "./experiments.json";
 import utmCodesArtifact from "../utm-codes.json";
 import { tagFediverseUrl } from "./utm-codes.ts";
+import formsArtifact from "../forms.json";
+import {
+  answersText,
+  checkAnswers,
+  FORM_ID_FIELD,
+  parseForms,
+  replyAddress,
+  TURNSTILE_FIELD,
+  type FormAnswer,
+  type SiteForm,
+} from "../src/lib/form-fields.ts";
 import { GOAL_ENDPOINT_PATH } from "../scripts/experiments-paths.ts";
 import { base64url, decodeBase64url, deriveKey } from "./token-signing.ts";
 import {
@@ -158,6 +169,9 @@ export interface WorkerEnv extends IndieAuthEnv {
    */
   SEND_EMAIL?: SendEmail;
   INBOX_FORWARD_EMAIL?: string;
+  /** The secret of the site's Turnstile widget (#2946), sent with a publish. Without it the forms
+   *  work without the check. */
+  TURNSTILE_SECRET_KEY?: string;
   INDIEAUTH_OWNER_PASSWORD: string;
   /**
    * Inbound-Webmention bindings (V-3.1, #359). All optional: a site that hasn't provisioned
@@ -334,6 +348,8 @@ export { SolidPodObject };
 
 const RATE_LIMIT_WINDOW_SECONDS = 3600;
 const RATE_LIMIT_MAX_PER_WINDOW = 5;
+/** For a form with Turnstile: people at one address, such as a school or a library, can then all send it. */
+const CHECKED_RATE_LIMIT_MAX_PER_WINDOW = 30;
 /** App registrations and token requests per address, and sign-outs. One sign-in to a Mastodon app takes two. */
 const MASTODON_SIGN_IN_MAX_PER_WINDOW = 20;
 /** Each start makes several requests to other servers. A visitor can need a few tries at a handle. */
@@ -3046,29 +3062,92 @@ export function validateInboxFields(fields: Record<string, string>): InboxFields
  *  eventual consistency (writes can take up to ~60s to propagate globally) makes this worse under
  *  a distributed burst. This makes the cap soft/best-effort — enough to deter casual abuse — not
  *  a hard guarantee; a true hard limit would need an atomic counter (e.g. a Durable Object). */
-export async function isRateLimited(kv: InboxKV, ip: string): Promise<boolean> {
+export async function isRateLimited(kv: InboxKV, ip: string, max = RATE_LIMIT_MAX_PER_WINDOW): Promise<boolean> {
   const key = `ratelimit:${ip}`;
   const raw = await kv.get(key);
   const count = raw ? Number.parseInt(raw, 10) : 0;
-  if (count >= RATE_LIMIT_MAX_PER_WINDOW) return true;
+  if (count >= max) return true;
   await kv.put(key, String(count + 1), { expirationTtl: RATE_LIMIT_WINDOW_SECONDS });
   return false;
 }
 
-async function parseRequestFields(request: Request): Promise<Record<string, string> | null> {
+/**
+ * Whether Turnstile found that a person sent the form. A result counts one time only and for five
+ * minutes, and only Cloudflare can say if it is real. No answer from Cloudflare counts as no, and the
+ * visitor can send the form again.
+ * https://developers.cloudflare.com/turnstile/get-started/server-side-validation/
+ */
+async function passesTurnstile(secret: string, token: string | undefined, ip: string | null): Promise<boolean> {
+  if (!token) return false;
+  const body = new URLSearchParams({ secret, response: token });
+  if (ip) body.set("remoteip", ip);
+  try {
+    const response = await fetch("https://challenges.cloudflare.com/turnstile/v0/siteverify", {
+      method: "POST",
+      body,
+      signal: AbortSignal.timeout(10_000),
+    });
+    return ((await response.json()) as { success?: boolean }).success === true;
+  } catch (error) {
+    console.error("inbox: no answer from Turnstile", error);
+    return false;
+  }
+}
+
+/** The values of each field in the request, or null for a content type that no form has. A form sends
+ *  a field several times when a visitor chooses several answers; JSON has a list there. */
+async function parseRequestFields(request: Request): Promise<Map<string, string[]> | null> {
   const contentType = request.headers.get("content-type") ?? "";
   if (contentType.includes("application/json")) {
     const body = (await request.json()) as Record<string, unknown>;
-    return Object.fromEntries(Object.entries(body).map(([k, v]) => [k, String(v)]));
+    return new Map(
+      Object.entries(body).map(([name, value]) => [name, (Array.isArray(value) ? value : [value]).map(String)]),
+    );
   }
   if (
     contentType.includes("application/x-www-form-urlencoded") ||
     contentType.includes("multipart/form-data")
   ) {
-    const form = await request.formData();
-    return Object.fromEntries([...form.entries()].map(([k, v]) => [k, String(v)]));
+    const fields = new Map<string, string[]>();
+    for (const [name, value] of (await request.formData()).entries()) {
+      // No form here asks for a file.
+      if (typeof value === "string") fields.set(name, [...(fields.get(name) ?? []), value]);
+    }
+    return fields;
   }
   return null;
+}
+
+/** What the Worker keeps of a message, besides its id and time. A form with the owner's own fields
+ *  (#2946) has its answers in `answers`. `subject`, `from` and `message` hold the same as text, for
+ *  the email and for a version of the app from before such forms. */
+export interface InboxMessage extends InboxFields {
+  /** The form's id. Its name is the `subject`. */
+  form?: string;
+  answers?: FormAnswer[];
+}
+
+/** The forms of this site. A build puts them in the Worker, so a change needs a publish. */
+const siteForms = parseForms(formsArtifact);
+
+/** The message in `fields`, or the reason why there is none, for a visitor whose browser shows it. */
+function readMessage(fields: Map<string, string[]>, forms: SiteForm[]): InboxMessage | { problem: string } {
+  const formId = fields.get(FORM_ID_FIELD)?.at(-1);
+  if (formId === undefined) {
+    const last = Object.fromEntries([...fields].map(([name, values]) => [name, values.at(-1) ?? ""]));
+    return validateInboxFields(last) ?? { problem: "Missing or invalid field: subject, from, message" };
+  }
+  const form = forms.find(({ id }) => id === formId);
+  if (!form) return { problem: "This form isn't on the site any more." };
+  const check = checkAnswers(form, fields);
+  if (!check.ok) return { problem: `These answers are missing or can't be right: ${check.problems.join("; ")}` };
+  return {
+    subject: form.name,
+    from: replyAddress(form, check.answers),
+    message: answersText(check.answers),
+    form: form.id,
+    answers: check.answers,
+  };
 }
 
 /** Max payload bytes per RFC 2047 "B" encoded-word: the spec caps a whole encoded-word
@@ -3150,15 +3229,16 @@ async function forwardInboxSubmissionByEmail(
 }
 
 /** The answer to an accepted submission. A script gets 202. A plain form post (no JavaScript) would
- *  leave the visitor on an empty page, so the browser goes back to the page with the form, at the
- *  `#contact-sent` note (`integrations/components/ContactForm.astro`). Only a page of this site
- *  counts, so the endpoint can't send anyone elsewhere. */
-function inboxAccepted(request: Request): Response {
+ *  leave the visitor on an empty page, so the browser goes back to the page with the form, at its
+ *  thank-you line: `#contact-sent` (`integrations/components/ContactForm.astro`), or the one of a form
+ *  with the owner's fields (`src/components/SiteForm.astro`). Only a page of this site counts, so the
+ *  endpoint can't send anyone elsewhere. */
+function inboxAccepted(request: Request, form?: string): Response {
   const referer = request.headers.get("Referer");
   if (request.headers.get("Sec-Fetch-Mode") === "navigate" && referer && URL.canParse(referer)) {
     const page = new URL(referer);
     if (page.origin === new URL(request.url).origin) {
-      page.hash = "contact-sent";
+      page.hash = form === undefined ? "contact-sent" : `form-${form}-sent`;
       return new Response(null, { status: 303, headers: { Location: page.href } });
     }
   }
@@ -3167,32 +3247,39 @@ function inboxAccepted(request: Request): Response {
 
 export async function handleInbox(
   request: Request,
-  env: Pick<WorkerEnv, "INBOX_KV" | "SEND_EMAIL" | "INBOX_FORWARD_EMAIL">,
+  env: Pick<WorkerEnv, "INBOX_KV" | "SEND_EMAIL" | "INBOX_FORWARD_EMAIL" | "TURNSTILE_SECRET_KEY">,
+  forms: SiteForm[] = siteForms,
 ): Promise<Response> {
   if (request.method !== "POST") return new Response("Method Not Allowed", { status: 405 });
   if (!env.INBOX_KV) return new Response("Inbox capture not configured", { status: 500 });
 
-  const ip = request.headers.get("CF-Connecting-IP") ?? "unknown";
-  if (await isRateLimited(env.INBOX_KV, ip)) {
+  const fields = await parseRequestFields(request);
+  if (!fields) return new Response("Unsupported Content-Type", { status: 400 });
+  // Only a form of this site, because its id goes into the address that the browser opens.
+  const form = forms.find(({ id }) => id === fields.get(FORM_ID_FIELD)?.at(-1));
+  const turnstileSecret = form?.turnstile ? env.TURNSTILE_SECRET_KEY : undefined;
+
+  const ip = request.headers.get("CF-Connecting-IP");
+  const limit = turnstileSecret ? CHECKED_RATE_LIMIT_MAX_PER_WINDOW : RATE_LIMIT_MAX_PER_WINDOW;
+  if (await isRateLimited(env.INBOX_KV, ip ?? "unknown", limit)) {
     return new Response(null, { status: 429 });
   }
 
-  const fields = await parseRequestFields(request);
-  if (!fields) return new Response("Unsupported Content-Type", { status: 400 });
-
   // Honeypot: a hidden form field real visitors never fill in. Silently accept-and-drop so bots
   // get no signal they were caught, rather than a 4xx they could learn from.
-  if ((fields.website ?? "").trim() !== "") {
-    return inboxAccepted(request);
+  if (fields.get("website")?.some((value) => value.trim() !== "")) {
+    return inboxAccepted(request, form?.id);
   }
 
-  const validated = validateInboxFields(fields);
-  if (!validated) {
-    return new Response("Missing or invalid field: subject, from, message", { status: 400 });
+  const message = readMessage(fields, forms);
+  if ("problem" in message) return new Response(message.problem, { status: 400 });
+  // After the answers, because a result of Turnstile counts one time only.
+  if (turnstileSecret && !(await passesTurnstile(turnstileSecret, fields.get(TURNSTILE_FIELD)?.at(-1), ip))) {
+    return new Response("The check for robots wasn't complete. Go back and send the form again.", { status: 403 });
   }
 
   const id = crypto.randomUUID();
-  const submission = { id, ...validated, receivedAt: new Date().toISOString() };
+  const submission = { id, ...message, receivedAt: new Date().toISOString() };
   await env.INBOX_KV.put(`inbox:${id}`, JSON.stringify(submission));
 
   // #1570: additionally forwards to the owner's email, reconciling #587 with the email-as-DM
@@ -3210,7 +3297,7 @@ export async function handleInbox(
     }
   }
 
-  return inboxAccepted(request);
+  return inboxAccepted(request, message.form);
 }
 
 /** One endpoint of a live API, as an RFC 9727 linkset member. */

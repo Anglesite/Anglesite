@@ -74,10 +74,9 @@ public struct EarlierVersionRebuild: Sendable {
     /// - on an EmDash site, the rest of the app's files, which are among the site's own.
     static func currentPaths(siteDirectory: URL, templateDirectory: URL?) -> [String] {
         let directories = ["scripts", "src/lib", "worker"]
-        let files = [
+        // Today's Worker imports its data files, and a site from before one has none.
+        let files = StaticSiteWorker.dataFiles + [
             "package.json", "package-lock.json", "tsconfig.json",
-            // Today's Worker imports it, and a site from before it has none (`StaticSiteWorker`).
-            "utm-codes.json",
             // The second is the one that an EmDash site's own extends.
             "astro.config.ts", "astro.anglesite.config.ts",
             "keystatic.config.ts", "vitest.config.ts", "vitest.astro.config.ts",

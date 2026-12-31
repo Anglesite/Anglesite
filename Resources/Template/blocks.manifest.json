@@ -612,6 +612,24 @@
       }
     },
     {
+      "path": "src/components/SiteForm.astro",
+      "export": "SiteForm",
+      "kind": "astro",
+      "name": "Form",
+      "description": "One of your forms, with the fields that you chose. The answers come to Form Messages.",
+      "icon": null,
+      "propEditors": [
+        {
+          "prop": "form",
+          "editor": "text"
+        }
+      ],
+      "slots": [],
+      "placement": {
+        "allowedParents": null
+      }
+    },
+    {
       "path": "src/components/NeonSign.astro",
       "export": "NeonSign",
       "kind": "astro",

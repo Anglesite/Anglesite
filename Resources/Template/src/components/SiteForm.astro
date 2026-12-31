@@ -1,0 +1,200 @@
+---
+// A form that the owner made in Website ▸ Forms… (#2946). Its fields are in the site's `forms.json`.
+// The site's own Worker keeps the answers (`handleInbox` in worker/worker.ts) and checks them against
+// the same file.
+//
+// It works without JavaScript: the browser sends the form, and the Worker brings the visitor back to
+// the thank-you line. The class `contact-form` gives it what each theme has for the contact form.
+import { FORM_ID_FIELD, inputName, MAX_LENGTH } from "../lib/form-fields.ts";
+import { readForms } from "../lib/forms.ts";
+import { readConfig } from "../../scripts/config";
+
+interface Props {
+  /** The form's name in `forms.json`. */
+  form?: string;
+}
+
+const { form: name = "" } = Astro.props;
+const form = readForms().find(({ id }) => id === name.trim());
+const formId = `form-${form?.id}`;
+/** The key of the site's Turnstile widget, which the app writes at a publish. Without one the form
+ *  has no check, and the Worker asks for none. The check doesn't run in the preview, because it works
+ *  only at the site's own address. */
+const siteKey = form?.turnstile && !import.meta.env.DEV ? readConfig("TURNSTILE_SITE_KEY") : undefined;
+/** More choices than this are a menu, because a long row of buttons hides the rest of the form. */
+const MENU_FROM = 7;
+
+const fields = (form?.fields ?? []).map((field) => {
+  const id = `${formId}-${field.id}`;
+  return {
+    ...field,
+    id,
+    name: inputName(field),
+    hintId: field.hint ? `${id}-hint` : undefined,
+    asMenu: field.type === "choice" && field.options.length >= MENU_FROM,
+  };
+});
+---
+
+{!form && import.meta.env.DEV && <p class="contact-form">Choose a form for this block. You make forms in Website ▸ Forms…</p>}
+{form && (
+  <form
+    id={formId}
+    action="/inbox"
+    method="POST"
+    class="contact-form site-form"
+    data-site-form
+    data-too-many="You sent several messages already. Try again in an hour."
+    data-invalid="Some answers can't be right. Look at them and send the form again."
+    data-unchecked="Wait until the check for robots is complete. Then send the form again."
+    data-failed="Your message wasn't sent. Try again later."
+  >
+    <input type="hidden" name={FORM_ID_FIELD} value={form.id} />
+    {fields.map((field) => {
+      const optional = !field.required && field.type !== "checkbox" && <span class="site-form-optional"> (optional)</span>;
+      const hint = field.hint && <p id={field.hintId} class="site-form-hint">{field.hint}</p>;
+      if (field.type === "checkbox") {
+        return (
+          <div class="site-form-field">
+            <p class="site-form-option">
+              <input id={field.id} type="checkbox" name={field.name} value="yes" required={field.required} aria-describedby={field.hintId} />
+              <label for={field.id}>{field.label}</label>
+            </p>
+            {hint}
+          </div>
+        );
+      }
+      if (field.type === "choices" || (field.type === "choice" && !field.asMenu)) {
+        const several = field.type === "choices";
+        return (
+          <fieldset
+            class="site-form-field"
+            aria-describedby={field.hintId}
+            data-require-one={several && field.required ? "Choose one or more." : undefined}
+          >
+            <legend>{field.label}{optional}</legend>
+            {hint}
+            {field.options.map((option, index) => (
+              <p class="site-form-option">
+                <input
+                  id={`${field.id}-${index + 1}`}
+                  type={several ? "checkbox" : "radio"}
+                  name={field.name}
+                  value={option}
+                  required={!several && field.required}
+                />
+                <label for={`${field.id}-${index + 1}`}>{option}</label>
+              </p>
+            ))}
+          </fieldset>
+        );
+      }
+      return (
+        <div class="site-form-field">
+          <label for={field.id}>{field.label}{optional}</label>
+          {hint}
+          {field.asMenu && (
+            <select id={field.id} name={field.name} required={field.required} aria-describedby={field.hintId}>
+              <option value="">Choose</option>
+              {field.options.map((option) => <option value={option}>{option}</option>)}
+            </select>
+          )}
+          {field.type === "longText" && (
+            <textarea id={field.id} name={field.name} maxlength={MAX_LENGTH.longText} required={field.required} aria-describedby={field.hintId}></textarea>
+          )}
+          {field.type === "text" && (
+            <input id={field.id} type="text" name={field.name} maxlength={MAX_LENGTH.text} required={field.required} aria-describedby={field.hintId} />
+          )}
+          {field.type === "email" && (
+            <input id={field.id} type="email" name={field.name} maxlength={MAX_LENGTH.email} autocomplete="email" required={field.required} aria-describedby={field.hintId} />
+          )}
+        </div>
+      );
+    })}
+    <div hidden>
+      <label for={`${formId}-website`}>Leave this field empty</label>
+      <input id={`${formId}-website`} type="text" name="website" tabindex="-1" autocomplete="off" />
+    </div>
+    {siteKey && <div class="cf-turnstile site-form-field" data-sitekey={siteKey} data-size="flexible"></div>}
+    {siteKey && <noscript><p>This form checks for robots, and the check needs JavaScript. Turn on JavaScript to send the form.</p></noscript>}
+    {form.turnstile && import.meta.env.DEV && (
+      <p class="site-form-hint site-form-field">On your published site, Cloudflare Turnstile checks for robots here.</p>
+    )}
+    <button type="submit">{form.button}</button>
+    <p role="alert"></p>
+  </form>
+  <p id={`${formId}-sent`} class="site-form-sent" tabindex="-1">{form.thanks}</p>
+)}
+
+<script>
+  import { enhanceForms } from "../lib/form-enhance";
+  enhanceForms(document);
+</script>
+
+<style>
+  /* Each selector weighs one class, so a theme's rule wins. */
+  :where(form.site-form) {
+    max-width: 36rem;
+  }
+
+  :where(.site-form-field) {
+    margin-block-end: calc(var(--spacing-unit) * 5);
+    border: 0;
+    min-inline-size: 0;
+  }
+
+  :where(.site-form-field > label, .site-form-field > legend) {
+    display: block;
+    font-weight: 600;
+  }
+
+  :where(.site-form-optional, .site-form-hint) {
+    color: var(--color-text-muted);
+    font-weight: 400;
+  }
+
+  :where(.site-form-field > :is(input, textarea, select)) {
+    display: block;
+    width: 100%;
+    min-height: 2.75rem;
+    margin-block-start: calc(var(--spacing-unit) * 1);
+    padding: calc(var(--spacing-unit) * 2) calc(var(--spacing-unit) * 3);
+    border: 1px solid var(--color-text-muted);
+    border-radius: var(--radius-sm);
+    background-color: var(--color-background);
+    color: var(--color-text);
+    font: inherit;
+  }
+
+  :where(.site-form-field > textarea) {
+    min-height: 9rem;
+  }
+
+  :where(.site-form-option) {
+    display: flex;
+    align-items: center;
+    gap: calc(var(--spacing-unit) * 2);
+    min-height: 2.75rem;
+  }
+
+  :where(.site-form-option input) {
+    flex: none;
+    width: 1.25rem;
+    height: 1.25rem;
+  }
+
+  :where(form.site-form button) {
+    min-height: 2.75rem;
+    padding: calc(var(--spacing-unit) * 2) calc(var(--spacing-unit) * 5);
+    font: inherit;
+  }
+
+  .site-form-sent {
+    display: none;
+  }
+
+  .site-form-sent:target,
+  .site-form-sent[data-shown] {
+    display: block;
+  }
+</style>

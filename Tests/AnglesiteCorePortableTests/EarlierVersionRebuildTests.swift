@@ -276,7 +276,7 @@ struct EarlierVersionRebuildTests {
         let (plain, _) = try await site()
         defer { try? FileManager.default.removeItem(at: plain.url) }
         let paths = EarlierVersionRebuild.currentPaths(siteDirectory: plain.sourceURL, templateDirectory: template)
-        for path in ["scripts", "src/lib", "worker", "utm-codes.json", "package.json", "package-lock.json", "astro.config.ts"] {
+        for path in ["scripts", "src/lib", "worker", "utm-codes.json", "forms.json", "package.json", "package-lock.json", "astro.config.ts"] {
             #expect(paths.contains(path), "\(path)")
         }
         #expect(!paths.contains { $0.hasPrefix("src/pages") || $0.hasPrefix("src/content") || $0 == "src" })

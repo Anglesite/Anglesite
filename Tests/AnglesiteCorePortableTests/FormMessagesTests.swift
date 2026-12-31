@@ -108,6 +108,29 @@ struct FormMessagesTests {
         }
     }
 
+    @Test("the answers to an owner's form stay as the Worker wrote them")
+    func ownerFormAnswers() async throws {
+        try await Self.withSite { config, _ in
+            let staged = Data(#"""
+                {"id": "a1", "receivedAt": "2026-12-30T10:00:00Z", "form": "volunteer", "subject": "Volunteer sign-up",
+                 "from": "noor@example.com", "message": "How do you want to help?\nBeds", "answers": [
+                    {"field": "mail", "label": "Your email", "value": "noor@example.com"},
+                    {"field": "help", "label": "How do you want to help?", "value": ["Beds"]},
+                    {"field": "ok", "label": "Keep my details.", "value": false}]}
+                """#.utf8)
+            let message = try JSONDecoder().decode(InboxKVClient.Submission.self, from: staged)
+            #expect(message.form == "volunteer")
+            #expect(message.answers == [
+                FormAnswer(field: "mail", label: "Your email", value: .text("noor@example.com")),
+                FormAnswer(field: "help", label: "How do you want to help?", value: .choices(["Beds"])),
+                FormAnswer(field: "ok", label: "Keep my details.", value: .checked(false)),
+            ])
+            let store = FormMessageStore(configDirectory: config)
+            try store.save(message)
+            #expect(store.messages() == [message])
+        }
+    }
+
     @Test("an id can't name a file in another folder", arguments: ["../../Source/index", "/etc/x", "..", "", "a\\b", "é"])
     func unsafeID(id: String) async throws {
         try await Self.withSite { config, source in
@@ -283,5 +306,111 @@ struct FormMessagesTests {
     func date(text: String) {
         #expect(FormMessagesModel.date(of: Self.message("a1", at: text)) == Date(timeIntervalSince1970: 1_798_624_800))
         #expect(FormMessagesModel.date(of: Self.message("a1", at: "today")) == nil)
+    }
+
+    // MARK: - The owner's forms (#2946)
+
+    private static func answered(
+        _ id: String, form: String = "volunteer", at time: String = "2026-12-30T10:00:00Z", _ answers: [FormAnswer]
+    ) -> InboxKVClient.Submission {
+        .init(id: id, subject: "Volunteer sign-up", from: "", message: "", receivedAt: time, form: form, answers: answers)
+    }
+
+    @Test("an export has a column for each question, also for one that the owner deleted")
+    func export() {
+        let form = SiteForm(id: "volunteer", name: "Volunteers", fields: [
+            .init(id: "ok", type: .checkbox, label: "Keep my details."),
+            .init(id: "help", type: .choices, label: "How can you help?", options: ["Beds", "Sale"]),
+        ])
+        let csv = FormAnswersCSV(received: "Received", yes: "Yes", no: "No", timeZone: TimeZone(secondsFromGMT: 0)!)
+        #expect(csv.text([
+            Self.answered("b2", [
+                .init(field: "help", label: "Help?", value: .choices(["Beds", "Sale"])),
+                .init(field: "ok", label: "Keep my details.", value: .checked(true)),
+            ]),
+            Self.answered("a1", at: "2026-12-29T09:05:00Z", [
+                .init(field: "old", label: "Say \"hi\"", value: .text("Hi,\nNoor")),
+                .init(field: "ok", label: "Keep my details.", value: .checked(false)),
+            ]),
+        ], form: form) == "\u{FEFF}" + """
+            "Received","Keep my details.","How can you help?","Say ""hi""\"
+            "2026-12-30 10:00","Yes","Beds, Sale",""
+            "2026-12-29 09:05","No","","Hi,\nNoor"
+
+            """.replacingOccurrences(of: "\"\n", with: "\"\r\n"))
+        // The contact form from before the owner's forms.
+        #expect(csv.text([Self.message("a1", subject: "Seeds", from: "sam@example.com")], form: nil).contains(
+            "\"Your email\",\"Subject\",\"Message\"\r\n\"2026-12-30 10:00\",\"sam@example.com\",\"Seeds\","))
+    }
+
+    @Test("a spreadsheet can't run an answer", arguments: [
+        ("=1+1", "'=1+1"), ("+1 408 555 0100", "'+1 408 555 0100"), ("-5", "'-5"), ("@SUM(A1)", "'@SUM(A1)"),
+        ("＝1", "'＝1"), ("\t=1", "'\t'=1"), ("\r=1", "'\r'=1"), ("  =1", "  '=1"), ("\"=1", "\"\"'=1"),
+        ("a;=1", "a;'=1"), ("a\n=1", "a\n'=1"), ("a;\"=1", "a;\"\"'=1"), ("a\r\n@x", "a\r\n'@x"),
+        ("1+1=2", "1+1=2"), ("a, -5", "a, -5"), ("me@example.com", "me@example.com"), ("", ""),
+    ])
+    func formulas(answer: String, cell: String) {
+        #expect(FormAnswersCSV.cell(answer) == "\"\(cell)\"")
+    }
+
+    @Test("messages are deleted only after the time that their form keeps them")
+    @MainActor
+    func timeLimit() async throws {
+        try await Self.withSite { config, source in
+            let store = FormMessageStore(configDirectory: config)
+            func ago(_ days: Double) -> String { Date(timeIntervalSinceNow: -days * 86_400).ISO8601Format() }
+            for message in [
+                Self.answered("old", at: ago(100), []), Self.answered("new", at: ago(80), []),
+                Self.answered("other", form: "other", at: ago(1000), []), Self.answered("noDate", at: "?", []),
+                Self.message("contact", at: ago(1000)),
+            ] { try store.save(message) }
+            let forms = SiteFormsStore(sourceDirectory: source)
+            var form = SiteForm(id: "volunteer", name: "Volunteers", fields: [.init(type: .text, label: "Name")])
+
+            let model = FormMessagesModel { _ in .notConfigured }
+            model.configure(configDirectory: config)
+            _ = try forms.save([form])
+            await model.refresh(settings: nil)
+            #expect(model.messages.count == 5)
+
+            form.deleteAfterMonths = 3
+            // A file that can't be read deletes nothing.
+            try Data("[".utf8).write(to: source.appendingPathComponent(SiteFormsStore.path))
+            await model.refresh(settings: nil)
+            #expect(model.messages.count == 5)
+
+            let editor = SiteFormsModel()
+            _ = try forms.save([form])
+            editor.configure(sourceDirectory: source, configDirectory: config)
+            await editor.load()
+            #expect(await editor.messagesOlder(than: 3) == 1)
+            #expect(await editor.messagesOlder(than: 2) == 2)
+
+            await model.refresh(settings: nil)
+            #expect(Set(model.messages.map(\.id)) == ["new", "other", "noDate", "contact"])
+            #expect(Set(store.messages().map(\.id)) == ["new", "other", "noDate", "contact"])
+        }
+    }
+
+    @Test("the filter has each form that sent a message, by its name now")
+    @MainActor
+    func filter() async throws {
+        try await Self.withSite { config, source in
+            let store = FormMessageStore(configDirectory: config)
+            for message in [Self.answered("a1", []), Self.answered("b2", form: "gone", []), Self.message("c3")] { try store.save(message) }
+            _ = try SiteFormsStore(sourceDirectory: source).save([.init(id: "volunteer", name: "Helpers", fields: [])])
+            let model = FormMessagesModel { _ in .notConfigured }
+            model.configure(configDirectory: config)
+            await model.check()
+            #expect(model.senders == [
+                .init(id: "contact", name: "Contact"), .init(id: "volunteer", name: "Helpers"), .init(id: "gone", name: "Volunteer sign-up"),
+            ])
+            #expect(model.shownMessages.count == 3)
+            model.filter = "volunteer"
+            #expect(model.shownMessages.map(\.id) == ["a1"])
+            await model.delete(Self.answered("a1", []))
+            await model.check()
+            #expect(model.filter == nil)
+        }
     }
 }

@@ -198,13 +198,14 @@ struct ContainerizationControlTests {
         // gap #1780 called out: staging `worker/` alone still leaves these unresolved.
         let srcLib = dir.appendingPathComponent("src/lib", isDirectory: true)
         try fm.createDirectory(at: srcLib, withIntermediateDirectories: true)
-        for name in ["html-to-plain-text.ts", "mcp-search-entries.ts", "feeds.ts"] {
+        for name in ["html-to-plain-text.ts", "mcp-search-entries.ts", "feeds.ts", "form-fields.ts"] {
             try fm.copyItem(
                 at: templateRoot.appendingPathComponent("src/lib/\(name)"),
                 to: srcLib.appendingPathComponent(name))
         }
-        try fm.copyItem(
-            at: templateRoot.appendingPathComponent("utm-codes.json"), to: dir.appendingPathComponent("utm-codes.json"))
+        for name in ["utm-codes.json", "forms.json"] {
+            try fm.copyItem(at: templateRoot.appendingPathComponent(name), to: dir.appendingPathComponent(name))
+        }
 
         let scripts = dir.appendingPathComponent("scripts", isDirectory: true)
         try fm.createDirectory(at: scripts, withIntermediateDirectories: true)

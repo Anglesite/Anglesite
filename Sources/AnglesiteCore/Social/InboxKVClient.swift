@@ -28,15 +28,26 @@ public struct InboxKVClient: Sendable {
         /// Timestamp string as the Worker wrote it. Kept as a string deliberately: it goes into
         /// the message's file as it is, and parsing it here would only add a failure mode.
         public let receivedAt: String
+        /// The id of the owner's form that the visitor sent (`forms.json`, #2946). `nil` for the
+        /// contact form with the three fixed fields.
+        public let form: String?
+        /// The visitor's answer to each field of that form, in the form's order. ``message`` holds
+        /// the same as text.
+        public let answers: [FormAnswer]?
 
         /// Memberwise initializer, mainly for tests and previews — production values are
         /// decoded straight from KV entries the Worker wrote.
-        public init(id: String, subject: String, from: String, message: String, receivedAt: String) {
+        public init(
+            id: String, subject: String, from: String, message: String, receivedAt: String,
+            form: String? = nil, answers: [FormAnswer]? = nil
+        ) {
             self.id = id
             self.subject = subject
             self.from = from
             self.message = message
             self.receivedAt = receivedAt
+            self.form = form
+            self.answers = answers
         }
     }
 

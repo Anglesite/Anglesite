@@ -22,6 +22,7 @@
 | 6 | Site copy: a site that is too large |  |  |
 | 7 | Site copy: GitHub as the other option |  |  |
 | 8 | Contact form: a message arrives in the site |  |  |
+| 8a | Forms: the owner's own fields, their answers, the export and the check for robots |  |  |
 | 9 | Email forwarding: a domain with no email |  |  |
 | 10 | Email forwarding: a domain that has email |  |  |
 | 11 | Workers AI answers in the chat |  |  |
@@ -108,7 +109,7 @@ Expected:
 ## Contact form (#2663)
 
 **Makes:** the Inbox Capture part of the site's Worker, with its storage.
-**Remove afterwards:** leave the form on the QA site, or delete the site and its Worker.
+**Remove afterwards:** leave the form on the QA site, or delete the site and its Worker. For case 8a, also delete the widget in the Cloudflare dashboard, under **Turnstile**.
 
 ### 8. A message arrives in the site
 
@@ -130,6 +131,59 @@ Expected:
 - **Site Settings ▸ Workers ▸ Inbox Capture** is on and says "Active".
 
 Then, in Add Integration, select Contact Form again and choose **Formspree** under **Other Services**. Click **Continue**, then **Back**: **Other Services** is open and Formspree is still selected. Click **Cancel**.
+
+### 8a. A form with the owner's own fields (#2946)
+
+1. Choose **Website ▸ Forms…**. Click **+**, type "Volunteer sign-up", and click **Create**.
+2. Add one field of each kind from **Add Field**. Change the question of each one, drag one to another place, and delete one.
+3. Type "Your password" as a question, look at the warning, then type another question.
+4. Click **Add a Page with This Form**, then **Done**.
+5. Select the **Contact** form, change its button, and add a field.
+6. Turn on **Edit Page** on another page and choose **Insert ▸ Form ▸ Volunteer sign-up**. Select the block and look at the inspector.
+7. Publish. On the live site, send the form with each kind of answer, one time with JavaScript off.
+8. Choose **Website ▸ Form Messages…**.
+
+Expected:
+
+- If Inbox Capture was off, a notice with **Receive Messages** shows at the top, and the button turns it on.
+- The new page shows the form, and its colors fit the theme in light and dark.
+- `/contact` shows the new button and field.
+- The inspector has a pop-up button with the forms.
+- Each send shows the form's own thank-you line, and each message has the questions with the answers.
+- A form with a missing required answer isn't sent.
+
+Then, in **Form Messages**:
+
+1. Send two more answers: one that starts with `=1+1`, and one with quotation marks and two lines.
+2. Choose one form in **Show**. Then choose **Export…** and open the file in Numbers and, if you have it, in Excel.
+3. In **Website ▸ Forms…**, set **Delete answers** to 3 months.
+
+Expected:
+
+- **Show** has one entry for each form that sent a message.
+- The file has one row for each message and one column for each question. `=1+1` shows as text and not as 2.
+- The time limit deletes nothing, because all messages are new. No question about old messages shows.
+
+Then the check for robots:
+
+1. In **Website ▸ Forms…**, turn on **Check for robots** for one form. Look at the form in the preview.
+2. Publish. Send the live form in a usual browser window.
+3. Turn off JavaScript and load the page again.
+4. In a terminal, run `curl -i -d form=<form> -d answer-<field>=x https://<site>/inbox`, with a value for each required field.
+5. Turn **Check for robots** off and publish again.
+
+Expected:
+
+- The preview has a line in place of the check.
+- Cloudflare's box shows above the button on the live site, in light and dark, and the message arrives.
+- Without JavaScript, the form says that it needs JavaScript.
+- `curl` gets status 403, and no message arrives.
+- The Cloudflare dashboard has one widget, "Forms of <site> (Anglesite)", also after a second publish.
+- After the last step the box is gone, and `curl -I https://<site>/` shows no `challenges.cloudflare.com`.
+
+With a Cloudflare sign-in from before Turnstile was in its permissions, **Forms** asks you to sign in again, and a publish succeeds without the check.
+
+Then a starter: make a new site from **Organization ▸ Nonprofit**. Its **Get Involved** page has a sign-up form, and **Website ▸ Forms…** shows the same form. Open **Help ▸ Anglesite Help** and search for "form": the **Forms** page shows.
 
 ## Email forwarding (#2665)
 

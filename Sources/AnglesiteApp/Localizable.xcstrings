@@ -501,10 +501,22 @@
     "A BCP 47 language tag, e.g. \"en\", \"fr-CA\", \"es\". Screen readers and search engines use this to pronounce and index your content correctly." : {
 
     },
+    "Add a Page with This Form" : {
+
+    },
+    "Add Field" : {
+
+    },
     "A draft. Visitors see the link after you publish it." : {
 
     },
     "A folder in the menu has no title." : {
+
+    },
+    "After sending, say" : {
+
+    },
+    "All Forms" : {
 
     },
     "A mailbox service, such as iCloud+ or Fastmail, keeps this mail apart and lets you reply from your new address. Most of them cost money each month." : {
@@ -514,6 +526,15 @@
 
     },
     "A new handle can take a few minutes. Wait, then publish again." : {
+
+    },
+    "Anglesite can't read the forms of this site, so it doesn't change them." : {
+
+    },
+    "Anglesite couldn't save the last change." : {
+
+    },
+    "Anglesite deletes them from this Mac. A copy that you sent by email or exported stays." : {
 
     },
     "A part of Anglesite then runs in the background whenever you're logged in. You can see and publish your sites from a paired iPhone or iPad while this Mac is on and awake, even when Anglesite is closed." : {
@@ -2651,6 +2672,15 @@
     "Caption" : {
       "comment" : "Metadata inspector: the kind of the selected element, words under a picture or table."
     },
+    "Changes go live when you publish the site." : {
+
+    },
+    "Check box" : {
+
+    },
+    "Check for robots" : {
+
+    },
     "Check it on Cloudflare" : {
 
     },
@@ -2667,6 +2697,9 @@
 
     },
     "Checking the address…" : {
+
+    },
+    "Choices, one on each line" : {
 
     },
     "Choose a mailbox at another address. Mail can't be forwarded to the same domain." : {
@@ -2702,10 +2735,31 @@
     "Correct the line, then save again." : {
 
     },
+    "Couldn't Save the File" : {
+
+    },
+    "Delete answers" : {
+
+    },
+    "Delete Field" : {
+
+    },
+    "Delete Form…" : {
+
+    },
+    "Delete old messages now?" : {
+
+    },
+    "Delete this form?" : {
+
+    },
     "Disconnect %@" : {
 
     },
     "Disconnect this translation. The page itself stays in your site." : {
+
+    },
+    "Don't ask for this here. A form isn't made for passwords, card or ID numbers, or health details." : {
 
     },
     "Draft" : {
@@ -2714,10 +2768,37 @@
     "Element" : {
 
     },
+    "Export…" : {
+
+    },
+    "Export Messages" : {
+
+    },
+    "Fields" : {
+
+    },
+    "First choice" : {
+
+    },
     "Folder" : {
 
     },
     "Folder title" : {
+
+    },
+    "For example, Volunteer sign-up. It's also the subject of the messages." : {
+
+    },
+    "Forms" : {
+
+    },
+    "Forms…" : {
+
+    },
+    "Hint" : {
+
+    },
+    "I agree." : {
 
     },
     "If you pay Cloudflare for usage, it can email you when those charges pass an amount you choose. The email comes about a day later and doesn't stop your sites." : {
@@ -5772,6 +5853,19 @@
     "Live now" : {
 
     },
+    "%lld months after they arrive" : {
+
+    },
+    "^[%lld message](inflect: true) from this form arrived more than %lld months ago. There is no other copy, so you can't get them back." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "^[%1$lld message](inflect: true) from this form arrived more than %2$lld months ago. There is no other copy, so you can't get them back."
+          }
+        }
+      }
+    },
     "Load" : {
 
     },
@@ -5803,6 +5897,9 @@
 
     },
     "Logs and analytics become available after the first publish that includes a worker." : {
+
+    },
+    "Long text" : {
 
     },
     "Look Again" : {
@@ -5864,6 +5961,9 @@
     "Mailbox" : {
 
     },
+    "Make a form with your own questions. What visitors send comes to Form Messages." : {
+
+    },
     "Make a new password?" : {
 
     },
@@ -5899,6 +5999,15 @@
     },
     "More Confident" : {
       "comment" : "Block editor: suggests the selected text in a more confident tone."
+    },
+    "More than one choice" : {
+
+    },
+    "Move Field Down" : {
+
+    },
+    "Move Field Up" : {
+
     },
     "Move in Menu" : {
 
@@ -6110,6 +6219,18 @@
     "Navigation Menu…" : {
 
     },
+    "Never, I do it myself" : {
+
+    },
+    "New Form" : {
+
+    },
+    "New Form…" : {
+
+    },
+    "New question" : {
+
+    },
     "New style" : {
 
     },
@@ -6239,6 +6360,9 @@
     "Next" : {
 
     },
+    "No" : {
+
+    },
     "No AI company currently honors this standard; it records your terms — the license and AI usage settings above — in machine-readable form (rsl.xml, a robots.txt License: line, and a matching Link header)." : {
 
     },
@@ -6258,6 +6382,9 @@
 
     },
     "No EmDash sites were found in your Cloudflare account." : {
+
+    },
+    "No Forms" : {
 
     },
     "No kind of website matches your search. Try another word." : {
@@ -6280,6 +6407,9 @@
     },
     "No theme fits these words. Try a mood, a place or a color." : {
       "comment" : "Theme chooser: shown when a description gives no theme."
+    },
+    "Not on the site yet" : {
+
     },
     "No UTM codes yet. Add one below." : {
 
@@ -6586,6 +6716,9 @@
     },
     "numbered list, steps" : {
       "comment" : "Block editor / menu: other words that find Ordered List. Give the words an owner may type in your language, with commas."
+    },
+    "One choice" : {
+
     },
     "O RLY? YA RLY…" : {
       "comment" : "Joke: an owl picture that says “Oh, really?” and “Yeah, really.”"
@@ -6912,6 +7045,9 @@
 
     },
     "Page or web address" : {
+
+    },
+    "Pages with this form show nothing in its place after the next publish. The messages that you have stay in Form Messages." : {
 
     },
     "Page width" : {
@@ -7467,8 +7603,17 @@
     "Quarantined copies" : {
 
     },
+    "Question" : {
+
+    },
     "quote, quotation, citation" : {
       "comment" : "Block editor / menu: other words that find Blockquote. Give the words an owner may type in your language, with commas."
+    },
+    "Received" : {
+
+    },
+    "Receive Messages" : {
+
     },
     "Remove from Menu" : {
 
@@ -7916,7 +8061,13 @@
     "Search pages" : {
 
     },
+    "Second choice" : {
+
+    },
     "See the price on Cloudflare" : {
+
+    },
+    "Select a field to change it." : {
 
     },
     "Send the selected element with your next message" : {
@@ -7961,6 +8112,9 @@
     "Shadows" : {
 
     },
+    "Short text" : {
+
+    },
     "Show" : {
 
     },
@@ -7971,6 +8125,9 @@
 
     },
     "Show Help" : {
+
+    },
+    "Shown under the question" : {
 
     },
     "Show the themes in their own colors again" : {
@@ -9005,6 +9162,9 @@
     "The cake is not a lie…" : {
       "comment" : "Joke: a warning on a wall in a video game, turned round."
     },
+    "The check starts when you publish. Cloudflare Turnstile then looks at the visitor's browser, and it needs JavaScript." : {
+
+    },
     "The contact isn't saved yet." : {
 
     },
@@ -9012,6 +9172,9 @@
 
     },
     "The dark color did not change." : {
+
+    },
+    "The file has personal details of your visitors. Anglesite doesn't delete it later." : {
 
     },
     "The help then has examples for your kind of website. Your pages don't change." : {
@@ -9030,6 +9193,12 @@
 
     },
     "The menu on your site is unchanged." : {
+
+    },
+    "The messages are still here. Choose another place and try again." : {
+
+    },
+    "The page %@ is in your site now." : {
 
     },
     "The table was pasted as lines of text." : {
@@ -9059,6 +9228,9 @@
     "This form can't show all of this value. Change it in the file yourself." : {
 
     },
+    "This form has no fields, so the site doesn't show it." : {
+
+    },
     "This looks like the logo of a well-known brand, so Anglesite doesn't match a theme to it. Choose any theme below." : {
       "comment" : "Theme chooser: shown instead of suggestions for a famous company's logo."
     },
@@ -9075,6 +9247,9 @@
 
     },
     "This site already keeps its history somewhere Anglesite doesn't know." : {
+
+    },
+    "This site doesn't receive messages yet. Cloudflare keeps each one until Anglesite moves it to this Mac." : {
 
     },
     "This site isn't connected to an online backup yet. Set one up in the Website menu." : {
@@ -9108,6 +9283,9 @@
 
     },
     "To move from Mastodon, publish this site on Cloudflare." : {
+
+    },
+    "To put the form on a page, choose Insert ▸ Form in the page editor." : {
 
     },
     "Translating to 1337 5p34k…" : {
@@ -9957,6 +10135,9 @@
     "Under construction. Mind the digging guy…" : {
       "comment" : "Joke: the road-work pictures on unfinished web pages."
     },
+    "Untitled" : {
+
+    },
     "URL" : {
 
     },
@@ -9985,6 +10166,9 @@
 
     },
     "Use only letters, numbers, dots and dashes before the @, for example hello." : {
+
+    },
+    "Use this if you get spam. Cloudflare Turnstile then looks at the visitor's browser, and it needs JavaScript." : {
 
     },
     "UTM Codes" : {
@@ -10512,6 +10696,9 @@
     "Written on this Mac by Apple Intelligence. Check it against the details." : {
 
     },
+    "Yes" : {
+
+    },
     "Yes, mostly Apple" : {
 
     },
@@ -10519,6 +10706,9 @@
 
     },
     "You are no longer a member." : {
+
+    },
+    "You aren't signed in to Cloudflare. The form starts to work after you sign in and publish." : {
 
     },
     "You are still a member of this community." : {
@@ -10576,6 +10766,15 @@
 
     },
     "You must wait 30 days before you can move your old account again." : {
+
+    },
+    "Your Cloudflare sign-in doesn't allow the check for robots. Sign in again in Settings ▸ Hosting before you publish. Until then the form works without the check." : {
+
+    },
+    "Your email" : {
+
+    },
+    "Your name" : {
 
     },
     "You sign in on your old server's own page, and Anglesite never sees your password. It can only read your profile and the list of accounts you follow. It signs out as soon as it has read them." : {

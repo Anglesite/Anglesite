@@ -271,10 +271,13 @@ final class WYSIWYGCanvasController {
     /// `+` menu and the block palette (#2831).
     let blockPalette: [WYSIWYGBlockPaletteEntry]
 
-    /// `manifest` is the site's own list of blocks.
-    init(initialModel: BlockModel, transport: any WYSIWYGHostTransport, manifest: BlockManifest = BlockManifest(blocks: [])) {
+    /// `manifest` is the site's own list of blocks, and `forms` are the forms that the owner made.
+    init(
+        initialModel: BlockModel, transport: any WYSIWYGHostTransport, manifest: BlockManifest = BlockManifest(blocks: []),
+        forms: [SiteForm] = []
+    ) {
         blockPalette = WYSIWYGBlockPalette.entries(
-            text: WYSIWYGSlashMenuItems.pageItems, image: WYSIWYGSlashMenuItems.image, manifest: manifest)
+            text: WYSIWYGSlashMenuItems.pageItems, image: WYSIWYGSlashMenuItems.image, manifest: manifest, forms: forms)
         self.model = initialModel
         self.transport = transport
         addOpAppliedListener { [weak self] op, inverse, _ in
@@ -1081,7 +1084,9 @@ final class WYSIWYGCanvasController {
     /// (JS side) labels blocks for VoiceOver (#1589). Two blocks of a site's manifest can have the same
     /// component; the first name wins.
     private var blockDisplayNames: [String: String] {
+        // The palette has the form block once for each form, by the form's name.
         Dictionary(blockPalette.map { ($0.componentName, $0.displayName) }, uniquingKeysWith: { first, _ in first })
+            .merging([WYSIWYGBlockPalette.formComponent: String(localized: "Form")]) { $1 }
     }
 
     /// The `unmount()` counterpart to `mountScript(for:displayNames:)` — no model to encode, so this is just the

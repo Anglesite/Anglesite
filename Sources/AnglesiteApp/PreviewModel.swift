@@ -256,7 +256,8 @@ final class PreviewModel {
             path: path, pageModelClient: pageModelClient, editRouter: editRouter, rootId: pageModel.tree.id,
             phoneNumbers: openSiteDirectory.map(PublicPhoneNumbers.init(sourceDirectory:)))
         let canvas = WYSIWYGCanvasController(
-            initialModel: seedModel, transport: transport, manifest: await Self.loadBlockManifest(siteDirectory: openSiteDirectory))
+            initialModel: seedModel, transport: transport, manifest: await Self.loadBlockManifest(siteDirectory: openSiteDirectory),
+            forms: await Self.loadForms(siteDirectory: openSiteDirectory))
         canvas.undoCoordinator.undoManager = undoManager
         canvas.siteID = openSiteID
         // Block Copy's source read (#2316), over the same live MCP connection as the page model.
@@ -298,6 +299,14 @@ final class PreviewModel {
         // something to land in: without it the first chips only appear once the owner makes an
         // edit, so a page that already has issues opens looking clean.
         await canvas.runQualityGates(model: seedModel)
+    }
+
+    /// The owner's forms (#2946); none when the file can't be read, which Website ▸ Forms… explains.
+    private static func loadForms(siteDirectory: URL?) async -> [SiteForm] {
+        guard let siteDirectory else { return [] }
+        return await Task.detached(priority: .userInitiated) {
+            (try? SiteFormsStore(sourceDirectory: siteDirectory).load()) ?? []
+        }.value
     }
 
     /// The site's own list of blocks (#2831), read off the main actor. A file that can't be read is

@@ -141,7 +141,7 @@
         "items": [
           {
             "name": "Only a day and a phone number",
-            "text": "The form is not made for health details. Do you need them before a visit? Use the portal of your records system, and link to it."
+            "text": "The form is not made for health details, so don't add a question about them in **Website ▸ Forms…**. Do you need them before a visit? Use the portal of your records system, and link to it."
           },
           {
             "name": "The form",

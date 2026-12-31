@@ -2290,6 +2290,14 @@ struct SiteWindow: View {
             )
         case .formMessages:
             FormMessagesView(model: model.social.formMessages)
+        case .forms:
+            FormsView(
+                model: model.social.forms,
+                onAddPage: { form in
+                    await model.contentActions.createPage(title: form.name, route: nil, template: .form(form))
+                },
+                onDone: { model.returnToCanvas() }
+            )
         case .preview:
             previewPane(for: site)
         }

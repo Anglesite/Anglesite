@@ -30,12 +30,24 @@ public struct WYSIWYGBlockPaletteEntry: Identifiable, Equatable, Sendable {
 /// Makes the list: the text blocks, a picture, then the blocks of the site's own manifest. An owner's
 /// note is on the template's pages only, so it isn't in the list.
 public enum WYSIWYGBlockPalette {
+    /// The block that shows one of the owner's forms (#2946).
+    public static let formComponent = "SiteForm"
+
+    /// - Parameters:
+    ///   - text: The text blocks.
+    ///   - image: The picture.
+    ///   - manifest: The site's own list of blocks.
+    ///   - forms: The site's forms. There is one block for each, because a form block with no form shows
+    ///     nothing.
     public static func entries(
-        text: [WYSIWYGSlashMenuItem], image: WYSIWYGSlashMenuItem, manifest: BlockManifest
+        text: [WYSIWYGSlashMenuItem], image: WYSIWYGSlashMenuItem, manifest: BlockManifest, forms: [SiteForm] = []
     ) -> [WYSIWYGBlockPaletteEntry] {
         let components = manifest.blocks
             .filter { !inlineComponents.contains($0.componentName) && $0.componentName != "OwnerNote" }
-            .map { entry(for: $0, in: manifest) }
+            .flatMap { block in
+                block.componentName == formComponent
+                    ? forms.filter(\.isComplete).map { entry(for: block, form: $0, of: forms) } : [entry(for: block, in: manifest)]
+            }
         return text.map { .init(item: $0, group: .text) }
             + [.init(item: image, group: .block, props: imageProps)]
             + components.filter { $0.group == .block } + components.filter { $0.group == .effect }
@@ -71,6 +83,18 @@ public enum WYSIWYGBlockPalette {
                     kind: .astro, componentName: block.componentName, manifestName: block.name,
                     children: startingContent(of: block, in: manifest))),
             group: isEffect ? .effect : .block, details: block.details, props: props(of: block))
+    }
+
+    /// The block that shows `form`. The inspector offers the others.
+    private static func entry(for block: BlockManifest.Block, form: SiteForm, of forms: [SiteForm]) -> WYSIWYGBlockPaletteEntry {
+        .init(
+            item: .init(
+                id: "\(block.name) \(form.id)", title: form.name, keywords: [block.name], symbolName: "list.bullet.rectangle",
+                block: .init(
+                    kind: .astro, componentName: block.componentName, manifestName: block.name,
+                    props: ["form": .string(form.id)])),
+            group: .block, details: block.details,
+            props: [.init(name: "form", label: "Form", kind: .enumeration, enumOptions: forms.filter(\.isComplete).map(\.id))])
     }
 
     // MARK: - What a new block has in it
@@ -162,7 +186,7 @@ extension WYSIWYGSlashMenuItem.Block {
     func newBlock(props: [String: PropValue] = [:]) -> NewBlock {
         NewBlock(
             BlockNode(
-                id: UUID().uuidString, kind: kind, componentName: componentName, props: props, slots: [:], sourceSpan: [0, 0],
+                id: UUID().uuidString, kind: kind, componentName: componentName, props: self.props.merging(props) { $1 }, slots: [:], sourceSpan: [0, 0],
                 richText: kind == .text ? [] : nil, manifestName: manifestName),
             children: children.map { $0.newBlock() })
     }
@@ -171,7 +195,7 @@ extension WYSIWYGSlashMenuItem.Block {
     /// in it as markup. A component starts empty.
     func content(props: [String: PropValue] = [:]) -> BlockNodeContent {
         BlockNodeContent(
-            kind: kind, componentName: componentName, props: props, slots: [:], sourceSpan: [0, 0],
+            kind: kind, componentName: componentName, props: self.props.merging(props) { $1 }, slots: [:], sourceSpan: [0, 0],
             manifestName: manifestName, markup: manifestName == nil && !children.isEmpty ? markup : nil)
     }
 

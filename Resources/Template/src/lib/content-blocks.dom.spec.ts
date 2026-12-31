@@ -1,10 +1,11 @@
-import { describe, it, expect, afterEach } from "vitest";
+import { describe, it, expect, afterEach, vi } from "vitest";
 import { readFileSync } from "node:fs";
 import { Window } from "happy-dom";
 import { experimental_AstroContainer as AstroContainer } from "astro/container";
 import { enhanceTabs } from "./tabs-enhance";
 import { enhanceGalleries } from "./gallery-enhance";
 import { enhanceEmbeds, FRAME_SANDBOX } from "./embed-frame-enhance";
+import { enhanceForms } from "./form-enhance";
 
 // Behaviour of the scripted content blocks (#2219, #2944), in a DOM (happy-dom): the markup each
 // component renders, enhanced by the same module its `<script>` runs (content-blocks.spec.ts checks
@@ -53,6 +54,89 @@ function click(target: Element, init: { button?: number; altKey?: boolean; ctrlK
   target.dispatchEvent(event);
   return event;
 }
+
+describe("SiteForm, enhanced", () => {
+  const markup = `<form id="form-a" action="/inbox" data-site-form data-too-many="Too many" data-invalid="Invalid" data-failed="Failed">
+    <input name="answer-name" value="Noor">
+    <fieldset data-require-one="Choose one or more.">
+      <input type="checkbox" name="answer-help[]" value="Beds"><input type="checkbox" name="answer-help[]" value="Sale">
+    </fieldset>
+    <button type="submit">Send</button><p role="alert"></p>
+  </form><p id="form-a-sent" tabindex="-1">Thank you.</p>`;
+
+  function setUp(answer: () => Promise<{ status: number }>, html = markup) {
+    const { window, document } = page(html);
+    const requests: [string, FormData][] = [];
+    enhanceForms(document, (url, body) => {
+      requests.push([url, body]);
+      return answer();
+    });
+    const form = document.querySelector("form")!;
+    const submit = async () => {
+      form.dispatchEvent(new (window as unknown as { Event: typeof Event }).Event("submit", { bubbles: true, cancelable: true }));
+      await new Promise((resolve) => setTimeout(resolve, 0));
+    };
+    return { window, document, form, submit, requests, problem: form.querySelector("[role=alert]")!, button: form.querySelector("button")! };
+  }
+
+  it("sends the form, then shows the thank-you line in its place", async () => {
+    const { document, form, submit, requests } = setUp(async () => ({ status: 202 }));
+    form.querySelectorAll<HTMLInputElement>("[type=checkbox]").forEach((box) => { box.checked = true; });
+    await submit();
+    expect(requests).toHaveLength(1);
+    expect(requests[0][0]).toBe("/inbox");
+    expect(requests[0][1].getAll("answer-help[]")).toEqual(["Beds", "Sale"]);
+    expect(form.hidden).toBe(true);
+    const sent = document.getElementById("form-a-sent")!;
+    expect(sent.dataset.shown).toBe("");
+    expect(document.activeElement).toBe(sent);
+  });
+
+  it("keeps the answers and says why they weren't sent", async () => {
+    for (const [answer, message] of [
+      [async () => ({ status: 429 }), "Too many"],
+      [async () => ({ status: 400 }), "Invalid"],
+      [async () => ({ status: 500 }), "Failed"],
+      [async () => { throw new Error("offline"); }, "Failed"],
+    ] as const) {
+      const { form, submit, problem, button } = setUp(answer);
+      await submit();
+      expect(problem.textContent).toBe(message);
+      expect(form.hidden).toBe(false);
+      expect(button.disabled).toBe(false);
+    }
+  });
+
+  it("waits for Turnstile, and asks for a new result after a try that failed", async () => {
+    const checked = markup
+      .replace("data-failed", 'data-unchecked="Wait" data-failed')
+      .replace("<button", '<div class="cf-turnstile"></div><button');
+    const { window, document, form, submit, requests, problem } = setUp(async () => ({ status: 403 }), checked);
+    expect(document.head.querySelector("script")?.getAttribute("src")).toBe("https://challenges.cloudflare.com/turnstile/v0/api.js");
+    const widget = form.querySelector(".cf-turnstile")!;
+    const reset = vi.fn();
+    Object.assign(window, { turnstile: { reset } });
+
+    await submit();
+    expect(requests).toHaveLength(0);
+    expect(problem.textContent).toBe("Wait");
+
+    widget.innerHTML = '<input type="hidden" name="cf-turnstile-response" value="token">';
+    await submit();
+    expect(requests).toHaveLength(1);
+    expect(problem.textContent).toBe("Wait");
+    expect(reset).toHaveBeenCalledWith(widget);
+  });
+
+  it("asks for at least one of several check boxes", () => {
+    const { form } = setUp(async () => ({ status: 202 }));
+    const [first, second] = form.querySelectorAll<HTMLInputElement>("[type=checkbox]");
+    expect(first.validationMessage).toBe("Choose one or more.");
+    second.checked = true;
+    second.dispatchEvent(new (form.ownerDocument.defaultView as unknown as { Event: typeof Event }).Event("change", { bubbles: true }));
+    expect(first.validationMessage).toBe("");
+  });
+});
 
 describe("Tabs, enhanced", () => {
   async function tabsPage(options: { label?: string; names?: (string | undefined)[]; style?: string; hash?: string } = {}) {
