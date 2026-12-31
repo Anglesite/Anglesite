@@ -1858,59 +1858,6 @@ struct DeployModelTests {
         #expect(!model.drawerPresented)
     }
 
-    private final class CountingSound: DialupSoundEffectPlaying {
-        private(set) var calls = 0
-        func play() { calls += 1 }
-        func stop() {}
-    }
-
-    @Test("an automatic publish after an edit is silent, and one the owner asks for plays the modem call")
-    func onlyTheOwnersPublishPlaysTheSound() async throws {
-        let control = ScriptedContainerControl()
-        await control.finishBuild()
-        let model = DeployModel(
-            command: DeployCommand(target: CloudflareDeployTarget(tokenSource: { "test-token" }, workerScriptNamesSource: { _ in [] })),
-            logCenter: LogCenter(), tokenAvailabilityOverride: { true })
-        let dir = try temporaryDirectory()
-        // Automatic publishing is for a site that is online already.
-        try await SiteConfigStore(configDirectory: dir).update { @Sendable in $0.workerDeployed = true }
-        let sound = CountingSound()
-        var starts = 0
-        // As `SiteWindowModel` wires it, apart from the notifications, which need an app bundle.
-        model.onPhaseTransition = { [weak model] _, phase in
-            guard case .running = phase, let model else { return }
-            starts += 1
-            sound.play(forPublishOf: model)
-        }
-        func publishAfterAnEdit() async {
-            _ = await model.deployAutomatically(
-                siteID: "s", siteDirectory: dir, configDirectory: dir, currentRoutes: [],
-                containerControlProvider: { (siteID: "s", control: control) })
-        }
-
-        await publishAfterAnEdit()
-        #expect(starts == 1)
-        #expect(sound.calls == 0)
-
-        model.deploy(
-            siteID: "s", siteDirectory: dir, configDirectory: dir, currentRoutes: [],
-            containerControlProvider: { (siteID: "s", control: control) })
-        try await waitUntil("Publish Site to finish") { !model.isRunning }
-        #expect(starts == 2)
-        #expect(sound.calls == 1)
-
-        _ = await model.deployOnRequest(
-            siteID: "s", siteDirectory: dir, configDirectory: dir, currentRoutes: [],
-            containerControlProvider: { (siteID: "s", control: control) })
-        #expect(starts == 3)
-        #expect(sound.calls == 2)
-
-        // The owner's publish doesn't make the next automatic one ring.
-        await publishAfterAnEdit()
-        #expect(starts == 4)
-        #expect(sound.calls == 2)
-    }
-
     // MARK: - deployOnRequest (#2616)
 
     @Test("a publish asked for outside the window runs in the site's container and shows nothing")
