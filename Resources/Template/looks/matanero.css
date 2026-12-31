@@ -224,7 +224,8 @@
     border-block-start: 1px solid var(--look-edge);
   }
 
-  /* On a wide window, the first screen is a stage: the title at the left, the picture in the middle, the first step at the right. */
+  /* On a wide window, the first screen is a stage: the title at the left, the picture in the middle, the first step at the right.
+     The other looks start at 56.25rem. Three columns are too narrow there, so this one starts at 62.5rem. */
   @media (min-width: 62.5rem) {
     main:has(> .neon-sign:first-child) {
       display: grid;

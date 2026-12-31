@@ -64,6 +64,8 @@ change of theme, and `ThemeLookTests` checks that both give the same files.
   narrow in a window of 900 pixels.
 - **No picture.** An owner can delete the picture of the first screen. So each rule that puts the words on it, beside it or in
   a pane starts with `.hero:has(> .hero-image)`, and the words stand alone without it.
+- **Events.** A site made before December 28, 2026 keeps its own event list, whose card has two `.card-body` parts, the date
+  and the place. A theme that puts the parts of a card in one row gives the second one the row below. Newer sites have one.
 - **Fonts are open.** Each one has the SIL Open Font License or the Apache License, and its text ships beside the file. The
   files hold only the letters of the Latin languages. A font with a reserved name must not be changed under that name, so
   its file is whole.
@@ -76,7 +78,8 @@ A style file also places the parts of a page: where the menu is, how the first s
 cards stand. A starter owns the words, the pictures and the HTML, and a theme owns the layout. So each theme works with
 each starter, and a change of theme changes the layout of a site without a change to a page file.
 
-- **CSS only, on a wide window.** The layout is in `@media (min-width: 56.25rem)`. Below that, all is in one column.
+- **CSS only, on a wide window.** The layout is in `@media (min-width: 56.25rem)`. Below that, all is in one column. Mata Nero
+  starts at `62.5rem`, because its first screen has three columns.
 - **The order stays.** The order in the page file is the order for the keyboard and a screen reader. A style file can
   put a picture before the words, because nobody goes to a picture with the keyboard. It doesn't move a link or a
   button to another place in the order.

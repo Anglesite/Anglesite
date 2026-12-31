@@ -239,6 +239,10 @@
     .card-body:has(+ .card-body) {
       grid-row: 1;
     }
+
+    .card-body + .card-body {
+      grid-row: 2;
+    }
   }
 
   .card:has(> .card-price) {
