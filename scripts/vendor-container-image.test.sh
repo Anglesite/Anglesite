@@ -77,6 +77,7 @@ case "\$1" in
         [[ -z "\${STUB_STORE_IS_STALE:-}" ]] || entry="$store/anglesite-dev:latest"
         [[ -f "\$entry" ]] || { echo "image not found: \$name" >&2; exit 1; }
         label="\$(cat "\$entry")"
+        name="\${STUB_EXPORTED_NAME:-\$name}"
         d="\$(mktemp -d)"; mkdir -p "\$d/blobs/sha256"; echo '{}' > "\$d/oci-layout"
         # Escaped slashes, as Foundation's JSON encoder can write them.
         printf '{"manifests":[{"annotations":{"io.containerd.image.name":"%s","com.apple.containerization.image.name":"%s"}}]}' \
@@ -153,6 +154,14 @@ elif grep -q 'not the one just built' "$out" && [[ "$(ls -A "$layout")" == .gitk
     pass "refuses an older exported image and leaves nothing to bundle"
 else
     fail "an older exported image failed for another reason, or was left behind: $(ls -A "$layout")"; sed 's/^/  | /' "$out"
+fi
+if PATH="$stubs:$PATH" STUB_EXPORTED_NAME="registry.example/anglesite-dev:latest" ANGLESITE_SIDECAR_SRC="$sidecar" \
+    bash "$root/scripts/vendor-container-image.sh" > "$out" 2>&1; then
+    fail "accepted an exported image with a name that the app does not look up"
+elif grep -q 'does not name the image anglesite-dev:latest' "$out" && [[ "$(ls -A "$layout")" == .gitkeep ]]; then
+    pass "refuses an exported image with another name and leaves nothing to bundle"
+else
+    fail "another image name failed for another reason, or was left behind: $(ls -A "$layout")"; sed 's/^/  | /' "$out"
 fi
 
 # --- A CLI that cannot build from the checkout is refused --------------------------------------

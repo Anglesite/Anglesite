@@ -85,6 +85,14 @@ done
 # name. Only index.json changes, which no digest covers. The CLI may write "/" as "\/".
 sed -E 's#docker\.io\\?/library\\?/anglesite-dev:latest#anglesite-dev:latest#g' "$OUT/index.json" > "$OUT/index.json.tmp"
 mv "$OUT/index.json.tmp" "$OUT/index.json"
+# sed succeeds even if it matched nothing, as when a later CLI records the name in another form. The
+# app would then load the new image under that name and still start an old one that has this name.
+if ! grep -qF '"anglesite-dev:latest"' "$OUT/index.json"; then
+    echo "ERROR: the exported layout does not name the image anglesite-dev:latest:" >&2
+    cat "$OUT/index.json" >&2
+    find "$OUT" -mindepth 1 -not -name '.gitkeep' -delete
+    exit 1
+fi
 
 # Another checkout can also replace the shared name between the build and the export.
 if ! layout_has_image_source "$OUT" "$IMAGE_SOURCE"; then
