@@ -108,6 +108,13 @@ public struct PageTranslationsEditor: Sendable {
         public let before: String?
         /// Its text after the change.
         public let after: String
+
+        /// Creates a change.
+        public init(relativePath: String, before: String?, after: String) {
+            self.relativePath = relativePath
+            self.before = before
+            self.after = after
+        }
     }
 
     /// Why two pages can't be connected.
