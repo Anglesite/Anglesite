@@ -66,7 +66,7 @@ public struct AssistantProposal: Identifiable, Equatable, Sendable {
 
         /// What a ``pageEdit(_:)`` changes.
         public enum PageChange: Equatable, Sendable {
-            case text, setting, image, instruction
+            case text, setting, image, instruction, style
         }
 
         /// Whether the owner can rewrite ``AssistantProposal/text`` before accepting. False for

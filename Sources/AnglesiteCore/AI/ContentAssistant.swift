@@ -62,6 +62,9 @@ public struct AssistantContext: Sendable {
     /// `IntentEditBridge` so a conformer can route an edit without re-deriving a selector — the
     /// plugin's `server/selector.mjs` builds the CSS string server-side. See #18.
     public let selectedElementSelector: JSONValue?
+    /// The element that was selected when the owner sent this chat message. `nil` when nothing was
+    /// selected, when they left the selection out, and outside chat.
+    public let selectedElement: SelectedElement?
     /// Prior turns, oldest first.
     public let conversationHistory: [AssistantMessage]
     /// Optional kind filter for RAG retrieval. When non-nil, only documents matching these kinds
@@ -81,6 +84,7 @@ public struct AssistantContext: Sendable {
         currentPageRoute: String? = nil,
         currentPageContent: String? = nil,
         selectedElementSelector: JSONValue? = nil,
+        selectedElement: SelectedElement? = nil,
         conversationHistory: [AssistantMessage] = [],
         searchOptions: SiteKnowledgeIndex.SearchOptions = .init(),
         chatTurn: UUID? = nil
@@ -90,6 +94,7 @@ public struct AssistantContext: Sendable {
         self.currentPageRoute = currentPageRoute
         self.currentPageContent = currentPageContent
         self.selectedElementSelector = selectedElementSelector
+        self.selectedElement = selectedElement
         self.conversationHistory = conversationHistory
         self.searchOptions = searchOptions
         self.chatTurn = chatTurn
