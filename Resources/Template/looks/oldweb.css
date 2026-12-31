@@ -35,7 +35,7 @@
   }
 
   /* The parts of the page are frames, over a tiled background. */
-  > :is(.site-header, main, .site-identity, .site-rights) {
+  > :is(.site-header, .language-links, main, .site-identity, .site-rights) {
     width: 100%;
     max-width: var(--content-width, 51rem);
     margin-inline: auto;
@@ -247,6 +247,15 @@
 
     > * {
       grid-column: 2;
+    }
+
+    /* The links to a page's translations are one more row, above the page. */
+    &:has(> .language-links) {
+      grid-template-rows: auto 1fr auto auto;
+
+      > .site-header {
+        grid-row-end: 5;
+      }
     }
 
     > .site-header {

@@ -143,6 +143,7 @@ Expected:
 - One commit, `anglesite: connect translations`, holds `src/data/translations.json`. On a site from before this version it also holds `src/layouts/BaseLayout.astro`.
 - ⌘Z takes both rows and both links away, and ⇧⌘Z puts them back.
 - Delete "Acerca de": its link goes from About, and the inspector says that the page is no longer in the site. The **×** beside it takes the row away.
+- With the Y2K Futurism theme and a wide window, the links are above the page, beside the menu, and the menu's column is as high as the page. Old Web and Silicon Dreams have the same page plan.
 - After a publish, view the source of the About page and of `/sitemap.xml`: each has an `hreflang` link for `en`, `es` and `x-default`.
 
 ## Exit state for Part 4
