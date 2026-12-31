@@ -23,7 +23,7 @@ public struct ApplyThemeIntent: AppIntent {
 
     /// The site whose design tokens the theme rewrites, resolved through ``SiteEntity``'s `defaultQuery`.
     @Parameter(title: "Site", description: "The site to change.") public var site: SiteEntity
-    /// The name of a theme, or a description of a look (see ``ThemeRequest``). A plain string (not an
+    /// The name of a theme, or a description of a look (see `ThemeRequest` in AnglesiteCore). A plain string (not an
     /// `AppEnum`) so the catalog can grow without a schema change; words that no theme fits get a
     /// dialog listing what's available rather than an error.
     @Parameter(
