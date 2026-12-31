@@ -45,6 +45,15 @@ final class WYSIWYGCanvasController {
         webView?.window?.makeFirstResponder(webView)
     }
 
+    /// Selects nothing, here and on the page, and ends an edit in a text, which saves it. A later
+    /// click on the same block then selects it again.
+    func clearSelection() {
+        guard selectedBlockId != nil || isEditingText else { return }
+        selectedBlockId = nil
+        webView?.evaluateJavaScript(
+            "window.__anglesiteWysiwygRichTextEditor?.exit(); window.__anglesiteWysiwygEngine?.selection.clear()")
+    }
+
     /// Assistant suggestions waiting for the owner's decision (#2287) — today, image descriptions
     /// the on-device model wrote for a dropped image. `WYSIWYGInspectorView` shows the one for the
     /// selected block as a `SuggestionCard`; nothing reaches the page until `acceptSuggestion`.

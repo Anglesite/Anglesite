@@ -134,6 +134,21 @@ final class SiteNavigatorModel {
         return routeFileURLs[id]
     }
 
+    /// The row for the page that the preview shows, with the row's own route, or `nil` when the
+    /// sidebar has no such page. The selected row comes first: a folder and its index page can have
+    /// one address, and so can an entry and the page that lists it.
+    func row(showing route: String) -> (id: String, route: String)? {
+        func matches(_ node: URLTreeNode) -> Bool { PreviewNavigation.isSamePage(node.route, route) }
+        if let selection, let node = nodesByID[selection], matches(node) { return (node.id, node.route) }
+        if let page = routeIDs.first(where: { PreviewNavigation.isSamePage($0.key, route) }) {
+            return (page.value, page.key)
+        }
+        let folder = nodesByID.values.first { node in
+            if case .directory = node.kind { matches(node) } else { false }
+        }
+        return folder.map { ($0.id, $0.route) }
+    }
+
     /// Bridge for callbacks that still traffic in `NavigatorItem` (delete/duplicate/repurpose
     /// plumbing in SiteWindow/SiteWindowModel predates the tree).
     func item(for id: String) -> NavigatorItem? {

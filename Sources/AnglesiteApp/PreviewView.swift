@@ -304,6 +304,8 @@ struct PreviewView: NSViewRepresentable {
 
         guard context.coordinator.loadedURL != url else { return }
         context.coordinator.loadedURL = url
+        // `url` followed a link that the owner clicked in the page (`PreviewModel.follow(toRoute:)`).
+        if let shown = webView.url, PreviewNavigation.isShowing(url, in: shown) { return }
         webView.load(URLRequest(url: url))
     }
 

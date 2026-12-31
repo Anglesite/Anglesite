@@ -1651,13 +1651,17 @@ final class SiteWindowModel {
         case .route(let route):
             // Returned (and kept as the latest) so "Show the Page" can wait until this navigation is
             // final (#2328 review).
+            rowOnItsWay = id
             let task = Task {
                 // Captured before any `await` below, so a faster subsequent selection changing
                 // `navigator.selection` in the meantime can't be mistaken for this task's own
                 // request — same reasoning as the `.directory` branch below (#714 final review,
                 // Important 3 follow-up).
                 let requestedID = id
-                guard await leaveCurrentEditor(), await leaveCurrentInspector() else { return }
+                guard await leaveCurrentEditor(), await leaveCurrentInspector() else {
+                    rowOnItsWay = nil
+                    return
+                }
                 let context = await makeInspectorContext(forNavigatorID: id)
                 // `makeInspectorContext` awaits real work, a suspension point a faster subsequent
                 // selection (e.g. a `.directory` pick) can land in during. That branch's own guard
@@ -1691,6 +1695,7 @@ final class SiteWindowModel {
                 // the new `.page` context, since edit mode (`wysiwygCanvas`) is a separate toggle
                 // this pane switch doesn't touch (#1588 Task 8 follow-up).
                 preview.wysiwygCanvas?.selectedBlockId = nil
+                rowOnItsWay = nil
                 // Load related-page suggestions for the newly selected page.
                 if let siteID = site?.id {
                     let filePath: String?
@@ -1718,12 +1723,16 @@ final class SiteWindowModel {
         case .directory(let collection, let route):
             // #714 slice 3 (§6): a directory shows its route in the preview and its properties
             // (type, entries, feeds, template) in the inspector's collection context.
+            rowOnItsWay = id
             let task = Task {
                 // Captured before any `await` below, so a faster subsequent selection changing
                 // `navigator.selection` in the meantime can't be mistaken for this task's own
                 // request (#714 final review, Important 3).
                 let requestedID = id
-                guard await leaveCurrentEditor(), await leaveCurrentInspector() else { return }
+                guard await leaveCurrentEditor(), await leaveCurrentInspector() else {
+                    rowOnItsWay = nil
+                    return
+                }
                 let inspection = await makeCollectionInspection(
                     collection: collection, route: route, navigatorID: id)
                 // `makeCollectionInspection` awaits the content-graph actor and, for a real
@@ -1759,10 +1768,52 @@ final class SiteWindowModel {
                 // the new `.collection` context, since edit mode (`wysiwygCanvas`) is a separate
                 // toggle this pane switch doesn't touch (#1588 Task 8 follow-up).
                 preview.wysiwygCanvas?.selectedBlockId = nil
+                rowOnItsWay = nil
             }
             latestNavigatorTask = task
             return task
         }
+    }
+
+    /// The sidebar row that ``applyNavigatorSelection(_:)`` is about to show, until it asked the
+    /// preview for the page. In that time the preview can still finish loading the page before it.
+    @ObservationIgnored private var rowOnItsWay: String?
+
+    /// Selects the page that the preview now shows in the sidebar, with its details in the
+    /// inspector, when the owner got there by a link in the page, by Back or Forward, or because the
+    /// site just opened. The page doesn't load again.
+    @MainActor
+    func followPreview(to url: URL?) {
+        // Asked first, for every load, because it also ends the wait for a requested page.
+        guard let landing = preview.landing(at: url), case .preview = mainPaneMode, let navigator else { return }
+        guard rowOnItsWay == nil || rowOnItsWay != navigator.selection else { return }
+        var row: (id: String, route: String)?
+        if case .page(let route) = landing {
+            row = navigator.row(showing: route)
+            preview.follow(toRoute: row?.route ?? route)
+        }
+        guard navigator.selection != row?.id else { return }
+        navigator.selection = row?.id
+        if let row {
+            applyNavigatorSelection(row.id)
+        } else {
+            // A page with no row, such as a list of tags: the page before it must not stay in the
+            // inspector, where an edit would go to the wrong page.
+            Task {
+                guard await leaveCurrentInspector(), navigator.selection == nil else { return }
+                inspectorContext = nil
+                collectionInspection = nil
+                preview.wysiwygCanvas?.selectedBlockId = nil
+            }
+        }
+    }
+
+    /// The sidebar has new rows. With nothing selected, one of them can be the open page: the site's
+    /// content is often read after the preview shows the home page.
+    @MainActor
+    func navigatorRowsDidChange() {
+        guard navigator?.selection == nil, !preview.isRequestedPageComing, let webView = preview.webView else { return }
+        followPreview(to: webView.url)
     }
 
     /// The most recent navigator navigation (#2328 review). Selecting a row programmatically also
@@ -2216,10 +2267,11 @@ final class SiteWindowModel {
     /// waiting for Site ▸ Edit Page). `url` is where the web view landed (`WKWebView.url` in
     /// `PreviewView.Coordinator.webView(_:didFinish:)`); its path is the route, resolved through
     /// the same `PageSourcePath.resolve(route:pages:)` as `activePageSourcePath` — but from the
-    /// *navigated* URL, not `preview.activeRoute`, because a link the owner clicked inside the
-    /// preview changes the former and not the latter. A `nil` URL (a navigation that finished
+    /// *navigated* URL, not `preview.activeRoute`, because the web view can show a page that the app
+    /// didn't ask for, such as one the site redirected to. A `nil` URL (a navigation that finished
     /// with no URL — never seen in practice) falls back to the active route.
     func syncEditMode(afterNavigationTo url: URL?) {
+        followPreview(to: url)
         let route = url?.path ?? preview.activeRoute
         let path = PageSourcePath.resolve(route: route, pages: scannedPages)
         Task {

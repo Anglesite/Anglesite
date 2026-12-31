@@ -669,4 +669,39 @@ struct SiteNavigatorModelPublishGatingTests {
         #expect(model.canRepurpose(id) == false)
         model.stop()
     }
+
+    @Test("row(showing:) finds the row of the open page, and keeps the selected one when both fit")
+    func rowShowingRoute() async throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: root) }
+        func page(_ route: String) -> SiteContentGraph.Page {
+            SiteContentGraph.Page(
+                id: "a:page:\(route)", siteID: "a", route: route, filePath: "src/pages\(route).astro", title: route, lastModified: Date())
+        }
+        func post(_ collection: String) -> SiteContentGraph.Post {
+            SiteContentGraph.Post(
+                id: "a:post:\(collection)", siteID: "a", collection: collection, slug: "leeks", title: collection, draft: false,
+                publishDate: nil, tags: [], filePath: "src/content/\(collection)/leeks.md", lastModified: Date())
+        }
+        let graph = SiteContentGraph()
+        await graph.load(
+            siteID: "a", pages: [page("/"), page("/visit"), page("/notes")], posts: [post("notes"), post("item")], images: [])
+        let model = SiteNavigatorModel(graph: graph)
+        model.start(site: CurrentSite(id: "a", packageURL: root, sourceDirectory: root))
+        while model.nodes.isEmpty { await Task.yield() }
+
+        #expect(model.row(showing: "/")?.id == "a:page:/")
+        let visit = try #require(model.row(showing: "/visit/"))
+        #expect(visit.id == "a:page:/visit")
+        #expect(visit.route == "/visit", "the row's own route, so that a click on it asks for the same address")
+        #expect(model.row(showing: "/item/leeks/")?.id == "a:post:item")
+        #expect(model.row(showing: "/item")?.id == "dir:/item/")
+        #expect(model.row(showing: "/tags/fish") == nil)
+
+        // The folder and its index page have one address.
+        #expect(model.row(showing: "/notes/")?.id == "a:page:/notes")
+        model.selection = "dir:/notes/"
+        #expect(model.row(showing: "/notes/")?.id == "dir:/notes/")
+    }
 }
