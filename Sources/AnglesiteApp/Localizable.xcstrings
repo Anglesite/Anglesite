@@ -2474,6 +2474,9 @@
     "Built-in themes" : {
 
     },
+    "Bulleted List" : {
+      "comment" : "Block editor / menu: a list with a dot before each item."
+    },
     "bulleted list, bullets, points" : {
       "comment" : "Block editor / menu: other words that find Unordered List. Give the words an owner may type in your language, with commas."
     },
@@ -2551,9 +2554,6 @@
 
     },
     "Choose a Mailbox Service…" : {
-
-    },
-    "Choose another background." : {
 
     },
     "Citation" : {
@@ -3277,6 +3277,9 @@
     },
     "code block" : {
       "comment" : "Block editor / menu: other words that find Preformatted Text. Give the words an owner may type in your language, with commas."
+    },
+    "Code Block" : {
+      "comment" : "Block editor / menu: lines of computer code, shown as they are typed."
     },
     "Collapse DOM" : {
 
@@ -4043,6 +4046,9 @@
     },
     "Distribute Objects" : {
 
+    },
+    "Divider" : {
+      "comment" : "Block editor / menu: a line across the page between two parts."
     },
     "divider, line, separator" : {
       "comment" : "Block editor / menu: other words that find Horizontal Rule. Give the words an owner may type in your language, with commas."
@@ -6321,6 +6327,9 @@
     "Number ranges, such as 1–5" : {
 
     },
+    "Numbered List" : {
+      "comment" : "Block editor / menu: a list with a number before each item."
+    },
     "numbered list, steps" : {
       "comment" : "Block editor / menu: other words that find Ordered List. Give the words an owner may type in your language, with commas."
     },
@@ -7188,6 +7197,9 @@
     },
     "Quarantined copies" : {
 
+    },
+    "Quote" : {
+      "comment" : "Block editor / menu: a block for words that someone else said or wrote."
     },
     "quote, quotation, citation" : {
       "comment" : "Block editor / menu: other words that find Blockquote. Give the words an owner may type in your language, with commas."
@@ -8749,6 +8761,9 @@
 
     },
     "Try again. If it fails again, click Cancel, then Sign Out, and paste a Cloudflare API token under Credentials." : {
+
+    },
+    "Try another background." : {
 
     },
     "TTL" : {

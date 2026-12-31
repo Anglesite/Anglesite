@@ -296,7 +296,7 @@ struct DesignSettingsView: View {
                             }
                         }
                     } else {
-                        Text("Choose another background.")
+                        Text("Try another background.")
                             .foregroundStyle(.secondary)
                     }
                 }
