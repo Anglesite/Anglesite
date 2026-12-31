@@ -260,16 +260,8 @@
         grid-row: 1;
       }
 
-      > .card-body + .card-body {
-        grid-row: 2;
-      }
-
       &:has(> .card-image) > :is(.card-title, .card-body, .card-price) {
         grid-row: 2;
-      }
-
-      &:has(> .card-image) > .card-body + .card-body {
-        grid-row: 3;
       }
     }
   }
