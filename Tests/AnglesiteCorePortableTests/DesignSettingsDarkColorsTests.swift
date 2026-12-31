@@ -110,8 +110,16 @@ struct DesignSettingsDarkColorsTests {
             #expect(Self.value("dark-color-primary", in: model) == "")
             Self.set("color-primary", "#14693b", in: model)
             #expect(model.darkVersion(for: "color-primary") == nil)
+            // Links and buttons don't follow a dark main color here, so nothing is said of them.
+            Self.set("dark-color-primary", "#14693b", in: model)
+            #expect(model.colorWarnings.filter(\.isDark).isEmpty, "\(pack): \(model.colorWarnings)")
+            #expect(model.sampleColors(dark: true).link == nil)
+            #expect(model.siteValue(of: "dark-color-primary") == nil)
             Self.set("dark-color-text", "#fefefe", in: model)
             model.save()
+            let again = DesignSettingsModel(package: package, themes: catalog)
+            #expect(Self.value("dark-color-primary", in: again) == "#14693b")
+            #expect(again.colorWarnings.filter(\.isDark).isEmpty, "\(pack): \(again.colorWarnings)")
             #expect(DesignApplyService.darkRootVars(in: try Self.css(package))["color-text"] == "#fefefe", "\(pack)")
             #expect(try !Self.css(package).contains("color-link-dark"))
         }
@@ -175,6 +183,9 @@ struct DesignSettingsDarkColorsTests {
         Self.set("dark-color-text", "", in: model)
         #expect(model.invalidColorTokens.isEmpty)
         #expect(!model.hasChanges)
+        // The pane shows this value in the empty field, and the sample keeps it.
+        #expect(model.siteValue(of: "dark-color-text") == "#eaf0fa")
+        #expect(model.sampleColors(dark: true).text == "#eaf0fa")
     }
 
     // MARK: - The dark version

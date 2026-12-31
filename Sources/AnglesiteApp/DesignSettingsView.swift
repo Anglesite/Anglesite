@@ -204,7 +204,10 @@ struct DesignSettingsView: View {
                 Text(name)
                 Spacer()
                 if let light {
-                    ColorCell(field: light, label: Text("Light: \(name)"), isHardToRead: isHardToRead(light.wrappedValue.token))
+                    ColorCell(
+                        field: light, label: Text("Light: \(name)"),
+                        siteValue: model.siteValue(of: light.wrappedValue.token), lightValue: nil,
+                        isHardToRead: isHardToRead(light.wrappedValue.token))
                 } else {
                     Text("Same as main color")
                         .font(.callout)
@@ -212,7 +215,10 @@ struct DesignSettingsView: View {
                         .frame(width: ColorCell.width, alignment: .leading)
                 }
                 if let dark {
-                    ColorCell(field: dark, label: Text("Dark: \(name)"), isHardToRead: isHardToRead(dark.wrappedValue.token))
+                    ColorCell(
+                        field: dark, label: Text("Dark: \(name)"),
+                        siteValue: model.siteValue(of: dark.wrappedValue.token), lightValue: light?.wrappedValue.value,
+                        isHardToRead: isHardToRead(dark.wrappedValue.token))
                 }
             }
             if !model.invalidColorTokens.isDisjoint(with: fields) {
@@ -351,15 +357,24 @@ private struct ColorCell: View {
 
     @Binding var field: DesignSettingsModel.ColorField
     let label: Text
+    /// What the site has for this field, which stays when the field is empty.
+    let siteValue: String?
+    /// For a dark field: the light value, which dark mode uses when the site has no dark one.
+    let lightValue: String?
     let isHardToRead: Bool
+
+    private var prompt: Text? {
+        if let siteValue { return Text(verbatim: siteValue) }
+        return lightValue == nil ? nil : Text("As in light")
+    }
 
     var body: some View {
         HStack(spacing: 6) {
-            TextField(text: $field.value, prompt: Text("As in light")) { label }
+            TextField(text: $field.value, prompt: prompt) { label }
                 .labelsHidden()
                 .frame(width: 88)
             ColorPicker(selection: Binding(
-                get: { CSSColor.parse(field.value) ?? .clear },
+                get: { CSSColor.parse(field.value.isEmpty ? siteValue ?? lightValue ?? "" : field.value) ?? .clear },
                 set: { field.value = CSSColor.format($0) }
             ), supportsOpacity: false) { label }
             .labelsHidden()

@@ -105,17 +105,19 @@ extension DesignSettingsModel {
         return light.merging(own) { _, own in own }
     }
 
-    /// Whether dark mode has a main colour of its own. A theme pack's dark block has none, because its
-    /// pages have a link colour that isn't a design token.
-    private var hasDarkMainColor: Bool {
-        originalVars["dark-color-primary"] != nil || cssVars["dark-color-primary"] != nil
-    }
-
-    /// The token that text links read in dark mode; `nil` when it isn't one that Anglesite knows.
+    /// The token that text links read in dark mode; `nil` when it isn't one that Anglesite knows. A theme
+    /// pack's links have a variable of their own, which the main colour doesn't change in dark mode.
     private var darkLinkToken: String? {
         if darkLink != .none { return "color-link-dark" }
-        return hasDarkMainColor ? "color-primary" : nil
+        return originalVars["color-link"]?.filter { $0 != " " } == "var(--color-primary)" ? "color-primary" : nil
     }
+
+    /// The value that an empty field leaves in place, so that the pane can show it.
+    ///
+    /// - Parameter token: The token of a light or dark field.
+    /// - Returns: The site's own value; `nil` for a dark field that uses the light value, and for a
+    ///   colour that the site doesn't set.
+    public func siteValue(of token: String) -> String? { originalVars[token] }
 
     // MARK: - Readability
 
@@ -152,7 +154,8 @@ extension DesignSettingsModel {
         }
         let links = warning(.links, page: .links, card: .cardLinks)
         // Fixing the links fixes the buttons too when one colour is for both.
-        let checksButtons = !picksButtonLabels && (!dark || hasDarkMainColor)
+        // A theme pack has white words on its buttons in dark mode, whatever the page colour is.
+        let checksButtons = !picksButtonLabels && (!dark || darkLinkToken != nil)
         let buttons = !checksButtons ? nil : warning(.buttonLabels, page: .buttonLabels, card: nil)
         return [
             links,
