@@ -805,8 +805,14 @@ public struct ContainerDeployExecutor: DeployExecutor {
             // reports success but silently serves an unstyled, scriptless site. Both ecosystem
             // tools cited above (`gh-pages`, `peaceiris/actions-gh-pages`) write this file by
             // default too.
+            //
+            // Pages serves the repository in a folder (`owner.github.io/repo/`), where the template's
+            // addresses from the domain's root lead out of the site. `relative-links.ts` makes them
+            // relative first. A site made before the script existed gets it when the app opens it, and
+            // publishes as before until then.
             return [
                 "sh", "-c",
+                "{ [ ! -f scripts/relative-links.ts ] || npx tsx scripts/relative-links.ts --base \"/$2/\" dist; } && " +
                 "cd dist && touch .nojekyll && git init -q && git checkout -q -B main && git add -A && " +
                 "git -c user.email=deploy@anglesite.app -c user.name=Anglesite commit -q -m Deploy && " +
                 "git push -q --force \"https://x-access-token:$GITHUB_PAGES_TOKEN@github.com/$1/$2.git\" HEAD:main",

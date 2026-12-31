@@ -216,6 +216,43 @@ struct ContainerDeployExecutorTests {
         #expect(argv.contains { $0.contains(".nojekyll") })
     }
 
+    @Test("A GitHub Pages publish makes the site's links relative before it commits, when the site has the script", arguments: [true, false])
+    func githubPagesPublishMakesLinksRelative(siteHasScript: Bool) throws {
+        let siteDir = try makeSiteDirectory(githubPagesOwner: "acme", repo: "my-site-pages")
+        defer { try? FileManager.default.removeItem(at: siteDir) }
+        for folder in ["dist", "scripts", "bin"] {
+            try FileManager.default.createDirectory(at: siteDir.appendingPathComponent(folder), withIntermediateDirectories: true)
+        }
+        if siteHasScript {
+            try "".write(to: siteDir.appendingPathComponent("scripts/relative-links.ts"), atomically: true, encoding: .utf8)
+        }
+        // Each stub writes down how it was called, in the order of the calls.
+        let calls = siteDir.appendingPathComponent("calls.txt")
+        for tool in ["npx", "git"] {
+            let stub = siteDir.appendingPathComponent("bin/\(tool)")
+            try "#!/bin/sh\necho \"\(tool) $*\" >> '\(calls.path)'\n".write(to: stub, atomically: true, encoding: .utf8)
+            try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: stub.path)
+        }
+
+        let argv = ContainerDeployExecutorTestHook.guestArgv(for: .githubPagesPublish, siteDirectory: siteDir, configDirectory: Self.noConfigDirectory)
+        let process = Process()
+        process.executableURL = URL(fileURLWithPath: "/bin/sh")
+        process.arguments = Array(argv.dropFirst())
+        process.currentDirectoryURL = siteDir
+        process.environment = ["PATH": siteDir.appendingPathComponent("bin").path + ":/usr/bin:/bin", "GITHUB_PAGES_TOKEN": "test-token"]
+        try process.run()
+        process.waitUntilExit()
+
+        #expect(process.terminationStatus == 0)
+        let lines = try String(contentsOf: calls, encoding: .utf8).split(separator: "\n")
+        if siteHasScript {
+            #expect(lines.first == "npx tsx scripts/relative-links.ts --base /my-site-pages/ dist")
+        } else {
+            #expect(lines.first?.hasPrefix("git init") == true)
+        }
+        #expect(lines.last?.hasPrefix("git push") == true)
+    }
+
     @Test("ContainerDeployExecutor's .githubPagesPublish argv fails loudly when anglesite.json has no githubPages section")
     func githubPagesPublishArgvFailsWithoutConfig() throws {
         let siteDir = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
