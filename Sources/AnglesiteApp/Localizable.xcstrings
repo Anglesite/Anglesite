@@ -362,6 +362,9 @@
         }
       }
     },
+    "^[%lld message](inflect: true)" : {
+
+    },
     "%lld of %lld" : {
       "localizations" : {
         "en" : {
@@ -507,9 +510,6 @@
 
     },
     "Anglesite can't read the forms of this site, so it doesn't change them." : {
-
-    },
-    "Anglesite couldn't get new messages from Cloudflare. They are safe there. Try again later." : {
 
     },
     "Anglesite couldn't save the last change." : {
@@ -1427,6 +1427,9 @@
 
     },
     "Anglesite couldn't get your site's Agent Readiness score from Cloudflare." : {
+
+    },
+    "Anglesite couldn't get new messages from Cloudflare. They are safe there. Try again later." : {
 
     },
     "Anglesite couldn't give the links their own addresses back." : {
@@ -2505,9 +2508,6 @@
     "Built-in themes" : {
 
     },
-    "Bulleted List" : {
-
-    },
     "bulleted list, bullets, points" : {
       "comment" : "Block editor / menu: other words that find Unordered List. Give the words an owner may type in your language, with commas."
     },
@@ -2572,9 +2572,6 @@
     "Check box" : {
 
     },
-    "Check for New Messages" : {
-
-    },
     "Check for robots" : {
 
     },
@@ -2620,12 +2617,6 @@
     "Close this sheet, then open it again to see whether automatic renewal is on." : {
 
     },
-    "Code Block" : {
-
-    },
-    "Couldn't Delete the Message" : {
-
-    },
     "Couldn't Save the File" : {
 
     },
@@ -2641,16 +2632,7 @@
     "Delete old messages now?" : {
 
     },
-    "Delete the message from %@" : {
-
-    },
     "Delete this form?" : {
-
-    },
-    "Delete this message?" : {
-
-    },
-    "Divider" : {
 
     },
     "Don't ask for this here. A form isn't made for passwords, card or ID numbers, or health details." : {
@@ -2672,12 +2654,6 @@
 
     },
     "For example, Volunteer sign-up. It's also the subject of the messages." : {
-
-    },
-    "Form Messages" : {
-
-    },
-    "Form Messages…" : {
 
     },
     "Forms" : {
@@ -2879,6 +2855,9 @@
 
     },
     "Check for Reports" : {
+
+    },
+    "Check for New Messages" : {
 
     },
     "Check my writing for plain quotes before publishing" : {
@@ -3705,6 +3684,9 @@
     "Couldn't Delete the Item" : {
 
     },
+    "Couldn't Delete the Message" : {
+
+    },
     "Couldn't Dismiss the Report" : {
 
     },
@@ -4040,6 +4022,12 @@
 
     },
     "Delete the empty repository on GitHub, then try again." : {
+
+    },
+    "Delete the message from %@" : {
+
+    },
+    "Delete this message?" : {
 
     },
     "Deleted Text" : {
@@ -4709,6 +4697,12 @@
 
     },
     "Format" : {
+
+    },
+    "Form Messages…" : {
+
+    },
+    "Form Messages" : {
 
     },
     "Forward" : {
@@ -5651,9 +5645,6 @@
     "Live now" : {
 
     },
-    "^[%lld message](inflect: true)" : {
-
-    },
     "%lld months after they arrive" : {
 
     },
@@ -6161,9 +6152,6 @@
     "No kind of website matches your search. Try another word." : {
 
     },
-    "No Messages" : {
-
-    },
     "No password on this Mac" : {
 
     },
@@ -6347,6 +6335,9 @@
     "No kind of website matches your search. Try another word, or start with a blank website." : {
 
     },
+    "No Messages" : {
+
+    },
     "Nobody can open this draft, because it has no link." : {
 
     },
@@ -6476,9 +6467,6 @@
     "Notify when site operations finish" : {
 
     },
-    "Numbered List" : {
-
-    },
     "Number ranges, such as 1–5" : {
 
     },
@@ -6486,9 +6474,6 @@
       "comment" : "Block editor / menu: other words that find Ordered List. Give the words an owner may type in your language, with commas."
     },
     "One choice" : {
-
-    },
-    "Optional — also sends each submission to this address by email. Leave blank to keep submissions only in Form Messages." : {
 
     },
     "O RLY? YA RLY…" : {
@@ -6759,6 +6744,9 @@
 
     },
     "Optional" : {
+
+    },
+    "Optional — also sends each submission to this address by email. Leave blank to keep submissions only in Form Messages." : {
 
     },
     "Optional: tls-reports@example.com" : {
@@ -7359,9 +7347,6 @@
     "Question" : {
 
     },
-    "Quote" : {
-
-    },
     "quote, quotation, citation" : {
       "comment" : "Block editor / menu: other words that find Blockquote. Give the words an owner may type in your language, with commas."
     },
@@ -7378,12 +7363,6 @@
 
     },
     "Renews automatically each year. Cloudflare charges your account up to 30 days before the domain expires." : {
-
-    },
-    "Reply…" : {
-
-    },
-    "Reply to %@" : {
 
     },
     "Reticulating angle brackets…" : {
@@ -7609,6 +7588,12 @@
 
     },
     "Replies" : {
+
+    },
+    "Reply…" : {
+
+    },
+    "Reply to %@" : {
 
     },
     "Reported by %@" : {
@@ -7877,9 +7862,6 @@
     "Signing your own guestbook…" : {
       "comment" : "Joke: guestbooks on early home pages."
     },
-    "Sign in to Cloudflare in Settings to get new messages." : {
-
-    },
     "Site Owner Password" : {
 
     },
@@ -7887,9 +7869,6 @@
 
     },
     "Soft" : {
-
-    },
-    "Some messages couldn't be saved on this Mac. They are safe on Cloudflare. Try again later." : {
 
     },
     "Something went wrong with that change, so the page was loaded again. Check the last thing you typed." : {
@@ -8432,6 +8411,9 @@
     "Sign in to Cloudflare so Anglesite can find your EmDash sites." : {
 
     },
+    "Sign in to Cloudflare in Settings to get new messages." : {
+
+    },
     "Sign in to read your feeds" : {
 
     },
@@ -8594,6 +8576,9 @@
           }
         }
       }
+    },
+    "Some messages couldn't be saved on this Mac. They are safe on Cloudflare. Try again later." : {
+
     },
     "Some of this site's files are missing. Double-click for what to do." : {
 
@@ -8879,16 +8864,10 @@
     "The log has no lines yet." : {
 
     },
-    "The message is still here. Try again." : {
-
-    },
     "The messages are still here. Choose another place and try again." : {
 
     },
     "The page %@ is in your site now." : {
-
-    },
-    "There is no other copy, so you can't get it back." : {
 
     },
     "The table was pasted as lines of text." : {
@@ -9176,6 +9155,9 @@
     "The move is finished" : {
 
     },
+    "The message is still here. Try again." : {
+
+    },
     "The new title is saved on the site itself." : {
 
     },
@@ -9279,6 +9261,9 @@
 
     },
     "There are no editable website details." : {
+
+    },
+    "There is no other copy, so you can't get it back." : {
 
     },
     "These accounts haven't accepted yet" : {
@@ -10185,10 +10170,10 @@
     "What's New in Anglesite" : {
 
     },
-    "When a visitor sends the form on your published site, the message comes here. It stays private and never goes into your site's files." : {
+    "When a Worker on your site runs into an error in its own code, Anglesite reports it to the Worker's authors so they can fix it. The report is public and contains only the kind of error and where in the Worker's code it happened. The error text, your visitors' requests, and your site's address are never sent. You can turn this off at any time; it stops with your next publish." : {
 
     },
-    "When a Worker on your site runs into an error in its own code, Anglesite reports it to the Worker's authors so they can fix it. The report is public and contains only the kind of error and where in the Worker's code it happened. The error text, your visitors' requests, and your site's address are never sent. You can turn this off at any time; it stops with your next publish." : {
+    "When a visitor sends the form on your published site, the message comes here. It stays private and never goes into your site's files." : {
 
     },
     "When an AI assistant asks for a page, Cloudflare serves it a markdown version instead of the full HTML — a fraction of the tokens your full page costs. Human visitors see no change. Takes effect on your next deploy to a custom domain." : {
