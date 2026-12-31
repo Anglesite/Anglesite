@@ -13,7 +13,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        width: ['none', '16', '1']
+        width: ['none', '16', 'none-old', 'portable']
     container:
       image: swift:6.3.3-noble
     defaults:
@@ -31,15 +31,23 @@ jobs:
           restore-keys: |
             swiftpm-linux-6.3.3-noble-v2-${{ hashFiles('Package.resolved') }}-
             swiftpm-linux-6.3.3-noble-v2-
+      - if: matrix.width == 'none-old' || matrix.width == 'portable'
+        run: git config --global --add safe.directory "$GITHUB_WORKSPACE" && git fetch -q --depth 1 origin main && git checkout FETCH_HEAD -- Sources/AnglesiteCore/Container/InProcessBackend.swift
       - run: swift build -c debug --enable-code-coverage --build-tests
+      - if: matrix.width == 'portable'
+        run: swift test -c debug --enable-code-coverage --skip-build --filter finishedRunsLeaveNoPipeOpen || true
+      - name: New test with the fix
+        if: matrix.width == '16'
+        run: swift test -c debug --enable-code-coverage --skip-build --filter finishedRunsLeaveNoPipeOpen
       - name: Measure
+        if: matrix.width != 'portable'
         env:
           WIDTH: ${{ matrix.width }}
         run: |
           set +e
           nproc; ulimit -n
           source scripts/lib/timing-sensitive-tests.sh
-          [ "$WIDTH" = none ] || export SWT_EXPERIMENTAL_MAXIMUM_PARALLELIZATION_WIDTH="$WIDTH"
+          [ "$WIDTH" = 16 ] || WIDTH=none; [ "$WIDTH" = none ] || export SWT_EXPERIMENTAL_MAXIMUM_PARALLELIZATION_WIDTH="$WIDTH"
           rm -f /tmp/stop; : > /tmp/series
           ( best=0; t0=$(date +%s)
             while [ ! -e /tmp/stop ]; do
