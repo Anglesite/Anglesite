@@ -14,6 +14,8 @@ import { pageShareImage } from "../lib/share-image.ts";
 import { standardSiteDocumentURI, standardSitePublicationURI } from "../../scripts/standard-site.ts";
 import { typeset } from "../../scripts/typography.ts";
 import { relMeLinks } from "../lib/profile-links.ts";
+import LanguageLinks from "../lib/LanguageLinks.astro";
+import { pageTranslations } from "../lib/translations.ts";
 // anglesite:imports — integration component imports are injected here on setup
 
 interface Props {
@@ -90,7 +92,8 @@ const standardSiteIdentity = atprotoDID && atprotoSiteID ? { did: atprotoDID, si
 const frontmatter = (
   Astro.props as { frontmatter?: { title?: string; description?: string; lang?: string; typography?: boolean } }
 ).frontmatter;
-const effectiveLang = lang || frontmatter?.lang || siteLang();
+const translations = pageTranslations(Astro.url.pathname);
+const effectiveLang = lang || frontmatter?.lang || translations.lang || siteLang();
 // #2557: the title and description get the same typography as the page body, by the page's
 // language (scripts/typography.ts). Rendering only — the source keeps what the owner typed.
 const typography = { lang: effectiveLang, typography: Astro.props.typography ?? frontmatter?.typography };
@@ -202,12 +205,16 @@ const siteName = readConfig("SITE_NAME");
       />
     )}
     {relMeLinks(Astro.url.pathname).map((href) => <link rel="me" href={href} />)}
+    {translations.alternates.map(({ hreflang, path }) => (
+      <link rel="alternate" hreflang={hreflang} href={new URL(path, Astro.site ?? Astro.url).href} />
+    ))}
     <slot name="head" />
     <!-- anglesite:head-end -->
   </head>
   <body>
     <a class="skip-link" href="#main">Skip to content</a>
     <SiteHeader><!-- anglesite:nav --></SiteHeader>
+    <LanguageLinks links={translations.links} />
     <main id="main" tabindex="-1">
       <slot />
     </main>

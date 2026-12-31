@@ -475,6 +475,9 @@
     "A BCP 47 language tag, e.g. \"en\", \"fr-CA\", \"es\". Screen readers and search engines use this to pronounce and index your content correctly." : {
 
     },
+    "A draft. Visitors see the link after you publish it." : {
+
+    },
     "A mailbox service, such as iCloud+ or Fastmail, keeps this mail apart and lets you reply from your new address. Most of them cost money each month." : {
 
     },
@@ -606,6 +609,12 @@
 
     },
     "ACP Agents" : {
+
+    },
+    "Add a Translation of “%@”" : {
+
+    },
+    "Add Translation…" : {
 
     },
     "Adding a hit counter. You are visitor 000001…" : {
@@ -1010,6 +1019,9 @@
     "Anglesite couldn't read what that site stores, so nothing was published. If it's this site, try again. With a new name, what it stores stays behind." : {
 
     },
+    "Anglesite couldn't read which pages are translations of each other." : {
+
+    },
     "Anglesite couldn't read your Cloudflare sign-in. Your edits are saved. Sign in again in Settings ▸ Advanced." : {
 
     },
@@ -1029,6 +1041,9 @@
 
     },
     "Anglesite couldn't save the kind of website." : {
+
+    },
+    "Anglesite couldn't save the translation." : {
 
     },
     "Anglesite couldn't save your business details." : {
@@ -2037,6 +2052,12 @@
     "Announcements" : {
 
     },
+    "Another page" : {
+
+    },
+    "Another page has this language, so visitors don't see this one." : {
+
+    },
     "Another QR code already uses this short link. Choose a different one." : {
 
     },
@@ -2411,6 +2432,9 @@
     "Bot blocklist managed by" : {
 
     },
+    "Both pages are in %@. Set the language of the translation." : {
+
+    },
     "Bottom" : {
 
     },
@@ -2547,6 +2571,9 @@
     "Choose a Mailbox Service…" : {
 
     },
+    "Choose the page in your site that says the same in another language." : {
+
+    },
     "Citation" : {
 
     },
@@ -2563,6 +2590,15 @@
 
     },
     "Close this sheet, then open it again to see whether automatic renewal is on." : {
+
+    },
+    "Disconnect %@" : {
+
+    },
+    "Disconnect this translation. The page itself stays in your site." : {
+
+    },
+    "Draft" : {
 
     },
     "If you pay Cloudflare for usage, it can email you when those charges pass an amount you choose. The email comes about a day later and doesn't stop your sites." : {
@@ -5352,6 +5388,9 @@
     "Language & Region…" : {
 
     },
+    "Language of “%@”" : {
+
+    },
     "Large" : {
 
     },
@@ -5615,6 +5654,9 @@
     },
     "Make Shorter" : {
       "comment" : "Block editor: suggests a shorter version of the selected text."
+    },
+    "Make the page in the other language first, with Page ▸ New Page." : {
+
     },
     "Match photos to the theme" : {
       "comment" : "Design Settings: a switch. On, the theme changes the colors of photos."
@@ -5971,6 +6013,9 @@
 
     },
     "No kind of website matches your search. Try another word." : {
+
+    },
+    "No Other Pages" : {
 
     },
     "No password on this Mac" : {
@@ -7578,6 +7623,9 @@
     "Search or describe a theme, such as “an old library in green”" : {
       "comment" : "Theme chooser: the field over the pictures of the themes. It finds a theme by name or by a description."
     },
+    "Search pages" : {
+
+    },
     "See the price on Cloudflare" : {
 
     },
@@ -8643,6 +8691,12 @@
     "This form can't show all of this value. Change it in the file yourself." : {
 
     },
+    "This page is no longer in your site." : {
+
+    },
+    "This page sets its own language." : {
+
+    },
     "This site already keeps its history somewhere Anglesite doesn't know." : {
 
     },
@@ -8675,6 +8729,9 @@
     },
     "Translating to 1337 5p34k…" : {
       "comment" : "Joke: “leet speak”, which writes letters as digits."
+    },
+    "Translations" : {
+
     },
     "Try again in a few minutes, or use GitHub under Other Options. Show Details has Cloudflare's reason." : {
 
@@ -9757,6 +9814,9 @@
     "Visitors can only reach it if they already know its address." : {
 
     },
+    "Visitors see a link to each language at the top of the page, and search engines show each person the page in their language." : {
+
+    },
     "Visitors see the last version you published. New changes won't be published until you resume." : {
 
     },
@@ -10088,6 +10148,12 @@
 
     },
     "You signed in, but %@ still doesn't show you this feed." : {
+
+    },
+    "Your pages are unchanged." : {
+
+    },
+    "Your site has a layout of its own, so its pages don't show links to other languages. Search engines still find them in the site map." : {
 
     },
     "You've used today's free Workers AI amount." : {
@@ -10688,6 +10754,19 @@
     },
     "—" : {
 
+    },
+    "“%@” sets its own language, so Anglesite can't change it here." : {
+
+    },
+    "“%@” is already the page in %@. Disconnect it first, or choose another language." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "“%1$@” is already the page in %2$@. Disconnect it first, or choose another language."
+          }
+        }
+      }
     },
     "“%@”\n\nbecomes\n\n“%@”" : {
       "localizations" : {
