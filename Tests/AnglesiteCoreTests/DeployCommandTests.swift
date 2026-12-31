@@ -887,6 +887,21 @@ struct DeployCommandTests {
         #expect(!exec.ran(.build))
     }
 
+    @Test("A sign-in that couldn't be renewed with no connection doesn't ask for a new one")
+    func unavailableRefresh() async {
+        let siteDir = makeSiteDirectory(projectName: "my-new-site", deployedBefore: true)
+        let exec = FakeExecutor()
+        let cmd = DeployCommand(
+            target: CloudflareDeployTarget(
+                tokenSource: { throw CloudflareOAuthError.refreshUnavailable("offline") },
+                workerScriptNamesSource: { _ in [] }),
+            executor: exec)
+        let result = await cmd.deploy(siteID: "s", siteDirectory: siteDir, configDirectory: TestSiteLayout.configDirectory(for: siteDir))
+        guard case .failed(let reason, nil) = result else { Issue.record("expected .failed, got \(result)"); return }
+        #expect(OwnerPhrasing.operationKind(for: reason) == .cloudflareUnreachable)
+        #expect(!exec.ran(.build))
+    }
+
     // MARK: Domain config drift (#1173)
 
     /// Writes `anglesite.json` declaring only `domain.hostname` (nothing else — the drift source

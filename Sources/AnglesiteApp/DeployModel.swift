@@ -753,6 +753,9 @@ final class DeployModel {
         let token: String?
         do {
             token = try await target.tokenSource()
+        } catch CloudflareOAuthError.refreshUnavailable(let why) {
+            await logCenter.append(source: source, stream: .stderr, text: "couldn't go back: renewing the Cloudflare sign-in failed: \(why)")
+            return .offline
         } catch {
             await logCenter.append(source: source, stream: .stderr, text: "couldn't go back: reading the Cloudflare sign-in failed: \(error)")
             token = nil

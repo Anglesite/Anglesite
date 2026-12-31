@@ -46,8 +46,8 @@ struct PlistEditorView: View {
     @State private var selectedTab: SettingsTab = .website
     @State private var showingCustomAnalyticsHelp = false
     @State private var showingUTMCodesSheet = false
-    /// Whether the owner opened or closed Other Hosts. `nil` until they do: the group is then open
-    /// only for a site that already publishes somewhere other than Cloudflare.
+    /// Whether the owner opened or closed Other Hosts, which only a site on another host has. `nil`
+    /// until they do: the group is then open.
     @State private var showsOtherHosts: Bool?
     /// The same for Other Analytics: open by itself only for a site that already has custom code.
     @State private var showsOtherAnalytics: Bool?
@@ -513,26 +513,28 @@ struct PlistEditorView: View {
                     VStack(alignment: .leading, spacing: 6) {
                         Text(Self.deployTargetName(model.deployTargetID))
                             .padding(.top, 3)
-                        // Cloudflare is the host Anglesite offers first; any other is behind a
-                        // disclosure (#2658, "Cloudflare first").
-                        DisclosureGroup("Other Hosts", isExpanded: otherHostsExpanded) {
-                            VStack(alignment: .leading, spacing: 2) {
-                                // `labelsHidden` hides the title visually (the grid's own leading
-                                // cell is the visible label) while keeping it as the control's
-                                // accessibility label, same as the analytics toggle below.
-                                Picker("Publishes To", selection: deployTargetBinding) {
-                                    ForEach(DeployTargetSelection.selectableIDs, id: \.self) { id in
-                                        Text(Self.deployTargetName(id)).tag(id)
+                        // A publish to any other host stops (`PublishSequence.otherHostReason`), so none is
+                        // offered. A site that has one already gets the way back to Cloudflare.
+                        if model.deployTargetID != CloudflareDeployTarget.id {
+                            DisclosureGroup("Other Hosts", isExpanded: otherHostsExpanded) {
+                                VStack(alignment: .leading, spacing: 2) {
+                                    // `labelsHidden` hides the title visually (the grid's own leading
+                                    // cell is the visible label) while keeping it as the control's
+                                    // accessibility label, same as the analytics toggle below.
+                                    Picker("Publishes To", selection: deployTargetBinding) {
+                                        ForEach(DeployTargetSelection.selectableIDs, id: \.self) { id in
+                                            Text(Self.deployTargetName(id)).tag(id)
+                                        }
                                     }
+                                    .labelsHidden()
+                                    .frame(minWidth: 220, alignment: .leading)
+                                    Text("Anglesite can't publish to GitHub Pages yet. To publish this site, choose Cloudflare.")
+                                        .font(.caption)
+                                        .foregroundStyle(.secondary)
+                                        .fixedSize(horizontal: false, vertical: true)
                                 }
-                                .labelsHidden()
-                                .frame(minWidth: 220, alignment: .leading)
-                                Text("The host your next publish goes to. Whatever you published before stays online until you publish again. GitHub Pages publishes with the GitHub token in Settings ▸ Hosting.")
-                                    .font(.caption)
-                                    .foregroundStyle(.secondary)
-                                    .fixedSize(horizontal: false, vertical: true)
+                                .padding(.top, 4)
                             }
-                            .padding(.top, 4)
                         }
                     }
                 }
@@ -542,7 +544,7 @@ struct PlistEditorView: View {
 
     private var otherHostsExpanded: Binding<Bool> {
         Binding(
-            get: { showsOtherHosts ?? (model.deployTargetID != CloudflareDeployTarget.id) },
+            get: { showsOtherHosts ?? true },
             set: { showsOtherHosts = $0 })
     }
 
