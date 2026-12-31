@@ -81,7 +81,11 @@ function installStyles(doc: Document): void {
   style.id = STYLE_ID;
   // Same blue as the drop indicator (`renderDropIndicator`) and the retired overlay's hover ring,
   // so the two editing surfaces never looked like different apps during the transition.
+  //
+  // A frame of another site (#2944) takes each click and pointer move on it, and this page hears
+  // nothing. So while the editor is on, the pointer goes to the block that the frame is in.
   style.textContent =
-    `[${BLOCK_ID_ATTR}].${HOVER_CLASS} { outline: 2px solid rgba(10, 132, 255, 0.8); outline-offset: 2px; }`;
+    `[${BLOCK_ID_ATTR}].${HOVER_CLASS} { outline: 2px solid rgba(10, 132, 255, 0.8); outline-offset: 2px; }\n` +
+    `[${BLOCK_ID_ATTR}] iframe { pointer-events: none; }`;
   doc.head.appendChild(style);
 }

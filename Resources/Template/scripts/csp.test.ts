@@ -5,7 +5,7 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "nod
 import { tmpdir } from "node:os";
 import { join, resolve, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
-import { parseAllowedDomains, buildCSP, buildHeaders } from "./csp";
+import { parseAllowedDomains, parseFrameAllow, buildCSP, buildHeaders } from "./csp";
 import type { RobotsConfigEntry } from "../src/lib/robots-config.ts";
 
 test("parseAllowedDomains: empty config yields no domains", () => {
@@ -56,6 +56,24 @@ test("buildCSP: a configured domain allows the browser to submit forms to it", (
   assert.match(csp, /form-action 'self' formspree\.io/);
 });
 
+// The Embed block (#2944): a service that the owner allows can be in a frame, and nothing else.
+test("buildCSP: a FRAME_ALLOW host lands in frame-src only", () => {
+  const csp = buildCSP("FRAME_ALLOW=maps.example.com,calendar.example.com");
+  assert.equal(csp, buildCSP("").replace("frame-src 'self';", "frame-src 'self' calendar.example.com maps.example.com;"));
+});
+
+test("buildCSP: a FRAME_ALLOW value can't add a directive or a wildcard", () => {
+  for (const value of ["*", "example.com; script-src *", "'unsafe-inline'", "https:"]) {
+    assert.equal(buildCSP(`FRAME_ALLOW=${value}`), buildCSP(""), value);
+  }
+});
+
+test("buildCSP: a host allowed twice is in frame-src once", () => {
+  const csp = buildCSP("SCRIPT_ALLOW=www.youtube-nocookie.com\nFRAME_ALLOW=www.youtube-nocookie.com\nEMBED_VIDEO_INLINE=true");
+  assert.match(csp, /frame-src 'self' www\.youtube-nocookie\.com;/);
+  assert.deepEqual(parseFrameAllow("FRAME_ALLOW=www.youtube-nocookie.com"), ["www.youtube-nocookie.com"]);
+});
+
 test("buildHeaders: includes security headers, CSP, and astro caching", () => {
   const out = buildHeaders("SCRIPT_ALLOW=js.stripe.com");
   assert.match(out, /^\/\*\n/);
@@ -90,6 +108,21 @@ test("csp.ts: a site's older public/_headers gets the current rules at the next 
   const here = dirname(fileURLToPath(import.meta.url));
   execFileSync(join(here, "../node_modules/.bin/tsx"), [join(here, "csp.ts")], { cwd: site });
   assert.equal(readFileSync(join(site, "public", "_headers"), "utf-8"), buildHeaders(""));
+});
+
+test("buildHeaders: Funraise may run on the Donate page, and on no other (#2943)", () => {
+  const config = "SCRIPT_ALLOW=example.com\nDONATIONS_PROVIDER=funraise\nDONATIONS_FUNRAISE_ORG=00000000-1111-2222-3333-444444444444\nDONATIONS_FUNRAISE_FORM=271\n";
+  const [site, donate] = [buildHeaders(config), buildHeaders(config).split("\n/donate/\n")[1].split("\n\n")[0]];
+  assert.equal(site.split("\n/donate/\n")[0], buildHeaders("SCRIPT_ALLOW=example.com\n").trimEnd() + "\n");
+  // Both headers of the site's rule go, or the browser goes by the stricter of the two.
+  assert.match(donate, /^ {2}! Content-Security-Policy\n {2}! Permissions-Policy\n/);
+  for (const name of ["script-src", "connect-src", "frame-src", "img-src"]) {
+    assert.match(donate, new RegExp(`${name} [^;]*assets\\.funraise\\.io`), name);
+  }
+  assert.doesNotMatch(donate, /(default|style|form-action|object)-src[^;]*funraise|unsafe-eval'[^;]*unsafe-inline/);
+  assert.match(donate, /script-src [^;]*example\.com/);
+  assert.match(donate, /payment=\(self "https:\/\/assets\.funraise\.io"\)/);
+  assert.equal(buildHeaders(config.replace("PROVIDER=funraise", "PROVIDER=other")), buildHeaders("SCRIPT_ALLOW=example.com\n"));
 });
 
 test("buildHeaders: includes cross-origin isolation headers", () => {

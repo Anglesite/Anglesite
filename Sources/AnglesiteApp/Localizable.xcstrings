@@ -62,6 +62,16 @@
     "%@ already moved to another account." : {
 
     },
+    "%@ doesn't let other sites show this page, so visitors get a link. Look for Share or Embed on %@, and paste that code." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "%1$@ doesn't let other sites show this page, so visitors get a link. Look for Share or Embed on %2$@, and paste that code."
+          }
+        }
+      }
+    },
     "%@ doesn't renew automatically. Your site's address stops working when it expires on %@, unless you renew it." : {
       "localizations" : {
         "en" : {
@@ -951,6 +961,9 @@
     "Allowed. This number no longer stops a publish." : {
 
     },
+    "Allow…" : {
+
+    },
     "Already on your site" : {
 
     },
@@ -1035,6 +1048,9 @@
     "Anglesite couldn't look up the Bluesky account “%@”." : {
 
     },
+    "Anglesite couldn't read a logo in that file. Choose another picture." : {
+      "comment" : "Theme chooser: the chosen file has no picture, or an empty one."
+    },
     "Anglesite couldn't read what that site stores, so nothing was published. If it's this site, try again. With a new name, what it stores stays behind." : {
 
     },
@@ -1060,6 +1076,9 @@
 
     },
     "Anglesite couldn't save the menu." : {
+
+    },
+    "Anglesite couldn't save this. Try again." : {
 
     },
     "Anglesite couldn't save your business details." : {
@@ -2599,11 +2618,17 @@
     "Check your internet connection, then try again. If it stops again, your site may be too big: a free Cloudflare account has room for 32 MB for each site and 100 MB in total. GitHub, under Other Options, has more room." : {
 
     },
+    "Checking the address…" : {
+
+    },
     "Choose a mailbox at another address. Mail can't be forwarded to the same domain." : {
 
     },
     "Choose a Mailbox Service…" : {
 
+    },
+    "Choose a picture of your logo, or drop it here. The themes get its colors. It isn't added to the website." : {
+      "comment" : "Theme chooser: tooltip of Match a Logo."
     },
     "Citation" : {
 
@@ -4219,6 +4244,9 @@
     "Duplicate & Modify" : {
 
     },
+    "Each block that shows it becomes a link." : {
+
+    },
     "Enthusiasm level: over 9000…" : {
       "comment" : "Joke: a power level in an animated series."
     },
@@ -5516,6 +5544,9 @@
     "Let your devices connect to this Mac" : {
 
     },
+    "Let your site show %@?" : {
+
+    },
     "Lets Anglesite back up your sites and publish them to your GitHub account. Create a fine-grained token at github.com/settings/tokens for All repositories with these permissions: Contents (read and write), Administration (read and write — lets Anglesite create a new project on GitHub when publishing), Pages (read and write — for publishing with GitHub Pages), Repository security advisories (read), and Dependabot alerts (read — both show a site's open security reports). Stored in the macOS Keychain and never written to logs." : {
 
     },
@@ -5663,6 +5694,9 @@
     "Logs…" : {
 
     },
+    "Looking for a kind of website…" : {
+      "comment" : "New Site: shown while the owner's words are read."
+    },
     "Looking for a theme…" : {
       "comment" : "Theme chooser: shown while the description is read."
     },
@@ -5724,6 +5758,9 @@
     },
     "Make Shorter" : {
       "comment" : "Block editor: suggests a shorter version of the selected text."
+    },
+    "Match a Logo…" : {
+      "comment" : "Theme chooser: button that lets the owner choose a picture of their logo, to find themes that fit it."
     },
     "Match photos to the theme" : {
       "comment" : "Design Settings: a switch. On, the theme changes the colors of photos."
@@ -5978,6 +6015,9 @@
 
     },
     "Needs re-authorization" : {
+
+    },
+    "Never: show a link" : {
 
     },
     "Never use: %@" : {
@@ -7298,6 +7338,9 @@
     "Remove from Menu" : {
 
     },
+    "Remove Logo" : {
+      "comment" : "Theme chooser: button that forgets the owner's logo."
+    },
     "Renew %@ automatically every year?" : {
 
     },
@@ -7726,6 +7769,9 @@
     "Runs one read-only check of the live preview in Safari — console errors, failed network requests, a page-content summary, and a screenshot. It never changes your site." : {
 
     },
+    "Say it in your own words, such as “I tune pianos”" : {
+      "comment" : "New Site: the field under “What is your website for?”. It finds a kind of website by name or by a description."
+    },
     "Search or describe a theme, such as “an old library in green”" : {
       "comment" : "Theme chooser: the field over the pictures of the themes. It finds a theme by name or by a description."
     },
@@ -7777,6 +7823,9 @@
     "Show Help" : {
 
     },
+    "Show the themes in their own colors again" : {
+      "comment" : "Theme chooser: tooltip of the button that removes the logo."
+    },
     "Shows the phone number, and lets you make it public." : {
 
     },
@@ -7810,8 +7859,20 @@
     "State or region" : {
 
     },
+    "Stop Allowing" : {
+
+    },
+    "Stop Allowing…" : {
+
+    },
+    "Stop showing %@ on your site?" : {
+
+    },
     "Street" : {
 
+    },
+    "Suggested kind of website: %@" : {
+      "comment" : "New Site: VoiceOver says it when a kind for the owner's words is found. The value is the kind's name."
     },
     "Suggested theme: %@" : {
       "comment" : "Theme chooser: VoiceOver says it when a theme for the owner's description is found. The value is the theme's name."
@@ -8192,6 +8253,9 @@
 
     },
     "Show Inspector" : {
+
+    },
+    "Show It on the Page…" : {
 
     },
     "Show Logs" : {
@@ -8815,10 +8879,25 @@
     "These rules aren't a simple list, so you can change them only in DESIGN.md." : {
 
     },
+    "This address starts with http. Your site can only show one that starts with https." : {
+
+    },
     "This can take a few minutes. It happens one time after you install or update Anglesite." : {
 
     },
+    "This code runs the service's own program on your page, so Anglesite didn't add it. Look for an embed code that starts with “iframe”, or paste the address." : {
+
+    },
     "This form can't show all of this value. Change it in the file yourself." : {
+
+    },
+    "This looks like the logo of a well-known brand, so Anglesite doesn't match a theme to it. Choose any theme below." : {
+      "comment" : "Theme chooser: shown instead of suggestions for a famous company's logo."
+    },
+    "This is a page of your own site. Add a link to it instead." : {
+
+    },
+    "This isn't an address or an embed code. Copy it again from the service." : {
 
     },
     "This site already keeps its history somewhere Anglesite doesn't know." : {
@@ -9701,6 +9780,9 @@
     "Use a design file" : {
 
     },
+    "Use a Link Instead" : {
+
+    },
     "Use a model from another company, one you run yourself, or an agent." : {
 
     },
@@ -9950,6 +10032,12 @@
     "Visitors can only reach it if they already know its address." : {
 
     },
+    "Visitors get a link to %@." : {
+
+    },
+    "Visitors get a link, because your site can't show %@ yet." : {
+
+    },
     "Visitors see the last version you published. New changes won't be published until you resume." : {
 
     },
@@ -9960,6 +10048,9 @@
 
     },
     "Visitors see your latest changes." : {
+
+    },
+    "Visitors who scroll to this block connect to %@. It gets their IP address and can set cookies. It can't read or change your page. You can stop this later in the inspector." : {
 
     },
     "Visits each page your site links to on other sites and reports the ones that are gone. Audits take up to a minute longer, and sites that block automated visitors are reported as not checked rather than broken." : {
@@ -10115,6 +10206,12 @@
     "When someone shares a page, it will appear without a picture." : {
 
     },
+    "When the visitor presses a button" : {
+
+    },
+    "When the visitor scrolls to it" : {
+
+    },
     "When you create a page or post, Anglesite uses Apple's on-device model to suggest a short SEO description. Runs locally; requires Apple Intelligence to be enabled. Falls back to a title-derived description when off or unavailable." : {
 
     },
@@ -10166,8 +10263,8 @@
     "Will activate on next publish." : {
 
     },
-    "With the colors that you described" : {
-      "comment" : "Theme chooser: VoiceOver says it for a theme that has the colors from the owner's description."
+    "With your colors" : {
+      "comment" : "Theme chooser: VoiceOver says it for a theme that has the colors from the owner's description or logo."
     },
     "Without it, mail sent to your address doesn't arrive." : {
 
@@ -10339,6 +10436,9 @@
     },
     "Your GitHub account already has a repository with this site's name." : {
 
+    },
+    "Your logo" : {
+      "comment" : "Theme chooser: VoiceOver label of the small picture of the owner's logo."
     },
     "Your Mac doesn't have enough free space for the screening model (%@)." : {
 
@@ -10561,6 +10661,9 @@
 
     },
     "Your site already has the posts of %@, from the same server." : {
+
+    },
+    "Your site can show %@." : {
 
     },
     "Your site can't accept followers yet." : {
