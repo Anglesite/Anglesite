@@ -76,11 +76,10 @@ public enum BundledImage {
     }
 
     /// The reference under which the imported app image is addressed in the on-disk `ImageStore`.
-    /// Apple `container image save` (scripts/vendor-container-image.sh) records the reference
-    /// unqualified — `anglesite-dev:latest`, not Docker buildx's `docker.io/library/…` canonical
-    /// form — in the layout's `io.containerd.image.name` annotation. This constant must match
-    /// that recorded form exactly so `ImageStore.get(reference:)` finds the image after
-    /// `load(from:)`.
+    /// scripts/vendor-container-image.sh records the reference unqualified —
+    /// `anglesite-dev:latest`, not the CLI's `docker.io/library/…` form — in the layout's
+    /// `io.containerd.image.name` annotation. This constant must match that recorded form exactly
+    /// so `ImageStore.get(reference:)` finds the image after `load(from:)`.
     public static let imageReference = "anglesite-dev:latest"
 
     /// Path to the Linux kernel binary the VM boots.
