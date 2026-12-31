@@ -1,6 +1,6 @@
 import { textBlock } from "./block-typing.js";
 import type { BlockTyping } from "./block-typing.js";
-import { codeOf, fillCode, visibleText } from "./rich-text.js";
+import { codeOf, fillCode, isPlainCode, visibleText } from "./rich-text.js";
 import type { RichTextEditor } from "./rich-text.js";
 
 /**
@@ -75,7 +75,7 @@ export class CodeTyping {
   /** A browser deletes `<code>` with the last character in it, or types beside it. */
   #onInput = (): void => {
     const pre = this.#pre;
-    if (!pre || !this.#hadCode.has(pre) || !isPlain(pre)) return;
+    if (!pre || !this.#hadCode.has(pre) || !isPlainCode(pre)) return;
     const code = pre.querySelector("code");
     const isOutside = Array.from(pre.childNodes).some((node) => node !== code);
     if (code && !isOutside) return;
@@ -104,7 +104,7 @@ export class CodeTyping {
     const line = lines.at(-1) as string;
     const isLast = visibleText(after.cloneContents()).trim() === "";
     if (canLeave && range.collapsed && isLast && line.trim() === "" && lines.length > 1) {
-      const wasPlain = isPlain(pre);
+      const wasPlain = isPlainCode(pre);
       if (this.#typing.insert(textBlock("p"))) {
         // The empty lines that led out of the code aren't saved, so they must not stay on the page.
         if (wasPlain && codeOf(pre)) fillCode(pre, lines.join("\n").trimEnd());
@@ -157,9 +157,4 @@ export class CodeTyping {
   #caretAt(node: Node, offset: number): void {
     this.#doc.getSelection()?.collapse(node, offset);
   }
-}
-
-/** Whether the code block holds only text, with no links or formats in it. */
-function isPlain(pre: Element): boolean {
-  return !pre.querySelector(":not(code, br)") && pre.querySelectorAll("code").length <= 1;
 }

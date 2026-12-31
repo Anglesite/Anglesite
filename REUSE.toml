@@ -222,8 +222,9 @@ SPDX-FileCopyrightText = "2018 The Lexend Project Authors (https://github.com/go
 SPDX-License-Identifier = "OFL-1.1"
 
 # The fonts of the themes under "2000s" in the chooser, from Google Fonts, as WOFF2: Syncopate,
-# Electrolize, Yellowtail, Quicksand, Istok Web and Pixelify Sans. Electrolize, Quicksand and Istok Web
-# have reserved names, so nothing else is changed in them. The others have the Latin characters only.
+# Electrolize, Yellowtail, Quicksand, Istok Web, Pixelify Sans, Oxanium and Exo 2. Electrolize, Quicksand
+# and Istok Web have reserved names, so nothing else is changed in them. The others have the Latin
+# characters only.
 [[annotations]]
 path = ["Resources/Template/public/fonts/Syncopate.woff2", "Resources/Template/public/fonts/Syncopate-*"]
 precedence = "override"
@@ -258,6 +259,18 @@ SPDX-License-Identifier = "OFL-1.1"
 path = ["Resources/Template/public/fonts/PixelifySans.woff2", "Resources/Template/public/fonts/PixelifySans-*"]
 precedence = "override"
 SPDX-FileCopyrightText = "2021 The Pixelify Sans Project Authors (https://github.com/eifetx/Pixelify-Sans)"
+SPDX-License-Identifier = "OFL-1.1"
+
+[[annotations]]
+path = ["Resources/Template/public/fonts/Oxanium.woff2", "Resources/Template/public/fonts/Oxanium-*"]
+precedence = "override"
+SPDX-FileCopyrightText = "2019 The Oxanium Project Authors (https://github.com/sevmeyer/oxanium)"
+SPDX-License-Identifier = "OFL-1.1"
+
+[[annotations]]
+path = ["Resources/Template/public/fonts/Exo2.woff2", "Resources/Template/public/fonts/Exo2-*"]
+precedence = "override"
+SPDX-FileCopyrightText = "2013 The Exo 2 Project Authors (https://github.com/googlefonts/Exo-2.0)"
 SPDX-License-Identifier = "OFL-1.1"
 
 # The fonts of the themes under "Moods" in the chooser, from Google Fonts, as WOFF2: Fraunces, Cormorant
@@ -402,6 +415,7 @@ SPDX-License-Identifier = "Apache-2.0"
 [[annotations]]
 path = [
     "Resources/Template/integrations/site-kinds/pictures/3d-models.avif",
+    "Resources/Template/integrations/site-kinds/pictures/ambulance.avif",
     "Resources/Template/integrations/site-kinds/pictures/auto-body-shop.avif",
     "Resources/Template/integrations/site-kinds/pictures/auto-repair.avif",
     "Resources/Template/integrations/site-kinds/pictures/campaign.avif",
@@ -434,6 +448,7 @@ path = [
     "Resources/Template/integrations/site-kinds/pictures/trucker.avif",
     "Resources/Template/integrations/site-kinds/pictures/university.avif",
     "Resources/Template/integrations/site-kinds/pictures/urgent-care.avif",
+    "Resources/Template/integrations/site-kinds/pictures/vehicle-maker.avif",
     "Resources/Template/integrations/site-kinds/pictures/vet.avif",
     "Resources/Template/integrations/site-kinds/pictures/warehouse-and-fulfillment.avif",
     "Resources/Template/integrations/site-kinds/pictures/wedding-and-event-planner.avif",
@@ -588,6 +603,7 @@ SPDX-License-Identifier = "CC-BY-SA-4.0"
 
 [[annotations]]
 path = [
+    "Resources/Template/integrations/site-kinds/pictures/ai-consultant.avif",
     "Resources/Template/integrations/site-kinds/pictures/architect.avif",
     "Resources/Template/integrations/site-kinds/pictures/audio.avif",
     "Resources/Template/integrations/site-kinds/pictures/bookkeeper.avif",
@@ -600,6 +616,7 @@ path = [
     "Resources/Template/integrations/site-kinds/pictures/e-book.avif",
     "Resources/Template/integrations/site-kinds/pictures/funeral-home.avif",
     "Resources/Template/integrations/site-kinds/pictures/gifts-and-flowers.avif",
+    "Resources/Template/integrations/site-kinds/pictures/hair-salon.avif",
     "Resources/Template/integrations/site-kinds/pictures/home-care.avif",
     "Resources/Template/integrations/site-kinds/pictures/jeweler.avif",
     "Resources/Template/integrations/site-kinds/pictures/landscaper.avif",
@@ -641,6 +658,7 @@ path = [
     "Resources/Template/integrations/site-kinds/pictures/visual-artist.avif",
     "Resources/Template/integrations/site-kinds/pictures/web-artist.avif",
     "Resources/Template/integrations/site-kinds/pictures/web-comic.avif",
+    "Resources/Template/integrations/site-kinds/pictures/window-and-glass.avif",
     "Resources/Template/integrations/site-kinds/pictures/working-farm.avif",
 ]
 precedence = "override"

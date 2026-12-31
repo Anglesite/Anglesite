@@ -111,9 +111,42 @@ struct UTMCodesStoreTests {
         let dir = try tempSourceDir()
         defer { try? FileManager.default.removeItem(at: dir) }
         let store = UTMCodesStore(sourceDirectory: dir)
-        let campaign = UTMCodesStore.Campaign(source: "", medium: "", campaign: "")
+        let campaign = UTMCodesStore.Campaign(source: "rss", medium: "", campaign: "")
         try store.save([campaign])
         #expect(try store.load() == [campaign])
+    }
+
+    @Test("save drops an entry that was added and never filled in")
+    func saveDropsBlankEntry() throws {
+        let dir = try tempSourceDir()
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let store = UTMCodesStore(sourceDirectory: dir)
+        let filledIn = UTMCodesStore.Campaign(source: "rss", medium: "feed", campaign: "a", appliesTo: [.blog])
+        let returned = try store.save([UTMCodesStore.Campaign(), filledIn, UTMCodesStore.Campaign(source: " ", term: "")])
+        #expect(returned == [filledIn])
+        #expect(try store.load() == [filledIn])
+    }
+
+    @Test("load leaves out a blank entry that an earlier version saved")
+    func loadSkipsSavedBlankEntry() throws {
+        let dir = try tempSourceDir()
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let saved = """
+            [{"appliesTo": [], "campaign": "", "id": "5F0C1C1E-0000-4000-8000-000000000000", "medium": "", "source": ""}]
+            """
+        try saved.write(to: dir.appendingPathComponent("utm-codes.json"), atomically: true, encoding: .utf8)
+        #expect(try UTMCodesStore(sourceDirectory: dir).load() == [])
+    }
+
+    @Test("an entry with a target but no text isn't blank, so save still asks for the rest")
+    func targetWithoutTextIsNotBlank() throws {
+        let dir = try tempSourceDir()
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let campaign = UTMCodesStore.Campaign(appliesTo: [.blog])
+        #expect(!campaign.isBlank)
+        #expect(throws: UTMCodesStore.ValidationError.missingRequiredField(campaign.id, field: "source")) {
+            try UTMCodesStore(sourceDirectory: dir).save([campaign])
+        }
     }
 
     @Test("a rejected save leaves the previously-saved file untouched")

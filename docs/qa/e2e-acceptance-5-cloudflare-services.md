@@ -116,7 +116,8 @@ Expected:
 2. Look at the provider step, then go on to the review and click **Set Up**.
 3. Publish the site.
 4. In a browser, open `/contact` on the live site. Send a message with a subject that you can recognize.
-5. Wait one minute. Close the site window, then open the site again.
+5. Wait one minute. Choose **Website ▸ Form Messages…**.
+6. Click **Reply…**, then go back and click **Delete…** and **Delete**.
 
 Expected:
 
@@ -124,7 +125,8 @@ Expected:
 - The review says "Turn on Inbox Capture, so your site can receive messages after the next publish" and shows no warning about the Cloudflare sign-in.
 - `git log` in `Source/` has the commit "anglesite: set up contact".
 - After the send, the page shows "Thank you. Your message was sent."
-- After the site opens again, the message is in `Source/src/content/inbox/` as `<subject>-<8 characters>.md`, with your subject, address and text. `git log` has "inbox: capture 1 visitor submission".
+- **Form Messages** shows the message with your subject, address and text. `Config/messages/` has it as one file, and `git log` in `Source/` has no new commit.
+- **Reply…** starts a new email to your address, with "Re:" and your subject. After **Delete**, the message and its file are gone, and **Check for New Messages** doesn't bring it back.
 - **Site Settings ▸ Workers ▸ Inbox Capture** is on and says "Active".
 
 Then, in Add Integration, select Contact Form again and choose **Formspree** under **Other Services**. Click **Continue**, then **Back**: **Other Services** is open and Formspree is still selected. Click **Cancel**.

@@ -57,4 +57,11 @@ enum InspectorActivationPolicy {
             shown: willShow
         )
     }
+
+    /// Whether the panel changes from the website to the selected element, when the owner selects one
+    /// on the page. Its Metadata tab is about the selection, and the website is what it shows with
+    /// nothing selected. A hidden panel stays hidden, and the setup tasks stay: they have no Metadata.
+    static func followsSelection(current: ActiveSiteInspector, shown: Bool, hasSelectedElement: Bool) -> Bool {
+        hasSelectedElement && shown && current == .website
+    }
 }

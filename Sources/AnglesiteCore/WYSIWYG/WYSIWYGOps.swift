@@ -281,6 +281,25 @@ public struct BlockModel: Codable, Equatable, Sendable {
         parentId == rootParentID ? rootIds : blocks[parentId]?.slots[slot] ?? []
     }
 
+    /// The start of a class that Anglesite gives one element, so that a style can be its alone. The
+    /// site's `edit-style` tool makes classes with the same start.
+    static let styleClassPrefix = "ang-"
+
+    /// The class that `id` got from Anglesite for its own style, unless a copy of the block has it too.
+    public func ownStyleClass(of id: BlockId) -> String? {
+        func styleClasses(_ block: BlockNode?) -> [String] {
+            guard case .string(let value)? = block?.props["class"] else { return [] }
+            return value.split(whereSeparator: \.isWhitespace).map(String.init).filter { $0.hasPrefix(Self.styleClassPrefix) }
+        }
+        return styleClasses(blocks[id]).first { name in
+            !blocks.contains { $0.key != id && styleClasses($0.value).contains(name) }
+        }
+    }
+
+    public static func newStyleClass() -> String {
+        styleClassPrefix + UUID().uuidString.prefix(6).lowercased()
+    }
+
     /// The id that this model has for a block that `op` put on the page `before` (#2831). The engine
     /// makes up an id for a new block, and the sidecar then numbers the blocks in page order. The
     /// parent comes before the change, so it keeps its id. `nil` when `op` placed no block `id`.
