@@ -477,6 +477,40 @@
       }
     },
     {
+      "path": "src/components/Embed.astro",
+      "export": "Embed",
+      "kind": "astro",
+      "name": "Embed",
+      "description": "A live calendar, map or other service from another company. Paste its address or embed code. For a post or a video, use a link on a line by itself.",
+      "icon": null,
+      "propEditors": [
+        {
+          "prop": "src",
+          "editor": "text"
+        },
+        {
+          "prop": "title",
+          "editor": "text"
+        },
+        {
+          "prop": "height",
+          "editor": "number"
+        },
+        {
+          "prop": "load",
+          "editor": "select",
+          "options": [
+            "scroll",
+            "button"
+          ]
+        }
+      ],
+      "slots": [],
+      "placement": {
+        "allowedParents": null
+      }
+    },
+    {
       "path": "src/components/CardGrid.astro",
       "export": "CardGrid",
       "kind": "astro",

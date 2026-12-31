@@ -152,6 +152,12 @@ final class WYSIWYGCanvasController {
         }
     }
 
+    // MARK: - Embeds (#2944)
+
+    /// Addresses whose service said that other sites can't show the page. Kept here and not in the
+    /// inspector's model, which is made again when the block's address changes.
+    var refusedEmbedAddresses: Set<String> = []
+
     // MARK: - Media files (#2366)
 
     /// The open site's `Source/` directory, for ``reconcileMedia()`` and ``commitMedia(_:)``. Set by

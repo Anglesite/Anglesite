@@ -18,6 +18,8 @@ struct WYSIWYGInspectorView: View {
     /// cleared only by the completion handler: `fileImporter` may set `isPresented` to `false`
     /// before it calls the handler, and the handler still needs to know which prop it was for.
     @State private var pendingFileDescriptor: WYSIWYGPropDescriptor?
+    /// Whether the app asks before it takes a service's permission back (#2944).
+    @State private var isConfirmingEmbedStop = false
 
     var body: some View {
         Form {
@@ -73,10 +75,11 @@ struct WYSIWYGInspectorView: View {
                 .focused($focusedField, equals: descriptor.name)
         case .number:
             Stepper(
-                "\(descriptor.label): \(Int(model.numberValue(for: descriptor.name)))",
+                "\(descriptor.label): \(Int(model.number(for: descriptor)))",
                 value: Binding(
-                    get: { model.numberValue(for: descriptor.name) },
-                    set: { model.setNumber($0, for: descriptor.name) }))
+                    get: { model.number(for: descriptor) },
+                    set: { model.setNumber($0, for: descriptor.name) }),
+                step: descriptor.step ?? 1)
                 .focused($focusedField, equals: descriptor.name)
         case .boolean:
             Toggle(descriptor.label, isOn: Binding(
@@ -99,7 +102,76 @@ struct WYSIWYGInspectorView: View {
             themeColorControl(for: descriptor)
         case .file:
             fileControl(for: descriptor)
+        case .embedAddress:
+            embedAddressControl(for: descriptor)
+        case .embedLoading:
+            Picker(descriptor.label, selection: Binding(
+                get: { model.choice(for: descriptor) },
+                set: { model.setString($0, for: descriptor.name) })
+            ) {
+                Text("When the visitor scrolls to it").tag("scroll")
+                Text("When the visitor presses a button").tag("button")
+            }
+            .focused($focusedField, equals: descriptor.name)
         }
+    }
+
+    /// The address of a live service (#2944), what the site may do with it, and what to do when it
+    /// can't be used. The question about a new service is an alert, because it changes the whole site.
+    private func embedAddressControl(for descriptor: WYSIWYGPropDescriptor) -> some View {
+        VStack(alignment: .leading, spacing: 6) {
+            TextField(descriptor.label, text: $model.embedText)
+                .focused($focusedField, equals: descriptor.name)
+                .onSubmit { Task { await model.useEmbedText() } }
+                .onChange(of: model.embedText) { old, new in
+                    // A paste is ready to use. Typed text waits for Return.
+                    guard new.count > old.count + 8 else { return }
+                    Task { await model.useEmbedText() }
+                }
+                .onChange(of: focusedField) { old, new in
+                    guard old == descriptor.name, new != descriptor.name else { return }
+                    Task { await model.useEmbedText() }
+                }
+            if let problem = model.embedProblem {
+                embedNote(Text(problem))
+            } else if model.isCheckingEmbed {
+                embedNote(Text("Checking the address…"))
+            } else if let host = model.embedAddress?.host {
+                if model.isEmbedAllowed {
+                    embedNote(Text("Your site can show \(host)."))
+                    Button("Stop Allowing…") { isConfirmingEmbedStop = true }
+                } else {
+                    embedNote(model.isEmbedRefused
+                        ? Text("\(host) doesn't let other sites show this page, so visitors get a link. Look for Share or Embed on \(host), and paste that code.")
+                        : Text("Visitors get a link, because your site can't show \(host) yet."))
+                    Button("Allow…") { model.askToAllowEmbed() }
+                }
+            }
+        }
+        .alert(
+            Text("Let your site show \(model.embedQuestion?.host ?? "")?"),
+            isPresented: Binding(
+                get: { model.embedQuestion != nil },
+                set: { if !$0, model.embedQuestion != nil { model.cancelEmbedQuestion() } }),
+            presenting: model.embedQuestion
+        ) { address in
+            Button("Allow") { Task { await model.allowEmbed(address) } }
+            Button("Use a Link Instead") { Task { await model.linkEmbed(address) } }
+            Button("Cancel", role: .cancel) { model.cancelEmbedQuestion() }
+        } message: { address in
+            Text("Visitors who scroll to this block connect to \(address.host). It gets their IP address and can set cookies. It can't read or change your page. You can stop this later in the inspector.")
+        }
+        .confirmationDialog(
+            Text("Stop showing \(model.embedAddress?.host ?? "") on your site?"), isPresented: $isConfirmingEmbedStop
+        ) {
+            Button("Stop Allowing") { Task { await model.stopAllowingEmbed() } }
+        } message: {
+            Text("Each block that shows it becomes a link.")
+        }
+    }
+
+    private func embedNote(_ text: Text) -> some View {
+        text.font(.callout).foregroundStyle(.secondary)
     }
 
     /// A theme color prop: a pop-up button with the names Design Settings uses for the same colors.

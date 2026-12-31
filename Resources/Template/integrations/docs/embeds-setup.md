@@ -4,6 +4,9 @@ Anglesite embeds posts from X, Bluesky, Mastodon, YouTube — and any other URL 
 loading a single line of the platform's JavaScript and without your visitors' browsers ever
 talking to the platform. It does this by **snapshotting** the post into your own site repo.
 
+For something that must stay live, such as an event calendar or a map, see
+[Live services](#live-services) below.
+
 ## Adding an embed
 
 1. Snapshot the post:
@@ -182,3 +185,46 @@ EMBED_VIDEO_INLINE=true
 This uses `youtube-nocookie.com` and loads the player only when the visitor scrolls to it. It
 is the one setting here that permits any third-party connection, which is why it's off by
 default and why `frame-src` widens to exactly that one host and nothing else.
+
+## Live services
+
+A saved copy of a calendar goes out of date. The `Embed` block shows the service itself, in a frame:
+
+```astro
+<Embed src="https://calendar.example.com/embed?id=classes" title="Class calendar" />
+```
+
+In the Mac app, add the block and paste the service's address or embed code. The app asks before
+your site can show a new service. By hand, add the service's host to `.site-config`:
+
+```
+FRAME_ALLOW=calendar.example.com,maps.example.com
+```
+
+Without that, the block is a link to the service.
+
+- `src`: the address of the frame. It must start with `https://`, and can't be a page of your own site.
+- `title`: what the service shows. Screen readers say it.
+- `height`: in pixels, from 120 to 2000. The default is 480.
+- `load`: `"scroll"` (the default) loads the service when the visitor scrolls to it. `"button"` waits
+  until they press a button.
+
+What the service gets and can do:
+
+- **Nothing before it loads.** The page holds only the address. A visitor who doesn't scroll to the
+  block makes no request to the service.
+- **After that**, it gets the visitor's IP address and your site's address, and can set cookies. It
+  doesn't get the address of the page.
+- **The visitor decides** when their browser sends
+  [Global Privacy Control](https://globalprivacycontrol.org/), or when the consent banner has the
+  Embeds category. The block then shows a button first. With the banner, it loads by itself once the
+  visitor allows embeds.
+- **It can't touch your page.** `FRAME_ALLOW` goes to `frame-src` in the security policy and nowhere
+  else, so the service's code runs only in its own frame. (`SCRIPT_ALLOW`, which integrations use, also
+  lets a service run code on the page.) The frame is
+  [sandboxed](https://developer.mozilla.org/en-US/docs/Web/HTML/Reference/Elements/iframe#sandbox): it
+  can't send the visitor to another page, start a download, or use the camera, the microphone, the
+  location or payments.
+
+If the frame stays empty, the service doesn't let other sites show that page. Look for its own embed
+address. The link below the frame always works.

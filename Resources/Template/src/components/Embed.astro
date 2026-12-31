@@ -1,0 +1,174 @@
+---
+import { frameAddress, frameHeight, parseFrameHosts } from "../lib/embed-frame";
+import { readConfig, readConfigFromString } from "../../scripts/config";
+
+/**
+ * Content block (#2944): a live service of another company in a frame, such as an event calendar, a
+ * map or a ride route. For a post or a video, use an embed card: it is a saved copy on this site
+ * (`integrations/docs/embeds-setup.md`).
+ *
+ * The published page holds no `<iframe>`, only the service's address. `embed-frame-enhance.ts` adds
+ * the sandboxed frame when the visitor scrolls to the block, or presses its button with
+ * `load="button"`. The box has its full height from the start, so the page doesn't move. The link
+ * below it always stays, because a page can't find out that another site's frame is empty. Without
+ * JavaScript, the link is all there is.
+ *
+ * The service's host must be in `FRAME_ALLOW` in `.site-config`: the Mac app asks the owner, then
+ * adds it. Without it, the block is a link. While the site is being edited (`astro dev`, which the
+ * app's preview runs), a short notice says what is missing.
+ */
+interface Props {
+  /** The address to show in the frame, which starts with `https://`. */
+  src: string;
+  /** What the service shows, such as "Class calendar". Also the frame's name for screen readers. */
+  title?: string;
+  /** The height of the frame in pixels. */
+  height?: number;
+  /** When the frame loads: when the visitor scrolls to it, or when they press a button. */
+  load?: "scroll" | "button";
+}
+
+const { src, title, height, load } = Astro.props;
+
+const address = frameAddress(src, Astro.site?.hostname);
+const name = title?.trim() || address?.host;
+// In the edit preview, this import makes the page show a service as soon as the owner allows it.
+// `readConfig` reads the file only once.
+const live = import.meta.env.DEV
+  ? Object.values(import.meta.glob<string>("/.site-config", { eager: true, query: "?raw", import: "default" }))[0]
+  : undefined;
+const allowed = parseFrameHosts(live === undefined ? readConfig("FRAME_ALLOW") : readConfigFromString(live, "FRAME_ALLOW"));
+const framed = address !== undefined && allowed.includes(address.host);
+const notice = !import.meta.env.DEV
+  ? undefined
+  : !address
+    ? "This block shows a calendar, a map or another live service. Paste its address or embed code in the inspector."
+    : !title?.trim()
+      ? "Give this block a title. People who use a screen reader hear it."
+      : undefined;
+---
+{notice && <p class="embed-owner-notice">{notice}</p>}
+{address && (
+  <figure
+    class="embed"
+    data-embed-src={framed ? address.href : undefined}
+    data-embed-title={framed ? name : undefined}
+    data-embed-load={framed && load === "button" ? "button" : undefined}
+  >
+    {framed && (
+      <div class="embed-box" style={`--embed-height: ${frameHeight(height)}px`}>
+        <div class="embed-wait">
+          <p class="embed-name">{name}</p>
+          <p class="embed-notice" hidden>If you show it, {address.host} gets your IP address and can set cookies.</p>
+          <button type="button" class="embed-show" hidden>Show {name}</button>
+        </div>
+      </div>
+    )}
+    <figcaption class="embed-link">
+      <a href={address.href} target="_blank" rel="noopener noreferrer">Open {name} in a new tab</a>
+      {name !== address.host && <span class="embed-host">From {address.host}</span>}
+    </figcaption>
+  </figure>
+)}
+
+<script>
+  import { enhanceEmbeds } from "../lib/embed-frame-enhance";
+
+  enhanceEmbeds(document);
+</script>
+
+<style>
+  .embed-owner-notice {
+    margin-block: calc(var(--spacing-unit) * 6);
+    padding: calc(var(--spacing-unit) * 3) calc(var(--spacing-unit) * 4);
+    border: 1px dashed var(--color-text-muted);
+    border-radius: var(--radius-md);
+    color: var(--color-text);
+  }
+
+  .embed {
+    margin-block: calc(var(--spacing-unit) * 6);
+    margin-inline: 0;
+  }
+
+  .embed-box {
+    display: grid;
+    block-size: var(--embed-height);
+    overflow: hidden;
+    border: 1px solid color-mix(in srgb, var(--color-text) 25%, transparent);
+    border-radius: var(--radius-md);
+    background: var(--color-surface);
+    color: var(--color-text);
+  }
+
+  .embed-box > * {
+    grid-area: 1 / 1;
+  }
+
+  .embed-wait {
+    display: grid;
+    place-content: center;
+    justify-items: center;
+    gap: calc(var(--spacing-unit) * 3);
+    padding: calc(var(--spacing-unit) * 4);
+    text-align: center;
+  }
+
+  .embed-name {
+    font-family: var(--font-heading);
+    font-weight: 700;
+  }
+
+  .embed-notice {
+    max-inline-size: 24rem;
+  }
+
+  .embed-show {
+    min-block-size: 2.75rem;
+    padding-inline: calc(var(--spacing-unit) * 5);
+    border: 1px solid color-mix(in srgb, var(--color-text) 50%, transparent);
+    border-radius: var(--radius-sm);
+    background: var(--color-background);
+    color: var(--color-text);
+    font: inherit;
+    cursor: pointer;
+  }
+
+  .embed-box :global(.embed-frame) {
+    inline-size: 100%;
+    block-size: 100%;
+    border: 0;
+  }
+
+  .embed-link {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0 calc(var(--spacing-unit) * 4);
+    margin-block-start: calc(var(--spacing-unit) * 2);
+  }
+
+  .embed-host {
+    color: var(--color-text-muted);
+  }
+
+  /* The link is the whole block: in a box, as other blocks that lead somewhere. */
+  .embed:not([data-embed-src]) .embed-link {
+    padding: calc(var(--spacing-unit) * 4);
+    border: 1px solid color-mix(in srgb, var(--color-text) 25%, transparent);
+    border-radius: var(--radius-md);
+    background: var(--color-surface);
+  }
+
+  /* No frame can load without JavaScript, and paper has no live service. */
+  @media (scripting: none) {
+    .embed-box {
+      display: none;
+    }
+  }
+
+  @media print {
+    .embed-box {
+      display: none;
+    }
+  }
+</style>
