@@ -183,6 +183,8 @@ Expected:
 
 With a Cloudflare sign-in from before Turnstile was in its permissions, **Forms** asks you to sign in again, and a publish succeeds without the check.
 
+Then a starter: make a new site from **Organization ▸ Nonprofit**. Its **Get Involved** page has a sign-up form, and **Website ▸ Forms…** shows the same form. Open **Help ▸ Anglesite Help** and search for "form": the **Forms** page shows.
+
 ## Email forwarding (#2665)
 
 **Needs:** a test domain on the same Cloudflare account, with no MX records and no Email Routing rules. Don't use a domain that gets real mail. For case 9, also a mailbox at another address that the tester can read, and that isn't yet a destination address in Cloudflare Email Routing: for an address that Cloudflare already verified, the confirmation step doesn't show.

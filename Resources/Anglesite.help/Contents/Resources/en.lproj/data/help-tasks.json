@@ -75,9 +75,10 @@
       "steps": [
         "Choose **Website ▸ Add Integration…**, then **Contact Form**.",
         "Keep **Your site (Cloudflare)**. It is free, and Anglesite collects the messages when you open your site.",
+        "To ask your own questions, choose **Website ▸ Forms…**. To read the answers, choose **Website ▸ Form Messages…**.",
         "To get the messages by email too, add an address in **Website Settings ▸ Workers**."
       ],
-      "see": "website-settings"
+      "see": "forms"
     },
     "booking": {
       "title": "Let {customers} choose a time",

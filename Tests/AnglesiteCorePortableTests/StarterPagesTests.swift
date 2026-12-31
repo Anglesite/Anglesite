@@ -77,6 +77,30 @@ struct StarterPagesTests {
         }
     }
 
+    @Test("a group starts with a sign-up form that its owner can change (#2946)")
+    func signUpForm() throws {
+        for kind in Self.kinds where kind.starter == "organization" {
+            let site = FileManager.default.temporaryDirectory.appendingPathComponent("StarterPages-\(UUID().uuidString)")
+            defer { try? FileManager.default.removeItem(at: site) }
+            let starter = try pages(kind)
+            try starter.write(into: site, templateDirectory: Self.template)
+            let form = try #require(try SiteFormsStore(sourceDirectory: site).load().first)
+            #expect(form.id == "join")
+            #expect(form.name == starter.pages.first { $0.id == "join" }?.label)
+            #expect(form.fields.prefix(2).map(\.type) == [.text, .email])
+            #expect(form.fields.allSatisfy { $0.isComplete && !$0.asksForPrivateDetails })
+            #expect(Set(form.fields.map(\.id)).count == form.fields.count)
+            let page = try String(contentsOf: site.appendingPathComponent("src/pages/join.astro"), encoding: .utf8)
+            #expect(page.contains(#"<SiteForm form="join" />"#))
+            #expect(!page.contains("ContactForm"))
+            #expect(starter.hasForm)
+            #expect(!starter.configValues.contains { $0.0 == "CONTACT_PROVIDER" })
+        }
+        #expect(try pages(#require(Self.kinds.first { $0.id == "campaign" })).forms.first?.fields[2].options.first == "Knock on doors")
+        // Health sites keep the plain contact form.
+        #expect(try pages(#require(Self.kinds.first { $0.id == "dentist" })).forms.isEmpty)
+    }
+
     @Test("the form follows the site's Contact Form settings")
     func formSettings() throws {
         let kind = try #require(Self.kinds.first { $0.id == "restaurant" })
@@ -113,7 +137,8 @@ struct StarterPagesTests {
             let text = try String(contentsOf: site.appendingPathComponent(path), encoding: .utf8)
             #expect(text.contains("\ndraft: true\n---\n"), "\(path)")
         }
-        #expect(starter.hasForm == written.contains("src/components/ContactForm.astro"))
+        // A form has the starter's own questions, or it is the contact form.
+        #expect(starter.hasForm == (written.contains("src/components/ContactForm.astro") || written.contains("forms.json")))
     }
 
     @Test("a bakery's home page is plain markup that the owner can edit")
