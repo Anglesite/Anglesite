@@ -6,6 +6,15 @@ import AppKit
 
 @Suite("WYSIWYGRichTextPasteMapper")
 struct WYSIWYGRichTextPasteMapperTests {
+    /// A bold font by name, not `NSFont.boldSystemFont`: with that one, the bold test failed at
+    /// random on the CI Mac. The trait is checked here, so that a failure says whether the font
+    /// or the mapper is at fault.
+    private func boldFont() throws -> NSFont {
+        let font = try #require(NSFont(name: "Helvetica-Bold", size: 12))
+        try #require(font.fontDescriptor.symbolicTraits.contains(.bold), "\(font) has no bold trait")
+        return font
+    }
+
     @Test("splits multiple paragraphs into separate run lists")
     func splitsParagraphs() {
         let attributed = NSAttributedString(string: "First\nSecond")
@@ -16,9 +25,9 @@ struct WYSIWYGRichTextPasteMapperTests {
     }
 
     @Test("maps a bold run to strong and a plain run to text")
-    func mapsBoldRun() {
+    func mapsBoldRun() throws {
         let attributed = NSMutableAttributedString(string: "bold plain")
-        attributed.addAttribute(.font, value: NSFont.boldSystemFont(ofSize: 12), range: NSRange(location: 0, length: 4))
+        attributed.addAttribute(.font, value: try boldFont(), range: NSRange(location: 0, length: 4))
         let paragraphs = WYSIWYGRichTextPasteMapper.map(attributed)
         #expect(paragraphs[0].contains { $0.kind == .strong && $0.text == "bold" })
         #expect(paragraphs[0].contains { $0.kind == .text && $0.text == " plain" })
@@ -44,9 +53,9 @@ struct WYSIWYGRichTextPasteMapperTests {
     }
 
     @Test("plainTextOnly collapses every run to plain text runs (Paste and Match Style)")
-    func plainTextOnlyCollapsesFormatting() {
+    func plainTextOnlyCollapsesFormatting() throws {
         let attributed = NSMutableAttributedString(string: "bold")
-        attributed.addAttribute(.font, value: NSFont.boldSystemFont(ofSize: 12), range: NSRange(location: 0, length: 4))
+        attributed.addAttribute(.font, value: try boldFont(), range: NSRange(location: 0, length: 4))
         let paragraphs = WYSIWYGRichTextPasteMapper.map(attributed, plainTextOnly: true)
         #expect(paragraphs[0] == [RichTextRun(kind: .text, text: "bold")])
     }
