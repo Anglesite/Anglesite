@@ -39,6 +39,8 @@ protocol SitePublishingHost: AnyObject {
 final class SitePublishing {
     /// Set by the window as soon as both exist. Work that has begun holds the window until it ends.
     @ObservationIgnored weak var host: (any SitePublishingHost)?
+    /// Comes before the first publish when the owner has something to set up. Set by the window.
+    @ObservationIgnored weak var setupWizard: SetupWizardModel?
 
     /// Owns the automatic-publish (#357) queue, file watcher and connectivity monitor.
     @ObservationIgnored private let invisiblePublish = InvisiblePublishCoordinator()
@@ -93,7 +95,7 @@ final class SitePublishing {
     func deploySite() {
         guard let host, let site = host.site, host.canRunDeploy else { return }
         guard isPublishingPaused else {
-            startPublish()
+            startPublish(askingForSetup: !hasBeenPublished)
             return
         }
         guard !resumeInFlight, resumeQuestion == nil else { return }
@@ -145,6 +147,10 @@ final class SitePublishing {
         guard !publishSiteMayAskFirst else {
             return "Your site is showing an earlier version. Close this and choose Publish Site to publish your latest changes, then start your test."
         }
+        // The setup wizard can't show over the test's sheet, and a test needs visitors anyway.
+        if !hasBeenPublished, setupWizard?.mayOpenBeforeFirstPublish == true {
+            return "Your site isn't online yet. Close this and choose Publish Site, then start your test."
+        }
         return host.deploy.deployUnavailableReason(siteDirectory: sourceDirectory)
     }
 
@@ -154,11 +160,14 @@ final class SitePublishing {
 
     /// Build, scan, and `cf deploy` — the container control is resolved by `DeployModel`
     /// itself, via the provider below, at the moment the deploy actually runs (#823).
-    private func startPublish() {
+    ///
+    /// - Parameter askingForSetup: Whether the setup wizard may come first. It goes on to this publish itself.
+    private func startPublish(askingForSetup: Bool = false) {
         guard let host, let site = host.site, host.canRunDeploy else { return }
         isStartingPublish = true
         Task { @MainActor in
             defer { isStartingPublish = false }
+            if askingForSetup, await setupWizard?.opensBeforeFirstPublish() == true { return }
             host.deploy.deploy(
                 siteID: site.id, siteDirectory: site.sourceDirectory,
                 configDirectory: site.configDirectory, currentRoutes: await host.currentRoutes(of: site.id),

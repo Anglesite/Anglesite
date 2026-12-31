@@ -996,26 +996,11 @@ final class DeployModel {
         }
         do {
             try LicensingStore(sourceDirectory: pending.siteDirectory).choose(license)
-        } catch let error as LicensingStore.ValidationError {
-            // Mirrors `PlistEditorModel.saveLicensing()`'s treatment of the same error, so the
-            // two paths that can write this policy say the same thing about a bad address.
-            switch error {
-            case .unsafeLicenseURL(let url):
-                await logCenter.append(
-                    source: "license-gate:\(pending.siteID)", stream: .stderr,
-                    text: "Refused to save an unsafe license URL: \(error)")
-                licenseGateError = OwnerFacingCopy.failure(String(localized: "\"\(url)\" isn't a usable license address. Use an https:// URL or a path on this site starting with /."))
-            }
-            return
         } catch {
             await logCenter.append(
                 source: "license-gate:\(pending.siteID)", stream: .stderr,
                 text: "Saving the content license failed: \(error)")
-            licenseGateError = OwnerFacingCopy.failure(
-                String(localized: "Anglesite couldn't save your license choice."),
-                safe: String(localized: "Nothing was published."),
-                next: String(localized: "Try again."),
-                error: error)
+            licenseGateError = LicenseGateSheetView.saveFailure(error)
             return
         }
         pendingDeploy = nil
@@ -1385,7 +1370,7 @@ final class DeployModel {
     /// foreground callers (`deploy()`, `deployUnavailableReason`) — the user just clicked — and
     /// wrong for `deployAutomatically`, which uses `credentialAvailability(allowingUserInteraction:
     /// false)` instead.
-    private func hasUsableToken() -> Bool {
+    func hasUsableToken() -> Bool {
         credentialAvailability(allowingUserInteraction: true) == .available
     }
 

@@ -109,6 +109,8 @@ final class SiteWindowModel {
     /// Everything about putting this site's changes online: Publish Site, automatic publishing, the
     /// earlier versions and the shared drafts.
     let publishing = SitePublishing()
+    /// Leads the owner from the first Publish Site to an address and email.
+    let setupWizard = SetupWizardModel()
     var publish = PublishModel()
     var backup = BackupModel()
     var audit = AuditModel()
@@ -549,6 +551,8 @@ final class SiteWindowModel {
         self.search = SiteSearchModel(index: knowledgeIndex, graph: contentGraph)
         self.cleanup = ProjectCleanupModel(knowledgeIndex: knowledgeIndex, contentGraph: contentGraph)
         publishing.host = self
+        publishing.setupWizard = setupWizard
+        setupWizard.host = self
         // Wired once here (not per-site in loadAndStart): the hooks capture nothing from self
         // and receive the run's site id from the model, so there is nothing to rebind on
         // window replay — see CompletionNotificationHub's own doc comment.
@@ -978,6 +982,7 @@ final class SiteWindowModel {
         pageWeight.open(siteID: site?.id)
         assistants.siteDidChange()
         contentActions.siteDidChange()
+        setupWizard.siteDidChange()
         stateUndoCoordinator.invalidateAll()
         // Same for waiting assistant proposals (#2318): each one targets the old site's files.
         assistantProposals.dismissAll()
@@ -1020,6 +1025,7 @@ final class SiteWindowModel {
         resolveFailedSaveLeave(discard: false)
         stopFollowingSource()
         publishing.windowIsClosing()
+        setupWizard.siteDidChange()
         isClosed = true
         social.stop()
         sync.stop()
@@ -2943,6 +2949,34 @@ final class SiteWindowModel {
 
     private var isPublishingOrBackingUp: Bool {
         deploy.isRunning || publishing.isStartingPublish || backup.isRunning
+    }
+}
+
+// MARK: - What the setup wizard needs from the window
+
+extension SiteWindowModel: SetupWizardHost {
+    var isEmDashSite: Bool { showsOpenEmDash }
+
+    var isSheetShowing: Bool { publishing.isSheetShowing() || deploy.domainConflictPresented }
+
+    func hasCloudflareAccess() -> Bool { deploy.hasUsableToken() }
+
+    func start(_ handoff: SetupWizardModel.Handoff) {
+        switch handoff {
+        case .publish: publishing.deploySite()
+        case .connectDomain: domainTools.connectDomain.openSheet()
+        case .email: domainTools.presentEmailSetup()
+        }
+    }
+
+    /// The Connect a Domain sheet has closed. Buy a Domain can follow it, and then ends the step.
+    func connectDomainSheetDidClose() {
+        if !domainTools.connectDomainSheetDidClose() { setupStepDidFinish(.connectDomain) }
+    }
+
+    /// A sheet that the setup wizard may have opened has closed.
+    func setupStepDidFinish(_ step: SetupWizardModel.Handoff) {
+        Task { await setupWizard.didFinish(step) }
     }
 }
 
