@@ -57,7 +57,8 @@
       font-size: 1.05rem;
     }
 
-    nav a {
+    nav a:not(.nav-folder a),
+    nav .nav-item {
       color: var(--color-text);
       font-family: var(--font-body);
     }
@@ -259,7 +260,8 @@
       grid-auto-columns: 1fr;
       gap: 0.5rem;
 
-      a {
+      a:not(.nav-folder a),
+      .nav-item {
         justify-content: center;
         min-height: 3.25rem;
         border: 1px solid var(--look-shade);

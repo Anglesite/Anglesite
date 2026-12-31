@@ -125,6 +125,15 @@ public struct CloudflareDeployTarget: DeployTarget {
         self.workerName = workerName
     }
 
+    /// Why a publish has no token, from what the token source threw. `OwnerPhrasing.operationKind(for:)`
+    /// knows both reasons by their words.
+    static func tokenFailureReason(_ error: any Error) -> String {
+        if case CloudflareOAuthError.refreshUnavailable(let why) = error {
+            return "couldn't renew the Cloudflare sign-in: \(why)"
+        }
+        return "couldn't read Cloudflare API token: \(error)"
+    }
+
     // MARK: DeployTarget
 
     /// Pre-build gate: token resolution plus the worker-name-conflict (#740) and
@@ -136,11 +145,11 @@ public struct CloudflareDeployTarget: DeployTarget {
         do {
             token = try await tokenSource()
         } catch {
-            return .blocked(.failed(reason: "couldn't read Cloudflare API token: \(error)", exitCode: nil))
+            return .blocked(.failed(reason: Self.tokenFailureReason(error), exitCode: nil))
         }
         guard let token, !token.isEmpty else {
             return .blocked(.failed(
-                reason: "no CLOUDFLARE_API_TOKEN — add it in Settings → Advanced → Credentials, or set the env var",
+                reason: "no CLOUDFLARE_API_TOKEN — add it in Settings ▸ Hosting, or set the env var",
                 exitCode: nil))
         }
         switch await Self.checkWorkerNameConflict(
@@ -154,6 +163,9 @@ public struct CloudflareDeployTarget: DeployTarget {
         case .unanswered(let name, let why):
             // `OwnerPhrasing.operationKind(for:)` knows this reason by its start.
             return .blocked(.failed(reason: "couldn't check the Worker name \(name): \(why)", exitCode: nil))
+        case .signInRefused(let why):
+            // `OwnerPhrasing.operationKind(for:)` knows this one by its start too.
+            return .blocked(.failed(reason: "Cloudflare refused the saved sign-in: \(why)", exitCode: nil))
         }
         if let drift = await Self.checkDomainConfigDrift(
             siteDirectory: siteDirectory, apiToken: token, domainConfigDriftSource: domainConfigDriftSource
@@ -506,6 +518,8 @@ public struct CloudflareDeployTarget: DeployTarget {
         case taken(name: String)
         /// Cloudflare didn't answer, so another Worker can have it.
         case unanswered(name: String, why: String)
+        /// Cloudflare doesn't accept the token, so only a new sign-in helps.
+        case signInRefused(why: String)
     }
 
     /// Checks whether the Worker name that this publish goes to collides with an existing Worker on the
@@ -543,7 +557,8 @@ public struct CloudflareDeployTarget: DeployTarget {
             let names = try await workerScriptNamesSource(apiToken)
             return names.contains(candidateName) ? .taken(name: candidateName) : .available
         } catch {
-            return .unanswered(name: candidateName, why: "\(error)")
+            return CloudflareError.isRefusedSignIn(error)
+                ? .signInRefused(why: "\(error)") : .unanswered(name: candidateName, why: "\(error)")
         }
     }
 

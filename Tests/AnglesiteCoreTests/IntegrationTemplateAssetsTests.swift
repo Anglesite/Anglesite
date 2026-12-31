@@ -66,6 +66,18 @@ import AnglesiteTestSupport
         }
     }
 
+    /// A site from an earlier version of Anglesite doesn't have the component that shows the menu (#2945).
+    @Test func menuBringsTheComponentThatItsNavImports() throws {
+        let copies = IntegrationCatalog.descriptor(for: .menu).operations.compactMap { operation -> String? in
+            if case .copyFile(_, let to, _) = operation { return to.raw }
+            return nil
+        }
+        let nav = try String(
+            contentsOf: templateRoot().appendingPathComponent("integrations/components/Nav.astro"), encoding: .utf8)
+        #expect(nav.contains("src/components/SiteMenu.astro"))
+        #expect(copies == ["src/components/Nav.astro", "src/components/SiteMenu.astro"])
+    }
+
     /// The newsletter Worker has packages of its own, because its owner publishes it from a terminal,
     /// where the site's aren't installed. Nothing updates them there, so new copies must be current.
     @Test func newsletterWorkerPublishesWithTheTemplatesPackages() throws {

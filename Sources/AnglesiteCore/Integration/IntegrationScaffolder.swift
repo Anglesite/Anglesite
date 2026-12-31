@@ -171,9 +171,11 @@ public actor IntegrationScaffolder {
 
     /// SHA-256 of the versions of a staged file that earlier releases shipped, for the files whose
     /// new version a setup needs: with the old contact form, a site that moves from Formspree to its
-    /// own Worker would show a form that goes nowhere.
+    /// own Worker would show a form that goes nowhere, and with the old menu, a site's folders of links
+    /// would not show.
     private static let earlierVersions: [String: Set<String>] = [
         "src/components/ContactForm.astro": ["d6fb17cafaa5e0a92c6764840c3193171890b366859b9fa5a887ab7fd355ad83"],
+        "src/components/Nav.astro": ["a8c4fb2199808faa18f5fd3f87cf4ebbee8e83ead29a33f924930f437fb757c4"],
     ]
 
     /// Whether `contents` is byte for byte a file that Anglesite shipped before, so replacing it loses

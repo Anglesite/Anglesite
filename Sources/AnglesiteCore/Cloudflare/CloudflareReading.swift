@@ -24,6 +24,20 @@ public enum CloudflareError: Error, Equatable, Sendable {
     /// The response couldn't be interpreted at all — not HTTP, an unbuildable URL, or a body
     /// that doesn't decode as the expected envelope.
     case malformedResponse
+
+    /// What ``api(message:)`` says when the token is good but gives access to no account.
+    static let noAccountMessage = "no Cloudflare account visible to this token"
+
+    /// Whether `error` says that Cloudflare doesn't accept the token it was sent, so that only a new
+    /// sign-in helps. Meant for a request that only reads: there, a 400 is a token that Cloudflare
+    /// can't read at all, not a mistake in what was asked.
+    ///
+    /// - Parameter error: What a Cloudflare read threw.
+    /// - Returns: `false` also for every error that isn't a ``CloudflareError``, such as no connection.
+    public static func isRefusedSignIn(_ error: any Error) -> Bool {
+        guard let error = error as? CloudflareError else { return false }
+        return [.unauthorized, .http(status: 400), .api(message: noAccountMessage)].contains(error)
+    }
 }
 
 /// A single DNS record as returned by the Cloudflare API. Distinct from `DNSRecordPayload`
