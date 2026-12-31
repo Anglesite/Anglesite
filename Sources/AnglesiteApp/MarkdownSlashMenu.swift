@@ -185,7 +185,8 @@ final class MarkdownSlashMenu: NSObject {
         apply(edit, in: textView)
     }
 
-    /// The text types of the Format menu: the lines of the selection become the block `id`.
+    /// The text types of the Format menu: the lines of the selection become the block `id`, or
+    /// paragraphs if they all are that list or quote already.
     func turnSelection(into id: String) {
         guard let textView, textView.isEditable, let text = textView.textStorage?.mutableString else { return }
         let selection = textView.selectedRange()
@@ -194,6 +195,8 @@ final class MarkdownSlashMenu: NSObject {
             return
         }
         close()
+        // A paragraph that stays one is no change, and no Undo step.
+        guard text.substring(with: edit.range) != edit.replacement else { return }
         apply(edit, in: textView)
         if selection.length > 0 {
             textView.setSelectedRange(NSRange(location: edit.range.location, length: edit.replacement.utf16.count))

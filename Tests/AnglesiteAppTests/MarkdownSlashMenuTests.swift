@@ -107,6 +107,9 @@ struct MarkdownSlashMenuTests {
         menu.turnSelection(into: "ol")
         #expect(textView.string == "1. Milk\n2. Eggs")
         #expect(textView.selectedRange() == NSRange(location: 0, length: 15))
+        // The checked list ends, by the text and not by a check mark that comes a moment later.
+        menu.turnSelection(into: "ol")
+        #expect(textView.string == "Milk\n\nEggs")
         menu.turnSelection(into: "p")
         #expect(textView.string == "Milk\n\nEggs")
     }

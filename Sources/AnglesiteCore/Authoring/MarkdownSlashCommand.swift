@@ -129,7 +129,8 @@ public struct MarkdownSlashCommand: Equatable, Sendable {
         Self.edit(choosing: id, in: text, command: range)
     }
 
-    /// The text types of the Format menu: each line of `selection` becomes the block `id`, by the same rules. `nil` in
+    /// The text types of the Format menu: each line of `selection` becomes the block `id`, by the same rules.
+    /// A list or a quote that all of the lines are in already ends, as in other Mac text editors. `nil` in
     /// code and in the frontmatter.
     public static func turn(_ selection: NSRange, into id: String, in text: NSString, isWholeFile: Bool) -> Edit? {
         let all = text.lineRange(for: selection)
@@ -151,6 +152,10 @@ public struct MarkdownSlashCommand: Equatable, Sendable {
               !lines.contains(where: {
                   isFence(text.substring(with: $0)) || lastRow(ofTableAt: $0.location, in: text) != nil
               }) else { return nil }
+
+        let ending: [String: Kind] = ["ul": .bullets, "ol": .numbers, "blockquote": .quote]
+        let endsBlock = lines.allSatisfy { kind(of: text.substring(with: $0)) == ending[id] }
+        let id = endsBlock ? "p" : id
 
         if id == "pre", lines.count > 1 {
             // The lines are one block of code, and stay as they are in it.

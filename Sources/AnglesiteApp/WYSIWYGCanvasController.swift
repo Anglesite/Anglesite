@@ -851,6 +851,7 @@ final class WYSIWYGCanvasController {
         let tag = WYSIWYGSlashMenuItems.result(ofChoosing: tag, current: current)
         if tag == current { return true }
         let outer = parent(of: blockId)
+        if tag == "blockquote", outer?.componentName == "blockquote" { return false }
         switch block.componentName {
         case "li":
             guard let outer, current != "li" else { return false }
@@ -858,13 +859,25 @@ final class WYSIWYGCanvasController {
             return ["ul", "ol"].contains(tag) && children(of: outer).allSatisfy { !$0.componentName.isEmpty }
         case "dt", "dd":
             guard let outer else { return false }
-            return tag == "p" && children(of: outer).allSatisfy { $0.kind == .text && $0.textLocked != true }
+            return tag == "p" && group(of: blockId, in: children(of: outer)).allSatisfy { $0.kind == .text && $0.textLocked != true }
         case "pre":
             // A link or a format in code would be lost.
             return (block.richText ?? []).allSatisfy { [.text, .code].contains($0.kind) && ($0.children ?? []).isEmpty }
         default:
-            return tag != "blockquote" || outer?.componentName != "blockquote"
+            return true
         }
+    }
+
+    /// The term or the description with the rest of its group: the terms, and the descriptions after them.
+    private func group(of blockId: BlockId, in items: [BlockNode]) -> ArraySlice<BlockNode> {
+        guard let index = items.firstIndex(where: { $0.id == blockId }) else { return [] }
+        var first = index
+        while first > 0, items[first].componentName == "dd" { first -= 1 }
+        while first > 0, items[first].componentName == "dt", items[first - 1].componentName == "dt" { first -= 1 }
+        var end = first
+        while end < items.count, items[end].componentName == "dt" { end += 1 }
+        while end < items.count, items[end].componentName == "dd" { end += 1 }
+        return items[first..<end]
     }
 
     private func children(of block: BlockNode) -> [BlockNode] {

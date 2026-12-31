@@ -980,13 +980,18 @@ function itemsOf(pieces: HTMLElement[]): HTMLElement[] {
   });
 }
 
-/** The text of a code block as the content of another text, with a line break for each line. The spaces
- *  at the start of a line show there too. */
+/** The text of a code block as the content of another text, with a line break for each line. Its spaces
+ *  show there too, and are still there when that text becomes code again. Only the indent that all of the
+ *  lines have goes: a text in the page's file can't start with a space. */
 function linesOf(pre: HTMLElement): HTMLElement {
   const holder = pre.ownerDocument.createElement("p");
-  blockRuns(pre).map((run) => run.text).join("").split("\n").forEach((line, i) => {
+  const lines = blockRuns(pre).map((run) => run.text).join("").replaceAll("\t", "  ").split("\n").map((line) => line.trimEnd());
+  const indent = Math.min(...lines.filter((line) => line !== "").map((line) => line.search(/[^ ]/)));
+  lines.forEach((line, i) => {
     if (i > 0) holder.append(pre.ownerDocument.createElement("br"));
-    const shown = line.trimEnd().replace(/^[ \t]+/, (indent) => "\u00a0".repeat(indent.replaceAll("\t", "  ").length));
+    const text = i === 0 ? line.trimStart() : line.slice(indent);
+    // The last space in a line of text stays one that the line can wrap at.
+    const shown = text.replace(/^ +/, (spaces) => "\u00a0".repeat(spaces.length)).replace(/ {2,}/g, (spaces) => "\u00a0".repeat(spaces.length - 1) + " ");
     if (shown !== "") holder.append(shown);
   });
   return holder;

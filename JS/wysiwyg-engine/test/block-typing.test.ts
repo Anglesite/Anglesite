@@ -793,6 +793,22 @@ describe("The text types in the Format menu (#2831)", () => {
     expect(saved(host.model)).toEqual([`${made}:a\n\u00a0\u00a0b`]);
   });
 
+  it.each([
+    ["  a\n    b", "p:a\n\u00a0\u00a0b", "pre:a\n  b"],
+    ["a    = 1\nbb   = 2", "p:a\u00a0\u00a0\u00a0 = 1\nbb\u00a0\u00a0 = 2", "pre:a    = 1\nbb   = 2"],
+    ["\tif x\n\t\ty\n\n\tz", "p:if x\n\u00a0\u00a0y\n\nz", "pre:if x\n  y\n\nz"],
+    ["    a\n  b", "p:a\nb", "pre:a\nb"],
+  ])("keeps the spaces of code that becomes text, and then code again: %j", async (code, asText, again) => {
+    const { host, typing } = setUp(`<pre><code>${code}</code></pre>`);
+    expect(typing.turnInto("p", "n1")).toBe(true);
+    await settled();
+    expect(saved(host.model)).toEqual([asText]);
+    expect(blockRuns(document.querySelector("p")!).map((run) => run.text).join("")).toBe(asText.slice(2)); // the page has the same
+    expect(typing.turnInto("pre")).toBe(true);
+    await settled();
+    expect(saved(host.model)).toEqual([again]);
+  });
+
   it("leaves code with a link in it alone", async () => {
     const { host, typing } = setUp(`<pre><code>a <a href="/x">b</a></code></pre>`);
     expect(typing.turnInto("p", "n1")).toBe(false);

@@ -50,8 +50,7 @@ struct FormatCommands: Commands {
             if tag.hasPrefix("h"), let level = Int(tag.dropFirst()) {
                 markdownController.perform(.heading(level))
             } else {
-                let result = WYSIWYGSlashMenuItems.result(ofChoosing: tag, current: markdownController.textType)
-                if result != markdownController.textType { markdownController.turnSelection?(result) }
+                markdownController.turnSelection?(tag)
             }
         }
     }
