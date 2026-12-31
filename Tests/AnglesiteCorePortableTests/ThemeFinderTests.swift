@@ -208,6 +208,60 @@ struct ThemeFinderTests {
         #expect(missed.count <= 4, "missed: \(missed)")
     }
 
+    /// One description for each theme that came after the first eight, with no name of a theme in it.
+    @Test("the word search finds each newer theme", arguments: [
+        ("A bungalow with stained glass", "craftsman"),
+        ("An art deco movie palace", "raygun"),
+        ("A roadside motel with a jukebox", "atompunk"),
+        ("Moon landing, in the sixties", "spaceage"),
+        ("Tie dye and flower power", "hippie"),
+        ("A brutalist website", "brutalism"),
+        ("The control panel of a 1980s stereo", "cassette"),
+        ("An ad for a personal computer in 1984", "silicon"),
+        ("A cafe with an open mic night", "coffeehouse"),
+        ("Like a fan page from 1996, with a guestbook", "oldweb"),
+        ("A paper cup at the roller rink", "foodcourt"),
+        ("Liquid metal for the new millennium", "y2k"),
+        ("Rhinestones and glitter for my nail salon", "mcbling"),
+        ("Glossy bubbles and a dolphin", "aero"),
+        ("A retro game shop", "webcore"),
+        ("A sustainable farm with solar panels", "solarpunk"),
+        ("Poetry, tweed and candlelight", "academia"),
+        ("A haunted house with bats", "goth"),
+        ("Surreal, like a daydream", "dreamcore"),
+        ("Strange and unsettling, with glitches", "weirdcore"),
+        ("An empty hallway with an exit sign", "liminal"),
+        ("Kawaii teddy bears", "cutecore"),
+        ("Striped socks and cat ears", "femboy"),
+    ])
+    func newerThemes(text: String, id: String) async throws {
+        #expect(await (try Self.wordsOnly()).suggestion(for: text)?.theme.id == id)
+    }
+
+    @Test("a decade gives a theme of that decade", arguments: [
+        ("a 1920s look", "raygun"), ("a 1950s look", "atompunk"), ("a 1960s look", "spaceage"),
+        ("a 1970s look", "hippie"), ("a 1980s look", "cassette"), ("a 1990s look", "coffeehouse"),
+        ("a 2000s look", "y2k"),
+    ])
+    func decades(text: String, id: String) async throws {
+        #expect(await (try Self.wordsOnly()).suggestion(for: text)?.theme.id == id)
+    }
+
+    @Test("ordinary words of a business give no theme", arguments: [
+        "We take pride in our work", "Open to everybody, every day",
+    ])
+    func ordinaryWords(text: String) async throws {
+        #expect(await (try Self.wordsOnly()).suggestion(for: text) == nil)
+    }
+
+    @Test("a word counts once for each theme")
+    func wordsCountOnce() throws {
+        for look in try Self.template().words.looks {
+            let words = look.words.map { PlainWords.words(in: $0) }
+            #expect(Set(words).count == words.count, "\(look.id)")
+        }
+    }
+
     @Test("each question stays well inside the model's window")
     func promptSize() async throws {
         let recorder = Recorder()
