@@ -2503,7 +2503,7 @@
 
     },
     "Button" : {
-
+      "comment" : "Metadata inspector: the kind of the selected element."
     },
     "Button labels may be hard to read at small sizes" : {
 
@@ -2542,10 +2542,10 @@
     "By default, Anglesite saves new and imported site packages to the Anglesite folder in iCloud Drive, falling back to `~/Sites/` when iCloud is unavailable. Override this for development or testing." : {
 
     },
-    "Changes the look of the element you selected." : {
+    "Check it on Cloudflare" : {
 
     },
-    "Check it on Cloudflare" : {
+    "Changes the look of the element you selected." : {
 
     },
     "Check that the Cloudflare account allows Artifacts, or use GitHub under Other Options." : {
@@ -5425,7 +5425,7 @@
       "comment" : "Joke: early web pages used invisible pictures for layout."
     },
     "Link" : {
-
+      "comment" : "Metadata inspector: the kind of the selected element, or the address that a link opens."
     },
     "Link Post" : {
 
