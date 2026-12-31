@@ -994,13 +994,8 @@ final class DeployModel {
             licenseGateError = OwnerFacingCopy.failure(String(localized: "Nothing is waiting to publish — close this and click Publish Site again."))
             return
         }
-        let store = LicensingStore(sourceDirectory: pending.siteDirectory)
-        var policy = (try? store.load()) ?? LicensingPolicy()
-        policy.defaultLicense = license
-        policy.usage = LicenseCatalog.prefilled(policy.usage, for: license)
-        policy.licenseChosen = true
         do {
-            try store.save(policy)
+            try LicensingStore(sourceDirectory: pending.siteDirectory).choose(license)
         } catch let error as LicensingStore.ValidationError {
             // Mirrors `PlistEditorModel.saveLicensing()`'s treatment of the same error, so the
             // two paths that can write this policy say the same thing about a bad address.
