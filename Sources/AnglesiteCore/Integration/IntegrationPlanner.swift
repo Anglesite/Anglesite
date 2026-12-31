@@ -55,6 +55,11 @@ public enum IntegrationPlanner {
                 return .failure(.invalidValue(key: field.key, reason: "must not contain whitespace"))
             case .path where !(value.hasPrefix("/") || URL(string: value)?.host != nil):
                 return .failure(.invalidValue(key: field.key, reason: "must start with / or be an absolute URL"))
+            case .pastedCode(let pattern, let missing):
+                guard let found = firstGroup(of: pattern, in: value) else {
+                    return .failure(.invalidValue(key: field.key, reason: missing))
+                }
+                effective[field.key] = found
             case .choice(let choices) where !choices.contains(where: { $0.value == value }):
                 return .failure(.invalidValue(key: field.key, reason: "not one of the allowed choices"))
             default: break
@@ -150,6 +155,13 @@ public enum IntegrationPlanner {
     }
 
     // Internal (not private) so Task 9's wizard model can call it from the same module.
+    /// The first group of `pattern` that has a match in `text`.
+    private static func firstGroup(of pattern: String, in text: String) -> String? {
+        guard let expression = try? NSRegularExpression(pattern: pattern, options: .caseInsensitive),
+              let match = expression.firstMatch(in: text, range: NSRange(text.startIndex..., in: text)) else { return nil }
+        return (1..<match.numberOfRanges).lazy.compactMap { Range(match.range(at: $0), in: text) }.first.map { String(text[$0]) }
+    }
+
     static func isVisible(_ condition: Condition, answers: Answers, providerID: String?) -> Bool {
         switch condition {
         case .always: return true

@@ -24,6 +24,13 @@ extension SiteKindCatalog {
         return (byName + search(text).map(\.kind) + byOtherName + byPhrase).filter { seen.insert($0.id).inserted }
     }
 
+    /// Whether each typed word begins a word of one kind's name, as "nail" does. Then the owner looks
+    /// for that name, and there is nothing to interpret.
+    func isName(typing text: String) -> Bool {
+        let typed = Self.typedWords(text)
+        return !typed.isEmpty && kinds.contains { Self.closeness(of: Self.typedWords($0.name), to: typed) != nil }
+    }
+
     /// The words of `text` without case and accents. A plural keeps its ending: the text may be half a word.
     private static func typedWords(_ text: String) -> [String] {
         text.folding(options: [.caseInsensitive, .diacriticInsensitive], locale: nil)

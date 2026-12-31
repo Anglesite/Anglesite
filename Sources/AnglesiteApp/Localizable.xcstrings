@@ -1030,6 +1030,9 @@
     "Anglesite couldn't look up the Bluesky account “%@”." : {
 
     },
+    "Anglesite couldn't read a logo in that file. Choose another picture." : {
+      "comment" : "Theme chooser: the chosen file has no picture, or an empty one."
+    },
     "Anglesite couldn't read what that site stores, so nothing was published. If it's this site, try again. With a new name, what it stores stays behind." : {
 
     },
@@ -2576,14 +2579,14 @@
     "By Content Type" : {
 
     },
+    "Card" : {
+
+    },
     "By default, Anglesite saves new and imported site packages to the Anglesite folder in iCloud Drive, falling back to `~/Sites/` when iCloud is unavailable. Override this for development or testing." : {
 
     },
     "Caption" : {
       "comment" : "Metadata inspector: the kind of the selected element, words under a picture or table."
-    },
-    "Card" : {
-
     },
     "Check it on Cloudflare" : {
 
@@ -2608,6 +2611,9 @@
     },
     "Choose a Mailbox Service…" : {
 
+    },
+    "Choose a picture of your logo, or drop it here. The themes get its colors. It isn't added to the website." : {
+      "comment" : "Theme chooser: tooltip of Match a Logo."
     },
     "Citation" : {
 
@@ -5685,6 +5691,9 @@
     "Logs…" : {
 
     },
+    "Looking for a kind of website…" : {
+      "comment" : "New Site: shown while the owner's words are read."
+    },
     "Looking for a theme…" : {
       "comment" : "Theme chooser: shown while the description is read."
     },
@@ -5746,6 +5755,9 @@
     },
     "Make Shorter" : {
       "comment" : "Block editor: suggests a shorter version of the selected text."
+    },
+    "Match a Logo…" : {
+      "comment" : "Theme chooser: button that lets the owner choose a picture of their logo, to find themes that fit it."
     },
     "Match photos to the theme" : {
       "comment" : "Design Settings: a switch. On, the theme changes the colors of photos."
@@ -7299,6 +7311,9 @@
     "quote, quotation, citation" : {
       "comment" : "Block editor / menu: other words that find Blockquote. Give the words an owner may type in your language, with commas."
     },
+    "Remove Logo" : {
+      "comment" : "Theme chooser: button that forgets the owner's logo."
+    },
     "Renew %@ automatically every year?" : {
 
     },
@@ -7730,6 +7745,9 @@
     "Same as main color" : {
 
     },
+    "Say it in your own words, such as “I tune pianos”" : {
+      "comment" : "New Site: the field under “What is your website for?”. It finds a kind of website by name or by a description."
+    },
     "Search or describe a theme, such as “an old library in green”" : {
       "comment" : "Theme chooser: the field over the pictures of the themes. It finds a theme by name or by a description."
     },
@@ -7787,6 +7805,9 @@
     "Show Help" : {
 
     },
+    "Show the themes in their own colors again" : {
+      "comment" : "Theme chooser: tooltip of the button that removes the logo."
+    },
     "Shows the phone number, and lets you make it public." : {
 
     },
@@ -7831,6 +7852,9 @@
     },
     "Street" : {
 
+    },
+    "Suggested kind of website: %@" : {
+      "comment" : "New Site: VoiceOver says it when a kind for the owner's words is found. The value is the kind's name."
     },
     "Suggested theme: %@" : {
       "comment" : "Theme chooser: VoiceOver says it when a theme for the owner's description is found. The value is the theme's name."
@@ -8851,6 +8875,9 @@
     },
     "This form can't show all of this value. Change it in the file yourself." : {
 
+    },
+    "This looks like the logo of a well-known brand, so Anglesite doesn't match a theme to it. Choose any theme below." : {
+      "comment" : "Theme chooser: shown instead of suggestions for a famous company's logo."
     },
     "This is a page of your own site. Add a link to it instead." : {
 
@@ -10224,8 +10251,8 @@
     "Will activate on next publish." : {
 
     },
-    "With the colors that you described" : {
-      "comment" : "Theme chooser: VoiceOver says it for a theme that has the colors from the owner's description."
+    "With your colors" : {
+      "comment" : "Theme chooser: VoiceOver says it for a theme that has the colors from the owner's description or logo."
     },
     "Without it, mail sent to your address doesn't arrive." : {
 
@@ -10400,6 +10427,9 @@
     },
     "Your GitHub account already has a repository with this site's name." : {
 
+    },
+    "Your logo" : {
+      "comment" : "Theme chooser: VoiceOver label of the small picture of the owner's logo."
     },
     "Your Mac doesn't have enough free space for the screening model (%@)." : {
 
