@@ -38,6 +38,7 @@ import {
 } from "./worker";
 import worker from "./worker";
 import { tagFediverseUrl } from "./utm-codes.ts";
+import { parseForms } from "../src/lib/form-fields.ts";
 import { createMicropubStore } from "@dwk/micropub";
 import { READER_SESSION_COOKIE, createReaderSessionToken } from "./reader-session.ts";
 import { normalizeReaderIdentity } from "./reader-identity.ts";
@@ -165,6 +166,74 @@ test("handleInbox: a plain form post goes back to the page with the form", async
   // Never to another site.
   expect((await post("https://other.example/contact/")).status).toBe(202);
   expect((await post("not a url")).status).toBe(202);
+});
+
+const ownerForms = parseForms([
+  {
+    id: "volunteer",
+    name: "Volunteer sign-up",
+    fields: [
+      { id: "mail", type: "email", label: "Your email", required: true },
+      { id: "help", type: "choices", label: "How do you want to help?", options: ["Beds", "Plant sale"] },
+      { id: "ok", type: "checkbox", label: "Keep my details." },
+    ],
+  },
+]);
+
+function ownerFormRequest(values: [string, string][], headers: Record<string, string> = {}): Request {
+  return new Request("https://example.com/inbox", { method: "POST", headers, body: new URLSearchParams(values) });
+}
+
+test("handleInbox: keeps the answers of a form with the owner's fields, and the same as text", async () => {
+  const kv = makeFakeKV();
+  const request = ownerFormRequest([
+    ["form", "volunteer"], ["answer-mail", "noor@example.com"], ["answer-help", "Beds"], ["answer-help", "Plant sale"],
+    ["answer-other", "not a field"],
+  ]);
+  expect((await handleInbox(request, { INBOX_KV: kv }, ownerForms)).status).toBe(202);
+  const [, staged] = [...kv.store.entries()].find(([key]) => key.startsWith("inbox:"))!;
+  expect(JSON.parse(staged)).toEqual({
+    id: expect.any(String),
+    receivedAt: expect.any(String),
+    form: "volunteer",
+    subject: "Volunteer sign-up",
+    from: "noor@example.com",
+    message: "Your email\nnoor@example.com\n\nHow do you want to help?\nBeds, Plant sale\n\nKeep my details.\nNo",
+    answers: [
+      { field: "mail", label: "Your email", value: "noor@example.com" },
+      { field: "help", label: "How do you want to help?", value: ["Beds", "Plant sale"] },
+      { field: "ok", label: "Keep my details.", value: false },
+    ],
+  });
+});
+
+test("handleInbox: refuses answers that the owner's form can't have, and says which", async () => {
+  for (const [values, words] of [
+    [[["form", "volunteer"]], "Your email"],
+    [[["form", "volunteer"], ["answer-mail", "a@example.com"], ["answer-help", "Money"]], "How do you want to help?"],
+    [[["form", "gone"], ["answer-mail", "a@example.com"]], "isn't on the site"],
+  ] as [[string, string][], string][]) {
+    const kv = makeFakeKV();
+    const response = await handleInbox(ownerFormRequest(values), { INBOX_KV: kv }, ownerForms);
+    expect(response.status).toBe(400);
+    expect(await response.text()).toContain(words);
+    expect([...kv.store.keys()].some((key) => key.startsWith("inbox:"))).toBe(false);
+  }
+});
+
+test("handleInbox: a plain post of an owner's form goes back to that form's thank-you line", async () => {
+  const headers = { "Sec-Fetch-Mode": "navigate", Referer: "https://example.com/volunteer/" };
+  const answers: [string, string][] = [["form", "volunteer"], ["answer-mail", "a@example.com"]];
+  for (const [values, hash] of [
+    [answers, "form-volunteer-sent"],
+    // A bot can't tell that it was caught, and can't choose what is in the address.
+    [[...answers, ["website", "x"]], "form-volunteer-sent"],
+    [[["form", "a/b"], ["website", "x"]], "contact-sent"],
+  ] as [[string, string][], string][]) {
+    const response = await handleInbox(ownerFormRequest(values, headers), { INBOX_KV: makeFakeKV() }, ownerForms);
+    expect(response.status).toBe(303);
+    expect(response.headers.get("Location")).toBe(`https://example.com/volunteer/#${hash}`);
+  }
 });
 
 test("handleInbox: rejects a non-POST method", async () => {

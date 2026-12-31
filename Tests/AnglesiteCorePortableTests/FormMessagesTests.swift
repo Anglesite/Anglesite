@@ -108,6 +108,29 @@ struct FormMessagesTests {
         }
     }
 
+    @Test("the answers to an owner's form stay as the Worker wrote them")
+    func ownerFormAnswers() async throws {
+        try await Self.withSite { config, _ in
+            let staged = Data(#"""
+                {"id": "a1", "receivedAt": "2026-12-30T10:00:00Z", "form": "volunteer", "subject": "Volunteer sign-up",
+                 "from": "noor@example.com", "message": "How do you want to help?\nBeds", "answers": [
+                    {"field": "mail", "label": "Your email", "value": "noor@example.com"},
+                    {"field": "help", "label": "How do you want to help?", "value": ["Beds"]},
+                    {"field": "ok", "label": "Keep my details.", "value": false}]}
+                """#.utf8)
+            let message = try JSONDecoder().decode(InboxKVClient.Submission.self, from: staged)
+            #expect(message.form == "volunteer")
+            #expect(message.answers == [
+                FormAnswer(field: "mail", label: "Your email", value: .text("noor@example.com")),
+                FormAnswer(field: "help", label: "How do you want to help?", value: .choices(["Beds"])),
+                FormAnswer(field: "ok", label: "Keep my details.", value: .checked(false)),
+            ])
+            let store = FormMessageStore(configDirectory: config)
+            try store.save(message)
+            #expect(store.messages() == [message])
+        }
+    }
+
     @Test("an id can't name a file in another folder", arguments: ["../../Source/index", "/etc/x", "..", "", "a\\b", "é"])
     func unsafeID(id: String) async throws {
         try await Self.withSite { config, source in

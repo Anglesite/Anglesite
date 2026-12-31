@@ -241,6 +241,11 @@ struct EmDashBuildMigrationTests {
             #expect(!report.failedPaths.contains(path))
         }
         #expect(report.otherTouchedPaths.contains("package.json"))
+        // The Worker code that comes with the sync imports the owner's lists (#2946).
+        for path in StaticSiteWorker.dataFiles {
+            #expect(report.otherTouchedPaths.contains(path))
+            #expect(try String(contentsOf: site.sourceURL.appendingPathComponent(path), encoding: .utf8) == "[]\n")
+        }
         let scripts = try Self.scripts(String(contentsOf: site.sourceURL.appendingPathComponent("package.json"), encoding: .utf8))
         for change in EmDashBuildMigration.scriptChanges {
             #expect(scripts[change.name] == change.new)

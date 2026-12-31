@@ -45,7 +45,7 @@ public enum StaticSiteWorker {
               let settings = read(tsconfigPath, in: sourceDirectory)
         else { return false }
         return excludesWorker(settings) && writesWorkerImports(package)
-            && FileManager.default.fileExists(atPath: sourceDirectory.appendingPathComponent(utmCodesPath).path)
+            && dataFiles.allSatisfy { FileManager.default.fileExists(atPath: sourceDirectory.appendingPathComponent($0).path) }
     }
 
     /// What stops today's Worker code in this site, once `offers` are in its `package.json`.
@@ -79,17 +79,27 @@ public enum StaticSiteWorker {
         try update(tsconfigPath, excludingWorker)
         try update(packagePath, writingWorkerImports)
         try update(".gitignore") { EmDashBuildMigration.addingIgnoreEntries(ignoreEntries, to: $0) }
-        // The owner's campaign list, which the Worker imports. A site from before it has none.
-        let campaigns = sourceDirectory.appendingPathComponent(utmCodesPath)
-        if !FileManager.default.fileExists(atPath: campaigns.path) {
-            try "[]\n".write(to: campaigns, atomically: true, encoding: .utf8)
-            changed.append(utmCodesPath)
+        try addDataFiles(sourceDirectory: sourceDirectory, changed: &changed)
+    }
+
+    /// Adds each of the ``dataFiles`` that the site doesn't have, as an empty list. A site from before
+    /// such a file has none, and the Worker's code imports it. An EmDash site needs this too: its
+    /// Worker code is always the app's.
+    /// - Throws: When a file can't be written.
+    static func addDataFiles(sourceDirectory: URL, changed: inout [String]) throws {
+        for path in dataFiles {
+            let file = sourceDirectory.appendingPathComponent(path)
+            guard !FileManager.default.fileExists(atPath: file.path) else { continue }
+            try "[]\n".write(to: file, atomically: true, encoding: .utf8)
+            changed.append(path)
         }
     }
 
+    /// The owner's own lists that the Worker imports: the campaigns, and the forms (#2946).
+    static let dataFiles = ["utm-codes.json", "forms.json"]
+
     private static let packagePath = "package.json"
     private static let tsconfigPath = "tsconfig.json"
-    private static let utmCodesPath = "utm-codes.json"
 
     private static func read(_ path: String, in directory: URL) -> String? {
         try? String(contentsOf: directory.appendingPathComponent(path), encoding: .utf8)

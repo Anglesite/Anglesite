@@ -29,5 +29,9 @@ Anglesite moves it to your Mac.
 The **Contact Form** integration turns this on for you when you choose **Your site (Cloudflare)**:
 it adds a `/contact` page whose form posts to `/inbox`.
 
+A form with your own questions is in `forms.json`, and the **Form** block puts it on a page. Its
+answers come to the same place. The Worker checks each answer against `forms.json`, so a form
+receives messages only after you publish the site.
+
 If you'd rather not provision Cloudflare resources for this site, choose another option in the
 Contact Form integration, such as a plain email link.
