@@ -151,7 +151,7 @@ async function consentPage(
     "Allow this app to read posts?",
     `<p><strong>${escapeHTML(new URL(request.clientId).host)}</strong> wants to read the posts that ${escapeHTML(new URL(httpRequest.url).host)} shares with contacts.</p>
 <p>You're signed in as ${escapeHTML(me)}. The app can read posts for 30 days. It can't change anything.</p>
-<p><a href="${escapeHTML(approve.pathname + approve.search)}">Allow</a></p>
+<p><a class="button" href="${escapeHTML(approve.pathname + approve.search)}">Allow</a></p>
 <p>If you didn't start this, close this page.</p>`,
     200,
   );

@@ -1,0 +1,338 @@
+/* Mata Nero: black glass and dark metal with a blue and red glow, from 2007.
+   Website ▸ Apply a Theme… replaces this file, so put your own rules in global.css.
+
+   Colors, fonts and sizes are the values in global.css, and light and dark mode come with them. The
+   first line below makes each rule stronger than the same one in global.css or in a component. */
+:root:root body {
+  --look-glow: oklch(from var(--color-link) 0.74 0.15 h);
+  --look-hot: oklch(from var(--color-accent) 0.64 0.21 h);
+  --look-field: color-mix(in oklab, var(--color-text) 8%, var(--color-background));
+  --look-edge: color-mix(in oklab, var(--color-text) 24%, transparent);
+  --look-glass: linear-gradient(#ffffffe0, #ffffff70 49%, transparent 50%), var(--color-surface);
+  --look-line: linear-gradient(90deg, var(--look-glow), var(--look-hot), transparent);
+  --look-light: -14px 10px 44px -16px var(--look-glow), 14px 10px 44px -16px var(--look-hot);
+  --look-stage: linear-gradient(100deg, #ffffff26, #ffffff08 32%, transparent 32.2%), #05070a;
+  --look-gutter: max(var(--spacing-unit) * 6, 50vw - var(--content-width, 72rem) / 2 + var(--spacing-unit) * 6);
+  overflow-x: clip;
+  background: linear-gradient(var(--color-background), var(--look-field) 56rem);
+
+  @media (prefers-color-scheme: dark) {
+    --look-field: color-mix(in oklab, var(--color-text) 4%, var(--color-background));
+    --look-glass: linear-gradient(#ffffff24, #ffffff0d 49%, transparent 50%), var(--color-surface);
+    background:
+      radial-gradient(56rem 39rem at 12% 16rem, color-mix(in oklab, var(--look-glow) 17%, transparent), transparent),
+      radial-gradient(56rem 39rem at 90% 26rem, color-mix(in oklab, var(--look-hot) 15%, transparent), transparent),
+      var(--color-background);
+  }
+
+  h1,
+  h2,
+  h3 {
+    font-weight: 600;
+    text-wrap: balance;
+  }
+
+  /* A long word, such as "Photographers", fits on a small phone. */
+  h1 {
+    font-size: min(var(--font-size-h1, 2em), calc((100vw - 4rem) / 6.8));
+    overflow-wrap: break-word;
+    letter-spacing: -0.02em;
+    line-height: 1.12;
+  }
+
+  .site-header {
+    background: var(--look-glass);
+    border-block-end: 1px solid var(--look-glow);
+    box-shadow: 0 4px 20px color-mix(in oklab, var(--look-glow) 38%, transparent);
+
+    &::after {
+      content: none;
+    }
+
+    .site-header-inner .site-header-name {
+      font-weight: 600;
+      font-size: 1.15rem;
+      letter-spacing: 0.06em;
+      text-transform: uppercase;
+    }
+
+    nav a {
+      color: var(--color-text);
+      font-family: var(--font-body);
+    }
+  }
+
+  /* The sign on the wall becomes a dark, glossy thing in a ring of light. It is on black glass, in light mode too. */
+  .neon-sign {
+    width: min(100%, 38rem);
+    height: clamp(16rem, 60vw, 30rem);
+    margin: 1.5rem auto 0;
+    padding: 1.25rem 1rem;
+    border: 1px solid #39404b;
+    border-radius: 0.5rem;
+    box-shadow: var(--look-light);
+    background:
+      url("/images/theme/matanero.svg") center / contain no-repeat content-box,
+      var(--look-stage);
+
+    @media (prefers-color-scheme: dark) {
+      border-color: transparent;
+      background: url("/images/theme/matanero.svg") center / contain no-repeat content-box;
+      box-shadow: none;
+    }
+
+    svg {
+      display: none;
+    }
+
+    &::after {
+      content: none;
+    }
+  }
+
+  .neon-sign + .hero {
+    padding-block-start: 2.5rem;
+  }
+
+  main:has(> .hero:first-child > .hero-image) {
+    padding-block-start: 0;
+  }
+
+  .hero:has(> .hero-image) {
+    padding-block: 2.5rem;
+  }
+
+  .hero-image {
+    position: relative;
+    isolation: isolate;
+    overflow: clip;
+    border: 1px solid #39404b;
+    border-radius: 0.5rem;
+    background: #05070a;
+    box-shadow: var(--look-light);
+
+    img {
+      aspect-ratio: 1.2;
+      border-radius: 0;
+    }
+  }
+
+  .hero-image:not(:where(.true-colors, .true-colors *, :has(.true-colors))) {
+    img {
+      filter: grayscale(0.55) contrast(1.28) brightness(0.9) saturate(1.5);
+
+      @media (prefers-color-scheme: dark) {
+        filter: grayscale(0.55) contrast(1.28) brightness(0.8) saturate(1.5);
+      }
+    }
+
+    &::before {
+      content: "";
+      position: absolute;
+      inset: 0;
+      z-index: 1;
+      background: #dcecff;
+      mix-blend-mode: multiply;
+      pointer-events: none;
+    }
+
+    &::after {
+      content: "";
+      position: absolute;
+      inset: 0;
+      z-index: 1;
+      background: #071222;
+      mix-blend-mode: lighten;
+      pointer-events: none;
+    }
+  }
+
+  /* A line of light stands under each heading. */
+  :is(main, .section, .e-content) > h2 {
+    padding-block-end: 0.6rem;
+    background: var(--look-line) bottom / 100% 2px no-repeat;
+  }
+
+  :is(.card, .embed-card, .blog-posts li) {
+    border: 1px solid var(--look-edge);
+    border-radius: 0.375rem;
+    background: var(--look-glass);
+    box-shadow: 0 14px 24px -18px #000;
+  }
+
+  .card {
+    position: relative;
+    padding: 1.5rem;
+
+    &::after {
+      content: "";
+      position: absolute;
+      inset: auto 14% -1px;
+      height: 2px;
+      background: linear-gradient(90deg, transparent, var(--look-glow), var(--look-hot), transparent);
+      pointer-events: none;
+    }
+  }
+
+  .card-image {
+    inline-size: calc(100% + 3rem);
+    max-inline-size: none;
+    margin: -1.5rem -1.5rem 0;
+    aspect-ratio: 16 / 9;
+    object-fit: cover;
+  }
+
+  .under-construction img {
+    border-radius: 0.375rem;
+  }
+
+  .call-to-action {
+    padding: 2rem clamp(1.4rem, 4vw, 2.25rem);
+    border: 1px solid var(--look-edge);
+    border-radius: 0.5rem;
+    background: var(--look-glass);
+    box-shadow: var(--look-light);
+  }
+
+  :is(.button, .booking-button, .buy-button, .paddle-checkout-button, .newsletter-form button, .contact-form button) {
+    padding: 0.9rem 1.6rem;
+    border: 0;
+    border-radius: 0.45rem;
+    background: var(--color-link);
+    color: var(--color-background);
+    font: 700 1rem var(--font-body);
+    text-decoration: none;
+    cursor: pointer;
+    border: 1px solid #0006;
+    background-image: linear-gradient(#ffffff80, #ffffff26 26%, transparent 34%);
+    box-shadow:
+      inset 0 0 0 1px #ffffff40,
+      0 0 18px color-mix(in oklab, var(--look-glow) 60%, transparent);
+  }
+
+  :is(.site-identity, .site-rights) {
+    width: 100%;
+    max-width: var(--content-width, 72rem);
+    margin-inline: auto;
+    padding: 1.25rem calc(var(--spacing-unit) * 6);
+    color: var(--color-text-muted);
+  }
+
+  main + :is(.site-identity, .site-rights) {
+    max-width: none;
+    padding-inline: var(--look-gutter);
+    border-block-start: 1px solid var(--look-edge);
+  }
+
+  /* On a wide window, the first screen is a stage: the title at the left, the picture in the middle, the first step at the right.
+     The other looks start at 56.25rem. Three columns are too narrow there, so this one starts at 62.5rem. */
+  @media (min-width: 62.5rem) {
+    main:has(> .neon-sign:first-child) {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr);
+      align-content: start;
+
+      > :is(.neon-sign, .hero) {
+        grid-area: 1 / 1;
+      }
+    }
+
+    .neon-sign {
+      justify-self: center;
+      width: 40%;
+      height: auto;
+      min-height: 26rem;
+      margin: 2.5rem 0;
+      margin-inline-start: 5%;
+    }
+
+    :is(.neon-sign + .hero, .hero:has(> .hero-image)) {
+      display: grid;
+      grid-template: minmax(0, 1fr) auto auto auto minmax(0, 1fr) / minmax(0, 1fr) minmax(0, 1.35fr) minmax(0, 0.86fr);
+      gap: 0 2.1rem;
+      padding-block: 2.5rem;
+      text-align: start;
+    }
+
+    .neon-sign + .hero > *,
+    .hero:has(> .hero-image) > .hero-text > * {
+      grid-column: 3;
+      margin: 0;
+    }
+
+    .neon-sign + .hero > h1,
+    .hero:has(> .hero-image) > .hero-text > h1 {
+      grid-area: 1 / 1 / -1 / 2;
+      align-self: center;
+      font-size: min(var(--font-size-h1, 2em), 3.1vw, 2.7rem);
+    }
+
+    :is(.neon-sign + .hero, .hero:has(> .hero-image) > .hero-text) > h1 + p {
+      grid-row: 2;
+    }
+
+    :is(.neon-sign + .hero, .hero:has(> .hero-image) > .hero-text) > h1 + p + p {
+      grid-row: 3;
+      margin-block-start: 1.4rem;
+    }
+
+    .hero:has(> .hero-image) > .hero-text {
+      display: contents;
+    }
+
+    .hero:has(> .hero-image) > .hero-image {
+      grid-area: 1 / 2 / -1 / 3;
+      align-self: center;
+
+      img {
+        aspect-ratio: 1;
+      }
+    }
+
+    /* The cards stand edge to edge, like the keys of a machine. The last row is always full. */
+    .card-grid {
+      grid-template-columns: repeat(6, minmax(0, 1fr));
+      gap: 3px;
+    }
+
+    .card-grid > .card {
+      grid-column: span 2;
+      padding: 1.6rem 1.5rem;
+
+      &:nth-child(3n + 1):last-child {
+        grid-column: 1 / -1;
+      }
+
+      &:nth-child(3n + 1):nth-last-child(2),
+      &:nth-child(3n + 2):last-child {
+        grid-column: span 3;
+      }
+    }
+
+    .card-grid:has(> :nth-child(4):last-child) > .card.card {
+      grid-column: span 3;
+    }
+
+    /* The hours and the last step stand side by side. */
+    main:has(> .section > dl.visit):has(> .section + .call-to-action) {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      column-gap: 2.5rem;
+      align-content: start;
+      align-items: start;
+
+      > * {
+        grid-column: 1 / -1;
+        min-width: 0;
+      }
+
+      > .section:has(> dl.visit):has(+ .call-to-action) {
+        grid-column: 1;
+
+        + .call-to-action {
+          grid-column: 2;
+        }
+      }
+    }
+  }
+}
