@@ -2281,6 +2281,8 @@ struct SiteWindow: View {
                 contacts: model.social.contacts,
                 candidateFollowerURLs: { await model.social.candidateFollowerURLsForContactsMatching() }
             )
+        case .formMessages:
+            FormMessagesView(model: model.social.formMessages)
         case .preview:
             previewPane(for: site)
         }

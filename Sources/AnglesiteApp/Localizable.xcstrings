@@ -362,6 +362,9 @@
         }
       }
     },
+    "^[%lld message](inflect: true)" : {
+
+    },
     "%lld of %lld" : {
       "localizations" : {
         "en" : {
@@ -1403,6 +1406,9 @@
 
     },
     "Anglesite couldn't get your site's Agent Readiness score from Cloudflare." : {
+
+    },
+    "Anglesite couldn't get new messages from Cloudflare. They are safe there. Try again later." : {
 
     },
     "Anglesite couldn't give the links their own addresses back." : {
@@ -2770,6 +2776,9 @@
     "Check for Reports" : {
 
     },
+    "Check for New Messages" : {
+
+    },
     "Check my writing for plain quotes before publishing" : {
 
     },
@@ -3594,6 +3603,9 @@
     "Couldn't Delete the Item" : {
 
     },
+    "Couldn't Delete the Message" : {
+
+    },
     "Couldn't Dismiss the Report" : {
 
     },
@@ -3929,6 +3941,12 @@
 
     },
     "Delete the empty repository on GitHub, then try again." : {
+
+    },
+    "Delete the message from %@" : {
+
+    },
+    "Delete this message?" : {
 
     },
     "Deleted Text" : {
@@ -4598,6 +4616,12 @@
 
     },
     "Format" : {
+
+    },
+    "Form Messages…" : {
+
+    },
+    "Form Messages" : {
 
     },
     "Forward" : {
@@ -6181,6 +6205,9 @@
     "No kind of website matches your search. Try another word, or start with a blank website." : {
 
     },
+    "No Messages" : {
+
+    },
     "Nobody can open this draft, because it has no link." : {
 
     },
@@ -6586,7 +6613,7 @@
     "Optional" : {
 
     },
-    "Optional — also sends each submission to this address by email. Leave blank to keep submissions only in your site's inbox." : {
+    "Optional — also sends each submission to this address by email. Leave blank to keep submissions only in Form Messages." : {
 
     },
     "Optional: tls-reports@example.com" : {
@@ -7418,6 +7445,12 @@
     "Replies" : {
 
     },
+    "Reply…" : {
+
+    },
+    "Reply to %@" : {
+
+    },
     "Reported by %@" : {
 
     },
@@ -8221,6 +8254,9 @@
     "Sign in to Cloudflare so Anglesite can find your EmDash sites." : {
 
     },
+    "Sign in to Cloudflare in Settings to get new messages." : {
+
+    },
     "Sign in to read your feeds" : {
 
     },
@@ -8383,6 +8419,9 @@
           }
         }
       }
+    },
+    "Some messages couldn't be saved on this Mac. They are safe on Cloudflare. Try again later." : {
+
     },
     "Some of this site's files are missing. Double-click for what to do." : {
 
@@ -8938,6 +8977,9 @@
     "The move is finished" : {
 
     },
+    "The message is still here. Try again." : {
+
+    },
     "The new title is saved on the site itself." : {
 
     },
@@ -9041,6 +9083,9 @@
 
     },
     "There are no editable website details." : {
+
+    },
+    "There is no other copy, so you can't get it back." : {
 
     },
     "These accounts haven't accepted yet" : {
@@ -9942,6 +9987,9 @@
 
     },
     "When a Worker on your site runs into an error in its own code, Anglesite reports it to the Worker's authors so they can fix it. The report is public and contains only the kind of error and where in the Worker's code it happened. The error text, your visitors' requests, and your site's address are never sent. You can turn this off at any time; it stops with your next publish." : {
+
+    },
+    "When a visitor sends the form on your published site, the message comes here. It stays private and never goes into your site's files." : {
 
     },
     "When an AI assistant asks for a page, Cloudflare serves it a markdown version instead of the full HTML — a fraction of the tokens your full page costs. Human visitors see no change. Takes effect on your next deploy to a custom domain." : {
