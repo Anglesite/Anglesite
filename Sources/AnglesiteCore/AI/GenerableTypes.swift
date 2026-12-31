@@ -6,7 +6,7 @@ import Foundation
 import FoundationModels
 
 /// The kind of mutation a ``GeneratedEditCommand`` performs. The cases correspond 1:1 to
-/// `EditMessage.Op` (see `EditMessage.swift`) — the operation vocabulary of the app's edit
+/// `EditMessage.Op` (see `EditMessage.swift`), except ``setStyle`` — the operation vocabulary of the app's edit
 /// pipeline (string forms `replace-text`, `replace-attr`, `replace-image-src`,
 /// `apply-instruction`) — so a generated command maps onto a real edit without re-deriving the op.
 ///
@@ -22,6 +22,9 @@ public enum EditOperation: Equatable, Sendable {
     case replaceImageSrc
     /// Forward a natural-language edit to the plugin to resolve (`"apply-instruction"`).
     case applyInstruction
+    /// Set one CSS declaration of the element the owner selected. Only for that element, so it has
+    /// no `EditMessage.Op`: the block editor makes the change.
+    case setStyle
 }
 
 /// A structured edit the on-device model proposes for a single element. Consumed by
@@ -35,16 +38,16 @@ public struct GeneratedEditCommand: Equatable, Sendable {
     /// CSS selector identifying the target element, in the same form the edit overlay and
     /// `IntentEditBridge` use — so the generated command plugs into the existing edit pipeline
     /// without translation.
-    @Guide(description: "CSS selector or element reference identifying what to edit, e.g. 'h1' or 'p:nth-of-type(2)'.")
+    @Guide(description: "CSS selector or element reference identifying what to edit, e.g. 'h1' or 'p:nth-of-type(2)'. Use 'selected' for the element the owner has selected.")
     public var selector: String
 
     /// Which kind of mutation to perform; determines how ``value`` is interpreted.
-    @Guide(description: "The kind of edit: replaceText sets element text, replaceAttr sets an attribute, replaceImageSrc swaps an image source, applyInstruction forwards a natural-language change to the plugin.")
+    @Guide(description: "The kind of edit: replaceText sets element text, replaceAttr sets an attribute, replaceImageSrc swaps an image source, setStyle sets a color, size or other CSS property of the selected element, applyInstruction forwards a natural-language change to the plugin.")
     public var operation: EditOperation
 
     /// The edit's payload, interpreted per ``operation``: replacement text, attribute value,
     /// image source, or a natural-language instruction.
-    @Guide(description: "The replacement text, attribute value, image source, or natural-language instruction to apply, appropriate to the operation.")
+    @Guide(description: "The replacement text, attribute as name=value (alt=A red bicycle), style as property: value (color: blue), image source, or natural-language instruction to apply, appropriate to the operation.")
     public var value: String
 
     /// One-sentence rationale surfaced to the user *before* the edit applies — generated edits

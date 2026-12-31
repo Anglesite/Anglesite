@@ -94,7 +94,7 @@ public struct ApplyEditTool: Tool, Sendable {
     public let name = ApplyEditTool.toolName
     /// `Tool` conformance: the prompt-visible description the on-device model reads to decide
     /// when (and how) to invoke this tool — instructions to the model, not UI copy.
-    public let description = "Apply a structured text or attribute edit to a specific element in a page's source file. Provide the source file path, an element selector (or a simple tag like h1), the operation kind, and the replacement value. Images can't be replaced this way."
+    public let description = "Apply a structured text or attribute edit to a specific element in a page's source file. Provide the source file path, an element selector (or a simple tag like h1), the operation kind, and the replacement value. Use the selector 'selected' for the element the owner has selected. Images can't be replaced this way."
 
     private let bridge: IntentEditBridge
     private let siteID: String
@@ -102,8 +102,32 @@ public struct ApplyEditTool: Tool, Sendable {
     /// taken from `AssistantContext.selectedElementSelector`. Preferred over a model-supplied
     /// selector because it's a real, resolved selector rather than a guess.
     private let contextSelector: JSONValue?
+    /// The chat turn's selected element and the editor it is in. `nil` outside chat.
+    private let selection: Selection?
     /// Shows the edit to the owner before it runs (#2318). `nil` applies directly (Siri, tests).
     private let reviewer: AssistantProposalReviewer?
+
+    /// Where the tool finds the element that the owner selected when they sent the message, and the
+    /// block editor that changes it. An edit through the editor names the block itself, so it can't
+    /// land on another element with the same words, as a search in the page's source can.
+    public struct Selection: Sendable {
+        let turn: AssistantTurnSelection
+        let siteDirectory: URL
+        let access: @Sendable () async -> (any WYSIWYGBlockTextAccess)?
+
+        /// - Parameters:
+        ///   - turn: The element that the running chat turn is about.
+        ///   - siteDirectory: The site's `Source/` directory.
+        ///   - access: The block editor that is open now, if any.
+        public init(
+            turn: AssistantTurnSelection, siteDirectory: URL,
+            access: @escaping @Sendable () async -> (any WYSIWYGBlockTextAccess)?
+        ) {
+            self.turn = turn
+            self.siteDirectory = siteDirectory
+            self.access = access
+        }
+    }
 
     /// A tool instance is scoped to one site and one selection snapshot: pass the overlay's
     /// resolved `ElementInfo` as `contextSelector` (or `nil` when nothing is selected) at
@@ -111,11 +135,13 @@ public struct ApplyEditTool: Tool, Sendable {
     /// model-generated arguments.
     public init(
         bridge: IntentEditBridge, siteID: String, contextSelector: JSONValue?,
+        selection: Selection? = nil,
         reviewer: AssistantProposalReviewer? = nil
     ) {
         self.bridge = bridge
         self.siteID = siteID
         self.contextSelector = contextSelector
+        self.selection = selection
         self.reviewer = reviewer
     }
 
@@ -127,6 +153,19 @@ public struct ApplyEditTool: Tool, Sendable {
         // #2407: an edit the sidecar can never apply gets no card and no round trip.
         if let refusal = ApplyEditSnapshot.refusalBeforeSending(op: Self.opString(for: arguments.operation)) {
             return refusal
+        }
+        if let selection {
+            if let element = selection.turn.current {
+                if SelectedElementEdit.targets(element, selector: arguments.selector, filePath: arguments.filePath) {
+                    return await edit(element, in: selection, arguments: arguments)
+                }
+            } else if SelectedElementEdit.selectors.contains(arguments.selector.lowercased()) {
+                return RewriteBlockReply.confirmation(for: .nothingSelected)
+            }
+        }
+        if arguments.operation == .setStyle {
+            return "I can set a style only on the element that the owner has selected. "
+                + "Ask them to select it, or use the selector 'selected' if they did. Nothing was changed."
         }
         guard let selector = resolveSelector(arguments.selector) else {
             return "Couldn't identify which element to edit — select one in the preview, or name a simple tag like h1."
@@ -204,6 +243,78 @@ public struct ApplyEditTool: Tool, Sendable {
         return Self.replyText(for: reply, filePath: arguments.filePath)
     }
 
+    /// Changes the selected element through the block editor, after the owner accepts the card.
+    private func edit(
+        _ element: SelectedElement, in selection: Selection, arguments: GeneratedEditCommand
+    ) async -> String {
+        guard element.editor == .page else { return SelectedElementReply.inComponentEditor }
+        let parse: @Sendable (String) -> SelectedElementEdit?
+        let refusal: String
+        switch arguments.operation {
+        case .replaceText, .applyInstruction, .replaceImageSrc:
+            // An instruction can't run here: the writing tool has the model that follows one.
+            guard arguments.operation == .replaceText else {
+                return "Use rewriteBlock to change the words of the selected element, or setStyle for its look. Nothing was changed."
+            }
+            parse = { .text($0) }
+            refusal = SelectedElementReply.noText
+        case .replaceAttr:
+            parse = { SelectedElementEdit.attribute(from: $0) }
+            refusal = SelectedElementReply.badAttribute
+        case .setStyle:
+            guard element.isPlainElement else { return SelectedElementReply.componentStyle }
+            parse = { SelectedElementEdit.style(from: $0) }
+            refusal = SelectedElementReply.badStyle
+        }
+        guard parse(arguments.value) != nil else { return refusal }
+        guard let access = await selection.access() else { return SelectedElementReply.canvasNotOpen }
+        let turn = selection.turn
+        guard turn.isKnown(element, onPage: await access.element(element.id)) else { return SelectedElementReply.changed }
+        if case .attribute(let name, _)? = parse(arguments.value),
+           await !access.canSetAttribute(blockId: element.id, name: name) {
+            return SelectedElementReply.dynamicAttribute
+        }
+        if arguments.operation == .setStyle, await !access.canSetAttribute(blockId: element.id, name: "class") {
+            return SelectedElementReply.dynamicAttribute
+        }
+        var kind = AssistantProposal.Kind.pageEdit(Self.pageChange(for: arguments.operation))
+        if arguments.operation == .replaceText {
+            guard let original = await access.blockText(element.id) else { return SelectedElementReply.noText }
+            kind = .blockRewrite(original: original)
+        }
+        // The block editor takes a new phone number for one that the owner typed, and lets it publish.
+        // A number that the model wrote waits for the owner's word (`PublicPhoneNumbers`).
+        let current = [element.text ?? ""] + element.attributes.map(\.value)
+        PublicPhoneNumbers(sourceDirectory: selection.siteDirectory)
+            .noteSuggestion(arguments.value, for: current.joined(separator: "\n"))
+
+        let apply: @Sendable (String) async -> Bool = { chosen in
+            // The card can wait a long time, so look at the page again.
+            guard let change = parse(chosen), turn.isKnown(element, onPage: await access.element(element.id)) else { return false }
+            let landed = switch change {
+            case .text(let text): await access.submitRewrite(blockId: element.id, newText: text)
+            case .attribute(let name, let value):
+                await access.submitAttribute(blockId: element.id, name: name, value: value)
+            case .style(let property, let value):
+                await access.submitStyle(blockId: element.id, property: property, value: value)
+            }
+            if landed { turn.didChange(to: await access.element(element.id)) }
+            return landed
+        }
+        guard let reviewer else {
+            return await apply(arguments.value) ? SelectedElementReply.applied : SelectedElementReply.failed
+        }
+        // Text and attributes register their own ⌘Z step in the block editor. A style is two edits of
+        // the page's file, so the file's snapshot makes them one step.
+        let proposal = AssistantProposal(
+            kind: kind, text: arguments.value, filePaths: arguments.operation == .setStyle ? [element.file] : [])
+        switch await reviewer(proposal, apply) {
+        case .applied: return SelectedElementReply.applied
+        case .failed: return SelectedElementReply.failed
+        case .dismissed: return SelectedElementReply.dismissed
+        }
+    }
+
     /// The model-facing sentence for an edit reply.
     private static func replyText(for reply: EditReply, filePath: String) -> String {
         switch reply.status {
@@ -255,7 +366,7 @@ public struct ApplyEditTool: Tool, Sendable {
     private static func requiresCurrentText(_ op: EditOperation) -> Bool {
         switch op {
         case .replaceText, .replaceAttr, .replaceImageSrc: return true
-        case .applyInstruction: return false
+        case .applyInstruction, .setStyle: return false
         }
     }
 
@@ -266,6 +377,7 @@ public struct ApplyEditTool: Tool, Sendable {
         case .replaceAttr: return .setting
         case .replaceImageSrc: return .image
         case .applyInstruction: return .instruction
+        case .setStyle: return .style
         }
     }
 
@@ -282,6 +394,8 @@ public struct ApplyEditTool: Tool, Sendable {
         case .replaceAttr: return EditMessage.Op.replaceAttr
         case .replaceImageSrc: return EditMessage.Op.replaceImageSrc
         case .applyInstruction: return EditMessage.Op.applyInstruction
+        // Never sent as this op: `call` sends a style through the block editor, or refuses it.
+        case .setStyle: return "edit-style"
         }
     }
 }

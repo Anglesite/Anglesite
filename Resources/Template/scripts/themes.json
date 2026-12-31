@@ -1111,6 +1111,62 @@
     }
   },
   {
+    "id": "matanero",
+    "displayName": "Mata Nero",
+    "description": "Black glass and dark metal with a blue and red glow",
+    "bestFor": [
+      "technology",
+      "games",
+      "cars",
+      "2000s"
+    ],
+    "group": "millennium",
+    "thumbnail": "looks/thumbnails/matanero.webp",
+    "thumbnailDark": "looks/thumbnails/matanero-dark.webp",
+    "look": "looks/matanero.css",
+    "fonts": [
+      {
+        "family": "Oxanium",
+        "weight": "200 800",
+        "file": "public/fonts/Oxanium.woff2",
+        "license": "public/fonts/Oxanium-OFL.txt"
+      },
+      {
+        "family": "Exo 2",
+        "weight": "400 700",
+        "file": "public/fonts/Exo2.woff2",
+        "license": "public/fonts/Exo2-OFL.txt"
+      }
+    ],
+    "images": [
+      "public/images/theme/matanero.svg"
+    ],
+    "vars": {
+      "color-primary": "#0b5cad",
+      "color-accent": "#b3201a",
+      "color-background": "#e6e9ee",
+      "color-surface": "#f7f8fa",
+      "color-text": "#0c0f14",
+      "color-text-muted": "#434c59",
+      "color-link-dark": "#6cc4ff",
+      "dark-color-primary": "#6cc4ff",
+      "dark-color-accent": "#ff7d7d",
+      "dark-color-background": "#05070a",
+      "dark-color-surface": "#13171e",
+      "dark-color-text": "#f2f6fb",
+      "dark-color-text-muted": "#b3bfce",
+      "font-heading": "Oxanium, system-ui, -apple-system, sans-serif",
+      "font-body": "'Exo 2', system-ui, -apple-system, sans-serif",
+      "radius-sm": "0.3rem",
+      "radius-md": "0.45rem",
+      "radius-lg": "0.5rem",
+      "font-size-body": "1.0625rem",
+      "font-size-h1": "clamp(2rem, 1.22rem + 3.11vw, 3.4rem)",
+      "font-size-h2": "clamp(1.4rem, 1.01rem + 1.56vw, 2.1rem)",
+      "content-width": "70rem"
+    }
+  },
+  {
     "id": "webcore",
     "displayName": "Webcore",
     "description": "Desktop windows, pop-ups and pixels in dreamy colors",

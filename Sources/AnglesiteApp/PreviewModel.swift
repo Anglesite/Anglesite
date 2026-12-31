@@ -34,7 +34,8 @@ final class PreviewModel {
     var isUpdatingDependencies = false
 
     /// The page route the preview should show, set by `navigate(toRoute:)` (e.g. from
-    /// `PreviewSiteIntent`). `nil` means the site root. Persisted, not consumed, so a dev-server
+    /// `PreviewSiteIntent`), or by `follow(toRoute:)` when the owner goes to a page in the preview
+    /// itself. `nil` means the site root. Persisted, not consumed, so a dev-server
     /// restart that rebinds the port re-derives the target against the new base URL.
     private(set) var activeRoute: String?
 
@@ -121,6 +122,23 @@ final class PreviewModel {
     /// .path` so the comparison is against what was *asked for*, independent of how the sidecar
     /// spells the path in its reply. `nil` while no canvas is mounted.
     private(set) var editModePath: String?
+
+    /// The page that the preview shows, after its load finished. It differs from ``activeRoute`` when
+    /// the owner followed a link in the page, and from ``editModePath`` while the canvas for the page
+    /// is still on its way, or when the page can't be edited.
+    struct ShownPage: Equatable {
+        let route: String
+        /// The page's file, relative to `Source/`, as `PageSourcePath` resolved it.
+        let sourcePath: String
+    }
+
+    private(set) var shownPage: ShownPage?
+
+    /// Called for each finished navigation, before the canvas follows it.
+    func didShowPage(route: String, sourcePath: String) {
+        let page = ShownPage(route: route, sourcePath: sourcePath)
+        if shownPage != page { shownPage = page }
+    }
 
     /// The window's `UndoManager`, forwarded from `SiteWindowModel.windowUndoManager` so a
     /// canvas built by ``syncEditMode(toPath:)`` — which fires from a navigation callback, with
@@ -567,12 +585,27 @@ final class PreviewModel {
     }
 
     /// True when ``requestDevServerRestart()`` arrived while another dev-server command was
-    /// still in flight: one more restart is owed once that command is acknowledged. A flag, not
+    /// still in flight, or while the container was in use: one more restart is owed after that. A flag, not
     /// a count, so a burst of requests during one command costs at most one extra restart.
     /// Cleared when that restart runs, and dropped by Stop, `close()`, or a boot that settles
     /// into `.failed` (nothing is running to show the change; the next Start or Retry reads the
     /// latest files anyway).
     @ObservationIgnored private(set) var devServerRestartPending = false
+
+    /// Whether a publish, a backup or a check runs in the container now. A restart that the app asks
+    /// for waits for it, because a restart ends the container. It must read observable state, so
+    /// that the end of the work is seen.
+    @ObservationIgnored var isContainerInUse: @MainActor () -> Bool = { false }
+
+    /// Runs the owed restart once the work in the container has ended.
+    private func restartWhenContainerIsFree() {
+        withObservationTracking {
+            _ = isContainerInUse()
+        } onChange: { [weak self] in
+            // This comes just before the change, so look again after it.
+            Task { @MainActor in self?.runPendingDevServerRestartIfReady() }
+        }
+    }
 
     /// Whether a site is open enough to (re)start its dev server: both fields are captured by
     /// `open(site:)`, so this is true from first open until `close()`.
@@ -610,7 +643,8 @@ final class PreviewModel {
 
     /// Restarts the preview so it picks up a change to a file the dev server reads only when it
     /// starts (`anglesite.json`'s `typography`, #2557) — the app restarts it rather than asking
-    /// the owner to. Unlike ``restartDevServer()``, a request that arrives while another start,
+    /// the owner to. A publish, a backup or a check that runs in the container ends first
+    /// (``isContainerInUse``). Unlike ``restartDevServer()``, a request that arrives while another start,
     /// stop or restart is still in flight isn't dropped: it is remembered, and exactly one
     /// restart runs once that command is acknowledged and a boot is under way, so the newest
     /// change is always the one the preview ends up showing. Does nothing while no preview is
@@ -620,6 +654,11 @@ final class PreviewModel {
         guard siteOpenForDevServer, !devServerStoppedByUser else { return }
         if devServerCommandInFlight {
             devServerRestartPending = true
+            return
+        }
+        if isContainerInUse() {
+            devServerRestartPending = true
+            restartWhenContainerIsFree()
             return
         }
         switch state {
@@ -645,6 +684,7 @@ final class PreviewModel {
             devServerRestartPending = false
             return
         }
+        guard !isContainerInUse() else { return restartWhenContainerIsFree() }
         switch state {
         case .starting, .ready:
             devServerRestartPending = false
@@ -705,11 +745,77 @@ final class PreviewModel {
 
     /// Show `route` in the preview. Safe to call before the runtime is `.ready` — `displayURL`
     /// derives the target lazily once a base URL exists (the cold-open Siri case).
-    func navigate(toRoute route: String) { activeRoute = route }
+    func navigate(toRoute route: String) { request(route) }
 
     /// Reset the preview to the site root — a plain "preview my site" issued after a prior page
     /// navigation. Without this, `activeRoute` would persist and keep showing the old page.
-    func clearRoute() { activeRoute = nil }
+    func clearRoute() { request(nil) }
+
+    /// True from a page change that the app asked for until the next page finishes loading, or can't
+    /// load. A page that finishes in between is one that the app already left, or where the site
+    /// redirected to.
+    private(set) var isRequestedPageComing = false
+
+    private func request(_ route: String?) {
+        let before = displayURL
+        activeRoute = route
+        guard let base = readyURL, let target = displayURL else { return }
+        if target != before {
+            // `PreviewView` loads nothing when the web view shows the page already, such as after a
+            // redirect to it. No load then finishes, so there is no page to wait for.
+            isRequestedPageComing = webView?.url.map { !PreviewNavigation.isShowing(target, in: $0) } ?? true
+        } else if !isRequestedPageComing, let webView, let shown = webView.url,
+                  PreviewNavigation.route(of: shown, base: base) == nil {
+            // The owner followed a link to another website and now asks for the page they left.
+            // `displayURL` is the same as before, so `PreviewView` sees no change to load.
+            isRequestedPageComing = true
+            webView.load(URLRequest(url: target))
+        }
+    }
+
+    /// Call once for each load that failed. The page before it stays in the preview, and a link in it
+    /// must work again. A load that was cancelled is one that a newer load replaced, which still comes.
+    func loadDidFail(_ error: any Error) {
+        let error = error as NSError
+        guard error.domain != NSURLErrorDomain || error.code != NSURLErrorCancelled else { return }
+        isRequestedPageComing = false
+    }
+
+    /// Where a finished load left the preview.
+    enum Landing: Equatable {
+        /// A page of the site.
+        case page(route: String)
+        /// Another website: the owner followed a link out of the site.
+        case elsewhere
+    }
+
+    /// Call once for each finished load. `nil` when it says nothing about the page that the owner
+    /// wants to see, because the app has already asked for another one.
+    func landing(at url: URL?) -> Landing? {
+        let wasRequestedPageComing = isRequestedPageComing
+        isRequestedPageComing = false
+        guard let url, let base = readyURL, let displayURL else { return nil }
+        guard let route = PreviewNavigation.route(of: url, base: base) else {
+            return wasRequestedPageComing ? nil : .elsewhere
+        }
+        let requested = PreviewNavigation.route(of: displayURL, base: base) ?? "/"
+        if wasRequestedPageComing, !PreviewNavigation.isSamePage(route, requested) { return nil }
+        return .page(route: route)
+    }
+
+    /// Takes `route` as the page to show, because the web view already shows it: the owner clicked a
+    /// link in the page, or went back. Without this, ``displayURL`` would stay on the page they
+    /// left, and a click on that page's row in the sidebar would do nothing.
+    ///
+    /// - Returns: Whether that is another page than before.
+    @discardableResult
+    func follow(toRoute route: String) -> Bool {
+        guard let base = readyURL, let displayURL,
+              !PreviewNavigation.isSamePage(route, PreviewNavigation.route(of: displayURL, base: base) ?? "/")
+        else { return false }
+        activeRoute = route == "/" ? nil : route
+        return true
+    }
 
     /// The URL the preview WKWebView should load: the active page route against the ready base
     /// URL, or the base URL itself when no route is active. `nil` until the runtime is `.ready`.
@@ -741,6 +847,7 @@ final class PreviewModel {
     func detachWebView(_ dismantled: WKWebView) {
         guard webView === dismantled || webView == nil else { return }
         webView = nil
+        shownPage = nil
         observeNavigationState()
         isDomExploderOpen = false
         wysiwygCanvas?.closeFloatingPanels()
@@ -814,6 +921,9 @@ final class PreviewModel {
     /// would leave the title on Collapse DOM (#2543 review).
     func previewDidCommitNavigation() {
         isDomExploderOpen = false
+        // Another page is coming in. A reload of the same page keeps it, so that the selection that
+        // the chat shows doesn't blink after each edit.
+        if let shownPage, webView?.url?.path != shownPage.route { self.shownPage = nil }
     }
 
     /// (Re)install the KVO mirrors of the web view's history state. `canGoBack`/`canGoForward`

@@ -23,7 +23,7 @@ public struct ThemeFinder: Sendable {
     /// The most themes to show: the pick and two others.
     public static let limit = 3
     /// How many words of each theme the model reads: the first ones, which are the most typical.
-    /// All the words of 31 themes are too much for its window. The word search reads them all.
+    /// All the words of 32 themes are too much for its window. The word search reads them all.
     static let wordsInQuestion = 14
     /// The longest description sent to the model, whose whole window is small.
     static let maximumDescriptionLength = 300

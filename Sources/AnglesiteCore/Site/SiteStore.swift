@@ -140,11 +140,7 @@ public actor SiteStore {
             fileManager: FileManager = .default
         ) -> String {
             let settings = (try? SiteConfigStore.read(from: configURL, fileManager: fileManager)) ?? SiteSettings()
-            if let override = settings.displayName?.trimmingCharacters(in: .whitespacesAndNewlines),
-               !override.isEmpty {
-                return override
-            }
-            return marker.displayName
+            return settings.displayNameOverride ?? marker.displayName
         }
     }
 
@@ -362,9 +358,9 @@ public actor SiteStore {
     }
 
     /// Set (or clear, with a nil/blank `name`) the owner-facing display-name override for the site
-    /// with `id`. For a non-clearing rename, first best-effort propagates the new name into
-    /// `Source/.site-config` via `UntitledSitePropagation` (only takes effect
-    /// pre-publish; #1182). Then writes `Config/settings.plist`, re-resolves the in-memory +
+    /// with `id`. Best-effort propagates the site's name into `Source/.site-config` via
+    /// `UntitledSitePropagation`, so the page header shows it (the Worker's name follows only before
+    /// the first publish; #1182). Writes `Config/settings.plist`, re-resolves the in-memory +
     /// persisted name via `Site.make` (so a clear falls back to the marker name), and broadcasts
     /// the change so an open window's title and the launcher list refresh live (#266). Returns the
     /// updated site, or `nil` if `id` is unknown.
@@ -378,17 +374,7 @@ public actor SiteStore {
 
         // Best-effort, and run before the no-op guard below so a retry always re-attempts it —
         // propagateIfUntitled is itself cheap and idempotent (#1182).
-        if let override, UntitledSitePropagation.propagateIfUntitled(
-            newDisplayName: override,
-            siteDirectory: package.sourceURL,
-            configDirectory: package.configURL,
-            fileManager: fileManager
-        ) {
-            // The build reads SITE_NAME, and publish builds only committed work (#2630).
-            await SettingsCommitter.run(
-                [WebsiteAnalyticsAsset.configRelativePath], in: package.sourceURL,
-                message: "anglesite: update website name")
-        }
+        if let override { await showOnPages(override, of: package) }
 
         let config = SiteConfigStore(configDirectory: package.configURL, fileManager: fileManager)
         let settings = try await config.load()
@@ -396,6 +382,9 @@ public actor SiteStore {
         // skip the disk write, the re-make, and the change broadcast.
         guard settings.displayName != override else { return existing }
         try await config.update { $0.displayName = override }
+        if override == nil, let marker = try? package.readMarker(fileManager: fileManager) {
+            await showOnPages(marker.displayName, of: package)
+        }
 
         // Looked up after the awaits above, during which the list can change.
         guard let index = sites.firstIndex(where: { $0.id == id }) else { return nil }
@@ -406,6 +395,20 @@ public actor SiteStore {
         try persist()
         await emitChange()
         return updated
+    }
+
+    /// Puts the site's name in the `.site-config` that its pages read, and commits it: publish builds
+    /// only committed work (#2630).
+    private func showOnPages(_ name: String, of package: AnglesitePackage) async {
+        guard UntitledSitePropagation.propagateIfUntitled(
+            newDisplayName: name,
+            siteDirectory: package.sourceURL,
+            configDirectory: package.configURL,
+            fileManager: fileManager
+        ) else { return }
+        await SettingsCommitter.run(
+            [WebsiteAnalyticsAsset.configRelativePath], in: package.sourceURL,
+            message: "anglesite: update website name")
     }
 
     // MARK: - Change notification

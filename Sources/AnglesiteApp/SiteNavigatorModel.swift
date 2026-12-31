@@ -17,6 +17,13 @@ final class SiteNavigatorModel {
     /// exists, since `ContentRouteResolver`'s route is a convention-based guess.
     private(set) var routeIDs: [String: String] = [:]
     var selection: String?
+    /// The folders that are open in the sidebar, by row id. The owner opens and closes them, and
+    /// ``openPageDidChange(to:)`` opens those around the page that the preview goes to.
+    var expandedFolders: Set<String> = []
+    /// The row of the page that the preview shows, or `nil` when the sidebar has no such row.
+    private(set) var openPageID: String?
+    /// Changes each time the row of the open page must come into view (`SiteNavigatorView`).
+    private(set) var revealToken = 0
 
     // Inline re-titling (Finder-style). `editingItemID` non-nil → that row shows a TextField.
     var editingItemID: String?
@@ -132,6 +139,46 @@ final class SiteNavigatorModel {
     func fileURL(for id: String) -> URL? {
         guard case .route = target(for: id) else { return nil }
         return routeFileURLs[id]
+    }
+
+    /// The row for the page that the preview shows, with the row's own route, or `nil` when the
+    /// sidebar has no such page. The selected row comes first: a folder and its index page can have
+    /// one address, and so can an entry and the page that lists it.
+    func row(showing route: String) -> (id: String, route: String)? {
+        func matches(_ node: URLTreeNode) -> Bool { PreviewNavigation.isSamePage(node.route, route) }
+        if let selection, let node = nodesByID[selection], matches(node) { return (node.id, node.route) }
+        if let page = routeIDs.first(where: { PreviewNavigation.isSamePage($0.key, route) }) {
+            return (page.value, page.key)
+        }
+        let folder = nodesByID.values.first { node in
+            if case .directory = node.kind { matches(node) } else { false }
+        }
+        return folder.map { ($0.id, $0.route) }
+    }
+
+    /// The preview shows the page of the row `id`. When that is another page than before, the folders
+    /// around its row open, so that the owner sees it. A reload of the same page opens nothing: the
+    /// owner can have closed the folder since. No folder ever closes here.
+    ///
+    /// - Returns: Whether it is another page.
+    @discardableResult
+    func openPageDidChange(to id: String?) -> Bool {
+        guard id != openPageID else { return false }
+        openPageID = id
+        if let id, let folders = Self.folders(around: id, in: nodes) {
+            expandedFolders.formUnion(folders)
+            revealToken += 1
+        }
+        return true
+    }
+
+    /// The ids of the folders from the top down to the row `id`, or `nil` when there is no such row.
+    private static func folders(around id: String, in nodes: [URLTreeNode]) -> [String]? {
+        for node in nodes {
+            if node.id == id { return [] }
+            if let inside = folders(around: id, in: node.children ?? []) { return [node.id] + inside }
+        }
+        return nil
     }
 
     /// Bridge for callbacks that still traffic in `NavigatorItem` (delete/duplicate/repurpose
