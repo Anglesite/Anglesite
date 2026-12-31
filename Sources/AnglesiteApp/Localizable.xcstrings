@@ -1140,6 +1140,9 @@
     "Anglesite can't publish or back up your sites to GitHub until you sign in again. Your sites and their GitHub repositories don't change. To remove Anglesite's access on GitHub too, go to GitHub's Settings ▸ Applications." : {
 
     },
+    "Anglesite can't publish to GitHub Pages yet. To publish this site, choose Cloudflare." : {
+
+    },
     "Anglesite can't show its effects because part of the app is missing." : {
 
     },
@@ -8825,9 +8828,6 @@
 
     },
     "The followers shown here are unchanged." : {
-
-    },
-    "The host your next publish goes to. Whatever you published before stays online until you publish again. GitHub Pages publishes with the GitHub token in Settings ▸ Hosting." : {
 
     },
     "The item couldn't be copied." : {
