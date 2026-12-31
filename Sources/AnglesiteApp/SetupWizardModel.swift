@@ -93,11 +93,22 @@ final class SetupWizardModel {
     /// Whether Publish Site may show the wizard, for a caller that can't wait for the site's files.
     var mayOpenBeforeFirstPublish: Bool { isOnScreen && host?.isEmDashSite == false }
 
-    /// Continue Setup, and the way back from a step that ran outside the sheet.
+    /// The way back from a step that ran outside the sheet.
     func open() async {
         // Asked last: a sheet that has just closed leaves the window a moment later.
         guard !isPresented, await readFacts(), host?.isSheetShowing == false else { return }
         show()
+    }
+
+    /// Continue Setup in the setup task list. Asks again about an address and email that the owner
+    /// went on without: that is what the list still shows as not started.
+    func continueSetup() async {
+        guard let host, let site = host.site, !isPresented else { return }
+        // Asking again is only a convenience, so a file that can't be written doesn't stop the wizard.
+        try? await SiteConfigStore(configDirectory: site.configDirectory).update { @Sendable in
+            $0.answeredSetupSteps?.subtract([SetupWizardStep.address.rawValue, SetupWizardStep.email.rawValue])
+        }
+        await open()
     }
 
     private func show() {

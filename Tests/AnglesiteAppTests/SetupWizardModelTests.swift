@@ -158,6 +158,26 @@ struct SetupWizardModelTests {
         }
     }
 
+    @Test("Continue Setup asks again about what the owner went on without")
+    func continueSetup() async throws {
+        try await withWizard { wizard, window, site in
+            window.isSignedIn = true
+            try await recordPublish(of: site)
+            try LicensingStore(sourceDirectory: site.sourceDirectory).choose(nil)
+            try await SiteConfigStore(configDirectory: site.configDirectory).update { @Sendable in
+                $0.answeredSetupSteps = ["name", "address"]
+            }
+            await wizard.open()
+            #expect(wizard.step == nil)
+            wizard.isPresented = false
+
+            await wizard.continueSetup()
+            #expect(wizard.isPresented)
+            #expect(wizard.step == .address)
+            #expect(wizard.facts.answered == [.name])
+        }
+    }
+
     @Test("a later publish doesn't open the wizard, and neither does closing it")
     func laterPublishes() async throws {
         try await withWizard { wizard, window, site in

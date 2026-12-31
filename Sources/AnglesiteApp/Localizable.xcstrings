@@ -3494,6 +3494,9 @@
     "Continue" : {
 
     },
+    "Continue Setup…" : {
+
+    },
     "Contrast" : {
       "comment" : "Block editor, page-quality check category: text that is hard to read against its background."
     },
@@ -5367,6 +5370,9 @@
 
     },
     "Layout" : {
+
+    },
+    "Leads you through the steps that are left, one at a time" : {
 
     },
     "Learn more about Atmosphere" : {
