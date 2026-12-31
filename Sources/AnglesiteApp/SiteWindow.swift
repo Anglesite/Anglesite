@@ -2334,6 +2334,7 @@ struct SiteWindow: View {
                     model.syncEditMode(afterNavigationTo: url)
                     model.pageWeight.showPage(at: url?.path ?? model.preview.activeRoute ?? "/")
                 },
+                onPreviewLoadFailed: { [preview = model.preview] error in preview.loadDidFail(error) },
                 // The old page, with any open 3D DOM exploder, is gone once a navigation commits
                 // (#1999). Commit rather than finish, so a navigation that fails after commit
                 // still resets View ▸ Collapse DOM to Explode DOM.

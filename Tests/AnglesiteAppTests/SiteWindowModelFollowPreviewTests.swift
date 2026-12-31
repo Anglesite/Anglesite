@@ -1,5 +1,6 @@
 import Foundation
 import Testing
+import WebKit
 import AnglesiteCore
 import AnglesiteTestSupport
 @testable import AnglesiteAppCore
@@ -8,7 +9,8 @@ import AnglesiteTestSupport
 private actor ReadySiteRuntime: SiteRuntime {
     static let base = URL(string: "http://127.0.0.1:4321/")!
 
-    let mcpClient = MCPClient(supervisor: ProcessSupervisor(), logCenter: LogCenter())
+    let mcpClient: MCPClient
+    init(mcpClient: MCPClient) { self.mcpClient = mcpClient }
     private let (stream, continuation) = AsyncStream<SiteRuntimeState>.makeStream()
 
     func start(siteID: String, siteDirectory: URL) async {
@@ -19,12 +21,19 @@ private actor ReadySiteRuntime: SiteRuntime {
 }
 
 private struct ReadySiteRuntimeFactory: SiteRuntimeFactory {
+    let mcpClient: MCPClient
     func makeRuntime(
         contentGraph: SiteContentGraph?,
         knowledgeIndex: SiteKnowledgeIndex?,
         semanticRanker: SemanticRanker?,
         conventionsEngine: ProjectConventionsEngine?
-    ) -> any SiteRuntime { ReadySiteRuntime() }
+    ) -> any SiteRuntime { ReadySiteRuntime(mcpClient: mcpClient) }
+}
+
+/// A web view that says which page it shows, without a load.
+private final class ShownWebView: WKWebView {
+    var shown: URL?
+    override var url: URL? { shown }
 }
 
 /// The sidebar and the inspector follow the page that the preview shows, however the owner got there.
@@ -38,7 +47,10 @@ struct SiteWindowModelFollowPreviewTests {
     private func address(_ route: String) -> URL { URL(string: "http://127.0.0.1:4321" + route)! }
 
     /// A window whose preview shows the home page, with rows for `/` and `/visit`.
-    private func withOpenSite(_ body: @MainActor (SiteWindowModel, SiteNavigatorModel) async throws -> Void) async throws {
+    private func withOpenSite(
+        mcpClient: MCPClient = MCPClient(supervisor: ProcessSupervisor(), logCenter: LogCenter()),
+        _ body: @MainActor (SiteWindowModel, SiteNavigatorModel) async throws -> Void
+    ) async throws {
         let root = FileManager.default.temporaryDirectory.appendingPathComponent("follow-preview-\(UUID().uuidString)")
         try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: root) }
@@ -55,7 +67,7 @@ struct SiteWindowModelFollowPreviewTests {
             posts: [], images: [])
         let model = SiteWindowModel(
             contentGraph: graph, knowledgeIndex: SiteKnowledgeIndex(), semanticRanker: nil,
-            conventionsEngine: ProjectConventionsEngine(), runtimeFactory: ReadySiteRuntimeFactory(),
+            conventionsEngine: ProjectConventionsEngine(), runtimeFactory: ReadySiteRuntimeFactory(mcpClient: mcpClient),
             contentIndexerStore: ContentIndexerStore())
         let site = SiteStore.Site(
             id: "site-a", name: "Test", packageURL: packageURL,
@@ -153,6 +165,72 @@ struct SiteWindowModelFollowPreviewTests {
 
             model.followPreview(to: address("/visit"))
             #expect(navigator.selection == Self.visit)
+        }
+    }
+
+    @Test("a row for the page that the preview shows already leaves the next link working")
+    func requestedPageIsShowing() async throws {
+        try await withOpenSite { model, navigator in
+            // The site redirected to /visit, and no row was selected for it.
+            let webView = ShownWebView(frame: .zero)
+            webView.shown = address("/visit/")
+            model.preview.webView = webView
+            navigator.selection = Self.visit
+            await model.applyNavigatorSelection(Self.visit)?.value
+            #expect(model.preview.activeRoute == "/visit")
+            #expect(!model.preview.isRequestedPageComing, "nothing loads")
+
+            webView.shown = address("/")
+            model.followPreview(to: address("/"))
+            #expect(navigator.selection == Self.home)
+        }
+    }
+
+    @Test("a page that can't load leaves the next link working; a cancelled load doesn't end the wait")
+    func requestedPageFails() async throws {
+        try await withOpenSite { model, navigator in
+            navigator.selection = Self.visit
+            await model.applyNavigatorSelection(Self.visit)?.value
+            #expect(model.preview.isRequestedPageComing)
+
+            model.preview.loadDidFail(URLError(.cancelled))
+            #expect(model.preview.isRequestedPageComing)
+
+            model.preview.loadDidFail(URLError(.cannotConnectToHost))
+            #expect(!model.preview.isRequestedPageComing)
+            model.followPreview(to: address("/"))
+            #expect(navigator.selection == Self.home)
+        }
+    }
+
+    @Test("an element that the owner selected stays selected when the page's row comes later")
+    func selectedElementStays() async throws {
+        let pageModel = PageModel(
+            version: "sha256:test00000000", path: "src/pages/index.astro",
+            tree: .init(
+                id: "root", kind: .fragment, tag: nil, attrs: [], span: .init(start: 0, end: 0),
+                loc: nil, text: nil, children: [], block: nil))
+        let client = try await makeFakeGetPageModelClient(pageModel: pageModel)
+        try await withOpenSite(mcpClient: client) { model, navigator in
+            let webView = ShownWebView(frame: .zero)
+            webView.shown = address("/")
+            model.preview.webView = webView
+            navigator.selection = nil
+            model.applyNavigatorSelection(nil)
+            navigator.openPageDidChange(to: nil)
+            await model.preview.enterEditMode(path: "src/pages/index.astro", undoManager: nil)
+            model.preview.wysiwygCanvas?.selectedBlockId = "b1"
+
+            model.navigatorRowsDidChange()
+            #expect(navigator.selection == Self.home)
+            // The sidebar reports the new selection.
+            await model.applyNavigatorSelection(Self.home)?.value
+            #expect(model.preview.wysiwygCanvas?.selectedBlockId == "b1")
+
+            // A link to another page drops it at once.
+            model.followPreview(to: address("/visit"))
+            #expect(model.preview.wysiwygCanvas?.selectedBlockId == nil)
+            withExtendedLifetime(webView) {}
         }
     }
 }

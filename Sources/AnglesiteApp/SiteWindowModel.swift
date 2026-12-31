@@ -1646,6 +1646,9 @@ final class SiteWindowModel {
     @MainActor
     @discardableResult
     func applyNavigatorSelection(_ id: String?) -> Task<Void, Never>? {
+        // The row of a page that is up already: the owner can have selected an element on it by now.
+        let isOpenAlready = id != nil && id == rowFromPreview
+        if !isOpenAlready { rowFromPreview = nil }
         guard let id, let target = navigator?.target(for: id) else { return nil }
         switch target {
         case .route(let route):
@@ -1694,7 +1697,7 @@ final class SiteWindowModel {
                 // above — otherwise a block selected before this navigation would keep shadowing
                 // the new `.page` context, since edit mode (`wysiwygCanvas`) is a separate toggle
                 // this pane switch doesn't touch (#1588 Task 8 follow-up).
-                preview.wysiwygCanvas?.selectedBlockId = nil
+                if !isOpenAlready { preview.wysiwygCanvas?.selectedBlockId = nil }
                 rowOnItsWay = nil
                 // Load related-page suggestions for the newly selected page.
                 if let siteID = site?.id {
@@ -1767,7 +1770,7 @@ final class SiteWindowModel {
                 // above — otherwise a block selected before this navigation would keep shadowing
                 // the new `.collection` context, since edit mode (`wysiwygCanvas`) is a separate
                 // toggle this pane switch doesn't touch (#1588 Task 8 follow-up).
-                preview.wysiwygCanvas?.selectedBlockId = nil
+                if !isOpenAlready { preview.wysiwygCanvas?.selectedBlockId = nil }
                 rowOnItsWay = nil
             }
             latestNavigatorTask = task
@@ -1778,6 +1781,10 @@ final class SiteWindowModel {
     /// The sidebar row that ``applyNavigatorSelection(_:)`` is about to show, until it asked the
     /// preview for the page. In that time the preview can still finish loading the page before it.
     @ObservationIgnored private var rowOnItsWay: String?
+
+    /// The sidebar row that ``followPreview(to:)`` selected, until another one is. The sidebar reports
+    /// that selection too, so ``applyNavigatorSelection(_:)`` runs twice for it.
+    @ObservationIgnored private var rowFromPreview: String?
 
     /// Selects the page that the preview now shows in the sidebar, with its details in the
     /// inspector, when the owner got there by a link in the page, by Back or Forward, or because the
@@ -1790,12 +1797,17 @@ final class SiteWindowModel {
         var row: (id: String, route: String)?
         if case .page(let route) = landing {
             row = navigator.row(showing: route)
-            preview.follow(toRoute: row?.route ?? route)
+            // The element that was selected is on the page before. This is the moment to drop it: later,
+            // the owner can have selected one on this page.
+            if preview.follow(toRoute: row?.route ?? route) { preview.wysiwygCanvas?.selectedBlockId = nil }
+        } else {
+            preview.wysiwygCanvas?.selectedBlockId = nil
         }
         let isAnotherPage = navigator.openPageDidChange(to: row?.id)
         // A reload of the same page selects nothing that the owner deselected, such as by closing the
         // folder around it: that would also deselect the element they work on.
         guard navigator.selection != row?.id, isAnotherPage || navigator.selection != nil else { return }
+        rowFromPreview = row?.id
         navigator.selection = row?.id
         if let row {
             applyNavigatorSelection(row.id)
@@ -1806,7 +1818,6 @@ final class SiteWindowModel {
                 guard await leaveCurrentInspector(), navigator.selection == nil else { return }
                 inspectorContext = nil
                 collectionInspection = nil
-                preview.wysiwygCanvas?.selectedBlockId = nil
             }
         }
     }
