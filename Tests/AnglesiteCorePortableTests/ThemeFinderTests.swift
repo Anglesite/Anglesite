@@ -143,7 +143,8 @@ struct ThemeFinderTests {
     @Test("a retired theme and a pack are never suggested, and the site's own theme can stay")
     func offeredOnly() async throws {
         let (catalog, words) = try Self.template()
-        let looks = ["classic", "cactus", "formal"].map { ThemeWordList.Look(id: $0, words: ["old library"]) }
+        let looks = ["classic", "cactus", "formal"].map { ThemeWordList.Look(
+                id: $0, letters: "serif", shape: .straight, weight: .thin, palettes: [.deep], words: ["old library"]) }
         let list = ThemeWordList(looks: looks, colors: words.colors, pages: [])
         let finder = ThemeFinder(catalog: catalog, words: list, choose: nil)
         let result = try #require(await finder.suggestion(for: "An old library"))
@@ -206,6 +207,14 @@ struct ThemeFinderTests {
         }
         #expect(ThemeDescriptions.all.count == 16)
         #expect(missed.count <= 4, "missed: \(missed)")
+    }
+
+    @Test("everyday words don't lead to a style of one mood", arguments: [
+        "A bakery in the heart of town", "Your dream home", "Raw food and juice",
+    ])
+    func everydayWords(_ text: String) async throws {
+        #expect(await (try Self.wordsOnly()).suggestion(for: text)?.theme.group != .moods)
+        #expect(await (try Self.wordsOnly()).suggestion(for: text)?.theme.id != "brutalism")
     }
 
     /// One description for each theme that came after the first eight, with no name of a theme in it.

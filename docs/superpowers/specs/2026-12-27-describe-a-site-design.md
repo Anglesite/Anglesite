@@ -61,12 +61,26 @@ model on request, on a Mac with Apple Intelligence.
 `ThemeDescriptions` in the tests is a fixed list of 16 descriptions. The word search must find at
 least 12.
 
+## The logo
+
+- "Match a Logo…" in the theme chooser takes a picture file. The owner can also drop it there. The
+  app keeps a copy in the temporary folder only, and the logo does not go into the site.
+- `LogoLook` measures the logo on the Mac with no model: its colors, round or straight forms, thin or
+  heavy lines. `theme-words.json` says which forms go with each theme.
+- The measured forms suggest only the themes for any site. A style of one decade or mood comes from
+  the owner's words or from the model.
+- The suggested themes come first, and all the other themes come in the logo's colors too. A
+  description next to a logo chooses the theme, and the logo gives the colors. Words that name only
+  colors change the colors.
+- Where Apple Intelligence is on, the model looks at the logo. It first says whether the logo belongs
+  to a well-known brand. Then the app suggests nothing from it. The model can be wrong.
+
 ## The steps
 
 1. The word list, the picker and the test list. No new window.
 2. "What is your site for?" in New Site.
 3. "Describe a theme" in New Site and in Apply a Theme.
-4. A theme from a logo and its colors.
+4. A theme from a logo and its colors, in the same chooser.
 5. Siri and the chat use the same code.
 
 ## Not now

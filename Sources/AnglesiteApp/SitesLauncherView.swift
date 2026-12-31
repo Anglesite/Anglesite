@@ -603,8 +603,9 @@ struct SitesLauncherView: View {
         guard let context = await SiteActions.resolveScaffoldingContext(onFailure: { loadError = $0 }) else { return }
         sitesRootScopedURL = context.sitesRootAccess
         let kinds = await SiteActions.siteKinds(templateURL: context.templateURL)
-        let themeFinder = ThemeFinder.onThisMac(
+        let themeSearch = ThemeSearch.onThisMac(
             catalog: context.catalog, siteID: "new-site", siteDirectory: context.templateURL,
+            copyLogo: ThemeLogoFile.copy(of:),
             log: { await LogCenter.shared.append(source: "themes", stream: .stderr, text: $0) })
         let model = NewSiteWizardModel(
             catalog: context.catalog, kindCatalog: kinds?.catalog, kindsWithPages: kinds?.withPages ?? [],
@@ -613,7 +614,7 @@ struct SitesLauncherView: View {
                     catalog: offered, siteDirectory: context.templateURL,
                     log: { await LogCenter.shared.append(source: "new-site", stream: .stderr, text: $0) })
             },
-            isNameTaken: context.isNameTaken, themeSearch: ThemeSearch(finder: themeFinder))
+            isNameTaken: context.isNameTaken, themeSearch: themeSearch)
         newSiteSession = NewSiteSession(
             model: model, emdashSignIn: EmDashSignInModel(search: model.emdashSearch),
             scaffolder: context.scaffolder, templateURL: context.templateURL)
