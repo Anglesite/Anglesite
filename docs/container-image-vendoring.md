@@ -73,6 +73,13 @@ compares that stamp on every subsequent build so a sidecar/app protocol drift
 surfaces at build time instead of as an opaque MCP HTTP error at preview time
 (#1407).
 
+The script also labels the image with its source: the sidecar version and a digest of
+the build context and base image. It stamps the same value as `imageSource`, and
+stops if the exported image doesn't carry it. `check-container-resources.sh` makes
+the same comparison, so an older image under a newer version stamp is a warning in
+Debug and an error in Release. An image vendored before this stamp existed is
+flagged too; re-run the script.
+
 Before building, it stages the MCP sidecar (from `$ANGLESITE_SIDECAR_SRC`) and
 the template's dependency manifests into `Containers/anglesite-dev/` via
 [`scripts/lib/stage-dev-image-context.sh`](../scripts/lib/stage-dev-image-context.sh),
@@ -92,8 +99,8 @@ staged files and the output directory. A second run of this script or
 `Containers/.anglesite-dev.lock`. If a killed run left the lock behind, the error
 prints the command that removes it. Separate worktrees don't block each other.
 
-`scripts/vendor-container-image.test.sh` checks the context, its cleanup, the lock
-and the version check with a stubbed `container` CLI.
+`scripts/vendor-container-image.test.sh` checks the context, its cleanup, the lock,
+the version check and the exported image's source with a stubbed `container` CLI.
 
 ### 2. Vendor the kernel + initfs
 
@@ -145,6 +152,8 @@ app. It checks, for each of the three resource directories:
 - **MCP protocol stamp** (image only) — `vendor-container-image.sh`'s
   `vendor-manifest.json` stamp matches this build's current
   `MCPClient.protocolVersion`.
+- **Image source** (image only) — the image carries the source label that
+  `vendor-manifest.json` records as `imageSource`.
 
 `ANGLESITE_CONTAINER_IMAGE` / `ANGLESITE_CONTAINER_KERNEL` /
 `ANGLESITE_CONTAINER_INITFS` env vars override the default `Resources/`

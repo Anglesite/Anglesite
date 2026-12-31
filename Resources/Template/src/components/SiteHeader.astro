@@ -1,36 +1,20 @@
 ---
-// The site's name and the links to its first pages (`src/data/first-links.json`; an EmDash site has
-// its own). Only a page that the site has gets its link: the timeline comes with the first notes and
-// photos, and the owner can delete each page. An owner who sets up a menu gets that menu and not
-// these links.
-// The slot takes what BaseLayout has at the `<!-- anglesite:nav -->` anchor, such as the menu.
-// A link that `needs` a collection comes with its first published entry.
-import { getCollection, type CollectionKey } from "astro:content";
+// The site's name and its menu: the owner's own, or the links to the site's first pages
+// (`src/lib/site-menu-astro.ts` has the rules).
+// The slot takes what BaseLayout has at the `<!-- anglesite:nav -->` anchor, such as the menu of a
+// site that has the older `MENU_ITEM_` settings.
 import { readConfig } from "../../scripts/config";
-import firstLinks from "../data/first-links.json";
-import { hasPage } from "../lib/site-pages.ts";
+import { headerMenu } from "../lib/site-menu-astro.ts";
+import SiteMenu from "./SiteMenu.astro";
 
 const siteName = readConfig("SITE_NAME") ?? "Home";
-const hasMenu = [1, 2, 3, 4].some((n) => readConfig(`MENU_ITEM_${n}_LABEL`) && readConfig(`MENU_ITEM_${n}_PATH`));
-const links: { path: string; label: string }[] = [];
-for (const link of hasMenu ? [] : (firstLinks as { path: string; label: string; needs?: CollectionKey }[])) {
-  if (!hasPage(link.path)) continue;
-  if (link.needs && (await getCollection(link.needs, ({ data }) => !("draft" in data && data.draft))).length === 0) continue;
-  links.push(link);
-}
-const here = Astro.url.pathname;
+const links = await headerMenu();
 ---
 
 <header class="site-header">
   <div class="site-header-inner">
     <a class="site-header-name" href="/">{siteName}</a>
-    {links.length > 0 && (
-      <nav aria-label="Site">
-        {links.map(({ path, label }) => (
-          <a href={path} aria-current={here === path ? "page" : here.startsWith(path) ? "true" : undefined}>{label}</a>
-        ))}
-      </nav>
-    )}
+    <SiteMenu links={links} />
     <slot />
   </div>
 </header>
@@ -53,23 +37,11 @@ const here = Astro.url.pathname;
     padding: calc(var(--spacing-unit) * 4) calc(var(--spacing-unit) * 6);
     font-family: var(--font-heading);
   }
-  nav {
-    display: flex;
-    flex-wrap: wrap;
-    column-gap: calc(var(--spacing-unit) * 5.5);
-  }
-  .site-header a {
+  .site-header .site-header-name {
     display: inline-flex;
     align-items: center;
     min-height: 44px;
-  }
-  .site-header .site-header-name {
     color: var(--color-text);
     font-size: 1.25rem;
-  }
-  nav a[aria-current] {
-    text-decoration: underline;
-    text-decoration-thickness: 2px;
-    text-underline-offset: 7px;
   }
 </style>
