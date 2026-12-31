@@ -51,8 +51,10 @@ does the DocC check of `AnglesiteAppCore`. `ios-build` runs too.
 targets, runs the same tests and does the same DocC check, so the two jobs
 never run side by side, except when `ci.yml` itself changes. Until 2026-12-30
 they did, and the second one used about 5 minutes of the self-hosted Mac for
-each PR. This is safe only while `build-test`'s group lists every path that
-`xcode27-compile`'s group lists. `scripts/check-ci-path-filters.py` checks that.
+each PR. This is safe only while `build-test` does all that `xcode27-compile`
+does, so add a new step to both jobs. `scripts/check-ci-path-filters.py` fails
+when `xcode27-compile` uses a script that `build-test` does not. It can't see a
+step that uses no script.
 
 The `ci` job at the end is the single required-status-check. It passes only
 when `changes` succeeded and every other job in its `needs` list either
@@ -959,8 +961,11 @@ cache saved by one would break the other. The restore and save steps of
 hosted runners. While `SELFHOSTED_MAC_JOBS` sends `main` to the Mac, pushes do
 not refresh the macOS caches, so a hosted run (a fork PR or
 a person's manual run) can start cold and take longer. To warm all three, run the
-workflow by hand on `main` (Actions ▸ CI ▸ Run workflow): runs that a person
-starts are hosted, so that run saves them. The Linux cache is not affected.
+workflow by hand on `main` (Actions ▸ CI ▸ Run workflow), and put a commit from
+before the last change of `ci.yml` in "Test what changed since this commit": a
+change to `ci.yml` starts every job, and runs that a person starts are hosted.
+With that field empty, `main` is compared with itself and no Mac job starts. The
+Linux cache is not affected.
 
 **It does keep the downloaded Swift packages.** Each of those three jobs got
 all packages again and unpacked WebRTC, about 45 seconds before its build

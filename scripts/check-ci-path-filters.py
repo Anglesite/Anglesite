@@ -8,8 +8,8 @@ only that script would skip the job that exercises it. This reads ci.yml as text
 
   * a guarded job's `if:` no longer names its expected group,
   * a group no longer lists one of the inputs every Swift build depends on (COMPILE_INPUTS),
-  * the group of a job that another job stands in for (COVERED_BY) lists a path that the other
-    job's group does not, so a PR could get neither, or
+  * a job that another job stands in for (COVERED_BY) uses a repo path that the other job does
+    not, because then only a PR that changes ci.yml would run it beside a wider change, or
   * a repo path on a non-comment line of a guarded job — under `scripts/`, `container/`,
     `Resources/` or `.github/actions/`, written bare or as `./…`, `$VAR/…` or `${VAR}/…` —
     matches no pattern in that group's `matches … && <group>=true` line.
@@ -40,9 +40,10 @@ COMPILE_INPUTS = [
     ".github/workflows/ci.yml",
 ]
 
-# The `changes` job turns the first group off when the second is on, because build-test does all
-# that xcode27-compile does.
-COVERED_BY = {"swiftMacApp": "swiftMacTest"}
+# The `changes` job turns off the first job when the second one runs, because the second does all
+# that the first does. This compares the repo paths that they use. It cannot see a step that uses
+# none, so when you add one to the first job, add it to the second too.
+COVERED_BY = {"xcode27-compile": "build-test"}
 
 # A repo path as a step would write it: optionally behind `./` or a `$VAR/` / `${VAR}/`
 # prefix, but not in the middle of some longer path (`…/Template/scripts/x` is one token
@@ -80,6 +81,7 @@ for line in lines:
         jobs[name].append(line)
 
 errors = []
+uses = {}
 for job, group in GUARDED.items():
     if job not in jobs:
         errors.append(f"job '{job}' not found; update GUARDED in {sys.argv[0]}")
@@ -99,14 +101,15 @@ for job, group in GUARDED.items():
             continue
         for token in TOKEN.findall(l):
             used.add(token.rstrip("./"))
+    uses[job] = used
     for token in sorted(used):
         if not listed(token, groups[group]):
             errors.append(f"job '{job}' uses {token}, which the {group} path group does not list")
 
-for group, cover in COVERED_BY.items():
-    for pattern in groups.get(group, []):
-        if pattern not in groups.get(cover, []):
-            errors.append(f"the {group} path group lists {pattern}, which {cover} does not")
+for job, cover in COVERED_BY.items():
+    for token in sorted(uses.get(job, set()) - uses.get(cover, set())):
+        errors.append(f"job '{job}' uses {token}, which '{cover}' does not, although it stands in for "
+                      f"'{job}': run it in '{cover}' too")
 
 if errors:
     for e in dict.fromkeys(errors):

@@ -157,8 +157,8 @@ jobs:
           # In all other cases build-test builds the same targets, runs the same tests and does the
           # same DocC check, so xcode27-compile does not run beside it. From 2026-12-26 to 12-30 both
           # ran for 306 of 320 PR runs, about 5 minutes of the self-hosted Mac each time.
-          # check-ci-path-filters.py fails when swiftMacApp lists a path that swiftMacTest does not,
-          # because then a PR could get neither job. A change to this file runs both.
+          # So a step of xcode27-compile must be in build-test too: check-ci-path-filters.py fails when
+          # it uses a script that build-test does not. A change to this file runs both.
           app_only=('Sources/AnglesiteApp/**' 'Tests/AnglesiteAppTests/**' 'Tests/AnglesiteIntentsTests/**')
           matches_outside_app() {
             local f pattern app
@@ -880,7 +880,8 @@ jobs:
   # linux-build-test's cache step); and a cold build there takes about two minutes. So `main`
   # pushes refresh the macOS caches only while the variable is empty, and hosted runs (forks,
   # manual) can start cold. Their `timeout-minutes` allow for that. A person's manual run
-  # on `main` is hosted, so it saves all three caches: that is how to warm them.
+  # on `main` is hosted, so it saves the caches of the jobs that it starts. To warm them, see
+  # docs/ci-troubleshooting.md ▸ "Cache-key troubleshooting".
   # What the three jobs do hand on, to the next job of the same runner, is their downloaded
   # packages (scripts/ci-swift-packages.sh).
   build-test:
