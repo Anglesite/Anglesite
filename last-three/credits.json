@@ -1,0 +1,41 @@
+[
+ {
+  "kind": "hair-salon",
+  "title": "Hair salon - Arlington, MA.jpg",
+  "author": "Daderot",
+  "credit": "Own work",
+  "license": "CC0",
+  "licenseUrl": "http://creativecommons.org/publicdomain/zero/1.0/deed.en",
+  "source": "https://commons.wikimedia.org/wiki/File:Hair_salon_-_Arlington,_MA.jpg",
+  "description": "Hair salon - Arlington, Massachusetts, USA.",
+  "width": 4032,
+  "height": 2268,
+  "sha1": "291684e31f1a76eddc3d4e5d2faaf42c19da3f9a"
+ },
+ {
+  "kind": "ambulance",
+  "title": "Inside the Back of an Ambulance.jpg",
+  "author": "Taber Andrew Bain from Richmond, VA, USA",
+  "credit": "Back of an Ambulance Uploaded by JohnnyMrNinja",
+  "license": "CC BY 2.0",
+  "licenseUrl": "https://creativecommons.org/licenses/by/2.0",
+  "source": "https://commons.wikimedia.org/wiki/File:Inside_the_Back_of_an_Ambulance.jpg",
+  "description": "Back of an Ambulance",
+  "width": 2272,
+  "height": 1704,
+  "sha1": "bc32b34ef93e5ad599d775a1ab479016acc266e8"
+ },
+ {
+  "kind": "window-and-glass",
+  "title": "14. Window Sash Installation. (36485d7a-ad14-48cc-abb6-dba87ff3ffb8).jpg",
+  "author": "NPS Photo",
+  "credit": "NPGallery",
+  "license": "Public domain",
+  "licenseUrl": "",
+  "source": "https://commons.wikimedia.org/wiki/File:14._Window_Sash_Installation._(36485d7a-ad14-48cc-abb6-dba87ff3ffb8).jpg",
+  "description": "The side of the house is in view. The wall is made up of various shapes and sizes of gray and brown stone. The roof is lined with white which contrasts with the red chimney. The bottom window is covered with a green board while the top window is fully installed. The background unveils a clear blue sky. Preservation crews install a window sash into the reconstructed window frame for the 2nd floor w",
+  "width": 4205,
+  "height": 3154,
+  "sha1": "55e8d8a1dea2cb2cb3195b08c037cfa6d2177050"
+ }
+]
