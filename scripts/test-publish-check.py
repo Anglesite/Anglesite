@@ -14,15 +14,15 @@ import subprocess
 import tarfile
 import tempfile
 import threading
-import unittest
+import unittest.mock
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
-from unittest import mock
 
 HERE = Path(__file__).resolve().parent
 spec = importlib.util.spec_from_file_location("publish_check", HERE / "publish-check.py")
 check = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(check)
+mock = unittest.mock
 
 ACTOR = {"id": "https://owner.example/users/site", "preferredUsername": "owner", "name": "Test"}
 

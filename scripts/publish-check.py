@@ -474,7 +474,8 @@ class PublishCheck:
         is_off = setting is False or isinstance(setting, dict) and setting.get("enabled") is False
         name = "Straight quotes become curly" if on else "Typography off leaves the quotes straight"
         if on and is_off:
-            return self.report.skip(name, "typography is off on this site")
+            self.report.skip(name, "typography is off on this site")
+            return
         page = self.live.get("/items/publish-check/").text
         text = html.unescape(page.split("<main", 1)[-1])  # not the metadata in the page's head
         straight = 'said "hello" to' in text
@@ -483,7 +484,8 @@ class PublishCheck:
     def opml(self):
         name = "The list of feeds has the right type, for every site to read"
         if not self.adds_opml:
-            return self.report.skip(name, "this site has a list of its own")
+            self.report.skip(name, "this site has a list of its own")
+            return
         answer = self.live.get("/.well-known/following.opml")
         self.report.check(
             name, answer.status == 200 and answer.header("Content-Type").replace(" ", "") == "text/x-opml;charset=utf-8"
@@ -502,7 +504,8 @@ class PublishCheck:
     def webmention(self):
         name = "The webmention address in the page answers"
         if not re.search(r'<link[^>]+rel="webmention"', self.live.get("/").text):
-            return self.report.skip(name, "webmentions are off, and the page has no link for them")
+            self.report.skip(name, "webmentions are off, and the page has no link for them")
+            return
         status = self.live.get("/webmention", data=b"").status  # without a source, so nothing is stored
         self.report.check(name, status in (400, 422), f"status {status}")
 
@@ -510,7 +513,8 @@ class PublishCheck:
         name = "The private feed asks a visitor to sign in"
         answer = self.live.get("/contacts/feed")
         if answer.status in (404, 503):
-            return self.report.skip(name, "private posts are off")
+            self.report.skip(name, "private posts are off")
+            return
         self.report.check(
             name, answer.status == 403 and "/contacts/oauth-authorization-server" in answer.header("Link")
             and "Sign in required" in answer.text, f"status {answer.status}, Link {answer.header('Link')!r}")
@@ -531,7 +535,8 @@ class PublishCheck:
         self.report.check(names[1], catalog.status == 200 and bool((catalog.json() or {}).get("entries")),
                           f"status {catalog.status}")
         if not self.workers_dev:
-            return self.report.skip(names[2], "run with --workers-dev to check it")
+            self.report.skip(names[2], "run with --workers-dev to check it")
+            return
         host = urllib.parse.urlsplit(self.live.address).netloc
         finger = f"/.well-known/webfinger?resource=acct:{handle}@{host}"
         other = self.workers_dev.rstrip("/")
