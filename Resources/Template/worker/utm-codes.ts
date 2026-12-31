@@ -27,12 +27,18 @@ function isValidUTMCampaign(entry: unknown): entry is UTMCampaign {
   );
 }
 
+/// Whether `entry` names no source, medium or campaign: a row that was added in the app and never
+/// filled in. It has nothing to tag a link with, so it is skipped like a missing one.
+function isBlankUTMCampaign(entry: UTMCampaign): boolean {
+  return !entry.source.trim() && !entry.medium.trim() && !entry.campaign.trim();
+}
+
 /// Tags `url` with the campaign (if any) whose `appliesTo` includes `"fediverse"`, found within
 /// `campaignsArtifact` (the raw `utm-codes.json` module). Returns `url` unchanged when the
 /// artifact is malformed or no campaign targets Fediverse.
 export function tagFediverseUrl(url: string, campaignsArtifact: unknown): string {
   const campaigns = Array.isArray(campaignsArtifact) ? campaignsArtifact.filter(isValidUTMCampaign) : [];
-  const campaign = campaigns.find((c) => c.appliesTo.includes("fediverse"));
+  const campaign = campaigns.find((c) => !isBlankUTMCampaign(c) && c.appliesTo.includes("fediverse"));
   if (!campaign) return url;
   try {
     const u = new URL(url);

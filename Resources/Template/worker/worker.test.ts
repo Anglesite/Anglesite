@@ -2789,6 +2789,14 @@ test("tagFediverseUrl: malformed individual entries in the artifact are ignored"
   expect(new URL(tagged).searchParams.get("utm_campaign")).toBe("x");
 });
 
+test("tagFediverseUrl: a blank entry is skipped", () => {
+  const blank = { source: "", medium: "", campaign: "", appliesTo: ["fediverse"] };
+  expect(tagFediverseUrl("https://owner.example/notes/abc/", [blank])).toBe("https://owner.example/notes/abc/");
+  const filledIn = { source: "fediverse", medium: "social", campaign: "x", appliesTo: ["fediverse"] };
+  const tagged = tagFediverseUrl("https://owner.example/notes/abc/", [blank, filledIn]);
+  expect(new URL(tagged).searchParams.get("utm_campaign")).toBe("x");
+});
+
 test("tagFediverseUrl: returns the original string unchanged rather than throwing on an unparseable URL", () => {
   const campaigns = [
     { source: "fediverse", medium: "social", campaign: "affiliate-2026", appliesTo: ["fediverse"] },

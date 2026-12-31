@@ -99,6 +99,30 @@ test("readUTMCodes: malformed individual entries are dropped, valid ones kept", 
   }
 });
 
+test("readUTMCodes: a blank entry is skipped quietly, valid ones kept", () => {
+  const siteRoot = makeTempSiteRoot();
+  try {
+    const filledIn: UTMCampaign = { source: "rss", medium: "feed", campaign: "ok", appliesTo: ["blog"] };
+    writeFileSync(
+      join(siteRoot, "utm-codes.json"),
+      JSON.stringify([
+        { source: "", medium: "", campaign: "", appliesTo: [] },
+        { source: " ", medium: "", campaign: "", appliesTo: ["blog"] },
+        filledIn,
+      ]),
+    );
+    const calls = withWarnSpy((calls) => {
+      const campaigns = readUTMCodes(siteRoot);
+      assert.deepEqual(campaigns, [filledIn]);
+      assert.equal(activeCampaignFor(campaigns, "blog")?.campaign, "ok");
+      return calls;
+    });
+    assert.equal(calls.length, 0);
+  } finally {
+    rmSync(siteRoot, { recursive: true, force: true });
+  }
+});
+
 test("activeCampaignFor: finds the campaign whose appliesTo includes the target", () => {
   const campaigns: UTMCampaign[] = [
     { source: "rss", medium: "feed", campaign: "a", appliesTo: ["notes"] },

@@ -37,12 +37,18 @@ export function isValidUTMCampaign(entry: unknown): entry is UTMCampaign {
   );
 }
 
+/// Whether `entry` names no source, medium or campaign: a row that was added in the app and never
+/// filled in. It has nothing to tag a link with, so it is skipped like a missing one.
+function isBlankUTMCampaign(entry: UTMCampaign): boolean {
+  return !entry.source.trim() && !entry.medium.trim() && !entry.campaign.trim();
+}
+
 /// Reads `utm-codes.json` from the site root. Returns `[]` if the file is missing entirely — a
 /// site with no UTM codes yet is the normal, silent case. If the file is present but fails to
 /// parse, or parses but individual entries are malformed, this warns via `console.warn`
 /// (surfaced in Astro's build/dev logs) and drops the bad parts, mirroring `readRedirects` in
 /// `scripts/redirects.ts` — a build must never fail because `utm-codes.json` was hand-edited into
-/// a bad state.
+/// a bad state. A blank entry is left out without a warning.
 export function readUTMCodes(siteRoot: string = process.cwd()): UTMCampaign[] {
   const path = resolve(siteRoot, "utm-codes.json");
   let raw: string;
@@ -79,7 +85,7 @@ export function readUTMCodes(siteRoot: string = process.cwd()): UTMCampaign[] {
       `[anglesite-utm] dropped ${droppedCount} malformed UTM ${droppedCount === 1 ? "entry" : "entries"} from utm-codes.json.`,
     );
   }
-  return valid;
+  return valid.filter((entry) => !isBlankUTMCampaign(entry));
 }
 
 /// The campaign (if any) whose `appliesTo` names `target` — an RSS collection key or
