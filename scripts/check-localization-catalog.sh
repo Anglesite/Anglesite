@@ -46,6 +46,10 @@
 # one per line in scripts/lib/owner-vocabulary-allowlist.txt
 # (exact catalog key; `#` comments and blank lines ignored). An allowlist entry that no longer
 # matches any catalog key is reported as a warning so the list can be pruned, not as a failure.
+#
+# Fourth, it flags a key that is in the catalog two times, which is what a merge of two changes that
+# add the same key can leave. JSON readers keep only the last one, so a translation or a comment on the
+# other is lost with no error.
 set -euo pipefail
 
 repo_root="$(git rev-parse --show-toplevel)"
@@ -69,8 +73,20 @@ from pathlib import Path
 
 sources_root, catalog_path, allowlist_path = Path(sys.argv[1]), Path(sys.argv[2]), Path(sys.argv[3])
 
+repeated_keys = set()
+
+
+def unique_object(pairs):
+    seen = set()
+    for key, _value in pairs:
+        if key in seen:
+            repeated_keys.add(key)
+        seen.add(key)
+    return dict(pairs)
+
+
 with open(catalog_path, encoding="utf-8") as f:
-    catalog_keys = set(json.load(f)["strings"].keys())
+    catalog_keys = set(json.load(f, object_pairs_hook=unique_object)["strings"].keys())
 
 # First-positional-argument call sites whose parameter is LocalizedStringKey in stock SwiftUI.
 CALL_NAMES = [
@@ -311,6 +327,13 @@ stale_allowlist = sorted(entry for entry in allowlisted if entry not in catalog_
 
 had_error = False
 
+if repeated_keys:
+    had_error = True
+    print(f"error: {len(repeated_keys)} key(s) are in {catalog_path} two or more times:", file=sys.stderr)
+    for key in sorted(repeated_keys):
+        print(f"  {json.dumps(key, ensure_ascii=False)}", file=sys.stderr)
+    print("\nKeep one of them, with its comment and its translations.", file=sys.stderr)
+
 if missing:
     had_error = True
     missing.sort()
@@ -374,6 +397,6 @@ if had_error:
 
 print(
     f"✓ every scanned localizable literal in {sources_root} has a matching {catalog_path} key, "
-    f"and no key uses owner-surface vocabulary outside {allowlist_path} or the Debug pane."
+    f"no key is in it two times, and no key uses owner-surface vocabulary outside {allowlist_path} or the Debug pane."
 )
 PY

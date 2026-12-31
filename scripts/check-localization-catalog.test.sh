@@ -88,6 +88,38 @@ else
   fail "missing literal should fail (status=$status)"
 fi
 
+echo "-- a key that is in the catalog two times fails --"
+repo="$(make_repo repeated)"
+# As a merge of two changes that add the same key leaves it. Valid JSON, but only the last one counts.
+cat > "$repo/Sources/AnglesiteApp/Localizable.xcstrings" <<'EOF'
+{
+  "sourceLanguage" : "en",
+  "strings" : {
+    "Hello" : {
+      "comment" : "A greeting."
+    },
+    "Name" : {
+
+    },
+    "Hello" : {
+
+    }
+  },
+  "version" : "1.0"
+}
+EOF
+cat > "$repo/Sources/AnglesiteApp/HomeView.swift" <<'EOF'
+import SwiftUI
+struct HomeView: View { var body: some View { Text("Hello"); Text("Name") } }
+EOF
+run_check "$repo"
+if [[ $status -ne 0 ]] && grep -q '1 key(s) are in .* two or more times' <<<"$output" && grep -q '"Hello"' <<<"$output" \
+   && ! grep -q '"Name"' <<<"$output"; then
+  pass "a repeated key fails, and only that one is named"
+else
+  fail "a repeated key should fail (status=$status)"
+fi
+
 echo "-- a bare error-property assignment still fails (regression) --"
 repo="$(make_repo bare)"
 write_catalog "$repo"

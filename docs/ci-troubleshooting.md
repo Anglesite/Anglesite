@@ -470,7 +470,8 @@ do this — edit `project.yml` and regenerate). Run
 heuristic scan for `Text`/`Button`/`Label`/`String(localized:)` call sites
 with no matching catalog key, plus — since
 [#1963](https://github.com/Anglesite/Anglesite/issues/1963) — an
-owner-vocabulary lint over the catalog's keys), its fixture tests in
+owner-vocabulary lint over the catalog's keys, and a check that no key is
+in it two times), its fixture tests in
 `scripts/check-localization-catalog.test.sh`, and
 `scripts/check-xcstrings-newline.sh`.
 
@@ -485,6 +486,7 @@ that needs no Xcode at all, so it runs on `ubuntu-latest`. See
 **What a red usually means:** you added/changed user-visible text without
 running the local `.xcstrings` sync recipe (`CONTRIBUTING.md` ▸ Development
 setup, "Commit String Catalog updates") and committing the result, or the
+two changes added the same key and git merged both (keep one), or the
 committed catalog's trailing newline got stripped by an interactive Xcode
 save outside the pre-commit hook (`scripts/check-xcstrings-newline.sh`
 catches this — see [#970](https://github.com/Anglesite/Anglesite/issues/970)
