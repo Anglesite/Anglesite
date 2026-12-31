@@ -318,7 +318,9 @@ describe("Embed, enhanced", () => {
   const embed = (load = "") =>
     `<figure data-embed-src="https://calendar.example.com/embed" data-embed-title="Class calendar"${load}><div class="embed-box"><div class="embed-wait"><p class="embed-notice" hidden>Notice</p><button type="button" class="embed-show" hidden>Show</button></div></div></figure>`;
 
-  function embedPage(html: string, options: { observer?: boolean; privacyControl?: boolean; cookie?: string } = {}) {
+  function embedPage(html: string, options: {
+    observer?: boolean; privacyControl?: boolean; cookie?: string; before?: (window: unknown, document: Document) => void;
+  } = {}) {
     const { window, document } = page(html);
     const seen: { scroll: (inView?: boolean) => void; disconnected: boolean }[] = [];
     class Observer {
@@ -330,6 +332,7 @@ describe("Embed, enhanced", () => {
     Object.assign(window, { IntersectionObserver: options.observer === false ? undefined : Observer });
     Object.defineProperty(window.navigator, "globalPrivacyControl", { value: options.privacyControl, configurable: true });
     if (options.cookie) document.cookie = `consent=${encodeURIComponent(options.cookie)}`;
+    options.before?.(window, document);
     enhanceEmbeds(document);
     return {
       window, document, seen,
@@ -414,5 +417,24 @@ describe("Embed, enhanced", () => {
     }
     // A banner that doesn't ask about embeds has no say in them.
     expect(embedPage(CONSENT.replace(",embeds", "") + embed()).seen.length).toBe(1);
+  });
+
+  it("goes by the banner's policy until the visitor answers", () => {
+    const script = readFileSync("public/scripts/consent-banner.js", "utf8");
+    const visit = (policy: string, timeZone: string, options: Parameters<typeof embedPage>[1] = {}) => {
+      const banner = CONSENT.replace("<div", `<div data-consent-default-policy="${policy}"`);
+      return embedPage(banner + embed(), {
+        ...options,
+        // As on a page: the banner's own script first.
+        before: (window, document) => new Function("window", "document", "Intl", script)(
+          window, document, { DateTimeFormat: () => ({ resolvedOptions: () => ({ timeZone }) }) }),
+      });
+    };
+    expect(visit("geo", "America/Los_Angeles").seen.length).toBe(1);
+    expect(visit("geo", "Europe/Paris").seen).toEqual([]);
+    expect(visit("strict", "America/Los_Angeles").seen).toEqual([]);
+    // A policy isn't the visitor's answer.
+    expect(visit("geo", "America/Los_Angeles", { privacyControl: true }).seen).toEqual([]);
+    expect(visit("geo", "America/Los_Angeles", { cookie: JSON.stringify({ version: "1", grants: {} }) }).seen).toEqual([]);
   });
 });

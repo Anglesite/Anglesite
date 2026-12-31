@@ -142,7 +142,7 @@ public enum WYSIWYGBlockPalette {
             .init(name: "src", label: "Address or Embed Code", kind: .embedAddress),
             .init(name: "title", label: "Title", kind: .text),
             .init(name: "height", label: "Height", kind: .number, defaultValue: "480", step: 20),
-            .init(name: "load", label: "Load It", kind: .embedLoading, enumOptions: ["scroll", "button"], defaultValue: "scroll"),
+            .init(name: "load", label: "Load It", kind: .embedLoading, enumOptions: ["scroll", "button", "link"], defaultValue: "scroll"),
         ],
         // The first 3D scene (docs/superpowers/specs/2026-12-24-3d-scenes-design.md). The defaults are
         // `RaisedSign.astro`'s own. With no words set, the sign shows the site's name.

@@ -12,8 +12,10 @@ import FoundationNetworking
 /// (https://developer.mozilla.org/en-US/docs/Web/HTTP/Reference/Headers/X-Frame-Options).
 public struct EmbedFrameCheck: Sendable {
     public enum Answer: Equatable, Sendable {
-        /// Nothing in the answer stops a frame on this site, or there was no answer to go by.
-        case notRefused
+        /// Nothing in the answer stops a frame on this site, or there was no answer to go by. The
+        /// address is the one to show: a short link sends the browser on to another host, and the
+        /// site's policy must allow that one.
+        case notRefused(EmbedAddress)
         /// The service doesn't let this site show the page.
         case refused
     }
@@ -34,14 +36,20 @@ public struct EmbedFrameCheck: Sendable {
         // A service can answer an app that it doesn't know with an error page, and such a page often
         // refuses frames. That says nothing about the page that a visitor gets.
         guard let (_, response) = try? await transport(request), (200..<300).contains(response.statusCode) else {
-            return .notRefused
+            return .notRefused(address)
         }
-        return Self.answer(
+        guard !Self.refuses(
             contentSecurityPolicy: response.value(forHTTPHeaderField: "Content-Security-Policy"),
             frameOptions: response.value(forHTTPHeaderField: "X-Frame-Options"), siteHost: siteHost)
+        else { return .refused }
+        guard let last = response.url, last.host?.lowercased() != address.host,
+              let moved = try? EmbedAddress.parse(last.absoluteString, siteHost: siteHost).get() else {
+            return .notRefused(address)
+        }
+        return .notRefused(EmbedAddress(url: moved.url, host: moved.host, title: address.title))
     }
 
-    static func answer(contentSecurityPolicy: String?, frameOptions: String?, siteHost: String?) -> Answer {
+    private static func refuses(contentSecurityPolicy: String?, frameOptions: String?, siteHost: String?) -> Bool {
         // Policies are joined with commas, and each one must allow the frame.
         let ancestors = (contentSecurityPolicy ?? "").split(separator: ",").compactMap { policy in
             policy.split(separator: ";")
@@ -50,10 +58,10 @@ public struct EmbedFrameCheck: Sendable {
                 .map { Array($0.dropFirst()) }
         }
         if !ancestors.isEmpty {
-            return ancestors.allSatisfy { allows($0, siteHost: siteHost) } ? .notRefused : .refused
+            return !ancestors.allSatisfy { allows($0, siteHost: siteHost) }
         }
         let options = Set((frameOptions ?? "").split(separator: ",").map { $0.trimmingCharacters(in: .whitespaces).lowercased() })
-        return options.contains("deny") || options.contains("sameorigin") ? .refused : .notRefused
+        return options.contains("deny") || options.contains("sameorigin")
     }
 
     private static func allows(_ sources: [String], siteHost: String?) -> Bool {

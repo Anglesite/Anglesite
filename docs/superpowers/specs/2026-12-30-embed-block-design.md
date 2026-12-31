@@ -33,10 +33,15 @@ week, so those need the service itself.
 - **No frame in the published HTML.** A small first-party script makes it when the block comes into view.
   `loading="lazy"` isn't enough: browsers start such a frame long before it is in view.
 - **The visitor's choice.** The block waits for a button when the owner chose that, when the consent
-  banner's Embeds category isn't allowed, or when the browser sends Global Privacy Control.
+  banner's Embeds category isn't allowed, or when the browser sends Global Privacy Control. The banner's
+  `geo` policy counts as allowed, but not against Global Privacy Control: only the visitor's own answer does.
 - **A sandbox.** `allow-scripts allow-same-origin allow-forms allow-popups
   allow-popups-to-escape-sandbox`. The first two are safe together only for another origin, so the site's
   own host is refused. No navigation of the visitor's tab, no downloads, no alerts.
+- **A link is a choice of the block.** The permission is for a whole service, and one of its pages can
+  refuse frames while another doesn't. So the app writes `load="link"` on the block that must stay a link.
+- **What the owner pasted outlives the inspector.** The check and the question belong to the canvas, by
+  block, so they are still there after the owner selected another block. The newest paste wins.
 - **The link always stays.** A page can't find out that another site's frame is empty.
 
 ## 3. Parts
@@ -57,8 +62,9 @@ template files are the app's own.
 
 - A service can change its mind about frames after the owner pasted the address. The link is then what
   works.
-- An address that sends the browser on to another host needs that host in `FRAME_ALLOW` too. A browser
-  checks `frame-src` for each step, and the app asks only about the host that the owner pasted.
+- A browser checks `frame-src` for each step of a redirect. The app follows one when the owner pastes the
+  address, and keeps the address at its end. A service that starts to use another host later needs a new
+  paste.
 - A permission stays when the last block of a service goes. It lets no code run, and "Stop Allowing…" in
   any block of that service removes it.
 - Posts in Markdown can't hold a block, so this one is for pages.

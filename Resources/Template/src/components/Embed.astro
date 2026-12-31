@@ -14,7 +14,7 @@ import { readConfig, readConfigFromString } from "../../scripts/config";
  * JavaScript, the link is all there is.
  *
  * The service's host must be in `FRAME_ALLOW` in `.site-config`: the Mac app asks the owner, then
- * adds it. Without it, the block is a link. While the site is being edited (`astro dev`, which the
+ * adds it. Without it, or with `load="link"`, the block is a link. While the site is being edited (`astro dev`, which the
  * app's preview runs), a short notice says what is missing.
  */
 interface Props {
@@ -24,8 +24,9 @@ interface Props {
   title?: string;
   /** The height of the frame in pixels. */
   height?: number;
-  /** When the frame loads: when the visitor scrolls to it, or when they press a button. */
-  load?: "scroll" | "button";
+  /** When the frame loads: when the visitor scrolls to it, or when they press a button. With
+   *  `"link"` there is no frame, for a page that its service doesn't let other sites show. */
+  load?: "scroll" | "button" | "link";
 }
 
 const { src, title, height, load } = Astro.props;
@@ -38,7 +39,7 @@ const live = import.meta.env.DEV
   ? Object.values(import.meta.glob<string>("/.site-config", { eager: true, query: "?raw", import: "default" }))[0]
   : undefined;
 const allowed = parseFrameHosts(live === undefined ? readConfig("FRAME_ALLOW") : readConfigFromString(live, "FRAME_ALLOW"));
-const framed = address !== undefined && allowed.includes(address.host);
+const framed = address !== undefined && load !== "link" && allowed.includes(address.host);
 const notice = !import.meta.env.DEV
   ? undefined
   : !address

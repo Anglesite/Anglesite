@@ -3,6 +3,22 @@ import Observation
 import UniformTypeIdentifiers
 import AnglesiteCore
 
+/// What the owner pasted in an Embed block (#2944) and the page doesn't have yet.
+enum PendingEmbed: Equatable {
+    /// The app asks the service whether other sites can show the page. Holds the pasted text.
+    case checking(String)
+    /// The owner is asked whether the site may show the service.
+    case question(EmbedAddress)
+
+    /// What the address field shows meanwhile.
+    var text: String {
+        switch self {
+        case .checking(let text): text
+        case .question(let address): address.url.absoluteString
+        }
+    }
+}
+
 /// The native inspector's model for one selected WYSIWYG block (#1588 Task 6) — the WYSIWYG
 /// analog of `TypedEntryEditorModel`'s per-field binding methods (`TypedEntryEditorModel.swift`),
 /// but committing per-edit through `Op.setProp` rather than buffering until an explicit Save: the
@@ -51,7 +67,7 @@ final class WYSIWYGInspectorModel {
         } ?? ""
         refreshLicenseSection()
         if node?.componentName == "Embed" {
-            embedText = stringValue(for: "src")
+            embedText = controller.pendingEmbeds[blockId]?.text ?? stringValue(for: "src")
             readEmbedPermissions()
         }
     }
@@ -175,13 +191,19 @@ final class WYSIWYGInspectorModel {
     var embedText = ""
     /// Why the text in the field can't be used, in owner terms.
     private(set) var embedProblem: String?
-    /// Whether the app is asking the service if other sites may show the page.
-    private(set) var isCheckingEmbed = false
-    /// The address that waits for the owner's answer: may the site show this service?
-    private(set) var embedQuestion: EmbedAddress?
     /// The services that the site's blocks may show, from `.site-config`.
     private(set) var allowedEmbedHosts: [String] = []
     @ObservationIgnored private var embedSiteHost: String?
+
+    /// Whether the app is asking the service if other sites may show the page.
+    var isCheckingEmbed: Bool {
+        if case .checking = controller.pendingEmbeds[blockId] { true } else { false }
+    }
+
+    /// The address that waits for the owner's answer: may the site show this service?
+    var embedQuestion: EmbedAddress? {
+        if case .question(let address) = controller.pendingEmbeds[blockId] { address } else { nil }
+    }
 
     /// The service that the block shows now.
     var embedAddress: EmbedAddress? {
@@ -193,6 +215,13 @@ final class WYSIWYGInspectorModel {
     /// Whether the service said that other sites can't show this page.
     var isEmbedRefused: Bool { controller.refusedEmbedAddresses.contains(stringValue(for: "src")) }
 
+    /// Whether this block is a link, whatever the site may show.
+    var isEmbedLink: Bool { stringValue(for: "load") == Self.linkLoading }
+
+    /// The value of `Embed.astro`'s `load` for a link in place of a frame. It is on the block, because
+    /// the permission is for a whole service: another block can need it for an address that works.
+    private static let linkLoading = "link"
+
     private func readEmbedPermissions() {
         guard let sourceDirectory, let config = try? WebsiteAnalyticsAsset.loadConfig(siteDirectory: sourceDirectory) else { return }
         allowedEmbedHosts = SiteConfigFile.frameHosts(in: config)
@@ -201,65 +230,72 @@ final class WYSIWYGInspectorModel {
     }
 
     /// Reads the address field. A service that the site doesn't show yet becomes a question first, and
-    /// the page doesn't change until the owner answers it.
+    /// the page doesn't change until the owner answers it. The newest text wins over one that the app
+    /// still checks.
     func useEmbedText() async {
-        guard !isCheckingEmbed, embedQuestion == nil else { return }
+        guard embedQuestion == nil else { return }
         let text = embedText.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard text != stringValue(for: "src") else {
-            embedProblem = nil
-            return
-        }
+        guard controller.pendingEmbeds[blockId] != .checking(text) else { return }
+        controller.pendingEmbeds[blockId] = nil
+        embedProblem = nil
+        guard text != stringValue(for: "src") else { return }
         guard !text.isEmpty else {
-            embedProblem = nil
             await setEmbed(address: "", title: nil)
             return
         }
         readEmbedPermissions()
-        let address: EmbedAddress
         switch EmbedAddress.parse(text, siteHost: embedSiteHost) {
-        case .success(let parsed): address = parsed
-        case .failure(let problem):
-            embedProblem = Self.text(for: problem)
-            return
-        }
-        embedProblem = nil
-        isCheckingEmbed = true
-        let answer = await embedCheck(address, siteHost: embedSiteHost)
-        isCheckingEmbed = false
-        if answer == .refused, allowedEmbedHosts.contains(address.host) {
-            // The site may show this service, so the page would get an empty frame and not a link.
-            embedProblem = String(localized: "\(address.host) doesn't let other sites show this page. Look for Share or Embed on \(address.host), and paste that code.")
-        } else if answer == .refused {
-            // The block is a link, which works, and the inspector says where the right address is.
-            controller.refusedEmbedAddresses.insert(address.url.absoluteString)
-            await setEmbed(address: address.url.absoluteString, title: address.title)
-        } else if allowedEmbedHosts.contains(address.host) {
-            await setEmbed(address: address.url.absoluteString, title: address.title)
-        } else {
-            embedQuestion = address
+        case .success(let address): await check(address, from: text)
+        case .failure(let problem): embedProblem = Self.text(for: problem)
         }
     }
 
-    /// Asks again about the service that the block has now.
-    func askToAllowEmbed() { embedQuestion = embedAddress }
+    /// Shows the service in a block that is a link now. The service can have changed its mind since.
+    func showEmbed() async {
+        guard embedQuestion == nil, !isCheckingEmbed, let address = embedAddress else { return }
+        controller.refusedEmbedAddresses.remove(address.url.absoluteString)
+        await check(address, from: address.url.absoluteString)
+    }
+
+    private func check(_ address: EmbedAddress, from text: String) async {
+        controller.pendingEmbeds[blockId] = .checking(text)
+        let answer = await embedCheck(address, siteHost: embedSiteHost)
+        // The owner pasted something else meanwhile, or the block is gone.
+        guard controller.pendingEmbeds[blockId] == .checking(text) else { return }
+        controller.pendingEmbeds[blockId] = nil
+        guard node != nil else { return }
+        switch answer {
+        case .refused:
+            // A link works, and the inspector says where the right address is.
+            controller.refusedEmbedAddresses.insert(address.url.absoluteString)
+            await setEmbed(address: address.url.absoluteString, title: address.title, isLink: true)
+        case .notRefused(let address):
+            readEmbedPermissions()
+            if allowedEmbedHosts.contains(address.host) {
+                await setEmbed(address: address.url.absoluteString, title: address.title, isLink: false)
+            } else {
+                controller.pendingEmbeds[blockId] = .question(address)
+            }
+        }
+    }
 
     /// The owner lets the site show the service.
     func allowEmbed(_ address: EmbedAddress) async {
-        embedQuestion = nil
+        controller.pendingEmbeds[blockId] = nil
         guard updateEmbedPermission({ SiteConfigFile.allowFrameHost(address.host, in: $0) }) else { return }
-        await setEmbed(address: address.url.absoluteString, title: address.title)
+        await setEmbed(address: address.url.absoluteString, title: address.title, isLink: false)
         await commitEmbedPermission()
     }
 
     /// The owner wants the address without the permission: visitors get a link.
     func linkEmbed(_ address: EmbedAddress) async {
-        embedQuestion = nil
-        await setEmbed(address: address.url.absoluteString, title: address.title)
+        controller.pendingEmbeds[blockId] = nil
+        await setEmbed(address: address.url.absoluteString, title: address.title, isLink: true)
     }
 
     /// The owner closed the question: the block stays as it was.
     func cancelEmbedQuestion() {
-        embedQuestion = nil
+        controller.pendingEmbeds[blockId] = nil
         embedText = stringValue(for: "src")
     }
 
@@ -291,10 +327,13 @@ final class WYSIWYGInspectorModel {
             message: "anglesite: update the services in frames", commit: controller.mediaCommit).value
     }
 
-    /// The title from an embed code fills an empty one. It goes first: a change of the address makes the
-    /// inspector start again with a new model.
-    private func setEmbed(address: String, title: String?) async {
+    /// The title from an embed code fills an empty one. The address goes last: a change of it makes the
+    /// inspector start again with a new model, and a page that refuses frames never gets one.
+    private func setEmbed(address: String, title: String?, isLink: Bool? = nil) async {
         if let title, stringValue(for: "title").isEmpty { await commit(name: "title", value: .string(title)) }
+        if let isLink, isLink != isEmbedLink {
+            await commit(name: "load", value: .string(isLink ? Self.linkLoading : "scroll"))
+        }
         if address != stringValue(for: "src") { await commit(name: "src", value: .string(address)) }
         embedText = stringValue(for: "src")
     }
