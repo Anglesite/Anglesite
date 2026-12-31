@@ -146,7 +146,7 @@ struct PublishFailureReasonTests {
         let site = try await Self.site()
         defer { site.remove() }
 
-        let (reason, exitCode) = try Self.failure(of: await site.publish { throw PublishSequenceTests.Offline() })
+        let (reason, exitCode) = try Self.failure(of: await site.publish(whileRunning: { throw PublishSequenceTests.Offline() }))
 
         #expect(OwnerPhrasing.operationKind(for: reason) == .nameCheckUnavailable)
         #expect(DeployFailureSummaryRequest(reason: reason, exitCode: exitCode, log: Self.log, siteID: "s") == nil)
