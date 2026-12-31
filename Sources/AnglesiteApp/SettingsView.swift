@@ -60,7 +60,7 @@ private struct GeneralSettingsView: View {
 
             Section("Sound") {
                 Toggle("Play dial-up sound while loading", isOn: $playsDialupSoundEffect)
-                Text("Plays one nostalgic dial-up modem call while the preview starts up or while you publish, then goes quiet. Purely decorative — off by default.")
+                Text("Plays one nostalgic dial-up modem call while the preview starts up, then goes quiet. Purely decorative — off by default.")
                     .font(.caption)
                     .foregroundStyle(.secondary)
             }
