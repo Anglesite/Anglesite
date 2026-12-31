@@ -374,8 +374,8 @@ final class SiteStoreTests {
         #expect(SiteConfigFile.value(forKey: "CF_PROJECT_NAME", in: config) == "acme-bakery")
     }
 
-    @Test("setDisplayName does not propagate into .site-config once the site has deployed")
-    func setDisplayNameSkipsPropagationAfterDeploy() async throws {
+    @Test("setDisplayName changes the name on the pages, and not the Worker, once the site has deployed")
+    func setDisplayNameAfterDeploy() async throws {
         let pkg = try makeValidPackage(named: "alpha")
         try "SITE_NAME=Untitled\nCF_PROJECT_NAME=untitled\n".write(
             to: pkg.sourceURL.appendingPathComponent(".site-config"), atomically: true, encoding: .utf8)
@@ -386,8 +386,23 @@ final class SiteStoreTests {
         _ = try await store.setDisplayName("Acme Bakery", for: site.id)
 
         let config = try String(contentsOf: pkg.sourceURL.appendingPathComponent(".site-config"), encoding: .utf8)
-        #expect(SiteConfigFile.value(forKey: "SITE_NAME", in: config) == "Untitled")
+        #expect(SiteConfigFile.value(forKey: "SITE_NAME", in: config) == "Acme Bakery")
         #expect(SiteConfigFile.value(forKey: "CF_PROJECT_NAME", in: config) == "untitled")
+    }
+
+    @Test("clearing the override gives the pages the marker name, as everywhere else")
+    func setDisplayNameClearedShowsMarkerName() async throws {
+        let pkg = try makeValidPackage(named: "alpha")
+        try "SITE_NAME=alpha\n".write(
+            to: pkg.sourceURL.appendingPathComponent(".site-config"), atomically: true, encoding: .utf8)
+        let store = SiteStore(persistenceURL: persistenceURL)
+        let site = try await store.record(pkg)
+        _ = try await store.setDisplayName("Acme Bakery", for: site.id)
+
+        _ = try await store.setDisplayName("", for: site.id)
+
+        let config = try String(contentsOf: pkg.sourceURL.appendingPathComponent(".site-config"), encoding: .utf8)
+        #expect(SiteConfigFile.value(forKey: "SITE_NAME", in: config) == "alpha")
     }
 
     @Test("setDisplayName re-attempts .site-config propagation on a repeat call even though the plist write is a no-op")
