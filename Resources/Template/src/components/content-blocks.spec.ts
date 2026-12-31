@@ -779,13 +779,15 @@ describe("Embed", () => {
   it("holds the address of an allowed service, and no frame: the visitor's browser asks for nothing", async () => {
     await allow("calendar.example.com");
     const html = await render("Embed", { src: "https://calendar.example.com/embed?a=1&b=2", title: "Class calendar", height: 600 }, "");
-    expect(html).toContain('data-embed-src="https://calendar.example.com/embed?a=1&#38;b=2"');
+    expect(html).toContain('data-embed-src="https://calendar.example.com/embed?a=1&amp;b=2"');
     expect(html).toContain('data-embed-title="Class calendar"');
-    expect(html).not.toMatch(/<iframe|data-embed-load|\ssrc=/);
+    expect(html).not.toMatch(/<iframe|data-embed-load/);
+    // The only `src` is the block's own script.
+    expect([...html.matchAll(/\ssrc="([^"]*)"/g)].filter((match) => !match[1].includes("Embed.astro"))).toEqual([]);
     expect(html).toContain("--embed-height: 600px");
     // The button and its notice wait for the script, which knows when they are needed.
     expect(html).toMatch(/<button type="button" class="embed-show[^"]*" hidden/);
-    expect(html).toMatch(/<a href="https:\/\/calendar\.example\.com\/embed\?a=1&#38;b=2" target="_blank" rel="noopener noreferrer"[^>]*>Open Class calendar in a new tab<\/a>/);
+    expect(html).toMatch(/<a href="https:\/\/calendar\.example\.com\/embed\?a=1&amp;b=2" target="_blank" rel="noopener noreferrer"[^>]*>Open Class calendar in a new tab<\/a>/);
     expect(html).toContain("From calendar.example.com");
     expect(findings(html)).toEqual([]);
   });
@@ -829,7 +831,10 @@ describe("Embed", () => {
   it("keeps the title as text", async () => {
     await allow("calendar.example.com");
     const html = await render("Embed", { src: "https://calendar.example.com/", title: '"><script>alert(1)</script>' }, "");
-    expect(html).not.toContain("<script>alert");
+    // A `<` in an attribute is only text. The quote is what could end the attribute.
+    expect(html).toContain('data-embed-title="&quot;>');
+    expect(html).toContain(">&quot;&gt;&lt;script&gt;alert(1)&lt;/script&gt;</p>");
+    expect(html.replaceAll(/"[^"]*"/g, "")).not.toContain("<script>");
   });
 });
 
