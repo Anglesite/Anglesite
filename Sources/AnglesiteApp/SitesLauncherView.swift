@@ -107,8 +107,8 @@ struct SitesLauncherView: View {
         .task { await observeChanges() }
         .onChange(of: router.newSiteRequested) { _, requested in
             guard requested else { return }
-            router.clearNewSiteRequest()
-            Task { await presentNewSite() }
+            let purpose = router.consumeNewSiteRequest()
+            Task { await presentNewSite(purpose: purpose) }
         }
         .onChange(of: router.newCommunityRequested) { _, requested in
             guard requested else { return }
@@ -588,8 +588,10 @@ struct SitesLauncherView: View {
         }
     }
 
+    /// - Parameter purpose: What the website is for, in the owner's own words, from Siri or Shortcuts.
     @MainActor
-    private func presentNewSite() async {
+    private func presentNewSite(purpose: String = "") async {
+        if let open = newSiteSession { open.model.search(for: purpose) }
         guard newSiteSession == nil, !preparingNewSite else { return }
         preparingNewSite = true
         defer { preparingNewSite = false }
@@ -615,6 +617,7 @@ struct SitesLauncherView: View {
                     log: { await LogCenter.shared.append(source: "new-site", stream: .stderr, text: $0) })
             },
             isNameTaken: context.isNameTaken, themeSearch: themeSearch)
+        model.search(for: purpose)
         newSiteSession = NewSiteSession(
             model: model, emdashSignIn: EmDashSignInModel(search: model.emdashSearch),
             scaffolder: context.scaffolder, templateURL: context.templateURL)
@@ -642,8 +645,7 @@ struct SitesLauncherView: View {
         // A File ▸ New Site that opened this launcher set the flag before our `.task` ran;
         // `.onChange` won't fire for that initial value, so consume it here.
         if router.newSiteRequested {
-            router.clearNewSiteRequest()
-            await presentNewSite()
+            await presentNewSite(purpose: router.consumeNewSiteRequest())
             // Leave `deciding` true when presentNewSite() succeeded — the wizard sheet
             // (attached at the body level) then appears over a blank window instead of
             // flashing the full Sites picker first (#928). If it didn't produce a session

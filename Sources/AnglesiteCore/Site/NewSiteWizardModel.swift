@@ -230,6 +230,14 @@ public final class NewSiteWizardModel {
         if let first = choices.first { take(first) }
     }
 
+    /// Puts the owner's words from Siri or Shortcuts into the search field. An empty text changes nothing,
+    /// and neither do words that come after the first step.
+    public func search(for purpose: String) {
+        let purpose = purpose.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard step == .chooser, !purpose.isEmpty else { return }
+        query = purpose
+    }
+
     /// Whether the model has something to read: enough words, and not the name of a kind or of a
     /// ready-made design.
     private var wantsKinds: Bool {

@@ -136,6 +136,11 @@ public struct ThemeWordList: Sendable {
         return isNamed && said.allSatisfy { $0.isEmpty || Self.wordsWithoutLook.contains($0) }
     }
 
+    /// Whether `text` has only words such as "use the theme, please", or none.
+    func saysNothing(_ text: String) -> Bool {
+        PlainWords.words(in: text).allSatisfy(Self.wordsWithoutLook.contains)
+    }
+
     /// Words that say nothing about a look when they are next to a color.
     private static let wordsWithoutLook = Set(PlainWords.words(in: """
         a an the and or but with in on of to for from my our me we i it is be are was this that all some any only just \

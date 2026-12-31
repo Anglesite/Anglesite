@@ -91,4 +91,18 @@ struct NewSiteWordsTests {
         #expect(await model.findKinds() == nil)
         #expect(model.choice == .kind("nail-salon"))
     }
+
+    @Test("words from Siri or Shortcuts search like typed ones, on the first step only")
+    func wordsFromShortcuts() async throws {
+        let model = try Self.model(choose: Self.answers("tutor-or-music-teacher"))
+        model.search(for: "  ")
+        #expect(model.query.isEmpty && model.choice == .blank)
+        model.search(for: " I tune pianos\n")
+        #expect(model.query == "I tune pianos" && model.isReadingWords)
+        #expect(await model.findKinds()?.id == "tutor-or-music-teacher")
+        model.showThemes()
+        #expect(model.step == .theme)
+        model.search(for: "A nail salon")
+        #expect(model.query == "I tune pianos")
+    }
 }

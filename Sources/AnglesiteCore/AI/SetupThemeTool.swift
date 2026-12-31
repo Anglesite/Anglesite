@@ -31,7 +31,8 @@ public enum SetupThemeArguments {
 #if canImport(FoundationModels)
 import FoundationModels
 
-/// FoundationModels tool letting the on-device assistant apply a built-in theme by id.
+/// FoundationModels tool letting the on-device assistant apply a built-in theme, by name or by the
+/// owner's description of a look.
 ///
 /// Gated on `canImport(FoundationModels)` (see `SetupIntegrationTool` for the rationale), which is
 /// why everything unit-testable lives in the non-gated `SetupThemeArguments` /
@@ -44,19 +45,25 @@ public struct SetupThemeTool: Tool, Sendable {
     public let name = SetupThemeTool.toolName
     /// `Tool` conformance: the prompt-visible description the model uses to decide when to
     /// call this tool.
-    public let description = "Apply one of the built-in visual themes to the current site."
+    public let description = """
+        Change the look or the colors of the current site: apply the built-in theme that has this name or \
+        that fits this description.
+        """
 
     /// The model-generated argument payload for a `setupTheme` call.
     @Generable
     public struct Arguments {
-        /// The name or the catalog id of the theme to apply. One the catalog doesn't recognize is not an
+        /// The name of a theme, or the owner's own words for a look. Words that no theme fits are not an
         /// error — ``SetupThemeTool/call(arguments:)`` answers with the list of available
         /// themes so the model can retry.
-        @Guide(description: "The theme to apply, e.g. 'Cyberpunk', 'Glassmorphism', 'Friendly'.")
-        public var themeID: String
+        @Guide(description: """
+            The look in the user's own words, complete and unchanged, e.g. 'an old library in green' or \
+            'make it purple'. Or the name of a theme, e.g. 'Cyberpunk', when the user says one.
+            """)
+        public var look: String
     }
 
-    private let catalog: ThemeCatalog
+    private let request: ThemeRequest
     /// The site's `Source/` directory — the same value `AssistantContext.siteDirectory` carries,
     /// which `DesignApplyService.apply(_:to:)`'s `URL` overload expects directly. (Not an
     /// `AnglesitePackage`: the package-based overload re-derives `Source/` from a package root,
@@ -66,23 +73,21 @@ public struct SetupThemeTool: Tool, Sendable {
     /// on Use Suggestion. `nil` applies at once (tests, callers with no inbox).
     private let reviewer: AssistantProposalReviewer?
 
-    /// Creates the tool bound to one site's theme catalog and resolved `Source/` directory
+    /// Creates the tool bound to one site's theme request and resolved `Source/` directory
     /// (see the `sourceDirectory` note above for why it's a `URL`, not a package).
-    public init(catalog: ThemeCatalog, sourceDirectory: URL, reviewer: AssistantProposalReviewer? = nil) {
-        self.catalog = catalog
+    public init(request: ThemeRequest, sourceDirectory: URL, reviewer: AssistantProposalReviewer? = nil) {
+        self.request = request
         self.sourceDirectory = sourceDirectory
         self.reviewer = reviewer
     }
 
     /// Resolves the requested theme and applies it via `DesignApplyService`, always returning
-    /// a user-facing chat reply rather than throwing: an unrecognized id gets a corrective
-    /// reply listing the available themes, and apply failures are worded by
-    /// `SetupThemeArguments.reply(for:themeName:)`.
+    /// a user-facing chat reply rather than throwing: words that no theme fits get a
+    /// corrective reply listing the available themes, and apply failures are worded by
+    /// `ThemeRequest.Answer.reply(for:)`.
     public func call(arguments: Arguments) async throws -> String {
-        guard let theme = catalog.themeForExistingSite(named: arguments.themeID) else {
-            let names = catalog.offeredForExistingSite.map(\.name).joined(separator: ", ")
-            return "I don't recognize that theme. Available themes: \(names)."
-        }
+        guard let answer = await request.answer(to: arguments.look) else { return request.unknownReply }
+        let theme = answer.theme
         let businessType = SiteBusinessType.read(sourceDirectory: sourceDirectory)
         // A whole design: the dark palette goes back to the template's (#2555).
         let cssVars = DesignApplyService.wholeDesignVars(
@@ -108,12 +113,12 @@ public struct SetupThemeTool: Tool, Sendable {
         guard let reviewer else {
             let result = DesignApplyService.apply(input, to: sourceDirectory)
             await SettingsCommitter.commitDesign(result, in: sourceDirectory).value
-            return SetupThemeArguments.reply(for: result, themeName: theme.name)
+            return answer.reply(for: result)
         }
         // The app snapshots every file the theme writes, so the accept is one ⌘Z step.
         let box = AssistantResultBox<Result<AppliedDesign, DesignApplyError>>()
         let proposal = AssistantProposal(
-            kind: .theme(name: theme.name), text: theme.blurb,
+            kind: .theme(name: theme.name), text: answer.summary,
             filePaths: DesignApplyService.relativePaths(writtenBy: input))
         let outcome = await reviewer(proposal) { [sourceDirectory] _ in
             let result = DesignApplyService.apply(input, to: sourceDirectory)
@@ -127,7 +132,7 @@ public struct SetupThemeTool: Tool, Sendable {
         guard outcome != .dismissed, let result = await box.value else {
             return AssistantProposalReply.themeDismissed
         }
-        return SetupThemeArguments.reply(for: result, themeName: theme.name)
+        return answer.reply(for: result)
     }
 }
 #endif
