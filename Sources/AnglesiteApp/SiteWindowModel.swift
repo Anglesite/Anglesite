@@ -578,8 +578,7 @@ final class SiteWindowModel {
             if case .succeeded = phase { self?.sync.backupCompleted() }
         }
         let deployHook = deploy.onPhaseTransition
-        let deploySound: DialupSoundEffectPlaying = DialupSoundEffectPlayer()
-        deploy.onPhaseTransition = { [weak self, weak deploy = deploy] siteID, phase in
+        deploy.onPhaseTransition = { [weak self] siteID, phase in
             deployHook?(siteID, phase)
             if case .succeeded = phase {
                 self?.sync.deployCompleted()
@@ -593,10 +592,7 @@ final class SiteWindowModel {
                     Task { [weak self] in await self?.social.contacts.loadPrivateFeedAddress() }
                 }
             }
-            if case .running = phase {
-                if let deploy { deploySound.play(forPublishOf: deploy) }
-            } else {
-                deploySound.stop()
+            if case .running = phase {} else {
                 self?.publishDidEnd()
                 let isOnline = if case .succeeded = phase { true } else { false }
                 self?.publishing.ownerPublishEnded(succeeded: isOnline)

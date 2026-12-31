@@ -1,15 +1,14 @@
 # Optional dial-up modem sound effect — design
 
 **Issue:** none tracked yet — small, additive settings feature.
-**Date:** 2026-07-28; audio synthesis and playback redone 2026-12-24
+**Date:** 2026-07-28; audio synthesis and playback redone 2026-12-24; publishing made silent 2026-12-30
 **Status:** current
 
 ## Goal
 
 Add an optional, off-by-default sound effect that plays a nostalgic dial-up
-modem handshake sound while the user is waiting on a long-running "loading"
-operation: the dev server starting up, and a deploy running. Purely decorative
-— no effect on functionality, timing, or state.
+modem handshake sound while the user is waiting for the dev server to start
+up. Purely decorative — no effect on functionality, timing, or state.
 
 ## Decisions (locked in brainstorming)
 
@@ -18,9 +17,8 @@ operation: the dev server starting up, and a deploy running. Purely decorative
 | Audio source | Synthesized procedurally in Swift (no bundled recording, no licensing question), from the signals that the standards define (2026-12-24) |
 | Length | One call of about 19 seconds, played one time; then silence, as with a real modem (2026-12-24, was a loop of 5 seconds) |
 | Handshake flavor | K56flex — the standard Hayes' 56K modems actually spoke (Hayes/Rockwell/Lucent alliance), not the competing USR-backed x2 standard |
-| Triggers | Dev-server startup (`StartupProgressModel`) **and** a publish that the owner asks for (`DeployModel.onPhaseTransition`); an automatic publish after an edit is silent (2026-12-27) |
+| Triggers | Dev-server startup (`StartupProgressModel`) only. A publish never plays it (owner decision, 2026-12-30: "Publishing should not initiate the modem sounds"); until then a publish that the owner asked for did |
 | Overlap across windows | Per-window; two windows loading at once can play independently (no app-wide coordination) |
-| Overlap within one window | Not coordinated either — two independent `DialupSoundEffectPlayer` instances (one for startup, one for deploy); a rare simultaneous case would layer, not break |
 | Default | Off |
 | Scope boundary | Backup and Audit share the same `Phase`/`onPhaseTransition` shape and could get this later, but are explicitly out of scope for this change |
 
@@ -126,34 +124,6 @@ internally (constructed the same way it already constructs its default
 `play()`; `stop()` (already called from the `.ready`/`.failed`/`.idle`
 branches of `ingest(state:)`) calls the player's `stop()` too.
 
-### Deploy
-
-`SiteWindowModel.init` already layers extra per-window behavior onto
-`DeployModel.onPhaseTransition`, on top of `CompletionNotificationHub.wire(...)`
-(see the existing `sync.deployCompleted()` wrapping at
-`SiteWindowModel.swift:256-260`). Add a third layer there:
-
-```swift
-let deploySound = DialupSoundEffectPlayer()
-let deployHook = deploy.onPhaseTransition
-deploy.onPhaseTransition = { [weak self] siteID, phase in
-    deployHook?(siteID, phase)
-    if case .succeeded = phase { self?.sync.deployCompleted() }
-    if case .running = phase { deploySound.play(forPublishOf: deploy) } else { deploySound.stop() }
-}
-```
-
-`play(forPublishOf:)` does nothing for an automatic publish. That one follows every saved edit, so
-the modem dialed while the owner wrote (2026-12-27). Publish Site, Siri, Shortcuts and AppleScript
-still play the call. Resume Publishing hands its changes to the automatic queue, so it is silent too.
-
-Sound plays only during `.running`; every other phase (`.idle`, `.succeeded`,
-`.failed`, `.blocked`, `.workerNameConflict`,
-`.webmentionPaidPlanConfirmationNeeded`) stops it — including the two "parked
-on a sheet, waiting for user input" phases, which is correct: nothing is
-actively loading while the user is looking at a token/conflict/confirmation
-sheet.
-
 ## 4. Settings
 
 New `AppSettings.Key.playsDialupSoundEffect`
@@ -166,10 +136,7 @@ section:
 
 - Toggle: **"Play dial-up sound while loading"**
 - Caption: **"Plays one nostalgic dial-up modem call while the preview starts
-  up or while you publish, then goes quiet. Purely decorative — off by
-  default."**
-
-One toggle covers both triggers; no per-trigger settings.
+  up, then goes quiet. Purely decorative — off by default."**
 
 ## 5. Testing
 
@@ -179,8 +146,8 @@ One toggle covers both triggers; no per-trigger settings.
   check that the training is a hiss with power in every band. They also check
   the order, the length, the peak level and that the output is deterministic.
 - No test can say that it sounds right. A person must listen to it.
-- `DialupSoundEffectPlayer` and the `SiteWindowModel`/`StartupProgressModel`
-  wiring stay untested directly, matching the existing convention in this
+- `DialupSoundEffectPlayer` and the `StartupProgressModel` wiring stay
+  untested directly, matching the existing convention in this
   codebase — neither `StartupProgressModel` nor `SiteWindowModel`'s hook
   composition closures (e.g. the existing `backupHook`/`deployHook` layering)
   have dedicated unit tests today; only the pure `StartupProgressEstimator`
