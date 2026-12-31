@@ -13,6 +13,8 @@ interface UTMCampaign {
   appliesTo: string[];
 }
 
+/// Keep in step with the same check in `src/lib/utm-codes.ts`, which says why an entry with a
+/// target needs its text.
 function isValidUTMCampaign(entry: unknown): entry is UTMCampaign {
   if (typeof entry !== "object" || entry === null) return false;
   const e = entry as Record<string, unknown>;
@@ -23,7 +25,8 @@ function isValidUTMCampaign(entry: unknown): entry is UTMCampaign {
     (e.term === undefined || typeof e.term === "string") &&
     (e.content === undefined || typeof e.content === "string") &&
     Array.isArray(e.appliesTo) &&
-    e.appliesTo.every((t) => typeof t === "string")
+    e.appliesTo.every((t) => typeof t === "string") &&
+    (e.appliesTo.length === 0 || [e.source, e.medium, e.campaign].every((text) => text.trim() !== ""))
   );
 }
 

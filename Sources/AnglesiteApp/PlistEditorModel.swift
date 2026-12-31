@@ -426,7 +426,10 @@ final class PlistEditorModel {
         linkArchiveExcludedSites != savedLinkArchiveExcludedSites && loadError == nil && !isLoading
     }
     var isRedirectsDirty: Bool { redirectEntries != savedRedirectEntries && loadError == nil && !isLoading }
-    var isUTMCodesDirty: Bool { utmCampaigns != savedUTMCampaigns && loadError == nil && !isLoading }
+    /// A blank entry is nothing to save, so it doesn't count.
+    var isUTMCodesDirty: Bool {
+        utmCampaigns.filter { !$0.isBlank } != savedUTMCampaigns && loadError == nil && !isLoading
+    }
     var isLicensingDirty: Bool { licensingPolicy != savedLicensingPolicy && loadError == nil && !isLoading }
     var isMtaStsDirty: Bool { mtaStsSettings != savedMtaStsSettings && loadError == nil && !isLoading }
     var isSecurityReportingDirty: Bool {
@@ -913,8 +916,10 @@ final class PlistEditorModel {
         }
     }
 
+    /// Saves the UTM codes. An entry that was added and never filled in leaves the list first.
     @discardableResult
     func saveUTMCodes() async -> Bool {
+        if !isSavingUTMCodes { utmCampaigns.removeAll(where: \.isBlank) }
         guard isUTMCodesDirty else {
             utmCodesFailure = nil
             return true
