@@ -402,6 +402,7 @@ SPDX-License-Identifier = "Apache-2.0"
 [[annotations]]
 path = [
     "Resources/Template/integrations/site-kinds/pictures/3d-models.avif",
+    "Resources/Template/integrations/site-kinds/pictures/ambulance.avif",
     "Resources/Template/integrations/site-kinds/pictures/auto-body-shop.avif",
     "Resources/Template/integrations/site-kinds/pictures/auto-repair.avif",
     "Resources/Template/integrations/site-kinds/pictures/campaign.avif",
@@ -602,6 +603,7 @@ path = [
     "Resources/Template/integrations/site-kinds/pictures/e-book.avif",
     "Resources/Template/integrations/site-kinds/pictures/funeral-home.avif",
     "Resources/Template/integrations/site-kinds/pictures/gifts-and-flowers.avif",
+    "Resources/Template/integrations/site-kinds/pictures/hair-salon.avif",
     "Resources/Template/integrations/site-kinds/pictures/home-care.avif",
     "Resources/Template/integrations/site-kinds/pictures/jeweler.avif",
     "Resources/Template/integrations/site-kinds/pictures/landscaper.avif",
@@ -643,6 +645,7 @@ path = [
     "Resources/Template/integrations/site-kinds/pictures/visual-artist.avif",
     "Resources/Template/integrations/site-kinds/pictures/web-artist.avif",
     "Resources/Template/integrations/site-kinds/pictures/web-comic.avif",
+    "Resources/Template/integrations/site-kinds/pictures/window-and-glass.avif",
     "Resources/Template/integrations/site-kinds/pictures/working-farm.avif",
 ]
 precedence = "override"

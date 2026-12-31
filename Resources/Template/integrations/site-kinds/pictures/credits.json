@@ -272,6 +272,13 @@
     "licenseURL": "https://creativecommons.org/licenses/by/2.0/",
     "source": "https://commons.wikimedia.org/wiki/File:Wood_fence.jpg"
   },
+  "window-and-glass": {
+    "alt": "A new white window in a stone wall",
+    "title": "14. Window Sash Installation",
+    "author": "National Park Service",
+    "license": "Public domain",
+    "source": "https://commons.wikimedia.org/wiki/File:14._Window_Sash_Installation._(36485d7a-ad14-48cc-abb6-dba87ff3ffb8).jpg"
+  },
   "garage-door-repair": {
     "alt": "A wooden garage door with small windows",
     "title": "Garage Door - House",
@@ -581,6 +588,14 @@
     "license": "Public domain",
     "source": "https://commons.wikimedia.org/wiki/File:Shake_hand.jpg"
   },
+  "hair-salon": {
+    "alt": "Brown chairs in a row in a hair salon",
+    "title": "Hair salon - Arlington, MA",
+    "author": "Daderot",
+    "license": "CC0",
+    "licenseURL": "https://creativecommons.org/publicdomain/zero/1.0/",
+    "source": "https://commons.wikimedia.org/wiki/File:Hair_salon_-_Arlington,_MA.jpg"
+  },
   "nail-salon": {
     "alt": "A hand opens a bottle of red nail polish",
     "title": "Red nail polish in application",
@@ -857,6 +872,14 @@
     "license": "CC BY-SA 4.0",
     "licenseURL": "https://creativecommons.org/licenses/by-sa/4.0/",
     "source": "https://commons.wikimedia.org/wiki/File:Holding_my_grandmother%27s_hand_when_she_was_87_and_I_was_27.jpg"
+  },
+  "ambulance": {
+    "alt": "A red stretcher in an ambulance",
+    "title": "Inside the Back of an Ambulance",
+    "author": "Taber Andrew Bain from Richmond, VA, USA",
+    "license": "CC BY 2.0",
+    "licenseURL": "https://creativecommons.org/licenses/by/2.0/",
+    "source": "https://commons.wikimedia.org/wiki/File:Inside_the_Back_of_an_Ambulance.jpg"
   },
   "pharmacy": {
     "alt": "Shelves of old white medicine jars",
