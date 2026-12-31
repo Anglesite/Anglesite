@@ -18,17 +18,13 @@ struct WYSIWYGInspectorView: View {
     /// cleared only by the completion handler: `fileImporter` may set `isPresented` to `false`
     /// before it calls the handler, and the handler still needs to know which prop it was for.
     @State private var pendingFileDescriptor: WYSIWYGPropDescriptor?
+    /// Whether the app asks before it takes a service's permission back (#2944).
+    @State private var isConfirmingEmbedStop = false
 
     var body: some View {
         Form {
             suggestionSection()
-            if model.descriptors.isEmpty {
-                ContentUnavailableView("No editable properties", systemImage: "slider.horizontal.3")
-            } else {
-                ForEach(model.descriptors, id: \.name) { descriptor in
-                    control(for: descriptor)
-                }
-            }
+            elementSection()
             licenseSection()
         }
         .formStyle(.grouped)
@@ -63,6 +59,54 @@ struct WYSIWYGInspectorView: View {
         }
     }
 
+    /// What is selected, the fields that the owner can change, then the element's other attributes.
+    private func elementSection() -> some View {
+        Section {
+            LabeledContent("Element") {
+                HStack(spacing: 6) {
+                    Text(verbatim: model.elementName)
+                    if let tag = model.elementTag {
+                        Text(verbatim: "<\(tag)>")
+                            .font(.system(.body, design: .monospaced))
+                            .foregroundStyle(.secondary)
+                    }
+                }
+            }
+            ForEach(model.descriptors, id: \.name) { descriptor in
+                control(for: descriptor)
+            }
+            ForEach(model.elementAttributes) { attribute in
+                LabeledContent {
+                    switch attribute.value {
+                    case nil:
+                        Text("None").foregroundStyle(.secondary)
+                    case "":
+                        Text("No value").foregroundStyle(.secondary)
+                    case let value?:
+                        Text(verbatim: value)
+                            .textSelection(.enabled)
+                            .lineLimit(4)
+                            .help(Text(verbatim: value))
+                    }
+                } label: {
+                    attributeLabel(attribute.name)
+                }
+            }
+        }
+    }
+
+    /// An attribute's name in the owner's words where there is a common one, else as the HTML has it.
+    private func attributeLabel(_ name: String) -> Text {
+        switch name {
+        case "id": Text("ID")
+        case "class": Text("Class")
+        case "title": Text("Title")
+        case "lang": Text("Language")
+        case "href": Text("Link")
+        default: Text(verbatim: name)
+        }
+    }
+
     @ViewBuilder
     private func control(for descriptor: WYSIWYGPropDescriptor) -> some View {
         switch descriptor.kind {
@@ -73,10 +117,11 @@ struct WYSIWYGInspectorView: View {
                 .focused($focusedField, equals: descriptor.name)
         case .number:
             Stepper(
-                "\(descriptor.label): \(Int(model.numberValue(for: descriptor.name)))",
+                "\(descriptor.label): \(Int(model.number(for: descriptor)))",
                 value: Binding(
-                    get: { model.numberValue(for: descriptor.name) },
-                    set: { model.setNumber($0, for: descriptor.name) }))
+                    get: { model.number(for: descriptor) },
+                    set: { model.setNumber($0, for: descriptor.name) }),
+                step: descriptor.step ?? 1)
                 .focused($focusedField, equals: descriptor.name)
         case .boolean:
             Toggle(descriptor.label, isOn: Binding(
@@ -99,7 +144,91 @@ struct WYSIWYGInspectorView: View {
             themeColorControl(for: descriptor)
         case .file:
             fileControl(for: descriptor)
+        case .embedAddress:
+            embedAddressControl(for: descriptor)
+        case .embedLoading:
+            Picker(descriptor.label, selection: Binding(
+                get: { model.choice(for: descriptor) },
+                set: { model.setString($0, for: descriptor.name) })
+            ) {
+                Text("When the visitor scrolls to it").tag("scroll")
+                Text("When the visitor presses a button").tag("button")
+                Text("Never: show a link").tag("link")
+            }
+            .focused($focusedField, equals: descriptor.name)
+            // The note under the address says why.
+            .disabled(model.isEmbedRefused)
         }
+    }
+
+    /// The address of a live service (#2944), what the site may do with it, and what to do when it
+    /// can't be used. The question about a new service is an alert, because it changes the whole site.
+    private func embedAddressControl(for descriptor: WYSIWYGPropDescriptor) -> some View {
+        VStack(alignment: .leading, spacing: 6) {
+            embedField(for: descriptor)
+            embedStatus
+        }
+        .alert(
+            Text("Let your site show \(model.embedQuestion?.host ?? "")?"),
+            isPresented: Binding(
+                get: { model.embedQuestion != nil },
+                set: { if !$0, model.embedQuestion != nil { model.cancelEmbedQuestion() } }),
+            presenting: model.embedQuestion
+        ) { address in
+            Button("Allow") { Task { await model.allowEmbed(address) } }
+            Button("Use a Link Instead") { Task { await model.linkEmbed(address) } }
+            Button("Cancel", role: .cancel) { model.cancelEmbedQuestion() }
+        } message: { address in
+            Text("Visitors who scroll to this block connect to \(address.host). It gets their IP address and can set cookies. It can't read or change your page. You can stop this later in the inspector.")
+        }
+        .confirmationDialog(
+            Text("Stop showing \(model.embedAddress?.host ?? "") on your site?"), isPresented: $isConfirmingEmbedStop
+        ) {
+            Button("Stop Allowing") { Task { await model.stopAllowingEmbed() } }
+        } message: {
+            Text("Each block that shows it becomes a link.")
+        }
+    }
+
+    private func embedField(for descriptor: WYSIWYGPropDescriptor) -> some View {
+        TextField(descriptor.label, text: $model.embedText)
+            .focused($focusedField, equals: descriptor.name)
+            .onSubmit { Task { await model.useEmbedText() } }
+            .onChange(of: model.embedText) { old, new in
+                // A paste is ready to use. Typed text waits for Return.
+                guard new.count > old.count + 8 else { return }
+                Task { await model.useEmbedText() }
+            }
+            .onChange(of: focusedField) { old, new in
+                guard old == descriptor.name, new != descriptor.name else { return }
+                Task { await model.useEmbedText() }
+            }
+    }
+
+    /// What visitors get from the block now, and how to change it.
+    @ViewBuilder private var embedStatus: some View {
+        if let problem = model.embedProblem {
+            embedNote(Text(problem))
+        } else if model.isCheckingEmbed {
+            embedNote(Text("Checking the address…"))
+        } else if let host = model.embedAddress?.host {
+            if model.isEmbedRefused {
+                embedNote(Text("\(host) doesn't let other sites show this page, so visitors get a link. Look for Share or Embed on \(host), and paste that code."))
+            } else if model.isEmbedLink {
+                embedNote(Text("Visitors get a link to \(host)."))
+                Button("Show It on the Page…") { Task { await model.showEmbed() } }
+            } else if model.isEmbedAllowed {
+                embedNote(Text("Your site can show \(host)."))
+                Button("Stop Allowing…") { isConfirmingEmbedStop = true }
+            } else {
+                embedNote(Text("Visitors get a link, because your site can't show \(host) yet."))
+                Button("Allow…") { Task { await model.showEmbed() } }
+            }
+        }
+    }
+
+    private func embedNote(_ text: Text) -> some View {
+        text.font(.callout).foregroundStyle(.secondary)
     }
 
     /// A theme color prop: a pop-up button with the names Design Settings uses for the same colors.

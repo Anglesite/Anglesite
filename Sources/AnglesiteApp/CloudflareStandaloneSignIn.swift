@@ -36,6 +36,7 @@ enum CloudflareStandaloneSignIn {
                         expiresAt: result.token.expiresIn.map { Date().addingTimeInterval(TimeInterval($0)) },
                         tokenEndpoint: result.tokenEndpoint),
                     in: keychain)
+                CloudflareSignInNeed.lastSignedIn = Date()
                 return .signedIn
             } catch {
                 await logCenter.append(

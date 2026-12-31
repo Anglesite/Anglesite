@@ -56,7 +56,7 @@
           {"name": "What", "text": "What do you care about, and why?"},
           {
             "name": "How to reach you",
-            "text": "The form hides your address from robots. Your site receives the messages on Cloudflare, free. It works after the first publish. Anglesite then keeps them in the site's folder and in its history."
+            "text": "The form hides your address from robots. Your site receives the messages on Cloudflare, free. It works after the first publish. Read them in **Website ▸ Form Messages…**. They stay private, outside the site's files."
           }
         ]
       }
@@ -131,7 +131,7 @@
           {"name": "Say what is paid", "text": "In the US, UK and EU, the law asks you to mark paid posts clearly."},
           {
             "name": "The form",
-            "text": "Your site receives the messages on Cloudflare, free. It works after the first publish. Anglesite then keeps them in the site's folder and in its history."
+            "text": "Your site receives the messages on Cloudflare, free. It works after the first publish. Read them in **Website ▸ Form Messages…**. They stay private, outside the site's files."
           }
         ]
       }
@@ -227,7 +227,7 @@
         "items": [
           {
             "name": "The form",
-            "text": "Your site receives the messages on Cloudflare, free. It works after the first publish. Anglesite then keeps them in the site's folder and in its history."
+            "text": "Your site receives the messages on Cloudflare, free. It works after the first publish. Read them in **Website ▸ Form Messages…**. They stay private, outside the site's files."
           },
           {"name": "By when?", "text": "Give a date. Then call the ones who forgot."}
         ]

@@ -5,19 +5,17 @@
 // menu integration's injected <Nav />), so integration nav items land inside this header
 // instead of floating above it.
 import { readConfig } from "../../scripts/config";
-import { hasPage } from "../lib/site-pages.ts";
+import { headerMenu } from "../lib/site-menu-astro.ts";
+import SiteMenu from "./SiteMenu.astro";
 
 const siteName = readConfig("SITE_NAME") ?? "Home";
+const links = await headerMenu();
 ---
 
 <header class="ap-header">
   <div class="ap-header-inner">
     <a class="ap-brand" href="/">{siteName}</a>
-    <nav aria-label="Site">
-      <a href="/about/">About</a>
-      <a href="/blog/">News</a>
-      {hasPage("/search/") && <a href="/search/">Search</a>}
-    </nav>
+    <SiteMenu links={links} />
     <slot />
     <a class="ap-btn ap-btn-primary ap-header-cta" href="/about/">Get involved</a>
   </div>
@@ -47,19 +45,19 @@ const siteName = readConfig("SITE_NAME") ?? "Home";
     color: var(--color-text);
   }
 
-  nav {
+  .ap-header :global(.site-menu) {
     display: flex;
     flex-wrap: wrap;
     gap: calc(var(--spacing-unit) * 5);
     margin-inline-end: auto;
   }
 
-  nav a {
+  .ap-header :global(.nav-item) {
     font-weight: 500;
     color: var(--color-text-muted);
   }
 
-  nav a:hover {
+  .ap-header :global(.nav-item:hover) {
     color: var(--color-text);
     text-decoration: none;
   }

@@ -656,23 +656,10 @@ public actor ExternalLLMBackend: ConversationalAssistant {
         return try? JSONDecoder().decode(ChatCompletionChunk.self, from: data)
     }
 
-    /// Folds `context`'s route/current-page-content into the turn's user message, then appends
-    /// the caller's prompt — the same shape as `FoundationModelAssistant.turnPrompt`, but
-    /// independently implemented: that type's helpers live inside its
-    /// `canImport(FoundationModels)` gate, unavailable to this ungated type.
+    /// Folds `context`'s route, selected element and page content into the turn's user message, then
+    /// appends the caller's prompt — the same shape as `FoundationModelAssistant.turnPrompt`.
     static func turnPrompt(for prompt: String, context: AssistantContext) -> String {
-        var lines: [String] = []
-        if let route = context.currentPageRoute { lines.append("The user is viewing the page at \(route).") }
-        if let content = context.currentPageContent {
-            lines.append("Current page content:\n\(truncatedPageContent(content))")
-        }
-        lines.append(prompt)
-        return lines.joined(separator: "\n")
-    }
-
-    static func truncatedPageContent(_ content: String) -> String {
-        guard content.count > maxPageContentCharacters else { return content }
-        return String(content.prefix(maxPageContentCharacters)) + "…"
+        context.turnPrompt(for: prompt, limits: .large, maxPageContent: maxPageContentCharacters)
     }
 }
 

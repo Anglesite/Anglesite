@@ -56,7 +56,8 @@
       letter-spacing: -0.04em;
     }
 
-    nav a {
+    nav a:not(.nav-folder a),
+    nav .nav-item {
       color: var(--color-text);
       font-family: var(--font-body);
     }
@@ -289,11 +290,14 @@
       }
 
       nav {
+        --nav-folder-area: inline-end span-block-end;
+
         flex-direction: column;
         gap: 0.5rem;
       }
 
-      nav a {
+      nav a:not(.nav-folder a),
+      nav .nav-item {
         justify-content: center;
         border-radius: 99rem;
         background: var(--color-background);

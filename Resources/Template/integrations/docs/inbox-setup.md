@@ -11,21 +11,20 @@ of on your own site instead of (or alongside) email.
    A **status** field (New/Reviewed/Archived) is also on the entry, defaulting to "New" — set it
    later as you triage.
 4. Save — the entry is written to `src/content/inbox/` as a Markdown file in your site's git repo.
+   Everyone who can read the repo can read it.
 
 Use it for anything you'd otherwise handle by copying an email into a note: a message forwarded
 from your contact form provider, a question someone asked in person, a reminder to follow up.
 
-## Capturing visitor messages automatically
+## Messages from visitors
 
-Beyond entries you add by hand, this Inbox can also receive messages submitted by visitors
-([#587](https://github.com/Anglesite/Anglesite/issues/587)): a Worker route (`/inbox`) stages
-submissions to a Cloudflare KV store, and on each site open, the app automatically pulls and
-commits them into your repo's Inbox collection as new entries.
+What visitors send with the form on your site doesn't go into this collection. Read it in Anglesite,
+in **Website ▸ Form Messages…**. Those messages are private, so they stay outside the site's files
+and its git history: git keeps a message after you delete it, and each copy of the repository has it.
 
-To turn this on, go to **Site Settings ▸ Workers** and enable the **Inbox Capture** toggle — the
-app provisions the KV namespace and account id for you, no manual field-editing required. It
-activates on your next deploy: once live, visitor messages sent to your `/inbox` endpoint flow
-directly into this collection.
+To receive messages, go to **Site Settings ▸ Workers** and turn on **Inbox Capture**. It starts with
+your next publish: a Worker route (`/inbox`) keeps each message in a Cloudflare KV store until
+Anglesite moves it to your Mac.
 
 The **Contact Form** integration turns this on for you when you choose **Your site (Cloudflare)**:
 it adds a `/contact` page whose form posts to `/inbox`.

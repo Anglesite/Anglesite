@@ -523,7 +523,9 @@ import AnglesiteTestSupport
         #expect(saved.experiments?.active?.first?.status == "draft")
     }
 
-    @Test func aDeployParkedOnAConfirmationRollsTheStartBack() async throws {
+    // `.idle` is a publish that waits for a new Cloudflare sign-in.
+    @Test(arguments: [DeployModel.Phase.workerNameConflict(name: "my-site"), .idle])
+    func aDeployParkedOnAQuestionRollsTheStartBack(phase: DeployModel.Phase) async throws {
         let tmp = try tempDirectory()
         try FileManager.default.createDirectory(
             at: tmp.appendingPathComponent("src/pages"), withIntermediateDirectories: true)
@@ -541,7 +543,11 @@ import AnglesiteTestSupport
         model.setPageviewGoal(path: "/thanks/")
         model.start(deploy: {})
 
-        model.observeDeployPhase(.workerNameConflict(name: "my-site"))
+        // A run passes through `.running` first, which changes nothing.
+        model.observeDeployPhase(.running(siteID: "s1", since: Date()))
+        guard case .starting = model.step else { Issue.record("expected .starting, got \(model.step)"); return }
+
+        model.observeDeployPhase(phase)
 
         guard case .configure = model.step else { Issue.record("expected .configure, got \(model.step)"); return }
         let saved = try DomainConfigStore(sourceDirectory: tmp).load()

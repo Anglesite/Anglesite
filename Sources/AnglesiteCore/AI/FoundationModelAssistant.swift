@@ -404,7 +404,9 @@ public actor FoundationModelAssistant: ConversationalAssistant {
         cacheSession(session, stamp: rebuiltStamp ?? sessionStamp)
         // Cards this turn's tools propose carry its id, so a card a stopped turn makes late is
         // never shown as this turn's (#2344). The session is single-flight, so this is exact.
-        sessionStamp.set(context.chatTurn)
+        // They also read the turn's selected element from it, not the element that was selected when
+        // the session was made.
+        sessionStamp.set(context.chatTurn, selectedElement: context.selectedElement)
         let providerName = capabilities.providerName
         let toolNames = attachedToolNames
 
@@ -669,6 +671,11 @@ public actor FoundationModelAssistant: ConversationalAssistant {
                 bridge: editBridge,
                 siteID: context.siteID,
                 contextSelector: context.selectedElementSelector,
+                selection: wysiwygBlockAccessProvider.flatMap { access in
+                    stamp.map {
+                        ApplyEditTool.Selection(turn: $0.selection, siteDirectory: context.siteDirectory, access: access)
+                    }
+                },
                 reviewer: editReviewer
             ))
             tools.append(SearchContentTool(contentGraph: contentGraph, siteID: context.siteID))
@@ -708,7 +715,8 @@ public actor FoundationModelAssistant: ConversationalAssistant {
         if let wysiwygBlockAccessProvider {
             tools.append(RewriteBlockTool(
                 accessProvider: wysiwygBlockAccessProvider, writingHelp: WritingHelpAssistantFactory.makeDefault(),
-                siteID: context.siteID, siteDirectory: context.siteDirectory, reviewer: editReviewer))
+                siteID: context.siteID, siteDirectory: context.siteDirectory, reviewer: editReviewer,
+                turnSelection: stamp?.selection))
         }
         if let themeCatalog {
             tools.append(SetupThemeTool(catalog: themeCatalog, sourceDirectory: context.siteDirectory, reviewer: editReviewer))
@@ -856,18 +864,12 @@ public actor FoundationModelAssistant: ConversationalAssistant {
     }
 
     /// Composes a conversational turn's actual prompt: the current page's route/content (truncated,
-    /// #457) prepended to the user's message. Used only by ``converse(prompt:context:)`` — the
+    /// #457) and the element the owner selected, prepended to the user's message. Used only by ``converse(prompt:context:)`` — the
     /// session's instructions stay minimal and stable (see ``instructions(for:includePageContext:)``),
     /// so per-turn context reaches the model without rebuilding the session or leaving it stale when
     /// the user navigates mid-conversation.
     static func turnPrompt(for prompt: String, context: AssistantContext) -> String {
-        var lines: [String] = []
-        if let route = context.currentPageRoute { lines.append("The user is viewing the page at \(route).") }
-        if let content = context.currentPageContent {
-            lines.append("Current page content:\n\(truncatedPageContent(content))")
-        }
-        lines.append(prompt)
-        return lines.joined(separator: "\n")
+        context.turnPrompt(for: prompt, limits: .onDevice, maxPageContent: maxPageContentCharacters)
     }
 }
 #endif

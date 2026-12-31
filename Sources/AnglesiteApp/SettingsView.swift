@@ -8,10 +8,11 @@ struct SettingsView: View {
             // General leads (#529): everyday toggles shouldn't hide behind an "Advanced" label.
             GeneralSettingsView()
                 .tabItem { Label("General", systemImage: "gearshape") }
-            SiriReadinessSettingsView()
-                .tabItem { Label("Siri AI", systemImage: "waveform") }
-            AgentsSettingsView()
-                .tabItem { Label("Agents", systemImage: "network") }
+            // Publishing needs a host's sign-in, so it isn't behind "Advanced" either.
+            HostingSettingsView()
+                .tabItem { Label("Hosting", systemImage: "globe") }
+            SiriAndAgentsSettingsView()
+                .tabItem { Label("Siri & Agents", systemImage: "waveform") }
             DevicePairingSettingsView()
                 .tabItem { Label("iPhone/iPad", systemImage: "qrcode") }
             AdvancedSettingsView()
@@ -126,10 +127,11 @@ private struct ScreeningModelRow: View {
     }
 }
 
-/// Pick the active chat backend: Apple Intelligence (on-device), then Cloudflare Workers AI. A
-/// custom endpoint and ACP (Agent Client Protocol) agents (#602) are behind "Other Models"
+/// The active chat backend, then whether this Mac can use Siri with Anglesite. The backends are Apple
+/// Intelligence (on-device), then Cloudflare Workers AI. A custom endpoint and ACP (Agent Client
+/// Protocol) agents (#602) are behind "Other Models"
 /// (docs/specs/2026-12-22-cloudflare-first-providers-decision.md).
-private struct AgentsSettingsView: View {
+private struct SiriAndAgentsSettingsView: View {
     @AppStorage(AppSettings.Key.activeAssistantBackend) private var activeAssistantBackend: String = "foundationModels"
     @AppStorage(AppSettings.Key.externalLLMBaseURL) private var externalLLMBaseURLText: String = ""
     @AppStorage(AppSettings.Key.externalLLMModel) private var externalLLMModel: String = ""
@@ -188,6 +190,8 @@ private struct AgentsSettingsView: View {
             if showsOtherModels {
                 otherModelSections
             }
+
+            SiriReadinessSettingsSection()
         }
         .formStyle(.grouped)
         .padding()
@@ -430,7 +434,7 @@ private struct ACPAgentEditorSheet: View {
             // `Source/` as its working directory; a `.remote` one receives the chat over the network.
             Text(kind == .local
                  ? "This agent runs alongside your site and can read and change its files while it works. Only add agents you trust with your site's content."
-                 : "Your chat messages are sent to this address over the network while the agent is the active model. Only add agents you trust with your site's content.")
+                 : "While the agent is the active model, your chat messages, the address of the page you're on, and the element you selected are sent to this address over the network. Only add agents you trust with your site's content.")
                 .font(.caption)
                 .foregroundStyle(.secondary)
 
@@ -468,6 +472,83 @@ private struct ACPAgentEditorSheet: View {
     }
 }
 
+/// Where sites are published and where their copies go: Cloudflare, and GitHub as the alternative.
+/// Both sign-ins are here, because an owner can't publish without one.
+private struct HostingSettingsView: View {
+    @AppStorage(AppSettings.Key.siteCopyHost) private var siteCopyHost: RepoHost = .cloudflareArtifacts
+    /// Bumped when Sign Out removes Cloudflare access, so the legacy token row reads the Keychain
+    /// again (#2309).
+    @State private var cloudflareAccessRemovals = 0
+    /// Bumped when the legacy token row saves or clears, so the Sign Out row reads it again.
+    @State private var cloudflareLegacyTokenChanges = 0
+
+    var body: some View {
+        Form {
+            Section("Cloudflare") {
+                CloudflareOAuthStatusRow(
+                    legacyTokenChanges: cloudflareLegacyTokenChanges,
+                    onRemoved: { cloudflareAccessRemovals += 1 })
+                Text("Anglesite publishes your sites to Cloudflare, unless you choose another host for a site. You sign in once, here or when you publish, for every part of Anglesite that uses Cloudflare. The sign-in stays in the Keychain on this Mac.")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                DisclosureGroup("Use an API Token Instead") {
+                    CloudflareTokenRow(onChange: { cloudflareLegacyTokenChanges += 1 })
+                        .id(cloudflareAccessRemovals)
+                    Text("Anglesite uses this token only when you aren't signed in above. Sign Out removes it too. It stays in the Keychain on this Mac and is never written to logs. An exported `CLOUDFLARE_API_TOKEN` in the shell that launched Anglesite takes precedence over both.")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                }
+            }
+
+            Section("GitHub") {
+                GitHubSignInStatusRow()
+                Text("An alternative to Cloudflare, with its own account. Anglesite can keep the copies of your sites there.")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                KeychainTokenRow(
+                    title: "GitHub personal access token",
+                    read: { try KeychainStore().readGitHubPersonalAccessToken() },
+                    write: { try KeychainStore().writeGitHubToken($0) },
+                    clear: {
+                        try KeychainStore().clearGitHubToken()
+                        // A GitHub sign-in (#2310) still names the connected account.
+                        if (try? KeychainStore().readGitHubOAuthCredential()) == nil {
+                            AppSettings.shared.gitHubAccount = nil
+                        }
+                    },
+                    verify: { token in
+                        switch await GitHubAPITokenVerifier().verify(token: token) {
+                        case .success(let account):
+                            return .success(.init(label: account.login, detail: account.name, avatarURL: account.avatarURL),
+                                            onSaved: { AppSettings.shared.gitHubAccount = account })
+                        case .failure(let error):
+                            return .failure(error.userMessage, detail: error.technicalDetail)
+                        }
+                    },
+                    cachedIdentity: {
+                        AppSettings.shared.gitHubAccount.map { .init(label: $0.login, detail: $0.name, avatarURL: $0.avatarURL) }
+                    }
+                )
+                Text("Lets Anglesite back up your sites and publish them to your GitHub account. Create a fine-grained token at github.com/settings/tokens for All repositories with these permissions: Contents (read and write), Administration (read and write — lets Anglesite create a new project on GitHub when publishing), Pages (read and write — for publishing with GitHub Pages), Repository security advisories (read), and Dependabot alerts (read — both show a site's open security reports). Stored in the macOS Keychain and never written to logs.")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
+
+            Section("Copies of your sites") {
+                Picker("Keep new copies on", selection: $siteCopyHost) {
+                    Text("Cloudflare").tag(RepoHost.cloudflareArtifacts)
+                    Text("GitHub").tag(RepoHost.github)
+                }
+                Text("Where Keep a Copy puts a site's private copy. A site that already has a copy stays where it is.")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
+        }
+        .formStyle(.grouped)
+        .padding()
+    }
+}
+
 /// Copy and formatting for the "Remote Development Server" section, pulled out of the private
 /// view so it's directly testable (#858) — `Text` can't be introspected, and the view itself is
 /// `private`, so these three literals previously had no test seam at all.
@@ -481,20 +562,14 @@ enum AdvancedSettingsCopy {
     static func portPlaceholder(_ port: Int) -> String { String(port) }
 }
 
-/// Development overrides, credentials, and diagnostics — the sharp tools (#529).
+/// Development overrides and diagnostics — the sharp tools (#529).
 private struct AdvancedSettingsView: View {
     @AppStorage(AppSettings.Key.sitesRootOverride) private var sitesRootOverride: String = ""
-    @AppStorage(AppSettings.Key.siteCopyHost) private var siteCopyHost: RepoHost = .cloudflareArtifacts
     @AppStorage(AppSettings.Key.debugPaneEnabled) private var debugPaneEnabled: Bool = false
     @AppStorage(AppSettings.Key.developerToolsEnabled) private var developerToolsEnabled: Bool = false
     @AppStorage(AppSettings.Key.workerIssuesEnabled) private var workerIssuesEnabled: Bool = false
     @AppStorage(AppSettings.Key.workerIssuesConsentVersion) private var workerIssuesConsentVersion: Int = 0
     @State private var workerIssuesConsentPresented = false
-    /// Bumped when Sign Out removes Cloudflare access, so the legacy token row reads the Keychain
-    /// again (#2309).
-    @State private var cloudflareAccessRemovals = 0
-    /// Bumped when the legacy token row saves or clears, so the Sign Out row reads it again.
-    @State private var cloudflareLegacyTokenChanges = 0
 
     /// The error-report toggle reads as on only under current consent (#2095 slice 5). Turning it
     /// on without that consent asks first, through `workerIssuesConsentPresented`.
@@ -552,61 +627,6 @@ private struct AdvancedSettingsView: View {
                     promptTitle: "Choose sites root directory"
                 )
                 Text("By default, Anglesite saves new and imported site packages to the Anglesite folder in iCloud Drive, falling back to `~/Sites/` when iCloud is unavailable. Override this for development or testing.")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-            }
-
-            Section("Copies of your sites") {
-                Picker("Keep new copies on", selection: $siteCopyHost) {
-                    Text("Cloudflare").tag(RepoHost.cloudflareArtifacts)
-                    Text("GitHub").tag(RepoHost.github)
-                }
-                Text("Where Keep a Copy puts a site's private copy. Cloudflare uses the account that publishes your sites. GitHub needs its own account. A site that already has a copy stays where it is.")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-            }
-
-            Section("Credentials") {
-                CloudflareOAuthStatusRow(
-                    legacyTokenChanges: cloudflareLegacyTokenChanges,
-                    onRemoved: { cloudflareAccessRemovals += 1 })
-                Text("Signing in to Cloudflare here or from a Publish sheet stores this credential; it's what every Cloudflare-backed feature (publishing, Harden, Domain Config Audit, Onion Routing, Analytics, domain buy/transfer, inbound Webmention/Micropub sync, and copies of sites kept on Cloudflare) uses first. Refreshed automatically when it expires. Sign Out also removes the older API token below, so Anglesite keeps no Cloudflare access on this Mac.")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-
-                CloudflareTokenRow(onChange: { cloudflareLegacyTokenChanges += 1 })
-                    .id(cloudflareAccessRemovals)
-                Text("A legacy pasted token, read only if no OAuth credential above is connected. Stored in the macOS Keychain under `io.dwk.anglesite` and never written to logs. An exported `CLOUDFLARE_API_TOKEN` in the shell that launched Anglesite takes precedence over both.")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-
-                GitHubSignInStatusRow()
-
-                KeychainTokenRow(
-                    title: "GitHub personal access token",
-                    read: { try KeychainStore().readGitHubPersonalAccessToken() },
-                    write: { try KeychainStore().writeGitHubToken($0) },
-                    clear: {
-                        try KeychainStore().clearGitHubToken()
-                        // A GitHub sign-in (#2310) still names the connected account.
-                        if (try? KeychainStore().readGitHubOAuthCredential()) == nil {
-                            AppSettings.shared.gitHubAccount = nil
-                        }
-                    },
-                    verify: { token in
-                        switch await GitHubAPITokenVerifier().verify(token: token) {
-                        case .success(let account):
-                            return .success(.init(label: account.login, detail: account.name, avatarURL: account.avatarURL),
-                                            onSaved: { AppSettings.shared.gitHubAccount = account })
-                        case .failure(let error):
-                            return .failure(error.userMessage, detail: error.technicalDetail)
-                        }
-                    },
-                    cachedIdentity: {
-                        AppSettings.shared.gitHubAccount.map { .init(label: $0.login, detail: $0.name, avatarURL: $0.avatarURL) }
-                    }
-                )
-                Text("Lets Anglesite back up your sites and publish them to your GitHub account. Create a fine-grained token at github.com/settings/tokens for All repositories with these permissions: Contents (read and write), Administration (read and write — lets Anglesite create a new project on GitHub when publishing), Pages (read and write — for publishing with GitHub Pages), Repository security advisories (read), and Dependabot alerts (read — both show a site's open security reports). Stored in the macOS Keychain and never written to logs.")
                     .font(.caption)
                     .foregroundStyle(.secondary)
             }
@@ -778,7 +798,7 @@ private struct CloudflareOAuthStatusRow: View {
     @State private var signIn = CloudflareSettingsSignInModel()
 
     var body: some View {
-        LabeledContent("Cloudflare (OAuth)") {
+        LabeledContent("Account") {
             VStack(alignment: .trailing, spacing: 6) {
                 statusLabel
                 // Available whenever any stored credential still gives Anglesite access (#2309),
@@ -1284,7 +1304,7 @@ private struct FolderPickerRow: View {
     SettingsView()
 }
 
-/// Settings ▸ Advanced ▸ Credentials: who is signed in to GitHub through the Anglesite GitHub App
+/// Settings ▸ Hosting: who is signed in to GitHub through the Anglesite GitHub App
 /// (#2310), with Sign Out. Hidden when there is no sign-in.
 private struct GitHubSignInStatusRow: View {
     @State private var signedIn = GitHubSignInStatusRow.hasSignIn()

@@ -72,8 +72,9 @@ public struct PublishChanges: Equatable, Sendable {
         return PublishChanges(files: files, isEntry: isEntry)
     }
 
-    /// Where `InboxSubmissionCommitter` keeps the messages from the contact form. They are private, and
-    /// no page shows them, so the question must not name them.
+    /// Where the Inbox integration keeps the owner's notes, and where Anglesite kept the messages from
+    /// the contact form before `FormMessageStore`. They are private, and no page shows them, so the
+    /// question must not name them.
     private static let inboxFolder = "src/content/inbox/"
 
     /// Sorts changed files into what the owner calls them.
