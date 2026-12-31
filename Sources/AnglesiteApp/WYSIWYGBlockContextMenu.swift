@@ -19,7 +19,7 @@ enum WYSIWYGBlockContextMenu {
         }
     }
 
-    private final class TurnInto {
+    private final class TextType {
         let context: Context
         let tag: String
         init(context: Context, tag: String) {
@@ -49,23 +49,30 @@ enum WYSIWYGBlockContextMenu {
         }
         menu.addItem(.separator())
 
-        // Turn Into (#2831), for text only: the rest of the page has nothing to turn into.
-        if let current = controller.turnIntoTag(of: blockId) {
+        // The text types of the Format menu (#2831), for text only. A context menu hides what doesn't
+        // apply, where the menu bar shows it gray.
+        if let current = controller.textType(of: blockId) {
             let submenu = NSMenu()
             submenu.autoenablesItems = false
-            for choice in WYSIWYGSlashMenuItems.turnIntoItems {
-                let item = NSMenuItem(title: choice.title, action: #selector(Target.turnInto(_:)), keyEquivalent: "")
-                item.target = target
-                item.representedObject = TurnInto(context: context, tag: choice.id)
-                item.image = NSImage(systemSymbolName: choice.symbolName, accessibilityDescription: nil)
-                item.state = choice.id == current ? .on : .off
-                item.isEnabled = controller.canTurn(blockId, into: choice.id)
-                submenu.addItem(item)
+            for group in [WYSIWYGSlashMenuItems.textTypes, WYSIWYGSlashMenuItems.listTypes] {
+                let choices = group.filter { $0 == current || controller.canTurn(blockId, into: $0) }
+                if !choices.isEmpty, submenu.numberOfItems > 0 { submenu.addItem(.separator()) }
+                for tag in choices {
+                    let item = NSMenuItem(
+                        title: WYSIWYGSlashMenuItems.title(of: tag), action: #selector(Target.chooseTextType(_:)), keyEquivalent: "")
+                    item.target = target
+                    item.representedObject = TextType(context: context, tag: tag)
+                    item.state = tag == current ? .on : .off
+                    item.isEnabled = controller.canTurn(blockId, into: tag)
+                    submenu.addItem(item)
+                }
             }
-            let turnInto = NSMenuItem(title: String(localized: "Turn Into", comment: "Block editor menu: opens a list of what the text can become, such as a heading or a list."), action: nil, keyEquivalent: "")
-            turnInto.submenu = submenu
-            menu.addItem(turnInto)
-            menu.addItem(.separator())
+            if submenu.numberOfItems > 0 {
+                let format = NSMenuItem(title: String(localized: "Format"), action: nil, keyEquivalent: "")
+                format.submenu = submenu
+                menu.addItem(format)
+                menu.addItem(.separator())
+            }
         }
 
         let duplicate = NSMenuItem(title: "Duplicate", action: #selector(Target.duplicate(_:)), keyEquivalent: "")
@@ -101,8 +108,8 @@ enum WYSIWYGBlockContextMenu {
 
     @MainActor
     private final class Target: NSObject {
-        @objc func turnInto(_ sender: NSMenuItem) {
-            guard let choice = sender.representedObject as? TurnInto else { return }
+        @objc func chooseTextType(_ sender: NSMenuItem) {
+            guard let choice = sender.representedObject as? TextType else { return }
             choice.context.controller.turnBlock(choice.context.blockId, into: choice.tag)
         }
 

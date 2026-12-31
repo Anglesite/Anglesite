@@ -57,6 +57,8 @@ template files are the app's own.
 
 - A service can change its mind about frames after the owner pasted the address. The link is then what
   works.
+- An address that sends the browser on to another host needs that host in `FRAME_ALLOW` too. A browser
+  checks `frame-src` for each step, and the app asks only about the host that the owner pasted.
 - A permission stays when the last block of a service goes. It lets no code run, and "Stop Allowing…" in
   any block of that service removes it.
 - Posts in Markdown can't hold a block, so this one is for pages.

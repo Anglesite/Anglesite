@@ -24,13 +24,7 @@ struct WYSIWYGInspectorView: View {
     var body: some View {
         Form {
             suggestionSection()
-            if model.descriptors.isEmpty {
-                ContentUnavailableView("No editable properties", systemImage: "slider.horizontal.3")
-            } else {
-                ForEach(model.descriptors, id: \.name) { descriptor in
-                    control(for: descriptor)
-                }
-            }
+            elementSection()
             licenseSection()
         }
         .formStyle(.grouped)
@@ -62,6 +56,54 @@ struct WYSIWYGInspectorView: View {
         .onKeyPress(.escape) {
             model.controller.focusCanvas()
             return .handled
+        }
+    }
+
+    /// What is selected, the fields that the owner can change, then the element's other attributes.
+    private func elementSection() -> some View {
+        Section {
+            LabeledContent("Element") {
+                HStack(spacing: 6) {
+                    Text(verbatim: model.elementName)
+                    if let tag = model.elementTag {
+                        Text(verbatim: "<\(tag)>")
+                            .font(.system(.body, design: .monospaced))
+                            .foregroundStyle(.secondary)
+                    }
+                }
+            }
+            ForEach(model.descriptors, id: \.name) { descriptor in
+                control(for: descriptor)
+            }
+            ForEach(model.elementAttributes) { attribute in
+                LabeledContent {
+                    switch attribute.value {
+                    case nil:
+                        Text("None").foregroundStyle(.secondary)
+                    case "":
+                        Text("No value").foregroundStyle(.secondary)
+                    case let value?:
+                        Text(verbatim: value)
+                            .textSelection(.enabled)
+                            .lineLimit(4)
+                            .help(Text(verbatim: value))
+                    }
+                } label: {
+                    attributeLabel(attribute.name)
+                }
+            }
+        }
+    }
+
+    /// An attribute's name in the owner's words where there is a common one, else as the HTML has it.
+    private func attributeLabel(_ name: String) -> Text {
+        switch name {
+        case "id": Text("ID")
+        case "class": Text("Class")
+        case "title": Text("Title")
+        case "lang": Text("Language")
+        case "href": Text("Link")
+        default: Text(verbatim: name)
         }
     }
 

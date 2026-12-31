@@ -138,8 +138,8 @@ write path lands.
 - **Heading ▸** Heading 1–6 — *renamed from "Header" to avoid collision with Page ▸ Edit
   Header (site chrome); HTML calls these headings*
 - Paragraph · Horizontal Rule · Preformatted Text · Blockquote
-- **List ▸** Ordered · Unordered · Association · — · List Item — *"Association" is the WHATWG
-  term for `<dl>` (name–value groups), per the outline's spec reference*
+- **List ▸** Ordered · Unordered · Description · — · List Item — *`<dl>` was "Association" until
+  2026-12-30; now it has the name of the element, as in Format*
 - **Rich blocks (submenus; variants populated from the template's component library):**
   Table ▸ · Image ▸ · Video ▸ · Audio ▸ · Image Gallery ▸ · Form ▸ · Navigation ▸
 - Highlight · Comment ⇧⌘K — draft annotations (§4.4)
@@ -174,20 +174,28 @@ selection (shipped, #516) — no duplicate items here.
 
 ### 2.6 Format
 
-Font items are **semantic elements** (`strong`/`em`/`u`/`s`/`code`), not visual styling.
+**Revised 2026-12-30 (owner decision):** *"“Turn Into” is a non-standard editing flow. The entire menu
+should follow macOS text editing UX standards with HTML native elements copy."* So the order and the
+shortcuts are those of [Apple's guidelines](https://developer.apple.com/design/human-interface-guidelines/the-menu-bar)
+and of Apple's own text apps, and the names are those of the HTML elements. Every other menu that
+offers these elements (Insert, the block's context menu, `/`, the **+** button) uses the same names.
 
 | Item | Tag | Notes |
 |---|---|---|
-| Font ▸ Strong ⌘B · Emphasis ⌘I · Underline ⌘U · Strikethrough · Code | editor | Code has no shortcut in v1 (⌘E belongs to Use Selection for Find) |
-| Text ▸ Align Left ⌘{ · Center ⌘\| · Right ⌘} · Justify · Auto-Align Table Cell · Increase Indent ⌘] · Decrease Indent ⌘[ · Reverse Text Direction | editor | Indent takes ⌘[/⌘] (see §3) |
-| Table ▸ / Image ▸ | editor | Selection-typed submenus (rows/columns/header options; alt text, crop, replace). Detail deferred to Component Editor slices |
-| Copy Style ⌥⌘C / Paste Style ⌥⌘V | editor | iWork shortcuts |
-| Copy Animation / Paste Animation | editor | Transfers CSS animation between components |
-| Add Link… ⌘K / Remove Link | editor | ⌘K claimed for links (see §3) |
+| Font ▸ Strong ⌘B · Emphasis ⌘I · Underline ⌘U · Strikethrough · — · Superscript ⌃⌘+ · Subscript ⌃⌘− · Small · Marked Text ⇧⌘H · — · Copy Style ⌥⌘C · Paste Style ⌥⌘V | shipped/editor | Apple puts Copy and Paste Style in Font. The keys for Superscript, Subscript and Marked Text (`mark`) are those of Pages |
+| Phrase ▸ Code · Keyboard Input · Sample Output · Variable · — · Citation · Inline Quotation · Definition · Abbreviation · — · Inserted Text · Deleted Text | shipped/editor | Elements with a meaning and no place in Apple's Font menu. Code has no shortcut (⌘E belongs to Use Selection for Find) |
+| Text ▸ Align Left ⌘{ · Align Center ⌘\| · Justify · Align Right ⌘} · — · Writing Direction ▸ | editor | Apple's items, in Apple's order |
+| Paragraph ⇧⌘B · Heading ▸ Heading 1–6 ⌥⌘1–⌥⌘6 · Blockquote ⌘' · Preformatted Text ⇧⌘M · Address | shipped | Directly in the menu, with a check mark at what the selected text is, as in Apple's Notes, whose shortcuts these are. Only Heading is a submenu, because its name repeats |
+| Unordered List ⇧⌘7 · Ordered List ⇧⌘9 · Description List · Increase List Level ⌘] · Decrease List Level ⌘[ | shipped | The choice of the other kind changes the whole list. The choice of the checked one ends it. A term leaves a description list with its descriptions |
+| Add Link… ⌘K / Remove Link | shipped | ⌘K claimed for links (see §3) |
 
-**Cut:** *Conditional Highlighting…* — Numbers feature presuming the cut formula/data-table
-subsystem. *Format ▸ Advanced* is also cut: lesser-used **elements** moved to Insert ▸
-Advanced; **attribute** editing moved to the Inspector's Attributes tab.
+Left out: `b` and `i` look the same as Strong and Emphasis; `span`, `bdi`, `bdo` and `wbr` show nothing;
+`time`, `data` and `ruby` need a value that a menu can't ask for.
+
+**Cut:** *Turn Into*. *Table*, *Image*, *Auto-Align Table Cell*, *Copy Animation* and *Paste Animation*
+(2026-12-30): not text commands, and none of them did anything. *Conditional Highlighting…* — Numbers
+feature presuming the cut formula/data-table subsystem. *Format ▸ Advanced* is also cut: lesser-used
+**elements** moved to Insert ▸ Advanced; **attribute** editing moved to the Inspector's Attributes tab.
 
 ### 2.7 Arrange
 

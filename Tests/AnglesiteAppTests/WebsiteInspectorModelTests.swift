@@ -70,6 +70,116 @@ struct WebsiteInspectorModelTests {
         #expect(reread.title == "Renamed")
     }
 
+    // MARK: - One name for the site
+
+    private struct RenameFailed: Error {}
+
+    /// Records each rename and answers with `error`.
+    @MainActor private final class Renamer {
+        var titles: [String] = []
+        var error: (any Error)?
+    }
+
+    private func makeModel(_ pkg: URL, _ renamer: Renamer) -> WebsiteInspectorModel {
+        WebsiteInspectorModel(packageURL: pkg) { title in
+            renamer.titles.append(title)
+            return renamer.error
+        }
+    }
+
+    @Test("Title shows the name that the owner gave the site elsewhere, not the older one in Info.plist")
+    func loadShowsTheSitesName() async throws {
+        let pkg = try makeFixturePackage(title: "Untitled 2", domain: nil, lang: "en")
+        try SiteConfigStore.write(
+            SiteSettings(displayName: "Acme Bakery"), to: pkg.appendingPathComponent("Config"))
+        let model = WebsiteInspectorModel(packageURL: pkg)
+
+        await model.load()
+
+        #expect(model.title == "Acme Bakery")
+        #expect(!model.isDirty)
+    }
+
+    @Test("saving the title renames the site, once, without the spaces around it")
+    func saveTitleRenamesSite() async throws {
+        let pkg = try makeFixturePackage(title: "Untitled 2", domain: nil, lang: "en")
+        let renamer = Renamer()
+        let model = makeModel(pkg, renamer)
+        await model.load()
+        model.title = " Acme Bakery "
+
+        #expect(await model.saveTitle())
+        #expect(await model.saveTitle())
+
+        #expect(renamer.titles == ["Acme Bakery"])
+        #expect(model.title == "Acme Bakery")
+        #expect(!model.isDirty)
+    }
+
+    @Test("a failed rename keeps the edit and says so, and the next save tries again")
+    func saveTitleWithFailedRename() async throws {
+        let pkg = try makeFixturePackage(title: "Untitled 2", domain: nil, lang: "en")
+        let renamer = Renamer()
+        renamer.error = RenameFailed()
+        let model = makeModel(pkg, renamer)
+        await model.load()
+        model.title = "Acme Bakery"
+
+        #expect(await model.saveTitle() == false)
+        #expect(model.isDirty)
+        #expect(model.titleFailure == PlistEditorModel.makeTitleRenameFailure(for: RenameFailed()))
+
+        renamer.error = nil
+        #expect(await model.saveTitle())
+        #expect(renamer.titles == ["Acme Bakery", "Acme Bakery"])
+        #expect(!model.isDirty)
+        #expect(model.titleFailure == nil)
+    }
+
+    @Test("Return renames the site again with no edit; leaving the field doesn't")
+    func saveUnchangedTitle() async throws {
+        let pkg = try makeFixturePackage(title: "Acme Bakery", domain: nil, lang: "en")
+        let renamer = Renamer()
+        let model = makeModel(pkg, renamer)
+        await model.load()
+
+        #expect(await model.saveTitle())
+        #expect(renamer.titles.isEmpty)
+
+        #expect(await model.saveTitle(evenIfUnchanged: true))
+        #expect(renamer.titles == ["Acme Bakery"])
+    }
+
+    @Test("a blank title puts the saved one back")
+    func saveBlankTitle() async throws {
+        let pkg = try makeFixturePackage(title: "Acme Bakery", domain: nil, lang: "en")
+        let renamer = Renamer()
+        let model = makeModel(pkg, renamer)
+        await model.load()
+        model.title = "  "
+
+        #expect(await model.saveTitle(evenIfUnchanged: true))
+
+        #expect(model.title == "Acme Bakery")
+        #expect(renamer.titles.isEmpty)
+    }
+
+    @Test("a rename elsewhere changes Title here, unless the owner is changing it")
+    func renamedElsewhere() async throws {
+        let pkg = try makeFixturePackage(title: "Untitled 2", domain: nil, lang: "en")
+        let model = WebsiteInspectorModel(packageURL: pkg)
+        await model.load()
+
+        model.siteWasRenamed(to: "Acme Bakery")
+        #expect(model.title == "Acme Bakery")
+        #expect(!model.isDirty)
+
+        model.title = "Acme Bak"
+        model.siteWasRenamed(to: "Acme Cakes")
+        #expect(model.title == "Acme Bak")
+        #expect(model.isDirty)
+    }
+
     @Test func saveLangRoundTrips() async throws {
         let pkg = try makeFixturePackage(title: "My Site", domain: nil, lang: "en")
         let model = WebsiteInspectorModel(packageURL: pkg)

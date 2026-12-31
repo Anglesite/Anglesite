@@ -64,6 +64,55 @@ final class WYSIWYGInspectorModel {
         return WYSIWYGBlockPalette.props(of: node.componentName, in: controller.blockPalette)
     }
 
+    // MARK: - The element (Metadata)
+
+    /// One attribute that the page's source gives the element.
+    struct ElementAttribute: Equatable, Identifiable {
+        let name: String
+        /// Empty for an attribute that has no value, such as `hidden`. `nil` when the element doesn't
+        /// have this attribute.
+        let value: String?
+
+        var id: String { name }
+    }
+
+    /// The HTML tag, or `nil` for a block of the site and for words with no element of their own.
+    var elementTag: String? {
+        guard let node, node.manifestName == nil, let first = node.componentName.first,
+              first.isLowercase, !node.componentName.contains("-") else { return nil }
+        return node.componentName
+    }
+
+    /// What the owner calls the element: "Heading 1", or the block's own name.
+    var elementName: String {
+        guard let node else { return "" }
+        if let name = node.manifestName { return name }
+        guard !node.componentName.isEmpty else { return String(localized: "Text") }
+        return elementTag.flatMap(HTMLElementName.name(ofTag:)) ?? node.componentName
+    }
+
+    /// The attributes that no control above them shows, by name. An HTML element always shows its ID
+    /// and its class, so that the owner sees when it has none.
+    ///
+    /// They are for reading only: the page model gives `class={name}` and `class="name"` as the same
+    /// text, and an edit of the first one would write over code.
+    var elementAttributes: [ElementAttribute] {
+        guard let node else { return [] }
+        let isEditedAbove = Set(descriptors.map(\.name))
+        let always = elementTag == nil ? [] : ["id", "class"]
+        let others = node.props.keys.filter { !always.contains($0) }.sorted()
+        return (always + others).filter { !isEditedAbove.contains($0) }.compactMap { name -> ElementAttribute? in
+            switch node.props[name] {
+            case nil: ElementAttribute(name: name, value: nil)
+            case .string(let value): ElementAttribute(name: name, value: value)
+            case .number(let value): ElementAttribute(name: name, value: value.formatted(.number.grouping(.never)))
+            case .bool(let value): ElementAttribute(name: name, value: String(value))
+            case .null: ElementAttribute(name: name, value: "")
+            case .object, .array: nil
+            }
+        }
+    }
+
     func stringValue(for name: String) -> String {
         guard case .string(let value)? = node?.props[name] else { return "" }
         return value
