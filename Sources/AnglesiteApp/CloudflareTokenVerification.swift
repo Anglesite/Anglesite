@@ -11,6 +11,8 @@ enum CloudflareTokenMessage {
     static let notFound = String(localized: "You aren't signed in to Cloudflare.")
     /// Points the user at where to fix it.
     static let notFoundWithHint = String(localized: "You aren't signed in to Cloudflare. Open Settings ▸ Hosting to sign in.")
+    /// The sign-in is there, but Cloudflare doesn't let it keep a form's messages.
+    static let messageStorageNotAllowed = String(localized: "Your Cloudflare sign-in doesn't allow Anglesite to store messages. Sign in again in Settings ▸ Hosting, then try again.")
 }
 
 /// Progress of a Cloudflare sign-in, consumed by `CloudflareOAuthSignInView`'s status line and

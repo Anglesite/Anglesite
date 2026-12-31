@@ -130,6 +130,7 @@ struct ChatView: View {
                         StatusLabel(error, tone: .danger)
                             .font(.callout)
                         if let detail = model.lastErrorDetail { FailureDetailsView(detail: detail) }
+                        CloudflareSignInPrompt(message: error) { model.clearFailure() }
                     }
                     // Sentinel for scroll-anchoring during streaming. Tracks the bottom edge
                     // even as the latest assistant message grows char-by-char.

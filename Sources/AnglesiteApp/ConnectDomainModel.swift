@@ -275,6 +275,12 @@ final class ConnectDomainModel {
         }
     }
 
+    /// Reads the renewal state again, after a new Cloudflare sign-in.
+    func reloadRenewal() {
+        guard case .connected(let hostname) = phase else { return }
+        loadRenewal(hostname: hostname)
+    }
+
     // MARK: - Private
 
     /// Reads whether the connected domain renews by itself. Sets nothing until the answer is

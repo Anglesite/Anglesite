@@ -659,6 +659,9 @@ struct PlistEditorView: View {
                         .labelStyle(.status(.warning))
                         .font(.callout)
                     if let detail = model.analyticsErrorDetail { FailureDetailsView(detail: detail) }
+                    CloudflareSignInPrompt(message: model.analyticsError) {
+                        Task { await model.setCloudflareAnalyticsEnabled(true) }
+                    }
                 }
             }
             rumSummarySection
@@ -693,6 +696,9 @@ struct PlistEditorView: View {
                             .labelStyle(.status(.warning))
                             .font(.callout)
                         if let detail = model.rumSummaryErrorDetail { FailureDetailsView(detail: detail) }
+                        CloudflareSignInPrompt(message: rumSummaryError, opensByItself: false) {
+                            Task { await model.loadRUMSummary() }
+                        }
                     } else if let summary = model.rumSummary {
                         if summary.dailyPageviews.isEmpty {
                             Text("No traffic recorded in the last 7 days.")
@@ -906,11 +912,13 @@ struct PlistEditorView: View {
                 Label(mtaStsError, systemImage: "exclamationmark.triangle.fill")
                     .foregroundStyle(.orange)
                     .font(.callout)
+                CloudflareSignInPrompt(message: mtaStsError) { Task { await model.publishMtaStsDNSRecords() } }
             } else if let outcome = model.mtaStsHostOutcome {
                 let message = PlistEditorModel.mtaStsHostMessage(outcome)
                 Label(message.text, systemImage: message.symbol)
                     .foregroundStyle(message.isProblem ? AnyShapeStyle(Color.orange) : AnyShapeStyle(HierarchicalShapeStyle.secondary))
                     .font(.callout)
+                CloudflareSignInPrompt(message: message.text) { Task { await model.publishMtaStsDNSRecords() } }
             }
         }
         .alert("Replace the existing mail settings?", isPresented: $model.mtaStsReplaceConfirmationPresented) {
@@ -1445,6 +1453,9 @@ struct PlistEditorView: View {
                     .labelStyle(.status(.warning))
                     .font(.callout)
                 if let detail = model.inboxCaptureErrorDetail { FailureDetailsView(detail: detail) }
+                CloudflareSignInPrompt(message: inboxCaptureError) {
+                    Task { await model.setFeature(.inboxCapture, isOn: true) }
+                }
             }
             if model.inboxCaptureEnabled {
                 Divider()

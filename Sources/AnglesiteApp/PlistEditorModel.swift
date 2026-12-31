@@ -817,7 +817,11 @@ final class PlistEditorModel {
 
     @discardableResult
     func saveAnalytics() async -> Bool {
-        guard isAnalyticsDirty else { return true }
+        guard isAnalyticsDirty else {
+            // Nothing is lost, so what is left is about the Cloudflare switch, on this tab only.
+            analyticsFailure = nil
+            return true
+        }
         guard !isSavingAnalytics else { return false }
         let sourceDirectory = sourceDirectory
         let settings = analyticsSettings
@@ -1547,6 +1551,12 @@ final class PlistEditorModel {
             let siteTag = try await analyticsProvider.siteTag(for: host, apiToken: token)
             analyticsSettings.cloudflareToken = siteTag
             _ = await saveAnalytics()
+        } catch let error as CloudflareWebAnalyticsError where error.needsSignIn {
+            analyticsFailure = OwnerFacingCopy.failure(CloudflareFailureCopy.signInAgainStep, error: error)
+        } catch CloudflareWebAnalyticsError.noMatchingSite(let host) {
+            analyticsFailure = OwnerFacingCopy.failure(
+                String(localized: "Web Analytics isn't set up in your Cloudflare account for \(host)."),
+                next: String(localized: "Click Open Dashboard and add this address there, then turn on the switch again."))
         } catch {
             // The token read, `loadConfig` or the site-tag lookup threw; `saveAnalytics()` reports
             // its own failures. `cloudflareToken` is only set after the lookup succeeds.
@@ -1575,6 +1585,9 @@ final class PlistEditorModel {
             }
             rumSummary = try await rumAnalyticsProvider.summary(
                 siteTag: analyticsSettings.cloudflareToken, apiToken: token, days: 7)
+        } catch let error as CloudflareWebAnalyticsError where error.needsSignIn {
+            rumSummary = nil
+            rumSummaryFailure = OwnerFacingCopy.failure(CloudflareFailureCopy.signInAgainStep, error: error)
         } catch {
             rumSummary = nil
             rumSummaryFailure = OwnerFacingCopy.failure(
@@ -2120,7 +2133,7 @@ final class PlistEditorModel {
             inboxCaptureFailure = OwnerFacingCopy.failure(CloudflareTokenMessage.notFoundWithHint)
             return
         case .notAllowed, .unknown:
-            inboxCaptureFailure = OwnerFacingCopy.failure(String(localized: "Your Cloudflare sign-in doesn't allow Anglesite to store messages. Sign in again in Settings ▸ Hosting, then try again."))
+            inboxCaptureFailure = OwnerFacingCopy.failure(CloudflareTokenMessage.messageStorageNotAllowed)
             return
         }
         let settings: SiteSettings

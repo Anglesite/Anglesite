@@ -1953,6 +1953,9 @@
     "Anglesite needs you to sign in to Cloudflare. Nothing was published, and your edits are saved. Publish again to sign in." : {
 
     },
+    "Anglesite needs your Cloudflare account for this. Sign in, and Anglesite goes on from here." : {
+
+    },
     "Anglesite needs your Cloudflare sign-in. Sign in to Cloudflare in Settings ▸ Hosting, then try again." : {
 
     },
@@ -3083,6 +3086,9 @@
 
     },
     "Click Load More to try again." : {
+
+    },
+    "Click Open Dashboard and add this address there, then turn on the switch again." : {
 
     },
     "Click Recheck to run the safety check on this site." : {
@@ -9379,6 +9385,9 @@
     "Try again, or click Copy Rewrite and paste it in yourself." : {
 
     },
+    "Try again, or paste a Cloudflare API token in Settings ▸ Hosting." : {
+
+    },
     "Try again, or turn off Copy my profile." : {
 
     },
@@ -9792,6 +9801,9 @@
 
     },
     "Web Address" : {
+
+    },
+    "Web Analytics isn't set up in your Cloudflare account for %@." : {
 
     },
     "Web Video…" : {

@@ -121,6 +121,10 @@ struct HardenSheetView: View {
                     .frame(maxWidth: 420)
                 // The raw error stays under Show Details, never in the message (#2292).
                 if let detail { FailureDetailsView(detail: detail).frame(maxWidth: 420) }
+                CloudflareSignInPrompt(message: message) {
+                    model.retryFromFailed()
+                    model.resolveAndPlan()
+                }
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
         }
