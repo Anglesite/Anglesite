@@ -56,6 +56,8 @@ jobs:
       swiftMacApp: ${{ steps.filter.outputs.swiftMacApp }}
       swiftMacTsan: ${{ steps.filter.outputs.swiftMacTsan }}
       swiftMacTest: ${{ steps.filter.outputs.swiftMacTest }}
+      swiftPackages: ${{ steps.filter.outputs.swiftPackages }}
+      modelStream: ${{ steps.filter.outputs.modelStream }}
       wysiwyg: ${{ steps.filter.outputs.wysiwyg }}
       safariExt: ${{ steps.filter.outputs.safariExt }}
       importEngine: ${{ steps.filter.outputs.importEngine }}
@@ -125,7 +127,7 @@ jobs:
             return 1
           }
 
-          swift=false; swiftMac=false; swiftMacApp=false; swiftMacTsan=false; swiftMacTest=false; wysiwyg=false; safariExt=false; importEngine=false; emdashGate=false; template=false; helpBook=false; workers=false; docsIndex=false
+          swift=false; swiftMac=false; swiftMacApp=false; swiftMacTsan=false; swiftMacTest=false; swiftPackages=false; modelStream=false; wysiwyg=false; safariExt=false; importEngine=false; emdashGate=false; template=false; helpBook=false; workers=false; docsIndex=false
           # `swift` is the broad group: it gates the Linux and lint lanes, which start at once on
           # ubuntu runners, so over-triggering them is cheap. The four groups below gate the four
           # macOS lanes, which share five runner slots with every other PR, so they list only
@@ -134,12 +136,12 @@ jobs:
           #   swiftMac     — ios-build: anything that changes what compiles, plus the scripts it
           #                  and the AnglesiteMobile build phases run.
           #   swiftMacApp  — xcode27-compile: what compiles, plus its own scripts and the template,
-          #                  which AnglesiteAppTests loads and scaffolds from.
+          #                  which AnglesiteAppTests loads and scaffolds from. Only when
+          #                  build-test does not run: see the end of this list.
           #   swiftMacTsan — concurrency-tsan: what compiles, plus its own scripts.
           #   swiftMacTest — build-test: what compiles, plus the template
           #                  and attribution manifests its tests and manifest checks load, and
-          #                  its own scripts. A template-only PR therefore runs build-test
-          #                  and xcode27-compile.
+          #                  its own scripts.
           # `scripts/**` as a whole and `packaging/flatpak/**` are deliberately in none of them:
           # a script no macOS job runs (and the Flatpak manifest) cannot change a macOS result.
           # Under scripts/lib/, the macOS jobs read only timing-sensitive-tests.sh (build-test) and
@@ -151,6 +153,12 @@ jobs:
           # changes nothing else spends ~30 runner-minutes retesting code it has not touched (23 of
           # the last 100 PRs). xcode27-compile also does the DocC check of
           # AnglesiteAppCore, and ios-build still runs too.
+          #
+          # In all other cases build-test builds the same targets, runs the same tests and does the
+          # same DocC check, so xcode27-compile does not run beside it. From 2026-12-26 to 12-30 both
+          # ran for 306 of 320 PR runs, about 5 minutes of the self-hosted Mac each time.
+          # check-ci-path-filters.py fails when swiftMacApp lists a path that swiftMacTest does not,
+          # because then a PR could get neither job. A change to this file runs both.
           app_only=('Sources/AnglesiteApp/**' 'Tests/AnglesiteAppTests/**' 'Tests/AnglesiteIntentsTests/**')
           matches_outside_app() {
             local f pattern app
@@ -175,10 +183,15 @@ jobs:
           matches 'container/CANONICAL_IMAGE_DIGEST' && swift=true
           matches 'Package.swift' 'Package.resolved' 'project.yml' 'Sources/**' 'Tests/**' 'Resources/Template/**' 'Resources/Attributions/**' 'scripts/**' 'container/install-sidecar-deps*' 'packaging/flatpak/**' '.github/workflows/ci.yml' && swift=true
           matches 'Package.swift' 'Package.resolved' 'project.yml' 'Sources/**' 'Tests/**' 'scripts/check-xcodeproj-sync.sh' 'scripts/refresh-xcodeproj.sh' 'scripts/build-wysiwyg-engine.sh' 'scripts/build-import-engine.sh' '.github/workflows/ci.yml' && swiftMac=true
-          matches 'Package.swift' 'Package.resolved' 'project.yml' 'Sources/**' 'Tests/**' 'Resources/Template/**' 'scripts/ci-stable-source-mtimes.sh' 'scripts/annotate-swift-log.sh' 'scripts/swift-test.sh' 'scripts/lib/live-model-tests.sh' 'scripts/check-test-userdefaults-leak.sh' '.github/workflows/ci.yml' && swiftMacApp=true
-          matches_outside_app 'Package.swift' 'Package.resolved' 'project.yml' 'Sources/**' 'Tests/**' 'scripts/ci-stable-source-mtimes.sh' 'scripts/annotate-swift-log.sh' 'scripts/test-concurrency-tsan.sh' 'scripts/check-test-userdefaults-leak.sh' '.github/workflows/ci.yml' && swiftMacTsan=true
+          matches 'Package.swift' 'Package.resolved' 'project.yml' 'Sources/**' 'Tests/**' 'Resources/Template/**' 'scripts/ci-stable-source-mtimes.sh' 'scripts/ci-swift-packages.sh' 'scripts/annotate-swift-log.sh' 'scripts/swift-test.sh' 'scripts/lib/live-model-tests.sh' 'scripts/check-test-userdefaults-leak.sh' '.github/workflows/ci.yml' && swiftMacApp=true
+          matches_outside_app 'Package.swift' 'Package.resolved' 'project.yml' 'Sources/**' 'Tests/**' 'scripts/ci-stable-source-mtimes.sh' 'scripts/ci-swift-packages.sh' 'scripts/annotate-swift-log.sh' 'scripts/test-concurrency-tsan.sh' 'scripts/check-test-userdefaults-leak.sh' '.github/workflows/ci.yml' && swiftMacTsan=true
           # SiteHelpTopicsBookTests builds the help's topics and asks them questions.
-          matches_outside_app 'Package.swift' 'Package.resolved' 'project.yml' 'Sources/**' 'Tests/**' 'scripts/ci-stable-source-mtimes.sh' 'scripts/annotate-swift-log.sh' 'scripts/check-test-userdefaults-leak.sh' 'Resources/Template/**' 'Resources/Attributions/**' 'scripts/node-version.txt' 'scripts/lib/timing-sensitive-tests.sh' 'scripts/lib/live-model-tests.sh' 'scripts/generate-npm-attributions.mjs' 'scripts/generate-container-attributions.sh' 'scripts/attributions-overrides.json' 'scripts/generate-swift-attributions.sh' 'scripts/generate-swift-attributions.test.sh' 'scripts/test-timing-sensitive.sh' 'scripts/swift-test.sh' 'scripts/build-industry-help.py' 'Resources/Anglesite.help/Contents/Resources/en.lproj/data/**' 'scripts/worker-catalog.lock.json' 'scripts/check-emdash-overlay.sh' 'container/install-sidecar-deps.sh' 'container/install-sidecar-deps.test.sh' '.github/workflows/ci.yml' && swiftMacTest=true
+          matches_outside_app 'Package.swift' 'Package.resolved' 'project.yml' 'Sources/**' 'Tests/**' 'scripts/ci-stable-source-mtimes.sh' 'scripts/ci-swift-packages.sh' 'scripts/annotate-swift-log.sh' 'scripts/check-test-userdefaults-leak.sh' 'Resources/Template/**' 'Resources/Attributions/**' 'Resources/Fonts/**' 'scripts/node-version.txt' 'scripts/lib/timing-sensitive-tests.sh' 'scripts/lib/live-model-tests.sh' 'scripts/generate-npm-attributions.mjs' 'scripts/generate-container-attributions.sh' 'scripts/attributions-overrides.json' 'scripts/generate-swift-attributions.sh' 'scripts/generate-swift-attributions.test.sh' 'scripts/test-timing-sensitive.sh' 'scripts/swift-test.sh' 'scripts/build-industry-help.py' 'Resources/Anglesite.help/Contents/Resources/en.lproj/data/**' 'scripts/worker-catalog.lock.json' 'scripts/check-emdash-overlay.sh' 'container/install-sidecar-deps.sh' 'container/install-sidecar-deps.test.sh' '.github/workflows/ci.yml' && swiftMacTest=true
+          if [ "$swiftMacTest" = true ] && ! matches '.github/workflows/ci.yml'; then swiftMacApp=false; fi
+          # Two steps of build-test read these: what decides the app-binary attributions manifest, and
+          # the code whose crash the ten rounds of "abandoning a generate stream" are there to find.
+          matches 'Package.swift' 'Package.resolved' 'Resources/Attributions/app-binary.json' 'Resources/Fonts/**' 'scripts/attributions-overrides.json' 'scripts/generate-swift-attributions.sh' '.github/workflows/ci.yml' && swiftPackages=true
+          matches 'Sources/AnglesiteCore/AI/FoundationModelAssistant*' 'Sources/AnglesiteCore/Container/TextStreamRelay.swift' 'Tests/AnglesiteCoreTests/FoundationModelAssistantTests.swift' && modelStream=true
           matches 'JS/wysiwyg-engine/**' 'scripts/node-version.txt' '.github/actions/npm-ci/**' '.github/actions/js-coverage/**' 'scripts/js-coverage-report.sh' '.github/workflows/ci.yml' && wysiwyg=true
           matches 'JS/safari-extension/**' 'scripts/node-version.txt' '.github/actions/npm-ci/**' '.github/actions/js-coverage/**' 'scripts/js-coverage-report.sh' '.github/workflows/ci.yml' && safariExt=true
           matches 'JS/import-engine/**' 'scripts/node-version.txt' '.github/actions/npm-ci/**' '.github/actions/js-coverage/**' 'scripts/js-coverage-report.sh' '.github/workflows/ci.yml' && importEngine=true
@@ -197,6 +210,8 @@ jobs:
           echo "swiftMacApp=$swiftMacApp" >> "$GITHUB_OUTPUT"
           echo "swiftMacTsan=$swiftMacTsan" >> "$GITHUB_OUTPUT"
           echo "swiftMacTest=$swiftMacTest" >> "$GITHUB_OUTPUT"
+          echo "swiftPackages=$swiftPackages" >> "$GITHUB_OUTPUT"
+          echo "modelStream=$modelStream" >> "$GITHUB_OUTPUT"
           echo "wysiwyg=$wysiwyg" >> "$GITHUB_OUTPUT"
           echo "safariExt=$safariExt" >> "$GITHUB_OUTPUT"
           echo "importEngine=$importEngine" >> "$GITHUB_OUTPUT"
@@ -693,6 +708,11 @@ jobs:
       - name: Test ci-stable-source-mtimes.sh
         run: scripts/ci-stable-source-mtimes.test.sh
 
+      # Throwaway folders only: a job that passes hands its Swift packages on, and an incomplete set
+      # is never kept.
+      - name: Test ci-swift-packages.sh
+        run: scripts/ci-swift-packages.test.sh
+
       # Throwaway scratch and home folders only: what --clean-leftovers may delete, what it must
       # keep, and that the check still fails on a suite left after the clean-up.
       - name: Test check-test-userdefaults-leak.sh clean-up and check
@@ -861,6 +881,8 @@ jobs:
   # pushes refresh the macOS caches only while the variable is empty, and hosted runs (forks,
   # manual) can start cold. Their `timeout-minutes` allow for that. A person's manual run
   # on `main` is hosted, so it saves all three caches: that is how to warm them.
+  # What the three jobs do hand on, to the next job of the same runner, is their downloaded
+  # packages (scripts/ci-swift-packages.sh).
   build-test:
     needs: changes
     if: needs.changes.outputs.swiftMacTest == 'true'
@@ -1038,6 +1060,11 @@ jobs:
           !startsWith(steps.cache.outputs.cache-matched-key, format('swiftpm-macos-v2-{0}-{1}-', steps.xcode.outputs.version, hashFiles('Package.resolved')))
         run: rm -rf .build/out/Intermediates.noindex/SwiftExplicitPrecompiledModules
 
+      # Only the downloaded packages, never build products: see the script's header.
+      - name: Take the Swift packages of the last job that passed (self-hosted only)
+        if: runner.environment == 'self-hosted'
+        run: scripts/ci-swift-packages.sh take
+
       - name: Build (debug)
         run: swift build -c debug
 
@@ -1070,6 +1097,11 @@ jobs:
         # broke this exact check on main with no relevant diff, 2026-08-18) — a flaky, unreviewable
         # failure with no local repro, since a contributor's own machine keeps whatever Package.resolved
         # already sits in their working copy instead of discarding it.
+        #
+        # Not on a PR that leaves the packages, the manifest and its generator alone: the result
+        # cannot differ from the last run then, and the second resolve takes about 40 seconds.
+        # Runs on `main` always, because a push there may stand for several merges.
+        if: github.event_name != 'pull_request' || needs.changes.outputs.swiftPackages == 'true'
         env:
           ANGLESITE_SKIP_CONTAINER: '0'
         run: |
@@ -1090,6 +1122,10 @@ jobs:
         id: swift-test
         env:
           ANGLESITE_PLUGIN_PATH: ${{ github.workspace }}/anglesite-plugin
+          # "abandoning a generate stream" (#201) waits for the on-device model in each round, and
+          # ten rounds took 3 of this step's 4 minutes, with the machine-wide test lock held. Two
+          # rounds when the change is not in that code; the nightly always does ten.
+          ANGLESITE_STREAM_ABANDON_ROUNDS: ${{ needs.changes.outputs.modelStream == 'true' && '10' || '2' }}
         run: |
           set -o pipefail
           source scripts/lib/timing-sensitive-tests.sh
@@ -1145,8 +1181,8 @@ jobs:
       # don't own; and AnglesiteLANHost (an executableTarget) fails symbol-graph extraction
       # with an unrelated tooling issue ("AnglesiteLANHost.symbolgraphs doesn't exist").
       # AnglesiteContainer/AnglesiteContainerProbe are already dropped from the manifest by the
-      # workflow-level ANGLESITE_SKIP_CONTAINER=1. AnglesiteAppCore is checked in xcode27-compile,
-      # which also runs for a PR that changes only the app.
+      # workflow-level ANGLESITE_SKIP_CONTAINER=1. For a PR that changes only the app, this job does
+      # not run and xcode27-compile checks AnglesiteAppCore.
       - name: Build documentation (DocC, warnings as errors)
         run: |
           swift package generate-documentation \
@@ -1159,6 +1195,7 @@ jobs:
             --target AnglesiteIntents \
             --target AnglesiteTestSupport \
             --target AnglesiteP2P \
+            --target AnglesiteAppCore \
             --warnings-as-errors
 
       - name: Save SwiftPM build cache (main only)
@@ -1184,16 +1221,21 @@ jobs:
         if: github.event_name != 'pull_request'
         run: swift build -c release
 
+      # No `if: always()`: only a job that passes keeps its packages. See "Take the Swift packages".
+      - name: Keep the Swift packages for the next job (self-hosted only)
+        if: runner.environment == 'self-hosted'
+        run: scripts/ci-swift-packages.sh keep
+
   xcode27-compile:
     name: App and intents tests (Swift 6.4, Xcode 27)
     # Builds the whole package, runs AnglesiteAppTests and AnglesiteIntentsTests, and checks the
-    # doc comments of AnglesiteAppCore. For a PR that changes only the app this is the lane that
-    # covers them (build-test is skipped for those, see `app_only` in the `changes` job).
+    # doc comments of AnglesiteAppCore. It runs for a PR that changes only the app, in place of
+    # build-test, which does all of this for every other PR (see `app_only` in the `changes` job).
     #
-    # Only these two targets, not the whole suite: build-test runs every other one, and on the
-    # self-hosted Mac a second full run would queue for the machine-wide test lock
+    # Only these two targets, not the whole suite: such a PR cannot change the result of another
+    # one, and on the self-hosted Mac a second full run would queue for the machine-wide test lock
     # (scripts/swift-test.sh). The two targets make no live on-device model calls, so they take
-    # no lock. build-test runs them again when it isn't skipped, which costs seconds.
+    # no lock.
     #
     # It only compiled them until #1822, when GitHub's `xcode-27` image still had a macOS 26 host.
     # It is required (it is in the `ci` job's `needs`), per the owner decisions on #855 and #1822.
@@ -1278,6 +1320,11 @@ jobs:
           !startsWith(steps.cache.outputs.cache-matched-key, format('swiftpm-xcode27-v1-{0}-{1}-', steps.xcode.outputs.version, hashFiles('Package.resolved')))
         run: rm -rf .build/out/Intermediates.noindex/SwiftExplicitPrecompiledModules
 
+      # See build-test's step of the same name.
+      - name: Take the Swift packages of the last job that passed (self-hosted only)
+        if: runner.environment == 'self-hosted'
+        run: scripts/ci-swift-packages.sh take
+
       # tee + pipefail + annotate step: same compile-error-burying fix as build-test's Test
       # step (#1335). A step of its own, so a compile error and a failing test read differently.
       - name: Build all targets including tests
@@ -1316,8 +1363,8 @@ jobs:
         if: failure() && steps.swift-test.outcome == 'failure'
         run: scripts/annotate-swift-log.sh "$RUNNER_TEMP/swift-test-xcode27.log" "App and intents tests (Xcode 27) ▸ Test"
 
-      # Here, not with the other targets in build-test: that job is skipped for a PR that changes
-      # only the app (`app_only` in the `changes` job), and such a PR can break a doc link too.
+      # build-test checks this target too, but it is skipped for a PR that changes only the app
+      # (`app_only` in the `changes` job), and such a PR can break a doc link too.
       - name: Build documentation for AnglesiteAppCore (DocC, warnings as errors)
         run: swift package generate-documentation --target AnglesiteAppCore --warnings-as-errors
 
@@ -1331,6 +1378,11 @@ jobs:
         with:
           path: .build
           key: ${{ steps.cache.outputs.cache-primary-key }}
+
+      # No `if: always()`: only a job that passes keeps its packages. See "Take the Swift packages".
+      - name: Keep the Swift packages for the next job (self-hosted only)
+        if: runner.environment == 'self-hosted'
+        run: scripts/ci-swift-packages.sh keep
 
   ios-build:
     name: Xcode project (project.yml sync, AnglesiteMobile build, AppIntents schema)
@@ -1547,6 +1599,11 @@ jobs:
           !startsWith(steps.cache.outputs.cache-matched-key, format('swiftpm-tsan-macos-v2-{0}-{1}-', steps.xcode.outputs.version, hashFiles('Package.resolved')))
         run: rm -rf .build/out/Intermediates.noindex/SwiftExplicitPrecompiledModules
 
+      # See build-test's step of the same name.
+      - name: Take the Swift packages of the last job that passed (self-hosted only)
+        if: runner.environment == 'self-hosted'
+        run: scripts/ci-swift-packages.sh take
+
       # tee + pipefail + annotate step: same compile-error-burying fix as build-test's
       # Test step (#1335) — this lane compiles the same AnglesiteCoreTests target and
       # failed identically there.
@@ -1574,6 +1631,11 @@ jobs:
         with:
           path: .build
           key: ${{ steps.cache.outputs.cache-primary-key }}
+
+      # No `if: always()`: only a job that passes keeps its packages. See "Take the Swift packages".
+      - name: Keep the Swift packages for the next job (self-hosted only)
+        if: runner.environment == 'self-hosted'
+        run: scripts/ci-swift-packages.sh keep
 
   localization-catalog:
     name: String Catalog checks (literal coverage + trailing newline)

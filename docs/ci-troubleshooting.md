@@ -31,8 +31,7 @@ which adds the template that `AnglesiteAppTests` loads), `swiftMacTsan`
 (`concurrency-tsan`) and `swiftMacTest` (`build-test`, which adds the
 template, the attribution manifests and its own scripts). So a PR that
 changes only a script no macOS job runs, or only the Flatpak manifest,
-skips all four; a template-only PR runs `build-test` and
-`xcode27-compile`. If you add a
+skips all four; a template-only PR runs only `build-test`. If you add a
 step to a macOS job that runs a script, add that script (and anything it
 sources) to the job's group: the `workflow-lint` lane runs
 `scripts/check-ci-path-filters.py`, which fails when a macOS job uses a
@@ -47,6 +46,13 @@ those two jobs (the `app_only` list in the `changes` job), so `build-test`
 shows as *skipped* on it. No other target depends on those three, and
 `xcode27-compile`, which still runs, builds them, runs both test targets and
 does the DocC check of `AnglesiteAppCore`. `ios-build` runs too.
+
+**`xcode27-compile` skips every other PR.** `build-test` builds the same
+targets, runs the same tests and does the same DocC check, so the two jobs
+never run side by side, except when `ci.yml` itself changes. Until 2026-12-30
+they did, and the second one used about 5 minutes of the self-hosted Mac for
+each PR. This is safe only while `build-test`'s group lists every path that
+`xcode27-compile`'s group lists. `scripts/check-ci-path-filters.py` checks that.
 
 The `ci` job at the end is the single required-status-check. It passes only
 when `changes` succeeded and every other job in its `needs` list either
@@ -121,9 +127,9 @@ slots. As steps here they reuse this job's warm build. A red in one of them
 is reported under `build-test`, so read the step name in the job summary
 before assuming the main `Test` step failed.
 
-**macOS job budget:** every Swift PR fans out to exactly four macOS jobs
-(`build-test`, `concurrency-tsan`, `ios-build`, `xcode27-compile`) on
-purpose. The org's plan allows five concurrent macOS jobs in total, so any
+**macOS job budget:** a Swift PR fans out to three macOS jobs
+(`build-test`, `concurrency-tsan`, `ios-build`), or to two when it changes
+only the app (`xcode27-compile`, `ios-build`), on purpose. The org's plan allows five concurrent macOS jobs in total, so any
 new macOS *job* — even a 12-second script — costs every other open PR an
 hour of runner queue. Add a new Swift check as a step in the lane that
 already has the build it needs (this one for SwiftPM, `ios-build` for the
@@ -147,7 +153,9 @@ Xcode project), never as a new job.
   Linux `template-worker` lane; on another platform,
   `npm ci --os=darwin --cpu=arm64` installs the same tree.
 - **Fails at "Check app-binary attributions manifest":** same idea, but for
-  the full macOS app's Swift Package dependency graph. This step restores
+  the full macOS app's Swift Package dependency graph. On a PR the step is
+  *skipped* unless the PR changes the Swift packages, the manifest or what
+  generates it (`swiftPackages` in the `changes` job). This step restores
   `Package.resolved` from git and re-resolves rather than deleting the lock
   file — deleting it would let SwiftPM pick whatever is newest upstream at
   CI-run time, which drifts independently of any change in this repo
@@ -192,15 +200,25 @@ Xcode project), never as a new job.
   below; if one of them still executed in this lane, the skip filter and the
   lane's suite list have drifted apart.
 
+**The test for an abandoned model stream runs fewer rounds here.** "abandoning
+a generate stream mid-generation drains without trapping"
+([#201](https://github.com/Anglesite/Anglesite/issues/201)) waits for the
+on-device model in each round. Its ten rounds took 3 of the 4 minutes of the
+"Test" step, and the step holds the machine-wide test lock. CI sets
+`ANGLESITE_STREAM_ABANDON_ROUNDS` to 2, or to 10 when the change is in
+`FoundationModelAssistant`, `TextStreamRelay` or the test itself (`modelStream`
+in the `changes` job). The nightly and a local run do ten. So if the nightly
+crashes in this test and `build-test` did not, the crash can come from any change
+since the last green nightly.
+
 ## `xcode27-compile` — app and intents tests (Swift 6.4, Xcode 27)
 
 **What it runs:** builds every target with Xcode 27 (`swift build
 --build-tests`), runs `AnglesiteAppTests` and `AnglesiteIntentsTests`, then
 does the DocC check of `AnglesiteAppCore` (see "DocC build" below).
-The lane is
-required. For a PR that changes only the app it is the one lane that runs
-these tests, because `build-test` is skipped (see "How the workflow is
-gated").
+The lane is required, but it runs only for a PR that changes only the app.
+`build-test` is skipped for that PR and does all of this for every other one
+(see "How the workflow is gated").
 
 Until [#1822](https://github.com/Anglesite/Anglesite/issues/1822) the lane
 only compiled, because GitHub's `xcode-27` preview image had a macOS 26 host
@@ -211,7 +229,7 @@ because the `SELFHOSTED_MAC_JOBS` repository variable names it.
 **What a red usually means:**
 
 - **"Build all targets including tests":** a compile error in any target of
-  the package. `build-test` shows the same error when it runs.
+  the package.
 - **"Test (AnglesiteAppTests, AnglesiteIntentsTests)":** a failing test, or
   "No tests ran" when a target was renamed and the step's list was not. To
   reproduce: `scripts/swift-test.sh --filter '^AnglesiteAppTests\.'` on a Mac
@@ -405,7 +423,7 @@ places, not just here.
 **What it runs:** `swift package generate-documentation --warnings-as-errors`
 against an explicit, deliberate target list (not "every target") via the
 SwiftPM library targets directly — no `xcodegen`/`xcodebuild` involved.
-`AnglesiteAppCore` has its own step in `xcode27-compile`, because `build-test`
+`AnglesiteAppCore` has a step in `xcode27-compile` too, because `build-test`
 is skipped for a PR that changes only the app.
 
 **Why an explicit target list:** a target-less run
@@ -943,6 +961,16 @@ not refresh the macOS caches, so a hosted run (a fork PR or
 a person's manual run) can start cold and take longer. To warm all three, run the
 workflow by hand on `main` (Actions ▸ CI ▸ Run workflow): runs that a person
 starts are hosted, so that run saves them. The Linux cache is not affected.
+
+**It does keep the downloaded Swift packages.** Each of those three jobs got
+all packages again and unpacked WebRTC, about 45 seconds before its build
+started. Now a job that passes moves them to `swift-packages` beside the
+checkout, and the next job on that runner moves them back
+(`scripts/ci-swift-packages.sh`). Only the packages move, never build products,
+so every job still compiles everything. A job that is cancelled or fails keeps
+nothing, and the job after it says "No packages kept" and is slower. That is not
+a fault. To make a runner start with new packages by hand, delete that
+`swift-packages` folder while no job runs on it.
 
 **The npm download caches follow the same rule.** The JS lanes install
 through the local `.github/actions/npm-ci` action instead of setup-node's

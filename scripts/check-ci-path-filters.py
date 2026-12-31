@@ -7,7 +7,9 @@ The four macOS jobs are gated on the `swiftMac` / `swiftMacApp` / `swiftMacTsan`
 only that script would skip the job that exercises it. This reads ci.yml as text (stdlib only, no YAML parser) and fails when:
 
   * a guarded job's `if:` no longer names its expected group,
-  * a group no longer lists one of the inputs every Swift build depends on (COMPILE_INPUTS), or
+  * a group no longer lists one of the inputs every Swift build depends on (COMPILE_INPUTS),
+  * the group of a job that another job stands in for (COVERED_BY) lists a path that the other
+    job's group does not, so a PR could get neither, or
   * a repo path on a non-comment line of a guarded job — under `scripts/`, `container/`,
     `Resources/` or `.github/actions/`, written bare or as `./…`, `$VAR/…` or `${VAR}/…` —
     matches no pattern in that group's `matches … && <group>=true` line.
@@ -37,6 +39,10 @@ COMPILE_INPUTS = [
     "Tests/**",
     ".github/workflows/ci.yml",
 ]
+
+# The `changes` job turns the first group off when the second is on, because build-test does all
+# that xcode27-compile does.
+COVERED_BY = {"swiftMacApp": "swiftMacTest"}
 
 # A repo path as a step would write it: optionally behind `./` or a `$VAR/` / `${VAR}/`
 # prefix, but not in the middle of some longer path (`…/Template/scripts/x` is one token
@@ -96,6 +102,11 @@ for job, group in GUARDED.items():
     for token in sorted(used):
         if not listed(token, groups[group]):
             errors.append(f"job '{job}' uses {token}, which the {group} path group does not list")
+
+for group, cover in COVERED_BY.items():
+    for pattern in groups.get(group, []):
+        if pattern not in groups.get(cover, []):
+            errors.append(f"the {group} path group lists {pattern}, which {cover} does not")
 
 if errors:
     for e in dict.fromkeys(errors):
