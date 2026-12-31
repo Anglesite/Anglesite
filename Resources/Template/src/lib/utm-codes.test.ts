@@ -99,25 +99,43 @@ test("readUTMCodes: malformed individual entries are dropped, valid ones kept", 
   }
 });
 
-test("readUTMCodes: a blank entry is skipped quietly, valid ones kept", () => {
+test("readUTMCodes: an entry with no text and no target tags nothing, without a warning", () => {
+  const siteRoot = makeTempSiteRoot();
+  try {
+    writeFileSync(
+      join(siteRoot, "utm-codes.json"),
+      JSON.stringify([{ source: "", medium: "", campaign: "", appliesTo: [] }]),
+    );
+    const calls = withWarnSpy((calls) => {
+      assert.equal(activeCampaignFor(readUTMCodes(siteRoot), "blog"), undefined);
+      return calls;
+    });
+    assert.equal(calls.length, 0);
+  } finally {
+    rmSync(siteRoot, { recursive: true, force: true });
+  }
+});
+
+test("readUTMCodes: an entry with a target that lacks any required text is dropped with a warning", () => {
   const siteRoot = makeTempSiteRoot();
   try {
     const filledIn: UTMCampaign = { source: "rss", medium: "feed", campaign: "ok", appliesTo: ["blog"] };
     writeFileSync(
       join(siteRoot, "utm-codes.json"),
       JSON.stringify([
-        { source: "", medium: "", campaign: "", appliesTo: [] },
-        { source: " ", medium: "", campaign: "", appliesTo: ["blog"] },
+        { source: "", medium: "", campaign: "", appliesTo: ["blog"] },
+        { ...filledIn, source: " " },
+        { ...filledIn, medium: "" },
+        { ...filledIn, campaign: "" },
         filledIn,
       ]),
     );
     const calls = withWarnSpy((calls) => {
-      const campaigns = readUTMCodes(siteRoot);
-      assert.deepEqual(campaigns, [filledIn]);
-      assert.equal(activeCampaignFor(campaigns, "blog")?.campaign, "ok");
+      assert.deepEqual(readUTMCodes(siteRoot), [filledIn]);
       return calls;
     });
-    assert.equal(calls.length, 0);
+    assert.equal(calls.length, 1);
+    assert.match(String(calls[0][0]), /dropped 4 malformed/);
   } finally {
     rmSync(siteRoot, { recursive: true, force: true });
   }

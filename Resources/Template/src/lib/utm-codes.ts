@@ -22,7 +22,10 @@ export interface UTMCampaign {
 }
 
 /// Returns `true` if `entry` has the shape `readUTMCodes` requires: `source`/`medium`/`campaign`
-/// are strings, `term`/`content` are absent or strings, and `appliesTo` is an array of strings.
+/// are strings, `term`/`content` are absent or strings, and `appliesTo` is an array of strings. An
+/// entry with a target also needs text in the first three, as `UTMCodesStore.validate` requires on
+/// the Swift side: without it the links would get `utm_medium=` with no value. An entry with no
+/// target can be empty, because it is never applied.
 export function isValidUTMCampaign(entry: unknown): entry is UTMCampaign {
   if (typeof entry !== "object" || entry === null) return false;
   const e = entry as Record<string, unknown>;
@@ -33,14 +36,9 @@ export function isValidUTMCampaign(entry: unknown): entry is UTMCampaign {
     (e.term === undefined || typeof e.term === "string") &&
     (e.content === undefined || typeof e.content === "string") &&
     Array.isArray(e.appliesTo) &&
-    e.appliesTo.every((t) => typeof t === "string")
+    e.appliesTo.every((t) => typeof t === "string") &&
+    (e.appliesTo.length === 0 || [e.source, e.medium, e.campaign].every((text) => text.trim() !== ""))
   );
-}
-
-/// Whether `entry` names no source, medium or campaign: a row that was added in the app and never
-/// filled in. It has nothing to tag a link with, so it is skipped like a missing one.
-function isBlankUTMCampaign(entry: UTMCampaign): boolean {
-  return !entry.source.trim() && !entry.medium.trim() && !entry.campaign.trim();
 }
 
 /// Reads `utm-codes.json` from the site root. Returns `[]` if the file is missing entirely — a
@@ -48,7 +46,7 @@ function isBlankUTMCampaign(entry: UTMCampaign): boolean {
 /// parse, or parses but individual entries are malformed, this warns via `console.warn`
 /// (surfaced in Astro's build/dev logs) and drops the bad parts, mirroring `readRedirects` in
 /// `scripts/redirects.ts` — a build must never fail because `utm-codes.json` was hand-edited into
-/// a bad state. A blank entry is left out without a warning.
+/// a bad state.
 export function readUTMCodes(siteRoot: string = process.cwd()): UTMCampaign[] {
   const path = resolve(siteRoot, "utm-codes.json");
   let raw: string;
@@ -85,7 +83,7 @@ export function readUTMCodes(siteRoot: string = process.cwd()): UTMCampaign[] {
       `[anglesite-utm] dropped ${droppedCount} malformed UTM ${droppedCount === 1 ? "entry" : "entries"} from utm-codes.json.`,
     );
   }
-  return valid.filter((entry) => !isBlankUTMCampaign(entry));
+  return valid;
 }
 
 /// The campaign (if any) whose `appliesTo` names `target` — an RSS collection key or

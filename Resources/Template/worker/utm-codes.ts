@@ -13,6 +13,8 @@ interface UTMCampaign {
   appliesTo: string[];
 }
 
+/// Keep in step with the same check in `src/lib/utm-codes.ts`, which says why an entry with a
+/// target needs its text.
 function isValidUTMCampaign(entry: unknown): entry is UTMCampaign {
   if (typeof entry !== "object" || entry === null) return false;
   const e = entry as Record<string, unknown>;
@@ -23,14 +25,9 @@ function isValidUTMCampaign(entry: unknown): entry is UTMCampaign {
     (e.term === undefined || typeof e.term === "string") &&
     (e.content === undefined || typeof e.content === "string") &&
     Array.isArray(e.appliesTo) &&
-    e.appliesTo.every((t) => typeof t === "string")
+    e.appliesTo.every((t) => typeof t === "string") &&
+    (e.appliesTo.length === 0 || [e.source, e.medium, e.campaign].every((text) => text.trim() !== ""))
   );
-}
-
-/// Whether `entry` names no source, medium or campaign: a row that was added in the app and never
-/// filled in. It has nothing to tag a link with, so it is skipped like a missing one.
-function isBlankUTMCampaign(entry: UTMCampaign): boolean {
-  return !entry.source.trim() && !entry.medium.trim() && !entry.campaign.trim();
 }
 
 /// Tags `url` with the campaign (if any) whose `appliesTo` includes `"fediverse"`, found within
@@ -38,7 +35,7 @@ function isBlankUTMCampaign(entry: UTMCampaign): boolean {
 /// artifact is malformed or no campaign targets Fediverse.
 export function tagFediverseUrl(url: string, campaignsArtifact: unknown): string {
   const campaigns = Array.isArray(campaignsArtifact) ? campaignsArtifact.filter(isValidUTMCampaign) : [];
-  const campaign = campaigns.find((c) => !isBlankUTMCampaign(c) && c.appliesTo.includes("fediverse"));
+  const campaign = campaigns.find((c) => c.appliesTo.includes("fediverse"));
   if (!campaign) return url;
   try {
     const u = new URL(url);
