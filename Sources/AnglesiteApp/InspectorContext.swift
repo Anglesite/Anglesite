@@ -70,6 +70,11 @@ enum InspectorContext: @MainActor Identifiable {
         case .generic: true
         }
     }
+
+    /// Whether the file is only a copy of an entry that is edited in the site's CMS.
+    var isReadOnlyCopy: Bool {
+        if case .typed(let m) = self { m.isCMSMode } else { false }
+    }
 }
 
 /// The unified inspector's current subject (#714 slice 3): the page selected in the navigator,
