@@ -228,5 +228,10 @@ struct WYSIWYGInspectorModelTests {
         #expect(metadata("open-sign") == ("open-sign", nil))
         #expect(metadata("dialog") == ("dialog", "dialog"))
         #expect(metadata("") == ("Text", nil))
+        #expect(metadata("ul") == ("Unordered List", "ul"))
+        // The Format menu and Metadata say the same.
+        for tag in WYSIWYGSlashMenuItems.textTypes + WYSIWYGSlashMenuItems.listTypes {
+            #expect(metadata(tag).0 == WYSIWYGSlashMenuItems.title(of: tag))
+        }
     }
 }
