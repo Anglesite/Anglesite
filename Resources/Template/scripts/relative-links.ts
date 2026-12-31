@@ -15,11 +15,14 @@
  * address), in stylesheets and in the web app manifest. These stay as they are:
  *
  * - Whole addresses: canonical links, share pictures, feeds and the sitemap name the published site.
+ *   When `SITE_URL` itself has a folder (`https://owner.github.io/shop`), they get it too. The build
+ *   leaves it out, because the template joins each page's address to the domain.
  * - Addresses in scripts. Those of the template need the site's Worker (`/inbox`), which only a
  *   domain's root has. Search is the exception: its own setting tells it where its index is.
  *
  * A host shows `404.html` at whatever address the visitor asked for, so nothing can be relative to
- * it. Its links need the folder's own address, which `--base` gives. Without it they stay.
+ * it. Its links need the folder's own address, which `--base` gives. Without it they stay, and also
+ * with a `CNAME` file, which puts a GitHub Pages site at the root of its own domain.
  *
  * Usage, after `npm run build`:
  *   tsx scripts/relative-links.ts [--base /folder/] [dist]
@@ -32,6 +35,7 @@ import { join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { walkFiles } from "./broken-links";
 import { publicDirectoryFor } from "./build-output";
+import { readConfig } from "./config";
 
 /** Attributes whose value is one address, on any element. */
 const ADDRESS_ATTRIBUTES = new Set(["href", "src", "action", "formaction", "poster", "cite", "xlink:href"]);
@@ -43,6 +47,7 @@ const MANIFEST_MEMBERS = new Set(["start_url", "scope", "src", "url", "action"])
 const MARKUP = /<!--[\s\S]*?-->|(<(script|style|textarea|title)\b(?:"[^"]*"|'[^']*'|[^'">])*>)([\s\S]*?)(<\/\2\s*>)|<[a-zA-Z](?:"[^"]*"|'[^']*'|[^'">])*>/gi;
 const TAG_NAME = /^<([^\s/>]+)/;
 const ATTRIBUTE = /(\s)([^\s"'<>/=]+)(\s*=\s*)("[^"]*"|'[^']*'|[^\s"'=<>`]+)/g;
+const IMAGE_SET = /image-set\((?:[^()]|\([^()]*\))*\)/gi;
 const CSS_ADDRESS = /(url\(\s*(?:["']|&quot;|&#3[49];)?|@import\s+["'])\/(?!\/)/gi;
 
 /**
@@ -61,7 +66,9 @@ function rebase(address: string, prefix: string): string {
 
 /** The stylesheet `css` with each address from the root starting with `prefix`. */
 export function rewriteCSS(css: string, prefix: string): string {
-  return css.replace(CSS_ADDRESS, `$1${prefix}`);
+  return css
+    .replace(CSS_ADDRESS, `$1${prefix}`)
+    .replace(IMAGE_SET, (set) => set.replace(/([(,]\s*(?:["']|&quot;|&#3[49];))\/(?!\/)/gi, `$1${prefix}`));
 }
 
 function rewriteTag(tag: string, prefix: string): string {
@@ -118,25 +125,75 @@ export function rewriteManifest(text: string, prefix: string): string {
   }
 }
 
+/** What ends an address in HTML that a feed holds as escaped text. */
+const ESCAPED_END = "&(?:quot|apos|lt|gt|#\\d+);";
+/** Files with whole addresses of the site: pages, feeds, the sitemap, `robots.txt`, the text of a post. */
+const TEXT_FILE = /\.(?:html|xml|json|opml|md|txt|webmanifest)$/;
+
+/**
+ * Adds the folder of `siteURL` to the whole addresses in `text` that lead to a file of the site.
+ *
+ * @param isInSite Whether the site has a file at this address from its root. An address that it
+ *   doesn't have can be another site on the same domain, such as `https://owner.github.io/other/`.
+ */
+export function addFolder(text: string, siteURL: URL, isInSite: (path: string) => boolean): string {
+  const folder = siteURL.pathname.replace(/\/*$/, "/");
+  const escaped = (literal: string): string => literal.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  const moved = (path: string): string | undefined => {
+    const bare = path.replace(/[?#].*$/, "") || "/";
+    return bare === folder || bare.startsWith(folder) || !isInSite(bare) ? undefined : folder + path.replace(/^\//, "");
+  };
+  // A share link has the page's address encoded, as a part of its own.
+  const encoded = encodeURIComponent(siteURL.origin);
+  return text
+    .replace(new RegExp(`${escaped(siteURL.origin)}(?![\\w.:@-])(/(?:(?!${ESCAPED_END})[^\\s"'<>()\\\\\`])*)?`, "g"), (all: string, path = "") => {
+      const target = moved(path);
+      return target === undefined ? all : siteURL.origin + target;
+    })
+    .replace(new RegExp(`${escaped(encoded)}(?![\\w.-])(%2F[\\w.~%-]*)?`, "g"), (all: string, path = "") => {
+      const target = moved(decode(path));
+      return target === undefined ? all : encoded + encodeURIComponent(target);
+    });
+}
+
+/** `text` without its percent-encoding, or as it is when that encoding is broken. */
+function decode(text: string): string {
+  try {
+    return decodeURIComponent(text);
+  } catch {
+    return text;
+  }
+}
+
 /**
  * Rewrites the built site in `directory`.
  *
  * @param base The folder's own address, `/shop/`, for the page that says an address isn't there.
+ * @param siteURL The address of the published site. Its folder, if any, goes into whole addresses.
  * @returns How many files changed.
  */
-export function makeLinksRelative(directory: string, base?: string): number {
+export function makeLinksRelative(directory: string, base?: string, siteURL?: URL): number {
+  const paths = walkFiles(directory);
+  const files = new Set(paths);
+  const isInSite = (address: string): boolean => {
+    const path = decode(address).replace(/^\/|\/$/g, "");
+    return files.has(path) || files.has(path ? `${path}/index.html` : "index.html");
+  };
+  const hasFolder = siteURL !== undefined && siteURL.pathname !== "/";
+  const pageBase = files.has("CNAME") ? undefined : base;
   let changed = 0;
-  for (const path of walkFiles(directory)) {
-    const prefix = path === "404.html" ? base : rootPrefix(path);
-    if (prefix === undefined) continue;
+  for (const path of paths) {
+    const prefix = path === "404.html" ? pageBase : rootPrefix(path);
     const rewrite = path.endsWith(".html") ? rewriteHTML
       : path.endsWith(".css") ? rewriteCSS
       : path.endsWith(".webmanifest") ? rewriteManifest
       : undefined;
-    if (!rewrite) continue;
+    const hasWholeAddresses = hasFolder && TEXT_FILE.test(path);
+    if (!rewrite && !hasWholeAddresses) continue;
     const file = join(directory, path);
     const text = readFileSync(file, "utf8");
-    const rewritten = rewrite(text, prefix);
+    let rewritten = rewrite && prefix !== undefined ? rewrite(text, prefix) : text;
+    if (hasWholeAddresses) rewritten = addFolder(rewritten, siteURL, isInSite);
     if (rewritten === text) continue;
     writeFileSync(file, rewritten);
     changed += 1;
@@ -162,7 +219,9 @@ export function main(args: string[], root: string): number {
     console.error(`relative-links: no built pages in ${directory}. Run \`npm run build\` first.`);
     return 2;
   }
-  console.log(`relative-links: ${makeLinksRelative(directory, base)} files changed`);
+  const address = readConfig("SITE_URL", join(root, ".site-config"));
+  const siteURL = address && URL.canParse(address) ? new URL(address) : undefined;
+  console.log(`relative-links: ${makeLinksRelative(directory, base, siteURL)} files changed`);
   return 0;
 }
 

@@ -216,14 +216,19 @@ struct ContainerDeployExecutorTests {
         #expect(argv.contains { $0.contains(".nojekyll") })
     }
 
-    @Test("A GitHub Pages publish makes the site's links relative before it commits, when the site has the script", arguments: [true, false])
-    func githubPagesPublishMakesLinksRelative(siteHasScript: Bool) throws {
-        let siteDir = try makeSiteDirectory(githubPagesOwner: "acme", repo: "my-site-pages")
+    @Test("A GitHub Pages publish makes the site's links relative before it commits, when the site has the script", arguments: [
+        (repo: "my-site-pages", folder: "/my-site-pages/"),
+        // GitHub serves this one at the domain's root.
+        (repo: "Acme.github.io", folder: "/"),
+        (repo: "my-site-pages", folder: nil),
+    ] as [(repo: String, folder: String?)])
+    func githubPagesPublishMakesLinksRelative(repo: String, folder: String?) throws {
+        let siteDir = try makeSiteDirectory(githubPagesOwner: "acme", repo: repo)
         defer { try? FileManager.default.removeItem(at: siteDir) }
         for folder in ["dist", "scripts", "bin"] {
             try FileManager.default.createDirectory(at: siteDir.appendingPathComponent(folder), withIntermediateDirectories: true)
         }
-        if siteHasScript {
+        if folder != nil {
             try "".write(to: siteDir.appendingPathComponent("scripts/relative-links.ts"), atomically: true, encoding: .utf8)
         }
         // Each stub writes down how it was called, in the order of the calls.
@@ -245,8 +250,8 @@ struct ContainerDeployExecutorTests {
 
         #expect(process.terminationStatus == 0)
         let lines = try String(contentsOf: calls, encoding: .utf8).split(separator: "\n")
-        if siteHasScript {
-            #expect(lines.first == "npx tsx scripts/relative-links.ts --base /my-site-pages/ dist")
+        if let folder {
+            #expect(lines.first == "npx tsx scripts/relative-links.ts --base \(folder) dist")
         } else {
             #expect(lines.first?.hasPrefix("git init") == true)
         }

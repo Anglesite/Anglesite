@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
-import { main, makeLinksRelative, rewriteCSS, rewriteHTML, rewriteManifest, rootPrefix } from "./relative-links.ts";
+import { addFolder, main, makeLinksRelative, rewriteCSS, rewriteHTML, rewriteManifest, rootPrefix } from "./relative-links.ts";
 
 function withSite(files: Record<string, string>, check: (root: string, read: (path: string) => string) => void): void {
   const root = mkdtempSync(join(tmpdir(), "anglesite-relative-links-"));
@@ -71,10 +71,33 @@ test("search finds its index in a folder", () => {
     '<pagefind-config lang="nl" bundle-path="./"></pagefind-config><pagefind-searchbox>');
 });
 
+test("whole addresses get the folder of SITE_URL, when they lead to a file of the site", () => {
+  const pages = new Set(["/", "/about/", "/rss.xml"]);
+  const add = (text: string): string => addFolder(text, new URL("https://owner.github.io/shop"), (path) => pages.has(path));
+  for (const [before, after] of [
+    ['href="https://owner.github.io/about/"', 'href="https://owner.github.io/shop/about/"'],
+    ["<loc>https://owner.github.io/</loc>", "<loc>https://owner.github.io/shop/</loc>"],
+    ['"https://owner.github.io"', '"https://owner.github.io/shop/"'],
+    ["src=&quot;https://owner.github.io/rss.xml&quot;&gt;", "src=&quot;https://owner.github.io/shop/rss.xml&quot;&gt;"],
+    ["https://owner.github.io/about/?a=1#b", "https://owner.github.io/shop/about/?a=1#b"],
+    ["?url=https%3A%2F%2Fowner.github.io%2Fabout%2F&t=1", "?url=https%3A%2F%2Fowner.github.io%2Fshop%2Fabout%2F&t=1"],
+  ]) {
+    assert.equal(add(before), after);
+    assert.equal(add(after), after, "a second run changes nothing");
+  }
+  for (const text of [
+    "https://owner.github.io/other/", "https://owner.github.io.example.com/about/",
+    "https://owner.github.io:8080/about/", "http://owner.github.io/about/", "?url=https%3A%2F%2Fowner.github.io%2Fother%2F",
+  ]) assert.equal(add(text), text);
+});
+
 test("a stylesheet and a web app manifest", () => {
   assert.equal(
     rewriteCSS('@import "/a.css"; p { src: url(/f.woff2), url("https://x.test/g"), url(//x.test/h), url(#i) }', "../"),
     '@import "../a.css"; p { src: url(../f.woff2), url("https://x.test/g"), url(//x.test/h), url(#i) }');
+  assert.equal(
+    rewriteCSS("p { background: image-set('/a.png' type('image/png') 1x, \"/b.png\" 2x, url(/c.png) 3x) } q { content: '/x' }", "../"),
+    "p { background: image-set('../a.png' type('image/png') 1x, \"../b.png\" 2x, url(../c.png) 3x) } q { content: '/x' }");
   assert.equal(
     rewriteManifest('{ "id": "/", "name": "/me", "start_url": "/", "icons": [{ "src": "/i.png" }] }', "./"),
     '{"id":"/","name":"/me","start_url":"./","icons":[{"src":"./i.png"}]}');
@@ -96,6 +119,33 @@ test("the 404 page needs the folder's address, and a second run changes nothing"
     assert.equal(makeLinksRelative(root), 0);
     assert.equal(makeLinksRelative(root, "/shop/"), 1);
     assert.equal(read("404.html"), '<a href="/shop/">');
+  });
+});
+
+test("a site at the root of its own domain on GitHub Pages keeps its 404 page", () => {
+  withSite({ "CNAME": "example.com\n", "index.html": '<a href="/a/">', "404.html": '<a href="/">' }, (root, read) => {
+    assert.equal(makeLinksRelative(root, "/shop/"), 1);
+    assert.equal(read("404.html"), '<a href="/">');
+  });
+});
+
+test("the command takes the site's address from .site-config", (t) => {
+  t.mock.method(console, "log", () => {});
+  const page = '<link rel="canonical" href="https://owner.github.io/about/"><a href="/">';
+  withSite({ "dist/index.html": "", "dist/about/index.html": page, "dist/404.html": page }, (root, read) => {
+    const canonical = (path: string): string => read(path).split('"')[3];
+    for (const [address, expected] of [
+      ["https://owner.github.io/shop/", "https://owner.github.io/shop/about/"],
+      ["https://owner.github.io", "https://owner.github.io/about/"],
+      ["not an address", "https://owner.github.io/about/"],
+    ]) {
+      writeFileSync(join(root, "dist/about/index.html"), page);
+      writeFileSync(join(root, ".site-config"), `SITE_URL=${address}\n`);
+      assert.equal(main([], root), 0);
+      assert.equal(canonical("dist/about/index.html"), expected, address);
+    }
+    // Without --base its links stay, but its canonical link names the site.
+    assert.equal(read("dist/404.html").split('"')[5], "/");
   });
 });
 

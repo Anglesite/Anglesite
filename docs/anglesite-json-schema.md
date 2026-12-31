@@ -173,7 +173,8 @@ repository that holds `Source/`. The first such publish creates it and writes th
 GitHub serves the site in a folder with the repository's name. So this publish makes the addresses
 in the built pages relative (`scripts/relative-links.ts`). To put a site in a folder on another host,
 run `npm run build`, then `npx tsx scripts/relative-links.ts --base /folder/`. Forms, webmentions and
-the other parts that need the site's Worker don't work there.
+the other parts that need the site's Worker don't work there. Canonical links, the feeds and the
+sitemap name `SITE_URL` in `.site-config`, so give it the folder too: `https://example.com/folder`.
 
 | Field | Type | Meaning |
 |---|---|---|
