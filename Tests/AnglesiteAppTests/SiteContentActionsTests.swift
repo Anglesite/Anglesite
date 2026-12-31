@@ -260,7 +260,8 @@ struct SiteContentActionsTests {
                 layout: nil, connects: true)
 
             #expect(failure?.summary.contains("Your pages are unchanged.") == true)
-            #expect(try String(contentsOf: aboutURL, encoding: .utf8) == "<h1>About</h1>")
+            let page = try String(contentsOf: aboutURL, encoding: .utf8)
+            #expect(page == "<h1>About</h1>")
             #expect(window.refreshes == 0)
         }
     }
