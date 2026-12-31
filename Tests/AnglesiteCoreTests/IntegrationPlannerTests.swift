@@ -35,6 +35,18 @@ import Foundation
         if case .failure(.invalidValue(let key, _)) = r { #expect(key == "link") } else { Issue.record("expected invalidValue") }
     }
 
+    /// #2943: any donation service works as a link, and a link opens nothing in the site's policy.
+    @Test func anotherDonationServiceNeedsNoPermission() throws {
+        let plan = try IntegrationPlanner.plan(descriptor: IntegrationCatalog.descriptor(for: .donations),
+            answers: ["provider": "other", "link": "https://give.example.org/spring"],
+            sourceDirectory: makeSource(), templateDirectory: makeTemplate()).get()
+        let entries = plan.steps.flatMap { step -> [ConfigKV] in
+            if case .upsertConfig(let entries) = step { entries } else { [] }
+        }
+        #expect(entries.contains(ConfigKV(key: "DONATIONS_LINK", value: "https://give.example.org/spring")))
+        #expect(!plan.steps.contains { if case .addCSP(let hosts) = $0 { !hosts.isEmpty } else { false } })
+    }
+
     /// A scheme-only value like "https:" or a "mailto:" address parses with a non-nil scheme but
     /// no host — without this check it would pass field validation, then addCSPDomains(fromFieldHost:)
     /// would silently add no CSP domain, leaving the subscribe form blocked by CSP at runtime with

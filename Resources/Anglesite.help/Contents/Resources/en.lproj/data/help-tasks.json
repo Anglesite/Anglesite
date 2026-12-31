@@ -213,7 +213,7 @@
         "fundraiser"
       ],
       "steps": [
-        "Make a payment link in your Stripe account, or a page at Liberapay or GitHub Sponsors.",
+        "Make a payment link in your Stripe account, or a donation page at Liberapay, GitHub Sponsors or another service.",
         "Choose **Website ▸ Add Integration…**, then **Donations**.",
         "Paste the link and click **Set Up**."
       ],

@@ -164,15 +164,18 @@ public enum IntegrationCatalog {
     static let donations = IntegrationDescriptor(
         id: .donations,
         displayName: "Donations",
-        summary: "Add a donation button (Stripe, Liberapay, or GitHub Sponsors).",
+        summary: "Add a donation button that opens your page at Stripe, Liberapay, GitHub Sponsors, or another donation service.",
         providers: [
             Provider(id: "stripe", displayName: "Stripe", cspDomains: ["js.stripe.com"]),
             Provider(id: "liberapay", displayName: "Liberapay", cspDomains: ["liberapay.com"]),
             Provider(id: "github-sponsors", displayName: "GitHub Sponsors", cspDomains: ["github.com"]),
+            // A link needs no permission: the visitor leaves the site to give (#2943).
+            Provider(id: "other", displayName: "Another donation service", cspDomains: [],
+                     note: "Visitors give on the service's own page."),
         ],
         fields: [
             Field(key: "link", label: "Donation link", kind: .url,
-                  help: "Your Stripe Payment Link, Liberapay, or GitHub Sponsors URL."),
+                  help: "The address of your donation page at the service, such as your Stripe Payment Link."),
             Field(key: "buttonText", label: "Button text", kind: .text, isOptional: true, defaultValue: "Donate"),
         ],
         operations: [

@@ -17,6 +17,7 @@ test("asDonationsProvider: passes through recognized providers", () => {
   assert.equal(asDonationsProvider("stripe"), "stripe");
   assert.equal(asDonationsProvider("liberapay"), "liberapay");
   assert.equal(asDonationsProvider("github-sponsors"), "github-sponsors");
+  assert.equal(asDonationsProvider("other"), "other");
 });
 
 test("asDonationsProvider: rejects unrecognized or empty values", () => {

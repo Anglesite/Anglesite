@@ -7,7 +7,7 @@ public enum IntegrationID: String, Sendable, CaseIterable {
     case booking
     /// Contact form that the site's own Worker receives, a plain mailto link, or Formspree.
     case contact
-    /// Donation button (Stripe, Liberapay, or GitHub Sponsors).
+    /// Donation button (Stripe, Liberapay, GitHub Sponsors, or a link to any other service).
     case donations
     /// GitHub-Discussions-backed blog comments.
     case giscus

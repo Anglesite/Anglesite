@@ -91,7 +91,7 @@ export function siteTimeZone(): string {
 // mismatching the widget's expected provider.
 
 export type BookingProvider = "cal" | "calendly";
-export type DonationsProvider = "stripe" | "liberapay" | "github-sponsors";
+export type DonationsProvider = "stripe" | "liberapay" | "github-sponsors" | "other";
 export type ContactProvider = "cloudflare" | "formspree" | "mailto";
 export type TrackingProvider = "plausible" | "fathom" | "ga4";
 export type PodcastProvider = "spotify" | "transistor";
@@ -106,7 +106,7 @@ export function asBookingProvider(
 export function asDonationsProvider(
   value: string | undefined,
 ): DonationsProvider | undefined {
-  return value === "stripe" || value === "liberapay" || value === "github-sponsors"
+  return value === "stripe" || value === "liberapay" || value === "github-sponsors" || value === "other"
     ? value
     : undefined;
 }
