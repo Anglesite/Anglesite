@@ -103,7 +103,7 @@ struct SiteWindow: View {
     /// The window's undo manager, published into the model so structural content operations and
     /// block-canvas edits register with Edit ▸ Undo (⌘Z) — see `SiteWindowModel.windowUndoManager`.
     @Environment(\.undoManager) private var undoManager
-    /// Where a site without a copy yet would keep one (Settings ▸ Advanced, #1266).
+    /// Where a site without a copy yet would keep one (Settings ▸ Hosting, #1266).
     @AppStorage(AppSettings.Key.siteCopyHost) private var siteCopyHost: RepoHost = .cloudflareArtifacts
     /// `AnglesiteApp.debugPaneMenuVisible`, which also gates the 3D DOM exploder's page channel.
     @Environment(\.debugPaneEnabled) private var debugPaneEnabled
@@ -871,7 +871,7 @@ struct SiteWindow: View {
                     onAskAssistant: {
                         guard let chat = model.chat else { return }
                         model.chatPresented = true
-                        chat.send(SiteWindowModel.healthAssistantPrompt)
+                        chat.send(SiteWindowModel.healthAssistantPrompt, includesSelection: false)
                     },
                     onFixPunctuation: { await model.fixFindingPunctuation($0) }
                 )
@@ -1497,7 +1497,9 @@ struct SiteWindow: View {
         }
         .sheet(isPresented: $bindableModel.deploy.tokenPromptPresented) {
             CloudflareOAuthSignInView(
-                reason: String(localized: "Publishing needs a one-time sign-in to your Cloudflare account."),
+                reason: model.deploy.replacesRefusedSignIn
+                    ? String(localized: "The Cloudflare sign-in saved on this Mac doesn't work any more. Sign in again, and Anglesite publishes your site.")
+                    : String(localized: "Publishing needs a one-time sign-in to your Cloudflare account."),
                 tokenVerification: model.deploy.tokenVerification,
                 signInHint: model.deploy.signInHint,
                 onSignIn: { model.deploy.beginSignInWithCloudflare() },
@@ -2285,6 +2287,8 @@ struct SiteWindow: View {
                 contacts: model.social.contacts,
                 candidateFollowerURLs: { await model.social.candidateFollowerURLsForContactsMatching() }
             )
+        case .formMessages:
+            FormMessagesView(model: model.social.formMessages)
         case .preview:
             previewPane(for: site)
         }

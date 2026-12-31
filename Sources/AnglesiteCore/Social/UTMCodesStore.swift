@@ -46,6 +46,16 @@ public struct UTMCodesStore: Sendable {
             self.content = content
             self.appliesTo = appliesTo
         }
+
+        /// Whether the entry is still as "Add UTM Code" makes it: no text in any field, and no
+        /// target. It holds nothing of the owner's, so it's never saved or shown again. An entry
+        /// with a target but no text isn't blank: the owner chose something, so
+        /// ``UTMCodesStore/validate(_:)`` asks for the rest.
+        public var isBlank: Bool {
+            appliesTo.isEmpty && [source, medium, campaign, term ?? "", content ?? ""].allSatisfy {
+                $0.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+            }
+        }
     }
 
     /// One tagging target: an RSS collection (matching `FEED_COLLECTIONS`' keys in the template's
@@ -93,15 +103,17 @@ public struct UTMCodesStore: Sendable {
     }
 
     /// `[]` (not a throw) when the file is absent — the normal "no UTM codes yet" case for a
-    /// freshly scaffolded site.
+    /// freshly scaffolded site. Leaves out any ``Campaign/isBlank`` entry that an earlier version
+    /// of the app saved.
     public func load() throws -> [Campaign] {
-        try store.load() ?? []
+        (try store.load() ?? []).filter { !$0.isBlank }
     }
 
-    /// Validates, normalizes each campaign's `appliesTo` to a deterministic order, then writes the
-    /// full list (pretty-printed, sorted keys, atomic — the file is git-tracked and hand-readable,
-    /// so diffs should stay minimal). Validation runs here rather than only in the UI, so no code
-    /// path can persist a file the template-side build/worker code would silently mis-tag from.
+    /// Validates, drops each ``Campaign/isBlank`` entry, normalizes each campaign's `appliesTo` to a
+    /// deterministic order, then writes the full list (pretty-printed, sorted keys, atomic — the
+    /// file is git-tracked and hand-readable, so diffs should stay minimal). Validation runs here
+    /// rather than only in the UI, so no code path can persist a file the template-side
+    /// build/worker code would silently mis-tag from.
     ///
     /// - Returns: The normalized array actually written to disk, so callers can keep in-memory
     ///   "saved" state (and any live-edited copy) in agreement with what's on disk.
@@ -109,7 +121,7 @@ public struct UTMCodesStore: Sendable {
     @discardableResult
     public func save(_ campaigns: [Campaign]) throws -> [Campaign] {
         try Self.validate(campaigns)
-        let normalized = campaigns.map { campaign -> Campaign in
+        let normalized = campaigns.filter { !$0.isBlank }.map { campaign -> Campaign in
             var campaign = campaign
             campaign.appliesTo = Target.allCases.filter { campaign.appliesTo.contains($0) }
             campaign.source = campaign.source.trimmingCharacters(in: .whitespacesAndNewlines)

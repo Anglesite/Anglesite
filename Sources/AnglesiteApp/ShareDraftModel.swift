@@ -155,7 +155,7 @@ extension DraftSharing.Failure {
         case .canceled:
             .init(summary: String(localized: "Canceled."), detail: nil)
         case .signInNeeded:
-            .init(summary: String(localized: "Anglesite needs your Cloudflare sign-in. Sign in to Cloudflare in Settings ▸ Advanced, then try again."), detail: nil)
+            .init(summary: String(localized: "Anglesite needs your Cloudflare sign-in. Sign in to Cloudflare in Settings ▸ Hosting, then try again."), detail: nil)
         case .offline:
             .init(summary: String(localized: "Drafts need an internet connection. Your live site is unchanged."), detail: nil)
         case .failed(let detail):

@@ -5,20 +5,17 @@
 // (e.g. the menu integration's injected <Nav />), so integration nav items land inside
 // this header instead of floating above it.
 import { readConfig } from "../../scripts/config";
-import { hasPage } from "../lib/site-pages.ts";
+import { headerMenu } from "../lib/site-menu-astro.ts";
+import SiteMenu from "./SiteMenu.astro";
 
 const siteName = readConfig("SITE_NAME") ?? "Home";
+const links = await headerMenu();
 ---
 
 <header class="ap-header">
   <div class="ap-header-inner">
     <a class="ap-brand" href="/">{siteName}</a>
-    <nav aria-label="Site">
-      <a href="/blog/">Posts</a>
-      {hasPage("/tags/") && <a href="/tags/">Tags</a>}
-      <a href="/about/">About</a>
-      {hasPage("/search/") && <a href="/search/">Search</a>}
-    </nav>
+    <SiteMenu links={links} />
     <slot />
   </div>
 </header>
@@ -48,20 +45,20 @@ const siteName = readConfig("SITE_NAME") ?? "Home";
 
   /* AstroPaper's wavy underline, on the brand as well as the nav links. */
   .ap-brand:hover,
-  nav a:hover {
+  .ap-header :global(.nav-item:hover) {
     text-decoration: underline wavy;
     text-underline-offset: 0.4em;
     text-decoration-thickness: 1px;
   }
 
-  nav {
+  .ap-header :global(.site-menu) {
     display: flex;
     flex-wrap: wrap;
     gap: calc(var(--spacing-unit) * 5);
     font-size: 0.9375rem;
   }
 
-  nav a {
+  .ap-header :global(.nav-item) {
     color: var(--color-text);
   }
 </style>

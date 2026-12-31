@@ -1,8 +1,9 @@
 #!/usr/bin/env npx tsx
 /**
- * Build-time CSP generator. Reads SCRIPT_ALLOW from .site-config and writes a
- * complete public/_headers file. Integration domains are applied broadly to the
- * five directives embeds/forms need (script/frame/connect/img/form-action). See
+ * Build-time CSP generator. Reads SCRIPT_ALLOW and FRAME_ALLOW from .site-config and writes a
+ * complete public/_headers file. Integration domains (SCRIPT_ALLOW) are applied broadly to the
+ * five directives embeds/forms need (script/frame/connect/img/form-action). The services of the
+ * Embed block (FRAME_ALLOW, #2944) go to frame-src only. See
  * docs/superpowers/specs/2026-06-22-csp-headers-enforcement-design.md.
  */
 import { existsSync, readFileSync, writeFileSync, mkdirSync } from "node:fs";
@@ -10,6 +11,7 @@ import { resolve, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
 import { readConfigFromString } from "./config";
 import { readLicensingPolicy } from "./edge-artifacts.ts";
+import { parseFrameHosts } from "../src/lib/embed-frame.ts";
 import { rslFileUrl, rslPublished } from "../src/lib/rsl.ts";
 import {
   readRobotsConfig,
@@ -56,6 +58,11 @@ export function parseAllowedDomains(configContent: string): string[] {
   return [...new Set(domains)].sort();
 }
 
+/** The hosts that an Embed block may show in a frame: the valid ones in the FRAME_ALLOW key. */
+export function parseFrameAllow(configContent: string): string[] {
+  return parseFrameHosts(readConfigFromString(configContent, "FRAME_ALLOW"));
+}
+
 /** Compose the Content-Security-Policy header value. */
 export function buildCSP(configContent: string): string {
   const domains = parseAllowedDomains(configContent);
@@ -66,14 +73,18 @@ export function buildCSP(configContent: string): string {
       if (!directives[name].includes(d)) directives[name].push(d);
     }
   }
+  // The services that the owner allowed for the Embed block (#2944) can be in a frame and nothing
+  // else: their code never runs on the page itself.
+  const frames = parseFrameAllow(configContent);
   // Inline video (#682) is opt-in and narrow: a lazily-loaded youtube-nocookie player only, and
   // only frame-src. The player is requested when it scrolls into view, so a visitor who never
   // reaches it makes no third-party request. The default card is a thumbnail link with no
   // third-party request at all, so the baseline policy stays untouched.
   // Exact "true" only — matching HSTS_PRELOAD's deliberate strictness above.
   if ((readConfigFromString(configContent, "EMBED_VIDEO_INLINE") ?? "").trim().toLowerCase() === "true") {
-    directives["frame-src"].push("www.youtube-nocookie.com");
+    frames.push("www.youtube-nocookie.com");
   }
+  directives["frame-src"] = [...new Set([...directives["frame-src"], ...frames])];
   return DIRECTIVE_ORDER.map((name) =>
     directives[name].length ? `${name} ${directives[name].join(" ")}` : name,
   ).join("; ");

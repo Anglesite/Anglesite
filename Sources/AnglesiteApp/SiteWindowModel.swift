@@ -19,6 +19,7 @@ enum MainPaneMode: Equatable {
     case communities    // Website ▸ Communities… (V-5.1a, #368)
     case moderation     // Website ▸ Moderation… (V-5.1b/V-5.3, #907/#370)
     case contacts       // Website ▸ Contacts… (#966)
+    case formMessages   // Website ▸ Form Messages…
 
     /// True for every mode but `.preview` — the drill-in takeovers (#1748), each reached from the
     /// canvas. `SiteWindow`'s `mainPaneMode` `.onChange` uses this to restore navigator keyboard
@@ -38,7 +39,7 @@ enum MainPaneMode: Equatable {
         switch (self, other) {
         case (.preview, .preview), (.graph, .graph), (.cleanup, .cleanup), (.reader, .reader),
             (.followers, .followers), (.communities, .communities), (.moderation, .moderation),
-            (.contacts, .contacts), (.editor, .editor):
+            (.contacts, .contacts), (.formMessages, .formMessages), (.editor, .editor):
             return true
         default:
             return false
@@ -814,6 +815,16 @@ final class SiteWindowModel {
             guard await leaveCurrentEditor(), await leaveCurrentInspector() else { return }
             activeEditor = nil
             await clearInspectorThenSwitchPane(to: .contacts)
+        }
+    }
+
+    /// Switches the main pane to what visitors sent with the site's form (Website ▸ Form Messages…).
+    /// Mirrors `presentContacts()`'s leave-current-surface-first guard.
+    func presentFormMessages() {
+        Task {
+            guard await leaveCurrentEditor(), await leaveCurrentInspector() else { return }
+            activeEditor = nil
+            await clearInspectorThenSwitchPane(to: .formMessages)
         }
     }
 
@@ -2318,6 +2329,7 @@ final class SiteWindowModel {
         followPreview(to: url)
         let route = url?.path ?? preview.activeRoute
         let path = PageSourcePath.resolve(route: route, pages: scannedPages)
+        preview.didShowPage(route: route ?? "/", sourcePath: path)
         Task {
             await preview.syncEditMode(toPath: path)
             // After the sync, so the block editor has stamped its block ids (#2306).
@@ -2994,6 +3006,7 @@ final class SiteWindowModel {
                 return await MainActor.run { self.graphExplorer.snapshot }
             }
         )
+        assistantSession.chat.situation = { [weak self] in self?.chatSituation ?? ChatSituation() }
         chat = assistantSession.chat
         preview.setEditObserver(
             assistantSession.editObserver,
