@@ -187,7 +187,7 @@ function ownerFormRequest(values: [string, string][], headers: Record<string, st
 test("handleInbox: keeps the answers of a form with the owner's fields, and the same as text", async () => {
   const kv = makeFakeKV();
   const request = ownerFormRequest([
-    ["form", "volunteer"], ["answer-mail", "noor@example.com"], ["answer-help", "Beds"], ["answer-help", "Plant sale"],
+    ["form", "volunteer"], ["answer-mail", "noor@example.com"], ["answer-help[]", "Beds"], ["answer-help[]", "Plant sale"],
     ["answer-other", "not a field"],
   ]);
   expect((await handleInbox(request, { INBOX_KV: kv }, ownerForms)).status).toBe(202);
@@ -210,7 +210,7 @@ test("handleInbox: keeps the answers of a form with the owner's fields, and the 
 test("handleInbox: refuses answers that the owner's form can't have, and says which", async () => {
   for (const [values, words] of [
     [[["form", "volunteer"]], "Your email"],
-    [[["form", "volunteer"], ["answer-mail", "a@example.com"], ["answer-help", "Money"]], "How do you want to help?"],
+    [[["form", "volunteer"], ["answer-mail", "a@example.com"], ["answer-help[]", "Money"]], "How do you want to help?"],
     [[["form", "gone"], ["answer-mail", "a@example.com"]], "isn't on the site"],
   ] as [[string, string][], string][]) {
     const kv = makeFakeKV();

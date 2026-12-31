@@ -57,7 +57,7 @@ describe("SiteForm, enhanced", () => {
   const markup = `<form id="form-a" action="/inbox" data-site-form data-too-many="Too many" data-invalid="Invalid" data-failed="Failed">
     <input name="answer-name" value="Noor">
     <fieldset data-require-one="Choose one or more.">
-      <input type="checkbox" name="answer-help" value="Beds"><input type="checkbox" name="answer-help" value="Sale">
+      <input type="checkbox" name="answer-help[]" value="Beds"><input type="checkbox" name="answer-help[]" value="Sale">
     </fieldset>
     <button type="submit">Send</button><p role="alert"></p>
   </form><p id="form-a-sent" tabindex="-1">Thank you.</p>`;
@@ -83,7 +83,7 @@ describe("SiteForm, enhanced", () => {
     await submit();
     expect(requests).toHaveLength(1);
     expect(requests[0][0]).toBe("/inbox");
-    expect(requests[0][1].getAll("answer-help")).toEqual(["Beds", "Sale"]);
+    expect(requests[0][1].getAll("answer-help[]")).toEqual(["Beds", "Sale"]);
     expect(form.hidden).toBe(true);
     const sent = document.getElementById("form-a-sent")!;
     expect(sent.dataset.shown).toBe("");

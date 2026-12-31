@@ -439,7 +439,7 @@ public enum ExistingSiteMigration {
         do {
             if plan.hasStaticWorker, plan.blocker == nil {
                 try StaticSiteWorker.prepare(sourceDirectory: sourceDirectory, changed: &report.otherTouchedPaths)
-            } else if plan.isEmDash {
+            } else if plan.isEmDash, StaticSiteWorker.hasWorker(sourceDirectory: templateDirectory) {
                 try StaticSiteWorker.addDataFiles(sourceDirectory: sourceDirectory, changed: &report.otherTouchedPaths)
             }
             if plan.offers.isEmpty { return }

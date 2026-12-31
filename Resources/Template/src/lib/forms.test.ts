@@ -28,7 +28,8 @@ function form(): SiteForm {
 }
 
 function sent(values: Record<string, string | string[]>): Map<string, string[]> {
-  return new Map(Object.entries(values).map(([id, value]) => [inputName({ id }), [value].flat()]));
+  const typeOf = (id: string) => form().fields.find((field) => field.id === id)?.type ?? "text";
+  return new Map(Object.entries(values).map(([id, value]) => [inputName({ id, type: typeOf(id) }), [value].flat()]));
 }
 
 const complete = { name: " Noor ", mail: "noor@example.com", help: ["Beds", "Plant sale"], ok: "yes" };

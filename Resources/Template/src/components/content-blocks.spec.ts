@@ -383,8 +383,8 @@ describe("SiteForm", () => {
     expect(html).toMatch(/<form[^>]*action="\/inbox"[^>]*method="POST"/);
     expect(html).toMatch(/<input[^>]*type="hidden"[^>]*name="form"[^>]*value="volunteer"/);
     expect(html).toMatch(/<input[^>]*type="email"[^>]*name="answer-mail"[^>]*autocomplete="email"[^>]*required[^>]*aria-describedby="form-volunteer-mail-hint"/);
-    expect(html.match(/type="checkbox"[^>]*name="answer-help"/g)).toHaveLength(2);
-    expect(html).toContain('value="Beds &#38; paths"');
+    expect(html.match(/type="checkbox"[^>]*name="answer-help\[\]"/g)).toHaveLength(2);
+    expect(html).toContain('value="Beds &amp; paths"');
     expect(html.match(/type="radio"[^>]*name="answer-start"/g)).toHaveLength(2);
     // Seven choices are a menu, whose first line is no answer.
     expect(html).toMatch(/<select[^>]*name="answer-day"[^>]*required[^>]*>\s*<option value=""[^>]*>Choose<\/option>/);

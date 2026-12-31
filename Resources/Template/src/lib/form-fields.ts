@@ -54,9 +54,10 @@ const MAX_OPTIONS = 50;
 export const FORM_ID_FIELD = "form";
 
 /** The name of a field's input. The prefix keeps a field called "website" or "form" away from the
- *  form's own hidden fields. */
-export function inputName(field: Pick<FormField, "id">): string {
-  return `answer-${field.id}`;
+ *  form's own hidden fields. The brackets say that several check boxes share the name on purpose: the
+ *  HTML check before a publish refuses a shared name without them. */
+export function inputName(field: Pick<FormField, "id" | "type">): string {
+  return `answer-${field.id}${field.type === "choices" ? "[]" : ""}`;
 }
 
 function text(value: unknown): string {

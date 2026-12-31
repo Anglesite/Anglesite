@@ -233,6 +233,8 @@ struct EmDashBuildMigrationTests {
         for path in EmDashBuildMigration.scriptsTheNewBuildRuns {
             try "// \(path)\n".write(to: template.appendingPathComponent(path), atomically: true, encoding: .utf8)
         }
+        try FileManager.default.createDirectory(at: template.appendingPathComponent("worker"), withIntermediateDirectories: true)
+        try "// Worker\n".write(to: template.appendingPathComponent("worker/worker.ts"), atomically: true, encoding: .utf8)
 
         let report = await Self.migrate(site, template: template)
 
