@@ -1,8 +1,8 @@
 import Foundation
 
 /// Resolves a usable Cloudflare API bearer token from a stored OAuth credential, refreshing it
-/// first when it's expired. Returns `nil` (never throws) when no OAuth credential is stored, or
-/// when refreshing fails — callers (``CloudflareDeployTarget/keychainTokenSource``) fall back to the legacy
+/// first when it's expired. Returns `nil` when no OAuth credential is stored, or when Cloudflare refuses
+/// to refresh it — callers (``CloudflareDeployTarget/keychainTokenSource``) fall back to the legacy
 /// pasted-token slot in that case, exactly as they do today when there's no OAuth credential at
 /// all. A failed refresh leaves the stored credential untouched: a transient network hiccup during
 /// refresh shouldn't discard an otherwise-good refresh token.
@@ -47,6 +47,9 @@ public struct CloudflareOAuthTokenSource: Sendable {
 
     /// Returns the access token to use, refreshing and persisting a new one first if the stored
     /// credential is expired or within `refreshLeeway` of expiring.
+    ///
+    /// - Throws: ``CloudflareOAuthError/refreshUnavailable(_:)`` when the refresh got no usable answer,
+    ///   so the stored credential can still be good, or what the secret store threw.
     public func resolve() async throws -> String? {
         guard let credential = try secretStore.readCloudflareOAuthCredential() else { return nil }
         let currentTime = now()
@@ -81,6 +84,10 @@ public actor CloudflareOAuthRefreshCoordinator {
     /// again while Settings says "Not connected", and after a new sign-in it would put the old one
     /// back.
     private var generation = 0
+    /// Whether the last refresh got no usable answer, so the stored sign-in can still be good. Most
+    /// features read only "no token" (``CloudflareAPICredentials/resolve(secretStore:diagnosticSource:surfaceOAuthReadErrors:)``),
+    /// and this tells them that a new sign-in isn't the way on.
+    public private(set) var lastRefreshHadNoAnswer = false
 
     public init() {}
 
@@ -89,6 +96,7 @@ public actor CloudflareOAuthRefreshCoordinator {
     /// as a failed refresh does.
     public func signOut(_ clear: @Sendable () throws -> Void) throws {
         generation += 1
+        lastRefreshHadNoAnswer = false
         try clear()
     }
 
@@ -100,6 +108,7 @@ public actor CloudflareOAuthRefreshCoordinator {
     /// which is how Sign Out repairs it.
     public func signIn(_ credential: CloudflareOAuthCredential, in secretStore: any SecretStore) throws {
         generation += 1
+        lastRefreshHadNoAnswer = false
         do {
             try secretStore.writeCloudflareOAuthCredential(credential)
         } catch {
@@ -136,8 +145,13 @@ public actor CloudflareOAuthRefreshCoordinator {
         if let inFlight { return try await inFlight.value }
         let started = generation
         let task = Task<String?, Error> {
-            guard let refreshed = try? await refresh(refreshToken, tokenEndpoint) else {
-                return try await self.storedToken(ifChangedSince: started, in: secretStore)
+            let refreshed: OAuthToken
+            do {
+                refreshed = try await refresh(refreshToken, tokenEndpoint)
+            } catch {
+                if let newer = try await self.storedToken(ifChangedSince: started, in: secretStore) { return newer }
+                if case CloudflareOAuthError.refreshUnavailable = error { throw error }
+                return nil
             }
             let updated = CloudflareOAuthCredential(
                 accessToken: refreshed.accessToken,
@@ -148,6 +162,13 @@ public actor CloudflareOAuthRefreshCoordinator {
         }
         inFlight = task
         defer { inFlight = nil }
-        return try await task.value
+        do {
+            let token = try await task.value
+            lastRefreshHadNoAnswer = false
+            return token
+        } catch {
+            if case CloudflareOAuthError.refreshUnavailable = error { lastRefreshHadNoAnswer = true }
+            throw error
+        }
     }
 }

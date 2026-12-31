@@ -10,7 +10,7 @@ import AnglesiteCore
 /// there's a single numbered step.
 ///
 /// The view only onboards the token. Long-term management (replacing, clearing) happens in
-/// Settings → Advanced → Credentials, which shares the same Keychain slot (`SecretAccounts.gitHubToken`),
+/// Settings ▸ Hosting, which shares the same Keychain slot (`SecretAccounts.gitHubToken`),
 /// so a token saved from either entry point is immediately usable here and there.
 struct GitHubTokenPromptView: View {
     let model: PublishModel

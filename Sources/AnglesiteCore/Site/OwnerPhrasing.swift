@@ -135,10 +135,19 @@ public enum OwnerPhrasing {
         case safetyCheckUnavailable
         /// The stored Cloudflare sign-in couldn't be read.
         case cloudflareSignInUnreadable
+        /// Nobody is signed in to Cloudflare, or Cloudflare refused the stored sign-in.
+        case cloudflareSignInNeeded
+        /// The stored Cloudflare sign-in couldn't be renewed now, because Cloudflare didn't answer.
+        case cloudflareUnreachable
         /// The owner canceled.
         case canceled
         /// The reason is already owner-phrased (or unrecognized) — show it as-is.
         case unknown
+
+        /// Whether a new Cloudflare sign-in is the way on.
+        public var needsCloudflareSignIn: Bool {
+            self == .cloudflareSignInNeeded || self == .cloudflareSignInUnreadable
+        }
     }
 
     /// Maps a `DeployCommand`/`AuditCommand` failure reason to an ``OperationKind``.
@@ -146,6 +155,10 @@ public enum OwnerPhrasing {
         let r = reason.lowercased()
         // First, because the site's name and Cloudflare's own words follow, and can hold any of these.
         if r.hasPrefix("couldn't check the worker name") { return .nameCheckUnavailable }
+        if r.hasPrefix("couldn't renew the cloudflare sign-in") { return .cloudflareUnreachable }
+        if r.hasPrefix("cloudflare refused the saved sign-in") || r.hasPrefix("no cloudflare_api_token") {
+            return .cloudflareSignInNeeded
+        }
         if r.contains("canceled") || r.contains("cancelled") { return .canceled }
         if r.contains("cloudflare api token") { return .cloudflareSignInUnreadable }
         if r.contains("pre-deploy scan") || r.contains("pre-deploy check") { return .safetyCheckUnavailable }

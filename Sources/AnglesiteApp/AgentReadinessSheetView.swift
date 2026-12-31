@@ -98,6 +98,7 @@ struct AgentReadinessSheetView: View {
                 if let detail = failure.detail {
                     FailureDetailsView(detail: detail).frame(maxWidth: 420)
                 }
+                CloudflareSignInPrompt(message: failure.summary) { model.runScan() }
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
         }

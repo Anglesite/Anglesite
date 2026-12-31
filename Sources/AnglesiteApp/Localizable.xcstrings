@@ -539,9 +539,6 @@
     "A full, growing catalog" : {
 
     },
-    "A legacy pasted token, read only if no OAuth credential above is connected. Stored in the macOS Keychain under `io.dwk.anglesite` and never written to logs. An exported `CLOUDFLARE_API_TOKEN` in the shell that launched Anglesite takes precedence over both." : {
-
-    },
     "A link that opens in a new tab could let the other site change your page." : {
 
     },
@@ -837,7 +834,7 @@
     "Add to Website" : {
 
     },
-    "Add your GitHub token in Settings ▸ Advanced ▸ Credentials, then try again." : {
+    "Add your GitHub token in Settings ▸ Hosting, then try again." : {
 
     },
     "Added the community to your list" : {
@@ -892,9 +889,6 @@
 
     },
     "Agent Readiness…" : {
-
-    },
-    "Agents" : {
 
     },
     "Albums" : {
@@ -963,6 +957,9 @@
     "Alt text" : {
       "comment" : "Block editor, page-quality check category: an image with no description for people who can't see it."
     },
+    "An alternative to Cloudflare, with its own account. Anglesite can keep the copies of your sites there." : {
+
+    },
     "An app password gives access to nearly your whole Bluesky account. Sign in here instead to limit what Anglesite can do." : {
 
     },
@@ -1005,7 +1002,7 @@
     "Anglesite couldn't confirm the renewal change for %@." : {
 
     },
-    "Anglesite couldn't find a Cloudflare account for this sign-in. Your EmDash sites are unchanged. In Settings ▸ Advanced, sign in with the account that has your EmDash site. Then click Try Again." : {
+    "Anglesite couldn't find a Cloudflare account for this sign-in. Your EmDash sites are unchanged. In Settings ▸ Hosting, sign in with the account that has your EmDash site. Then click Try Again." : {
 
     },
     "Anglesite couldn't find this number in your site's files. Choose Show the Page, then type the number there yourself or delete it." : {
@@ -1023,10 +1020,10 @@
     "Anglesite couldn't read what that site stores, so nothing was published. If it's this site, try again. With a new name, what it stores stays behind." : {
 
     },
-    "Anglesite couldn't read your Cloudflare sign-in. Your edits are saved. Sign in again in Settings ▸ Advanced." : {
+    "Anglesite couldn't read your Cloudflare sign-in. Your edits are saved. Sign in again in Settings ▸ Hosting." : {
 
     },
-    "Anglesite couldn't read your EmDash sites with this Cloudflare sign-in. Your EmDash sites are unchanged. Sign in again in Settings ▸ Advanced, then click Try Again." : {
+    "Anglesite couldn't read your EmDash sites with this Cloudflare sign-in. Your EmDash sites are unchanged. Sign in again in Settings ▸ Hosting, then click Try Again." : {
 
     },
     "Anglesite couldn't read your other drafts." : {
@@ -1157,6 +1154,9 @@
 
     },
     "Anglesite can't publish or back up your sites to GitHub until you sign in again. Your sites and their GitHub repositories don't change. To remove Anglesite's access on GitHub too, go to GitHub's Settings ▸ Applications." : {
+
+    },
+    "Anglesite can't publish to GitHub Pages yet. To publish this site, choose Cloudflare." : {
 
     },
     "Anglesite can't show its effects because part of the app is missing." : {
@@ -1540,6 +1540,9 @@
     "Anglesite couldn't publish your site to GitHub." : {
 
     },
+    "Anglesite couldn't reach Cloudflare to check your sign-in. Check your internet connection, then try again." : {
+
+    },
     "Anglesite couldn't reach Cloudflare to look for your EmDash sites. Your EmDash sites are unchanged. Try again in a moment." : {
 
     },
@@ -1547,6 +1550,9 @@
 
     },
     "Anglesite couldn't reach Cloudflare." : {
+
+    },
+    "Anglesite couldn't reach Cloudflare. Nothing was published, and your edits are saved. Check your internet connection, then try again." : {
 
     },
     "Anglesite couldn't reach Cloudflare. Your email protection records are unchanged. Check your internet connection, then try again." : {
@@ -1972,7 +1978,13 @@
     "Anglesite manages named-bot blocking below. This site is also on Cloudflare — switch to Cloudflare if you'd rather its dashboard-managed Bot Preference Sync keep the blocklist current for you." : {
 
     },
-    "Anglesite needs your Cloudflare sign-in. Sign in to Cloudflare in Settings ▸ Advanced, then try again." : {
+    "Anglesite needs you to sign in to Cloudflare. Nothing was published, and your edits are saved. Publish again to sign in." : {
+
+    },
+    "Anglesite needs your Cloudflare account for this. Sign in, and Anglesite goes on from here." : {
+
+    },
+    "Anglesite needs your Cloudflare sign-in. Sign in to Cloudflare in Settings ▸ Hosting, then try again." : {
 
     },
     "Anglesite opened the page, but couldn't find the exact place on it. The item may be in a link or in hidden page data." : {
@@ -1982,6 +1994,9 @@
 
     },
     "Anglesite plugin" : {
+
+    },
+    "Anglesite publishes your sites to Cloudflare, unless you choose another host for a site. You sign in once, here or when you publish, for every part of Anglesite that uses Cloudflare. The sign-in stays in the Keychain on this Mac." : {
 
     },
     "Anglesite replaces these files of this site: %@. Your copies stay in the site's history." : {
@@ -2008,10 +2023,13 @@
     "Anglesite tries again by itself. You can also try now." : {
 
     },
-    "Anglesite uses this access to keep your website's files on GitHub: it creates a private repository for the site, saves each change there, publishes it with GitHub Pages when you choose that, and shows GitHub's security reports for it. GitHub asks for access to all your repositories so Anglesite can create new ones for your sites; Anglesite only changes the repositories it creates. The sign-in stays on this Mac. To remove it, use Sign Out in Settings ▸ Advanced ▸ Credentials." : {
+    "Anglesite uses this access to keep your website's files on GitHub: it creates a private repository for the site, saves each change there, publishes it with GitHub Pages when you choose that, and shows GitHub's security reports for it. GitHub asks for access to all your repositories so Anglesite can create new ones for your sites; Anglesite only changes the repositories it creates. The sign-in stays on this Mac. To remove it, use Sign Out in Settings ▸ Hosting." : {
 
     },
-    "Anglesite uses this access to put your website online, connect its address and email, protect it, show its visitor numbers, report its errors, keep a copy of its files in your Cloudflare account when you ask for one, and run the assistant on Cloudflare if you choose that model. Anglesite buys nothing unless you approve the price first. The sign-in stays on this Mac. To remove it, use Sign Out in Settings ▸ Advanced ▸ Credentials." : {
+    "Anglesite uses this access to put your website online, connect its address and email, protect it, show its visitor numbers, report its errors, keep a copy of its files in your Cloudflare account when you ask for one, and run the assistant on Cloudflare if you choose that model. Anglesite buys nothing unless you approve the price first. The sign-in stays on this Mac. To remove it, use Sign Out in Settings ▸ Hosting." : {
+
+    },
+    "Anglesite uses this token only when you aren't signed in above. Sign Out removes it too. It stays in the Keychain on this Mac and is never written to logs. An exported `CLOUDFLARE_API_TOKEN` in the shell that launched Anglesite takes precedence over both." : {
 
     },
     "Anglesite will no longer be able to publish your sites, manage their addresses and email, or back up a site kept on Cloudflare until you sign in to Cloudflare again." : {
@@ -2554,7 +2572,7 @@
     "Check that the Cloudflare account allows Artifacts, or use GitHub under Other Options." : {
 
     },
-    "Check the spelling. If the address is new, add it to Cloudflare first. If it's in another Cloudflare account, sign in to that account in Settings ▸ Advanced." : {
+    "Check the spelling. If the address is new, add it to Cloudflare first. If it's in another Cloudflare account, sign in to that account in Settings ▸ Hosting." : {
 
     },
     "Check your internet connection, then try again. If it stops again, your site may be too big: a free Cloudflare account has room for 32 MB for each site and 100 MB in total. GitHub, under Other Options, has more room." : {
@@ -2596,7 +2614,7 @@
     "Cloudflare charges the payment method of your Cloudflare account each year, up to 30 days before the domain expires. The price can change. You can turn this off at any time." : {
 
     },
-    "Cloudflare didn't accept the saved sign-in. Your EmDash sites are unchanged. Sign in again in Settings ▸ Advanced, then click Try Again." : {
+    "Cloudflare didn't accept the saved sign-in. Your EmDash sites are unchanged. Sign in again in Settings ▸ Hosting, then click Try Again." : {
 
     },
     "Cloudflare didn't accept the sign-in." : {
@@ -2623,9 +2641,6 @@
     "Cloudflare sign-in didn't open." : {
 
     },
-    "Cloudflare's Bot Preference Sync manages named-bot blocking for this site, but Anglesite can't find this site's address in your Cloudflare account. Check the address. If it's in another Cloudflare account, sign in to that account in Settings ▸ Advanced." : {
-
-    },
     "CMS Mode Not Available" : {
 
     },
@@ -2633,6 +2648,9 @@
 
     },
     "Cloudflare's assistant is busy." : {
+
+    },
+    "Cloudflare's Bot Preference Sync manages named-bot blocking for this site, but Anglesite can't find this site's address in your Cloudflare account. Check the address. If it's in another Cloudflare account, sign in to that account in Settings ▸ Hosting." : {
 
     },
     "Campaign" : {
@@ -3110,6 +3128,9 @@
     "Click Load More to try again." : {
 
     },
+    "Click Open Dashboard and add this address there, then turn on the switch again." : {
+
+    },
     "Click Recheck to run the safety check on this site." : {
 
     },
@@ -3206,9 +3227,6 @@
     "Cloudflare" : {
 
     },
-    "Cloudflare (OAuth)" : {
-
-    },
     "Cloudflare publishes 20,000 files for each site." : {
 
     },
@@ -3231,7 +3249,7 @@
     "Cloudflare couldn't register %@." : {
 
     },
-    "Cloudflare didn't accept the sign-in. Nothing was published, and your edits are saved. Try again, or paste a Cloudflare API token in Settings ▸ Advanced ▸ Credentials." : {
+    "Cloudflare didn't accept the sign-in. Nothing was published, and your edits are saved. Try again, or paste a Cloudflare API token in Settings ▸ Hosting." : {
 
     },
     "Cloudflare didn't accept this publish. Your site online is unchanged, and your edits are saved." : {
@@ -3270,7 +3288,7 @@
     "Cloudflare sent a reply Anglesite couldn't read. Try again in a few minutes." : {
 
     },
-    "Cloudflare sign-in didn't open. Nothing was published, and your edits are saved. Try again, or paste a Cloudflare API token in Settings ▸ Advanced ▸ Credentials." : {
+    "Cloudflare sign-in didn't open. Nothing was published, and your edits are saved. Try again, or paste a Cloudflare API token in Settings ▸ Hosting." : {
 
     },
     "Cloudflare's Agent Readiness score checks whether AI agents and assistants can discover, read, and act on your published site — the 2026 equivalent of a Lighthouse score, but for AI agents instead of browsers." : {
@@ -3820,6 +3838,9 @@
     "Create a website" : {
 
     },
+    "Create Account…" : {
+
+    },
     "Create one with **Add Site → Create New Site…**. If you already have one, use **Add Site → Import Existing Site…** for a folder, or **Add Site → Open Site…** for an `.anglesite` package." : {
 
     },
@@ -3833,9 +3854,6 @@
 
     },
     "Creating…" : {
-
-    },
-    "Credentials" : {
 
     },
     "Critical" : {
@@ -4088,6 +4106,9 @@
 
     },
     "Domain…" : {
+
+    },
+    "Don't have a Cloudflare account? Create one on Cloudflare's website. It's free. Then come back here and sign in." : {
 
     },
     "Don't use the address of your old server for a new Fediverse server. Anglesite doesn't stop your server or cancel its plan." : {
@@ -6499,7 +6520,7 @@
     "Open Reports" : {
 
     },
-    "Open Settings ▸ Advanced to sign in, then try again." : {
+    "Open Settings ▸ Hosting to sign in, then try again." : {
 
     },
     "Open Settings…" : {
@@ -6596,6 +6617,9 @@
 
     },
     "Opens both versions of %@ in Finder to compare before choosing" : {
+
+    },
+    "Opens Cloudflare's website" : {
 
     },
     "Opens the live log of the preview starting up." : {
@@ -7379,7 +7403,7 @@
     "Remove the Bluesky app password" : {
 
     },
-    "Remove the Cloudflare sign-in or saved token in Settings ▸ Advanced ▸ Credentials, then search again." : {
+    "Remove the Cloudflare sign-in or saved token in Settings ▸ Hosting, then search again." : {
 
     },
     "Remove the old posts of %@?" : {
@@ -7690,16 +7714,13 @@
     "Shows the phone number, and lets you make it public." : {
 
     },
-    "Sign in again in Settings ▸ Advanced, then try again." : {
+    "Sign in again in Settings ▸ Hosting, then try again." : {
 
     },
     "Sign In Again…" : {
 
     },
     "Sign in once for every part of Anglesite that uses Cloudflare. This doesn't publish anything." : {
-
-    },
-    "Signing in to Cloudflare here or from a Publish sheet stores this credential; it's what every Cloudflare-backed feature (publishing, Harden, Domain Config Audit, Onion Routing, Analytics, domain buy/transfer, inbound Webmention/Micropub sync, and copies of sites kept on Cloudflare) uses first. Refreshed automatically when it expires. Sign Out also removes the older API token below, so Anglesite keeps no Cloudflare access on this Mac." : {
 
     },
     "Signing your own guestbook…" : {
@@ -8314,7 +8335,10 @@
     "Single File" : {
 
     },
-    "Siri AI" : {
+    "Siri" : {
+
+    },
+    "Siri & Agents" : {
 
     },
     "Siri AI Readiness" : {
@@ -8680,10 +8704,10 @@
     "Thanks to Our Beta Testers" : {
 
     },
-    "The address must be in your Cloudflare account. If Anglesite can't make a change, sign in to Cloudflare again in Settings ▸ Advanced." : {
+    "The address must be in your Cloudflare account. If Anglesite can't make a change, sign in to Cloudflare again in Settings ▸ Hosting." : {
 
     },
-    "The address must be in your Cloudflare account. If Anglesite can't read it, sign in to Cloudflare again in Settings ▸ Advanced." : {
+    "The address must be in your Cloudflare account. If Anglesite can't read it, sign in to Cloudflare again in Settings ▸ Hosting." : {
 
     },
     "The cake is not a lie…" : {
@@ -8753,12 +8777,6 @@
       "comment" : "Joke: “leet speak”, which writes letters as digits."
     },
     "Try again in a few minutes, or use GitHub under Other Options. Show Details has Cloudflare's reason." : {
-
-    },
-    "Try again, or click Cancel and paste a Cloudflare API token under Credentials." : {
-
-    },
-    "Try again. If it fails again, click Cancel, then Sign Out, and paste a Cloudflare API token under Credentials." : {
 
     },
     "TTL" : {
@@ -8881,6 +8899,9 @@
     "The changes listed as applied are in place." : {
 
     },
+    "The Cloudflare sign-in saved on this Mac doesn't work any more. Sign in again, and Anglesite publishes your site." : {
+
+    },
     "The code didn't scan at its smallest print size. Try plain squares, turn off the logo, or remove the UTM tags." : {
 
     },
@@ -8945,9 +8966,6 @@
 
     },
     "The followers shown here are unchanged." : {
-
-    },
-    "The host your next publish goes to. Whatever you published before stays online until you publish again. GitHub Pages publishes with the GitHub token in Settings → Advanced → Credentials." : {
 
     },
     "The item couldn't be copied." : {
@@ -9502,13 +9520,22 @@
     "Try again with that account, or enter the other one's handle." : {
 
     },
+    "Try again, or click Cancel and paste a Cloudflare API token under Use an API Token Instead." : {
+
+    },
     "Try again, or click Copy Rewrite and paste it in yourself." : {
+
+    },
+    "Try again, or paste a Cloudflare API token in Settings ▸ Hosting." : {
 
     },
     "Try again, or turn off Copy my profile." : {
 
     },
     "Try again." : {
+
+    },
+    "Try again. If it fails again, click Cancel, then Sign Out, and paste a Cloudflare API token under Use an API Token Instead." : {
 
     },
     "Try again. Show Details has more information." : {
@@ -9701,7 +9728,7 @@
     "Update This File" : {
 
     },
-    "Update your GitHub token in Settings ▸ Advanced ▸ Credentials, then try again." : {
+    "Update your GitHub token in Settings ▸ Hosting, then try again." : {
 
     },
     "Upload Logo…" : {
@@ -9741,6 +9768,9 @@
 
     },
     "Use a temporary Cloudflare Pages domain later, such as %@." : {
+
+    },
+    "Use an API Token Instead" : {
 
     },
     "Use only lowercase letters, numbers, hyphens, and underscores." : {
@@ -9920,6 +9950,9 @@
     "Web Address" : {
 
     },
+    "Web Analytics isn't set up in your Cloudflare account for %@." : {
+
+    },
     "Web Video…" : {
 
     },
@@ -10013,13 +10046,13 @@
     "When your Bluesky account is connected, Anglesite also publishes each post as a Standard.site record in your own account. That gives your posts richer preview cards on Bluesky and makes them discoverable by independent Atmosphere search tools, without changing where your site is hosted." : {
 
     },
-    "Where Keep a Copy puts a site's private copy. Cloudflare uses the account that publishes your sites. GitHub needs its own account. A site that already has a copy stays where it is." : {
+    "Where Keep a Copy puts a site's private copy. A site that already has a copy stays where it is." : {
 
     },
     "Where to post: %@" : {
 
     },
-    "Whether this Mac can run Siri-driven Anglesite workflows. Per-site readiness is in each site window (Site ▸ Siri AI Readiness)." : {
+    "Whether this Mac can use Siri with Anglesite. To check one site, choose Website ▸ Siri AI Readiness… in its window." : {
 
     },
     "Which platform?" : {
@@ -10112,7 +10145,7 @@
     "You aren't signed in to Cloudflare." : {
 
     },
-    "You aren't signed in to Cloudflare. Open Settings ▸ Advanced to sign in." : {
+    "You aren't signed in to Cloudflare. Open Settings ▸ Hosting to sign in." : {
 
     },
     "You aren't signed in yet, and your feeds are unchanged." : {
@@ -10205,10 +10238,10 @@
     "Your Cloudflare sign-in can't store this site." : {
 
     },
-    "Your Cloudflare sign-in doesn't allow Anglesite to store messages. Sign in again in Settings ▸ Advanced, then try again." : {
+    "Your Cloudflare sign-in doesn't allow Anglesite to store messages. Sign in again in Settings ▸ Hosting, then try again." : {
 
     },
-    "Your Cloudflare sign-in doesn't allow this. Sign in again in Settings ▸ Advanced, then try again." : {
+    "Your Cloudflare sign-in doesn't allow this. Sign in again in Settings ▸ Hosting, then try again." : {
 
     },
     "Your Cloudflare sign-in doesn't let Anglesite keep copies of sites yet. Sign in again to allow it." : {
@@ -10479,7 +10512,7 @@
     "Your site is published, but Anglesite couldn't turn off Markdown for Agents for %@. It may still be on. Publish again to retry." : {
 
     },
-    "Your site is published, but it can't receive messages from visitors yet: Anglesite couldn't make the storage for them on Cloudflare. Sign in again in Settings ▸ Advanced, then publish again." : {
+    "Your site is published, but it can't receive messages from visitors yet: Anglesite couldn't make the storage for them on Cloudflare. Sign in again in Settings ▸ Hosting, then publish again." : {
 
     },
     "Your site is showing the version from %@. New changes won't be published until you resume." : {

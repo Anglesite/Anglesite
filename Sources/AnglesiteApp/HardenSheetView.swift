@@ -121,6 +121,10 @@ struct HardenSheetView: View {
                     .frame(maxWidth: 420)
                 // The raw error stays under Show Details, never in the message (#2292).
                 if let detail { FailureDetailsView(detail: detail).frame(maxWidth: 420) }
+                CloudflareSignInPrompt(message: message) {
+                    model.retryFromFailed()
+                    model.resolveAndPlan()
+                }
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
         }
@@ -134,7 +138,7 @@ struct HardenSheetView: View {
                 .foregroundStyle(.secondary)
             Text("Enter the address to protect")
                 .font(.headline)
-            Text("The address must be in your Cloudflare account. If Anglesite can't make a change, sign in to Cloudflare again in Settings ▸ Advanced.")
+            Text("The address must be in your Cloudflare account. If Anglesite can't make a change, sign in to Cloudflare again in Settings ▸ Hosting.")
                 .font(.callout).foregroundStyle(.secondary)
                 .multilineTextAlignment(.center)
                 .frame(maxWidth: 400)

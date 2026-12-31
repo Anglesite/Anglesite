@@ -103,7 +103,7 @@ struct SiteWindow: View {
     /// The window's undo manager, published into the model so structural content operations and
     /// block-canvas edits register with Edit ▸ Undo (⌘Z) — see `SiteWindowModel.windowUndoManager`.
     @Environment(\.undoManager) private var undoManager
-    /// Where a site without a copy yet would keep one (Settings ▸ Advanced, #1266).
+    /// Where a site without a copy yet would keep one (Settings ▸ Hosting, #1266).
     @AppStorage(AppSettings.Key.siteCopyHost) private var siteCopyHost: RepoHost = .cloudflareArtifacts
     /// `AnglesiteApp.debugPaneMenuVisible`, which also gates the 3D DOM exploder's page channel.
     @Environment(\.debugPaneEnabled) private var debugPaneEnabled
@@ -1497,7 +1497,9 @@ struct SiteWindow: View {
         }
         .sheet(isPresented: $bindableModel.deploy.tokenPromptPresented) {
             CloudflareOAuthSignInView(
-                reason: String(localized: "Publishing needs a one-time sign-in to your Cloudflare account."),
+                reason: model.deploy.replacesRefusedSignIn
+                    ? String(localized: "The Cloudflare sign-in saved on this Mac doesn't work any more. Sign in again, and Anglesite publishes your site.")
+                    : String(localized: "Publishing needs a one-time sign-in to your Cloudflare account."),
                 tokenVerification: model.deploy.tokenVerification,
                 signInHint: model.deploy.signInHint,
                 onSignIn: { model.deploy.beginSignInWithCloudflare() },

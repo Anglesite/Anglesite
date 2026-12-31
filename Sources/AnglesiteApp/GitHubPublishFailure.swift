@@ -46,12 +46,12 @@ enum GitHubPublishFailure {
             summary = OwnerPhrasing.compose(
                 happened: String(localized: "Anglesite couldn't find your GitHub token."),
                 safe: nothingSent,
-                next: String(localized: "Add your GitHub token in Settings ▸ Advanced ▸ Credentials, then try again."))
+                next: String(localized: "Add your GitHub token in Settings ▸ Hosting, then try again."))
         case .tokenRejected:
             summary = OwnerPhrasing.compose(
                 happened: String(localized: "GitHub didn't accept your GitHub token."),
                 safe: nothingSent,
-                next: String(localized: "Update your GitHub token in Settings ▸ Advanced ▸ Credentials, then try again."))
+                next: String(localized: "Update your GitHub token in Settings ▸ Hosting, then try again."))
         case .mayHaveCreated:
             // No "nothing was sent": the repository may exist, and a plain retry would then
             // fail as "name taken" (#2456 review).

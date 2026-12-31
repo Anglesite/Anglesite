@@ -20,7 +20,7 @@
 | 4 | Site copy: a sign-in without the Artifacts permission |  |  |
 | 5 | Site copy: signed out, or no network |  |  |
 | 6 | Site copy: a site that is too large |  |  |
-| 7 | Site copy: GitHub as the advanced option |  |  |
+| 7 | Site copy: GitHub as the other option |  |  |
 | 8 | Contact form: a message arrives in the site |  |  |
 | 9 | Email forwarding: a domain with no email |  |  |
 | 10 | Email forwarding: a domain that has email |  |  |
@@ -44,7 +44,7 @@
 
 This case matters most. It shows that Cloudflare accepts the full list of permissions, and that a real upload works.
 
-- In **Settings ▸ Advanced ▸ Credentials**, click **Sign In Again…** next to "Cloudflare (OAuth)" (**Sign In to Cloudflare…** if you are signed out).
+- In **Settings ▸ Hosting**, click **Sign In Again…** next to **Account** (**Sign In to Cloudflare…** if you are signed out).
 - In the **Connect to Cloudflare** sheet, click **Sign in with Cloudflare**. Cloudflare's page must list Artifacts. Approve it. The sheet closes, the row says **Connected**, and no site is published.
 - Choose **Website ▸ Keep a Copy on Cloudflare…**.
 
@@ -73,7 +73,7 @@ Expected: the Website menu and the toolbar show **View on Cloudflare**, not **Ke
 
 ### 4. A sign-in without the Artifacts permission
 
-Someone who signed in with an older Anglesite is in this state. To make it again: sign out in Settings, make an API token in the Cloudflare dashboard with the "Edit Cloudflare Workers" template, and save it as the API token in **Settings ▸ Advanced ▸ Credentials**. Use a second site that has no copy.
+Someone who signed in with an older Anglesite is in this state. To make it again: sign out in Settings, make an API token in the Cloudflare dashboard with the "Edit Cloudflare Workers" template, and save it as the API token in **Settings ▸ Hosting**. Use a second site that has no copy.
 
 - Choose **Keep a Copy on Cloudflare…**. The sign-in sheet opens and says that the sign-in "doesn't let Anglesite keep copies of sites yet".
 - **Cancel:** the sheet closes, and nothing starts later. The dashboard has no new repository.
@@ -99,9 +99,9 @@ Expected:
 - The dashboard has no empty repository for this site, and the site has no `origin`. The menu still shows **Keep a Copy on Cloudflare…**.
 - Record what **Show Details** says. Cloudflare's real answer for this case is not known.
 
-### 7. GitHub as the advanced option
+### 7. GitHub as the other option
 
-- **Settings ▸ Advanced ▸ Copies of your sites** has **Keep new copies on**, set to **Cloudflare** on a fresh install.
+- **Settings ▸ Hosting** has **Keep new copies on**, set to **Cloudflare** on a fresh install.
 - Set it to **GitHub**. On a site with no copy, the menu shows **Publish to GitHub…**. The site from case 1 still shows **View on Cloudflare**. Set it back.
 - A site that is already on GitHub shows **View on GitHub** with either setting. Anglesite must not move it or make a second copy.
 
@@ -174,7 +174,7 @@ After the case, delete the test MX record.
 
 ### 11. Workers AI answers in the chat
 
-1. Open **Settings ▸ Agents** and look at the **Model** list.
+1. Open **Settings ▸ Siri & Agents** and look at the **Model** list.
 2. Choose **Cloudflare Workers AI**.
 3. Close the site window and open the site again. The model is chosen when a site opens.
 4. Choose **View ▸ Show Chat** (⌃⌘K) and ask a question about the site, for example "What is this site about?".
@@ -187,7 +187,7 @@ Expected:
 - The answer arrives in the chat, and Anglesite asks for no key.
 - The Cloudflare dashboard shows the use under Workers AI. It can take some minutes.
 
-Then sign out in **Settings ▸ Advanced ▸ Credentials** and send another message. Expected: the chat says "You aren't signed in to Cloudflare. Open Settings ▸ Advanced to sign in.", and nothing crashes. Sign in there, send the message again, and get an answer.
+Then sign out in **Settings ▸ Hosting** and send another message. Expected: the chat says "You aren't signed in to Cloudflare. Open Settings ▸ Hosting to sign in.", and nothing crashes. Sign in there, send the message again, and get an answer.
 
 Set the model back to **Apple Intelligence (On-Device)**.
 
@@ -199,7 +199,7 @@ Set the model back to **Apple Intelligence (On-Device)**.
 
 - A site that is published to its own domain. The domain is an active Cloudflare zone on the **Free** plan, and the site's address is the zone name itself (`example.com`, not `www.example.com`).
 - **Use a domain that is not important.** The cases change live settings, and Bot Fight Mode can challenge real API and app traffic.
-- A new Cloudflare sign-in. A sign-in from before Dec 23, 2026 has no Bot Management access. In **Settings ▸ Advanced ▸ Credentials**, click **Sign In Again…** next to "Cloudflare (OAuth)", then **Sign in with Cloudflare**. Cloudflare's consent page must list Bot Management.
+- A new Cloudflare sign-in. A sign-in from before Dec 23, 2026 has no Bot Management access. In **Settings ▸ Hosting**, click **Sign In Again…** next to **Account**, then **Sign in with Cloudflare**. Cloudflare's consent page must list Bot Management.
 - `CLOUDFLARE_API_TOKEN` is not set, except in case 14.
 - **Domain Config** and **Harden** in the toolbar. Domain Config is only there: add it with **View ▸ Customize Toolbar…**. Harden is also at **Website ▸ Harden…**.
 - For case 13, a Cloudflare API token with only **Zone ▸ Bot Management ▸ Read** for this zone, and the zone ID from the zone's Overview page.
