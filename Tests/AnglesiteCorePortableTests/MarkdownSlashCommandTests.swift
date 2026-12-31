@@ -67,6 +67,12 @@ struct MarkdownSlashCommandTests {
         ("h1", "## A []\n", "# A \n"),
         ("h6", "[]", "###### "),
         ("ul", "a\n[\n]b", "a\n\n- \n\nb"),
+        ("p", "[Text\n- Milk\n- Eggs]", "Text\n\nMilk\n\nEggs"),
+        ("ul", "[- Milk\nEggs]", "- Milk\n- Eggs"),
+        ("ul", "[- Milk\n\n* Eggs]", "Milk\n\nEggs"),
+        ("ul", "- Mi[]lk", "Milk"),
+        ("ol", "[- Milk\n- Eggs]", "1. Milk\n2. Eggs"),
+        ("blockquote", "[> a\n> b]", "a\n\nb"),
         ("pre", "a\n[b\n\n  c]\nd", "a\n\n```\nb\n\n  c\n```\n\nd"),
     ])
     func turnsLines(id: String, marked: String, expected: String) throws {

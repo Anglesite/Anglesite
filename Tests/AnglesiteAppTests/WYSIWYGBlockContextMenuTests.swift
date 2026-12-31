@@ -75,16 +75,20 @@ struct WYSIWYGBlockContextMenuTests {
     @Test("a term, code and an address have a text type too")
     func otherTextTypes() {
         let link = RichTextRun(kind: .link, text: "b", href: "/b")
-        let controller = controller(roots: ["terms", "mixed", "code", "linked", "address"], [
+        let controller = controller(roots: ["terms", "mixed", "code", "linked", "address", "quote"], [
             block("terms", "dl", kind: .element, holds: ["t", "d"]), block("t", "dt"), block("d", "dd"),
-            block("mixed", "dl", kind: .element, holds: ["t2", "d2"]), block("t2", "dt"), block("d2", "dd", kind: .element),
+            block("mixed", "dl", kind: .element, holds: ["t2", "d2", "t3", "d3"]), block("t2", "dt"), block("d2", "dd", kind: .element),
+            block("t3", "dt"), block("d3", "dd"),
             block("code", "pre", runs: [.init(kind: .code, text: "a")]), block("linked", "pre", runs: [link]),
             block("address", "address"),
+            block("quote", "blockquote", kind: .element, holds: ["quoted"]), block("quoted", "pre", runs: [.init(kind: .code, text: "a")]),
         ])
         #expect(["t", "d", "t2", "code", "address"].map(controller.textType(of:)) == ["dl", "dl", "dl", "pre", "address"])
         #expect(controller.canTurn("t", into: "p") && controller.canTurn("t", into: "dl"))
         #expect(!controller.canTurn("t", into: "ul") && !controller.canTurn("t2", into: "p"))
+        #expect(controller.canTurn("t3", into: "p") && controller.canTurn("d3", into: "p")) // only its own group counts
         #expect(controller.canTurn("code", into: "p") && !controller.canTurn("linked", into: "p"))
+        #expect(controller.canTurn("quoted", into: "p") && !controller.canTurn("quoted", into: "blockquote"))
         #expect(controller.canTurn("address", into: "h2"))
     }
 
