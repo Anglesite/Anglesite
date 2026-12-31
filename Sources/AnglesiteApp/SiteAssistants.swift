@@ -140,6 +140,7 @@ final class SiteAssistants {
               let catalog = resolvedThemeCatalog(settings: settings, bundle: bundle) else { return }
         let themeSearch = ThemeSearch.onThisMac(
             catalog: catalog, siteID: site.id, siteDirectory: site.sourceDirectory,
+            copyLogo: ThemeLogoFile.copy(of:),
             log: { await LogCenter.shared.append(source: "themes", stream: .stderr, text: $0) })
         themeApplyWizardModel = ThemeApplyWizardModel(
             catalog: catalog,

@@ -38,12 +38,30 @@ public final class ThemeSearch {
         case wellKnown
     }
 
-    /// Measures the logo in a picture file, and makes a finder that sees it. `nil` for a file that it
-    /// can't read.
-    public typealias LogoReader = @Sendable (URL) async -> (look: LogoLook, finder: ThemeFinder)?
+    /// A logo that the app has read.
+    public struct Logo: Sendable {
+        let copy: LogoCopy
+        let look: LogoLook
+        let finder: ThemeFinder
 
-    /// The picture file of the logo that the themes must fit.
-    public private(set) var logoURL: URL?
+        /// Creates a logo.
+        ///
+        /// - Parameters:
+        ///   - copy: The app's own copy of the picture.
+        ///   - look: What was measured in it.
+        ///   - finder: A finder whose model sees the copy.
+        public init(copy: LogoCopy, look: LogoLook, finder: ThemeFinder) {
+            self.copy = copy
+            self.look = look
+            self.finder = finder
+        }
+    }
+
+    /// Copies and measures the owner's picture file. `nil` for a file that it can't read.
+    public typealias LogoReader = @Sendable (URL) async -> Logo?
+
+    /// The app's copy of the logo that the themes must fit.
+    public var logoURL: URL? { logo?.copy.url }
     /// Why the last logo wasn't taken.
     public private(set) var logoProblem: LogoProblem?
     /// Whether a logo is being read.
@@ -51,7 +69,7 @@ public final class ThemeSearch {
 
     private let finder: ThemeFinder?
     private let readLogo: LogoReader?
-    private var logo: (look: LogoLook, finder: ThemeFinder)?
+    private var logo: Logo?
     /// Goes up when a logo that is being read is no longer wanted.
     private var logoGeneration = 0
     /// The theme that the owner had before they typed, or pressed since. A search goes back to it
@@ -63,6 +81,12 @@ public final class ThemeSearch {
     private var generation = 0
     /// Whether the owner pressed a theme since they typed, so that no answer replaces it.
     private var isSettled = false
+    /// Whether the owner pressed the theme in ``chosenID``, and no answer has chosen another since.
+    private var isPressed = false
+    /// Whether the owner pressed a theme while the logo was being read.
+    private var pressedWhileReading = false
+    /// Whether the pressed theme stays chosen when the answer for the logo comes.
+    private var keepsPressed = false
 
     /// Creates a search.
     ///
@@ -94,12 +118,15 @@ public final class ThemeSearch {
         query = ""
         suggestion = nil
         chosenID = nil
+        isPressed = false
+        keepsPressed = false
         isSearching = false
         removeLogo()
         dropAnswer(settled: false)
     }
 
     /// Takes the logo in a picture file. Call ``queryDidChange(in:current:)`` when it returns `true`.
+    /// A theme that the owner presses before that stays chosen, in the logo's colors.
     ///
     /// - Returns: Whether the themes must fit the logo now. If not, ``logoProblem`` says why, unless
     ///   another logo came meanwhile.
@@ -108,6 +135,7 @@ public final class ThemeSearch {
         logoGeneration += 1
         let asked = logoGeneration
         logoProblem = nil
+        pressedWhileReading = false
         isReadingLogo = true
         let read = await readLogo(url)
         let isKnown = await read?.finder.isKnownLogo() ?? false
@@ -115,10 +143,10 @@ public final class ThemeSearch {
         isReadingLogo = false
         guard let read, !isKnown else {
             logoProblem = read == nil ? .unreadable : .wellKnown
+            pressedWhileReading = false
             return false
         }
         logo = read
-        logoURL = url
         return true
     }
 
@@ -128,12 +156,14 @@ public final class ThemeSearch {
         isReadingLogo = false
         logoProblem = nil
         logo = nil
-        logoURL = nil
+        pressedWhileReading = false
     }
 
     /// Keeps the theme that the owner pressed. An answer that is still on its way is dropped.
     public func didChoose(_ choice: ThemeChoice) {
         chosenID = choice.id
+        isPressed = true
+        pressedWhileReading = isReadingLogo
         dropAnswer(settled: true)
     }
 
@@ -154,6 +184,9 @@ public final class ThemeSearch {
         if !isSearching { chosenID = current?.id }
         isSearching = logo != nil || !query.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
         suggestion = nil
+        // Words that the owner types while a logo is read are a new question.
+        keepsPressed = pressedWhileReading && !isReadingLogo
+        pressedWhileReading = false
         dropAnswer(settled: false)
         isLooking = wantsSuggestion(in: themes)
         guard isSearching || chosenID != nil else { return nil }
@@ -169,9 +202,15 @@ public final class ThemeSearch {
         guard let finder = logo?.finder ?? finder, suggestion == nil, !isSettled, wantsSuggestion(in: themes) else { return nil }
         let asked = generation
         isLooking = true
-        let found = await finder.suggestion(for: query, current: themes.first { $0.id == chosenID }, logo: logo?.look)
+        let chosen = themes.first { $0.id == chosenID }
+        var found = await finder.suggestion(for: query, current: chosen, logo: logo?.look)
         guard !Task.isCancelled, generation == asked else { return nil }
         isLooking = false
+        if let chosen, isPressed, keepsPressed || finder.namesOnlyColors(query) {
+            found = found?.startingWith(chosen)
+        } else if let found, found.theme.id != chosenID {
+            isPressed = false
+        }
         suggestion = found
         return found.map { ThemeChoice(id: $0.theme.id, colors: $0.colors) }
     }
@@ -194,18 +233,23 @@ extension ThemeSearch {
     ///   - catalog: The themes, as read from the template.
     ///   - siteID: The site that the search is for.
     ///   - siteDirectory: The site's source folder, or the folder that a new site goes into.
+    ///   - copyLogo: Copies the picture in an owner's file into the temporary folder. It can take a
+    ///     while, so it doesn't run on the main thread. `nil` for a file with no picture.
     ///   - log: Where a swallowed failure leaves a trace.
     public static func onThisMac(
-        catalog: ThemeCatalog, siteID: String, siteDirectory: URL, log: @escaping @Sendable (String) async -> Void
+        catalog: ThemeCatalog, siteID: String, siteDirectory: URL,
+        copyLogo: @escaping @Sendable (URL) -> LogoCopy?, log: @escaping @Sendable (String) async -> Void
     ) -> ThemeSearch {
         guard let finder = ThemeFinder.onThisMac(
             catalog: catalog, siteID: siteID, siteDirectory: siteDirectory, log: log) else { return ThemeSearch() }
-        return ThemeSearch(finder: finder) { url in
-            guard let look = await Task.detached(operation: { LogoLook.measure(contentsOf: url) }).value,
-                  let finder = ThemeFinder.onThisMac(
-                    catalog: catalog, siteID: siteID, siteDirectory: siteDirectory, logoURL: url, log: log)
-            else { return nil }
-            return (look, finder)
+        return ThemeSearch(finder: finder) { file in
+            await Task.detached {
+                guard let copy = copyLogo(file), let look = LogoLook.measure(contentsOf: copy.url),
+                      let finder = ThemeFinder.onThisMac(
+                        catalog: catalog, siteID: siteID, siteDirectory: siteDirectory, logoURL: copy.url, log: log)
+                else { return nil }
+                return Logo(copy: copy, look: look, finder: finder)
+            }.value
         }
     }
 }

@@ -18,6 +18,8 @@ struct ThemePicker: View {
     let onOpen: (ThemeChoice) -> Void
 
     @State private var isChoosingLogo = false
+    /// The logo's picture, read once from the copy.
+    @State private var logoPicture: NSImage?
 
     /// A short list, such as one category's packs, needs no search.
     private static let searchableCount = 7
@@ -59,7 +61,8 @@ struct ThemePicker: View {
             }
         }
         .dropDestination(for: URL.self) { files, _ in
-            guard search.readsLogos, themes.count >= Self.searchableCount, let file = files.first else { return false }
+            guard search.readsLogos, themes.count >= Self.searchableCount, let file = files.first(where: \.isFileURL)
+            else { return false }
             useLogo(file)
             return true
         }
@@ -103,15 +106,14 @@ struct ThemePicker: View {
         Group {
             if search.isReadingLogo {
                 ProgressView().controlSize(.small)
-            } else if let logoURL = search.logoURL {
+            } else if search.logoURL != nil {
                 HStack(spacing: 4) {
-                    if let logo = NSImage(contentsOf: logoURL) {
-                        Image(nsImage: logo).resizable().scaledToFit().frame(width: 28, height: 22)
+                    if let logoPicture {
+                        Image(nsImage: logoPicture).resizable().scaledToFit().frame(width: 28, height: 22)
                             .accessibilityLabel("Your logo")
                     }
                     Button("Remove Logo", systemImage: "xmark.circle.fill") {
                         search.removeLogo()
-                        ThemeLogoFile.remove(logoURL)
                         questionDidChange()
                     }
                     .labelStyle(.iconOnly).buttonStyle(.borderless)
@@ -122,22 +124,18 @@ struct ThemePicker: View {
                     .help("Choose a picture of your logo, or drop it here. The themes get its colors. It isn't added to the website.")
             }
         }
+        .task(id: search.logoURL) { logoPicture = search.logoURL.flatMap { NSImage(contentsOf: $0) } }
         .fileImporter(isPresented: $isChoosingLogo, allowedContentTypes: [.image, .pdf]) { result in
             if case .success(let file) = result { useLogo(file) }
         }
     }
 
     private func useLogo(_ file: URL) {
-        let copy = ThemeLogoFile.copy(of: file)
+        // The app may read the file only while this is open.
+        let isScoped = file.startAccessingSecurityScopedResource()
         Task {
-            let earlier = search.logoURL
-            // Without a copy the file has no picture, and the search says so.
-            if await search.useLogo(copy ?? file) {
-                ThemeLogoFile.remove(earlier)
-                questionDidChange()
-            } else {
-                ThemeLogoFile.remove(copy)
-            }
+            defer { if isScoped { file.stopAccessingSecurityScopedResource() } }
+            if await search.useLogo(file) { questionDidChange() }
         }
     }
 

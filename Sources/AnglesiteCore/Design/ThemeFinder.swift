@@ -8,6 +8,13 @@ public struct ThemeSuggestion: Sendable, Equatable {
     public let others: [Theme]
     /// The colors that the words ask for, before the theme made them readable.
     public let colors: ThemeColors
+
+    /// The same suggestion with `theme` as the pick, in the same colors.
+    func startingWith(_ theme: Theme) -> ThemeSuggestion {
+        let rest = ([self.theme] + others).filter { $0.id != theme.id }
+        return ThemeSuggestion(
+            theme: theme.recolored(colors), others: Array(rest.prefix(ThemeFinder.limit - 1)), colors: colors)
+    }
 }
 
 /// Finds the theme that fits an owner's description, such as "a concert hall at night: dark wood,
@@ -56,8 +63,8 @@ public struct ThemeFinder: Sendable {
     ///
     /// - Parameters:
     ///   - description: What the owner typed.
-    ///   - current: The theme that the owner has. It stays when the words name only colors. With
-    ///     `nil`, such words give the first themes of the list in these colors.
+    ///   - current: The theme that the owner has. It stays when the words name only colors and there
+    ///     is no logo. With `nil`, such words give the first themes of the list in these colors.
     ///   - logo: The owner's logo. Its colors win over the ones in a description, but not over words
     ///     that name only colors. Its forms choose the theme when the words say nothing about a look.
     ///     Give the finder a chooser that sees the same logo.
@@ -126,6 +133,9 @@ public struct ThemeFinder: Sendable {
     func namesColors(_ text: String) -> Bool {
         !words.colors(in: text).isEmpty || !words.pages(in: text).isEmpty
     }
+
+    /// Whether `text` names colors and nothing else, as "make it purple" does.
+    func namesOnlyColors(_ text: String) -> Bool { words.namesOnlyColors(text) }
 
     // MARK: - The questions for the model
 

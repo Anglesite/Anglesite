@@ -605,6 +605,7 @@ struct SitesLauncherView: View {
         let kinds = await SiteActions.siteKinds(templateURL: context.templateURL)
         let themeSearch = ThemeSearch.onThisMac(
             catalog: context.catalog, siteID: "new-site", siteDirectory: context.templateURL,
+            copyLogo: ThemeLogoFile.copy(of:),
             log: { await LogCenter.shared.append(source: "themes", stream: .stderr, text: $0) })
         let model = NewSiteWizardModel(
             catalog: context.catalog, kindCatalog: kinds?.catalog, kindsWithPages: kinds?.withPages ?? [],
