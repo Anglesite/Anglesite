@@ -1199,6 +1199,9 @@
     "Anglesite checks again in a few minutes." : {
 
     },
+    "Anglesite checks your website and publishes it at a free address. You can use an address of your own in the next step." : {
+
+    },
     "Anglesite connected %@ to your site. It can take a few minutes to start working. If it still doesn't work later, publish your site, then click Publish DNS Records again." : {
 
     },
@@ -3015,6 +3018,9 @@
     "Choose a WordPress export (WXR) file to import." : {
 
     },
+    "Choose an Address" : {
+
+    },
     "Choose a captions file that ends in .vtt." : {
 
     },
@@ -3250,6 +3256,9 @@
 
     },
     "Cloudflare" : {
+
+    },
+    "Cloudflare Account" : {
 
     },
     "Cloudflare publishes 20,000 files for each site." : {
@@ -3539,6 +3548,9 @@
 
     },
     "Continue" : {
+
+    },
+    "Continue Setup…" : {
 
     },
     "Contrast" : {
@@ -3885,6 +3897,9 @@
 
     },
     "Curly quotes, the right dashes, ellipses and more, by the rules of each page's language. What you typed stays as you typed it. The preview restarts to show a change; your site changes the next time you publish." : {
+
+    },
+    "Current step" : {
 
     },
     "Curly quotes" : {
@@ -4745,6 +4760,9 @@
     "Generates recommended platforms, bios, content pillars, and a weekly calendar — saved with your site, never posted for you." : {
 
     },
+    "Get email at your own address, for example hello@%@." : {
+
+    },
     "GitHub" : {
 
     },
@@ -5387,6 +5405,9 @@
     "Keep the file on this Mac: Show Details names it and says how, then try again." : {
 
     },
+    "Keep the Free Address" : {
+
+    },
     "Keep this site's private copy on GitHub. You need a GitHub account." : {
 
     },
@@ -5467,6 +5488,9 @@
 
     },
     "Layout" : {
+
+    },
+    "Leads you through the steps that are left, one at a time" : {
 
     },
     "Learn more about Atmosphere" : {
@@ -5951,6 +5975,9 @@
     "Name Your Community" : {
 
     },
+    "Name Your Website" : {
+
+    },
     "Names to spell exactly: %@" : {
 
     },
@@ -5958,6 +5985,9 @@
 
     },
     "Navigation" : {
+
+    },
+    "Needs an address first" : {
 
     },
     "Needs an address first." : {
@@ -7068,6 +7098,9 @@
     "Publish My Newer Changes" : {
 
     },
+    "Publish One More Time" : {
+
+    },
     "Publish Post" : {
 
     },
@@ -7249,6 +7282,9 @@
 
     },
     "Put the posts of an old account on your site" : {
+
+    },
+    "Put Your Website Online" : {
 
     },
     "Puts your website online" : {
@@ -8096,6 +8132,9 @@
     "Set up email" : {
 
     },
+    "Set Up Email" : {
+
+    },
     "Sets a display name just for Anglesite. Leave blank to use the site's built-in name." : {
 
     },
@@ -8846,6 +8885,9 @@
     "To ask other servers to delete those copies, first run tootctl self-destruct, or ask your host to do it. It deletes every account on your old server, and you can't undo it. Keep the server on until it is done." : {
 
     },
+    "To do a step that you skipped, choose View ▸ Show Setup Tasks." : {
+
+    },
     "To keep your public posts online, choose Website ▸ Keep Old Mastodon Posts…, and add that archive to your site." : {
 
     },
@@ -9533,6 +9575,9 @@
     "Title" : {
 
     },
+    "Title and Language" : {
+
+    },
     "Title, description, and body can't be edited for this page type yet." : {
 
     },
@@ -9946,6 +9991,9 @@
 
     },
     "Visitors already see curly quotes and proper dashes, because your site fixes punctuation when it's published. Fix Punctuation changes your file too, so it matches what visitors see." : {
+
+    },
+    "Visitors and search engines see the title. Screen readers use the language to read your pages correctly." : {
 
     },
     "Visitors can only reach it if they already know its address." : {
@@ -10459,6 +10507,9 @@
     "Your latest changes will go live when your Mac is back online." : {
 
     },
+    "Your license tells visitors how they may reuse your content. \"All rights reserved\" means that they must ask you first." : {
+
+    },
     "Your list is unchanged." : {
 
     },
@@ -10697,6 +10748,21 @@
 
     },
     "Your website belongs to you. It’s stored on your Mac, and you can take it anywhere." : {
+
+    },
+    "Your website is online. You can connect a domain that you have, or buy one. Before you buy one, Anglesite shows the price and asks you." : {
+
+    },
+    "Your Website Is Set Up" : {
+
+    },
+    "Your website is stored in your own Cloudflare account. The free plan is enough to start." : {
+
+    },
+    "Your website isn't at its new address yet. Publish it again to put it there." : {
+
+    },
+    "Your website isn't ready to publish yet. Wait until the preview shows it." : {
 
     },
     "Your website was created with warnings. You can open it anyway and fix it from the website window." : {

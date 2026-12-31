@@ -112,6 +112,33 @@ struct SitePublishingTests {
         }
     }
 
+    @Test("the first Publish Site opens the setup wizard, and goes on by itself once only the publish is left")
+    func firstPublishOpensTheWizard() async throws {
+        try await withOpenSite { publishing, window, site in
+            let wizardWindow = FakeSetupWizardWindow(site: site)
+            let wizard = SetupWizardModel()
+            wizard.host = wizardWindow
+            publishing.setupWizard = wizard
+            wizard.windowDidAppear()
+
+            publishing.deploySite()
+            try await waitUntil("the wizard to open") { wizard.isPresented && !publishing.isStartingPublish }
+            #expect(wizard.step == .cloudflare)
+            #expect(!window.deploy.tokenPromptPresented)
+            #expect(window.routeRequests.isEmpty)
+            #expect(publishing.experimentPublishUnavailableReason(sourceDirectory: site.sourceDirectory)?.contains("isn't online yet") == true)
+            wizard.isPresented = false
+
+            wizardWindow.isSignedIn = true
+            try LicensingStore(sourceDirectory: site.sourceDirectory).choose(nil)
+            try await SiteConfigStore(configDirectory: site.configDirectory).update { @Sendable in $0.answeredSetupSteps = ["name"] }
+            publishing.deploySite()
+            try await waitUntil("the publish to reach the sign-in prompt") { window.deploy.tokenPromptPresented }
+            #expect(!wizard.isPresented)
+            #expect(wizardWindow.started.isEmpty)
+        }
+    }
+
     @Test("a draft isn't made of a site whose edits couldn't be saved")
     func draftNeedsSavedEdits() async throws {
         try await withOpenSite { publishing, window, _ in

@@ -46,7 +46,14 @@ Verify the deploy pipeline end-to-end: readiness gating, first-run Cloudflare si
 
 ### 2. Sign in with Cloudflare: happy path
 
-Click Publish Site with no stored Cloudflare sign-in. If the license sheet shows first, answer it.
+Click Publish Site with no stored Cloudflare sign-in, on a site that has never been published.
+
+Expected:
+
+- The setup wizard opens at **Cloudflare Account**, with six steps on the left. After the sign-in it goes on: **Title and Language**, **License**, **Publish**. **Publish Site** there closes the wizard and starts the deploy. After the first success the wizard comes back at **Address**.
+- **Finish Later** at any step closes it, and nothing is published. **View ▸ Show Setup Tasks ▸ Continue Setup…** opens it at the step that is left.
+
+Then sign out in **Settings ▸ Hosting**, and click Publish Site again, on the published site.
 
 Expected:
 

@@ -4,8 +4,9 @@ import AnglesiteCore
 
 /// The setup task list (#2312), in the site window's trailing panel (View ▸ Show Setup Tasks,
 /// ⌥⌘K): Hosting, Address and Email, each with its status, a hint about what it does for the
-/// owner, and a button that opens the sheet that already does the work. Not a wizard: the tasks
-/// can be done in any order, over days, and finished ones can be opened again.
+/// owner, and a button that opens the sheet that already does the work. The tasks can be done in any
+/// order, over days, and finished ones can be opened again. Continue Setup opens the setup wizard,
+/// which leads through what is left.
 ///
 /// The statuses come from `SiteSetupTasks` (`AnglesiteCore`), read from the site's real state —
 /// the last publish, the chosen address, the email records Anglesite added. This view only puts
@@ -24,6 +25,7 @@ struct SetupTasksPanel: View {
             model.domainTools.domain.sheetPresented,
             model.domainTools.connectDomain.sheetPresented,
             model.domainTools.emailSetupModel == nil,
+            model.setupWizard.isPresented,
         ]
     }
 
@@ -39,6 +41,10 @@ struct SetupTasksPanel: View {
                         .foregroundStyle(.secondary)
                         .fixedSize(horizontal: false, vertical: true)
                 }
+                if offersWizard {
+                    Button("Continue Setup…") { Task { await model.setupWizard.continueSetup() } }
+                        .accessibilityHint("Leads you through the steps that are left, one at a time")
+                }
                 ForEach(SiteSetupTasks.statuses(facts: facts)) { entry in
                     row(entry.task, entry.status)
                 }
@@ -51,6 +57,12 @@ struct SetupTasksPanel: View {
         .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
             Task { await reload() }
         }
+    }
+
+    /// The wizard has something to show: a task that hasn't started, on a site that it can set up.
+    private var offersWizard: Bool {
+        guard model.site?.isValid == true, !model.isEmDashSite, !facts.isPublishing else { return false }
+        return SiteSetupTasks.statuses(facts: facts).contains { $0.status == .notStarted }
     }
 
     // MARK: - Row

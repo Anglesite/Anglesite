@@ -504,6 +504,19 @@ public struct LicensingStore: Sendable {
         try store.load() ?? LicensingPolicy()
     }
 
+    /// Records the owner's license choice, with the AI usage that goes with it, and keeps the rest of the
+    /// policy. Both places that ask before the first publish write it this way.
+    ///
+    /// - Parameter license: The license, or `nil` for All Rights Reserved.
+    /// - Throws: ``ValidationError`` for an address that can't be used, or a file error.
+    public func choose(_ license: LicenseRef?) throws {
+        var policy = (try? load()) ?? LicensingPolicy()
+        policy.defaultLicense = license
+        policy.usage = LicenseCatalog.prefilled(policy.usage, for: license)
+        policy.licenseChosen = true
+        try save(policy)
+    }
+
     /// Whether `usage.botBlocklistManagedBy` was present as an explicit key in the raw JSON,
     /// as opposed to absent (#1630). `AIUsage.init(from:)` decodes both an absent key and an
     /// explicit `"anglesite"` to the same `.anglesite` default, so `load()`'s decoded
