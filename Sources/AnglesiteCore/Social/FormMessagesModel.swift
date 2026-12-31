@@ -10,7 +10,7 @@ public final class FormMessagesModel {
     public typealias Message = FormMessageStore.Message
 
     /// Asks Cloudflare for new messages. Replaceable for tests.
-    public typealias Pull = @Sendable (_ configDirectory: URL, _ deletedIDs: Set<String>) async -> InboxSubmissionSync.Outcome
+    public typealias Pull = @Sendable (_ configDirectory: URL) async -> InboxSubmissionSync.Outcome
 
     /// The messages on this Mac, the newest first.
     public private(set) var messages: [Message] = []
@@ -18,18 +18,21 @@ public final class FormMessagesModel {
     public private(set) var isChecking = false
     /// What the last check did; `nil` before the first one.
     public private(set) var lastCheck: InboxSubmissionSync.Outcome?
-    /// Whether the site can have messages: its form stores them, or some are here already.
+    /// Whether the site can have messages: its form stores them, its storage on Cloudflare can still
+    /// hold some, or some are here already.
     public private(set) var isAvailable = false
     /// Why a message couldn't be deleted, for Show Details; `nil` when nothing failed.
     public private(set) var deleteFailure: String?
 
     private var configDirectory: URL?
+    /// What the owner deleted since the site opened. A read of the folder that began before a delete
+    /// can end after it.
     private var deletedIDs: Set<String> = []
     private let pull: Pull
 
     /// Creates a model with no site.
     public init(pull: Pull? = nil) {
-        self.pull = pull ?? { await InboxSubmissionSync.pullIfConfigured(configDirectory: $0, deletedIDs: $1) }
+        self.pull = pull ?? { await InboxSubmissionSync.pullIfConfigured(configDirectory: $0) }
     }
 
     /// Shows the site with this `Config/` directory.
@@ -45,7 +48,9 @@ public final class FormMessagesModel {
     /// Decides ``isAvailable`` again, from the site's settings and the messages on this Mac.
     public func refresh(settings: SiteSettings?) async {
         await reload()
-        isAvailable = settings?.inboxCaptureEnabled == true || !messages.isEmpty
+        // Turning Inbox Capture off keeps the storage, with the messages that wait there.
+        let hasStorage = settings?.provisionedWorkerResources?.inboxKVNamespaceID?.isEmpty == false
+        isAvailable = settings?.inboxCaptureEnabled == true || hasStorage || !messages.isEmpty
     }
 
     /// Shows the messages that are here, then asks Cloudflare for new ones.
@@ -54,7 +59,7 @@ public final class FormMessagesModel {
         isChecking = true
         defer { isChecking = false }
         await reload()
-        let outcome = await pull(configDirectory, deletedIDs)
+        let outcome = await pull(configDirectory)
         guard self.configDirectory == configDirectory else { return }
         lastCheck = outcome
         await reload()
@@ -101,7 +106,7 @@ public final class FormMessagesModel {
         guard let configDirectory else { return }
         let stored = await Self.stored(in: configDirectory)
         guard self.configDirectory == configDirectory else { return }
-        messages = stored
+        messages = stored.filter { !deletedIDs.contains($0.id) }
     }
 
     // `Config/` can be in iCloud Drive, where a read waits for the download: not on the main actor.

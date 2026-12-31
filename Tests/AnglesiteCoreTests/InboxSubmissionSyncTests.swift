@@ -105,6 +105,38 @@ struct InboxSubmissionSyncTests {
         #expect(deletedIDs == ["abc"])
         #expect(await seenAuthorization.value == "Bearer token")
     }
+
+    @Test("a message that the owner deleted doesn't come back when the site opens again")
+    @MainActor
+    func deletedMessageStaysDeleted() async throws {
+        let cfToken = await CloudflareAPITokenTestEnvironment.shared.claimClear()
+        defer { cfToken.release() }
+        let configDir = FileManager.default.temporaryDirectory
+            .appendingPathComponent("inbox-sync-config-\(UUID().uuidString)", isDirectory: true)
+        defer { try? FileManager.default.removeItem(at: configDir) }
+        try await SiteConfigStore(configDirectory: configDir).save(
+            SiteSettings(provisionedWorkerResources: .init(inboxKVNamespaceID: "ns1", inboxAccountID: "acct1")))
+
+        // Cloudflare refuses each delete, so it lists the message every time.
+        let pull: FormMessagesModel.Pull = { configDirectory in
+            await InboxSubmissionSync.pullIfConfigured(
+                configDirectory: configDirectory, secretStore: InMemorySecretStore(token: "token"),
+                transport: { request in
+                    if request.httpMethod == "DELETE" { return (Data(), Self.response(500)) }
+                    let body = request.url!.path.hasSuffix("/keys")
+                        ? #"{"success": true, "result": [{"name": "inbox:abc"}]}"#
+                        : #"{"id": "abc", "subject": "Hello", "from": "a@example.com", "message": "Hi", "receivedAt": "2026-07-10T00:00:00Z"}"#
+                    return (Data(body.utf8), Self.response(200))
+                })
+        }
+        let model = FormMessagesModel(pull: pull)
+        model.configure(configDirectory: configDir)
+        await model.check()
+        await model.delete(try #require(model.messages.first))
+
+        #expect(await pull(configDir) == .received(0), "as `PreviewModel` does when the site opens")
+        #expect(FormMessageStore(configDirectory: configDir).messages().isEmpty)
+    }
 }
 
 private actor DeletedIDs {

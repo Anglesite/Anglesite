@@ -77,6 +77,8 @@ struct FormMessagesView: View {
             String(localized: "Sign in to Cloudflare in Settings to get new messages.")
         case .unreachable:
             String(localized: "Anglesite couldn't get new messages from Cloudflare. They are safe there. Try again later.")
+        case .received(_, let failed) where failed > 0:
+            String(localized: "Some messages couldn't be saved on this Mac. They are safe on Cloudflare. Try again later.")
         case .notConfigured, .received, nil:
             nil
         }

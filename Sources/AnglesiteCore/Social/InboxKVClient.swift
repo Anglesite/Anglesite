@@ -40,6 +40,16 @@ public struct InboxKVClient: Sendable {
         }
     }
 
+    /// What ``InboxKVClient/listStagedSubmissions()`` found.
+    public struct StagedSubmissions: Sendable, Equatable {
+        /// The id of each entry that Cloudflare lists. It can list one for a minute after its delete.
+        public let listedIDs: Set<String>
+        /// The entries that could be read.
+        public let submissions: [Submission]
+        /// How many entries are there but couldn't be read.
+        public let unreadable: Int
+    }
+
     private struct KeyListEnvelope: Decodable {
         struct Key: Decodable { let name: String }
         /// Cloudflare's "List a Namespace's Keys" pagination info: `cursor` is empty once there
@@ -83,15 +93,15 @@ public struct InboxKVClient: Sendable {
     }
 
     /// Lists every staged submission (`inbox:*` keys), fetching and decoding each value.
-    /// Malformed entries (a key whose value fails to decode as `Submission`) are skipped rather
-    /// than failing the whole pull — one bad/partial write shouldn't block every other
-    /// submission.
+    /// An entry that can't be read (the request fails, or the value doesn't decode as `Submission`)
+    /// is counted rather than failing the whole pull — one bad/partial write shouldn't block every
+    /// other submission. A key without a value was deleted a moment ago, so it isn't counted.
     ///
     /// Cloudflare's "List a Namespace's Keys" endpoint paginates (max 1000 keys per call), so
     /// this follows `result_info.cursor` across pages until it comes back empty — or the page
     /// itself comes back empty, which also ends the loop so a misbehaving cursor can't spin
     /// forever.
-    public func listStagedSubmissions() async throws -> [Submission] {
+    public func listStagedSubmissions() async throws -> StagedSubmissions {
         var allKeys: [KeyListEnvelope.Key] = []
         var cursor: String?
         repeat {
@@ -102,11 +112,19 @@ public struct InboxKVClient: Sendable {
         } while !(cursor ?? "").isEmpty
 
         var submissions: [Submission] = []
+        var unreadable = 0
         for key in allKeys {
-            guard let submission = try? await fetchSubmission(key: key.name) else { continue }
-            submissions.append(submission)
+            do {
+                submissions.append(try await fetchSubmission(key: key.name))
+            } catch CloudflareError.http(status: 404) {
+                continue
+            } catch {
+                unreadable += 1
+            }
         }
-        return submissions
+        return StagedSubmissions(
+            listedIDs: Set(allKeys.map { String($0.name.dropFirst(Self.keyPrefix.count)) }),
+            submissions: submissions, unreadable: unreadable)
     }
 
     private func fetchKeysPage(cursor: String?) async throws -> (result: [KeyListEnvelope.Key], cursor: String?) {
@@ -128,8 +146,8 @@ public struct InboxKVClient: Sendable {
         return (envelope.result ?? [], envelope.resultInfo?.cursor)
     }
 
-    /// Deletes a staged submission by id — called only after it has been successfully committed
-    /// into the site's git working copy, so a mid-pull failure leaves the entry staged for retry
+    /// Deletes a staged submission by id — called only after it is in the site's `Config/`, or for
+    /// one that the owner deleted there, so a mid-pull failure leaves the entry staged for retry
     /// rather than losing it.
     public func deleteSubmission(id: String) async throws {
         let valueURLString = "\(baseURL)/accounts/\(accountID)/storage/kv/namespaces/\(namespaceID)/values/"

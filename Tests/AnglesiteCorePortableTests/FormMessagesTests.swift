@@ -118,6 +118,7 @@ struct FormMessagesTests {
             #expect(store.messages().map(\.id) == [id])
             try store.delete(id: id)
             #expect(store.messages().isEmpty)
+            #expect(Self.files(in: source).isEmpty)
         }
     }
 
@@ -141,7 +142,7 @@ struct FormMessagesTests {
             // A file where the folder has to be.
             try Data().write(to: config.appendingPathComponent(FormMessageStore.folderName))
             let cloud = StagedMessages([Self.message("a1")])
-            #expect(await InboxSubmissionSync.pull(client: cloud.client, configDirectory: config) == .received(0))
+            #expect(await InboxSubmissionSync.pull(client: cloud.client, configDirectory: config) == .received(0, failed: 1))
             #expect(await cloud.staged.map(\.id) == ["a1"])
         }
     }
@@ -154,6 +155,36 @@ struct FormMessagesTests {
                 #expect(await InboxSubmissionSync.pull(client: cloud.client, configDirectory: config) == .received(1))
             }
             #expect(FormMessageStore(configDirectory: config).messages().count == 1)
+        }
+    }
+
+    @Test("an entry that can't be read is counted, and one that is gone isn't", arguments: [(500, 1), (404, 0)])
+    func unreadable(status: Int, failed: Int) async throws {
+        try await Self.withSite { config, _ in
+            let client = InboxKVClient(accountID: "acct", namespaceID: "ns", apiToken: "token") { request in
+                let isList = request.url!.path.hasSuffix("/keys")
+                let http = HTTPURLResponse(
+                    url: request.url!, statusCode: isList ? 200 : status, httpVersion: nil, headerFields: nil)!
+                return (Data(#"{"success": true, "result": [{"name": "inbox:a1"}]}"#.utf8), http)
+            }
+            #expect(await InboxSubmissionSync.pull(client: client, configDirectory: config) == .received(0, failed: failed))
+        }
+    }
+
+    @Test("a deleted message's id stays while Cloudflare lists it, and for a day after")
+    func deletedIDs() async throws {
+        try await Self.withSite { config, _ in
+            let store = FormMessageStore(configDirectory: config)
+            for id in ["a1", "b2"] {
+                try store.save(Self.message(id))
+                try store.delete(id: id)
+                #expect(try !store.save(Self.message(id)))
+            }
+            store.forgetDeletedIDs(except: [])
+            #expect(Set(Self.files(in: store.folder)) == ["a1.deleted", "b2.deleted"])
+            store.forgetDeletedIDs(except: ["b2"], now: Date(timeIntervalSinceNow: 2 * FormMessageStore.deletedIDLifetime))
+            #expect(Self.files(in: store.folder) == ["b2.deleted"])
+            #expect(store.messages().isEmpty)
         }
     }
 
@@ -173,12 +204,18 @@ struct FormMessagesTests {
     @MainActor
     func availability() async throws {
         try await Self.withSite { config, _ in
-            let model = FormMessagesModel { _, _ in .notConfigured }
+            let model = FormMessagesModel { _ in .notConfigured }
             model.configure(configDirectory: config)
             await model.refresh(settings: SiteSettings())
             #expect(!model.isAvailable)
             await model.refresh(settings: SiteSettings(inboxCaptureEnabled: true))
             #expect(model.isAvailable)
+            // Inbox Capture is off again, and messages can still wait on Cloudflare.
+            await model.refresh(settings: SiteSettings(
+                provisionedWorkerResources: .init(inboxKVNamespaceID: "ns"), inboxCaptureEnabled: false))
+            #expect(model.isAvailable)
+            await model.refresh(settings: nil)
+            #expect(!model.isAvailable)
             try FormMessageStore(configDirectory: config).save(Self.message("a1"))
             await model.refresh(settings: nil)
             #expect(model.isAvailable)
@@ -191,9 +228,7 @@ struct FormMessagesTests {
         try await Self.withSite { config, _ in
             // Cloudflare can still list a message for a minute after it is gone.
             let cloud = StagedMessages([Self.message("a1"), Self.message("b2")], keepsAll: true)
-            let model = FormMessagesModel { config, deleted in
-                await InboxSubmissionSync.pull(client: cloud.client, configDirectory: config, deletedIDs: deleted)
-            }
+            let model = FormMessagesModel { await InboxSubmissionSync.pull(client: cloud.client, configDirectory: $0) }
             await model.check()
             #expect(model.lastCheck == nil, "no site is open")
             model.configure(configDirectory: config)
@@ -207,6 +242,31 @@ struct FormMessagesTests {
             await model.check()
             #expect(model.messages.map(\.id) == ["a1"])
             #expect(FormMessageStore(configDirectory: config).messages().map(\.id) == ["a1"])
+        }
+    }
+
+    @Test("a message that is deleted while a check runs doesn't come back")
+    @MainActor
+    func deleteDuringCheck() async throws {
+        try await Self.withSite { config, _ in
+            let cloud = StagedMessages([Self.message("a1")], keepsAll: true)
+            try FormMessageStore(configDirectory: config).save(Self.message("a1"))
+            let (started, start) = AsyncStream.makeStream(of: Void.self)
+            let (goOn, release) = AsyncStream.makeStream(of: Void.self)
+            let model = FormMessagesModel { config in
+                start.finish()
+                for await _ in goOn {}
+                return await InboxSubmissionSync.pull(client: cloud.client, configDirectory: config)
+            }
+            model.configure(configDirectory: config)
+            let check = Task { await model.check() }
+            for await _ in started {}
+            await model.delete(Self.message("a1"))
+            release.finish()
+            await check.value
+            #expect(model.lastCheck == .received(0))
+            #expect(model.messages.isEmpty)
+            #expect(FormMessageStore(configDirectory: config).messages().isEmpty)
         }
     }
 

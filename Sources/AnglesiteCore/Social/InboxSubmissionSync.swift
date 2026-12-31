@@ -16,33 +16,30 @@ public enum InboxSubmissionSync {
         case signedOut
         /// Cloudflare didn't answer, or not with a list of messages.
         case unreachable
-        /// Cloudflare was asked, and this number of messages is now on the Mac.
-        case received(Int)
+        /// Cloudflare was asked, and this number of messages is now on the Mac. `failed` messages
+        /// couldn't be read or written; they are still on Cloudflare.
+        case received(Int, failed: Int = 0)
     }
 
     /// Writes every staged message to the site's `Config/`, and deletes each written one from
-    /// Cloudflare. A message that can't be written stays there for the next run.
+    /// Cloudflare. A message that can't be written stays there for the next run. One that the owner
+    /// deleted on the Mac is only deleted there too.
     ///
     /// - Parameters:
     ///   - client: Reads and deletes the staged messages.
     ///   - configDirectory: The package's `Config/` directory.
-    ///   - deletedIDs: Messages that the owner deleted a moment ago. Cloudflare can still list a
-    ///     message for a minute after it is gone; these don't come back.
-    public static func pull(
-        client: InboxKVClient, configDirectory: URL, deletedIDs: Set<String> = []
-    ) async -> Outcome {
-        guard let submissions = try? await client.listStagedSubmissions() else { return .unreachable }
+    public static func pull(client: InboxKVClient, configDirectory: URL) async -> Outcome {
+        guard let staged = try? await client.listStagedSubmissions() else { return .unreachable }
         let store = FormMessageStore(configDirectory: configDirectory)
         var received = 0
-        for submission in submissions {
-            if !deletedIDs.contains(submission.id) {
-                do {
-                    try store.save(submission)
-                    received += 1
-                } catch {
-                    await log("Failed to write message \(submission.id): \(error). It stays on Cloudflare until the next pull.")
-                    continue
-                }
+        var failed = staged.unreadable
+        for submission in staged.submissions {
+            do {
+                if try store.save(submission) { received += 1 }
+            } catch {
+                failed += 1
+                await log("Failed to write message \(submission.id): \(error). It stays on Cloudflare until the next pull.")
+                continue
             }
             do {
                 try await client.deleteSubmission(id: submission.id)
@@ -50,22 +47,21 @@ public enum InboxSubmissionSync {
                 await log("Failed to delete message \(submission.id) from INBOX_KV: \(error). The next pull tries again.")
             }
         }
-        return .received(received)
+        store.forgetDeletedIDs(except: staged.listedIDs)
+        return .received(received, failed: failed)
     }
 
     /// Reads the site's `SiteSettings` and the Cloudflare API token, then runs
-    /// ``pull(client:configDirectory:deletedIDs:)``. Asks nothing on the network unless both
+    /// ``pull(client:configDirectory:)``. Asks nothing on the network unless both
     /// `provisionedWorkerResources.inboxAccountID` and `.inboxKVNamespaceID` are set and a token is
     /// available.
     ///
     /// - Parameters:
     ///   - configDirectory: The package's `Config/` directory (`AnglesitePackage.configURL`).
-    ///   - deletedIDs: Messages that the owner deleted a moment ago.
     ///   - secretStore: Where the Cloudflare sign-in is.
     ///   - transport: Sends the requests; tests answer them here.
     public static func pullIfConfigured(
         configDirectory: URL,
-        deletedIDs: Set<String> = [],
         secretStore: any SecretStore = PlatformSecretStore.make(),
         transport: @escaping CloudflareTransport = HTTPCloudflareClient.defaultTransport
     ) async -> Outcome {
@@ -79,7 +75,7 @@ public enum InboxSubmissionSync {
 
         let client = InboxKVClient(
             accountID: accountID, namespaceID: namespaceID, apiToken: token, transport: transport)
-        return await pull(client: client, configDirectory: configDirectory, deletedIDs: deletedIDs)
+        return await pull(client: client, configDirectory: configDirectory)
     }
 
     private static func log(_ text: String) async {
