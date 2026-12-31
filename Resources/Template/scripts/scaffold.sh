@@ -118,6 +118,7 @@ printf '%s\n' \
     "# TLS_RPT_RUA=tls-reports@example.com  — optional RFC 8460 report mailbox" \
     "# HSTS_PRELOAD=true                    — opt-in HSTS preload submission (hard to reverse)" \
     "# SCRIPT_ALLOW=example.com             — additional CSP script-src domains (comma-separated)" \
+    "# FRAME_ALLOW=calendar.example.com     — services that an Embed block may show in a frame (comma-separated)" \
     "# PAGE_SETS: the lists and pages that Anglesite added to this site. It adds each one only once." \
     "PAGE_SETS=blog" \
     > "$TARGET/.site-config"

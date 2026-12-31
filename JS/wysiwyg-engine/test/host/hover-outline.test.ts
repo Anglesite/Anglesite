@@ -151,4 +151,16 @@ describe("hover outline (#1957)", () => {
     mouseOver(first);
     expect(first.classList.contains(HOVER_CLASS)).toBe(false);
   });
+
+  it("gives a click on another site's frame to its block while the editor is on (#2944)", () => {
+    document.body.innerHTML =
+      `<figure data-anglesite-block-id="b1"><iframe id="service"></iframe></figure><iframe id="other"></iframe>`;
+    const engine = new WysiwygEngine(emptyModel(), stubTransport());
+    const pointer = (id: string) => getComputedStyle(document.getElementById(id)!).pointerEvents;
+    const dispose = renderHoverOutline(engine);
+    expect(pointer("service")).toBe("none");
+    expect(pointer("other")).not.toBe("none");
+    dispose();
+    expect(pointer("service")).not.toBe("none");
+  });
 });

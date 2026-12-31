@@ -72,6 +72,13 @@ test("CSP covering all configured domains passes", () => {
   assert.deepEqual(checkHeaders(GOOD, "SCRIPT_ALLOW=js.stripe.com"), []);
 });
 
+test("a FRAME_ALLOW host that the CSP misses is an error (#2944)", () => {
+  const issues = checkHeaders(GOOD, "FRAME_ALLOW=calendar.example.com");
+  assert.equal(issues.length, 1);
+  assert.match(issues[0].message, /calendar\.example\.com/);
+  assert.deepEqual(checkHeaders(buildHeaders("FRAME_ALLOW=calendar.example.com"), "FRAME_ALLOW=calendar.example.com"), []);
+});
+
 test("no SCRIPT_ALLOW: a present CSP passes", () => {
   assert.deepEqual(checkHeaders(GOOD, ""), []);
 });

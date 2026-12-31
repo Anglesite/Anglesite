@@ -98,6 +98,12 @@ mutate regated "s#outputs.swiftMacTsan == 'true'#outputs.swift == 'true'#" \
 mutate lost-input "s#\(matches_outside_app 'Package.swift' 'Package.resolved' 'project.yml' 'Sources/\*\*' \)'Tests/\*\*' \(.*swiftMacTsan=true\)#\1\2#" \
   && expect_fail lost-input "the swiftMacTsan path group (job 'concurrency-tsan') no longer lists Tests/**"
 
+# build-test stands in for xcode27-compile, so it must run every script that the other one runs.
+# Listing the script in both path groups does not make that so.
+app_docc='run: swift package generate-documentation --target AnglesiteAppCore --warnings-as-errors'
+mutate uncovered "s#$app_docc#run: scripts/app-only.sh#; s#'scripts/ci-swift-packages.sh'#& 'scripts/app-only.sh'#" \
+  && expect_fail uncovered "job 'xcode27-compile' uses scripts/app-only.sh, which 'build-test' does not"
+
 if [ "$failures" -gt 0 ]; then
   echo "$failures check-ci-path-filters test(s) failed." >&2
   exit 1
