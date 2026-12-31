@@ -84,6 +84,10 @@ public actor CloudflareOAuthRefreshCoordinator {
     /// again while Settings says "Not connected", and after a new sign-in it would put the old one
     /// back.
     private var generation = 0
+    /// Whether the last refresh got no usable answer, so the stored sign-in can still be good. Most
+    /// features read only "no token" (``CloudflareAPICredentials/resolve(secretStore:diagnosticSource:surfaceOAuthReadErrors:)``),
+    /// and this tells them that a new sign-in isn't the way on.
+    public private(set) var lastRefreshHadNoAnswer = false
 
     public init() {}
 
@@ -92,6 +96,7 @@ public actor CloudflareOAuthRefreshCoordinator {
     /// as a failed refresh does.
     public func signOut(_ clear: @Sendable () throws -> Void) throws {
         generation += 1
+        lastRefreshHadNoAnswer = false
         try clear()
     }
 
@@ -103,6 +108,7 @@ public actor CloudflareOAuthRefreshCoordinator {
     /// which is how Sign Out repairs it.
     public func signIn(_ credential: CloudflareOAuthCredential, in secretStore: any SecretStore) throws {
         generation += 1
+        lastRefreshHadNoAnswer = false
         do {
             try secretStore.writeCloudflareOAuthCredential(credential)
         } catch {
@@ -156,6 +162,13 @@ public actor CloudflareOAuthRefreshCoordinator {
         }
         inFlight = task
         defer { inFlight = nil }
-        return try await task.value
+        do {
+            let token = try await task.value
+            lastRefreshHadNoAnswer = false
+            return token
+        } catch {
+            if case CloudflareOAuthError.refreshUnavailable = error { lastRefreshHadNoAnswer = true }
+            throw error
+        }
     }
 }

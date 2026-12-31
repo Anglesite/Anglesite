@@ -133,13 +133,18 @@ struct CloudflareOAuthTokenSourceTests {
             accessToken: "old-tok", refreshToken: "old-refresh", expiresAt: epoch.addingTimeInterval(-1),
             tokenEndpoint: endpoint)
         try store.writeCloudflareOAuthCredential(original)
+        let coordinator = CloudflareOAuthRefreshCoordinator()
         let source = CloudflareOAuthTokenSource(
             secretStore: store,
             refresh: { _, _ in throw CloudflareOAuthError.refreshUnavailable("offline") },
             now: { self.epoch },
-            coordinator: CloudflareOAuthRefreshCoordinator())
+            coordinator: coordinator)
         await #expect(throws: CloudflareOAuthError.refreshUnavailable("offline")) { try await source.resolve() }
         #expect(try store.readCloudflareOAuthCredential() == original)
+        #expect(await coordinator.lastRefreshHadNoAnswer)
+
+        try await coordinator.signIn(original, in: store)
+        #expect(await !coordinator.lastRefreshHadNoAnswer)
     }
 
     /// Records calls and blocks each one on a continuation until released, so a test can force

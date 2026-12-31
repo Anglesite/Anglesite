@@ -1521,6 +1521,9 @@
     "Anglesite couldn't publish your site to GitHub." : {
 
     },
+    "Anglesite couldn't reach Cloudflare to check your sign-in. Check your internet connection, then try again." : {
+
+    },
     "Anglesite couldn't reach Cloudflare to look for your EmDash sites. Your EmDash sites are unchanged. Try again in a moment." : {
 
     },

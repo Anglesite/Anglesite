@@ -41,16 +41,19 @@ struct CloudflareSignInPrompt: View {
     /// What the feature shows now, `nil` for no failure.
     let message: String?
     var opensByItself = true
-    /// Does what the owner asked for again.
+    /// Does what the owner asked for again. Also runs for Try Again, when Cloudflare didn't answer.
     let onSignedIn: () -> Void
 
+    /// The stored sign-in couldn't be renewed for want of an answer, so a new one can't help now.
+    @State private var isUnreachable = false
     @State private var signIn = CloudflareSettingsSignInModel(isInSettings: false)
 
     var body: some View {
         if CloudflareSignInNeed.isNamed(in: message) {
-            Button("Sign In to Cloudflare…") { present() }
+            content
                 .task(id: message) {
-                    if opensByItself, CloudflareSignInNeed.mayOpenByItself() { present() }
+                    isUnreachable = await CloudflareOAuthRefreshCoordinator.shared.lastRefreshHadNoAnswer
+                    if opensByItself, !isUnreachable, CloudflareSignInNeed.mayOpenByItself() { present() }
                 }
                 // Every way the sheet closes ends the sign-in.
                 .sheet(isPresented: $signIn.isPresented, onDismiss: {
@@ -65,6 +68,20 @@ struct CloudflareSignInPrompt: View {
                         onSignIn: { signIn.begin() },
                         onCancel: { signIn.cancel() })
                 }
+        }
+    }
+
+    @ViewBuilder
+    private var content: some View {
+        if isUnreachable {
+            VStack(alignment: .leading, spacing: 6) {
+                Text("Anglesite couldn't reach Cloudflare to check your sign-in. Check your internet connection, then try again.")
+                    .font(.callout)
+                    .fixedSize(horizontal: false, vertical: true)
+                Button("Try Again", action: onSignedIn)
+            }
+        } else {
+            Button("Sign In to Cloudflare…") { present() }
         }
     }
 
