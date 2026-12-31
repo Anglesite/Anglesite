@@ -18,6 +18,11 @@ public enum WYSIWYGPropEditorKind: String, Codable, Equatable, Sendable {
     /// A file the owner chooses (#2366): a **Choose…** button and the current file's name. Which
     /// files, and where the copy goes, comes from the descriptor's `fileKind`.
     case file
+    /// The address of another company's service (#2944): the owner pastes an address or an embed code,
+    /// and allows the service once for the site.
+    case embedAddress
+    /// When that service loads: as the visitor scrolls to it, or after they press a button.
+    case embedLoading
 }
 
 /// One editable prop on a block kind, and how to render/commit it. `enumOptions` is only
@@ -25,7 +30,8 @@ public enum WYSIWYGPropEditorKind: String, Codable, Equatable, Sendable {
 /// `fileKind` is only meaningful for `.file` — which files the owner may choose for it.
 /// `defaultValue` is what the component uses while the prop isn't set, so that a pop-up button shows
 /// the real choice and not an empty one. `readableOn` is only meaningful for `.themeColor`: the name
-/// of the prop that holds the color behind this one, for the contrast notice.
+/// of the prop that holds the color behind this one, for the contrast notice. `step` is only meaningful
+/// for `.number`: how much one press of the stepper changes it.
 public struct WYSIWYGPropDescriptor: Codable, Equatable, Sendable {
     public let name: String
     public let label: String
@@ -34,10 +40,12 @@ public struct WYSIWYGPropDescriptor: Codable, Equatable, Sendable {
     public let fileKind: WYSIWYGMediaFileKind?
     public let defaultValue: String?
     public let readableOn: String?
+    public let step: Double?
 
     public init(
         name: String, label: String, kind: WYSIWYGPropEditorKind, enumOptions: [String] = [],
-        fileKind: WYSIWYGMediaFileKind? = nil, defaultValue: String? = nil, readableOn: String? = nil
+        fileKind: WYSIWYGMediaFileKind? = nil, defaultValue: String? = nil, readableOn: String? = nil,
+        step: Double? = nil
     ) {
         self.name = name
         self.label = label
@@ -46,6 +54,7 @@ public struct WYSIWYGPropDescriptor: Codable, Equatable, Sendable {
         self.fileKind = fileKind
         self.defaultValue = defaultValue
         self.readableOn = readableOn
+        self.step = step
     }
 
     /// A `.file` prop that takes files of `fileKind`.

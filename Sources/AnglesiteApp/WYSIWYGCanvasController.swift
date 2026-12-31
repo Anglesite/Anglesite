@@ -161,6 +161,16 @@ final class WYSIWYGCanvasController {
         }
     }
 
+    // MARK: - Embeds (#2944)
+
+    // Kept here and not in the inspector's model, which is made again when the block's address changes
+    // and when the owner selects another block.
+
+    /// Addresses whose service said that other sites can't show the page.
+    var refusedEmbedAddresses: Set<String> = []
+    /// What the owner pasted in a block and the page doesn't have yet.
+    var pendingEmbeds: [BlockId: PendingEmbed] = [:]
+
     // MARK: - Media files (#2366)
 
     /// The open site's `Source/` directory, for ``reconcileMedia()`` and ``commitMedia(_:)``. Set by
