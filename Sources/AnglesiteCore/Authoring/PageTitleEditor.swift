@@ -1,7 +1,7 @@
 import Foundation
 
 /// Rewrites a page/post's *title* in place — frontmatter `title:` for markdown-family files,
-/// the first `title="…"`/`title='…'` attribute for `.astro`/`.html`. Pure and I/O-free so the
+/// the first `title="…"`, `title='…'` or `title={"…"}` attribute for `.astro`/`.html`. Pure and I/O-free so the
 /// transform is fully unit-testable; `NavigatorRenameService` owns the disk + git side.
 ///
 /// `.astro` files use a JavaScript component script between `---` fences (NOT YAML), so we never
@@ -39,7 +39,7 @@ public enum PageTitleEditor {
 
         let ext = fileExtension.lowercased()
         if markdownExts.contains(ext) { return .success(rewriteMarkdown(contents, title: trimmed)) }
-        if attributeExts.contains(ext) { return rewriteAttribute(contents, title: trimmed) }
+        if attributeExts.contains(ext) { return rewriteAttribute(contents, isAstro: ext == "astro", title: trimmed) }
         // Unknown extension: nowhere defined to write a title.
         return .failure(.noEditableLocation)
     }
@@ -87,20 +87,35 @@ public enum PageTitleEditor {
 
     // MARK: - Attribute (astro / html)
 
-    /// Port of `ContentScanner.titleAttrRegex` — the first `title="…"` or `title='…'`.
-    private static var titleAttrRegex: Regex<(Substring, Substring?, Substring?)> {
-        #/\btitle\s*=\s*(?:"([^"]*)"|'([^']*)')/#.matchingSemantics(.unicodeScalar)
+    /// The first `title` attribute: its place, its text, and the quote around it. An `.astro` page can
+    /// have it as `title={"…"}`, which `ContentScaffold.componentProp` writes.
+    struct TitleAttribute {
+        let range: Range<String.Index>
+        /// The text between the quotes as it is in the file, or the expression's own string.
+        let text: String
+        /// `nil` for an expression.
+        let quote: Character?
     }
 
-    private static func rewriteAttribute(_ contents: String, title: String) -> Result<String, RewriteError> {
-        guard let match = contents.firstMatch(of: titleAttrRegex) else {
-            return .failure(.noEditableLocation)
-        }
-        // Which capture group matched tells us the delimiter: group 1 = ", group 2 = '.
-        let usesDouble = match.output.1 != nil
-        let delimiter: Character = usesDouble ? "\"" : "'"
-        let replacement = "title=\(delimiter)\(attrEscaped(title, delimiter: delimiter))\(delimiter)"
-        return .success(contents.replacingCharacters(in: match.range, with: replacement))
+    static func titleAttribute(in contents: String) -> TitleAttribute? {
+        let regex = #/\btitle\s*=\s*(?:"([^"]*)"|'([^']*)'|\{\s*("(?:[^"\\]|\\.)*")\s*\})/#.matchingSemantics(.unicodeScalar)
+        guard let match = contents.firstMatch(of: regex) else { return nil }
+        if let text = match.output.1 { return TitleAttribute(range: match.range, text: String(text), quote: "\"") }
+        if let text = match.output.2 { return TitleAttribute(range: match.range, text: String(text), quote: "'") }
+        let string = match.output.3.map(String.init) ?? "\"\""
+        let text = (try? JSONDecoder().decode(String.self, from: Data(string.utf8))) ?? String(string.dropFirst().dropLast())
+        return TitleAttribute(range: match.range, text: text, quote: nil)
+    }
+
+    private static func rewriteAttribute(_ contents: String, isAstro: Bool, title: String) -> Result<String, RewriteError> {
+        guard let old = titleAttribute(in: contents) else { return .failure(.noEditableLocation) }
+        let quote = old.quote ?? "\""
+        // Astro gives a component the characters between the quotes as they are, so there an entity
+        // would show on the page.
+        let new = isAstro
+            ? ContentScaffold.componentProp("title", title, quote: quote)
+            : "title=\(quote)\(attrEscaped(title, delimiter: quote))\(quote)"
+        return .success(contents.replacingCharacters(in: old.range, with: new))
     }
 
     /// HTML-attribute-escape: always `&` and `<`/`>`, plus the active quote delimiter.

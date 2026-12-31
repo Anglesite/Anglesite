@@ -321,6 +321,15 @@
     "%lld effects found" : {
 
     },
+    "1900 to 1979" : {
+      "comment" : "Theme chooser: the heading over themes that look like the years from 1900 to 1979."
+    },
+    "1980s and 1990s" : {
+      "comment" : "Theme chooser: the heading over themes that look like the 1980s and the 1990s."
+    },
+    "2000s" : {
+      "comment" : "Theme chooser: the heading over themes that look like the years from 2000 to 2009."
+    },
     "404: No problems found…" : {
       "comment" : "Joke: the web’s “404 Not Found” error."
     },
@@ -5572,6 +5581,9 @@
     "MCP port" : {
 
     },
+    "Moods" : {
+      "comment" : "Theme chooser: the heading over themes that give a feeling more than a time, such as Goth."
+    },
     "More Formal" : {
       "comment" : "Block editor: suggests the selected text in a more formal tone."
     },
@@ -6343,6 +6355,9 @@
     "Open Cloudflare Domains" : {
 
     },
+    "Open Cloudflare's transfer page" : {
+
+    },
     "Open Community Anyway" : {
 
     },
@@ -6681,6 +6696,9 @@
 
     },
     "Photos" : {
+
+    },
+    "Photos for New Sites" : {
 
     },
     "Physical goods" : {
@@ -8890,6 +8908,9 @@
     "The purchase may have gone through. Check the Domains page of your Cloudflare dashboard before you try again." : {
 
     },
+    "The photos are cropped and made smaller." : {
+
+    },
     "The record is still there." : {
 
     },
@@ -9971,6 +9992,9 @@
     "You can go back to your last 100 publishes." : {
 
     },
+    "You can leave the domain with the company you bought it from. If you'd rather pay Cloudflare each year, move it there after your site opens at this address. Cloudflare charges for the move, which usually adds one year, and gives no refunds." : {
+
+    },
     "You can still apply this design as it is." : {
 
     },
@@ -10327,6 +10351,9 @@
 
     },
     "Your site is published, but Anglesite couldn't turn off Markdown for Agents for %@. It may still be on. Publish again to retry." : {
+
+    },
+    "Your site is published, but it can't receive messages from visitors yet: Anglesite couldn't make the storage for them on Cloudflare. Sign in again in Settings ▸ Advanced, then publish again." : {
 
     },
     "Your site is showing the version from %@. New changes won't be published until you resume." : {

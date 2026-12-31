@@ -1,0 +1,295 @@
+/* Hippie: tie-dye, daisies and soft fat letters from 1969.
+   Website ▸ Apply a Theme… replaces this file, so put your own rules in global.css.
+
+   Colors, fonts and sizes are the values in global.css, and light and dark mode come with them. The
+   first line below makes each rule stronger than the same one in global.css or in a component. */
+:root:root body {
+  --look-sun: oklch(from var(--color-accent) 0.85 0.17 calc(h + 45));
+  --look-field: color-mix(in oklab, var(--look-sun) 44%, var(--color-background));
+  --look-rainbow: linear-gradient(#e8351e 0 20%, #f58a12 0 40%, #ffc21a 0 60%, #5fae3a 0 80%, #1b9aa8 0);
+  --look-gutter: max(var(--spacing-unit) * 6, 50vw - var(--content-width, 72rem) / 2 + var(--spacing-unit) * 6);
+  overflow-x: clip;
+  padding-block-start: 1.25rem;
+  background: var(--look-rainbow) top / 100% 1.25rem no-repeat;
+
+  @media (prefers-color-scheme: dark) {
+    --look-field: color-mix(in oklab, var(--color-link) 12%, var(--color-background));
+  }
+
+  h1,
+  h2,
+  h3 {
+    font-weight: 400;
+    text-wrap: balance;
+  }
+
+  /* A long word, such as "Photographers", fits on a small phone. */
+  h1 {
+    font-size: min(var(--font-size-h1, 2em), calc((100vw - 4rem) / 8.4));
+    overflow-wrap: break-word;
+    color: var(--color-accent);
+    line-height: 1.02;
+  }
+
+  h2 {
+    color: var(--color-link);
+  }
+
+  .site-header {
+    &::after {
+      content: none;
+    }
+
+    .site-header-inner .site-header-name {
+      font-weight: 400;
+      font-size: 1.7rem;
+    }
+
+    nav a {
+      color: var(--color-text);
+      font-family: var(--font-body);
+      font-weight: 700;
+    }
+  }
+
+  /* The sign on the wall becomes a tie-dye with daisies. */
+  .neon-sign {
+    height: clamp(15rem, 42vw, 26rem);
+    padding: 1.25rem 1rem;
+    background:
+      url("/images/theme/hippie.svg") center / contain no-repeat content-box,
+      var(--look-field);
+
+    svg {
+      display: none;
+    }
+
+    &::after {
+      content: none;
+    }
+    border-radius: 0 0 50% 50% / 0 0 4rem 4rem;
+  }
+
+  .neon-sign + .hero {
+    padding-block-start: 2.5rem;
+  }
+
+  main:has(> .hero:first-child > .hero-image) {
+    padding-block-start: 0;
+  }
+
+  .hero:has(> .hero-image) {
+    width: 100vw;
+    margin-inline: calc(50% - 50vw);
+    padding: 2.5rem var(--look-gutter) 5rem;
+    background: var(--look-field);
+    border-radius: 0 0 50% 50% / 0 0 4rem 4rem;
+  }
+
+  .hero-text {
+    min-width: 0;
+  }
+
+  .hero-image {
+    overflow: clip;
+    justify-self: center;
+    width: min(100% - 4rem, 26rem);
+    margin-block: 2rem;
+    border-radius: 58% 42% 54% 46% / 46% 56% 44% 54%;
+    box-shadow:
+      0 0 0 0.6rem #ffc21a,
+      0 0 0 1.2rem #f58a12,
+      0 0 0 1.8rem #e8351e;
+
+    img {
+      aspect-ratio: 1.08;
+      border-radius: 0;
+    }
+  }
+
+  .hero-image:not(:where(.true-colors, .true-colors *, :has(.true-colors))) {
+    img {
+      filter: saturate(1.6) sepia(0.25) contrast(1.05);
+
+      @media (prefers-color-scheme: dark) {
+        filter: saturate(1.45) sepia(0.2) brightness(0.88);
+      }
+    }
+  }
+
+  :is(.card, .embed-card, .blog-posts li) {
+    border: 3px solid var(--color-link);
+    border-radius: 2.9rem 1.25rem 3.25rem 1.5rem / 1.9rem 3.1rem 1.6rem 2.9rem;
+  }
+
+  .card {
+    padding: 1.75rem;
+    overflow: clip;
+
+    &:nth-child(2n) {
+      border-color: var(--look-sun);
+      border-radius: 1.25rem 3.1rem 1.5rem 2.9rem / 3.1rem 1.6rem 2.9rem 1.9rem;
+    }
+
+    &:nth-child(3n) {
+      border-color: var(--color-accent);
+    }
+  }
+
+  .card-image {
+    inline-size: calc(100% + 3.5rem);
+    max-inline-size: none;
+    margin: -1.75rem -1.75rem 0;
+    aspect-ratio: 16 / 9;
+    object-fit: cover;
+  }
+
+  .card--link:has(.card-link:focus-visible) {
+    outline-offset: -4px;
+  }
+
+  /* A small daisy stands before the name of a card. */
+  .card-title::before {
+    --look-petal: var(--color-accent) 0 17%, transparent 19%;
+    content: "";
+    display: inline-block;
+    width: 1.6rem;
+    height: 1.6rem;
+    margin-inline-end: 0.6rem;
+    vertical-align: -0.3rem;
+    background:
+      radial-gradient(circle, var(--look-sun) 0 24%, transparent 26%),
+      radial-gradient(circle at 50% 14%, var(--look-petal)), radial-gradient(circle at 84% 34%, var(--look-petal)),
+      radial-gradient(circle at 74% 78%, var(--look-petal)), radial-gradient(circle at 26% 78%, var(--look-petal)),
+      radial-gradient(circle at 16% 34%, var(--look-petal));
+  }
+
+  .under-construction img {
+    border-radius: 1.5rem;
+  }
+
+  .call-to-action {
+    padding: 2.25rem clamp(1.6rem, 6vw, 4rem);
+    border-radius: 4.4rem 1.9rem 5rem 2.1rem / 2.9rem 4.75rem 2.5rem 4.4rem;
+    background: var(--look-field);
+  }
+
+  :is(.button, .booking-button, .buy-button, .paddle-checkout-button, .newsletter-form button, .contact-form button) {
+    padding: 0.9rem 1.75rem;
+    border: 0;
+    border-radius: 1.9rem 1.25rem 2.1rem 1.1rem / 1.4rem 1.9rem 1.25rem 1.9rem;
+    background: var(--color-link);
+    color: var(--color-background);
+    font: 700 1rem var(--font-body);
+    text-decoration: none;
+    cursor: pointer;
+  }
+
+  :is(.site-identity, .site-rights) {
+    width: 100%;
+    max-width: var(--content-width, 72rem);
+    margin-inline: auto;
+    padding: 1.25rem calc(var(--spacing-unit) * 6);
+    color: var(--color-text-muted);
+  }
+
+  main + :is(.site-identity, .site-rights) {
+    max-width: none;
+    padding: 2.5rem var(--look-gutter) 1.25rem;
+    background: var(--look-rainbow) top / 100% 1.25rem no-repeat;
+  }
+
+  /* On a wide window, the page is a concert poster: all is in the middle, and the picture is in the sun. */
+  @media (min-width: 56.25rem) {
+    .site-header .site-header-inner {
+      flex-direction: column;
+      gap: 0;
+
+      .site-header-name {
+        font-size: 2.6rem;
+      }
+    }
+
+    .site-header nav {
+      column-gap: 2.4rem;
+    }
+
+    .hero:has(> .hero-image) {
+      grid-template-columns: minmax(0, 1fr);
+      text-align: center;
+
+      p {
+        margin-inline: auto;
+      }
+    }
+
+    .hero-text > h1 {
+      max-width: 16ch;
+      margin-inline: auto;
+    }
+
+    .hero-text > .actions {
+      justify-content: center;
+    }
+
+    .hero-image {
+      margin-block: 4rem 1.5rem;
+      border-radius: 50%;
+      box-shadow:
+        0 0 0 0.75rem #ffc21a,
+        0 0 0 1.6rem #f58a12,
+        0 0 0 2.5rem #e8351e,
+        0 0 0 3.4rem #1b9aa8;
+
+      img {
+        aspect-ratio: 1;
+      }
+    }
+
+    .card-grid {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 1.6rem;
+    }
+
+    .card-grid > .card:last-child:nth-child(odd) {
+      grid-column: 1 / -1;
+    }
+
+    .card-grid {
+      max-width: 58rem;
+      margin-inline: auto;
+      text-align: center;
+
+      > .card {
+        display: flex;
+        flex-direction: column;
+        align-items: stretch;
+        gap: 0.5rem;
+      }
+    }
+
+    .section > :is(h2, p) {
+      margin-inline: auto;
+      text-align: center;
+    }
+
+    .section > .contact-form {
+      margin-inline: auto;
+    }
+
+    dl.visit {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: center;
+    }
+
+    :is(.call-to-action) {
+      text-align: center;
+
+      > * {
+        justify-content: center;
+        margin-inline: auto;
+      }
+    }
+  }
+}

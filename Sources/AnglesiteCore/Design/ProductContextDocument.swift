@@ -36,7 +36,7 @@ public enum ProductContextDocument {
 
         var purposeLines: [String] = []
         if let businessType, !businessType.isEmpty {
-            purposeLines.append("This is the website of a \(businessType).")
+            purposeLines.append("Kind of website: \(businessType).")
         }
         if let siteType, !siteType.isEmpty {
             purposeLines.append("Site type: \(siteType).")

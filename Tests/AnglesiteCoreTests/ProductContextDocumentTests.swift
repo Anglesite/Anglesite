@@ -22,7 +22,7 @@ import Testing
             displayName: "Oat & Ember", businessType: "bakery", siteType: "business", audienceAndIntentNotes: []
         )
         #expect(md.contains("## Purpose"))
-        #expect(md.contains("website of a bakery"))
+        #expect(md.contains("Kind of website: bakery"))
         #expect(md.contains("Site type: business"))
         #expect(md.contains("Oat & Ember"))
     }

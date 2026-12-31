@@ -73,6 +73,9 @@ public struct PublishSequence: Sendable {
         public let result: DeployCommand.Result
         /// How the custom domain came out, `nil` when the publish didn't get that far (#1077).
         public let domainAttach: CustomDomainAttachCommand.Result?
+        /// Whether the site is online without Inbox Capture, because Cloudflare didn't make the storage
+        /// for its messages. The next publish tries again.
+        public let inboxStorageFailed: Bool
         /// The catalog and the Workers this publish used, for the offer to take over a Worker (#2685).
         public let catalog: [WorkerDescriptor]
         public let activeWorkerIDs: Set<String>
@@ -214,7 +217,8 @@ public struct PublishSequence: Sendable {
 
         let siteSecrets: any SecretStore = site.ownerIsPresent ? secrets : secrets.withoutUserInteraction
         let cloudflareTarget = target as? CloudflareDeployTarget
-        let domainAttach = LastDomainAttach()
+        let domainAttach = Kept<CustomDomainAttachCommand.Result?>(nil)
+        let inboxStorageFailed = Kept(false)
         let provisioned = await provisionCommand(for: cloudflareTarget, executor: executor, secrets: siteSecrets)
             .provision(
                 siteID: site.id,
@@ -237,6 +241,7 @@ public struct PublishSequence: Sendable {
                 onPreflight: observers.onPreflight,
                 onDomainAttach: { domainAttach.set($0) },
                 onMarkdownForAgents: observers.onMarkdownForAgents,
+                onInboxStorageFailed: { inboxStorageFailed.set(true) },
                 onProgress: observers.onProgress,
                 publishOrigin: site.origin)
 
@@ -257,6 +262,7 @@ public struct PublishSequence: Sendable {
 
         return .finished(Published(
             result: provisioned.asDeployCommandResult, domainAttach: domainAttach.value,
+            inboxStorageFailed: inboxStorageFailed.value,
             catalog: catalog, activeWorkerIDs: plan.effectiveActiveIDs, cloudflareTarget: cloudflareTarget,
             site: site, details: details, websubProvisioned: websubProvisioned, activitypubProvisioned: hasActivityPub))
     }
@@ -435,9 +441,10 @@ public struct PublishSequence: Sendable {
     }
 }
 
-/// Keeps what the publish reported about the custom domain, until the publish returns.
-private final class LastDomainAttach: Sendable {
-    private let result = Mutex<CustomDomainAttachCommand.Result?>(nil)
-    var value: CustomDomainAttachCommand.Result? { result.withLock { $0 } }
-    func set(_ value: CustomDomainAttachCommand.Result) { result.withLock { $0 = value } }
+/// Keeps what the publish reported, until the publish returns.
+private final class Kept<Value: Sendable>: Sendable {
+    private let kept: Mutex<Value>
+    init(_ value: Value) { kept = Mutex(value) }
+    var value: Value { kept.withLock { $0 } }
+    func set(_ value: Value) { kept.withLock { $0 = value } }
 }

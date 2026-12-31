@@ -19,7 +19,7 @@ enum ThemeDescriptions {
         ("Cheerful 3D people for our startup", ["memphis"]),
         ("Frozen lake in the morning", ["glass"]),
         ("Una panadería de pueblo, cálida y sencilla", ["friendly"]),
-        ("Haunted mansion", ["neon", "formal"]),
+        ("Haunted mansion", ["neon", "formal", "goth"]),
         ("Plain HTML, I bring my own CSS", ["blank-css"]),
         ("Serious enough for a bank", ["formal", "structured"]),
     ]
@@ -207,6 +207,14 @@ struct ThemeFinderTests {
         }
         #expect(ThemeDescriptions.all.count == 16)
         #expect(missed.count <= 4, "missed: \(missed)")
+    }
+
+    @Test("everyday words don't lead to a style of one mood", arguments: [
+        "We take pride in our work", "A bakery in the heart of town", "Your dream home", "Raw food and juice",
+    ])
+    func everydayWords(_ text: String) async throws {
+        #expect(await (try Self.wordsOnly()).suggestion(for: text)?.theme.group != .moods)
+        #expect(await (try Self.wordsOnly()).suggestion(for: text)?.theme.id != "brutalism")
     }
 
     @Test("each question stays well inside the model's window")

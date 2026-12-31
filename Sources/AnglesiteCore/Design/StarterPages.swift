@@ -84,6 +84,9 @@ public struct StarterPages: Sendable, Equatable {
     struct Picture: Sendable, Equatable, Decodable {
         /// What the photo shows, for people who can't see it.
         let alt: String
+        /// The real place that people can recognize on the photo, such as a city hall. The owner's
+        /// note then asks for one of their own.
+        var shows: String?
         let title: String
         let author: String
         let license: String
@@ -227,16 +230,21 @@ public struct StarterPages: Sendable, Equatable {
                 throw DataError.unknownPage(action.page, page: page.id)
             }
         }
-        let pictures = templateDirectory.appendingPathComponent("\(picturesPath)/credits.json")
-        let credits = FileManager.default.fileExists(atPath: pictures.path)
-            ? try JSONDecoder().decode([String: Picture].self, from: Data(contentsOf: pictures)) : [:]
         return StarterPages(
-            kind: kind, pages: pages, items: own.items ?? [], events: own.events ?? [], picture: credits[kind])
+            kind: kind, pages: pages, items: own.items ?? [], events: own.events ?? [],
+            picture: try pictures(templateDirectory: templateDirectory)[kind])
     }
 
     /// The folder with a photo for each kind, relative to the template: `<kind>.avif`, and
     /// `credits.json`. A new site gets only its own.
     private static let picturesPath = "integrations/site-kinds/pictures"
+
+    /// The photo of each kind that has one, by the kind's id.
+    static func pictures(templateDirectory: URL) throws -> [String: Picture] {
+        let file = templateDirectory.appendingPathComponent("\(picturesPath)/credits.json")
+        guard FileManager.default.fileExists(atPath: file.path) else { return [:] }
+        return try JSONDecoder().decode([String: Picture].self, from: Data(contentsOf: file))
+    }
 
     /// The photo of a kind, relative to the template. A kind with no photo yet has no such file.
     public static func picturePath(kind: String) -> String { "\(picturesPath)/\(kind).avif" }
@@ -296,7 +304,10 @@ public struct StarterPages: Sendable, Equatable {
         let picture = withPicture ? picture : nil
         for page in pages.map({ $0.path == "/" ? $0.with(headline: headline, blurb: blurb) : $0 }) where !page.sections.isEmpty {
             files["src/pages/\(Self.fileName(of: page)).astro"] = render(page, picture: picture)
-            if let note = page.note { files["src/owner-notes/\(Self.fileName(of: page)).md"] = Self.render(note) }
+            if let note = page.note {
+                let place = page.path == "/" ? picture?.shows : nil
+                files["src/owner-notes/\(Self.fileName(of: page)).md"] = Self.render(note, place: place)
+            }
         }
         for (index, item) in items.enumerated() {
             files["src/content/items/\(Self.slug(item.name)).md"] = Self.render(item, order: index + 1)
@@ -407,10 +418,13 @@ public struct StarterPages: Sendable, Equatable {
         let imports = components.sorted().map { name in
             "import \(name) from \"../\(name == "BaseLayout" ? "layouts" : "components")/\(name).astro\";"
         }
+        // The form goes where the owner's Contact Form settings say, as on that integration's page.
+        let config = components.contains("ContactForm")
+            ? ["import { readConfig, asContactProvider } from \"../../scripts/config\";"] : []
         let marker = page.path == "/" ? ["// anglesite:imports — integration component imports are injected here on setup"] : []
         return """
             ---
-            \((imports + marker).joined(separator: "\n"))
+            \((imports + config + marker).joined(separator: "\n"))
             ---
 
             <BaseLayout \(ContentScaffold.componentProp("title", page.title)) \(ContentScaffold.componentProp("description", page.description))>
@@ -462,7 +476,14 @@ public struct StarterPages: Sendable, Equatable {
             return (block(#"class="section" data-section="hours""#, ["<h2>\(Self.markup(heading))</h2>", "<VisitDetails />"]), "VisitDetails")
         case .form(let heading, let text, let button):
             return (block(#"class="section" data-section="form""#, ["<h2>\(Self.markup(heading))</h2>"] + paragraphs(text)
-                + ["<ContactForm provider=\"cloudflare\" \(ContentScaffold.componentProp("buttonText", button)) />"]), "ContactForm")
+                + ["""
+                    <ContactForm
+                      provider={asContactProvider(readConfig("CONTACT_PROVIDER"))}
+                      formEndpoint={readConfig("CONTACT_FORM_ENDPOINT")}
+                      email={readConfig("CONTACT_EMAIL")}
+                      \(ContentScaffold.componentProp("buttonText", button))
+                    />
+                    """]), "ContactForm")
         }
     }
 
@@ -478,8 +499,9 @@ public struct StarterPages: Sendable, Equatable {
         return ["<p class=\"actions\">\(links.joined(separator: " "))</p>"]
     }
 
-    private static func render(_ note: Note) -> String {
-        let items = note.items.map { "- **\($0.name)** \($0.text)" }
+    private static func render(_ note: Note, place: String?) -> String {
+        let photo = place.map { ["- **Change the photo** It shows \($0). Put one of your own place there before you publish."] } ?? []
+        let items = photo + note.items.map { "- **\($0.name)** \($0.text)" }
         return "---\ntitle: \(json(note.title))\n---\n\n" + items.joined(separator: "\n") + "\n"
     }
 

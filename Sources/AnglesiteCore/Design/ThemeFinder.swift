@@ -77,7 +77,7 @@ public struct ThemeFinder: Sendable {
         // The model is not asked about a look when there is none to see: it can answer all the same.
         let onlyColors = words.namesOnlyColors(text)
         var ids = onlyColors && current != nil ? [] : words.looks(in: text)
-        if let logo, text.isEmpty || onlyColors { ids = words.looks(for: logo) }
+        if let logo, text.isEmpty || onlyColors { ids = looks(for: logo) }
         let named = words.colors(in: text).map(\.hex)
         var colors = onlyColors ? named : logo?.colors ?? named
         var page = words.pages(in: text).first
@@ -136,6 +136,14 @@ public struct ThemeFinder: Sendable {
 
     /// Whether `text` names colors and nothing else, as "make it purple" does.
     func namesOnlyColors(_ text: String) -> Bool { words.namesOnlyColors(text) }
+
+    /// The themes closest to the logo's forms and colors. A style of one decade or mood comes after the
+    /// others: measured forms can't tell that a logo belongs there, but the model and the owner can.
+    private func looks(for logo: LogoLook) -> [String] {
+        let ids = words.looks(for: logo)
+        let styles = Set(themes.filter { [.century, .nineties, .millennium, .moods].contains($0.group) }.map(\.id))
+        return ids.filter { !styles.contains($0) } + ids.filter(styles.contains)
+    }
 
     // MARK: - The questions for the model
 

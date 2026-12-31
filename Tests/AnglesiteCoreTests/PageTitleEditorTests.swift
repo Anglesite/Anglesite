@@ -71,11 +71,28 @@ struct PageTitleEditorTests {
         #expect(out.contains("title: \"a\\\"b\\\\c\""))
     }
 
-    @Test("astro: HTML-escapes the title value, preserving quote style")
+    @Test("astro: the title has no entities, because a component would show them")
     func astroEscape() {
-        let out = ok(PageTitleEditor.rewrite(contents: "<a title=\"x\">", fileExtension: "astro", newTitle: "Tom & \"Jerry\" <b>"))
+        func title(_ new: String, in src: String = "<Layout title=\"x\">") -> String {
+            ok(PageTitleEditor.rewrite(contents: src, fileExtension: "astro", newTitle: new))
+        }
+        #expect(title("Tom & Co <b>") == "<Layout title=\"Tom & Co <b>\">")
+        #expect(title("Tom & \"Jerry\"") == "<Layout title='Tom & \"Jerry\"'>")
+        #expect(title("Joe's \"Best\" Blog") == #"<Layout title={"Joe's \"Best\" Blog"}>"#)
+        #expect(title("New", in: #"<Layout title={ "Joe's \"Best\" Blog" } lang="en">"#) == "<Layout title=\"New\" lang=\"en\">")
+        #expect(title("Joe's", in: "<Layout title='x'>") == "<Layout title=\"Joe's\">")
+    }
+
+    @Test("html: escapes the title value, preserving quote style")
+    func htmlEscape() {
+        let out = ok(PageTitleEditor.rewrite(contents: "<a title=\"x\">", fileExtension: "html", newTitle: "Tom & \"Jerry\" <b>"))
         // Double-quoted delimiter: escape &, <, and the " delimiter; ' may stay literal.
-        #expect(out.contains("title=\"Tom &amp; &quot;Jerry&quot; &lt;b&gt;\""))
+        #expect(out == "<a title=\"Tom &amp; &quot;Jerry&quot; &lt;b&gt;\">")
+    }
+
+    @Test("a title that is another value of a script stays", arguments: ["title={post.title}", "title={`Hi`}", "title={\"a\" + b}"])
+    func astroExpression(_ attribute: String) {
+        #expect(PageTitleEditor.rewrite(contents: "<L \(attribute) />", fileExtension: "astro", newTitle: "New") == .failure(.noEditableLocation))
     }
 
     // MARK: - Round-trip tests (Fix 1: Frontmatter.unquote decodes YAML escapes)

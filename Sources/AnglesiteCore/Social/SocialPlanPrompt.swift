@@ -35,10 +35,9 @@ public enum SocialPlanPrompt {
             .map { "- \($0.platform): \($0.postsPerWeek) posts this week (\($0.note))" }
             .joined(separator: "\n")
         let pillarFacts = pillars.map { "- \($0.name): \($0.detail)" }.joined(separator: "\n")
-        // Unlike `bio`/`pillars`, there's no preceding site name here for `businessDescription`'s
-        // ", a bakery," clause to attach to — that reads as if the calendar itself were the
-        // bakery. Use a "for a <type>" clause instead, which is grammatical with or without one.
-        let businessClause = businessType.map { " for a \($0)" } ?? ""
+        // Unlike `bio`/`pillars`, there's no site name here for `businessDescription` to follow. It
+        // would read as if the calendar itself were the bakery, so this clause names the website.
+        let businessClause = businessType.map { " for this kind of website: \($0)" } ?? ""
         return joined(preamble, """
         Plan week \(index + 1) of a social media calendar\(businessClause). \
         Create one entry per post, spread across the week, rotating through the pillars so no \
@@ -54,7 +53,7 @@ public enum SocialPlanPrompt {
 
     static func businessDescription(_ businessType: String?) -> String {
         guard let businessType, !businessType.isEmpty else { return "" }
-        return ", a \(businessType),"
+        return " (kind of website: \(businessType))"
     }
 
     static func joined(_ preamble: String?, _ body: String) -> String {

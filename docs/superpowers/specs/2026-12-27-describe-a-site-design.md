@@ -64,6 +64,8 @@ least 12.
   app keeps a copy in the temporary folder only, and the logo does not go into the site.
 - `LogoLook` measures the logo on the Mac with no model: its colors, round or straight forms, thin or
   heavy lines. `theme-words.json` says which forms go with each theme.
+- The measured forms suggest only the themes for any site. A style of one decade or mood comes from
+  the owner's words or from the model.
 - The suggested themes come first, and all the other themes come in the logo's colors too. A
   description next to a logo chooses the theme, and the logo gives the colors. Words that name only
   colors change the colors.

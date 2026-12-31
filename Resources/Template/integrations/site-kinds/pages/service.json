@@ -1,0 +1,212 @@
+{
+  "words": {
+    "services": "Services and Prices",
+    "see services": "See the prices",
+    "services line": "What we do, and what it costs.",
+    "services text": "Is it not on the list? Ask us.",
+    "some": "What we do",
+    "empty": "The list with prices is on its way.",
+    "safety heading": "First, stay safe",
+    "safety": "",
+    "book": "Get a Quote",
+    "go": "Ask for a quote",
+    "book line": "Tell us what you need.",
+    "ask": "What do you need?",
+    "button": "Send",
+    "contact": "Hours and Directions",
+    "contact line": "When we work, and how to reach us.",
+    "hours": "Hours and address",
+    "area": "Where we work",
+    "area text": "The list of towns will be here soon. Ask us about yours.",
+    "about": "There are people behind this work. You can meet them here soon.",
+    "about line": "The people who do the work."
+  },
+  "pages": [
+    {
+      "id": "home",
+      "path": "/",
+      "title": "{heading}",
+      "description": "{intro}",
+      "sections": [
+        {
+          "type": "hero",
+          "heading": "{heading}",
+          "text": ["{intro}"],
+          "actions": [
+            {"label": "{go}", "page": "book"},
+            {"label": "{see services}", "page": "services"}
+          ]
+        },
+        {"type": "text", "heading": "{safety heading}", "text": ["{safety}"]},
+        {"type": "items", "heading": "{some}", "limit": 3, "empty": "{empty}"},
+        {"type": "visit", "heading": "{hours}"}
+      ],
+      "note": {
+        "title": "Make it yours",
+        "items": [
+          {"name": "Name it", "text": "Choose **Website ▸ Website Settings…** and type the **Title**."},
+          {
+            "name": "Hours, address and phone",
+            "text": "They are in the same window, under **Business Details**. Visitors look for these first."
+          },
+          {
+            "name": "Replace the samples",
+            "text": "Click one in the sidebar and change it. Visitors see it when you turn off **Draft**."
+          },
+          {"name": "Use your own words", "text": "Click the headline and type."}
+        ]
+      }
+    },
+    {
+      "id": "services",
+      "path": "/services/",
+      "label": "{services}",
+      "title": "{services}",
+      "description": "{services line}",
+      "sections": [
+        {"type": "intro", "heading": "{services}", "text": ["{services text}"]},
+        {"type": "items", "empty": "{empty}"}
+      ],
+      "note": {
+        "title": "Prices bring calls",
+        "items": [
+          {
+            "name": "Add one",
+            "text": "Choose **Page ▸ New Item…**. Give it a name and a price. \"From $90\" is a price too."
+          },
+          {
+            "name": "Replace the samples",
+            "text": "Click one in the sidebar and change it. Visitors see it when you turn off **Draft**."
+          },
+          {"name": "Answer what people ask", "text": "{questions} Write the answers on this page."}
+        ]
+      }
+    },
+    {
+      "id": "book",
+      "path": "/ask/",
+      "label": "{book}",
+      "title": "{book}",
+      "description": "{book line}",
+      "sections": [
+        {"type": "intro", "heading": "{book}", "text": ["Write to us with the form. We answer you."]},
+        {"type": "form", "heading": "{ask}", "text": ["{ask line}"], "button": "{button}"}
+      ],
+      "note": {
+        "title": "Make it easy to ask",
+        "items": [
+          {
+            "name": "The form",
+            "text": "Your site receives the messages on Cloudflare, free. It works after the first publish. Anglesite then keeps them in the site's folder and in its history."
+          },
+          {"name": "Say when you answer", "text": "Write only the time that you can keep."},
+          {
+            "name": "With a calendar",
+            "text": "Do you use a service for bookings? Choose **Website ▸ Add Integration…**. It makes the page **/book**. Link to it from here, and delete the form."
+          }
+        ]
+      }
+    },
+    {
+      "id": "contact",
+      "path": "/contact/",
+      "label": "{contact}",
+      "title": "{contact}",
+      "description": "{contact line}",
+      "sections": [
+        {"type": "intro", "heading": "{contact}", "text": []},
+        {"type": "text", "heading": "{safety heading}", "text": ["{safety}"]},
+        {"type": "visit", "heading": "{hours}"}
+      ],
+      "note": {
+        "title": "Help people reach you",
+        "items": [
+          {
+            "name": "Hours, address and phone",
+            "text": "Choose **Website ▸ Website Settings…** and fill in **Business Details** once. This page and the home page use them."
+          },
+          {"name": "Directions", "text": "The link opens in Apple Maps. Your site loads no map from another company."}
+        ]
+      }
+    },
+    {
+      "id": "about",
+      "path": "/about/",
+      "label": "About",
+      "title": "About",
+      "description": "{about line}",
+      "sections": [{"type": "intro", "heading": "About", "text": ["{about}"]}],
+      "note": {
+        "title": "Why people trust you",
+        "items": [
+          {"name": "Who", "text": "Give names and photos of the people who come to the door."},
+          {"name": "License", "text": "Does your work need one? Show its number. In many places the law asks for it."},
+          {"name": "Insurance", "text": "Say that you have it, if you do."}
+        ]
+      }
+    }
+  ],
+  "extras": {
+    "area": {
+      "id": "contact",
+      "path": "/contact/",
+      "label": "{contact}",
+      "title": "{contact}",
+      "description": "{contact line}",
+      "sections": [
+        {"type": "intro", "heading": "{contact}", "text": []},
+        {"type": "text", "heading": "{safety heading}", "text": ["{safety}"]},
+        {"type": "visit", "heading": "{hours}"},
+        {"type": "text", "heading": "{area}", "text": ["{area text}"]}
+      ],
+      "note": {
+        "title": "Help people reach you",
+        "items": [
+          {
+            "name": "Hours, address and phone",
+            "text": "Choose **Website ▸ Website Settings…** and fill in **Business Details** once. This page and the home page use them."
+          },
+          {
+            "name": "Where you work",
+            "text": "Name each town. People search for them. Do you work from home? Leave the street out."
+          }
+        ]
+      }
+    },
+    "call-first": {
+      "id": "home",
+      "path": "/",
+      "title": "{heading}",
+      "description": "{intro}",
+      "sections": [
+        {
+          "type": "hero",
+          "heading": "{heading}",
+          "text": ["{intro}"],
+          "actions": [
+            {"label": "{go}", "page": "contact"},
+            {"label": "{see services}", "page": "services"}
+          ]
+        },
+        {"type": "text", "heading": "{safety heading}", "text": ["{safety}"]},
+        {"type": "items", "heading": "{some}", "limit": 3, "empty": "{empty}"},
+        {"type": "visit", "heading": "{hours}"}
+      ],
+      "note": {
+        "title": "Make it yours",
+        "items": [
+          {"name": "Name it", "text": "Choose **Website ▸ Website Settings…** and type the **Title**."},
+          {
+            "name": "Hours, address and phone",
+            "text": "They are in the same window, under **Business Details**. Visitors look for these first."
+          },
+          {
+            "name": "Replace the samples",
+            "text": "Click one in the sidebar and change it. Visitors see it when you turn off **Draft**."
+          },
+          {"name": "Use your own words", "text": "Click the headline and type."}
+        ]
+      }
+    }
+  }
+}

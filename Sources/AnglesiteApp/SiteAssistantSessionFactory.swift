@@ -77,6 +77,7 @@ enum SiteAssistantSessionFactory {
                         wysiwygBlockAccessProvider: wysiwygBlockAccess,
                         editReviewer: editReviewer,
                         themeCatalog: themeCatalog,
+                        helpBook: SiteHelpTopics.book(),
                         designInterviewFactory: designInterviewFactory
                     ),
                     index: knowledgeIndex,

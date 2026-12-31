@@ -571,4 +571,59 @@ private actor FakeRegistrations: RegistrarOperationsService {
         #expect(model.renewal?.isOn == true)
         #expect(model.renewal?.isChanging == false)
     }
+
+    // MARK: The link to Cloudflare's transfer page (#2783)
+
+    @Test func transferPageIsOfferedOnlyForADomainAtAnotherCompany() async throws {
+        let refused = RegistrarOperationError.cloudflare(.unauthorized)
+        // Registrar in the public record, the account's registration, the lookup error, offered?
+        let cases: [(String?, RegistrarRegistration?, RegistrarOperationError?, Bool)] = [
+            ("Namecheap", nil, nil, true),
+            ("Namecheap", nil, .noToken, true),
+            ("Namecheap", nil, refused, true),
+            // The public record can be older than a move that has finished.
+            ("Namecheap", registration(), nil, false),
+            ("CloudFlare, Inc.", registration(), nil, false),
+            // In another Cloudflare account.
+            ("CloudFlare, Inc.", nil, nil, false),
+            ("CloudFlare, Inc.", nil, .noToken, false),
+            // No registrar in the public record: only Cloudflare's own answer counts.
+            (nil, nil, nil, true),
+            (nil, nil, .noToken, false),
+            (nil, nil, refused, false),
+            (nil, registration(status: "expired"), nil, false),
+        ]
+        for (company, found, error, isOffered) in cases {
+            for expiresAt in [nil, "2027-08-13T04:00:00Z"] {
+                // A site of its own, because the sheet keeps the registrar it found in the site's files.
+                let (site, dir) = try makeSite()
+                defer { try? FileManager.default.removeItem(at: dir) }
+                let info: RDAPDomainInfo? = company == nil && expiresAt == nil
+                    ? nil : RDAPDomainInfo(registrar: company, expiresAt: expiresAt)
+                let model = ConnectDomainModel(
+                    rdap: FakeRDAPLookupService(result: info),
+                    registrar: FakeRegistrations(found, lookupError: error))
+                model.configure(site: site)
+                try DomainConfigStore(sourceDirectory: dir).save(
+                    DomainConfig(domain: .init(hostname: "example.com", choice: "transfer", attach: true)))
+                model.openSheet()
+                #expect(!model.canMoveToCloudflare)
+                await model.renewalLookupTask?.value
+                repeat { await Task.yield() } while model.isLookingUpRegistrarInfo
+
+                #expect(
+                    model.canMoveToCloudflare == isOffered,
+                    "\(String(describing: info)), \(String(describing: found)), \(String(describing: error))")
+
+                model.beginChangeDomain()
+                #expect(!model.canMoveToCloudflare)
+            }
+        }
+    }
+
+    /// The address in Cloudflare's own transfer guide, read on 2026-12-28.
+    @Test func transferPageAddress() {
+        #expect(ConnectDomainModel.cloudflareTransferDomainsURL.absoluteString
+            == "https://dash.cloudflare.com/?to=/:account/registrar/transfer")
+    }
 }

@@ -58,9 +58,13 @@ makes a blank site.
   Organization, and *Starfolio*, *Astro Cactus* and *AstroPaper* in Personal. Each card renders its
   committed `thumbnail.png`. A design has a look of its own, so the button reads **Create** and there is
   no theme step. Creating from one must produce a site whose homepage matches the thumbnail's layout.
-- **Theme step** — title **"Choose a Theme"**. The eight styles appear under three headings: **Digital**
-  (Cyberpunk, Glassmorphism), **Clean and clear** (Formal / Technical, Structured / Conceptual, Blank CSS)
-  and **Warm and lively** (3D Corporate Memphis, Friendly / Approachable, Playful / Expressive). Each card
+- **Theme step** — title **"Choose a Theme"**. The styles appear under headings: **Digital** (Cyberpunk,
+  Glassmorphism), **Clean and clear** (Formal / Technical, Structured / Conceptual, Blank CSS), **Warm and
+  lively** (3D Corporate Memphis, Friendly / Approachable, Playful / Expressive), **1900 to 1979** (Arts
+  and Crafts, Raygun Gothic, Atompunk, Space Age, Hippie, Brutalism), **1980s and 1990s** (Cassette
+  Futurism, Silicon Dreams, Global Village Coffeehouse, Old Web, Food Court), **2000s** (Y2K Futurism,
+  McBling, Frutiger Aero, Webcore) and **Moods** (Solarpunk, Dark Academia, Goth, Dreamcore, Weirdcore,
+  Liminal Space, Cutecore, Femboy). Each card
   is a picture of the theme's page with name + description; in dark mode it is the dark page. "Cyberpunk"
   is pre-selected. The search field keeps the themes that have each word in their name, description or
   purpose. The selected theme is always one of the results (search for "kids": Playful / Expressive is

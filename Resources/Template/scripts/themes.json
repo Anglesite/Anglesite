@@ -339,6 +339,1262 @@
     }
   },
   {
+    "id": "craftsman",
+    "displayName": "Arts and Crafts",
+    "description": "Oak, sage green and art glass, like a bungalow from 1910",
+    "bestFor": [
+      "woodworking",
+      "home-repair",
+      "history",
+      "1900s"
+    ],
+    "group": "century",
+    "thumbnail": "looks/thumbnails/craftsman.webp",
+    "thumbnailDark": "looks/thumbnails/craftsman-dark.webp",
+    "look": "looks/craftsman.css",
+    "fonts": [
+      {
+        "family": "Goudy Bookletter 1911",
+        "weight": "400 700",
+        "file": "public/fonts/GoudyBookletter1911.woff2",
+        "license": "public/fonts/GoudyBookletter1911-OFL.txt"
+      },
+      {
+        "family": "Sorts Mill Goudy",
+        "weight": "400",
+        "file": "public/fonts/SortsMillGoudy.woff2",
+        "license": "public/fonts/SortsMillGoudy-OFL.txt"
+      }
+    ],
+    "images": [
+      "public/images/theme/craftsman.svg"
+    ],
+    "vars": {
+      "color-primary": "#3f5a2e",
+      "color-accent": "#a8480f",
+      "color-background": "#f5ecd8",
+      "color-surface": "#fbf5e6",
+      "color-text": "#2e2013",
+      "color-text-muted": "#5f4a33",
+      "color-link-dark": "#b9cf94",
+      "dark-color-primary": "#b9cf94",
+      "dark-color-accent": "#f2a35e",
+      "dark-color-background": "#241910",
+      "dark-color-surface": "#33251a",
+      "dark-color-text": "#f6ead2",
+      "dark-color-text-muted": "#d3bf9d",
+      "font-heading": "'Goudy Bookletter 1911', Georgia, serif",
+      "font-body": "'Sorts Mill Goudy', Georgia, serif",
+      "radius-sm": "2px",
+      "radius-md": "2px",
+      "radius-lg": "4px",
+      "font-size-body": "1.1875rem",
+      "font-size-h1": "clamp(2.3rem, 1.24rem + 4.22vw, 4.2rem)",
+      "font-size-h2": "clamp(1.6rem, 1.27rem + 1.33vw, 2.2rem)",
+      "content-width": "70rem"
+    }
+  },
+  {
+    "id": "raygun",
+    "displayName": "Raygun Gothic",
+    "description": "Rockets, fins and sunbursts, the future as people saw it in 1935",
+    "bestFor": [
+      "theater",
+      "film",
+      "music",
+      "1930s"
+    ],
+    "group": "century",
+    "thumbnail": "looks/thumbnails/raygun.webp",
+    "thumbnailDark": "looks/thumbnails/raygun-dark.webp",
+    "look": "looks/raygun.css",
+    "fonts": [
+      {
+        "family": "Limelight",
+        "weight": "400 700",
+        "file": "public/fonts/Limelight.woff2",
+        "license": "public/fonts/Limelight-OFL.txt"
+      },
+      {
+        "family": "Josefin Sans",
+        "weight": "100 700",
+        "file": "public/fonts/JosefinSans.woff2",
+        "license": "public/fonts/JosefinSans-OFL.txt"
+      }
+    ],
+    "images": [
+      "public/images/theme/raygun.svg"
+    ],
+    "vars": {
+      "color-primary": "#0f4c6b",
+      "color-accent": "#b3261e",
+      "color-background": "#f3efe4",
+      "color-surface": "#fffdf6",
+      "color-text": "#14232e",
+      "color-text-muted": "#45545e",
+      "color-link-dark": "#8fd3ec",
+      "dark-color-primary": "#8fd3ec",
+      "dark-color-accent": "#ff9a86",
+      "dark-color-background": "#0d1b2a",
+      "dark-color-surface": "#162a3e",
+      "dark-color-text": "#f7f1df",
+      "dark-color-text-muted": "#c3ccd2",
+      "font-heading": "Limelight, Georgia, serif",
+      "font-body": "'Josefin Sans', system-ui, -apple-system, sans-serif",
+      "radius-sm": "4px",
+      "radius-md": "1rem",
+      "radius-lg": "2.5rem",
+      "font-size-body": "1.1875rem",
+      "font-size-h1": "clamp(2.4rem, 1.18rem + 4.89vw, 4.6rem)",
+      "font-size-h2": "clamp(1.6rem, 1.21rem + 1.56vw, 2.3rem)",
+      "content-width": "70rem"
+    }
+  },
+  {
+    "id": "atompunk",
+    "displayName": "Atompunk",
+    "description": "Atoms, boomerangs and diner signs from the 1950s",
+    "bestFor": [
+      "diner",
+      "retro",
+      "science",
+      "1950s"
+    ],
+    "group": "century",
+    "thumbnail": "looks/thumbnails/atompunk.webp",
+    "thumbnailDark": "looks/thumbnails/atompunk-dark.webp",
+    "look": "looks/atompunk.css",
+    "fonts": [
+      {
+        "family": "Oleo Script",
+        "weight": "400 700",
+        "file": "public/fonts/OleoScript.woff2",
+        "license": "public/fonts/OleoScript-OFL.txt"
+      },
+      {
+        "family": "Josefin Sans",
+        "weight": "100 700",
+        "file": "public/fonts/JosefinSans.woff2",
+        "license": "public/fonts/JosefinSans-OFL.txt"
+      }
+    ],
+    "images": [
+      "public/images/theme/atompunk.svg",
+      "public/images/theme/atompunk-dark.svg"
+    ],
+    "vars": {
+      "color-primary": "#0b6b69",
+      "color-accent": "#b83a1a",
+      "color-background": "#fbf3df",
+      "color-surface": "#ffffff",
+      "color-text": "#1f2a2c",
+      "color-text-muted": "#4b5758",
+      "color-link-dark": "#7fe0d8",
+      "dark-color-primary": "#7fe0d8",
+      "dark-color-accent": "#ff9b73",
+      "dark-color-background": "#102a2e",
+      "dark-color-surface": "#183b40",
+      "dark-color-text": "#fff6e0",
+      "dark-color-text-muted": "#c1d3cd",
+      "font-heading": "'Oleo Script', system-ui, -apple-system, sans-serif",
+      "font-body": "'Josefin Sans', system-ui, -apple-system, sans-serif",
+      "radius-sm": "0.5rem",
+      "radius-md": "1.25rem",
+      "radius-lg": "2.25rem",
+      "font-size-body": "1.1875rem",
+      "font-size-h1": "clamp(2.9rem, 1.51rem + 5.56vw, 5.4rem)",
+      "font-size-h2": "clamp(2rem, 1.39rem + 2.44vw, 3.1rem)",
+      "content-width": "70rem"
+    }
+  },
+  {
+    "id": "spaceage",
+    "displayName": "Space Age",
+    "description": "White plastic, orange rooms and round windows from 1968",
+    "bestFor": [
+      "furniture",
+      "design",
+      "events",
+      "1960s"
+    ],
+    "group": "century",
+    "thumbnail": "looks/thumbnails/spaceage.webp",
+    "thumbnailDark": "looks/thumbnails/spaceage-dark.webp",
+    "look": "looks/spaceage.css",
+    "fonts": [
+      {
+        "family": "Righteous",
+        "weight": "400 700",
+        "file": "public/fonts/Righteous.woff2",
+        "license": "public/fonts/Righteous-OFL.txt"
+      },
+      {
+        "family": "Josefin Sans",
+        "weight": "100 700",
+        "file": "public/fonts/JosefinSans.woff2",
+        "license": "public/fonts/JosefinSans-OFL.txt"
+      }
+    ],
+    "images": [
+      "public/images/theme/spaceage.svg"
+    ],
+    "vars": {
+      "color-primary": "#c23a00",
+      "color-accent": "#8f1f5a",
+      "color-background": "#ffffff",
+      "color-surface": "#f4f1ec",
+      "color-text": "#231a16",
+      "color-text-muted": "#5c4e46",
+      "color-link-dark": "#ffa35c",
+      "dark-color-primary": "#ffa35c",
+      "dark-color-accent": "#ff9fcb",
+      "dark-color-background": "#1d1210",
+      "dark-color-surface": "#2f1f1a",
+      "dark-color-text": "#fff5ec",
+      "dark-color-text-muted": "#dcc3b4",
+      "font-heading": "Righteous, system-ui, -apple-system, sans-serif",
+      "font-body": "'Josefin Sans', system-ui, -apple-system, sans-serif",
+      "radius-sm": "1rem",
+      "radius-md": "2.75rem",
+      "radius-lg": "5rem",
+      "font-size-body": "1.1875rem",
+      "font-size-h1": "clamp(2.1rem, 0.99rem + 4.44vw, 4.1rem)",
+      "font-size-h2": "clamp(1.5rem, 1.17rem + 1.33vw, 2.1rem)",
+      "content-width": "70rem"
+    }
+  },
+  {
+    "id": "hippie",
+    "displayName": "Hippie",
+    "description": "Tie-dye, daisies and soft fat letters from 1969",
+    "bestFor": [
+      "music",
+      "festival",
+      "flowers",
+      "1960s"
+    ],
+    "group": "century",
+    "thumbnail": "looks/thumbnails/hippie.webp",
+    "thumbnailDark": "looks/thumbnails/hippie-dark.webp",
+    "look": "looks/hippie.css",
+    "fonts": [
+      {
+        "family": "Shrikhand",
+        "weight": "400 700",
+        "file": "public/fonts/Shrikhand.woff2",
+        "license": "public/fonts/Shrikhand-OFL.txt"
+      },
+      {
+        "family": "Nunito",
+        "weight": "200 1000",
+        "file": "public/fonts/Nunito.woff2",
+        "license": "public/fonts/Nunito-OFL.txt"
+      }
+    ],
+    "images": [
+      "public/images/theme/hippie.svg"
+    ],
+    "vars": {
+      "color-primary": "#7a2a9c",
+      "color-accent": "#b8420a",
+      "color-background": "#fff6df",
+      "color-surface": "#fffdf5",
+      "color-text": "#35163b",
+      "color-text-muted": "#66466b",
+      "color-link-dark": "#e6a8ff",
+      "dark-color-primary": "#e6a8ff",
+      "dark-color-accent": "#ffae66",
+      "dark-color-background": "#28102f",
+      "dark-color-surface": "#3b1b44",
+      "dark-color-text": "#fff3dc",
+      "dark-color-text-muted": "#e2c6dd",
+      "font-heading": "Shrikhand, Georgia, serif",
+      "font-body": "Nunito, system-ui, -apple-system, sans-serif",
+      "radius-sm": "1.1rem",
+      "radius-md": "2rem",
+      "radius-lg": "3rem",
+      "font-size-body": "1.125rem",
+      "font-size-h1": "clamp(2.5rem, 1.11rem + 5.56vw, 5rem)",
+      "font-size-h2": "clamp(1.8rem, 1.3rem + 2vw, 2.7rem)",
+      "content-width": "70rem"
+    }
+  },
+  {
+    "id": "brutalism",
+    "displayName": "Brutalism",
+    "description": "Raw concrete, heavy blocks and very big letters",
+    "bestFor": [
+      "architecture",
+      "gallery",
+      "studio",
+      "1970s"
+    ],
+    "group": "century",
+    "thumbnail": "looks/thumbnails/brutalism.webp",
+    "thumbnailDark": "looks/thumbnails/brutalism-dark.webp",
+    "look": "looks/brutalism.css",
+    "fonts": [
+      {
+        "family": "Anton",
+        "weight": "400 700",
+        "file": "public/fonts/Anton.woff2",
+        "license": "public/fonts/Anton-OFL.txt"
+      },
+      {
+        "family": "Work Sans",
+        "weight": "400 700",
+        "file": "public/fonts/WorkSans.woff2",
+        "license": "public/fonts/WorkSans-OFL.txt"
+      }
+    ],
+    "images": [
+      "public/images/theme/brutalism.webp"
+    ],
+    "vars": {
+      "color-primary": "#1a1a18",
+      "color-accent": "#903303",
+      "color-background": "#c9c6be",
+      "color-surface": "#dedbd3",
+      "color-text": "#111110",
+      "color-text-muted": "#33322e",
+      "color-link-dark": "#f3f1ea",
+      "dark-color-primary": "#f3f1ea",
+      "dark-color-accent": "#ffa066",
+      "dark-color-background": "#2b2a27",
+      "dark-color-surface": "#3a3935",
+      "dark-color-text": "#f3f1ea",
+      "dark-color-text-muted": "#cfccc2",
+      "font-heading": "Anton, Impact, sans-serif",
+      "font-body": "'Work Sans', system-ui, -apple-system, sans-serif",
+      "radius-sm": "0px",
+      "radius-md": "0px",
+      "radius-lg": "0px",
+      "font-size-body": "1.0625rem",
+      "font-size-h1": "clamp(3.2rem, 0.31rem + 11.56vw, 8.4rem)",
+      "font-size-h2": "clamp(2.1rem, 1.16rem + 3.78vw, 3.8rem)",
+      "content-width": "78rem"
+    }
+  },
+  {
+    "id": "cassette",
+    "displayName": "Cassette Futurism",
+    "description": "Beige plastic, big keys and a small screen from 1982",
+    "bestFor": [
+      "electronics",
+      "repair",
+      "podcast",
+      "1980s"
+    ],
+    "group": "nineties",
+    "thumbnail": "looks/thumbnails/cassette.webp",
+    "thumbnailDark": "looks/thumbnails/cassette-dark.webp",
+    "look": "looks/cassette.css",
+    "fonts": [
+      {
+        "family": "Michroma",
+        "weight": "400 700",
+        "file": "public/fonts/Michroma.woff2",
+        "license": "public/fonts/Michroma-OFL.txt"
+      },
+      {
+        "family": "Share Tech Mono",
+        "weight": "400",
+        "file": "public/fonts/ShareTechMono.woff2",
+        "license": "public/fonts/ShareTechMono-OFL.txt"
+      }
+    ],
+    "images": [
+      "public/images/theme/cassette.svg"
+    ],
+    "vars": {
+      "color-primary": "#7a2f12",
+      "color-accent": "#a53d0c",
+      "color-background": "#e4dcc8",
+      "color-surface": "#f0eadb",
+      "color-text": "#26221b",
+      "color-text-muted": "#4f483b",
+      "color-link-dark": "#ffb347",
+      "dark-color-primary": "#ffb347",
+      "dark-color-accent": "#ffb347",
+      "dark-color-background": "#14120e",
+      "dark-color-surface": "#1f1c16",
+      "dark-color-text": "#ffd9a0",
+      "dark-color-text-muted": "#d9ad70",
+      "font-heading": "Michroma, system-ui, -apple-system, sans-serif",
+      "font-body": "'Share Tech Mono', ui-monospace, monospace",
+      "radius-sm": "0.25rem",
+      "radius-md": "0.5rem",
+      "radius-lg": "0.75rem",
+      "font-size-body": "1.125rem",
+      "font-size-h1": "clamp(1.6rem, 0.82rem + 3.11vw, 3rem)",
+      "font-size-h2": "clamp(1.15rem, 0.9rem + 1vw, 1.6rem)",
+      "content-width": "70rem"
+    }
+  },
+  {
+    "id": "silicon",
+    "displayName": "Silicon Dreams",
+    "description": "Chrome balls and checkered floors from early computer graphics",
+    "bestFor": [
+      "software",
+      "consulting",
+      "museum",
+      "1980s"
+    ],
+    "group": "nineties",
+    "thumbnail": "looks/thumbnails/silicon.webp",
+    "thumbnailDark": "looks/thumbnails/silicon-dark.webp",
+    "look": "looks/silicon.css",
+    "fonts": [
+      {
+        "family": "Libre Bodoni",
+        "weight": "400 700",
+        "file": "public/fonts/LibreBodoni.woff2",
+        "license": "public/fonts/LibreBodoni-OFL.txt"
+      }
+    ],
+    "images": [
+      "public/images/theme/silicon.webp"
+    ],
+    "vars": {
+      "color-primary": "#2b2f9e",
+      "color-accent": "#93246b",
+      "color-background": "#f3f1f7",
+      "color-surface": "#ffffff",
+      "color-text": "#17152b",
+      "color-text-muted": "#4c4966",
+      "color-link-dark": "#b0b8ff",
+      "dark-color-primary": "#b0b8ff",
+      "dark-color-accent": "#ff9fd2",
+      "dark-color-background": "#0c0a1f",
+      "dark-color-surface": "#1a1737",
+      "dark-color-text": "#f5f2ff",
+      "dark-color-text-muted": "#c4bfe0",
+      "font-heading": "'Libre Bodoni', Georgia, serif",
+      "font-body": "'Libre Bodoni', Georgia, serif",
+      "radius-sm": "2px",
+      "radius-md": "0px",
+      "radius-lg": "0px",
+      "font-size-body": "1.125rem",
+      "font-size-h1": "clamp(2.4rem, 1.18rem + 4.89vw, 4.6rem)",
+      "font-size-h2": "clamp(1.6rem, 1.21rem + 1.56vw, 2.3rem)",
+      "content-width": "70rem"
+    }
+  },
+  {
+    "id": "coffeehouse",
+    "displayName": "Global Village Coffeehouse",
+    "description": "Woodcut suns, swirls and earth colors from the 1990s coffee shop",
+    "bestFor": [
+      "cafe",
+      "bakery",
+      "bookstore",
+      "1990s"
+    ],
+    "group": "nineties",
+    "thumbnail": "looks/thumbnails/coffeehouse.webp",
+    "thumbnailDark": "looks/thumbnails/coffeehouse-dark.webp",
+    "look": "looks/coffeehouse.css",
+    "fonts": [
+      {
+        "family": "Londrina Solid",
+        "weight": "400 700",
+        "file": "public/fonts/LondrinaSolid.woff2",
+        "license": "public/fonts/LondrinaSolid-OFL.txt"
+      },
+      {
+        "family": "Londrina Solid",
+        "weight": "800 900",
+        "file": "public/fonts/LondrinaSolid-Black.woff2",
+        "license": "public/fonts/LondrinaSolid-OFL.txt"
+      },
+      {
+        "family": "Cabin",
+        "weight": "400 700",
+        "file": "public/fonts/Cabin.woff2",
+        "license": "public/fonts/Cabin-OFL.txt"
+      }
+    ],
+    "images": [
+      "public/images/theme/coffeehouse.svg"
+    ],
+    "vars": {
+      "color-primary": "#1c5f5a",
+      "color-accent": "#a83a1b",
+      "color-background": "#f6ead0",
+      "color-surface": "#fff7e4",
+      "color-text": "#2a170c",
+      "color-text-muted": "#5d432e",
+      "color-link-dark": "#7fd0c2",
+      "dark-color-primary": "#7fd0c2",
+      "dark-color-accent": "#f59a63",
+      "dark-color-background": "#2a170f",
+      "dark-color-surface": "#3b2317",
+      "dark-color-text": "#fdf0d8",
+      "dark-color-text-muted": "#e0c7a4",
+      "font-heading": "'Londrina Solid', system-ui, -apple-system, sans-serif",
+      "font-body": "Cabin, system-ui, -apple-system, sans-serif",
+      "radius-sm": "0.75rem",
+      "radius-md": "1rem",
+      "radius-lg": "1.75rem",
+      "font-size-body": "1.125rem",
+      "font-size-h1": "clamp(2.9rem, 1.51rem + 5.56vw, 5.4rem)",
+      "font-size-h2": "clamp(2rem, 1.44rem + 2.22vw, 3rem)",
+      "content-width": "70rem"
+    }
+  },
+  {
+    "id": "oldweb",
+    "displayName": "Old Web",
+    "description": "A home page from 1996: tiles, ridges, blue links and pixel art",
+    "bestFor": [
+      "fan-site",
+      "hobby",
+      "personal",
+      "1990s"
+    ],
+    "group": "nineties",
+    "thumbnail": "looks/thumbnails/oldweb.webp",
+    "thumbnailDark": "looks/thumbnails/oldweb-dark.webp",
+    "look": "looks/oldweb.css",
+    "images": [
+      "public/images/theme/oldweb.webp"
+    ],
+    "vars": {
+      "color-primary": "#0000cc",
+      "color-accent": "#b00000",
+      "color-background": "#ffffff",
+      "color-surface": "#ececec",
+      "color-text": "#000000",
+      "color-text-muted": "#3d3d3d",
+      "color-link-dark": "#7fd4ff",
+      "dark-color-primary": "#7fd4ff",
+      "dark-color-accent": "#ffe14d",
+      "dark-color-background": "#000022",
+      "dark-color-surface": "#14143c",
+      "dark-color-text": "#ffffff",
+      "dark-color-text-muted": "#d5d5ff",
+      "font-heading": "'Times New Roman', Tinos, serif",
+      "font-body": "'Times New Roman', Tinos, serif",
+      "radius-sm": "0px",
+      "radius-md": "0px",
+      "radius-lg": "0px",
+      "font-size-body": "1.125rem",
+      "font-size-h1": "clamp(2.1rem, 1.49rem + 2.44vw, 3.2rem)",
+      "font-size-h2": "clamp(1.4rem, 1.18rem + 0.89vw, 1.8rem)",
+      "content-width": "51rem"
+    }
+  },
+  {
+    "id": "foodcourt",
+    "displayName": "Food Court",
+    "description": "Brush marks, squiggles and confetti from a 1990s mall table",
+    "bestFor": [
+      "food-truck",
+      "kids",
+      "shop",
+      "1990s"
+    ],
+    "group": "nineties",
+    "thumbnail": "looks/thumbnails/foodcourt.webp",
+    "thumbnailDark": "looks/thumbnails/foodcourt-dark.webp",
+    "look": "looks/foodcourt.css",
+    "fonts": [
+      {
+        "family": "Knewave",
+        "weight": "400 700",
+        "file": "public/fonts/Knewave.woff2",
+        "license": "public/fonts/Knewave-OFL.txt"
+      },
+      {
+        "family": "Lexend",
+        "weight": "400 700",
+        "file": "public/fonts/Lexend.woff2",
+        "license": "public/fonts/Lexend-OFL.txt"
+      }
+    ],
+    "images": [
+      "public/images/theme/foodcourt.svg",
+      "public/images/theme/foodcourt-dark.svg"
+    ],
+    "vars": {
+      "color-primary": "#3a3fb8",
+      "color-accent": "#d6322b",
+      "color-background": "#fffaf0",
+      "color-surface": "#ffffff",
+      "color-text": "#1f1b3d",
+      "color-text-muted": "#524d74",
+      "color-link-dark": "#a9b4ff",
+      "dark-color-primary": "#a9b4ff",
+      "dark-color-accent": "#ff8d7e",
+      "dark-color-background": "#1a1736",
+      "dark-color-surface": "#29244f",
+      "dark-color-text": "#fff8ec",
+      "dark-color-text-muted": "#cfc8ea",
+      "font-heading": "Knewave, system-ui, -apple-system, sans-serif",
+      "font-body": "Lexend, system-ui, -apple-system, sans-serif",
+      "radius-sm": "0.5rem",
+      "radius-md": "0.875rem",
+      "radius-lg": "1.1rem",
+      "font-size-body": "1.0625rem",
+      "font-size-h1": "clamp(2.5rem, 1.17rem + 5.33vw, 4.9rem)",
+      "font-size-h2": "clamp(1.8rem, 1.24rem + 2.22vw, 2.8rem)",
+      "content-width": "70rem"
+    }
+  },
+  {
+    "id": "y2k",
+    "displayName": "Y2K Futurism",
+    "description": "Chrome, icy blue and clear plastic, for the year 2000",
+    "bestFor": [
+      "technology",
+      "gadgets",
+      "club",
+      "2000s"
+    ],
+    "group": "millennium",
+    "thumbnail": "looks/thumbnails/y2k.webp",
+    "thumbnailDark": "looks/thumbnails/y2k-dark.webp",
+    "look": "looks/y2k.css",
+    "fonts": [
+      {
+        "family": "Syncopate",
+        "weight": "400 700",
+        "file": "public/fonts/Syncopate.woff2",
+        "license": "public/fonts/Syncopate-LICENSE.txt"
+      },
+      {
+        "family": "Electrolize",
+        "weight": "400",
+        "file": "public/fonts/Electrolize.woff2",
+        "license": "public/fonts/Electrolize-OFL.txt"
+      }
+    ],
+    "images": [
+      "public/images/theme/y2k.svg"
+    ],
+    "vars": {
+      "color-primary": "#1257c9",
+      "color-accent": "#5b3fd1",
+      "color-background": "#e9f1f8",
+      "color-surface": "#ffffff",
+      "color-text": "#0b1a33",
+      "color-text-muted": "#3a4d6b",
+      "color-link-dark": "#9adcff",
+      "dark-color-primary": "#9adcff",
+      "dark-color-accent": "#c9b8ff",
+      "dark-color-background": "#070d1c",
+      "dark-color-surface": "#121c33",
+      "dark-color-text": "#eef7ff",
+      "dark-color-text-muted": "#b4c8e2",
+      "font-heading": "Syncopate, system-ui, -apple-system, sans-serif",
+      "font-body": "Electrolize, system-ui, -apple-system, sans-serif",
+      "radius-sm": "0.75rem",
+      "radius-md": "1.9rem",
+      "radius-lg": "2.5rem",
+      "font-size-body": "1.0625rem",
+      "font-size-h1": "clamp(1.6rem, 0.82rem + 3.11vw, 3rem)",
+      "font-size-h2": "clamp(1.1rem, 0.82rem + 1.11vw, 1.6rem)",
+      "content-width": "70rem"
+    }
+  },
+  {
+    "id": "mcbling",
+    "displayName": "McBling",
+    "description": "Hot pink, rhinestones and animal print from 2004",
+    "bestFor": [
+      "beauty",
+      "nails",
+      "fashion",
+      "2000s"
+    ],
+    "group": "millennium",
+    "thumbnail": "looks/thumbnails/mcbling.webp",
+    "thumbnailDark": "looks/thumbnails/mcbling-dark.webp",
+    "look": "looks/mcbling.css",
+    "fonts": [
+      {
+        "family": "Yellowtail",
+        "weight": "400 700",
+        "file": "public/fonts/Yellowtail.woff2",
+        "license": "public/fonts/Yellowtail-LICENSE.txt"
+      },
+      {
+        "family": "Quicksand",
+        "weight": "300 700",
+        "file": "public/fonts/Quicksand.woff2",
+        "license": "public/fonts/Quicksand-OFL.txt"
+      }
+    ],
+    "images": [
+      "public/images/theme/mcbling.svg"
+    ],
+    "vars": {
+      "color-primary": "#c4006c",
+      "color-accent": "#a8187a",
+      "color-background": "#fff0f8",
+      "color-surface": "#ffffff",
+      "color-text": "#3a0526",
+      "color-text-muted": "#6e2a53",
+      "color-link-dark": "#ff8ccb",
+      "dark-color-primary": "#ff8ccb",
+      "dark-color-accent": "#ffb3e0",
+      "dark-color-background": "#1c0413",
+      "dark-color-surface": "#330a24",
+      "dark-color-text": "#fff0f8",
+      "dark-color-text-muted": "#f0b8d8",
+      "font-heading": "Yellowtail, cursive",
+      "font-body": "Quicksand, system-ui, -apple-system, sans-serif",
+      "radius-sm": "1rem",
+      "radius-md": "1.6rem",
+      "radius-lg": "2.5rem",
+      "font-size-body": "1.0625rem",
+      "font-size-h1": "clamp(3.1rem, 1.49rem + 6.44vw, 6rem)",
+      "font-size-h2": "clamp(2.2rem, 1.59rem + 2.44vw, 3.3rem)",
+      "content-width": "70rem"
+    }
+  },
+  {
+    "id": "aero",
+    "displayName": "Frutiger Aero",
+    "description": "Glossy buttons, blue sky, green hills and clean water",
+    "bestFor": [
+      "software",
+      "health",
+      "cleaning",
+      "2000s"
+    ],
+    "group": "millennium",
+    "thumbnail": "looks/thumbnails/aero.webp",
+    "thumbnailDark": "looks/thumbnails/aero-dark.webp",
+    "look": "looks/aero.css",
+    "fonts": [
+      {
+        "family": "Istok Web",
+        "weight": "400 500",
+        "file": "public/fonts/IstokWeb.woff2",
+        "license": "public/fonts/IstokWeb-OFL.txt"
+      },
+      {
+        "family": "Istok Web",
+        "weight": "600 800",
+        "file": "public/fonts/IstokWeb-Bold.woff2",
+        "license": "public/fonts/IstokWeb-OFL.txt"
+      }
+    ],
+    "images": [
+      "public/images/theme/aero.svg"
+    ],
+    "vars": {
+      "color-primary": "#0a66a8",
+      "color-accent": "#2f6f0e",
+      "color-background": "#f3fbff",
+      "color-surface": "#ffffff",
+      "color-text": "#0b2a3d",
+      "color-text-muted": "#3b5a6c",
+      "color-link-dark": "#8bd6ff",
+      "dark-color-primary": "#8bd6ff",
+      "dark-color-accent": "#a8ea5c",
+      "dark-color-background": "#06202f",
+      "dark-color-surface": "#0d3145",
+      "dark-color-text": "#effaff",
+      "dark-color-text-muted": "#b5d6e6",
+      "font-heading": "'Istok Web', system-ui, -apple-system, sans-serif",
+      "font-body": "'Istok Web', system-ui, -apple-system, sans-serif",
+      "radius-sm": "0.5rem",
+      "radius-md": "0.875rem",
+      "radius-lg": "1.4rem",
+      "font-size-body": "1.0625rem",
+      "font-size-h1": "clamp(2rem, 1.17rem + 3.33vw, 3.5rem)",
+      "font-size-h2": "clamp(1.4rem, 1.07rem + 1.33vw, 2rem)",
+      "content-width": "70rem"
+    }
+  },
+  {
+    "id": "webcore",
+    "displayName": "Webcore",
+    "description": "Desktop windows, pop-ups and pixels in dreamy colors",
+    "bestFor": [
+      "games",
+      "art",
+      "personal",
+      "2000s"
+    ],
+    "group": "millennium",
+    "thumbnail": "looks/thumbnails/webcore.webp",
+    "thumbnailDark": "looks/thumbnails/webcore-dark.webp",
+    "look": "looks/webcore.css",
+    "fonts": [
+      {
+        "family": "Pixelify Sans",
+        "weight": "400 700",
+        "file": "public/fonts/PixelifySans.woff2",
+        "license": "public/fonts/PixelifySans-OFL.txt"
+      }
+    ],
+    "images": [
+      "public/images/theme/webcore.webp"
+    ],
+    "vars": {
+      "color-primary": "#3f3fb5",
+      "color-accent": "#a82a78",
+      "color-background": "#ffffff",
+      "color-surface": "#f3efff",
+      "color-text": "#1d1b3a",
+      "color-text-muted": "#504d75",
+      "color-link-dark": "#bcb8ff",
+      "dark-color-primary": "#bcb8ff",
+      "dark-color-accent": "#ffa6da",
+      "dark-color-background": "#1a1738",
+      "dark-color-surface": "#26224d",
+      "dark-color-text": "#f8f3ff",
+      "dark-color-text-muted": "#c8c2ea",
+      "font-heading": "'Pixelify Sans', ui-monospace, monospace",
+      "font-body": "Verdana, Tahoma, system-ui, sans-serif",
+      "radius-sm": "0px",
+      "radius-md": "0px",
+      "radius-lg": "0px",
+      "font-size-body": "1rem",
+      "font-size-h1": "clamp(2.1rem, 1.1rem + 4vw, 3.9rem)",
+      "font-size-h2": "clamp(1.5rem, 1.17rem + 1.33vw, 2.1rem)",
+      "content-width": "70rem"
+    }
+  },
+  {
+    "id": "solarpunk",
+    "displayName": "Solarpunk",
+    "description": "Plants, sun power and handmade arches in a bright future",
+    "bestFor": [
+      "garden",
+      "farm",
+      "community",
+      "nature"
+    ],
+    "group": "moods",
+    "thumbnail": "looks/thumbnails/solarpunk.webp",
+    "thumbnailDark": "looks/thumbnails/solarpunk-dark.webp",
+    "look": "looks/solarpunk.css",
+    "fonts": [
+      {
+        "family": "Fraunces",
+        "weight": "400 700",
+        "file": "public/fonts/Fraunces.woff2",
+        "license": "public/fonts/Fraunces-OFL.txt"
+      },
+      {
+        "family": "Nunito",
+        "weight": "200 1000",
+        "file": "public/fonts/Nunito.woff2",
+        "license": "public/fonts/Nunito-OFL.txt"
+      }
+    ],
+    "images": [
+      "public/images/theme/solarpunk.svg"
+    ],
+    "vars": {
+      "color-primary": "#1d6b46",
+      "color-accent": "#9a4d00",
+      "color-background": "#fbf7e9",
+      "color-surface": "#ffffff",
+      "color-text": "#17301f",
+      "color-text-muted": "#43594a",
+      "color-link-dark": "#8fe0ab",
+      "dark-color-primary": "#8fe0ab",
+      "dark-color-accent": "#ffc463",
+      "dark-color-background": "#0d2219",
+      "dark-color-surface": "#163226",
+      "dark-color-text": "#f3faec",
+      "dark-color-text-muted": "#b9d3c0",
+      "font-heading": "Fraunces, Georgia, serif",
+      "font-body": "Nunito, system-ui, -apple-system, sans-serif",
+      "radius-sm": "0.875rem",
+      "radius-md": "1.5rem",
+      "radius-lg": "1.75rem",
+      "font-size-body": "1.125rem",
+      "font-size-h1": "clamp(2.3rem, 1.24rem + 4.22vw, 4.2rem)",
+      "font-size-h2": "clamp(1.7rem, 1.31rem + 1.56vw, 2.4rem)",
+      "content-width": "70rem"
+    }
+  },
+  {
+    "id": "academia",
+    "displayName": "Dark Academia",
+    "description": "Dark wood, old paper, brass and candle light",
+    "bestFor": [
+      "library",
+      "tutoring",
+      "writing",
+      "books"
+    ],
+    "group": "moods",
+    "thumbnail": "looks/thumbnails/academia.webp",
+    "thumbnailDark": "looks/thumbnails/academia-dark.webp",
+    "look": "looks/academia.css",
+    "fonts": [
+      {
+        "family": "Cormorant Garamond",
+        "weight": "400 700",
+        "file": "public/fonts/CormorantGaramond.woff2",
+        "license": "public/fonts/CormorantGaramond-OFL.txt"
+      },
+      {
+        "family": "EB Garamond",
+        "weight": "400 700",
+        "file": "public/fonts/EBGaramond.woff2",
+        "license": "public/fonts/EBGaramond-OFL.txt"
+      }
+    ],
+    "images": [
+      "public/images/theme/academia.svg"
+    ],
+    "vars": {
+      "color-primary": "#5a2a1b",
+      "color-accent": "#7a4a10",
+      "color-background": "#efe5d0",
+      "color-surface": "#f8f1e1",
+      "color-text": "#2a1c14",
+      "color-text-muted": "#5a4636",
+      "color-link-dark": "#e3bd7a",
+      "dark-color-primary": "#e3bd7a",
+      "dark-color-accent": "#e8a07a",
+      "dark-color-background": "#1c1410",
+      "dark-color-surface": "#2a1f18",
+      "dark-color-text": "#f1e6d0",
+      "dark-color-text-muted": "#ccb999",
+      "font-heading": "'Cormorant Garamond', Georgia, serif",
+      "font-body": "'EB Garamond', Georgia, serif",
+      "radius-sm": "3px",
+      "radius-md": "3px",
+      "radius-lg": "3px",
+      "font-size-body": "1.25rem",
+      "font-size-h1": "clamp(2.7rem, 1.42rem + 5.11vw, 5rem)",
+      "font-size-h2": "clamp(1.9rem, 1.46rem + 1.78vw, 2.7rem)",
+      "content-width": "70rem"
+    }
+  },
+  {
+    "id": "goth",
+    "displayName": "Goth",
+    "description": "Pointed windows, moonlight, lace and deep red",
+    "bestFor": [
+      "tattoo",
+      "music",
+      "clothing",
+      "night"
+    ],
+    "group": "moods",
+    "thumbnail": "looks/thumbnails/goth.webp",
+    "thumbnailDark": "looks/thumbnails/goth-dark.webp",
+    "look": "looks/goth.css",
+    "fonts": [
+      {
+        "family": "Pirata One",
+        "weight": "400 700",
+        "file": "public/fonts/PirataOne.woff2",
+        "license": "public/fonts/PirataOne-OFL.txt"
+      },
+      {
+        "family": "Crimson Text",
+        "weight": "400 500",
+        "file": "public/fonts/CrimsonText.woff2",
+        "license": "public/fonts/CrimsonText-OFL.txt"
+      },
+      {
+        "family": "Crimson Text",
+        "weight": "600 800",
+        "file": "public/fonts/CrimsonText-Bold.woff2",
+        "license": "public/fonts/CrimsonText-OFL.txt"
+      }
+    ],
+    "images": [
+      "public/images/theme/goth.svg"
+    ],
+    "vars": {
+      "color-primary": "#7a0f2b",
+      "color-accent": "#5a2a7a",
+      "color-background": "#eceaee",
+      "color-surface": "#f8f7f9",
+      "color-text": "#17121a",
+      "color-text-muted": "#4a424f",
+      "color-link-dark": "#ff8fa6",
+      "dark-color-primary": "#ff8fa6",
+      "dark-color-accent": "#cfb0f2",
+      "dark-color-background": "#0b090d",
+      "dark-color-surface": "#19151d",
+      "dark-color-text": "#f3eef5",
+      "dark-color-text-muted": "#c1b8c8",
+      "font-heading": "'Pirata One', Georgia, serif",
+      "font-body": "'Crimson Text', Georgia, serif",
+      "radius-sm": "0px",
+      "radius-md": "0px",
+      "radius-lg": "0px",
+      "font-size-body": "1.1875rem",
+      "font-size-h1": "clamp(3.1rem, 1.49rem + 6.44vw, 6rem)",
+      "font-size-h2": "clamp(2.2rem, 1.64rem + 2.22vw, 3.2rem)",
+      "content-width": "58rem"
+    }
+  },
+  {
+    "id": "dreamcore",
+    "displayName": "Dreamcore",
+    "description": "Soft clouds, a door in the sky and light that glows",
+    "bestFor": [
+      "wellness",
+      "art",
+      "music",
+      "dreams"
+    ],
+    "group": "moods",
+    "thumbnail": "looks/thumbnails/dreamcore.webp",
+    "thumbnailDark": "looks/thumbnails/dreamcore-dark.webp",
+    "look": "looks/dreamcore.css",
+    "fonts": [
+      {
+        "family": "Averia Serif Libre",
+        "weight": "400 500",
+        "file": "public/fonts/AveriaSerifLibre.woff2",
+        "license": "public/fonts/AveriaSerifLibre-OFL.txt"
+      },
+      {
+        "family": "Averia Serif Libre",
+        "weight": "600 800",
+        "file": "public/fonts/AveriaSerifLibre-Bold.woff2",
+        "license": "public/fonts/AveriaSerifLibre-OFL.txt"
+      }
+    ],
+    "images": [
+      "public/images/theme/dreamcore.svg"
+    ],
+    "vars": {
+      "color-primary": "#4a55b0",
+      "color-accent": "#a03c86",
+      "color-background": "#f3f1ff",
+      "color-surface": "#ffffff",
+      "color-text": "#2b2a55",
+      "color-text-muted": "#55537d",
+      "color-link-dark": "#c3caff",
+      "dark-color-primary": "#c3caff",
+      "dark-color-accent": "#ffb8e6",
+      "dark-color-background": "#17153a",
+      "dark-color-surface": "#252252",
+      "dark-color-text": "#f7f3ff",
+      "dark-color-text-muted": "#c9c3ea",
+      "font-heading": "'Averia Serif Libre', Georgia, serif",
+      "font-body": "'Averia Serif Libre', Georgia, serif",
+      "radius-sm": "1.25rem",
+      "radius-md": "2.5rem",
+      "radius-lg": "3.1rem",
+      "font-size-body": "1.125rem",
+      "font-size-h1": "clamp(2.5rem, 1.33rem + 4.67vw, 4.6rem)",
+      "font-size-h2": "clamp(1.6rem, 1.16rem + 1.78vw, 2.4rem)",
+      "content-width": "70rem"
+    }
+  },
+  {
+    "id": "weirdcore",
+    "displayName": "Weirdcore",
+    "description": "A place that you almost remember, in a bad photo from 2003",
+    "bestFor": [
+      "art",
+      "film",
+      "music",
+      "experimental"
+    ],
+    "group": "moods",
+    "thumbnail": "looks/thumbnails/weirdcore.webp",
+    "thumbnailDark": "looks/thumbnails/weirdcore-dark.webp",
+    "look": "looks/weirdcore.css",
+    "images": [
+      "public/images/theme/weirdcore.webp"
+    ],
+    "vars": {
+      "color-primary": "#1f5a1a",
+      "color-accent": "#9c1c1c",
+      "color-background": "#dfe6d6",
+      "color-surface": "#eef2e8",
+      "color-text": "#10160e",
+      "color-text-muted": "#3d4738",
+      "color-link-dark": "#a9e07a",
+      "dark-color-primary": "#a9e07a",
+      "dark-color-accent": "#ff8f8f",
+      "dark-color-background": "#0a0d0a",
+      "dark-color-surface": "#171d16",
+      "dark-color-text": "#eaf2e4",
+      "dark-color-text-muted": "#b4c0ac",
+      "font-heading": "Arial, Helvetica, sans-serif",
+      "font-body": "Arial, Helvetica, sans-serif",
+      "radius-sm": "0px",
+      "radius-md": "0px",
+      "radius-lg": "0px",
+      "font-size-body": "1.0625rem",
+      "font-size-h1": "clamp(2.2rem, 0.87rem + 5.33vw, 4.6rem)",
+      "font-size-h2": "clamp(1.4rem, 1.07rem + 1.33vw, 2rem)",
+      "content-width": "70rem"
+    }
+  },
+  {
+    "id": "liminal",
+    "displayName": "Liminal Space",
+    "description": "Empty halls, yellow walls and the hum of the lights",
+    "bestFor": [
+      "photography",
+      "film",
+      "games",
+      "art"
+    ],
+    "group": "moods",
+    "thumbnail": "looks/thumbnails/liminal.webp",
+    "thumbnailDark": "looks/thumbnails/liminal-dark.webp",
+    "look": "looks/liminal.css",
+    "fonts": [
+      {
+        "family": "Overpass",
+        "weight": "400 800",
+        "file": "public/fonts/Overpass.woff2",
+        "license": "public/fonts/Overpass-OFL.txt"
+      }
+    ],
+    "images": [
+      "public/images/theme/liminal.webp"
+    ],
+    "vars": {
+      "color-primary": "#5f5210",
+      "color-accent": "#1c6640",
+      "color-background": "#f3ecc8",
+      "color-surface": "#fbf7e2",
+      "color-text": "#2a2610",
+      "color-text-muted": "#575028",
+      "color-link-dark": "#e8d98a",
+      "dark-color-primary": "#e8d98a",
+      "dark-color-accent": "#8fe0b0",
+      "dark-color-background": "#1f1c0e",
+      "dark-color-surface": "#2e2a17",
+      "dark-color-text": "#f7f0cc",
+      "dark-color-text-muted": "#cdc394",
+      "font-heading": "Overpass, system-ui, -apple-system, sans-serif",
+      "font-body": "Overpass, system-ui, -apple-system, sans-serif",
+      "radius-sm": "2px",
+      "radius-md": "3px",
+      "radius-lg": "3px",
+      "font-size-body": "1.125rem",
+      "font-size-h1": "clamp(2rem, 1.17rem + 3.33vw, 3.5rem)",
+      "font-size-h2": "clamp(1.3rem, 1.13rem + 0.67vw, 1.6rem)",
+      "content-width": "64rem"
+    }
+  },
+  {
+    "id": "cutecore",
+    "displayName": "Cutecore",
+    "description": "Candy pink, bows, stickers and little faces",
+    "bestFor": [
+      "crafts",
+      "kids",
+      "bakery",
+      "stationery"
+    ],
+    "group": "moods",
+    "thumbnail": "looks/thumbnails/cutecore.webp",
+    "thumbnailDark": "looks/thumbnails/cutecore-dark.webp",
+    "look": "looks/cutecore.css",
+    "fonts": [
+      {
+        "family": "Cherry Bomb One",
+        "weight": "400 700",
+        "file": "public/fonts/CherryBombOne.woff2",
+        "license": "public/fonts/CherryBombOne-OFL.txt"
+      },
+      {
+        "family": "Nunito",
+        "weight": "200 1000",
+        "file": "public/fonts/Nunito.woff2",
+        "license": "public/fonts/Nunito-OFL.txt"
+      }
+    ],
+    "images": [
+      "public/images/theme/cutecore.svg"
+    ],
+    "vars": {
+      "color-primary": "#b32a72",
+      "color-accent": "#8a4a00",
+      "color-background": "#fff5fa",
+      "color-surface": "#ffffff",
+      "color-text": "#4a1b38",
+      "color-text-muted": "#7a4763",
+      "color-link-dark": "#ffa3cf",
+      "dark-color-primary": "#ffa3cf",
+      "dark-color-accent": "#ffd27a",
+      "dark-color-background": "#341428",
+      "dark-color-surface": "#481f39",
+      "dark-color-text": "#fff3f9",
+      "dark-color-text-muted": "#f0c3da",
+      "font-heading": "'Cherry Bomb One', system-ui, sans-serif",
+      "font-body": "Nunito, system-ui, -apple-system, sans-serif",
+      "radius-sm": "1.1rem",
+      "radius-md": "2rem",
+      "radius-lg": "2.75rem",
+      "font-size-body": "1.125rem",
+      "font-size-h1": "clamp(2.5rem, 1.33rem + 4.67vw, 4.6rem)",
+      "font-size-h2": "clamp(1.7rem, 1.26rem + 1.78vw, 2.5rem)",
+      "content-width": "70rem"
+    }
+  },
+  {
+    "id": "femboy",
+    "displayName": "Femboy",
+    "description": "Pastel stripes, knitted hearts and soft pink and blue",
+    "bestFor": [
+      "clothing",
+      "knitting",
+      "personal",
+      "streaming"
+    ],
+    "group": "moods",
+    "thumbnail": "looks/thumbnails/femboy.webp",
+    "thumbnailDark": "looks/thumbnails/femboy-dark.webp",
+    "look": "looks/femboy.css",
+    "fonts": [
+      {
+        "family": "Fredoka",
+        "weight": "300 700",
+        "file": "public/fonts/Fredoka.woff2",
+        "license": "public/fonts/Fredoka-OFL.txt"
+      },
+      {
+        "family": "Quicksand",
+        "weight": "300 700",
+        "file": "public/fonts/Quicksand.woff2",
+        "license": "public/fonts/Quicksand-OFL.txt"
+      }
+    ],
+    "images": [
+      "public/images/theme/femboy.webp"
+    ],
+    "vars": {
+      "color-primary": "#8a3a86",
+      "color-accent": "#1f6488",
+      "color-background": "#fff8fc",
+      "color-surface": "#ffffff",
+      "color-text": "#33244a",
+      "color-text-muted": "#64547c",
+      "color-link-dark": "#f3b3e6",
+      "dark-color-primary": "#f3b3e6",
+      "dark-color-accent": "#a6defa",
+      "dark-color-background": "#201830",
+      "dark-color-surface": "#302546",
+      "dark-color-text": "#fbf4ff",
+      "dark-color-text-muted": "#d3c5e6",
+      "font-heading": "Fredoka, system-ui, -apple-system, sans-serif",
+      "font-body": "Quicksand, system-ui, -apple-system, sans-serif",
+      "radius-sm": "0.875rem",
+      "radius-md": "1.5rem",
+      "radius-lg": "1.75rem",
+      "font-size-body": "1.125rem",
+      "font-size-h1": "clamp(2.4rem, 1.29rem + 4.44vw, 4.4rem)",
+      "font-size-h2": "clamp(1.7rem, 1.31rem + 1.56vw, 2.4rem)",
+      "content-width": "70rem"
+    }
+  },
+  {
     "id": "classic",
     "displayName": "Classic",
     "description": "Traditional, trustworthy, professional",
@@ -461,7 +1717,7 @@
   {
     "id": "astrowind",
     "displayName": "AstroWind",
-    "description": "Bold marketing site with hero, features, and steps",
+    "description": "Bold marketing site with hero, features, and stats",
     "bestFor": ["services", "startups", "local shops"],
     "vars": {
       "color-primary": "#0161ef",
@@ -545,7 +1801,7 @@
   {
     "id": "astroplate",
     "displayName": "Astroplate",
-    "description": "Community-first site with mission, news, and ways to get involved",
+    "description": "Community-first site with member quotes, mission, and news",
     "bestFor": ["nonprofit", "association", "club"],
     "vars": {
       "color-primary": "#1f6f5c",

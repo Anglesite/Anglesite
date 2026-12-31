@@ -1,0 +1,298 @@
+/* Solarpunk: plants, sun power and handmade arches in a bright future.
+   Website ▸ Apply a Theme… replaces this file, so put your own rules in global.css.
+
+   Colors, fonts and sizes are the values in global.css, and light and dark mode come with them. The
+   first line below makes each rule stronger than the same one in global.css or in a component. */
+:root:root body {
+  --look-sun: oklch(from var(--color-accent) 0.86 0.15 calc(h + 30));
+  --look-field: color-mix(in oklab, var(--color-link) 9%, var(--color-background));
+  --look-gutter: max(var(--spacing-unit) * 6, 50vw - var(--content-width, 72rem) / 2 + var(--spacing-unit) * 6);
+  overflow-x: clip;
+
+  @media (prefers-color-scheme: dark) {
+    --look-sun: oklch(from var(--color-accent) 0.86 0.15 h);
+    --look-field: color-mix(in oklab, var(--color-link) 14%, var(--color-background));
+  }
+
+  h1,
+  h2,
+  h3 {
+    font-weight: 700;
+    text-wrap: balance;
+  }
+
+  /* A long word, such as "Photographers", fits on a small phone. */
+  h1 {
+    font-size: min(var(--font-size-h1, 2em), calc((100vw - 4rem) / 8));
+    overflow-wrap: break-word;
+    color: var(--color-link);
+    letter-spacing: -0.02em;
+    line-height: 1.06;
+  }
+
+  .site-header {
+    &::after {
+      content: none;
+    }
+
+    .site-header-inner .site-header-name {
+      font-weight: 700;
+      font-size: 1.35rem;
+    }
+
+    nav a {
+      color: var(--color-text);
+      font-family: var(--font-body);
+    }
+  }
+
+  /* The sign on the wall becomes an arch with a garden and a sun. */
+  .neon-sign {
+    height: clamp(16rem, 44vw, 27rem);
+    padding: 1.25rem 1rem;
+    background:
+      url("/images/theme/solarpunk.svg") center / contain no-repeat content-box,
+      linear-gradient(var(--look-field), var(--color-background));
+
+    svg {
+      display: none;
+    }
+
+    &::after {
+      content: none;
+    }
+  }
+
+  .neon-sign + .hero {
+    padding-block-start: 2.5rem;
+  }
+
+  main:has(> .hero:first-child > .hero-image) {
+    padding-block-start: 0;
+  }
+
+  .hero:has(> .hero-image) {
+    width: 100vw;
+    margin-inline: calc(50% - 50vw);
+    padding: 2.5rem var(--look-gutter);
+    background: linear-gradient(var(--look-field), var(--color-background));
+  }
+
+  .hero-image {
+    overflow: clip;
+    justify-self: center;
+    width: min(100%, 27rem);
+    border: 0.5rem solid var(--color-link);
+    border-radius: 99rem 99rem 1.1rem 1.1rem;
+
+    img {
+      aspect-ratio: 0.98;
+      border-radius: 0;
+    }
+  }
+
+  .hero-image:not(:where(.true-colors, .true-colors *, :has(.true-colors))) {
+    img {
+      filter: saturate(1.35) sepia(0.12) brightness(1.05);
+
+      @media (prefers-color-scheme: dark) {
+        filter: saturate(1.2) brightness(0.9);
+      }
+    }
+  }
+
+  /* Each card is an arch, with a sun at the top. */
+  :is(.card, .embed-card, .blog-posts li) {
+    border: 3px solid var(--color-link);
+    border-radius: 6.9rem 6.9rem 1.1rem 1.1rem;
+    background: radial-gradient(circle at 50% 0, var(--look-sun) 0 2.1rem, transparent 2.2rem), var(--color-surface);
+    text-align: center;
+  }
+
+  :is(.embed-card, .blog-posts li) {
+    border-radius: 1.5rem;
+    background: var(--color-surface);
+    text-align: start;
+  }
+
+  .card {
+    display: flex;
+    flex-direction: column;
+    align-items: stretch;
+    gap: 0.5rem;
+    padding: 3.6rem 1.5rem 1.75rem;
+  }
+
+  .card-image {
+    inline-size: 100%;
+    margin: 0;
+    aspect-ratio: 16 / 9;
+    object-fit: cover;
+    border-radius: 0.875rem;
+  }
+
+  :is(.card-grid, .columns) {
+    gap: 1.6rem;
+  }
+
+  .under-construction img {
+    border-radius: 1.1rem;
+  }
+
+  .call-to-action {
+    padding: 2.5rem clamp(1.9rem, 9vw, 6.9rem);
+    border-radius: 1.5rem clamp(3rem, 14vw, 10rem);
+    background: var(--look-field);
+  }
+
+  :is(.button, .booking-button, .buy-button, .paddle-checkout-button, .newsletter-form button, .contact-form button) {
+    padding: 0.95rem 1.75rem;
+    border: 0;
+    border-radius: 99rem 99rem 99rem 0.5rem;
+    background: var(--color-link);
+    color: var(--color-background);
+    font: 700 1rem var(--font-body);
+    text-decoration: none;
+    cursor: pointer;
+  }
+
+  /* A row of leaves stands over the last lines. */
+  :is(.site-identity, .site-rights) {
+    width: 100%;
+    max-width: var(--content-width, 72rem);
+    margin-inline: auto;
+    padding: 1.25rem calc(var(--spacing-unit) * 6);
+    color: var(--color-text-muted);
+  }
+
+  main + :is(.site-identity, .site-rights) {
+    max-width: none;
+    padding: 2.6rem var(--look-gutter) 1.25rem;
+    background: radial-gradient(18px 26px at 50% 100%, var(--color-link) 96%, transparent) top / 30px 20px repeat-x;
+  }
+
+  /* On a wide window, the cards are on a path: they stand left and right of a green line. */
+  @media (min-width: 56.25rem) {
+    .site-header nav {
+      padding-inline: 1.75rem;
+      border-radius: 99rem;
+      background: var(--look-field);
+    }
+
+    main:has(> .neon-sign:first-child) {
+      display: grid;
+      grid-template-columns: minmax(0, 5fr) minmax(0, 7fr);
+      column-gap: 4rem;
+      align-content: start;
+
+      > * {
+        grid-column: 1 / -1;
+      }
+    }
+
+    /* The shadow is the color of the first screen, from one side of the window to the other. */
+    main > .neon-sign:first-child {
+      grid-column: 1;
+      width: auto;
+      height: auto;
+      min-height: 29rem;
+      margin: 0;
+      box-shadow: 0 0 0 100vmax var(--look-field);
+      clip-path: inset(0 -100vmax);
+      background:
+        url("/images/theme/solarpunk.svg") center / contain no-repeat content-box,
+        var(--look-field);
+    }
+
+    main > .neon-sign:first-child + .hero {
+      position: relative;
+      grid-column: 2;
+      grid-row: 1;
+      align-self: center;
+      margin: 0;
+      padding-block: 3rem;
+      text-align: start;
+
+      p {
+        margin-inline: 0;
+      }
+
+      h1 {
+        font-size: min(var(--font-size-h1, 2em), 7vw, 5rem);
+      }
+    }
+
+    .hero:has(> .hero-image) {
+      grid-template-columns: minmax(0, 5fr) minmax(0, 7fr);
+      gap: 4rem;
+
+      > * {
+        grid-row: 1;
+      }
+
+      > .hero-image {
+        grid-column: 1;
+      }
+    }
+
+    .hero-text > h1 {
+      font-size: min(var(--font-size-h1, 2em), 7vw, 5rem);
+    }
+
+    .card-grid {
+      position: relative;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 2.1rem 6rem;
+      align-items: start;
+      max-width: 59rem;
+      margin-inline: auto;
+      padding-block-end: 4.4rem;
+
+      &::before {
+        content: "";
+        position: absolute;
+        inset: 0 calc(50% - 3px);
+        border-radius: 99rem;
+        background: var(--color-link);
+      }
+    }
+
+    .card-grid > .card {
+      position: relative;
+
+      &::after {
+        content: "";
+        position: absolute;
+        inset: 50% -4rem auto auto;
+        width: 1.6rem;
+        height: 1.6rem;
+        border-radius: 99rem 0 99rem 99rem;
+        background: var(--color-link);
+      }
+
+      &:nth-child(2n) {
+        margin-block: 4.4rem -4.4rem;
+
+        &::after {
+          inset: 50% auto auto -4rem;
+          border-radius: 0 99rem 99rem;
+        }
+      }
+    }
+
+    .section > :is(h2, p) {
+      margin-inline: auto;
+      text-align: center;
+    }
+
+    .section > .contact-form {
+      margin-inline: auto;
+    }
+
+    dl.visit {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: center;
+    }
+  }
+}

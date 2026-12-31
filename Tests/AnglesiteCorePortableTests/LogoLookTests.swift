@@ -121,6 +121,24 @@ struct LogoLookTests {
         #expect(result.theme.id == "structured" && result.colors.main == "#6d28d9")
     }
 
+    @Test("the forms of a logo alone never suggest a style of one decade or mood")
+    func noStyles() async throws {
+        let finder = try Self.finder()
+        for shape in [LogoLook.Shape.round, .straight, .mixed] {
+            for weight in [LogoLook.Weight.thin, .heavy] {
+                for palette in LogoLook.Palette.allCases {
+                    let logo = LogoLook(colors: ["#336699"], shape: shape, weight: weight, palettes: [palette])
+                    let found = try #require(await finder.suggestion(for: "", logo: logo))
+                    let groups = Set(([found.theme] + found.others).map(\.group))
+                    #expect(groups.isSubset(of: [.digital, .clear, .warm]), "\(shape) \(weight) \(palette)")
+                }
+            }
+        }
+        // The owner's words can.
+        let logo = LogoLook(colors: ["#336699"], shape: .straight, weight: .heavy, palettes: [.mono])
+        #expect(await finder.suggestion(for: "a haunted cathedral", logo: logo)?.theme.id == "goth")
+    }
+
     @Test("the model sees the logo's question, and isn't asked for colors or a page")
     func model() async throws {
         let logo = try #require(Self.blocks)

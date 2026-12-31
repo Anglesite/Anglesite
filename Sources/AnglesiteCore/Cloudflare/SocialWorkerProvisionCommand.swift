@@ -274,6 +274,9 @@ public actor SocialWorkerProvisionCommand {
         /// Forwarded verbatim to `DeployCommand.deploy` so a caller can observe the Markdown for
         /// Agents step's outcome as it happens.
         onMarkdownForAgents: DeployCommand.MarkdownForAgentsObserver? = nil,
+        /// Called when the site went online without Inbox Capture, because Cloudflare didn't make the
+        /// storage for its messages. Not called for a publish that failed.
+        onInboxStorageFailed: (@Sendable () -> Void)? = nil,
         /// Forwarded verbatim to `DeployCommand.deploy` so a caller can surface deploy progress.
         onProgress: ProgressHandler? = nil,
         /// Forwarded verbatim to `DeployCommand.deploy`, for the site's publish history (#2213).
@@ -379,6 +382,7 @@ public actor SocialWorkerProvisionCommand {
             onPreflight: onPreflight, onDomainAttach: onDomainAttach,
             onMarkdownForAgents: onMarkdownForAgents, onProgress: onProgress,
             publishOrigin: publishOrigin)
+        if case .succeeded = deployResult, await target.inboxStorageFailed { onInboxStorageFailed?() }
         return Self.result(deployResult, resources: await target.resources)
     }
 

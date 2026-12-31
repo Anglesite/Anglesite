@@ -1,0 +1,329 @@
+/* Old Web: a home page from 1996, with tiles, ridges, blue links and pixel art.
+   Website ▸ Apply a Theme… replaces this file, so put your own rules in global.css.
+
+   Colors, fonts and sizes are the values in global.css, and light and dark mode come with them. The
+   first line below makes each rule stronger than the same one in global.css or in a component. */
+:root:root body {
+  --look-ridge: 6px ridge #bdbdbd;
+  --look-field: color-mix(in oklab, #ffff66 34%, var(--color-background));
+  --look-tiles: conic-gradient(#c6d8e8 25%, #d7e4ef 0 50%, #c6d8e8 0 75%, #d7e4ef 0) 0 0 / 16px 16px;
+  --look-gutter: max(var(--spacing-unit) * 6, 50vw - var(--content-width, 72rem) / 2 + var(--spacing-unit) * 6);
+  overflow-x: clip;
+  padding: 1.1rem 0.625rem;
+  background: var(--look-tiles);
+
+  @media (prefers-color-scheme: dark) {
+    --look-field: color-mix(in oklab, var(--color-link) 10%, var(--color-background));
+    --look-tiles:
+      radial-gradient(circle, #fff 0 1px, transparent 1.5px) 12px 20px / 97px 89px,
+      radial-gradient(circle, #ffe9a8 0 1px, transparent 1.5px) 50px 60px / 131px 113px,
+      radial-gradient(circle, #9fd0ff 0 1px, transparent 1.5px) 80px 10px / 71px 127px, #000010;
+  }
+
+  h1,
+  h2,
+  h3 {
+    font-weight: 700;
+    text-wrap: balance;
+  }
+
+  /* A long word, such as "Photographers", fits on a small phone. */
+  h1 {
+    font-size: min(var(--font-size-h1, 2em), calc((100vw - 6rem) / 7));
+    overflow-wrap: break-word;
+    color: var(--color-accent);
+  }
+
+  /* The parts of the page are frames, over a tiled background. */
+  > :is(.site-header, main, .site-identity, .site-rights) {
+    width: 100%;
+    max-width: var(--content-width, 51rem);
+    margin-inline: auto;
+    border: var(--look-ridge);
+    background: var(--color-background);
+  }
+
+  a {
+    text-decoration: underline;
+  }
+
+  .site-header {
+    &::after {
+      content: none;
+    }
+
+    .site-header-inner .site-header-name {
+      font-weight: 700;
+      font-size: 1.5rem;
+    }
+
+    nav a {
+      color: var(--color-text);
+      font-family: var(--font-body);
+      gap: 0;
+      color: var(--color-link);
+      text-decoration: underline;
+      white-space: pre;
+
+      &::before {
+        content: "[ " / "";
+      }
+
+      &::after {
+        content: " ]" / "";
+      }
+    }
+
+    .site-header-inner {
+      flex-direction: column;
+      text-align: center;
+    }
+
+    nav {
+      justify-content: center;
+      column-gap: 0.75rem;
+    }
+  }
+
+  main {
+    padding: 1rem 1rem 2rem;
+  }
+
+  :is(.section, main) > h2 {
+    padding-block-start: 1.4rem;
+    background: linear-gradient(90deg, #e00, #f90, #fe0, #1a1, #06f, #92c) top / 100% 6px no-repeat;
+    text-align: center;
+  }
+
+  .section > p {
+    width: fit-content;
+    margin-inline: auto;
+  }
+
+  .section > .contact-form {
+    margin-inline: auto;
+  }
+
+  dl.visit {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
+  }
+
+  /* The sign on the wall becomes a small globe of pixels. */
+  .neon-sign {
+    height: 14rem;
+    background:
+      url("/images/theme/oldweb.webp") center / 11rem no-repeat,
+      var(--look-field);
+
+    svg {
+      display: none;
+    }
+
+    &::after {
+      content: none;
+    }
+    width: auto;
+    margin: -1rem -1rem 0;
+    image-rendering: pixelated;
+  }
+
+  .neon-sign + .hero {
+    padding-block-start: 1.5rem;
+  }
+
+  .hero:has(> .hero-image) {
+    grid-template-columns: minmax(0, 1fr);
+    justify-items: center;
+    padding: 1.5rem 1rem;
+    margin: -1rem -1rem 0;
+    background: var(--look-field);
+    text-align: center;
+
+    p {
+      margin-inline: auto;
+    }
+  }
+
+  .hero-text > .actions {
+    justify-content: center;
+  }
+
+  .hero-image {
+    overflow: clip;
+    order: -1;
+    width: min(100%, 25rem);
+    border: 5px ridge #bdbdbd;
+
+    img {
+      aspect-ratio: 4 / 3;
+      border-radius: 0;
+    }
+  }
+
+  .hero-image:not(:where(.true-colors, .true-colors *, :has(.true-colors))) {
+    img {
+      filter: contrast(1.15) saturate(1.3);
+
+      @media (prefers-color-scheme: dark) {
+        filter: contrast(1.1) saturate(1.2) brightness(0.9);
+      }
+    }
+  }
+
+  .card-grid {
+    gap: 4px;
+    padding: 4px;
+    border: 4px ridge #bdbdbd;
+  }
+
+  :is(.card, .embed-card, .blog-posts li) {
+    border: 2px inset #bdbdbd;
+    border-radius: 0;
+  }
+
+  .card {
+    padding: 1rem;
+  }
+
+  .card-title {
+    color: var(--color-accent);
+  }
+
+  .card-image {
+    inline-size: calc(100% + 2rem);
+    max-inline-size: none;
+    margin: -1rem -1rem 0;
+    aspect-ratio: 16 / 9;
+    object-fit: cover;
+  }
+
+  .card--link:has(.card-link:focus-visible) {
+    outline-offset: -4px;
+  }
+
+  .under-construction img {
+    border-radius: 0;
+  }
+
+  .call-to-action {
+    text-align: center;
+
+    > * {
+      justify-content: center;
+      margin-inline: auto;
+    }
+  }
+
+  /* A button has the gray of an old window in both modes. */
+  :is(.button, .booking-button, .buy-button, .paddle-checkout-button, .newsletter-form button, .contact-form button) {
+    padding: 0.5rem 1rem;
+    border: 3px outset #e8e8e8;
+    border-radius: 0;
+    background: #d4d0c8;
+    color: #000;
+    font: 700 1rem var(--font-body);
+    text-decoration: none;
+    cursor: pointer;
+
+    &:active {
+      border-style: inset;
+    }
+  }
+
+  :is(.site-identity, .site-rights) {
+    padding: 1rem;
+    color: var(--color-text-muted);
+    text-align: center;
+  }
+
+  /* On a wide window, the menu is in a frame at the left, and the cards are rows of a table. */
+  @media (min-width: 56.25rem) {
+    display: grid;
+    grid-template: 1fr auto auto / 12rem minmax(0, var(--content-width, 51rem));
+    justify-content: center;
+
+    > * {
+      grid-column: 2;
+    }
+
+    > .site-header {
+      grid-column: 1;
+      grid-row: 1 / 4;
+      border-inline-end: 0;
+      background: var(--look-field);
+
+      .site-header-inner {
+        position: sticky;
+        inset-block-start: 0;
+        align-items: stretch;
+        justify-content: flex-start;
+        gap: 1rem;
+        padding: 1.1rem 0.75rem;
+      }
+
+      .site-header-inner .site-header-name {
+        justify-content: center;
+        overflow-wrap: anywhere;
+      }
+
+      nav {
+        flex-direction: column;
+      }
+
+      nav a {
+        justify-content: center;
+        border-block-start: 2px groove #bdbdbd;
+        white-space: normal;
+      }
+    }
+
+    .card-grid {
+      grid-template-columns: minmax(0, 1fr);
+      gap: 0;
+    }
+
+    .card-grid > .card {
+      display: grid;
+      grid-template-columns: 11rem minmax(0, 1fr) max-content;
+      gap: 0.25rem 1.25rem;
+      align-items: baseline;
+      padding: 0.625rem 0.75rem;
+
+      > .card-image {
+        grid-column: 1 / -1;
+        grid-row: 1;
+        aspect-ratio: 3;
+      }
+
+      > .card-title {
+        grid-column: 1;
+      }
+
+      > .card-body {
+        grid-column: 2;
+      }
+
+      > .card-price {
+        grid-column: 3;
+      }
+
+      > :is(.card-title, .card-body, .card-price) {
+        grid-row: 1;
+      }
+
+      > .card-body + .card-body {
+        grid-row: 2;
+      }
+
+      &:has(> .card-image) > :is(.card-title, .card-body, .card-price) {
+        grid-row: 2;
+      }
+
+      &:has(> .card-image) > .card-body + .card-body {
+        grid-row: 3;
+      }
+    }
+  }
+}

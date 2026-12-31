@@ -114,7 +114,12 @@ struct PhotoColorRulesTests {
                 }
             }
         }
-        #expect(treated.sorted() == ["formal", "friendly", "glass", "memphis", "neon", "playful", "structured"])
+        #expect(treated.sorted() == [
+            "academia", "aero", "atompunk", "brutalism", "cassette", "coffeehouse", "craftsman", "cutecore",
+            "dreamcore", "femboy", "foodcourt", "formal", "friendly", "glass", "goth", "hippie", "liminal", "mcbling",
+            "memphis", "neon", "oldweb", "playful", "raygun", "silicon", "solarpunk", "spaceage", "structured",
+            "webcore", "weirdcore", "y2k",
+        ])
     }
 
     @Test("Design Settings offers the switch for such a theme, and saves it") @MainActor
