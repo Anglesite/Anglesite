@@ -1,6 +1,6 @@
 import Foundation
 import Testing
-import AnglesiteCore
+@testable import AnglesiteCore
 import AnglesiteTestSupport
 @testable import AnglesiteAppCore
 
