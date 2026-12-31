@@ -54,7 +54,7 @@ struct WebsiteInspectorView: View {
                 // load would be replaced by Try Again's successful load (#2391 review).
                 TextField("Title", text: $model.title)
                     .focused($titleFocused)
-                    .onSubmit { Task { await model.saveTitle() } }
+                    .onSubmit { Task { await model.saveTitle(evenIfUnchanged: true) } }
                     .disabled(model.loadFailure != nil)
                 VStack(alignment: .leading, spacing: 2) {
                     TextField("Language", text: $model.lang)

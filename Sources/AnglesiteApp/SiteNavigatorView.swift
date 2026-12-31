@@ -41,8 +41,19 @@ struct SiteNavigatorView: View {
     @FocusState private var listHasKeyboardFocus: Bool
 
     var body: some View {
+        ScrollViewReader { proxy in
+            list
+                .onChange(of: model.revealToken) { _, _ in
+                    guard let id = model.openPageID else { return }
+                    // On the next turn, when the folders that open with it have their rows.
+                    DispatchQueue.main.async { proxy.scrollTo(id) }
+                }
+        }
+    }
+
+    private var list: some View {
         List(selection: $model.selection) {
-            OutlineGroup(model.nodes, children: \.children) { node in
+            NavigatorRows(nodes: model.nodes, expanded: $model.expandedFolders) { node in
                 row(for: node)
             }
         }
@@ -110,7 +121,7 @@ struct SiteNavigatorView: View {
             // reflects focus anywhere in its subtree, so while the rename `TextField` (a
             // descendant, focused via `$editingFocused`) is the window's first responder this
             // block stays mounted. Verified with an in-process `NSHostingView` probe of the same
-            // List › OutlineGroup › TextField nesting: first responder = the field editor, the
+            // List › DisclosureGroup › TextField nesting: first responder = the field editor, the
             // binding still true, the block never unmounted, and focus back on the list once the
             // field went away. That is why the `.disabled` below is needed at all — it is the
             // in-rename guard, not the focus gate.
@@ -252,5 +263,35 @@ struct SiteNavigatorView: View {
                         .accessibilityLabel("Has RSS feed")
                 }
         }
+    }
+}
+
+/// The rows of one level of the tree, with the folders in it. `OutlineGroup` draws the same, but it
+/// keeps to itself which folders are open.
+private struct NavigatorRows<Row: View>: View {
+    let nodes: [URLTreeNode]
+    @Binding var expanded: Set<String>
+    @ViewBuilder let row: (URLTreeNode) -> Row
+
+    var body: some View {
+        ForEach(nodes) { node in
+            if let children = node.children {
+                DisclosureGroup(isExpanded: isExpanded(node.id)) {
+                    NavigatorRows(nodes: children, expanded: $expanded, row: row)
+                } label: {
+                    row(node)
+                }
+            } else {
+                row(node)
+            }
+        }
+    }
+
+    private func isExpanded(_ id: String) -> Binding<Bool> {
+        Binding(
+            get: { expanded.contains(id) },
+            set: { isOpen in
+                if isOpen { expanded.insert(id) } else { expanded.remove(id) }
+            })
     }
 }

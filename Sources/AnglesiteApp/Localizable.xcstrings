@@ -2486,6 +2486,9 @@
     "Business in the US" : {
 
     },
+    "Button" : {
+      "comment" : "Metadata inspector: the kind of the selected element."
+    },
     "Button labels may be hard to read at small sizes" : {
 
     },
@@ -2523,6 +2526,9 @@
     "By default, Anglesite saves new and imported site packages to the Anglesite folder in iCloud Drive, falling back to `~/Sites/` when iCloud is unavailable. Override this for development or testing." : {
 
     },
+    "Caption" : {
+      "comment" : "Metadata inspector: the kind of the selected element, words under a picture or table."
+    },
     "Check it on Cloudflare" : {
 
     },
@@ -2545,6 +2551,9 @@
 
     },
     "City" : {
+
+    },
+    "Class" : {
 
     },
     "Click Save again to finish." : {
@@ -4125,6 +4134,9 @@
     "Duplicate & Modify" : {
 
     },
+    "Element" : {
+
+    },
     "Enthusiasm level: over 9000…" : {
       "comment" : "Joke: a power level in an animated series."
     },
@@ -4560,6 +4572,9 @@
     "Fonts" : {
 
     },
+    "Footer" : {
+      "comment" : "Metadata inspector: the kind of the selected element, the last part of a page or section."
+    },
     "For the image you just placed on this page." : {
 
     },
@@ -4747,6 +4762,9 @@
     "Has RSS feed" : {
 
     },
+    "Header" : {
+      "comment" : "Metadata inspector: the kind of the selected element, the top part of a page or section."
+    },
     "Heading" : {
 
     },
@@ -4882,6 +4900,9 @@
 
     },
     "Icons" : {
+
+    },
+    "ID" : {
 
     },
     "If it is, Anglesite can publish to it:" : {
@@ -5421,6 +5442,9 @@
     },
     "Lining up the invisible spacer GIFs…" : {
       "comment" : "Joke: early web pages used invisible pictures for layout."
+    },
+    "Link" : {
+      "comment" : "Metadata inspector: the kind of the selected element, or the address that a link opens."
     },
     "Link Post" : {
 
@@ -6015,9 +6039,6 @@
     "No earlier versions yet" : {
 
     },
-    "No editable properties" : {
-
-    },
     "No effects found" : {
 
     },
@@ -6121,6 +6142,9 @@
 
     },
     "No usable MX records were found for %@. Enter the receiving mail hosts manually." : {
+
+    },
+    "No value" : {
 
     },
     "No website details" : {
