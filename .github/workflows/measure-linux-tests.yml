@@ -1,0 +1,64 @@
+name: Measure Linux test width (temporary, never merge)
+# Temporary: runs only on this branch. The branch is not for a PR.
+on:
+  push:
+    branches: [claude/measure-linux-tests]
+permissions:
+  contents: read
+jobs:
+  measure:
+    name: width ${{ matrix.width }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        width: ['none', '256', '64', '32', '16', '8']
+    container:
+      image: swift:6.3.3-noble
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: scripts/ci-stable-source-mtimes.sh
+      - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: .build
+          key: swiftpm-linux-6.3.3-noble-v2-${{ hashFiles('Package.resolved') }}-${{ github.sha }}
+          restore-keys: |
+            swiftpm-linux-6.3.3-noble-v2-${{ hashFiles('Package.resolved') }}-
+            swiftpm-linux-6.3.3-noble-v2-
+      - run: swift build -c debug --enable-code-coverage --build-tests
+      - name: Measure
+        env:
+          WIDTH: ${{ matrix.width }}
+        run: |
+          set +e
+          nproc; ulimit -n
+          source scripts/lib/timing-sensitive-tests.sh
+          [ "$WIDTH" = none ] || export SWT_EXPERIMENTAL_MAXIMUM_PARALLELIZATION_WIDTH="$WIDTH"
+          for round in 1 2 3; do
+            rm -f /tmp/stop /tmp/max
+            ( max=0; maxp=0
+              while [ ! -e /tmp/stop ]; do
+                for p in /proc/[0-9]*; do
+                  grep -qa 'swiftpm-testing\|PackageTests' "$p/cmdline" 2>/dev/null || continue
+                  n=$(ls "$p/fd" 2>/dev/null | wc -l); [ "$n" -gt "$max" ] && max=$n
+                done
+                k=$(ls -d /proc/[0-9]* | wc -l); [ "$k" -gt "$maxp" ] && maxp=$k
+                echo "$max $maxp" > /tmp/max
+                sleep 0.2
+              done ) &
+            s=$(date +%s.%N)
+            swift test -c debug --parallel --enable-code-coverage --skip-build --skip "$TIMING_SENSITIVE_TEST_FILTER" > /tmp/log 2>&1
+            rc=$?
+            e=$(date +%s.%N)
+            touch /tmp/stop; wait
+            echo "RESULT width=$WIDTH round=$round rc=$rc seconds=$(awk "BEGIN{printf \"%.1f\", $e-$s}") max_open_files_max_processes=$(cat /tmp/max)"
+            grep -aE "Test run with|Executed [0-9]+ tests|Program crashed" /tmp/log | tail -4
+            grep -aE "✘ Test .* failed after" /tmp/log | cut -c1-160 | head -8
+          done
+          true
