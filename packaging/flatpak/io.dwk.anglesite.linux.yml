@@ -59,6 +59,13 @@ build-options:
   # exactly the kind of gap #1293 (live manifest verification + Flathub submission) tracks.
   build-args:
     - --share=network
+  # adwaita-swift and its sibling packages name git.aparoksha.dev in their manifests. That server
+  # only redirects to Codeberg, and each build fails while it is down (504, 2026-12-30). So git
+  # goes to Codeberg directly. The packages keep their identities, because SwiftPM sees no change.
+  env:
+    GIT_CONFIG_COUNT: '1'
+    GIT_CONFIG_KEY_0: url.https://codeberg.org/aparoksha/.insteadOf
+    GIT_CONFIG_VALUE_0: https://git.aparoksha.dev/aparoksha/
 
 cleanup:
   - /include
