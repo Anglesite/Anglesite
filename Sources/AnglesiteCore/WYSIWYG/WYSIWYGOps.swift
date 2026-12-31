@@ -41,10 +41,18 @@ public indirect enum PropValue: Codable, Equatable, Sendable {
 
 public struct RichTextRun: Codable, Equatable, Sendable {
     public enum Kind: String, Codable, Sendable {
-        case text, strong, em, link, code
+        case text, link
+        /// The inline elements that a text can have, by their tags (`FormatKind` in `types.ts`).
+        case ins, del, strong, em, u, s, mark, small, q, cite, dfn, abbr, code, kbd, samp, `var`, sup, sub
         /// A line break inside the block (`<br>`). Its `text` is a newline, so that joined text
         /// keeps the words on each side apart (#2831). Matches TS `"break"`.
         case lineBreak = "break"
+
+        /// Every inline element, in the order that the page's file has them in when a text has more than
+        /// one, outermost first (`MARKS` in the sidecar's `text-run-edit.mjs`).
+        public static let marks: [Kind] = [
+            .ins, .del, .strong, .em, .u, .s, .mark, .small, .q, .cite, .dfn, .abbr, .code, .kbd, .samp, .var, .sup, .sub,
+        ]
     }
     public var kind: Kind
     public var text: String

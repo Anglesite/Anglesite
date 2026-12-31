@@ -78,12 +78,11 @@ public enum PageModelBlockAdapter {
     }
 
     /// Nests one flat sidecar run the way the engine reads formatting back from the page
-    /// (`runsFromElement` in `rich-text.ts`): the link outermost, then bold, italic and code, each
+    /// (`runsFromElement` in `rich-text.ts`): the link outermost, then the marks in their order, each
     /// formatted run wrapping the next. `ComponentStructureEditBuilder.wireRuns` flattens it back to
     /// the same marks and link.
     static func richTextRun(_ run: PageModel.TextRun) -> RichTextRun {
-        let order: [(String, RichTextRun.Kind)] = [("strong", .strong), ("em", .em), ("code", .code)]
-        var kinds = order.filter { run.marks.contains($0.0) }.map(\.1)
+        var kinds = RichTextRun.Kind.marks.filter { run.marks.contains($0.rawValue) }
         if run.href != nil { kinds.insert(.link, at: 0) }
         if run.br { kinds.append(.lineBreak) }
         guard let innermost = kinds.popLast() else { return RichTextRun(kind: .text, text: run.text) }

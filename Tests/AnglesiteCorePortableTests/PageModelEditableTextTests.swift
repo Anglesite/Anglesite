@@ -56,6 +56,16 @@ struct PageModelEditableTextTests {
         #expect(model.blocks["n4"] == nil)
     }
 
+    /// The Format menu's inline elements (#2831), from the file to the page and back, and to the pasteboard.
+    @Test(arguments: RichTextRun.Kind.marks)
+    func eachInlineElementGoesToThePageAndBack(_ kind: RichTextRun.Kind) throws {
+        let run = PageModelBlockAdapter.richTextRun(.init(text: "2", marks: [kind.rawValue]))
+        #expect(run == RichTextRun(kind: kind, text: "2"))
+        #expect(ComponentStructureEditBuilder.wireRuns(run) == [.object(["text": .string("2"), "marks": .array([.string(kind.rawValue)])])])
+        let block = BlockNode(id: "n1", kind: .text, componentName: "p", props: [:], slots: [:], sourceSpan: [0, 0], richText: [run])
+        #expect(WYSIWYGBlockClipboardWriter.render(block).html == "<p><\(kind.rawValue)>2</\(kind.rawValue)></p>")
+    }
+
     @Test func manifestBlockWithRunsKeepsItsOwnKind() {
         let badge = node(
             "n1", .component, tag: "Badge",

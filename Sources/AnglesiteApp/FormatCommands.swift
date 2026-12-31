@@ -68,8 +68,8 @@ struct FormatCommands: Commands {
     /// One format of the selected text. `command` is the page editor's name for it, and `markdown` the
     /// Markdown editor's. `nil` where that editor doesn't have it.
     private func format(
-        _ title: LocalizedStringKey, _ shortcut: KeyEquivalent? = nil,
-        page command: WYSIWYGTextBar.Format?, markdown: MarkdownEditorController.FormatCommand?
+        _ title: LocalizedStringKey, _ shortcut: KeyEquivalent? = nil, modifiers: EventModifiers = .command,
+        page command: WYSIWYGTextBar.Format?, markdown: MarkdownEditorController.FormatCommand? = nil
     ) -> some View {
         Toggle(title, isOn: Binding(
             get: { command.map { wysiwygController?.selectionFormats.contains($0) ?? false } ?? false },
@@ -80,7 +80,7 @@ struct FormatCommands: Commands {
                     markdownController?.perform(markdown)
                 }
             }))
-            .keyboardShortcut(shortcut.map { KeyboardShortcut($0) })
+            .keyboardShortcut(shortcut.map { KeyboardShortcut($0, modifiers: modifiers) })
             .disabled(wysiwygController == nil ? markdownController == nil || markdown == nil : command == nil)
     }
 
@@ -102,15 +102,15 @@ struct FormatCommands: Commands {
             Menu("Font") {
                 format("Strong", "b", page: .strong, markdown: .bold)
                 format("Emphasis", "i", page: .em, markdown: .italic)
-                PlannedItem("Underline", shortcut: "u")
-                format("Strikethrough", page: nil, markdown: .strikethrough)
+                format("Underline", "u", page: .u)
+                format("Strikethrough", page: .s, markdown: .strikethrough)
 
                 Divider()
 
-                PlannedItem("Superscript", shortcut: "+", modifiers: [.command, .control])
-                PlannedItem("Subscript", shortcut: "-", modifiers: [.command, .control])
-                PlannedItem("Small")
-                PlannedItem("Marked Text", shortcut: "h", modifiers: [.command, .shift])
+                format("Superscript", "+", modifiers: [.command, .control], page: .sup)
+                format("Subscript", "-", modifiers: [.command, .control], page: .sub)
+                format("Small", page: .small)
+                format("Marked Text", "h", modifiers: [.command, .shift], page: .mark)
 
                 Divider()
 
@@ -120,21 +120,21 @@ struct FormatCommands: Commands {
 
             Menu("Phrase") {
                 format("Code", page: .code, markdown: .inlineCode)
-                PlannedItem("Keyboard Input")
-                PlannedItem("Sample Output")
-                PlannedItem("Variable")
+                format("Keyboard Input", page: .kbd)
+                format("Sample Output", page: .samp)
+                format("Variable", page: .var)
 
                 Divider()
 
-                PlannedItem("Citation")
-                PlannedItem("Inline Quotation")
-                PlannedItem("Definition")
-                PlannedItem("Abbreviation")
+                format("Citation", page: .cite)
+                format("Inline Quotation", page: .q)
+                format("Definition", page: .dfn)
+                format("Abbreviation", page: .abbr)
 
                 Divider()
 
-                PlannedItem("Inserted Text")
-                PlannedItem("Deleted Text")
+                format("Inserted Text", page: .ins)
+                format("Deleted Text", page: .del)
             }
 
             Menu("Text") {

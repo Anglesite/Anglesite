@@ -6,9 +6,14 @@ export type BlockId = string;
 
 export type PropValue = string | number | boolean | null | { [key: string]: PropValue } | PropValue[];
 
+/** The inline elements that a text can have, by their tags. Each has no attributes. */
+export type FormatKind =
+  | "ins" | "del" | "strong" | "em" | "u" | "s" | "mark" | "small" | "q" | "cite" | "dfn" | "abbr"
+  | "code" | "kbd" | "samp" | "var" | "sup" | "sub";
+
 export interface RichTextRun {
   /** `"break"` is a line break inside the block (`<br>`); its `text` is `"\n"`. */
-  kind: "text" | "strong" | "em" | "link" | "code" | "break";
+  kind: "text" | "link" | "break" | FormatKind;
   text: string;
   /** Only meaningful when kind === "link". */
   href?: string;
