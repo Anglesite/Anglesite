@@ -110,6 +110,21 @@ test("csp.ts: a site's older public/_headers gets the current rules at the next 
   assert.equal(readFileSync(join(site, "public", "_headers"), "utf-8"), buildHeaders(""));
 });
 
+test("buildHeaders: Funraise may run on the Donate page, and on no other (#2943)", () => {
+  const config = "SCRIPT_ALLOW=example.com\nDONATIONS_PROVIDER=funraise\nDONATIONS_FUNRAISE_ORG=00000000-1111-2222-3333-444444444444\nDONATIONS_FUNRAISE_FORM=271\n";
+  const [site, donate] = [buildHeaders(config), buildHeaders(config).split("\n/donate/\n")[1].split("\n\n")[0]];
+  assert.equal(site.split("\n/donate/\n")[0], buildHeaders("SCRIPT_ALLOW=example.com\n").trimEnd() + "\n");
+  // Both headers of the site's rule go, or the browser goes by the stricter of the two.
+  assert.match(donate, /^ {2}! Content-Security-Policy\n {2}! Permissions-Policy\n/);
+  for (const name of ["script-src", "connect-src", "frame-src", "img-src"]) {
+    assert.match(donate, new RegExp(`${name} [^;]*assets\\.funraise\\.io`), name);
+  }
+  assert.doesNotMatch(donate, /(default|style|form-action|object)-src[^;]*funraise|unsafe-eval'[^;]*unsafe-inline/);
+  assert.match(donate, /script-src [^;]*example\.com/);
+  assert.match(donate, /payment=\(self "https:\/\/assets\.funraise\.io"\)/);
+  assert.equal(buildHeaders(config.replace("PROVIDER=funraise", "PROVIDER=other")), buildHeaders("SCRIPT_ALLOW=example.com\n"));
+});
+
 test("buildHeaders: includes cross-origin isolation headers", () => {
   const out = buildHeaders("");
   assert.match(out, /Cross-Origin-Opener-Policy: same-origin-allow-popups\n/);

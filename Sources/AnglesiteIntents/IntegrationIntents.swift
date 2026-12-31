@@ -141,7 +141,7 @@ public struct AddDonationsIntent: AppIntent {
     public static let title: LocalizedStringResource = "Add Donations"
     /// Longer explanation shown under the action in the Shortcuts editor.
     public static let description = IntentDescription(
-        "Add a donation button (Stripe, Liberapay, or GitHub Sponsors) to a site."
+        "Add a donation button (Stripe, Liberapay, GitHub Sponsors, or another service) to a site."
     )
     /// Runs only for someone who can unlock the device, because the change can reach visitors
     /// (#2755). The system's default also runs an intent on a locked device.
@@ -151,7 +151,7 @@ public struct AddDonationsIntent: AppIntent {
     @Parameter(title: "Site", description: "The site to add the donation button to.") public var site: SiteEntity
     /// The donation service, by its name or its key (see `namedProvider`). The integration's plan
     /// step validates it.
-    @Parameter(title: "Provider", description: "Stripe, Liberapay or GitHub Sponsors.") public var provider: String
+    @Parameter(title: "Provider", description: "Stripe, Liberapay, GitHub Sponsors, or Another donation service.") public var provider: String
     /// The provider-hosted donation URL the button links to — the owner pastes it rather than
     /// the app holding any payment credentials.
     @Parameter(title: "Donation link", description: "The web address of your donation page at the provider.") public var link: String
@@ -177,7 +177,7 @@ public struct AddDonationsIntent: AppIntent {
         ]
         if IntegrationOperationsOverride.scoped == nil {
             try await requestConfirmation(dialog: IntentDialog(stringLiteral: PublicChangeDialogs.ask(
-                "Add a \(namedProvider(provider, for: .donations)?.displayName ?? provider) donation button to \(site.displayName)?")))
+                "Add a donation button to \(site.displayName)? It opens \(URL(string: link)?.host ?? link).")))
         }
         let dialog = await applyIntegration(ops: svc, id: .donations, answers: answers, site: site)
         return .result(dialog: IntentDialog(stringLiteral: dialog))
