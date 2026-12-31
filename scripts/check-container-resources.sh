@@ -44,6 +44,7 @@ RESOURCES="$REPO_ROOT/Resources"
 NODE_VERSION_FILE="$SCRIPT_DIR/node-version.txt"
 source "$SCRIPT_DIR/lib/artifact-lock.sh"
 source "$SCRIPT_DIR/lib/mcp-protocol-version.sh"
+source "$SCRIPT_DIR/lib/image-source.sh"
 
 # Appends to `missing` iff the lock has a real pin for $1 that disagrees with $2 (the digest/hash
 # just computed from the on-disk artifact). Silent no-op when unpinned ("null") — see comment
@@ -142,6 +143,22 @@ check_node_version_stamp() {
     fi
 }
 
+# Appends to `missing` iff the image is not the one its vendor-manifest.json describes. The other
+# stamps are written from the sources, so they stay right even when the image is an older one; this
+# compares the stamp with a label inside the image (scripts/lib/image-source.sh).
+check_image_source() {
+    local layout="$1" label="$2" manifest="$1/vendor-manifest.json"
+    local version stamp
+    [[ -f "$manifest" ]] || return 0  # already flagged by check_mcp_protocol_stamp above
+    version="$(sed -nE 's/.*"sidecarVersion"[[:space:]]*:[[:space:]]*"([^"]+)".*/\1/p' "$manifest")"
+    stamp="$(sed -nE 's/.*"imageSource"[[:space:]]*:[[:space:]]*"([^"]+)".*/\1/p' "$manifest")"
+    if [[ -z "$stamp" ]]; then
+        missing+=("$label has no imageSource stamp (vendored before this check existed), so it may hold an older sidecar than its v$version stamp says — re-run scripts/vendor-container-image.sh.")
+    elif [[ "$stamp" != "$version"-* ]] || ! layout_has_image_source "$layout" "$stamp"; then
+        missing+=("$label is stamped as sidecar v$version, but the image in it was built from other sources (imageSource $stamp not found in the image) — re-run scripts/vendor-container-image.sh.")
+    fi
+}
+
 # Per-artifact runtime overrides (BundledImage honors these at runtime, so a dev
 # running against external artifacts shouldn't be nagged about unvendored dirs).
 # Mirror BundledImage.swift exactly: a set override still gets its own
@@ -156,12 +173,14 @@ if [[ -n "${ANGLESITE_CONTAINER_IMAGE:-}" ]]; then
     else
         check_mcp_protocol_stamp "$ANGLESITE_CONTAINER_IMAGE/vendor-manifest.json" "ANGLESITE_CONTAINER_IMAGE"
         check_node_version_stamp "$ANGLESITE_CONTAINER_IMAGE/vendor-manifest.json" "ANGLESITE_CONTAINER_IMAGE"
+        check_image_source "$ANGLESITE_CONTAINER_IMAGE" "ANGLESITE_CONTAINER_IMAGE"
     fi
 elif [[ ! -f "$RESOURCES/container-image/index.json" ]]; then
     missing+=("Resources/container-image is unvendored (no index.json) — run scripts/vendor-container-image.sh")
 else
     check_mcp_protocol_stamp "$RESOURCES/container-image/vendor-manifest.json" "Resources/container-image"
     check_node_version_stamp "$RESOURCES/container-image/vendor-manifest.json" "Resources/container-image"
+    check_image_source "$RESOURCES/container-image" "Resources/container-image"
 fi
 
 if [[ -n "${ANGLESITE_CONTAINER_KERNEL:-}" ]]; then

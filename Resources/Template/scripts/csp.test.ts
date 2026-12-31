@@ -5,7 +5,7 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "nod
 import { tmpdir } from "node:os";
 import { join, resolve, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
-import { parseAllowedDomains, buildCSP, buildHeaders } from "./csp";
+import { parseAllowedDomains, parseFrameAllow, buildCSP, buildHeaders } from "./csp";
 import type { RobotsConfigEntry } from "../src/lib/robots-config.ts";
 
 test("parseAllowedDomains: empty config yields no domains", () => {
@@ -54,6 +54,24 @@ test("buildCSP: a configured domain lands in script/frame/connect/img/form-actio
 test("buildCSP: a configured domain allows the browser to submit forms to it", () => {
   const csp = buildCSP("SCRIPT_ALLOW=formspree.io");
   assert.match(csp, /form-action 'self' formspree\.io/);
+});
+
+// The Embed block (#2944): a service that the owner allows can be in a frame, and nothing else.
+test("buildCSP: a FRAME_ALLOW host lands in frame-src only", () => {
+  const csp = buildCSP("FRAME_ALLOW=maps.example.com,calendar.example.com");
+  assert.equal(csp, buildCSP("").replace("frame-src 'self';", "frame-src 'self' calendar.example.com maps.example.com;"));
+});
+
+test("buildCSP: a FRAME_ALLOW value can't add a directive or a wildcard", () => {
+  for (const value of ["*", "example.com; script-src *", "'unsafe-inline'", "https:"]) {
+    assert.equal(buildCSP(`FRAME_ALLOW=${value}`), buildCSP(""), value);
+  }
+});
+
+test("buildCSP: a host allowed twice is in frame-src once", () => {
+  const csp = buildCSP("SCRIPT_ALLOW=www.youtube-nocookie.com\nFRAME_ALLOW=www.youtube-nocookie.com\nEMBED_VIDEO_INLINE=true");
+  assert.match(csp, /frame-src 'self' www\.youtube-nocookie\.com;/);
+  assert.deepEqual(parseFrameAllow("FRAME_ALLOW=www.youtube-nocookie.com"), ["www.youtube-nocookie.com"]);
 });
 
 test("buildHeaders: includes security headers, CSP, and astro caching", () => {

@@ -110,7 +110,7 @@ struct CloudflareOAuthTokenSourceTests {
         #expect(try await source.resolve() == nil)
     }
 
-    @Test("a failed refresh resolves to nil and leaves the stored credential untouched")
+    @Test("a refused refresh resolves to nil and leaves the stored credential untouched")
     func failedRefreshLeavesCredentialUntouched() async throws {
         let store = InMemorySecretStore()
         let original = CloudflareOAuthCredential(
@@ -119,11 +119,32 @@ struct CloudflareOAuthTokenSourceTests {
         try store.writeCloudflareOAuthCredential(original)
         let source = CloudflareOAuthTokenSource(
             secretStore: store,
-            refresh: { _, _ in throw CloudflareOAuthError.tokenExchangeFailed("network blip") },
+            refresh: { _, _ in throw CloudflareOAuthError.tokenExchangeFailed("HTTP 400: invalid_grant") },
             now: { self.epoch },
             coordinator: CloudflareOAuthRefreshCoordinator())
         #expect(try await source.resolve() == nil)
         #expect(try store.readCloudflareOAuthCredential() == original)
+    }
+
+    @Test("a refresh with no answer throws, and leaves the stored credential untouched")
+    func unavailableRefreshThrows() async throws {
+        let store = InMemorySecretStore()
+        let original = CloudflareOAuthCredential(
+            accessToken: "old-tok", refreshToken: "old-refresh", expiresAt: epoch.addingTimeInterval(-1),
+            tokenEndpoint: endpoint)
+        try store.writeCloudflareOAuthCredential(original)
+        let coordinator = CloudflareOAuthRefreshCoordinator()
+        let source = CloudflareOAuthTokenSource(
+            secretStore: store,
+            refresh: { _, _ in throw CloudflareOAuthError.refreshUnavailable("offline") },
+            now: { self.epoch },
+            coordinator: coordinator)
+        await #expect(throws: CloudflareOAuthError.refreshUnavailable("offline")) { try await source.resolve() }
+        #expect(try store.readCloudflareOAuthCredential() == original)
+        #expect(await coordinator.lastRefreshHadNoAnswer)
+
+        try await coordinator.signIn(original, in: store)
+        #expect(await !coordinator.lastRefreshHadNoAnswer)
     }
 
     /// Records calls and blocks each one on a continuation until released, so a test can force

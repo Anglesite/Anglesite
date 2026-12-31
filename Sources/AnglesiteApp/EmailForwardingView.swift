@@ -111,6 +111,7 @@ struct EmailForwardingView: View {
             VStack(alignment: .leading, spacing: 6) {
                 Label(failure.summary, systemImage: "exclamationmark.triangle.fill").font(.callout)
                 if let detail = failure.detail { FailureDetailsView(detail: detail) }
+                CloudflareSignInPrompt(message: failure.summary) { model.start() }
             }
         }
     }

@@ -412,13 +412,14 @@ final class ExperimentStatsModel: Identifiable {
             revertToConfigureAfterFailedStart(failure: OwnerFacingCopy.Failure(
                 summary: String(localized: "Your test didn't start. Anglesite's safety check found issues to fix first. Your test is saved as a draft."),
                 detail: nil))
-        case .workerNameConflict, .domainConfigDrift:
-            // These two park the deploy on a confirmation sheet of `DeployModel`'s own — which
+        case .workerNameConflict, .domainConfigDrift, .idle:
+            // These park the deploy on a confirmation sheet of `DeployModel`'s own — which
             // cannot present while this sheet occupies the window's modal slot. Treated as a failed
             // start (config rolled back to `"draft"`, so the parked deploy can't publish a test the
             // owner never confirmed) rather than ignored: ignoring them would strand `.starting`
             // forever, and Done is disabled during `.starting` to keep this observation alive
-            // (#1518 review, I4).
+            // (#1518 review, I4). `.idle` is the Cloudflare sign-in: a publish goes there only when
+            // Cloudflare refused the stored one.
             revertToConfigureAfterFailedStart(failure: OwnerFacingCopy.Failure(
                 summary: Self.notStarted(next: String(localized: "Publishing paused and needs an answer from you. Close this and choose Publish to finish, then start your test.")),
                 detail: nil))
@@ -430,7 +431,7 @@ final class ExperimentStatsModel: Identifiable {
                     safe: String(localized: "Your test is saved as a draft."),
                     next: String(localized: "Start it again when you're ready.")),
                 detail: nil))
-        case .idle, .running:
+        case .running:
             return
         }
     }

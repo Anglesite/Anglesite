@@ -78,18 +78,15 @@ struct SiriReadinessList: View {
     }
 }
 
-/// Settings ▸ Siri AI. System-wide capabilities only; per-site readiness lives in each site window.
-struct SiriReadinessSettingsView: View {
+/// The Siri section of Settings ▸ Siri & Agents. System-wide capabilities only; per-site readiness lives in each site window.
+struct SiriReadinessSettingsSection: View {
     @State private var model = SiriReadinessModel(probes: SiriReadinessProbes.system())
 
     var body: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: 12) {
-                Text("Whether this Mac can run Siri-driven Anglesite workflows. Per-site readiness is in each site window (Site ▸ Siri AI Readiness).")
-                    .font(.caption).foregroundStyle(.secondary)
-                SiriReadinessList(model: model)
-            }
-            .padding()
+        Section("Siri") {
+            Text("Whether this Mac can use Siri with Anglesite. To check one site, choose Website ▸ Siri AI Readiness… in its window.")
+                .font(.caption).foregroundStyle(.secondary)
+            SiriReadinessList(model: model)
         }
     }
 }

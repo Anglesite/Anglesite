@@ -208,6 +208,9 @@ public struct DraftSharing: Sendable {
         let token: String?
         do {
             token = try await tokenSource()
+        } catch CloudflareOAuthError.refreshUnavailable(let why) {
+            await log(site, "couldn't renew the Cloudflare sign-in: \(why)")
+            throw Failure.offline
         } catch {
             await log(site, "couldn't read the Cloudflare sign-in: \(error)")
             token = nil

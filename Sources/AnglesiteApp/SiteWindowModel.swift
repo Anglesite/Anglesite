@@ -19,6 +19,7 @@ enum MainPaneMode: Equatable {
     case communities    // Website ▸ Communities… (V-5.1a, #368)
     case moderation     // Website ▸ Moderation… (V-5.1b/V-5.3, #907/#370)
     case contacts       // Website ▸ Contacts… (#966)
+    case formMessages   // Website ▸ Form Messages…
 
     /// True for every mode but `.preview` — the drill-in takeovers (#1748), each reached from the
     /// canvas. `SiteWindow`'s `mainPaneMode` `.onChange` uses this to restore navigator keyboard
@@ -38,7 +39,7 @@ enum MainPaneMode: Equatable {
         switch (self, other) {
         case (.preview, .preview), (.graph, .graph), (.cleanup, .cleanup), (.reader, .reader),
             (.followers, .followers), (.communities, .communities), (.moderation, .moderation),
-            (.contacts, .contacts), (.editor, .editor):
+            (.contacts, .contacts), (.formMessages, .formMessages), (.editor, .editor):
             return true
         default:
             return false
@@ -549,6 +550,10 @@ final class SiteWindowModel {
         self.search = SiteSearchModel(index: knowledgeIndex, graph: contentGraph)
         self.cleanup = ProjectCleanupModel(knowledgeIndex: knowledgeIndex, contentGraph: contentGraph)
         publishing.host = self
+        preview.isContainerInUse = { [weak self] in
+            guard let self else { return false }
+            return self.siteOperationRunning || self.publishing.isStartingPublish
+        }
         // Wired once here (not per-site in loadAndStart): the hooks capture nothing from self
         // and receive the run's site id from the model, so there is nothing to rebind on
         // window replay — see CompletionNotificationHub's own doc comment.
@@ -795,6 +800,16 @@ final class SiteWindowModel {
             guard await leaveCurrentEditor(), await leaveCurrentInspector() else { return }
             activeEditor = nil
             await clearInspectorThenSwitchPane(to: .contacts)
+        }
+    }
+
+    /// Switches the main pane to what visitors sent with the site's form (Website ▸ Form Messages…).
+    /// Mirrors `presentContacts()`'s leave-current-surface-first guard.
+    func presentFormMessages() {
+        Task {
+            guard await leaveCurrentEditor(), await leaveCurrentInspector() else { return }
+            activeEditor = nil
+            await clearInspectorThenSwitchPane(to: .formMessages)
         }
     }
 
@@ -1582,6 +1597,7 @@ final class SiteWindowModel {
             }
             if entry.name != site?.name {
                 site?.name = entry.name
+                siteNameDidChange()
             }
         }
     }
@@ -1642,18 +1658,25 @@ final class SiteWindowModel {
     @MainActor
     @discardableResult
     func applyNavigatorSelection(_ id: String?) -> Task<Void, Never>? {
+        // The row of a page that is up already: the owner can have selected an element on it by now.
+        let isOpenAlready = id != nil && id == rowFromPreview
+        if !isOpenAlready { rowFromPreview = nil }
         guard let id, let target = navigator?.target(for: id) else { return nil }
         switch target {
         case .route(let route):
             // Returned (and kept as the latest) so "Show the Page" can wait until this navigation is
             // final (#2328 review).
+            rowOnItsWay = id
             let task = Task {
                 // Captured before any `await` below, so a faster subsequent selection changing
                 // `navigator.selection` in the meantime can't be mistaken for this task's own
                 // request — same reasoning as the `.directory` branch below (#714 final review,
                 // Important 3 follow-up).
                 let requestedID = id
-                guard await leaveCurrentEditor(), await leaveCurrentInspector() else { return }
+                guard await leaveCurrentEditor(), await leaveCurrentInspector() else {
+                    rowOnItsWay = nil
+                    return
+                }
                 let context = await makeInspectorContext(forNavigatorID: id)
                 // `makeInspectorContext` awaits real work, a suspension point a faster subsequent
                 // selection (e.g. a `.directory` pick) can land in during. That branch's own guard
@@ -1686,7 +1709,8 @@ final class SiteWindowModel {
                 // above — otherwise a block selected before this navigation would keep shadowing
                 // the new `.page` context, since edit mode (`wysiwygCanvas`) is a separate toggle
                 // this pane switch doesn't touch (#1588 Task 8 follow-up).
-                preview.wysiwygCanvas?.selectedBlockId = nil
+                if !isOpenAlready { preview.wysiwygCanvas?.selectedBlockId = nil }
+                rowOnItsWay = nil
                 // Load related-page suggestions for the newly selected page.
                 if let siteID = site?.id {
                     let filePath: String?
@@ -1714,12 +1738,16 @@ final class SiteWindowModel {
         case .directory(let collection, let route):
             // #714 slice 3 (§6): a directory shows its route in the preview and its properties
             // (type, entries, feeds, template) in the inspector's collection context.
+            rowOnItsWay = id
             let task = Task {
                 // Captured before any `await` below, so a faster subsequent selection changing
                 // `navigator.selection` in the meantime can't be mistaken for this task's own
                 // request (#714 final review, Important 3).
                 let requestedID = id
-                guard await leaveCurrentEditor(), await leaveCurrentInspector() else { return }
+                guard await leaveCurrentEditor(), await leaveCurrentInspector() else {
+                    rowOnItsWay = nil
+                    return
+                }
                 let inspection = await makeCollectionInspection(
                     collection: collection, route: route, navigatorID: id)
                 // `makeCollectionInspection` awaits the content-graph actor and, for a real
@@ -1754,11 +1782,64 @@ final class SiteWindowModel {
                 // above — otherwise a block selected before this navigation would keep shadowing
                 // the new `.collection` context, since edit mode (`wysiwygCanvas`) is a separate
                 // toggle this pane switch doesn't touch (#1588 Task 8 follow-up).
-                preview.wysiwygCanvas?.selectedBlockId = nil
+                if !isOpenAlready { preview.wysiwygCanvas?.selectedBlockId = nil }
+                rowOnItsWay = nil
             }
             latestNavigatorTask = task
             return task
         }
+    }
+
+    /// The sidebar row that ``applyNavigatorSelection(_:)`` is about to show, until it asked the
+    /// preview for the page. In that time the preview can still finish loading the page before it.
+    @ObservationIgnored private var rowOnItsWay: String?
+
+    /// The sidebar row that ``followPreview(to:)`` selected, until another one is. The sidebar reports
+    /// that selection too, so ``applyNavigatorSelection(_:)`` runs twice for it.
+    @ObservationIgnored private var rowFromPreview: String?
+
+    /// Selects the page that the preview now shows in the sidebar, with its details in the
+    /// inspector, when the owner got there by a link in the page, by Back or Forward, or because the
+    /// site just opened. The page doesn't load again.
+    @MainActor
+    func followPreview(to url: URL?) {
+        // Asked first, for every load, because it also ends the wait for a requested page.
+        guard let landing = preview.landing(at: url), case .preview = mainPaneMode, let navigator else { return }
+        guard rowOnItsWay == nil || rowOnItsWay != navigator.selection else { return }
+        var row: (id: String, route: String)?
+        if case .page(let route) = landing {
+            row = navigator.row(showing: route)
+            // The element that was selected is on the page before. This is the moment to drop it: later,
+            // the owner can have selected one on this page.
+            if preview.follow(toRoute: row?.route ?? route) { preview.wysiwygCanvas?.selectedBlockId = nil }
+        } else {
+            preview.wysiwygCanvas?.selectedBlockId = nil
+        }
+        let isAnotherPage = navigator.openPageDidChange(to: row?.id)
+        // A reload of the same page selects nothing that the owner deselected, such as by closing the
+        // folder around it: that would also deselect the element they work on.
+        guard navigator.selection != row?.id, isAnotherPage || navigator.selection != nil else { return }
+        rowFromPreview = row?.id
+        navigator.selection = row?.id
+        if let row {
+            applyNavigatorSelection(row.id)
+        } else {
+            // A page with no row, such as a list of tags: the page before it must not stay in the
+            // inspector, where an edit would go to the wrong page.
+            Task {
+                guard await leaveCurrentInspector(), navigator.selection == nil else { return }
+                inspectorContext = nil
+                collectionInspection = nil
+            }
+        }
+    }
+
+    /// The sidebar has new rows. With nothing selected, one of them can be the open page: the site's
+    /// content is often read after the preview shows the home page.
+    @MainActor
+    func navigatorRowsDidChange() {
+        guard navigator?.selection == nil, !preview.isRequestedPageComing, let webView = preview.webView else { return }
+        followPreview(to: webView.url)
     }
 
     /// The most recent navigator navigation (#2328 review). Selecting a row programmatically also
@@ -2212,12 +2293,14 @@ final class SiteWindowModel {
     /// waiting for Site ▸ Edit Page). `url` is where the web view landed (`WKWebView.url` in
     /// `PreviewView.Coordinator.webView(_:didFinish:)`); its path is the route, resolved through
     /// the same `PageSourcePath.resolve(route:pages:)` as `activePageSourcePath` — but from the
-    /// *navigated* URL, not `preview.activeRoute`, because a link the owner clicked inside the
-    /// preview changes the former and not the latter. A `nil` URL (a navigation that finished
+    /// *navigated* URL, not `preview.activeRoute`, because the web view can show a page that the app
+    /// didn't ask for, such as one the site redirected to. A `nil` URL (a navigation that finished
     /// with no URL — never seen in practice) falls back to the active route.
     func syncEditMode(afterNavigationTo url: URL?) {
+        followPreview(to: url)
         let route = url?.path ?? preview.activeRoute
         let path = PageSourcePath.resolve(route: route, pages: scannedPages)
+        preview.didShowPage(route: route ?? "/", sourcePath: path)
         Task {
             await preview.syncEditMode(toPath: path)
             // After the sync, so the block editor has stamped its block ids (#2306).
@@ -2547,7 +2630,13 @@ final class SiteWindowModel {
     @MainActor
     func ensureWebsiteInspectorLoaded() {
         guard websiteInspector == nil, let site else { return }
-        let inspector = WebsiteInspectorModel(packageURL: site.packageURL)
+        // The id is this site's own: a title that is saved as the window moves to another site must
+        // not rename that one.
+        let siteID = site.id
+        let inspector = WebsiteInspectorModel(packageURL: site.packageURL) { [weak self] title in
+            guard let self else { return await SiteWindowModel.storeName(title, for: siteID).error }
+            return await self.renameSite(siteID, to: title)
+        }
         websiteInspector = inspector
         Task { await inspector.load() }
     }
@@ -2560,22 +2649,56 @@ final class SiteWindowModel {
     nonisolated static let healthAssistantPrompt =
         "Audit this site for issues and suggest improvements to make it deploy-ready. Review the available site content and call out concrete files or sections when relevant."
 
-    /// Renames the site in the Sites list, the window title and Open Recent after Website
-    /// Settings saved its title. Returns the error when that failed, for the Title field's note
-    /// (#2430); the Debug pane gets it too.
+    /// Renames the site in its page header, the Sites list, the window title and Open Recent after
+    /// Website Settings saved its title. Returns the error when that failed, for the Title field's
+    /// note (#2430); the Debug pane gets it too.
     @discardableResult
     func saveWebsiteTitle(_ title: String) async -> (any Error)? {
         guard let id = site?.id else { return nil }
+        return await renameSite(id, to: title)
+    }
+
+    /// The one rename behind both Title fields, in Website Settings and in the Website inspector.
+    private func renameSite(_ id: String, to title: String) async -> (any Error)? {
+        let (renamed, error) = await Self.storeName(title, for: id)
+        if let renamed, site?.id == id {
+            site = renamed
+            siteNameDidChange()
+        }
+        return error
+    }
+
+    /// The name that the running preview shows in the page header: `SITE_NAME` from when it started.
+    @ObservationIgnored private var previewedSiteName: String?
+
+    /// Shows the site's new name in both Title fields and in the preview. The dev server reads
+    /// `SITE_NAME` once, so the preview restarts, and only when that name changed.
+    private func siteNameDidChange() {
+        guard let site, !isClosed else { return }
+        websiteInspector?.siteWasRenamed(to: site.name)
+        if case .plist(let model) = activeEditor { model.siteWasRenamed(to: site.name) }
+        let pageName = Self.pageHeaderName(in: site.sourceDirectory)
+        guard pageName != previewedSiteName else { return }
+        previewedSiteName = pageName
+        preview.requestDevServerRestart()
+    }
+
+    private static func pageHeaderName(in sourceDirectory: URL) -> String? {
+        let config = try? WebsiteAnalyticsAsset.loadConfig(siteDirectory: sourceDirectory)
+        return config.flatMap { SiteConfigFile.value(forKey: "SITE_NAME", in: $0) }
+    }
+
+    private static func storeName(
+        _ title: String, for id: String
+    ) async -> (site: SiteStore.Site?, error: (any Error)?) {
         do {
-            guard let updated = try await SiteStore.shared.setDisplayName(title, for: id) else { return nil }
-            site = updated
-            return nil
+            return (try await SiteStore.shared.setDisplayName(title, for: id), nil)
         } catch {
             await LogCenter.shared.append(
                 source: "editor", stream: .stderr,
                 text: "Saving website title failed: \(OwnerPhrasing.technicalDetail(for: error))"
             )
-            return error
+            return (nil, error)
         }
     }
 
@@ -2759,6 +2882,7 @@ final class SiteWindowModel {
         }
         // Before preview.open() below: see `SiteAssistants.start(for:)` for why the order matters (#313).
         await assistants.start(for: currentSite)
+        previewedSiteName = Self.pageHeaderName(in: currentSite.sourceDirectory)
         preview.open(site: currentSite)
         // #1959: publish this window's runtime as where the source push gate verifies and scans
         // this site — `BackupModel`/`PublishModel` (and a Siri backup of an open site) route
@@ -2850,6 +2974,7 @@ final class SiteWindowModel {
                 return await MainActor.run { self.graphExplorer.snapshot }
             }
         )
+        assistantSession.chat.situation = { [weak self] in self?.chatSituation ?? ChatSituation() }
         chat = assistantSession.chat
         preview.setEditObserver(
             assistantSession.editObserver,

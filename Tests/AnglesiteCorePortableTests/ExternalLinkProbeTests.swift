@@ -84,8 +84,9 @@ private func probe(_ server: FakeServer, budget: Duration = .seconds(60)) -> HTT
 
 // The time limit is what catches a probe whose budget or cancellation regressed: the hung fakes
 // below would otherwise hold a test for an hour. Tests assert on outcomes, never on wall-clock
-// elapsed time — that is scheduler-dependent on a loaded CI runner.
-@Suite("ExternalLinkProbe (#2027)", .timeLimit(.minutes(1)))
+// elapsed time — that is scheduler-dependent on a loaded CI runner. The limit counts the wait for a
+// thread too, and on the Windows runner that wait can be some minutes.
+@Suite("ExternalLinkProbe (#2027)", .timeLimit(.minutes(10)))
 struct ExternalLinkProbeTests {
     @Test("the production defaults are 6 in flight, 10 s per request and a 60 s budget")
     func defaults() {

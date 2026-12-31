@@ -1,6 +1,6 @@
 import Foundation
 import Testing
-import AnglesiteCore
+@testable import AnglesiteCore
 import AnglesiteTestSupport
 @testable import AnglesiteAppCore
 
@@ -68,16 +68,14 @@ struct DeployModelDeployTargetTests {
         model.deploy(siteID: "s", siteDirectory: directory, configDirectory: directory, currentRoutes: [])
         try await waitUntil("the deploy to finish") { !model.isRunning }
 
-        // `SocialWorkerProvisionCommand` is a Cloudflare Workers concept end to end, so with a
-        // GitHub Pages target its injected `tokenSource`/`workerScriptNamesSource` closures return
-        // `nil`/`[]` and it reports a missing Cloudflare token — the deploy stops, but nothing
-        // traps and the failure is surfaced through the model's normal terminal phase. Making
-        // that stop legible to the owner (and unreachable through the Workers UI at all) is
-        // #1683's capability gating; this test pins the safe-degrade contract in the meantime.
+        // Every step of a publish is about a Cloudflare Worker, so a site on another host stops first,
+        // with a reason that doesn't send the owner to a Cloudflare sign-in.
         guard case .failed(let reason, _) = model.phase else {
             Issue.record("expected a reported .failed phase, got \(model.phase)"); return
         }
-        #expect(reason.contains("CLOUDFLARE_API_TOKEN"))
+        #expect(reason == PublishSequence.otherHostReason)
+        #expect(!OwnerPhrasing.operationKind(for: reason).needsCloudflareSignIn)
+        #expect(!model.tokenPromptPresented)
         #expect(!executor.ran(.deploy), "a GitHub Pages site must never reach the Cloudflare publish step")
     }
 
