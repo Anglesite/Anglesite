@@ -13,12 +13,19 @@ public enum ContentScaffold {
         public let id: String
         /// User-facing name shown in the New Page template picker.
         public let displayName: String
+        /// The form that the page shows (``form(_:)``), by its id in `forms.json`.
+        let formID: String?
 
         /// Memberwise initializer — public so future template sources beyond ``builtIns`` don't
         /// need this file changed.
         public init(id: String, displayName: String) {
+            self.init(id: id, displayName: displayName, formID: nil)
+        }
+
+        private init(id: String, displayName: String, formID: String?) {
             self.id = id
             self.displayName = displayName
+            self.formID = formID
         }
 
         /// Title plus a placeholder paragraph — the default when no template is chosen.
@@ -27,6 +34,12 @@ public enum ContentScaffold {
         public static let landing = PageTemplate(id: "landing", displayName: "Landing Page")
         /// Contact prompt with a placeholder `mailto:` address for the owner to replace.
         public static let contact = PageTemplate(id: "contact", displayName: "Contact Page")
+
+        /// A page with one of the owner's forms (#2946). Not in the New Page picker: Website ▸ Forms…
+        /// makes it.
+        public static func form(_ form: SiteForm) -> PageTemplate {
+            PageTemplate(id: "form", displayName: form.name, formID: form.id)
+        }
 
         /// The templates the New Page UI offers, in menu order.
         public static let builtIns: [PageTemplate] = [.standard, .landing, .contact]
@@ -186,15 +199,24 @@ public enum ContentScaffold {
                 <a href="mailto:hello@example.com">hello@example.com</a>
               </address>
             """
+        case "form":
+            body = """
+              <h1>\(escapeHTML(title))</h1>
+              <SiteForm \(componentProp("form", template.formID ?? "")) />
+            """
         default:
             body = """
               <h1>\(escapeHTML(title))</h1>
               <p>Add your content here.</p>
             """
         }
+        let formImport = template.formID == nil ? "" : """
+
+            import SiteForm from "\(layoutImport.replacingOccurrences(of: "layouts/BaseLayout.astro", with: "components/SiteForm.astro"))";
+            """
         return """
         ---
-        import BaseLayout from "\(layoutImport)";
+        import BaseLayout from "\(layoutImport)";\(formImport)
         ---
 
         <BaseLayout \(componentProp("title", title)) \(componentProp("description", description))>

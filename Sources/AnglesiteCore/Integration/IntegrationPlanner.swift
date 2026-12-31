@@ -171,7 +171,7 @@ public enum IntegrationPlanner {
     }
 
     /// Whether the site publishes with the template's own Worker, the one with the `/inbox` endpoint.
-    private static func hasOwnWorker(sourceDirectory: URL) -> Bool {
+    static func hasOwnWorker(sourceDirectory: URL) -> Bool {
         let declared = try? DomainConfigStore(sourceDirectory: sourceDirectory).load().deployTarget
         return DeployTargetCapabilities.supportsWorkers(for: DeployTargetKind(identifier: declared))
             && !SiteEditingSurfaces.forSourceDirectory(sourceDirectory).serverRenderedDeploy

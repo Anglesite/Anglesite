@@ -1870,7 +1870,7 @@ struct MainPaneModeTests {
         #expect(MainPaneMode.preview.isTakeover == false)
         for mode: MainPaneMode in [
             .editor(Self.fileA), .graph, .cleanup, .reader, .followers, .communities, .moderation, .contacts,
-            .formMessages,
+            .formMessages, .forms,
         ] {
             #expect(mode.isTakeover == true, "\(mode) should be a takeover")
         }

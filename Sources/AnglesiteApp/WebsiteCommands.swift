@@ -101,6 +101,10 @@ struct WebsiteCommands: Commands {
             Button("Followers…") { model?.presentFollowers() }
                 .disabled(model == nil)
 
+            // #2946: only the site's own Worker takes what visitors send.
+            Button("Forms…") { model?.presentForms() }
+                .disabled(model?.social.forms.isAvailable != true)
+
             Button("Form Messages…") { model?.presentFormMessages() }
                 .disabled(model?.social.formMessages.isAvailable != true)
 

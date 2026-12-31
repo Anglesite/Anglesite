@@ -40,6 +40,21 @@ struct InsertCommands: Commands {
         .disabled(item == nil || (markdownController == nil ? wysiwygCanvas == nil : item?.block.manifestName != nil))
     }
 
+    /// The owner's forms (#2946). Website ▸ Forms… makes them, so with none the item is gray.
+    @ViewBuilder
+    private var formMenu: some View {
+        let forms = wysiwygCanvas?.blockPalette.filter { $0.componentName == WYSIWYGBlockPalette.formComponent } ?? []
+        if forms.isEmpty {
+            Button("Form") {}.disabled(true)
+        } else {
+            Menu("Form") {
+                ForEach(forms) { entry in
+                    Button { Task { await wysiwygCanvas?.insertBlock(entry.item) } } label: { Text(verbatim: entry.displayName) }
+                }
+            }
+        }
+    }
+
     /// One of the blocks that each site has, by its tag.
     private func textBlock(_ title: LocalizedStringKey, _ tag: String) -> some View {
         block(title, WYSIWYGSlashMenuItems.textItems.first { $0.id == tag })
@@ -217,7 +232,7 @@ struct InsertCommands: Commands {
             block("Video", siteBlock("VideoPlayer"))
             block("Audio", siteBlock("AudioPlayer"))
             block("Image Gallery", siteBlock("Gallery"))
-            PlannedItem("Form")
+            formMenu
             PlannedItem("Navigation")
 
             Divider()

@@ -131,6 +131,26 @@ Expected:
 
 Then, in Add Integration, select Contact Form again and choose **Formspree** under **Other Services**. Click **Continue**, then **Back**: **Other Services** is open and Formspree is still selected. Click **Cancel**.
 
+### 8a. A form with the owner's own fields (#2946)
+
+1. Choose **Website ▸ Forms…**. Click **+**, type "Volunteer sign-up", and click **Create**.
+2. Add one field of each kind from **Add Field**. Change the question of each one, drag one to another place, and delete one.
+3. Type "Your password" as a question, look at the warning, then type another question.
+4. Click **Add a Page with This Form**, then **Done**.
+5. Select the **Contact** form, change its button, and add a field.
+6. Turn on **Edit Page** on another page and choose **Insert ▸ Form ▸ Volunteer sign-up**. Select the block and look at the inspector.
+7. Publish. On the live site, send the form with each kind of answer, one time with JavaScript off.
+8. Choose **Website ▸ Form Messages…**.
+
+Expected:
+
+- If Inbox Capture was off, a notice with **Receive Messages** shows at the top, and the button turns it on.
+- The new page shows the form, and its colors fit the theme in light and dark.
+- `/contact` shows the new button and field.
+- The inspector has a pop-up button with the forms.
+- Each send shows the form's own thank-you line, and each message has the questions with the answers.
+- A form with a missing required answer isn't sent.
+
 ## Email forwarding (#2665)
 
 **Needs:** a test domain on the same Cloudflare account, with no MX records and no Email Routing rules. Don't use a domain that gets real mail. For case 9, also a mailbox at another address that the tester can read, and that isn't yet a destination address in Cloudflare Email Routing: for an address that Cloudflare already verified, the confirmation step doesn't show.
