@@ -293,6 +293,16 @@
     "%@ is the address of this site, so it can't show only the old posts." : {
 
     },
+    "%@: %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "%1$@: %2$@"
+          }
+        }
+      }
+    },
     "%@: %lld" : {
       "localizations" : {
         "en" : {
@@ -2548,6 +2558,9 @@
     "Check it on Cloudflare" : {
 
     },
+    "Changes the look of the element you selected." : {
+
+    },
     "Check that the Cloudflare account allows Artifacts, or use GitHub under Other Options." : {
 
     },
@@ -2582,6 +2595,9 @@
 
     },
     "Close this sheet, then open it again to see whether automatic renewal is on." : {
+
+    },
+    "Element" : {
 
     },
     "If you pay Cloudflare for usage, it can email you when those charges pass an amount you choose. The email comes about a day later and doesn't stop your sites." : {
@@ -5080,6 +5096,9 @@
     "Inbox Capture" : {
 
     },
+    "Include" : {
+
+    },
     "Include this site's change history" : {
 
     },
@@ -5409,6 +5428,12 @@
 
     },
     "Leave" : {
+
+    },
+    "Leave Out" : {
+
+    },
+    "Leave the selected element out of your next message" : {
 
     },
     "Leave this community?" : {
@@ -5857,6 +5882,9 @@
     "Narrow" : {
 
     },
+    "New style" : {
+
+    },
     "NLWeb enablement is still manual — finish setup in the Cloudflare dashboard:" : {
 
     },
@@ -6212,6 +6240,9 @@
 
     },
     "Not Published Yet" : {
+
+    },
+    "Not sent with your message: %@" : {
 
     },
     "Not Set" : {
@@ -7607,6 +7638,12 @@
       "comment" : "Theme chooser: the field over the pictures of the themes. It finds a theme by name or by a description."
     },
     "See the price on Cloudflare" : {
+
+    },
+    "Send the selected element with your next message" : {
+
+    },
+    "Sent with your message: %@" : {
 
     },
     "Set a Budget Alert in Billable Usage" : {
@@ -10013,6 +10050,9 @@
     "While Custom Endpoint is the active model, your chat messages, the recent conversation, and the text of the page you're editing are sent to this server with every request — they leave this Mac unless the server is one you run here. Choose a provider you trust with your site's content." : {
 
     },
+    "While the agent is the active model, your chat messages, the address of the page you're on, and the element you selected are sent to this address over the network. Only add agents you trust with your site's content." : {
+
+    },
     "While Workers AI is the active model, your chat messages, the recent conversation, and the text of the page you're editing leave this Mac and go to Cloudflare with every request." : {
 
     },
@@ -10227,9 +10267,6 @@
 
     },
     "Your changes weren't published" : {
-
-    },
-    "Your chat messages are sent to this address over the network while the agent is the active model. Only add agents you trust with your site's content." : {
 
     },
     "Your community was created with warnings. You can open it anyway and fix it from the community window." : {

@@ -2289,6 +2289,7 @@ final class SiteWindowModel {
         followPreview(to: url)
         let route = url?.path ?? preview.activeRoute
         let path = PageSourcePath.resolve(route: route, pages: scannedPages)
+        preview.didShowPage(route: route ?? "/", sourcePath: path)
         Task {
             await preview.syncEditMode(toPath: path)
             // After the sync, so the block editor has stamped its block ids (#2306).
@@ -2962,6 +2963,7 @@ final class SiteWindowModel {
                 return await MainActor.run { self.graphExplorer.snapshot }
             }
         )
+        assistantSession.chat.situation = { [weak self] in self?.chatSituation ?? ChatSituation() }
         chat = assistantSession.chat
         preview.setEditObserver(
             assistantSession.editObserver,

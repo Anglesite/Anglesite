@@ -151,7 +151,9 @@ public actor ACPAssistant: ConversationalAssistant {
     public func converse(prompt: String, context: AssistantContext) async throws -> AsyncStream<AssistantEvent> {
         let client = try await connectedClient()
         let sessionID = try await ensureSession(client: client)
-        return try await client.sendPrompt(sessionID: sessionID, text: prompt)
+        // The agent can read the page in the site's files, but only the app knows what the owner sees.
+        let text = context.turnPrompt(for: prompt, limits: .large, maxPageContent: ExternalLLMBackend.maxPageContentCharacters)
+        return try await client.sendPrompt(sessionID: sessionID, text: text)
     }
 
     /// `session/new`'s `cwd` means different filesystems depending on transport: a `.stdio` agent
