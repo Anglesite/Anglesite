@@ -44,11 +44,14 @@
       content: none;
     }
 
-    a {
+    .site-header-name,
+    nav > a,
+    nav .nav-item {
       font-weight: 700;
     }
 
-    nav a {
+    nav > a,
+    nav .nav-item {
       color: var(--color-text);
     }
   }

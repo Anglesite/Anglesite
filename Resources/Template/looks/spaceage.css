@@ -38,7 +38,8 @@
       font-size: 1.35rem;
     }
 
-    nav a {
+    nav > a,
+    nav .nav-item {
       color: var(--color-text);
       font-family: var(--font-body);
       padding-inline: 1.1rem;

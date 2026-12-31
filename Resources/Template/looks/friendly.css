@@ -36,7 +36,8 @@
       font-weight: 800;
     }
 
-    nav a {
+    nav > a,
+    nav .nav-item {
       color: var(--color-text);
       font-family: var(--font-body);
       font-weight: 600;

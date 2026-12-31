@@ -539,6 +539,9 @@ public enum IntegrationCatalog {
         operations: [
             .copyFile(from: TemplateRef("integrations/components/Nav.astro"),
                       to: "src/components/Nav.astro", when: .always),
+            // A new site has it. A site from an earlier version of Anglesite gets it here.
+            .copyFile(from: TemplateRef("src/components/SiteMenu.astro"),
+                      to: "src/components/SiteMenu.astro", when: .always),
             // No readConfig re-import here: BaseLayout.astro already imports it unconditionally
             // at the top of the file (added for WEBMENTION_RECEIVE_ENABLED), and astro check
             // rejects a duplicate identifier — see the co2Badge fix (#686).

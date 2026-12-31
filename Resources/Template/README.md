@@ -84,6 +84,36 @@ around the image. `scripts/webp-copies.ts` has the full list.
 - `data-no-webp` on an `<img>` turns them off for that one. Use it when a script changes the image's
   `src`: with a copy on offer, the browser would keep showing the first picture.
 
+## Navigation menu
+
+A new site's menu has links to its first pages. To make your own menu, put a list in
+`src/data/menu.json`, in the order of the menu. An entry is a link, or a folder with links in it:
+
+```json
+[
+  { "label": "News", "path": "/news/" },
+  {
+    "label": "Visit",
+    "links": [
+      { "label": "Hours", "path": "/hours/" },
+      { "label": "Directions", "path": "https://maps.apple.com/?q=Santa+Clara" }
+    ]
+  }
+]
+```
+
+- The number of links has no limit. A folder holds links only, and not another folder.
+- A press on the title of a folder opens it. The folder has no page of its own, so make that page its
+  first link.
+- A `path` is a page of this site (`/hours/`), a place on a page (`/visit/#parking`), or a full
+  address. An entry with no label or no path doesn't show, and neither does an empty folder.
+- On a phone, a menu with a folder or with more than four links becomes one Menu button.
+- With this file, the site doesn't use the `MENU_ITEM_` settings in `.site-config` any more. A site
+  without the file still does.
+
+`src/lib/site-menu.ts` reads the file, and `src/components/SiteMenu.astro` shows it. The folders are
+[popovers](https://developer.mozilla.org/en-US/docs/Web/API/Popover_API), so they need no script.
+
 ## Feeds you follow
 
 To share the list of feeds that you follow, put it at `public/.well-known/following.opml`. It is an

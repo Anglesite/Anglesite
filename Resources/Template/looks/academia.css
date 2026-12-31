@@ -40,7 +40,8 @@
       font-size: 1.75rem;
     }
 
-    nav a {
+    nav > a,
+    nav .nav-item {
       color: var(--color-text);
       font-family: var(--font-body);
       font-variant: small-caps;
